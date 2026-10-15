@@ -59,20 +59,20 @@ const DET = (d: any = DETAIL()) => ({ row: { key: P(1), status: 'ready', title: 
 const LIST = (o: any = {}) => ({ date: '2026-10-09', takenAt: new Date().toISOString(), stale: false, cut: false, rows: [], ...o });
 
 describe('F-14 Save sheet names each name field that changes', () => {
-  it('a profile renamed by the form shows "Surname: Dummyton → LDummyton" for each person', () => {
+  it('a profile renamed by the form shows "Surname: Dummyton [arrow] LDummyton" for each person', () => {
     const { f, I, calls } = env({ tab: 'intake', date: '2026-10-09' });
     I.det = DET(); I.list = LIST(); I.head = ST();
     f._ikSaveOpen();
-    const t = strip(calls.modals[0]);
-    expect(t).toContain('Surname: Dummyton → LDummyton');
-    expect(t).toContain('Parent surname: Dummyton → LDummyton');
+    const h = calls.modals[0]!;
+    expect(h).toContain('Surname: Dummyton <svg data-ic="arrr"></svg> LDummyton');
+    expect(h).toContain('Parent surname: Dummyton <svg data-ic="arrr"></svg> LDummyton');
   });
   it('no line when the names already agree, or when the person gets a new profile', () => {
     const { f } = env();
     expect(f._ikNameChanges(DETAIL({ profiles: { student: { id: P(5), name: 'Tom LDummyton', archived: false }, parent: null } }), {})).toEqual([]);
     const d = DETAIL({ verdicts: [{ role: 'student', subId: P(1), chosen: 'new' }], profiles: { student: { id: P(5), name: 'Tom Dummyton', archived: false }, parent: null } });
     expect(f._ikNameChanges(d, {})).toEqual([]);
-    expect(f._ikNameChanges(DETAIL({ profiles: { student: { id: P(5), name: 'Thomas LDummyton', archived: false }, parent: null } }), {})).toEqual(['First name: Thomas → Tom']);
+    expect(f._ikNameChanges(DETAIL({ profiles: { student: { id: P(5), name: 'Thomas LDummyton', archived: false }, parent: null } }), {})).toEqual([['First name', 'Thomas', 'Tom']]);
   });
 });
 
