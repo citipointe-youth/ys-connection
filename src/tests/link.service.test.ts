@@ -202,12 +202,12 @@ describe('D1 the switch (every public method)', () => {
   const everyone = [ADMIN, DIRECTOR, QUAD, GRADE, LEADER];
 
   // T9: the admin page (status, listActions, cancel via batch, the admin routes) works for the admin in every module state.
-  const adminAlways = new Set(['status', 'listActions', 'enqueue', 'cancel', 'undo', 'batch']);
+  const adminNotlisteds = new Set(['status', 'listActions', 'enqueue', 'cancel', 'undo', 'batch']);
 
   it('off: 404 MODULE_DISABLED for every role; the admin keeps its page (T9); admin routes 403 for the rest', async () => {
     const h = await setup('off');
     for (const [name, f] of use) for (const a of everyone) {
-      const want = a === ADMIN && adminAlways.has(name) ? 'ok' : 'MODULE_DISABLED';
+      const want = a === ADMIN && adminNotlisteds.has(name) ? 'ok' : 'MODULE_DISABLED';
       expect(`${name}:${a.role}:${await code(f(h.svc, a))}`).toBe(`${name}:${a.role}:${want}`);
     }
     for (const [name, f] of adm) for (const a of everyone) {
