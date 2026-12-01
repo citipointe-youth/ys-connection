@@ -249,6 +249,30 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         await repo.applyResults(c1.console.consoleId, [{ id: i1.id, outcome: 'sent', sentLogKey: 'k' }], new Date());
         expect((await repo.claim(claimArgs())).map((g) => g.row.id)).toContain(o1.id);
       });
+      it('1 Dec 2026: a report is not leased while an older add/remove for its group is pending or claimed', async () => {
+        const g = randomUUID(), person = randomUUID();
+        const add = await repo.insertAction(newRow({ type: 'addGroupMember', personId: person, payload: { groupId: g, personId: person } }));
+        const rep = await repo.insertAction(newRow({ type: 'editReport', payload: { groupId: g, reportId: randomUUID() } }));
+        const sub = await repo.insertAction(newRow({ type: 'submitReport', payload: { groupId: g, date: '2026-12-01' } }));
+        await h.backdate('link_outbox', add.id, 'created_at', ago(120_000));
+        await h.backdate('link_outbox', rep.id, 'created_at', ago(60_000));
+        await h.backdate('link_outbox', sub.id, 'created_at', ago(30_000));
+        const mc = () => { const c = claimArgs(); c.console.capabilities = { ...c.console.capabilities, addGroupMember: 'live', removeGroupMember: 'live' }; return c; };
+        const c1 = mc();
+        const first = (await repo.claim(c1)).map((r) => r.row.id);
+        expect(first).toContain(add.id);
+        expect(first).not.toContain(rep.id); // the add is pending in the same pick
+        expect(first).not.toContain(sub.id);
+        expect((await repo.claim(mc())).map((r) => r.row.id)).not.toContain(rep.id); // console 2: the add is claimed
+        // another group's report does not wait
+        const other = await repo.insertAction(newRow({ type: 'submitReport', payload: { groupId: randomUUID(), date: '2026-12-01' } }));
+        expect((await repo.claim(mc())).map((r) => r.row.id)).toContain(other.id);
+        // once the add is final (sent or refused) the reports go
+        await repo.applyResults(c1.console.consoleId, [{ id: add.id, outcome: 'refused', reason: 'person-unknown' }], new Date());
+        const after = (await repo.claim(mc())).map((r) => r.row.id);
+        expect(after).toContain(rep.id);
+        expect(after).toContain(sub.id);
+      });
       it('re-leases a claimed row with an ended lease only to the same console', async () => {
         const a = await repo.insertAction(newRow({ note: 'again' }));
         const mine = claimArgs();

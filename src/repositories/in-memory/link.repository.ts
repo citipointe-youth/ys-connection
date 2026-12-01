@@ -138,10 +138,15 @@ export class InMemoryLinkRepository implements ILinkRepository {
     // lease
     const caps = a.console.capabilities;
     // B4 / APP-3: a checkOut waits while an older checkIn for the same person and service is pending or claimed.
-    const blocked = (e: { row: OutboxRow; seq: number }) => e.row.type === 'checkOut' && [...this.outbox.values()].some((i) =>
+    // 1 Dec 2026: a report waits likewise while an older add/remove for its group is (the report ticks the person added).
+    const open = (i: { row: OutboxRow }) => i.row.status === 'pending' || i.row.status === 'claimed';
+    const gid = (r: OutboxRow) => (r.payload as { groupId?: string }).groupId;
+    const blocked = (e: { row: OutboxRow; seq: number }) => (e.row.type === 'checkOut' && [...this.outbox.values()].some((i) =>
       i.row.type === 'checkIn' && i.row.personId === e.row.personId
       && (i.row.payload as { serviceTimeId?: string }).serviceTimeId === (e.row.payload as { serviceTimeId?: string }).serviceTimeId
-      && (i.row.status === 'pending' || i.row.status === 'claimed') && cmpDesc(i, e) > 0);
+      && open(i) && cmpDesc(i, e) > 0))
+      || ((e.row.type === 'submitReport' || e.row.type === 'editReport') && [...this.outbox.values()].some((i) =>
+        (i.row.type === 'addGroupMember' || i.row.type === 'removeGroupMember') && gid(i.row) === gid(e.row) && open(i) && cmpDesc(i, e) > 0));
     const due = [...this.outbox.values()].filter((e) => !blocked(e)).filter(({ row: r }) => (caps[r.type] ?? 'off') !== 'off' && ( // X18: an unlisted type is off
       (r.status === 'pending' && (r.retryAt === null || Date.parse(r.retryAt) <= now)) ||
       (r.status === 'claimed' && r.leaseOwner === a.console.consoleId))) // C01 (rev 12): own leases, live or ended
