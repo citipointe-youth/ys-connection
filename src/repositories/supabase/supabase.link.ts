@@ -214,6 +214,11 @@ export class SupabaseLinkRepository implements ILinkRepository {
             where i.type = 'checkIn' and i.person_id = o.person_id
               and i.payload->>'serviceTimeId' = o.payload->>'serviceTimeId'
               and i.status in ('pending','claimed') and (i.created_at, i.id) < (o.created_at, o.id)))
+          -- 1 Dec 2026: a report waits likewise while an older add/remove for its group is pending or claimed (it ticks the person added)
+          and not (o.type in ('submitReport','editReport') and exists (
+            select 1 from link_outbox i
+            where i.type in ('addGroupMember','removeGroupMember') and i.payload->>'groupId' = o.payload->>'groupId'
+              and i.status in ('pending','claimed') and (i.created_at, i.id) < (o.created_at, o.id)))
         order by (status = 'claimed'), created_at, id
         limit ${a.max}
         for update skip locked`;
