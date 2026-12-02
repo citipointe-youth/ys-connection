@@ -1,0 +1,25 @@
+{
+  "contractVersion": 1,
+  "serverTime": "2026-12-03T09:05:09.000Z",
+  "linkRev": 28,
+  "rows": [
+    {
+      "id": "d8000000-0000-4000-8000-000000000011",
+      "type": "consentChoice",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-03T09:05:01.000Z",
+      "serviceDate": "2026-11-27",
+      "by": {
+        "login": "admin",
+        "leaderName": ""
+      },
+      "payload": {
+        "date": "2026-11-27",
+        "row": "9e000000-0000-4000-8000-000000000031",
+        "choice": "keepInactive"
+      },
+      "note": null
+    }
+  ]
+}

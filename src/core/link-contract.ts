@@ -56,7 +56,12 @@ export const LINK_CONTRACT_VERSION = 1;
 // a consent form in Elvanto); a consentPlan row's outcome may be 'Consent on file'; an unlinked-form row may carry blocks; intakeMark's row may
 // be <subId>:<block> (mode form) and its mark may be 'later'. Every new claim type is offered only once the console's last claim said linkRev >= 27
 // (rule 5). MIN_CONSOLE_REV stays 12. Shapes: 11.1 docs/superpowers/plans/2026-12-02-consent-hub-rev27-shapes.md.
-export const LINK_REV = 27;
+// Rev 28 (2026-12-03, inactive consent buttons): type consentChoice {date, row, choice: visitor|keepInactive|churchMember|addToStep0|assume}
+// (one claim type for every consent-row button; INTAKE_TYPES, admin only); a consentPlan row's outcome may be 'Left as Visitor, tap again';
+// ConsentRow.steps and consentSave.confirmed take up to 6 (the console slices to 4 for an app below rev 28); a roster row may carry
+// consentOn / notReceivedOn (YYYY-MM-DD; a bad value is dropped like dob, so it never rejects the push; a rev-27 app strips them).
+// consentChoice is offered only once the console's last claim said linkRev >= 28 (rule 5). MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 28;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -66,7 +71,7 @@ export const NOTE_FAILED_DETAIL = 'Removed; the note was not saved.';
 
 export const ACTION_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText',
-  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove'] as const;
+  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice'] as const;
 /** Rev 15 (L7): the unclear saves the console can re-check (read only). Not the intake chains, lookups or console-local links. */
 export const RECHECK_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'removeFromFlowStep', 'consentFix', 'reassignStep'] as const; // rev 22: reassignStep (the row's assignee uuid re-read)
@@ -83,7 +88,7 @@ export const isDnc = (c: string | null | undefined) => c === 'contact' || c === 
 export const stickyConsent = <C extends string>(old: C | null | undefined, next: C | null | undefined): C | null =>
   (next == null || next === 'unknown') && isDnc(old) ? (old as C) : (next ?? null);
 /** X19: the four intake types (24 h expiry, admin only, module intakeAdmin). */
-export const INTAKE_TYPES = ['intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'intakeMark', 'unclearMark'] as const;
+export const INTAKE_TYPES = ['intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'intakeMark', 'unclearMark', 'consentChoice'] as const;
 // PY-P3: 'shadowed' (the retired practice mode) is gone from the contract; the DB CHECK (0017) still allows it for old rows.
 export const STATUSES = ['pending', 'claimed', 'sent', 'refused', 'unclear', 'cancelled'] as const;
 export const OUTCOMES = ['sent', 'already', 'refused', 'unclear', 'retry', 'resolved', 'planned'] as const; // X19: planned = an intakeAnswer applied, nothing sent
@@ -168,7 +173,7 @@ export const PAYLOAD_SCHEMAS = {
     undo: z.boolean() }).strict(),
   intakeSave: z.object({ date: Ymd, row: Uuid, confirmed: z.array(StepKey).min(1).max(20), one: z.boolean(), resend: z.literal(true).optional() }).strict()
     .refine((p) => !p.one || p.confirmed.length === 1, 'one: exactly one key'),
-  consentSave: z.object({ date: Ymd, row: Uuid, confirmed: z.array(StepKey).min(1).max(4), resend: z.literal(true).optional() }).strict(),
+  consentSave: z.object({ date: Ymd, row: Uuid, confirmed: z.array(StepKey).min(1).max(6), resend: z.literal(true).optional() }).strict(),
   intakeText: z.object({ date: Ymd, row: Uuid,
     key: StepKey.refine((k) => k.startsWith('complete:parent:'), 'the parent text step') }).strict(),
   // Rev 6 (R4): admin/oversight; the optional note (encrypted outbox note) goes to the person's Elvanto notes.
@@ -203,6 +208,8 @@ export const PAYLOAD_SCHEMAS = {
   // Rev 27 (3b/3c): approve (or decline) ONE child block of a consent form in Elvanto. R7: approval is per child.
   consentApprove: z.object({ subId: Uuid, block: z.number().int().min(0).max(9), personId: Uuid.nullable(), decision: z.enum(['approve', 'decline']) }).strict()
     .refine((p) => p.decision === 'decline' || p.personId !== null, 'approve needs a person'),
+  // Rev 28: one button on a consent plan row; the console sets a row mark from choice and runs the consent chain. Ids and a word only.
+  consentChoice: z.object({ date: Ymd, row: Uuid, choice: z.enum(['visitor', 'keepInactive', 'churchMember', 'addToStep0', 'assume']) }).strict(),
 } satisfies Record<(typeof ACTION_TYPES)[number], z.ZodTypeAny>;
 
 // ---- POST /sync/claim (spec 3.2)
@@ -271,7 +278,8 @@ export const ResultResponse = z.object({
 const Consent = z.enum(CONSENT_FLAGS);
 const RosterRow = z.object({ personId: Uuid, firstName: Name, lastName: z.string().trim().max(60), gender: Gender.nullable(), grade: Grade.optional(), // no grade key = unknown (Elvanto hid the field): the stored grade is kept; null = a real blank
   kind: z.enum(['student', 'leader', 'other']), consent: Consent.optional(), // rev 6 (R1); missing = unknown
-  dob: z.string().optional().catch(undefined) }); // rev 23: never rejects the push (A6); dobFixes checks it
+  dob: z.string().optional().catch(undefined), // rev 23: never rejects the push (A6); dobFixes checks it
+  consentOn: Ymd.optional().catch(undefined), notReceivedOn: Ymd.optional().catch(undefined) }); // rev 28: same pattern
 const ServiceRow = z.object({ serviceTimeId: Uuid, serviceId: Uuid, name: Text(120), startsAt: Iso, ymd: Ymd,
   rooms: z.array(z.object({ id: Uuid, name: Text(120) })),
   // T3: the names, so a checked-in person with no roster row still shows by name.
@@ -343,11 +351,11 @@ export const IntakeRow = z.object({ key: Uuid, status: PlanStatus, declined: z.l
   links: Links }).strict();
 export const ConsentRow = z.object({ key: Uuid, status: PlanStatus, declined: z.literal(true).optional(), // rev 24
   title: Cut(120), holds: z.array(Hold).max(10), stuck: z.array(StepKey).max(20).optional(), // rev 25
-  outcome: z.enum(['Contact allowed', 'No contact', 'No reply: assume consent', 'Consent on file', '']), // rev 27: Consent on file (R4-R6)
+  outcome: z.enum(['Contact allowed', 'No contact', 'No reply: assume consent', 'Consent on file', 'Left as Visitor, tap again', '']), // rev 27: Consent on file (R4-R6); rev 28: Left as Visitor
   consent: z.object({ ymd: Ymd.nullable(), contact: z.boolean(), total: Cut(40) }).strict().nullable(),
   consentNote: Cut(40), textedOn: Ymd.nullable(),
   profiles: z.object({ student: Profile.nullable() }).strict(),
-  steps: z.array(Step).max(4), links: Links }).strict();
+  steps: z.array(Step).max(6), links: Links }).strict(); // rev 28: 6 (was 4)
 const intakeEnvelope = { contractVersion: Version, consoleId: Uuid, takenAt: Iso, date: Ymd, cut: z.boolean() };
 const uniqueKeys = (p: { rows: { key: string }[] }) => new Set(p.rows.map((r) => r.key)).size === p.rows.length;
 const UNIQUE = 'row keys must be unique within a push';

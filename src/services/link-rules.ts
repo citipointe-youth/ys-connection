@@ -161,6 +161,7 @@ export function dedupeKey(type: ActionType, payload: Record<string, unknown>): s
     case 'unclearMark': return `um:${p.ref}`; // rev 27: one open mark per unclear row
     case 'consentApprove': return `ca:${p.subId}:${p.block}:${p.decision}`; // rev 27: one open approve and one open decline per child block (the SPA/fixKey stay ca:<sub>:<block>)
     case 'intakeMark': return `im:${p.mode}:${p.date}:${p.row}`; // rev 24: a newer decline/undo of the row supersedes a pending one (link.service)
+    case 'consentChoice': return `cc:${p.date}:${p.row}`; // rev 28: one open choice per consent plan row
     case 'reassignStep': return `ra:${p.rowId}`; // rev 22: one open Reassign per row (a newer one supersedes the pending one, link.service)
   }
 }

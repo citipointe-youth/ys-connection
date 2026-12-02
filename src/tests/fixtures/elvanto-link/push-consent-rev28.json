@@ -1,0 +1,173 @@
+{
+  "contractVersion": 1,
+  "consoleId": "8f5a1c2e-0000-4000-8000-000000000001",
+  "takenAt": "2026-12-03T09:41:30.000Z",
+  "date": "2026-11-27",
+  "cut": false,
+  "rows": [
+    {
+      "key": "9e000000-0000-4000-8000-000000000031",
+      "status": "needs-you",
+      "title": "Test Student",
+      "holds": [
+        {
+          "role": "consent",
+          "text": "Profile is Inactive: leave it, or pick Visitor, Leave inactive or Church member"
+        }
+      ],
+      "outcome": "",
+      "consent": null,
+      "consentNote": "",
+      "textedOn": null,
+      "profiles": {
+        "student": {
+          "id": "9e000000-0000-4000-8000-000000000031",
+          "name": "Test Student",
+          "archived": false
+        }
+      },
+      "steps": [],
+      "links": [
+        [
+          "Profile",
+          "https://your-org.elvanto.com.au/admin/people/person/?id=9e000000-0000-4000-8000-000000000031"
+        ]
+      ]
+    },
+    {
+      "key": "9e000000-0000-4000-8000-000000000032",
+      "status": "ready",
+      "title": "Sam Example",
+      "holds": [],
+      "outcome": "Left as Visitor, tap again",
+      "consent": {
+        "ymd": "2026-11-20",
+        "contact": true,
+        "total": ""
+      },
+      "consentNote": "",
+      "textedOn": "2026-11-18",
+      "profiles": {
+        "student": {
+          "id": "9e000000-0000-4000-8000-000000000032",
+          "name": "Sam Example",
+          "archived": false
+        }
+      },
+      "steps": [
+        {
+          "key": "category:student:9e000000-0000-4000-8000-000000000032:inactive",
+          "action": "category",
+          "role": "student",
+          "text": "Move back to Inactive",
+          "state": "todo",
+          "alone": false,
+          "locked": false,
+          "sms": null,
+          "alts": []
+        },
+        {
+          "key": "inactivate:student:9e000000-0000-4000-8000-000000000032",
+          "action": "inactivate",
+          "role": "student",
+          "text": "Put back the reason for inactivation",
+          "state": "todo",
+          "alone": false,
+          "locked": false,
+          "sms": null,
+          "alts": []
+        }
+      ],
+      "links": [
+        [
+          "Profile",
+          "https://your-org.elvanto.com.au/admin/people/person/?id=9e000000-0000-4000-8000-000000000032"
+        ]
+      ]
+    },
+    {
+      "key": "9e000000-0000-4000-8000-000000000033",
+      "status": "ready",
+      "title": "Alex Sample",
+      "holds": [],
+      "outcome": "Contact allowed",
+      "consent": {
+        "ymd": "2026-11-20",
+        "contact": true,
+        "total": ""
+      },
+      "consentNote": "",
+      "textedOn": "2026-11-18",
+      "profiles": {
+        "student": {
+          "id": "9e000000-0000-4000-8000-000000000033",
+          "name": "Alex Sample",
+          "archived": false
+        }
+      },
+      "steps": [
+        {
+          "key": "category:student:9e000000-0000-4000-8000-000000000033:visitor",
+          "action": "category",
+          "role": "student",
+          "text": "Move to Visitors",
+          "state": "todo",
+          "alone": false,
+          "locked": false,
+          "sms": null,
+          "alts": []
+        },
+        {
+          "key": "approve:consent:5b000000-0000-4000-8000-000000000041:h5",
+          "action": "approveForm",
+          "role": "consent",
+          "text": "Approve the consent form",
+          "state": "todo",
+          "alone": false,
+          "locked": false,
+          "sms": null,
+          "alts": []
+        },
+        {
+          "key": "complete:consent:9e000000-0000-4000-8000-000000000033:step0",
+          "action": "complete",
+          "role": "consent",
+          "text": "Complete step 0",
+          "state": "todo",
+          "alone": false,
+          "locked": false,
+          "sms": null,
+          "alts": []
+        },
+        {
+          "key": "category:student:9e000000-0000-4000-8000-000000000033:inactive",
+          "action": "category",
+          "role": "student",
+          "text": "Move back to Inactive",
+          "state": "todo",
+          "alone": false,
+          "locked": false,
+          "sms": null,
+          "alts": []
+        },
+        {
+          "key": "inactivate:student:9e000000-0000-4000-8000-000000000033",
+          "action": "inactivate",
+          "role": "student",
+          "text": "Put back the reason for inactivation",
+          "state": "todo",
+          "alone": false,
+          "locked": false,
+          "sms": null,
+          "alts": []
+        }
+      ],
+      "links": [
+        [
+          "Profile",
+          "https://your-org.elvanto.com.au/admin/people/person/?id=9e000000-0000-4000-8000-000000000033"
+        ]
+      ]
+    }
+  ]
+}

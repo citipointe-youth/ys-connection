@@ -1,0 +1,26 @@
+{
+  "contractVersion": 1,
+  "consoleId": "8f5a1c2e-0000-4000-8000-000000000001",
+  "takenAt": "2026-12-03T08:30:00.000Z",
+  "rows": [
+    {
+      "personId": "9e000000-0000-4000-8000-000000000001",
+      "firstName": "Alex",
+      "lastName": "Sample",
+      "gender": "male",
+      "grade": 9,
+      "kind": "student",
+      "dob": "2012-03-16",
+      "consentOn": "2026-03-12",
+      "notReceivedOn": "2026-04-01"
+    },
+    {
+      "personId": "9e000000-0000-4000-8000-000000000002",
+      "firstName": "Sam",
+      "lastName": "Example",
+      "gender": "female",
+      "grade": null,
+      "kind": "leader"
+    }
+  ]
+}
