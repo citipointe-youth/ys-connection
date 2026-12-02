@@ -55,7 +55,7 @@ describe('L7 SPA: Check again', () => {
     expect(f.__o().rc.a1.text).toMatch(/not answered yet/);
   });
   it('the admin Status card puts Check again on each unclear row; the Consents fix line too', () => {
-    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml'], `
+    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml', '_lkUmNote'], `
       const LINK = { status: { console: { lastSeenAt: null, capabilities: { recheck: 'live' } }, mirrors: {} }, adm: { acts: [${JSON.stringify(ROW)}], aErr: null } };
       function esc(s) { return String(s); } function icS() { return ''; } function _lkEvents() { return {}; } function _lkWord(a, b) { return b; }
       function _lkRevLine() { return ''; } function _lkVerb(t) { return t; } function progBar() { return ''; } function _lkAt() { return ''; }`);
@@ -64,7 +64,7 @@ describe('L7 SPA: Check again', () => {
     expect(h).toContain(`_lkAdmUnclearOpen('a1',true)`); // the manual way stays
   });
   it('fix 8: a row a re-check settled has no Landed / Not landed (still unclear keeps them)', () => {
-    const mk = (st: string) => loadFns(['_lkAdmStatusHtml'], `
+    const mk = (st: string) => loadFns(['_lkAdmStatusHtml', '_lkUmNote'], `
       const _LK_RC = { a1: { state: '${st}', text: 'x' } };
       const LINK = { status: { console: { lastSeenAt: null, capabilities: { recheck: 'live' } }, mirrors: {} }, adm: { acts: [${JSON.stringify(ROW)}], aErr: null } };
       function esc(s) { return String(s); } function icS() { return ''; } function _lkEvents() { return {}; } function _lkWord(a, b) { return b; }
@@ -81,7 +81,7 @@ describe('L7 SPA: Check again', () => {
     expect(o[0]).toBe('2 unclear saves. See Admin > Elvanto link.');
   });
   it('YSREL2 fix: no Check again button on an unclear row the console cannot re-check', () => {
-    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml'], `
+    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml', '_lkUmNote'], `
       const LINK = { status: { console: { lastSeenAt: null, capabilities: { recheck: 'live' } }, mirrors: {} }, adm: { acts: [${JSON.stringify({ ...ROW, type: 'intakeSave' })}], aErr: null } };
       function esc(s) { return String(s); } function icS() { return ''; } function _lkEvents() { return {}; } function _lkWord(a, b) { return b; }
       function _lkRevLine() { return ''; } function _lkVerb(t) { return t; } function progBar() { return ''; } function _lkAt() { return ''; }`);

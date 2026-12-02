@@ -13,7 +13,7 @@ import { loadIndexHtml } from './helpers/extract-fn';
 // concatenation sinks ('<b>' + x.name), and JS-string-in-attribute contexts (phoneLink handles
 // its own) — see S2-xss-taint.md.
 const PROPS = 'name|notes?|text|address|answers?|label|title|reason|firstName|lastName|fullName|leaderName|studentName|groupName|stepName|flowName|message|email|mobile|phone|suburb|school';
-const SAFE_WRAPPERS = new Set(['esc', 'phoneLink', '_lkNoteCount', 'localeCompare', 'includes', 'indexOf', 'startsWith', 'has', 'get', 'test']);
+const SAFE_WRAPPERS = new Set(['esc', '_icJs', 'phoneLink', '_lkNoteCount', 'localeCompare', 'includes', 'indexOf', 'startsWith', 'has', 'get', 'test']);
 const NON_RENDER_AFTER = /^\s*(\)*\s*(\?|&&|===?|!==?|(\|\||&&)[^?:`]*\?)|\.(length|localeCompare|includes|indexOf|startsWith|toLowerCase|trim|split)\b)/;
 // Lines reviewed and accepted (value is a constant or already-safe HTML). Keep this short.
 const ALLOW: Record<number, string> = {};
@@ -141,7 +141,7 @@ const HANDLER_ALLOW = new Set([
   'wk ? ", \'" + wk + "\'" : \'\'', 'isParent ? \'true\' : \'false\'', 'anyPlaced ? \'fit\' : \'all\'', '!r.ignored', "diff.includes('modules.intakeAdmin')",
   'g.id', 'r.id', 'to[x.kind]', // CA module: g.id is co-<grade><f/m>, r.id is lg<n> or a UUID (lane C section 3); to = a fixed table
   // Whole handler bodies built from code, never data
-  'act', 'click', 'on', 'opts.click(s)', '_navClick(it)', "here && m.id === 'new-youth' ? '' : m.open",
+  'act', 'click', 'on', 'js' /* _ikClBlocksHtml: built from _icJs and numbers */, 'opts.click(s)', '_navClick(it)', "here && m.id === 'new-youth' ? '' : m.open",
   'resetText', "_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : ''",
   // phoneLink cleans its own (quote and backslash stripped, then escaped; _smsHref encodes ')
   'd', 'fn', '_smsHref(d, defaultMsg)', '_smsHref(d, _fillSmsTemplate(customTpl, firstName))',
