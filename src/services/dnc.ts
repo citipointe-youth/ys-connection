@@ -52,7 +52,7 @@ export function makeDnc(link?: Pick<ILinkRepository, 'roster'>): Dnc & ConsentLo
       const consentOn = r.consentOn ?? null, notReceivedOn = r.notReceivedOn ?? null;
       // the flag is read first: all = none whatever the dates; unknown/missing = unknown
       const state: ConsentStatus['state'] = r.consent === 'all' ? 'none' : !r.consent || r.consent === 'unknown' ? 'unknown'
-        : consentOn ? 'on-file' : notReceivedOn ? 'not-received' : 'none';
+        : consentOn ? 'on-file' : notReceivedOn ? 'not-received' : r.consent === 'ok' ? 'unknown' : 'none'; // ok = a consent date exists, so none delivered means unknown
       return { state, consentOn, notReceivedOn, asOf: r.updatedAt, stale: now - Date.parse(r.updatedAt) > STALE_MS };
     },
     async forActor(actor) {
