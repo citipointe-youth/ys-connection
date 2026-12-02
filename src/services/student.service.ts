@@ -8,12 +8,14 @@ import type { Actor } from '../core/entities/user';
 import { computeQuad } from '../core/types/enums';
 import { MINISTRY_CONFIG_DEFAULTS, assertGradesInRange } from '../core/ministry-config';
 import { NotFoundError } from '../core/errors/app-error';
-import { makeDnc, type Dnc } from './dnc';
+import { makeDnc, type Dnc, type ConsentLookup, type ConsentStatus } from './dnc';
 import { isRealDob } from './terms';
 import { offRoster } from './link-rules';
 
 /** R1: every student read carries `dnc`; phones are null for a DNC student unless admin/oversight. */
 export type StudentView = Student & { dnc: boolean };
+/** Rev 28 (E): the student detail also carries the consent status (same RBAC as the student). */
+export type StudentDetail = StudentView & { consentStatus: ConsentStatus };
 
 const CreateStudentSchema = z.object({
   firstName: z.string().min(1),
@@ -41,7 +43,7 @@ export interface OffRosterRow { id: string; name: string; grade: number | null; 
 
 export interface StudentService {
   list(actor: Actor, filter?: { grade?: number; gender?: string; query?: string; unconnected?: boolean; crossGrade?: boolean }): Promise<StudentView[]>;
-  get(actor: Actor, id: string): Promise<StudentView>;
+  get(actor: Actor, id: string): Promise<StudentDetail>;
   create(actor: Actor, input: unknown): Promise<Student>;
   update(actor: Actor, id: string, input: unknown): Promise<Student>;
   remove(actor: Actor, id: string): Promise<void>;
@@ -68,7 +70,7 @@ export function makeStudentService(
   // the container always supplies it in production. When absent, remove() simply
   // doesn't cascade-delete prayers (today's pre-M1 behaviour).
   prayerRepo?: IPrayerRepository,
-  dnc: Dnc = makeDnc(), // R1: optional; absent = nobody is DNC
+  dnc: Dnc & ConsentLookup = makeDnc(), // R1: optional; absent = nobody is DNC
   offRosterDeps?: OffRosterDeps,
 ): StudentService {
   // Structure config for scoping (cohortModel/genderPolicy, §5). Optional repo so
@@ -164,7 +166,7 @@ export function makeStudentService(
       if (actor.role !== 'leader' && !studentRecordVisible(actor, s, structure)) throw new NotFoundError('Student not found');
 
       const mark = await dnc.forActor(actor);
-      return mark(phonesHidden(actor, s, structure) ? stripSensitive(s) : s, s.id);
+      return { ...mark(phonesHidden(actor, s, structure) ? stripSensitive(s) : s, s.id), consentStatus: await dnc.consentStatus(s.id) };
     },
 
     async create(actor, input) {
