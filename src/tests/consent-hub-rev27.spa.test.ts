@@ -7,8 +7,8 @@ const HTML = loadIndexHtml();
 describe('2a: the unclear card says to mark it in the console while the claim lacks unclearMark', () => {
   const { _lkUmNote } = loadFns(['_lkUmNote']);
   it('an intake or consent row, console without the cap: the note; with the cap, or another type: none', () => {
-    expect(_lkUmNote('intakeSave', { unclearMark: 'off' })).toContain('Also mark it in the console');
-    expect(_lkUmNote('consentSave', {})).toContain("console's Unclear saves");
+    expect(_lkUmNote('intakeSave', { unclearMark: 'off' })).toContain('The console keeps its own hold until you mark it there too (Unclear saves).');
+    expect(_lkUmNote('consentSave', {})).toContain('(Unclear saves)');
     expect(_lkUmNote('intakeSave', { unclearMark: 'live' })).toBe('');
     expect(_lkUmNote('checkIn', {})).toBe('');
   });
@@ -70,9 +70,9 @@ describe('3c: the count and the per-name lines', () => {
   it('a linked name offers Approve in Elvanto and Decline; an unlinked one Decline and Leave pending', () => {
     const e = blkEnv();
     const h = strip(e._ikClBlocksHtml(FORM([BL(0, { linkedId: P(1) }), BL(1), BL(2, { personId: P(3), status: 'approved' })]), 0, ST_OK));
-    expect(h).toContain('Jamie Sample: Pending · linked on the console');
-    expect(h).toContain('Riley Sample: Pending · not linked');
-    expect(h).toContain('Morgan Sample: Approved');
+    expect(h).toContain('Jamie Sample Pending Linked on the console');
+    expect(h).toContain('Riley Sample Pending Not linked');
+    expect(h).toContain('Morgan Sample Approved');
     expect((h.match(/Approve in Elvanto/g) || []).length).toBe(1); // only the linked, pending name
     expect((h.match(/Leave pending/g) || []).length).toBe(1);      // only the unlinked one
     expect((h.match(/Decline/g) || []).length).toBe(2);
@@ -87,7 +87,7 @@ describe('3c: the count and the per-name lines', () => {
   it('a left-pending name shows Undo; its mark posts as a block row (uuid:digit)', () => {
     const e = blkEnv();
     const h = e._ikClBlocksHtml(FORM([BL(1, { later: true })]), 0, ST_OK);
-    expect(strip(h)).toContain('Riley Sample: Left pending');
+    expect(strip(h)).toContain('Riley Sample Left pending');
     expect(strip(h)).toContain('Undo');
     expect(h).toContain(`${P(90)}:1`);
   });
@@ -133,6 +133,31 @@ describe('rev 27 gate fixes (YS 1-3)', () => {
     const d = { forms: { student: { values: { first: 'Ava', last: 'Nguyen' } }, parent: { values: { first: 'Jo', last: 'Nguyen' } } } };
     expect(f._ikResultLine({ action: 'category', role: 'student', key: 'category:student:ysVisitor:x' }, d)).toBe('Moved Ava to Visitors');
     expect(f._ikResultLine({ action: 'category', role: 'student', key: 'category:student:newPeople:x' }, d)).toBe('Moved Ava to New People');
+  });
+});
+
+describe('hub polish: block rows and the form foot', () => {
+  it('each block row carries a toned status tag and a name-bearing aria-label on every button', () => {
+    const e = blkEnv();
+    const h = e._ikClBlocksHtml(FORM([BL(0, { linkedId: P(1) }), BL(1, { name: "O'Neil <b>" }), BL(2, { personId: P(3), status: 'approved' })]), 0, ST_OK);
+    expect(h).toContain('class="lk-tag ik-ok">Approved<');
+    expect(h).toContain('class="lk-tag ik-wait">Pending<');
+    expect(h).toContain('aria-label="Approve Jamie Sample"');
+    expect(h).toContain('aria-label="Decline Jamie Sample"');
+    expect(h).toContain('aria-label="Leave pending O&#39;Neil &lt;b&gt;"');
+    expect(h).not.toContain('<b>');
+    expect(e._ikClBlocksHtml(FORM([BL(0, { status: 'declined' })]), 0, ST_OK)).toContain('class="lk-tag ik-bad">Declined<');
+  });
+  it('a block wrapper is marked lk-blk and the lone-action grid rules skip a card holding one', () => {
+    const e = blkEnv();
+    expect(e._ikClBlocksHtml(FORM([BL(0)]), 0, ST_OK)).toContain('class="lk-mt lk-blk"');
+    const css = HTML.split(/\r?\n/).filter((l) => l.startsWith('.rc:has(>.rc-foot>:only-child)') || l.startsWith('.rc:not(:has(.lk-blk))>'));
+    expect(css.length).toBe(6);
+    css.forEach((l) => expect(l).toContain(':not(:has(.lk-blk))'));
+  });
+  it('a Profile archived hub row adds the existing hold sentence under the reason', () => {
+    expect(HTML).toContain("(r[1] === 'Profile archived' ? `<div class=\"lk-d\">${esc(IK_HOLD[r[1]])}</div>` : '')");
+    expect(HTML).toContain("'Profile archived': 'This profile is archived. Unarchive it to finish this family.'");
   });
 });
 

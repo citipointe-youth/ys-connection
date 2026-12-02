@@ -950,13 +950,15 @@ body:has(.lk-toast.show) #toast{z-index:302;bottom:calc(130px + var(--safe-b))} 
 .rc{display:flex;flex-wrap:wrap;align-items:last baseline;gap:0 var(--s3);position:relative;padding:var(--s3) var(--s4);margin-bottom:var(--s3)}
 .rc>*{flex:1 1 100%;min-width:0}
 .rc>.rc-foot{margin-top:var(--s2)}
-.rc>:has(+.rc-foot>:only-child){flex:1 1 auto}
-.rc>.rc-foot:has(>:only-child){flex:0 1 auto;margin-left:auto}
+.rc:not(:has(.lk-blk))>:has(+.rc-foot>:only-child){flex:1 1 auto}
+.rc:not(:has(.lk-blk))>.rc-foot:has(>:only-child){flex:0 1 auto;margin-left:auto}
 /* A lone action beside plain meta lines (no Form|Profile grid) sits in a right column spanning them, bottom-aligned. */
-.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)){display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
-.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis))>*{grid-column:1/-1}
-.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis))>:not(.rc-top,.rc-foot){grid-column:1}
-.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis))>.rc-foot{grid-column:2;grid-row:2/span 6;align-self:end;margin:var(--s1) 0 0}
+.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)):not(:has(.lk-blk)){display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
+.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)):not(:has(.lk-blk))>*{grid-column:1/-1}
+.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)):not(:has(.lk-blk))>:not(.rc-top,.rc-foot){grid-column:1}
+.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)):not(:has(.lk-blk))>.rc-foot{grid-column:2;grid-row:2/span 6;align-self:end;margin:var(--s1) 0 0}
+/* rev 27 block rows: the child's name 14px/600 with a status tag; their buttons sit in their own foot, the form foot below is a normal full-width one. */
+.lk-bn{display:flex;align-items:center;gap:var(--s2);font-size:14px;font-weight:600}
 button.rc-go{padding:0;text-align:left}
 .rc-top{display:flex;align-items:flex-start;gap:var(--s2)}
 .rc-top>.lk-nm{flex:1 1 auto;min-width:0}
@@ -13908,7 +13910,7 @@ function _lkRcHtml(id, caps) {
 // Rev 27 (2a): an intake or consent save also lives in the console's own sent-log. Until its claim lists unclearMark, the admin marks it there too.
 function _lkUmNote(type, caps) {
   if (!/^(intake|consent)/.test(type) || (caps && caps.unclearMark === 'live')) return '';
-  return `<div class="lk-d lk-mt">Also mark it in the console's Unclear saves, or its hold stays.</div>`;
+  return `<div class="lk-d lk-mt">The console keeps its own hold until you mark it there too (Unclear saves).</div>`;
 }
 // Saved / Not saved settled the row: Landed / Not landed have nothing left to mark.
 function _lkRcDone(id) { const r = _LK_RC[id]; return !!r && (r.state === 'saved' || r.state === 'not-saved'); }
@@ -15243,7 +15245,7 @@ function _hubFamRow(f, fi) {
   const many = f.kids.length > 1;
   return `<div class="li lk-row rc" role="button" tabindex="0" onclick="_hubOpen(${Number(fi)}, 0)"><div class="rc-top"><div class="lk-nm">${esc(f.title)}</div>`
     + `<span class="rc-pills">${f.kids.map((c) => _hubChip(c, many) + _hubSaveTag(c)).join('')}</span>${icS('chevr')}</div>`
-    + f.kids.flatMap((c) => c.reasons.map((r) => `<div class="lk-st ${r[0] === 'waiting' ? 'grey' : r[0] === 'hold' ? 'wait' : 'bad'}">${esc((many ? c.name + ': ' : '') + r[1])}</div>`)).join('')
+    + f.kids.flatMap((c) => c.reasons.map((r) => `<div class="lk-st ${r[0] === 'waiting' ? 'grey' : r[0] === 'hold' ? 'wait' : 'bad'}">${esc((many ? c.name + ': ' : '') + r[1])}</div>` + (r[1] === 'Profile archived' ? `<div class="lk-d">${esc(IK_HOLD[r[1]])}</div>` : ''))).join('')
     + f.kids.map((c) => _hubDeclBtn(c, many)).join('') + '</div>';
 }
 // Rev 24 Decline: a needs-you or ready row (the one the family opens) can be declined; the console is told with an intakeMark.
@@ -16044,7 +16046,7 @@ function _ikClBlocksHtml(f, i, st) {
   return f.blocks.map((b) => {
     const n = _ikBlkNow(f, b), pid = _ikBlkPid(b), busy = !!n.fx && ['asking', 'pending', 'claimed'].includes(n.fx.status), ft = n.fx && n.fx.status !== 'sent' ? _ikFixText(n.fx, st, b.name) : null; // a sent block shows as Approved / Declined
     const word = n.status === 'approved' ? 'Approved' : n.status === 'declined' ? 'Declined' : n.later ? 'Left pending' : 'Pending';
-    const btn = (label, cls, js) => '<button type="button" class="btn ' + cls + ' btn-sm" onclick="' + js + '">' + esc(label) + '</button>';
+    const btn = (label, cls, js) => '<button type="button" class="btn ' + cls + ' btn-sm" aria-label="' + esc(label.replace(' in Elvanto', '') + ' ' + b.name) + '" onclick="' + js + '">' + esc(label) + '</button>';
     let acts = '';
     if (n.status === 'pending' && !busy) {
       const ap = pid && can ? btn('Approve in Elvanto', 'btn-primary', '_ikBlkOpen(' + i + ',' + b.i + ",'approve')") : '';
@@ -16052,7 +16054,8 @@ function _ikClBlocksHtml(f, i, st) {
       acts = n.later ? btn('Undo', 'btn-secondary', '_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId + ':' + b.i) + ",'undo')")
         : ap + dc + (pid || !f.submitted || !can ? '' : btn('Leave pending', 'btn-secondary', '_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId + ':' + b.i) + ",'later')"));
     }
-    return '<div class="lk-mt"><div class="lk-d">' + esc(b.name + ': ' + word + (pid ? (b.personId ? '' : ' · linked on the console') : ' · not linked')) + '</div>'
+    const tone = n.status === 'approved' ? 'ik-ok' : n.status === 'declined' ? 'ik-bad' : 'ik-wait', meta = pid ? (b.personId ? '' : 'Linked on the console') : 'Not linked';
+    return '<div class="lk-mt lk-blk"><div class="lk-bn"><span>' + esc(b.name) + '</span><span class="lk-tag ' + tone + '">' + esc(word) + '</span></div>' + (meta ? '<div class="lk-d">' + esc(meta) + '</div>' : '')
       + (ft ? '<div class="lk-st ' + ft[0] + '" role="status">' + esc(ft[1]) + '</div>' : '') + (acts ? '<div class="rc-foot">' + acts + '</div>' : '') + '</div>';
   }).join('');
 }
