@@ -15,7 +15,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   '_ikIssueText', '_ikMob', '_ikMobText', '_ikUnkeep', '_ikPickParent', '_ikSaveHtml', '_ikFamilyHtml', '_ikConsentHtml', '_ikLoad', '_ikLoadRow', '_ikAfterLoad',
   '_ikSchedule', '_ikLeave',
   // R2 Consents sub-menus + R8 Save all (run 2026-10-15)
-  '_ikReadyRows', '_ikSaveAllItems', '_ikSaveAllGo',
+  '_ikReadyRows', '_ikSaveAllItems', '_ikSkipLabel', '_ikSaveAllGo',
   '_ikLk', '_ikLkBusy', '_ikLkItem', '_ikLkGate', '_ikLkReason', '_ikLkGo', '_ikLkErr',
   '_ikLkApply', '_ikLkPoll', '_ikFormChip', '_ikFormLines', '_ikFormRowEnd', '_ikAnd', '_ikFormName', 'tidyName', '_ikMisLines', '_ikMisVal',
   '_ikFixText', '_ikFixOpen', '_ikFixGo', '_ikFixPoll',

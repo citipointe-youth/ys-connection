@@ -4,6 +4,21 @@ All changes since the project was first uploaded to GitHub (2026-06-12).
 Original codebase was copied from the youth-allocation-platform project.
 
 -------------------------------------------------------------------------------
+SVC6M AT INGEST 2026-12-03  (ysc-v191, migration 0061, LINK_REV 28 unchanged)
+-------------------------------------------------------------------------------
+- Fix: GET /link/intake returned 503 "The database was busy" in bursts. Each call
+  read the roster and counted attendance for every Inactive-held row, and the
+  hub's All view fetches every date at once and polls, which used up the
+  connection pool (and failed the console's pushes with it).
+- The services-in-6-months count is now worked out once, when the console's
+  consent plan for that date is ingested, and stored on the row
+  (link_intake_rows.svc6m, migration 0061). The GET only reads it. A row pushed
+  before 0061 shows "Services: not known" until its date is next pushed.
+- Save all / Text all / consent Save all: when every row is skipped, the toast
+  now says why, grouped with counts (no names), e.g. "35 not saved: 30 over 2
+  hours old (tap Refresh), 5 need a choice".
+
+-------------------------------------------------------------------------------
 INACTIVE DEFAULT 2026-12-03  (ysc-v190, LINK_REV 28 unchanged)
 -------------------------------------------------------------------------------
 - Consent hub: an Inactive student with no choice is now Ready by default and
