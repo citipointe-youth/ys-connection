@@ -263,7 +263,7 @@ function unclearMarkPayload(r: OutboxRow, landed: boolean): { ref: string; lande
   if (!r.sentLogKey || r.sentLogKey.length > 400) return null;
   const date = (r.payload as { date?: unknown }).date;
   const mode = r.type === 'intakeSave' || r.type === 'intakeText' ? 'intake' : r.type === 'consentSave' ? 'consent' : null;
-  return { ref: r.id, landed, sentLogKey: r.sentLogKey, push: mode && typeof date === 'string' && /^d{4}-d{2}-d{2}$/.test(date) ? { mode, date } : null };
+  return { ref: r.id, landed, sentLogKey: r.sentLogKey, push: mode && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { mode, date } : null };
 }
 /** S5: how far a long console job has got (POST /sync/push/progress); stale after 2 min, or once `after` (the push it
  *  leads to) has landed. null = nothing known (the SPA slides its bar). */

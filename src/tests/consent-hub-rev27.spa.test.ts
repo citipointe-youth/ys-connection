@@ -144,3 +144,26 @@ describe('3d: an intake Decline also offers to decline the one matching single-n
     expect(HTML).toMatch(/_hubMarkRow\('form', p\.day, p\.sub, 'decline'\)/);
   });
 });
+
+describe('4c: Send again follows its new outbox row to Landed or Failed', () => {
+  const { _elRsWords, _elRsPoll } = loadFns(['_elRsWords', '_elRsPoll'], `
+    const calls = { fresh: [], paint: {} };
+    const API = { fresh: async (p) => { calls.fresh.push(p); return [globalThis.__act]; } };
+    const document = { getElementById: (id) => id.startsWith('el-rs-st-') ? calls.paint : (globalThis.__btn = globalThis.__btn || { remove() { globalThis.__removed = true; }, dataset: {} }) };`,
+  ['_elRsWords', '_elRsPoll']);
+  it('the words for each status', () => {
+    expect(_elRsWords({ status: 'sent' })).toEqual(['Landed', 'ok']);
+    expect(_elRsWords({ status: 'refused', detail: 'Not in Elvanto' })[0]).toBe('Failed: Not in Elvanto');
+    expect(_elRsWords({ status: 'unclear' })[0]).toContain('Failed');
+    expect(_elRsWords({ status: 'pending' })[1]).toBe('wait');
+  });
+  it('a landed row says Landed and the Send again button goes', async () => {
+    (globalThis as any).__act = { status: 'sent' };
+    await _elRsPoll(0, 'id-1');
+    expect((globalThis as any).__removed).toBe(true);
+  });
+  it('the resend answer carries the row id and the Who? modal polls it', () => {
+    expect(HTML).toContain('if (res && res.id) _elRsPoll(i, res.id);');
+    expect(HTML).toContain('id="el-rs-st-${i}"');
+  });
+});

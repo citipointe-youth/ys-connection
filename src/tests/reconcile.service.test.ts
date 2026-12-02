@@ -231,7 +231,7 @@ describe('reconcile.resend', () => {
   });
   it('a check-in: a new checkIn row with the sent payload, no note, made by the admin; a second tap while it waits is a duplicate', async () => {
     const h = await setup();
-    expect(await h.svc.resend(ADMIN, { kind: 'checkin', personId: P(1), date: DAY })).toEqual({ ok: true, type: 'checkIn' });
+    expect(await h.svc.resend(ADMIN, { kind: 'checkin', personId: P(1), date: DAY })).toEqual({ ok: true, type: 'checkIn', id: expect.any(String) });
     const [row] = await h.queued();
     expect(row).toMatchObject({ type: 'checkIn', status: 'pending', payload: CHECK.payload, note: null, createdBy: 'u-admin', serviceDate: DAY,
       personId: P(1), dedupeKey: `checkIn:${ST}:${P(1)}` });
@@ -243,7 +243,7 @@ describe('reconcile.resend', () => {
     const FT = sent({ type: 'firstTimerCheckIn', serviceDate: DAY, personId: P(1),
       payload: { serviceTimeId: ST, serviceId: SVC, firstName: 'Ava', lastName: 'Test', grade: 9, gender: 'female' } });
     h.link.listActions = async () => [FT] as OutboxRow[];
-    expect(await h.svc.resend(ADMIN, { kind: 'checkin', personId: P(1), date: DAY })).toEqual({ ok: true, type: 'checkIn' });
+    expect(await h.svc.resend(ADMIN, { kind: 'checkin', personId: P(1), date: DAY })).toEqual({ ok: true, type: 'checkIn', id: expect.any(String) });
     expect((await h.queued())[0]).toMatchObject({ type: 'checkIn', payload: { serviceTimeId: ST, serviceId: SVC, personId: P(1) } });
   });
   it('F1: a check-in followed by a check-out is never sent again (it would check in a child who has left)', async () => {
@@ -256,22 +256,22 @@ describe('reconcile.resend', () => {
     expect(await h.queued()).toEqual([]);
     // a check-out BEFORE the check-in (an earlier visit) does not block it
     h.link.listActions = async () => [IN, { ...OUT, createdAt: '2026-10-20T07:00:00.000Z' }] as OutboxRow[];
-    expect(await h.svc.resend(ADMIN, { kind: 'checkin', personId: P(1), date: DAY })).toEqual({ ok: true, type: 'checkIn' });
+    expect(await h.svc.resend(ADMIN, { kind: 'checkin', personId: P(1), date: DAY })).toEqual({ ok: true, type: 'checkIn', id: expect.any(String) });
   });
   it('a member change: the same type again', async () => {
     const h = await setup();
-    expect(await h.svc.resend(ADMIN, { kind: 'member', groupId: G, personId: P(1), op: 'add' })).toEqual({ ok: true, type: 'addGroupMember' });
+    expect(await h.svc.resend(ADMIN, { kind: 'member', groupId: G, personId: P(1), op: 'add' })).toEqual({ ok: true, type: 'addGroupMember', id: expect.any(String) });
     expect((await h.queued())[0]).toMatchObject({ type: 'addGroupMember', payload: { groupId: G, personId: P(1) } });
   });
   it('a lifegroup report in Elvanto: an editReport of that report, base = what Elvanto has (the groups mirror)', async () => {
     const h = await setup();
-    expect(await h.svc.resend(ADMIN, { kind: 'lifegroup', groupId: G, date: DAY })).toEqual({ ok: true, type: 'editReport' });
+    expect(await h.svc.resend(ADMIN, { kind: 'lifegroup', groupId: G, date: DAY })).toEqual({ ok: true, type: 'editReport', id: expect.any(String) });
     expect((await h.queued())[0]).toMatchObject({ type: 'editReport', note: null, leaderName: 'Dana Day', payload: { ...REP.payload, reportId: R1,
       base: { date: DAY, didNotMeet: false, attendees: [], guests: 0, serviceTimeId: null } } });
   });
   it('a lifegroup report Elvanto does not have: submitReport again; one Elvanto will not let the app edit is refused', async () => {
     const h = await setup({ lastReport: null });
-    expect(await h.svc.resend(ADMIN, { kind: 'lifegroup', groupId: G, date: DAY })).toEqual({ ok: true, type: 'submitReport' });
+    expect(await h.svc.resend(ADMIN, { kind: 'lifegroup', groupId: G, date: DAY })).toEqual({ ok: true, type: 'submitReport', id: expect.any(String) });
     expect((await h.queued())[0]).toMatchObject({ type: 'submitReport', payload: REP.payload });
     const b = await setup({ lastReport: { ...report, editable: false, blocked: 'multi-service' } });
     await expect(b.svc.resend(ADMIN, { kind: 'lifegroup', groupId: G, date: DAY })).rejects.toMatchObject({ statusCode: 400 });
