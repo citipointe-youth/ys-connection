@@ -106,6 +106,8 @@ export interface IServiceAttendanceRepository {
   saveMany(records: ServiceAttendance[]): Promise<void>;
   deleteAll(): Promise<void>;
   findAll(): Promise<ServiceAttendance[]>;
+  /** Attended, valid sessions dated on or after sinceYmd, per student (a student with none is absent from the map). One query. */
+  countAttendedSince(studentIds: string[], sinceYmd: string): Promise<Map<string, number>>;
 }
 
 export interface ILifegroupRepository extends IRepository<Lifegroup> {

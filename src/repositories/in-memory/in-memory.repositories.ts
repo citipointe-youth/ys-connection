@@ -256,12 +256,23 @@ export class InMemoryServiceAttendanceRepository
 {
   private store: ServiceAttendance[] = [];
 
+  /** `sessions` is only needed for countAttendedSince (session dates live there). */
+  constructor(private sessions?: IServiceSessionRepository) {}
+
   async init(): Promise<void> {
     this.store = [];
   }
 
   async findAll(): Promise<ServiceAttendance[]> {
     return [...this.store];
+  }
+
+  async countAttendedSince(studentIds: string[], sinceYmd: string): Promise<Map<string, number>> {
+    const ids = new Set(studentIds);
+    const ok = new Set(((await this.sessions?.findAll()) ?? []).filter((s) => s.isValid && s.sessionDate >= sinceYmd).map((s) => s.id));
+    const out = new Map<string, number>();
+    for (const r of this.store) if (r.attended && ids.has(r.studentId) && ok.has(r.sessionId)) out.set(r.studentId, (out.get(r.studentId) ?? 0) + 1);
+    return out;
   }
 
   async findBySession(sessionId: string): Promise<ServiceAttendance[]> {

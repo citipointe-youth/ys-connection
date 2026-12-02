@@ -13,7 +13,7 @@ import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import { consentsHubOn } from '../core/module-tree';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILinkIntakeRepository, IntakeMode, IntakeRowWrite } from '../repositories/interfaces/link-intake.repository';
-import type { ISettingsRepository } from '../repositories/interfaces/entity-repositories';
+import type { IServiceAttendanceRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import type { ErrorLogService } from './error-log.service';
 import type { LinkStatus } from './link.service';
 import { canUseIntakeAdmin } from './access-control';
@@ -27,11 +27,13 @@ const HURRY_VIEW_MS = 30 * 60_000;             // R1: an admin opened Intake in 
 const REFRESH_ASK_MS = 10 * 60_000;            // R2: a refresh ask is offered to the console for 10 min only
 const REFRESH_BACK_DAYS = 56;                  // a Refresh may ask for a date up to 8 weeks back
 const NEAR_PURGE_DAYS = REFRESH_BACK_DAYS - 14;  // F4 (2026-11-21): an unprocessed row this old is listed as near the clear-out
+const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text (rev 27, 4a)
+const SVC_WINDOW_DAYS = 182;                  // "services in 6 months"
 const INTAKE: readonly string[] = INTAKE_TYPES;
 export const isIntakeType = (t: ActionType) => INTAKE.includes(t);
 // A form mark ('form': an unmatched consent form) is in no plan list, so it never matches an intake/consent mode.
 const modeOf = (t: ActionType, p?: Record<string, unknown>): IntakeMode | 'form' =>
-  (t === 'intakeMark' ? (p as { mode: IntakeMode | 'form' }).mode : t === 'unclearMark' ? 'form' : t === 'consentSave' ? 'consent' : 'intake'); // rev 27: an unclear mark is in no plan row either
+  (t === 'intakeMark' ? (p as { mode: IntakeMode | 'form' }).mode : t === 'unclearMark' ? 'form' : t === 'consentSave' || t === 'consentChoice' ? 'consent' : 'intake'); // rev 27: an unclear mark is in no plan row either
 
 const Ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Mode = z.enum(['intake', 'consent']);
@@ -76,6 +78,10 @@ export async function checkIntakeItem(repo: ILinkIntakeRepository, type: ActionT
     return;
   }
   if (now.getTime() - Date.parse(d.takenAt!) > INTAKE_STALE_MS) throw new IntakeStale();
+  if (type === 'consentChoice') { // rev 28: a button on one consent plan row; no step keys to check (the console plans the steps from the mark)
+    if (!(await repo.rows(mode, date)).some((r) => r.key === p.row)) throw new BadRequestError('This family is not in the plan. Refresh.');
+    return;
+  }
   const x = await repo.detail(mode, date, p.row as string);
   const plan = x?.detail as { steps?: StepLike[]; extras?: StepLike[] } | null | undefined;
   if (!plan || !Array.isArray(plan.steps)) throw new BadRequestError('This family is not in the plan. Refresh.');
@@ -116,6 +122,8 @@ export interface IntakeServiceDeps {
   intake: ILinkIntakeRepository; link: ILinkRepository; settings: ISettingsRepository;
   /** GET /link/status, for the console banner (online, last seen, capabilities, consoleLinkRev). */
   status: (actor: Actor) => Promise<LinkStatus>;
+  /** Rev 28: the attended-services count for Inactive-held consent rows (svc6m). Absent = the key is never added. */
+  attendance?: Pick<IServiceAttendanceRepository, 'countAttendedSince'>;
   now?: () => Date;
   errorLog?: Pick<ErrorLogService, 'record'>;
 }
@@ -164,9 +172,19 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       }
       const x = dates.find((y) => y.date === f.date);
       const acts = await actionsOf(f.mode, f.date);
+      // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" (null = no matched student). One query, none without such a row.
+      const held = f.mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD)) : [];
+      const studentOf = new Map<string, string | null>();
+      let svc = new Map<string, number>();
+      if (held.length) {
+        for (const r of await d.link.roster()) studentOf.set(r.personId, r.studentId);
+        const ids = [...new Set(held.map((r) => studentOf.get(r.personId ?? r.key)).filter((v): v is string => !!v))];
+        svc = await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -SVC_WINDOW_DAYS));
+      }
       return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
         rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.reason, outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
           personId: r.personId, family: r.family,
+          ...(held.includes(r) ? { svc6m: ((sid) => (sid ? svc.get(sid) ?? 0 : null))(studentOf.get(r.personId ?? r.key)) } : {}),
           actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
     },
 
