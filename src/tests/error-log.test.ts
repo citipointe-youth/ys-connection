@@ -157,7 +157,7 @@ describe('error-log.service', () => {
   it('list purges rows last seen more than 90 days ago', async () => {
     const { repo, svc } = mk();
     await repo.record(entry({ id: 'old', at: new Date(Date.parse('2026-10-13T10:00:00Z') - 91 * DAY).toISOString() }));
-    await repo.record(entry({ id: 'new', at: new Date(Date.parse('2026-10-13T10:00:00Z') - 89 * DAY).toISOString() }));
+    await repo.record(entry({ id: 'new', category: 'elvanto-form', at: new Date(Date.parse('2026-10-13T10:00:00Z') - 89 * DAY).toISOString() }));
     expect((await svc.list(admin)).rows.map((r) => r.id)).toEqual(['new']);
   });
 
@@ -386,6 +386,16 @@ describe('error-log.service', () => {
       await repo.record(linkRow('old', 'no-room', 'checkIn', ago(8)));
       await repo.record(linkRow('new', 'no-room', 'checkIn', ago(6)));
       expect((await svc.list(admin)).rows.map((r) => r.id)).toEqual(['new']);
+    });
+    it('4d: a server error in Act later goes after 30 days; Act now and other categories keep 90', async () => {
+      const { repo, svc } = mk(NOW);
+      await repo.record(entry({ id: 'later-old', at: ago(31) }));
+      await repo.record(entry({ id: 'later-new', at: ago(29) }));
+      await repo.record(entry({ id: 'now-old', code: 'SERVICE_UNAVAILABLE', tier: 'now', at: ago(31) }));
+      const ids = (await svc.list(admin)).rows.map((r) => r.id).sort();
+      expect(ids.includes('later-old')).toBe(false);
+      expect(ids).toContain('later-new');
+      expect(ids).toContain('now-old'); // SERVICE_UNAVAILABLE reads Act now
     });
     it('a later success of the same type clears a type-wide refusal', async () => {
       const T = ago(1);
