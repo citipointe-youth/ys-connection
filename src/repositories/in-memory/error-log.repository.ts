@@ -54,7 +54,7 @@ export class InMemoryErrorLogRepository implements IErrorLogRepository {
     return n;
   }
 
-  async purgeBefore(iso: string): Promise<void> {
-    for (const [k, r] of this.rows) if (r.lastSeen < iso) this.rows.delete(k);
+  async purgeBefore(iso: string, laterServerIso = iso): Promise<void> {
+    for (const [k, r] of this.rows) if (r.lastSeen < iso || (r.category === 'server' && r.tier === 'later' && r.lastSeen < laterServerIso)) this.rows.delete(k);
   }
 }

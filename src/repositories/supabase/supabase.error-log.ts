@@ -63,7 +63,7 @@ export class SupabaseErrorLogRepository implements IErrorLogRepository {
     return r.length;
   }
 
-  async purgeBefore(iso: string): Promise<void> {
-    await this.sql`delete from error_log where last_seen < ${iso}`;
+  async purgeBefore(iso: string, laterServerIso = iso): Promise<void> {
+    await this.sql`delete from error_log where last_seen < ${iso} or (category = 'server' and tier = 'later' and last_seen < ${laterServerIso})`;
   }
 }

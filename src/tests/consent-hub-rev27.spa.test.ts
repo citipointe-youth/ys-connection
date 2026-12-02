@@ -40,9 +40,10 @@ const FORM = (blocks: any[], o: any = {}) => ({ subId: P(90), name: 'Sample, Jam
   contactOptOut: false, total: '', otherOptOuts: [], names: [], linked: null, declined: false, formName: 'Jamie, Riley & Morgan Sample', blocks, ...o });
 const BL = (i: number, o: any = {}) => ({ i, name: ['Jamie', 'Riley', 'Morgan'][i] + ' Sample', personId: null, linkedId: null, status: 'pending', ...o });
 function blkEnv() {
-  return loadFns(['_ikBlkNow', '_ikClNeeds', '_ikClAllLinked', '_ikClBlocksHtml', '_ikBlkText', '_ikClDecl', 'esc', '_icJs'], `
+  return loadFns(['_ikBlkNow', '_ikClNeeds', '_ikClAllLinked', '_ikClBlocksHtml', '_ikFixText', '_ikClDecl', 'esc', '_icJs'], `
+    const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const _lkSeen = (x) => x;
     const I = { fixes: {}, decl: {} }; const _ik = () => I;
-    const _ikBlkPid = (b) => b.personId || b.linkedId || null;`, ['_ikBlkNow', '_ikClNeeds', '_ikClAllLinked', '_ikClBlocksHtml', '_ikBlkText', 'I']);
+    const _ikBlkPid = (b) => b.personId || b.linkedId || null;`, ['_ikBlkNow', '_ikClNeeds', '_ikClAllLinked', '_ikClBlocksHtml', '_ikFixText', 'I']);
 }
 const ST_OK = { console: { capabilities: { consentApprove: 'live' } } };
 
@@ -96,7 +97,7 @@ describe('3c: the count and the per-name lines', () => {
     const h = strip(e._ikClBlocksHtml(FORM([BL(0, { linkedId: P(1) })]), 0, ST_OK));
     expect(h).toContain('Waiting for the console.');
     expect(h).not.toContain('Approve in Elvanto');
-    expect(e._ikBlkText({ status: 'unclear' })![1]).toContain('Not sure it saved');
+    expect(e._ikFixText({ status: 'unclear' }, ST_OK, 'Jamie')![1]).toContain('may not have saved');
   });
   it('every name is escaped', () => {
     const e = blkEnv();
@@ -107,6 +108,31 @@ describe('3c: the count and the per-name lines', () => {
     expect(e._ikClAllLinked(FORM([BL(0, { linkedId: P(1) }), BL(1, { personId: P(2) })]))).toBe(true);
     expect(e._ikClAllLinked(FORM([BL(0, { linkedId: P(1) }), BL(1)]))).toBe(false);
     expect(e._ikClAllLinked({ subId: 'x' })).toBe(false);
+  });
+});
+
+describe('rev 27 gate fixes (YS 1-3)', () => {
+  it('1: a Decline on a block Elvanto has linked carries personId; an unlinked block sends null; Approve uses the console link too', () => {
+    const f = FORM([BL(0, { personId: P(1) }), BL(1, { linkedId: P(2) }), BL(2)]);
+    const e = loadFns(['_ikBlkOpen', '_ikBlkPid', 'esc'], `
+      const _ikFormName = (n) => n;
+      const I = { blkAsk: null }; const _ik = () => I; const _ikLk = () => ({ res: { rows: [__f] } });
+      const modal = () => {}; const _lkDay = (d) => d;`.replace('__f', JSON.stringify(f)), ['_ikBlkOpen', 'I']);
+    e._ikBlkOpen(0, 0, 'decline'); expect(e.I.blkAsk.personId).toBe(P(1));
+    e._ikBlkOpen(0, 1, 'decline'); expect(e.I.blkAsk.personId).toBeNull(); // console-linked only: Elvanto has no link to name
+    e._ikBlkOpen(0, 2, 'decline'); expect(e.I.blkAsk.personId).toBeNull();
+    e._ikBlkOpen(0, 1, 'approve'); expect(e.I.blkAsk.personId).toBe(P(2));
+  });
+  it('2: a row with blocks hides the old local Decline; a row without keeps it', () => {
+    const { _ikClDeclBtn, esc, _icJs } = loadFns(['_ikClDeclBtn', 'esc', '_icJs']);
+    expect(_ikClDeclBtn({ subId: P(1), submitted: '2026-11-20', declined: false, blocks: [BL(0)] }, false, null)).toBe('');
+    expect(_ikClDeclBtn({ subId: P(1), submitted: '2026-11-20', declined: false }, false, null)).toContain('Decline');
+  });
+  it('3: a ysVisitor category step reads "Moved X to Visitors"', () => {
+    const f = loadFns(['_ikVal', '_ikNm', '_ikNames', '_ikPoss', '_ikResultLine']);
+    const d = { forms: { student: { values: { first: 'Ava', last: 'Nguyen' } }, parent: { values: { first: 'Jo', last: 'Nguyen' } } } };
+    expect(f._ikResultLine({ action: 'category', role: 'student', key: 'category:student:ysVisitor:x' }, d)).toBe('Moved Ava to Visitors');
+    expect(f._ikResultLine({ action: 'category', role: 'student', key: 'category:student:newPeople:x' }, d)).toBe('Moved Ava to New People');
   });
 });
 

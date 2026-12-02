@@ -368,7 +368,7 @@ export const ConsentMismatchRow = z.object({ subId: Uuid, personId: Uuid, name: 
   linked: z.boolean().optional() }).strict(); // linked: rev 7 (C-1, F-36)
 // Rev 27 (3c): one child block of an unlinked consent form. personId = Elvanto's own link (null = "No Person Linked"); linkedId = the console link
 // naming this block; status = this block's Elvanto status; later = the admin's "Leave pending (attach later)" mark.
-export const ConsentBlock = z.object({ i: z.number().int().min(0).max(9), name: Cut(80), personId: Uuid.nullable(), linkedId: Uuid.nullable(),
+const ConsentBlock = z.object({ i: z.number().int().min(0).max(9), name: Cut(80), personId: Uuid.nullable(), linkedId: Uuid.nullable(),
   status: z.enum(['pending', 'approved', 'declined']), later: z.literal(true).optional() }).strict();
 // Run 2026-10-15b (L6): a consent form with no person in Elvanto, or one the console linked (linked = that person).
 export const ConsentUnlinkedRow = ConsentFormRow.omit({ personId: true }).extend({ names: z.array(Cut(80)).max(4),

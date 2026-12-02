@@ -37,6 +37,6 @@ export interface IErrorLogRepository {
    * clear (or vice versa) until the row is rewritten. Fix by recomputing tiers in the service and deleting by id.
    */
   removeAll(category?: ErrorCategory, tier?: ErrorTier): Promise<number>;
-  /** Deletes rows whose last_seen is before `iso`. */
-  purgeBefore(iso: string): Promise<void>;
+  /** Deletes rows whose last_seen is before `iso`, and (4d) stored-tier 'later' server rows last seen before `laterServerIso`; one delete. */
+  purgeBefore(iso: string, laterServerIso?: string): Promise<void>;
 }

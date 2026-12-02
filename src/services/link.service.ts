@@ -757,9 +757,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if ((p as { ref: string }).ref !== it.id) throw new BadRequestError('A lookup ref must be its own id.');
     } else if (it.type === 'consentLink') { // L6: console-local; nothing is checked in Elvanto, the app names the form and the person
       personId = (p as { personId: string | null }).personId;
-    } else if (it.type === 'consentFix') { // rev 6 (R2 c): the console re-checks the form; the app only names the person
-      personId = (p as { personId: string }).personId;
-    } else if (it.type === 'consentApprove') { // rev 27 (3b/3c): one child block approved or declined in Elvanto; the console checks the form and the block
+    } else if (it.type === 'consentFix' || it.type === 'consentApprove') { // consentFix (rev 6): the console re-checks the form, the app only names the person; consentApprove (rev 27): one child block, personId null for an unlinked one
       personId = (p as { personId: string | null }).personId;
     } else { // completeStep, removeFromFlowStep (rev 6), reassignStep (rev 22)
       const sp = p as unknown as { rowId: string; flowId: string; stepId: string; personId: string | null };
