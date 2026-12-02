@@ -13711,7 +13711,7 @@ function _lkEvents() {
     checkIn: 'Check-in', checkOut: 'Check-out', addGroupMember: 'Add to lifegroup', removeGroupMember: 'Remove from lifegroup',
     removeFromFlowStep: 'Remove from flow step' };
   ['firstTimerCheckIn', 'submitReport', 'editReport', 'completeStep', 'intakeAnswer', 'intakeSave', 'intakeText',
-    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink'].forEach((k) => { ev[k] = _lkVerb(k); });
+    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'unclearMark'].forEach((k) => { ev[k] = _lkVerb(k); });
   return ev;
 }
 // "Cody -> Sam (iPhone · Safari)": the arrow is the SVG icon; every value escaped.
@@ -13750,7 +13750,7 @@ async function _lkLogExport() {
 function _lkVerb(t) {
   return { checkIn: 'Check in', checkOut: 'Check out', firstTimerCheckIn: 'First-timer check-in', submitReport: 'Lifegroup report',
     editReport: 'Report edit', completeStep: 'Flow step', intakeAnswer: 'Intake answer', intakeSave: 'Intake save', intakeText: 'Intake text',
-    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link' }[t] || t;
+    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link', consentApprove: 'Consent approve', unclearMark: 'Unclear mark' }[t] || t;
 }
 // APP-63: words for the admin page, never raw codes (an unknown code still shows as itself).
 function _lkWord(kind, v) {
@@ -13794,7 +13794,7 @@ function _lkAdmStatusHtml() {
     <p class="lk-sub">Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.</p>
     <div class="lk-sec">Today</div>${LINK.adm.aErr ? `<p class="lk-sub">${esc(LINK.adm.aErr)}</p>` : !LINK.adm.acts ? progBar('Loading')
       : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}
-    ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')}<br>${esc(a.detail || 'No detail.')}
+    ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')}<br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
       ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">Landed</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not landed</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
 }
@@ -13880,6 +13880,11 @@ function _lkRcHtml(id, caps) {
   return `<div class="lk-mt" id="lk-rc-${esc(id)}">`
     + (again ? `<button type="button" class="btn btn-secondary btn-sm"${busy ? ' disabled' : ''} onclick="_lkRecheck('${esc(id)}')">${busy ? 'Checking…' : 'Check again'}</button>` : '')
     + (r ? `<div class="lk-st ${r.state === 'saved' ? 'ok' : busy ? 'wait' : 'bad'}" role="status">${esc(r.text)}</div>` : '') + '</div>';
+}
+// Rev 27 (2a): an intake or consent save also lives in the console's own sent-log. Until its claim lists unclearMark, the admin marks it there too.
+function _lkUmNote(type, caps) {
+  if (!/^(intake|consent)/.test(type) || (caps && caps.unclearMark === 'live')) return '';
+  return `<div class="lk-d lk-mt">Also mark it in the console's Unclear saves, or its hold stays.</div>`;
 }
 // Saved / Not saved settled the row: Landed / Not landed have nothing left to mark.
 function _lkRcDone(id) { const r = _LK_RC[id]; return !!r && (r.state === 'saved' || r.state === 'not-saved'); }
@@ -14119,7 +14124,7 @@ function _ikSaveBlock(det, list, st) {
   if (!list || !list.takenAt || list.stale) return 'Over 2 hours old. Tap Refresh.';
   const hs = det.detail.holds || [], wait = hs.length > 0 && hs.every((h) => h.text === 'Waiting for parent form'); // R1: the student may go
   if (row.status === 'needs-you' && !wait) return _ikHoldReason(det.detail) || 'Sort the lines at the top first.';
-  if (_ikOpenOf(acts, ['intakeAnswer'])) return 'Updating plan…';
+  if (_ikOpenOf(acts, ['intakeAnswer'])) return hs.some((h) => h.text === 'Unclear save — check in Elvanto') ? 'Check the unclear save first.' : 'Updating plan…'; // rev 27 (2c): the hold reason, not a plan update that cannot clear it
   if (_ikOpenOf(acts, ['intakeSave', 'consentSave', 'intakeText'])) return 'Waiting for the console';
   if (!_ikTodo(det.detail).length) return 'Nothing to save.';
   return '';
@@ -14772,6 +14777,7 @@ function _ikConsentHelp() {
     + [`For students whose first form was the Friday before, the parent's reply is form 3 of your youth forms.`,
       `A reply in the window (that ${_serviceDayName()} 00:00 to this ${_serviceDayName()} ${_consentCutoff().replace(/^0/, '')}, ${_tzCity()}) with the opt-out "Contact with my child" ticked, or anything in the total answer, is No contact: approve the form and remove the student from New People step 0.`,
       'A reply without the opt-out is Contact allowed: approve the form and complete step 0.',
+      'Consent already on file for the student, of any age, is Consent on file: no parent text is sent. Use that form and complete step 0.',
       'No reply is assume consent only with dated proof the parent was texted about this student: mark consent not received and complete step 0.',
       'A late, unmatched, unsure or double reply needs you.'].map((p) => `<p class="ik-line">${esc(p)}</p>`).join('') + '</div></details>';
 }
@@ -15605,6 +15611,7 @@ function _ikSaveAllGroups(items) {
   const DO = { 'Contact allowed': ['', 'approve the form, then complete New People step 0 (leaders can then contact them)'],
     'No contact': ['ik-chg-dnc', 'approve the form, then remove them from New People (DO NOT CONTACT)'],
     'No reply: assume consent': ['', 'mark consent not received, then complete New People step 0'],
+    'Consent on file': ['', 'use the consent already on file (no parent text), then complete New People step 0'],
     'Approve to profile': ['', "approve each form to that student's profile in Elvanto"] };
   const groups = new Map();
   for (const it of items) { const k = it.outcome || 'Other'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it.title); }
