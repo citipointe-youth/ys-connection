@@ -130,3 +130,17 @@ describe('rev 27 (3b): consentApprove and block marks', () => {
     expect(h.oc(await h.one(ADMIN, mark({ row: SUB, mark: 'undo' })))).toBe('saved');
   });
 });
+
+describe('rev 27 (2b): the push comes from the ref row (type and date)', () => {
+  it('an unclear intakeSave marks with push {intake, date}; the key never comes from the request', async () => {
+    const h = await setup();
+    const id = nid();
+    await h.link.insertAction({ id, type: 'intakeSave', payload: { date: '2026-10-16', row: u(7002), confirmed: ['k1'], one: true }, note: null, dedupeKey: 'is:'+id,
+      serviceDate: null, studentId: null, personId: null, createdBy: ADMIN_ID, leaderId: null, leaderName: null } as never);
+    await h.claim(20);
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id, outcome: 'unclear', sentLogKey: 'k1' }] });
+    expect(await h.svc.resolveUnclear(ADMIN, id, { landed: false, sentLogKey: 'evil', push: { mode: 'consent', date: '2020-01-01' } } as never)).toMatchObject({ marked: true });
+    const mark = (await h.link.listActions({ types: ['unclearMark'] }))[0]!;
+    expect(mark.payload).toEqual({ ref: id, landed: false, sentLogKey: 'k1', push: { mode: 'intake', date: '2026-10-16' } });
+  });
+});

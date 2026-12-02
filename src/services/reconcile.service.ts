@@ -46,7 +46,7 @@ export interface WhoLatest { ranAt: string | null; ok: boolean | null;
   members: { group: string; name: string; op: 'add' | 'remove'; groupId: string; personId: string }[];
   noId: string[] }
 export interface ReconcileService { rematch(): Promise<void>; run(): Promise<void>; latest(body: unknown): Promise<ReconcileLatest>; whoLatest(actor: Actor): Promise<WhoLatest>;
-  resend(actor: Actor, body: unknown): Promise<{ ok: true; type: ActionType }> }
+  resend(actor: Actor, body: unknown): Promise<{ ok: true; type: ActionType; id: string }> }
 
 // r21 L6b (T9): one Who? row's "Send again" (ids of an item in the latest run).
 const Id = z.string().uuid(), Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -194,7 +194,7 @@ export function makeReconcileService(d: ReconcileDeps): ReconcileService {
    * No double write: the console reads Elvanto first (checked in / already in or out of the group -> `already`, nothing sent);
    * a report Elvanto has goes as an editReport whose base is the groups mirror (Elvanto's state), so a changed report is refused.
    */
-  async function resend(actor: Actor, body: unknown): Promise<{ ok: true; type: ActionType }> {
+  async function resend(actor: Actor, body: unknown): Promise<{ ok: true; type: ActionType; id: string }> {
     assertCan(actor, 'admin:manage');
     await needLink();
     const parsed = ResendBody.safeParse(body);
@@ -249,9 +249,10 @@ export function makeReconcileService(d: ReconcileDeps): ReconcileService {
     if (con && (con.capabilities[type] ?? 'off') === 'off') throw new LinkUnavailable();
     const data = ok.data as Record<string, unknown>;
     // ponytail: no link_log line (the row's createdBy is the admin); add one if the activity log must list resends.
-    await d.link.insertAction({ id: randomUUID(), type, payload: data, note: null, dedupeKey: dedupeKey(type, data),
+    const id = randomUUID(); // 4c: handed back so the Who? modal can follow this row to Landed or Failed
+    await d.link.insertAction({ id, type, payload: data, note: null, dedupeKey: dedupeKey(type, data),
       serviceDate: src.serviceDate, studentId: src.studentId, personId: src.personId, createdBy: actor.id, leaderId: src.leaderId, leaderName: src.leaderName });
-    return { ok: true, type };
+    return { ok: true, type, id };
   }
 
   return { rematch, run, latest, whoLatest, resend };

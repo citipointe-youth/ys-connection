@@ -7951,16 +7951,40 @@ async function elWho(code) {
 let _elRs = [];
 function _elRsBtn(body) {
   const i = _elRs.push(body) - 1;
-  return ` <button type="button" class="btn btn-secondary btn-sm" id="el-rs-${i}" onclick="elResend(${i})">Send again</button>`;
+  return ` <button type="button" class="btn btn-secondary btn-sm" id="el-rs-${i}" onclick="elResend(${i})">Send again</button><span class="lk-d" id="el-rs-st-${i}" role="status"></span>`;
 }
 async function elResend(i) {
   const btn = document.getElementById('el-rs-' + i);
   if (!btn || btn.disabled) return;
   if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Send to Elvanto?'; return; }
   btn.disabled = true;
-  try { await API.post('/admin/reconcile/resend', _elRs[i]); } catch (e) { btn.disabled = false; btn.dataset.armed = ''; btn.textContent = 'Send again'; toast(e.message); return; }
+  let res;
+  try { res = await API.post('/admin/reconcile/resend', _elRs[i]); } catch (e) { btn.disabled = false; btn.dataset.armed = ''; btn.textContent = 'Send again'; toast(e.message); return; }
   btn.textContent = 'Queued';
   toast('Queued. The console sends it soon.');
+  if (res && res.id) _elRsPoll(i, res.id);
+}
+// 4c: follow the new outbox row: Landed once the console sent it, Failed (with the reason) if it refused or is unclear. Quiet after ~3 minutes: the console may be off.
+function _elRsWords(a) {
+  if (a.status === 'sent') return ['Landed', 'ok'];
+  if (a.status === 'refused') return ['Failed: ' + (a.detail || "the console couldn't do this. Do it in Elvanto."), 'bad'];
+  if (a.status === 'unclear') return ['Failed: not sure it saved. Check in Elvanto.', 'bad'];
+  if (a.status === 'cancelled') return ['Cancelled', 'bad'];
+  return a.status === 'claimed' ? ['The console is sending it…', 'wait'] : ['Waiting for the console…', 'wait'];
+}
+async function _elRsPoll(i, id) {
+  const paint = (t, cls) => { const el = document.getElementById('el-rs-st-' + i); if (el) { el.textContent = ' ' + t; el.className = 'lk-d lk-st ' + cls; } };
+  for (let n = 0; n < 60; n++) {
+    let a = null;
+    try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(id), true)) || [])[0] || null; } catch (e) { a = null; }
+    if (a) {
+      const w = _elRsWords(a); paint(w[0], w[1]);
+      if (a.status === 'sent') { const b = document.getElementById('el-rs-' + i); if (b) b.remove(); return; }
+      if (['refused', 'unclear', 'cancelled'].includes(a.status)) { const b = document.getElementById('el-rs-' + i); if (b) { b.disabled = false; b.dataset.armed = ''; b.textContent = 'Send again'; } return; }
+    }
+    await new Promise((ok) => setTimeout(ok, 3000));
+  }
+  paint('Still waiting. It goes when the console is back.', 'wait');
 }
 // end elResend
 function elToggle(id) { _elOpen = _elOpen === id ? '' : id; _elPaint(); }
