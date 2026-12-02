@@ -41,7 +41,9 @@ describe('Supabase SQL text (rev 28)', () => {
     const f = flat(src);
     expect(f).toContain('consent_on: p.consentOn ?? null');
     expect(f).toContain('not_received_on: p.notReceivedOn ?? null');
-    expect(f).toContain('consent_on = excluded.consent_on, not_received_on = excluded.not_received_on');
+    const cond = "${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all'))";
+    expect(f).toContain(`consent_on = case when ${cond} then link_roster.consent_on else excluded.consent_on end`);
+    expect(f).toContain(`not_received_on = case when ${cond} then link_roster.not_received_on else excluded.not_received_on end`);
   });
 });
 
@@ -74,9 +76,11 @@ describe('consentStatus', () => {
   it('a Not Received date and no consent date is not-received', async () => {
     expect(await status([row('s1', { notReceivedOn: '2026-02-01' })], 's1')).toMatchObject({ state: 'not-received', consentOn: null });
   });
-  it('flag ok or contact with no dates is none', async () => {
-    expect((await status([row('s1', { consent: 'ok' })], 's1')).state).toBe('none');
+  it('flag contact with no dates is none (opt-out ticked, no date)', async () => {
     expect((await status([row('s1', { consent: 'contact' })], 's1')).state).toBe('none');
+  });
+  it('R3 I2: flag ok with no consent date is unknown (the date was not delivered), not none', async () => {
+    expect((await status([row('s1', { consent: 'ok' })], 's1')).state).toBe('unknown');
   });
   it('flag unknown (or missing), or no roster row, is unknown', async () => {
     expect((await status([row('s1', { consent: 'unknown', consentOn: '2026-03-12' })], 's1')).state).toBe('unknown');

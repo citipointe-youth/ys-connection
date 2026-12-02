@@ -226,13 +226,19 @@ export class InMemoryLinkRepository implements ILinkRepository {
     const now = this.nowIso();
     if (kind === 'roster') {
       const seen = new Set<string>();
+      // rev 28: a push carrying no dates at all was built by a console that did not know them yet: keep the stored ones
+      const anyDates = (rows as LinkRosterPushRow[]).some((p) => p.consentOn || p.notReceivedOn);
       for (const p of rows as LinkRosterPushRow[]) {
         seen.add(p.personId);
         const old = this.rosterRows.get(p.personId);
+        const consent = stickyConsent(old?.consent, p.consent);
+        const sticky = (!p.consent || p.consent === 'unknown') && (old?.consent === 'contact' || old?.consent === 'all'); // the flag was kept: keep its dates too
+        const keepDates = !!old && (!anyDates || sticky);
         this.rosterRows.set(p.personId, { personId: p.personId, firstName: p.firstName, lastName: p.lastName,
           gender: p.gender, grade: p.grade, kind: p.kind, active: true, studentId: old?.studentId ?? null,
-          match: old?.match ?? 'none', updatedAt: now, consent: stickyConsent(old?.consent, p.consent),
-          consentOn: p.consentOn ?? null, notReceivedOn: p.notReceivedOn ?? null }); // rev 28: a full replace, absent = null
+          match: old?.match ?? 'none', updatedAt: now, consent,
+          consentOn: keepDates ? old.consentOn ?? null : p.consentOn ?? null,
+          notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null }); // rev 28: absent = null (see anyDates)
       }
       for (const r of this.rosterRows.values()) if (!seen.has(r.personId) && r.active) { r.active = false; r.updatedAt = now; }
     } else if (kind === 'services') {
