@@ -4,6 +4,18 @@ All changes since the project was first uploaded to GitHub (2026-06-12).
 Original codebase was copied from the youth-allocation-platform project.
 
 -------------------------------------------------------------------------------
+INACTIVE DEFAULT 2026-12-03  (ysc-v190, LINK_REV 28 unchanged)
+-------------------------------------------------------------------------------
+- Consent hub: an Inactive student with no choice is now Ready by default and
+  stays Inactive after the save (moved to Visitors to record consent, then back
+  to Inactive with the reason put back). The card says "Stays Inactive after the
+  save" with the services count, and offers Visitor, Church member and Decline to
+  change it. Save all includes these rows as their own group.
+- Services count: a student with no matched profile or no attendance now shows
+  "0 services in 6 months" instead of "Services: not known".
+- The hub's choice and Decline buttons are smaller (32 px), with tighter gaps.
+
+-------------------------------------------------------------------------------
 INACTIVE CONSENT BUTTONS 2026-12-03  (ysc-v189, migration 0060, LINK_REV 28)
 -------------------------------------------------------------------------------
 - Consent hub: a row held "Profile is Inactive" now has three buttons, Visitor,

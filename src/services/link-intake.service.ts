@@ -28,6 +28,13 @@ const REFRESH_ASK_MS = 10 * 60_000;            // R2: a refresh ask is offered t
 const REFRESH_BACK_DAYS = 56;                  // a Refresh may ask for a date up to 8 weeks back
 const NEAR_PURGE_DAYS = REFRESH_BACK_DAYS - 14;  // F4 (2026-11-21): an unprocessed row this old is listed as near the clear-out
 const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text (rev 27, 4a)
+// 3 Dec follow-up: the console's default for an Inactive student is Leave inactive but update: a Ready consent row with no hold whose todo steps
+// move the student to Visitors and back to Inactive (a tapped keepInactive not yet run looks the same). The push carries no flag (no LINK_REV),
+// so this side stores the row's reason as this text: the hub card names the default and offers the overrides, and svc6m covers the row.
+export const INACTIVE_DEFAULT = 'Stays Inactive after the save';
+const todoMove = (steps: readonly { key: string; action: string; state: string }[], t: string) => steps.some((s) => s.action === 'category' && s.state === 'todo' && s.key.endsWith(':' + t));
+const reasonOf = (r: { holds: readonly { text: string }[]; steps: readonly { key: string; action: string; state: string }[] }, mode: IntakeMode) =>
+  r.holds[0]?.text ?? (mode === 'consent' && todoMove(r.steps, 'visitor') && todoMove(r.steps, 'inactive') ? INACTIVE_DEFAULT : '');
 const SVC_WINDOW_DAYS = 182;                  // "services in 6 months"
 const INTAKE: readonly string[] = INTAKE_TYPES;
 export const isIntakeType = (t: ActionType) => INTAKE.includes(t);
@@ -176,20 +183,21 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       }
       const x = dates.find((y) => y.date === f.date);
       const acts = await actionsOf(f.mode, f.date);
-      // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" (null = no matched student). One query, none without such a row.
-      const held = f.mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD)) : [];
+      // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" or (3 Dec) on its Leave-inactive default. One query, none
+      // without such a row. 3 Dec: no roster match, or a student with no attendance rows, is 0 (the roster is everyone seen in the same 182 days).
+      const held = f.mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD) || r.reason === INACTIVE_DEFAULT) : [];
       const heldSet = new Set(held);
       const studentOf = new Map<string, string | null>();
       let svc = new Map<string, number>();
       if (held.length) {
         for (const r of await roster()) studentOf.set(r.personId, r.studentId);
         const ids = [...new Set(held.map((r) => studentOf.get(r.personId ?? r.key)).filter((v): v is string => !!v))];
-        svc = await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -SVC_WINDOW_DAYS));
+        if (ids.length) svc = await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -SVC_WINDOW_DAYS));
       }
       return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
         rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.reason, outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
           personId: r.personId, family: r.family,
-          ...(heldSet.has(r) ? { svc6m: svc.get(studentOf.get(r.personId ?? r.key) ?? '') ?? null } : {}),
+          ...(heldSet.has(r) ? { svc6m: svc.get(studentOf.get(r.personId ?? r.key) ?? '') ?? 0 } : {}),
           actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
     },
 
@@ -260,7 +268,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     async push(kind: 'intakePlan' | 'consentPlan', req: z.infer<typeof IntakePush> | z.infer<typeof ConsentPush>, settings: AppSettings) {
       if (settings.ministryConfig.modules.intakeAdmin !== 'on') return { applied: false };
       const mode: IntakeMode = kind === 'intakePlan' ? 'intake' : 'consent';
-      const rows: IntakeRowWrite[] = req.rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.holds[0]?.text ?? '', outcome: 'outcome' in r ? r.outcome : '',
+      const rows: IntakeRowWrite[] = req.rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: reasonOf(r, mode), outcome: 'outcome' in r ? r.outcome : '',
         fromApp: 'fromApp' in r ? r.fromApp : false,
         declined: r.declined === true,
         hasText: mode === 'intake' && r.steps.some((s) => s.state === 'todo' && s.key.startsWith('complete:parent:')),
