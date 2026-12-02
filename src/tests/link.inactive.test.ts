@@ -26,8 +26,10 @@ const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOS
 
 // 3 Dec follow-up: the console's Leave-inactive default (no hold, Ready; the Visitors move first, the move back to Inactive last)
 const CAT = (t: string) => ({ key: `category:student:${P_HELD}:${t}`, action: 'category', role: 'student', text: `Set student to ${t}`, state: 'todo', alone: false, locked: false, sms: null, alts: [] });
+// review I2: a Consent-on-file default moves nothing; the console adds a done "Stays Inactive" category step
+const onFileDefault = (r: any) => ({ ...r, status: 'ready', holds: [], outcome: 'Consent on file', steps: [{ ...CAT('inactive'), key: `complete:student:${P_HELD}`, action: 'complete', text: 'Complete step 0' }, { ...CAT('inactive'), text: 'Stays Inactive', state: 'done' }] });
 const asDefault = (r: any) => ({ ...r, status: 'ready', holds: [], outcome: 'No reply: assume consent', steps: [CAT('visitor'), CAT('inactive')] });
-async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions?: [string, string, boolean, boolean][]; dflt?: boolean; roster?: boolean } = {}) {
+async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions?: [string, string, boolean, boolean][]; dflt?: boolean | 'onFile'; roster?: boolean | 'empty' } = {}) {
   const now = () => o.at ?? NOW;
   const link = new InMemoryLinkRepository({ now });
   const intakeRepo = new InMemoryLinkIntakeRepository(now);
@@ -45,7 +47,7 @@ async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions
     prevGrpAttended: 0, prevGrpTotal: 0, atRiskStatus: null, dataSource: null, createdAt: T0, updatedAt: T0 } as never);
   const meta = { takenAt: '2026-12-03T08:00:00.000Z', consoleId: u(601) };
   const person = (personId: string, firstName: string) => ({ personId, firstName, lastName: 'Example', gender: 'male' as const, grade: 9, kind: 'student' as const });
-  await link.replaceMirror('roster', o.roster === false ? [person(P_VISITOR, 'Sam')] : [person(P_HELD, 'Test'), person(P_VISITOR, 'Sam')], meta);
+  if (o.roster !== 'empty') await link.replaceMirror('roster', o.roster === false ? [person(P_VISITOR, 'Sam')] : [person(P_HELD, 'Test'), person(P_VISITOR, 'Sam')], meta);
   if (o.matched !== false) await link.setMatches([{ personId: P_HELD, studentId: S_HELD, match: 'manual' }]);
   // Sessions: 10, 100 and 200 days ago attended; plus an invalid one and a not-attended one inside the window (neither counts).
   const days: [string, string, boolean, boolean][] = o.sessions ?? [['a', ago(10), true, true], ['b', ago(100), true, true], ['c', ago(200), true, true], ['d', ago(5), true, false], ['e', ago(6), false, true]];
@@ -62,7 +64,7 @@ async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions
     capabilities: { consentChoice: 'live' }, linkRev: 28 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
   const plan = fx('push-consent-rev28.json');
   if (o.held === false) plan.rows = plan.rows.filter((r: any) => r.key !== P_HELD);
-  if (o.dflt) plan.rows = plan.rows.map((r: any) => (r.key === P_HELD ? asDefault(r) : r));
+  if (o.dflt) plan.rows = plan.rows.map((r: any) => (r.key === P_HELD ? (o.dflt === 'onFile' ? onFileDefault(r) : asDefault(r)) : r));
   await sync.push('consentPlan', plan);
   return { intake, intakeRepo, attendance, attendanceSpy, errorLog, svc, link, sync };
 }
@@ -73,10 +75,10 @@ describe('svc6m on Inactive-held consent rows', () => {
     const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
     expect(res.rows.find((r: any) => r.key === P_HELD).svc6m).toBe(2);
   });
-  it('an unmatched person is 0 (3 Dec: the roster is the svc window, so no match = no youth check-ins); a row with any other hold has no key', async () => {
+  it('on the roster with no matched student is null (review I3: seen, but YS cannot count them); a row with any other hold has no key', async () => {
     const h = await setup({ matched: false });
     const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
-    expect(res.rows.find((r: any) => r.key === P_HELD).svc6m).toBe(0);
+    expect(res.rows.find((r: any) => r.key === P_HELD).svc6m).toBeNull();
     const other = res.rows.find((r: any) => r.key === P_VISITOR);
     expect('svc6m' in other).toBe(false);
   });
@@ -111,9 +113,13 @@ describe('svc6m edges and "no data"', () => {
     const h = await setup({ sessions: [] });
     expect(await svcOf(h)).toBe(0);
   });
-  it('a person on no roster row is 0 too', async () => {
+  it('a person on no roster row is 0 (the roster is everyone seen in the window)', async () => {
     const h = await setup({ roster: false });
     expect(await svcOf(h)).toBe(0);
+  });
+  it('an empty roster (never pushed, or reset) is null, not 0 (review I3)', async () => {
+    const h = await setup({ roster: 'empty' });
+    expect(await svcOf(h)).toBeNull();
   });
   it('a student who has attendance rows but none attended in the window is a real 0', async () => {
     const h = await setup({ sessions: [['a', ago(300), true, true], ['b', ago(10), false, true]] });
@@ -142,6 +148,19 @@ describe('3 Dec follow-up: the Leave-inactive default row', () => {
     expect(r.svc6m).toBe(2);
     const dates: any = await h.intake.list(ADMIN, { mode: 'consent' });
     expect(dates.dates.find((x: any) => x.date === DATE).counts.ready).toBeGreaterThanOrEqual(1);
+  });
+  it('review I2: a Consent-on-file default (Complete todo, a done Stays Inactive step) is named too', async () => {
+    const h = await setup({ dflt: 'onFile' });
+    const r = ((await h.intake.list(ADMIN, { mode: 'consent', date: DATE })) as any).rows.find((x: any) => x.key === P_HELD);
+    expect([r.status, r.reason, r.svc6m]).toEqual(['ready', INACTIVE_DEFAULT, 2]);
+  });
+  it('review M2: a row with a consentChoice sent, pending or claimed is no longer read as the default', async () => {
+    const h = await setup({ dflt: true });
+    await h.svc.batch(ADMIN, { device: { id: 'dev-1', label: 'iPhone' }, sentAt: NOW.toISOString(),
+      items: [{ kind: 'action', id: u(950), type: 'consentChoice', payload: { date: DATE, row: P_HELD, choice: 'keepInactive' }, note: null, leaderId: null }] } as never);
+    const r = ((await h.intake.list(ADMIN, { mode: 'consent', date: DATE })) as any).rows.find((x: any) => x.key === P_HELD);
+    expect(r.reason).toBe('');
+    expect('svc6m' in r).toBe(false);
   });
   it('a Ready row without that shape keeps an empty reason and no svc6m', async () => {
     const h = await setup();
