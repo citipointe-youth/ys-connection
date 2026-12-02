@@ -158,6 +158,8 @@ export function dedupeKey(type: ActionType, payload: Record<string, unknown>): s
     case 'busConsentCheck': return 'bcc'; // rev 18: one open bus consent check at a time
     case 'recheck': return `rc:${p.ref}`; // rev 15 (L7): one open re-check per unclear row
     case 'doorSearch': return `ds:${p.ref}`; // rev 20: each search its own request (a newer one supersedes, link.service)
+    case 'unclearMark': return `um:${p.ref}`; // rev 27: one open mark per unclear row
+    case 'consentApprove': return `ca:${p.subId}:${p.block}`; // rev 27: one open approve/decline per child block of a form
     case 'intakeMark': return `im:${p.mode}:${p.date}:${p.row}`; // rev 24: a newer decline/undo of the row supersedes a pending one (link.service)
     case 'reassignStep': return `ra:${p.rowId}`; // rev 22: one open Reassign per row (a newer one supersedes the pending one, link.service)
   }

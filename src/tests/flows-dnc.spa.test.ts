@@ -422,7 +422,7 @@ describe('Y6c _lkVerb', () => {
   it('names every intake and consent type in words', () => {
     const v = loadFns(['_lkVerb']);
     const types = ACTION_TYPES.filter((t) => /^(intake|consent)/.test(t));
-    expect(types.length).toBe(8);
+    expect(types.length).toBe(9); // rev 27: + consentApprove
     for (const t of types) expect(v._lkVerb(t)).toMatch(/^[A-Z][a-z]+ [a-z]+$/);
     expect(v._lkVerb('checkIn')).toBe('Check in'); // the old ones unchanged
   });

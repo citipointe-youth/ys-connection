@@ -19,11 +19,12 @@ const LABELS: Record<(typeof ACTION_TYPES)[number], string> = {
   doorSearch: 'Door Elvanto search',
   reassignStep: 'Flow reassign',
   intakeMark: 'Intake mark',
+  unclearMark: 'Unclear mark', consentApprove: 'Consent approve',
 };
 // Spec 2026-10-22 §6.1: the audit source codes as the screens name them (a stored row never carries display text).
 const AUDIT_ROUTE_NAMES: Record<string, string> = { service: 'Youth service', group: 'Lifegroups', team: 'Student team',
   connect: 'Connect forms', decision: 'Decision forms' };
-const CONSENT_RAISE = new Set(['consentSave', 'consentFix', 'consentLink']);
+const CONSENT_RAISE = new Set(['consentSave', 'consentFix', 'consentLink', 'consentApprove']);
 const LEADER_TOLD = 'Nothing to do; the leader was told to';
 const UNCLEAR_FIX = "Check it in Elvanto, then tap Landed or Not landed in Admin > Elvanto link, or on the console's Services, Lifegroups or Flows page.";
 // L7 (2026-10-21): only where Check again is there: a RECHECK_TYPES row while the newest console lists recheck live.

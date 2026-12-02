@@ -45,6 +45,7 @@
   { "text": "Cannot edit the parent's mobile", "code": "cannot-edit" },
   { "text": "Waiting for replies until Friday 9 am", "code": "waiting-replies" },
   { "text": "Profile is in Dummyton Category: consent fields hidden until moved to New People", "code": "profile-in" },
+  { "text": "Profile is Inactive: consent fields hidden until moved to New People", "code": "profile-in" },
   { "text": "Sample's consent form must be approved first. Approve it in Elvanto, then Save this one again.", "code": "first-child-pending" },
   { "text": "The first child on this form must be approved first. Approve them in Elvanto, then Save this one again.", "code": "first-child-pending" }
 ]

@@ -184,7 +184,7 @@ describe('intake repo (Supabase): SQL text + encryption at rest', () => {
 
 describe('link_outbox: intake expiry and purge', () => {
   const link = readFileSync(join(__dirname, '..', 'repositories', 'supabase', 'supabase.link.ts'), 'utf8').replace(/\s+/g, ' ');
-  const LIST = "('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark')";
+  const LIST = "('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark')";
   it('Supabase: a 24 h sweep for the intake types (too-old), notes nulled when final, rows deleted after 14 days', () => {
     expect(LIST).toBe(`(${INTAKE_TYPES.map((t) => `'${t}'`).join(',')})`);
     expect(link).toContain(`select id from link_outbox where status = 'pending' and created_at < now() - interval '24 hours' and type in ${LIST}`);

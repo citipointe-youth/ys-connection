@@ -22,7 +22,7 @@ const STARTS: readonly (readonly [string, HoldCode])[] = [
   ['Unmatched consent form', 'unmatched-consent-form'], ['Parent not texted yet', 'parent-not-texted'],
   ['Parent texted? Could not read', 'parent-texted-unreadable'], ['Parent texted? No dated record', 'parent-texted-no-record'],
   ['Parent texted, but no dated record', 'parent-texted-no-record'], ['Parent texted late', 'parent-texted-late'], ['Cannot edit ', 'cannot-edit'],
-  ['Waiting for replies until ', 'waiting-replies'], ['Profile is in ', 'profile-in'],
+  ['Waiting for replies until ', 'waiting-replies'], ['Profile is ', 'profile-in'], // 'Profile is in <category>: ...' (S1) and 'Profile is Inactive: ...' (rev 27, 4a)
   ['The first child on this form must be approved first', 'first-child-pending'],
 ];
 // "<name>'s consent form must be approved first...": the name leads, so this one matches inside the text.

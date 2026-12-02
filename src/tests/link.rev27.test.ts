@@ -1,0 +1,132 @@
+// Rev 27 (consent hub, 2026-12-02): resolveUnclear queues unclearMark (key and push built server-side), consentApprove and block intakeMark queue for a rev 27 console only.
+import { describe, it, expect } from 'vitest';
+import { makeLinkService, LINK_RATE_MAX, LINK_RATE_WINDOW_MS } from '../services/link.service';
+import { makeSyncService } from '../services/sync.service';
+import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
+import { InMemoryLinkIntakeRepository } from '../repositories/in-memory/link-intake.repository';
+import {
+  InMemorySettingsRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemoryUserRepository,
+  InMemoryServiceSessionRepository, InMemoryServiceAttendanceRepository,
+} from '../repositories/in-memory';
+import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
+import { brisbaneElvanto } from './helpers/brisbane-elvanto';
+import { RateLimiter } from '../utils/rate-limiter';
+import type { Actor } from '../core/entities/user';
+
+const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const NOW = new Date('2026-10-16T09:00:00.000Z');
+const BNE = MINISTRY_CONFIG_DEFAULTS.structure; // Y3a: Brisbane's time zone, youth night and consent cut-off, injected
+const T0 = '2026-10-01T00:00:00.000Z';
+const ADMIN_ID = u(1), DIR_ID = u(2), QUAD_ID = u(3), L_DANA = u(301), CONSOLE = u(601);
+const P_DNC = u(101), P_OK = u(102), P_UNK = u(103), P_OK2 = u(104);
+const FLOW = u(511), NP = u(512), STEP1 = u(521), STEP0 = u(522);
+const FR_DNC = u(501), FR_OK = u(502), FR_C_OK = u(503), FR_C_UNK = u(504), FR_C_OK2 = u(505);
+const actor = (id: string, role: string, o: Partial<Actor> = {}): Actor =>
+  ({ id, role: role as Actor['role'], displayName: `${role} login`, grade: null, quad: null, gender: null, leaderId: null, ...o });
+const ADMIN = actor(ADMIN_ID, 'admin'), OVERSIGHT = actor(DIR_ID, 'oversight'), QUAD = actor(QUAD_ID, 'quad', { quad: 'g79' });
+const DEV = { id: 'dev-1', label: 'test' };
+let idn = 9000;
+const nid = () => u(++idn);
+const ALL = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live',
+  removeFromFlowStep: 'live', consentLookup: 'live', consentFix: 'live', consentLink: 'live', unclearMark: 'live', consentApprove: 'live', intakeSave: 'live', intakeMark: 'live' } as const;
+
+async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object } = {}) {
+  const link = new InMemoryLinkRepository({ now: () => NOW });
+  const intake = new InMemoryLinkIntakeRepository(() => NOW);
+  const settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository(), leaders = new InMemoryLeaderRepository();
+  const users = new InMemoryUserRepository(), sessions = new InMemoryServiceSessionRepository(), attendance = new InMemoryServiceAttendanceRepository();
+  for (const r of [settings, students, leaders, users, sessions, attendance]) await r.init();
+  await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, elvanto: o.elvanto ?? brisbaneElvanto(), // Y2a: Brisbane's flow prefixes, injected
+    modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, flows: 'on', intakeAdmin: o.intakeAdmin ?? 'on' } } } as never);
+  for (const [id, email, role] of [[ADMIN_ID, 'admin', 'admin'], [DIR_ID, 'oversight', 'oversight'], [QUAD_ID, 'g79', 'quad']] as const) {
+    await users.save({ id, email, displayName: `${email} name`, role, status: 'active', createdAt: T0, updatedAt: T0 } as never);
+  }
+  await leaders.save({ id: L_DANA, fullName: 'Dana Day', gender: 'female', grades: [8, 9], active: true, createdByGrade: null,
+    smsTemplate: null, createdAt: T0, updatedAt: T0 } as never);
+  const row = (rowId: string, flowId: string, flowName: string, stepId: string, stepName: string, personId: string, consent: string) => ({
+    rowId, flowId, flowName, stepId, stepName, stepOrder: 2, personId, name: 'Sample Kid', due: null, assignedTo: '',
+    grade: 8, gender: 'female', mobile: '0400000001', mobileIsParent: false, consent });
+  const NPN = 'Brisbane - Youth - New People 2026';
+  await link.replaceMirror('flows', [
+    row(FR_DNC, FLOW, 'Follow up', STEP1, 'Call', P_DNC, 'contact'),
+    row(FR_OK, FLOW, 'Follow up', STEP1, 'Call', P_OK, 'ok'),
+    row(FR_C_OK, NP, NPN, STEP0, 'Step 0 - wait', P_OK, 'ok'),
+    row(FR_C_UNK, NP, NPN, STEP0, 'Step 0 - wait', P_UNK, 'unknown'),
+    row(FR_C_OK2, NP, NPN, STEP0, 'Step 0 - wait', P_OK2, 'ok'),
+  ], { takenAt: '2026-10-16T08:00:00.000Z', consoleId: CONSOLE });
+  const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
+    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => NOW, intake });
+  const sync = makeSyncService({ link, settings, students, users, now: () => NOW });
+  const claim = (max = 20, caps: Record<string, string> = ALL) => sync.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC',
+    consoleVersion: '1', inWindow: false, pollSeconds: 60, capabilities: caps, max, leaseSeconds: 300, linkRev: 27 });
+  await claim(0);
+  const one = async (a: Actor, item: object) => (await svc.batch(a, { device: DEV, items: [item] })).results[0]!;
+  const oc = (r: { outcome: string; code?: string }) => (r.outcome === 'refused' ? r.code : r.outcome);
+  return { link, intake, svc, sync, claim, one, oc };
+}
+
+const SUB = u(801);
+// One unclear completeStep (Dana's "I am"), with the console's own sent-log key.
+async function unclearRow(h: Awaited<ReturnType<typeof setup>>, caps: Record<string, string> = ALL) {
+  const id = nid();
+  const a = { kind: 'action', id, type: 'completeStep', payload: { rowId: FR_OK, flowId: FLOW, stepId: STEP1, personId: P_OK, notePrivate: false }, note: 'Called mum.', leaderId: L_DANA };
+  expect(h.oc(await h.one(ADMIN, a))).toBe('saved');
+  await h.claim(20, caps);
+  await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id, outcome: 'unclear', sentLogKey: `complete:ys:${FR_OK}` }] });
+  return id;
+}
+
+describe('rev 27 (2b): resolveUnclear queues the console mark', () => {
+  it('queues unclearMark with the key from the row; the console gets it on its next claim; a later console resolved is already-final', async () => {
+    const h = await setup();
+    const id = await unclearRow(h);
+    expect(await h.svc.resolveUnclear(ADMIN, id, { landed: true })).toEqual({ ok: true, status: 'sent', marked: true });
+    const mark = (await h.link.listActions({ types: ['unclearMark'] }))[0]!;
+    expect(mark).toMatchObject({ status: 'pending', dedupeKey: `um:${id}` });
+    expect(mark.payload).toEqual({ ref: id, landed: true, sentLogKey: `complete:ys:${FR_OK}`, push: null });
+    const got = (await h.claim(20)).rows.find((r) => r.type === 'unclearMark')!;
+    expect(got.payload).toEqual(mark.payload);
+    // the console posts resolved on the ref row after marking: nothing changes
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id, outcome: 'resolved', landed: true }] });
+    expect((await h.link.getAction(id))!.status).toBe('sent');
+  });
+  it('a console without the capability (or no key) resolves locally only, no mark', async () => {
+    const h = await setup();
+    const { unclearMark: _u, ...OLD } = ALL;
+    await h.claim(0, OLD);
+    const id = await unclearRow(h, OLD);
+    expect(await h.svc.resolveUnclear(ADMIN, id, { landed: false })).toEqual({ ok: true, status: 'refused' });
+    expect(await h.link.listActions({ types: ['unclearMark'] })).toHaveLength(0);
+  });
+  it('unclearMark is never taken from a phone: the batch refuses it', async () => {
+    const h = await setup();
+    const bad = { kind: 'action', id: nid(), type: 'unclearMark', payload: { ref: u(1), landed: true, sentLogKey: 'k', push: null }, note: null, leaderId: null };
+    expect(h.oc(await h.one(ADMIN, bad))).toBe('BAD_REQUEST');
+  });
+});
+
+describe('rev 27 (3b): consentApprove and block marks', () => {
+  it('consentApprove queues for admin only, one open per block; approve needs a person; fixKey is per block', async () => {
+    const h = await setup();
+    const ap = { kind: 'action', id: nid(), type: 'consentApprove', payload: { subId: SUB, block: 1, personId: P_OK, decision: 'approve' }, note: null, leaderId: null };
+    expect(h.oc(await h.one(OVERSIGHT, ap))).toBe('FORBIDDEN');
+    expect(h.oc(await h.one(ADMIN, { ...ap, payload: { ...ap.payload, personId: null } }))).toBe('VALIDATION_ERROR');
+    expect(h.oc(await h.one(ADMIN, ap))).toBe('saved');
+    expect(h.oc(await h.one(ADMIN, { ...ap, id: nid() }))).toBe('duplicate');
+    expect(h.oc(await h.one(ADMIN, { ...ap, id: nid(), payload: { ...ap.payload, block: 2, personId: null, decision: 'decline' } }))).toBe('saved');
+    const keys = ((await h.svc.listActions(ADMIN, { type: 'consentApprove' })) as any[]).map((a) => a.fixKey).sort();
+    expect(keys).toEqual([`ca:${SUB}:1`, `ca:${SUB}:2`]);
+    const got = (await h.claim()).rows.filter((r) => r.type === 'consentApprove');
+    expect(got.map((r) => r.payload.block).sort()).toEqual([1, 2]);
+  });
+  it('a block or later intakeMark waits for a console that said linkRev >= 27 (older: LINK_UNAVAILABLE)', async () => {
+    const h = await setup();
+    const mark = (payload: object) => ({ kind: 'action', id: nid(), type: 'intakeMark', payload: { mode: 'form', date: '2026-10-09', ...payload }, note: null, leaderId: null });
+    expect(h.oc(await h.one(ADMIN, mark({ row: `${SUB}:1`, mark: 'later' })))).toBe('saved');
+    expect(h.oc(await h.one(ADMIN, mark({ row: SUB, mark: 'decline' })))).toBe('saved'); // the old shape needs no rev
+    await h.sync.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC', consoleVersion: '1', inWindow: false, pollSeconds: 60,
+      capabilities: ALL, max: 0, leaseSeconds: 300, linkRev: 26 });
+    expect(h.oc(await h.one(ADMIN, mark({ row: `${SUB}:2`, mark: 'decline' })))).toBe('LINK_UNAVAILABLE');
+    expect(h.oc(await h.one(ADMIN, mark({ row: SUB, mark: 'undo' })))).toBe('saved');
+  });
+});

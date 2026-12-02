@@ -51,7 +51,12 @@ export const LINK_CONTRACT_VERSION = 1;
 // console older or newer than the app can claim and is leased only the types both know. MIN_CONSOLE_REV stays 12.
 // Rev 26 also (C2-2): the claim reply drops consentLink; consentSnap {ask, askedAt} goes to every console while the hub is on.
 // A rev-12 console built before console 2ca7360c (released 18-19 Oct 2026) still reads consentLink: against rev 26 it loses only that type.
-export const LINK_REV = 26;
+// Rev 27 (2026-12-02, consent hub round): types unclearMark {ref, landed, sentLogKey, push} (the admin's Landed / Not landed reaches the console's
+// own sent-log; built server-side from the unclear row) and consentApprove {subId, block, personId, decision} (approve or decline ONE child block of
+// a consent form in Elvanto); a consentPlan row's outcome may be 'Consent on file'; an unlinked-form row may carry blocks; intakeMark's row may
+// be <subId>:<block> (mode form) and its mark may be 'later'. Every new claim type is offered only once the console's last claim said linkRev >= 27
+// (rule 5). MIN_CONSOLE_REV stays 12. Shapes: 11.1 docs/superpowers/plans/2026-12-02-consent-hub-rev27-shapes.md.
+export const LINK_REV = 27;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -61,7 +66,7 @@ export const NOTE_FAILED_DETAIL = 'Removed; the note was not saved.';
 
 export const ACTION_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText',
-  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark'] as const;
+  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove'] as const;
 /** Rev 15 (L7): the unclear saves the console can re-check (read only). Not the intake chains, lookups or console-local links. */
 export const RECHECK_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'removeFromFlowStep', 'consentFix', 'reassignStep'] as const; // rev 22: reassignStep (the row's assignee uuid re-read)
@@ -69,7 +74,7 @@ export const RECHECK_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport
 export const CONSENT_LOOKUP_KINDS = ['forms', 'mismatches', 'unlinked', 'other'] as const;
 export type ConsentLookupKind = (typeof CONSENT_LOOKUP_KINDS)[number];
 /** Rev 6: the Consents screen's two types (admin only, module intakeAdmin; never leased while it is off). */
-export const CONSENT_TYPES = ['consentLookup', 'consentFix', 'consentLink'] as const;
+export const CONSENT_TYPES = ['consentLookup', 'consentFix', 'consentLink', 'consentApprove'] as const;
 /** Rev 6 (R1): the profile consent flag. contact = the "contact with my child" opt-out; all = TOTAL non-consent date. */
 export const CONSENT_FLAGS = ['ok', 'contact', 'all', 'unknown'] as const;
 export const isDnc = (c: string | null | undefined) => c === 'contact' || c === 'all';
@@ -78,7 +83,7 @@ export const isDnc = (c: string | null | undefined) => c === 'contact' || c === 
 export const stickyConsent = <C extends string>(old: C | null | undefined, next: C | null | undefined): C | null =>
   (next == null || next === 'unknown') && isDnc(old) ? (old as C) : (next ?? null);
 /** X19: the four intake types (24 h expiry, admin only, module intakeAdmin). */
-export const INTAKE_TYPES = ['intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'intakeMark'] as const;
+export const INTAKE_TYPES = ['intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'intakeMark', 'unclearMark'] as const;
 // PY-P3: 'shadowed' (the retired practice mode) is gone from the contract; the DB CHECK (0017) still allows it for old rows.
 export const STATUSES = ['pending', 'claimed', 'sent', 'refused', 'unclear', 'cancelled'] as const;
 export const OUTCOMES = ['sent', 'already', 'refused', 'unclear', 'retry', 'resolved', 'planned'] as const; // X19: planned = an intakeAnswer applied, nothing sent
@@ -111,6 +116,7 @@ const Text = (max: number) => z.string().max(max);
 const Cut = (max: number) => z.string().transform((s) => s.slice(0, max));
 const Grade = z.number().int().min(6).max(12).nullable(); // T2: grade 6 since LINK_REV 2
 const LinkRev = z.number().int().min(1).optional();
+const SubBlock = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9]$/);
 const Gender = z.enum(['male', 'female']);
 // A literal: the /sync handler checks the version BEFORE parsing, so a mismatch is 409 LINK_CONTRACT_MISMATCH, not 400.
 const Version = z.literal(LINK_CONTRACT_VERSION);
@@ -186,7 +192,17 @@ export const PAYLOAD_SCHEMAS = {
   // Rev 24: decline (or undo declining) one intake/consent plan row; ids and words only, no note.
   // 22 Nov 2026 (Tom): mode 'form' = an unmatched consent form (row = its subId, date = the day it was filled in); the console flags
   // it declined on its unlinked rows. A console without it refuses bad-answer and never sends declined, so the app hides the button.
-  intakeMark: z.object({ mode: z.enum(['intake', 'consent', 'form']), date: Ymd, row: Uuid, mark: z.enum(['decline', 'undo']) }).strict(),
+  // Rev 27: row may be '<subId>:<block>' (a form mark on ONE child block), and mark may be 'later' ("Leave pending, attach later"; one block only).
+  intakeMark: z.object({ mode: z.enum(['intake', 'consent', 'form']), date: Ymd, row: z.union([Uuid, SubBlock]), mark: z.enum(['decline', 'undo', 'later']) }).strict()
+    .refine((p) => !p.row.includes(':') || p.mode === 'form', 'a block row is a form mark')
+    .refine((p) => p.mark !== 'later' || p.row.includes(':'), 'later marks one block'),
+  // Rev 27 (2b): the admin's Landed / Not landed on an unclear row, handed to the console's own sent-log. sentLogKey and push are filled by the
+  // SERVER from the unclear row (never from the request body): the console accepts the mark only when linkState(ref).key equals sentLogKey.
+  unclearMark: z.object({ ref: Uuid, landed: z.boolean(), sentLogKey: StepKey,
+    push: z.object({ mode: z.enum(['intake', 'consent']), date: Ymd }).strict().nullable() }).strict(),
+  // Rev 27 (3b/3c): approve (or decline) ONE child block of a consent form in Elvanto. R7: approval is per child.
+  consentApprove: z.object({ subId: Uuid, block: z.number().int().min(0).max(9), personId: Uuid.nullable(), decision: z.enum(['approve', 'decline']) }).strict()
+    .refine((p) => p.decision === 'decline' || p.personId !== null, 'approve needs a person'),
 } satisfies Record<(typeof ACTION_TYPES)[number], z.ZodTypeAny>;
 
 // ---- POST /sync/claim (spec 3.2)
@@ -327,7 +343,7 @@ export const IntakeRow = z.object({ key: Uuid, status: PlanStatus, declined: z.l
   links: Links }).strict();
 export const ConsentRow = z.object({ key: Uuid, status: PlanStatus, declined: z.literal(true).optional(), // rev 24
   title: Cut(120), holds: z.array(Hold).max(10), stuck: z.array(StepKey).max(20).optional(), // rev 25
-  outcome: z.enum(['Contact allowed', 'No contact', 'No reply: assume consent', '']),
+  outcome: z.enum(['Contact allowed', 'No contact', 'No reply: assume consent', 'Consent on file', '']), // rev 27: Consent on file (R4-R6)
   consent: z.object({ ymd: Ymd.nullable(), contact: z.boolean(), total: Cut(40) }).strict().nullable(),
   consentNote: Cut(40), textedOn: Ymd.nullable(),
   profiles: z.object({ student: Profile.nullable() }).strict(),
@@ -350,13 +366,18 @@ export const CONSENT_DIFFS = ['consent date', 'TOTAL non-consent date', 'opt-out
 export const ConsentMismatchRow = z.object({ subId: Uuid, personId: Uuid, name: Cut(120), submitted: Ymd.nullable(),
   diffs: z.array(z.enum(CONSENT_DIFFS)).min(1).max(3), form: ConsentSide, profile: ConsentSide,
   linked: z.boolean().optional() }).strict(); // linked: rev 7 (C-1, F-36)
+// Rev 27 (3c): one child block of an unlinked consent form. personId = Elvanto's own link (null = "No Person Linked"); linkedId = the console link
+// naming this block; status = this block's Elvanto status; later = the admin's "Leave pending (attach later)" mark.
+export const ConsentBlock = z.object({ i: z.number().int().min(0).max(9), name: Cut(80), personId: Uuid.nullable(), linkedId: Uuid.nullable(),
+  status: z.enum(['pending', 'approved', 'declined']), later: z.literal(true).optional() }).strict();
 // Run 2026-10-15b (L6): a consent form with no person in Elvanto, or one the console linked (linked = that person).
 export const ConsentUnlinkedRow = ConsentFormRow.omit({ personId: true }).extend({ names: z.array(Cut(80)).max(4),
   linked: z.object({ personId: Uuid, name: Cut(120) }).strict().nullable(),
   // Rev 15 (L2): formName = the form's own first + last name fields ("Jamie, Riley & Morgan Sample"); linkedIds = every linked
   // person when the console linked 2+ (linked then names the first and linked.name lists them all).
   formName: Cut(120).optional(), linkedIds: z.array(Uuid).min(2).max(10).optional(),
-  declined: z.boolean().optional() }).strict(); // 22 Nov 2026: the admin's Decline (intakeMark mode 'form'); sent by a console that has it
+  declined: z.boolean().optional(), // 22 Nov 2026: the admin's Decline (intakeMark mode 'form'); sent by a console that has it
+  blocks: z.array(ConsentBlock).min(1).max(10).optional() }).strict(); // rev 27: one entry per child block; sent only to an app at rev >= 27
 // Rev 8 (Consents Other): a step-0 student in no pushed consent week. date = the earliest sign a parent was texted (Parent Consent
 // step 1 Complete): a confirmed console send ('console text') or a parent note naming the student ('parent note'); null = none, and
 // why says so. The row itself is never an input to a consent save or check; R8 (rev 10): the same date reaches the app as the
