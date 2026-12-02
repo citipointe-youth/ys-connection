@@ -6,7 +6,7 @@ import { loadIndexHtml, extractFn, SITE_TIME_SRC } from './helpers/extract-fn';
 
 const FNS = ['esc', 'tidyName', '_ikAnd', '_ikFormName', '_ikFormChip', '_ikFormLines', '_ikFormRowEnd', '_ikDmy', 'fmtDay',
   '_ikClCap', '_ikClNow', '_ikClText', '_ikClRow', '_ikClDeclBtn', '_ikClPick', '_ikClUnlink', '_ikClGo',
-  '_ikClAllLinked', '_ikClBlocksHtml', '_ikBlkNow', '_ikBlkPid', '_ikBlkText', '_ikClSplit', '_ikClSuggest', '_ikClRoster', '_ikClMulti', '_ikClBusy', '_ikClToLink', '_ikClWho', '_ikClMultiLines', '_ikClMultiAct', '_ikClAllOpen', '_ikClAllGo'];
+  '_ikClAllLinked', '_ikClBlocksHtml', '_ikBlkNow', '_ikBlkPid', '_ikFixText', '_ikClSplit', '_ikClSuggest', '_ikClRoster', '_ikClMulti', '_ikClBusy', '_ikClToLink', '_ikClWho', '_ikClMultiLines', '_ikClMultiAct', '_ikClAllOpen', '_ikClAllGo'];
 const HTML = loadIndexHtml();
 const BODY = SITE_TIME_SRC + '\n' + FNS.map((n) => extractFn(HTML, n)).join('\n');
 const strip = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
@@ -23,7 +23,7 @@ function env(rows: any[], roster: any = ROSTER) {
     const API = { fresh: () => { __t.fresh++; return Promise.resolve({ rows: [] }); } };
     const _ik = () => __I; const _ikLk = () => ({ res: { rows: __rows } });
     const _ikDraw = () => { __t.draws++; }; const _ikFixPoll = () => {};
-    const _lkDay = (d) => d; const _lkSeen = (d) => d; const _lkUuid = () => 'id-' + (++__t.n);
+    const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const _lkDay = (d) => d; const _lkSeen = (d) => d; const _lkUuid = () => 'id-' + (++__t.n);
     const modal = (h) => { __t.modal = h; }; const closeModal = () => {};
     const _ikPost = async (items) => { __t.posts.push(items); return __t.answer ? __t.answer(items) : items.map((it) => ({ kind: 'action', id: it.id, outcome: 'saved' })); };
     const _ikOutcome = (results, id) => (results || []).find((r) => r && r.kind === 'action' && r.id === id) || null;

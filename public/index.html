@@ -14348,7 +14348,7 @@ function _ikResultLine(x, d, now) {
   const n = _ikNames(d), parent = x.role === 'parent', who = ((parent ? n.parent : n.student) || '').split(' ')[0];
   const of = _ikPoss(who, parent ? 'parent' : 'student'), frm = x.role === 'consent' ? ' consent form' : ' form';
   const W = { approve: 'Approved ' + of + frm, approveNew: 'Approved ' + of + frm + ' (new profile)', unlink: 'Unlinked ' + of + ' form',
-    unarchive: 'Unarchived ' + (who || 'the profile'), familyLink: 'Linked the parent to the student', category: parent ? 'Set the parent to Affiliate' : 'Moved ' + (who || 'the student') + ' to New People',
+    unarchive: 'Unarchived ' + (who || 'the profile'), familyLink: 'Linked the parent to the student', category: parent ? 'Set the parent to Affiliate' : 'Moved ' + (who || 'the student') + (/:ysVisitor\b/.test(x.key || '') ? ' to Visitors' : ' to New People'),
     locDemo: "Set the parent's location and demographic", note: 'Added a note to the parent', removeFromStep: 'Removed from New People step 0',
     consentNotReceived: 'Marked consent not received', setField: 'Updated ' + of + ' profile', formFix: 'Corrected ' + of + ' form',
     complete: parent ? 'Parent texted' : 'Completed New People step 0', youthDemo: 'Ticked ' + of + ' Youth',
@@ -16038,20 +16038,11 @@ function _ikClNeeds(f) {
   if (!f.blocks) return true;
   return f.blocks.some((b) => { const n = _ikBlkNow(f, b); return n.status === 'pending' && !n.later; });
 }
-function _ikBlkText(a) {
-  if (!a) return null;
-  if (a.status === 'asking') return ['wait', 'Sending to the console…'];
-  if (a.status === 'pending') return ['wait', 'Waiting for the console.'];
-  if (a.status === 'claimed') return ['wait', 'The console is saving to Elvanto…'];
-  if (a.status === 'unclear') return ['bad', 'Not sure it saved. Check the form in Elvanto.'];
-  if (a.status === 'refused' || a.status === 'failed') return ['bad', /^Not (saved|sent)\b/i.test(a.detail || '') ? a.detail : 'Not saved: ' + (a.detail || "the console couldn't do this. Do it in Elvanto.")];
-  return null;
-}
 function _ikClBlocksHtml(f, i, st) {
   if (!f.blocks || !f.blocks.length) return '';
   const caps = (st && st.console && st.console.capabilities) || {}, can = !!caps.consentApprove && caps.consentApprove !== 'off';
   return f.blocks.map((b) => {
-    const n = _ikBlkNow(f, b), pid = _ikBlkPid(b), busy = !!n.fx && ['asking', 'pending', 'claimed'].includes(n.fx.status), ft = _ikBlkText(n.fx);
+    const n = _ikBlkNow(f, b), pid = _ikBlkPid(b), busy = !!n.fx && ['asking', 'pending', 'claimed'].includes(n.fx.status), ft = n.fx && n.fx.status !== 'sent' ? _ikFixText(n.fx, st, b.name) : null; // a sent block shows as Approved / Declined
     const word = n.status === 'approved' ? 'Approved' : n.status === 'declined' ? 'Declined' : n.later ? 'Left pending' : 'Pending';
     const btn = (label, cls, js) => '<button type="button" class="btn ' + cls + ' btn-sm" onclick="' + js + '">' + esc(label) + '</button>';
     let acts = '';
@@ -16070,7 +16061,7 @@ function _ikBlkOpen(i, bi, decision) {
   const x = _ikLk('unlinked'), f = x.res && (x.res.rows || [])[i], b = f && (f.blocks || []).find((q) => q.i === bi);
   if (!b) return;
   const ap = decision === 'approve';
-  _ik().blkAsk = { sub: f.subId, bi, decision, personId: ap ? _ikBlkPid(b) : null };
+  _ik().blkAsk = { sub: f.subId, bi, decision, personId: ap ? _ikBlkPid(b) : b.personId };
   modal('<div class="mo-title">' + esc((ap ? 'Approve ' : 'Decline ') + b.name + ' in Elvanto?') + '</div>'
     + '<div class="ik-line">' + esc(ap ? "Approves this name's part of the form in Elvanto. The other names on it are not changed." : "Declines this name's part of the form in Elvanto. The other names on it are not changed.") + '</div>'
     + '<p class="lk-sub">' + esc('Form: ' + _ikFormName(f.name) + (f.submitted ? ', filled in ' + _lkDay(f.submitted) : '')) + '</p>'
@@ -16102,7 +16093,7 @@ async function _ikBlkGo() {
 // 22 Nov 2026 (Tom): Decline an unmatched form (never attended, out of date). Only a console that sends declined (it keeps the mark)
 // and only an unlinked form with a fill-in day (the mark's date); it then sits under the Declined chip with Undo.
 function _ikClDeclBtn(f, busy, linked) {
-  if (busy || linked || !f || !('declined' in f) || !f.submitted) return '';
+  if (busy || linked || !f || (f.blocks && f.blocks.length) || !('declined' in f) || !f.submitted) return ''; // rev 27: the per-name Decline replaces it
   return '<div class="lk-mt"><button type="button" class="btn btn-secondary btn-sm" onclick="_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId) + ',' + _icJs('decline') + ')">Decline</button></div>';
 }
 // Declined now: this phone's tap (I.decl) until the console's push says the same, else the console's flag.
