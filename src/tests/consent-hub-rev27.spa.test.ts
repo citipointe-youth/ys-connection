@@ -32,3 +32,115 @@ describe('2c: an open answer on an unclear-held row says to check the unclear sa
     expect(env._ikSaveBlock(det('needs-you', ['Unclear save — check in Elvanto']), list, {})).toBe('Check the unclear save first.');
   });
 });
+
+// ---- 3b / 3c: per-name lines on an unlinked form
+const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const strip = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const FORM = (blocks: any[], o: any = {}) => ({ subId: P(90), name: 'Sample, Jamie, Riley & Morgan', submitted: '2026-11-20', status: 'pending', consentDate: '20/11/2026',
+  contactOptOut: false, total: '', otherOptOuts: [], names: [], linked: null, declined: false, formName: 'Jamie, Riley & Morgan Sample', blocks, ...o });
+const BL = (i: number, o: any = {}) => ({ i, name: ['Jamie', 'Riley', 'Morgan'][i] + ' Sample', personId: null, linkedId: null, status: 'pending', ...o });
+function blkEnv() {
+  return loadFns(['_ikBlkNow', '_ikClNeeds', '_ikClAllLinked', '_ikClBlocksHtml', '_ikBlkText', '_ikClDecl', 'esc', '_icJs'], `
+    const I = { fixes: {}, decl: {} }; const _ik = () => I;
+    const _ikBlkPid = (b) => b.personId || b.linkedId || null;`, ['_ikBlkNow', '_ikClNeeds', '_ikClAllLinked', '_ikClBlocksHtml', '_ikBlkText', 'I']);
+}
+const ST_OK = { console: { capabilities: { consentApprove: 'live' } } };
+
+describe('3c: the count and the per-name lines', () => {
+  it('no blocks (an older console): every undeclined form counts, as before', () => {
+    const e = blkEnv();
+    expect(e._ikClNeeds({ subId: P(1), submitted: '2026-11-20', declined: false })).toBe(true);
+    expect(e._ikClNeeds({ subId: P(1), submitted: '2026-11-20', declined: true })).toBe(false);
+  });
+  it('with blocks: counts while a name is pending and not left pending; declined, approved and left-pending names do not', () => {
+    const e = blkEnv();
+    expect(e._ikClNeeds(FORM([BL(0), BL(1), BL(2)]))).toBe(true);
+    expect(e._ikClNeeds(FORM([BL(0, { status: 'approved' }), BL(1, { status: 'declined' }), BL(2, { later: true })]))).toBe(false);
+    expect(e._ikClNeeds(FORM([BL(0, { status: 'approved' }), BL(2, { later: true }), BL(1)]))).toBe(true);
+  });
+  it('a tap on this phone counts at once: Leave pending and a sent approve drop the name from the count', () => {
+    const e = blkEnv();
+    const f = FORM([BL(0, { personId: P(1) }), BL(1)]);
+    e.I.decl[`form|2026-11-20|${P(90)}:1`] = true; // left pending now
+    expect(e._ikClNeeds(f)).toBe(true); // name 0 still pending
+    e.I.fixes[`ca:${P(90)}:0`] = { id: 'x', status: 'sent', decision: 'approve' };
+    expect(e._ikClNeeds(f)).toBe(false);
+  });
+  it('a linked name offers Approve in Elvanto and Decline; an unlinked one Decline and Leave pending', () => {
+    const e = blkEnv();
+    const h = strip(e._ikClBlocksHtml(FORM([BL(0, { linkedId: P(1) }), BL(1), BL(2, { personId: P(3), status: 'approved' })]), 0, ST_OK));
+    expect(h).toContain('Jamie Sample: Pending · linked on the console');
+    expect(h).toContain('Riley Sample: Pending · not linked');
+    expect(h).toContain('Morgan Sample: Approved');
+    expect((h.match(/Approve in Elvanto/g) || []).length).toBe(1); // only the linked, pending name
+    expect((h.match(/Leave pending/g) || []).length).toBe(1);      // only the unlinked one
+    expect((h.match(/Decline/g) || []).length).toBe(2);
+  });
+  it('a console without consentApprove gets no Approve or Decline; Leave pending stays (it is an intakeMark)', () => {
+    const e = blkEnv();
+    const h = strip(e._ikClBlocksHtml(FORM([BL(0, { linkedId: P(1) }), BL(1)]), 0, { console: { capabilities: {} } }));
+    expect(h).not.toContain('Approve in Elvanto');
+    expect(h).not.toContain('Decline');
+    expect(h).toContain('Leave pending');
+  });
+  it('a left-pending name shows Undo; its mark posts as a block row (uuid:digit)', () => {
+    const e = blkEnv();
+    const h = e._ikClBlocksHtml(FORM([BL(1, { later: true })]), 0, ST_OK);
+    expect(strip(h)).toContain('Riley Sample: Left pending');
+    expect(strip(h)).toContain('Undo');
+    expect(h).toContain(`${P(90)}:1`);
+  });
+  it('a busy or failed approve shows its own words, and no buttons while busy', () => {
+    const e = blkEnv();
+    e.I.fixes[`ca:${P(90)}:0`] = { id: 'a', status: 'pending', decision: 'approve' };
+    const h = strip(e._ikClBlocksHtml(FORM([BL(0, { linkedId: P(1) })]), 0, ST_OK));
+    expect(h).toContain('Waiting for the console.');
+    expect(h).not.toContain('Approve in Elvanto');
+    expect(e._ikBlkText({ status: 'unclear' })![1]).toContain('Not sure it saved');
+  });
+  it('every name is escaped', () => {
+    const e = blkEnv();
+    expect(e._ikClBlocksHtml(FORM([BL(0, { name: '<img src=x>' })]), 0, ST_OK)).not.toContain('<img');
+  });
+  it('Find person drops once every name has a person', () => {
+    const e = blkEnv();
+    expect(e._ikClAllLinked(FORM([BL(0, { linkedId: P(1) }), BL(1, { personId: P(2) })]))).toBe(true);
+    expect(e._ikClAllLinked(FORM([BL(0, { linkedId: P(1) }), BL(1)]))).toBe(false);
+    expect(e._ikClAllLinked({ subId: 'x' })).toBe(false);
+  });
+});
+
+describe('the wiring in index.html', () => {
+  it('the hub list counts with _ikClNeeds and lists Left pending apart', () => {
+    expect(HTML).toMatch(/inWk\(f && f\.submitted\) && _ikClNeeds\(f\)/);
+    expect(HTML).toContain("Left pending (' + lat.length + ')");
+  });
+  it('a consentApprove post and its restore after the app was closed', () => {
+    expect(HTML).toMatch(/type: 'consentApprove', payload: \{ subId: p\.sub, block: p\.bi, personId: p\.personId, decision: p\.decision \}/);
+    expect(HTML).toContain("['consentFix', 'consentLink', 'consentApprove'].map");
+  });
+});
+
+describe('3d: an intake Decline also offers to decline the one matching single-name form', () => {
+  const env = (rows: any[]) => loadFns(['_hubDeclForm', '_hubFold', '_ikClDecl', '_ikClSplit', '_ikFormName', '_ikAnd', 'tidyName'], `
+    const _hubRows = () => ${JSON.stringify(rows)}; const _ik = () => ({ decl: {} });`, ['_hubDeclForm']);
+  const one = (o: any = {}) => ({ subId: P(1), name: 'Dummyton, Sam', submitted: '2026-11-20', declined: false, linked: null, formName: 'Sam Dummyton', ...o });
+  it('exactly one unlinked single-name form with that name: found', () => {
+    expect(env([one()])._hubDeclForm('Sam Dummyton')!.subId).toBe(P(1));
+    expect(env([one({ name: 'Sam Dummyton' })])._hubDeclForm('sam  dummyton')!.subId).toBe(P(1)); // fold: case and spaces
+  });
+  it('none, two, a linked form, a multi-name form, a block form with several names, or a console without declined: nothing', () => {
+    expect(env([])._hubDeclForm('Sam Dummyton')).toBeNull();
+    expect(env([one(), one({ subId: P(2) })])._hubDeclForm('Sam Dummyton')).toBeNull();
+    expect(env([one({ linked: { personId: P(5), name: 'Sam Dummyton' } })])._hubDeclForm('Sam Dummyton')).toBeNull();
+    expect(env([one({ name: 'Dummyton, Sam, Alex', formName: 'Sam, Alex Dummyton' })])._hubDeclForm('Sam Dummyton')).toBeNull();
+    expect(env([one({ blocks: [{ i: 0 }, { i: 1 }] })])._hubDeclForm('Sam Dummyton')).toBeNull();
+    const { declined: _d, ...old } = one();
+    expect(env([old])._hubDeclForm('Sam Dummyton')).toBeNull();
+  });
+  it('the Decline button asks first, and the confirm says it also declines their consent form', () => {
+    expect(HTML).toContain('_hubDeclAsk(${_icJs(mode)}');
+    expect(HTML).toContain("Also declines their consent form (filled in ");
+    expect(HTML).toMatch(/_hubMarkRow\('form', p\.day, p\.sub, 'decline'\)/);
+  });
+});

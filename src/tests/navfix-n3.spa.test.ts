@@ -163,7 +163,7 @@ describe('S-1 consent fix / link lines come back after the app was closed (_ikFi
     const { fns, t, I } = env(['_ikFixRestore', '_ikFixPoll'], { fresh });
     I.fixes[P(7)] = { id: 'live', status: 'asking', since: Date.now() };
     await fns._ikFixRestore();
-    expect(t.fresh).toEqual(['/link/actions?type=consentFix', '/link/actions?type=consentLink']);
+    expect(t.fresh).toEqual(['/link/actions?type=consentFix', '/link/actions?type=consentLink', '/link/actions?type=consentApprove']);
     expect(I.fixes[P(4)]).toMatchObject({ id: P(91), status: 'pending' });
     expect(I.fixes[P(5)]).toMatchObject({ id: P(92), status: 'claimed' });
     expect(I.fixes[P(6)]).toBeUndefined(); // newest is sent: nothing to show
@@ -173,7 +173,7 @@ describe('S-1 consent fix / link lines come back after the app was closed (_ikFi
     expect(Object.keys(I.fixes).length).toBe(4);
     expect(t.timers.length).toBe(1); // polling resumes for the open ones
     await fns._ikFixRestore();
-    expect(t.fresh.length).toBe(2); // once per intake state
+    expect(t.fresh.length).toBe(3); // once per intake state
   });
   it('a server without fixKey, or an error, leaves the screen as it was', async () => {
     const a = env(['_ikFixRestore', '_ikFixPoll'], { fresh: () => [row({})] });

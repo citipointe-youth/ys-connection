@@ -6,7 +6,7 @@ const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0];
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_icJs', '_hubDeclBtn', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml',
+  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikBlkText', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclAsk', '_hubDeclForm', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml',
   '_hubBulkBtn', '_hubTextAll', '_ikReadyRows', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubSendHtml', '_hubRefresh', '_ikQSlot', '_ikQRow', '_ikClDecl', '_ikClDeclBtn'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (o: any = {}) => ({ key: P(1), status: 'ready', title: 'Ava Sample', reason: '', outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, ...o });
@@ -36,7 +36,7 @@ describe('Decline / Undo', () => {
       row({ key: P(3), personId: P(3), title: 'Cy Sample', status: 'done' })] } }, flows: [], mis: [] }, 0, CUT, {}, {});
     const html = M.fams.map((f: any, i: number) => F._hubFamRow(f, i)).join('');
     expect(html.match(/>Decline</g)!.length).toBe(2);
-    expect(html).toContain(`_hubMarkRow(&quot;intake&quot;,&quot;2026-10-16&quot;,&quot;${P(1)}&quot;,'decline')`);
+    expect(html).toContain(`_hubDeclAsk(&quot;intake&quot;,&quot;2026-10-16&quot;,&quot;${P(1)}&quot;,`); // 3d: asks first when a single-name form matches
   });
   it('decline posts intakeMark, shows declined at once, leaves the list; Undo posts undo and brings it back', async () => {
     const { F, calls, I } = env(hub([row()]));
