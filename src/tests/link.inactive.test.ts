@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeLinkService } from '../services/link.service';
-import { makeIntakeService, checkIntakeItem } from '../services/link-intake.service';
+import { makeIntakeService, checkIntakeItem, INACTIVE_DEFAULT } from '../services/link-intake.service';
 import { makeSyncService } from '../services/sync.service';
 import { makeDnc } from '../services/dnc';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
@@ -24,7 +24,10 @@ const ADMIN = { id: u(1), role: 'admin', displayName: 'admin login', grade: null
 const T0 = '2026-10-01T00:00:00.000Z';
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString().slice(0, 10);
 
-async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions?: [string, string, boolean, boolean][] } = {}) {
+// 3 Dec follow-up: the console's Leave-inactive default (no hold, Ready; the Visitors move first, the move back to Inactive last)
+const CAT = (t: string) => ({ key: `category:student:${P_HELD}:${t}`, action: 'category', role: 'student', text: `Set student to ${t}`, state: 'todo', alone: false, locked: false, sms: null, alts: [] });
+const asDefault = (r: any) => ({ ...r, status: 'ready', holds: [], outcome: 'No reply: assume consent', steps: [CAT('visitor'), CAT('inactive')] });
+async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions?: [string, string, boolean, boolean][]; dflt?: boolean; roster?: boolean } = {}) {
   const now = () => o.at ?? NOW;
   const link = new InMemoryLinkRepository({ now });
   const intakeRepo = new InMemoryLinkIntakeRepository(now);
@@ -42,7 +45,7 @@ async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions
     prevGrpAttended: 0, prevGrpTotal: 0, atRiskStatus: null, dataSource: null, createdAt: T0, updatedAt: T0 } as never);
   const meta = { takenAt: '2026-12-03T08:00:00.000Z', consoleId: u(601) };
   const person = (personId: string, firstName: string) => ({ personId, firstName, lastName: 'Example', gender: 'male' as const, grade: 9, kind: 'student' as const });
-  await link.replaceMirror('roster', [person(P_HELD, 'Test'), person(P_VISITOR, 'Sam')], meta);
+  await link.replaceMirror('roster', o.roster === false ? [person(P_VISITOR, 'Sam')] : [person(P_HELD, 'Test'), person(P_VISITOR, 'Sam')], meta);
   if (o.matched !== false) await link.setMatches([{ personId: P_HELD, studentId: S_HELD, match: 'manual' }]);
   // Sessions: 10, 100 and 200 days ago attended; plus an invalid one and a not-attended one inside the window (neither counts).
   const days: [string, string, boolean, boolean][] = o.sessions ?? [['a', ago(10), true, true], ['b', ago(100), true, true], ['c', ago(200), true, true], ['d', ago(5), true, false], ['e', ago(6), false, true]];
@@ -59,6 +62,7 @@ async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions
     capabilities: { consentChoice: 'live' }, linkRev: 28 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
   const plan = fx('push-consent-rev28.json');
   if (o.held === false) plan.rows = plan.rows.filter((r: any) => r.key !== P_HELD);
+  if (o.dflt) plan.rows = plan.rows.map((r: any) => (r.key === P_HELD ? asDefault(r) : r));
   await sync.push('consentPlan', plan);
   return { intake, intakeRepo, attendance, attendanceSpy, errorLog, svc, link, sync };
 }
@@ -69,10 +73,10 @@ describe('svc6m on Inactive-held consent rows', () => {
     const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
     expect(res.rows.find((r: any) => r.key === P_HELD).svc6m).toBe(2);
   });
-  it('an unmatched person is null; a row with any other hold has no key', async () => {
+  it('an unmatched person is 0 (3 Dec: the roster is the svc window, so no match = no youth check-ins); a row with any other hold has no key', async () => {
     const h = await setup({ matched: false });
     const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
-    expect(res.rows.find((r: any) => r.key === P_HELD).svc6m).toBeNull();
+    expect(res.rows.find((r: any) => r.key === P_HELD).svc6m).toBe(0);
     const other = res.rows.find((r: any) => r.key === P_VISITOR);
     expect('svc6m' in other).toBe(false);
   });
@@ -103,9 +107,13 @@ describe('svc6m edges and "no data"', () => {
     const h = await setup({ at, sessions: [['a', '2026-06-04', true, true], ['b', '2026-06-05', true, true]] });
     expect(await svcOf(h)).toBe(1);
   });
-  it('a matched student with no attendance rows at all is null (not known), not 0', async () => {
+  it('a matched student with no attendance rows at all is 0 (3 Dec: no longer "not known")', async () => {
     const h = await setup({ sessions: [] });
-    expect(await svcOf(h)).toBeNull();
+    expect(await svcOf(h)).toBe(0);
+  });
+  it('a person on no roster row is 0 too', async () => {
+    const h = await setup({ roster: false });
+    expect(await svcOf(h)).toBe(0);
   });
   it('a student who has attendance rows but none attended in the window is a real 0', async () => {
     const h = await setup({ sessions: [['a', ago(300), true, true], ['b', ago(10), false, true]] });
@@ -121,6 +129,25 @@ describe('svc6m edges and "no data"', () => {
   });
   it('the memory repo refuses to count without its sessions repo (no silent zero)', async () => {
     await expect(new InMemoryServiceAttendanceRepository().countAttendedSince([S_HELD], '2026-01-01')).rejects.toThrow();
+  });
+});
+
+describe('3 Dec follow-up: the Leave-inactive default row', () => {
+  it('is stored with the default reason, counts as Ready, and carries svc6m', async () => {
+    const h = await setup({ dflt: true });
+    const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
+    const r = res.rows.find((x: any) => x.key === P_HELD);
+    expect(r.status).toBe('ready');
+    expect(r.reason).toBe(INACTIVE_DEFAULT);
+    expect(r.svc6m).toBe(2);
+    const dates: any = await h.intake.list(ADMIN, { mode: 'consent' });
+    expect(dates.dates.find((x: any) => x.date === DATE).counts.ready).toBeGreaterThanOrEqual(1);
+  });
+  it('a Ready row without that shape keeps an empty reason and no svc6m', async () => {
+    const h = await setup();
+    const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
+    const v = res.rows.find((x: any) => x.key === P_VISITOR);
+    expect(v.reason === INACTIVE_DEFAULT || 'svc6m' in v).toBe(false);
   });
 });
 

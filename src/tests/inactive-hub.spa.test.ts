@@ -7,7 +7,7 @@ import { loadIndexHtml, loadFns } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0];
-const CONSTS = [HTML.match(/^const HUB_CHOICE = [\s\S]*?^};$/m)![0], HTML.match(/^const HUB_INACT = .*$/m)![0], HTML.match(/^const HUB_LEFT_VISITOR = .*$/m)![0]].join('\n');
+const CONSTS = [HTML.match(/^const HUB_CHOICE = [\s\S]*?^};$/m)![0], HTML.match(/^const HUB_INACT = .*$/m)![0], HTML.match(/^const HUB_LEFT_VISITOR = .*$/m)![0], HTML.match(/^const HUB_DEFAULT = .*$/m)![0]].join('\n');
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikFixText', '_hubChip', '_hubFamRow', '_icJs', '_hubDeclBtn',
   '_hubSaveTag', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubChoiceBtns', '_hubSvcLine', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow'];
@@ -73,6 +73,35 @@ describe('Inactive-held consent row', () => {
     const html = card(F, row({ status: 'ready', reason: '', outcome: 'Left as Visitor, tap again', svc6m: undefined }));
     expect(html).toContain('Left as Visitor, tap again');
     expect(buttons(html)).toEqual([]);
+  });
+});
+
+describe('3 Dec follow-up: the Leave-inactive default row (Ready, no hold)', () => {
+  const dflt = (o: any = {}) => row({ status: 'ready', reason: 'Stays Inactive after the save', outcome: 'Contact allowed', ...o });
+  it('names the default, shows the services, and offers Visitor | Church member | Decline as overrides', () => {
+    const { F } = env();
+    const html = card(F, dflt());
+    expect(html).toContain('Stays Inactive after the save');
+    expect(html).toContain('2 services in 6 months');
+    expect(buttons(html)).toEqual(['Visitor', 'Church member', 'Decline']);
+  });
+  it('0 services reads "0 services in 6 months"', () => {
+    const { F } = env();
+    expect(card(F, dflt({ svc6m: 0 }))).toContain('0 services in 6 months');
+  });
+  it('a choice already open: no override buttons', () => {
+    const { F } = env();
+    expect(buttons(card(F, dflt({ actions: [{ id: 'a', type: 'consentChoice', status: 'pending', createdAt: '2026-12-03T00:00:00Z' }] })))).toEqual([]);
+  });
+});
+
+describe('compact tiles (3 Dec follow-up)', () => {
+  it('the hub action row uses the compact class, and the CSS keeps >= 32 px and a focus ring', () => {
+    const { F } = env();
+    expect(card(F, row())).toContain('class="hub-acts"');
+    const css = HTML.match(/^\.hub-acts \.btn-sm\{[^}]*\}/m)![0];
+    expect(css).toMatch(/min-height:32px/);
+    expect(HTML).toMatch(/\.btn:focus-visible\{outline:2px/);
   });
 });
 

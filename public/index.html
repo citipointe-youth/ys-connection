@@ -845,6 +845,10 @@ body:has(.lk-toast.show) #toast{z-index:302;bottom:calc(130px + var(--safe-b))} 
 .lk-cand{align-items:center}.lk-cand span{flex:1 1 auto;min-width:0}.lk-cand .btn{flex:none}
 .lk-mt{margin-top:10px}
 .lk-ch{display:flex;flex-wrap:wrap;gap:8px}
+/* 3 Dec follow-up (Tom: tiles too big): the hub card's choice / Decline row, four buttons on at most two lines at 390 px; >= 32 px tall, the .btn focus ring */
+.hub-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.hub-acts .btn-sm{min-height:32px;min-width:0;padding:4px 10px;font-size:12px;border-radius:6px}
+#hub-res .lk-row{padding:var(--s2) var(--s3);margin-bottom:6px}
 .lk-right{text-align:right;margin-top:4px}
 .lk-chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:4px 0 14px;cursor:pointer;min-height:40px}
 .lk-chk input{width:20px;height:20px;flex:none}
@@ -14993,7 +14997,8 @@ function _ikConsentHtml(det, list, st) {
   const save = acts.find((x) => x.type === 'consentSave' && x.status !== 'cancelled') || null;
   return _ikHead(det, st, d) + `<div class="card"><div>${esc(line)}</div>`
     + (d.textedOn ? `<div class="lk-d">${esc('Texted on ' + _lkDay(d.textedOn))}</div>` : '') + (d.consentNote ? `<div class="lk-d">${esc(d.consentNote)}</div>` : '')
-    + (_hubStray(d) ? `<div class="lk-d">${esc(IK_HOLD['Unmatched consent form'])}</div>` : '') + '</div>'
+    + (_hubStray(d) ? `<div class="lk-d">${esc(IK_HOLD['Unmatched consent form'])}</div>` : '')
+    + (det.row && det.row.reason === HUB_DEFAULT ? `<div class="lk-d">${esc(HUB_DEFAULT + ': Save moves them to Visitors to record consent, then back to Inactive with their reason put back. Visitor or Church member on the card changes that.')}</div>` : '') + '</div>'
     + `<div class="card">${_hubNextHtml(det, list, st)}` + (save ? `<div class="lk-mt">${_ikResultHtml(save, d, st)}</div>` : '') + '</div>'
     + _hubMoreHtml(det, list, st, [])
     + `<div class="lk-sec">What saving does</div><div class="card">${_ikStepsHtml(d)}</div>`;
@@ -15262,6 +15267,7 @@ function _hubFamRow(f, fi) {
 // and, after a Leave-inactive that stopped half way, its state line.
 const HUB_INACT = 'Profile is Inactive';
 const HUB_LEFT_VISITOR = 'Left as Visitor, tap again';
+const HUB_DEFAULT = 'Stays Inactive after the save'; // 3 Dec follow-up: the server's reason for the console's Leave-inactive default row (Ready, no hold)
 // [button, confirm title ({n} = the student), what it does, aria-label]
 const HUB_CHOICE = {
   visitor: ['Visitor', 'Move to Visitors and record consent?', 'Moves them to Visitors in Elvanto, then saves the consent steps.', 'Move {n} to Visitors'],
@@ -15275,8 +15281,8 @@ function _hubSvcLine(c, many) {
   if (!r) return '';
   if (r.outcome === HUB_LEFT_VISITOR) return `<div class="lk-st wait">${esc(who + HUB_LEFT_VISITOR)}</div>`;
   if (r.svc6m === undefined) return '';
-  const n = r.svc6m;
-  return `<div class="lk-d">${esc(who + (n === null ? 'Services: not known' : n + (n === 1 ? ' service' : ' services') + ' in 6 months'))}</div>`;
+  const n = r.svc6m, svc = n === null ? 'Services: not known' : n + (n === 1 ? ' service' : ' services') + ' in 6 months';
+  return `<div class="lk-d">${esc(who + (r.status === 'ready' && r.reason === HUB_DEFAULT ? HUB_DEFAULT + ' · ' + svc : svc))}</div>`; // 3 Dec: the default is named on the card
 }
 function _hubChoiceOn() { const x = (((_ikSt() || {}).console || {}).capabilities || {}).consentChoice; return !!x && x !== 'off'; }
 function _hubChoicePending(c) { const cr = c.consent && c.consent.row; return !!cr && (cr.actions || []).some((a) => a && a.type === 'consentChoice' && (a.status === 'pending' || a.status === 'claimed')); }
@@ -15285,6 +15291,7 @@ function _hubChoicesFor(c) {
   const ir = c.intake && c.intake.row, cr = c.consent && c.consent.row, hold = cr && cr.status === 'needs-you' ? String(cr.reason || '') : '';
   if (_hubChoicePending(c)) return []; // a choice is already open: the console is working on it
   if (hold.startsWith(HUB_INACT)) return ['visitor', 'keepInactive', 'churchMember'];
+  if (cr && cr.status === 'ready' && cr.reason === HUB_DEFAULT) return ['visitor', 'churchMember']; // 3 Dec: Leave inactive is the default (Save all); these override it
   if (hold === 'Not found in consent step') return ['addToStep0'];
   if (hold === 'Parent texted? No dated record. Check in Elvanto') return ['assume'];
   return ir && ir.status === 'needs-you' && ir.reason === 'Waiting for parent form' ? ['pick'] : [];
@@ -15331,7 +15338,7 @@ function _hubDeclBtn(c, many, fi, ci) {
   const dec = !t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready') || left || _hubChoicePending(c) ? '' // no Decline against a choice the console is working on
     : `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button>`;
   const ch = _hubChoiceBtns(c, many, fi, ci);
-  return dec || ch ? `<div class="lk-mt${ch ? ' lk-ch' : ''}">${ch}${dec}</div>` : ''; // Decline goes last, same secondary look
+  return dec || ch ? `<div class="hub-acts">${ch}${dec}</div>` : ''; // Decline goes last, same secondary look; 3 Dec: compact (hub-acts)
 }
 // Declined chip body: only the declined rows, each with Undo (no Save, no Text).
 function _hubDeclHtml(M) {
@@ -15513,7 +15520,7 @@ async function _hubBulkOpen(kind, wk, cw) {
   modal(`<div class="mo-title">${esc(title)}</div>`
     + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
     + (type === 'intakeText' ? `<div class="ik-line">${esc('Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
-    + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent') ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
+    + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent' || it.assume) ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
     + `<p class="lk-sub lk-mt">${esc('The console does them one at a time.' + (skipped.length ? ' Not included (open them to see why): ' + skipped.join(', ') + '.' : ''))}</p>`
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSaveAllGo()">${esc((type === 'intakeText' ? 'Send ' : 'Save ') + n)}</button></div>`);
 }
@@ -15751,7 +15758,8 @@ function _ikSaveAllItems(dets, date, type, list, st) {
     if (!row) continue;
     if (_ikSaveBlock(det, list, st)) { skipped.push(row.title); continue; }
     const keys = _ikTodo(det.detail).map((s) => s.key);
-    items.push({ key: row.key, title: row.title, outcome: (det.detail && det.detail.outcome) || '',
+    const was = (det.detail && det.detail.outcome) || '';
+    items.push({ key: row.key, title: row.title, outcome: row.reason === HUB_DEFAULT ? HUB_DEFAULT : was, assume: was === 'No reply: assume consent', // 3 Dec: the default is its own group
       payload: type === 'consentSave' ? { date, row: row.key, confirmed: keys } : { date, row: row.key, confirmed: keys, one: false } });
   }
   return { items, skipped };
@@ -15762,7 +15770,8 @@ function _ikSaveAllGroups(items) {
     'No contact': ['ik-chg-dnc', 'approve the form, then remove them from New People (DO NOT CONTACT)'],
     'No reply: assume consent': ['', 'mark consent not received, then complete New People step 0'],
     'Consent on file': ['', 'use the consent already on file (no parent text), then complete New People step 0'],
-    'Approve to profile': ['', "approve each form to that student's profile in Elvanto"] };
+    'Approve to profile': ['', "approve each form to that student's profile in Elvanto"],
+    [HUB_DEFAULT]: ['', 'move to Visitors, record consent, then back to Inactive with their reason put back'] };
   const groups = new Map();
   for (const it of items) { const k = it.outcome || 'Other'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it.title); }
   return [...groups].map(([k, names]) => {
@@ -18506,7 +18515,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v189';
+const BUILD = 'ysc-v190';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
