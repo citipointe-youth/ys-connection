@@ -15257,7 +15257,7 @@ const HUB_LEFT_VISITOR = 'Left as Visitor, tap again';
 // [button, confirm title ({n} = the student), what it does, aria-label]
 const HUB_CHOICE = {
   visitor: ['Visitor', 'Move to Visitors and record consent?', 'Moves them to Visitors in Elvanto, then saves the consent steps.', 'Move {n} to Visitors'],
-  keepInactive: ['Leave inactive but update', 'Move to Visitors, record consent, then back to Inactive?', 'Moves them to Visitors to save the consent steps, then back to Inactive with their reason put back.', 'Leave {n} inactive but update'],
+  keepInactive: ['Leave inactive but update', 'Move to Visitors, record consent, then back to Inactive?', 'Moves them to Visitors to save the consent steps, then back to Inactive with their reason put back.', 'Leave inactive but update: {n}'],
   churchMember: ['Church member', 'Move to Church Members and record consent?', 'Moves them to Church Members in Elvanto, then saves the consent steps.', 'Move {n} to Church Members'],
   addToStep0: ['Add to New People step 0', 'Add to New People step 0?', 'Adds them to step 0 of the New People flow in Elvanto, so their consent can be planned.', 'Add {n} to New People step 0'],
   assume: ['Parent was texted: assume consent', 'Assume consent for {n}?', 'Only if you know a parent was texted. The row is saved as No reply: assume consent.', 'Parent was texted: assume consent for {n}'],
@@ -15274,6 +15274,7 @@ function _hubChoiceOn() { const x = (((_ikSt() || {}).console || {}).capabilitie
 // The buttons a child's open row can offer: 'pick' (Waiting for parent form) opens the family's parent-form picker; the rest are consentChoice.
 function _hubChoicesFor(c) {
   const ir = c.intake && c.intake.row, cr = c.consent && c.consent.row, hold = cr && cr.status === 'needs-you' ? String(cr.reason || '') : '';
+  if (cr && (cr.actions || []).some((a) => a && a.type === 'consentChoice' && (a.status === 'pending' || a.status === 'claimed'))) return []; // a choice is already open: the console is working on it
   if (hold.startsWith(HUB_INACT)) return ['visitor', 'keepInactive', 'churchMember'];
   if (hold === 'Not found in consent step') return ['addToStep0'];
   if (hold === 'Parent texted? No dated record. Check in Elvanto') return ['assume'];
@@ -15283,7 +15284,7 @@ function _hubChoiceBtns(c, many, fi, ci) {
   if (!_hubChoiceOn()) return '';
   const first = String(c.name || '').split(' ')[0], cr = c.consent && c.consent.row;
   return _hubChoicesFor(c).map((k) => {
-    const pick = k === 'pick', X = HUB_CHOICE[k], label = (pick ? 'Pick parent form' : X[0]) + (many ? ' (' + first + ')' : ''), aria = pick ? 'Pick parent form for ' + c.name : X[3].replace('{n}', c.name);
+    const pick = k === 'pick', X = HUB_CHOICE[k], label = (pick ? 'Pick parent form' : X[0]) + (many ? ' (' + first + ')' : ''), aria = pick ? 'Pick parent form for ' + c.name : X[3].replace('{n}', () => c.name);
     const js = pick ? `_hubOpen(${Number(fi)},${Number(ci)})` : `_hubChoiceAsk(${_icJs(c.consent.date)},${_icJs(cr.key)},${_icJs(c.name || '')},${_icJs(k)})`;
     return `<button type="button" class="btn btn-secondary btn-sm" aria-label="${esc(aria)}" onclick="event.stopPropagation();${js}">${esc(label)}</button>`;
   }).join('');
@@ -15302,7 +15303,7 @@ async function _hubChoiceAsk(date, key, name, choice) {
     say = !d ? 'Consent is saved the way the plan shows it.' : d.consent || d.consentNote ? 'Consent is recorded from the form the parent sent.' : 'No reply: consent is assumed, because the parent has not answered.';
   }
   I.choiceAsk = { date, key, choice };
-  modal(`<div class="mo-title">${esc(X[1].replace('{n}', name || 'this student'))}</div>`
+  modal(`<div class="mo-title">${esc(X[1].replace('{n}', () => name || 'this student'))}</div>`
     + `<div class="ik-line">${esc(X[2])}</div>` + (say ? `<div class="ik-line">${esc(say)}</div>` : '')
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubChoiceGo()">Confirm</button></div>',
     () => { _ik().choiceAsk = null; });
@@ -15369,6 +15370,7 @@ async function _hubMarkRow(mode, date, key, mark, type) {
   try {
     const r = _ikOutcome(await _ikPost([item]), item.id);
     if (!(r && ['saved', 'replay', 'duplicate'].includes(r.outcome))) { undo(); say = (r && r.message) || 'Not saved. Try again.'; }
+    else if (ch && r.outcome === 'duplicate') say = 'A choice for this family is already being saved. Wait for it, then try again.'; // the earlier one stays; this one was not queued
   } catch (e) {
     if (_ikQFind(item.type, key, date)) say = 'Not sent yet. It goes again by itself.'; else { undo(); say = (e && e.message) || 'Not saved. Try again.'; }
   }

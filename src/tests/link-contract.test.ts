@@ -888,7 +888,12 @@ describe('link contract: rev 28 fixtures (2026-12-03)', () => {
     expect(leader.consentOn).toBeUndefined();
     expect(leader.notReceivedOn).toBeUndefined();
   });
-  it('no fixture carries a real tenant host (a whole-directory scan)', () => {
-    for (const f of readdirSync(DIR)) expect(readFileSync(join(DIR, f), 'utf8'), f).not.toContain('citipointe.');
+  it('every URL host in the fixtures is the placeholder, loopback or a reserved example domain (a whole-directory scan)', () => {
+    const OK = /^(your-org\.elvanto\.com\.au|localhost|127\.0\.0\.1|\[::1\]|(?:[a-z0-9-]+\.)*example\.(?:com|org|net)|(?:[a-z0-9-]+\.)*[a-z0-9-]+\.(?:test|invalid|example))$/i;
+    const hosts = new Map<string, string>();
+    for (const f of readdirSync(DIR)) for (const m of readFileSync(join(DIR, f), 'utf8').matchAll(/https?:\/\/(\[::1\]|[^/"\s:?#]+)/gi)) hosts.set(m[1]!, f);
+    const bad = [...hosts].filter(([h]) => !OK.test(h)).map(([, f]) => f); // names the file, never prints the host
+    expect(bad).toEqual([]);
+    expect([...hosts.keys()].some((h) => h === 'your-org.elvanto.com.au')).toBe(true); // at least one placeholder host, so a regex that matches nothing cannot pass
   });
 });

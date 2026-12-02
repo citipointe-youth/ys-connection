@@ -228,9 +228,9 @@ export class SupabaseServiceAttendanceRepository implements IServiceAttendanceRe
   async countAttendedSince(studentIds: string[], sinceYmd: string): Promise<Map<string, number>> {
     if (studentIds.length === 0) return new Map();
     const rows = await this.sql`
-      select a.student_id, count(*)::int as n
+      select a.student_id, (count(*) filter (where a.attended and s.session_date >= ${sinceYmd}))::int as n
       from service_attendance a join service_sessions s on s.id = a.session_id
-      where a.attended and s.is_valid and s.session_date >= ${sinceYmd} and a.student_id = any(${studentIds}::uuid[])
+      where s.is_valid and a.student_id = any(${studentIds}::uuid[])
       group by a.student_id`;
     return new Map(rows.map((r) => [r['student_id'] as string, r['n'] as number]));
   }

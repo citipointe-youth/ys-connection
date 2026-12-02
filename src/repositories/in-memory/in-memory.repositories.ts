@@ -256,7 +256,7 @@ export class InMemoryServiceAttendanceRepository
 {
   private store: ServiceAttendance[] = [];
 
-  /** `sessions` is only needed for countAttendedSince (session dates live there). */
+  /** `sessions` is required by countAttendedSince (session dates live there); every other method works without it. */
   constructor(private sessions?: IServiceSessionRepository) {}
 
   async init(): Promise<void> {
@@ -268,10 +268,14 @@ export class InMemoryServiceAttendanceRepository
   }
 
   async countAttendedSince(studentIds: string[], sinceYmd: string): Promise<Map<string, number>> {
+    if (!this.sessions) throw new Error('countAttendedSince needs the sessions repository');
     const ids = new Set(studentIds);
-    const ok = new Set(((await this.sessions?.findAll()) ?? []).filter((s) => s.isValid && s.sessionDate >= sinceYmd).map((s) => s.id));
+    const dateOf = new Map((await this.sessions.findAll()).filter((s) => s.isValid).map((s) => [s.id, s.sessionDate]));
     const out = new Map<string, number>();
-    for (const r of this.store) if (r.attended && ids.has(r.studentId) && ok.has(r.sessionId)) out.set(r.studentId, (out.get(r.studentId) ?? 0) + 1);
+    for (const r of this.store) {
+      const d = dateOf.get(r.sessionId);
+      if (d !== undefined && ids.has(r.studentId)) out.set(r.studentId, (out.get(r.studentId) ?? 0) + (r.attended && d >= sinceYmd ? 1 : 0));
+    }
     return out;
   }
 

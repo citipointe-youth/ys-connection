@@ -262,7 +262,7 @@ function fixKeyOf(r: OutboxRow): string | null {
 function unclearMarkPayload(r: OutboxRow, landed: boolean): { ref: string; landed: boolean; sentLogKey: string; push: { mode: 'intake' | 'consent'; date: string } | null } | null {
   if (!r.sentLogKey || r.sentLogKey.length > 400) return null;
   const date = (r.payload as { date?: unknown }).date;
-  const mode = r.type === 'intakeSave' || r.type === 'intakeText' ? 'intake' : r.type === 'consentSave' ? 'consent' : null;
+  const mode = r.type === 'intakeSave' || r.type === 'intakeText' ? 'intake' : r.type === 'consentSave' || r.type === 'consentChoice' ? 'consent' : null; // rev 28: a choice runs the consent chain
   return { ref: r.id, landed, sentLogKey: r.sentLogKey, push: mode && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { mode, date } : null };
 }
 /** S5: how far a long console job has got (POST /sync/push/progress); stale after 2 min, or once `after` (the push it
@@ -1434,7 +1434,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (row.status !== 'unclear') throw new ConflictError('This is no longer waiting for a check.');
       // Rev 27 (2b): tell the console's own sent-log too, so its hold clears and the day re-pushes. The key and the push come from THIS row,
       // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) has nothing in the console's log.
-      const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove'].includes(row.type) ? unclearMarkPayload(row, b.data.landed) : null;
+      const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice'].includes(row.type) ? unclearMarkPayload(row, b.data.landed) : null;
       const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id, outcome: 'resolved', landed: b.data.landed }], c.t);
       if (!res.applied.includes(id)) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
       let marked = false;
