@@ -1436,9 +1436,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (row.status !== 'unclear') throw new ConflictError('This is no longer waiting for a check.');
       // Rev 27 (2b): tell the console's own sent-log too, so its hold clears and the day re-pushes. The key and the push come from THIS row,
       // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) has nothing in the console's log.
-      const con = newest(await c.consoles()), mark = unclearMarkPayload(row, b.data.landed);
+      const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove'].includes(row.type) ? unclearMarkPayload(row, b.data.landed) : null;
+      const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id, outcome: 'resolved', landed: b.data.landed }], c.t);
+      if (!res.applied.includes(id)) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
       let marked = false;
-      if (mark && con && (con.capabilities.unclearMark ?? 'off') !== 'off') {
+      if (mark && con && (con.linkRev ?? 1) >= 27 && (con.capabilities.unclearMark ?? 'off') !== 'off') {
         try {
           await d.link.insertAction({ id: randomUUID(), type: 'unclearMark', payload: mark, note: null, dedupeKey: dedupeKey('unclearMark', mark),
             serviceDate: row.serviceDate, studentId: null, personId: null, createdBy: c.actor.id, leaderId: row.leaderId, leaderName: row.leaderName,
@@ -1446,8 +1448,6 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           marked = true;
         } catch (e) { if (!(e instanceof LinkOpenDuplicate)) throw e; marked = true; }
       }
-      const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id, outcome: 'resolved', landed: b.data.landed }], c.t);
-      if (!res.applied.includes(id)) throw new ConflictError('This is no longer waiting for a check.');
       const status = b.data.landed ? 'sent' as const : 'refused' as const;
       await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'action', targetId: id,
         targetName: null, outboxId: id, outcome: b.data.landed ? 'sent' : 'refused:not-landed' })]);
