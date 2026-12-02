@@ -844,6 +844,7 @@ body:has(.lk-toast.show) #toast{z-index:302;bottom:calc(130px + var(--safe-b))} 
 .lk-here{font-size:14px;padding:5px 0;border-bottom:1px solid var(--line)}.lk-here summary{cursor:pointer;color:var(--ink-mid);min-height:32px;display:list-item}
 .lk-cand{align-items:center}.lk-cand span{flex:1 1 auto;min-width:0}.lk-cand .btn{flex:none}
 .lk-mt{margin-top:10px}
+.lk-ch{display:flex;flex-wrap:wrap;gap:8px}
 .lk-right{text-align:right;margin-top:4px}
 .lk-chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:4px 0 14px;cursor:pointer;min-height:40px}
 .lk-chk input{width:20px;height:20px;flex:none}
@@ -13737,7 +13738,7 @@ function _lkEvents() {
     checkIn: 'Check-in', checkOut: 'Check-out', addGroupMember: 'Add to lifegroup', removeGroupMember: 'Remove from lifegroup',
     removeFromFlowStep: 'Remove from flow step' };
   ['firstTimerCheckIn', 'submitReport', 'editReport', 'completeStep', 'intakeAnswer', 'intakeSave', 'intakeText',
-    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'unclearMark'].forEach((k) => { ev[k] = _lkVerb(k); });
+    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'unclearMark', 'consentChoice'].forEach((k) => { ev[k] = _lkVerb(k); });
   return ev;
 }
 // "Cody -> Sam (iPhone · Safari)": the arrow is the SVG icon; every value escaped.
@@ -13776,7 +13777,7 @@ async function _lkLogExport() {
 function _lkVerb(t) {
   return { checkIn: 'Check in', checkOut: 'Check out', firstTimerCheckIn: 'First-timer check-in', submitReport: 'Lifegroup report',
     editReport: 'Report edit', completeStep: 'Flow step', intakeAnswer: 'Intake answer', intakeSave: 'Intake save', intakeText: 'Intake text',
-    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link', consentApprove: 'Consent approve', unclearMark: 'Unclear mark' }[t] || t;
+    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link', consentApprove: 'Consent approve', unclearMark: 'Unclear mark', consentChoice: 'Consent choice' }[t] || t;
 }
 // APP-63: words for the admin page, never raw codes (an unknown code still shows as itself).
 function _lkWord(kind, v) {
@@ -14151,7 +14152,7 @@ function _ikSaveBlock(det, list, st) {
   const hs = det.detail.holds || [], wait = hs.length > 0 && hs.every((h) => h.text === 'Waiting for parent form'); // R1: the student may go
   if (row.status === 'needs-you' && !wait) return _ikHoldReason(det.detail) || 'Sort the lines at the top first.';
   if (_ikOpenOf(acts, ['intakeAnswer'])) return hs.some((h) => h.text === 'Unclear save — check in Elvanto') ? 'Check the unclear save first.' : 'Updating plan…'; // rev 27 (2c): the hold reason, not a plan update that cannot clear it
-  if (_ikOpenOf(acts, ['intakeSave', 'consentSave', 'intakeText'])) return 'Waiting for the console';
+  if (_ikOpenOf(acts, ['intakeSave', 'consentSave', 'intakeText', 'consentChoice'])) return 'Waiting for the console';
   if (!_ikTodo(det.detail).length) return 'Nothing to save.';
   return '';
 }
@@ -14214,7 +14215,7 @@ const IK_HOLD = {
   'Too many possible profiles': 'Several people in Elvanto could be this person. Do this form in Elvanto.',
   'Approved to someone else? Check in Elvanto': "This form is already approved, but against someone else's profile. Check it in Elvanto.",
   'Parent not texted yet. Finish intake for this family first.': "No parent has been texted about this student yet, so consent can't be assumed. Finish this family's intake first.",
-  'Parent texted? No dated record. Check in Elvanto': "There's no dated record that a parent was texted about this student, so consent can't be assumed. Check in Elvanto.",
+  'Parent texted? No dated record. Check in Elvanto': "Every dated record of a parent text is from before this student's form (it may be a sibling's text), so consent isn't assumed. Check in Elvanto, or if you know a parent was texted, assume consent.",
   'Parent texted? Could not read the family. Check in Elvanto': "Couldn't read this student's family, so the console can't tell if a parent was texted. Consent isn't assumed. Check in Elvanto.",
   'Unclear save — check in Elvanto': "Elvanto may or may not have saved a step here. Check it in Elvanto, then mark it in the console's Unclear saves.",
 };
@@ -14436,7 +14437,7 @@ function _ikQRow(it) { const p = (it && it.payload) || {}; return p.date + '|' +
 // RV-I-m3: one kept item per slot: a newer one (new id) replaces the kept older one, which must never land after it.
 // Answers per family; sheet saves per type + row (a text also per text key). Fixes/links/lookups have no slot.
 function _ikQSlot(it) {
-  if (!it || !['intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'intakeMark'].includes(it.type)) return null;
+  if (!it || !['intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'intakeMark', 'consentChoice'].includes(it.type)) return null;
   return it.type + '|' + _ikQRow(it) + (it.type === 'intakeText' ? '|' + (it.payload || {}).key : '');
 }
 // Same payload whatever the key order.
@@ -15236,7 +15237,7 @@ function _hubChip(c, many) {
 // Operator 2026-10-24: each child's last save (Save all or its own) as a tag on the landing row, from the row's own server-side actions
 // (so it survives a reload): Saving… while queued or running, Saved once the console confirms, Didn't save (the reason line says why).
 function _hubSaveTag(c) {
-  const a = [c.intake && c.intake.row, c.consent && c.consent.row].map((r) => _ikAct(r && r.actions)).filter((x) => x && ['intakeSave', 'consentSave', 'intakeText'].includes(x.type))
+  const a = [c.intake && c.intake.row, c.consent && c.consent.row].map((r) => _ikAct(r && r.actions)).filter((x) => x && ['intakeSave', 'consentSave', 'intakeText', 'consentChoice'].includes(x.type))
     .sort((x, y) => Date.parse(y.createdAt) - Date.parse(x.createdAt))[0];
   const t = !a ? null : _ikOpenAct(a) ? ['Saving…', 'ik-wait'] : a.status === 'sent' ? ['Saved', 'ik-ok'] : a.status === 'refused' || a.status === 'unclear' ? ["Didn't save", 'ik-bad'] : null;
   return t ? `<span class="lk-tag ${t[1]}">${esc(t[0])}</span>` : '';
@@ -15246,14 +15247,81 @@ function _hubFamRow(f, fi) {
   return `<div class="li lk-row rc" role="button" tabindex="0" onclick="_hubOpen(${Number(fi)}, 0)"><div class="rc-top"><div class="lk-nm">${esc(f.title)}</div>`
     + `<span class="rc-pills">${f.kids.map((c) => _hubChip(c, many) + _hubSaveTag(c)).join('')}</span>${icS('chevr')}</div>`
     + f.kids.flatMap((c) => c.reasons.map((r) => `<div class="lk-st ${r[0] === 'waiting' ? 'grey' : r[0] === 'hold' ? 'wait' : 'bad'}">${esc((many ? c.name + ': ' : '') + r[1])}</div>` + (r[1] === 'Profile archived' ? `<div class="lk-d">${esc(IK_HOLD[r[1]])}</div>` : ''))).join('')
-    + f.kids.map((c) => _hubDeclBtn(c, many)).join('') + '</div>';
+    + f.kids.map((c) => _hubSvcLine(c, many)).join('')
+    + f.kids.map((c, ci) => _hubDeclBtn(c, many, fi, ci)).join('') + '</div>';
+}
+// Rev 28 (inactive consent buttons): the consent row's services count ("Services: not known" = no matched student; no key = not an Inactive hold)
+// and, after a Leave-inactive that stopped half way, its state line.
+const HUB_INACT = 'Profile is Inactive';
+const HUB_LEFT_VISITOR = 'Left as Visitor, tap again';
+// [button, confirm title ({n} = the student), what it does, aria-label]
+const HUB_CHOICE = {
+  visitor: ['Visitor', 'Move to Visitors and record consent?', 'Moves them to Visitors in Elvanto, then saves the consent steps.', 'Move {n} to Visitors'],
+  keepInactive: ['Leave inactive but update', 'Move to Visitors, record consent, then back to Inactive?', 'Moves them to Visitors to save the consent steps, then back to Inactive with their reason put back.', 'Leave {n} inactive but update'],
+  churchMember: ['Church member', 'Move to Church Members and record consent?', 'Moves them to Church Members in Elvanto, then saves the consent steps.', 'Move {n} to Church Members'],
+  addToStep0: ['Add to New People step 0', 'Add to New People step 0?', 'Adds them to step 0 of the New People flow in Elvanto, so their consent can be planned.', 'Add {n} to New People step 0'],
+  assume: ['Parent was texted: assume consent', 'Assume consent for {n}?', 'Only if you know a parent was texted. The row is saved as No reply: assume consent.', 'Parent was texted: assume consent for {n}'],
+};
+function _hubSvcLine(c, many) {
+  const r = c.consent && c.consent.row, who = many ? c.name + ': ' : '';
+  if (!r) return '';
+  if (r.outcome === HUB_LEFT_VISITOR) return `<div class="lk-st wait">${esc(who + HUB_LEFT_VISITOR)}</div>`;
+  if (r.svc6m === undefined) return '';
+  const n = r.svc6m;
+  return `<div class="lk-d">${esc(who + (n === null ? 'Services: not known' : n + (n === 1 ? ' service' : ' services') + ' in 6 months'))}</div>`;
+}
+function _hubChoiceOn() { const x = (((_ikSt() || {}).console || {}).capabilities || {}).consentChoice; return !!x && x !== 'off'; }
+// The buttons a child's open row can offer: 'pick' (Waiting for parent form) opens the family's parent-form picker; the rest are consentChoice.
+function _hubChoicesFor(c) {
+  const ir = c.intake && c.intake.row, cr = c.consent && c.consent.row, hold = cr && cr.status === 'needs-you' ? String(cr.reason || '') : '';
+  if (hold.startsWith(HUB_INACT)) return ['visitor', 'keepInactive', 'churchMember'];
+  if (hold === 'Not found in consent step') return ['addToStep0'];
+  if (hold === 'Parent texted? No dated record. Check in Elvanto') return ['assume'];
+  return ir && ir.status === 'needs-you' && ir.reason === 'Waiting for parent form' ? ['pick'] : [];
+}
+function _hubChoiceBtns(c, many, fi, ci) {
+  if (!_hubChoiceOn()) return '';
+  const first = String(c.name || '').split(' ')[0], cr = c.consent && c.consent.row;
+  return _hubChoicesFor(c).map((k) => {
+    const pick = k === 'pick', X = HUB_CHOICE[k], label = (pick ? 'Pick parent form' : X[0]) + (many ? ' (' + first + ')' : ''), aria = pick ? 'Pick parent form for ' + c.name : X[3].replace('{n}', c.name);
+    const js = pick ? `_hubOpen(${Number(fi)},${Number(ci)})` : `_hubChoiceAsk(${_icJs(c.consent.date)},${_icJs(cr.key)},${_icJs(c.name || '')},${_icJs(k)})`;
+    return `<button type="button" class="btn btn-secondary btn-sm" aria-label="${esc(aria)}" onclick="event.stopPropagation();${js}">${esc(label)}</button>`;
+  }).join('');
+}
+// One confirm that names the result, then one consentChoice (the row's own mark; the console plans the steps). The three consent buttons
+// also say whether consent comes from the parent's form or is assumed (no consent and no note = No reply).
+async function _hubChoiceAsk(date, key, name, choice) {
+  const I = _ik(), X = HUB_CHOICE[choice];
+  if (!X) return;
+  let say = '';
+  if (choice !== 'addToStep0' && choice !== 'assume') {
+    let det = null;
+    try { det = await API.fresh('/link/intake/row?mode=consent&date=' + encodeURIComponent(date) + '&key=' + encodeURIComponent(key), true); } catch (e) { det = null; }
+    if (_ik() !== I) return;
+    const d = det && det.detail;
+    say = !d ? 'Consent is saved the way the plan shows it.' : d.consent || d.consentNote ? 'Consent is recorded from the form the parent sent.' : 'No reply: consent is assumed, because the parent has not answered.';
+  }
+  I.choiceAsk = { date, key, choice };
+  modal(`<div class="mo-title">${esc(X[1].replace('{n}', name || 'this student'))}</div>`
+    + `<div class="ik-line">${esc(X[2])}</div>` + (say ? `<div class="ik-line">${esc(say)}</div>` : '')
+    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubChoiceGo()">Confirm</button></div>',
+    () => { _ik().choiceAsk = null; });
+}
+async function _hubChoiceGo() {
+  const I = _ik(), p = I.choiceAsk;
+  closeModal();
+  I.choiceAsk = null;
+  if (p) await _hubMarkRow('consent', p.date, p.key, p.choice, 'consentChoice');
 }
 // Rev 24 Decline: a needs-you or ready row (the one the family opens) can be declined; the console is told with an intakeMark.
-function _hubDeclBtn(c, many) {
+function _hubDeclBtn(c, many, fi, ci) {
   const early = c.stage === 'form' || c.stage === 'elvanto', t = early ? c.intake || c.consent : c.consent || c.intake;
-  if (!t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready')) return '';
+  const left = !!c.consent && !!c.consent.row && c.consent.row.outcome === HUB_LEFT_VISITOR; // S6: a Decline here would replace the Leave-inactive mark and leave them in Visitors
   const mode = t === c.intake ? 'intake' : 'consent';
-  return `<div class="lk-mt"><button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button></div>`;
+  const dec = !t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready') || left ? ''
+    : `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button>`;
+  const ch = _hubChoiceBtns(c, many, fi, ci);
+  return dec || ch ? `<div class="lk-mt${ch ? ' lk-ch' : ''}">${dec}${ch}</div>` : '';
 }
 // Declined chip body: only the declined rows, each with Undo (no Save, no Text).
 function _hubDeclHtml(M) {
@@ -15287,21 +15355,22 @@ async function _hubDeclAlsoGo() {
   await _hubMarkRow(p.mode, p.date, p.key, 'decline');
   if (_ik() === I) await _hubMarkRow('form', p.day, p.sub, 'decline');
 }
-async function _hubMarkRow(mode, date, key, mark) {
-  const I = _ik(), k = mode + '|' + date + '|' + key;
+// type = 'consentChoice' (rev 28): the same post and undo path; mark is then the choice, and the row is not marked declined.
+async function _hubMarkRow(mode, date, key, mark, type) {
+  const I = _ik(), k = mode + '|' + date + '|' + key, ch = type === 'consentChoice';
   I.decl = I.decl || {}; I.mk = I.mk || {};
   if (I.mk[k]) return;
   I.mk[k] = true;
-  const item = { kind: 'action', id: _lkUuid(), type: 'intakeMark', payload: { mode, date, row: key, mark }, note: null, leaderId: null }, back = I.decl[k];
-  I.decl[k] = mark !== 'undo'; _ikDraw(); // shown at once (rev 27: a later mark on a name too)
-  const undo = () => { if (back === undefined) delete I.decl[k]; else I.decl[k] = back; };
+  const item = { kind: 'action', id: _lkUuid(), type: ch ? type : 'intakeMark', payload: ch ? { date, row: key, choice: mark } : { mode, date, row: key, mark }, note: null, leaderId: null }, back = I.decl[k];
+  if (!ch) I.decl[k] = mark !== 'undo'; _ikDraw(); // shown at once (rev 27: a later mark on a name too)
+  const undo = () => { if (ch) return; if (back === undefined) delete I.decl[k]; else I.decl[k] = back; };
   const DECLINED_SAY = 'Declined. Undo is under the Declined chip.';
-  let say = mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
+  let say = ch ? 'Sent to the console. It does the Elvanto steps; refresh in a minute.' : mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
   try {
     const r = _ikOutcome(await _ikPost([item]), item.id);
     if (!(r && ['saved', 'replay', 'duplicate'].includes(r.outcome))) { undo(); say = (r && r.message) || 'Not saved. Try again.'; }
   } catch (e) {
-    if (_ikQFind('intakeMark', key, date)) say = 'Not sent yet. It goes again by itself.'; else { undo(); say = (e && e.message) || 'Not saved. Try again.'; }
+    if (_ikQFind(item.type, key, date)) say = 'Not sent yet. It goes again by itself.'; else { undo(); say = (e && e.message) || 'Not saved. Try again.'; }
   }
   delete I.mk[k];
   if (_ik() !== I) return;
