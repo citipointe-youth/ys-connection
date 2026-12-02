@@ -50,7 +50,7 @@ function toConsole(r: Row): ConsoleRow {
 function toRoster(r: Row): LinkRosterRow {
   return { personId: r.person_id, firstName: r.first_name, lastName: r.last_name, gender: r.gender ?? null,
     grade: r.grade ?? null, kind: r.kind, active: r.active, studentId: r.student_id ?? null, match: r.match as Match,
-    updatedAt: toIso(r.updated_at), consent: r.consent ?? null };
+    updatedAt: toIso(r.updated_at), consent: r.consent ?? null, consentOn: ymd(r.consent_on), notReceivedOn: ymd(r.not_received_on) };
 }
 function toLog(r: Row): LinkLogRow {
   return { id: r.id, at: toIso(r.at), userId: r.user_id, login: r.login, deviceId: r.device_id ?? null,
@@ -188,11 +188,11 @@ export class SupabaseLinkRepository implements ILinkRepository {
       // X19: an intake row's note (fixes, keeps) goes as soon as it is final; the row itself after 14 days.
       await tx`
         update link_outbox set note = null
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark') and note is not null
+        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and note is not null
           and status in ('sent','refused','shadowed','cancelled','unclear')`;
       await tx`
         delete from link_outbox
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark') and created_at < now() - interval '14 days'
+        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
           and status not in ('pending','claimed')`;
       // lease
       const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off');
@@ -269,7 +269,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
       update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
       where id in (
         select id from link_outbox where status = 'pending' and created_at < now() - interval '24 hours'
-          and type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark')
+          and type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice')
         order by id for update skip locked)
       returning type`;
     return [...tooOld, ...tooOldIntake].map((r) => ({ type: r.type as ActionType, reason: 'too-old' as const }));
@@ -346,13 +346,14 @@ export class SupabaseLinkRepository implements ILinkRepository {
         for (const b of chunk(push)) {
           await tx`
             insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
-              last_name: p.lastName, gender: p.gender, grade: p.grade, kind: p.kind, active: true, consent: p.consent ?? null })))}
+              last_name: p.lastName, gender: p.gender, grade: p.grade, kind: p.kind, active: true, consent: p.consent ?? null,
+              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null })))}
             on conflict (person_id) do update set first_name = excluded.first_name, last_name = excluded.last_name,
               gender = excluded.gender, grade = excluded.grade, kind = excluded.kind, active = true,
               -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
               consent = case when (excluded.consent is null or excluded.consent = 'unknown')
                 and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end,
-              updated_at = now()`;
+              consent_on = excluded.consent_on, not_received_on = excluded.not_received_on, updated_at = now()`;
         }
         const ids = push.map((p) => p.personId);
         if (ids.length) {

@@ -231,7 +231,8 @@ export class InMemoryLinkRepository implements ILinkRepository {
         const old = this.rosterRows.get(p.personId);
         this.rosterRows.set(p.personId, { personId: p.personId, firstName: p.firstName, lastName: p.lastName,
           gender: p.gender, grade: p.grade, kind: p.kind, active: true, studentId: old?.studentId ?? null,
-          match: old?.match ?? 'none', updatedAt: now, consent: stickyConsent(old?.consent, p.consent) });
+          match: old?.match ?? 'none', updatedAt: now, consent: stickyConsent(old?.consent, p.consent),
+          consentOn: p.consentOn ?? null, notReceivedOn: p.notReceivedOn ?? null }); // rev 28: a full replace, absent = null
       }
       for (const r of this.rosterRows.values()) if (!seen.has(r.personId) && r.active) { r.active = false; r.updatedAt = now; }
     } else if (kind === 'services') {
@@ -256,7 +257,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
       const old = this.rosterRows.get(p.personId);
       this.rosterRows.set(p.personId, { personId: p.personId, firstName: p.firstName, lastName: p.lastName, gender: p.gender, grade: p.grade ?? old?.grade ?? null,
         kind: old?.active ? old.kind : p.kind, active: true, studentId: old?.studentId ?? null, match: old?.match ?? 'none', updatedAt: now,
-        consent: old?.consent ?? p.consent ?? null });
+        consent: old?.consent ?? p.consent ?? null, consentOn: old?.consentOn ?? null, notReceivedOn: old?.notReceivedOn ?? null });
     }
     return rows.length;
   }

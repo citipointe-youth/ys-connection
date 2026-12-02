@@ -482,6 +482,18 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         await repo.replaceMirror('roster', [roster(p1), roster(p2, 'Jamie')], { takenAt: '2026-10-16T10:00:00.000Z', consoleId: c });
         expect((await repo.roster()).find((x) => x.personId === p2)!.active).toBe(true);
       });
+      it('rev 28: roster stores consentOn / notReceivedOn (updatedAt = push time); a later push without them stores null; a leader row null', async () => {
+        const [stu, lead] = [randomUUID(), randomUUID()]; const c = randomUUID();
+        await repo.replaceMirror('roster', [{ ...roster(stu), consentOn: '2026-03-12', notReceivedOn: '2026-02-01' },
+          { ...roster(lead, 'Lee'), kind: 'leader' }],
+          { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+        const r1 = await repo.roster();
+        expect(r1.find((x) => x.personId === stu)).toMatchObject({ consentOn: '2026-03-12', notReceivedOn: '2026-02-01' });
+        expect(r1.find((x) => x.personId === lead)).toMatchObject({ consentOn: null, notReceivedOn: null });
+        expect(Date.now() - Date.parse(r1.find((x) => x.personId === stu)!.updatedAt)).toBeLessThan(60_000);
+        await repo.replaceMirror('roster', [roster(stu), roster(lead, 'Lee')], { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
+        expect((await repo.roster()).find((x) => x.personId === stu)).toMatchObject({ consentOn: null, notReceivedOn: null });
+      });
       it('services, groups and flows replace fully; mirrorState shows each kind', async () => {
         const c = randomUUID();
         const svc = (id: string): LinkServiceRow => ({ serviceTimeId: id, serviceId: randomUUID(), name: 'Friday Night',
