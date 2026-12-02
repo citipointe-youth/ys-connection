@@ -9,9 +9,9 @@ const KINDS = HTML.match(/^const IK_LK_KINDS = .*$/m)![0];
 const D = '2026-11-27';
 const at = (ms: number) => ({ rows: [], total: 0, takenAt: new Date(ms).toISOString() });
 
-async function load(o: { askAgo?: number; live?: boolean; kinds?: any; dateAt?: number | null }) {
+async function load(o: { askAgo?: number; live?: boolean; kinds?: any; dateAt?: number | null; dates?: string[] }) {
   const ask = Date.now() - (o.askAgo ?? 30e3), now = Date.now();
-  const I: any = { gen: 0, hubAsk: ask, hubAskDates: ['intake|' + D], lkPre: 1 };
+  const I: any = { gen: 0, hubAsk: ask, hubAskDates: o.dates ?? ['intake|' + D], lkPre: 1 };
   const list = o.dateAt === null ? null : at(o.dateAt ?? now);
   const F = loadFns(['_hubLoad'], `${KINDS}
     const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({}); const LINK = {};
@@ -51,6 +51,11 @@ describe('Refresh waits for the console (F5)', () => {
     expect(r.I.hubMsg).toBe("Console didn't answer");
     expect(r.I.hub.lists['intake|' + D]).toBeTruthy();
   });
+  it('4e: waits 120 s per date asked, so two dates are still open at 121 s and give up after 240 s', async () => {
+    const two = ['intake|' + D, 'consent|' + D];
+    expect((await load({ askAgo: 121e3, dates: two, dateAt: Date.now() - 864e5 })).I.hubAsk).not.toBe(0);
+    expect((await load({ askAgo: 241e3, dates: two, dateAt: Date.now() - 864e5 })).I.hubMsg).toBe("Console didn't answer");
+  });
   it('still waiting at 119s', async () => {
     expect((await load({ askAgo: 119e3, dateAt: Date.now() - 864e5 })).I.hubAsk).not.toBe(0);
   });
@@ -83,6 +88,6 @@ describe('Refresh asks then polls', () => {
     expect(I.hubAsk).toBe(0);
   });
   it('the label reads Updating… while asking', () => {
-    expect(HTML).toContain("I.hubAsk ? 'Updating…'");
+    expect(HTML).toContain("'Updating…'");
   });
 });

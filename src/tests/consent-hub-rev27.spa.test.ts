@@ -167,3 +167,27 @@ describe('4c: Send again follows its new outbox row to Landed or Failed', () => 
     expect(HTML).toContain('id="el-rs-st-${i}"');
   });
 });
+
+describe('4e: the Refresh button reads the console progress', () => {
+  it('_hubProg sums done and total over this week\'s dates only', async () => {
+    const I: any = { hubAsk: 1 };
+    (globalThis as any).__I4 = I;
+    const { _hubProg } = loadFns(['_hubProg'], `const _ik = () => globalThis.__I4; const _ikDraw = () => {};
+      const API = { fresh: async () => ({ console: { progress: { 'intake:intake:2026-10-16': { done: 2, total: 5, stage: 's' }, 'intake:consent:2026-10-16': { done: 1, total: 3, stage: 's' }, 'intake:intake:2026-10-09': { done: 9, total: 9, stage: 's' } } } }) };`, ['_hubProg']);
+    await _hubProg(I, [['intake', '2026-10-16'], ['consent', '2026-10-16']]);
+    expect(I.hubProg).toEqual({ done: 3, total: 8 });
+    await _hubProg(I, [['intake', '2026-10-23']]);
+    expect(I.hubProg).toBeNull();
+  });
+  it('the button says Reading week k of N, then the console count', () => {
+    expect(HTML).toContain("'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y");
+    expect(HTML).toContain("(I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '')");
+  });
+});
+
+describe('4f: the Text all confirm names the step and who gets the text', () => {
+  it('the bulk confirm lists each parent text and the step it completes', () => {
+    expect(HTML).toContain("stepText: s.text, sendTo: _ikStepText(s)");
+    expect(HTML).toContain("'Each one sends the consent text and completes the step: '");
+  });
+});

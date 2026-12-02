@@ -44,7 +44,7 @@ describe('CY-A1 admin Landed / Not landed on an unclear row', () => {
   });
 
   it('the Status card puts both buttons on each unclear row (ids only in the handler)', () => {
-    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml'], `
+    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml', '_lkUmNote'], `
       const LINK = { status: { console: { lastSeenAt: null }, mirrors: {} }, adm: { acts: [${JSON.stringify(ROW)}], aErr: null } };
       function esc(s) { return String(s); } function icS() { return ''; } function _lkEvents() { return {}; } function _lkWord(a, b) { return b; }
       function _lkRevLine() { return ''; } function _lkVerb(t) { return t; } function progBar() { return ''; } function _lkAt() { return ''; }`);
@@ -57,7 +57,7 @@ describe('CY-A1 admin Landed / Not landed on an unclear row', () => {
 
   it('an older unclear row (not in the today list) still gets both buttons, and the load asks for status=unclear', async () => {
     const OLD = { ...ROW, id: 'old1' };
-    const f = loadFns(['_lkAdmStatusHtml', '_lkAdmLoadActs', '_lkAdmUnclearOpen'], `
+    const f = loadFns(['_lkAdmStatusHtml', '_lkUmNote', '_lkAdmLoadActs', '_lkAdmUnclearOpen'], `
       const LINK = { status: { console: { lastSeenAt: null }, mirrors: {} }, adm: { acts: null, aErr: null } };
       const asked = [], out = { modal: '' };
       const API = { fresh: async (p) => { asked.push(p); return p.indexOf('status=unclear') >= 0 ? [${JSON.stringify(OLD)}] : []; } };

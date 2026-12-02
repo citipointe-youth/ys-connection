@@ -15166,7 +15166,7 @@ async function _hubLoad(quiet) {
     const asked = (snap && snap.live ? IK_LK_KINDS.map((k) => snap.kinds && snap.kinds[k]) : [])
       .concat((I.hubAskDates || []).map((k) => I.hub.lists[k] || null));
     if (I.hubAsk && asked.some(Boolean) && asked.every((k) => !k || Date.parse(k.takenAt) >= I.hubAsk)) { I.hubAsk = 0; I.hubMsg = 'Updated ' + _lkTime(new Date().toISOString()); }
-    if (I.hubAsk && Date.now() - I.hubAsk > 120e3) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; }
+    if (I.hubAsk && Date.now() - I.hubAsk > 120e3 * Math.max(1, (I.hubAskDates || []).length)) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; } // 4e: 120 s per date asked
     I.err = null;
     _ikFixRestore(); // S-1: once per intake state (the old Tidy up screens ran it)
     if (!_hubSnapApply(snap) && (!quiet || !I.lkPre)) _ikLkWarm(_ikSt()); // ponytail: an older console warms page 1 only (25 forms); rev 19 has them all
@@ -15186,6 +15186,15 @@ function _hubCheckedAt() {
     .concat(['unlinked', 'mismatches', 'forms'].map((k) => { const x = _ikLk(k); return x.res && x.res.takenAt; })).filter(Boolean).map(Date.parse);
   return ts.length ? new Date(Math.min(...ts)).toISOString() : null;
 }
+// 4e: how far the console is through this week's dates (POST /sync/push/progress, read back from /link/status): done of total.
+async function _hubProg(I, dates) {
+  try {
+    const c = ((await API.fresh('/link/status', true)) || {}).console, p = (c && c.progress) || {};
+    let done = 0, total = 0;
+    for (const [m, d] of dates) { const x = p['intake:' + m + ':' + d]; if (x && x.total) { done += x.done || 0; total += x.total; } }
+    if (_ik() === I && I.hubAsk) { I.hubProg = total ? { done, total } : null; _ikDraw(); }
+  } catch (e) { /* the label just stays as it was */ }
+}
 // Refresh: the console re-reads the consent lists (rev 19 ask; an older console: the on-demand lookups) and every listed plan date
 // (R3 2026-10-30: not only the newest, so an older week's rows can still be saved).
 async function _hubRefresh() {
@@ -15200,12 +15209,13 @@ async function _hubRefresh() {
   }
   const weeks = [...byWeek.values()], forms = API.post('/link/consents/refresh', {}).catch(() => null);
   for (let i = 0; i < weeks.length; i++) {
-    I.hubWeek = { x: i + 1, y: weeks.length }; _ikDraw();
-    await Promise.all(weeks[i].map(([m, d]) => API.post('/link/intake/refresh', { mode: m, date: d }).catch(() => null)));
+    I.hubWeek = { x: i + 1, y: weeks.length }; I.hubProg = null; _ikDraw();
+    const pt = setInterval(() => _hubProg(I, weeks[i]), 4000);
+    try { await Promise.all(weeks[i].map(([m, d]) => API.post('/link/intake/refresh', { mode: m, date: d }).catch(() => null))); } finally { clearInterval(pt); }
     if (_ik() !== I) return;
   }
   await forms;
-  I.hubWeek = null;
+  I.hubWeek = null; I.hubProg = null;
   if (_ik() !== I) return;
   if (!(h.snap && h.snap.live)) { for (const k of ['unlinked', 'mismatches', 'forms']) _ikLkGo(k, 1, ''); if (!I.hubAskDates.length) I.hubAsk = 0; } // F5: the ask stays open (5 s polls) while a date waits
   _hubLoad(true);
@@ -15400,7 +15410,7 @@ async function _hubBulkOpen(kind, wk, cw) {
     if (type === 'intakeText') {
       const s = _ikTextStep(det.detail);
       if (!s || _ikTodo(det.detail).length || _ikTextBlock(det, list, st)) skipped.push(x.row.title);
-      else items.push({ key: x.row.key, title: x.row.title, outcome: '', payload: { date: x.date, row: x.row.key, key: s.key } });
+      else items.push({ key: x.row.key, title: x.row.title, outcome: '', stepText: s.text, sendTo: _ikStepText(s), payload: { date: x.date, row: x.row.key, key: s.key } });
       return;
     }
     const r = _ikSaveAllItems([det], x.date, type, list, st);
@@ -15414,8 +15424,8 @@ async function _hubBulkOpen(kind, wk, cw) {
   const n = items.length;
   const title = type === 'intakeText' ? `Text ${n} parent${n === 1 ? '' : 's'}?` : kind === 'approve' ? `Approve ${n} form${n === 1 ? '' : 's'} to profiles?` : type === 'consentSave' ? `Save ${n} consent${n === 1 ? '' : 's'} to Elvanto?` : `Save ${n} famil${n === 1 ? 'y' : 'ies'} to Elvanto?`;
   modal(`<div class="mo-title">${esc(title)}</div>`
-    + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title)}</span></div>`).join(''))
-    + (type === 'intakeText' ? `<div class="ik-line">${esc("Elvanto sends each consent text. They can't be recalled.")}</div>` : '')
+    + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
+    + (type === 'intakeText' ? `<div class="ik-line">${esc('Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
     + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent') ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
     + `<p class="lk-sub lk-mt">${esc('The console does them one at a time.' + (skipped.length ? ' Not included (open them to see why): ' + skipped.join(', ') + '.' : ''))}</p>`
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSaveAllGo()">${esc((type === 'intakeText' ? 'Send ' : 'Save ') + n)}</button></div>`);
@@ -15484,7 +15494,7 @@ function _hubPage() {
   const I = _ik(), st = _ikSt(), at = _hubCheckedAt();
   if (!I.hub) return I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="_hubLoad(false)">Try again</button>` : progBar('Loading');
   return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
-    + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? 'Updating…' + (I.hubWeek && I.hubWeek.y > 1 ? ' (week ' + I.hubWeek.x + ' of ' + I.hubWeek.y + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
+    + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? (I.hubWeek && I.hubWeek.y > 1 ? 'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y : 'Updating…') + (I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
     + `<div class="tbbar" role="group" aria-label="Show">${[['cur', 'Current week'], ['last', 'Last week'], ['all', 'All']].map(([k, l]) => `<button type="button" class="tbbtn ${_hubWk() === k ? 'on' : ''}" aria-pressed="${_hubWk() === k}" onclick="_hubSetWk('${k}')">${esc(l)}</button>`).join('')}</div>`
     + _ikBanner(st, null) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '')
     + `<div id="hub-res">${_hubBodyHtml()}</div>` + (_ikModuleOn() ? _ikConsentHelp() : ''); // the help is the intake consent rules
