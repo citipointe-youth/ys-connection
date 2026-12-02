@@ -6,7 +6,7 @@ const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^const HUB_INACT = [\s\S]*?^};$/m)![0]; // rev 28: _hubDeclBtn reads the choice buttons' constants
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclAsk', '_hubDeclForm', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml',
+  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclAsk', '_hubDeclForm', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml',
   '_hubBulkBtn', '_hubProg', '_hubTextAll', '_ikReadyRows', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubSendHtml', '_hubRefresh', '_ikQSlot', '_ikQRow', '_ikClDecl', '_ikClDeclBtn'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (o: any = {}) => ({ key: P(1), status: 'ready', title: 'Ava Sample', reason: '', outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, ...o });
@@ -23,7 +23,7 @@ function env(I: any, o: { post?: (b: any) => any; fresh?: any } = {}) {
     const _ikOutcome = (rs, id) => (rs || []).find((r) => r.id === id) || null;
     const _ikPost = (items) => { __d.calls.posts.push({ p: '/link/batch', items }); return Promise.resolve(__d.post ? __d.post(items) : items.map((i) => ({ kind: 'action', id: i.id, outcome: 'saved' }))); };
     const API = { post: (p, b) => { __d.calls.posts.push({ p, b }); return Promise.resolve({}); } };`,
-  ['_hubFamilies', '_hubModel', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicesFor', '_hubChoiceOn', '_hubDeclBtn', '_hubDeclHtml', '_hubBodyHtml', '_hubMarkRow', '_hubProg', '_hubRefresh', '_hubReasons', '_ikQSlot', '_ik', '_hubM', '_ikClDeclBtn', '_ikLk']);
+  ['_hubFamilies', '_hubModel', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubDeclBtn', '_hubDeclHtml', '_hubBodyHtml', '_hubMarkRow', '_hubProg', '_hubRefresh', '_hubReasons', '_ikQSlot', '_ik', '_hubM', '_ikClDeclBtn', '_ikLk']);
   return { F, calls, I: F._ik() };
 }
 const hub = (rows: any[], extra: any = {}) => ({ hub: { lists: { 'intake|2026-10-16': { date: '2026-10-16', rows } }, flows: [] }, hubQ: '', fixes: {}, ...extra });

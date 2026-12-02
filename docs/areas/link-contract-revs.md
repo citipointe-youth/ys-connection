@@ -43,7 +43,7 @@ Intake/consent rows may carry `stuck` (step keys, max 20); `intakeSave` / `conse
 - Server: act-later error-log rows age out at 30 days (4d). `reconcile.resend` returns the new outbox `id` (4c). `MIN_CONSOLE_REV` stays 12.
 - Open: `resolveUnclear` with no stored key or a console without the `unclearMark` cap resolves locally only (no 400).
 
-## 2026-12-03: LINK_REV 28 (inactive consent buttons; migration `0060` is lane YE)
+## 2026-12-03: LINK_REV 28 (inactive consent buttons; migration `0060`, SW `ysc-v189`)
 - New claim type `consentChoice {date, row, choice}` (`INTAKE_TYPES`, admin only; `choice` is `visitor | keepInactive | churchMember | addToStep0 | assume`; strict). The console offers it only to an app whose last claim said `linkRev >= 28` (rule 5). Dedupe key `cc:<date>:<row>`.
 - A consentPlan row's outcome may be 'Left as Visitor, tap again'. `ConsentRow.steps` and `consentSave.confirmed` take up to 6 (was 4); the console slices to 4 for an app below rev 28.
 - A roster row may carry `consentOn` / `notReceivedOn` (YYYY-MM-DD); a bad value is dropped (the `dob` pattern), so it never rejects the push; a rev-27 app strips them. `Step.action` is a free word, so the new step actions need no enum.

@@ -8,7 +8,7 @@ import type { Actor } from '../core/entities/user';
 import { computeQuad } from '../core/types/enums';
 import { MINISTRY_CONFIG_DEFAULTS, assertGradesInRange } from '../core/ministry-config';
 import { NotFoundError } from '../core/errors/app-error';
-import { makeDnc, type Dnc, type ConsentLookup, type ConsentStatus } from './dnc';
+import { makeDnc, type Dnc, type ConsentStatus } from './dnc';
 import { isRealDob } from './terms';
 import { offRoster } from './link-rules';
 
@@ -70,7 +70,7 @@ export function makeStudentService(
   // the container always supplies it in production. When absent, remove() simply
   // doesn't cascade-delete prayers (today's pre-M1 behaviour).
   prayerRepo?: IPrayerRepository,
-  dnc: Dnc & ConsentLookup = makeDnc(), // R1: optional; absent = nobody is DNC
+  dnc: Dnc & Pick<ReturnType<typeof makeDnc>, 'consentStatus'> = makeDnc(), // R1: optional; absent = nobody is DNC
   offRosterDeps?: OffRosterDeps,
 ): StudentService {
   // Structure config for scoping (cohortModel/genderPolicy, §5). Optional repo so
