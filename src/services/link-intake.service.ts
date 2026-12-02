@@ -31,7 +31,7 @@ const INTAKE: readonly string[] = INTAKE_TYPES;
 export const isIntakeType = (t: ActionType) => INTAKE.includes(t);
 // A form mark ('form': an unmatched consent form) is in no plan list, so it never matches an intake/consent mode.
 const modeOf = (t: ActionType, p?: Record<string, unknown>): IntakeMode | 'form' =>
-  (t === 'intakeMark' ? (p as { mode: IntakeMode | 'form' }).mode : t === 'consentSave' ? 'consent' : 'intake');
+  (t === 'intakeMark' ? (p as { mode: IntakeMode | 'form' }).mode : t === 'unclearMark' ? 'form' : t === 'consentSave' ? 'consent' : 'intake'); // rev 27: an unclear mark is in no plan row either
 
 const Ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Mode = z.enum(['intake', 'consent']);

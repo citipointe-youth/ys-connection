@@ -1,0 +1,124 @@
+{
+  "contractVersion": 1,
+  "serverTime": "2026-12-02T09:05:09.000Z",
+  "linkRev": 27,
+  "rows": [
+    {
+      "id": "d8000000-0000-4000-8000-000000000001",
+      "type": "unclearMark",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-02T09:05:01.000Z",
+      "serviceDate": "2026-11-27",
+      "by": {
+        "login": "admin",
+        "leaderName": ""
+      },
+      "payload": {
+        "ref": "d8000000-0000-4000-8000-0000000000aa",
+        "landed": true,
+        "sentLogKey": "complete:parent:9e000000-0000-4000-8000-000000000011",
+        "push": {
+          "mode": "intake",
+          "date": "2026-11-27"
+        }
+      },
+      "note": null
+    },
+    {
+      "id": "d8000000-0000-4000-8000-000000000002",
+      "type": "unclearMark",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-02T09:05:02.000Z",
+      "serviceDate": "2026-11-27",
+      "by": {
+        "login": "admin",
+        "leaderName": ""
+      },
+      "payload": {
+        "ref": "d8000000-0000-4000-8000-0000000000ab",
+        "landed": false,
+        "sentLogKey": "approve:consent:9e000000-0000-4000-8000-000000000012:h5",
+        "push": null
+      },
+      "note": null
+    },
+    {
+      "id": "d8000000-0000-4000-8000-000000000003",
+      "type": "consentApprove",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-02T09:05:03.000Z",
+      "serviceDate": "2026-11-27",
+      "by": {
+        "login": "admin",
+        "leaderName": ""
+      },
+      "payload": {
+        "subId": "5c000000-0000-4000-8000-000000000002",
+        "block": 1,
+        "personId": "9e000000-0000-4000-8000-000000000013",
+        "decision": "approve"
+      },
+      "note": null
+    },
+    {
+      "id": "d8000000-0000-4000-8000-000000000004",
+      "type": "consentApprove",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-02T09:05:04.000Z",
+      "serviceDate": "2026-11-27",
+      "by": {
+        "login": "admin",
+        "leaderName": ""
+      },
+      "payload": {
+        "subId": "5c000000-0000-4000-8000-000000000002",
+        "block": 2,
+        "personId": null,
+        "decision": "decline"
+      },
+      "note": null
+    },
+    {
+      "id": "d8000000-0000-4000-8000-000000000005",
+      "type": "intakeMark",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-02T09:05:05.000Z",
+      "serviceDate": "2026-11-27",
+      "by": {
+        "login": "admin",
+        "leaderName": ""
+      },
+      "payload": {
+        "mode": "form",
+        "date": "2026-11-27",
+        "row": "5b000000-0000-4000-8000-000000000001:1",
+        "mark": "later"
+      },
+      "note": null
+    },
+    {
+      "id": "d8000000-0000-4000-8000-000000000006",
+      "type": "intakeMark",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-02T09:05:06.000Z",
+      "serviceDate": "2026-11-27",
+      "by": {
+        "login": "admin",
+        "leaderName": ""
+      },
+      "payload": {
+        "mode": "form",
+        "date": "2026-11-27",
+        "row": "5b000000-0000-4000-8000-000000000001:0",
+        "mark": "decline"
+      },
+      "note": null
+    }
+  ]
+}

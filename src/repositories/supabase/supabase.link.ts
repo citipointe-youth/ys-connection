@@ -188,11 +188,11 @@ export class SupabaseLinkRepository implements ILinkRepository {
       // X19: an intake row's note (fixes, keeps) goes as soon as it is final; the row itself after 14 days.
       await tx`
         update link_outbox set note = null
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark') and note is not null
+        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark') and note is not null
           and status in ('sent','refused','shadowed','cancelled','unclear')`;
       await tx`
         delete from link_outbox
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark') and created_at < now() - interval '14 days'
+        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark') and created_at < now() - interval '14 days'
           and status not in ('pending','claimed')`;
       // lease
       const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off');
@@ -269,7 +269,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
       update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
       where id in (
         select id from link_outbox where status = 'pending' and created_at < now() - interval '24 hours'
-          and type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark')
+          and type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark')
         order by id for update skip locked)
       returning type`;
     return [...tooOld, ...tooOldIntake].map((r) => ({ type: r.type as ActionType, reason: 'too-old' as const }));

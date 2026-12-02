@@ -209,7 +209,7 @@ export interface LinkService {
   setMatch(actor: Actor, personId: string, body: unknown): Promise<{ personId: string; studentId: string | null; match: Match }>;
   createStudents(actor: Actor, body: unknown): Promise<{ created: number; skipped: Record<string, number> }>;
   /** CY-A1: the admin says whether an unclear row landed in Elvanto (the console's own `resolved` transition). */
-  resolveUnclear(actor: Actor, id: string, body: unknown): Promise<{ ok: true; status: 'sent' | 'refused' }>;
+  resolveUnclear(actor: Actor, id: string, body: unknown): Promise<{ ok: true; status: 'sent' | 'refused'; marked?: true }>;
   /** L7 (rev 15): ask the console to re-check an unclear row in Elvanto (read only). The open re-check's id if one is queued. */
   recheckUnclear(actor: Actor, id: string): Promise<{ id: string }>;
   /** L7: what one re-check found, in plain words (admin only). */
@@ -251,11 +251,19 @@ const refusedLast = (open: OutboxRow | undefined, rows: OutboxRow[]): { lastRefu
   (!open && rows[0]?.status === 'refused' ? { lastRefused: view(rows[0]) } : {});
 /** S-1 / D7: the key the consent fix/link screen keeps its state under (I.fixes). */
 function fixKeyOf(r: OutboxRow): string | null {
-  const p = r.payload as { personId?: unknown; subId?: unknown };
+  const p = r.payload as { personId?: unknown; subId?: unknown; block?: unknown };
   if (r.type === 'consentFix' && typeof p.personId === 'string') return p.personId;
+  if (r.type === 'consentApprove' && typeof p.subId === 'string') return `ca:${p.subId}:${String(p.block)}`; // rev 27: one key per child block
   // L2 fix round 1: a link is keyed per person (cn:<sub>:<person>, as the SPA keys it and as dedupeKey); an unlink per form.
   if (r.type === 'consentLink' && typeof p.subId === 'string') return typeof p.personId === 'string' ? `cn:${p.subId}:${p.personId}` : `cn:${p.subId}`;
   return null;
+}
+/** Rev 27 (2b): the unclearMark payload for an unclear row, built from the row itself (key, and mode/date for the re-push). null = no key to hand over. */
+function unclearMarkPayload(r: OutboxRow, landed: boolean): { ref: string; landed: boolean; sentLogKey: string; push: { mode: 'intake' | 'consent'; date: string } | null } | null {
+  if (!r.sentLogKey || r.sentLogKey.length > 400) return null;
+  const date = (r.payload as { date?: unknown }).date;
+  const mode = r.type === 'intakeSave' || r.type === 'intakeText' ? 'intake' : r.type === 'consentSave' ? 'consent' : null;
+  return { ref: r.id, landed, sentLogKey: r.sentLogKey, push: mode && typeof date === 'string' && /^d{4}-d{2}-d{2}$/.test(date) ? { mode, date } : null };
 }
 /** S5: how far a long console job has got (POST /sync/push/progress); stale after 2 min, or once `after` (the push it
  *  leads to) has landed. null = nothing known (the SPA slides its bar). */
@@ -606,6 +614,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // 1. T10: the item's own screen must be usable (the batch envelope only checks that one is); X19: intake = admin + module
     // Rev 6: the Consents screen's two types = intake's gate; removeFromFlowStep = the flows screen + admin/oversight.
     if (it.type === 'recheck') throw new BadRequestError('Use Check again in Admin > Elvanto link.'); // L7: admin route only
+    if (it.type === 'unclearMark') throw new BadRequestError('Use Landed / Not landed in Admin > Elvanto link.'); // rev 27: the server queues it (resolveUnclear), never a phone
     const intake = isIntakeType(it.type);
     const consentType = isConsentType(it.type);
     if (intake) intakeGate(c.actor, c.settings);
@@ -619,6 +628,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // 3. capability off on the newest console (none seen yet → allowed)
     const con = newest(await c.consoles());
     if (con && (con.capabilities[it.type] ?? 'off') === 'off') throw new LinkUnavailable(); // X18: unlisted = off
+    // Rev 27 (rule 5): a per-block mark or a 'later' mark goes only to a console that has said linkRev >= 27 (an older one's strict schema refuses it).
+    if (it.type === 'intakeMark' && ((it.payload.row as string | undefined)?.includes(':') || it.payload.mark === 'later') && con && (con.linkRev ?? 1) < 27) throw new LinkUnavailable();
     // 3b. the 3-day cut-off counts from the tap, not from when the phone got a signal (B8 / APP-16 A)
     if (tap && tap.at.getTime() < c.t.getTime() - LINK_CUTOFF_DAYS * 86_400_000) throw new LinkTooOld();
     // 4. type checks, note, "I am"
@@ -748,6 +759,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       personId = (p as { personId: string | null }).personId;
     } else if (it.type === 'consentFix') { // rev 6 (R2 c): the console re-checks the form; the app only names the person
       personId = (p as { personId: string }).personId;
+    } else if (it.type === 'consentApprove') { // rev 27 (3b/3c): one child block approved or declined in Elvanto; the console checks the form and the block
+      personId = (p as { personId: string | null }).personId;
     } else { // completeStep, removeFromFlowStep (rev 6), reassignStep (rev 22)
       const sp = p as unknown as { rowId: string; flowId: string; stepId: string; personId: string | null };
       const row = (await c.flows()).find((x) => x.rowId === sp.rowId);
@@ -1421,12 +1434,24 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const row = Uuid.safeParse(id).success ? await d.link.getAction(id) : null;
       if (!row) throw new NotFoundError('This action is not on the server.');
       if (row.status !== 'unclear') throw new ConflictError('This is no longer waiting for a check.');
+      // Rev 27 (2b): tell the console's own sent-log too, so its hold clears and the day re-pushes. The key and the push come from THIS row,
+      // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) has nothing in the console's log.
+      const con = newest(await c.consoles()), mark = unclearMarkPayload(row, b.data.landed);
+      let marked = false;
+      if (mark && con && (con.capabilities.unclearMark ?? 'off') !== 'off') {
+        try {
+          await d.link.insertAction({ id: randomUUID(), type: 'unclearMark', payload: mark, note: null, dedupeKey: dedupeKey('unclearMark', mark),
+            serviceDate: row.serviceDate, studentId: null, personId: null, createdBy: c.actor.id, leaderId: row.leaderId, leaderName: row.leaderName,
+            supersede: { type: 'unclearMark', dedupeKey: dedupeKey('unclearMark', mark) } });
+          marked = true;
+        } catch (e) { if (!(e instanceof LinkOpenDuplicate)) throw e; marked = true; }
+      }
       const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id, outcome: 'resolved', landed: b.data.landed }], c.t);
       if (!res.applied.includes(id)) throw new ConflictError('This is no longer waiting for a check.');
       const status = b.data.landed ? 'sent' as const : 'refused' as const;
       await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'action', targetId: id,
         targetName: null, outboxId: id, outcome: b.data.landed ? 'sent' : 'refused:not-landed' })]);
-      return { ok: true, status };
+      return { ok: true, status, ...(marked ? { marked: true as const } : {}) };
     },
 
     /** L7 (rev 15): Check again. The row must be unclear and of a type the console can re-check; the newest console must list
