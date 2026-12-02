@@ -17,28 +17,44 @@ export function dncFullyOn(rosterPushed: boolean, rows: Pick<LinkRosterRow, 'act
 // Any student-shaped object; only a mobile / parentPhone key that is present is nulled.
 export type DncMark = <T extends object>(o: T, studentId: string | null | undefined) => T & { dnc: boolean };
 export interface Dnc { forActor(actor: Actor): Promise<DncMark>; /** Every DNC student id (the same cached set forActor uses). */ ids(): Promise<Set<string>> }
+/** Rev 28 (E): the consent status of one student, from the same cached roster read (separate so a Dnc stub needs no change). */
+export interface ConsentLookup { consentStatus(studentId: string, now?: number): Promise<ConsentStatus> }
+
+/** Rev 28 (E): what the roster last said about a student's consent. asOf = the roster push time (the values can be up to 24 h older, from the console's facts cache). */
+export interface ConsentStatus { state: 'on-file' | 'not-received' | 'none' | 'unknown'; consentOn: string | null; notReceivedOn: string | null;
+  asOf: string | null; /** asOf is over 27 h old: the 3-hourly roster plus the 24 h facts cache. */ stale: boolean }
+const STALE_MS = 27 * 3_600_000;
 
 const TTL_MS = 60_000;
 
 /** No `link` (test constructors) = nobody is DNC. */
-export function makeDnc(link?: Pick<ILinkRepository, 'roster'>): Dnc {
+export function makeDnc(link?: Pick<ILinkRepository, 'roster'>): Dnc & ConsentLookup {
   // ponytail: per-instance 60 s cache + in-flight dedupe, so a consent change reaches the strip
   // within a minute. Clear it from the roster push if that lag ever matters.
-  let cache: { at: number; ids: Promise<Set<string>> } | null = null;
-  function ids(): Promise<Set<string>> {
-    if (!link) return Promise.resolve(new Set());
+  let cache: { at: number; rows: Promise<LinkRosterRow[]> } | null = null;
+  function rows(): Promise<LinkRosterRow[]> {
+    if (!link) return Promise.resolve([]);
     const now = Date.now();
     if (!cache || now - cache.at > TTL_MS) {
-      const p = link.roster().then((rows) => new Set(rows
-        .filter((r) => r.studentId && isDnc(r.consent)).map((r) => r.studentId as string)));
-      const entry = { at: now, ids: p };
+      const p = link.roster();
+      const entry = { at: now, rows: p };
       cache = entry;
       p.catch(() => { if (cache === entry) cache = null; }); // a failed read is not cached
     }
-    return cache.ids;
+    return cache.rows;
   }
+  const ids = async () => new Set((await rows()).filter((r) => r.studentId && isDnc(r.consent)).map((r) => r.studentId as string));
   return {
     ids,
+    async consentStatus(studentId, now = Date.now()) {
+      const r = studentId ? (await rows()).find((x) => x.studentId === studentId) : undefined; // student_id is unique; an inactive row counts, as DNC does
+      if (!r) return { state: 'unknown', consentOn: null, notReceivedOn: null, asOf: null, stale: false };
+      const consentOn = r.consentOn ?? null, notReceivedOn = r.notReceivedOn ?? null;
+      // the flag is read first: all = none whatever the dates; unknown/missing = unknown
+      const state: ConsentStatus['state'] = r.consent === 'all' ? 'none' : !r.consent || r.consent === 'unknown' ? 'unknown'
+        : consentOn ? 'on-file' : notReceivedOn ? 'not-received' : 'none';
+      return { state, consentOn, notReceivedOn, asOf: r.updatedAt, stale: now - Date.parse(r.updatedAt) > STALE_MS };
+    },
     async forActor(actor) {
       const set = await ids();
       const keep = canSeeDncPhones(actor);
