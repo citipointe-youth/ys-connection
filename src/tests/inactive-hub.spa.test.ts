@@ -85,6 +85,13 @@ describe('3 Dec follow-up: the Leave-inactive default row (Ready, no hold)', () 
     expect(html).toContain('2 services in 6 months');
     expect(buttons(html)).toEqual(['Visitor', 'Church member', 'Decline']);
   });
+  it('review M5: no svc6m key still names the default; null reads Services: not known', () => {
+    const { F } = env();
+    const html = card(F, dflt({ svc6m: undefined }));
+    expect(html).toContain('Stays Inactive after the save');
+    expect(html).not.toContain('services in 6 months');
+    expect(card(F, dflt({ svc6m: null }))).toContain('Stays Inactive after the save · Services: not known');
+  });
   it('0 services reads "0 services in 6 months"', () => {
     const { F } = env();
     expect(card(F, dflt({ svc6m: 0 }))).toContain('0 services in 6 months');

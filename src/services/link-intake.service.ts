@@ -29,12 +29,17 @@ const REFRESH_BACK_DAYS = 56;                  // a Refresh may ask for a date u
 const NEAR_PURGE_DAYS = REFRESH_BACK_DAYS - 14;  // F4 (2026-11-21): an unprocessed row this old is listed as near the clear-out
 const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text (rev 27, 4a)
 // 3 Dec follow-up: the console's default for an Inactive student is Leave inactive but update: a Ready consent row with no hold whose todo steps
-// move the student to Visitors and back to Inactive (a tapped keepInactive not yet run looks the same). The push carries no flag (no LINK_REV),
-// so this side stores the row's reason as this text: the hub card names the default and offers the overrides, and svc6m covers the row.
+// move the student to Visitors and back to Inactive, or (Consent on file, no move) a done "Stays Inactive" category step beside todo work. The push
+// carries no flag (no LINK_REV), so this side stores the row's reason as this text: the card names the default and offers the overrides.
+// ponytail: inferred from step keys; a tapped keepInactive not yet run looks the same (list() drops it once a consentChoice was sent). Upgrade: a pushed flag at the next LINK_REV.
 export const INACTIVE_DEFAULT = 'Stays Inactive after the save';
-const todoMove = (steps: readonly { key: string; action: string; state: string }[], t: string) => steps.some((s) => s.action === 'category' && s.state === 'todo' && s.key.endsWith(':' + t));
-const reasonOf = (r: { holds: readonly { text: string }[]; steps: readonly { key: string; action: string; state: string }[] }, mode: IntakeMode) =>
-  r.holds[0]?.text ?? (mode === 'consent' && todoMove(r.steps, 'visitor') && todoMove(r.steps, 'inactive') ? INACTIVE_DEFAULT : '');
+type S = readonly { key: string; action: string; state: string }[];
+const move = (steps: S, t: string, st: string) => steps.some((s) => s.action === 'category' && s.state === st && s.key.endsWith(':' + t));
+const isDefault = (steps: S) => (move(steps, 'visitor', 'todo') && move(steps, 'inactive', 'todo'))
+  || (move(steps, 'inactive', 'done') && !steps.some((s) => s.action === 'category' && s.state === 'todo') && steps.some((s) => s.state === 'todo'));
+const reasonOf = (r: { holds: readonly { text: string }[]; steps: S }, mode: IntakeMode) =>
+  r.holds[0]?.text ?? (mode === 'consent' && isDefault(r.steps) ? INACTIVE_DEFAULT : '');
+const OPEN_CHOICE: readonly string[] = ['pending', 'claimed', 'sent', 'unclear']; // review M2: once a choice was sent, the row is the operator's
 const SVC_WINDOW_DAYS = 182;                  // "services in 6 months"
 const INTAKE: readonly string[] = INTAKE_TYPES;
 export const isIntakeType = (t: ActionType) => INTAKE.includes(t);
@@ -184,10 +189,14 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const x = dates.find((y) => y.date === f.date);
       const acts = await actionsOf(f.mode, f.date);
       // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" or (3 Dec) on its Leave-inactive default. One query, none
-      // without such a row. 3 Dec: no roster match, or a student with no attendance rows, is 0 (the roster is everyone seen in the same 182 days).
-      const held = f.mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD) || r.reason === INACTIVE_DEFAULT) : [];
+      // without such a row. 3 Dec: no roster row, or a matched student with no attendance rows, is 0 (the roster is everyone seen in the same 182
+      // days); review I3: a roster row with no matched student, or an empty roster, is null ("not known").
+      const chose = new Set(acts.filter((a) => a.type === 'consentChoice' && OPEN_CHOICE.includes(a.status)).map(rowKeyOf));
+      const reasonNow = (r: (typeof rows)[number]) => (r.reason === INACTIVE_DEFAULT && chose.has(r.key) ? '' : r.reason);
+      const held = f.mode === 'consent' && d.attendance ? rows.filter((r) => reasonNow(r).startsWith(INACTIVE_HOLD) || reasonNow(r) === INACTIVE_DEFAULT) : [];
       const heldSet = new Set(held);
       const studentOf = new Map<string, string | null>();
+      const svcOf = (r: (typeof rows)[number]) => { const p = r.personId ?? r.key; return !studentOf.size ? null : !studentOf.has(p) ? 0 : studentOf.get(p) ? svc.get(studentOf.get(p)!) ?? 0 : null; };
       let svc = new Map<string, number>();
       if (held.length) {
         for (const r of await roster()) studentOf.set(r.personId, r.studentId);
@@ -195,9 +204,9 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         if (ids.length) svc = await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -SVC_WINDOW_DAYS));
       }
       return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
-        rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.reason, outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
+        rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: reasonNow(r), outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
           personId: r.personId, family: r.family,
-          ...(heldSet.has(r) ? { svc6m: svc.get(studentOf.get(r.personId ?? r.key) ?? '') ?? 0 } : {}),
+          ...(heldSet.has(r) ? { svc6m: svcOf(r) } : {}),
           actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
     },
 
@@ -210,8 +219,9 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       if (x.unreadable) {
         await d.errorLog?.record({ category: 'link', code: 'intake-unreadable', route: 'GET /link/intake/row', role: actor.role });
       }
-      const acts = (await actionsOf(f.mode, f.date)).filter((a) => rowKeyOf(a) === f.key).slice(0, 5).map(actionView);
-      return { row: { key: x.row.key, status: x.row.status, title: x.row.title, reason: x.row.reason, fromApp: x.row.fromApp,
+      const mine = (await actionsOf(f.mode, f.date)).filter((a) => rowKeyOf(a) === f.key), acts = mine.slice(0, 5).map(actionView);
+      const chose = x.row.reason === INACTIVE_DEFAULT && mine.some((a) => a.type === 'consentChoice' && OPEN_CHOICE.includes(a.status)); // review M2, as list()
+      return { row: { key: x.row.key, status: x.row.status, title: x.row.title, reason: chose ? '' : x.row.reason, fromApp: x.row.fromApp,
         hasText: x.row.hasText, declined: x.row.declined, takenAt: x.row.takenAt }, detail: x.detail, unreadable: x.unreadable, actions: acts };
     },
 

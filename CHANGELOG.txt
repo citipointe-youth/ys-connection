@@ -11,8 +11,12 @@ INACTIVE DEFAULT 2026-12-03  (ysc-v190, LINK_REV 28 unchanged)
   to Inactive with the reason put back). The card says "Stays Inactive after the
   save" with the services count, and offers Visitor, Church member and Decline to
   change it. Save all includes these rows as their own group.
-- Services count: a student with no matched profile or no attendance now shows
-  "0 services in 6 months" instead of "Services: not known".
+- Services count: a student on no roster row, or matched with no attendance,
+  now shows "0 services in 6 months". A student on the roster that YS has not
+  matched yet (or an empty roster) still shows "Services: not known".
+- An Inactive student with consent already on file gets the same default line
+  and Visitor / Church member buttons. Once a choice has been tapped, the card
+  stops showing the default.
 - The hub's choice and Decline buttons are smaller (32 px), with tighter gaps.
 
 -------------------------------------------------------------------------------
