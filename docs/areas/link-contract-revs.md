@@ -34,3 +34,11 @@ Intake/consent rows may carry `stuck` (step keys, max 20); `intakeSave` / `conse
 - Floor rule 5 (console side): a claim type added after rev 26 is offered only once the app's last claim reply said `linkRev >= 26` (rev unknown = left out; the next claim adds it). No such type exists yet. Console R2 supports an app at rev 24 or newer.
 - `MIN_CONSOLE_REV` stays 12; `LINK_CONTRACT_VERSION` stays 1. Fixture `claim-request-rev26.json` (one unknown type, one base key missing) + `manifest.json`; no claim-response fixture. Ship YS first, then console R2 (needs this app at rev 24+). Between the two, admin Status may read "Console out of date" (console 25, app 26): expected.
 - Seam: the SPA's `_lkCap` reads a missing key as null ("not off") while the server reads it as off; no console omits a base key today.
+
+## 2026-12-02: LINK_REV 27 (consent hub; migration `0059`, SW `ysc-v188`)
+- New claim types, both offered only to a console whose last claim said `linkRev >= 27` (rule 5): `unclearMark` (`INTAKE_TYPES`, admin only, built server-side by `resolveUnclear` from the unclear row: `{ref, landed, sentLogKey, push}`; the key and push come from the stored row, never the request; refused on `/link/batch`; dedupe `um:<ref>`) and `consentApprove` (`CONSENT_TYPES`; `{subId, block, personId|null, decision}`; dedupe and fixKey `ca:<subId>:<block>`).
+- `intakeMark.row` may be `uuid:digit` (a block of a form: mode `form` only); mark `later` ("Leave pending") is valid only on a block row. Block marks and `later` are refused for a console below rev 27.
+- `ConsentUnlinkedRow.blocks` (optional): `{i, name, personId, linkedId, status, later?}` per form block. Outcome `Consent on file` joins the `ConsentRow` enum.
+- Hold wording: `Profile is in ` and `Profile is ` are both accepted (night summary); fixtures `claim-request-rev27`, `claim-response-rev27`, `push-consent-lookup-unlinked-rev27`, `push-consent-rev27`, `night-summary/hold-wording`.
+- Server: act-later error-log rows age out at 30 days (4d). `reconcile.resend` returns the new outbox `id` (4c). `MIN_CONSOLE_REV` stays 12.
+- Open: `resolveUnclear` with no stored key or a console without the `unclearMark` cap resolves locally only (no 400).
