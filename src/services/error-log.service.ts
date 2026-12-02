@@ -25,6 +25,8 @@ const RECORD_TIMEOUT_MS = 2_000;
 const RECORD_THROTTLE_MS = 30_000;
 /** D1 (2026-10-24): a link refusal (any link row but a count row) goes after this long, or after a later success of its type. */
 export const REFUSAL_KEEP_DAYS = 7;
+/** 4d (consent hub round, 2026-12-02): a server error in Act later (a one-off 5xx nobody acts on) goes after this long; everything else keeps ERROR_LOG_KEEP_DAYS. */
+export const LATER_SERVER_KEEP_DAYS = 30;
 /** Ultra #4 (operator ruling A, 2026-10-24): a later success of the same type clears only these type-wide refusal reasons.
  *  Per-person/per-item ones (person-unknown, form-unknown, not-landed, no-room, ...) wait for the 7-day expiry or an admin.
  *  no-room left the set by a later ruling (link seam review #3): the console's no-room is nearly always about one person. */
@@ -226,7 +228,13 @@ export function makeErrorLogService(d: ErrorLogDeps) {
         live = con?.capabilities?.recheck === 'live';
       } catch { /* no consoles read: the old wording */ }
       const linkOff = d.settings ? await d.settings.getSettings().then((x) => x.ministryConfig.modules.liveLink === false, () => false) : false;
-      const rows = (await d.repo.list()).filter((r) => !linkOff || (r.category !== 'link' && r.category !== 'reconcile')).map((r) => toView(r, live));
+      const laterCut = new Date(now().getTime() - LATER_SERVER_KEEP_DAYS * DAY).toISOString();
+      const rows: ErrorLogView[] = [];
+      for (const r of await d.repo.list()) {
+        if (linkOff && (r.category === 'link' || r.category === 'reconcile')) continue;
+        const v = toView(r, live);
+        if (r.category === 'server' && v.tier === 'later' && r.lastSeen < laterCut) await d.repo.remove(r.id); else rows.push(v);
+      }
       rows.sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier] || b.lastSeen.localeCompare(a.lastSeen));
       return { rows };
     },
