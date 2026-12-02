@@ -98,7 +98,7 @@ describe('search per child', () => {
 // Task 10 adds its bulk helpers to LANDING_NAMES (ruling R5).
 const LANDING_NAMES = ['_hubSendHtml', 'esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_ikReadyRows', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
+  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_ikReadyRows', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
 describe('landing', () => {
   const env = (I: any) => loadFns(LANDING_NAMES,
     `${STAGES}\nconst IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({});

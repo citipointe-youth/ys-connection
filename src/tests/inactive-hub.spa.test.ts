@@ -1,6 +1,8 @@
 // Rev 28 SPA (inactive consent buttons, 2026-12-03), Task 4: the services line and the choice buttons on a consent row, the confirm,
 // and the one consentChoice post. Plus the three Feature B buttons. Synthetic names only.
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadIndexHtml, loadFns } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
@@ -8,10 +10,10 @@ const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0];
 const CONSTS = [HTML.match(/^const HUB_CHOICE = [\s\S]*?^};$/m)![0], HTML.match(/^const HUB_INACT = .*$/m)![0], HTML.match(/^const HUB_LEFT_VISITOR = .*$/m)![0]].join('\n');
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikFixText', '_hubChip', '_hubFamRow', '_icJs', '_hubDeclBtn',
-  '_hubSaveTag', '_hubChoicesFor', '_hubChoiceOn', '_hubChoiceBtns', '_hubSvcLine', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow'];
+  '_hubSaveTag', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubChoiceBtns', '_hubSvcLine', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const DATE = '2026-11-27';
-const HELD = 'Profile is Inactive: leave it, or pick Visitor, Leave inactive or Church member';
+const HELD = 'Profile is Inactive: leave it, or pick Visitor, Leave inactive but update or Church member';
 const row = (o: any = {}) => ({ key: P(1), status: 'needs-you', title: 'Ava Sample', reason: HELD, outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, svc6m: 2, ...o });
 const CUT = (y: string) => Date.parse(y + 'T06:30:00+10:00');
 
@@ -38,11 +40,11 @@ const card = (F: any, cons: any, intake: any = null) => {
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 
 describe('Inactive-held consent row', () => {
-  it('shows the services line and Decline | Visitor | Leave inactive but update | Church member', () => {
+  it('shows the services line and Visitor | Leave inactive but update | Church member | Decline last', () => {
     const { F } = env();
     const html = card(F, row());
     expect(html).toContain('2 services in 6 months');
-    expect(buttons(html)).toEqual(['Decline', 'Visitor', 'Leave inactive but update', 'Church member']);
+    expect(buttons(html)).toEqual(['Visitor', 'Leave inactive but update', 'Church member', 'Decline']);
   });
   it('1 is singular; null reads Services: not known', () => {
     const { F } = env();
@@ -121,10 +123,15 @@ describe('the confirm and the post', () => {
 
 describe('an open choice', () => {
   const open = (status: string, type = 'consentChoice') => [{ id: 'a1', type, status, createdAt: '2026-12-03T00:00:00.000Z' }];
-  it('hides the choice buttons (Decline stays) while a consentChoice is pending or claimed; a finished one shows them again', () => {
+  it('while a consentChoice is pending or claimed the card reads Saving your choice, with no choice buttons and no Decline; a finished one shows them again', () => {
     const { F } = env();
-    for (const status of ['pending', 'claimed']) expect(buttons(card(F, row({ actions: open(status) }))), status).toEqual(['Decline']);
-    for (const status of ['sent', 'refused', 'cancelled']) expect(buttons(card(F, row({ actions: open(status) }))), status).toEqual(['Decline', 'Visitor', 'Leave inactive but update', 'Church member']);
+    for (const status of ['pending', 'claimed']) {
+      const html = card(F, row({ actions: open(status) }));
+      expect(buttons(html), status).toEqual([]);
+      expect(html).toContain('Saving your choice');
+      expect(html).not.toContain('Profile is Inactive');
+    }
+    for (const status of ['sent', 'refused', 'cancelled']) expect(buttons(card(F, row({ actions: open(status) }))), status).toEqual(['Visitor', 'Leave inactive but update', 'Church member', 'Decline']);
   });
   it('another open type (a Save) does not hide them', () => {
     const { F } = env();
@@ -146,7 +153,7 @@ describe('Feature B buttons', () => {
   it('"Not found in consent step": Add to New People step 0 asks, then posts addToStep0', async () => {
     const { F, calls } = env();
     const html = card(F, row({ reason: 'Not found in consent step', svc6m: undefined }));
-    expect(buttons(html)).toEqual(['Decline', 'Add to New People step 0']);
+    expect(buttons(html)).toEqual(['Add to New People step 0', 'Decline']);
     await F._hubChoiceAsk(DATE, P(1), 'Ava Sample', 'addToStep0');
     expect(calls.modals[0]).toContain('Add to New People step 0?');
     await F._hubChoiceGo();
@@ -155,7 +162,7 @@ describe('Feature B buttons', () => {
   it('"Parent texted? No dated record": Parent was texted: assume consent, on that hold only, with a confirm, then posts assume', async () => {
     const { F, calls } = env();
     const html = card(F, row({ reason: 'Parent texted? No dated record. Check in Elvanto', svc6m: undefined }));
-    expect(buttons(html)).toEqual(['Decline', 'Parent was texted: assume consent']);
+    expect(buttons(html)).toEqual(['Parent was texted: assume consent', 'Decline']);
     expect(buttons(card(F, row({ reason: 'Parent texted late (20/11/2026)? Check in Elvanto', svc6m: undefined })))).toEqual(['Decline']);
     await F._hubChoiceAsk(DATE, P(1), 'Ava Sample', 'assume');
     expect(calls.posts).toHaveLength(0);
@@ -173,5 +180,27 @@ describe('words and the kept queue', () => {
   it('_lkVerb and the kept-queue slot know consentChoice', () => {
     expect(HTML).toMatch(/consentChoice: 'Consent choice'/);
     expect(HTML).toMatch(/_ikQSlot[\s\S]{0,200}'consentChoice'/);
+  });
+});
+
+describe('hold wording and the student-sheet consent line', () => {
+  it('the Inactive hold sentence uses the button names exactly (the shared rev 28 fixture)', () => {
+    const fx = readFileSync(join(__dirname, 'fixtures', 'elvanto-link', 'push-consent-rev28.json'), 'utf8');
+    for (const name of ['Visitor', 'Leave inactive but update', 'Church member']) { expect(fx).toContain(name); expect(CONSTS).toContain(`['${name}'`); }
+  });
+  const line = (c: any) => loadFns(['esc', 'fmtDay', 'consentLine'], '')['consentLine']({ consentStatus: c });
+  it('shows the consent status with its as-of day', () => {
+    const asOf = '2026-12-03T02:00:00.000Z';
+    expect(line({ state: 'on-file', consentOn: '2025-03-12', notReceivedOn: null, asOf, stale: false })).toMatch(/Consent: on file [A-Z][a-z]{2} 12 Mar 2025, as of [A-Z][a-z]{2} 3 Dec/);
+    expect(line({ state: 'not-received', consentOn: null, notReceivedOn: '2025-04-01', asOf, stale: false })).toContain('Consent: not received (marked Tue 1 Apr 2025)');
+    expect(line({ state: 'none', consentOn: null, notReceivedOn: null, asOf, stale: true })).toMatch(/none on file, as of [A-Z][a-z]{2} 3 Dec \(may be out of date\)/);
+    expect(line({ state: 'unknown', consentOn: null, notReceivedOn: null, asOf, stale: false })).toContain('Consent: not known');
+  });
+  it('shows nothing when there is no roster row (no asOf) or no status', () => {
+    expect(line({ state: 'unknown', consentOn: null, notReceivedOn: null, asOf: null, stale: false })).toBe('');
+    expect(loadFns(['esc', 'fmtDay', 'consentLine'], '')['consentLine']({})).toBe('');
+  });
+  it('the student sheet places the line under the chips', () => {
+    expect(HTML).toMatch(/Born \$\{fmtBday\(s\.dateOfBirth\)\}[\s\S]{0,120}\$\{consentLine\(s\)\}/);
   });
 });

@@ -12,7 +12,7 @@
       "holds": [
         {
           "role": "consent",
-          "text": "Profile is Inactive: leave it, or pick Visitor, Leave inactive or Church member"
+          "text": "Profile is Inactive: leave it, or pick Visitor, Leave inactive but update or Church member"
         }
       ],
       "outcome": "",

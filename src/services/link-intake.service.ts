@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { Actor } from '../core/entities/user';
 import type { AppSettings } from '../core/entities/settings';
-import type { ActionType, Capabilities, OutboxRow } from '../core/link-types';
+import type { ActionType, Capabilities, LinkRosterRow, OutboxRow } from '../core/link-types';
 import { ConsentPush, IDEMPOTENT_ACTIONS, INTAKE_TYPES, IntakeNote, IntakePush, Uuid } from '../core/link-contract';
 import { BadRequestError, ForbiddenError, ModuleDisabledError } from '../core/errors/app-error';
 import { IntakeStale } from '../core/errors/link-errors';
@@ -124,6 +124,8 @@ export interface IntakeServiceDeps {
   status: (actor: Actor) => Promise<LinkStatus>;
   /** Rev 28: the attended-services count for Inactive-held consent rows (svc6m). Absent = the key is never added. */
   attendance?: Pick<IServiceAttendanceRepository, 'countAttendedSince'>;
+  /** The one 60 s cached roster read (makeDnc's). Absent = an uncached `link.roster()`. */
+  roster?: () => Promise<LinkRosterRow[]>;
   now?: () => Date;
   errorLog?: Pick<ErrorLogService, 'record'>;
 }
@@ -141,16 +143,8 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     const open = await d.intake.purge(addDays(today, -INTAKE_KEEP_DAYS), addDays(today, -REFRESH_BACK_DAYS));
     if (open) await d.errorLog?.record({ category: 'link', code: 'intake-purge-open', route: 'intake purge', count: open }); // F4: counts only
   };
-  // ponytail: the hub polls every 5 s, so the person -> student map is read once a minute per instance (a failed read is not kept).
-  let rosterMap: { at: number; p: Promise<Map<string, string | null>> } | null = null;
-  const studentByPerson = () => {
-    if (!rosterMap || Date.now() - rosterMap.at > 60_000) {
-      const e = { at: Date.now(), p: d.link.roster().then((rows) => new Map(rows.map((r) => [r.personId, r.studentId] as const))) };
-      rosterMap = e;
-      e.p.catch(() => { if (rosterMap === e) rosterMap = null; });
-    }
-    return rosterMap.p;
-  };
+  // the hub polls every 5 s: the roster read is makeDnc's 60 s cache (container passes it in).
+  const roster = d.roster ?? (() => d.link.roster());
   const stale = (takenAt: string | null, t: Date) => !takenAt || t.getTime() - Date.parse(takenAt) > INTAKE_STALE_MS;
   const actionsOf = async (mode: IntakeMode, date: string) =>
     (await d.link.listActions({ types: [...INTAKE_TYPES], serviceDateFrom: date, serviceDateTo: date }))
@@ -184,17 +178,18 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const acts = await actionsOf(f.mode, f.date);
       // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" (null = no matched student). One query, none without such a row.
       const held = f.mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD)) : [];
+      const heldSet = new Set(held);
       const studentOf = new Map<string, string | null>();
       let svc = new Map<string, number>();
       if (held.length) {
-        for (const [p, s] of await studentByPerson()) studentOf.set(p, s);
+        for (const r of await roster()) studentOf.set(r.personId, r.studentId);
         const ids = [...new Set(held.map((r) => studentOf.get(r.personId ?? r.key)).filter((v): v is string => !!v))];
         svc = await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -SVC_WINDOW_DAYS));
       }
       return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
         rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.reason, outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
           personId: r.personId, family: r.family,
-          ...(held.includes(r) ? { svc6m: ((sid) => (sid ? svc.get(sid) ?? null : null))(studentOf.get(r.personId ?? r.key)) } : {}),
+          ...(heldSet.has(r) ? { svc6m: svc.get(studentOf.get(r.personId ?? r.key) ?? '') ?? null } : {}),
           actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
     },
 

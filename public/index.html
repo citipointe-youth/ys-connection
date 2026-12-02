@@ -3236,6 +3236,13 @@ function dncChip(s) { return s && s.dnc ? '<span class="chip c-dnc">DO NOT CONTA
 function dncBanner(s) {
   return s && s.dnc ? `<div class="dnc-banner" role="alert">${icS('alert')}<div><b>DO NOT CONTACT</b>The family asked us not to contact this student. Don't call or text the student or their parent.</div></div>` : '';
 }
+// Rev 28: the student sheet's one consent line, from GET /students/:id consentStatus (the roster's last word; no asOf = no roster row, show nothing).
+function consentLine(s) {
+  const c = s && s.consentStatus;
+  if (!c || !c.asOf) return '';
+  const what = c.state === 'on-file' ? 'on file ' + fmtDay(c.consentOn) : c.state === 'not-received' ? 'not received (marked ' + fmtDay(c.notReceivedOn) + ')' : c.state === 'none' ? 'none on file' : 'not known';
+  return '<div class="lk-d" style="margin:-6px 0 12px">' + esc('Consent: ' + what + ', as of ' + fmtDay(c.asOf) + (c.stale ? ' (may be out of date)' : '')) + '</div>';
+}
 // A student is "rising" if their service OR lifegroup rate improved by >=20
 // points vs last term (needs data in both terms to judge).
 function isRising(s) {
@@ -6547,6 +6554,7 @@ async function showStudentDetail(id, opts) {
       <span class="chip c-neutral">${s.gender}</span>
       ${fmtBday(s.dateOfBirth) ? `<span class="chip c-neutral">Born ${fmtBday(s.dateOfBirth)}</span>` : ''}
     </div>
+    ${consentLine(s)}
 
     ${two ? '<div class="sd-two"><div>' : ''}<div class="sh">Attendance</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
@@ -15246,7 +15254,7 @@ function _hubFamRow(f, fi) {
   const many = f.kids.length > 1;
   return `<div class="li lk-row rc" role="button" tabindex="0" onclick="_hubOpen(${Number(fi)}, 0)"><div class="rc-top"><div class="lk-nm">${esc(f.title)}</div>`
     + `<span class="rc-pills">${f.kids.map((c) => _hubChip(c, many) + _hubSaveTag(c)).join('')}</span>${icS('chevr')}</div>`
-    + f.kids.flatMap((c) => c.reasons.map((r) => `<div class="lk-st ${r[0] === 'waiting' ? 'grey' : r[0] === 'hold' ? 'wait' : 'bad'}">${esc((many ? c.name + ': ' : '') + r[1])}</div>` + (r[1] === 'Profile archived' ? `<div class="lk-d">${esc(IK_HOLD[r[1]])}</div>` : ''))).join('')
+    + f.kids.flatMap((c) => _hubChoicePending(c) ? [`<div class="lk-st wait">${esc((many ? c.name + ': ' : '') + 'Saving your choice…')}</div>`] : c.reasons.map((r) => `<div class="lk-st ${r[0] === 'waiting' ? 'grey' : r[0] === 'hold' ? 'wait' : 'bad'}">${esc((many ? c.name + ': ' : '') + r[1])}</div>` + (r[1] === 'Profile archived' ? `<div class="lk-d">${esc(IK_HOLD[r[1]])}</div>` : ''))).join('')
     + f.kids.map((c) => _hubSvcLine(c, many)).join('')
     + f.kids.map((c, ci) => _hubDeclBtn(c, many, fi, ci)).join('') + '</div>';
 }
@@ -15271,10 +15279,11 @@ function _hubSvcLine(c, many) {
   return `<div class="lk-d">${esc(who + (n === null ? 'Services: not known' : n + (n === 1 ? ' service' : ' services') + ' in 6 months'))}</div>`;
 }
 function _hubChoiceOn() { const x = (((_ikSt() || {}).console || {}).capabilities || {}).consentChoice; return !!x && x !== 'off'; }
+function _hubChoicePending(c) { const cr = c.consent && c.consent.row; return !!cr && (cr.actions || []).some((a) => a && a.type === 'consentChoice' && (a.status === 'pending' || a.status === 'claimed')); }
 // The buttons a child's open row can offer: 'pick' (Waiting for parent form) opens the family's parent-form picker; the rest are consentChoice.
 function _hubChoicesFor(c) {
   const ir = c.intake && c.intake.row, cr = c.consent && c.consent.row, hold = cr && cr.status === 'needs-you' ? String(cr.reason || '') : '';
-  if (cr && (cr.actions || []).some((a) => a && a.type === 'consentChoice' && (a.status === 'pending' || a.status === 'claimed'))) return []; // a choice is already open: the console is working on it
+  if (_hubChoicePending(c)) return []; // a choice is already open: the console is working on it
   if (hold.startsWith(HUB_INACT)) return ['visitor', 'keepInactive', 'churchMember'];
   if (hold === 'Not found in consent step') return ['addToStep0'];
   if (hold === 'Parent texted? No dated record. Check in Elvanto') return ['assume'];
@@ -15319,10 +15328,10 @@ function _hubDeclBtn(c, many, fi, ci) {
   const early = c.stage === 'form' || c.stage === 'elvanto', t = early ? c.intake || c.consent : c.consent || c.intake;
   const left = !!c.consent && !!c.consent.row && c.consent.row.outcome === HUB_LEFT_VISITOR; // S6: a Decline here would replace the Leave-inactive mark and leave them in Visitors
   const mode = t === c.intake ? 'intake' : 'consent';
-  const dec = !t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready') || left ? ''
+  const dec = !t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready') || left || _hubChoicePending(c) ? '' // no Decline against a choice the console is working on
     : `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button>`;
   const ch = _hubChoiceBtns(c, many, fi, ci);
-  return dec || ch ? `<div class="lk-mt${ch ? ' lk-ch' : ''}">${dec}${ch}</div>` : '';
+  return dec || ch ? `<div class="lk-mt${ch ? ' lk-ch' : ''}">${ch}${dec}</div>` : ''; // Decline goes last, same secondary look
 }
 // Declined chip body: only the declined rows, each with Undo (no Save, no Text).
 function _hubDeclHtml(M) {
@@ -18497,7 +18506,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v188';
+const BUILD = 'ysc-v189';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

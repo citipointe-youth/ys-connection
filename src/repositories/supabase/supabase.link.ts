@@ -344,6 +344,8 @@ export class SupabaseLinkRepository implements ILinkRepository {
       if (kind === 'roster') {
         const push = rows as LinkRosterPushRow[];
         const anyDates = push.some((p) => p.consentOn || p.notReceivedOn); // a push with no dates at all keeps the stored ones
+        // rev 28: the dates follow the flag's stickiness, and a push carrying no dates at all leaves them
+        const keepDates = tx`(${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all')))`;
         for (const b of chunk(push)) {
           await tx`
             insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
@@ -354,11 +356,8 @@ export class SupabaseLinkRepository implements ILinkRepository {
               -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
               consent = case when (excluded.consent is null or excluded.consent = 'unknown')
                 and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end,
-              -- rev 28: the dates follow the flag's stickiness, and a push carrying no dates at all leaves them
-              consent_on = case when ${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all'))
-                then link_roster.consent_on else excluded.consent_on end,
-              not_received_on = case when ${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all'))
-                then link_roster.not_received_on else excluded.not_received_on end,
+              consent_on = case when ${keepDates} then link_roster.consent_on else excluded.consent_on end,
+              not_received_on = case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end,
               updated_at = now()`;
         }
         const ids = push.map((p) => p.personId);

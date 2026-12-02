@@ -4,6 +4,23 @@ All changes since the project was first uploaded to GitHub (2026-06-12).
 Original codebase was copied from the youth-allocation-platform project.
 
 -------------------------------------------------------------------------------
+INACTIVE CONSENT BUTTONS 2026-12-03  (ysc-v189, migration 0060, LINK_REV 28)
+-------------------------------------------------------------------------------
+- Consent hub: a row held "Profile is Inactive" now has three buttons, Visitor,
+  Leave inactive but update and Church member, each with a confirm, and shows
+  how many services the student attended in the last 6 months ("Services: not
+  known" when there is no matched student). "Not found in consent step" has Add
+  to New People step 0, and "Parent texted? No dated record" has Parent was
+  texted: assume consent. The console does the steps; one button, one save.
+- Decline now sits last on the card. While a choice is saving, the card says
+  "Saving your choice..." and has no buttons and no Decline.
+- Student sheet: a Consent line (on file / not received / none / not known) with
+  its "as of" day, from the last roster push.
+- The roster now keeps each student's consent date and Consent Not Received date
+  (migration 0060, no names or phones). One 60 s roster read serves the hub, the
+  do-not-contact check and the consent line. Needs console rev 28 for the buttons.
+
+-------------------------------------------------------------------------------
 LATE HOLD AFTER ITS FRIDAY 2026-11-20  (ysc-v181, no migration, LINK_REV unchanged, no console change)
 -------------------------------------------------------------------------------
 - New youth & consent: a row held as "Parent texted late" kept saying "Wait for
