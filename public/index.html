@@ -15171,7 +15171,12 @@ async function _hubLoad(quiet) {
     _ikFixRestore(); // S-1: once per intake state (the old Tidy up screens ran it)
     if (!_hubSnapApply(snap) && (!quiet || !I.lkPre)) _ikLkWarm(_ikSt()); // ponytail: an older console warms page 1 only (25 forms); rev 19 has them all
     const unr = _hubRows('unlinked'); // a form Decline / Undo: kept until the unlinked rows say it (the snapshot re-reads ~2 min after)
-    if (unr) for (const k of Object.keys(I.decl || {})) { const [m, , key] = k.split('|'), x = m === 'form' && unr.find((y) => y.subId === key); if (m === 'form' && (!x || !!x.declined === I.decl[k])) delete I.decl[k]; }
+    if (unr) for (const k of Object.keys(I.decl || {})) { // a block mark's key is subId:block (Leave pending): settled once that block's later says it
+      const [m, , key] = k.split('|'), [sub, bi] = String(key).split(':'), x = m === 'form' && unr.find((y) => y.subId === sub);
+      if (m !== 'form') continue;
+      const b = bi !== undefined && x && (x.blocks || []).find((y) => String(y.i) === bi);
+      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) delete I.decl[k];
+    }
   } catch (e) { if (_ik() === I && I.gen === gen) I.err = e.message || 'Could not load ' + _hubTitle() + '.'; }
   if (_ik() !== I || I.gen !== gen) return;
   if (!quiet) _usLoad().then(() => { if (_ik() === I) _ikDraw(); });
@@ -16054,7 +16059,7 @@ function _ikClBlocksHtml(f, i, st) {
       const ap = pid && can ? btn('Approve in Elvanto', 'btn-primary', '_ikBlkOpen(' + i + ',' + b.i + ",'approve')") : '';
       const dc = can ? btn('Decline', 'btn-secondary', '_ikBlkOpen(' + i + ',' + b.i + ",'decline')") : '';
       acts = n.later ? btn('Undo', 'btn-secondary', '_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId + ':' + b.i) + ",'undo')")
-        : ap + dc + (pid || !f.submitted ? '' : btn('Leave pending', 'btn-secondary', '_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId + ':' + b.i) + ",'later')"));
+        : ap + dc + (pid || !f.submitted || !can ? '' : btn('Leave pending', 'btn-secondary', '_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId + ':' + b.i) + ",'later')"));
     }
     return '<div class="lk-mt"><div class="lk-d">' + esc(b.name + ': ' + word + (pid ? (b.personId ? '' : ' · linked on the console') : ' · not linked')) + '</div>'
       + (ft ? '<div class="lk-st ' + ft[0] + '" role="status">' + esc(ft[1]) + '</div>' : '') + (acts ? '<div class="rc-foot">' + acts + '</div>' : '') + '</div>';

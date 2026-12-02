@@ -76,12 +76,12 @@ describe('3c: the count and the per-name lines', () => {
     expect((h.match(/Leave pending/g) || []).length).toBe(1);      // only the unlinked one
     expect((h.match(/Decline/g) || []).length).toBe(2);
   });
-  it('a console without consentApprove gets no Approve or Decline; Leave pending stays (it is an intakeMark)', () => {
+  it('a console without consentApprove gets no Approve or Decline; Leave pending goes with them (same gate)', () => {
     const e = blkEnv();
     const h = strip(e._ikClBlocksHtml(FORM([BL(0, { linkedId: P(1) }), BL(1)]), 0, { console: { capabilities: {} } }));
     expect(h).not.toContain('Approve in Elvanto');
     expect(h).not.toContain('Decline');
-    expect(h).toContain('Leave pending');
+    expect(h).not.toContain('Leave pending');
   });
   it('a left-pending name shows Undo; its mark posts as a block row (uuid:digit)', () => {
     const e = blkEnv();
@@ -189,5 +189,12 @@ describe('4f: the Text all confirm names the step and who gets the text', () => 
   it('the bulk confirm lists each parent text and the step it completes', () => {
     expect(HTML).toContain("stepText: s.text, sendTo: _ikStepText(s)");
     expect(HTML).toContain("'Each one sends the consent text and completes the step: '");
+  });
+});
+
+describe('review fix 1: a block Leave pending mark settles on blocks[].later', () => {
+  it('the _hubLoad cleanup matches subId:block, keeps the flip until the block says it', () => {
+    expect(HTML).toContain("[sub, bi] = String(key).split(':')");
+    expect(HTML).toContain("!b || !!b.later === I.decl[k]");
   });
 });

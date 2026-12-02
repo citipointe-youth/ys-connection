@@ -66,13 +66,14 @@ async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object } = {}) {
 }
 
 const SUB = u(801);
-// One unclear completeStep (Dana's "I am"), with the console's own sent-log key.
-async function unclearRow(h: Awaited<ReturnType<typeof setup>>, caps: Record<string, string> = ALL) {
+// One unclear intakeSave (the ref types that mark: intakeSave/intakeText/consentSave/consentApprove), with the console's own sent-log key.
+async function unclearRow(h: Awaited<ReturnType<typeof setup>>, caps: Record<string, string> = ALL, type = 'intakeSave') {
   const id = nid();
-  const a = { kind: 'action', id, type: 'completeStep', payload: { rowId: FR_OK, flowId: FLOW, stepId: STEP1, personId: P_OK, notePrivate: false }, note: 'Called mum.', leaderId: L_DANA };
-  expect(h.oc(await h.one(ADMIN, a))).toBe('saved');
+  const payload = type === 'completeStep' ? { rowId: FR_OK, flowId: FLOW, stepId: STEP1, personId: P_OK, notePrivate: false } : { date: '2026-10-16', row: u(7002), confirmed: ['k1'], one: true };
+  await h.link.insertAction({ id, type, payload, note: null, dedupeKey: 't:' + id, serviceDate: null, studentId: null, personId: null,
+    createdBy: ADMIN_ID, leaderId: null, leaderName: null } as never);
   await h.claim(20, caps);
-  await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id, outcome: 'unclear', sentLogKey: `complete:ys:${FR_OK}` }] });
+  await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id, outcome: 'unclear', sentLogKey: 'k1' }] });
   return id;
 }
 
@@ -83,7 +84,7 @@ describe('rev 27 (2b): resolveUnclear queues the console mark', () => {
     expect(await h.svc.resolveUnclear(ADMIN, id, { landed: true })).toEqual({ ok: true, status: 'sent', marked: true });
     const mark = (await h.link.listActions({ types: ['unclearMark'] }))[0]!;
     expect(mark).toMatchObject({ status: 'pending', dedupeKey: `um:${id}` });
-    expect(mark.payload).toEqual({ ref: id, landed: true, sentLogKey: `complete:ys:${FR_OK}`, push: null });
+    expect(mark.payload).toEqual({ ref: id, landed: true, sentLogKey: 'k1', push: { mode: 'intake', date: '2026-10-16' } });
     const got = (await h.claim(20)).rows.find((r) => r.type === 'unclearMark')!;
     expect(got.payload).toEqual(mark.payload);
     // the console posts resolved on the ref row after marking: nothing changes
@@ -142,5 +143,35 @@ describe('rev 27 (2b): the push comes from the ref row (type and date)', () => {
     expect(await h.svc.resolveUnclear(ADMIN, id, { landed: false, sentLogKey: 'evil', push: { mode: 'consent', date: '2020-01-01' } } as never)).toMatchObject({ marked: true });
     const mark = (await h.link.listActions({ types: ['unclearMark'] }))[0]!;
     expect(mark.payload).toEqual({ ref: id, landed: false, sentLogKey: 'k1', push: { mode: 'intake', date: '2026-10-16' } });
+  });
+});
+
+describe('rev 27 review fixes: when resolveUnclear queues the mark', () => {
+  it('a non-save ref type (completeStep) gets no mark', async () => {
+    const h = await setup();
+    const id = await unclearRow(h, ALL, 'completeStep');
+    expect(await h.svc.resolveUnclear(ADMIN, id, { landed: true })).toEqual({ ok: true, status: 'sent' });
+    expect(await h.link.listActions({ types: ['unclearMark'] })).toHaveLength(0);
+  });
+  it('a second resolve is a 409 and queues nothing more', async () => {
+    const h = await setup();
+    const id = await unclearRow(h);
+    await h.svc.resolveUnclear(ADMIN, id, { landed: true });
+    await expect(h.svc.resolveUnclear(ADMIN, id, { landed: false })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await h.link.listActions({ types: ['unclearMark'] })).toHaveLength(1);
+  });
+  it('a console that lists the cap but last claimed linkRev 26 gets no mark', async () => {
+    const h = await setup();
+    const id = await unclearRow(h);
+    await h.sync.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC', consoleVersion: '1', inWindow: false, pollSeconds: 60,
+      capabilities: ALL, max: 0, leaseSeconds: 300, linkRev: 26 });
+    expect(await h.svc.resolveUnclear(ADMIN, id, { landed: true })).toEqual({ ok: true, status: 'sent' });
+    expect(await h.link.listActions({ types: ['unclearMark'] })).toHaveLength(0);
+  });
+  it('approve and decline on one block have different open keys', async () => {
+    const h = await setup();
+    const p = (decision: string) => ({ kind: 'action', id: nid(), type: 'consentApprove', payload: { subId: SUB, block: 0, personId: decision === 'approve' ? P_OK : null, decision }, note: null, leaderId: null });
+    expect(h.oc(await h.one(ADMIN, p('approve')))).toBe('saved');
+    expect(h.oc(await h.one(ADMIN, p('decline')))).toBe('saved');
   });
 });
