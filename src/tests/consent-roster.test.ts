@@ -20,8 +20,7 @@ const fx = (f: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', 'e
 
 describe('migration 0060 (rev 28)', () => {
   const sql = read('supabase', 'migrations', '0060_link_rev28.sql');
-  it('LATEST_MIGRATION is 0060 and the file exists', () => {
-    expect(LATEST_MIGRATION).toBe('0060');
+  it('0060 is still a migration file (LATEST_MIGRATION has moved on)', () => {
     expect(readdirSync(join(ROOT, 'supabase', 'migrations'))).toContain('0060_link_rev28.sql');
   });
   it('adds the two date columns, additively', () => {

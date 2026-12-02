@@ -148,7 +148,7 @@ describe('consentweek: _hubBulkOpen auto (the Run was the confirm)', () => {
       const _ik = () => I, _hubM = () => ({}), _hubWkM = (m) => m, _ikSt = () => ({}), _ikDraw = () => {}, _here = () => 1, _still = () => true;
       const _hubBulkRows = () => rows, modal = () => { calls.modal++; }, toast = () => {}, esc = (x) => x;
       const API = { fresh: async (u) => { calls.fresh.push(u); return { row: {}, detail: {} }; } };
-      function _ikSaveAllItems(d, date) { return { items: [{ key: date, title: 't', outcome: '', payload: {} }], skipped: [] }; }
+      function _ikSaveAllItems(d, date) { return { items: [{ key: date, title: 't', outcome: '', payload: {} }], skipped: [], whys: [] }; }
       function _ikSaveAllGo() { calls.go++; } const _ikSaveAllGroups = () => '', _ikD26 = () => '';
       ${B}
       return _hubBulkOpen;`)({ calls, I, rows });

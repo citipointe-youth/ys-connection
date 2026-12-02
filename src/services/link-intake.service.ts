@@ -193,20 +193,12 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       // days); review I3: a roster row with no matched student, or an empty roster, is null ("not known").
       const chose = new Set(acts.filter((a) => a.type === 'consentChoice' && OPEN_CHOICE.includes(a.status)).map(rowKeyOf));
       const reasonNow = (r: (typeof rows)[number]) => (r.reason === INACTIVE_DEFAULT && chose.has(r.key) ? '' : r.reason);
-      const held = f.mode === 'consent' && d.attendance ? rows.filter((r) => reasonNow(r).startsWith(INACTIVE_HOLD) || reasonNow(r) === INACTIVE_DEFAULT) : [];
-      const heldSet = new Set(held);
-      const studentOf = new Map<string, string | null>();
-      const svcOf = (r: (typeof rows)[number]) => { const p = r.personId ?? r.key; return !studentOf.size ? null : !studentOf.has(p) ? 0 : studentOf.get(p) ? svc.get(studentOf.get(p)!) ?? 0 : null; };
-      let svc = new Map<string, number>();
-      if (held.length) {
-        for (const r of await roster()) studentOf.set(r.personId, r.studentId);
-        const ids = [...new Set(held.map((r) => studentOf.get(r.personId ?? r.key)).filter((v): v is string => !!v))];
-        if (ids.length) svc = await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -SVC_WINDOW_DAYS));
-      }
+      // 3 Dec (503 bursts): worked out once at ingest (push below) and stored on the row; the GET only reads it.
+      const heldSet = new Set(f.mode === 'consent' && d.attendance ? rows.filter((r) => reasonNow(r).startsWith(INACTIVE_HOLD) || reasonNow(r) === INACTIVE_DEFAULT) : []);
       return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
         rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: reasonNow(r), outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
           personId: r.personId, family: r.family,
-          ...(heldSet.has(r) ? { svc6m: svcOf(r) } : {}),
+          ...(heldSet.has(r) ? { svc6m: r.svc6m ?? null } : {}),
           actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
     },
 
@@ -285,6 +277,16 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         personId: mode === 'consent' ? r.key : ('profiles' in r && r.profiles.student ? r.profiles.student.id : null),
         family: mode === 'intake' && 'match' in r ? r.match.parentSub : null,
         detail: r }));
+      // Rev 28 svc6m, once per push: one roster read and one count for this date's held rows. 3 Dec: no roster row, or a matched student with no
+      // attendance rows, is 0 (the roster is everyone seen in the same 182 days); review I3: a roster row with no matched student, or an empty roster, is null.
+      const held = mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD) || r.reason === INACTIVE_DEFAULT) : [];
+      if (held.length) try { // a failed count must not fail the push: the rows keep null (not known)
+        const studentOf = new Map<string, string | null>();
+        for (const r of await roster()) studentOf.set(r.personId, r.studentId);
+        const ids = [...new Set(held.map((r) => studentOf.get(r.personId ?? r.key)).filter((v): v is string => !!v))];
+        const svc = ids.length ? await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(clock(), settings.ministryConfig.structure?.timeZone ?? MINISTRY_CONFIG_DEFAULTS.structure.timeZone), -SVC_WINDOW_DAYS)) : new Map<string, number>();
+        for (const r of held) { const p = r.personId ?? r.key; const sid = studentOf.get(p); r.svc6m = !studentOf.size ? null : !studentOf.has(p) ? 0 : sid ? svc.get(sid) ?? 0 : null; }
+      } catch { await d.errorLog?.record({ category: 'link', code: 'svc6m-failed', route: 'POST /sync/push/consentPlan' }); }
       const inputs = 'inputs' in req ? req.inputs : null;
       const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows);
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };

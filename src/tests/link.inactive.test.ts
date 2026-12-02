@@ -87,14 +87,22 @@ describe('svc6m on Inactive-held consent rows', () => {
     await h.intake.list(ADMIN, { mode: 'consent' });
     expect(JSON.stringify(h.errorLog.record.mock.calls)).not.toMatch(/Student|Example|svc6m/);
   });
-  it('one query for the list, none when no row is Inactive-held', async () => {
+  it('svc6m is worked out once at ingest (one count query for the date); a GET reads no roster and no attendance', async () => {
     const h = await setup();
-    await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
     expect(h.attendanceSpy).toHaveBeenCalledTimes(1);
     expect(h.attendanceSpy.mock.calls[0]![0]).toEqual([S_HELD]);
+    const roster = vi.spyOn(h.link, 'roster');
+    for (let i = 0; i < 3; i++) await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
+    expect(h.attendanceSpy).toHaveBeenCalledTimes(1);
+    expect(roster).not.toHaveBeenCalled();
     const none = await setup({ held: false });
-    await none.intake.list(ADMIN, { mode: 'consent', date: DATE });
     expect(none.attendanceSpy).not.toHaveBeenCalled();
+  });
+  it('the count is stored on the Inactive-held row only', async () => {
+    const h = await setup();
+    const rows = await h.intakeRepo.rows('consent', DATE);
+    expect(rows.find((r) => r.key === P_HELD)!.svc6m).toBe(2);
+    expect(rows.find((r) => r.key === P_VISITOR)!.svc6m ?? null).toBeNull();
   });
 });
 
@@ -124,14 +132,6 @@ describe('svc6m edges and "no data"', () => {
   it('a student who has attendance rows but none attended in the window is a real 0', async () => {
     const h = await setup({ sessions: [['a', ago(300), true, true], ['b', ago(10), false, true]] });
     expect(await svcOf(h)).toBe(0);
-  });
-  it('the roster is read once for repeated polls (cached for 60 s)', async () => {
-    const h = await setup();
-    const spy = vi.spyOn(h.link, 'roster');
-    await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
-    await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
-    await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
-    expect(spy).toHaveBeenCalledTimes(1);
   });
   it('the memory repo refuses to count without its sessions repo (no silent zero)', async () => {
     await expect(new InMemoryServiceAttendanceRepository().countAttendedSince([S_HELD], '2026-01-01')).rejects.toThrow();

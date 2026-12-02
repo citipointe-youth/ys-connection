@@ -18,6 +18,8 @@ export interface IntakeRowLite {
   outcome: string;
   /** Consent hub: the student's Elvanto person (intake once known; consent = key) and the parent form siblings share. */
   personId: string | null; family: string | null;
+  /** Consent rows held Inactive: services attended in the last 182 days, worked out once when the plan was pushed (0061). null/absent = not known. */
+  svc6m?: number | null;
 }
 export interface IntakePushMeta {
   date: string; takenAt: string; consoleId: string; cut: boolean; inputs: { from: 'console' | 'app'; at: string } | null;
