@@ -491,8 +491,27 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         expect(r1.find((x) => x.personId === stu)).toMatchObject({ consentOn: '2026-03-12', notReceivedOn: '2026-02-01' });
         expect(r1.find((x) => x.personId === lead)).toMatchObject({ consentOn: null, notReceivedOn: null });
         expect(Date.now() - Date.parse(r1.find((x) => x.personId === stu)!.updatedAt)).toBeLessThan(60_000);
-        await repo.replaceMirror('roster', [roster(stu), roster(lead, 'Lee')], { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
+        // a push that carries dates for someone else: this student's absent dates replace to null
+        await repo.replaceMirror('roster', [roster(stu), roster(lead, 'Lee'), { ...roster(randomUUID(), 'Kit'), consentOn: '2026-01-05' }],
+          { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
         expect((await repo.roster()).find((x) => x.personId === stu)).toMatchObject({ consentOn: null, notReceivedOn: null });
+      });
+      it('rev 28 (R3 I2): a roster push carrying no dates at all (built before the console knew its app rev) keeps the stored dates', async () => {
+        const stu = randomUUID(); const c = randomUUID();
+        await repo.replaceMirror('roster', [{ ...roster(stu), consentOn: '2026-03-12', notReceivedOn: '2026-02-01' }],
+          { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+        await repo.replaceMirror('roster', [roster(stu)], { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
+        expect((await repo.roster()).find((x) => x.personId === stu)).toMatchObject({ consentOn: '2026-03-12', notReceivedOn: '2026-02-01' });
+      });
+      it('rev 28 (R3 I3): a sticky contact flag (unknown pushed) keeps its dates too, so the pair stays consistent', async () => {
+        const [a, b] = [randomUUID(), randomUUID()]; const c = randomUUID();
+        await repo.replaceMirror('roster', [{ ...roster(a), consent: 'contact', consentOn: '2026-03-12' }, { ...roster(b, 'Jo'), consent: 'ok', consentOn: '2026-01-01' }],
+          { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+        await repo.replaceMirror('roster', [{ ...roster(a), consent: 'unknown' }, { ...roster(b, 'Jo'), consent: 'ok', consentOn: '2026-01-02' }],
+          { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
+        const rows = await repo.roster();
+        expect(rows.find((x) => x.personId === a)).toMatchObject({ consent: 'contact', consentOn: '2026-03-12' });
+        expect(rows.find((x) => x.personId === b)).toMatchObject({ consentOn: '2026-01-02' });
       });
       it('services, groups and flows replace fully; mirrorState shows each kind', async () => {
         const c = randomUUID();
