@@ -904,7 +904,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     const supersede = it.type === 'intakeAnswer' ? { type: it.type, dedupeKey: key }
       : it.type === 'consentLookup' ? { type: it.type, createdBy: c.actor.id, kind: String(p.kind) }
       : it.type === 'doorSearch' ? { type: it.type, createdBy: c.actor.id }
-      : it.type === 'reassignStep' || it.type === 'intakeMark' ? { type: it.type, dedupeKey: key } : undefined; // rev 22: a newer Reassign of the row replaces a pending one
+      : it.type === 'reassignStep' || it.type === 'intakeMark' || it.type === 'consentChoice' ? { type: it.type, dedupeKey: key } : undefined; // rev 22: a newer Reassign of the row replaces a pending one
     try {
       const row = await d.link.insertAction({ id: it.id, type: it.type, payload: p, note, dedupeKey: key,
         serviceDate, studentId, personId, createdBy: c.actor.id, leaderId: me.id, leaderName: me.name, ...(supersede ? { supersede } : {}) });

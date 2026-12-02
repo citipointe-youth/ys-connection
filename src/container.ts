@@ -213,7 +213,7 @@ export async function buildContainer(): Promise<Container> {
     : new InMemoryServiceSessionRepository();
   const serviceAttendance: IServiceAttendanceRepository = useSupabase
     ? new SupabaseServiceAttendanceRepository(sql)
-    : new InMemoryServiceAttendanceRepository();
+    : new InMemoryServiceAttendanceRepository(serviceSessions);
   const lifegroups: ILifegroupRepository = useSupabase
     ? new SupabaseLifegroupRepository(sql)
     : new InMemoryLifegroupRepository();
@@ -330,7 +330,7 @@ export async function buildContainer(): Promise<Container> {
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
     limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo });
-  const intake = makeIntakeService({ intake: intakeRepo, link, settings, status: (a) => linkSvc.status(a), errorLog });
+  const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, status: (a) => linkSvc.status(a), errorLog });
   const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, audit: connectionAudit,
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req) });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
