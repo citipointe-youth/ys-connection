@@ -52,7 +52,7 @@ describe('Inactive-held consent row', () => {
   it('the buttons carry aria-labels that name the student', () => {
     const { F } = env();
     const html = card(F, row());
-    for (const w of ['Move Ava Sample to Visitors', 'Leave Ava Sample inactive but update', 'Move Ava Sample to Church Members']) expect(html).toContain(`aria-label="${w}"`);
+    for (const w of ['Move Ava Sample to Visitors', 'Leave inactive but update: Ava Sample', 'Move Ava Sample to Church Members']) expect(html).toContain(`aria-label="${w}"`);
   });
   it('capability off (or missing): only Decline shows', () => {
     for (const caps of [{ consentChoice: 'off' }, {}, null]) {
@@ -103,12 +103,32 @@ describe('the confirm and the post', () => {
     expect(calls.posts[0][0]).toMatchObject({ type: 'consentChoice', payload: { date: DATE, row: P(1), choice: 'keepInactive' } });
     expect(Object.keys(calls.posts[0][0].payload).sort()).toEqual(['choice', 'date', 'row']);
   });
+  it('a duplicate answer (an earlier choice is still open) is not reported as sent', async () => {
+    const { F, calls } = env({ post: (items: any[]) => items.map((i) => ({ kind: 'action', id: i.id, outcome: 'duplicate', existingId: 'x' })) });
+    await F._hubChoiceAsk(DATE, P(1), 'Ava Sample', 'churchMember');
+    await F._hubChoiceGo();
+    expect(calls.toasts.at(-1)).toMatch(/already being saved/);
+    expect(calls.toasts.at(-1)).not.toMatch(/Sent/);
+  });
   it('a refused post says why and does not mark the row declined', async () => {
     const { F, calls } = env({ post: (items: any[]) => items.map((i) => ({ kind: 'action', id: i.id, outcome: 'refused', message: 'Refresh first.' })) });
     await F._hubChoiceAsk(DATE, P(1), 'Ava Sample', 'visitor');
     await F._hubChoiceGo();
     expect(calls.toasts.at(-1)).toBe('Refresh first.');
     expect(F._ik().decl).toEqual({});
+  });
+});
+
+describe('an open choice', () => {
+  const open = (status: string, type = 'consentChoice') => [{ id: 'a1', type, status, createdAt: '2026-12-03T00:00:00.000Z' }];
+  it('hides the choice buttons (Decline stays) while a consentChoice is pending or claimed; a finished one shows them again', () => {
+    const { F } = env();
+    for (const status of ['pending', 'claimed']) expect(buttons(card(F, row({ actions: open(status) }))), status).toEqual(['Decline']);
+    for (const status of ['sent', 'refused', 'cancelled']) expect(buttons(card(F, row({ actions: open(status) }))), status).toEqual(['Decline', 'Visitor', 'Leave inactive but update', 'Church member']);
+  });
+  it('another open type (a Save) does not hide them', () => {
+    const { F } = env();
+    expect(buttons(card(F, row({ actions: open('pending', 'consentSave') })))).toContain('Visitor');
   });
 });
 

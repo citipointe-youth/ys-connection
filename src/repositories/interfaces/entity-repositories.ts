@@ -106,7 +106,8 @@ export interface IServiceAttendanceRepository {
   saveMany(records: ServiceAttendance[]): Promise<void>;
   deleteAll(): Promise<void>;
   findAll(): Promise<ServiceAttendance[]>;
-  /** Attended, valid sessions dated on or after sinceYmd, per student (a student with none is absent from the map). One query. */
+  /** Attended sessions dated on or after sinceYmd, per student, over valid sessions (is_regular is not filtered: the importer always sets it).
+   *  A student with no attendance row in any valid session is absent from the map (no data, not 0). One query. */
   countAttendedSince(studentIds: string[], sinceYmd: string): Promise<Map<string, number>>;
 }
 

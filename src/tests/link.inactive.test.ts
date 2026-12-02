@@ -23,8 +23,8 @@ const ADMIN = { id: u(1), role: 'admin', displayName: 'admin login', grade: null
 const T0 = '2026-10-01T00:00:00.000Z';
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString().slice(0, 10);
 
-async function setup(o: { matched?: boolean; held?: boolean } = {}) {
-  const now = () => NOW;
+async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions?: [string, string, boolean, boolean][] } = {}) {
+  const now = () => o.at ?? NOW;
   const link = new InMemoryLinkRepository({ now });
   const intakeRepo = new InMemoryLinkIntakeRepository(now);
   const settings = new InMemorySettingsRepository();
@@ -44,8 +44,8 @@ async function setup(o: { matched?: boolean; held?: boolean } = {}) {
   await link.replaceMirror('roster', [person(P_HELD, 'Test'), person(P_VISITOR, 'Sam')], meta);
   if (o.matched !== false) await link.setMatches([{ personId: P_HELD, studentId: S_HELD, match: 'manual' }]);
   // Sessions: 10, 100 and 200 days ago attended; plus an invalid one and a not-attended one inside the window (neither counts).
-  const days: [string, number, boolean, boolean][] = [['a', 10, true, true], ['b', 100, true, true], ['c', 200, true, true], ['d', 5, true, false], ['e', 6, false, true]];
-  await sessions.saveMany(days.map(([k, d, , valid], i) => ({ id: u(800 + i), importId: null, sessionDate: ago(d), sessionName: `Service ${k}`,
+  const days: [string, string, boolean, boolean][] = o.sessions ?? [['a', ago(10), true, true], ['b', ago(100), true, true], ['c', ago(200), true, true], ['d', ago(5), true, false], ['e', ago(6), false, true]];
+  await sessions.saveMany(days.map(([k, d, , valid], i) => ({ id: u(800 + i), importId: null, sessionDate: d, sessionName: `Service ${k}`,
     isRegular: true, isValid: valid, totalAttendance: 1, sortOrder: i, createdAt: T0 })));
   await attendance.saveMany(days.map(([, , att], i) => ({ studentId: S_HELD, sessionId: u(800 + i), attended: att })));
   const attendanceSpy = vi.spyOn(attendance, 'countAttendedSince');
@@ -59,7 +59,7 @@ async function setup(o: { matched?: boolean; held?: boolean } = {}) {
   const plan = fx('push-consent-rev28.json');
   if (o.held === false) plan.rows = plan.rows.filter((r: any) => r.key !== P_HELD);
   await sync.push('consentPlan', plan);
-  return { intake, intakeRepo, attendance, attendanceSpy, errorLog, svc, link };
+  return { intake, intakeRepo, attendance, attendanceSpy, errorLog, svc, link, sync };
 }
 
 describe('svc6m on Inactive-held consent rows', () => {
@@ -91,6 +91,38 @@ describe('svc6m on Inactive-held consent rows', () => {
   });
 });
 
+describe('svc6m edges and "no data"', () => {
+  const svcOf = async (h: Awaited<ReturnType<typeof setup>>) => ((await h.intake.list(ADMIN, { mode: 'consent', date: DATE })) as any).rows.find((r: any) => r.key === P_HELD).svc6m;
+  it('181 and 182 days ago count, 183 does not (the window is 182 days, inclusive)', async () => {
+    const h = await setup({ sessions: [['a', ago(181), true, true], ['b', ago(182), true, true], ['c', ago(183), true, true]] });
+    expect(await svcOf(h)).toBe(2);
+  });
+  it('the window starts from the Brisbane date, not the UTC one (15:30 UTC is already the next day in Brisbane)', async () => {
+    const at = new Date('2026-12-03T15:30:00.000Z'); // Brisbane: 2026-12-04, so the window starts 2026-06-05
+    const h = await setup({ at, sessions: [['a', '2026-06-04', true, true], ['b', '2026-06-05', true, true]] });
+    expect(await svcOf(h)).toBe(1);
+  });
+  it('a matched student with no attendance rows at all is null (not known), not 0', async () => {
+    const h = await setup({ sessions: [] });
+    expect(await svcOf(h)).toBeNull();
+  });
+  it('a student who has attendance rows but none attended in the window is a real 0', async () => {
+    const h = await setup({ sessions: [['a', ago(300), true, true], ['b', ago(10), false, true]] });
+    expect(await svcOf(h)).toBe(0);
+  });
+  it('the roster is read once for repeated polls (cached for 60 s)', async () => {
+    const h = await setup();
+    const spy = vi.spyOn(h.link, 'roster');
+    await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
+    await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
+    await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+  it('the memory repo refuses to count without its sessions repo (no silent zero)', async () => {
+    await expect(new InMemoryServiceAttendanceRepository().countAttendedSince([S_HELD], '2026-01-01')).rejects.toThrow();
+  });
+});
+
 describe('a double tap on a consent row', () => {
   it('leaves one open consentChoice per row: a newer tap replaces the pending one', async () => {
     const h = await setup();
@@ -102,6 +134,23 @@ describe('a double tap on a consent row', () => {
     expect((await send(u(903), 'keepInactive')).results[0]!.outcome).toBe('saved');
     const open = (await h.link.listActions({ types: ['consentChoice'] })).filter((r) => r.status === 'pending');
     expect(open.map((r) => (r.payload as { choice: string }).choice)).toEqual(['keepInactive']);
+  });
+});
+
+describe('an unclear consentChoice row has the same Landed / Not landed path as consentSave', () => {
+  it('resolveUnclear queues an unclearMark with mode consent and the date from the payload', async () => {
+    const h = await setup();
+    const id = u(950);
+    await h.link.insertAction({ id, type: 'consentChoice', payload: { date: DATE, row: P_HELD, choice: 'keepInactive' }, note: null, dedupeKey: `cc:${DATE}:${P_HELD}`,
+      serviceDate: null, studentId: null, personId: null, createdBy: ADMIN.id, leaderId: null, leaderName: null } as never);
+    const caps = { consentChoice: 'live', unclearMark: 'live' };
+    const claim = () => h.sync.claim({ contractVersion: 1, consoleId: u(601), consoleLabel: 'PC', consoleVersion: '1', inWindow: false, pollSeconds: 60,
+      capabilities: caps, max: 20, leaseSeconds: 300, linkRev: 28 });
+    await claim();
+    await h.sync.result({ contractVersion: 1, consoleId: u(601), results: [{ id, outcome: 'unclear', sentLogKey: 'k1' }] });
+    expect(await h.svc.resolveUnclear(ADMIN, id, { landed: true })).toEqual({ ok: true, status: 'sent', marked: true });
+    const mark = (await h.link.listActions({ types: ['unclearMark'] }))[0]!;
+    expect(mark.payload).toEqual({ ref: id, landed: true, sentLogKey: 'k1', push: { mode: 'consent', date: DATE } });
   });
 });
 

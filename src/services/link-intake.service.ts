@@ -141,6 +141,16 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     const open = await d.intake.purge(addDays(today, -INTAKE_KEEP_DAYS), addDays(today, -REFRESH_BACK_DAYS));
     if (open) await d.errorLog?.record({ category: 'link', code: 'intake-purge-open', route: 'intake purge', count: open }); // F4: counts only
   };
+  // ponytail: the hub polls every 5 s, so the person -> student map is read once a minute per instance (a failed read is not kept).
+  let rosterMap: { at: number; p: Promise<Map<string, string | null>> } | null = null;
+  const studentByPerson = () => {
+    if (!rosterMap || Date.now() - rosterMap.at > 60_000) {
+      const e = { at: Date.now(), p: d.link.roster().then((rows) => new Map(rows.map((r) => [r.personId, r.studentId] as const))) };
+      rosterMap = e;
+      e.p.catch(() => { if (rosterMap === e) rosterMap = null; });
+    }
+    return rosterMap.p;
+  };
   const stale = (takenAt: string | null, t: Date) => !takenAt || t.getTime() - Date.parse(takenAt) > INTAKE_STALE_MS;
   const actionsOf = async (mode: IntakeMode, date: string) =>
     (await d.link.listActions({ types: [...INTAKE_TYPES], serviceDateFrom: date, serviceDateTo: date }))
@@ -177,14 +187,14 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const studentOf = new Map<string, string | null>();
       let svc = new Map<string, number>();
       if (held.length) {
-        for (const r of await d.link.roster()) studentOf.set(r.personId, r.studentId);
+        for (const [p, s] of await studentByPerson()) studentOf.set(p, s);
         const ids = [...new Set(held.map((r) => studentOf.get(r.personId ?? r.key)).filter((v): v is string => !!v))];
         svc = await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -SVC_WINDOW_DAYS));
       }
       return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
         rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.reason, outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
           personId: r.personId, family: r.family,
-          ...(held.includes(r) ? { svc6m: ((sid) => (sid ? svc.get(sid) ?? 0 : null))(studentOf.get(r.personId ?? r.key)) } : {}),
+          ...(held.includes(r) ? { svc6m: ((sid) => (sid ? svc.get(sid) ?? null : null))(studentOf.get(r.personId ?? r.key)) } : {}),
           actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
     },
 
