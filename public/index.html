@@ -15212,7 +15212,7 @@ function _hubDeclBtn(c, many) {
   const early = c.stage === 'form' || c.stage === 'elvanto', t = early ? c.intake || c.consent : c.consent || c.intake;
   if (!t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready')) return '';
   const mode = t === c.intake ? 'intake' : 'consent';
-  return `<div class="lk-mt"><button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubMarkRow(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},'decline')">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button></div>`;
+  return `<div class="lk-mt"><button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button></div>`;
 }
 // Declined chip body: only the declined rows, each with Undo (no Save, no Text).
 function _hubDeclHtml(M) {
@@ -15220,16 +15220,42 @@ function _hubDeclHtml(M) {
     + `<button type="button" class="btn btn-secondary btn-sm" onclick="_hubMarkRow(${_icJs(x.mode)},${_icJs(x.date)},${_icJs(x.row.key)},'undo')">Undo</button></div>`
     + `<div class="lk-d">${esc((x.mode === 'form' ? 'Consent form filled in ' : x.mode === 'consent' ? 'Consent ' : 'Intake ') + _lkDay(x.date))}</div></div>`).join('') || '<div class="lk-hint">Nothing declined.</div>';
 }
+// 3d (rev 27 round): an intake Decline also declines the child's consent form, but only when exactly one unlinked single-name form carries
+// their name (the same fold as the family search). A multi-name form waits for its own per-name marks. null = none, or more than one.
+function _hubDeclForm(name) {
+  const k = _hubFold(name);
+  if (!k) return null;
+  const hits = (_hubRows('unlinked') || []).filter((f) => f && f.submitted && 'declined' in f && !f.linked && !_ikClDecl(f)
+    && !_ikClSplit(f.formName) && !(f.blocks && f.blocks.length > 1) && _hubFold(_ikFormName(f.name)) === k);
+  return hits.length === 1 ? hits[0] : null;
+}
+function _hubDeclAsk(mode, date, key, name) {
+  const f = mode === 'form' ? null : _hubDeclForm(name);
+  if (!f) return _hubMarkRow(mode, date, key, 'decline');
+  _ik().declAlso = { mode, date, key, sub: f.subId, day: f.submitted };
+  modal(`<div class="mo-title">${esc('Decline ' + (name || 'this student') + '?')}</div>`
+    + `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>`
+    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubDeclAlsoGo()">Decline</button></div>',
+    () => { _ik().declAlso = null; });
+}
+async function _hubDeclAlsoGo() {
+  const I = _ik(), p = I.declAlso;
+  closeModal();
+  I.declAlso = null;
+  if (!p) return;
+  await _hubMarkRow(p.mode, p.date, p.key, 'decline');
+  if (_ik() === I) await _hubMarkRow('form', p.day, p.sub, 'decline');
+}
 async function _hubMarkRow(mode, date, key, mark) {
   const I = _ik(), k = mode + '|' + date + '|' + key;
   I.decl = I.decl || {}; I.mk = I.mk || {};
   if (I.mk[k]) return;
   I.mk[k] = true;
   const item = { kind: 'action', id: _lkUuid(), type: 'intakeMark', payload: { mode, date, row: key, mark }, note: null, leaderId: null }, back = I.decl[k];
-  I.decl[k] = mark === 'decline'; _ikDraw(); // shown at once
+  I.decl[k] = mark !== 'undo'; _ikDraw(); // shown at once (rev 27: a later mark on a name too)
   const undo = () => { if (back === undefined) delete I.decl[k]; else I.decl[k] = back; };
   const DECLINED_SAY = 'Declined. Undo is under the Declined chip.';
-  let say = mark === 'decline' ? DECLINED_SAY : 'Back on the list.';
+  let say = mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
   try {
     const r = _ikOutcome(await _ikPost([item]), item.id);
     if (!(r && ['saved', 'replay', 'duplicate'].includes(r.outcome))) { undo(); say = (r && r.message) || 'Not saved. Try again.'; }
@@ -15295,11 +15321,14 @@ function _hubBodyHtml() {
   }
   const wk = _hubWk(), today = _siteDay(Date.now()), inWk = (d) => _hubInWeek(d, wk, today), fams = M.fams.filter((f) => inWk(f.date));
   const mis = _hubRows('mismatches') || [], need = fams.filter((f) => f.needs), loose = M.loose.filter((i) => inWk(mis[i] && mis[i].submitted));
-  const unl = (_hubRows('unlinked') || []).map((f, i) => [f, i]).filter(([f]) => inWk(f && f.submitted) && !_ikClDecl(f)); // keep each form's own index
+  const unl = (_hubRows('unlinked') || []).map((f, i) => [f, i]).filter(([f]) => inWk(f && f.submitted) && _ikClNeeds(f)); // keep each form's own index
   const n = need.length + unl.length + loose.length + ((typeof _usRows !== 'undefined' && _usRows) || []).length;
+  // Rev 27 (3c): a form whose only open names are Left pending is not counted, but stays reachable (Undo, or Find person when the child turns up).
+  const lat = (_hubRows('unlinked') || []).map((f, i) => [f, i]).filter(([f]) => inWk(f && f.submitted) && !_ikClDecl(f) && f.blocks && !_ikClNeeds(f) && f.blocks.some((b) => _ikBlkNow(f, b).later));
   const old = _hubAddDays(today, -28), open = I.hubOpen || {}, tx = _hubBulkBtn({ ...M, fams }, 'text', _hubTextAll, wk) + _hubBulkBtn({ ...M, fams }, 'approve', (k) => 'Approve all ' + k + (k === 1 ? ' form' : ' forms'), wk);
   return (I.hubDeclChip || '') + _hubSendHtml() + (tx ? `<div class="strip">${tx}</div>` : '') + `<details class="lk-done"${open.need ? ' open' : ''} ontoggle="_hubToggle('need', this.open)"><summary>${esc('Needs action (' + n + ')')} ${icS('chevd')}</summary>` + need.map(row).join('') + unl.map(([f, i]) => _ikClRow(f, i, '', st)).join('')
     + loose.map((i) => _ikMisRow(mis[i], i, '', st)).join('') + '<div id="unsent-list"></div>' + (n ? '' : '<div class="lk-hint">Nothing needs you.</div>') + '</details>'
+    + (lat.length ? `<details class="lk-done"${open.later ? ' open' : ''} ontoggle="_hubToggle('later', this.open)"><summary>${esc('Left pending (' + lat.length + ')')} ${icS('chevd')}</summary>` + lat.map(([f, i]) => _ikClRow(f, i, '', st)).join('') + '</details>' : '')
     + HUB_STAGES.map(([k, label]) => {
       const fs = fams.filter((f) => f.stage === k && !(k === 'done' && f.date < old));
       return `<details class="lk-done"${open[k] ? ' open' : ''} ontoggle="_hubToggle('${k}', this.open)"><summary>${esc(label + ' (' + fs.length + ')')} ${icS('chevd')}</summary>`
@@ -15946,12 +15975,90 @@ function _ikClRow(f, i, grey, st) {
   const meta = (f.submitted ? 'Filled in ' + _lkDay(f.submitted) : 'Date unknown') + (f.status === 'pending' ? ' · Pending' : '');
   const act = open ? '' : !_ikClCap(st) ? '<div class="lk-d">Console needs an update</div>' : multi ? _ikClMultiAct(multi, i)
     : now ? '<div class="lk-st ok">' + esc('Linked to ' + now.name + ' (not in Elvanto)') + '</div><div class="rc-foot"><button type="button" class="btn btn-secondary btn-sm" onclick="_ikClUnlink(' + i + ')">Unlink</button></div>'
+    : _ikClAllLinked(f) ? '' // rev 27 (3b): every name has a person; nothing to find
     : '<div class="rc-foot"><button type="button" class="btn btn-primary btn-sm" onclick="_ikClOpen(' + i + ')">Find person</button></div>';
   return '<div class="li lk-row rc' + grey + '"><div class="rc-top"><div class="lk-nm">' + esc(_ikFormName(f.name)) + '</div>' + _ikFormRowEnd(f) + '</div><div class="lk-d">' + esc(meta) + '</div>'
     + ((f.names || []).length ? '<div class="lk-d">' + esc('Parent: ' + f.names.map((x) => tidyName(x)).join(', ')) + '</div>' : '')
     + _ikFormLines(f).map((t) => '<div class="ik-ict">' + esc(t) + '</div>').join('')
-    + (multi ? _ikClMultiLines(multi, st) : '')
+    + (multi ? _ikClMultiLines(multi, st) : '') + _ikClBlocksHtml(f, i, st)
     + (ft ? '<div class="lk-st ' + ft[0] + '" role="status">' + esc(ft[1]) + '</div>' : '') + act + _ikClDeclBtn(f, open, now || (multi && multi.ids.length)) + '</div>';
+}
+// ── Rev 27 (consent hub round, 3b/3c): one line per child block of a form ──
+// A block counts as linked when Elvanto names a person on it or the console link names it. Pid = the person Approve in Elvanto sends.
+function _ikBlkPid(b) { return b.personId || b.linkedId || null; }
+function _ikClAllLinked(f) { return !!f && !!f.blocks && f.blocks.every(_ikBlkPid); }
+// This phone's own tap shows at once (the approve / decline line, a Leave pending mark) until the console's push says the same.
+function _ikBlkNow(f, b) {
+  const I = _ik(), fx = I.fixes['ca:' + f.subId + ':' + b.i], v = (I.decl || {})['form|' + f.submitted + '|' + f.subId + ':' + b.i];
+  const st = fx && fx.status === 'sent' && fx.decision ? (fx.decision === 'approve' ? 'approved' : 'declined') : b.status;
+  return { status: st, later: v !== undefined ? v : !!b.later, fx };
+}
+// The form still needs the admin: no blocks = the old rule; with blocks, a name nobody has dealt with or a linked name still to approve.
+function _ikClNeeds(f) {
+  if (!f || _ikClDecl(f)) return false;
+  if (!f.blocks) return true;
+  return f.blocks.some((b) => { const n = _ikBlkNow(f, b); return n.status === 'pending' && !n.later; });
+}
+function _ikBlkText(a) {
+  if (!a) return null;
+  if (a.status === 'asking') return ['wait', 'Sending to the console…'];
+  if (a.status === 'pending') return ['wait', 'Waiting for the console.'];
+  if (a.status === 'claimed') return ['wait', 'The console is saving to Elvanto…'];
+  if (a.status === 'unclear') return ['bad', 'Not sure it saved. Check the form in Elvanto.'];
+  if (a.status === 'refused' || a.status === 'failed') return ['bad', /^Not (saved|sent)\b/i.test(a.detail || '') ? a.detail : 'Not saved: ' + (a.detail || "the console couldn't do this. Do it in Elvanto.")];
+  return null;
+}
+function _ikClBlocksHtml(f, i, st) {
+  if (!f.blocks || !f.blocks.length) return '';
+  const caps = (st && st.console && st.console.capabilities) || {}, can = !!caps.consentApprove && caps.consentApprove !== 'off';
+  return f.blocks.map((b) => {
+    const n = _ikBlkNow(f, b), pid = _ikBlkPid(b), busy = !!n.fx && ['asking', 'pending', 'claimed'].includes(n.fx.status), ft = _ikBlkText(n.fx);
+    const word = n.status === 'approved' ? 'Approved' : n.status === 'declined' ? 'Declined' : n.later ? 'Left pending' : 'Pending';
+    const btn = (label, cls, js) => '<button type="button" class="btn ' + cls + ' btn-sm" onclick="' + js + '">' + esc(label) + '</button>';
+    let acts = '';
+    if (n.status === 'pending' && !busy) {
+      const ap = pid && can ? btn('Approve in Elvanto', 'btn-primary', '_ikBlkOpen(' + i + ',' + b.i + ",'approve')") : '';
+      const dc = can ? btn('Decline', 'btn-secondary', '_ikBlkOpen(' + i + ',' + b.i + ",'decline')") : '';
+      acts = n.later ? btn('Undo', 'btn-secondary', '_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId + ':' + b.i) + ",'undo')")
+        : ap + dc + (pid || !f.submitted ? '' : btn('Leave pending', 'btn-secondary', '_hubMarkRow(' + _icJs('form') + ',' + _icJs(f.submitted) + ',' + _icJs(f.subId + ':' + b.i) + ",'later')"));
+    }
+    return '<div class="lk-mt"><div class="lk-d">' + esc(b.name + ': ' + word + (pid ? (b.personId ? '' : ' · linked on the console') : ' · not linked')) + '</div>'
+      + (ft ? '<div class="lk-st ' + ft[0] + '" role="status">' + esc(ft[1]) + '</div>' : '') + (acts ? '<div class="rc-foot">' + acts + '</div>' : '') + '</div>';
+  }).join('');
+}
+// Approve / Decline a name in Elvanto: one confirm, then one consentApprove (block i of this form). Nothing else on the form changes.
+function _ikBlkOpen(i, bi, decision) {
+  const x = _ikLk('unlinked'), f = x.res && (x.res.rows || [])[i], b = f && (f.blocks || []).find((q) => q.i === bi);
+  if (!b) return;
+  const ap = decision === 'approve';
+  _ik().blkAsk = { sub: f.subId, bi, decision, personId: ap ? _ikBlkPid(b) : null };
+  modal('<div class="mo-title">' + esc((ap ? 'Approve ' : 'Decline ') + b.name + ' in Elvanto?') + '</div>'
+    + '<div class="ik-line">' + esc(ap ? "Approves this name's part of the form in Elvanto. The other names on it are not changed." : "Declines this name's part of the form in Elvanto. The other names on it are not changed.") + '</div>'
+    + '<p class="lk-sub">' + esc('Form: ' + _ikFormName(f.name) + (f.submitted ? ', filled in ' + _lkDay(f.submitted) : '')) + '</p>'
+    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikBlkGo()">' + esc(ap ? 'Approve' : 'Decline') + '</button></div>',
+    () => { _ik().blkAsk = null; });
+}
+async function _ikBlkGo() {
+  const I = _ik(), p = I.blkAsk;
+  closeModal();
+  I.blkAsk = null;
+  if (!p) return;
+  const key = 'ca:' + p.sub + ':' + p.bi, was = I.fixes[key];
+  const id = was && was.status === 'failed' && was.noAns && was.decision === p.decision ? was.id : _lkUuid(); // C-B9: an unanswered try reuses its id (replay)
+  I.fixes[key] = { id, status: 'asking', since: Date.now(), decision: p.decision };
+  _ikDraw();
+  try {
+    const r = _ikOutcome(await _ikPost([{ kind: 'action', id, type: 'consentApprove', payload: { subId: p.sub, block: p.bi, personId: p.personId, decision: p.decision }, note: null, leaderId: null }]), id);
+    if (_ik() !== I) return;
+    if (r && (r.outcome === 'saved' || r.outcome === 'replay')) I.fixes[key] = { id, status: 'pending', since: Date.now(), decision: p.decision };
+    else if (r && r.outcome === 'duplicate' && r.existingId) I.fixes[key] = { id: r.existingId, status: (r.action && r.action.status) || 'pending', since: Date.now(), decision: p.decision };
+    else I.fixes[key] = { id, status: 'failed', detail: (r && r.message) || 'Not saved. Try again.', decision: p.decision };
+  } catch (e) {
+    if (_ik() !== I) return;
+    const noAns = !e || !e.status || e.status >= 500;
+    I.fixes[key] = { id, status: 'failed', detail: noAns ? 'Not sent yet. It goes again by itself.' : e.message || 'Not saved. Try again.', noAns, decision: p.decision };
+  }
+  _ikDraw(); _ikFixPoll();
 }
 // 22 Nov 2026 (Tom): Decline an unmatched form (never attended, out of date). Only a console that sends declined (it keeps the mark)
 // and only an unlinked form with a fill-in day (the mark's date); it then sits under the Declined chip with Undo.
@@ -16017,13 +16124,13 @@ function _ikClMultiLines(m, st) {
       : m.roster === null ? 'checking…' : s.personId ? 'found ' + s.who : s.n ? 'pick: ' + s.n + ' people have this name' : 'pick: nobody has this name';
     return '<div class="lk-d">' + esc(s.name + ': ' + t) + '</div>';
   });
-  return '<div class="lk-d">Names on this form:</div>' + lines.join('')
+  return (m.f.blocks ? '' : '<div class="lk-d">Names on this form:</div>' + lines.join(''))
     + (m.more > 0 ? '<div class="lk-d">' + esc('Showing the first 6 names; use Find person for the rest.') + '</div>' : '') + (m.ids.length ? '<div class="lk-st ok">' + esc('Linked to ' + _ikClWho(m) + ' (not in Elvanto)') + '</div>' : '');
 }
 function _ikClMultiAct(m, i) {
   const n = _ikClToLink(m).length;
   return '<div class="rc-foot">' + (n ? '<button type="button" class="btn btn-primary btn-sm" onclick="_ikClAllOpen(' + i + ')">' + esc('Link all (' + n + ')') + '</button>' : '')
-    + '<button type="button" class="btn btn-secondary btn-sm" onclick="_ikClOpen(' + i + ')">Find person</button>'
+    + (_ikClAllLinked(m.f) ? '' : '<button type="button" class="btn btn-secondary btn-sm" onclick="_ikClOpen(' + i + ')">Find person</button>') // rev 27 (3b): nothing left to find
     + (m.ids.length ? '<button type="button" class="btn btn-secondary btn-sm" onclick="_ikClUnlink(' + i + ')">Unlink</button>' : '') + '</div>';
 }
 // Link all: one confirm, then one consentLink per suggested person (one /link/batch). Nothing links without this tap.
@@ -16221,7 +16328,7 @@ async function _ikFixRestore() {
   const I = _ik();
   if (I.fixRestored) return;
   I.fixRestored = true;
-  const lists = await Promise.all(['consentFix', 'consentLink'].map((t) => API.fresh('/link/actions?type=' + t, true).catch(() => [])));
+  const lists = await Promise.all(['consentFix', 'consentLink', 'consentApprove'].map((t) => API.fresh('/link/actions?type=' + t, true).catch(() => [])));
   if (_ik() !== I) return;
   const newest = {};
   for (const a of [].concat(...lists.map((l) => (Array.isArray(l) ? l : [])))) {
