@@ -4,6 +4,12 @@ All changes since the project was first uploaded to GitHub (2026-06-12).
 Original codebase was copied from the youth-allocation-platform project.
 
 -------------------------------------------------------------------------------
+CONSENT CARD LINKS 2026-12-03  (ysc-v192, no migration, LINK_REV 28 unchanged)
+-------------------------------------------------------------------------------
+- Tom: every consent card lists the Elvanto links the console sends (student form, student profile,
+  consent form, parent profile), https only.
+
+-------------------------------------------------------------------------------
 INACTIVE FLAG 2026-12-03  (no SW change, no migration, LINK_REV 28 unchanged)
 -------------------------------------------------------------------------------
 - Tom's ruling: an Inactive student with no parent in the consent flow comes from the console held as
