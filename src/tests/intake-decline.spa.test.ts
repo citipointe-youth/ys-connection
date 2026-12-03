@@ -6,7 +6,7 @@ const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^const HUB_INACT = [\s\S]*?^};$/m)![0]; // rev 28: _hubDeclBtn reads the choice buttons' constants
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclAsk', '_hubDeclForm', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml',
+  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclAsk', '_hubDeclForm', '_hubPersonRows', '_hubDeclAll', '_hubUndoAll', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml',
   '_hubBulkBtn', '_hubProg', '_hubTextAll', '_ikReadyRows', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubSendHtml', '_hubRefresh', '_ikQSlot', '_ikQRow', '_ikClDecl', '_ikClDeclBtn'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (o: any = {}) => ({ key: P(1), status: 'ready', title: 'Ava Sample', reason: '', outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, ...o });
@@ -23,7 +23,7 @@ function env(I: any, o: { post?: (b: any) => any; fresh?: any } = {}) {
     const _ikOutcome = (rs, id) => (rs || []).find((r) => r.id === id) || null;
     const _ikPost = (items) => { __d.calls.posts.push({ p: '/link/batch', items }); return Promise.resolve(__d.post ? __d.post(items) : items.map((i) => ({ kind: 'action', id: i.id, outcome: 'saved' }))); };
     const API = { post: (p, b) => { __d.calls.posts.push({ p, b }); return Promise.resolve({}); } };`,
-  ['_hubFamilies', '_hubModel', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubDeclBtn', '_hubDeclHtml', '_hubBodyHtml', '_hubMarkRow', '_hubProg', '_hubRefresh', '_hubReasons', '_ikQSlot', '_ik', '_hubM', '_ikClDeclBtn', '_ikLk']);
+  ['_hubFamilies', '_hubModel', '_hubDeclAsk', '_hubDeclAll', '_hubUndoAll', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubDeclBtn', '_hubDeclHtml', '_hubBodyHtml', '_hubMarkRow', '_hubProg', '_hubRefresh', '_hubReasons', '_ikQSlot', '_ik', '_hubM', '_ikClDeclBtn', '_ikLk']);
   return { F, calls, I: F._ik() };
 }
 const hub = (rows: any[], extra: any = {}) => ({ hub: { lists: { 'intake|2026-10-16': { date: '2026-10-16', rows } }, flows: [] }, hubQ: '', fixes: {}, ...extra });
@@ -159,5 +159,44 @@ describe('22 Nov: Decline an unmatched consent form', () => {
     const { F } = withForms([form({ declined: true })]);
     expect(F._hubM().declined).toHaveLength(1);
     expect(F._hubBodyHtml()).toContain('Declined (1)');
+  });
+});
+
+describe('3 Dec: Decline is for the student, every open row on screen', () => {
+  // A student's intake row (keyed by form, personId P(1)) and their consent row (keyed by person) on another date; a sibling stays put.
+  const two = () => ({ hub: { lists: {
+    'intake|2026-11-27': { date: '2026-11-27', rows: [row({ key: P(9), personId: P(1) }), row({ key: P(8), personId: P(2), title: 'Bo Sample' })] },
+    'consent|2026-11-21': { date: '2026-11-21', rows: [row({ key: P(1), personId: P(1), outcome: 'No reply: assume consent' }), row({ key: P(3), personId: P(3), title: 'Cy Sample', status: 'done' })] },
+    'consent|2026-11-14': { date: '2026-11-14', rows: [row({ key: P(1), personId: P(1), status: 'done' })] } }, flows: [] }, hubQ: '', fixes: {} });
+  const marks = (c: any) => c.posts.flatMap((x: any) => x.items || []).map((i: any) => [i.payload.mode, i.payload.date, i.payload.row, i.payload.mark]).sort();
+  it('declining the intake row also declines their open consent row; done rows and other students are left', async () => {
+    const { F, calls } = env(two());
+    await F._hubDeclAsk('intake', '2026-11-27', P(9), 'Ava Sample');
+    expect(marks(calls)).toEqual([['consent', '2026-11-21', P(1), 'decline'], ['intake', '2026-11-27', P(9), 'decline']]);
+    const M = F._hubM();
+    const ava = M.fams.find((f: any) => f.title === 'Ava Sample'); // only her old done consent row is left: under Done, never Needs action / Ready
+    expect(ava.stage).toBe('done');
+    expect(ava.needs).toBe(false);
+    expect(M.declined).toHaveLength(2);
+  });
+  it('declining the consent row also declines their intake row', async () => {
+    const { F, calls } = env(two());
+    await F._hubDeclAsk('consent', '2026-11-21', P(1), 'Ava Sample');
+    expect(marks(calls)).toEqual([['consent', '2026-11-21', P(1), 'decline'], ['intake', '2026-11-27', P(9), 'decline']]);
+  });
+  it('Undo under the Declined chip brings back every row of that student together', async () => {
+    const { F, calls, I } = env(two());
+    await F._hubDeclAsk('intake', '2026-11-27', P(9), 'Ava Sample');
+    I.hubDeclView = true;
+    expect(F._hubBodyHtml()).toContain('_hubUndoAll(');
+    calls.posts.length = 0;
+    await F._hubUndoAll('consent', '2026-11-21', P(1));
+    expect(marks(calls)).toEqual([['consent', '2026-11-21', P(1), 'undo'], ['intake', '2026-11-27', P(9), 'undo']]);
+    expect(F._hubM().declined).toHaveLength(0);
+  });
+  it('a row with no person yet declines alone', async () => {
+    const { F, calls } = env(hub([row({ personId: null })]));
+    await F._hubDeclAsk('intake', '2026-10-16', P(1), 'Ava Sample');
+    expect(marks(calls)).toEqual([['intake', '2026-10-16', P(1), 'decline']]);
   });
 });

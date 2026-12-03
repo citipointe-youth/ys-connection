@@ -15347,7 +15347,7 @@ function _hubDeclBtn(c, many, fi, ci) {
 // Declined chip body: only the declined rows, each with Undo (no Save, no Text).
 function _hubDeclHtml(M) {
   return M.declined.map((x) => `<div class="li lk-row rc"><div class="rc-top"><div class="lk-nm">${esc(x.row.title)}</div><span class="lk-tag">${esc('Declined')}</span>`
-    + `<button type="button" class="btn btn-secondary btn-sm" onclick="_hubMarkRow(${_icJs(x.mode)},${_icJs(x.date)},${_icJs(x.row.key)},'undo')">Undo</button></div>`
+    + `<button type="button" class="btn btn-secondary btn-sm" onclick="_hubUndoAll(${_icJs(x.mode)},${_icJs(x.date)},${_icJs(x.row.key)})">Undo</button></div>`
     + `<div class="lk-d">${esc((x.mode === 'form' ? 'Consent form filled in ' : x.mode === 'consent' ? 'Consent ' : 'Intake ') + _lkDay(x.date))}</div></div>`).join('') || '<div class="lk-hint">Nothing declined.</div>';
 }
 // 3d (rev 27 round): an intake Decline also declines the child's consent form, but only when exactly one unlinked single-name form carries
@@ -15361,7 +15361,7 @@ function _hubDeclForm(name) {
 }
 function _hubDeclAsk(mode, date, key, name) {
   const f = mode === 'form' ? null : _hubDeclForm(name);
-  if (!f) return _hubMarkRow(mode, date, key, 'decline');
+  if (!f) return _hubDeclAll(mode, date, key);
   _ik().declAlso = { mode, date, key, sub: f.subId, day: f.submitted };
   modal(`<div class="mo-title">${esc('Decline ' + (name || 'this student') + '?')}</div>`
     + `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>`
@@ -15373,9 +15373,29 @@ async function _hubDeclAlsoGo() {
   closeModal();
   I.declAlso = null;
   if (!p) return;
-  await _hubMarkRow(p.mode, p.date, p.key, 'decline');
+  await _hubDeclAll(p.mode, p.date, p.key);
   if (_ik() === I) await _hubMarkRow('form', p.day, p.sub, 'decline');
 }
+// 3 Dec fix: a Decline is for the student, not one list row. The hub card joins a student's intake row and consent row (often on
+// different dates); marking one left the other as its own card in Ready / Needs action (and in Save all). So it marks every row of
+// that person on screen: intake rows by personId, consent rows by key (= the person), any date; open rows only (a done row is history).
+// Undo clears the person's declined rows together. A row with no person yet (or a form) is the only one marked.
+function _hubPersonRows(mode, date, key, declined) {
+  const L = (_ik().hub || {}).lists || {}, dl = _ik().decl || {}, pidOf = (m, r) => (m === 'consent' ? r.key : r.personId) || null;
+  const me = ((L[mode + '|' + date] || {}).rows || []).find((r) => r.key === key), pid = me && pidOf(mode, me), out = [[mode, date, key]];
+  if (!pid) return out;
+  for (const [k, l] of Object.entries(L)) {
+    const [m, d] = k.split('|');
+    if (!l || (m !== 'intake' && m !== 'consent')) continue;
+    for (const r of l.rows || []) {
+      const v = dl[m + '|' + d + '|' + r.key], dec = v !== undefined ? v : !!r.declined;
+      if (pidOf(m, r) === pid && !(m === mode && d === date && r.key === key) && dec === declined && (declined || r.status !== 'done')) out.push([m, d, r.key]);
+    }
+  }
+  return out;
+}
+function _hubDeclAll(mode, date, key) { return Promise.all(_hubPersonRows(mode, date, key, false).map(([m, d, k]) => _hubMarkRow(m, d, k, 'decline'))); }
+function _hubUndoAll(mode, date, key) { return Promise.all(_hubPersonRows(mode, date, key, true).map(([m, d, k]) => _hubMarkRow(m, d, k, 'undo'))); }
 // type = 'consentChoice' (rev 28): the same post and undo path; mark is then the choice, and the row is not marked declined.
 async function _hubMarkRow(mode, date, key, mark, type) {
   const I = _ik(), k = mode + '|' + date + '|' + key, ch = type === 'consentChoice';
@@ -18531,7 +18551,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v192';
+const BUILD = 'ysc-v193';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
