@@ -14995,7 +14995,10 @@ function _ikConsentHtml(det, list, st) {
   const c = d.consent, out = d.outcome || '';
   const line = (c && c.ymd ? 'Consent form ' + _lkDay(c.ymd) : 'No consent form') + (out ? ': ' + out : '');
   const save = acts.find((x) => x.type === 'consentSave' && x.status !== 'cancelled') || null;
+  // 3 Dec (Tom): the Elvanto links (student form, student profile, consent form, parent profile) on every consent card
+  const lks = (d.links || []).filter((l) => Array.isArray(l) && /^https:\/\//.test(String(l[1] || ''))).map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener" onclick="return _extOpen(event,this.href)">${esc(String(l[0]).split(' · ')[0])}</a>`);
   return _ikHead(det, st, d) + `<div class="card"><div>${esc(line)}</div>`
+    + (lks.length ? `<div class="lk-d">${lks.join(' · ')}</div>` : '')
     + (d.textedOn ? `<div class="lk-d">${esc('Texted on ' + _lkDay(d.textedOn))}</div>` : '') + (d.consentNote ? `<div class="lk-d">${esc(d.consentNote)}</div>` : '')
     + (_hubStray(d) ? `<div class="lk-d">${esc(IK_HOLD['Unmatched consent form'])}</div>` : '')
     + (det.row && det.row.reason === HUB_DEFAULT ? `<div class="lk-d">${esc(HUB_DEFAULT + ': Save keeps them Inactive (moved to Visitors for the consent steps if needed, then back, with their reason put back when it was on file). Visitor or Church member on the card changes that.')}</div>` : '') + '</div>'
@@ -18528,7 +18531,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v191';
+const BUILD = 'ysc-v192';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

@@ -358,6 +358,16 @@ describe('results and consents', () => {
     expect(h).toContain('Not sent: Add a note to the parent');
     expect(h).toContain('Stopped: not confirmed.');
   });
+  it('3 Dec: the consent detail lists the Elvanto links (student form, profiles, consent form)', () => {
+    const e = makeEnv({ fresh: () => Promise.reject(new Error('x')) });
+    const d = { key: P(3), status: 'needs-you', title: 'Ava Nguyen', holds: [{ role: 'student', text: 'Parent texted? No dated record. Check in Elvanto' }], outcome: '', consent: null,
+      consentNote: '', profiles: { student: null }, steps: [],
+      links: [['Student form · Fri 3 Oct 7:42pm', 'https://x.example/admin/forms/form_submission/?id=1'], ['Student profile', 'https://x.example/admin/people/person/?id=2'],
+        ['Consent form', 'https://x.example/admin/forms/form_submission/?id=3'], ['Parent profile', 'https://x.example/admin/people/person/?id=4'], ['Bad', 'javascript:alert(1)']] };
+    const raw = e.fns._ikConsentHtml({ row: { key: P(3), status: 'needs-you', title: 'Ava Nguyen' }, detail: d, unreadable: false, actions: [] }, LIST(), ST());
+    expect(strip(raw)).toContain('Student form · Student profile · Consent form · Parent profile');
+    expect(raw).not.toContain('javascript:');
+  });
   it('the consent detail shows the outcome with no ruling codes; the D26 and D20(b) sentences are on the Save sheet only', () => {
     const e = makeEnv({ fresh: () => Promise.reject(new Error('x')) });
     const d = { key: P(3), status: 'ready', title: 'Ava Nguyen', holds: [], outcome: 'No reply: assume consent', consent: { ymd: '2026-10-08', contact: false, total: '' },
