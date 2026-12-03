@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeLinkService } from '../services/link.service';
-import { makeIntakeService, checkIntakeItem, INACTIVE_DEFAULT } from '../services/link-intake.service';
+import { makeIntakeService, checkIntakeItem, INACTIVE_DEFAULT, INACTIVE_FLAG } from '../services/link-intake.service';
 import { makeSyncService } from '../services/sync.service';
 import { makeDnc } from '../services/dnc';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
@@ -29,7 +29,9 @@ const CAT = (t: string) => ({ key: `category:student:${P_HELD}:${t}`, action: 'c
 // review I2: a Consent-on-file default moves nothing; the console adds a done "Stays Inactive" category step
 const onFileDefault = (r: any) => ({ ...r, status: 'ready', holds: [], outcome: 'Consent on file', steps: [{ ...CAT('inactive'), key: `complete:student:${P_HELD}`, action: 'complete', text: 'Complete step 0' }, { ...CAT('inactive'), text: 'Stays Inactive', state: 'done' }] });
 const asDefault = (r: any) => ({ ...r, status: 'ready', holds: [], outcome: 'No reply: assume consent', steps: [CAT('visitor'), CAT('inactive')] });
-async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions?: [string, string, boolean, boolean][]; dflt?: boolean | 'onFile'; roster?: boolean | 'empty' } = {}) {
+// 3 Dec hotfix 2: the console's flag for an Inactive student with no parent in the consent flow (needs-you, no steps, no buttons)
+const asFlag = (r: any) => ({ ...r, status: 'needs-you', holds: [{ ...r.holds[0], text: INACTIVE_FLAG }], outcome: '', steps: [] });
+async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions?: [string, string, boolean, boolean][]; dflt?: boolean | 'onFile' | 'flag'; roster?: boolean | 'empty' } = {}) {
   const now = () => o.at ?? NOW;
   const link = new InMemoryLinkRepository({ now });
   const intakeRepo = new InMemoryLinkIntakeRepository(now);
@@ -64,10 +66,26 @@ async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions
     capabilities: { consentChoice: 'live' }, linkRev: 28 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
   const plan = fx('push-consent-rev28.json');
   if (o.held === false) plan.rows = plan.rows.filter((r: any) => r.key !== P_HELD);
-  if (o.dflt) plan.rows = plan.rows.map((r: any) => (r.key === P_HELD ? (o.dflt === 'onFile' ? onFileDefault(r) : asDefault(r)) : r));
+  if (o.dflt) plan.rows = plan.rows.map((r: any) => (r.key === P_HELD ? (o.dflt === 'flag' ? asFlag(r) : o.dflt === 'onFile' ? onFileDefault(r) : asDefault(r)) : r));
   await sync.push('consentPlan', plan);
   return { intake, intakeRepo, attendance, attendanceSpy, errorLog, svc, link, sync };
 }
+
+describe('3 Dec hotfix 2: an Inactive flag with no services is stored done', () => {
+  const row = async (h: any) => (await h.intake.list(ADMIN, { mode: 'consent', date: DATE })).rows.find((r: any) => r.key === P_HELD);
+  it('came to services: stays in Needs action with the count', async () => {
+    const r = await row(await setup({ dflt: 'flag' }));
+    expect([r.status, r.reason, r.svc6m]).toEqual(['needs-you', INACTIVE_FLAG, 2]);
+  });
+  it('no service in 6 months (0): done, out of Needs action', async () => {
+    const r = await row(await setup({ dflt: 'flag', sessions: [] }));
+    expect([r.status, r.reason]).toEqual(['done', '']);
+  });
+  it('not known (no matched student): stays flagged', async () => {
+    const r = await row(await setup({ dflt: 'flag', matched: false }));
+    expect([r.status, r.svc6m]).toEqual(['needs-you', null]);
+  });
+});
 
 describe('svc6m on Inactive-held consent rows', () => {
   it('counts attended, valid sessions in the last 182 days: 2 of the 5', async () => {

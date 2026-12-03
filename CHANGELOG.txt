@@ -4,6 +4,13 @@ All changes since the project was first uploaded to GitHub (2026-06-12).
 Original codebase was copied from the youth-allocation-platform project.
 
 -------------------------------------------------------------------------------
+INACTIVE FLAG 2026-12-03  (no SW change, no migration, LINK_REV 28 unchanged)
+-------------------------------------------------------------------------------
+- Tom's ruling: an Inactive student with no parent in the consent flow comes from the console held as
+  "Inactive: no parent in the consent flow" (no buttons). At ingest, one with no service in 6 months
+  (svc6m 0) is stored done, so only those who came to services stay in Needs action; not known stays.
+
+-------------------------------------------------------------------------------
 SVC6M AT INGEST 2026-12-03  (ysc-v191, migration 0061, LINK_REV 28 unchanged)
 -------------------------------------------------------------------------------
 - Fix: GET /link/intake returned 503 "The database was busy" in bursts. Each call
