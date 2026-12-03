@@ -33,6 +33,9 @@ const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text
 // carries no flag (no LINK_REV), so this side stores the row's reason as this text: the card names the default and offers the overrides.
 // ponytail: inferred from step keys; a tapped keepInactive not yet run looks the same (list() drops it once a consentChoice was sent). Upgrade: a pushed flag at the next LINK_REV.
 export const INACTIVE_DEFAULT = 'Stays Inactive after the save';
+// 3 Dec hotfix 2 (Tom): the console holds an Inactive student (no mark) with no parent in the consent flow under this text (no buttons). At ingest
+// one with no service in 6 months (svc6m 0) is stored done, so only those who came to services stay in Needs action. Not known (null) stays.
+export const INACTIVE_FLAG = 'Inactive: no parent in the consent flow';
 type S = readonly { key: string; action: string; state: string }[];
 const move = (steps: S, t: string, st: string) => steps.some((s) => s.action === 'category' && s.state === st && s.key.endsWith(':' + t));
 const isDefault = (steps: S) => (move(steps, 'visitor', 'todo') && move(steps, 'inactive', 'todo'))
@@ -194,7 +197,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const chose = new Set(acts.filter((a) => a.type === 'consentChoice' && OPEN_CHOICE.includes(a.status)).map(rowKeyOf));
       const reasonNow = (r: (typeof rows)[number]) => (r.reason === INACTIVE_DEFAULT && chose.has(r.key) ? '' : r.reason);
       // 3 Dec (503 bursts): worked out once at ingest (push below) and stored on the row; the GET only reads it.
-      const heldSet = new Set(f.mode === 'consent' && d.attendance ? rows.filter((r) => reasonNow(r).startsWith(INACTIVE_HOLD) || reasonNow(r) === INACTIVE_DEFAULT) : []);
+      const heldSet = new Set(f.mode === 'consent' && d.attendance ? rows.filter((r) => reasonNow(r).startsWith(INACTIVE_HOLD) || reasonNow(r) === INACTIVE_DEFAULT || r.reason === INACTIVE_FLAG) : []);
       return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
         rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: reasonNow(r), outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
           personId: r.personId, family: r.family,
@@ -279,7 +282,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         detail: r }));
       // Rev 28 svc6m, once per push: one roster read and one count for this date's held rows. 3 Dec: no roster row, or a matched student with no
       // attendance rows, is 0 (the roster is everyone seen in the same 182 days); review I3: a roster row with no matched student, or an empty roster, is null.
-      const held = mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD) || r.reason === INACTIVE_DEFAULT) : [];
+      const held = mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD) || r.reason === INACTIVE_DEFAULT || r.reason === INACTIVE_FLAG) : [];
       if (held.length) try { // a failed count must not fail the push: the rows keep null (not known)
         const studentOf = new Map<string, string | null>();
         for (const r of await roster()) studentOf.set(r.personId, r.studentId);
@@ -287,6 +290,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         const svc = ids.length ? await d.attendance!.countAttendedSince(ids, addDays(brisbaneToday(clock(), settings.ministryConfig.structure?.timeZone ?? MINISTRY_CONFIG_DEFAULTS.structure.timeZone), -SVC_WINDOW_DAYS)) : new Map<string, number>();
         for (const r of held) { const p = r.personId ?? r.key; const sid = studentOf.get(p); r.svc6m = !studentOf.size ? null : !studentOf.has(p) ? 0 : sid ? svc.get(sid) ?? 0 : null; }
       } catch { await d.errorLog?.record({ category: 'link', code: 'svc6m-failed', route: 'POST /sync/push/consentPlan' }); }
+      for (const r of held) if (r.reason === INACTIVE_FLAG && r.svc6m === 0) Object.assign(r, { status: 'done', reason: '', outcome: 'Inactive: no services in 6 months' });
       const inputs = 'inputs' in req ? req.inputs : null;
       const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows);
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };
