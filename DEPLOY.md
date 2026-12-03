@@ -37,10 +37,10 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 6. Rollback below Part 2 needs nothing: 0053 is additive and the tables stay unused. Rollback below Part 1 uses the SQL above, run before the Instant Rollback.
 
 <!-- live -->
-- master sha: 53af24c (fix/consent-links)
-- last ship: 2026-12-03 15:24 EAST
+- master sha: 7747ddf (fix/decline-person)
+- last ship: 2026-12-03 17:34 EAST
 - migration: 0061
-- SW version: ysc-v192
+- SW version: ysc-v193
 - promote: auto (Vercel promotes every master build); check /health after the build
 - pending branches: chore/ship docs/nov-debug feat/bday-b1 feat/bday-b2 ux17/bus 
 <!-- /live -->
