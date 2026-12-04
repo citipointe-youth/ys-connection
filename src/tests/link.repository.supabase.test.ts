@@ -52,6 +52,9 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(c).toMatch(/order by \(status = 'claimed'\), created_at, id limit \$\{a\.max\} for update skip locked/);
     expect(c).toContain('lease_until = now() + make_interval(secs => ');
   });
+  it('I-1 fix 8: the lease stamps claimed_at on a pending row only', () => {
+    expect(flat(method('claim'))).toContain("claimed_at = case when status = 'pending' then now() else claimed_at end");
+  });
   it('B4 / APP-3: claim does not lease a checkOut while an older checkIn for the same person and service is open', () => {
     expect(flat(method('claim'))).toMatch(/and not \(o\.type = 'checkOut' and exists \( select 1 from link_outbox i where i\.type = 'checkIn' and i\.person_id = o\.person_id and i\.payload->>'serviceTimeId' = o\.payload->>'serviceTimeId' and i\.status in \('pending','claimed'\) and \(i\.created_at, i\.id\) < \(o\.created_at, o\.id\)\)\)/);
   });
