@@ -165,44 +165,87 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     (await d.link.listActions({ types: [...INTAKE_TYPES], serviceDateFrom: date, serviceDateTo: date }))
       .filter((r) => r.status !== 'cancelled' && modeOf(r.type, r.payload) === mode);
 
+  // One mode's dates view (no date) or one date's list, without gate or status: the shared read behind list() and hub().
+  const readListRaw = async (mode: IntakeMode, date: string | undefined, tz: string) => {
+    const t = clock();
+    const [dates, rows] = await Promise.all([d.intake.dates(mode), d.intake.rows(mode, date)]);
+    const dateView = (x: (typeof dates)[number]) => ({ date: x.date, takenAt: x.takenAt, stale: stale(x.takenAt, t), cut: x.cut,
+      inputs: x.inputsFrom ? { from: x.inputsFrom, at: x.inputsAt } : null, refreshAskedAt: x.refreshAskedAt });
+    if (!date) {
+      const near = addDays(brisbaneToday(t, tz), -NEAR_PURGE_DAYS);
+      return { nearPurge: rows.filter((r) => r.status !== 'done' && !r.declined && r.date <= near).length, dates: dates.map((x) => {
+        const declined = rows.filter((r) => r.date === x.date && r.declined).length; // rev 24: counted apart, never in needs-you / ready / done
+        const mine = rows.filter((r) => r.date === x.date && !r.declined);
+        const n = (s: string) => mine.filter((r) => r.status === s).length;
+        // 13 Nov 2026: a row held only for parent replies (the early consent week) is Waiting: nothing to do yet, so not a family that needs you.
+        const waiting = mine.filter((r) => isWaiting(r)).length;
+        return { ...dateView(x), counts: { needsYou: n('needs-you') - waiting, waiting, ready: n('ready'), done: n('done'), declined } };
+      }) };
+    }
+    const x = dates.find((y) => y.date === date);
+    const acts = await actionsOf(mode, date);
+    // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" or (3 Dec) on its Leave-inactive default. One query, none
+    // without such a row. 3 Dec: no roster row, or a matched student with no attendance rows, is 0 (the roster is everyone seen in the same 182
+    // days); review I3: a roster row with no matched student, or an empty roster, is null ("not known").
+    const chose = new Set(acts.filter((a) => a.type === 'consentChoice' && OPEN_CHOICE.includes(a.status)).map(rowKeyOf));
+    const reasonNow = (r: (typeof rows)[number]) => (r.reason === INACTIVE_DEFAULT && chose.has(r.key) ? '' : r.reason);
+    // 3 Dec (503 bursts): worked out once at ingest (push below) and stored on the row; the GET only reads it.
+    const heldSet = new Set(mode === 'consent' && d.attendance ? rows.filter((r) => reasonNow(r).startsWith(INACTIVE_HOLD) || reasonNow(r) === INACTIVE_DEFAULT || r.reason === INACTIVE_FLAG) : []);
+    return { ...(x ? dateView(x) : { date: date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
+      rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: reasonNow(r), outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
+        personId: r.personId, family: r.family,
+        ...(heldSet.has(r) ? { svc6m: r.svc6m ?? null } : {}),
+        actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
+  };
+  type DateList = Awaited<ReturnType<typeof readListRaw>>;
+  // I-1 fix 4: cached per (mode, date) with in-flight dedupe; a rejected read is not cached; a push clears it.
+  // ponytail: per instance, 2.5 s; a shared cache only if pool refusals continue after Ship A.
+  const HUB_CACHE_MS = 2500;
+  const cache = new Map<string, { at: number; p: Promise<DateList> }>();
+  const readList = (mode: IntakeMode, date: string | undefined, tz: string): Promise<DateList> => {
+    const k = `${mode}|${date ?? ''}`, now = clock().getTime(), hit = cache.get(k);
+    if (hit && now - hit.at >= 0 && now - hit.at < HUB_CACHE_MS) return hit.p;
+    const entry = { at: now, p: readListRaw(mode, date, tz) };
+    cache.set(k, entry);
+    entry.p.catch(() => { if (cache.get(k) === entry) cache.delete(k); });
+    return entry.p;
+  };
+  const headOf = async (actor: Actor) => {
+    const st = await d.status(actor);
+    return { console: st.console, consoleLinkRev: st.consoleLinkRev, appLinkRev: st.appLinkRev };
+  };
+
   return {
     /** GET /link/intake?mode=[&date=]: the dates (counts), or one date's rows with their latest outbox actions. */
     async list(actor: Actor, q: unknown) {
       const s = await gate(actor);
       const f = z.object({ mode: Mode, date: Ymd.optional(), view: z.string().optional() }).parse(q ?? {});
-      const t = clock();
-      await purgeIfDue(t, s.ministryConfig.structure.timeZone);
+      const tz = s.ministryConfig.structure.timeZone;
+      await purgeIfDue(clock(), tz);
       if (f.view === '1') await d.intake.markViewed(); // B18: page entry only (the SPA's quiet 5 s reloads send no view)
-      const st = await d.status(actor);
-      const head = { console: st.console, consoleLinkRev: st.consoleLinkRev, appLinkRev: st.appLinkRev };
-      const [dates, rows] = await Promise.all([d.intake.dates(f.mode), d.intake.rows(f.mode, f.date)]);
-      const dateView = (x: (typeof dates)[number]) => ({ date: x.date, takenAt: x.takenAt, stale: stale(x.takenAt, t), cut: x.cut,
-        inputs: x.inputsFrom ? { from: x.inputsFrom, at: x.inputsAt } : null, refreshAskedAt: x.refreshAskedAt });
-      if (!f.date) {
-        const near = addDays(brisbaneToday(t, s.ministryConfig.structure.timeZone), -NEAR_PURGE_DAYS);
-        return { ...head, nearPurge: rows.filter((r) => r.status !== 'done' && !r.declined && r.date <= near).length, dates: dates.map((x) => {
-          const declined = rows.filter((r) => r.date === x.date && r.declined).length; // rev 24: counted apart, never in needs-you / ready / done
-          const mine = rows.filter((r) => r.date === x.date && !r.declined);
-          const n = (s: string) => mine.filter((r) => r.status === s).length;
-          // 13 Nov 2026: a row held only for parent replies (the early consent week) is Waiting: nothing to do yet, so not a family that needs you.
-          const waiting = mine.filter((r) => isWaiting(r)).length;
-          return { ...dateView(x), counts: { needsYou: n('needs-you') - waiting, waiting, ready: n('ready'), done: n('done'), declined } };
-        }) };
-      }
-      const x = dates.find((y) => y.date === f.date);
-      const acts = await actionsOf(f.mode, f.date);
-      // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" or (3 Dec) on its Leave-inactive default. One query, none
-      // without such a row. 3 Dec: no roster row, or a matched student with no attendance rows, is 0 (the roster is everyone seen in the same 182
-      // days); review I3: a roster row with no matched student, or an empty roster, is null ("not known").
-      const chose = new Set(acts.filter((a) => a.type === 'consentChoice' && OPEN_CHOICE.includes(a.status)).map(rowKeyOf));
-      const reasonNow = (r: (typeof rows)[number]) => (r.reason === INACTIVE_DEFAULT && chose.has(r.key) ? '' : r.reason);
-      // 3 Dec (503 bursts): worked out once at ingest (push below) and stored on the row; the GET only reads it.
-      const heldSet = new Set(f.mode === 'consent' && d.attendance ? rows.filter((r) => reasonNow(r).startsWith(INACTIVE_HOLD) || reasonNow(r) === INACTIVE_DEFAULT || r.reason === INACTIVE_FLAG) : []);
-      return { ...head, ...(x ? dateView(x) : { date: f.date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
-        rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: reasonNow(r), outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
-          personId: r.personId, family: r.family,
-          ...(heldSet.has(r) ? { svc6m: r.svc6m ?? null } : {}),
-          actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
+      const [head, body] = await Promise.all([headOf(actor), readList(f.mode, f.date, tz)]);
+      return { ...head, ...body };
+    },
+
+    /** CH-X4: GET /link/hub, the whole consent hub in one call: both modes' dates, every date's list, the snapshot and flows.
+     *  A date whose read fails is named in `failed` (the SPA keeps its last copy); a mode's dates read failing throws (503: the SPA backs off). */
+    async hub(actor: Actor, q: { view?: string }, more: { snapshot: () => Promise<unknown>; flows: () => Promise<unknown> }) {
+      const s = await d.settings.getSettings();
+      consentsGate(actor, s);
+      const tz = s.ministryConfig.structure.timeZone;
+      await purgeIfDue(clock(), tz);
+      if (q.view === '1') await d.intake.markViewed(); // B18
+      const ikOn = s.ministryConfig.modules.intakeAdmin === 'on';
+      const [head, ik, cs, snap, flows] = await Promise.all([headOf(actor),
+        ikOn ? readList('intake', undefined, tz) : null, readList('consent', undefined, tz),
+        more.snapshot().catch(() => null), more.flows().catch(() => null)]);
+      const pick = (v: DateList | null) => (v && v.dates ? { dates: v.dates, nearPurge: v.nearPurge ?? 0 } : null);
+      const intake = pick(ik), consent = pick(cs);
+      const want = ([['intake', intake], ['consent', consent]] as const).flatMap(([m, v]) => (v ? v.dates.map((x) => `${m}|${x.date}`) : []));
+      const got = await Promise.all(want.map((k) => { const [m, dt] = k.split('|') as [IntakeMode, string]; return readList(m, dt, tz).then((l) => l, () => null); }));
+      const lists: Record<string, DateList> = {}, failed: string[] = [];
+      want.forEach((k, i) => { const l = got[i]; if (l) lists[k] = l; else failed.push(k); });
+      return { head, intake, consent, lists, failed, snap, flows };
     },
 
     /** GET /link/intake/row?mode=&date=&key=: the decrypted plan row + its last 5 outbox rows. */
@@ -293,6 +336,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       for (const r of held) if (r.reason === INACTIVE_FLAG && r.svc6m === 0) Object.assign(r, { status: 'done', reason: '', outcome: 'Inactive: no services in 6 months' });
       const inputs = 'inputs' in req ? req.inputs : null;
       const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows);
+      cache.clear(); // I-1 fix 4: a push is new data
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };
     },
   };
