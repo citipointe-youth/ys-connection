@@ -227,7 +227,8 @@ export class SupabaseLinkRepository implements ILinkRepository {
         update link_outbox set status = 'claimed', lease_owner = ${c.consoleId},
           lease_until = now() + make_interval(secs => ${a.leaseSeconds}), updated_at = now(),
           -- R19-L4: re-handing its own LIVE lease (a lost claim reply, C01) is the same attempt
-          attempts = case when status = 'claimed' and lease_until >= now() then attempts else attempts + 1 end
+          attempts = case when status = 'claimed' and lease_until >= now() then attempts else attempts + 1 end,
+          claimed_at = case when status = 'pending' then now() else claimed_at end -- I-1 fix 8: queue wait vs run time (SQL only)
         where id in ${tx(picked.map((p) => p.id as string))}
         returning *`;
       const byId = new Map(leased.map((r) => [r.id as string, r]));
