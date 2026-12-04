@@ -215,6 +215,66 @@ describe('link_outbox: intake expiry and purge', () => {
 // ---------------------------------------------------------------- service: routes
 
 describe('GET /link/intake*, POST /link/intake/refresh', () => {
+  const MORE = { snapshot: async () => ({ snap: 1 }), flows: async () => ({ rows: [] }) };
+  const noHead = (l: any) => { const { console: _c, consoleLinkRev: _a, appLinkRev: _b, ...rest } = l; return rest; };
+  it('CH-X4: /link/hub returns both modes, every date list, snap and flows in one call', async () => {
+    const h = await setup();
+    const r = await h.intake.hub(ADMIN, {}, MORE);
+    expect(Object.keys(r.lists).sort()).toEqual([`consent|${DATE}`, `intake|${DATE}`]);
+    expect(r.failed).toEqual([]);
+    expect(r.snap).toEqual({ snap: 1 });
+    expect(r.flows).toEqual({ rows: [] });
+    expect(r.head.consoleLinkRev).toBe(4);
+    expect(r.intake!.dates.map((x) => x.date)).toEqual([DATE]);
+    expect(r.consent!.dates.map((x) => x.date)).toEqual([DATE]);
+    for (const m of ['intake', 'consent'] as const) expect(r.lists[`${m}|${DATE}`]).toEqual(noHead(await h.intake.list(ADMIN, { mode: m, date: DATE })));
+    expect(await h.intakeRepo.viewedAt()).toBeNull();
+    await h.intake.hub(ADMIN, { view: '1' }, MORE);
+    expect(await h.intakeRepo.viewedAt()).toBe(NOW.toISOString());
+  });
+  it('CH-X4: a date whose read fails is named in failed, the rest still come; a failed snap/flows is null', async () => {
+    const h = await setup();
+    const rows = h.intakeRepo.rows.bind(h.intakeRepo);
+    vi.spyOn(h.intakeRepo, 'rows').mockImplementation(async (m, d) => { if (m === 'consent' && d) throw new Error('pool'); return rows(m, d); });
+    const r = await h.intake.hub(ADMIN, {}, { snapshot: async () => { throw new Error('x'); }, flows: async () => { throw new Error('y'); } });
+    expect(r.failed).toEqual([`consent|${DATE}`]);
+    expect(Object.keys(r.lists)).toEqual([`intake|${DATE}`]);
+    expect(r.snap).toBeNull();
+    expect(r.flows).toBeNull();
+  });
+  it('CH-X4: the dates read failing is a thrown error (the SPA backs off)', async () => {
+    const h = await setup();
+    vi.spyOn(h.intakeRepo, 'dates').mockRejectedValue(new Error('pool'));
+    await expect(h.intake.hub(ADMIN, {}, MORE)).rejects.toThrow('pool');
+  });
+  it('I-1 fix 4: two reads inside 2.5 s hit the repo once; a push clears it; past 2.5 s it reads again', async () => {
+    const h = await setup();
+    const spy = vi.spyOn(h.intakeRepo, 'rows');
+    await h.intake.hub(ADMIN, {}, MORE);
+    await h.intake.hub(ADMIN, {}, MORE);
+    const keys = () => spy.mock.calls.map(([m, d]) => `${m}|${d ?? ''}`).sort();
+    expect(keys()).toEqual(['consent|', `consent|${DATE}`, 'intake|', `intake|${DATE}`]);
+    await h.sync.push('consentPlan', fx('push-consent.json'));
+    spy.mockClear();
+    await h.intake.hub(ADMIN, {}, MORE);
+    expect(keys()).toEqual(['consent|', `consent|${DATE}`, 'intake|', `intake|${DATE}`]);
+    spy.mockClear();
+    h.clock.now = new Date(NOW.getTime() + 2_600);
+    await h.intake.list(ADMIN, { mode: 'intake', date: DATE });
+    expect(keys()).toEqual([`intake|${DATE}`]);
+  });
+  it('CH-X4: Intakes off -> intake null, consent lists still read', async () => {
+    const h = await setup();
+    const cur = await h.settings.getSettings();
+    await h.settings.updateSettings({ ministryConfig: { ...cur.ministryConfig, modules: { ...cur.ministryConfig.modules, intakeAdmin: 'off', busConsentForm: true } } } as never);
+    const r = await h.intake.hub(ADMIN, {}, MORE);
+    expect(r.intake).toBeNull();
+    expect(Object.keys(r.lists)).toEqual([`consent|${DATE}`]);
+  });
+  it('CH-X4: a non-admin gets 403 for the whole hub', async () => {
+    const h = await setup();
+    await expect(h.intake.hub(OVERSIGHT, {}, MORE)).rejects.toMatchObject({ statusCode: 403 });
+  });
   it('module Off: 404 for everyone; On: admin only (oversight 403)', async () => {
     const off = await setup({ intake: 'off' });
     await expect(off.intake.list(ADMIN, { mode: 'intake' })).rejects.toMatchObject({ statusCode: 404, code: 'MODULE_DISABLED' });
