@@ -124,8 +124,9 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
   app.use(express.urlencoded({ extended: true }));
 
   app.get('/health', async (_req: Request, res: Response) => {
-    const extra = health ? await health().catch(() => ({ db: 'down' })) : {};
-    res.json({ status: 'ok', ts: new Date().toISOString(), ...extra });
+    const extra: Record<string, unknown> = health ? await health().catch(() => ({ db: 'down' })) : {};
+    const down = extra['db'] === 'down'; // HC-B6: a down db is a 503, not a 200 'ok'
+    res.status(down ? 503 : 200).json({ status: down ? 'down' : 'ok', ts: new Date().toISOString(), ...extra });
   });
 
   app.use(express.static('public'));
