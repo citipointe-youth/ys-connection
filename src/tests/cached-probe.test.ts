@@ -16,4 +16,12 @@ describe('cachedProbe', () => {
     await Promise.all([p(), p(), p()]);
     expect(calls).toBe(1);
   });
+  it('a value keep() refuses is not cached', async () => {
+    let calls = 0;
+    const vals = [{ db: 'down' }, { db: 'ok' }];
+    const p = cachedProbe(async () => vals[calls++]!, 30_000, () => 0, (v) => v.db === 'ok');
+    expect((await p()).db).toBe('down');
+    expect((await p()).db).toBe('ok');
+    expect(calls).toBe(2);
+  });
 });
