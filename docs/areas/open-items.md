@@ -45,6 +45,10 @@ Cutover planned Sun 25 Oct night (fallback Mon 26 / Wed 28). Do these first, in 
 
 ## Open items
 
+**Ship A (W0, 5 Dec 2026)**
+- R-3: live `/health` read `schema.current` null. `/health` now says `schema.why` (`timeout` / `empty` / SQLSTATE) and does not cache a null. After Ship A, read `why` once: `empty` means the read sees no rows (role or RLS): fix in W1 with a `security definer` read.
+- HC-B6 closed: a down db is HTTP 503 `status: 'down'` (the console setup step reads it as database down).
+
 **Operator decisions pending**
 - Bus: Safeguarding sign-off with the youth director: the **female-leader rule** (girls auto-placed only in a car with ≥1 female leader; leaders with no gender count as not female; hand-placed girl only warned; Move/Undo don't enforce), gender soft, consent warning-only, and **`as=` self-identification lets any bus:use login (except junior `leader`) view any car's addresses + phone numbers** — spec-intended, needs a conscious decision before `visibility:'all'` (the `as=` soft guard itself is an accepted risk, see Security notes). Also: lone-adult cars, a leader on two cars not blocked server-side.
 - `/security-review` (not yet run) for Bus. Confirm API-key restrictions + a billing budget alert in Google project `ys-bus`.
