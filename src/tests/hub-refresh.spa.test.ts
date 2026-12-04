@@ -17,7 +17,8 @@ async function load(o: { askAgo?: number; live?: boolean; kinds?: any; dateAt?: 
     const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({}); const LINK = {};
     const __snap = ${JSON.stringify({ live: o.live ?? true, kinds: o.kinds ?? { unlinked: at(now), mismatches: at(now), forms: at(now), other: null } })};
     const __list = ${JSON.stringify(list)};
-    const API = { fresh: (u) => Promise.resolve(u.includes('snapshot') ? __snap : u.includes('date=') ? __list : u.includes('mode=intake') ? { dates: [{ date: '${D}' }] } : { dates: [] }) };
+    const API = { fresh: (u) => Promise.resolve({ head: {}, intake: { dates: [{ date: '${D}' }], nearPurge: 0 }, consent: { dates: [], nearPurge: 0 },
+      lists: __list ? { 'intake|${D}': __list } : {}, failed: __list ? [] : ['intake|${D}'], snap: __snap, flows: null }) };
     const _linkOn = () => false; const _ikModuleOn = () => true; const _intakeOn = () => true; const _hubSnapApply = () => true; const _ikLkWarm = () => [];
     const _usLoad = () => Promise.resolve(); const _ikDraw = () => {}; const _ikSchedule = () => {}; const _ikFixRestore = () => {};
     const _lkTime = () => '7:52pm'; const toast = (m) => globalThis.__toasts.push(m);`, ['_hubLoad', '_ik']);

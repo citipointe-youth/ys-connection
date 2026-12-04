@@ -915,6 +915,7 @@
   "GET /link/consents/lookup",
   "GET /link/consents/snapshot",
   "GET /link/flows",
+  "GET /link/hub",
   "GET /link/intake",
   "GET /link/intake/row",
   "GET /link/lifegroups",
