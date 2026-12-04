@@ -42,8 +42,11 @@ export interface ILinkRepository {
   cancelPending(id: string, by?: string): Promise<boolean>;
   /** L7: close a recheck row left unclear (a lease-lost sweep) as cancelled, so its dedupe key is free. false if it is not one. */
   cancelDeadRecheck(id: string): Promise<boolean>;
-  /** ONE transaction, DB clock: console upsert + sweep + purge + lease. */
+  /** ONE transaction, DB clock: console upsert + sweep + lease. The purges moved to housekeep() (RB-Q1). */
   claim(a: ClaimArgs): Promise<ClaimedRow[]>;
+  /** RB-Q1 (§4.3 purges): inactive roster rows (none/ignored) after 90 days; final-row notes after 30 days; link_log after 400 days;
+   *  final intake-type notes now; final intake-type rows after 14 days. Run by both /sync/alerts triggers. Idempotent. */
+  housekeep(): Promise<void>;
   /** S-2 / D6: pending rows past the cut-off (cutoffDays; intake types 24 h) -> refused too-old. Also run inside claim. */
   sweepTooOld(cutoffDays: number): Promise<{ type: ActionType; reason: 'too-old' }[]>;
   applyResults(consoleId: string, items: ResultItem[], now: Date): Promise<ResultReply>;

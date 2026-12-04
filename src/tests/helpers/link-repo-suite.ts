@@ -398,9 +398,11 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         expect(await repo.getAction(b.id)).toMatchObject({ status: 'sent', steps, stop });
         expect((await repo.getAction(a.id))!.hasNote).toBe(true);
         await repo.claim(claimArgs({ max: 0 }));
+        expect((await repo.getAction(a.id))!.hasNote).toBe(true); // RB-Q1: claim no longer purges
+        await repo.housekeep();
         expect((await repo.getAction(a.id))!.hasNote).toBe(false);
         await h.backdate('link_outbox', b.id, 'created_at', ago(15 * DAY));
-        await repo.claim(claimArgs({ max: 0 }));
+        await repo.housekeep();
         expect(await repo.getAction(b.id)).toBeNull();
         expect(await repo.getAction(a.id)).not.toBeNull();
       });
@@ -414,7 +416,7 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         await repo.setMatches([{ personId: p2, studentId: null, match: 'ignored' }, { personId: p3, studentId: randomUUID(), match: 'auto' }]);
         await repo.replaceMirror('roster', [roster(p4)], { takenAt: ago(1000), consoleId: randomUUID() });
         for (const p of [p1, p2, p3]) await h.backdate('link_roster', p, 'updated_at', ago(91 * DAY));
-        await repo.claim(claimArgs({ max: 0 }));
+        await repo.housekeep();
         const left = (await repo.roster()).map((r) => r.personId);
         expect(left).not.toContain(p1);
         expect(left).not.toContain(p2);
@@ -430,7 +432,7 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         const lOld = logRow(); const lNew = logRow();
         await repo.addLog([lOld, lNew]);
         await h.backdate('link_log', lOld.id, 'at', ago(401 * DAY));
-        await repo.claim(claimArgs({ max: 0 }));
+        await repo.housekeep();
         expect(await h.peekNote(old.id)).toBeNull();
         expect(await h.peekNote(fresh.id)).toBe('fresh note');
         const logs = (await repo.listLog({ from: ago(500 * DAY), to: ahead(DAY), limit: 2000 })).map((l) => l.id);
