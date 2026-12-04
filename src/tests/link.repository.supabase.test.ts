@@ -39,8 +39,10 @@ describe('SupabaseLinkRepository SQL text', () => {
   it('Y7 renew: locks the own live leases in id order with skip locked (no deadlock with applyResults)', () => {
     expect(flat(method('claim'))).toContain("updated_at = now() where id in (select id from link_outbox where status = 'claimed' and lease_owner = ${c.consoleId} and lease_until >= now() order by id for update skip locked)");
   });
-  it('claim purge: roster after 90 days on updated_at, notes after 30 days on created_at, log after 400 days on at', () => {
-    const c = flat(method('claim'));
+  it('RB-Q1 housekeep: roster after 90 days on updated_at, notes after 30 days on created_at, log after 400 days on at; claim purges nothing', () => {
+    expect(flat(method('claim'))).not.toContain('delete from link_log');
+    expect(flat(method('claim'))).not.toContain('delete from link_roster');
+    const c = flat(method('housekeep'));
     expect(c).toMatch(/delete from link_roster where active = false and match in \('none','ignored'\) and updated_at < now\(\) - interval '90 days'/);
     expect(c).toMatch(/update link_outbox set note = null where status in \('sent','refused','shadowed','cancelled'\) and note is not null and created_at < now\(\) - interval '30 days'/);
     expect(c).toContain("delete from link_log where at < now() - interval '400 days'");

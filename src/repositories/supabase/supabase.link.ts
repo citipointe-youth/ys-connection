@@ -150,6 +150,28 @@ export class SupabaseLinkRepository implements ILinkRepository {
     return r.length > 0;
   }
 
+  /** RB-Q1: the §4.3 purges, out of claim(). Each statement is independent and idempotent, so no transaction. */
+  async housekeep(): Promise<void> {
+    await this.sql`
+      delete from link_roster
+      where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'`;
+    await this.sql`
+      update link_outbox set note = null
+      where status in ('sent','refused','shadowed','cancelled') and note is not null
+        and created_at < now() - interval '30 days'`;
+    await this.sql`delete from link_log where at < now() - interval '400 days'`;
+    // 'shadowed' (retired practice mode, PY-P3) stays in these two purges: old rows still carry it until they go.
+    // X19: an intake row's note (fixes, keeps) goes as soon as it is final; the row itself after 14 days.
+    await this.sql`
+      update link_outbox set note = null
+      where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and note is not null
+        and status in ('sent','refused','shadowed','cancelled','unclear')`;
+    await this.sql`
+      delete from link_outbox
+      where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
+        and status not in ('pending','claimed')`;
+  }
+
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
     const c = a.console;
     return this.sql.begin(async (tx) => {
@@ -175,25 +197,6 @@ export class SupabaseLinkRepository implements ILinkRepository {
         returning type`;
       a.swept?.push(...tooOld,
         ...lost.map((r) => ({ type: r.type as ActionType, reason: 'lease-lost' as const })));
-      // purge (§4.3)
-      await tx`
-        delete from link_roster
-        where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'`;
-      await tx`
-        update link_outbox set note = null
-        where status in ('sent','refused','shadowed','cancelled') and note is not null
-          and created_at < now() - interval '30 days'`;
-      await tx`delete from link_log where at < now() - interval '400 days'`;
-      // 'shadowed' (retired practice mode, PY-P3) stays in these two purges: old rows still carry it until they go.
-      // X19: an intake row's note (fixes, keeps) goes as soon as it is final; the row itself after 14 days.
-      await tx`
-        update link_outbox set note = null
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and note is not null
-          and status in ('sent','refused','shadowed','cancelled','unclear')`;
-      await tx`
-        delete from link_outbox
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
-          and status not in ('pending','claimed')`;
       // lease
       const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off');
       // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases, so rows queued behind slow ones in its

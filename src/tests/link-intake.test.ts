@@ -201,11 +201,13 @@ describe('link_outbox: intake expiry and purge', () => {
       personId: null, createdBy: ADMIN_ID, leaderId: null, leaderName: 'A' });
     h.clock.now = new Date(NOW.getTime() + 25 * 3_600_000);
     await h.sync.claim({ ...fx('claim-request.json'), max: 0 });
-    expect((await h.link.getAction(r.id))!).toMatchObject({ status: 'refused', reason: 'too-old', hasNote: false });
+    expect((await h.link.getAction(r.id))!).toMatchObject({ status: 'refused', reason: 'too-old' });
+    await h.sync.housekeep(); // RB-Q1: the note goes at the next /sync/alerts
+    expect((await h.link.getAction(r.id))!.hasNote).toBe(false);
     expect((await h.link.getAction(other))!.status).toBe('pending');
     expect(h.errorLog.record).toHaveBeenCalledWith({ category: 'link', code: 'too-old', route: 'intakeAnswer', role: 'console', count: 1 });
     h.clock.now = new Date(NOW.getTime() + 15 * 86_400_000);
-    await h.sync.claim({ ...fx('claim-request.json'), max: 0 });
+    await h.sync.housekeep(); // RB-Q1: the 14-day delete runs from /sync/alerts, not claim
     expect(await h.link.getAction(r.id)).toBeNull();
   });
 });
@@ -508,8 +510,8 @@ describe('sync: intake hint, pushes, results', () => {
     expect(await h.link.getAction(ids[2]!)).toMatchObject({ status: 'refused', reason: 'plan-changed', stop: tpl[3].stop });
     expect(h.errorLog.record).toHaveBeenCalledWith({ category: 'link', code: 'plan-changed', route: 'consentSave', role: 'console', count: 1 });
     for (const call of h.errorLog.record.mock.calls) expect(JSON.stringify(call)).not.toMatch(/Sample|0400|approve:|complete:/);
-    // the final intake rows lose their notes at the next sweep
-    await h.sync.claim({ ...fx('claim-request.json'), max: 0 });
+    // the final intake rows lose their notes at the next housekeep (RB-Q1: /sync/alerts, no longer claim)
+    await h.sync.housekeep();
     expect((await h.link.getAction(ids[0]!))!.hasNote).toBe(false);
   });
 });

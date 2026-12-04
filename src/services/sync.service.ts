@@ -117,6 +117,11 @@ export function makeSyncService(d: SyncDeps) {
     known.add(id);
   };
   return {
+    /** RB-Q1: the link purges (PII notes included), run by both /sync/alerts triggers before the alert run. Never throws. */
+    async housekeep(): Promise<void> {
+      try { await d.link.housekeep(); }
+      catch { await d.errorLog?.record({ category: 'link', code: 'housekeep-failed', route: 'sync alerts', count: 1 }); }
+    },
     async claim(body: unknown): Promise<z.infer<typeof ClaimResponse>> {
       const req = parseBody(ClaimRequest, body);
       // X-1: a console below MIN_CONSOLE_REV (missing = 1) is refused before the heartbeat: it must be updated first.

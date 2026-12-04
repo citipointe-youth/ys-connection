@@ -176,7 +176,7 @@ describe('alert run: logging', () => {
 });
 
 describe('alert run: controller (/sync/alerts)', () => {
-  const ctl = (run: any) => makeSyncController({ sync: {} as never, reconcile: {} as never, nightSummary: {} as never, alerts: run });
+  const ctl = (run: any) => makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, alerts: run });
   const BODY = { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' };
 
   it('POST with liveLink off still 200 (counts, no ModuleDisabledError)', async () => {
