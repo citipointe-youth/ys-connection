@@ -242,6 +242,7 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       if (!parsed.success) throw new BadRequestError('Pick at least one grade, or reset to your grades');
       const [existing, cfg] = await Promise.all([repo.findById(id), settings ? settings.getSettings() : null]);
       if (!existing) throw new NotFoundError('Leader not found');
+      if (actor.role === 'quad') assertLeaderInScope(actor, existing, cfg ? cfg.ministryConfig.structure : undefined); // BK-B1
 
       let grades: Grade[] | null = null;
       if (parsed.data.grades) {
