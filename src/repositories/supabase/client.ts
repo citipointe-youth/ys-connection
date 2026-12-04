@@ -35,16 +35,11 @@ function createRealClient(): SqlClient {
     // bigger pool — see the incident notes in CLAUDE.md.
     max: 2,
     prepare: false,
-    // idle_timeout/max_lifetime were tuned low (30s/60s) specifically to recycle
-    // connections quickly, but that means even a warm, actively-used Lambda
-    // instance is forced to tear down and re-establish a DB connection (fresh
-    // TCP+TLS to the pooler) almost every request — Postgres logs show new
-    // connection authorizations every 15-30s all session long. Each of those
-    // re-establishments is a chance to hit the free-tier pool's occasional slow
-    // handshake. Raised both so a warm instance reuses its connections across many
-    // more requests instead of constantly reconnecting; still well within a
-    // typical Lambda's warm lifetime, so a going-cold instance still cleans up.
-    idle_timeout: 120,
+    // idle_timeout 30 s (W0 / I-1 fix 2, 5 Dec 2026): an idle backend held for 120 s pinned a Supavisor session slot
+    // through a whole burst (the consent hub's 5 s polls across instances), so the pool refused new connections.
+    // Trade-off: a warm instance reconnects more often (a fresh TCP+TLS to the pooler after 30 s idle); session
+    // mode reconnects are cheap and reliable. max_lifetime stays 300 s.
+    idle_timeout: 30,
     max_lifetime: 300,
     connect_timeout: 10, // fail fast if the DB doesn't respond (cold starts can be slow)
     connection: {
