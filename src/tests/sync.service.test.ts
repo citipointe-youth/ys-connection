@@ -13,6 +13,7 @@ import { dedupeKey } from '../services/link-rules';
 import type { ActionType, NewOutboxRow } from '../core/link-types';
 // Static, so the cold app-graph load is in the untimed collect phase, not a test's 5 s (pre-existing flake, UI diff review B).
 import { buildContainer } from '../container';
+import { makeDnc } from '../services/dnc';
 
 // Every logger call made while this file runs (the service must make none with a body or a note).
 const logCalls = vi.hoisted(() => [] as unknown[][]);
@@ -547,6 +548,17 @@ describe('rematchRoster', () => {
     await students.save({ id: 's-new', firstName: r0.firstName, lastName: r0.lastName, gender: r0.gender, grade: r0.grade } as any);
     await rematchRoster(link, students);
     expect((await link.roster()).filter((r) => r.match === 'none').length).toBe(before - 1);
+  });
+  it('I-2 gap 1: an inactive DNC row still marks its student after rematchRoster (dnc.ids)', async () => {
+    const { svc, link, students } = await setup();
+    const body = fx('push-roster.json');
+    const alex = { ...body.rows[0], consent: 'contact' };
+    await students.save({ id: 's1', firstName: alex.firstName, lastName: alex.lastName, gender: alex.gender, grade: alex.grade } as any);
+    await svc.push('roster', { ...body, rows: [alex, ...body.rows.slice(1)] });
+    expect((await link.roster()).find((r) => r.personId === alex.personId)).toMatchObject({ studentId: 's1', match: 'auto', consent: 'contact' });
+    await svc.push('roster', { ...body, takenAt: '2026-10-16T09:30:00.000Z', rows: body.rows.slice(1) });
+    await rematchRoster(link, students);
+    expect((await makeDnc(link).ids()).has('s1')).toBe(true);
   });
 });
 
