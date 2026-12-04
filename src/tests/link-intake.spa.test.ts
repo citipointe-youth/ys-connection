@@ -117,11 +117,11 @@ describe('module gating', () => {
     const dir = makeEnv({ role: 'oversight' });
     await dir.fns.renderLink('link-intake');
     expect(dir.calls.gos).toEqual(['home']);
-    const on = makeEnv({ fresh: (p) => (p.includes('date=') ? LIST() : { ...ST(), dates: [{ date: '2026-10-09', takenAt: iso(1000), counts: { needsYou: 1 } }] }) });
+    const on = makeEnv({ fresh: (p) => (p.startsWith('/link/hub') ? { head: ST(), intake: { dates: [{ date: '2026-10-09', takenAt: iso(1000), counts: { needsYou: 1 } }], nearPurge: 0 },
+      consent: { dates: [], nearPurge: 0 }, lists: { 'intake|2026-10-09': LIST() }, failed: [], snap: null, flows: null } : { ...ST(), dates: [] }) });
     await on.fns.renderLink('link-intake');
     expect(on.calls.gos).toEqual([]);
-    expect(on.calls.fresh).toContain('/link/intake?mode=intake&view=1'); // B18: page entry marks the view
-    expect(on.calls.fresh).toContain('/link/intake?mode=intake&date=2026-10-09');
+    expect(on.calls.fresh).toContain('/link/hub?view=1'); // B18: page entry marks the view; CH-X4: one read brings every date's list
     expect(on.calls.apps.length).toBe(1);
   });
   it('L8 (2026-10-21): a quiet Consents load that will warm the lists marks the view; later quiet loads do not', async () => {

@@ -15162,22 +15162,23 @@ function _hubSnapApply(snap) {
   }
   return ['unlinked', 'mismatches', 'forms'].every((k) => snap.kinds && snap.kinds[k]); // a null kind (unreadable, not pushed yet) falls back to the lookup: never a false all-clear
 }
-// Every list the hub joins, in parallel: both modes' dates then every date's rows (14-28 days: a handful), the step-0 rows, the cache.
+// CH-X4: ONE /link/hub read brings both modes' dates, every date's rows, the snapshot and flows (the server caches 2.5 s per date).
+// CH-B3: a date the server names in `failed` keeps its last list. I-1 fix 3: a 503 doubles the poll (10, 20, 30 s); a good load resets it.
 async function _hubLoad(quiet) {
-  const I = _ik(), gen = ++I.gen, get = (u) => API.fresh(u, quiet);
+  const I = _ik(), gen = ++I.gen;
   try {
-    const ik = _ikModuleOn(); // Intakes off: the hub's consent lists only (the console status comes from /link/status)
-    const [hi, hc, snap, fl] = await Promise.all([get(ik ? '/link/intake?mode=intake' + (quiet ? '' : '&view=1') : '/link/status'), ik ? get('/link/intake?mode=consent') : null,
-      get('/link/consents/snapshot').catch(() => null), _linkOn('flows') ? get('/link/flows').catch(() => null) : null]);
+    const h = await API.fresh('/link/hub' + (quiet ? '' : '?view=1'), quiet);
     if (I.hubSend) await _hubSendPoll(I);
     if (_ik() !== I || I.gen !== gen) return;
-    I.head = { console: hi && hi.console, consoleLinkRev: hi && hi.consoleLinkRev, appLinkRev: hi && hi.appLinkRev };
-    I.dates = (ik && hi && hi.dates) || [];
-    I.nearPurge = ((ik && hi && hi.nearPurge) || 0) + ((hc && hc.nearPurge) || 0); // F4: unprocessed rows within 14 days of the 56-day clear-out
-    const want = [['intake', I.dates], ['consent', (hc && hc.dates) || []]].flatMap(([m, ds]) => ds.map((x) => [m, x.date]));
-    const got = _intakeOn(I.head) ? await Promise.all(want.map(([m, d]) => get('/link/intake?mode=' + m + '&date=' + encodeURIComponent(d)).catch(() => null))) : [];
-    if (_ik() !== I || I.gen !== gen) return;
-    I.hub = { lists: Object.fromEntries(want.map(([m, d], i) => [m + '|' + d, got[i]]).filter(([, l]) => l)), flows: fl ? fl.rows || [] : null, snap, at: Date.now() };
+    const hd = h.head || {}, snap = h.snap || null, fl = h.flows || null;
+    I.head = { console: hd.console, consoleLinkRev: hd.consoleLinkRev, appLinkRev: hd.appLinkRev };
+    I.dates = (h.intake && h.intake.dates) || [];
+    I.nearPurge = ((h.intake && h.intake.nearPurge) || 0) + ((h.consent && h.consent.nearPurge) || 0); // F4: unprocessed rows within 14 days of the 56-day clear-out
+    const want = [['intake', I.dates], ['consent', (h.consent && h.consent.dates) || []]].flatMap(([m, ds]) => ds.map((x) => m + '|' + x.date));
+    const prev = (I.hub && I.hub.lists) || {}, got = h.lists || {}, failed = h.failed || [];
+    const lists = _intakeOn(I.head) ? Object.fromEntries(want.map((k) => [k, got[k] || (failed.includes(k) ? prev[k] : null)]).filter(([, l]) => l)) : {};
+    I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now() };
+    I.hubBack = 0;
     for (const k of Object.keys(I.decl || {})) { const [m, d, key] = k.split('|'); if (m === 'form') continue; const rs = (I.hub.lists[m + '|' + d] || {}).rows, x = rs && rs.find((y) => y.key === key); if (!x || !!x.declined === I.decl[k]) delete I.decl[k]; } // the console's push now says it
     if (fl) { LINK.flows = fl.rows || []; LINK.fSteps = fl.steps || []; } // the step sheet (Remove, Mark consent) reads LINK.flows
     // Only the lists Refresh asked for count; an unreadable one (null) never holds it open, but one of them must be newer.
@@ -15196,7 +15197,12 @@ async function _hubLoad(quiet) {
       const b = bi !== undefined && x && (x.blocks || []).find((y) => String(y.i) === bi);
       if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) delete I.decl[k];
     }
-  } catch (e) { if (_ik() === I && I.gen === gen) I.err = e.message || 'Could not load ' + _hubTitle() + '.'; }
+  } catch (e) {
+    if (_ik() === I && I.gen === gen) {
+      if (e && e.status === 503) I.hubBack = Math.min(30e3, (I.hubBack || 5e3) * 2); // I-1 fix 3: the pool is full, poll less
+      I.err = e.message || 'Could not load ' + _hubTitle() + '.';
+    }
+  }
   if (_ik() !== I || I.gen !== gen) return;
   if (!quiet) _usLoad().then(() => { if (_ik() === I) _ikDraw(); });
   _ikDraw(); _ikSchedule();
@@ -15749,7 +15755,7 @@ function _ikSchedule() {
     I.poll = null;
     if (_ik() !== I || S.page !== 'link-intake') return;
     if (document.visibilityState === 'hidden') _ikSchedule(); else if (I.key && !String(I.key).startsWith('flow:')) _ikLoad(true); else _hubLoad(true);
-  }, 5000);
+  }, I.key && !String(I.key).startsWith('flow:') ? 5000 : I.hubBack || 5000); // I-1 fix 3: the hub waits out a 503 back-off; a family page keeps 5 s
   for (const k of IK_LK_KINDS) { const x = I.lk && I.lk[k]; if (x && (x.st === 'waiting' || x.st === 'working') && !x.poll) _ikLkPoll(k); }
   if (!I.fixPoll) _ikFixPoll();
 }
