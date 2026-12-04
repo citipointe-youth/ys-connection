@@ -492,6 +492,9 @@ export function genderFixes<S extends MatchStudent>(roster: LinkRosterRow[], stu
  * longer an active student (APP-11), then matches `none` (and re-checks `ambiguous`) active student rows by the
  * import's name key (matchFold) with a gender that fits (genderFits); grade breaks a tie. Inactive rows do not count towards a same-name clash. Never changes a live
  * manual/ignored row, or an auto row that is still an active student.
+ * I-2 gap 1 (DNC hold): an inactive student row with consent contact/all keeps its auto/ambiguous student (the sticky DNC flag
+ * stays on the student, fail closed: a new active same-name row stays unmatched). A released one (none/ambiguous) is re-found by
+ * name + gender when exactly one free student fits and no active roster row has the same name key.
  */
 export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): MatchChange[] {
   const studentIds = new Set(students.map((s) => s.id));
@@ -502,6 +505,7 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
     byKey.set(k, [...(byKey.get(k) ?? []), s]);
   }
   const eligible = (r: LinkRosterRow) => r.active && r.kind === 'student';
+  const dncHold = (r: LinkRosterRow) => !r.active && r.kind === 'student' && isDnc(r.consent);
   const rosterKeyCount = new Map<string, number>();
   const rosterKeyGrade = new Map<string, number>(); // same name AND same grade (the grade tie-break needs it unique)
   for (const r of roster) {
@@ -514,7 +518,7 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
     let studentId = r.studentId;
     let match = r.match;
     if (studentId && !studentIds.has(studentId)) { studentId = null; match = 'none'; }
-    if (!eligible(r) && (match === 'auto' || match === 'ambiguous')) { studentId = null; match = 'none'; }
+    if (!eligible(r) && !dncHold(r) && (match === 'auto' || match === 'ambiguous')) { studentId = null; match = 'none'; }
     return { r, studentId, match };
   });
   // Students another row still points at (the unique index allows one person per student).
@@ -524,7 +528,11 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
   for (const x of state) {
     const r = x.r;
     let { studentId, match } = x;
-    if (eligible(r) && (match === 'none' || match === 'ambiguous')) {
+    if (dncHold(r) && !studentId && (match === 'none' || match === 'ambiguous')) {
+      const k = nameKey(r.firstName, r.lastName); // re-find only: never a tie-break, never a new 'ambiguous'
+      const hits = (byKey.get(k) ?? []).filter((s) => genderFits(r.gender, s.gender) && !taken.has(s.id));
+      if (!rosterKeyCount.get(k) && hits.length === 1) { studentId = hits[0]!.id; match = 'auto'; taken.add(studentId); }
+    } else if (eligible(r) && (match === 'none' || match === 'ambiguous')) {
       const k = nameKey(r.firstName, r.lastName);
       const fits = (byKey.get(k) ?? []).filter((s) => genderFits(r.gender, s.gender));
       const hits = fits.filter((s) => !taken.has(s.id));
