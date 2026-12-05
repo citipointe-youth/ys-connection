@@ -19,10 +19,13 @@ const FLOW = 'f1000000-0000-4000-8000-0000000000f4', STEP = 'f5000000-0000-4000-
 const pid = (i: number) => `9e000000-0000-4000-8000-${String(500 + i).padStart(12, '0')}`;
 const NOW = new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 16); // Brisbane local time (the Bus clock check allows 36 h)
 const DNC_NAMES = ['William Garcia', 'Benjamin Davis']; // grade 8 and grade 9 boys: inside juniorguys' scope
-type Login = { name: string; sees: (grade: number | null, gender: string | null) => boolean };
+type Login = { name: string; sees: (grade: number | null, gender: string | null) => boolean;
+  /** L1 (T5): quad oversight keeps its own quad's DNC numbers on these routes (red warning); L2 widens it to dnc.ts. */
+  dncOn?: (path: string) => boolean };
 const LOGINS: Login[] = [
   { name: 'juniorguys', sees: (g, s) => s === 'male' && g != null && g >= 6 && g <= 9 },
   { name: 'grade8', sees: (g) => g === 8 },
+  { name: 'oversightjuniorguys', sees: (g, s) => s === 'male' && g != null && g >= 6 && g <= 9, dncOn: (p) => p.startsWith('/link/flows') }, // L1: elsewhere its DNC numbers stay hidden until L2 (decision 11)
   { name: 'seniorgirls', sees: (g, s) => s === 'female' && g != null && g >= 10 },
 ];
 
@@ -149,7 +152,8 @@ describe('F4 phone sweep: a scoped login never gets an out-of-scope or DNC phone
         const r = await get(p, tok);
         if (r.status === 200) ok++;
         for (const [phone, v] of phones) {
-          if ((v.dnc || !login.sees(v.grade, v.gender)) && r.text.includes(phone)) leaks.push(`${p} -> ${v.what}${v.dnc ? ' (DNC)' : ''}`);
+          const dncHidden = v.dnc && !login.dncOn?.(p);
+          if ((dncHidden || !login.sees(v.grade, v.gender)) && r.text.includes(phone)) leaks.push(`${p} -> ${v.what}${v.dnc ? ' (DNC)' : ''}`);
         }
       }
       expect(leaks).toEqual([]);
