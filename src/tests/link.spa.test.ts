@@ -733,7 +733,7 @@ describe('F1.3 door', () => {
     const h = setup();
     expect(h.fns._lkRowHtml(people[1])).toContain('<span class="lk-chip lead">Leader</span>');
     expect(h.fns._lkRowHtml(people[0])).toContain('<span class="lk-chip">Grade 7</span>');
-    expect(html).toMatch(/\.lk-chip\{[^}]*background:var\(--chip\)/);
+    expect(html).toMatch(/\.lk-chip\{[^}]*background:var\(--accent-tint\)/); // L3 DS-X1: --chip is --accent-tint
   });
   it('search matches words in any order', () => {
     const f = makeEnv().fns._lkFilter;

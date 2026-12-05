@@ -33,6 +33,13 @@ describe('ui tokens (L3 DS-X1, DS-Q10, DS-B8)', () => {
     expect(rule('.quad-b79')).toContain('var(--guy-bg)');
     expect(rule('.quad-b79')).toContain('var(--guy)');
   });
+  it('no legacy token name is used or declared (Y4)', () => {
+    const LEGACY = ['paper', 'paper-card', 'paper-dark', 'ink-mid', 'ink-faint', 'accent-dark', 'accent-light', 'chip', 'danger', 'danger-light',
+      'success', 'success-light', 'warn-light', 'girl-light', 'girl-dark', 'boy-light', 'boy-dark', 'radius', 'radius-sm', 'shadow', 'shadow-md',
+      't-display', 't-h1', 't-h2', 't-title', 't-body', 't-sm', 't-label', 't-micro'];
+    const left = LEGACY.filter((n) => new RegExp(`--${n}(?![\\w-])\\s*[:,)]`).test(html));
+    expect(left).toEqual([]);
+  });
   it('.preview-banner background is var(--warn-bg)', () => {
     expect(rule('.preview-banner')).toContain('background:var(--warn-bg)');
   });

@@ -183,7 +183,7 @@ describe('CSS fixes', () => {
   it('F-44 DNC red #b91c1c, inactive nav label --ink-mid, nav label 11 px', () => {
     expect(css).toMatch(/\.c-dnc\{background:#b91c1c/);
     expect(css).toMatch(/\.dnc-banner\{[^}]*background:#b91c1c/);
-    expect(css).toMatch(/\.bot-nav a\{flex:1;[^}]*color:var\(--ink-mid\)/);
+    expect(css).toMatch(/\.bot-nav a\{flex:1;[^}]*color:var\(--ink-2\)/); // L3 DS-X1: --ink-mid is --ink-2
     // The "My / Connections" second line carries an inline 7.5px (bottomNavItems, lane C): only !important beats it.
     expect(html).toContain('<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">');
     expect(css).toContain('.bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}');

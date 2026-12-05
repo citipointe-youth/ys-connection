@@ -183,8 +183,9 @@ describe('#5 Connection Audit tabs and chips', () => {
     expect(html).toContain('@media(pointer:coarse){.ca-tabs .tbbtn,.ca-scope .fc,.ca-quads .fc,.ca-scope-sel{min-height:44px}');
     // L3 DS-Q7: the label size is the shared --f-12.
     expect(html).toMatch(/\.ca-scope-lb\{[^}]*font-size:var\(--f-12\)/);
-    expect(html).toMatch(/\.ca-cap\{font-size:var\(--t-micro\)/);
-    expect(html).toMatch(/\.ca-foot\{display:block;font-size:var\(--t-label\)/);
+    // L3 DS-X1: --t-micro / --t-label are --f-12.
+    expect(html).toMatch(/\.ca-cap\{font-size:var\(--f-12\)/);
+    expect(html).toMatch(/\.ca-foot\{display:block;font-size:var\(--f-12\)/);
     expect(html).not.toMatch(/\.ca-chip2\{[^}]*font-size/);
   });
   it('quick wins: the chevl icon exists; the Term report says "1 person"', () => {
