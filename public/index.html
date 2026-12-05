@@ -1788,6 +1788,25 @@ function _navPop(e) {
 function _here() { return { s: _navSnap(), k: LINK.ik ? LINK.ik.key : null, n: NAV.stack.length, mo: document.querySelector('#modal-root .mo') }; }
 function _still(h) { return !!h && _navSame(h.s, _navSnap()) && h.k === (LINK.ik ? LINK.ik.key : null) && h.n === NAV.stack.length; }
 function _stillSheet(h) { return !!h && !!h.mo && h.mo === document.querySelector('#modal-root .mo'); }
+// L3 FL-X1: open the sheet at once (title + skeleton), then fill its body when load() resolves, if it is still open.
+// A failed load shows Try again in place (no second entrance: _moFill writes only the body).
+async function _sheetLoad(head, load, opts) {
+  const o = opts || {};
+  modal(head + `<div class="mo-body">${_skel()}</div>`, o.onClose, o);
+  return _sheetFill(_here(), load);
+}
+async function _sheetFill(h, load) {
+  let html = null;
+  try { html = await load(); } catch (e) {}
+  if (!_stillSheet(h)) return;
+  if (html == null) {
+    _sheetLoad.retry = () => { _moFill(_skel()); _sheetFill(h, load); };
+    html = `<p class="lk-sub">Couldn't load. Try again.</p><button type="button" class="btn btn-secondary" onclick="_sheetLoad.retry()">Try again</button>`;
+  }
+  _moFill(html);
+}
+// The open sheet's .mo-body gets new content; the box (and its scroll) stays.
+function _moFill(html) { const b = document.querySelector('#modal-root .mo-body'); if (b) b.innerHTML = html; }
 // L3 FL-X2: after a Back paint, two frames later scroll to the saved y, clamped to the page. A cold page paints a short
 // skeleton first, so the restore stays (up to 3 s) until the page is tall enough; any other page drops it.
 function _navRestore() {
@@ -9493,8 +9512,9 @@ async function submitAddUser(btn) {
 }
 
 async function showEditUser(id) {
+  return _sheetLoad('<div class="mo-title">Edit Account</div>', async () => { // L3 FL-X1: the sheet first
   let u; try { u = (await API.get('/accounts/users')).find(x => x.id===id); } catch {}
-  if (!u) { toast('User not found'); return; }
+  if (!u) return '<p class="lk-sub">This account is no longer here.</p>';
   try { _accLeaders = await API.get('/leaders'); } catch { _accLeaders = []; }
   // Seed the auto-suggest trackers: only treat the stored username/display name
   // as "still the default" (and therefore still eligible to be kept in sync by
@@ -9509,8 +9529,7 @@ async function showEditUser(id) {
     _acctAutoEmail = null; _acctAutoName = null;
   }
   const _protectedEdit = _isProtectedAdmin(u);
-  modal(`
-    <div class="mo-title">Edit Account</div>
+  return `
     <div id="uerr"></div>
     <div class="fg"><label class="fl" for="u-name">Display Name</label><input class="fi" id="u-name" value="${esc(u.displayName)}"></div>
     <div class="fg"><label class="fl" for="u-email">Username</label><input class="fi" id="u-email" type="text" value="${esc(u.email||'')}" autocomplete="off" ${_protectedEdit?'disabled':''}>${_protectedEdit?`<p style="font-size:var(--f-12);color:var(--ink-2);margin-top:3px">This account's username can't be changed</p>`:''}</div>
@@ -9540,7 +9559,8 @@ async function showEditUser(id) {
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitEditUser('${id}')">Save</button>
-    </div>`);
+    </div>`;
+  });
 }
 
 async function submitEditUser(id) {
@@ -12543,16 +12563,16 @@ function _quadIamPrompt() {
 // The "Who are you?" sheet. then() runs after a pick.
 function _lkIamPick(then) {
   LINK.iamThen = then || null;
-  const show = (ls) => {
+  const body = (ls) => {
     const n = (ls || []).filter((l) => l && l.active !== false).length;
     // APP-65: a name filter above 12 leaders; Cancel sticks to the bottom of the sheet.
-    modal(`<div class="mo-title">Who are you?</div><p class="lk-sub">Pick your name. Home and My Connections then show your own students. Cancel to do it later.${_lkSay(' Elvanto shows it on the report.', '')}</p>
+    return `<p class="lk-sub">Pick your name. Home and My Connections then show your own students. Cancel to do it later.${_lkSay(' Elvanto shows it on the report.', '')}</p>
       ${n > 12 ? '<input class="fi lk-mb" placeholder="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_lkIamFilter(this.value)">' : ''}
       <div id="lk-iam-list">${_lkIamListHtml('', ls)}</div>
-      <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Cancel</button></div>`, () => { LINK.iamThen = null; });
+      <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Cancel</button></div>`;
   };
-  if (LINK.ldrs) { show(LINK.ldrs); return; }
-  _lkLoadLeaders().then(show);
+  // L3 FL-X1: the sheet first, the names when they are in
+  return _sheetLoad('<div class="mo-title">Who are you?</div>', () => (LINK.ldrs ? Promise.resolve(body(LINK.ldrs)) : _lkLoadLeaders().then(body)), { onClose: () => { LINK.iamThen = null; } });
 }
 function _lkIamListHtml(q, ls) {
   const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
