@@ -102,10 +102,13 @@ describe('D3: over 5 DNC flags lifted in one push are held', () => {
   it('6 lifts: those keep their old flags, the rest of the push applies, one log row', async () => {
     const { svc, link, codes, seed } = await setup();
     await seed([...Array.from({ length: 6 }, (_, i) => dnc(i, i % 2 ? 'all' : 'contact')), row(6)]);
+    const OLD = '2026-01-01T00:00:00.000Z'; // L2 T15a: a held lift leaves dncSince unchanged
+    for (let i = 0; i < 6; i++) (link as unknown as { _backdate(t: string, id: string, c: string, v: string): void })._backdate('link_roster', person(i), 'dnc_since', OLD);
     const lift = Array.from({ length: 6 }, (_, i) => row(i, { firstName: 'Renamed' }));
     expect(await svc.push('roster', roster([...lift, row(6, { consent: 'contact' })]))).toMatchObject({ applied: true, rows: 7 });
     expect(codes()).toEqual(['push-dnc-held|roster']);
     const got = new Map((await link.roster()).map((r) => [r.personId, r]));
+    for (let i = 0; i < 6; i++) expect(got.get(person(i))!.dncSince).toBe(OLD);
     for (let i = 0; i < 6; i++) expect(got.get(person(i))).toMatchObject({ consent: i % 2 ? 'all' : 'contact', firstName: 'Renamed' });
     expect(got.get(person(6))!.consent).toBe('contact'); // a new DNC is never held back
   });
