@@ -9,7 +9,7 @@ export type Action =
   | 'student:read:sensitive'  // view mobile/parent phone
   | 'student:write'           // create/update/delete students
   | 'leader:read'             // view leaders
-  | 'leader:write'            // create/update leaders (grade login, oversight, admin)
+  | 'leader:write'            // create/update leaders (quad, oversight, admin)
   | 'connection:write'        // connect/disconnect students to leaders
   | 'overview:read'           // view ministry-wide overview stats
   | 'atrisk:read'             // view at-risk data
@@ -46,22 +46,6 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'prayer:read',
     'prayer:write',
     'bus:use',
-    'intake:write',
-    'link:use',
-  ]),
-  // grade — scoped to their grade; can manage leaders within their grade
-  grade: new Set<Action>([
-    'student:read',
-    'student:read:sensitive',
-    'leader:read',
-    'leader:write',
-    'connection:write',
-    'overview:read',
-    'atrisk:read',
-    'prayer:read',
-    'prayer:write',
-    'bus:use',
-    'bus:roster',
     'intake:write',
     'link:use',
   ]),
@@ -209,7 +193,7 @@ export function canUseNewYouth(actor: Actor, mode: NewYouthMode): boolean {
 }
 
 // Who may save a leader's Grades filter (PATCH /leaders/:id/view-grades): admin and all-quad oversight any leader;
-// quad and quad oversight a leader of their quad; a junior leader only its own record; grade never.
+// quad and quad oversight a leader of their quad; a junior leader only its own record.
 export function canSetViewGrades(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope): boolean {
   if (seesAll(actor)) return true;
   if (cohortScoped(actor)) return leaderInScope(actor, leader, structure);
@@ -243,18 +227,6 @@ export function assertCan(actor: Actor, action: Action): void {
 }
 
 /**
- * The effective set of grades a grade login manages (§5.1a). Prefers the new
- * multi-grade `grades` array; falls back to the legacy single `grade` so old
- * tokens and existing single-grade seeded accounts behave identically. Returns
- * [] for a grade login with no grade at all, and for non-grade roles (their
- * grade access is decided elsewhere in canAccessGrade).
- */
-export function actorGrades(actor: Actor): number[] {
-  if (actor.grades && actor.grades.length > 0) return actor.grades;
-  return actor.grade != null ? [actor.grade] : [];
-}
-
-/**
  * A junior-leader (§5.2) may only act on their OWN linked leader record. Used to
  * lock leaderId-parameterised read paths (own connections, own follow-up) so a
  * `leader` login can't pass another leader's id. No-op for every other role.
@@ -268,12 +240,12 @@ export function assertLeaderSelf(actor: Actor, leaderId: string): void {
 /**
  * F-01 (FX3): the strict "may this login see this leader's students" rule, used by the Home pickers
  * (`GET /leaders?pick=1`) and the leader-detail routes. Admin/oversight: any leader. Junior leader: itself only.
- * Grade/quad: same gender (null fails) AND grades intersect the login's bracket ([] fails).
+ * Quad/quad oversight: same gender (null fails) AND grades intersect the login's bracket ([] fails).
  */
 export function leaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope, extra?: ReadonlySet<string>): boolean {
   if (seesAll(actor)) return true;
   if (actor.role === 'leader') return !!actor.leaderId && actor.leaderId === leader.id;
-  if (actor.role !== 'grade' && !cohortScoped(actor)) return false;
+  if (!cohortScoped(actor)) return false;
   if (extra?.has(leader.id)) return true; // IA-78: a leader ticked for quad oversight in ID Checks (reads only)
   return leader.gender != null && canAccessGender(actor, leader.gender, structure) && leader.grades.some((g) => canAccessGrade(actor, g, structure));
 }
@@ -283,20 +255,18 @@ export function assertLeaderInScope(actor: Actor, leader: { id: string; gender: 
   if (!leaderInScope(actor, leader, structure, extra)) throw new ForbiddenError('This leader is not one of yours');
 }
 
-/** F-01: which of a leader's students this login may see (junior leader: all of its own; grade/quad: canAccessStudent). */
+/** F-01: which of a leader's students this login may see (junior leader: all of its own; quad/quad oversight: canAccessStudent). */
 export function leaderStudentVisible(actor: Actor, s: { grade: number | null; gender: string }, structure?: StructureScope): boolean {
   return actor.role === 'leader' || canAccessStudent(actor, s.grade, s.gender, structure);
 }
 
 /**
  * F3 (review 2026-10-16): the one rule for reading ONE student's record by id — `GET /students/:id` and
- * `GET /connections/student/:id` — so the detail modal's two calls always agree. Keeps the connect exception:
- * a grade login may open a same-gender student of any grade (Connect's cross-grade picker); a quad login stays
- * on its bracket + gender. Junior leaders are decided by their own connections (the caller checks that).
+ * `GET /connections/student/:id` — so the detail modal's two calls always agree. A quad login (and quad oversight)
+ * stays on its bracket + gender. Junior leaders are decided by their own connections (the caller checks that).
  */
 export function studentRecordVisible(actor: Actor, s: { grade: number | null; gender: string }, structure?: StructureScope): boolean {
   if (seesAll(actor)) return true;
-  if (actor.role === 'grade') return canAccessGender(actor, s.gender, structure);
   if (cohortScoped(actor)) return canAccessStudent(actor, s.grade, s.gender, structure);
   return false;
 }
@@ -316,16 +286,8 @@ export interface StructureScope {
 
 /**
  * Returns true if the actor can access data for a given grade.
- * - grade: own grade(s) only — a Simple-ministry grade login is scoped to its
- *   assigned (broader) bracket exactly the same way a Complex-ministry one is
- *   scoped to a single grade; cohortModel only changes how many grades an
- *   account is assigned (via the account layout it was created with), never
- *   whether the assignment is enforced (bug 8 follow-up, 2026-07-11 — an
- *   earlier version of this function bypassed grade scoping entirely under
- *   'none', which made Simple's per-bracket accounts purely cosmetic).
- * - quad: all grades within their quad (not used under a Simple layout, which
- *   has no quad accounts, but scoped the same way if one exists)
- * - oversight/admin: all grades
+ * - quad / quad oversight: all grades within their quad, whatever the cohortModel
+ * - all-quad oversight/admin: all grades
  */
 // `structure` param kept (unused here) for call-site symmetry with
 // canAccessGender/genderScopeOf below, which do read it.
@@ -335,11 +297,6 @@ export function canAccessGrade(actor: Actor, grade: number | null, structure?: S
       return true;
     case 'oversight': // L1: all-quad oversight sees every grade; quad oversight its quad's (null grade: no)
       return !actor.quad || (grade != null && quadGradesOf(actor.quad, structure).includes(grade));
-    case 'grade':
-      // Multi-grade grade accounts (§5.1a): access any of the actor's grades.
-      // actorGrades() falls back to [actor.grade] for legacy single-grade
-      // accounts, so this is byte-identical for YS Brisbane's existing logins.
-      return grade != null && actorGrades(actor).includes(grade);
     case 'quad': {
       if (!actor.quad || grade == null) return false;
       return quadGradesOf(actor.quad, structure).includes(grade); // grade 6 is junior when Include Grade 6 is on
@@ -357,7 +314,7 @@ export function assertCanAccessGrade(actor: Actor, grade: number | null): void {
 
 /**
  * Returns true if the actor's gender scope aligns with the given gender.
- * Quad logins are gender-scoped; grade and above see all genders.
+ * Quad logins and quad oversight are gender-scoped; all-quad oversight and admin see all genders.
  */
 /** The gender a quad login is scoped to (female for g-quads, male for b-quads). */
 export function quadGenderOf(quad: string | null | undefined): 'male' | 'female' | null {
@@ -389,17 +346,9 @@ function normGender(g: string | null | undefined): string | null {
  * existing ungendered-login seam promoted to a deployment-wide policy.
  */
 export function genderScopeOf(actor: Actor, structure?: StructureScope): 'male' | 'female' | null {
-  // Gender scoping is governed by genderPolicy alone — cohortModel used to
-  // also force this off under 'none' ("nothing may be excluded by grade OR
-  // gender"), but that made a Simple ministry's own boys/girls-bracket
-  // accounts non-functional as scoping (bug 8 follow-up, 2026-07-11): a
-  // grade login's assigned gender is enforced exactly the same under Simple
-  // as under Complex now. cohortModel only changes account LAYOUT (broad
-  // brackets + no quads, vs one account per grade + quad rollups), never
-  // whether an account's own grades/gender are enforced.
+  // Gender scoping is governed by genderPolicy alone; cohortModel never turns it off (bug 8 follow-up, 2026-07-11).
   if (structure && structure.genderPolicy && structure.genderPolicy !== 'strict') return null;
   if (cohortScoped(actor)) return quadGenderOf(actor.quad);
-  if (actor.role === 'grade') return actor.gender ?? null; // ungendered grade login = both
   return null; // all-quad oversight/admin
 }
 
@@ -410,8 +359,8 @@ export function canAccessGender(actor: Actor, gender: string, structure?: Struct
 }
 
 /**
- * A Junior/Senior-named lifegroup (grade null, `quad` set): admin/oversight, the quad's own login, and (operator
- * ruling 2026-10-24) a grade login holding any grade in the quad's bracket; the gender scope must fit.
+ * A Junior/Senior-named lifegroup (grade null, `quad` set): admin/all-quad oversight, and the quad's own
+ * login or quad oversight; the gender scope must fit.
  */
 export function canAccessQuadGroup(actor: Actor, quad: string, structure?: StructureScope): boolean {
   if (seesAll(actor)) return true;
@@ -444,10 +393,6 @@ export function generalPrayerCreatorScope(
   actor: Actor,
   structure?: StructureScope,
 ): { grades: number[] | null; gender: 'male' | 'female' | null } {
-  if (actor.role === 'grade') {
-    const grades = actorGrades(actor);
-    return { grades: grades.length ? grades : null, gender: genderScopeOf(actor, structure) };
-  }
   if (cohortScoped(actor)) {
     const grades = quadGradesOf(actor.quad);
     return { grades: grades.length ? grades : null, gender: genderScopeOf(actor, structure) };
@@ -489,7 +434,7 @@ export function canAccessGeneralPrayer(
 ): boolean {
   if (seesAll(actor)) return true;
   if (createdByGrades == null && createdByGender == null) return true;
-  const viewerGrades = cohortScoped(actor) ? quadGradesOf(actor.quad) : actorGrades(actor);
+  const viewerGrades = cohortScoped(actor) ? quadGradesOf(actor.quad) : [];
   // L2 (2026-07-19): only enforce grade overlap when createdByGrades is
   // non-null — a null grades axis means "no boundary on grade", the same way
   // the gender check below only compares when BOTH sides are non-null. The

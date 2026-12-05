@@ -21,7 +21,7 @@ const STREET = /\b(st|street|rd|road|ave|avenue|ct|court|dr|drive|pde|parade|pl|
 const PHONES = ['0412345678', '0499888777', '412345678', '499888777'];
 const ALLOWED_KEYS = new Set(['cars', 'name', 'colourIndex', 'leaderNames',
   'stops', 'stop', 'grade', 'suburb', 'dropped', 'unassigned']);
-const ROLES = ['admin', 'oversight', 'quad', 'grade', 'leader'] as const;
+const ROLES = ['admin', 'oversight', 'quad', 'leader'] as const;
 
 async function world(mode: NewYouthMode) {
   const f = await busFixture();
@@ -92,7 +92,7 @@ describe('carsView contents', () => {
   });
   it('cars carry leader names and stops in stop order; unassigned counts riders with no car', async () => {
     const w = await world('on');
-    const v = await w.svc.carsView(roleCtx('grade'));
+    const v = await w.svc.carsView(roleCtx('leader'));
     expect(Object.keys(v).sort()).toEqual(['cars', 'unassigned']);
     expect(v.unassigned).toBe(1);
     const car = v.cars.find((c) => c.name === 'Big Bus')!;
@@ -118,7 +118,7 @@ describe('carsView contents', () => {
     await w.svc.carsView(roleCtx('admin'));
     expect(spy).toHaveBeenCalledTimes(1);
   });
-  const VIEWERS: [string, BusCtx][] = [...ROLES.map((r) => [r, roleCtx(r)] as [string, BusCtx]), ['as= coordinator', roleCtx('grade', 'L1')]];
+  const VIEWERS: [string, BusCtx][] = [...ROLES.map((r) => [r, roleCtx(r)] as [string, BusCtx]), ['as= coordinator', roleCtx('leader', 'L1')]];
   it.each(VIEWERS)('key allow-list + no street, full address or phone anywhere (%s)', async (_n, ctx) => {
     const w = await world('on');
     const v = await w.svc.carsView(ctx);
@@ -164,9 +164,9 @@ describe('Bus Lock (I11): PATCH, Unassign all, Undo, car off, manual moves', () 
   const carOf = async (f: W, id: string) => (await f.svc.getRun(f.admin)).riders.find((r) => r.id === id)!.runVehicleId;
   it('only a coordinator can tick Lock (403 otherwise); Car setup writes stay open', async () => {
     const f = await setup();
-    await expect(f.svc.updateRunVehicle(f.ctx('grade'), f.a, { locked: true })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(f.svc.updateRunVehicle(f.ctx('grade'), f.a, { leaderIds: ['L1', 'L2'] })).resolves.toBeTruthy();
-    expect(await f.svc.updateRunVehicle(f.ctx('grade', 'L1'), f.a, { locked: true })).toMatchObject({ locked: true });
+    await expect(f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: true })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.updateRunVehicle(f.ctx('quad'), f.a, { leaderIds: ['L1', 'L2'] })).resolves.toBeTruthy();
+    expect(await f.svc.updateRunVehicle(f.ctx('quad', 'L1'), f.a, { locked: true })).toMatchObject({ locked: true });
     expect((await f.svc.getRun(f.admin)).vehicles.find((x) => x.id === f.a)!.locked).toBe(true);
   });
   it('Unassign all skips a locked car', async () => {
@@ -193,7 +193,7 @@ describe('Bus Lock (I11): PATCH, Unassign all, Undo, car off, manual moves', () 
   it('turning the car off clears locked', async () => {
     const f = await setup();
     await f.svc.updateRunVehicle(f.admin, f.a, { locked: true });
-    expect(await f.svc.updateRunVehicle(f.ctx('grade'), f.a, { running: false })).toMatchObject({ running: false, locked: false });
+    expect(await f.svc.updateRunVehicle(f.ctx('quad'), f.a, { running: false })).toMatchObject({ running: false, locked: false });
   });
   it('a manual Move into and out of a locked car still works', async () => {
     const f = await setup();

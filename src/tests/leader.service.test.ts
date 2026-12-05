@@ -69,13 +69,6 @@ describe('Leader Service — quad add/edit parity (scoped to gender + bracket)',
 });
 
 describe('Leader Service — updateGrades (self-service grade broadening)', () => {
-  it('a grade login can broaden grades on an in-scope leader it did NOT create (no creator check)', async () => {
-    const s = await svc();
-    const GRADE9 = actor('grade', { grade: 9 });
-    const leader = await s.create(ADMIN, { fullName: 'Auto-imported Leader', gender: 'male', grades: [9] });
-    const updated = await s.updateGrades(GRADE9, leader.id, [9, 10, 11]);
-    expect([...updated.grades].sort((a, b) => a - b)).toEqual([9, 10, 11]);
-  });
 
   it('a quad login can broaden grades outside its own bracket', async () => {
     const s = await svc();
@@ -196,8 +189,8 @@ describe('Leader Service — inactive list (Setup "Inactive leaders")', () => {
 });
 
 describe('F2 (review 2026-10-16): leader detail + self-service writes are limited to leaders in scope', () => {
-  const G9F = actor('grade', { grade: 9, gender: 'female' });
-  it('get(): a grade login cannot read a leader of another gender or grade; admin can', async () => {
+  const G9F = actor('quad', { quad: 'g79' }); // L1: was a grade 9 girls login
+  it('get(): a quad login cannot read a leader of another gender or bracket; admin can', async () => {
     const s = await svc();
     const senior = await s.create(ADMIN, { fullName: 'Senior', gender: 'female', grades: [11] });
     const boy = await s.create(ADMIN, { fullName: 'Boys', gender: 'male', grades: [9] });

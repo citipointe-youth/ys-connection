@@ -21,7 +21,7 @@ import { seedDemoData } from '../seed';
 const studentHtml = readFileSync(join(__dirname, 'fixtures/elvanto-student-form.html'), 'utf8');
 const parentHtml = readFileSync(join(__dirname, 'fixtures/elvanto-parent-form.html'), 'utf8');
 const ADMIN: Actor = { id: 'a-admin', role: 'admin' as any, displayName: 'A', grade: null as any, quad: null as any };
-const GRADE: Actor = { id: 'a-grade', role: 'grade' as any, displayName: 'G', grade: 9 as any, quad: null as any };
+const GRADE: Actor = { id: 'a-grade', role: 'quad', displayName: 'G', grade: null, quad: 'g79' }; // L1: a non-admin login
 const INPUT = {
   host: 'Sam Host', firstName: 'Alex', lastName: 'Zebedee', dob: '2012-04-03',
   gender: 'f', grade: '8', school: 'CCC', mobile: '0412 345 678',
@@ -183,7 +183,7 @@ describe('Unsent routes (memory, seeded)', () => {
     await seedDemoData(repos, 'test-only-pass');
     server = createApp(buildRoutes(services), services.auth, services.health, services.errorLog).listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    for (const u of ['admin', 'grade7']) {
+    for (const u of ['admin', 'juniorgirls']) {
       const r = await fetch(base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email: u, password: 'test-only-pass' }) });
       tokens[u] = ((await r.json()) as any).token;
@@ -195,7 +195,7 @@ describe('Unsent routes (memory, seeded)', () => {
   it('no token → 401; grade login → 403; admin reads an empty list and gets 404 for an unknown id', async () => {
     for (const [m, p] of ROUTES) {
       expect((await call(m, p)).status).toBe(401);
-      expect((await call(m, p, tokens['grade7'])).status).toBe(403);
+      expect((await call(m, p, tokens['juniorgirls'])).status).toBe(403);
     }
     const r = await call('GET', '/admin/unsent', tokens['admin']);
     expect(r.status).toBe(200);

@@ -34,7 +34,7 @@ describe('groupScopeOf: grades or quads from the name', () => {
 describe('groupVisible: the three year-end cases', () => {
   it('mixed across all four quads: every quad login', () => {
     expect(quadsSeeing('YS - Youth Lifegroup')).toEqual(['g79', 'b79', 'g1012', 'b1012']);
-    expect(sees(act('grade', { grade: 11, gender: 'male' }), 'YS - Youth Lifegroup')).toBe(true);
+    expect(sees(act('oversight', { quad: 'b1012' }), 'YS - Youth Lifegroup')).toBe(true);
   });
   it('single gender in one quad: that quad only (unchanged)', () => {
     expect(quadsSeeing('YS - Junior Girls Wednesday Lifegroup')).toEqual(['g79']);
@@ -45,12 +45,12 @@ describe('groupVisible: the three year-end cases', () => {
   });
   it('mixed senior: both senior quads; a Grade range: each grade', () => {
     expect(quadsSeeing('Brisbane - YS - Senior Wednesday Mt Gravatt Lifegroup')).toEqual(['g1012', 'b1012']);
-    expect(sees(act('grade', { grade: 10, gender: 'female' }), 'YS - Grade 9-10 Girls Lifegroup')).toBe(true);
-    expect(sees(act('grade', { grade: 10, gender: 'female' }), 'YS - Grade 10 Guys Lifegroup')).toBe(false);
+    expect(sees(act('quad', { quad: 'g1012' }), 'YS - Grade 9-10 Girls Lifegroup')).toBe(true);
+    expect(sees(act('quad', { quad: 'g1012' }), 'YS - Grade 10 Guys Lifegroup')).toBe(false);
   });
   it("a group's own leader sees it whatever their login's scope; another person does not", () => {
     const g = grp('YS - Grade 9 Girls Lifegroup', [{ personId: 'p-lead', name: 'L', leader: true }, { personId: 'p-kid', name: 'K', leader: false }] as LinkGroupRow['members']);
-    const boy12 = act('grade', { grade: 12, gender: 'male' });
+    const boy12 = act('quad', { quad: 'b1012' });
     expect(groupVisible(boy12, g, S)).toBe(false);
     expect(groupVisible(boy12, g, S, 'p-lead')).toBe(true);
     expect(groupVisible(boy12, g, S, 'p-kid')).toBe(false);

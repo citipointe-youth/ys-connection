@@ -5,6 +5,11 @@ import { planCohortAccountLayout } from '../services/cohort-account-layout';
 import { makeSettingsService } from '../services/settings.service';
 import { InMemorySettingsRepository, InMemoryUserRepository, InMemoryAuditRepository } from '../repositories/in-memory';
 import type { Actor, User } from '../core/entities/user';
+import { USER_ROLES } from '../core/types/enums';
+import { makeAuthService, deriveActorGender } from '../services/auth.service';
+import { hashPassword } from '../utils/crypto';
+import { buildContainer } from '../container';
+import { seedDemoData } from '../seed';
 
 const ADMIN: Actor = { id: 'a', role: 'admin', displayName: 'Admin', grade: null, quad: null, gender: null, leaderId: null };
 
@@ -30,7 +35,7 @@ describe('T6a: no Grade accounts, layout or retire block', () => {
     const repo = new InMemorySettingsRepository(), users = new InMemoryUserRepository(), audit = new InMemoryAuditRepository();
     await Promise.all([repo.init(), users.init(), audit.init()]);
     await users.save({ id: 'g7', displayName: 'G7', email: 'g7', role: 'grade', grade: 7, quad: null, status: 'active',
-      mustChangePassword: false, createdAt: 'x', updatedAt: 'x' } as User);
+      mustChangePassword: false, createdAt: 'x', updatedAt: 'x' } as unknown as User);
     const svc = makeSettingsService(repo, audit, users);
     await svc.update(ADMIN, { ministryConfig: { logins: { simple: true, retiredGradeIds: ['x'] } } });
     const s = await repo.getSettings();
@@ -38,5 +43,41 @@ describe('T6a: no Grade accounts, layout or retire block', () => {
     expect('gradeRoleWasOn' in s.ministryConfig.logins).toBe(false);
     expect('grade' in s.ministryConfig.roles.enabled).toBe(false);
     expect((await users.findById('g7'))!.status).toBe('active');
+  });
+});
+
+describe('T6b: the Grade role is deleted', () => {
+  it('USER_ROLES has no grade', () => {
+    expect((USER_ROLES as readonly string[]).includes('grade')).toBe(false);
+  });
+
+  it('a stored grade user cannot sign in, and a token minted before the change stops resolving', async () => {
+    const users = new InMemoryUserRepository();
+    await users.init();
+    const now = new Date().toISOString();
+    const base = { id: 'g-1', displayName: 'Sample', email: 'grade9g', grade: 9, quad: null, status: 'active' as const,
+      passwordHash: await hashPassword('correcthorse1'), mustChangePassword: false, createdAt: now, updatedAt: now };
+    await users.save({ ...base, role: 'oversight' } as User);
+    const auth = makeAuthService(users, { userTtlMs: 0 });
+    const tok = (await auth.issueTokenFor('g-1'))!;
+    expect(await auth.resolveToken(tok)).not.toBeNull();
+    await users.save({ ...base, role: 'grade' } as unknown as User);
+    expect(await auth.resolveToken(tok)).toBeNull();
+    await expect(auth.login({ email: 'grade9g', password: 'correcthorse1' })).rejects.toMatchObject({ statusCode: 401 });
+    expect(await auth.issueTokenFor('g-1')).toBeNull();
+  });
+
+  it('the seed makes no grade logins and the four quad oversight logins', async () => {
+    const { repos } = await buildContainer();
+    await seedDemoData(repos, 'test-only-pass');
+    const all = await repos.users.findAll();
+    expect(all.filter((u) => u.email.startsWith('grade'))).toEqual([]);
+    expect(all.filter((u) => u.role === 'oversight' && u.quad).map((u) => u.email).sort())
+      .toEqual(['oversightjuniorgirls', 'oversightjuniorguys', 'oversightseniorgirls', 'oversightseniorguys']);
+  });
+
+  it('deriveActorGender: quad oversight takes its quad\'s gender; all-quad oversight none', () => {
+    expect(deriveActorGender({ role: 'oversight', quad: 'g79' } as User)).toBe('female');
+    expect(deriveActorGender({ role: 'oversight', quad: null } as User)).toBeNull();
   });
 });

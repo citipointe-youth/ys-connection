@@ -24,7 +24,6 @@ type Login = { name: string; sees: (grade: number | null, gender: string | null)
   dncOn?: (path: string) => boolean };
 const LOGINS: Login[] = [
   { name: 'juniorguys', sees: (g, s) => s === 'male' && g != null && g >= 6 && g <= 9 },
-  { name: 'grade8', sees: (g) => g === 8 },
   { name: 'oversightjuniorguys', sees: (g, s) => s === 'male' && g != null && g >= 6 && g <= 9, dncOn: (p) => p.startsWith('/link/flows') }, // L1: elsewhere its DNC numbers stay hidden until L2 (decision 11)
   { name: 'seniorgirls', sees: (g, s) => s === 'female' && g != null && g >= 10 },
 ];

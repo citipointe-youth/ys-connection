@@ -131,7 +131,7 @@ export function makeTrendsService(
       // (bug 8 follow-up, 2026-07-11: cohortModel used to make canAccessStudent
       // short-circuit true for everyone under 'none'; it no longer does).
       const scopedStudents = allStudents.filter((s) =>
-        (actor.role === 'grade' || cohortScoped(actor))
+        (cohortScoped(actor))
           ? canAccessStudent(actor, s.grade, s.gender, structure)
           : true,
       );

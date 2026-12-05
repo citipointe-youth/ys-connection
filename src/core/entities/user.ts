@@ -67,19 +67,15 @@ export interface Actor {
   id: ID;
   role: UserRole;
   displayName: string;
-  // Legacy single grade (back-compat with old tokens); prefer `grades`.
+  // L1: no login is grade-scoped any more (the Grade role is gone); kept for token shape only.
   grade: Grade | null;
-  // Full grade set for a grade login (§5.1a). When present it is authoritative;
-  // access-control derives the effective list via actorGrades() which falls back
-  // to [grade] when this is absent, so old tokens keep working.
   grades?: Grade[] | null;
   quad: Quad | null;
   // For `leader` logins — the bound Leader record id (§5.2); the actor sees only
   // students connected to it. null/absent for every other role.
   leaderId?: string | null;
-  // Gender scope, derived at sign-in: quad logins from their quad; grade logins
-  // from their email convention (grade7g -> female, grade7b -> male). null/absent
-  // = no gender restriction (oversight/admin, or an ungendered grade login).
+  // Gender scope, derived at sign-in from the quad (quad logins and quad oversight).
+  // null/absent = no gender restriction (all-quad oversight, admin, leader).
   gender?: 'male' | 'female' | null;
   // See User.mustChangePassword. Embedded in the signed session token so the
   // route gate can check it without a DB round-trip.

@@ -29,7 +29,7 @@ const actor = (id: string, role: string, o: Partial<Actor> = {}): Actor =>
   ({ id, role: role as Actor['role'], displayName: `${role} login`, grade: null, quad: null, gender: null, leaderId: null, ...o });
 const ADMIN = actor(ADMIN_ID, 'admin');
 const OVERSIGHT = actor(DIR_ID, 'oversight');
-const GRADE = actor(GRADE_ID, 'grade', { grade: 9, gender: 'female' });
+const GRADE = actor(GRADE_ID, 'quad', { quad: 'g79' }); // L1: was a grade 9 girls login
 const QUAD_B = actor(QB_ID, 'quad', { quad: 'b1012' });
 const CAPS: Capabilities = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live',
   firstTimerCheckIn: 'live', addGroupMember: 'live', removeGroupMember: 'live' };
@@ -60,7 +60,7 @@ async function setup(o: { caps?: Capabilities | null } = {}) {
   for (const r of [settings, students, leaders, users, sessions, attendance]) await r.init();
   await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS,
     modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newYouthForms: 'on', checkin: 'on', lifegroupReport: 'on', flows: 'on' } } } as never);
-  for (const [id, email, role] of [[ADMIN_ID, 'admin', 'admin'], [DIR_ID, 'oversight', 'oversight'], [GRADE_ID, 'grade9g', 'grade'],
+  for (const [id, email, role] of [[ADMIN_ID, 'admin', 'admin'], [DIR_ID, 'oversight', 'oversight'], [GRADE_ID, 'juniorgirls', 'quad'],
     [QB_ID, 'b1012', 'quad']] as const) {
     await users.save({ id, email, displayName: email, role, status: 'active', createdAt: T0, updatedAt: T0 } as never);
   }

@@ -49,7 +49,7 @@ describe('consent status on Bus views (R7, R11)', () => {
     await t.bus.upsertConsentForms([form({})]);
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City QLD 4000, Australia', placeId: 'fake:1' } });
     expect((await t.svc.getRun(t.ctx('admin'))).riders[0]!.consent.differs).toBe(false);
-    expect((await t.svc.getRun(t.ctx('grade'))).riders[0]!.consent).not.toHaveProperty('differs');
+    expect((await t.svc.getRun(t.ctx('leader'))).riders[0]!.consent).not.toHaveProperty('differs');
   });
   it('M2: a rider with no address saved (blank snap) gets no differs hint', async () => {
     const t = await withLink();
@@ -141,9 +141,9 @@ describe('status, check and prefill', () => {
     const t = await withLink();
     await t.students.save({ ...(await t.students.findById('s1'))!, parentPhone: '0400000009' });
     await t.bus.upsertConsentForms([form({})]);
-    const g8 = { ...t.ctx('grade'), actor: actor('grade', { grade: 8 }) }; // s1 is a grade 9 girl
+    const g8 = { ...t.ctx('quad'), actor: actor('quad', { quad: 'b79' }) }; // s1 is a grade 9 girl
     expect(await t.svc.consentPrefill(g8, { studentId: 's1' })).toMatchObject({ mobile: null, parentPhone: '0400000003', parentName: 'Alex Tran' });
-    const g9 = { ...t.ctx('grade'), actor: actor('grade', { grade: 9 }) };
+    const g9 = { ...t.ctx('quad'), actor: actor('quad', { quad: 'g79' }) };
     expect(await t.svc.consentPrefill(g9, { studentId: 's1' })).toMatchObject({ mobile: '0412345678', parentPhone: '0400000009' });
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
     expect(await t.svc.consentPrefill(g8, { studentId: 's1' })).toMatchObject({ mobile: '0412345678', parentPhone: '0400000009' });
@@ -158,7 +158,7 @@ describe('DNC on consent details', () => {
     const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, undefined, dnc, { link: new InMemoryLinkRepository() });
     await t.bus.upsertConsentForms([form({})]);
     await svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
-    const d = (await svc.getRun(t.ctx('grade'))).riders[0]!.consent.details!;
+    const d = (await svc.getRun(t.ctx('quad'))).riders[0]!.consent.details!;
     expect([d.parentName, d.parentPhone]).toEqual(['Alex Tran', null]);
   });
 });
@@ -226,6 +226,6 @@ describe('Bus Forms list (consent hub 2026-10-23)', () => {
     expect(r.rows).toEqual([
       { name: 'Bo Tran', submittedAt: '2026-10-06T01:00:00.000Z', year: 2026, matched: false },
       { name: 'Jess Tran', submittedAt: '2026-10-05T01:00:00.000Z', year: 2026, matched: true }]);
-    await expect(t.svc.consentForms(t.ctx('grade'))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(t.svc.consentForms(t.ctx('leader'))).rejects.toMatchObject({ statusCode: 403 });
   });
 });

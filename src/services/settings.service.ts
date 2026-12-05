@@ -17,7 +17,7 @@ import { elvantoReady, checkForms, checkBusForm, formUrl, type FormCheck, type F
 // The optional roles a ministry can switch off in Setup (Admin always exists
 // and isn't toggleable — see ministry-config.ts). User.role values match these
 // names exactly, so no extra mapping is needed to find the accounts a toggle covers.
-const OPTIONAL_ROLES: Exclude<UserRole, 'admin' | 'grade'>[] = ['oversight', 'quad', 'leader'];
+const OPTIONAL_ROLES: Exclude<UserRole, 'admin'>[] = ['oversight', 'quad', 'leader'];
 
 const SettingsPatchSchema = z.object({
   termGapDays: z.number().int().min(1).optional(),

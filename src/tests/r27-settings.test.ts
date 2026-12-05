@@ -113,7 +113,7 @@ describe('Login style on the server', () => {
     const service = makeSettingsService(repo, audit, users);
     await service.update(ADMIN, { ministryConfig: { logins: { simple: true } } });
     await users.save({ id: 'g7', displayName: 'G7', email: 'g7', role: 'grade', grade: 7, quad: null, status: 'inactive',
-      mustChangePassword: false, createdAt: 'x', updatedAt: 'x' } as User);
+      mustChangePassword: false, createdAt: 'x', updatedAt: 'x' } as unknown as User);
     return { service, repo, users };
   }
   it('Oversight and leaders saves with Junior/Senior logins kept on; a stored grade login is left as it is', async () => {

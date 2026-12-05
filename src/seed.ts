@@ -72,36 +72,6 @@ export async function seedDemoData(repos: Repositories, password = randomBytes(1
       role: 'oversight', grade: null, quad: 'b1012',
       status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
     },
-    {
-      id: generateId(), displayName: 'Grade 7', email: 'grade7',
-      role: 'grade', grade: 7, quad: null,
-      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
-    },
-    {
-      id: generateId(), displayName: 'Grade 8', email: 'grade8',
-      role: 'grade', grade: 8, quad: null,
-      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
-    },
-    {
-      id: generateId(), displayName: 'Grade 9', email: 'grade9',
-      role: 'grade', grade: 9, quad: null,
-      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
-    },
-    {
-      id: generateId(), displayName: 'Grade 10', email: 'grade10',
-      role: 'grade', grade: 10, quad: null,
-      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
-    },
-    {
-      id: generateId(), displayName: 'Grade 11', email: 'grade11',
-      role: 'grade', grade: 11, quad: null,
-      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
-    },
-    {
-      id: generateId(), displayName: 'Grade 12', email: 'grade12',
-      role: 'grade', grade: 12, quad: null,
-      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
-    },
   ];
   for (const u of users) await repos.users.save(u);
 

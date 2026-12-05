@@ -24,12 +24,6 @@ async function makeService() {
 
 describe('Student Service', () => {
   // TC31 — grade login only sees own grade in list
-  it('TC31: grade login sees only own grade', async () => {
-    const { svc } = await makeService();
-    const results = await svc.list(actor('grade', { grade: 9 }));
-    expect(results.every(s => s.grade === 9)).toBe(true);
-    expect(results).toHaveLength(2);
-  });
 
   // TC32 — quad g79 female sees grade 7-9 females only
   it('TC32: g79 quad sees only female Yr 7-9', async () => {
@@ -47,9 +41,9 @@ describe('Student Service', () => {
   });
 
   // TC34 — grade login can create student (oversight required)
-  it('TC34: grade cannot create student (oversight+ required)', async () => {
+  it('TC34: a junior leader cannot create a student (oversight+ required)', async () => {
     const { svc } = await makeService();
-    await expect(svc.create(actor('grade', { grade: 9 }), { firstName: 'X', lastName: 'Y', gender: 'male', grade: 9 }))
+    await expect(svc.create(actor('leader'), { firstName: 'X', lastName: 'Y', gender: 'male', grade: 9 }))
       .rejects.toThrow(ForbiddenError);
   });
 
@@ -71,18 +65,7 @@ describe('Student Service', () => {
 });
 
 describe('Student Service — crossGrade (Connect Setup Add Students picker)', () => {
-  it('a grade login normally sees only its own grade', async () => {
-    const { svc } = await makeService();
-    const results = await svc.list(actor('grade', { grade: 9, gender: 'female' }));
-    expect(results.map((s) => s.firstName)).toEqual(['Alice']);
-  });
 
-  it('crossGrade widens a grade login to other grades of the same gender', async () => {
-    const { svc } = await makeService();
-    const results = await svc.list(actor('grade', { grade: 9, gender: 'female' }), { crossGrade: true });
-    // Alice (Yr 9 girl) + Carol (Yr 10 girl) — Bob (male) still excluded.
-    expect(results.map((s) => s.firstName).sort()).toEqual(['Alice', 'Carol']);
-  });
 
   it('crossGrade widens a quad login to the other bracket, same gender only', async () => {
     const { svc } = await makeService();
@@ -140,20 +123,6 @@ describe('F3 (review 2026-10-16): the cross-grade connect exception shows names,
     const bob = await svc.create(ADMIN, { firstName: 'Bob', lastName: 'Jones', gender: 'male', grade: 10, mobile: '0400000005', parentPhone: '0400000006' });
     return { svc, alice, carol, bob };
   }
-  const G9F = actor('grade', { grade: 9, gender: 'female' });
-  it('list(crossGrade): own grade keeps phones, the other grade is names only', async () => {
-    const { svc } = await seeded();
-    const rows = await svc.list(G9F, { crossGrade: true });
-    expect(rows.map((s) => s.firstName).sort()).toEqual(['Alice', 'Carol']);
-    expect(rows.find((s) => s.firstName === 'Alice')).toMatchObject({ mobile: '0400000001', parentPhone: '0400000002' });
-    expect(rows.find((s) => s.firstName === 'Carol')).toMatchObject({ mobile: null, parentPhone: null });
-  });
-  it('get(): same rule — other grade same gender 200 without phones; other gender 404; admin keeps phones', async () => {
-    const { svc, carol, bob } = await seeded();
-    expect(await svc.get(G9F, carol.id)).toMatchObject({ firstName: 'Carol', mobile: null, parentPhone: null });
-    await expect(svc.get(G9F, bob.id)).rejects.toBeInstanceOf(NotFoundError);
-    expect(await svc.get(ADMIN, carol.id)).toMatchObject({ mobile: '0400000003' });
-  });
   it('quad: the other bracket stays hidden on get() (bracket + gender), names only on list(crossGrade)', async () => {
     const { svc, carol } = await seeded();
     const g79 = actor('quad', { quad: 'g79' });
