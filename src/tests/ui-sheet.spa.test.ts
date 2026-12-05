@@ -211,3 +211,11 @@ describe('L3 fix: swipe does not eat taps', () => {
   });
 });
 
+// L3 fix S1: from 600 every block after the title starts below the close disc (no overlap with a full-width button).
+describe('L3 fix: close button does not cover the first block', () => {
+  it('blocks after the title clear the float; sticky top matches the -10px margin', () => {
+    expect(at600).toContain('.mo-handle ~ :not(.mo-title){clear:right}');
+    expect(at600).toContain('position:sticky;top:-10px');
+  });
+});
+
