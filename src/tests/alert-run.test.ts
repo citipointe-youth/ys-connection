@@ -176,7 +176,7 @@ describe('alert run: logging', () => {
 });
 
 describe('alert run: controller (/sync/alerts)', () => {
-  const ctl = (run: any) => makeSyncController({ sync: {} as never, reconcile: {} as never, nightSummary: {} as never, alerts: run });
+  const ctl = (run: any) => makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, alerts: run });
   const BODY = { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' };
 
   it('POST with liveLink off still 200 (counts, no ModuleDisabledError)', async () => {
@@ -188,6 +188,14 @@ describe('alert run: controller (/sync/alerts)', () => {
       claims: new InMemoryAlertSendRepository(), sender: async () => {}, env: VAPID, errorLog: { record: async () => {} },
     }, [stubKind()]);
     await expect(ctl(run).alerts({ body: BODY } as any)).resolves.toEqual({ bday: { leaders: 1, sent: 1, failed: 0, skipped: null } });
+  });
+
+  it('Y3-N1: a bad body still runs housekeeping (independent of the alert body)', async () => {
+    let n = 0;
+    const c = makeSyncController({ sync: { housekeep: async () => { n++; } } as never, reconcile: {} as never, nightSummary: {} as never,
+      alerts: { run: async () => ({}) } as never });
+    await expect(c.alerts({ body: { consoleId: BODY.consoleId } } as any)).rejects.toThrow();
+    expect(n).toBe(1);
   });
 
   it('POST runs bday + lgrem, the cron runs bday only; a bad body never runs', async () => {

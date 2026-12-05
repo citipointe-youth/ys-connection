@@ -21,9 +21,11 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
     // F4 leader alerts: the console's 15-min trigger runs every kind. Body is { contractVersion, consoleId } (same shape as /sync/leaders).
     // Never ModuleDisabledError and not gated on liveLink: an off module is a 200 with skipped: 'module-off'.
     // Consent automation: `due` adds the consent prompts the console says are due now (claimed once per kind + date).
-    alerts: async (r: HttpRequest) => { const b = parseBody(AlertsRequest, r.body), due = b.due ?? [];
+    // RB-Q1: housekeeping (the link purges) runs first on every trigger (today only the console POST; the cron once CRON_SECRET is set), whatever the notices module or VAPID say.
+    alerts: async (r: HttpRequest) => { await S.housekeep(); // Y3-N1: before the body check, so a bad body never skips the purges
+      const b = parseBody(AlertsRequest, r.body), due = b.due ?? [];
       return deps.alerts.run(new Date(), ['bday', 'lgrem', ...due.map((d) => d.kind)], due); },
     // The Vercel cron catch-up (cron secret, checked in the adapter): birthdays only (Hobby is daily).
-    alertsCron: () => deps.alerts.run(new Date(), ['bday']),
+    alertsCron: async () => { await S.housekeep(); return deps.alerts.run(new Date(), ['bday']); },
   };
 }

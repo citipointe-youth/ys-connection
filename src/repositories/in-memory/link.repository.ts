@@ -102,20 +102,8 @@ export class InMemoryLinkRepository implements ILinkRepository {
     return true;
   }
 
-  async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
-    const now = this.nowMs(); const nowIso = this.nowIso();
-    this.consoles.set(a.console.consoleId, { ...clone(a.console), lastSeenAt: nowIso });
-    // sweep
-    const tooOld = await this.sweepTooOld(a.cutoffDays); // not inside `?.push(...)`: that skips the call when swept is unset
-    a.swept?.push(...tooOld);
-    for (const { row } of this.outbox.values()) {
-      if (row.status === 'claimed' && row.leaseOwner !== a.console.consoleId && row.leaseUntil
-        && Date.parse(row.leaseUntil) < now - a.leaseLostMs) { // B1 / X6: the owner reclaims its own rows instead
-        Object.assign(row, { status: 'unclear', reason: 'lease-lost', resultAt: nowIso, updatedAt: nowIso });
-        a.swept?.push({ type: row.type, reason: 'lease-lost' });
-      }
-    }
-    // purge (§4.3)
+  async housekeep(): Promise<void> { // RB-Q1: the §4.3 purges, out of claim()
+    const now = this.nowMs();
     for (const [k, r] of this.rosterRows) {
       if (!r.active && (r.match === 'none' || r.match === 'ignored') && Date.parse(r.updatedAt) < now - 90 * DAY) this.rosterRows.delete(k);
     }
@@ -128,6 +116,21 @@ export class InMemoryLinkRepository implements ILinkRepository {
       if (!INTAKE.includes(row.type) || row.status === 'pending' || row.status === 'claimed') continue;
       row.note = null;
       if (Date.parse(row.createdAt) < now - 14 * DAY) this.outbox.delete(id);
+    }
+  }
+
+  async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
+    const now = this.nowMs(); const nowIso = this.nowIso();
+    this.consoles.set(a.console.consoleId, { ...clone(a.console), lastSeenAt: nowIso });
+    // sweep
+    const tooOld = await this.sweepTooOld(a.cutoffDays); // not inside `?.push(...)`: that skips the call when swept is unset
+    a.swept?.push(...tooOld);
+    for (const { row } of this.outbox.values()) {
+      if (row.status === 'claimed' && row.leaseOwner !== a.console.consoleId && row.leaseUntil
+        && Date.parse(row.leaseUntil) < now - a.leaseLostMs) { // B1 / X6: the owner reclaims its own rows instead
+        Object.assign(row, { status: 'unclear', reason: 'lease-lost', resultAt: nowIso, updatedAt: nowIso });
+        a.swept?.push({ type: row.type, reason: 'lease-lost' });
+      }
     }
     // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases (never shortens one, never revives one).
     if (a.max <= 0) for (const { row } of this.outbox.values()) {

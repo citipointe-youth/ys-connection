@@ -235,3 +235,20 @@ describe('F2 (review 2026-10-16): leader detail + self-service writes are limite
     await expect(s.get(JL, other.id)).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
+
+describe("BK-B1: grade view in the quad's own scope", () => {
+  it("BK-B1: a quad cannot set another quad leader's grade view", async () => {
+    const repo = new InMemoryLeaderRepository(); await repo.init();
+    const s = makeLeaderService(repo);
+    const senior = await s.create(ADMIN, { fullName: 'Senior', gender: 'male', grades: [11] });
+    await expect(s.setViewGrades(G79, senior.id, { grades: [7] })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await repo.findById(senior.id))!.viewGrades ?? null).toBeNull();
+  });
+  it('BK-B1: in scope a quad, and oversight anywhere, still set it', async () => {
+    const s = await svc();
+    const mine = await s.create(G79, { fullName: 'Mine', grades: [8] });
+    await s.setViewGrades(G79, mine.id, { grades: [8] });
+    const senior = await s.create(ADMIN, { fullName: 'Senior', gender: 'male', grades: [11] });
+    await s.setViewGrades(actor('oversight'), senior.id, { grades: [11] });
+  });
+});

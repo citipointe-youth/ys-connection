@@ -514,6 +514,47 @@ describe('autoMatch (contract 6)', () => {
     const roster = [ros(1, 'Alex', 'Sample', 'male', { active: false }), ros(2, 'Alex', 'Sample', 'male')];
     expect(autoMatch(roster, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(2), studentId: 's1', match: 'auto' }]);
   });
+  it('I-2 gap 1: an inactive DNC auto row keeps its student', () => {
+    expect(autoMatch([ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: 's1', match: 'auto', consent: 'contact' })],
+      [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+  });
+  it('I-2 gap 1: an inactive DNC row keeps its student even when an active same-name row arrives (that row stays unmatched)', () => {
+    const roster = [ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: 's1', match: 'auto', consent: 'contact' }), ros(2, 'Alex', 'Sample', 'male')];
+    expect(autoMatch(roster, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+    const amb = [roster[0]!, ros(2, 'Alex', 'Sample', 'male', { match: 'ambiguous' })];
+    expect(autoMatch(amb, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(2), studentId: null, match: 'none' }]);
+  });
+  it('I-2 gap 1: a released inactive DNC row is re-found when no active row has the name', () => {
+    expect(autoMatch([ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: null, match: 'none', consent: 'all' })],
+      [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: 's1', match: 'auto' }]);
+  });
+  it('I-2 gap 1 / Y5-S2 (IA-88): a released inactive DNC row re-takes the one free student even while an active row has the same name, and that row stays unmatched', () => {
+    const roster = [ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: null, match: 'none', consent: 'all' }), ros(2, 'Alex', 'Sample', 'male')];
+    expect(autoMatch(roster, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: 's1', match: 'auto' }]);
+  });
+  it('Y5-S2 (IA-88): a re-created student (old id dead) goes back to the DNC row, not the active same-name row', () => {
+    const roster = [ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: 's-old', match: 'auto', consent: 'contact' }), ros(2, 'Alex', 'Sample', 'male')];
+    expect(autoMatch(roster, [stu('s2', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: 's2', match: 'auto' }]);
+  });
+  it('Y5-S2 (IA-88): the student is always held by a DNC row, also when the new active row is itself contact/all (never uncovered)', () => {
+    for (const consent of ['contact', 'all'] as const) {
+      const roster = [ros(2, 'Alex', 'Sample', 'male', { consent }),
+        ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: 's-old', match: 'auto', consent: 'contact' })];
+      const ch = autoMatch(roster, [stu('s2', 'Alex', 'Sample', 'male')]);
+      expect(ch).toEqual([{ personId: U(1), studentId: 's2', match: 'auto' }]);
+    }
+  });
+  it('Y5-S2 (IA-88): an inactive DNC row the admin set to ignored does not block an active same-name row', () => {
+    const roster = [ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: null, match: 'ignored', consent: 'contact' }), ros(2, 'Alex', 'Sample', 'male')];
+    expect(autoMatch(roster, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(2), studentId: 's1', match: 'auto' }]);
+  });
+  it('I-2 gap 1: a re-find never takes a student another row holds; a non-DNC inactive row is still released', () => {
+    const roster = [ros(1, 'Alex', 'Sample', 'male', { active: false, match: 'none', consent: 'contact' }),
+      ros(2, 'Other', 'Name', 'male', { studentId: 's1', match: 'manual' })];
+    expect(autoMatch(roster, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+    expect(autoMatch([ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: 's1', match: 'auto', consent: 'ok' })],
+      [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: null, match: 'none' }]);
+  });
   it('a student already linked to another roster row is not offered again', () => {
     const roster = [ros(1, 'Other', 'Name', 'male', { studentId: 's1', match: 'manual' }), ros(2, 'Alex', 'Sample', 'male')];
     expect(autoMatch(roster, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);

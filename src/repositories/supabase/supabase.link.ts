@@ -150,6 +150,34 @@ export class SupabaseLinkRepository implements ILinkRepository {
     return r.length > 0;
   }
 
+  /** RB-Q1: the §4.3 purges, out of claim(). Each statement is independent and idempotent, so no transaction.
+   *  Y3-S1: the two note wipes (PII) go first, and each statement gets its own try so one failure never starves the rest. */
+  async housekeep(): Promise<void> {
+    const steps = [
+      // 'shadowed' (retired practice mode, PY-P3) stays in these purges: old rows still carry it until they go.
+      // X19: an intake row's note (fixes, keeps) goes at the next run once it is final; the row itself after 14 days.
+      () => this.sql`
+        update link_outbox set note = null
+        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and note is not null
+          and status in ('sent','refused','shadowed','cancelled','unclear')`,
+      () => this.sql`
+        update link_outbox set note = null
+        where status in ('sent','refused','shadowed','cancelled') and note is not null
+          and created_at < now() - interval '30 days'`,
+      () => this.sql`
+        delete from link_roster
+        where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'`,
+      () => this.sql`delete from link_log where at < now() - interval '400 days'`,
+      () => this.sql`
+        delete from link_outbox
+        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
+          and status not in ('pending','claimed')`,
+    ];
+    let bad = false;
+    for (const q of steps) { try { await q(); } catch { bad = true; } }
+    if (bad) throw new Error('housekeep');
+  }
+
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
     const c = a.console;
     return this.sql.begin(async (tx) => {
@@ -175,25 +203,6 @@ export class SupabaseLinkRepository implements ILinkRepository {
         returning type`;
       a.swept?.push(...tooOld,
         ...lost.map((r) => ({ type: r.type as ActionType, reason: 'lease-lost' as const })));
-      // purge (§4.3)
-      await tx`
-        delete from link_roster
-        where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'`;
-      await tx`
-        update link_outbox set note = null
-        where status in ('sent','refused','shadowed','cancelled') and note is not null
-          and created_at < now() - interval '30 days'`;
-      await tx`delete from link_log where at < now() - interval '400 days'`;
-      // 'shadowed' (retired practice mode, PY-P3) stays in these two purges: old rows still carry it until they go.
-      // X19: an intake row's note (fixes, keeps) goes as soon as it is final; the row itself after 14 days.
-      await tx`
-        update link_outbox set note = null
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and note is not null
-          and status in ('sent','refused','shadowed','cancelled','unclear')`;
-      await tx`
-        delete from link_outbox
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
-          and status not in ('pending','claimed')`;
       // lease
       const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off');
       // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases, so rows queued behind slow ones in its
@@ -227,7 +236,8 @@ export class SupabaseLinkRepository implements ILinkRepository {
         update link_outbox set status = 'claimed', lease_owner = ${c.consoleId},
           lease_until = now() + make_interval(secs => ${a.leaseSeconds}), updated_at = now(),
           -- R19-L4: re-handing its own LIVE lease (a lost claim reply, C01) is the same attempt
-          attempts = case when status = 'claimed' and lease_until >= now() then attempts else attempts + 1 end
+          attempts = case when status = 'claimed' and lease_until >= now() then attempts else attempts + 1 end,
+          claimed_at = case when status = 'pending' then now() else claimed_at end -- I-1 fix 8: queue wait vs run time (SQL only)
         where id in ${tx(picked.map((p) => p.id as string))}
         returning *`;
       const byId = new Map(leased.map((r) => [r.id as string, r]));

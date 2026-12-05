@@ -129,6 +129,12 @@ export function makeConnectionService(
     });
   }
 
+  // BK-B1: a quad login connects and removes in its own quad only (the student and the leader both).
+  const assertQuadPair = async (actor: Actor, student: { grade: number | null; gender: string }, leader: Leader) => {
+    const structure = (await settingsRepo.getSettings()).ministryConfig.structure;
+    if (!canAccessStudent(actor, student.grade, student.gender, structure)) throw new ForbiddenError('Not in your quad');
+    assertLeaderInScope(actor, leader, structure);
+  };
   return {
     async listByStudent(actor, studentId) {
       assertCan(actor, 'student:read');
@@ -198,6 +204,7 @@ export function makeConnectionService(
       if (!student) throw new NotFoundError('Student not found');
       const leader = await leaderRepo.findById(leaderId);
       if (!leader) throw new NotFoundError('Leader not found');
+      if (actor.role === 'quad') await assertQuadPair(actor, student, leader); // BK-B1
 
       if (actor.role === 'grade') {
         const ownGrade = student.grade != null && actorGrades(actor).includes(student.grade);
@@ -224,6 +231,12 @@ export function makeConnectionService(
 
     async unassign(actor, studentId, leaderId) {
       assertCan(actor, 'connection:write');
+      if (actor.role === 'quad') { // BK-B1: load both first; a missing one is today's 404
+        const [student, leader] = await Promise.all([studentRepo.findById(studentId), leaderRepo.findById(leaderId)]);
+        if (!student) throw new NotFoundError('Student not found');
+        if (!leader) throw new NotFoundError('Leader not found');
+        await assertQuadPair(actor, student, leader);
+      }
       const deleted = await connRepo.deleteByStudentAndLeader(studentId, leaderId);
       if (!deleted) throw new NotFoundError('Connection not found');
       invalidateOverviewCache();
