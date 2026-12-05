@@ -97,10 +97,10 @@ const one = async (h: H, a: Actor, item: object) => (await h.svc.batch(a, { item
 
 describe('T6 rules', () => {
   it('canEditGroupMembers: admin and oversight always; others only as a leader of the group', () => {
-    expect(canEditGroupMembers(ADMIN, false)).toBe(true);
-    expect(canEditGroupMembers(OVERSIGHT, false)).toBe(true);
-    expect(canEditGroupMembers(GRADE, false)).toBe(false);
-    expect(canEditGroupMembers(GRADE, true)).toBe(true);
+    expect(canEditGroupMembers(ADMIN, false, false)).toBe(true);
+    expect(canEditGroupMembers(OVERSIGHT, false, false)).toBe(true);
+    expect(canEditGroupMembers(GRADE, false, true)).toBe(false);
+    expect(canEditGroupMembers(GRADE, true, false)).toBe(true);
   });
   it('dedupe keys: one per type, group and person', () => {
     expect(dedupeKey('addGroupMember', { groupId: 'g', personId: 'p' })).toBe('addMember:g:p');
