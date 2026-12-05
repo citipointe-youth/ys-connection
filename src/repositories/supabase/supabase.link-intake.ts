@@ -5,7 +5,7 @@ import type { SqlClient } from './client';
 import { toIso } from './client';
 import { chunk } from './bulk';
 import { maybeDecrypt, maybeEncrypt } from '../../utils/field-crypto';
-import type { ILinkIntakeRepository, IntakeDateRow, IntakeMode, IntakePushMeta, IntakeRowLite, IntakeRowWrite, PlanStatus }
+import { declinedOf, type ILinkIntakeRepository, type IntakeDateRow, type IntakeMode, type IntakePushMeta, type IntakeRowLite, type IntakeRowWrite, type PlanStatus }
   from '../interfaces/link-intake.repository';
 
 type Row = Record<string, any>;
@@ -27,18 +27,19 @@ function toDate(r: Row): IntakeDateRow {
 export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
   constructor(private sql: SqlClient) {}
 
-  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[]) {
+  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string> } = {}) {
     return this.sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext(${`link_intake:${mode}:${m.date}`}))`;
       const [st] = await tx`
         select ${m.takenAt}::timestamptz <= taken_at as stale from link_intake_dates where mode = ${mode} and date = ${m.date}`;
       if (st?.stale) return { applied: false, rows: 0 };
-      await tx`delete from link_intake_rows where mode = ${mode} and date = ${m.date}`;
+      const held = new Map<string, boolean>((await tx`
+        delete from link_intake_rows where mode = ${mode} and date = ${m.date} returning key, declined`).map((r) => [r.key as string, r.declined === true]));
       for (const b of chunk(rows)) {
         await tx`insert into link_intake_rows ${tx(b.map((x) => {
           const done = x.status === 'done';
           return { mode, date: m.date, key: x.key, status: x.status, title: x.title, reason: x.reason, outcome: x.outcome, person_id: x.personId, family: x.family, from_app: x.fromApp,
-            has_text: x.hasText, declined: x.declined === true, svc6m: x.svc6m ?? null, taken_at: m.takenAt, done_at: done ? new Date().toISOString() : null,
+            has_text: x.hasText, declined: declinedOf(held, x, opts.undoOpen), svc6m: x.svc6m ?? null, taken_at: m.takenAt, done_at: done ? new Date().toISOString() : null,
             detail: done ? null : maybeEncrypt(JSON.stringify(x.detail), detailAad(mode, m.date, x.key)) };
         }))}`;
       }
@@ -50,6 +51,14 @@ export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
           row_count = excluded.row_count, cut = excluded.cut, inputs_from = excluded.inputs_from, inputs_at = excluded.inputs_at,
           refresh_asked_at = null, applied_at = now()`;
       return { applied: true, rows: rows.length };
+    });
+  }
+
+  async setDeclined(mode: IntakeMode, date: string, key: string, declined: boolean) {
+    return this.sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${`link_intake:${mode}:${date}`}))`; // the same lock as replace()
+      const r = await tx`update link_intake_rows set declined = ${declined} where mode = ${mode} and date = ${date} and key = ${key} returning key`;
+      return r.length > 0;
     });
   }
 

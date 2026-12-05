@@ -67,7 +67,7 @@ describe('the daily cron', () => {
     const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never,
       alerts: { run: async (_n: Date, which: string[]) => { calls.push(which); return {}; } } as never });
     await c.alertsCron();
-    expect(calls).toEqual([['bday', 'lgrem', 'silent']]);
+    expect(calls).toEqual([['bday', 'lgrem', 'dnc', 'dnc_lift', 'silent']]);
   });
   it('vercel.json has exactly the one cron', () => {
     const v = JSON.parse(readFileSync(join(__dirname, '..', '..', 'vercel.json'), 'utf8'));

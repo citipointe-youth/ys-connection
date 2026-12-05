@@ -99,6 +99,8 @@ export type Modules = Omit<ModulesIn, 'checkin' | 'lifegroupReport' | 'flows'> &
 export const MinistryConfigSchema = z.object({
   version: z.literal(1).default(1),
   preset: z.enum(MINISTRY_PRESETS).default('large-graded-au'),
+  // L2 (design 1.5): "Hide phones with no consent mark": a scoped leader sees no numbers for an `unmarked` student. Admin only.
+  hideUnmarkedPhones: z.boolean().default(false),
 
   branding: z
     .object({

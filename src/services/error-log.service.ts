@@ -32,7 +32,8 @@ const LATER_SERVER_KEEP_DAYS = 30;
  *  no-room left the set by a later ruling (link seam review #3): the console's no-room is nearly always about one person. */
 const SUCCESS_CLEARS = new Set(['locked', 'too-old', 'service-not-offered', 'console-busy', 'lease-lost']);
 /** Link rows that are live counts (setCount on a fixed id): never expired by REFUSAL_KEEP_DAYS. Identified by code, not foldKey (pre-0035 rows have none). */
-const COUNT_CODES = new Set(['pending-24h', 'unclear', 'lease-lost']);
+const COUNT_CODES = new Set(['pending-24h', 'claimed-1h', 'unclear', 'lease-lost']);
+const CLAIMED_MS = 3_600_000; // L2 T16 (RB-B5)
 const UNCLEAR_CODES = new Set(['unclear', 'lease-lost']);
 const ACTION_TYPE_SET = new Set<string>(ACTION_TYPES);
 // ponytail: per-instance memory on serverless, like the login limiter. A DB counter if reports ever flood.
@@ -151,6 +152,15 @@ export function makeErrorLogService(d: ErrorLogDeps) {
     for (const [type, n] of byType) await record({ category: 'link', code: 'pending-24h', route: type }, n);
     for (const r of existing) {
       if (r.category === 'link' && r.code === 'pending-24h' && !byType.has(r.route)) await record({ category: 'link', code: 'pending-24h', route: r.route }, 0);
+    }
+    // L2 T16 (RB-B5): claimed over an hour and never answered, a live count per type (counted only, nothing is cancelled).
+    const claimed = new Map<string, number>();
+    for (const r of await link.listActions({ statuses: ['claimed'] })) {
+      if (r.type !== 'recheck' && r.claimedAt && Date.parse(r.claimedAt) < t - CLAIMED_MS) claimed.set(r.type, (claimed.get(r.type) ?? 0) + 1);
+    }
+    for (const [type, n] of claimed) await record({ category: 'link', code: 'claimed-1h', route: type }, n);
+    for (const r of existing) {
+      if (r.category === 'link' && r.code === 'claimed-1h' && !claimed.has(r.route)) await record({ category: 'link', code: 'claimed-1h', route: r.route }, 0);
     }
     // Open unclear actions (lease-lost is an unclear with that reason), counted per (code, type). Recheck rows show on their own row.
     const open = new Map<string, number>();

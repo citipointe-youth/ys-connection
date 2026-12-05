@@ -131,7 +131,7 @@ export function makeFollowupService(
       // These six reads are mutually independent, so fetch them concurrently instead
       // of chaining round-trips one after another — a sequential chain was holding a
       // DB connection open for the sum of all six latencies instead of the max.
-      const [leader, conns, allStudents, validSessions, weeks, grpAttRecords, mark] = await Promise.all([
+      const [leader, conns, allStudents, validSessions, weeks, grpAttRecords, mark, dncIds] = await Promise.all([
         leaderRepo.findById(leaderId),
         connRepo.findByLeader(leaderId),
         studentRepo.findAll(),
@@ -139,13 +139,15 @@ export function makeFollowupService(
         weekRepo.findAll(),
         grpAttRepo.findAll(),
         dnc.forActor(actor),
+        dnc.ids(),
       ]);
       if (!leader) throw new NotFoundError('Leader not found');
       const connectedIds = new Set(conns.map((c) => c.studentId));
       // F-01: a grade/quad login may read only an in-scope leader, and only students it may access.
       // ponytail: no settings repo here, so the default (strict) structure; pass structure if a soft-gender deployment needs it.
       assertLeaderInScope(actor, leader);
-      const myStudents = allStudents.filter((s) => connectedIds.has(s.id) && leaderStudentVisible(actor, s));
+      // L2 T18 (gap 7): a DNC student is never a follow-up (they stay in My students, marked).
+      const myStudents = allStudents.filter((s) => connectedIds.has(s.id) && !dncIds.has(s.id) && leaderStudentVisible(actor, s));
 
       // Most recent VALID service session (ignores holiday/low-attendance Fridays).
       const latestSession = validSessions.reduce<(typeof validSessions)[number] | null>(

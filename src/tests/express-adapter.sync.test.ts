@@ -226,8 +226,8 @@ describe('F4: /sync/alerts (console trigger + cron catch-up)', () => {
     process.env['LINK_SYNC_TOKEN'] = TOKEN;
     const r = await post(`Bearer ${TOKEN}`);
     expect(r.status).toBe(200);
-    expect(Object.keys(await j(r))).toEqual(['bday', 'lgrem']);
-    expect(alertRun.run.mock.calls[0]![1]).toEqual(['bday', 'lgrem']);
+    expect(Object.keys(await j(r))).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift']);
+    expect(alertRun.run.mock.calls[0]![1]).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift']); // L2 T24
   });
 
   it('POST /sync/alerts checks the body (contractVersion, consoleId)', async () => {
