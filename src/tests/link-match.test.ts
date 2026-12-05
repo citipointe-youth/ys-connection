@@ -90,4 +90,17 @@ describe('L2 fix L2D-1/L2D-2 (IA-77 refuse): a DNC row never lets go of its stud
     expect(await h.svc.setMatch(ADMIN, P_OLD2, { studentId: null })).toMatchObject({ match: 'none' });
     expect(await h.svc.setMatch(ADMIN, P_DNC, { studentId: null, ignore: true })).toMatchObject({ match: 'ignored' });
   });
+  it('L2 fix residual: an unmatched DNC row with a namesake student cannot be ignored, so a same-name profile never takes the student', async () => {
+    const h = await setup();
+    const P_GONE = u(7), P_NEW = u(8);
+    const base = [row(P_OK, 'Samuel', 'Sample', 'ok'), row(P_UNK, 'Sammy', 'Sample', 'unknown'), row(P_DNC, 'Samson', 'Sample', 'all')];
+    await h.link.replaceMirror('roster', [...base, row(P_GONE, 'Tom', 'Dummyton', 'contact')], { takenAt: '2026-12-01T02:00:00.000Z', consoleId: u(900) });
+    await h.link.replaceMirror('roster', base, { takenAt: '2026-12-01T03:00:00.000Z', consoleId: u(900) }); // P_GONE inactive, unmatched
+    expect((await dncOf(h, sT)).state).toBe('dnc'); // by name
+    await expect(h.svc.setMatch(ADMIN, P_GONE, { studentId: null, ignore: true })).rejects.toMatchObject({ code: 'CONFLICT' });
+    await h.link.replaceMirror('roster', [...base, row(P_NEW, 'Tom', 'Dummyton', 'unknown')], { takenAt: '2026-12-01T04:00:00.000Z', consoleId: u(900) });
+    await rematchRoster(h.link, h.students);
+    expect((await byId(h, P_NEW)).studentId ?? null).toBeNull();
+    expect((await dncOf(h, sT)).state).toBe('dnc');
+  });
 });
