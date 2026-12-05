@@ -909,7 +909,7 @@ describe('F1.3 door', () => {
     const merged = h.fns._lkMerge(h.get().LINK.people[SVC.serviceTimeId].people, h.fns._lkQGet(), SVC.serviceTimeId);
     const row = strip(h.fns._lkRowHtml(merged[0]));
     expect(row).toContain('Undo');
-    expect(row).toContain('Saving…'); // door-retap.spa.test.ts: Waiting to send once settled
+    expect(row).toContain('Sending…'); // door-retap.spa.test.ts: Waiting to send once settled
   });
   it('B6 / T-30: Undo only while queued or pending; a sent check-in (mine) shows Check out only', () => {
     const h = setup();
@@ -1186,9 +1186,9 @@ describe('F1 fix: no Unicode symbols in the LINK block', () => {
     const block = html.slice(html.indexOf('/* ── LINK MODULE ──'), html.indexOf('/* ── END LINK MODULE ── */'));
     expect(block).not.toMatch(/[←-⇿☀-➿]/);
     const h = makeEnv({ role: 'admin' });
-    expect(h.fns._lkStatusHtml({ status: 'sent', reason: 'already' })).toBe('<span class="st st-ok" role="status">Saved</span>'); // L3 WD-X1: four states
-    expect(h.fns._lkStatusHtml({ status: 'pending', reason: null })).toBe('<span class="st st-wait" role="status">Waiting to send</span>'); // L3 WD-X1: four states
-    expect(h.fns._lkStatusHtml({ status: 'refused', reason: 'report-exists' })).toBe('<span class="st st-bad" role="status">There&#39;s already a report for that date. Edit it.</span>'); // L3 WD-X1: four states
+    expect(h.fns._lkStatusHtml({ status: 'sent', reason: 'already' })).toBe('<span class="st st-ok">Saved</span>'); // L3 WD-X1: four states
+    expect(h.fns._lkStatusHtml({ status: 'pending', reason: null })).toBe('<span class="st st-wait">Waiting to send</span>'); // L3 WD-X1: four states
+    expect(h.fns._lkStatusHtml({ status: 'refused', reason: 'report-exists' })).toBe('<span class="st st-bad">There&#39;s already a report for that date. Edit it.</span>'); // L3 WD-X1: four states
   });
 });
 

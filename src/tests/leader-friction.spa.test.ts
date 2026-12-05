@@ -241,7 +241,7 @@ describe('Y5 leader wording', () => {
     const f = statusFns();
     expect(f._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting to send'); // L3 WD-X1: four states
     expect(f._lkStatusText({ status: 'pending', reason: null }, '7:02 pm')).toBe('Waiting to send'); // L3 WD-X1: four states
-    expect(f._lkStatusHtml({ status: 'pending', reason: null }, '7:02 pm')).toBe('<span class="st st-wait" role="status">Waiting to send · console offline</span>'); // L3 WD-X1: four states
+    expect(f._lkStatusHtml({ status: 'pending', reason: null }, '7:02 pm')).toBe('<span class="st st-wait">Waiting to send · console offline</span>'); // L3 WD-X1: four states
   });
   it('controller ruling: the other leader-visible status lines say Elvanto, not console', () => {
     const f = statusFns();

@@ -34,14 +34,14 @@ const savedAnswer = (b: any) => ({ results: b.items.map((i: any) => ({ id: i.id,
 afterEach(() => { vi.useRealTimers(); });
 
 describe('door re-tap while the first tap is being sent', () => {
-  it('a re-tap is ignored while pending, the row shows Saving…; once saved a deliberate Undo reuses the id', async () => {
+  it('a re-tap is ignored while pending, the row shows Sending… (L3 WD-X1); once saved a deliberate Undo reuses the id', async () => {
     vi.useFakeTimers();
     let release!: () => void;
     const f = setup((_p?: string, b?: any) => new Promise((res) => { release = () => res(savedAnswer(b)); }));
     f._lkCheck(P, 'checkIn');
     const id = f._lkQGet()[0].id;
     await vi.advanceTimersByTimeAsync(2000); // on the wire, the 600 ms hold is long over
-    expect(f.row()).toContain('Saving…');
+    expect(f.row()).toContain('Sending…');
     expect(f.row()).toContain('aria-disabled="true"');
     f._lkCheck(P, 'checkIn'); // the row
     f._lkUndo(P); // its Undo button
