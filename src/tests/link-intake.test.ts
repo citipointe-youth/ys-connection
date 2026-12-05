@@ -263,6 +263,12 @@ describe('GET /link/intake*, POST /link/intake/refresh', () => {
     await h.intake.list(ADMIN, { mode: 'intake', date: DATE });
     expect(keys()).toEqual([`intake|${DATE}`]);
   });
+  it('W0-2-09: one hub call reads the dates of each mode once (the per-date lists reuse it)', async () => {
+    const h = await setup();
+    const spy = vi.spyOn(h.intakeRepo, 'dates');
+    await h.intake.hub(ADMIN, {}, MORE);
+    expect(spy.mock.calls.map(([m]) => m).sort()).toEqual(['consent', 'intake']);
+  });
   it('CH-X4: Intakes off -> intake null, consent lists still read', async () => {
     const h = await setup();
     const cur = await h.settings.getSettings();
