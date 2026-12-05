@@ -75,7 +75,8 @@ import { makeStudentService, type StudentService } from './services/student.serv
 import { makeDnc } from './services/dnc';
 import { makeLeaderService, type LeaderService } from './services/leader.service';
 import { makePrayerService, type PrayerService } from './services/prayer.service';
-import { makeNoticeService, type NoticeService } from './services/notice.service';
+import { makeWriteScope, type WriteScope } from './services/write-scope';
+import { makeNoticeService, NOTICE_HISTORY_DAYS, type NoticeService } from './services/notice.service';
 import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
 import { makeConsentWeekKind } from './services/consent-week-alert';
@@ -171,6 +172,8 @@ export interface Services {
   nightSummary: NightSummaryService;
   /** Leader alerts (birthdays, lifegroup reminders): POST + GET /sync/alerts. */
   alerts: AlertRun;
+  /** L1 T12 (BK-X1): the write guard every `target` route runs before its handler. */
+  writeScope: WriteScope;
   users: IUserRepository;
   setup: SetupService;
   /** Cached (30 s) db + schema probe for GET /health. */
@@ -286,7 +289,8 @@ export async function buildContainer(): Promise<Container> {
   const dnc = makeDnc({ link, intake: intakeRepo, students, settings }); // R1/L2: one shared contact-state cache for every student read
   const student = makeStudentService(students, settings, connections, prayers, dnc,
     { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance });
-  const leader = makeLeaderService(leaders, settings);
+  const leader = makeLeaderService(leaders, settings,
+    async (uid) => new Set((await idChecks.ticks()).filter((t) => t.userId === uid).map((t) => t.leaderId))); // L1 (IA-78): reads only
   const prayer = makePrayerService(prayers, students, settings, connections);
   const connection = makeConnectionService(connections, students, leaders, settings, dnc);
   const followup = makeFollowupService(
@@ -307,7 +311,7 @@ export async function buildContainer(): Promise<Container> {
     (kind) => afterImport(kind),
     async () => groupIdsByName(await link.groups()));
   const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off());
-  const account = makeAccountService(users, settings);
+  const account = makeAccountService(users, settings, notices);
   const admin = makeAdminService(
     students, leaders, connections,
     serviceSessions, serviceAttendance,
@@ -332,7 +336,9 @@ export async function buildContainer(): Promise<Container> {
     limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections });
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog });
   const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, audit: connectionAudit,
-    busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req) });
+    busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
+    // L1 (F-03): lanes append their jobs here in their merges.
+    jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) }] });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,
     auditFeed: () => connectionAudit.checkFeed() });
@@ -382,6 +388,7 @@ export async function buildContainer(): Promise<Container> {
     reconcile,
     nightSummary,
     alerts,
+    writeScope: makeWriteScope({ students, leaders, connections, settings }),
     errorLog,
     users,
     setup,

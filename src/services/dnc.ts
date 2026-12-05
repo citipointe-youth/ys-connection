@@ -3,7 +3,7 @@
 // known flag instead of getting their phones back (kept by autoMatch's DNC hold, I-2 gap 1). Every student-shaped response gets `dnc`, and a
 // non-admin/oversight login gets mobile / parentPhone stripped to null for a DNC student.
 import { isDnc } from '../core/link-contract';
-import { can, canAccessGrade, canSeeDncPhones, type StructureScope } from './access-control';
+import { can, canAccessGrade, canSeeDncPhones, cohortScoped, type StructureScope } from './access-control';
 import { brisbaneToday, consentFriday, consentPending, isConsentStep, peopleFlowName } from './link-rules';
 import { nameKey } from './name-key';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
@@ -112,7 +112,7 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
   // Design 1.2/1.3: keep (canSeeDncPhones; never for a student load() does not know) > none (scope passed and today's phonesHidden rule) > scoped.
   const classOf = (L: Loaded, actor: Actor, id: string, scope?: DncScope): PhoneClass =>
     canSeeDncPhones(actor) && (!L.studentsWired || L.byId.has(id)) ? 'keep'
-      : scope && (!can(actor, 'student:read:sensitive') || ((actor.role === 'grade' || actor.role === 'quad') && !canAccessGrade(actor, scope.grade, L.structure))) ? 'none'
+      : scope && (!can(actor, 'student:read:sensitive') || (cohortScoped(actor) && !canAccessGrade(actor, scope.grade, L.structure))) ? 'none'
         : 'scoped';
   return {
     roster: rows,

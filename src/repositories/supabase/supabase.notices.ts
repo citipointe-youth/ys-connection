@@ -1,7 +1,7 @@
 import type { SqlClient } from './client';
 import { toIso } from './client';
 import type { INoticeRepository, INoticePushRepository, IAlertSendRepository } from '../interfaces/entity-repositories';
-import type { Notice, NoticePushSub, NoticeQuad } from '../../core/entities/notice';
+import type { Notice, NoticePushSub, NoticeQuad, NoticeKind } from '../../core/entities/notice';
 
 function toNotice(row: Record<string, unknown>): Notice {
   return {
@@ -12,6 +12,11 @@ function toNotice(row: Record<string, unknown>): Notice {
     senderId: row['sender_id'] as string,
     senderName: (row['sender_name'] as string | null) ?? '',
     createdAt: toIso(row['created_at']),
+    kind: ((row['kind'] as NoticeKind | null) ?? 'notice'),
+    toLeaderId: (row['to_leader_id'] as string | null) ?? null,
+    toUserId: (row['to_user_id'] as string | null) ?? null,
+    key: (row['key'] as string | null) ?? null,
+    ref: (row['ref'] as string | null) ?? null,
   };
 }
 
@@ -31,11 +36,36 @@ export class SupabaseNoticeRepository implements INoticeRepository {
   }
   async save(n: Notice): Promise<Notice> {
     const rows = await this.sql`
-      insert into notices (id, title, body, recipients, sender_id, sender_name, created_at)
-      values (${n.id}, ${n.title}, ${n.body}, ${n.recipients as unknown as string[]}, ${n.senderId}, ${n.senderName}, ${n.createdAt})
+      insert into notices (id, title, body, recipients, sender_id, sender_name, created_at, kind, to_leader_id, to_user_id, key, ref)
+      values (${n.id}, ${n.title}, ${n.body}, ${n.recipients as unknown as string[]}, ${n.senderId}, ${n.senderName}, ${n.createdAt},
+        ${n.kind ?? 'notice'}, ${n.toLeaderId ?? null}, ${n.toUserId ?? null}, ${n.key ?? null}, ${n.ref ?? null})
       on conflict (id) do update set title = excluded.title, body = excluded.body, recipients = excluded.recipients
       returning *`;
     return toNotice(rows[0]!);
+  }
+  async add(n: Notice): Promise<boolean> {
+    const rows = await this.sql`
+      insert into notices (id, title, body, recipients, sender_id, sender_name, created_at, kind, to_leader_id, to_user_id, key, ref)
+      values (${n.id}, ${n.title}, ${n.body}, ${n.recipients as unknown as string[]}, ${n.senderId}, ${n.senderName}, ${n.createdAt},
+        ${n.kind}, ${n.toLeaderId}, ${n.toUserId}, ${n.key}, ${n.ref})
+      on conflict do nothing
+      returning id`;
+    return rows.length > 0;
+  }
+  async updateByRef(ref: string, kinds: NoticeKind[], patch: { title: string; body: string; recipients?: NoticeQuad[] }): Promise<number> {
+    const rows = await this.sql`update notices set title = ${patch.title}, body = ${patch.body},
+        recipients = coalesce(${(patch.recipients ?? null) as unknown as string[]}::text[], recipients)
+      where ref = ${ref} and kind = any(${kinds as unknown as string[]}) returning id`;
+    return rows.length;
+  }
+  async deleteByRef(ref: string, kinds: NoticeKind[]): Promise<number> {
+    return (await this.sql`delete from notices where ref = ${ref} and kind = any(${kinds as unknown as string[]}) returning id`).length;
+  }
+  async deleteBefore(iso: string): Promise<number> {
+    return (await this.sql`delete from notices where created_at < ${iso} returning id`).length;
+  }
+  async deleteForUser(userId: string): Promise<number> {
+    return (await this.sql`delete from notices where to_user_id = ${userId} returning id`).length;
   }
   async delete(id: string): Promise<boolean> {
     return (await this.sql`delete from notices where id = ${id} returning id`).length > 0;
@@ -84,13 +114,13 @@ export class SupabaseNoticePushRepository implements INoticePushRepository {
 /** Alert ledger (migration 0056). claim = insert before sending; true only for the caller that inserted the row. */
 export class SupabaseAlertSendRepository implements IAlertSendRepository {
   constructor(private sql: SqlClient) {}
-  async claim(kind: 'bday' | 'lgrem', key: string, leaderId: string): Promise<boolean> {
+  async claim(kind: 'bday' | 'lgrem' | 'dnc' | 'newp_assign', key: string, leaderId: string): Promise<boolean> {
     const rows = await this.sql`
       insert into alert_sends (kind, key, leader_id) values (${kind}, ${key}, ${leaderId})
       on conflict do nothing returning leader_id`;
     return rows.length > 0;
   }
-  async claimOnce(kind: 'consentText' | 'consentRecord', key: string): Promise<boolean> {
+  async claimOnce(kind: 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge', key: string): Promise<boolean> {
     const rows = await this.sql`
       insert into prompt_sends (kind, key) values (${kind}, ${key})
       on conflict do nothing returning key`;

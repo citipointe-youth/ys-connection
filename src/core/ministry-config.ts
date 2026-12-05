@@ -152,7 +152,7 @@ export const MinistryConfigSchema = z.object({
     })
     .default({}),
 
-  // Role names are fixed (Admin, Oversight, Grade, Quad, Leader) — not
+  // Role names are fixed (Admin, Oversight, Quad, Leader) — not
   // per-deployment relabelable. `enabled` picks which OPTIONAL roles this
   // ministry uses; Admin always exists and isn't toggleable.
   roles: z
@@ -168,8 +168,7 @@ export const MinistryConfigSchema = z.object({
             return v;
           },
           z.object({
-            oversight: z.boolean().default(true),
-            grade: z.boolean().default(true),
+            oversight: z.boolean().default(true), // L1 (AD-X5): no Grade role; a stored `grade` key is stripped on parse
             quad: z.boolean().default(true),
             leader: z.boolean().default(false),
           }),
@@ -185,9 +184,7 @@ export const MinistryConfigSchema = z.object({
   logins: z
     .object({
       simple: z.boolean().default(false),
-      // SERVER-OWNED. Never taken from a client patch (see "Server-owned fields").
-      retiredGradeIds: z.array(z.string()).default([]),
-      gradeRoleWasOn: z.boolean().default(true),
+      // L1 (decision 9): retiredGradeIds / gradeRoleWasOn are gone; Zod strips them from a stored config on the next save.
     })
     .default({}),
 

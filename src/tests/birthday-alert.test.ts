@@ -55,8 +55,8 @@ async function rig(o: { students?: any[]; conns?: [string, string][]; dnc?: stri
     dnc: { ids: async () => new Set(o.dnc ?? []) },
   });
   const run = makeAlertRun({
-    subs, users: { findAll: async () => (o.users ?? [{ id: 'u1', role: 'quad', status: 'active' }]) as any },
-    leaders: { findAll: async () => (o.leaders ?? [{ id: L1, active: true }, { id: L2, active: true }]) as any },
+    subs, users: { findAll: async () => (o.users ?? [{ id: 'u1', role: 'quad', quad: 'b79', status: 'active' }]) as any },
+    leaders: { findAll: async () => (o.leaders ?? [{ id: L1, active: true, gender: 'male', grades: [8] }, { id: L2, active: true, gender: 'male', grades: [8] }]) as any },
     settings: { getSettings: async () => ({ ministryConfig: { modules: { notices: 'on', birthdayAlerts: 'on', ...o.modules }, structure: { timeZone: o.tz ?? 'Australia/Brisbane' } } }) } as any,
     claims: new InMemoryAlertSendRepository(), sender, env: o.env ?? VAPID, errorLog: { record: async () => {} },
   }, [kind]);

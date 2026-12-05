@@ -3,7 +3,7 @@ import type { User } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
 import type { Leader } from '../../core/entities/leader';
 import type { PrayerRequest } from '../../core/entities/prayer';
-import type { Notice, NoticePushSub } from '../../core/entities/notice';
+import type { Notice, NoticePushSub, NoticeKind, NoticeQuad } from '../../core/entities/notice';
 import type { Connection } from '../../core/entities/connection';
 import type { IdCheckEntry, IdCheckTick } from '../../core/entities/id-check';
 import type {
@@ -75,6 +75,16 @@ export interface IPrayerRepository extends IRepository<PrayerRequest> {
 export interface INoticeRepository extends IRepository<Notice> {
   /** Notices created at or after `iso`, newest first. */
   findSince(iso: string): Promise<Notice[]>;
+  /** L1 (F-02): insert a feed row; false = a duplicate (same kind + recipient + key), nothing written.
+   *  On Postgres it throws on a missing or non-UUID `toLeaderId`/`toUserId` (memory does not): producers catch per row. */
+  add(n: Notice): Promise<boolean>;
+  /** Rows of these kinds whose whole ref equals `ref`: new title/body (and recipients when given). Returns the count. */
+  updateByRef(ref: string, kinds: NoticeKind[], patch: { title: string; body: string; recipients?: NoticeQuad[] }): Promise<number>;
+  deleteByRef(ref: string, kinds: NoticeKind[]): Promise<number>;
+  /** Every row created before `iso`, any kind. Returns the count. */
+  deleteBefore(iso: string): Promise<number>;
+  /** Review X3: every row addressed to this login (`to_user_id`); run when its role or quad changes. */
+  deleteForUser(userId: string): Promise<number>;
 }
 
 /** Notice alert devices. Tiny table (one row per subscribed phone), so findAll is the send-time read. */
@@ -82,9 +92,9 @@ export type INoticePushRepository = IRepository<NoticePushSub>;
 
 /** Alert send ledger. `claim` is true when this caller won the (kind, key, leader) row and may send. */
 export interface IAlertSendRepository {
-  claim(kind: 'bday' | 'lgrem', key: string, leaderId: string): Promise<boolean>;
+  claim(kind: 'bday' | 'lgrem' | 'dnc' | 'newp_assign', key: string, leaderId: string): Promise<boolean>;
   /** Consent prompts: one claim per (kind, key) for every recipient (prompt_sends, 0058). */
-  claimOnce(kind: 'consentText' | 'consentRecord', key: string): Promise<boolean>;
+  claimOnce(kind: 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge', key: string): Promise<boolean>;
   prune(before: Date): Promise<void>;
 }
 

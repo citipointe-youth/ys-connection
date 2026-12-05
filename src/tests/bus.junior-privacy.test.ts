@@ -38,7 +38,7 @@ describe('SY-03: a junior leader cannot put itself on a fleet car', () => {
   });
   it('grade login and a junior coordinator still set leaders', async () => {
     const w = await world();
-    expect((await w.svc.updateRunVehicle(w.ctx('grade'), w.rv, { leaderIds: ['L1', 'L2'] })).leaderIds).toEqual(['L1', 'L2']);
+    expect((await w.svc.updateRunVehicle(w.ctx('quad'), w.rv, { leaderIds: ['L1', 'L2'] })).leaderIds).toEqual(['L1', 'L2']);
     await coordinators(w, ['L3']);
     expect((await w.svc.updateRunVehicle(jr(), w.rv, { leaderIds: ['L3'] })).leaderIds).toEqual(['L3']);
   });
@@ -73,8 +73,8 @@ describe('SY-04: own-car save by a junior leader takes only its own riders', () 
   });
   it('grade/quad logins are unchanged: any rider, any student', async () => {
     const w = await world();
-    const own = await w.svc.saveOwnCar(w.ctx('grade', 'L2'), { car, riderIds: [w.a.id], newRiders: [{ studentId: 's4' }] });
-    expect((await w.svc.myCar(w.ctx('grade', 'L2'))).stops.map((s) => s.studentId).sort()).toEqual(['s1', 's4']);
+    const own = await w.svc.saveOwnCar(w.ctx('quad', 'L2'), { car, riderIds: [w.a.id], newRiders: [{ studentId: 's4' }] });
+    expect((await w.svc.myCar(w.ctx('quad', 'L2'))).stops.map((s) => s.studentId).sort()).toEqual(['s1', 's4']);
     expect(own.ownerLeaderId).toBe('L2');
   });
   it('the own-car draft never pre-ticks a rider the junior could not save', async () => {
@@ -84,7 +84,7 @@ describe('SY-04: own-car save by a junior leader takes only its own riders', () 
     await w.bus.saveLeaderPrefs({ id: 'L3', inPool: false, ownCar: null, prefGrades: [], lastOwnRiderKeys: riders.map(riderKey) });
     expect((await w.svc.myCar(jr())).ownCarDraft!.riderIds).toEqual([w.b.id]);
     await w.bus.saveLeaderPrefs({ id: 'L2', inPool: false, ownCar: null, prefGrades: [], lastOwnRiderKeys: riders.map(riderKey) });
-    expect((await w.svc.myCar(w.ctx('grade', 'L2'))).ownCarDraft!.riderIds.sort()).toEqual([w.a.id, w.b.id].sort());
+    expect((await w.svc.myCar(w.ctx('quad', 'L2'))).ownCarDraft!.riderIds.sort()).toEqual([w.a.id, w.b.id].sort());
   });
 });
 
@@ -126,7 +126,7 @@ describe('Y3-1: a junior login gets no address from the drop-off and vehicle wri
   });
   it('pin: a grade login gets the full values from all three', async () => {
     const w = await fleetWorld();
-    const g = w.ctx('grade', 'L2');
+    const g = w.ctx('quad', 'L2');
     const d = await w.svc.setDropped(g, w.a.id, { dropped: true });
     expect(d.address).toContain('Test St');
     expect(d.placeId).toBe('fake:s1');

@@ -14,7 +14,7 @@ describe('New youth SPA', () => {
     expect(listOf('NY_CONDITIONS')).toEqual(LABELS.conditions);
   });
   it('bus consent result: one line, no parent step, no "undefined"', () => {
-    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Bus consent form is in Elvanto.'] });
+    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Bus consent form was sent.'] }); // L3 WD-X1: four states
     const w = nyMessage({ result: 'unconfirmed', dropoff: null, queued: true });
     expect(w.tone).toBe('warn');
     expect(w.lines.join(' ')).not.toMatch(/undefined|Student/);
@@ -22,7 +22,7 @@ describe('New youth SPA', () => {
   });
   it('both sent → good, no retry', () => {
     const m = nyMessage({ student: 'sent', parent: 'sent', dryRun: false });
-    expect(m).toEqual({ tone: 'good', retryParent: false, lines: ['Student form is in Elvanto.', 'Parent form is in Elvanto.'] });
+    expect(m).toEqual({ tone: 'good', retryParent: false, lines: ['Student form was sent.', 'Parent form was sent.'] }); // L3 WD-X1: four states
   });
   it('student rejected → bad, says nothing else was sent', () => {
     const m = nyMessage({ student: 'failed', parent: 'skipped', dryRun: false });
@@ -88,7 +88,8 @@ function harness(post: (path: string, body: any, ms?: number) => Promise<any>, h
   const doc = { getElementById: (id: string) => (id === 'ny-send' ? button : id === 'ny-err' ? errEl : null), querySelector: () => null };
   const factory = new Function('S', 'API', 'toast', 'document', 'localStorage', 'setApp', 'shell', 'esc', 'go', 'window', '_nyRead', 'NY_ALLERGIES', 'NY_CONDITIONS',
     'getMyLeaderId', '_lkMyName', '_lkIamPick', '_gradeList', 'NY_ERR_IDS',
-    `let NY = ${FRESH};
+    `var toastErr = toast; /* L3 Y12: error paths call toastErr */
+    let NY = ${FRESH};
     ${SITE_TIME_SRC}
     ${withPlain(FNS.map((n) => extractFn(html, n)).join('\n'))}
     return { nySend, nyOpen, nyReset, nyBack, nySibling, renderNewYouth, get NY() { return NY; }, set NY(v) { NY = v; } };`);
@@ -181,7 +182,7 @@ describe('nySend failure paths', () => {
     const r = extractFn(html, 'renderNewYouth');
     const resultBranch = r.slice(r.indexOf('if (NY.result)'), r.indexOf('const k = NY.keep'));
     expect(resultBranch.indexOf('NY.error ?')).toBeGreaterThan(-1);
-    expect(resultBranch.indexOf('NY.error ?')).toBeLessThan(resultBranch.indexOf('border-left:4px solid ${colour}'));
+    expect(resultBranch.indexOf('NY.error ?')).toBeLessThan(resultBranch.indexOf('style="background:${colour}"')); // L3 DS-Q3: the tone is an 8 px dot, not a stripe
     expect(extractFn(html, 'doLogout')).toContain('nyReset()');
   });
 });
@@ -200,8 +201,9 @@ describe('leaving the screen mid-send (I2)', () => {
     expect(t.h.NY.result).toBeNull();
     expect(mine.result).toEqual({ student: 'sent', parent: 'sent', dryRun: false });
     expect(t.toasts).toHaveLength(1);
-    expect(t.toasts[0]![0]).toMatch(/Student form is in Elvanto\. Parent form is in Elvanto\./);
-    expect(t.toasts[0]![1]).toBeGreaterThanOrEqual(8000);
+    // L3 Y13 (WD-X3): two words; reopening New person shows the full result (C-B5)
+    expect(t.toasts[0]![0]).toBe('Sent');
+    expect(t.toasts[0]![1]).toMatchObject({ tone: 'ok' });
   });
   it('a reply that lands while the host is on another page does not paint over it', async () => {
     const d = deferred();
@@ -211,7 +213,7 @@ describe('leaving the screen mid-send (I2)', () => {
     d.res({ student: 'sent', parent: 'unconfirmed', dryRun: false });
     await sending;
     expect(t.pages).toHaveLength(0);
-    expect(t.toasts[0]![0]).toMatch(/Check the forms list in Elvanto/);
+    expect(t.toasts[0]![0]).toBe('Check Elvanto'); // L3 Y13 (WD-X3): two words, the page has the rest
   });
   it('an unknown-outcome failure after leaving still tells the host to check Elvanto, in a long toast', async () => {
     const d = deferred();
@@ -236,7 +238,7 @@ describe('leaving the screen mid-send (I2)', () => {
     expect(t.last()).not.toContain('id="ny-send"');
     d.res({ student: 'sent', parent: 'sent', dryRun: false });
     await sending;
-    expect(t.last()).toContain('Student form is in Elvanto.');
+    expect(t.last()).toContain('Student form was sent.'); // L3 WD-X1: four states
   });
   it('the More entry resets only when nothing is in flight', () => {
     const t = harness(async () => ({}));

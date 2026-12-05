@@ -42,10 +42,6 @@ describe('quad lifegroup names', () => {
     expect(canAccessQuadGroup(act('quad', { quad: 'g79' }), 'g79')).toBe(true);
     expect(canAccessQuadGroup(act('quad', { quad: 'b79' }), 'g79')).toBe(false);
     expect(canAccessQuadGroup(act('quad', { quad: 'g1012' }), 'g79')).toBe(false);
-    expect(canAccessQuadGroup(act('grade', { grade: 8, gender: 'female' }), 'g79')).toBe(true);
-    expect(canAccessQuadGroup(act('grade', { grade: 8, gender: 'male' }), 'g79')).toBe(false);
-    expect(canAccessQuadGroup(act('grade', { grade: 11, gender: 'female' }), 'g79')).toBe(false);
-    expect(canAccessQuadGroup(act('grade', { grade: 9, grades: [9, 10], gender: 'female' }), 'g1012')).toBe(true);
     expect(canAccessQuadGroup(act('leader'), 'g79')).toBe(false);
   });
   it('audit lifegroup stats use the name quad when grade is null', () => {
@@ -78,7 +74,6 @@ describe('quad lifegroup names', () => {
     expect(admin.overall.current.uniqueAttenders).toBe(1);
     expect(admin.byGrade.flatMap((g) => g.lifegroups)).toHaveLength(0); // per-grade rows list only Grade N groups
     expect((await stats.get(act('quad', { quad: 'g79' }))).overall.current.uniqueAttenders).toBe(1);
-    expect((await stats.get(act('grade', { grade: 8, gender: 'female' }))).overall.current.uniqueAttenders).toBe(1);
     expect((await stats.get(act('quad', { quad: 'g1012' }))).overall.current.uniqueAttenders).toBe(0);
   });
 });

@@ -133,17 +133,18 @@ describe('F-13 the pill', () => {
     let LINK = { red: false, flash: true, people: {}, gres: {}, fres: {}, mres: {} }; var S = { user: { role: 'admin' } };
     function _lkQGet() { return []; }
     function set(x) { Object.assign(LINK, x); }`;
-  const f = loadFns(['_lkPill'], prelude, ['_lkPill', 'set']);
-  it('a pending row of mine gives "Sent. Waiting for Elvanto.", never "All saved"', () => {
+  const f = loadFns(['_lkPill', '_stHtml', 'esc', '_lkTime'], prelude, ['_lkPill', 'set']);
+  it('a pending row of mine gives "Waiting to send", never "All saved"', () => {
     f.set({ flash: true, people: { S: { people: [{ mine: true, action: { status: 'pending' } }], leaders: [] } } });
-    expect(f._lkPill()).toContain('Sent. Waiting for Elvanto.');
+    expect(f._lkPill()).toContain('Waiting to send'); // L3 WD-X1: four states
     expect(f._lkPill()).not.toContain('All saved');
     f.set({ people: {}, gres: { G: { status: 'claimed' } } });
-    expect(f._lkPill()).toContain('Sent. Waiting for Elvanto.');
+    expect(f._lkPill()).toContain('Sending…'); // L3 WD-X1: four states
   });
-  it('once confirmed, the flash says All saved', () => {
-    f.set({ flash: true, people: { S: { people: [{ mine: true, action: { status: 'sent' } }, { mine: false, action: { status: 'pending' } }] } }, gres: {} });
-    expect(f._lkPill()).toContain('All saved');
+  // L3 Y13 (WD-X3): the rows say Saved; the pill draws nothing once confirmed.
+  it('once confirmed, no pill', () => {
+    f.set({ people: { S: { people: [{ mine: true, action: { status: 'sent' } }, { mine: false, action: { status: 'pending' } }] } }, gres: {} });
+    expect(f._lkPill()).toBe('');
   });
 });
 
@@ -169,38 +170,37 @@ describe('F-28 a past service is read-only for check-out', () => {
 });
 
 describe('F-35 refusals: "Tell the admin." for non-admin logins', () => {
+  // L3 WD-X1: the reason table holds [boss, plain]; no rewrite layer.
   const prelude = `
     let S = { user: { role: 'grade' } };
-    function _lkStatusText(row) { return row.t; }
-    function esc(s) { return String(s); }
-    function icS() { return ''; }
+    function _lkSay(b, p) { return S.user.role === 'admin' || S.user.role === 'oversight' ? b : p; }
     function role(r) { S.user.role = r; }`;
-  const f = loadFns(['_lkStatusHtml'], prelude, ['_lkStatusHtml', 'role']);
-  const h = (t: string) => f._lkStatusHtml({ status: 'refused', t });
+  const f = loadFns(['_lkStatusText', '_lkTellAdmin'], prelude, ['_lkStatusText', 'role']);
+  const h = (reason: string, x: any = {}) => f._lkStatusText({ status: 'refused', reason, ...x });
   it('grade / quad / leader logins', () => {
     for (const r of ['grade', 'quad', 'leader']) {
       f.role(r);
-      expect(h("This isn't connected yet. Do it in Elvanto.")).toBe("This isn't connected yet. Tell the admin.");
-      expect(h('Too late to send. Do it in Elvanto.')).toBe('Too late to send. Tell the admin.');
-      expect(h('Do this in Elvanto for now.')).toBe('Tell the admin.');
-      expect(h('This step changed in Elvanto. Do it there.')).toBe('This step changed. Tell the admin.'); // plain pass: no Elvanto
-      expect(h('Edit this report in Elvanto.')).toBe('Tell the admin.');
-      expect(h("Pick who gets the next step, or Elvanto's usual pick, then Complete again.")).toBe('Tell the admin.'); // r21 review #1
+      expect(h('locked')).toBe("This isn't connected yet. Tell the admin.");
+      expect(h('too-old')).toBe('Too late to send. Tell the admin.');
+      expect(h('x', { message: 'Do this in Elvanto for now.' })).toBe('Tell the admin.');
+      expect(h('step-moved')).toBe('This step changed. Reload and try again.');
+      expect(h('multi-service')).toBe('Tell the admin.');
+      expect(h('assignee-needed')).toBe('Tell the admin.'); // r21 review #1
     }
   });
   it('admin / oversight keep "Do it in Elvanto."', () => {
     for (const r of ['admin', 'oversight']) {
       f.role(r);
-      expect(h('Too late to send. Do it in Elvanto.')).toBe('Too late to send. Do it in Elvanto.');
-      expect(h("Pick who gets the next step, or Elvanto's usual pick, then Complete again.")).toBe("Pick who gets the next step, or Elvanto's usual pick, then Complete again.");
+      expect(h('too-old')).toBe('Too late to send. Do it in Elvanto.');
+      expect(h('assignee-needed')).toBe("Pick who gets the next step, or Elvanto's usual pick, then Complete again.");
     }
   });
 });
 
 describe('GAP-3 honest ETA', () => {
   it('the pending line says "Usually under a minute." outside the window', () => {
-    const f = loadFns(['_lkStatusText'], `function _lkOutsideWindow() { return true; } function _lkTime() { return ''; }`, ['_lkStatusText']);
-    expect(f._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting for Elvanto. Usually under a minute.');
+    const f = loadFns(['_lkStatusText', '_lkTellAdmin'], `function _lkOutsideWindow() { return true; } function _lkTime() { return ''; }`, ['_lkStatusText']);
+    expect(f._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting to send'); // L3 WD-X1: four states (no ETA line)
   });
 });
 
@@ -216,7 +216,7 @@ describe('F-33 a phone that cannot store taps says so once', () => {
   it('one toast however many taps', () => {
     f._lkQSet([{ id: 1 }]);
     f._lkQSet([{ id: 1 }, { id: 2 }]);
-    expect(f.t()).toEqual(["This phone can't keep taps. Keep the app open until All saved."]);
+    expect(f.t()).toEqual(["This phone can't keep taps. Keep the app open until nothing is waiting."]); // L3 Y13: no All saved pill any more
   });
 });
 

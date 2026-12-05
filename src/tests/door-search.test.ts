@@ -17,7 +17,7 @@ const T0 = '2026-10-01T00:00:00.000Z';
 const GRADE_ID = u(4), GRADE2_ID = u(6), CONSOLE = u(601), OTHER_CONSOLE = u(602);
 const ST = u(201), SVC = u(211), ROOM = u(221), P_AMY = u(101), P_SAM = u(150), P_SAMUEL = u(151);
 const actor = (id: string, o: Partial<Actor>): Actor =>
-  ({ id, role: 'grade', displayName: 'grade login', grade: null, quad: null, gender: null, leaderId: null, ...o } as Actor);
+  ({ id, role: 'oversight', displayName: 'oversight login', grade: null, quad: null, gender: null, leaderId: null, ...o } as Actor);
 const GRADE = actor(GRADE_ID, { grade: 9, gender: 'female' });
 const GRADE2 = actor(GRADE2_ID, { grade: 9, gender: 'male' });
 const CAPS: Capabilities = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live',
@@ -34,7 +34,7 @@ async function setup(o: { caps?: Partial<Capabilities>; checkin?: 'on' | 'off' |
   await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS,
     modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, checkin: o.checkin ?? 'on' } } } as never);
   for (const [id, email] of [[GRADE_ID, 'grade9g'], [GRADE2_ID, 'grade9b']] as const) {
-    await users.save({ id, email, displayName: email, role: 'grade', status: 'active', createdAt: T0, updatedAt: T0 } as never);
+    await users.save({ id, email, displayName: email, role: 'oversight', status: 'active', createdAt: T0, updatedAt: T0 } as never);
   }
   const meta = (takenAt: string) => ({ takenAt, consoleId: CONSOLE });
   await link.replaceMirror('roster', [{ personId: P_AMY, firstName: 'Amy', lastName: 'Adams', gender: 'female', grade: 9, kind: 'student' }], meta('2026-10-16T08:00:00.000Z'));

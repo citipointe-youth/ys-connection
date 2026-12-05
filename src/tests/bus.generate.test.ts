@@ -78,7 +78,7 @@ describe('generate', () => {
     const f = await busFixture({ routing: rec.provider });
     await f.car('Van', 8, ['L1', 'L2']);
     const jess = await f.rider('s1'); await f.rider('s2');
-    await f.svc.saveOwnCar(f.ctx('grade', 'L3'), { car: { name: "Amy's car", seats: 4, plate: null, endsAt: 'last_drop', endsAddress: null, endsPlaceId: null }, riderIds: [jess.id] });
+    await f.svc.saveOwnCar(f.ctx('quad', 'L3'), { car: { name: "Amy's car", seats: 4, plate: null, endsAt: 'last_drop', endsAddress: null, endsPlaceId: null }, riderIds: [jess.id] });
     rec.calls.solve.length = 0;
     await f.svc.generate(f.admin, { mode: 'all' });
     expect(rec.calls.solve[0]!.stops).toHaveLength(1);
@@ -186,7 +186,7 @@ describe('generate', () => {
     await expect(f.svc.addRider(f.admin, { studentId: 's2', newAddress: { address: 'Second St', placeId: 'fake:s2' } }))
       .rejects.toMatchObject({ statusCode: 409, message: 'Sarah is generating routes…' });
     await expect(f.svc.removeRider(f.admin, jess.id)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(f.svc.saveOwnCar(f.ctx('grade', 'L3'),
+    await expect(f.svc.saveOwnCar(f.ctx('quad', 'L3'),
       { car: { name: "Amy's car", seats: 4, plate: null, endsAt: 'last_drop', endsAddress: null, endsPlaceId: null }, riderIds: [jess.id] }))
       .rejects.toMatchObject({ statusCode: 409 });
     expect((await f.svc.getRun(f.admin)).riders).toHaveLength(1); // untouched by the rejected calls
@@ -274,7 +274,7 @@ describe('generate', () => {
     await f.rider('s1');
     await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 400, message: 'Turn on at least one car in Car setup' });
     await f.car('Van', 8, ['L1', 'L2']);
-    await expect(f.svc.generate(f.ctx('grade'), { mode: 'all' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.generate(f.ctx('leader'), { mode: 'all' })).rejects.toMatchObject({ statusCode: 403 });
     await expect(f.svc.generate(f.ctx('quad'), { mode: 'all' })).resolves.toBeTruthy();
   });
 
@@ -283,7 +283,7 @@ describe('generate', () => {
     const s = await f.settings.getSettings();
     await f.settings.updateSettings({ ministryConfig: mergeMinistryConfig(s.ministryConfig, { busMinistry: { coordinatorLeaderIds: ['L1'] } }) });
     await f.car('Van', 8, ['L1', 'L2']); await f.rider('s1');
-    await expect(f.svc.generate(f.ctx('grade', 'L1'), { mode: 'all' })).resolves.toMatchObject({ placed: 1 });
+    await expect(f.svc.generate(f.ctx('quad', 'L1'), { mode: 'all' })).resolves.toMatchObject({ placed: 1 });
   });
 });
 
@@ -425,7 +425,7 @@ describe('undo', () => {
     await f.rider('s1');
     await f.svc.generate(f.admin, { mode: 'all' });
     // Review B: Jess is in the Van now and would be skipped (and a skip-only new trip is not saved), so save no riders.
-    await f.svc.saveOwnCar(f.ctx('grade', 'L3'),
+    await f.svc.saveOwnCar(f.ctx('quad', 'L3'),
       { car: { name: "Amy's car", seats: 4, plate: null, endsAt: 'last_drop', endsAddress: null, endsPlaceId: null }, riderIds: [] });
     expect((await f.svc.getRun(f.admin)).run.undoUntil).toBeNull();
     await expect(f.svc.undo(f.admin)).rejects.toMatchObject({ statusCode: 400 });
@@ -444,7 +444,7 @@ describe('undo', () => {
     const a = await f.car('Van', 8, ['L1', 'L2']);
     const jess = await f.rider('s1');
     const run = (await f.svc.getRun(f.admin)).run;
-    await f.svc.saveOwnCar(f.ctx('grade', 'L3'),
+    await f.svc.saveOwnCar(f.ctx('quad', 'L3'),
       { car: { name: "Amy's car", seats: 4, plate: null, endsAt: 'last_drop', endsAddress: null, endsPlaceId: null }, riderIds: [jess.id] });
     const ownCarRvId = (await f.svc.getRun(f.admin)).riders.find((r) => r.id === jess.id)!.runVehicleId!;
     // Directly re-set a snapshot claiming Jess belongs back on the fleet van — isolates the
@@ -476,7 +476,7 @@ describe('Move re-orders the car', () => {
   it('own car riders are ordered by a single-car solve too', async () => {
     const f = await busFixture({ routing: reversed });
     const jess = await f.rider('s1'); const sam = await f.rider('s2');
-    await f.svc.saveOwnCar(f.ctx('grade', 'L3'), { car: { name: 'Car', seats: 5, plate: null, endsAt: 'last_drop', endsAddress: null, endsPlaceId: null },
+    await f.svc.saveOwnCar(f.ctx('quad', 'L3'), { car: { name: 'Car', seats: 5, plate: null, endsAt: 'last_drop', endsAddress: null, endsPlaceId: null },
       riderIds: [jess.id, sam.id] });
     const v = await f.svc.getRun(f.admin);
     expect(v.riders.find((r) => r.id === sam.id)!.stopOrder).toBe(1);
