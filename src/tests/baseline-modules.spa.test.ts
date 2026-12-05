@@ -122,7 +122,7 @@ async function homeFor(role: string) {
   env.API = { ...env.API, fresh: async (p: string) => { paths.push(p.replace(/=.*/, '=')); return null; } };
   const attn = await runIn(HOME_FNS, env, `await _attnLoad(true);
     const a = { role: S.user.role, errors: 1, unsent: 1, unclear: 1, waiting: 1, offlineAt: 'x', dnc: true, fix: ['a'], needsYou: 1 };
-    return { slot: _attnSlot(S.user.role), lines: _attnLines(a).map((l) => l[1]) };`);
+    return { slot: _attnSlot(S.user), lines: _attnLines(a).map((l) => l[1]) };`);
   const boss = role === 'admin' || role === 'oversight';
   return { body: keys(body), flows: keys(flowsHost.innerHTML), attn: boss ? { slot: !!attn.slot, lines: attn.lines, reads: paths } : null };
 }
