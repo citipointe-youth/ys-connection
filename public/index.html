@@ -2009,7 +2009,7 @@ function _pageNeeds(p) {
 }
 function _loadFailedNow() { return _pageNeeds(S.page).some(p => Cache.failed.has(p) && Cache.getStale(p) === null); }
 // L3 RB-B8: a page painted from an old copy says so, once, at the top.
-function _staleNote() { return _pageNeeds(S.page).some(p => Cache.servedStale.has(p)) ? _stHtml('wait', "Couldn't refresh. Showing the last copy.") : ''; }
+function _staleNote() { return _pageNeeds(S.page).some(p => Cache.servedStale.has(p)) ? _stHtml('wait', "Couldn't refresh. Showing the last copy.", { live: true }) : ''; }
 function setApp(h) {
   const main = document.getElementById('page-main');
   if (h && _loadFailedNow()) h = `<div class="empty" id="load-failed"><div class="empty-title">Couldn't load this</div><div class="empty-sub">Check your signal and try again. Nothing here has changed.</div><button type="button" class="btn btn-secondary" onclick="render()">Try again</button></div>`;
@@ -11926,23 +11926,24 @@ function _lkResults(items, results) {
   _lkRefreshView();
 }
 // L3 DS-X5: one status line (spec 2.5 words). wait + offline adds " · console offline"; ok + at adds the time; bad + onclick is a button.
+// L3 fix S7: role="status" only with opts.live (the one page-level line); row lines are plain, so a repaint is quiet.
 function _stHtml(state, text, opts) {
   const o = opts || {};
   const t = esc(text) + (state === 'wait' && o.offline ? ' · console offline' : '') + (state === 'ok' && o.at ? ' ' + esc(_lkTime(o.at)) : '');
-  return state === 'bad' && o.onclick ? `<button type="button" class="st st-bad" onclick="${esc(o.onclick)}">${t}</button>` : `<span class="st st-${state}" role="status">${t}</span>`;
+  return state === 'bad' && o.onclick ? `<button type="button" class="st st-bad" onclick="${esc(o.onclick)}">${t}</button>` : `<span class="st st-${state}"${o.live ? ' role="status"' : ''}>${t}</span>`;
 }
 function _lkPill() {
   let n = 0;
   try { n = _lkQGet().filter((it) => it.kind !== 'identity').length; } catch (e) {}
   if (LINK.red && n) return _stHtml('bad', 'Not sent. Tap to retry.', { onclick: '_lkRetry()' });
   const off = !!(LINK.status && LINK.status.console && LINK.status.console.online === false);
-  if (n) return _stHtml('wait', n + ' waiting to send', { offline: off });
+  if (n) return _stHtml('wait', n + ' waiting to send', { offline: off, live: true });
   // F-13: off the phone is not in Elvanto: while any of my rows still waits for the console, no saved pill.
   const acts = [];
   Object.keys(LINK.people || {}).forEach((k) => { const d = LINK.people[k] || {}; [].concat(d.people || [], d.leaders || []).forEach((p) => { if (p.mine) acts.push(p.action); }); });
   [LINK.gres, LINK.fres, LINK.mres].forEach((m) => Object.keys(m || {}).forEach((k) => acts.push(m[k])));
-  if (acts.some((a) => a && a.status === 'claimed')) return _stHtml('send', 'Sending…');
-  if (acts.some((a) => a && a.status === 'pending')) return _stHtml('wait', 'Waiting to send', { offline: off });
+  if (acts.some((a) => a && a.status === 'claimed')) return _stHtml('send', 'Sending…', { live: true });
+  if (acts.some((a) => a && a.status === 'pending')) return _stHtml('wait', 'Waiting to send', { offline: off, live: true });
   return '';
 }
 function _lkBoot() {
