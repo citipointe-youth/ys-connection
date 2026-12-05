@@ -31,11 +31,11 @@ function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; sender?
 }
 
 describe('notice push: subscribe / unsubscribe / RBAC / module', () => {
-  it('quad, admin and oversight may subscribe; grade and leader are refused', async () => {
+  it('quad, admin, oversight and (L1 T10) a junior leader may subscribe; a stored grade role is refused', async () => {
     const { svc, subs } = make();
-    for (const [a, n] of [[ADMIN, 'a'], [DIR, 'd'], [JG, 'j']] as const) await expect(svc.subscribe(a, sub(n))).resolves.toEqual({ ok: true, leaderId: null });
-    for (const a of [GR, LD]) await expect(svc.subscribe(a, sub('x'))).rejects.toThrow();
-    expect((await subs.findAll()).length).toBe(3);
+    for (const [a, n] of [[ADMIN, 'a'], [DIR, 'd'], [JG, 'j'], [LD, 'l']] as const) await expect(svc.subscribe(a, sub(n))).resolves.toEqual({ ok: true, leaderId: null });
+    await expect(svc.subscribe(GR, sub('x'))).rejects.toThrow();
+    expect((await subs.findAll()).length).toBe(4);
   });
   it('validates the subscription body', async () => {
     const { svc } = make();

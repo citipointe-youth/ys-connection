@@ -162,6 +162,17 @@ export function isIdCheckTickTarget(u: { role: UserRole; status: string }): bool
 }
 
 /** Who a notice's alert goes to: active admin/oversight (every notice) and the active quad logins it is addressed to. */
+/** L1 (G1-10): who may turn push on for a device: notice:alerts holders, and a junior leader (its own assignments only). */
+export function canUsePush(actor: Pick<Actor, 'role' | 'quad'>): boolean {
+  return can(actor as Actor, 'notice:alerts') || actor.role === 'leader';
+}
+
+/** L1: a junior leader receives only newp_assign; notice:alerts holders any kind. */
+export function receivesAlertKind(u: { role: UserRole; quad?: string | null }, kind: string): boolean {
+  if (u.role === 'leader') return kind === 'newp_assign';
+  return can(u as unknown as Actor, 'notice:alerts');
+}
+
 export function receivesNoticePush(u: { role: UserRole; quad?: string | null; status: string }, recipients: readonly string[]): boolean {
   if (u.status !== 'active') return false;
   if (seesAll(u)) return true;
