@@ -163,12 +163,12 @@ describe('chips per action status (§7.5)', () => {
   it('pending / claimed / answer pending', () => {
     expect(chip(act({}))).toEqual({ label: 'Pending', tone: 'wait', line: 'Waiting for the console.' });
     expect(chip(act({}), ST({ online: false, lastSeenAt: iso(30_000) })).line).toBe('Waiting for the console.'); // F-47(c): no per-row last seen
-    expect(chip(act({ status: 'claimed' })).line).toBe('Sending to Elvanto…');
+    expect(chip(act({ status: 'claimed' })).line).toBe('Sending…'); // L3 WD-X1: four states
     expect(chip(act({ type: 'intakeAnswer' }))).toEqual({ label: 'Pending', tone: 'wait', line: 'Updating plan…' });
   });
   it('claimed reads Saving, never Pending (consent-pending fix 1)', () => {
-    expect(chip(act({ status: 'claimed' }))).toEqual({ label: 'Saving', tone: 'wait', line: 'Sending to Elvanto…' });
-    expect(chip(act({ type: 'consentSave', status: 'claimed', createdAt: iso(40 * 60_000) }))).toEqual({ label: 'Saving', tone: 'wait', line: 'Sending to Elvanto…' });
+    expect(chip(act({ status: 'claimed' }))).toEqual({ label: 'Saving', tone: 'wait', line: 'Sending…' }); // L3 WD-X1: four states
+    expect(chip(act({ type: 'consentSave', status: 'claimed', createdAt: iso(40 * 60_000) }))).toEqual({ label: 'Saving', tone: 'wait', line: 'Sending…' }); // L3 WD-X1: four states
   });
   it('I9b (R2-G7): a sent answer reads Noted, never Saved; the older Save behind it shows', () => {
     const e = makeEnv();

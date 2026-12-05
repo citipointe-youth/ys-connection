@@ -127,7 +127,7 @@ describe('L3 one toast everywhere', () => {
     expect(src).not.toContain(".lines.join(' ')");
     expect(src).toMatch(/'Sent'/);
     expect(src).toMatch(/'Not sent'/);
-    expect(extractFn(html, '_lkPill', '_stHtml')).not.toContain('All saved');
+    expect(extractFn(html, '_lkPill')).not.toContain('All saved');
     expect(html).not.toContain('LINK.flash');
   });
 });

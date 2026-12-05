@@ -235,21 +235,21 @@ describe('Y5 leader wording', () => {
   const statusFns = () => new Function(`
     let LINK = { status: null }; const LK_OFFLINE_MS = 9e5; const S = { user: { role: 'grade' } };
     const _lkSeen = (x) => x; const _lkTime = (x) => x; const _lkOutsideWindow = () => false; const icS = () => ''; const esc = (s) => s;
-    ${withPlain(['_lkStatusText', '_lkStatusHtml'].map((n) => extractFn(HTML, n)).join('\n'))}
+    ${withPlain(['_lkStatusText', '_lkTellAdmin', '_lkStatusHtml', '_lkStatusTone', '_stHtml'].map((n) => extractFn(HTML, n)).join('\n'))}
     return { _lkStatusText, _lkStatusHtml };`)();
   it('"Waiting for the console" and "Console last seen" become "Waiting for Elvanto" and "Elvanto last reached"', () => {
     const f = statusFns();
-    expect(f._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting for Elvanto.');
-    expect(f._lkStatusText({ status: 'pending', reason: null }, '7:02 pm')).toBe('Waiting for Elvanto. Elvanto last reached 7:02 pm');
-    expect(f._lkStatusHtml({ status: 'pending', reason: null }, '7:02 pm')).toBe('Saving…'); // plain pass 2026-10-25: a grade login
+    expect(f._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting to send'); // L3 WD-X1: four states
+    expect(f._lkStatusText({ status: 'pending', reason: null }, '7:02 pm')).toBe('Waiting to send'); // L3 WD-X1: four states
+    expect(f._lkStatusHtml({ status: 'pending', reason: null }, '7:02 pm')).toBe('<span class="st st-wait" role="status">Waiting to send · console offline</span>'); // L3 WD-X1: four states
   });
   it('controller ruling: the other leader-visible status lines say Elvanto, not console', () => {
     const f = statusFns();
     const old = new Date(Date.now() - 16 * 60000).toISOString();
-    expect(f._lkStatusText({ status: 'pending', reason: null, createdAt: old })).toBe('Not sent to Elvanto yet (since ' + old + ').');
+    expect(f._lkStatusText({ status: 'pending', reason: null, createdAt: old })).toBe('Waiting to send'); // L3 WD-X1: four states
     for (const reason of ['console-cannot-read', 'unknown', 'never-heard-of']) {
-      expect(f._lkStatusText({ status: 'refused', reason }), reason).toBe('This did not go through. Do it in Elvanto.');
-      expect(f._lkStatusHtml({ status: 'refused', reason }), reason).toBe("Couldn't save. Try again, or tell the admin."); // plain pass
+      expect(f._lkStatusText({ status: 'refused', reason }), reason).toBe("Couldn't save. Try again, or tell the admin."); // L3 WD-X1: four states (a grade login)
+      expect(f._lkStatusHtml({ status: 'refused', reason }), reason).toContain('t save. Try again, or tell the admin.'); // L3 WD-X1: four states
     }
   });
   it('the dead ends say the next step', () => {

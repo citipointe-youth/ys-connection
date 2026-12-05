@@ -11177,18 +11177,18 @@ function _nyHostDraw() { const el = document.getElementById('ny-hostc'); if (el)
 function _nyPickHost(then) { _lkIamPick(() => { _nyHostDraw(); if (then) then(); }); }
 function _nyMessage(r) {
   const m = _nyMessageRaw(r);
-  return Object.assign(m, { lines: m.lines.map(_lkSys) }); // E: a non-boss reads "the system", not Elvanto
+  return m; // L3 WD-X1: one wording for every role; a success line does not name Elvanto
 }
 function _nyMessageRaw(r) {
   if (r.dryRun) return { tone: 'good', retryParent: false, lines: ['Test mode: nothing was sent to Elvanto.'] };
   if (r.result !== undefined && r.student === undefined) { // bus consent form (one form, no parent step)
     const bl = [];
     if (r.repeat) bl.push('This was already sent a moment ago, so it was not sent again.');
-    bl.push(r.result === 'sent' ? 'Bus consent form is in Elvanto.' : r.result === 'failed' ? "Bus consent form wasn't accepted by Elvanto." : "Bus consent form was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again.");
+    bl.push(r.result === 'sent' ? 'Bus consent form was sent.' : r.result === 'failed' ? "Bus consent form wasn't accepted by Elvanto." : "Bus consent form was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again.");
     if (r.queued) bl.push('Saved for the admin to resend.');
     return { tone: r.result === 'sent' ? 'good' : r.result === 'failed' ? 'bad' : 'warn', retryParent: false, lines: bl };
   }
-  const say = { sent: 'is in Elvanto.', failed: "wasn't accepted by Elvanto.", unconfirmed: "was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again." };
+  const say = { sent: 'was sent.', failed: "wasn't accepted by Elvanto.", unconfirmed: "was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again." };
   const lines = [];
   if (r.repeat) lines.push('This was already sent a moment ago, so it was not sent again.');
   if (r.student !== 'skipped') lines.push('Student form ' + say[r.student]);
@@ -11203,7 +11203,7 @@ function _nyMessageRaw(r) {
 // Vercel itself answers a bare 502 when a function dies, possibly after the student POST. Anything else may have landed in Elvanto.
 function _nyErrorText(e) {
   if (['BAD_REQUEST', 'MODULE_DISABLED', 'RATE_LIMITED', 'ELVANTO_UNREACHABLE', 'ELVANTO_FORM_CHANGED', 'ELVANTO_NOT_SET'].includes(e.code)) return { unsent: true, text: e.message };
-  return { unsent: false, text: _lkSys("We don't know if the forms went in. Check the forms list in Elvanto before sending again.") };
+  return { unsent: false, text: "We don't know if the forms went in. Check the forms list in Elvanto before sending again." };
 }
 // Date of birth (T11): typed as DD/MM/YYYY, slashes added as you type. The server still gets YYYY-MM-DD,
 // the same value the old date picker sent. Digits only are kept, so backspace works the normal way.
@@ -11307,7 +11307,7 @@ function renderNewYouth() {
   const who = NY.last ? `${NY.last.firstName} ${NY.last.lastName}` : '';
   if (NY.sending) { // the host left mid-send and came back: the reply is still on its way
     setApp(shell(`<div class="ph"><h1>New person</h1></div>
-      <div class="card">${who ? `<p><strong>${esc(who)}</strong></p>` : ''}<p>${_lkSys('Sending to Elvanto...')}</p><p>Stay on this screen until it says whether the forms went in.</p></div>`));
+      <div class="card">${who ? `<p><strong>${esc(who)}</strong></p>` : ''}<p>Sending…</p><p>Stay on this screen until it says whether the forms went in.</p></div>`));
     return;
   }
   if (NY.unknown) { // an unknown outcome is a result page, not a pre-filled form with a ready Send button
@@ -11345,7 +11345,7 @@ function renderNewYouth() {
   if (!pend || !pend.id || !(Date.now() - pend.at < 864e5)) pend = null;
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph"><h1>New person</h1></div>
-    ${pend ? `<div class="card"><p>A send for ${esc(pend.first || 'someone')} at ${esc(pendAt)} didn't finish on this phone. ${_lkSys('Check Elvanto before sending again.')}</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
+    ${pend ? `<div class="card"><p>A send for ${esc(pend.first || 'someone')} at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
     ${NY.sibling ? `<div class="card">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
     <form id="ny-form" onsubmit="nySend(event)" novalidate autocomplete="off">
     <div class="card lk-svc" id="ny-hostc">${_nyHostHtml()}</div>
@@ -11373,7 +11373,7 @@ function renderNewYouth() {
       <p class="fl">The student has texted or called their parent to say where they are.</p>
     </div>
     ${NY.error ? `<div class="card" id="ny-err"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
-    <button class="btn btn-primary btn-full" id="ny-send" type="submit">${_lkSys('Send to Elvanto')}</button>
+    <button class="btn btn-primary btn-full" id="ny-send" type="submit">Send</button>
     </form>`));
   // setApp keeps the scroll position, and a failed send leaves the host at the bottom: bring the card into view.
   const errEl = NY.error && document.getElementById('ny-err');
@@ -11536,65 +11536,71 @@ function _lkDayCheck() {
 }
 // The leader line for one action (contract §5.3 / §5.4, word for word; X9 picks some lines by type). Two app-only
 // statuses: 'queued' (still on this phone) and 'mirror' (checked in on the kiosk; no app row).
+// L3 WD-X1: four states for every role (Waiting to send / Sending… / Saved / the reason). A reason is [boss, plain]
+// where the words differ (a boss does it in Elvanto; everyone else tells the admin), else one string. No word swap layer;
+// a success line never names Elvanto. The console-offline suffix and the time come from _stHtml in _lkStatusHtml.
 function _lkStatusText(row, lastSeen) {
   if (!row) return '';
+  const LK_TELL = 'Tell the admin.', LK_RETRY = "Couldn't save. Try again, or tell the admin.";
   const R = {
-    'locked': "This isn't connected yet. Do it in Elvanto.",
-    'no-room': "No check-in room found for this person. Tap again in a few minutes, or check in on the kiosk.",
-    'person-unknown': "This person isn't in Elvanto any more.",
+    'locked': ["This isn't connected yet. Do it in Elvanto.", "This isn't connected yet. Tell the admin."],
+    'no-room': 'No check-in room found for this person. Tap again in a few minutes, or check in on the kiosk.',
+    'person-unknown': ["This person isn't in Elvanto any more.", LK_RETRY],
     'report-exists': "There's already a report for that date. Edit it.",
-    'report-not-found': 'This report changed in Elvanto. Reload and try again.',
-    'report-changed': 'This report changed in Elvanto. Reload and try again.',
+    'report-not-found': ['This report changed in Elvanto. Reload and try again.', 'This report changed. Reload and try again.'],
+    'report-changed': ['This report changed in Elvanto. Reload and try again.', 'This report changed. Reload and try again.'],
     'member-left': "Someone ticked isn't in this group now. Reload.",
     'not-in-group': "Someone ticked isn't in this group now. Reload.",
-    'multi-service': 'Edit this report in Elvanto.',
-    'unkept-notes': 'Edit this report in Elvanto.',
-    'note-too-long': 'Edit this report in Elvanto.',
-    'service-not-offered': "Elvanto doesn't offer that service for this date. Pick another, or do it in Elvanto.",
+    'multi-service': ['Edit this report in Elvanto.', LK_TELL],
+    'unkept-notes': ['Edit this report in Elvanto.', LK_TELL],
+    'note-too-long': ['Edit this report in Elvanto.', LK_TELL],
+    'service-not-offered': ["Elvanto doesn't offer that service for this date. Pick another, or do it in Elvanto.", "That service isn't on for this date. Pick another, or tell the admin."],
     'did-not-meet-conflict': 'Untick everyone, or untick Group did not meet.',
-    'step-moved': 'This step changed in Elvanto. Reload and try again.',
-    'assignee-needed': "Pick who gets the next step, or Elvanto's usual pick, then Complete again.",
+    'step-moved': ['This step changed in Elvanto. Reload and try again.', 'This step changed. Reload and try again.'],
+    'assignee-needed': ["Pick who gets the next step, or Elvanto's usual pick, then Complete again.", LK_TELL], // r21: only admin/oversight have the picker
     'ambiguous-first-timer': 'Two new people have this name. Check in on the kiosk.',
-    'too-old': 'Too late to send. Do it in Elvanto.',
-    'not-landed': "It didn't save. Do it in Elvanto.",
-    'console-cannot-read': 'This did not go through. Do it in Elvanto.',
-    'unknown': 'This did not go through. Do it in Elvanto.',
-    'lease-lost': 'Not sure it saved. The admin is checking Elvanto.',
-    'note-unreadable': "This note couldn't be read. Do it in Elvanto.",
+    'too-old': ['Too late to send. Do it in Elvanto.', 'Too late to send. Tell the admin.'],
+    'not-landed': ["It didn't save. Do it in Elvanto.", LK_RETRY],
+    'console-cannot-read': ['This did not go through. Do it in Elvanto.', LK_RETRY],
+    'unknown': ['This did not go through. Do it in Elvanto.', LK_RETRY],
+    'lease-lost': ['Not sure it saved. The admin is checking Elvanto.', "Still checking. Don't tap again. Tell the admin if it doesn't clear."],
+    'note-unreadable': ["This note couldn't be read. Do it in Elvanto.", "This note couldn't be read. Tell the admin."],
     'stale': 'Someone else changed this after your tap. Reload.',
-    'group-unknown': "This group isn't in Elvanto any more. Reload.",
-    'leader-member': 'Remove a leader in Elvanto.',
-    'saved-before': 'Saved before but not showing in Elvanto. Check in Elvanto.',
+    'group-unknown': ["This group isn't in Elvanto any more. Reload.", LK_RETRY],
+    'leader-member': ['Remove a leader in Elvanto.', LK_TELL],
+    'saved-before': ['Saved before but not showing in Elvanto. Check in Elvanto.', 'Saved before but not showing. Tell the admin.'],
   };
+  const say = (x) => (Array.isArray(x) ? _lkSay(x[0], x[1]) : x);
   switch (row.status) {
-    case 'queued': return 'Waiting to send.';
-    case 'mirror': return 'In Elvanto.';
-    case 'pending': return row.reason === 'awaiting-approval' ? 'Waiting for the new-person form to be approved.'
-      // D6: open over 15 min (the server sweeps it too-old later): console online = busy with older saves (N02, the
-      // _ikChip wording); otherwise say since when.
-      : row.createdAt && Date.now() - Date.parse(row.createdAt) > LK_OFFLINE_MS
-        ? (typeof LINK !== 'undefined' && LINK.status && LINK.status.console && LINK.status.console.online ? 'Queued behind other saves.' : 'Not sent to Elvanto yet (since ' + _lkSeen(row.createdAt) + ').')
-      : 'Waiting for Elvanto.' + (lastSeen ? ' Elvanto last reached ' + lastSeen : _lkOutsideWindow() ? ' Usually under a minute.' : ''); // GAP-3: a pending row makes the console claim in 10 s
-    case 'claimed': return 'Sending to Elvanto…';
-    case 'sent': if (row.type === 'removeFromFlowStep') return row.reason === 'already' ? 'Not in this step any more.' : 'Removed from the step in Elvanto' + (row.resultAt ? ' ' + _lkTime(row.resultAt) : '');
-      if (row.reason === 'already') return row.type === 'completeStep' ? "Done once already. If it's back on the list, do it in Elvanto." : 'Already in Elvanto';
-      return 'In Elvanto' + (row.resultAt ? ' ' + _lkTime(row.resultAt) : '');
+    case 'queued': return 'Waiting to send';
+    case 'mirror': return 'Checked in'; // made at the door in Elvanto (L5 CI-Q3 keeps the verb)
+    case 'pending': return row.reason === 'awaiting-approval' ? 'Waiting for the new-person form to be approved.' : 'Waiting to send';
+    case 'claimed': return 'Sending…';
+    case 'sent': if (row.reason === 'already' && row.type === 'completeStep') return _lkSay("Done once already. If it's back on the list, do it in Elvanto.", "Done once already. If it's back on the list, tell the admin.");
+      return 'Saved';
     case 'refused': if (row.reason === 'no-room' && row.type === 'checkOut') return 'Checked in with no room, so there is nothing to check out.'; // T6 (2026-10-21)
-      if (row.reason === 'assignee-needed' && row.type === 'reassignStep') return "That leader isn't on this step's list in Elvanto. Pick someone from the list."; // rev 22
-      if (row.code === 'CONSENT_CHECK_FIRST') return 'Do the consent check first (New youth & consent).';
+      if (row.reason === 'assignee-needed' && row.type === 'reassignStep') return _lkSay("That leader isn't on this step's list in Elvanto. Pick someone from the list.", LK_TELL); // rev 22
+      if (row.code === 'LINK_BUSY_ROW') return 'Already saving. Wait a moment.';
+      if (row.code === 'CONSENT_CHECK_FIRST') return _lkSay('Do the consent check first (New youth & consent).', LK_TELL);
       if (row.code === 'CONSENT_FLOW_UNKNOWN') return "Can't check consent. This year's New People flow wasn't found. Ask your admin.";
-      return R[row.reason] || row.message || R.unknown;
-    case 'unclear': return 'Not sure it saved. The admin is checking Elvanto.';
+      if (R[row.reason]) return say(R[row.reason]);
+      return row.message ? _lkSay(row.message, _lkTellAdmin(row.message, LK_RETRY)) : say(R.unknown);
+    case 'unclear': return say(R['lease-lost']);
     case 'cancelled': return 'Cancelled.';
   }
   return '';
 }
-// The status line as HTML: the contract's tick is the SVG check icon (the SPA has no Unicode symbols).
+// A server line for a non-boss: "Do it in Elvanto." -> "Tell the admin."; a line still naming Elvanto, the console or an error -> fallback.
+function _lkTellAdmin(t, fallback) {
+  const s = String(t || '').replace(/(Do|do) (it|this) (in Elvanto|there)( as usual| for now)?./g, (m, d) => (d === 'Do' ? 'Tell' : 'tell') + ' the admin.');
+  return /Elvanto|console|validation|error/i.test(s) ? fallback : s;
+}
+// The status line as HTML: one .st line (L3 DS-X5); ok rows carry their time, waiting rows say when the console is offline.
 function _lkStatusHtml(row, lastSeen) {
-  let t = _lkStatusText(row, lastSeen);
-  // F-35 + plain-language pass: only the admin logins work in Elvanto; everyone else gets plain words.
-  if (t && !_lkBoss()) t = _lkPlainStatus(row, t);
-  return t ? (row.status === 'sent' ? icS('check') + ' ' : '') + esc(t) : '';
+  const t = _lkStatusText(row, lastSeen);
+  if (!t) return '';
+  const tone = _lkStatusTone(row), s = row.status;
+  return _stHtml(s === 'claimed' ? 'send' : tone === 'ok' || tone === 'bad' ? tone : 'wait', t, { at: s === 'sent' ? row.resultAt : undefined, offline: !!lastSeen && (s === 'queued' || s === 'pending') });
 }
 function _lkStatusTone(row) {
   const s = row && row.status;
@@ -11651,47 +11657,19 @@ function _lkOfflineSince(st, now) {
 function _lkDncText() { return "Do not contact isn't fully on yet. Finish Matching in Admin > Elvanto link."; }
 function _lkBoss() { const r = S.user && S.user.role; return r === 'admin' || r === 'oversight'; }
 // Leader plain-language pass (operator 2026-10-25): bosses (admin, oversight) keep every technical word; everyone else
-// gets the plain line. _lkSay(boss, plain) picks one; _lkSys swaps Elvanto for "the system" (new person, bus forms).
+// gets the plain line. _lkSay(boss, plain) picks one.
 function _lkSay(boss, plain) { return _lkBoss() ? boss : plain; }
-function _lkSys(t) { return _lkBoss() || !t ? t : String(t).replace(/(^|[.!?] )Elvanto\b/g, '$1The system').replace(/\bElvanto\b/g, 'the system'); }
 // The API wrapper's error text: a non-boss gets a plain line for a 5xx or a technical code; plain 4xx business
 // messages ("There's already a report for that date. Edit it.") pass through. Elvanto form errors keep their meaning.
 function _plainErr(method, status, code, msg) {
   if (_lkBoss()) return msg;
   code = String(code || '');
-  if (/^ELVANTO_/.test(code)) return _lkSys(msg);
+  if (/^ELVANTO_/.test(code)) return "Couldn't save. Try again."; // L3 WD-X1: a boss gets the Elvanto words unchanged
   if (code === 'LINK_BUSY_ROW') return 'Already saving. Wait a moment.';
   if (status >= 500 || /^(VALIDATION_ERROR|MODULE_DISABLED|INTERNAL|LINK_)/.test(code)) return method === 'GET' ? "Couldn't load. Try again." : "Couldn't save. Try again.";
   return msg;
 }
-// A refused batch toast for a non-boss (A10): the F-35 rewrite; a line that still names Elvanto or the console is
-// technical, so it reads "Couldn't save. Try again." Plain business lines ("Still sending, try again in a minute.") stay.
-function _lkPlainToast(say) {
-  const t = say.replace(/(Do|do) (it|this) (in Elvanto|there)( as usual| for now)?\./g, (m, d) => (d === 'Do' ? 'Tell' : 'tell') + ' the admin.')
-    .replace(/(Edit this report|Remove a leader|Check them out) in Elvanto\./, 'Tell the admin.');
-  return /Elvanto|console|validation|error/i.test(t) ? "Couldn't save. Try again." : t;
-}
-// A status line in plain words for a non-boss (A2-A4, A8): saving / saved / couldn't save, no Elvanto.
-function _lkPlainStatus(row, t) {
-  const s = row.status;
-  if (s === 'mirror') return 'Checked in';
-  if (s === 'claimed' || (s === 'pending' && row.reason !== 'awaiting-approval')) return /^(Queued|Not sent)/.test(t) ? 'Still saving…' : 'Saving…';
-  if (s === 'sent' && row.type === 'removeFromFlowStep' && row.reason !== 'already') return 'Removed from the step';
-  if (s === 'sent' && !(row.reason === 'already' && row.type === 'completeStep')) return 'Saved';
-  if (s === 'refused' && row.code === 'LINK_BUSY_ROW') return 'Already saving. Wait a moment.';
-  if (s === 'refused' && row.code === 'CONSENT_CHECK_FIRST') return 'Tell the admin.';
-  // An unmapped reason shows the server's own line only when it is plain (no Elvanto/console words), e.g. "Already in this group."
-  const unmapped = s === 'refused' && _lkStatusText(Object.assign({}, row, { message: '' })) === 'This did not go through. Do it in Elvanto.'
-    && !/^(unknown|console-cannot-read)$/.test(row.reason || '');
-  if (unmapped && row.message && !/Elvanto|console|validation|error/i.test(row.message)) return row.message;
-  if (s === 'unclear' || (s === 'refused' && row.reason === 'lease-lost')) return "Still checking. Don't tap again — tell the admin if it doesn't clear.";
-  if ((unmapped || (s === 'refused' && /^(lease-lost|not-landed|stale|group-unknown|person-unknown|no-room|unknown|console-cannot-read)$/.test(row.reason || '')))
-    && !(row.reason === 'no-room' && row.type === 'checkOut')) return "Couldn't save. Try again, or tell the admin.";
-  return t.replace(/(Do|do) (it|this) (in Elvanto|there)( as usual| for now)?\./g, (m, d) => (d === 'Do' ? 'Tell' : 'tell') + ' the admin.')
-    .replace(/(Edit this report|Remove a leader) in Elvanto\./, 'Tell the admin.')
-    .replace(/^Pick who gets the next step, .*Complete again\.$/, 'Tell the admin.') // r21: only admin/oversight have the picker
-    .replace(/ in Elvanto\b/g, '').replace(/^Elvanto\b/, 'The system').replace(/\bElvanto\b/g, 'the system');
-}
+
 function _lkOfflineHtml() {
   const at = _lkBoss() ? _lkOfflineSince(LINK.status, Date.now()) : '';
   return at ? `<div class="lk-alert bad" role="status">${icS('alert')}<div>No link to Elvanto since ${esc(_lkSeen(at))}. Your taps send later.</div></div>` : ''; // F-12 wording, F-51 status
@@ -11874,7 +11852,7 @@ function _lkResults(items, results) {
     } else if (it.kind === 'action' && it.type === 'reassignStep') { // rev 22: the Elvanto half of a Reassign (the YS half already saved)
       if (r.outcome === 'refused') say = r.message || say;
       else if (r.outcome === 'duplicate') say = _lkSay('Saved in YS. An earlier Elvanto change for this person is still being sent; try again in a minute.', 'Saved. An earlier change for this person is still being sent; try again in a minute.');
-      else if (r.outcome === 'saved' || r.outcome === 'replay') say = say || _lkSay('Changes the leader in Elvanto too.', 'Changes the leader in the system too.');
+      else if (r.outcome === 'saved' || r.outcome === 'replay') say = say || _lkSay('Changes the leader in Elvanto too.', 'Changes the leader too.');
     } else if (it.kind === 'action' && it.type === 'firstTimerCheckIn') { // a tap queued by an older build: nothing shows it now
     } else if (it.kind === 'action') {
       const svc = it.payload && it.payload.serviceTimeId, pid = it.payload && it.payload.personId;
@@ -11926,7 +11904,7 @@ function _lkResults(items, results) {
   LINK.fails = 0; LINK.red = false;
   if (rate) toast('Too many taps. Wait a minute.', 4000);
   // B10 (F-35, same rewrite as _lkStatusHtml): refused check-out / undo toasts tell a leader to tell the admin.
-  else if (say) toast(_lkBoss() ? say : _lkPlainToast(say), 5000);
+  else if (say) toast(_lkSay(say, _lkTellAdmin(say, "Couldn't save. Try again.")), 5000);
   // A good batch with more left (none rate-limited, all answered) goes again in 300 ms: a 160-tap backlog drains in
   // about a second, not 15 s steps (B14 / APP-22).
   if (left.length) _lkSchedule(rate || unanswered ? 15000 : 300);
@@ -14306,7 +14284,7 @@ function _ikChip(row, st, rows) {
   if (!a) return (row && row.actions || []).some((x) => x && x.type === 'intakeAnswer' && x.status === 'sent') ? { label: 'Noted', tone: 'ok', line: 'Answer noted. The plan is updated.' } : null; // I9b (R2-G7): "Saved" is for Elvanto writes
   if (_ikOpenAct(a)) {
     // Consent-pending fix 1: claimed = the console has it and is writing (a row takes ~5 min).
-    if (a.status === 'claimed') return { label: 'Saving', tone: 'wait', line: 'Sending to Elvanto…' };
+    if (a.status === 'claimed') return { label: 'Saving', tone: 'wait', line: 'Sending…' }; // L3 WD-X1
     // D6: still not leased after 15 min. Console online = it is busy with older saves (drained oldest first); off = say since when.
     if (Date.now() - Date.parse(a.createdAt) > 15 * 60e3) {
       if (!(st && st.console && st.console.online)) return { label: 'Pending', tone: 'wait', line: "Console hasn't picked this up yet (since " + _lkSeen(a.createdAt) + ')' };
@@ -17318,14 +17296,14 @@ function _bcConfirmHtml(parent) {
   return `<div class="mo-title">Before you submit</div>
   <label class="cbx-row"><input type="checkbox" id="bc-agree" onchange="document.getElementById('bc-submit').disabled = !this.checked"> ${esc('I read the declaration to ' + (parent || 'the parent') + ' and they agreed')}</label>
   <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="busConsentForm(BUS.bc.who, true)">Back</button>
-  <button type="button" class="btn btn-primary" id="bc-submit" disabled onclick="_bcSend()">${_lkSys('Submit to Elvanto')}</button></div>`;
+  <button type="button" class="btn btn-primary" id="bc-submit" disabled onclick="_bcSend()">Submit</button></div>`;
 }
 function _bcResultText(r) {
   const m = _bcResultRaw(r);
-  return Object.assign(m, { lines: m.lines.map(_lkSys) }); // F: a non-boss reads "the system", not Elvanto
+  return m; // L3 WD-X1: one wording for every role
 }
 function _bcResultRaw(r) {
-  if (r.result === 'sent') return { tone: 'ok', lines: ['Sent to Elvanto.', r.dropoff ? 'Drop-off: ' + r.dropoff : 'Tell the parent the drop-off location shows after the form is in.'] };
+  if (r.result === 'sent') return { tone: 'ok', lines: ['Sent.', r.dropoff ? 'Drop-off: ' + r.dropoff : 'Tell the parent the drop-off location shows after the form is in.'] };
   if (r.result === 'failed') return { tone: 'bad', lines: ['Elvanto did not take the form.', r.queued ? 'It is saved for the admin to resend.' : 'Use the paper form and tell the admin.'] };
   return { tone: 'warn', lines: ["We don't know if the form went in.", 'Check the bus consent form in Elvanto before sending again.'] };
 }

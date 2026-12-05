@@ -40,3 +40,44 @@ describe('L3 status line', () => {
     expect(pill({})).toBe('');
   });
 });
+
+// L3 Y22 (WD-X1, WD-?1, CI-?2): four states for every role; a reason differs only where a boss goes to Elvanto.
+describe('L3 one status vocabulary', () => {
+  (globalThis as any).__role = 'admin';
+  const f = loadFns(['_lkStatusText', '_lkTellAdmin', '_lkStatusHtml', '_lkStatusTone', '_stHtml', 'esc', '_lkTime', '_lkSay', '_lkBoss'],
+    PRE + ' var S = { get user() { return { role: globalThis.__role }; } };');
+  const rows: [any, string][] = [
+    [{ status: 'queued' }, 'Waiting to send'],
+    [{ status: 'pending', reason: null }, 'Waiting to send'],
+    [{ status: 'pending', reason: 'awaiting-approval' }, 'Waiting for the new-person form to be approved.'],
+    [{ status: 'claimed' }, 'Sending…'],
+    [{ status: 'sent', type: 'checkIn' }, 'Saved'],
+    [{ status: 'sent', type: 'removeFromFlowStep' }, 'Saved'],
+    [{ status: 'sent', type: 'checkIn', reason: 'already' }, 'Saved'],
+    [{ status: 'mirror' }, 'Checked in'],
+  ];
+  for (const role of ['admin', 'quad']) {
+    for (const [row, want] of rows) {
+      it(`${role}: ${row.status}${row.reason ? ' ' + row.reason : ''}${row.type ? ' ' + row.type : ''}`, () => {
+        (globalThis as any).__role = role;
+        expect(f._lkStatusText(row)).toBe(want);
+      });
+    }
+  }
+  it('sent with resultAt shows the time; the html is a .st line', () => {
+    expect(f._lkStatusHtml({ status: 'sent', resultAt: '2026-12-05T09:14:00Z' })).toBe('<span class="st st-ok" role="status">Saved 9:14 am</span>');
+    expect(f._lkStatusHtml({ status: 'claimed' })).toContain('st st-send');
+  });
+  it('too-old: admin does it in Elvanto, a quad login tells the admin', () => {
+    (globalThis as any).__role = 'admin';
+    expect(f._lkStatusText({ status: 'refused', reason: 'too-old' })).toBe('Too late to send. Do it in Elvanto.');
+    (globalThis as any).__role = 'quad';
+    expect(f._lkStatusText({ status: 'refused', reason: 'too-old' })).toBe('Too late to send. Tell the admin.');
+  });
+  it('no line says "the system" or puts Elvanto on a waiting or success line; the layer is gone', () => {
+    const all = ['admin', 'quad'].flatMap((role) => { (globalThis as any).__role = role; return rows.map(([r]) => f._lkStatusText(r)); });
+    for (const t of all) expect(t).not.toMatch(/the system|In Elvanto|Waiting for Elvanto|Sending to Elvanto/i);
+    expect(html).not.toMatch(/function (_lkSys|_lkPlainStatus|_lkPlainToast)\(/);
+    expect(html.slice(html.indexOf('</style>')).replace(/\/\/.*$/gm, '')).not.toMatch(/the system/i);
+  });
+});

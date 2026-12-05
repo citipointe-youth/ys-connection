@@ -260,7 +260,7 @@ describe('Y2b Flow step kinds from config', () => {
     expect(banner('admin')).toBe(false);
   });
   it('a refused step-0 Complete (CONSENT_FLOW_UNKNOWN) shows the plain sentence', () => {
-    const t = loadFns(['_lkStatusText'], 'function _lkTime() { return ""; } function _lkOutsideWindow() { return false; }', ['_lkStatusText'])._lkStatusText;
+    const t = loadFns(['_lkStatusText', '_lkTellAdmin'], 'function _lkTime() { return ""; } function _lkOutsideWindow() { return false; }', ['_lkStatusText'])._lkStatusText;
     expect(t({ status: 'refused', code: 'CONSENT_FLOW_UNKNOWN', reason: null, message: '' }))
       .toBe("Can't check consent. This year's New People flow wasn't found. Ask your admin.");
   });
