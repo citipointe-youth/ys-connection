@@ -81,6 +81,12 @@ export class SupabaseStudentRepository implements IStudentRepository {
     return rows.length > 0;
   }
 
+  async setPhone(id: string, field: 'mobile' | 'parentPhone', value: string): Promise<void> {
+    const enc = encryptPhoneFields({ id, mobile: value, parentPhone: value }); // AAD students:<col>:<id>, as save()
+    if (field === 'mobile') await this.sql`update students set mobile = ${enc.mobile}, updated_at = now() where id = ${id}`;
+    else await this.sql`update students set parent_phone = ${enc.parent_phone}, updated_at = now() where id = ${id}`;
+  }
+
   async findById(id: string): Promise<Student | null> {
     const rows = await this.sql`select * from students where id = ${id}`;
     return rows[0] ? toStudent(rows[0]) : null;

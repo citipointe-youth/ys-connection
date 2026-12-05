@@ -26,9 +26,17 @@ export interface IntakePushMeta {
 }
 export type IntakeRowWrite = Omit<IntakeRowLite, 'mode' | 'date' | 'takenAt' | 'doneAt' | 'declined'> & { detail: unknown; declined?: boolean };
 
+/** L2 design 3.2: known key = stored || (pushed && no open undo); a new key = pushed. Both repos apply it. */
+export const declinedOf = (held: Map<string, boolean>, x: { key: string; declined?: boolean }, undoOpen?: Set<string>) =>
+  held.has(x.key) ? held.get(x.key)! || (x.declined === true && !undoOpen?.has(x.key)) : x.declined === true;
+
 export interface ILinkIntakeRepository {
   /** takenAt <= the stored one for (mode, date) -> not applied. Done rows are stored without detail. Clears refreshAskedAt. */
-  replace(mode: IntakeMode, meta: IntakePushMeta, rows: IntakeRowWrite[]): Promise<{ applied: boolean; rows: number }>;
+  /** L2 (CH-X2, design 3.2): YS owns `declined`. A key already held keeps YS's value, and a pushed `declined: true` can only turn it on
+   *  (not while an undo for that key is open, `opts.undoOpen`); a key YS never held for that date is seeded from the push. */
+  replace(mode: IntakeMode, meta: IntakePushMeta, rows: IntakeRowWrite[], opts?: { undoOpen?: Set<string> }): Promise<{ applied: boolean; rows: number }>;
+  /** L2: an accepted Decline / Undo (intakeMark of mode intake|consent). false = no such row. */
+  setDeclined(mode: IntakeMode, date: string, key: string, declined: boolean): Promise<boolean>;
   dates(mode?: IntakeMode): Promise<IntakeDateRow[]>;
   rows(mode: IntakeMode, date?: string): Promise<IntakeRowLite[]>;
   /** The decrypted detail; `unreadable` when it would not decrypt (detail is then null). */

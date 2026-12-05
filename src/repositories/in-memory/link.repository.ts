@@ -7,7 +7,7 @@ import type { ActionType, ClaimArgs, ClaimedRow, ConsoleRow, LinkFlowAssign, Lin
 } from '../../core/link-types';
 import { LinkIdExists, LinkOpenDuplicate } from '../../core/errors/link-errors';
 import { applyOutcome } from '../../services/link-rules';
-import { INTAKE_TYPES, stickyConsent } from '../../core/link-contract';
+import { INTAKE_TYPES, isDnc, stickyConsent } from '../../core/link-contract';
 
 const INTAKE = INTAKE_TYPES as readonly string[];
 
@@ -105,7 +105,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
   async housekeep(): Promise<void> { // RB-Q1: the §4.3 purges, out of claim()
     const now = this.nowMs();
     for (const [k, r] of this.rosterRows) {
-      if (!r.active && (r.match === 'none' || r.match === 'ignored') && Date.parse(r.updatedAt) < now - 90 * DAY) this.rosterRows.delete(k);
+      if (!r.active && (r.match === 'none' || r.match === 'ignored') && !isDnc(r.consent) && Date.parse(r.updatedAt) < now - 90 * DAY) this.rosterRows.delete(k);
     }
     for (const { row } of this.outbox.values()) {
       if (PURGEABLE.includes(row.status) && row.note !== null && Date.parse(row.createdAt) < now - 30 * DAY) row.note = null;
@@ -113,9 +113,10 @@ export class InMemoryLinkRepository implements ILinkRepository {
     this.log = this.log.filter((l) => Date.parse(l.at) >= now - 400 * DAY);
     // X19: an intake row's note goes once it is final; the row itself after 14 days.
     for (const [id, { row }] of this.outbox) {
+      if (row.type === 'phoneEdit' && row.status !== 'pending' && row.status !== 'claimed') row.note = null; // L2 T20a: the wipe backstop
       if (!INTAKE.includes(row.type) || row.status === 'pending' || row.status === 'claimed') continue;
       row.note = null;
-      if (Date.parse(row.createdAt) < now - 14 * DAY) this.outbox.delete(id);
+      if (row.status !== 'unclear' && Date.parse(row.createdAt) < now - 14 * DAY) this.outbox.delete(id);
     }
   }
 
@@ -129,7 +130,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
       if (row.status === 'claimed' && row.leaseOwner !== a.console.consoleId && row.leaseUntil
         && Date.parse(row.leaseUntil) < now - a.leaseLostMs) { // B1 / X6: the owner reclaims its own rows instead
         Object.assign(row, { status: 'unclear', reason: 'lease-lost', resultAt: nowIso, updatedAt: nowIso });
-        a.swept?.push({ type: row.type, reason: 'lease-lost' });
+        a.swept?.push({ id: row.id, type: row.type, reason: 'lease-lost' });
       }
     }
     // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases (never shortens one, never revives one).
@@ -160,7 +161,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     for (const { row } of due) {
       const reclaimed = row.status === 'claimed';
       const live = reclaimed && Date.parse(row.leaseUntil!) >= now; // R19-L4: own live lease re-handed = same attempt
-      Object.assign(row, { status: 'claimed', leaseOwner: a.console.consoleId,
+      Object.assign(row, { status: 'claimed', leaseOwner: a.console.consoleId, claimedAt: row.status === 'pending' ? nowIso : row.claimedAt ?? null,
         leaseUntil: new Date(now + a.leaseSeconds * 1000).toISOString(), attempts: row.attempts + (live ? 0 : 1), updatedAt: nowIso });
       let note: string | null = null;
       try {
@@ -177,14 +178,14 @@ export class InMemoryLinkRepository implements ILinkRepository {
     return out;
   }
 
-  async sweepTooOld(cutoffDays: number): Promise<{ type: ActionType; reason: 'too-old' }[]> {
+  async sweepTooOld(cutoffDays: number): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
     const now = this.nowMs(); const nowIso = this.nowIso();
-    const out: { type: ActionType; reason: 'too-old' }[] = [];
+    const out: { id: string; type: ActionType; reason: 'too-old' }[] = [];
     for (const { row } of this.outbox.values()) {
       const maxAge = INTAKE.includes(row.type) ? DAY : cutoffDays * DAY; // X19: an intake row waits at most 24 h
       if (row.status === 'pending' && Date.parse(row.createdAt) < now - maxAge) {
         Object.assign(row, { status: 'refused', reason: 'too-old', resultAt: nowIso, updatedAt: nowIso });
-        out.push({ type: row.type, reason: 'too-old' });
+        out.push({ id: row.id, type: row.type, reason: 'too-old' });
       }
     }
     return out;
@@ -241,7 +242,8 @@ export class InMemoryLinkRepository implements ILinkRepository {
           gender: p.gender, grade: p.grade, kind: p.kind, active: true, studentId: old?.studentId ?? null,
           match: old?.match ?? 'none', updatedAt: now, consent,
           consentOn: keepDates ? old.consentOn ?? null : p.consentOn ?? null,
-          notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null }); // rev 28: absent = null (see anyDates)
+          notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null, // rev 28: absent = null (see anyDates)
+          dncSince: isDnc(consent) !== isDnc(old?.consent) ? now : old?.dncSince ?? null }); // L2: stamped on each DNC transition (post-sticky)
       }
       for (const r of this.rosterRows.values()) if (!seen.has(r.personId) && r.active) { r.active = false; r.updatedAt = now; }
     } else if (kind === 'services') {
@@ -365,6 +367,13 @@ export class InMemoryLinkRepository implements ILinkRepository {
     (target as unknown as Record<string, unknown>)[key] = value;
   }
   /** Test-only: the stored note as plaintext. */
+  async takeNote(id: string): Promise<string | null> {
+    const r = this.outbox.get(id)?.row;
+    if (!r || r.note == null) return null;
+    const n = r.note;
+    r.note = null;
+    return n;
+  }
   _peekNote(id: string): string | null { return this.outbox.get(id)?.row.note ?? null; }
 }
 

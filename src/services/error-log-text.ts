@@ -19,7 +19,7 @@ const LABELS: Record<(typeof ACTION_TYPES)[number], string> = {
   doorSearch: 'Door Elvanto search',
   reassignStep: 'Flow reassign',
   intakeMark: 'Intake mark',
-  unclearMark: 'Unclear mark', consentApprove: 'Consent approve', consentChoice: 'Consent choice',
+  unclearMark: 'Unclear mark', consentApprove: 'Consent approve', consentChoice: 'Consent choice', phoneEdit: 'Phone edit',
 };
 // Spec 2026-10-22 §6.1: the audit source codes as the screens name them (a stored row never carries display text).
 const AUDIT_ROUTE_NAMES: Record<string, string> = { service: 'Youth service', group: 'Lifegroups', team: 'Student team',
@@ -72,6 +72,7 @@ export const TEXT: Record<string, Entry> = {
   'note-unreadable': ['later', 'A queued note could not be decrypted', `FIELD_ENCRYPTION_KEY and FIELD_ENCRYPTION_KEY_PREV in Vercel must match the key it was saved with.${TELL}`],
   'intake-unreadable': ['later', 'A saved intake plan could not be decrypted', `Press Refresh in More > New youth & consent. If it stays, the Vercel encryption keys need checking.${TELL}`],
   'pending-24h': ['now', ['1 {type} action has waited over 24 hours', '{n} {type} actions have waited over 24 hours'], 'Start the console on the PC and check Advanced › Setup › YS link in the console shows a recent "Checked YS Connection" time.'],
+  'claimed-1h': ['now', ['1 save the church PC took but never answered', '{n} saves the church PC took but never answered'], 'Check the console on the church PC is running (Advanced › Setup › YS link). Check each one in Elvanto before saving it again.'],
   'recon-checkins': ['now', ['1 app check-in is missing from Elvanto attendance', '{n} app check-ins are missing from Elvanto attendance'], 'Tap Who?, then Send again on each row. If it still shows after the next import, tick them in Elvanto.'],
   'recon-unmatched': ['later', ['1 roster student has no student record in YS', '{n} roster students have no student record in YS'], 'Tap Who?; fix the name in Elvanto or match them in Admin > Elvanto link > Matching. New youth clear after the next import.'],
   'recon-lifegroups': ['now', ["1 lifegroup report from the app doesn't match Elvanto", "{n} lifegroup reports from the app don't match Elvanto"], "Tap Who?, then Send again on each row. If it still shows after the next import, fix that report in Elvanto."],
@@ -136,6 +137,8 @@ const FALLBACK_SERVER: Entry = ['later', 'An error with no description yet ({cod
 const FALLBACK_LINK: Entry = ['later', 'The console refused {type} ({code})', `Admin > Elvanto link shows the console's own words.${TELL}`];
 
 const lc = (s: string) => s.toLowerCase().replace('elvanto link action', 'Elvanto link action'); // proper noun mid-sentence
+// L2 T20a: an unclear phone edit (the number is gone from YS; the next import brings it if it landed).
+const PHONE_UNCLEAR: Entry = ['now', ['1 phone save may not have reached Elvanto', '{n} phone saves may not have reached Elvanto'], UNCLEAR_FIX];
 const own = <T>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined); // codes can be untrusted
 function label(route: string): string {
   const t = route.startsWith('POST /link/batch ') ? route.slice('POST /link/batch '.length) : route;
@@ -150,7 +153,7 @@ export function textFor(category: string, code: string, route: string, status: n
     else if (own(CLIENT, code)) e = CLIENT[code]!;
     else if (own(TEXT, code)) e = ['fyi', TEXT[code]![1], TEXT[code]![2]]; // a client copy of a server code: the server row acts
     else e = CLIENT.OTHER!;
-  } else e = own(TEXT, code) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
+  } else e = (category === 'link' && code === 'unclear' && route === 'phoneEdit' ? PHONE_UNCLEAR : own(TEXT, code)) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
   let tier = e[0];
   if (category === 'link' && code === 'too-old' && route === 'consentLookup') tier = 'fyi';
   if (category === 'link' && tier === 'later' && CONSENT_RAISE.has(route)) tier = 'now';

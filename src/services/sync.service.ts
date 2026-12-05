@@ -10,6 +10,7 @@ import type { ActionType, ClaimArgs, LinkFlowStep, LinkRosterRow, MirrorKind, Ou
 import type { AuditPushBody, BusConsentFormsPushBody, BusConsentFormsResponse, ConsentLookupPush, ConsentPush, ConsentSnapshotPush, DoorSearchPush, IntakePush } from '../core/link-contract';
 import type { ConnectionAuditService, IngestResult } from './connection-audit.service';
 import type { IntakeService } from './link-intake.service';
+import type { Dnc } from './dnc';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations } from './link-rules';
@@ -63,7 +64,7 @@ export interface SyncDeps {
   /** T3: refused / expired rows go to the admin Error log (type + reason only). D1: `sweep` turns unclear rows into live counts. */
   errorLog?: Pick<ErrorLogService, 'record'> & Partial<Pick<ErrorLogService, 'sweep'>>;
   /** T4 (X19): the claim hint and the intakePlan / consentPlan pushes. Without it those pushes are not applied. */
-  intake?: Pick<IntakeService, 'hint' | 'push'>;
+  intake?: Pick<IntakeService, 'hint' | 'push' | 'settleRefused'>;
   /** T8 (rev 5): POST /sync/leaders. Without it the reply is an empty list. */
   leaders?: Pick<ILeaderRepository, 'findActive'>;
   /** Rev 16 (spec 2026-10-22): push kind audit, one Connection Audit source per body. Without it that push is not applied. */
@@ -72,6 +73,8 @@ export interface SyncDeps {
   busConsent?: (req: BusConsentFormsPushBody) => Promise<z.infer<typeof BusConsentFormsResponse>>;
   /** L1 (F-03): housekeeping jobs run after the link purges, in order. Lanes append theirs in the container. */
   jobs?: HousekeepJob[];
+  /** L2 fix N2: a phoneEdit is re-checked against DNC when leased. Without it, no re-check. */
+  dnc?: Pick<Dnc, 'contact'>;
 }
 
 /** Version first (from the raw body), then Zod. Issues carry path + message only, never a value. */
@@ -170,7 +173,24 @@ export function makeSyncService(d: SyncDeps) {
           capabilities, linkRev },
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
       });
-      const ok = claimed.filter((c) => !c.noteUnreadable); // the repo already stored those as refused
+      await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
+      // L2 fix N2 (fail closed): DNC re-checked at the lease. A phoneEdit whose student turned DNC after the tap is refused locked and
+      // never handed out; its note goes at once. ponytail: dnc's 60 s cache, so a flip inside that minute still goes (the accept gate held).
+      const late = new Set<string>();
+      if (d.dnc && claimed.some((c) => c.row.type === 'phoneEdit')) {
+        const roster = await d.link.roster();
+        for (const c of claimed) {
+          if (c.row.type !== 'phoneEdit') continue;
+          const sid = roster.find((r) => r.personId === c.row.personId)?.studentId;
+          const k = sid ? await d.dnc.contact(sid) : null;
+          if (k?.state === 'dnc' && !!k.dncSince && k.dncSince > c.row.createdAt) late.add(c.row.id);
+        }
+        if (late.size) {
+          await d.link.applyResults(req.consoleId, [...late].map((id) => ({ id, outcome: 'refused' as const, reason: 'locked' as const })), now());
+          for (const id of late) await d.link.takeNote(id);
+        }
+      }
+      const ok = claimed.filter((c) => !c.noteUnreadable && !late.has(c.row.id)); // the repo already stored noteUnreadable ones as refused
       if (d.errorLog) {
         // One write per (type, reason) with its count, all in parallel: a bounded batch, not one awaited write per row.
         const groups = new Map<string, { code: string; route: string; count: number }>();
@@ -242,6 +262,16 @@ export function makeSyncService(d: SyncDeps) {
       const reply = await d.link.applyResults(req.consoleId, req.results, now());
       // Link seam review #1 (2026-10-24): a retried check-in is pending again with a check-out queued behind it (M2): nothing reached
       // Elvanto, so the Undo / Check out wins, as before M2. Cancel the check-in first: if that fails it was re-claimed, and the queue stands.
+      // L2 T20a (design 5.3): a phoneEdit's number goes to the student only on Saved; any other final outcome drops it. retry keeps it.
+      for (const id of reply.applied) {
+        const row = await d.link.getAction(id);
+        if (row?.type !== 'phoneEdit' || row.status === 'pending' || row.status === 'claimed') continue;
+        const n = await d.link.takeNote(id);
+        if (n === null || row.status !== 'sent') continue;
+        const sid = (await d.link.roster()).find((r) => r.personId === row.personId)?.studentId;
+        if (sid) await d.students.setPhone(sid, (row.payload as { field: 'mobile' | 'parentPhone' }).field, n); // no longer matched: skip
+      }
+      await d.intake?.settleRefused(req.results.filter((it) => it.outcome === 'refused' && reply.applied.includes(it.id)).map((it) => it.id)); // L2 fix X2-2: a refused Decline/Undo puts YS's flag back
       const appliedNow = new Set(reply.applied);
       for (const it of req.results) {
         if (it.outcome !== 'retry' || !appliedNow.has(it.id)) continue;

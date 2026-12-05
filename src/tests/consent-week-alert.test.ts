@@ -92,7 +92,7 @@ describe('consent-week alerts: controller', () => {
   it('due kinds join bday + lgrem', async () => {
     const { c, calls } = ctl();
     await c.alerts({ body: { ...BODY, due: [TEXT] } } as any);
-    expect(calls).toEqual([[['bday', 'lgrem', 'consentText'], [TEXT]]]);
+    expect(calls).toEqual([[['bday', 'lgrem', 'dnc', 'dnc_lift', 'consentText'] /* L2 T24 */, [TEXT]]]);
   });
 
   it('bad date in due → refused, never runs', async () => {

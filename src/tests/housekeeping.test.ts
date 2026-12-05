@@ -34,6 +34,18 @@ describe('housekeep: named jobs', () => {
     expect(record).toHaveBeenCalledWith({ category: 'link', code: 'housekeep-failed', route: 'housekeep:link', count: 1 });
   });
 
+  it('L2 T25: a throw in dncFeed leaves the link purges done and logs a count-only code', async () => {
+    const d = await deps();
+    let purged = 0;
+    d.link.housekeep = async () => { purged++; };
+    const record = vi.fn(async () => {});
+    const svc = makeSyncService({ ...d, errorLog: { record } as never, jobs: [{ name: 'dncFeed', run: async () => { throw new Error('Sam Sample'); } }] });
+    await svc.housekeep();
+    expect(purged).toBe(1);
+    expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:dncFeed', count: 1 });
+    expect(JSON.stringify(record.mock.calls)).not.toContain('Sam');
+  });
+
   it('S5: a hung job is cut at 10 s; the next gets only what is left of 15 s; a job queued after that is skipped', async () => {
     vi.useFakeTimers();
     const d = await deps();

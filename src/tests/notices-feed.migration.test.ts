@@ -29,7 +29,7 @@ describe('0063 text', () => {
     expect(SQL).not.toMatch(/concurrently/i);
     expect(count('add column if not exists')).toBe(5);
     expect(SQL).toContain('create unique index if not exists notices_feed_key_uq');
-    expect(LATEST_MIGRATION).toBe('0063');
+    expect(Number(LATEST_MIGRATION)).toBeGreaterThanOrEqual(63); // L2 merge: 0064 (L2) follows it
   });
 });
 
