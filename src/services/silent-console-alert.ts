@@ -3,6 +3,7 @@
 // lastSeenAt), so a run every day of the same spell sends nothing more. Counts and times only, never a name.
 import type { AlertKind } from './alert-run.service';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
+import { withTimeout } from '../utils/timeout';
 
 export const SILENT_MS = 6 * 3_600_000;
 
@@ -26,5 +27,24 @@ export function makeSilentKind(deps: { link: Pick<ILinkRepository, 'listConsoles
       return { skipped: null, items: [{ key: since, leaderId: '', once: true, subs: ctx.admins,
         payload: { title: 'The church PC is off', body: `It hasn’t been in touch since ${when}. Check-ins, reminders and syncs are waiting.`, tag: 'silent' } }] };
     },
+  };
+}
+
+/** L8 T24: GET /auth/me by an admin or oversight login. At most once per 10 min per instance; the cheap pre-check first, then
+ *  the silent run inside 3 s. Errors are swallowed and recorded by count only: `me` always answers. */
+export function makeSilentCheck(deps: { link: Pick<ILinkRepository, 'listConsoles'>; alerts: { run(now: Date, which: ['silent']): Promise<unknown> };
+  errorLog: { record(r: { category: 'server'; code: string; route: string; count: number }): Promise<void> }; clock?: () => number }) {
+  const clock = deps.clock ?? Date.now;
+  let lastAt = -Infinity;
+  return async (role: string | undefined): Promise<void> => {
+    if (role !== 'admin' && role !== 'oversight') return;
+    const now = clock();
+    if (now - lastAt < 10 * 60_000) return;
+    lastAt = now;
+    try {
+      await withTimeout((async () => { if (await silentSince(deps.link, new Date(now))) await deps.alerts.run(new Date(now), ['silent']); })(), 3_000);
+    } catch {
+      try { await deps.errorLog.record({ category: 'server', code: 'SILENT_CHECK_FAILED', route: 'auth/me', count: 1 }); } catch { /* me still answers */ }
+    }
   };
 }
