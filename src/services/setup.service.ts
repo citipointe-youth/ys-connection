@@ -51,7 +51,9 @@ async function onSeedPassword(u: User): Promise<boolean> {
   if (!p) { p = verifyPassword(LEGACY_SEED_PASSWORD, u.passwordHash).catch(() => false); seedPwCache.set(u.passwordHash, p); }
   return p;
 }
-const LINK_TOKEN_FIX = 'In Vercel, add LINK_SYNC_TOKEN (Production), 32+ characters, the same value as in the console (Advanced › Setup › YS link). Then redeploy.';
+// L9 Y2 (SU-B7): the fix lines name the console's setup block first (one instruction set with the console), then Generate.
+const LINK_TOKEN_FIX = "In Vercel, add LINK_SYNC_TOKEN (Production): the value from the console's setup block. Then redeploy. If it is lost, type a new one of 32+ characters in both places: here in Vercel, and in the console's YS link token row.";
+const blockFix = (name: string) => `In Vercel, add ${name}: the value from the console's setup block, or select Generate, then Copy. Then redeploy.`;
 
 export function makeSetupService(deps: {
   users: IUserRepository;
@@ -105,15 +107,15 @@ export function makeSetupService(deps: {
         version !== null && version >= LATEST_MIGRATION ? ok('schema', 'Database version') :
           fix('schema', 'Database version', 'The database is not up to date. In Vercel, open Deployments. Select Redeploy on the top row.'),
         secretOk() && (env['SESSION_SECRET'] ?? '').length >= 32 ? ok('sessionSecret', 'SESSION_SECRET') :
-          fix('sessionSecret', 'SESSION_SECRET', 'Select Generate. Select Copy. In Vercel, add the value as SESSION_SECRET. Then redeploy.', 'hex32'),
+          fix('sessionSecret', 'SESSION_SECRET', blockFix('SESSION_SECRET'), 'hex32'),
         isEncryptionKeyValid(env) ? ok('encryptionKey', 'FIELD_ENCRYPTION_KEY') :
-          fix('encryptionKey', 'FIELD_ENCRYPTION_KEY', 'Select Generate. Select Copy. In Vercel, add the value as FIELD_ENCRYPTION_KEY. Then redeploy.\nWARNING: Save this key in a safe place. If you lose it, the app cannot read phone numbers. If the app already has data, do not replace this key.', 'base64key'),
+          fix('encryptionKey', 'FIELD_ENCRYPTION_KEY', blockFix('FIELD_ENCRYPTION_KEY') + '\nWARNING: Save this key in a safe place. If you lose it, the app cannot read phone numbers. If the app already has data, do not replace this key.', 'base64key'),
         env['APP_ORIGIN'] && origin && normOrigin(env['APP_ORIGIN']) === normOrigin(origin) ? ok('appOrigin', 'APP_ORIGIN') :
           fix('appOrigin', 'APP_ORIGIN', `In Vercel, set APP_ORIGIN to ${normOrigin(origin) || 'the address of this page'}. Then redeploy.`),
       ];
       if (needs) {
         checks.push(norm(env['SETUP_CODE'] ?? '').length >= 16 ? ok('setupCode', 'SETUP_CODE') :
-          fix('setupCode', 'SETUP_CODE', 'Select Generate. Select Copy. In Vercel, add the value as SETUP_CODE. Then redeploy.', 'setupCode'));
+          fix('setupCode', 'SETUP_CODE', blockFix('SETUP_CODE'), 'setupCode'));
       }
       if (!needs && dbOk) {
         const all = await within3s(users.findAll()).catch(() => null);
