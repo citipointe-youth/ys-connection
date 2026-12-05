@@ -150,8 +150,8 @@ describe('F-26 toast timer', () => {
     advance(4600);
     expect(el.classList.s.has('show')).toBe(false);
   });
-  it('#toast rises above a showing Undo toast', () => {
-    expect(css).toMatch(/body:has\(\.lk-toast\.show\) #toast\{[^}]*z-index:302/);
+  it('one toast: no second Undo toast to rise above (L3 Y13)', () => {
+    expect(css).not.toContain('lk-toast');
   });
 });
 

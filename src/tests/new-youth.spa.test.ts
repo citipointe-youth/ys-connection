@@ -201,8 +201,9 @@ describe('leaving the screen mid-send (I2)', () => {
     expect(t.h.NY.result).toBeNull();
     expect(mine.result).toEqual({ student: 'sent', parent: 'sent', dryRun: false });
     expect(t.toasts).toHaveLength(1);
-    expect(t.toasts[0]![0]).toMatch(/Student form is in Elvanto\. Parent form is in Elvanto\./);
-    expect(t.toasts[0]![1]).toBeGreaterThanOrEqual(8000);
+    // L3 Y13 (WD-X3): two words; reopening New person shows the full result (C-B5)
+    expect(t.toasts[0]![0]).toBe('Sent');
+    expect(t.toasts[0]![1]).toMatchObject({ tone: 'ok' });
   });
   it('a reply that lands while the host is on another page does not paint over it', async () => {
     const d = deferred();
@@ -212,7 +213,7 @@ describe('leaving the screen mid-send (I2)', () => {
     d.res({ student: 'sent', parent: 'unconfirmed', dryRun: false });
     await sending;
     expect(t.pages).toHaveLength(0);
-    expect(t.toasts[0]![0]).toMatch(/Check the forms list in Elvanto/);
+    expect(t.toasts[0]![0]).toBe('Check Elvanto'); // L3 Y13 (WD-X3): two words, the page has the rest
   });
   it('an unknown-outcome failure after leaving still tells the host to check Elvanto, in a long toast', async () => {
     const d = deferred();

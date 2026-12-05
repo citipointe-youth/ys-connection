@@ -155,6 +155,9 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 @media(min-width:600px){.pg{padding-inline:24px;max-width:720px}}
 @media(min-width:1024px){.pg{padding:20px 24px;max-width:1000px}}
 @media(min-width:1366px){.pg{padding-inline:32px}}
+/* L3 FL-Q5: a showing toast never covers the last row */
+body.toast-on .pg{padding-bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b) + var(--toast-h,0px))}
+@media(min-width:1024px){body.toast-on .pg{padding-bottom:calc(20px + var(--toast-h,0px))}}
 .w-form{max-width:680px;margin-inline:auto}
 .w-list{max-width:720px;margin-inline:auto}
 @media(max-width:1023.98px){.pg:has(.pfab){padding-bottom:calc(164px + var(--safe-b))}} /* F-47f: the last prayer clears the Add Prayer pill */
@@ -488,10 +491,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .picker-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* ── UNDO TOAST ── */
-#undo-toast{position:fixed;bottom:calc(84px + var(--safe-b));left:50%;transform:translateX(-50%) translateY(10px);background:#1e293b;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;pointer-events:none;opacity:0;transition:all .22s;z-index:301;display:flex;align-items:center;gap:12px;white-space:nowrap;max-width:92vw}
-#undo-toast.show{pointer-events:all;opacity:1;transform:translateX(-50%) translateY(0)}
-#undo-toast button{background:rgba(255,255,255,.2);border:none;color:#fff;padding:4px 10px;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer}
-@media(min-width:1024px){#undo-toast{bottom:32px}}
 
 /* ── ROLE BADGE TOOLTIP ── */
 
@@ -843,11 +842,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .lk-opt-t{display:block}
 .lk-d{display:block;font-size:12px;color:var(--ink-2)}
 .lk-tag{color:var(--accent);background:#fff;border:1px solid #c7c7f5;padding:1px 7px;flex:none}
-.lk-toast{position:fixed;bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b));left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:4px 4px 4px 16px;border-radius:20px;font-size:14px;font-weight:500;display:none;align-items:center;gap:10px;z-index:301;max-width:calc(100vw - 32px)}
-.lk-toast.show{display:flex}.lk-toast span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lk-toast{pointer-events:none}.lk-toast .btn{background:#fff;color:#111827;flex:none;pointer-events:auto;min-height:44px}
-@media(min-width:1024px){.lk-toast{bottom:24px}}
-body:has(.lk-toast.show) #toast{z-index:302;bottom:calc(130px + var(--safe-b))} /* F-26: an error stays readable above the Undo toast */
 .lk-tag.amber{color:#92400e;background:var(--warn-bg);border-color:var(--warn);margin-left:6px}
 .lk-lq-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:var(--ink-2)}
 .lk-tickall{color:var(--accent)}
@@ -1035,7 +1029,6 @@ button.rc-go{padding:0;text-align:left}
   .connect-leader:hover{box-shadow:var(--sh-2)}
   .connect-add-btn:hover{background:#c7d2fe}
   .picker-item:hover{background:var(--accent-tint)}
-  #undo-toast button:hover{background:rgba(255,255,255,.35)}
   .htip:hover .htip-pop{opacity:1;visibility:visible}
   .bus-pg .btn-icon:hover{background:var(--surface-2);color:var(--ink)}
   .route-row.clickable:hover{background:var(--page)}
@@ -1046,7 +1039,6 @@ button.rc-go{padding:0;text-align:left}
 <div id="nprog"></div>
 <div id="app"><p style="text-align:center;padding:48px 16px;color:var(--ink-2)">Loading…</p></div><!-- QA MOB-15: first paint; the first render replaces it -->
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-<div id="undo-toast"></div>
 <div id="modal-root"></div>
 <div class="eg-wrap" id="exportGuide" onclick="if(event.target===this)closeExportGuide()" role="dialog" aria-label="How to export from Elvanto">
   <div class="eg-card">
@@ -1787,10 +1779,11 @@ function toast(msg, opts) {
   const el = document.getElementById('toast'), tone = o.tone || 'info';
   const act = o.action ? `<button type="button" class="toast-act" onclick="${esc(o.action.onclick)}">${esc(o.action.label)}</button>` : '';
   el.innerHTML = icS(tone === 'ok' ? 'check' : tone === 'bad' ? 'xmark' : 'info') + `<span>${esc(msg)}</span>` + act;
-  el.classList.remove('t-info'); el.classList.remove('t-ok'); el.classList.remove('t-bad'); el.classList.add('t-' + tone); el.classList.add('show');
-  const hide = () => { clearTimeout(el._t); el._left = 0; el.classList.remove('show'); };
+  el.classList.remove('t-info'); el.classList.remove('t-ok'); el.classList.remove('t-bad'); el.classList.add('t-' + tone);
+  const b = document.body, clear = (on) => { if (!b) return; b.classList.toggle('toast-on', on); if (on) document.documentElement.style.setProperty('--toast-h', (el.offsetHeight || 0) + 'px'); }; // FL-Q5
+  const hide = () => { clearTimeout(el._t); el._left = 0; el.classList.remove('show'); clear(false); };
   const run = (ms) => { clearTimeout(el._t); el._end = Date.now() + ms; el._t = setTimeout(hide, ms); }; // F-26: a new toast gets its full time
-  el._left = 0;
+  el.classList.add('show'); clear(true); el._left = 0;
   el.onclick = hide; // a tap (or the action) dismisses
   el.onmouseenter = el.onfocusin = () => { if (el._end && !el._left) { el._left = Math.max(0, el._end - Date.now()); clearTimeout(el._t); } };
   el.onmouseleave = el.onfocusout = () => { if (el._left) { const ms = el._left; el._left = 0; run(ms); } };
@@ -3213,19 +3206,15 @@ function _homeGradeBar(cur) {
 function _homeViewUser(u, g) { return g == null ? u : { ...u, role: 'grade', grade: g, grades: [g], gender: quadGender(u.quad) }; }
 
 // ── UNDO SYSTEM ──
-const _undo = { pending: null, timer: null };
+const _undo = { pending: null };
+// L3 FL-B10: the one toast carries the Undo; tapping it hides the toast, then execUndo runs the undo once.
 function showUndoToast(msg, undoFn) {
-  const el = document.getElementById('undo-toast');
-  if (_undo.timer) clearTimeout(_undo.timer);
   _undo.pending = undoFn;
-  el.innerHTML = `<span>${esc(msg)}</span><button onclick="execUndo()">Undo</button>`;
-  el.classList.add('show');
-  _undo.timer = setTimeout(() => { el.classList.remove('show'); _undo.pending = null; }, 5000);
+  toast(msg, { action: { label: 'Undo', onclick: 'execUndo()' } });
 }
 function execUndo() {
-  const el = document.getElementById('undo-toast');
-  el.classList.remove('show');
-  if (_undo.pending) { _undo.pending(); _undo.pending = null; }
+  const f = _undo.pending; _undo.pending = null;
+  if (f) f();
 }
 
 // Enter/Space on a focused [role=button] clicks it (div-buttons are keyboard reachable).
@@ -11336,7 +11325,7 @@ async function nySend(ev, send) {
     mine.sending = false; // before drawing: renderNewYouth shows a Sending page while it is set
     mine.result = result;
     if (here()) renderNewYouth();
-    else toast(_nyMessage(result).lines.join(' '), 8000); // the host left the screen: still tell them
+    else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Check Elvanto', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
   } catch (e) {
     mine.sending = false;
     if (e.status === 401 || _nyErrorText(e).unsent) rset(null); // refused before any POST: nothing to warn about
@@ -11383,7 +11372,7 @@ function nyBack() { NY.keep = NY.last; NY.result = null; NY.error = null; NY.unk
 let LINK = _lkFresh();
 function _lkFresh() {
   return { status: null, services: null, today: null, defaultSvc: null, svc: null, people: {}, mem: {}, memOnly: false,
-    q: { search: '' }, doneOpen: false, flushing: null, timer: null, fails: 0, red: false, flash: false,
+    q: { search: '' }, doneOpen: false, flushing: null, timer: null, fails: 0, red: false,
     tick: null, ticks: 0, statusAt: 0, refusals: {}, inflight: {}, pickDay: null, okDay: {}, toast: null, toastT: null, searchT: null, loadGen: 0, resGen: 0, lq: null, pickSel: null, pickThen: null, loadErr: null, booted: false, ask: null,
     groups: null, gErr: null, gid: null, gwk: 0, rf: null, gres: {}, ldrs: null, iamThen: null, gm: {}, gmOpen: {}, mres: {}, youth: null, youthErr: null, yp: null, flows: null, flowsAt: 0, fOpen: {}, fErr: null, fres: {}, fs: null, adm: _lkAdmFresh(), ik: null };
 }
@@ -11627,7 +11616,7 @@ function _lkQSet(q) {
     }
   }
   // F-33: say so once: a reload now loses the taps that are not sent yet.
-  if (q.length && !LINK.memWarned) { LINK.memWarned = true; try { toast("This phone can't keep taps. Keep the app open until All saved.", 6000); } catch (e) {} }
+  if (q.length && !LINK.memWarned) { LINK.memWarned = true; try { toast("This phone can't keep taps. Keep the app open until nothing is waiting.", 6000); } catch (e) {} }
   LINK.mem[_lkKey()] = q.slice();
 }
 function _lkUuid() {
@@ -11833,7 +11822,6 @@ function _lkResults(items, results) {
   // A good batch with more left (none rate-limited, all answered) goes again in 300 ms: a 160-tap backlog drains in
   // about a second, not 15 s steps (B14 / APP-22).
   if (left.length) _lkSchedule(rate || unanswered ? 15000 : 300);
-  else LINK.flash = true;
   _lkRefreshView();
 }
 function _lkPill() {
@@ -11841,12 +11829,11 @@ function _lkPill() {
   try { n = _lkQGet().filter((it) => it.kind !== 'identity').length; } catch (e) {}
   if (LINK.red && n) return `<button type="button" class="lk-pill bad" onclick="_lkRetry()">${_lkSay('Not saved — tap to retry', "Couldn't save. Tap to try again")}</button>`;
   if (n) return `<span class="lk-pill wait">${n} ${_lkSay('waiting to send', 'saving…')}</span>`;
-  // F-13: off the phone is not in Elvanto: while any of my rows still waits for the console, no "All saved".
+  // F-13: off the phone is not in Elvanto: while any of my rows still waits for the console, no saved pill.
   const acts = [];
   Object.keys(LINK.people || {}).forEach((k) => { const d = LINK.people[k] || {}; [].concat(d.people || [], d.leaders || []).forEach((p) => { if (p.mine) acts.push(p.action); }); });
   [LINK.gres, LINK.fres, LINK.mres].forEach((m) => Object.keys(m || {}).forEach((k) => acts.push(m[k])));
-  if (acts.some((a) => a && (a.status === 'pending' || a.status === 'claimed'))) { LINK.flash = false; return `<span class="lk-pill wait">${_lkSay('Sent. Waiting for Elvanto.', 'Saving…')}</span>`; }
-  if (LINK.flash) { LINK.flash = false; return `<span class="lk-pill ok fade">All saved</span>`; }
+  if (acts.some((a) => a && (a.status === 'pending' || a.status === 'claimed'))) { return `<span class="lk-pill wait">${_lkSay('Sent. Waiting for Elvanto.', 'Saving…')}</span>`; }
   return '';
 }
 function _lkBoot() {
@@ -12272,22 +12259,18 @@ function _lkTapToast(svc, pid, type, id) {
   const d = LINK.people[svc];
   const p = d && [].concat(d.people || [], d.leaders || []).find((x) => x.personId === pid);
   const verb = type === 'checkOut' ? 'Checked out ' : 'Checked in ';
-  const html = `<span>${verb}${esc((p && p.name) || '')} · </span><button type="button" class="btn btn-sm" onclick="_lkToastUndo()">Undo</button>`;
+  const msg = verb + ((p && p.name) || ''); // L3 FL-B10: drawn by the one toast (which escapes it)
   if (LINK.toastT) clearTimeout(LINK.toastT);
-  LINK.toast = { svc, pid, id, type: type === 'checkOut' ? 'checkOut' : 'checkIn', html }; // UI diff review M2: Undo acts on this tap's id only
+  LINK.toast = { svc, pid, id, type: type === 'checkOut' ? 'checkOut' : 'checkIn', msg }; // UI diff review M2: Undo acts on this tap's id only
   LINK.toastT = setTimeout(() => { LINK.toast = null; LINK.toastT = null; _lkToastDraw(); }, 5000);
   _lkToastDraw();
 }
 function _lkToastDraw() {
+  // L3 FL-B10: the one #toast (role=status) shows it; clearing hides it only while it is still the door's Undo.
   try {
-    let el = document.getElementById('lk-toast');
-    if (!el && LINK.toast && document.createElement) {
-      el = document.createElement('div'); el.id = 'lk-toast'; el.className = 'lk-toast';
-      el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); // screen readers hear who was ticked
-      document.body.appendChild(el);
-    }
-    if (!el) return;
-    if (LINK.toast) { el.innerHTML = LINK.toast.html; el.classList.add('show'); } else el.classList.remove('show');
+    if (LINK.toast) { toast(LINK.toast.msg, { action: { label: 'Undo', onclick: '_lkToastUndo()' } }); return; }
+    const el = document.getElementById('toast');
+    if (el && String(el.innerHTML).includes('_lkToastUndo()')) { el.classList.remove('show'); if (document.body) document.body.classList.remove('toast-on'); }
   } catch (e) {}
 }
 function _lkToastUndo() {

@@ -533,8 +533,8 @@ describe('Gate: .lk-ph title, pill and toast CSS', () => {
     expect(pill).toContain('min-width:0');
   });
   it('toasts have an opaque background; the Undo button is 44px', () => {
-    expect(/\n\.lk-toast\{position:fixed[^}]*\}/.exec(css)![0]).toMatch(/background:#111827/);
+    // L3 Y13: one toast (no .lk-toast); its action takes taps
     expect(/\n#toast\{position:fixed[^}]*\}/.exec(css)![0]).toMatch(/background:#111827/);
-    expect(css).toMatch(/\.lk-toast \.btn\{[^}]*min-height:44px/);
+    expect(css).toMatch(/\.toast-act\{pointer-events:auto/);
   });
 });

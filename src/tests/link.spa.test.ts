@@ -438,11 +438,12 @@ describe('F1.2 queue', () => {
     h.fns.setMyLeaderId(P(8));
     for (const it of h.fns._lkQGet()) expect(it.v).toBe(1);
   });
-  it('"All saved" once the queue empties', async () => {
+  // L3 Y13 (WD-X3): the rows already say Saved, so no "All saved" pill once the queue empties.
+  it('no pill once the queue empties', async () => {
     const h = makeEnv({ post: (_p, b) => Promise.resolve({ results: b.items.map((i: any) => ({ id: i.id, kind: i.kind, outcome: 'logged' })) }) });
     h.fns._lkQSet([{ kind: 'identity', id: P(7), at: '2026-10-16T08:00:00.000Z', from: null, to: P(8) }]);
     await h.fns._lkFlush();
-    expect(strip(h.fns._lkPill())).toBe('All saved');
+    expect(strip(h.fns._lkPill())).toBe('');
   });
   it('undo after send queues an undo (check-in) and cancels map back onto the row', async () => {
     vi.useFakeTimers();
@@ -959,8 +960,8 @@ describe('B10 / T-33 the tap toast (APP-9)', () => {
     door(h, [{ personId: P(1), name: 'Ava <b>E</b>', grade: 7, leader: false, checkedIn: false, action: null, mine: false }]);
     h.fns._lkCheck(P(1), 'checkIn');
     const t = h.get().LINK.toast;
-    expect(t.html).toContain('Checked in Ava &lt;b&gt;E&lt;/b&gt; · ');
-    expect(t.html).toContain('>Undo</button>');
+    expect(t.msg).toBe('Checked in Ava <b>E</b>'); // L3 Y13: the one toast escapes it and draws the Undo
+    expect(h.calls.toasts.at(-1)).toBe('Checked in Ava <b>E</b>');
     expect(h.fns._lkQGet()).toHaveLength(1);
     h.fns._lkToastUndo();
     expect(h.fns._lkQGet()).toHaveLength(0);
@@ -978,7 +979,7 @@ describe('B10 / T-33 the tap toast (APP-9)', () => {
     h.fns._lkCheck(P(1), 'checkOut');
     const t = h.get().LINK.toast;
     expect(t).toMatchObject({ type: 'checkOut', pid: P(1) });
-    expect(t.html).toContain('Checked out Ava · ');
+    expect(t.msg).toBe('Checked out Ava'); // L3 Y13: the one toast draws the Undo
     expect(h.fns._lkQGet()).toHaveLength(1);
     h.fns._lkToastUndo();
     expect(h.fns._lkQGet()).toHaveLength(0);
@@ -1027,7 +1028,9 @@ describe('B10 / T-33 the tap toast (APP-9)', () => {
     expect(h.fns._lkQGet()[0]).toMatchObject({ kind: 'action', type: 'checkIn', payload: { personId: P(1) } });
   });
   it('the door toast is a polite live region', () => {
-    expect(extractFn(html, '_lkToastDraw')).toMatch(/setAttribute\('role', 'status'\)[\s\S]*aria-live', 'polite'/);
+    // L3 Y13: the door uses the one #toast, which is the polite live region
+    expect(extractFn(html, '_lkToastDraw')).toContain("toast(LINK.toast.msg, { action: { label: 'Undo', onclick: '_lkToastUndo()' } })");
+    expect(html).toContain('<div id="toast" role="status" aria-live="polite"');
   });
 });
 
