@@ -27,13 +27,14 @@ async function make(kinds: AlertKind[]) {
   await subs.save(sub('quad-leader', 'q1', lid(1)));
   await subs.save(sub('junior-own', 'j1', lid(1)));
   await subs.save(sub('junior-other', 'j2', lid(1))); // a junior whose device names another leader: not its own
+  await subs.save(sub('quad-out', 'q1', lid(2))); // review X2: a Junior Guys login that picked a Senior Girls leader
   const once: string[] = [], per: string[] = [];
   const spy = { ...claims, prune: async () => {},
     claim: async (k: string, key: string, l: string) => { per.push(`${k}|${key}|${l}`); return true; },
     claimOnce: async (k: string, key: string) => { once.push(`${k}|${key}`); return true; } };
   const sent: string[] = [];
   const run = makeAlertRun({
-    subs, users: { findAll: async () => USERS as any }, leaders: { findAll: async () => [{ id: lid(1), active: true }, { id: lid(2), active: true }] as any },
+    subs, users: { findAll: async () => USERS as any }, leaders: { findAll: async () => [{ id: lid(1), active: true, gender: 'male', grades: [7] }, { id: lid(2), active: true, gender: 'female', grades: [11] }] as any },
     settings: { getSettings: async () => ({ ministryConfig: { modules: { notices: 'on' }, structure: { timeZone: 'Australia/Brisbane' } } }) } as any,
     claims: spy as any, sender: async (s) => { sent.push(s.endpoint.split('/').pop()!); }, env: VAPID, errorLog: { record: async () => {} },
   }, kinds);
@@ -50,13 +51,13 @@ describe('T10 recipients', () => {
     await m.run.run(NOW, ['newp_assign', 'bday']);
     expect(m.sent).toEqual(['junior-own']);
     expect(m.per).toEqual([`newp_assign|k|${lid(1)}`]);
-    expect(seen[1]!.subs.map((s) => s.id)).toEqual(['quad-leader']);
+    expect(seen[1]!.subs.map((s) => s.id)).toEqual(['quad-leader']); // review X2: quad-out (out-of-scope pick) is dropped
   });
   it('a login-wide once kind reaches a quad login with no leader picked; claimOnce', async () => {
     const m = await make([{ kind: 'newp', async plan(ctx) {
       return { skipped: null, items: [{ key: 's1', leaderId: '', subs: ctx.logins, payload: {}, once: true }] }; } }]);
     await m.run.run(NOW, ['newp']);
-    expect(m.sent.sort()).toEqual(['quad-leader', 'quad-noleader']);
+    expect(m.sent.sort()).toEqual(['quad-leader', 'quad-noleader', 'quad-out']); // login-wide: the pick does not matter
     expect(m.once).toEqual(['newp|s1']);
   });
 });
