@@ -69,7 +69,8 @@ function nyHarness(post: (path: string, body: any, ...rest: any[]) => Promise<an
   const doc = { getElementById: (id: string) => (id === 'ny-send' ? button : null), querySelector: () => null };
   const factory = new Function('S', 'API', 'toast', 'document', 'localStorage', 'setApp', 'shell', 'esc', 'go', 'window', '_nyRead', 'NY_ALLERGIES', 'NY_CONDITIONS',
     'getMyLeaderId', '_lkMyName', '_lkIamPick', '_gradeList', 'NY_ERR_IDS', 'navigator',
-    `let NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false };
+    `var toastErr = toast; /* L3 Y12: error paths call toastErr */
+    let NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false };
     ${fns(NY_FNS)}
     ${SITE_TIME_SRC}
     return { nySend, nyOpen, nyReset, nyBack, renderNewYouth, get NY() { return NY; }, set NY(v) { NY = v; } };`);

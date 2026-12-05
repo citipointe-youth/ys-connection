@@ -148,6 +148,8 @@ const HANDLER_ALLOW = new Set([
   // A nested template is one value to this scan: these were read by hand (ids only)
   "mine ? `_icEdit(${_icJs(mine.id)})` : \"_icNew('check')\"", "warn ? `busMoveArm(this,'${riderId}','${x.id}')` : `busMove('${riderId}','${x.id}')`",
   "vehicleId ? `'${vehicleId}'` : 'null'",
+  // L3 Y12: toast's action onclick is caller code (fixed strings at each call site), esc()d as an attribute
+  'esc(o.action.onclick)',
   // Fable Y2: a fixed call chosen by the line's own key, and an index into d.kept (a number); no data in either
   "key === 'needsYou' ? '_ikOpenNeed();' : ''", "fi < 0 ? `_ikUnkeepAt(${ii})` : `_ikUnkeep(${fi},${ii})`",
 ]);

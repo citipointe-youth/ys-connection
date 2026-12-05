@@ -185,6 +185,7 @@ describe('Y1-7 prayer status taps say when they fail', () => {
       API: { patch: () => Promise.reject(new Error('x')) },
       Cache: { del: () => {} },
       toast: (m: string) => calls.toast.push(m),
+      toastErr: (m: string) => calls.toast.push(m), // L3 Y12: error paths call toastErr
       renderPrayers: () => { calls.render++; },
     };
     const fn = new Function(...Object.keys(env), `${extractFn(html, name)}\nreturn ${name};`)(...Object.values(env));

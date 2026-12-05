@@ -88,7 +88,8 @@ function harness(post: (path: string, body: any, ms?: number) => Promise<any>, h
   const doc = { getElementById: (id: string) => (id === 'ny-send' ? button : id === 'ny-err' ? errEl : null), querySelector: () => null };
   const factory = new Function('S', 'API', 'toast', 'document', 'localStorage', 'setApp', 'shell', 'esc', 'go', 'window', '_nyRead', 'NY_ALLERGIES', 'NY_CONDITIONS',
     'getMyLeaderId', '_lkMyName', '_lkIamPick', '_gradeList', 'NY_ERR_IDS',
-    `let NY = ${FRESH};
+    `var toastErr = toast; /* L3 Y12: error paths call toastErr */
+    let NY = ${FRESH};
     ${SITE_TIME_SRC}
     ${withPlain(FNS.map((n) => extractFn(html, n)).join('\n'))}
     return { nySend, nyOpen, nyReset, nyBack, nySibling, renderNewYouth, get NY() { return NY; }, set NY(v) { NY = v; } };`);
