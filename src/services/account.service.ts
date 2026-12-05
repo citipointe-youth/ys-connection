@@ -3,12 +3,12 @@ import { HIDDEN_CHARS } from '../core/validation/text';
 import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
-import { assertCan } from './access-control';
+import { assertCan, can } from './access-control';
 import type { IUserRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
-import { AppError, NotFoundError, BadRequestError, ConflictError } from '../core/errors/app-error';
+import { AppError, NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../core/errors/app-error';
 import { planCohortAccountLayout, type CohortLayoutPlan } from './cohort-account-layout';
 
 const CohortModelSchema = z.enum(['grades-quads', 'none']);
@@ -98,6 +98,14 @@ function generateTempPassword(): string {
 
 const hasQuad = (role: string) => role === 'quad' || role === 'oversight';
 
+// L1 T7 (AD-?5, decision 8): the Junior/Senior (quad) logins share one password. Admin resets any account; all-quad
+// oversight any quad login; quad oversight its own quad's login only.
+function mayResetPassword(actor: Actor, target: User): boolean {
+  if (can(actor, 'admin:manage')) return true;
+  if (actor.role !== 'oversight' || target.role !== 'quad') return false;
+  return actor.quad == null || actor.quad === target.quad;
+}
+
 export function makeAccountService(users: IUserRepository, settings: ISettingsRepository): AccountService {
   async function guardAdmin(id: string, action: string) {
     const admins = await users.findByRole('admin');
@@ -108,8 +116,8 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
 
   return {
     async list(actor) {
-      assertCan(actor, 'admin:manage');
-      const all = await users.findAll();
+      if (actor.role !== 'oversight') assertCan(actor, 'admin:manage');
+      const all = (await users.findAll()).filter((u) => mayResetPassword(actor, u));
       return all
         .sort((a, b) => a.displayName.localeCompare(b.displayName))
         .map(toSafe);
@@ -196,9 +204,10 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
     },
 
     async setPassword(actor, id, newPassword) {
-      assertCan(actor, 'admin:manage');
+      if (actor.role !== 'oversight') assertCan(actor, 'admin:manage');
       const existing = await users.findById(id);
       if (!existing) throw new NotFoundError('User not found');
+      if (!mayResetPassword(actor, existing)) throw new ForbiddenError("You can reset only a Junior/Senior login's password.");
       if (typeof newPassword === 'string' && newPassword.length < 8) throw new BadRequestError('Password must be at least 8 characters');
       const bad = passwordProblem(newPassword);
       if (bad) throw new BadRequestError(bad);
@@ -211,6 +220,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') throw new BadRequestError('Enter your current password and a new password');
       const existing = await users.findById(actor.id);
       if (!existing) throw new NotFoundError('User not found');
+      if (existing.role === 'quad' && !existing.mustChangePassword) {
+        throw new AppError('SHARED_PASSWORD', 'Ask an admin or oversight to change this shared password.', 403);
+      }
       if (!existing.passwordHash || !(await verifyPassword(currentPassword, existing.passwordHash))) {
         // QA 8: not a 401. The session is fine, and a 401 tells the client it has expired and signs the person out.
         throw new AppError('WRONG_CURRENT_PASSWORD', 'Current password is incorrect', 400);
