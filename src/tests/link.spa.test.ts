@@ -66,6 +66,8 @@ function makeEnv(e: Partial<Env> = {}) {
     const toast = (m) => __calls.toasts.push(m);
     const toastErr = toast; // L3 Y12: error paths call toastErr
     const modal = (h) => __calls.modals.push(h);
+    // L3 Y19: a sheet opens with its title at once and fills when its data is in
+    const _sheetLoad = (head, load) => { const i = __calls.modals.push(head) - 1; return Promise.resolve(load()).then((b) => { __calls.modals[i] = head + b; }); };
     const closeModal = () => { __calls.closed++; };
     const icS = (k) => '<svg data-ic="' + k + '"></svg>';
     const L = (k) => k;
@@ -1414,13 +1416,14 @@ describe('F2 lifegroup report', () => {
     expect(h.fns._lkFormHtml()).toContain('maxlength="1800"');
     expect(h.fns._lkNoteCount(5)).toBe('5 / 1,800');
   });
-  it('no "I am": the picker opens first (for New report, Edit and Send)', () => {
+  it('no "I am": the picker opens first (for New report, Edit and Send)', async () => {
     const h = setup(null);
     h.get().LINK.iamPick = new Set(['L1']);
     h.fns._lkNewReport();
     expect(h.get().LINK.rf).toBeNull();
     expect(h.calls.modals).toHaveLength(1);
     expect(h.calls.modals[0]).toContain('Who are you?');
+    await new Promise((r) => setTimeout(r, 0)); // L3 Y19: the names fill the open sheet
     expect(h.calls.modals[0]).toContain('Cody &lt;b&gt;Codeman&lt;/b&gt;');
     expect(h.get().LINK.iamThen).toBeTypeOf('function');
     h.fns._lkEditReport(G(9));
@@ -2492,12 +2495,12 @@ describe('T-46 UI minors', () => {
   it('APP-64: the activity Export button has no upload icon', () => {
     expect(extractFn(html, '_lkAdmLogHtml')).not.toContain("icS('upload')");
   });
-  it('APP-65: "Who are you?" has a sticky Cancel, and a name filter when over 12 leaders', () => {
+  it('APP-65: "Who are you?" has a sticky Cancel, and a name filter when over 12 leaders', async () => {
     const many = Array.from({ length: 14 }, (_, i) => ({ id: 'L' + i, fullName: (i === 3 ? 'Zed <b>Z</b>' : 'Leader ' + i), active: true }));
     const h = makeEnv();
     h.get().LINK.ldrs = many;
     h.get().LINK.iamPick = new Set(many.map((l) => l.id));
-    h.fns._lkIamPick(() => {});
+    await h.fns._lkIamPick(() => {}); // L3 Y19: filled once the names are in
     const m = h.calls.modals[0]!;
     expect(m).toContain('<div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Cancel</button></div>');
     expect(m).toContain('oninput="_lkIamFilter(this.value)"');

@@ -102,3 +102,52 @@ describe('L3 sheet motion', () => {
     expect(css).toMatch(/\.mo\.out \.mo-box\{transform:translateY\(100%\);transition:transform var\(--t-sheet-out\) var\(--ease-in\)\}/);
   });
 });
+
+// L3 Y19 (FL-X1): the sheet opens at once with a skeleton; the data fills it in place.
+describe('L3 sheet first, data second', () => {
+  function env() {
+    const log: string[] = [];
+    let body = '';
+    const mo = {};
+    let open: any = mo;
+    const G: any = {
+      log,
+      modal: (h: string, _c: any, _o: any) => { log.push('modal'); body = h.includes('mo-body') ? 'skel' : h; open = mo; },
+      document: { querySelector: (q: string) => (q === '#modal-root .mo' ? open : q === '#modal-root .mo-body' ? { set innerHTML(v: string) { body = v; log.push('fill'); } } : null) },
+      close: () => { open = null; },
+      body: () => body,
+    };
+    (globalThis as any).__sl = G;
+    const pre = 'var G = globalThis.__sl, modal = G.modal, document = G.document; var _skel = () => "<i>skel</i>"; var _here = () => ({ mo: document.querySelector("#modal-root .mo") }); var _stillSheet = (h) => !!h && !!h.mo && h.mo === document.querySelector("#modal-root .mo");';
+    return { G, f: loadFns(['_sheetLoad', '_sheetFill', '_moFill'], pre) };
+  }
+  it('opens before the load resolves, then fills', async () => {
+    const t = env();
+    let res!: (v: string) => void;
+    const p = t.f._sheetLoad('<div class="mo-title">T</div>', () => new Promise<string>((r) => { res = r; }));
+    expect(t.G.log).toEqual(['modal']);
+    res('<p>Data</p>');
+    await p;
+    expect(t.G.log).toEqual(['modal', 'fill']);
+    expect(t.G.body()).toBe('<p>Data</p>');
+  });
+  it('a failed load says so, with Try again', async () => {
+    const t = env();
+    await t.f._sheetLoad('<h2>T</h2>', () => Promise.reject(new Error('x')));
+    expect(t.G.body()).toContain("Couldn't load. Try again.");
+    expect(t.G.body()).toContain('>Try again</button>');
+  });
+  it('a sheet closed meanwhile is not filled', async () => {
+    const t = env();
+    let res!: (v: string) => void;
+    const p = t.f._sheetLoad('<h2>T</h2>', () => new Promise<string>((r) => { res = r; }));
+    t.G.close();
+    res('<p>Data</p>');
+    await p;
+    expect(t.G.log).toEqual(['modal']);
+  });
+  it('Edit Account and Who are you open through _sheetLoad', () => {
+    expect(extractFn(html, 'showEditUser')).toContain("_sheetLoad('<div class=\"mo-title\">Edit Account</div>'");
+    expect(extractFn(html, '_lkIamPick')).toContain("_sheetLoad('<div class=\"mo-title\">Who are you?</div>'");
+  });
+});
