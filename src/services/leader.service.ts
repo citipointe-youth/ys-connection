@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
 import { assertCan, canAccessGrade, canAccessGender, canSetViewGrades, quadGenderOf, quadGradesOf, actorGrades, leaderInScope, assertLeaderInScope } from './access-control';
 import type { ILeaderRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
@@ -9,7 +10,7 @@ import type { Grade } from '../core/types/enums';
 import { NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '../core/errors/app-error';
 
 const CreateLeaderSchema = z.object({
-  fullName: z.string().min(1).max(100),
+  fullName: typedName(100),
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
   grades: z.array(z.number().int().min(6).max(12)).optional(),
   smsTemplate: z.string().max(500).nullable().optional(),
