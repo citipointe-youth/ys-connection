@@ -131,7 +131,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 /* Bottom nav */
 .bot-nav{display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px 0 calc(6px + var(--safe-b));position:fixed;left:0;right:0;bottom:0;z-index:100;box-shadow:0 -2px 8px rgba(18,35,59,.06)}
 .bot-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--ink-2);text-transform:none;letter-spacing:0;padding:4px 2px;cursor:pointer;transition:color .15s}
-.bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* F-44: beats the inline 7.5px/.75 on "Connections" (bottomNavItems) */
+.bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* F-44: beats the old inline size/.75 on "Connections" (bottomNavItems) */
 .bot-nav a.on{color:var(--accent)}
 .bot-nav a .ic-n{transition:color .15s}
 @media(min-width:768px){.bot-nav{display:none}}
@@ -370,6 +370,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 
 /* Quad overview cards */
 .qcard{background:var(--surface);border-radius:var(--r);padding:14px;box-shadow:var(--sh-1)}
+.ny-dot{float:left;width:8px;height:8px;border-radius:50%;margin:7px 8px 0 0}
 .qcard-title::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;background:var(--qc,var(--accent))}
 /* Generic collapsible: contents are rendered up-front but hidden, and toggled in
    the DOM (no page re-render). Direct-child selectors so nesting works. */
@@ -1010,7 +1011,7 @@ button.rc-go{padding:0;text-align:left}
 </head>
 <body>
 <div id="nprog"></div>
-<div id="app"><p style="text-align:center;padding:48px 16px;color:#475569">Loading…</p></div><!-- QA MOB-15: first paint; the first render replaces it -->
+<div id="app"><p style="text-align:center;padding:48px 16px;color:var(--ink-2)">Loading…</p></div><!-- QA MOB-15: first paint; the first render replaces it -->
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="undo-toast"></div>
 <div id="modal-root"></div>
@@ -1811,7 +1812,7 @@ function confirmType(opts) {
   window._confirmTypeWord = exact ? word : String(word).toUpperCase();
   modal(`<div class="mo-title">${title}</div>
     <p style="color:var(--ink-2);margin-bottom:14px">${body}</p>
-    <p style="font-size:13px;margin-bottom:6px">Type <strong>${esc(word)}</strong> to confirm:</p>
+    <p style="font-size:var(--f-13);margin-bottom:6px">Type <strong>${esc(word)}</strong> to confirm:</p>
     <input class="fi" id="ct-input" autocomplete="off" ${exact ? '' : 'autocapitalize="characters"'}
       oninput="document.getElementById('ct-go').disabled = (window._confirmTypeExact ? this.value.trim() : this.value.trim().toUpperCase()) !== window._confirmTypeWord">
     <div style="display:flex;gap:8px;margin-top:16px">
@@ -1986,9 +1987,9 @@ function _noticeToList(n) {
 }
 function _noticeCardHtml(n, showTo) {
   return `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:8px;align-items:flex-start">
-    <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px;overflow-wrap:anywhere">${esc(n.title)}</div>
-    <div style="font-size:13px;color:var(--ink-2);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.body)}</div>
-    <div style="font-size:11px;color:var(--ink-3);margin-top:6px">${esc(n.senderName || '')} · ${esc(_relTime(n.createdAt))}${showTo ? ' · To: ' + esc(_noticeToList(n)) : ''}</div></div>
+    <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:var(--f-13);overflow-wrap:anywhere">${esc(n.title)}</div>
+    <div style="font-size:var(--f-13);color:var(--ink-2);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.body)}</div>
+    <div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">${esc(n.senderName || '')} · ${esc(_relTime(n.createdAt))}${showTo ? ' · To: ' + esc(_noticeToList(n)) : ''}</div></div>
     ${showTo ? `<button type="button" class="btn btn-ghost btn-sm" aria-label="Delete notice" onclick="deleteNotice('${esc(n.id)}')">${icS('trash')}</button>` : ''}
   </div></div>`;
 }
@@ -1998,7 +1999,7 @@ function _noticeHomeHtml(list) {
   const cut = Date.now() - 86400000;
   const xs = (list || []).filter(n => new Date(n.createdAt).getTime() >= cut);
   if (!xs.length) return '';
-  return `<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:6px">${icS('bell')} Notices</div>${xs.map(n => _noticeCardHtml(n, false)).join('')}</div>`;
+  return `<div style="margin-bottom:10px"><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:6px">${icS('bell')} Notices</div>${xs.map(n => _noticeCardHtml(n, false)).join('')}</div>`;
 }
 function _noticesHtml(list) {
   let h = `<div class="ph"><div class="ph-title">Notices</div><div class="ph-sub">Last 30 days</div></div>`;
@@ -2010,7 +2011,7 @@ function _noticesHtml(list) {
       <button type="button" class="btn btn-primary btn-full" id="nt-send" onclick="submitNotice()">Send notice</button></div>`;
   }
   h += (list || []).length ? list.map(n => _noticeCardHtml(n, _noticeSender())).join('')
-    : `<div style="padding:24px 8px;text-align:center;color:var(--ink-3);font-size:13px">No notices in the last 30 days.</div>`;
+    : `<div style="padding:24px 8px;text-align:center;color:var(--ink-3);font-size:var(--f-13)">No notices in the last 30 days.</div>`;
   return h;
 }
 async function renderNotices() {
@@ -2018,7 +2019,7 @@ async function renderNotices() {
   let list = Cache.getStale('/notices');
   if (list == null) { setApp(shell('')); try { list = await API.get('/notices'); } catch { list = []; } if (S.page !== _pg) return; }
   const d = _noticeSender() && _ntDraftGet();
-  const warn = d && d.requestId !== _ntBusy ? `<div class="card" style="border-left:4px solid var(--amber,#d97706)"><div style="font-size:13px">Not sure this went: <b>${esc(d.title || '')}</b></div>
+  const warn = d && d.requestId !== _ntBusy ? `<div class="card"><div style="font-size:var(--f-13);color:var(--warn)">Not sure this went: <b>${esc(d.title || '')}</b></div>
     <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn btn-primary btn-sm" onclick="ntResend()">Send again</button><button type="button" class="btn btn-secondary btn-sm" onclick="ntDiscard()">Discard</button></div></div>` : '';
   setApp(shell(_noticesHtml(list).replace('<div id="nt-push"></div>', (m) => m + warn)));
   _ntPushDraw();
@@ -2091,11 +2092,11 @@ function _ntPushCardHtml(st, cfg) {
   const btn = st === 'on' ? `<button type="button" class="btn btn-secondary btn-sm" id="nt-push-btn" onclick="noticePushOff()">Turn off alerts</button>`
     : st === 'off' ? `<button type="button" class="btn btn-primary btn-sm" id="nt-push-btn" onclick="noticePushOn()">Turn on alerts</button>` : '';
   // Per-phone switches (S4): only while alerts are on and the site module is on; they need an "I am" pick to mean anything.
-  const sw = (k, label) => `<label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="nt-pref-${k}" ${pf[k] !== false ? 'checked' : ''} onchange="_ntPrefSet('${k}', this.checked)"> <span>${label}</span></label>`;
+  const sw = (k, label) => `<label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:var(--f-13);cursor:pointer"><input type="checkbox" id="nt-pref-${k}" ${pf[k] !== false ? 'checked' : ''} onchange="_ntPrefSet('${k}', this.checked)"> <span>${label}</span></label>`;
   const rows = st !== 'on' || !(m.birthdayAlerts || m.lifegroupReminders) ? ''
-    : !getMyLeaderId() ? `<div style="margin-top:8px;font-size:13px;color:var(--ink-3)">Pick 'I am' to get birthday and lifegroup alerts.</div>`
+    : !getMyLeaderId() ? `<div style="margin-top:8px;font-size:var(--f-13);color:var(--ink-3)">Pick 'I am' to get birthday and lifegroup alerts.</div>`
     : (m.birthdayAlerts ? sw('bday', 'Birthdays') : '') + (m.lifegroupReminders ? sw('lgrem', 'Lifegroup reminders') : '');
-  return `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0;font-size:13px;color:var(--ink-2)">${icS('bell')} ${esc(msg)}</div>${btn}</div>${rows}</div>`;
+  return `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0;font-size:var(--f-13);color:var(--ink-2)">${icS('bell')} ${esc(msg)}</div>${btn}</div>${rows}</div>`;
 }
 function _isStandalone() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } }
 // I4 (R2-G2): from the installed app, open Elvanto in the real browser (in-app sheets don't share its sign-in).
@@ -2665,21 +2666,21 @@ function _icGridHtml(d) {
   const cols = d.columns || [], rows = d.rows || [], on = _icTickKeys(d);
   if (!rows.length) return `<div class="lk-hint">No active leaders yet.</div>`;
   const stick = 'position:sticky;left:0;z-index:1;background:var(--surface);width:140px;min-width:140px;max-width:140px;box-sizing:border-box;border-right:1px solid var(--line)';
-  let h = `<table style="border-collapse:separate;border-spacing:0"><thead><tr><th style="${stick};text-align:left;padding:8px;font-size:12px;vertical-align:bottom;border-bottom:1px solid var(--line)">Leader</th>`;
+  let h = `<table style="border-collapse:separate;border-spacing:0"><thead><tr><th style="${stick};text-align:left;padding:8px;font-size:var(--f-12);vertical-align:bottom;border-bottom:1px solid var(--line)">Leader</th>`;
   // Column head = first name, flat; two with the same first name get the last initial ("Sam K").
   const first = (c) => String(c.name || '').trim().split(/\s+/)[0].toLowerCase(), same = {};
   for (const c of cols) same[first(c)] = (same[first(c)] || 0) + 1;
   const bs = 'padding:0 2px;font-size:11px;min-width:36px;min-height:28px';
   for (const c of cols) {
     const w = String(c.name || '').trim().split(/\s+/), label = same[first(c)] > 1 && w[1] ? `${w[0]} ${w[w.length - 1][0]}` : w[0];
-    h += `<th class="ic-col" data-u="${esc(c.id)}" title="${esc(c.name)}" style="width:40px;min-width:40px;max-width:40px;padding:6px 2px;vertical-align:bottom;text-align:center;font-size:12px;border-bottom:1px solid var(--line)">`
+    h += `<th class="ic-col" data-u="${esc(c.id)}" title="${esc(c.name)}" style="width:40px;min-width:40px;max-width:40px;padding:6px 2px;vertical-align:bottom;text-align:center;font-size:var(--f-12);border-bottom:1px solid var(--line)">`
       + `<span style="display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:700;letter-spacing:normal;line-height:1.3;max-height:96px;overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>`
       + `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:4px"><button type="button" class="btn btn-ghost btn-sm" style="${bs}" aria-label="Tick all for ${esc(label)}" onclick="_icTickCol(${_icJs(c.id)},true)">All</button>`
       + `<button type="button" class="btn btn-ghost btn-sm" style="${bs}" aria-label="Clear all for ${esc(label)}" onclick="_icTickCol(${_icJs(c.id)},false)">Clear</button></div></th>`;
   }
   h += `</tr></thead><tbody>`;
   for (const r of rows) {
-    h += `<tr><td style="${stick};padding:6px 8px;border-bottom:1px solid var(--line)"><div class="lk-nm" style="font-size:14px;overflow-wrap:anywhere">${esc(r.name)}</div><span class="lk-d">${esc(_icRowMeta(r))}</span></td>`;
+    h += `<tr><td style="${stick};padding:6px 8px;border-bottom:1px solid var(--line)"><div class="lk-nm" style="font-size:var(--f-13);overflow-wrap:anywhere">${esc(r.name)}</div><span class="lk-d">${esc(_icRowMeta(r))}</span></td>`;
     for (const c of cols) {
       h += `<td style="width:40px;min-width:40px;max-width:40px;padding:0;text-align:center;border-bottom:1px solid var(--line)"><label style="display:flex;align-items:center;justify-content:center;min-height:44px;min-width:36px;cursor:pointer">`
         + `<input type="checkbox" class="ic-tk" data-u="${esc(c.id)}" data-l="${esc(r.id)}" aria-label="${esc(c.name)} for ${esc(r.name)}" ${on.has(c.id + '|' + r.id) ? 'checked' : ''} onchange="_icTick(${_icJs(c.id)},${_icJs(r.id)},this.checked)"></label></td>`;
@@ -3104,12 +3105,12 @@ function _vgBar() {
   if (!cur) {
     const chips = bracket.map(g => `<button class="fc" style="opacity:.55" disabled>${g}</button>`).join('');
     const where = S.page === 'home' ? 'below' : 'on Home';
-    return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">${word}</span>${chips}</div>
+    return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${word}</span>${chips}</div>
       <div class="help-text" style="margin:-4px 0 8px">Answer "Who are you?" ${where} to use your grades</div>`;
   }
   const all = bracket.every(g => cur.includes(g));
   const chips = bracket.map(g => `<button class="fc ${cur.includes(g) ? 'on' : ''}" aria-pressed="${cur.includes(g)}" title="${esc(_gradeWord())} ${g}" onclick="_vgToggle(${g})">${g}</button>`).join('');
-  return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">${word}</span>${chips}<span style="color:var(--ink-3)">·</span><button class="fc ${all ? 'on' : ''}" aria-pressed="${all}" onclick="_vgAll()">All</button><button class="fc" onclick="_vgMine()">My grades</button></div>`;
+  return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${word}</span>${chips}<span style="color:var(--ink-3)">·</span><button class="fc ${all ? 'on' : ''}" aria-pressed="${all}" onclick="_vgAll()">All</button><button class="fc" onclick="_vgMine()">My grades</button></div>`;
 }
 
 // ── HOME GRADE BUTTONS (Junior/Senior logins, 2026-10-14) ──
@@ -3337,8 +3338,8 @@ function termRow(label, curA, curT, prevA, prevT, noDanger) {
   const cp = curT > 0 ? Math.round(curA / curT * 100) : null;
   const pp = prevT > 0 ? Math.round(prevA / prevT * 100) : null;
   return `<div style="margin-top:6px">
-    <div style="font-size:11px;color:var(--ink-3);font-weight:700;text-transform:uppercase">${label}</div>
-    <div style="font-size:12px">This term: <b style="color:${cp!==null&&cp<50&&!noDanger?'var(--bad)':'var(--ink)'}">${curT>0?curA+'/'+curT+' ('+cp+'%)':'—'}</b>${prevT>0?` · <span style="color:var(--ink-3)">Last term: ${prevA}/${prevT} (${pp}%)</span>`:''}</div>
+    <div style="font-size:var(--f-12);color:var(--ink-3);font-weight:700">${label}</div>
+    <div style="font-size:var(--f-12)">This term: <b style="color:${cp!==null&&cp<50&&!noDanger?'var(--bad)':'var(--ink)'}">${curT>0?curA+'/'+curT+' ('+cp+'%)':'—'}</b>${prevT>0?` · <span style="color:var(--ink-3)">Last term: ${prevA}/${prevT} (${pp}%)</span>`:''}</div>
   </div>`;
 }
 function riskChip(s) {
@@ -3643,14 +3644,14 @@ function _navItemsBase(u = S.user) {
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
     { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">Connections</span></span>' },
+    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
   ];
   // Grade: Home | Health | My Connections | Prayers | Setup  (Trends + Birthdays in quick actions; Prayers and My Connections swapped 2026-10-11)
   if (u.role === 'grade') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
     { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">Connections</span></span>' },
+    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
     { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
     // quick actions:
@@ -3662,7 +3663,7 @@ function _navItemsBase(u = S.user) {
   if (u.role === 'quad') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
     { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">Connections</span></span>' },
+    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
     { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
     // quick actions:
@@ -3682,7 +3683,7 @@ function _navItemsBase(u = S.user) {
     { id:'admin',      ic:'settings', label:'Admin',             mbl:'Admin' },
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
     { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">Connections</span></span>' },
+    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
     { id:'import',     ic:'upload',   label:'Import',            mbl:'Import' },
     ...(caOn ? [caItem] : []), /*CA-HOOK*/
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
@@ -3695,7 +3696,7 @@ function _navItemsBase(u = S.user) {
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
     { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
     { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">Connections</span></span>' },
+    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
     { id:'import',     ic:'upload',   label:'Import',            mbl:'Import' },
     ...(caOn ? [caItem] : []), /*CA-HOOK*/
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays', wide:true },
@@ -3899,7 +3900,7 @@ async function renderSystemCheck() {
   el.innerHTML = '<div class="lk-sec">System check</div>' + (SETUP.status ? _setupChecklistHtml(SETUP.status, { generate: true, fold: true })
     : `<div class="alert al-warn">${esc(SETUP.error || 'Could not load. Try again.')}</div>`)
     + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`
-    + `<p style="font-size:11px;color:var(--ink-3);word-break:break-all;margin-top:10px">Screen: ${esc((globalThis._vp || []).join(' | '))}</p>`;
+    + `<p style="font-size:var(--f-12);color:var(--ink-3);word-break:break-all;margin-top:10px">Screen: ${esc((globalThis._vp || []).join(' | '))}</p>`;
   // Impeccable review 2026-10-24 quick win: on Problems, System check goes first while it has something to fix,
   // so "No errors in the log" never sits above six fix rows.
   const fix = !!SETUP.status && (SETUP.status.checks || []).some((c) => c.state === 'fix'), log = document.getElementById('err-log');
@@ -3922,7 +3923,7 @@ function renderLogin() {
           <div class="fg"><label class="fl" for="lpw">Password</label><input class="fi" id="lpw" name="password" type="password" placeholder="••••••••" autocomplete="current-password"></div>
           <button class="btn btn-primary btn-full" type="submit">Sign In</button>
         </form>
-        ${/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? `<p style="text-align:center;font-size:12px;line-height:1.9;color:var(--ink-3);margin-top:14px">Install as an app — <a href="/install.html" style="color:var(--accent)">how to add to Home Screen</a><br>Password not saving? — <a href="/save-password.html" style="color:var(--accent)">how to save it manually</a></p>` : ''}
+        ${/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? `<p style="text-align:center;font-size:var(--f-12);line-height:1.9;color:var(--ink-3);margin-top:14px">Install as an app — <a href="/install.html" style="color:var(--accent)">how to add to Home Screen</a><br>Password not saving? — <a href="/save-password.html" style="color:var(--accent)">how to save it manually</a></p>` : ''}
       </div>
     </div>`;
   document.getElementById('lform')?.addEventListener('submit', e => { e.preventDefault(); _once('login', doLogin); });
@@ -4120,9 +4121,9 @@ function _mergeGradeSessions(trends, grades) {
 // "Lifegroups by Quad" section below, so showing it here was redundant).
 function _hGradeMini(label, studs, avgWk) {
   const sUniq = studs.filter(s => s.svcAttended > 0).length;
-  const cell = (v, lbl) => `<div style="text-align:center;background:var(--page);border-radius:6px;padding:4px 2px"><div style="font-family:var(--font-display);font-size:13px;font-weight:700">${v}</div><div style="font-size:11px;color:var(--ink-3);font-weight:700;text-transform:uppercase">${lbl}</div></div>`;
+  const cell = (v, lbl) => `<div style="text-align:center;background:var(--page);border-radius:6px;padding:4px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${v}</div><div style="font-size:var(--f-12);color:var(--ink-3);font-weight:700">${lbl}</div></div>`;
   return `<div style="padding:6px 0;border-top:1px solid var(--line)">
-    <div style="font-size:11px;font-weight:800;color:var(--ink-2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.03em">${label}</div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);margin-bottom:4px">${label}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
       ${cell(sUniq,'Seen')}${cell(avgWk,'Weekly')}
     </div>
@@ -4139,21 +4140,21 @@ function _hAttTile(label, studs, avgWk, opts) {
   const borderStyle = opts.borderColor ? `--qc:${opts.borderColor};` : '';   // L3 DS-Q9: the quad colour is the title dot, not a stripe
   const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-3);font-weight:800">›</span>` : '';
   if (opts.bar) { // 13 Nov 2026 (quad Home): one full-width, compact bar: the label, then Seen and Weekly for the service and (when on) lifegroups
-    const num = (v, cap, bg) => `<div style="flex:1;text-align:center;background:${bg};border-radius:4px;padding:1px 2px;line-height:1.15"><div style="font-family:var(--font-display);font-size:15px;font-weight:700">${v}</div><div style="font-size:10px;font-weight:700;color:var(--ink-3)">${cap}</div></div>`;
-    return `<div class="qcard" style="padding:6px 10px;${borderStyle}"><div style="display:flex;align-items:center;gap:6px"><div class="qcard-title" style="width:64px;font-size:13px;font-weight:700;color:var(--ink-2)">${label}</div>`
+    const num = (v, cap, bg) => `<div style="flex:1;text-align:center;background:${bg};border-radius:4px;padding:1px 2px;line-height:1.15"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${v}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">${cap}</div></div>`;
+    return `<div class="qcard" style="padding:6px 10px;${borderStyle}"><div style="display:flex;align-items:center;gap:6px"><div class="qcard-title" style="width:64px;font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div>`
       + num(svcUniq, L('service') + ' seen', 'var(--surface-2)') + num(avgWk, L('service') + ' wk', 'var(--surface-2)')
       + (opts.hideLifegroupRow ? '' : num(grpUniq, L('smallGroupPlural') + ' seen', '#eef0fb') + num(grpAvg, L('smallGroupPlural') + ' wk', '#eef0fb')) + '</div></div>';
   }
-  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:13px;font-weight:700;color:var(--ink-2)">${label}</div></div>`
+  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
     + `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center${opts.hideLifegroupRow ? '' : ';margin-bottom:3px'}">
-    <div style="font-size:11px;font-weight:800;color:var(--ink-3);text-transform:uppercase;width:64px">${L('service')}</div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:16px;font-weight:700">${svcUniq}</div><div style="font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase">Seen</div></div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:16px;font-weight:700">${avgWk}</div><div style="font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase">Weekly</div></div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-3);width:64px">${L('service')}</div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${svcUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Seen</div></div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${avgWk}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Weekly</div></div>
   </div>`
     + (opts.hideLifegroupRow ? '' : `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center">
-    <div style="font-size:11px;font-weight:800;color:var(--ink-3);text-transform:uppercase;width:64px;opacity:.8">${L('smallGroupPlural')}</div>
-    <div style="text-align:center;background:#eef0fb;border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:16px;font-weight:700;opacity:.85">${grpUniq}</div><div style="font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase">Seen</div></div>
-    <div style="text-align:center;background:#eef0fb;border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:16px;font-weight:700;opacity:.85">${grpAvg}</div><div style="font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase">Weekly</div></div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-3);width:64px;opacity:.8">${L('smallGroupPlural')}</div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.85">${grpUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Seen</div></div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.85">${grpAvg}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Weekly</div></div>
   </div>`);
   if (drop) {
     return `<div class="qcard drop" id="${opts.dropId}" style="padding:11px;${borderStyle}">`
@@ -4333,9 +4334,9 @@ function _ikOpenNeed() { const I = _ik(); I.hubOpen = I.hubOpen || {}; I.hubOpen
 function _attnHtml(a) {
   const seen = _attnSeen(), L = _attnLines(a).filter((l) => !(l[2] && Number(seen[l[2]]) >= l[3]));
   if (!L.length) return '';
-  return `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-left:4px solid var(--warn)"><div style="font-weight:700;display:flex;align-items:center;gap:6px;margin-bottom:4px">${icS('info')} Needs attention</div>`
+  return `<div class="card" style="padding:10px 12px;margin-bottom:10px"><div style="font-weight:700;display:flex;align-items:center;gap:6px;margin-bottom:4px">${icS('info')} Needs attention</div>`
     + L.map(([t, on, key, n]) => `<div style="display:flex;align-items:center;gap:8px">` + (on ? `<div role="button" tabindex="0" onclick="${key === 'needsYou' ? '_ikOpenNeed();' : ''}${on}" style="flex:1;padding:5px 0;cursor:pointer;color:var(--accent-press)">${esc(t)} ›</div>` : `<div style="flex:1;padding:5px 0">${esc(t)}</div>`)
-      + (key ? `<button type="button" class="btn btn-secondary" style="padding:2px 8px;font-size:12px" onclick="_attnDismiss('${key}',${Number(n)})">Dismiss</button>` : '') + '</div>').join('') + '</div>';
+      + (key ? `<button type="button" class="btn btn-secondary" style="padding:2px 8px;font-size:var(--f-12)" onclick="_attnDismiss('${key}',${Number(n)})">Dismiss</button>` : '') + '</div>').join('') + '</div>';
 }
 function _attnBadges(a) { return a ? { problems: a.errors + a.unsent + a.fix.length, link: a.unclear + a.waiting } : {}; }
 function _attnSlot(role) { return role === 'admin' || role === 'oversight' ? `<div id="home-attn">${_attnHtml(_attnMine())}</div>` : ''; }
@@ -4423,22 +4424,22 @@ async function _renderHomeInner(stale, fromCache) {
 
   let body = _noticeHomeHtml(notices) + _attnSlot(qu.role) + `<div style="background:linear-gradient(150deg,var(--navy),#26276b);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px">`;
   const heroTitle = u.role === 'grade' ? (gradeBadgeLabel(u) + _gsfx(_loginGender(u))) : u.displayName;
-  body += `<div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-family:var(--font-display);font-size:19px;font-weight:700;letter-spacing:-.01em;line-height:1.1;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(heroTitle)}</div></div>`;
+  body += `<div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-family:var(--font-display);font-size:var(--f-17);font-weight:700;letter-spacing:-.01em;line-height:1.1;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(heroTitle)}</div></div>`;
   body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
   body += `<thead><tr>
-    <th style="font-size:11px;font-weight:700;opacity:.55;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding-bottom:4px">This term</th>
-    <th style="font-size:11px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.04em;text-align:center;padding-bottom:4px">Seen</th>
-    <th style="font-size:11px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.04em;text-align:center;padding-bottom:4px">Weekly</th>
+    <th style="font-size:var(--f-12);font-weight:700;opacity:.55;text-align:left;padding-bottom:4px">This term</th>
+    <th style="font-size:var(--f-12);font-weight:700;opacity:.6;text-align:center;padding-bottom:4px">Seen</th>
+    <th style="font-size:var(--f-12);font-weight:700;opacity:.6;text-align:center;padding-bottom:4px">Weekly</th>
   </tr></thead><tbody>`;
   body += `<tr style="background:rgba(255,255,255,.1)">
-    <td style="font-size:13px;font-weight:700;opacity:.82;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td>
-    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.01em">${svcUniq}</span></td>
-    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.01em">${svcAvg}</span></td>
+    <td style="font-size:var(--f-13);font-weight:700;opacity:.82;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td>
+    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcUniq}</span></td>
+    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcAvg}</span></td>
   </tr>`;
   if (lifegroupsOn) body += `<tr style="background:rgba(255,255,255,.05)">
-    <td style="font-size:13px;font-weight:700;opacity:.62;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td>
-    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.01em;opacity:.82">${grpUniq}</span></td>
-    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.01em;opacity:.82">${grpAvgWk}</span></td>
+    <td style="font-size:var(--f-13);font-weight:700;opacity:.62;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td>
+    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em;opacity:.82">${grpUniq}</span></td>
+    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em;opacity:.82">${grpAvgWk}</span></td>
   </tr>`;
   body += `</tbody></table>`;
 
@@ -4450,7 +4451,7 @@ async function _renderHomeInner(stale, fromCache) {
   // every role. For grade it replaces the quick-action grid entry (see below);
   // for quad/oversight/admin, Trends is already its own bottom-nav tab, so this
   // is just a convenience shortcut alongside it.
-  const trendsPill = `<button onclick="go('trends')" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px">${icS('chart')} Trends</button>`;
+  const trendsPill = `<button onclick="go('trends')" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:var(--f-12);font-weight:700;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px">${icS('chart')} Trends</button>`;
   if (havePrev) {
     const pSvcUniq = sc.filter(s => s.prevSvcAttended > 0).length;
     const pSvcRun = sc.filter(s => s.prevSvcTotal > 0).length ? Math.max(...sc.filter(s => s.prevSvcTotal > 0).map(s => s.prevSvcTotal)) : 0;
@@ -4459,17 +4460,17 @@ async function _renderHomeInner(stale, fromCache) {
     const pGrpUniq = sc.filter(s => s.prevGrpAttended > 0).length;
     const pGrpRun = pGrpEnr.length ? Math.max(...pGrpEnr.map(s => s.prevGrpTotal)) : 0;
     const pGrpAvg = _lgScope ? _lgScope.previous.avgPerWeek : (pGrpRun > 0 ? Math.round(pGrpAtt / pGrpRun) : 0);
-    const prevBtn = `<button onclick="_toggleHomePrev()" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px"><span id="home-prev-chev" style="display:inline-block;transition:transform .15s">›</span> Prev term</button>`;
+    const prevBtn = `<button onclick="_toggleHomePrev()" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:var(--f-12);font-weight:700;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px"><span id="home-prev-chev" style="display:inline-block;transition:transform .15s">›</span> Prev term</button>`;
     body += trendsPill ? `<div style="display:flex;align-items:center;justify-content:space-between">${prevBtn}${trendsPill}</div>` : prevBtn;
     body += `<div id="home-prev-body" style="display:none">`;
     body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
     body += `<thead><tr>
-      <th style="font-size:11px;font-weight:700;opacity:.4;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding-bottom:3px">Prev term</th>
-      <th style="font-size:11px;font-weight:700;opacity:.4;text-transform:uppercase;letter-spacing:.04em;text-align:center;padding-bottom:3px">Seen</th>
-      <th style="font-size:11px;font-weight:700;opacity:.4;text-transform:uppercase;letter-spacing:.04em;text-align:center;padding-bottom:3px">Weekly</th>
+      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:left;padding-bottom:3px">Prev term</th>
+      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Seen</th>
+      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Weekly</th>
     </tr></thead><tbody>`;
-    if (pSvcTot > 0) body += `<tr style="background:rgba(255,255,255,.06)"><td style="font-size:12px;font-weight:700;opacity:.5;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:15px;font-weight:700;opacity:.62">${pSvcUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:15px;font-weight:700;opacity:.62">${pSvcAvg}</span></td></tr>`;
-    if (lifegroupsOn && pGrpTot > 0) body += `<tr style="background:rgba(255,255,255,.03)"><td style="font-size:12px;font-weight:700;opacity:.45;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:15px;font-weight:700;opacity:.52">${pGrpUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:15px;font-weight:700;opacity:.52">${pGrpAvg}</span></td></tr>`;
+    if (pSvcTot > 0) body += `<tr style="background:rgba(255,255,255,.06)"><td style="font-size:var(--f-12);font-weight:700;opacity:.5;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.62">${pSvcUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.62">${pSvcAvg}</span></td></tr>`;
+    if (lifegroupsOn && pGrpTot > 0) body += `<tr style="background:rgba(255,255,255,.03)"><td style="font-size:var(--f-12);font-weight:700;opacity:.45;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpAvg}</span></td></tr>`;
     body += `</tbody></table>`;
     body += `</div>`;
   } else if (trendsPill) {
@@ -4486,9 +4487,9 @@ async function _renderHomeInner(stale, fromCache) {
     if (u.role === 'admin' && stats.ministryTotal === 0) {
       body += `<div class="first-run">
         <h3 style="display:flex;align-items:center;gap:8px">${icN('target')} Welcome — let's get started</h3>
-        <div class="first-run-step"><div class="first-run-num">1</div><div><strong>Import attendance data</strong><br><span style="font-size:13px;color:var(--ink-2)">Upload a CSV via <a onclick="go('import')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Import</a></span></div></div>
-        <div class="first-run-step"><div class="first-run-num">2</div><div><strong>Add grade leaders</strong><br><span style="font-size:13px;color:var(--ink-2)">Add them via <a onclick="go('leaders')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Leaders</a></span></div></div>
-        <div class="first-run-step"><div class="first-run-num">3</div><div><strong>Connect students</strong><br><span style="font-size:13px;color:var(--ink-2)">Assign students to leaders using the search picker</span></div></div>
+        <div class="first-run-step"><div class="first-run-num">1</div><div><strong>Import attendance data</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Upload a CSV via <a onclick="go('import')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Import</a></span></div></div>
+        <div class="first-run-step"><div class="first-run-num">2</div><div><strong>Add grade leaders</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Add them via <a onclick="go('leaders')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Leaders</a></span></div></div>
+        <div class="first-run-step"><div class="first-run-num">3</div><div><strong>Connect students</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Assign students to leaders using the search picker</span></div></div>
       </div>`;
     }
     // ── Quick action tiles ABOVE the breakdown ──
@@ -4526,16 +4527,16 @@ async function _renderHomeInner(stale, fromCache) {
             const tot = list.length, con = list.filter(s => _connSet.has(s.id)).length;
             const pct = tot ? Math.round(con / tot * 100) : 0;
             return `<div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div>
-              <div style="font-size:11px;color:var(--ink-2);text-align:right">${con}/${tot} (${pct}%)</div></div>`;
+              <div style="font-size:var(--f-12);color:var(--ink-2);text-align:right">${con}/${tot} (${pct}%)</div></div>`;
           };
           body += '<div class="sh">Connection by Grade ' + helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.') + '</div><div class="card" style="padding:12px">';
-          body += `<div style="display:flex;align-items:center;gap:12px;padding-bottom:4px;font-size:11px;font-weight:800;color:var(--ink-3);text-transform:uppercase">
+          body += `<div style="display:flex;align-items:center;gap:12px;padding-bottom:4px;font-size:var(--f-12);font-weight:800;color:var(--ink-3)">
             <div style="width:54px"></div><div style="flex:1;text-align:center">♀ Girls</div><div style="flex:1;text-align:center">♂ Boys</div></div>`;
           for (const gr of grades) {
             const girls = sc.filter(s => s.grade === gr && s.gender === 'female');
             const boys = sc.filter(s => s.grade === gr && s.gender === 'male');
             body += `<div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)">
-              <div style="width:54px;font-size:13px;font-weight:700">Gr ${gr}</div>
+              <div style="width:54px;font-size:var(--f-13);font-weight:700">Gr ${gr}</div>
               ${half(girls)}${half(boys)}
             </div>`;
           }
@@ -4548,9 +4549,9 @@ async function _renderHomeInner(stale, fromCache) {
           for (const g of vg) {
             const pct = g.totalStudents > 0 ? Math.round(g.connectedStudents / g.totalStudents * 100) : 0;
             body += `<div style="display:flex;align-items:center;gap:12px;padding:3px 0;border-bottom:1px solid var(--line)">
-              <div style="width:60px;font-size:13px;font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(u))}</div>
+              <div style="width:60px;font-size:var(--f-13);font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(u))}</div>
               <div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div></div>
-              <div style="font-size:12px;color:var(--ink-2);width:90px;text-align:right">${g.connectedStudents}/${g.totalStudents} (${pct}%)</div>
+              <div style="font-size:var(--f-12);color:var(--ink-2);width:90px;text-align:right">${g.connectedStudents}/${g.totalStudents} (${pct}%)</div>
             </div>`;
           }
           body += '</div>';
@@ -4604,9 +4605,9 @@ async function _renderHomeInner(stale, fromCache) {
             const qid = 'hlq-' + q.quad;
             body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;padding:11px">
               <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
-                <span class="drop-chev" style="font-size:12px;color:var(--ink-3);font-weight:800">›</span>
-                <div style="flex:1;font-size:13px;font-weight:700">${esc(quadLabel(q.quad))}</div>
-                <span style="font-size:12px;font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
+                <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
+                <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(quadLabel(q.quad))}</div>
+                <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
               </div><div class="drop-body">`;
             for (const gr of _hQuadGrades(q.quad)) {
               const g = (q.grades || []).find(x => x.grade === gr);
@@ -4675,9 +4676,9 @@ async function renderHomeFollowup(fromCache) {
     try { leaders = await G('/leaders?pick=1'); } catch {} // F-01: only this login's own leaders
     if (!leaders.length) { host.innerHTML = ''; return; }
     const opts = leaders.map(l => `<option value="${l.id}">${esc(l.fullName)}</option>`).join('');
-    host.innerHTML = `<div class="sh" style="font-size:13px">Follow Up ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</div>
+    host.innerHTML = `<div class="sh" style="font-size:var(--f-13)">Follow Up ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</div>
       <div class="card" style="padding:14px">
-        <div style="font-size:13px;color:var(--ink-2);margin-bottom:8px">Who are you? Pick your name to see the students you follow up this week.</div>
+        <div style="font-size:var(--f-13);color:var(--ink-2);margin-bottom:8px">Who are you? Pick your name to see the students you follow up this week.</div>
         <select class="fs" id="home-leader-pick" aria-label="Choose your name" onchange="chooseHomeLeader()"><option value="">— Choose your name —</option>${opts}</select>
       </div>`;
     return;
@@ -4692,7 +4693,7 @@ async function renderHomeFollowup(fromCache) {
   // serviceDayOfWeek (§5, phase 6b) drives both the word and _fridayLabel()'s date math.
   const svcTitle = 'Not Seen Last ' + _serviceDayName() + (data.latestSvcDate ? ` (${_fridayLabel(data.latestSvcDate)})` : '');
   const grpTitle = 'Not At A ' + L('smallGroup') + ' Last Week' + (data.latestGrpDate ? ` (ending ${_fridayLabel(data.latestGrpDate)})` : '');
-  let h = `<div class="sh" style="display:flex;align-items:center;justify-content:space-between;font-size:13px"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span>${changeBtn}</div>`;
+  let h = `<div class="sh" style="display:flex;align-items:center;justify-content:space-between;font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span>${changeBtn}</div>`;
   // _homeBirthdaysCtx: null suppresses the card (admin/oversight); an array is
   // the grade/quad-scoped list; undefined falls back to the leader-scoped
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
@@ -4711,7 +4712,7 @@ async function renderHomeFollowup(fromCache) {
 // leader doesn't have to go back to Home just to edit their template.
 function _smsTemplateBoxHtml(leaderId, smsTemplate, elId) {
   return `<div class="card" style="padding:12px;margin-bottom:10px">
-    <div style="font-size:12px;font-weight:800;color:var(--ink-2);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px;display:flex;align-items:center;gap:5px">Custom Message Template ${helpTip('Adds a "Message Custom" option next to Call and Message on the tap-to-call sheet for any student’s number. Use <first name> anywhere you want their first name inserted.')}</div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:5px">Custom Message Template ${helpTip('Adds a "Message Custom" option next to Call and Message on the tap-to-call sheet for any student’s number. Use <first name> anywhere you want their first name inserted.')}</div>
     <textarea class="fi" id="${elId}" rows="2" style="width:100%;box-sizing:border-box;resize:vertical" placeholder="e.g. Hey <first name>, so good to see you this week!">${esc(smsTemplate || '')}</textarea>
     <button class="btn btn-secondary btn-sm" style="margin-top:6px" onclick="_saveSmsTemplate('${leaderId}','${elId}')">Save</button>
   </div>`;
@@ -4749,8 +4750,8 @@ const _FOLLOWUP_TINT = { svc: 'rgba(26,26,242,.04)', grp: 'rgba(16,185,129,.05)'
 function _followupListHtml(title, items, emptyMsg, stream) {
   const bg = _FOLLOWUP_TINT[stream];
   let h = `<div class="card" style="padding:12px;margin-bottom:10px${bg ? `;background:${bg}` : ''}">
-    <div style="font-size:12px;font-weight:800;color:var(--ink-2);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px">${title} (${items.length})</div>`;
-  if (!items.length) { h += `<div style="font-size:13px;color:var(--ink-3)">${emptyMsg}</div></div>`; return h; }
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);margin-bottom:6px">${title} (${items.length})</div>`;
+  if (!items.length) { h += `<div style="font-size:var(--f-13);color:var(--ink-3)">${emptyMsg}</div></div>`; return h; }
   for (const s of items) {
     const phone = s.mobile || s.parentPhone;
     // Row divider: var(--surface-2)/#e8edf4 against a near-white (or lightly
@@ -4762,9 +4763,9 @@ function _followupListHtml(title, items, emptyMsg, stream) {
     // contrast against those different backgrounds isn't independently tunable).
     h += `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,23,42,.12)">
       <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:14px">${esc(s.fullName)} ${dncChip(s)}</div>
+        <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)} ${dncChip(s)}</div>
       </div>
-      ${phone ? `<div style="font-size:13px;white-space:nowrap" onclick="event.stopPropagation()">${phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone)}</div>` : ''}
+      ${phone ? `<div style="font-size:var(--f-13);white-space:nowrap" onclick="event.stopPropagation()">${phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone)}</div>` : ''}
     </div>`;
   }
   h += '</div>';
@@ -4808,14 +4809,14 @@ function showAddLeader() {
   ).join('');
   const qg = u.role === 'quad' ? quadGender(u.quad) : null;
   const genderField = qg
-    ? `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg"><option value="${qg}" selected>${qg==='female'?'Female':'Male'}</option></select><p style="font-size:11px;color:var(--ink-2);margin-top:3px">Limited to your Junior/Senior group</p></div>`
+    ? `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg"><option value="${qg}" selected>${qg==='female'?'Female':'Male'}</option></select><p style="font-size:var(--f-12);color:var(--ink-2);margin-top:3px">Limited to your Junior/Senior group</p></div>`
     : `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg"><option value="">Any gender</option><option value="female">Female</option><option value="male">Male</option></select></div>`;
   modal(`
     <div class="mo-title">Add Leader</div>
     <div id="le"></div>
     <div class="fg"><label class="fl" for="ln">Full Name *</label><input class="fi" id="ln" placeholder="Sarah Mitchell"></div>
     ${genderField}
-    ${u.role!=='grade'?`<div class="fg"><label class="fl">Grade Focus${u.role==='quad'?' (your group)':' (leave blank = all)'}</label>${gcbs}</div>`:'<p style="font-size:12px;color:var(--ink-2);margin-bottom:12px">Leader will be limited to your grade automatically</p>'}
+    ${u.role!=='grade'?`<div class="fg"><label class="fl">Grade Focus${u.role==='quad'?' (your group)':' (leave blank = all)'}</label>${gcbs}</div>`:'<p style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:12px">Leader will be limited to your grade automatically</p>'}
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitAddLeader(this)">Add Leader</button>
@@ -4852,7 +4853,7 @@ async function showEditLeader(id) {
   const lockGender = canBroadenGrades;
   const genderLabel = l.gender==='female'?'Female':l.gender==='male'?'Male':'Any';
   const genderField = lockGender
-    ? `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg" disabled><option selected>${genderLabel}</option></select><p style="font-size:11px;color:var(--ink-2);margin-top:3px">Gender can't be changed here</p></div>`
+    ? `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg" disabled><option selected>${genderLabel}</option></select><p style="font-size:var(--f-12);color:var(--ink-2);margin-top:3px">Gender can't be changed here</p></div>`
     : `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg">
       <option value="" ${!l.gender?'selected':''}>Any</option>
       <option value="female" ${l.gender==='female'?'selected':''}>Female</option>
@@ -4864,7 +4865,7 @@ async function showEditLeader(id) {
     <div class="fg"><label class="fl" for="ln">Full Name</label><input class="fi" id="ln" value="${esc(l.fullName)}"></div>
     ${genderField}
     <div class="fg"><label class="fl">Grade Focus</label>${gcbs}</div>
-    <div class="fg"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px"><input type="checkbox" id="la" ${l.active?'checked':''}> Active</label></div>
+    <div class="fg"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:var(--f-13)"><input type="checkbox" id="la" ${l.active?'checked':''}> Active</label></div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitEditLeader('${id}')">Save</button>
@@ -4999,8 +5000,8 @@ function _inactiveLeadersHtml() {
   }
   if (!ls.length) return '';
   const rows = ls.slice().sort((a, b) => String(a.fullName).localeCompare(String(b.fullName))).map(l =>
-    `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1;min-width:0">${esc(l.fullName)} <span style="font-size:12px;color:var(--ink-3)">· Gr ${esc((l.grades || []).join(', ') || 'All')}</span></span><button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit ${esc(l.fullName)}" onclick="showEditLeader('${esc(l.id)}')">${icS('edit')}</button></div>`).join('');
-  return `<details class="card" id="inactive-leaders"${_inactiveLeadersHtml.open ? ' open' : ''} ontoggle="_inactiveLeadersHtml.open = this.open" style="margin-top:16px;padding:11px"><summary style="cursor:pointer;font-size:13px;font-weight:700">Inactive leaders (${ls.length})</summary><div style="margin-top:6px">${rows}</div></details>`;
+    `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1;min-width:0">${esc(l.fullName)} <span style="font-size:var(--f-12);color:var(--ink-3)">· Gr ${esc((l.grades || []).join(', ') || 'All')}</span></span><button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit ${esc(l.fullName)}" onclick="showEditLeader('${esc(l.id)}')">${icS('edit')}</button></div>`).join('');
+  return `<details class="card" id="inactive-leaders"${_inactiveLeadersHtml.open ? ' open' : ''} ontoggle="_inactiveLeadersHtml.open = this.open" style="margin-top:16px;padding:11px"><summary style="cursor:pointer;font-size:var(--f-13);font-weight:700">Inactive leaders (${ls.length})</summary><div style="margin-top:6px">${rows}</div></details>`;
 }
 function renderConnectView() {
   const { students, leaders, allocs, gf, df } = _aS;
@@ -5060,15 +5061,15 @@ function renderConnectView() {
   const unallocated = connectable.filter(s => !connectedStudentIds.has(s.id))
     .sort((a, b) => (a.grade || 0) - (b.grade || 0) || _pickByFirst(a, b));
   const unallocList = unallocated.length
-    ? unallocated.map(s => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px">
-        <div>${esc(s.firstName)} ${esc(s.lastName)} <span style="color:var(--ink-2);font-size:11px">Gr ${s.grade || '—'} · ${s.gender}</span></div>
-        <button class="btn btn-ghost btn-sm" style="padding:4px 6px;background:#eef0fb;color:var(--accent-press);flex:none" onclick="showStudentDetail('${s.id}')" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">Profile</button>
+    ? unallocated.map(s => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)">
+        <div>${esc(s.firstName)} ${esc(s.lastName)} <span style="color:var(--ink-2);font-size:var(--f-12)">Gr ${s.grade || '—'} · ${s.gender}</span></div>
+        <button class="btn btn-ghost btn-sm" style="padding:4px 6px;background:var(--accent-tint);color:var(--accent-press);flex:none" onclick="showStudentDetail('${s.id}')" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">Profile</button>
       </div>`).join('')
-    : `<div style="font-size:13px;color:var(--ink-3);padding:6px 0">Everyone is allocated!</div>`;
+    : `<div style="font-size:var(--f-13);color:var(--ink-3);padding:6px 0">Everyone is allocated!</div>`;
   const unallocDrop = `<div class="card drop" id="connect-unalloc" style="margin-bottom:12px">
     <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('connect-unalloc')">
-      <span class="drop-chev" style="font-size:12px;color:var(--ink-3);font-weight:800">›</span>
-      <div style="flex:1;font-size:13px;font-weight:700">Students not Connected (${unallocated.length})</div>
+      <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
+      <div style="flex:1;font-size:var(--f-13);font-weight:700">Students not Connected (${unallocated.length})</div>
     </div>
     <div class="drop-body">${unallocList}</div>
   </div>`;
@@ -5093,10 +5094,10 @@ function renderConnectView() {
     ${unallocDrop}
     ${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders" placeholder="Search leaders…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
     ${vgOn ? _vgBar() : gChips ? `<div class="filter-row" role="group" aria-label="Filter by grade">
-      <span style="font-size:11px;font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}
+      <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}
     </div>` : ''}
     ${dChips ? `<div class="filter-row" role="group" aria-label="Filter by gender">
-      <span style="font-size:11px;font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}
+      <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}
     </div>` : ''}`;
 
   if (!visLeaders.length) {
@@ -5117,7 +5118,7 @@ function renderConnectView() {
             <div class="connect-stud-name">${esc(s.firstName)} ${esc(s.lastName)}</div>
             <div class="connect-stud-meta">Gr ${s.grade||'—'} · ${s.gender}</div>
           </div>
-          <button class="btn btn-ghost btn-sm" style="padding:4px 6px;background:#eef0fb;color:var(--accent-press)" onclick="event.stopPropagation();showStudentDetail('${s.id}')" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">Profile</button>
+          <button class="btn btn-ghost btn-sm" style="padding:4px 6px;background:var(--accent-tint);color:var(--accent-press)" onclick="event.stopPropagation();showStudentDetail('${s.id}')" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">Profile</button>
           ${canEdit?`<button class="btn btn-ghost btn-sm" style="padding:4px 6px;color:var(--bad)" onclick="event.stopPropagation();removeConnectWithUndo('${s.id}','${l.id}')" aria-label="Disconnect ${esc(s.firstName)} ${esc(s.lastName)} from ${esc(l.fullName)}">×</button>`:''}
         </div>`;
       }
@@ -5358,7 +5359,7 @@ function pickerRow(s, isAssigned, note) {
         <div class="picker-item-name" style="display:flex;align-items:center;gap:4px">${icS('check')} ${esc(s.firstName)} ${esc(s.lastName)}</div>
         <div class="picker-item-meta">Gr ${s.grade||'—'} · ${s.gender}${pct!==null?' · '+pct+'% attended':''}</div>
       </div>
-      <div class="picker-item-right">${rise}<button onclick="remPick('${s.id}')" title="Remove from this leader" aria-label="Remove from this leader" style="margin-left:8px;border:none;background:none;color:var(--bad);font-size:20px;font-weight:700;line-height:1;cursor:pointer">−</button></div>
+      <div class="picker-item-right">${rise}<button onclick="remPick('${s.id}')" title="Remove from this leader" aria-label="Remove from this leader" style="margin-left:8px;border:none;background:none;color:var(--bad);font-size:var(--f-17);font-weight:700;line-height:1;cursor:pointer">−</button></div>
     </div>`;
   }
   return `<button class="picker-item" onclick="addConnFromPicker('${s.id}')" aria-label="Assign ${esc(s.firstName)} ${esc(s.lastName)}">
@@ -5367,7 +5368,7 @@ function pickerRow(s, isAssigned, note) {
       <div class="picker-item-meta">Gr ${s.grade||'—'} · ${s.gender}${pct!==null?' · '+pct+'% attended':''}</div>
       ${noteHtml}
     </div>
-    <div class="picker-item-right">${rise}<span style="color:var(--accent);font-size:18px;margin-left:8px">+</span></div>
+    <div class="picker-item-right">${rise}<span style="color:var(--accent);font-size:var(--f-17);margin-left:8px">+</span></div>
   </button>`;
 }
 
@@ -5563,13 +5564,13 @@ async function renderUpcomingBirthdays() {
           ${turns != null ? `<div class="li-sub">Turns ${turns}</div>` : ''}
         </div>
         ${(leadersByStudent[s.id] || []).length
-          ? `<div style="font-size:12px;margin-top:4px;color:var(--accent-press);font-weight:600;display:flex;align-items:center;gap:5px">${icS('users')}<span>${leadersByStudent[s.id].map(esc).join(', ')}</span></div>`
-          : `<div style="font-size:12px;margin-top:4px;color:var(--ink-3)">No leader connected</div>`}
-        ${s.mobile ? `<div style="font-size:12px;margin-top:4px;color:var(--ink-2)" onclick="event.stopPropagation()"><span style="font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}</div>` : ''}
+          ? `<div style="font-size:var(--f-12);margin-top:4px;color:var(--accent-press);font-weight:600;display:flex;align-items:center;gap:5px">${icS('users')}<span>${leadersByStudent[s.id].map(esc).join(', ')}</span></div>`
+          : `<div style="font-size:var(--f-12);margin-top:4px;color:var(--ink-3)">No leader connected</div>`}
+        ${s.mobile ? `<div style="font-size:var(--f-12);margin-top:4px;color:var(--ink-2)" onclick="event.stopPropagation()"><span style="font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}</div>` : ''}
       </div>
       <div style="position:absolute;top:13px;right:13px;text-align:right">
-        <div style="font-weight:800;font-size:14px">${f.day} ${f.month}</div>
-        <div style="font-size:11px;color:var(--ink-3)">${f.weekday}</div>
+        <div style="font-weight:800;font-size:var(--f-13)">${f.day} ${f.month}</div>
+        <div style="font-size:var(--f-12);color:var(--ink-3)">${f.weekday}</div>
       </div>
     </div>`;
   }
@@ -5634,7 +5635,7 @@ async function renderMyStudents() {
     : ['oversight','admin'].includes(mu.role) ? _gradeList() : [];
   const showG = ['oversight','admin'].includes(mu.role);
   const _fc = (on, click, lbl) => `<button class="fc ${on ? 'on' : ''}" aria-pressed="${on}" onclick="${click}">${lbl}</button>`;
-  const _fl = (w) => `<span style="font-size:11px;font-weight:700;color:var(--ink-2)">${w}</span>`;
+  const _fl = (w) => `<span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${w}</span>`;
   let filters = '';
   if (myYears.length) filters += `<div class="filter-row">${_fl('Grade:')}${myYears.map(g => _fc(_lvF.year.has(g), `tLvF('year','${g}')`, g)).join('')}${_fc(!_lvF.year.size, "tLvF('year',null)", 'All')}</div>`;
   if (showG) filters += `<div class="filter-row">${_fl('Gender:')}${['female', 'male'].map(v => _fc(_lvF.gender.has(v), `tLvF('gender','${v}')`, v.charAt(0).toUpperCase() + v.slice(1))).join('')}${_fc(!_lvF.gender.size, "tLvF('gender',null)", 'All')}</div>`;
@@ -5665,7 +5666,7 @@ async function renderMyStudents() {
 
     body += `<div class="sh">Students (${students.length})</div>`;
     if (!students.length) {
-      body += '<div style="color:var(--ink-3);font-size:13px;padding:12px 0">No students connected yet.</div>';
+      body += '<div style="color:var(--ink-3);font-size:var(--f-13);padding:12px 0">No students connected yet.</div>';
     } else {
       // Health's row card (_arSectionsHtml): the name opens the profile; both phones stay (leaders call parents).
       let cards = '';
@@ -5678,11 +5679,11 @@ async function renderMyStudents() {
         const spMore = sp.length - spShown.length;
         const prayerSummary = sp.length
           ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px">
-              ${spShown.map(p => `<div style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden">
+              ${spShown.map(p => `<div style="display:flex;align-items:center;gap:5px;font-size:var(--f-12);color:var(--ink-2);white-space:nowrap;overflow:hidden">
                 <span style="display:inline-flex;flex-shrink:0;color:${p.status === 'answered' ? 'var(--ok)' : 'var(--accent)'}"><span class="ic-xs ic-png-mask" aria-hidden="true"></span></span>
                 <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.text)}</span>
               </div>`).join('')}
-              ${spMore > 0 ? `<div style="font-size:11px;color:var(--ink-3);padding-left:11px">+${spMore} more</div>` : ''}
+              ${spMore > 0 ? `<div style="font-size:var(--f-12);color:var(--ink-3);padding-left:11px">+${spMore} more</div>` : ''}
             </div>` : '';
         const pills = dncChip(s) + riskChip(s.atRiskStatus);
         const phones = (s.mobile ? `<span style="font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}` : '')
@@ -5873,8 +5874,8 @@ async function renderAtRisk() {
     </div>
     <div class="sbar"><span class="si">${icS('search')}</span><input id="ar-name-filter" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Find student" placeholder="Find student…" value="${_arNameFilter.replace(/"/g,'&quot;')}" oninput="setArNameFilter(this.value)"></div>`;
   if (vgOn) body += _vgBar();
-  else if (arGrades.length) body += `<div class="filter-row"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}<button class="fc ${!_arFilter.grade?'on':''}" onclick="setArFilter('grade',null)">All</button></div>`;
-  if (arGenders.length) body += `<div class="filter-row"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}<button class="fc ${!_arFilter.gender?'on':''}" onclick="setArFilter('gender',null)">All</button></div>`;
+  else if (arGrades.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}<button class="fc ${!_arFilter.grade?'on':''}" onclick="setArFilter('grade',null)">All</button></div>`;
+  if (arGenders.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}<button class="fc ${!_arFilter.gender?'on':''}" onclick="setArFilter('gender',null)">All</button></div>`;
   body += `<div id="ar-results">${_arSectionsHtml(scoped, u)}</div>`;
   setApp(shell(body));
   if (_arNameFilter) requestAnimationFrame(() => {
@@ -5974,16 +5975,16 @@ function _prayerGroupHtml(sectionKey, group) {
   const gradeBit = (!group.isGeneral && group.grade != null) ? ` <span style="color:var(--ink-3);font-weight:400">${esc(_gradeWord())} ${group.grade}</span>` : '';
   const headerLabel = group.isGeneral ? `General &mdash; ${esc(group.label)}` : esc(group.label);
   let html = `<div style="margin-bottom:10px">
-    <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:6px 0 2px;border-top:1px solid var(--line)">
+    <div style="display:flex;align-items:center;gap:6px;font-size:var(--f-13);font-weight:700;padding:6px 0 2px;border-top:1px solid var(--line)">
       <span style="flex:1">${headerLabel}${gradeBit}</span>
-      <span style="font-size:11px;font-weight:400;color:var(--ink-3)">${group.prayers.length}</span>
+      <span style="font-size:var(--f-12);font-weight:400;color:var(--ink-3)">${group.prayers.length}</span>
     </div>
     <div class="plist">${shown.map(_prayerRow).join('')}</div>`;
   if (rest.length) {
     html += `<div class="drop" id="${gid}">
       <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 0" onclick="_drop('${gid}')">
         <span class="drop-chev">${icS('chevd')}</span>
-        <div style="flex:1;font-size:12px;color:var(--ink-2)">Show ${rest.length} more</div>
+        <div style="flex:1;font-size:var(--f-12);color:var(--ink-2)">Show ${rest.length} more</div>
       </div>
       <div class="drop-body"><div class="plist">${rest.map(_prayerRow).join('')}</div></div>
     </div>`;
@@ -6017,16 +6018,16 @@ function _prayersHtml(list) {
   const dChips = prGenders.map(g => `<button class="fc ${_prayerFilter.gender === g ? 'on' : ''}" onclick="setPrayerFilter('gender','${g}')">${g.charAt(0).toUpperCase() + g.slice(1)}</button>`).join('');
   let filterHtml = '';
   if (vgOn) filterHtml += _vgBar();
-  else if (prGrades.length) filterHtml += `<div class="filter-row"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}<button class="fc ${!_prayerFilter.grade ? 'on' : ''}" onclick="setPrayerFilter('grade',null)">All</button></div>`;
-  if (prGenders.length) filterHtml += `<div class="filter-row"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}<button class="fc ${!_prayerFilter.gender ? 'on' : ''}" onclick="setPrayerFilter('gender',null)">All</button></div>`;
+  else if (prGrades.length) filterHtml += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}<button class="fc ${!_prayerFilter.grade ? 'on' : ''}" onclick="setPrayerFilter('grade',null)">All</button></div>`;
+  if (prGenders.length) filterHtml += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}<button class="fc ${!_prayerFilter.gender ? 'on' : ''}" onclick="setPrayerFilter('gender',null)">All</button></div>`;
 
   const body = _prayerCache.length
     ? filterHtml + _prayerSection('open', 'Open', open) + _prayerSection('answered', 'Answered', answered) +
       (archived.length ? `<div class="drop" id="draw-arch">
         <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('draw-arch')">
           <span class="drop-chev">${icS('chevd')}</span>
-          <div style="flex:1;font-size:13px;font-weight:700">Archived</div>
-          <span style="font-size:12px;color:var(--ink-2)">${archived.length}</span>
+          <div style="flex:1;font-size:var(--f-13);font-weight:700">Archived</div>
+          <span style="font-size:var(--f-12);color:var(--ink-2)">${archived.length}</span>
         </div>
         <div class="drop-body">${_prayerGroupsHtml('archived', archived)}</div>
       </div>` : '')
@@ -6061,19 +6062,19 @@ function openPrayerModal(studentId, prayerId) {
 
   let forHtml;
   if (lockedStudent) {
-    forHtml = `<div style="padding:9px 12px;border:1.5px solid var(--line);border-radius:var(--r-sm);font-size:14px;font-weight:600;background:var(--page)">${esc(lockedName)}${lockedStudent.grade != null ? ` <span style="font-weight:400;color:var(--ink-3)">· ${esc(_gradeWord())} ${lockedStudent.grade}</span>` : ''}</div>`;
+    forHtml = `<div style="padding:9px 12px;border:1.5px solid var(--line);border-radius:var(--r-sm);font-size:var(--f-13);font-weight:600;background:var(--page)">${esc(lockedName)}${lockedStudent.grade != null ? ` <span style="font-weight:400;color:var(--ink-3)">· ${esc(_gradeWord())} ${lockedStudent.grade}</span>` : ''}</div>`;
   } else if (isGeneral) {
-    forHtml = `<div style="padding:9px 12px;border:1.5px solid var(--line);border-radius:var(--r-sm);font-size:14px;font-weight:600;background:var(--page);color:var(--ink-2)">General — no specific student</div>`;
+    forHtml = `<div style="padding:9px 12px;border:1.5px solid var(--line);border-radius:var(--r-sm);font-size:var(--f-13);font-weight:600;background:var(--page);color:var(--ink-2)">General — no specific student</div>`;
   } else {
     forHtml = `<div style="display:flex;background:var(--page);border:1.5px solid var(--line);border-radius:10px;padding:3px;margin-bottom:8px">
-        <button type="button" id="pr-for-tab-student" onclick="_prayerUsePicker()" style="flex:1;padding:7px 0;border-radius:7px;border:none;cursor:pointer;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff">Student</button>
-        <button type="button" id="pr-for-tab-general" onclick="_prayerUseGeneral()" style="flex:1;padding:7px 0;border-radius:7px;border:none;cursor:pointer;font-size:12.5px;font-weight:700;background:transparent;color:var(--ink-2)">General</button>
+        <button type="button" id="pr-for-tab-student" onclick="_prayerUsePicker()" style="flex:1;padding:7px 0;border-radius:7px;border:none;cursor:pointer;font-size:var(--f-13);font-weight:700;background:var(--accent);color:#fff">Student</button>
+        <button type="button" id="pr-for-tab-general" onclick="_prayerUseGeneral()" style="flex:1;padding:7px 0;border-radius:7px;border:none;cursor:pointer;font-size:var(--f-13);font-weight:700;background:transparent;color:var(--ink-2)">General</button>
       </div>
       <div id="pr-for-picker">
         <input class="fi" id="pr-student-q" placeholder="Search student by name…" oninput="_prayerFilterStudents()" autocomplete="off">
         <div id="pr-student-results" style="margin-top:6px"></div>
       </div>
-      <div id="pr-for-general" style="display:none;padding:9px 12px;border:1.5px solid var(--line);border-radius:var(--r-sm);font-size:14px;font-weight:600;background:var(--page);color:var(--ink-2)">General — no specific student</div>`;
+      <div id="pr-for-general" style="display:none;padding:9px 12px;border:1.5px solid var(--line);border-radius:var(--r-sm);font-size:var(--f-13);font-weight:600;background:var(--page);color:var(--ink-2)">General — no specific student</div>`;
   }
 
   const deleteBtn = editing && existing.status === 'archived'
@@ -6105,10 +6106,10 @@ function _prayerFilterStudents() {
     .filter(s => `${s.firstName} ${s.lastName}`.toLowerCase().includes(q))
     .slice(0, 8);
   el.innerHTML = matches.length
-    ? matches.map(s => `<button type="button" onclick="_prayerPickStudent('${s.id}')" style="display:flex;justify-content:space-between;width:100%;text-align:left;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:14px">
+    ? matches.map(s => `<button type="button" onclick="_prayerPickStudent('${s.id}')" style="display:flex;justify-content:space-between;width:100%;text-align:left;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:var(--f-13)">
         <span>${esc(s.firstName)} ${esc(s.lastName || '')}</span><span style="color:var(--ink-3)">${esc(_gradeWord())} ${s.grade != null ? s.grade : '—'}</span>
       </button>`).join('')
-    : `<div style="padding:8px;color:var(--ink-3);font-size:13px">No matching student</div>`;
+    : `<div style="padding:8px;color:var(--ink-3);font-size:var(--f-13)">No matching student</div>`;
 }
 function _prayerPickStudent(id) {
   window._prayerPickStudentId = id;
@@ -6244,7 +6245,7 @@ function _arSectionsHtml(scoped, u) {
           ${_arPhone ? `<div class="rc-foot"><div class="lk-d">${!s.mobile && s.parentPhone ? '<span style="font-weight:600">Parent: </span>' : ''}${phoneLink(_arPhone, s.firstName, !s.mobile && !!s.parentPhone)}</div></div>` : ''}
         </div>`;
     }
-    body += `<div class="card" style="margin-bottom:12px;border-left:4px solid ${col}">
+    body += `<div class="card" style="margin-bottom:12px">
       <div onclick="toggleArSection('${key}')" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:12px 16px;user-select:none">
         <span id="ar-chev-${key}" style="display:inline-flex;color:var(--ink-2)">${icS(open?'chevd':'chevr')}</span>
         <strong style="color:${col};display:inline-flex;align-items:center;gap:4px">${icS(ic)} ${label}</strong>
@@ -6460,8 +6461,8 @@ function renderStudentView() {
     <div class="ph"><div class="ph-title">Student Search</div><div class="ph-sub"><span id="stu-count">${vis.length} of ${totalSearchable}</span></div></div>
     <div class="sbar"><input id="stu-search" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search students by name" placeholder="Search by name…" value="${search.replace(/"/g,'&quot;')}" oninput="studSearch(this.value)"></div>`;
   if (_vgActive()) body += _vgBar();
-  else if (ssGrades.length) body += `<div class="filter-row"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}</div>`;
-  if (ssGenders.length) body += `<div class="filter-row"><span style="font-size:11px;font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}</div>`;
+  else if (ssGrades.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}</div>`;
+  if (ssGenders.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}</div>`;
   body += `<div id="stu-results">${_studentResultsHtml(vis)}</div>`;
   if (u.role === 'admin') body += `<div id="stu-grad">${_stuGradHtml(_sS.grad)}</div>`;
 
@@ -6507,13 +6508,13 @@ function sdLeaderSearch(sid) {
   list = list.slice(0, 12);
   const el = document.getElementById('sd-llist'); if (!el) return;
   if (!list.length) {
-    el.innerHTML = `<div style="text-align:center;padding:14px;color:var(--ink-3);font-size:13px">${q ? 'No matching leaders' : 'No eligible leaders for this student'}</div>`;
+    el.innerHTML = `<div style="text-align:center;padding:14px;color:var(--ink-3);font-size:var(--f-13)">${q ? 'No matching leaders' : 'No eligible leaders for this student'}</div>`;
     _syncConnectThumb(el);
     return;
   }
   el.innerHTML = list.map(l => `<button onclick="assignSD('${sid}','${l.id}')" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer">
-    <div style="flex:1;font-size:14px;font-weight:600">${esc(l.fullName)}</div>
-    <span style="color:var(--accent);font-size:20px;font-weight:700">+</span></button>`).join('');
+    <div style="flex:1;font-size:var(--f-13);font-weight:600">${esc(l.fullName)}</div>
+    <span style="color:var(--accent);font-size:var(--f-17);font-weight:700">+</span></button>`).join('');
   _syncConnectThumb(el);
 }
 async function assignSD(sid, lid) {
@@ -6549,10 +6550,10 @@ async function showStudentDetail(id, opts) {
 
   const assignedHtml = myAllocs.length
     ? myAllocs.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
-        <span style="font-size:13px;font-weight:600">${esc(a.leaderName)}</span>
+        <span style="font-size:var(--f-13);font-weight:600">${esc(a.leaderName)}</span>
         ${canEdit ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
       </div>`).join('')
-    : '<p style="color:var(--ink-3);font-size:13px;padding:8px 0">Not connected yet</p>';
+    : '<p style="color:var(--ink-3);font-size:var(--f-13);padding:8px 0">Not connected yet</p>';
 
   modal(`
     <div class="mo-title">${esc(s.firstName)} ${esc(s.lastName)}</div>
@@ -6568,30 +6569,30 @@ async function showStudentDetail(id, opts) {
     ${two ? '<div class="sd-two"><div>' : ''}<div class="sh">Attendance</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
       <div class="stat">
-        <div class="stat-v" style="font-size:22px;color:${pct!==null&&pct<50?'var(--bad)':pct!==null&&pct<70?'var(--warn)':'var(--accent)'}">${pct!==null?pct+'%':'—'}</div>
+        <div class="stat-v" style="font-size:var(--f-22);color:${pct!==null&&pct<50?'var(--bad)':pct!==null&&pct<70?'var(--warn)':'var(--accent)'}">${pct!==null?pct+'%':'—'}</div>
         <div class="stat-l">Service · this term</div>
         ${pct!==null?pBar(pct):''}
-        <div style="font-size:11px;color:var(--ink-3);margin-top:3px">${s.svcAttended}/${s.svcTotal} sessions</div>
-        ${s.prevSvcTotal>0?`<div style="font-size:11px;color:var(--ink-3);margin-top:2px">Last term: ${s.prevSvcAttended}/${s.prevSvcTotal} (${Math.round(s.prevSvcAttended/s.prevSvcTotal*100)}%)</div>`:''}
+        <div style="font-size:var(--f-12);color:var(--ink-3);margin-top:3px">${s.svcAttended}/${s.svcTotal} sessions</div>
+        ${s.prevSvcTotal>0?`<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:2px">Last term: ${s.prevSvcAttended}/${s.prevSvcTotal} (${Math.round(s.prevSvcAttended/s.prevSvcTotal*100)}%)</div>`:''}
       </div>
       <div class="stat">
-        <div class="stat-v" style="font-size:22px">${grpPct!==null?grpPct+'%':'—'}</div>
+        <div class="stat-v" style="font-size:var(--f-22)">${grpPct!==null?grpPct+'%':'—'}</div>
         <div class="stat-l">${L('smallGroup')} · this term</div>
         ${grpPct!==null?pBar(grpPct):''}
-        <div style="font-size:11px;color:var(--ink-3);margin-top:3px">${s.grpAttended}/${s.grpTotal} weeks</div>
-        ${s.prevGrpTotal>0?`<div style="font-size:11px;color:var(--ink-3);margin-top:2px">Last term: ${s.prevGrpAttended}/${s.prevGrpTotal} (${Math.round(s.prevGrpAttended/s.prevGrpTotal*100)}%)</div>`:''}
+        <div style="font-size:var(--f-12);color:var(--ink-3);margin-top:3px">${s.grpAttended}/${s.grpTotal} weeks</div>
+        ${s.prevGrpTotal>0?`<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:2px">Last term: ${s.prevGrpAttended}/${s.prevGrpTotal} (${Math.round(s.prevGrpAttended/s.prevGrpTotal*100)}%)</div>`:''}
       </div>
     </div>
 
     ${two ? '</div><div>' : ''}<div class="sh">Leader Assignments</div>
     <div style="margin-bottom:${canEdit?'8px':'14px'}">${assignedHtml}</div>
-    ${canEdit ? `<input id="sd-lq" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;font-size:14px">
+    ${canEdit ? `<input id="sd-lq" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;font-size:var(--f-13)">
     <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div>` : ''}
 
     ${s.mobile||s.parentPhone?`
     <div style="margin-bottom:14px;display:flex;flex-direction:column;gap:6px">
-      ${s.mobile?`<div style="font-size:14px"><span style="color:var(--ink-2);font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}</div>`:''}
-      ${s.parentPhone?`<div style="font-size:14px"><span style="color:var(--ink-2);font-weight:600">Parent:</span> ${phoneLink(s.parentPhone, s.firstName, true)}</div>`:''}
+      ${s.mobile?`<div style="font-size:var(--f-13)"><span style="color:var(--ink-2);font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}</div>`:''}
+      ${s.parentPhone?`<div style="font-size:var(--f-13)"><span style="color:var(--ink-2);font-weight:600">Parent:</span> ${phoneLink(s.parentPhone, s.firstName, true)}</div>`:''}
     </div>`:''}
     ${two ? '</div></div>' : ''}
 
@@ -6631,7 +6632,7 @@ function statCard(nums, labels, prevs) {
 // Breadth bar: how many enrolled attended at least once (demo: grpBar)
 function grpBar(uniq, enrolled) {
   const p = enrolled ? Math.round(uniq / enrolled * 100) : 0;
-  return `<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-2);margin-bottom:3px"><span>${uniq} of ${enrolled} enrolled attended at least once</span><span>${p}%</span></div><div class="pb"><div class="pb-f ${p>=75?'fill-g':p>=50?'fill-a':'fill-r'}" style="width:${p}%"></div></div></div>`;
+  return `<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;font-size:var(--f-12);color:var(--ink-2);margin-bottom:3px"><span>${uniq} of ${enrolled} enrolled attended at least once</span><span>${p}%</span></div><div class="pb"><div class="pb-f ${p>=75?'fill-g':p>=50?'fill-a':'fill-r'}" style="width:${p}%"></div></div></div>`;
 }
 
 // Service attendance aggregate for a student subset. `prev=true` reads the
@@ -6653,13 +6654,13 @@ function _lgAggBits(a) {
 }
 function _lgPrevBits(a) {
   if (!a || a.weeksRan === 0) return '';
-  return `<div style="font-size:11px;color:var(--ink-3);margin-top:1px">prev term: ${a.uniqueAttenders} seen · ${a.avgPerWeek} weekly · ${a.weeksRan} wk${a.weeksRan===1?'':'s'}</div>`;
+  return `<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:1px">prev term: ${a.uniqueAttenders} seen · ${a.avgPerWeek} weekly · ${a.weeksRan} wk${a.weeksRan===1?'':'s'}</div>`;
 }
 // One lifegroup detail row (per-grade dropdown content).
 function _lgGroupRow(lg, showPrev) {
   return `<div style="border-top:1px solid var(--line);padding:7px 0 5px 20px">
-    <div style="font-size:13px;font-weight:600;margin-bottom:2px">${esc(lg.name)}</div>
-    <div style="font-size:12px;color:var(--ink-2)">${_lgAggBits(lg.current)}</div>
+    <div style="font-size:var(--f-13);font-weight:600;margin-bottom:2px">${esc(lg.name)}</div>
+    <div style="font-size:var(--f-12);color:var(--ink-2)">${_lgAggBits(lg.current)}</div>
     ${showPrev ? _lgPrevBits(lg.previous) : ''}
   </div>`;
 }
@@ -6669,14 +6670,14 @@ function _lgGradeBlock(g, showPrev, gsfx, id) {
   gsfx = gsfx || '';
   let h = `<div class="drop" id="${id}">
     <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('${id}')">
-      <span class="drop-chev" style="font-size:12px">›</span>
-      <div style="flex:1;font-size:13px;font-weight:700">${esc(_gradeWord())} ${g.grade}${gsfx}</div>
-      <span style="font-size:12px;color:var(--ink-2)">${g.current.uniqueAttenders} seen · ${g.current.avgPerWeek} weekly</span>
+      <span class="drop-chev" style="font-size:var(--f-12)">›</span>
+      <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(_gradeWord())} ${g.grade}${gsfx}</div>
+      <span style="font-size:var(--f-12);color:var(--ink-2)">${g.current.uniqueAttenders} seen · ${g.current.avgPerWeek} weekly</span>
     </div>`;
-  if (showPrev && (g.previous.uniqueAttenders > 0 || g.previous.members > 0)) h += `<div style="font-size:11px;color:var(--ink-3);padding:0 0 4px 20px">prev term: ${g.previous.uniqueAttenders} seen · ${g.previous.avgPerWeek} weekly</div>`;
+  if (showPrev && (g.previous.uniqueAttenders > 0 || g.previous.members > 0)) h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:0 0 4px 20px">prev term: ${g.previous.uniqueAttenders} seen · ${g.previous.avgPerWeek} weekly</div>`;
   h += `<div class="drop-body">`;
   if (g.lifegroups && g.lifegroups.length) for (const lg of g.lifegroups) h += _lgGroupRow(lg, showPrev);
-  else h += `<div style="font-size:12px;color:var(--ink-3);padding:4px 0 6px 20px">No lifegroups ran this term</div>`;
+  else h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:4px 0 6px 20px">No lifegroups ran this term</div>`;
   h += `</div></div>`;
   return h;
 }
@@ -6688,12 +6689,12 @@ function _lgGradeInline(g, showPrev, gsfx) {
   gsfx = gsfx || '';
   let h = `<div style="padding:7px 0;border-top:1px solid var(--line)">
     <div style="display:flex;align-items:center;gap:8px">
-      <div style="flex:1;font-size:13px;font-weight:700">${esc(_gradeWord())} ${g.grade}${gsfx}</div>
-      <span style="font-size:12px;color:var(--ink-2)">${g.current.uniqueAttenders} seen · ${g.current.avgPerWeek} weekly</span>
+      <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(_gradeWord())} ${g.grade}${gsfx}</div>
+      <span style="font-size:var(--f-12);color:var(--ink-2)">${g.current.uniqueAttenders} seen · ${g.current.avgPerWeek} weekly</span>
     </div>`;
-  if (showPrev && (g.previous.uniqueAttenders > 0 || g.previous.members > 0)) h += `<div style="font-size:11px;color:var(--ink-3);padding:0 0 4px 0">prev term: ${g.previous.uniqueAttenders} seen · ${g.previous.avgPerWeek} weekly</div>`;
+  if (showPrev && (g.previous.uniqueAttenders > 0 || g.previous.members > 0)) h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:0 0 4px 0">prev term: ${g.previous.uniqueAttenders} seen · ${g.previous.avgPerWeek} weekly</div>`;
   if (g.lifegroups && g.lifegroups.length) for (const lg of g.lifegroups) h += _lgGroupRow(lg, showPrev);
-  else h += `<div style="font-size:12px;color:var(--ink-3);padding:4px 0 6px 0">No lifegroups ran this term</div>`;
+  else h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:4px 0 6px 0">No lifegroups ran this term</div>`;
   h += `</div>`;
   return h;
 }
@@ -6797,10 +6798,10 @@ async function renderTrends() {
     if (['oversight', 'admin'].includes(u.role)) {
       const mn = (trends && trends.ministry) || {};
       body += `<div class="sh">Ministry Overview</div><div class="card">`;
-      body += `<div style="font-size:12px;color:var(--ink-2);margin-bottom:8px">Whole-ministry service attendance · this term${_termNote ? ` (${_termNote})` : ''}</div>`;
+      body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:8px">Whole-ministry service attendance · this term${_termNote ? ` (${_termNote})` : ''}</div>`;
       body += statCard([mn.uniqueAttenders || 0, Math.round(mn.averageAttendance || 0)], ['Seen', 'Weekly'],
         (mn.prevUniqueAttenders || mn.prevAverageAttendance) ? ['prev: ' + (mn.prevUniqueAttenders||0), 'prev: ' + (mn.prevAverageAttendance||0)] : null);
-      body += '<div style="font-size:11px;color:var(--ink-3);margin-top:6px">Seen: different students who came at least once. Weekly: average per week.</div></div>';
+      body += '<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">Seen: different students who came at least once. Weekly: average per week.</div></div>';
 
       // Weekly attendance chart — one bar per valid CURRENT-TERM service (whole ministry)
       if (trends && trends.ministry && Array.isArray(trends.ministry.sessions)) {
@@ -6810,11 +6811,11 @@ async function renderTrends() {
           const chartSess = valid.map(s => ({ date: s.sessionDate, pct: Math.round(s.totalAttended / peak * 100), att: s.totalAttended, tot: s.totalPresent }));
           // The server calls under 4 weeks 'stable' by default, so the badge waits for 4 (r22 U1).
           body += `<div class="sh">Weekly Attendance ${valid.length >= 4 ? trendBadge(trends.ministry.recentTrend) : ''}</div><div class="card">`;
-          body += `<div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">${valid.length} ${esc(_serviceDayName())}${valid.length === 1 ? '' : 's'} this term · average ${trends.ministry.averageAttendance} · highest ${trends.ministry.peakAttendance}</div>`;
+          body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:10px">${valid.length} ${esc(_serviceDayName())}${valid.length === 1 ? '' : 's'} this term · average ${trends.ministry.averageAttendance} · highest ${trends.ministry.peakAttendance}</div>`;
           body += colChart(chartSess, 56);
           body += '</div>';
         } else {
-          body += `<div class="sh">Weekly Attendance</div><div class="card"><div style="font-size:13px;color:var(--ink-3)">No services this term yet.</div></div>`;
+          body += `<div class="sh">Weekly Attendance</div><div class="card"><div style="font-size:var(--f-13);color:var(--ink-3)">No services this term yet.</div></div>`;
         }
       }
     }
@@ -6834,7 +6835,7 @@ async function renderTrends() {
         const peak = Math.max(1, ...gvalid.map(s => s.totalAttended));
         const cs = gvalid.map(s => ({ date: s.sessionDate, pct: Math.round(s.totalAttended / peak * 100), att: s.totalAttended, tot: s.totalPresent }));
         body += `<div class="sh">Weekly Attendance</div><div class="card">`;
-        body += `<div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">${gvalid.length} ${esc(_serviceDayName())}${gvalid.length === 1 ? '' : 's'} this term</div>`;
+        body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:10px">${gvalid.length} ${esc(_serviceDayName())}${gvalid.length === 1 ? '' : 's'} this term</div>`;
         body += colChart(cs, 56);
         body += '</div>';
       }
@@ -6851,7 +6852,7 @@ async function renderTrends() {
       if (qvalid.length) {
         const peak = Math.max(1, ...qvalid.map(s => s.totalAttended));
         const cs = qvalid.map(s => ({ date: s.sessionDate, pct: Math.round(s.totalAttended / peak * 100), att: s.totalAttended, tot: s.totalPresent }));
-        body += `<div class="sh">Weekly Attendance</div><div class="card"><div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">${qvalid.length} ${esc(_serviceDayName())}${qvalid.length === 1 ? '' : 's'} this term</div>`;
+        body += `<div class="sh">Weekly Attendance</div><div class="card"><div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:10px">${qvalid.length} ${esc(_serviceDayName())}${qvalid.length === 1 ? '' : 's'} this term</div>`;
         body += colChart(cs, 56) + '</div>';
       }
     } else {
@@ -6862,13 +6863,13 @@ async function renderTrends() {
         const ql = students.filter(s => s.quad === q.quad);
         const c = _svcAgg(ql, false), p = _svcAgg(ql, true);
         const qid = 'tfq-' + q.quad;
-        body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;border-left:4px solid ${QUAD_COLORS[q.quad]}">`;
+        body += `<div class="card drop" id="${qid}" style="margin-bottom:8px">`;
         body += `<div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
-          <span class="drop-chev" style="font-size:12px">›</span>
-          <div style="flex:1;font-weight:700;font-size:14px">${esc(quadLabel(q.quad))}</div>
-          <span style="font-size:12px;font-weight:700;color:var(--ink-2)">${c.uniq} seen · ${c.avg} weekly</span>
+          <span class="drop-chev" style="font-size:var(--f-12)">›</span>
+          <div style="flex:1;font-weight:700;font-size:var(--f-13)">${esc(quadLabel(q.quad))}</div>
+          <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${c.uniq} seen · ${c.avg} weekly</span>
         </div>`;
-        if (p.weeks>0) body += `<div style="font-size:11px;color:var(--ink-3);padding-left:20px;margin-top:2px">prev term: ${p.uniq} seen · ${p.avg} weekly</div>`;
+        if (p.weeks>0) body += `<div style="font-size:var(--f-12);color:var(--ink-3);padding-left:20px;margin-top:2px">prev term: ${p.uniq} seen · ${p.avg} weekly</div>`;
         body += `<div class="drop-body">`;
         {
           const grades = quadGrades(q.quad);
@@ -6877,8 +6878,8 @@ async function renderTrends() {
             if (!gl2.length) continue;
             const gc = _svcAgg(gl2, false), gp = _svcAgg(gl2, true);
             body += `<div style="border-top:1px solid var(--line);padding:7px 0 5px">
-                <div style="font-size:13px;font-weight:600;padding-left:20px;margin-bottom:2px">${esc(_gradeWord())} ${gr}${_gsfx(quadGender(q.quad))}</div>
-                <div style="padding-left:20px;font-size:12px;color:var(--ink-2)"><b style="color:var(--ink)">${gc.uniq}</b> seen · <b style="color:var(--ink)">${gc.avg}</b> weekly${gp.weeks>0?` <span style="color:var(--ink-3)">(prev ${gp.uniq} · ${gp.avg})</span>`:''}</div>
+                <div style="font-size:var(--f-13);font-weight:600;padding-left:20px;margin-bottom:2px">${esc(_gradeWord())} ${gr}${_gsfx(quadGender(q.quad))}</div>
+                <div style="padding-left:20px;font-size:var(--f-12);color:var(--ink-2)"><b style="color:var(--ink)">${gc.uniq}</b> seen · <b style="color:var(--ink)">${gc.avg}</b> weekly${gp.weeks>0?` <span style="color:var(--ink-3)">(prev ${gp.uniq} · ${gp.avg})</span>`:''}</div>
               </div>`;
           }
         }
@@ -6891,7 +6892,7 @@ async function renderTrends() {
     // All numbers come from /lifegroups/stats: average = individuals attending a
     // lifegroup each week the scope ran (not a percentage).
     if (!lgStats) {
-      body += `<div class="card"><div style="color:var(--ink-3);font-size:13px">${L('smallGroup')} stats unavailable.</div></div>`;
+      body += `<div class="card"><div style="color:var(--ink-3);font-size:var(--f-13)">${L('smallGroup')} stats unavailable.</div></div>`;
     } else {
       const oc = lgStats.overall.current, op = lgStats.overall.previous;
       if (u.role === 'grade') {
@@ -6912,16 +6913,16 @@ async function renderTrends() {
         }
       } else {
         body += `<div class="sh">Overview</div><div class="card">`;
-        body += `<div style="font-size:12px;color:var(--ink-2);margin-bottom:8px">Individuals attending a lifegroup · this term</div>`;
+        body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:8px">Individuals attending a lifegroup · this term</div>`;
         body += statCard([oc.uniqueAttenders, oc.avgPerWeek], ['Seen','Weekly'],
           op.weeksRan>0 ? ['prev: '+op.uniqueAttenders, 'prev: '+op.avgPerWeek] : null);
-        body += `<div style="font-size:11px;color:var(--ink-3);margin-top:6px">${oc.weeksRan} week${oc.weeksRan===1?'':'s'} ran this term${op.weeksRan>0?' · '+op.weeksRan+' previous':''}</div>`;
+        body += `<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">${oc.weeksRan} week${oc.weeksRan===1?'':'s'} ran this term${op.weeksRan>0?' · '+op.weeksRan+' previous':''}</div>`;
         // Weekly lifegroup attendance chart (current term) — bar = individuals that week
         const wk = (lgStats.overall.weekly || []).filter(w => w.attended != null);
         if (wk.length) {
           const peakW = Math.max(1, ...wk.map(w => w.attended));
           const wkSess = wk.map(w => ({ date: w.weekStart, lbl: _fridayLabel(w.weekStart), pct: Math.round(w.attended / peakW * 100), att: w.attended, tot: w.attended }));
-          body += `<div style="font-size:12px;color:var(--ink-2);margin:12px 0 4px">Weekly attendance</div>`;
+          body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin:12px 0 4px">Weekly attendance</div>`;
           body += colChart(wkSess, 56);
         }
         body += '</div>';
@@ -6933,36 +6934,36 @@ async function renderTrends() {
         const allLg = (lgStats.byGrade || []).flatMap(gg => gg.lifegroups || []);
         body += `<div class="sh">${gradeBadgeLabel(u)}${_gsfx(_loginGender(u))} ${L('smallGroupPlural')}</div><div class="card">`;
         if (allLg.length) for (const lg of allLg) body += _lgGroupRow(lg, true);
-        else body += `<div style="color:var(--ink-3);font-size:13px">No lifegroups ran this term</div>`;
+        else body += `<div style="color:var(--ink-3);font-size:var(--f-13)">No lifegroups ran this term</div>`;
         body += '</div>';
       } else if (u.role === 'quad') {
         body += `<div class="sh">By Grade</div><div class="card">`;
         const grades = (lgStats.byGrade || []);
         if (grades.length) for (const g of grades) body += _lgGradeBlock(g, true, _gsfx(_loginGender(u)), 'tlg-' + g.grade);
-        else body += `<div style="color:var(--ink-3);font-size:13px">No lifegroup data yet</div>`;
+        else body += `<div style="color:var(--ink-3);font-size:var(--f-13)">No lifegroup data yet</div>`;
         body += '</div>';
       } else {
         body += `<div class="sh">By Group</div>`;
         const quads = (lgStats.byQuad || []);
         for (const q of quads) {
           const qid = 'tlq-' + q.quad;
-          body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;border-left:4px solid ${QUAD_COLORS[q.quad]}">`;
+          body += `<div class="card drop" id="${qid}" style="margin-bottom:8px">`;
           body += `<div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
-            <span class="drop-chev" style="font-size:12px">›</span>
-            <div style="flex:1;font-weight:700;font-size:14px">${esc(quadLabel(q.quad))}</div>
-            <span style="font-size:12px;font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
+            <span class="drop-chev" style="font-size:var(--f-12)">›</span>
+            <div style="flex:1;font-weight:700;font-size:var(--f-13)">${esc(quadLabel(q.quad))}</div>
+            <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
           </div>`;
-          if (q.previous.uniqueAttenders>0 || q.previous.members>0) body += `<div style="font-size:11px;color:var(--ink-3);padding-left:20px;margin-top:2px">prev term: ${q.previous.uniqueAttenders} seen · ${q.previous.avgPerWeek} weekly</div>`;
+          if (q.previous.uniqueAttenders>0 || q.previous.members>0) body += `<div style="font-size:var(--f-12);color:var(--ink-3);padding-left:20px;margin-top:2px">prev term: ${q.previous.uniqueAttenders} seen · ${q.previous.avgPerWeek} weekly</div>`;
           body += `<div class="drop-body">`;
           // Use the quad's own GENDERED per-grade breakdown (not the combined byGrade).
           // _lgGradeInline (not _lgGradeBlock) — opening the quad goes straight to each
           // grade's lifegroups, no separate per-grade drop to click through first.
           const gradeStats = q.grades || [];
           if (gradeStats.length) for (const g of gradeStats) body += _lgGradeInline(g, true, _gsfx(quadGender(q.quad)));
-          else body += `<div style="font-size:12px;color:var(--ink-3);padding:6px 0 4px 20px">No lifegroups ran this term</div>`;
+          else body += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:6px 0 4px 20px">No lifegroups ran this term</div>`;
           body += '</div></div>';
         }
-        if (!quads.length) body += `<div class="card"><div style="color:var(--ink-3);font-size:13px">No lifegroup data yet</div></div>`;
+        if (!quads.length) body += `<div class="card"><div style="color:var(--ink-3);font-size:var(--f-13)">No lifegroup data yet</div></div>`;
       }
     }
   }
@@ -7032,7 +7033,7 @@ function _importBodyHtml(history) {
     ${last ? `<div class="card">${last}</div>` : ''}
     <div class="card">
       <div class="card-title" style="margin-bottom:6px">Import Attendance ${helpTip(_lifegroupsOn() ? `Each import recalculates both service and ${L('smallGroup').toLowerCase()} term stats from scratch. If you only upload one type, re-upload the other afterwards too so both stay accurate.` : 'Each import recalculates service term stats from scratch.')}</div>
-      <p style="font-size:13px;color:var(--ink-2);margin-bottom:12px">
+      <p style="font-size:var(--f-13);color:var(--ink-2);margin-bottom:12px">
         Drop a <strong>Service</strong>${_lifegroupsOn() ? ' or <strong>Group</strong> attendance export' : ' attendance export'} from Elvanto/UCare — we'll detect which it is.<br>
         Columns and dates are detected automatically. CSV or .xlsx, up to 10MB.
       </p>
@@ -7043,7 +7044,7 @@ function _importBodyHtml(history) {
         ondrop="event.preventDefault();this.style.borderColor='';handleUnifiedDrop(event)">
         <div style="margin-bottom:8px">${icLg('upload')}</div>
         <div style="font-weight:600">Drop CSV / Excel here or tap to browse</div>
-        <div style="font-size:12px;color:var(--ink-3);margin-top:4px">Service or Group — auto-detected</div>
+        <div style="font-size:var(--f-12);color:var(--ink-3);margin-top:4px">Service or Group — auto-detected</div>
       </div>
       <input type="file" id="csv-file" accept=".csv,.xlsx" style="display:none" onchange="handleUnifiedFile(this)">
       ${_exportGuidesOn() ? `<button class="btn btn-secondary btn-full" style="margin-top:12px" onclick="openExportGuide('import')">${icS('info')} How do I export these files from Elvanto?</button>` : ''}
@@ -7061,7 +7062,7 @@ function _importBodyHtml(history) {
         <span class="chip ${h.status==='ok'?'c-success':'c-danger'}">${h.status}</span>
       </div>`;
     body += `<div class="sh">Import History</div>` + history.slice(0, 6).map(row).join('');
-    if (history.length > 6) body += `<div class="drop" id="ih-more"><div class="drop-head" style="cursor:pointer;padding:8px 0;font-size:13px;color:var(--accent-press)" onclick="_drop('ih-more')"><span class="drop-chev">›</span> Show all (${history.length})</div>
+    if (history.length > 6) body += `<div class="drop" id="ih-more"><div class="drop-head" style="cursor:pointer;padding:8px 0;font-size:var(--f-13);color:var(--accent-press)" onclick="_drop('ih-more')"><span class="drop-chev">›</span> Show all (${history.length})</div>
       <div class="drop-body">${history.slice(6).map(row).join('')}</div></div>`;
   }
   return body;
@@ -7238,14 +7239,14 @@ function showAllocationReport(r, rowsSent) {
     if (!items.length) return '';
     return `<div class="card drop" id="${id}" style="margin-bottom:8px;padding:11px">
       <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${id}')">
-        <span class="drop-chev" style="font-size:12px;color:var(--ink-3);font-weight:800">›</span>
-        <div style="flex:1;font-size:13px;font-weight:700">${title} (${items.length})</div>
+        <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
+        <div style="flex:1;font-size:var(--f-13);font-weight:700">${title} (${items.length})</div>
       </div>
-      <div class="drop-body"><div style="font-size:12px;color:var(--ink-2);padding-top:6px">${items.map(render).join('')}</div></div>
+      <div class="drop-body"><div style="font-size:var(--f-12);color:var(--ink-2);padding-top:6px">${items.map(render).join('')}</div></div>
     </div>`;
   };
-  let h = `<div class="mo-title" style="font-size:16px;font-weight:800;margin-bottom:8px">Allocation import result</div>`;
-  h += `<div style="font-size:13px;color:var(--ink-2);margin-bottom:12px">${r.studentsInFile} students in file · <b>${r.connectionsAdded}</b> added · <b>${r.connectionsRemoved}</b> removed · ${r.connectionsUnchanged} unchanged</div>`;
+  let h = `<div class="mo-title" style="font-size:var(--f-15);font-weight:800;margin-bottom:8px">Allocation import result</div>`;
+  h += `<div style="font-size:var(--f-13);color:var(--ink-2);margin-bottom:12px">${r.studentsInFile} students in file · <b>${r.connectionsAdded}</b> added · <b>${r.connectionsRemoved}</b> removed · ${r.connectionsUnchanged} unchanged</div>`;
   if (r.leadersCreated && r.leadersCreated.length) {
     h += `<div class="alert al-info" style="margin-bottom:8px">${icS('check')} Created ${r.leadersCreated.length} leader${r.leadersCreated.length===1?'':'s'}: ${r.leadersCreated.map(l => esc(l.name)).join(', ')}</div>`;
   }
@@ -7273,13 +7274,13 @@ function showImportReport(report) {
     if (!items.length) return '';
     return `<div class="card drop" id="${id}" style="margin-bottom:8px;padding:11px">
       <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${id}')">
-        <span class="drop-chev" style="font-size:12px;color:var(--ink-3);font-weight:800">›</span>
-        <div style="flex:1;font-size:13px;font-weight:700">${title} (${items.length})</div>
+        <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
+        <div style="flex:1;font-size:var(--f-13);font-weight:700">${title} (${items.length})</div>
       </div>
-      <div class="drop-body"><div style="font-size:12px;color:var(--ink-2);padding-top:6px">${items.map(render).join('')}</div></div>
+      <div class="drop-body"><div style="font-size:var(--f-12);color:var(--ink-2);padding-top:6px">${items.map(render).join('')}</div></div>
     </div>`;
   };
-  let h = `<div class="mo-title" style="font-size:16px;font-weight:800;margin-bottom:8px">Import report</div>`;
+  let h = `<div class="mo-title" style="font-size:var(--f-15);font-weight:800;margin-bottom:8px">Import report</div>`;
   h += sec('ir-warn', 'Imported, but please check', report.warnings || [], x => `<div>${esc(x.name)}: ${esc(x.reason)}</div>`);
   h += sec('ir-skip', 'Rows skipped', report.skippedRows, x => `<div>Row ${x.row + 2}: ${esc(x.reason)}</div>`);
   // Not a rejection: the rows were kept and combined into one student.
@@ -7333,14 +7334,14 @@ function showPrayerImportReport(r) {
     if (!items.length) return '';
     return `<div class="card drop" id="${id}" style="margin-bottom:8px;padding:11px">
       <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${id}')">
-        <span class="drop-chev" style="font-size:12px;color:var(--ink-3);font-weight:800">›</span>
-        <div style="flex:1;font-size:13px;font-weight:700">${title} (${items.length})</div>
+        <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
+        <div style="flex:1;font-size:var(--f-13);font-weight:700">${title} (${items.length})</div>
       </div>
-      <div class="drop-body"><div style="font-size:12px;color:var(--ink-2);padding-top:6px">${items.map(render).join('')}</div></div>
+      <div class="drop-body"><div style="font-size:var(--f-12);color:var(--ink-2);padding-top:6px">${items.map(render).join('')}</div></div>
     </div>`;
   };
-  let h = `<div class="mo-title" style="font-size:16px;font-weight:800;margin-bottom:8px">Prayer import result</div>`;
-  h += `<div style="font-size:13px;color:var(--ink-2);margin-bottom:12px">${r.rowsInFile} rows in file · <b>${r.added}</b> added · ${r.skippedDuplicates} duplicate${r.skippedDuplicates === 1 ? '' : 's'} skipped</div>`;
+  let h = `<div class="mo-title" style="font-size:var(--f-15);font-weight:800;margin-bottom:8px">Prayer import result</div>`;
+  h += `<div style="font-size:var(--f-13);color:var(--ink-2);margin-bottom:12px">${r.rowsInFile} rows in file · <b>${r.added}</b> added · ${r.skippedDuplicates} duplicate${r.skippedDuplicates === 1 ? '' : 's'} skipped</div>`;
   h += sec('pr-un', 'Unmatched students', r.unmatched, x => `<div>Row ${x.row}: ${esc(x.name)}</div>`);
   h += sec('pr-am', 'Ambiguous students', r.ambiguous, x => `<div>Row ${x.row}: ${esc(x.name)}</div>`);
   // QA #25: a row with no prayer text is not a clean match.
@@ -7405,10 +7406,10 @@ async function previewServiceImport(filename, rows) {
     ? `This replaces all saved attendance. ${inFile} student${inFile!==1?'s':''} in this file.`
     : `This replaces all saved attendance: ${saved} student${saved!==1?'s':''} now, ${inFile} in this file.`;
   const warn = (saved !== null && inFile * 2 < saved ? '<div class="alert al-warn" style="margin-top:8px">Far fewer students than are saved. Anyone not in this file loses their attendance. Import only if this is the full export.</div>' : '')
-    + (unknownGrade ? `<div style="color:var(--warn);font-size:12px;margin-top:6px">${unknownGrade} row(s) have a grade outside ${esc(_gradeWord())} ${_gradeList()[0]}–${_gradeList().slice(-1)[0]}.</div>` : '')
-    + (skipped ? `<div style="color:var(--warn);font-size:12px;margin-top:6px">${skipped} row${skipped!==1?'s':''} will be skipped: no last name, no gender column, or a grade out of range.</div>` : '');
+    + (unknownGrade ? `<div style="color:var(--warn);font-size:var(--f-12);margin-top:6px">${unknownGrade} row(s) have a grade outside ${esc(_gradeWord())} ${_gradeList()[0]}–${_gradeList().slice(-1)[0]}.</div>` : '')
+    + (skipped ? `<div style="color:var(--warn);font-size:var(--f-12);margin-top:6px">${skipped} row${skipped!==1?'s':''} will be skipped: no last name, no gender column, or a grade out of range.</div>` : '');
   modal(`<div class="mo-title">Service import — confirm</div>
-    <div style="font-size:13px;color:var(--ink-2);line-height:1.7">
+    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.7">
       <div style="color:var(--ink);font-weight:600;margin-bottom:6px">${replaces}</div>
       <div><strong>${rows.length}</strong> attendance rows</div>
       <div><strong>${nu}</strong> new student${nu!==1?'s':''} · ${seen.size - nu} already known</div>
@@ -7425,7 +7426,7 @@ async function previewServiceImport(filename, rows) {
 function previewGroupImport(filename, parsed) {
   const totalMembers = parsed.groups.reduce((n, g) => n + g.members.length, 0);
   modal(`<div class="mo-title">Group import — confirm</div>
-    <div style="font-size:13px;color:var(--ink-2);line-height:1.7">
+    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.7">
       <div><strong>${parsed.groups.length}</strong> group${parsed.groups.length!==1?'s':''}</div>
       <div><strong>${totalMembers}</strong> member row${totalMembers!==1?'s':''}</div>
     </div>
@@ -7465,7 +7466,7 @@ async function uploadServiceImport(filename) {
     _lastImportReport = r || null; // read by showImportReport() — avoids inlining report data (names/reasons) into an onclick attribute
     _setImportStatus(`<div class="alert al-ok" style="display:flex;align-items:flex-start;gap:6px;flex-direction:column">
       <div style="display:flex;align-items:center;gap:6px">${icS('check')} Import complete: ${result.studentsAdded} added, ${result.studentsUpdated} updated, ${result.sessionsAdded} sessions</div>
-      <div style="font-size:12px;color:var(--ink-2)">Tip: last-term comparisons refresh on the next service import — re-upload if last term's numbers look off.</div>
+      <div style="font-size:var(--f-12);color:var(--ink-2)">Tip: last-term comparisons refresh on the next service import — re-upload if last term's numbers look off.</div>
       ${issueCount ? `<button class="btn btn-secondary btn-sm" style="margin-top:6px" onclick="showImportReport(_lastImportReport)">${icS('info')} View import report (${issueCount} item${issueCount === 1 ? '' : 's'})</button>` : ''}
     </div>`);
   } catch (err) { _setImportStatus(`<div class="alert al-err">Import failed: ${esc(err.message)}</div>`); }
@@ -7889,7 +7890,7 @@ function _loginActivityBodyHtml(users) {
     ? groups.map(g => `<div class="sh" style="margin:14px 0 6px">${esc(g.label)} (${g.users.length})</div>${g.users.map(row).join('')}`).join('')
     : `<div class="help-text">${_laMode === 'all' ? 'No accounts yet.' : 'No accounts match this filter.'}</div>`;
   return `<div class="card" style="margin-bottom:10px">
-      <div style="font-size:13px;font-weight:600;margin-bottom:8px">${never} of ${users.length} accounts never logged in · ${quiet} quiet for 30+ days</div>
+      <div style="font-size:var(--f-13);font-weight:600;margin-bottom:8px">${never} of ${users.length} accounts never logged in · ${quiet} quiet for 30+ days</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${chip('all', 'All')}${chip('never', 'Never logged in')}${chip('quiet', 'Quiet 30+ days')}</div>
       <div class="help-text" style="margin-top:8px">Grade and Junior/Senior accounts are shared, so several devices is normal. A device is a browser or phone; clearing site data counts as a new one. Times are ${esc(_tzCity())} time.</div>
     </div>${list}`;
@@ -7908,7 +7909,7 @@ function _elRowHtml(r, seenAt, open) {
   const id = esc(r.id);
   const n = Number(r.count) || 0;
   const meta = (_elIsNew(r, seenAt) ? '<span class="chip el-new">New</span>' : '')
-    + (n > 1 && !r.counted ? `<span class="chip" style="background:var(--surface-2,#eee)">×${n}</span>` : '')
+    + (n > 1 && !r.counted ? `<span class="chip" style="background:var(--surface-2)">×${n}</span>` : '')
     + `<span class="el-when">${esc(Date.now() - Date.parse(r.lastSeen) > 1728e5 ? 'Last on ' + fmtDay(r.lastSeen) : _laRelTime(r.lastSeen))}</span>`; // 2+ days old: the date, so an old line is not read as today's
   const acts = open ? `<div class="rc-foot">
       <button class="btn btn-secondary btn-sm" onclick="elFlag('${id}',{ignored:${!r.ignored}})">${r.ignored ? 'Stop ignoring' : 'Ignore'}</button>
@@ -8113,8 +8114,8 @@ function renderWizard() { renderAdminView(_adminData.settings, _adminData.users,
 function _wizStepCard(n, title, desc, bodyHtml, done, locked) {
   return `<div class="card" style="margin-bottom:10px${locked ? ';opacity:.5' : ''}">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-      <div style="width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:${done ? '#16a34a' : 'var(--surface-2)'};color:${done ? '#fff' : 'var(--ink-2)'}">${done ? '✓' : n}</div>
-      <div style="font-size:14px;font-weight:700">${esc(title)}</div>
+      <div style="width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:var(--f-12);font-weight:800;background:${done ? 'var(--ok)' : 'var(--surface-2)'};color:${done ? '#fff' : 'var(--ink-2)'}">${done ? '✓' : n}</div>
+      <div style="font-size:var(--f-13);font-weight:700">${esc(title)}</div>
     </div>
     <div class="help-text" style="margin-bottom:10px">${esc(desc)}</div>
     ${locked ? '' : bodyHtml}
@@ -8136,8 +8137,8 @@ function renderNewYearWizard() {
   const step6Satisfied = caOn ? _wiz.step6Done : true;
 
   let b = `<div class="card" style="margin-bottom:10px">
-    <div style="font-size:13px;color:var(--ink-2)">Do these in order. Full Reset unlocks after the three exports.</div>
-    <div style="font-size:13px;color:var(--ink-2);margin-top:6px">Bus consent forms count for one calendar year: every rider shows No consent from 1 January.</div>
+    <div style="font-size:var(--f-13);color:var(--ink-2)">Do these in order. Full Reset unlocks after the three exports.</div>
+    <div style="font-size:var(--f-13);color:var(--ink-2);margin-top:6px">Bus consent forms count for one calendar year: every rider shows No consent from 1 January.</div>
   </div>`;
 
   b += _wizStepCard(1, 'Export Allocations',
@@ -8300,7 +8301,7 @@ function _setupCard(id, title, bodyHtml, headerActionHtml) {
   const open = !!_setupOpen[id];
   return `<div class="drop card${open ? ' open' : ''}" id="su-${id}">
     <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_setupToggle('${id}')">
-      <span class="drop-chev" style="font-size:14px">›</span>
+      <span class="drop-chev" style="font-size:var(--f-13)">›</span>
       <div class="sh" style="margin:0;border-bottom:none;flex:1">${esc(title)}</div>
       ${headerActionHtml || ''}
     </div>
@@ -8688,7 +8689,7 @@ function _youthSetupBody(settings, users) {
 
   // 2026-10-27: Login style replaces the cohort model, the Grade/Quad toggles, Junior/Senior logins, the presets row and
   // the account-layout button. The stored fields stay; _applyLoginStyle writes them.
-  let b = (_setupDirty() ? `<div style="position:sticky;top:var(--hdr-h,0);z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-tint);border-radius:10px;padding:8px 12px;margin-bottom:10px"><b style="font-size:13px">Unsaved changes</b><button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` : '') + _setupCard('structure', 'Structure & Roles', `
+  let b = (_setupDirty() ? `<div style="position:sticky;top:var(--hdr-h,0);z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-tint);border-radius:10px;padding:8px 12px;margin-bottom:10px"><b style="font-size:var(--f-13)">Unsaved changes</b><button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` : '') + _setupCard('structure', 'Structure & Roles', `
     <div class="fg"><label class="fl" for="fl-login-style">Login style ${helpTip(loginStyleTip)}</label>
       <select id="fl-login-style" class="fs" onchange="_setupSetLoginStyle(this.value)">
         ${[['junior-senior', 'Junior/Senior'], ['oversight-leaders', 'Oversight and leaders']].map(([v, l]) => `<option value="${v}" ${style === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -8735,7 +8736,7 @@ function _youthSetupBody(settings, users) {
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${[['default','Default mark'],['image','Upload image']].map(([v,l]) =>
           `<label style="display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);cursor:pointer;background:${logoMode===v?'var(--accent-tint)':'transparent'}">
-            <input type="radio" name="logoMode" value="${v}" ${logoMode===v?'checked':''} onchange="_setupSetLogoMode('${v}')"> <span style="font-size:13px">${l}</span>
+            <input type="radio" name="logoMode" value="${v}" ${logoMode===v?'checked':''} onchange="_setupSetLogoMode('${v}')"> <span style="font-size:var(--f-13)">${l}</span>
           </label>`).join('')}
       </div></div>
     ${logoMode==='image' ? `<div class="fg"><label class="fl" for="fl-upload-image">Upload image ${helpTip('Choose a PNG or JPEG photo, then drag to reposition and use the slider to zoom into a square crop.')}</label>
@@ -8749,8 +8750,8 @@ function _youthSetupBody(settings, users) {
       <div style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:linear-gradient(150deg,${esc(bv('accent'))},${esc(bv('navy'))})">
         <div style="width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden">${bv('logoImage') ? `<img src="${esc(bv('logoImage'))}" alt="" style="width:40px;height:40px;object-fit:cover">` : brandMark(24, '#fff')}</div>
         <div style="color:#fff;min-width:0">
-          <div style="font-family:var(--font-display);font-size:16px;font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('appName'))}</div>
-          <div style="font-size:12px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('ministryName'))}</div>
+          <div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('appName'))}</div>
+          <div style="font-size:var(--f-12);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('ministryName'))}</div>
         </div>
       </div></div>`);
 
@@ -8825,7 +8826,7 @@ function confirmSaveMinistrySetup() {
       const coords = (saved.busMinistry && saved.busMinistry.coordinatorLeaderIds) || [];
       const busOn = !!(draft.modules && draft.modules.busMinistry);
       risky += `<div class="alert al-warn" style="margin-bottom:10px">This ${n ? `switches off the ${n} grade logins (they come back if you turn this off) and ` : ''}renames the 4 Junior/Senior logins to Junior Girls, Junior Guys, Senior Girls and Senior Guys.${busOn ? ' Junior/Senior logins stop coordinating Bus.' : ''}</div>`;
-      if (busOn && !coords.length) risky += `<div class="alert" style="margin-bottom:10px;background:#fef2f2;color:#b91c1c;border-left:3px solid #dc2626">No Bus coordinators are set. Only admin and oversight can run Bus.</div>`;
+      if (busOn && !coords.length) risky += `<div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">No Bus coordinators are set. Only admin and oversight can run Bus.</div>`;
     } else {
       risky += `<div class="alert al-warn" style="margin-bottom:10px">This turns Junior/Senior logins off. The grade logins it switched off come back. The 4 Junior/Senior logins keep their names.</div>`;
     }
@@ -8834,7 +8835,7 @@ function confirmSaveMinistrySetup() {
     const on = !(draft.modules && draft.modules.prayers === false);
     risky += `<div class="alert al-warn" style="margin-bottom:10px">This turns Prayers ${on ? 'on' : 'off'} for everyone.</div>`;
   }
-  const red = (t) => `<div class="alert" style="margin-bottom:10px;background:#fef2f2;color:#b91c1c;border-left:3px solid #dc2626">${t}</div>`;
+  const red = (t) => `<div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">${t}</div>`;
   const offs = diff.filter((k) => k.startsWith('roles.')).map((k) => {
     const r = k.slice(6), n = (_adminData.users || []).filter((u) => u.role === r && u.status === 'active').length;
     return n ? `${n} ${r === 'quad' ? 'Junior/Senior' : r[0].toUpperCase() + r.slice(1)} login${n === 1 ? '' : 's'}` : '';
@@ -8843,7 +8844,7 @@ function confirmSaveMinistrySetup() {
   if (diff.includes('modules.intakeAdmin')) risky += red('Turning Intakes off deletes waiting intake rows.');
   modal(`<div class="mo-title">Save Youth Setup?</div>
     ${risky}
-    <div style="font-size:13px;color:var(--ink-2);line-height:1.6">This updates live configuration (branding, terminology, structure, roles, modules) for everyone who uses the app. Some changes only fully appear for other users after they log out and back in.</div>
+    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">This updates live configuration (branding, terminology, structure, roles, modules) for everyone who uses the app. Some changes only fully appear for other users after they log out and back in.</div>
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="closeModal();saveMinistrySetup(${diff.includes('modules.intakeAdmin')})">Save</button>
@@ -8852,7 +8853,7 @@ function confirmSaveMinistrySetup() {
 // Modular setup: the server refuses a save that turns Intakes off (it deletes the waiting intake rows) without confirmIntakeOff.
 function _setupIntakeOffConfirm() {
   modal(`<div class="mo-title">Turn Intakes off?</div>
-    <div class="alert" style="margin-bottom:10px;background:#fef2f2;color:#b91c1c;border-left:3px solid #dc2626">Turning Intakes off deletes waiting intake rows.</div>
+    <div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">Turning Intakes off deletes waiting intake rows.</div>
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="closeModal();saveMinistrySetup(true)">Turn off and save</button>
@@ -8878,7 +8879,7 @@ function _setupPrayersToggle(el) {
   if (el.checked) { _setupSet('modules.prayers', true); return; }
   el.checked = true;
   modal(`<div class="mo-title">Export prayers first?</div>
-    <div style="font-size:13px;color:var(--ink-2);line-height:1.6">Turning Prayers off hides it from every login. Saved prayers are kept, but the export stops working while it is off. Press Save Youth Setup to apply.</div>
+    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">Turning Prayers off hides it from every login. Saved prayers are kept, but the export stops working while it is off. Press Save Youth Setup to apply.</div>
     <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
       ${_prayersOn() ? `<button type="button" class="btn btn-secondary" onclick="exportPrayersCSV()">Download CSV</button>` : ''}
       <button type="button" class="btn btn-primary" onclick="_setupPrayersOff()">Turn off</button>
@@ -9369,7 +9370,7 @@ async function showEditUser(id) {
     <div class="mo-title">Edit Account</div>
     <div id="uerr"></div>
     <div class="fg"><label class="fl" for="u-name">Display Name</label><input class="fi" id="u-name" value="${esc(u.displayName)}"></div>
-    <div class="fg"><label class="fl" for="u-email">Username</label><input class="fi" id="u-email" type="text" value="${esc(u.email||'')}" autocomplete="off" ${_protectedEdit?'disabled':''}>${_protectedEdit?`<p style="font-size:11px;color:var(--ink-2);margin-top:3px">This account's username can't be changed</p>`:''}</div>
+    <div class="fg"><label class="fl" for="u-email">Username</label><input class="fi" id="u-email" type="text" value="${esc(u.email||'')}" autocomplete="off" ${_protectedEdit?'disabled':''}>${_protectedEdit?`<p style="font-size:var(--f-12);color:var(--ink-2);margin-top:3px">This account's username can't be changed</p>`:''}</div>
     <div class="fg"><label class="fl" for="u-role">Role</label>
       <select class="fs" id="u-role" onchange="toggleUserRoleFields()">${_accRoleOptions(u.role)}</select>
     </div>
@@ -10123,7 +10124,7 @@ function quadSectionHtml(m){
     b+='<details class="ca-q"><summary><span class="chip quad-'+q+'">'+esc(quadLabel(q))+'</span> '
       +(n=>n+(n===1?' person':' people'))(m.people.filter(p=>p.quad===q&&p.stage>0).length)+' · '+pct(ss.reduce((t,s)=>t+s.sA,0),ss.reduce((t,s)=>t+s.sT,0))+'% of youth nights · '
       +pct(ss.filter(s=>s.gA>0).length,cur)+'% in a lifegroup'+(c?' · '+esc(c.text):'')+'</summary>'
-      +(cohorts.length?cohorts.map(g=>'<div class="ca-alr" onclick="CA.showGroup(\''+g.id+'\')"><div style="font-size:.78rem;font-weight:600">'+esc(g.name)+'</div>'
+      +(cohorts.length?cohorts.map(g=>'<div class="ca-alr" onclick="CA.showGroup(\''+g.id+'\')"><div style="font-size:var(--f-13);font-weight:600">'+esc(g.name)+'</div>'
         +(g.enrolled>0&&g.active===0?'<span class="chip c-danger">No attendance this term</span>':gChip(g))+'</div>').join(''):'<div class="ca-cap">No grades in this group</div>')
       +'</details>';
   }
@@ -10225,24 +10226,24 @@ function funnelHtml(){
   const qc={};for(const p of stuck){const q=p.quad;if(q)qc[q]=(qc[q]||0)+1;}
   const worst=Object.entries(qc).sort((a,b)=>b[1]-a[1])[0];
   let b='';
-  b+='<div class="card"><div class="ca-ct">This term&#39;s conversion '+helpTip('Stages run Interacted, '+L('service')+', Regular, '+L('smallGroup')+', then Student team. Each bar shows how many people reached that stage this term.')+'</div><div style="font-size:.62rem;color:var(--ca-muted);margin-bottom:10px">'+R[0].lb+' → '+R[4].lb+'</div>'+f+'</div>';
-  b+='<div class="card" style="background:#fff5f5;border-left:3px solid var(--ca-rose)"><div style="font-size:.66rem;font-weight:800;color:#b91c1c;text-transform:uppercase;letter-spacing:.05em">Biggest leak</div><div style="font-size:.78rem;margin-top:3px">'+R[leak].lb+' → '+R[leak+1].lb+' loses <b>'+lost+' people</b>.'+(worst?' Largest cluster: '+quadLabel(worst[0])+' ('+worst[1]+').':'')+'</div></div>';
+  b+='<div class="card"><div class="ca-ct">This term&#39;s conversion '+helpTip('Stages run Interacted, '+L('service')+', Regular, '+L('smallGroup')+', then Student team. Each bar shows how many people reached that stage this term.')+'</div><div style="font-size:var(--f-12);color:var(--ca-muted);margin-bottom:10px">'+R[0].lb+' → '+R[4].lb+'</div>'+f+'</div>';
+  b+='<div class="card" style="background:var(--bad-bg);border-left:3px solid var(--ca-rose)"><div style="font-size:var(--f-12);font-weight:800;color:var(--bad)">Biggest leak</div><div style="font-size:var(--f-13);margin-top:3px">'+R[leak].lb+' → '+R[leak+1].lb+' loses <b>'+lost+' people</b>.'+(worst?' Largest cluster: '+quadLabel(worst[0])+' ('+worst[1]+').':'')+'</div></div>';
   if(!QF)b+='<button class="btn btn-secondary btn-full" onclick="CA.fquad()">'+(FQ?'Hide group funnels ▴':'View funnel per group ▾')+'</button>';
   if(FQ&&!QF){
     for(const q of Object.keys(QUAD_LABELS)){
       const qp=m.people.filter(p=>p.quad===q);
       const qr=R.map(r=>({lb:r.lb,v:qp.filter(p=>p.stage>=r.n).length}));
-      b+='<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><span class="chip quad-'+q+'">'+quadLabel(q)+'</span><span style="font-size:.62rem;color:var(--ca-muted)">'+qr[0].v+' people</span></div>';
+      b+='<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><span class="chip quad-'+q+'">'+quadLabel(q)+'</span><span style="font-size:var(--f-12);color:var(--ca-muted)">'+qr[0].v+' people</span></div>';
       // Integration ladder (same horizontal-bar style as the overview ladder).
       b+=qr.map((r,i)=>'<div class="ca-lrow"><div class="ca-lname">'+r.lb+'</div><div class="ca-lbar"><div class="ca-lfill" style="width:'+Math.max(8,Math.round((qr[0].v?r.v/qr[0].v:0)*100))+'%;background:'+cols[i][0]+'">'+r.v+'</div></div></div>').join('');
       if(qr[0].v>0){
         const qcv=[];for(let i=1;i<qr.length;i++)qcv.push(qr[i-1].v?Math.round(qr[i].v/qr[i-1].v*100):0);
         const ql=qcv.indexOf(Math.min(...qcv));
-        b+='<div style="font-size:.62rem;color:var(--ca-muted);margin-top:6px">Leakiest: '+qr[ql].lb+' → '+qr[ql+1].lb+' · <b style="color:#b91c1c">'+qcv[ql]+'% continue</b></div>';
+        b+='<div style="font-size:var(--f-12);color:var(--ca-muted);margin-top:6px">Leakiest: '+qr[ql].lb+' → '+qr[ql+1].lb+' · <b style="color:var(--bad)">'+qcv[ql]+'% continue</b></div>';
       }
       b+='</div>';
     }
-    b+='<div style="font-size:.6rem;color:var(--ca-muted);text-align:center;margin:4px 0 8px">Upload-only people with no platform match are placed by the grade/gender on their Connect or Decision form; without those columns they have no group and are excluded from these breakdowns.</div>';
+    b+='<div style="font-size:var(--f-12);color:var(--ca-muted);text-align:center;margin:4px 0 8px">Upload-only people with no platform match are placed by the grade/gender on their Connect or Decision form; without those columns they have no group and are excluded from these breakdowns.</div>';
   }
   return b;
 }
@@ -10274,9 +10275,9 @@ function groupsHtml(){
   rows.sort((a,b)=>b.unique-a.unique||a.name.localeCompare(b.name));
   let b='';
   b+='<div class="ca-ct" style="margin-bottom:6px">'+L('smallGroup')+' Health '+helpTip('A named lifegroup average divides by the weeks that group actually ran. Grade, group and overall averages divide by valid services in the term instead, so they are not directly comparable.')+'</div>';
-  if(!rows.length){b+='<div class="card" style="text-align:center;color:var(--ca-muted);font-size:.78rem">No lifegroups'+(LGQ?' in this group':' yet')+'</div>';return b;}
+  if(!rows.length){b+='<div class="card" style="text-align:center;color:var(--ca-muted);font-size:var(--f-13)">No lifegroups'+(LGQ?' in this group':' yet')+'</div>';return b;}
   const rc='text-align:center;padding:7px 8px;white-space:nowrap';
-  b+='<div class="card" style="padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.72rem">'
+  b+='<div class="card" style="padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:var(--f-12)">'
     +'<thead><tr style="color:var(--ca-muted)"><th style="text-align:left;padding:8px 10px">'+L('smallGroup')+'</th>'
     +['Enrolled','Seen','Visits/person','Run','Weekly'].map(h=>'<th style="'+rc+'">'+h+'</th>').join('')
     +'</tr></thead><tbody>';
@@ -10296,11 +10297,11 @@ function showLgRoster(id){
   const r=lifegroupRows().find(x=>x.id===id);if(!r)return;
   let h='<div class="mo-title">'+esc(lgDisplayName(r.name))+'</div>';
   if(!r.roster.length){
-    h+='<div style="padding:10px 0;color:var(--ca-muted);font-size:.78rem">No attendee detail for this snapshot.</div>';
+    h+='<div style="padding:10px 0;color:var(--ca-muted);font-size:var(--f-13)">No attendee detail for this snapshot.</div>';
   }else{
     h+='<div style="max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border-top:1px solid var(--ca-line)">';
     for(const m of r.roster){
-      h+='<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--ca-line)"><div style="font-size:.8rem;font-weight:600">'+esc(m.firstName+' '+m.lastName)+'</div><div style="font-size:.72rem;color:var(--ca-muted)">'+m.attended+'/'+m.total+' lifegroup</div></div>';
+      h+='<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--ca-line)"><div style="font-size:var(--f-13);font-weight:600">'+esc(m.firstName+' '+m.lastName)+'</div><div style="font-size:var(--f-12);color:var(--ca-muted)">'+m.attended+'/'+m.total+' lifegroup</div></div>';
     }
     h+='</div>';
   }
@@ -10309,11 +10310,11 @@ function showLgRoster(id){
 }
 function showGroup(id){
   const g=model().groups.find(x=>x.id===id);if(!g)return;
-  let h='<div style="font-size:1rem;font-weight:800;margin-bottom:6px">'+esc(g.name)+'</div>'
-    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:.72rem;color:var(--ca-muted)">'+g.enrolled+' enrolled · '+g.active+' active · '+g.va+' visits/person · '+g.weeksRun+' weeks run</span>'+gChip(g)+'</div>';
+  let h='<div style="font-size:var(--f-15);font-weight:800;margin-bottom:6px">'+esc(g.name)+'</div>'
+    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:var(--f-12);color:var(--ca-muted)">'+g.enrolled+' enrolled · '+g.active+' active · '+g.va+' visits/person · '+g.weeksRun+' weeks run</span>'+gChip(g)+'</div>';
   h+='<div style="max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border-top:1px solid var(--ca-line)">';
   for(const s of g.mem.slice().sort((a,b)=>b.gA-a.gA)){
-    h+='<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--ca-line)"><div style="font-size:.8rem;font-weight:600">'+esc(s.fn+' '+s.ln)+'</div><div style="font-size:.72rem;color:var(--ca-muted)">'+s.gA+'/'+s.gT+' '+L('smallGroupPlural').toLowerCase()+' · '+s.sA+'/'+s.sT+' '+L('service')+'</div></div>';
+    h+='<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--ca-line)"><div style="font-size:var(--f-13);font-weight:600">'+esc(s.fn+' '+s.ln)+'</div><div style="font-size:var(--f-12);color:var(--ca-muted)">'+s.gA+'/'+s.gT+' '+L('smallGroupPlural').toLowerCase()+' · '+s.sA+'/'+s.sT+' '+L('service')+'</div></div>';
   }
   h+='</div>';
   h+='<button class="btn btn-secondary btn-full" style="margin-top:12px" onclick="closeModal()">Close</button>';
@@ -10339,14 +10340,14 @@ function plist(){
   for(const p of list.slice(0,PF.cap)){
     const s=p.s;
     const stChip='<span class="chip '+(p.stage>=4?'c-success':p.stage>0?'c-accent':'c-neutral')+'">'+p.stage+' - '+STG_SHORT()[p.stage]+'</span>';
-    const meta=s?'<span style="font-size:.72rem;color:var(--ca-muted)">'+esc(_gradeWord())+' '+(s.grade||'—')+' · '+(s.gender==='female'?'F':'M')+'</span>':'<span class="chip ca-cw">Not in platform</span>';
+    const meta=s?'<span style="font-size:var(--f-12);color:var(--ca-muted)">'+esc(_gradeWord())+' '+(s.grade||'—')+' · '+(s.gender==='female'?'F':'M')+'</span>':'<span class="chip ca-cw">Not in platform</span>';
     const declChip=p.trend==='declining'?'<span class="chip c-danger">▼ Declining</span>':'';
     const tail=s
       ?''
-      :'<div style="font-size:.6rem;color:var(--ca-muted);margin-top:3px">From '+(p.dec?'Decision':'Connect')+' upload'+(p.connect||p.decision?' · '+fmtD(p.connect||p.decision):'')+'</div>';
-    b+='<div class="li" style="cursor:pointer;padding:8px 13px'+(p.caOnly?';border:1px dashed var(--ca-line)':'')+'" onclick="CA.showPerson('+_icJs(p.id)+')"><div class="li-body"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px;font-weight:600">'+esc(p.name)+'</span>'+stChip+meta+declChip+'</div>'+tail+'</div><div class="ca-scr">'+p.score+'<small>score</small></div></div>';
+      :'<div style="font-size:var(--f-12);color:var(--ca-muted);margin-top:3px">From '+(p.dec?'Decision':'Connect')+' upload'+(p.connect||p.decision?' · '+fmtD(p.connect||p.decision):'')+'</div>';
+    b+='<div class="li" style="cursor:pointer;padding:8px 13px'+(p.caOnly?';border:1px dashed var(--ca-line)':'')+'" onclick="CA.showPerson('+_icJs(p.id)+')"><div class="li-body"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:var(--f-13);font-weight:600">'+esc(p.name)+'</span>'+stChip+meta+declChip+'</div>'+tail+'</div><div class="ca-scr">'+p.score+'<small>score</small></div></div>';
   }
-  if(!list.length)b+='<div class="card" style="text-align:center;color:var(--ca-muted);font-size:.78rem">No people match</div>';
+  if(!list.length)b+='<div class="card" style="text-align:center;color:var(--ca-muted);font-size:var(--f-13)">No people match</div>';
   if(list.length>PF.cap)b+='<button class="btn btn-secondary btn-full" onclick="CA.pmore()">Show more ('+(list.length-PF.cap)+' remaining)</button>';
   return b;
 }
@@ -10369,18 +10370,18 @@ function showPerson(id){
   const base=[0,10,30,55,75,90][p.stage]||0;
   const cons=s&&s.sT>0?Math.round(10*s.sA/s.sT):0;
   const tm=p.trend==='rising'?5:p.trend==='declining'?-10:0;
-  let h='<div style="font-size:1rem;font-weight:800;margin-bottom:6px">'+esc(p.name)+'</div>';
+  let h='<div style="font-size:var(--f-15);font-weight:800;margin-bottom:6px">'+esc(p.name)+'</div>';
   h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+(s?'<span class="chip c-neutral">'+esc(_gradeWord())+' '+(s.grade||'—')+' · '+(s.gender==='female'?'F':'M')+'</span>':'<span class="chip ca-cw">Not in platform</span>')+'<span class="chip c-accent">'+p.stage+' - '+STG_SHORT()[p.stage]+'</span>'+(p.trend==='rising'?'<span class="chip c-success">▲ Rising</span>':p.trend==='declining'?'<span class="chip c-danger">▼ Declining</span>':'')+'</div>';
-  h+='<div class="card" style="margin-bottom:10px"><div class="ca-ct">Score · '+p.score+'</div><div style="font-size:.74rem;line-height:1.8;color:var(--ca-muted)">Stage base <b style="color:var(--ca-ink)">'+base+'</b> · Consistency <b style="color:var(--ca-ink)">+'+cons+'</b>'+(s&&s.sT?' ('+s.sA+'/'+s.sT+' '+L('service')+')':'')+' · Trend <b style="color:var(--ca-ink)">'+(tm>=0?'+':'')+tm+'</b></div></div>';
+  h+='<div class="card" style="margin-bottom:10px"><div class="ca-ct">Score · '+p.score+'</div><div style="font-size:var(--f-12);line-height:1.8;color:var(--ca-muted)">Stage base <b style="color:var(--ca-ink)">'+base+'</b> · Consistency <b style="color:var(--ca-ink)">+'+cons+'</b>'+(s&&s.sT?' ('+s.sA+'/'+s.sT+' '+L('service')+')':'')+' · Trend <b style="color:var(--ca-ink)">'+(tm>=0?'+':'')+tm+'</b></div></div>';
   const ev=[];
   if(p.connect)ev.push(['Connect card',p.connect]);
   if(p.decision)ev.push(['Decision',p.decision]);
   if(s&&s.gT>0)ev.push(['In a lifegroup','this term']);
   if(p.team)ev.push(['Student team','current']);
-  if(ev.length)h+='<div class="card"><div class="ca-ct">Journey</div>'+ev.map(e=>'<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--ca-line)"><div style="font-size:.78rem;font-weight:600">'+e[0]+'</div><div style="font-size:.7rem;color:var(--ca-muted)">'+(/^\d{4}/.test(e[1])?fmtD(e[1]):e[1])+'</div></div>').join('')+'</div>';
-  if(s&&s.dnc)h+='<div style="font-size:.74rem;color:var(--ca-muted);margin-top:8px">Do not contact</div>';
-  else if(s&&s.cp)h+='<div style="font-size:.74rem;color:var(--ca-muted);margin-top:8px">Waiting for consent</div>';
-  else if(s&&s.ph)h+='<div style="font-size:.74rem;color:var(--ca-muted);margin-top:8px">Ph '+esc(s.ph)+(s.pp?' (parent)':'')+'</div>';
+  if(ev.length)h+='<div class="card"><div class="ca-ct">Journey</div>'+ev.map(e=>'<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--ca-line)"><div style="font-size:var(--f-13);font-weight:600">'+e[0]+'</div><div style="font-size:var(--f-12);color:var(--ca-muted)">'+(/^\d{4}/.test(e[1])?fmtD(e[1]):e[1])+'</div></div>').join('')+'</div>';
+  if(s&&s.dnc)h+='<div style="font-size:var(--f-12);color:var(--ca-muted);margin-top:8px">Do not contact</div>';
+  else if(s&&s.cp)h+='<div style="font-size:var(--f-12);color:var(--ca-muted);margin-top:8px">Waiting for consent</div>';
+  else if(s&&s.ph)h+='<div style="font-size:var(--f-12);color:var(--ca-muted);margin-top:8px">Ph '+esc(s.ph)+(s.pp?' (parent)':'')+'</div>';
   h+='<button class="btn btn-secondary btn-full" style="margin-top:12px" onclick="closeModal()">Close</button>';
   modal(h);
 }
@@ -10451,7 +10452,7 @@ function _buildDeckBody(){
     const RLBL=['Interacted','Came to '+L('service'),'Regular','Attended a '+L('smallGroup').toLowerCase(),'Student Team'];
     const cells=QUADS.map(([q,ql])=>{
       const qp=m.people.filter(p=>p.quad===q);
-      if(!qp.length)return '<div class="qfcell"><div class="qfl">'+esc(ql)+'</div><p class="muted" style="font-size:.82rem">No data</p></div>';
+      if(!qp.length)return '<div class="qfcell"><div class="qfl">'+esc(ql)+'</div><p class="muted" style="font-size:var(--f-13)">No data</p></div>';
       const max=Math.max(1,qp.filter(p=>p.stage>=1).length);
       const rows=[1,2,3,4,5].map((n,i)=>{const v=qp.filter(p=>p.stage>=n).length;const w=Math.max(4,Math.round(v/max*100));return '<div class="qfrow"><span class="qflb">'+esc(RLBL[i])+'</span><span class="qftrack"><span class="qfbar" style="width:'+w+'%"></span></span><b class="qfval">'+v+'</b></div>';}).join('');
       return '<div class="qfcell"><div class="qfl">'+esc(ql)+'</div>'+rows+'</div>';
@@ -11135,13 +11136,13 @@ function renderNewYouth() {
   const who = NY.last ? `${NY.last.firstName} ${NY.last.lastName}` : '';
   if (NY.sending) { // the host left mid-send and came back: the reply is still on its way
     setApp(shell(`<div class="ph"><h1>New person</h1></div>
-      <div class="card" style="border-left:4px solid var(--warn)">${who ? `<p><strong>${esc(who)}</strong></p>` : ''}<p>${_lkSys('Sending to Elvanto...')}</p><p>Stay on this screen until it says whether the forms went in.</p></div>`));
+      <div class="card">${who ? `<p><strong>${esc(who)}</strong></p>` : ''}<p>${_lkSys('Sending to Elvanto...')}</p><p>Stay on this screen until it says whether the forms went in.</p></div>`));
     return;
   }
   if (NY.unknown) { // an unknown outcome is a result page, not a pre-filled form with a ready Send button
     NY.seen = true; // C-B5: nyOpen may reset it from now on
     setApp(shell(`<div class="ph"><h1>New person</h1></div>
-      <div class="card" style="border-left:4px solid var(--warn)">${who ? `<p><strong>${esc(who)}</strong></p>` : ''}<p>${esc(NY.error || '')}</p></div>
+      <div class="card">${who ? `<p><strong>${esc(who)}</strong></p>` : ''}<p>${esc(NY.error || '')}</p></div>
       ${NY.result ? '' : `<button class="btn btn-secondary btn-full" onclick="nyBack()">Back to the form</button>`}
       <button class="btn btn-secondary btn-full" onclick="nyReset();renderNewYouth()">Next new person</button>`));
     window.scrollTo(0, 0);
@@ -11153,8 +11154,8 @@ function renderNewYouth() {
     const failed = [NY.result.student, NY.result.parent].includes('failed');
     NY.seen = true; // C-B5
     setApp(shell(`<div class="ph"><h1>New person</h1></div>
-      ${NY.error ? `<div class="card" style="border-left:4px solid var(--bad)"><p>${esc(NY.error)}</p></div>` : ''}
-      <div class="card" style="border-left:4px solid ${colour}">${who ? `<p><strong>${esc(who)}</strong></p>` : ''}${m.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+      ${NY.error ? `<div class="card"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
+      <div class="card"><span class="ny-dot" aria-hidden="true" style="background:${colour}"></span>${who ? `<p><strong>${esc(who)}</strong></p>` : ''}${m.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
       ${m.retryParent ? `<button class="btn btn-primary btn-full" id="ny-send" onclick="nySend(null, ['parent'])">Send the parent form again</button>` : ''}
       ${NY.result.student === 'failed' ? `<button class="btn btn-primary btn-full" onclick="nyBack()">Back to the form</button>` : ''}
       ${failed ? '' : `<button class="btn btn-secondary btn-full" onclick="nySibling()">Add a brother or sister (same parent)</button>`}
@@ -11173,7 +11174,7 @@ function renderNewYouth() {
   if (!pend || !pend.id || !(Date.now() - pend.at < 864e5)) pend = null;
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph"><h1>New person</h1></div>
-    ${pend ? `<div class="card" style="border-left:4px solid var(--warn)"><p>A send for ${esc(pend.first || 'someone')} at ${esc(pendAt)} didn't finish on this phone. ${_lkSys('Check Elvanto before sending again.')}</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
+    ${pend ? `<div class="card"><p>A send for ${esc(pend.first || 'someone')} at ${esc(pendAt)} didn't finish on this phone. ${_lkSys('Check Elvanto before sending again.')}</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
     ${NY.sibling ? `<div class="card">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
     <form id="ny-form" onsubmit="nySend(event)" novalidate autocomplete="off">
     <div class="card lk-svc" id="ny-hostc">${_nyHostHtml()}</div>
@@ -11200,7 +11201,7 @@ function renderNewYouth() {
       ${sel('parentGender', 'Gender (optional)', [['', ''], ['f', 'Female'], ['m', 'Male']])}
       <p class="fl">The student has texted or called their parent to say where they are.</p>
     </div>
-    ${NY.error ? `<div class="card" id="ny-err" style="border-left:4px solid var(--bad)"><p>${esc(NY.error)}</p></div>` : ''}
+    ${NY.error ? `<div class="card" id="ny-err"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
     <button class="btn btn-primary btn-full" id="ny-send" type="submit">${_lkSys('Send to Elvanto')}</button>
     </form>`));
   // setApp keeps the scroll position, and a failed send leaves the host at the bottom: bring the card into view.
@@ -13339,7 +13340,7 @@ function _lkFlowDrop(id) {
 function _lkHomeFlowsHtml() {
   const today = _lkToday(), rows = _lkMyFlowRows(LINK.flows, getMyLeaderId(), today);
   if (!rows.length) return '';
-  return `<div class="sh" style="font-size:13px">My flow people</div>` + rows.map((r) => {
+  return `<div class="sh" style="font-size:var(--f-13)">My flow people</div>` + rows.map((r) => {
     // 14 Nov 2026: a tap opens that student's Complete screen (the step sheet), not a new text message.
     const inner = `${_busGradeChip(r.grade, r.gender)}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}</div>
       <div class="lk-d">${esc(r.stepName)}${r.due && r.due < today && !_lkConsentWait(r) ? ' · <span class="lk-late">Overdue</span>' : ''}</div></div>${icS('chevr')}`;
@@ -16552,7 +16553,7 @@ function _busNewPeopleCard() {
           <button class="btn btn-secondary btn-sm" onclick="busHideSuggestion('${p.id}')">No</button></div></div>`
       : `<div class="suggest-box" style="background:var(--surface-2);align-items:flex-start">
           <div><span class="chip c-neutral">${icS('alert')} No match found</span>
-          <div style="font-size:11px;color:var(--ink-2);margin-top:5px">Clears when imported or after 28 days</div></div>
+          <div style="font-size:var(--f-12);color:var(--ink-2);margin-top:5px">Clears when imported or after 28 days</div></div>
           <button class="btn btn-secondary btn-sm" style="flex-shrink:0" onclick="busDismissGuest('${p.id}')">Dismiss</button></div>`;
     return `<div class="newperson-row">
       <div class="newperson-top"><div><div class="newperson-name">${esc(p.name)}</div>
@@ -17098,7 +17099,7 @@ function _bcFormHtml(p) {
   const decl = String(p.declaration || '').split('[child]').join(((p.first || '') + ' ' + (p.last || '')).trim() || 'your child');
   const opt = (val, lab, cur) => `<option value="${val}" ${String(cur) === String(val) ? 'selected' : ''}>${lab}</option>`;
   const pk = p.pickup == null ? '' : p.pickup ? 'y' : 'n';
-  return `<div class="card" style="background:var(--bad-bg,#fde8e8);border-color:var(--bad,#c62828)"><b>${esc("You are submitting this on the parent's behalf. Read the declaration below to them and only submit if they agree.")}</b></div>
+  return `<div class="card" style="background:var(--bad-bg);border-color:var(--bad)"><b>${esc("You are submitting this on the parent's behalf. Read the declaration below to them and only submit if they agree.")}</b></div>
   <div class="fg"><label>First name</label><input class="fi" id="bc-first" value="${v(p.first)}" onchange="_bcRelookup()"></div>
   <div class="fg"><label>Last name</label><input class="fi" id="bc-last" value="${v(p.last)}" onchange="_bcRelookup()"></div>
   <div class="fg"><label>Grade</label><select class="fi" id="bc-grade">${['', '6', '7', '8', '9', '10', '11', '12'].map((g) => opt(g, g || 'Choose', p.grade)).join('')}</select></div>
@@ -17501,7 +17502,7 @@ function _busCarsHtml() {
       <div class="veh-chiprow"><span class="veh-meta">${rv.seats} seats · ${rv.capacity} for youth</span>${eligChip}${needsLeader ? `<span class="chip c-warn">${icS('alert')} Needs ${leaderShortfall} more leader${leaderShortfall === 1 ? '' : 's'}</span>` : ''}</div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div class="bus-hit" onclick="busEditCarLeaders('${rv.id}')" style="cursor:pointer">${leaderChips || `<span class="chip c-neutral">${icS('plus')} Add leaders</span>`}</div>
-        ${endsText ? `<div style="font-size:11px;color:var(--ink-2)">${isBus ? 'Drop-off' : 'Ends at'}: <b style="color:var(--ink)">${esc(endsText)}</b>${tonightOnly ? ' <span class="chip c-accent">tonight only</span>' : ''}</div>` : ''}
+        ${endsText ? `<div style="font-size:var(--f-12);color:var(--ink-2)">${isBus ? 'Drop-off' : 'Ends at'}: <b style="color:var(--ink)">${esc(endsText)}</b>${tonightOnly ? ' <span class="chip c-accent">tonight only</span>' : ''}</div>` : ''}
       </div></div>`;
   }).join('');
 
@@ -17666,7 +17667,7 @@ function _busRoutesHtml() {
   </div>`).join('');
   const unHead = unassigned.length
     ? `<span class="card-title" style="display:flex;align-items:center;gap:6px"><span class="chip c-warn">${icS('alert')} Unassigned (${unassigned.length})</span></span>`
-    : `<span class="card-title" style="display:flex;align-items:center;gap:6px;color:#065f46">${icS('check')} Unassigned (0) · All placed</span>`;
+    : `<span class="card-title" style="display:flex;align-items:center;gap:6px;color:var(--ok)">${icS('check')} Unassigned (0) · All placed</span>`;
   const carCards = v.vehicles.filter((rv) => rv.running).map((rv) => {
     const riders = v.riders.filter((r) => r.runVehicleId === rv.id).sort((a, b) => (a.stopOrder ?? 0) - (b.stopOrder ?? 0));
     const min = BUS.routeMin[rv.id];
@@ -18117,7 +18118,7 @@ async function busTryCars(count) {
 }
 function _busAnalysisHtml() {
   // Task 8: a quick way back to Routes without using the tab bar.
-  const back = `<div style="margin-bottom:10px"><a class="bus-hit" onclick="BUS.tab='routes';renderBus()" style="color:var(--accent);cursor:pointer;font-size:13px">‹ Back to Assign</a></div>`;
+  const back = `<div style="margin-bottom:10px"><a class="bus-hit" onclick="BUS.tab='routes';renderBus()" style="color:var(--accent);cursor:pointer;font-size:var(--f-13)">‹ Back to Assign</a></div>`;
   if (BUS.analysisErr) return `${back}<div class="alert al-warn">${icS('alert')} ${esc(BUS.analysisErr)}</div>`;
   const a = BUS.analysis;
   if (!a) return `${back}<div class="card-sub">Working out routes…</div>`;
@@ -18247,7 +18248,7 @@ function _busFormsHtml() {
     + `<div id="bus-forms-list">${_busFormsListHtml()}</div>`;
 }
 function _busHistHtml() {
-  const back = `<div style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px"><a class="bus-hit" onclick="BUS.tab='routes';renderBus()" style="color:var(--accent);cursor:pointer;font-size:13px">‹ Back to Assign</a>
+  const back = `<div style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px"><a class="bus-hit" onclick="BUS.tab='routes';renderBus()" style="color:var(--accent);cursor:pointer;font-size:var(--f-13)">‹ Back to Assign</a>
     ${BUS.hist && BUS.hist.nights.length ? `<button class="btn btn-secondary btn-sm" onclick="busExportHist()">Export</button>` : ''}</div>`;
   if (BUS.histErr && !BUS.hist) return `${back}<div class="alert al-warn">${icS('alert')} ${esc(BUS.histErr)}</div>`;
   const h = BUS.hist;

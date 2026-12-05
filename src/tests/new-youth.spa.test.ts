@@ -181,7 +181,7 @@ describe('nySend failure paths', () => {
     const r = extractFn(html, 'renderNewYouth');
     const resultBranch = r.slice(r.indexOf('if (NY.result)'), r.indexOf('const k = NY.keep'));
     expect(resultBranch.indexOf('NY.error ?')).toBeGreaterThan(-1);
-    expect(resultBranch.indexOf('NY.error ?')).toBeLessThan(resultBranch.indexOf('border-left:4px solid ${colour}'));
+    expect(resultBranch.indexOf('NY.error ?')).toBeLessThan(resultBranch.indexOf('style="background:${colour}"')); // L3 DS-Q3: the tone is an 8 px dot, not a stripe
     expect(extractFn(html, 'doLogout')).toContain('nyReset()');
   });
 });
