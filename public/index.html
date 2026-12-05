@@ -576,6 +576,8 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   .prow .pgo{width:44px;height:44px} /* QA MOB-14: the Mark answered tick was 26px */
   label[style*="flex"]:has(> input[type=checkbox]){min-height:44px;align-items:center} /* tick rows (Add Account grades, Youth Setup): the whole row is the tap target */
 }
+.ph-num{background:none;border:0;padding:0;font:inherit;color:var(--accent-press);font-weight:700;cursor:pointer;text-decoration:none} /* L3 LT-B4: phone number button, looks like the old link */
+@media(pointer:coarse){.ph-num{min-height:44px}}
 /* L3 LT-B1: the desk nav wraps (no sideways scroll); 44 px on touch, hidden while the keyboard is up. */
 @media(pointer:coarse) and (min-width:1024px){.desk-nav>button{min-height:44px}html.kb .desk-nav{display:none}}
 @media(max-width:599.98px){
@@ -2652,7 +2654,7 @@ function _icEditHtml(st) {
     <div class="fg"><label class="fl" for="ic-date">Date</label><input type="date" class="fi" id="ic-date" style="${B}" value="${esc(st.heldOn)}" onchange="_icSet('heldOn', this.value)"></div>`;
   if (st.kind === 'note') {
     return h + `<div class="fg"><label class="fl" for="ic-text">Note</label><textarea class="ft" id="ic-text" rows="8" maxlength="8000" oninput="_icSet('text', this.value)">${esc(c.text || '')}</textarea></div>
-      ${status}<button type="button" class="btn btn-primary" style="${B}" onclick="_icClose(this)">Done</button>`;
+      ${status}<button type="button" class="btn btn-primary" style="${B}" data-ce onclick="_icClose(this)">Done</button>`;
   }
   for (const sec of st.questions || []) {
     // A retired question shows only on an older check that already answered it.
@@ -2673,7 +2675,7 @@ function _icEditHtml(st) {
     h += '</div></div>';
   }
   return h + `<div class="fg"><label class="fl" for="ic-next">Notes for next time</label><textarea class="ft" id="ic-next" rows="4" maxlength="8000" oninput="_icSet('nextTime', this.value)">${esc(c.nextTime || '')}</textarea></div>
-    ${status}<div style="display:flex;flex-wrap:wrap;gap:var(--s2)">${st.finished ? '' : `<button type="button" class="btn btn-primary" id="ic-finish" style="${B}" onclick="_icFinish(this)"${_icHasContent(c) ? '' : ' disabled'}>Finish check</button>`}<button type="button" class="btn btn-secondary" style="${B}" onclick="_icClose(this)">Save and close</button></div>`;
+    ${status}<div style="display:flex;flex-wrap:wrap;gap:var(--s2)">${st.finished ? '' : `<button type="button" class="btn btn-primary" id="ic-finish" style="${B}" onclick="_icFinish(this)"${_icHasContent(c) ? '' : ' disabled'}>Finish check</button>`}<button type="button" class="btn btn-secondary" style="${B}" data-ce onclick="_icClose(this)">Save and close</button></div>`;
 }
 function renderIdCheckEdit() {
   _icMine();
@@ -2681,7 +2683,7 @@ function renderIdCheckEdit() {
   if (!ed || ed.uid !== S.user.id || ed.done) { go(_IC.leaderId ? 'idcheck-leader' : 'idchecks'); return; }
   _icWire();
   const L = _IC.leader || {};
-  setApp(shell(_icEditHtml(Object.assign({}, ed, { questions: (_IC.data || {}).questions || [], entries: L.entries || [], leaderName: L.leader ? L.leader.name : '' }))));
+  setApp(shell('<div data-ce-box>' + _icEditHtml(Object.assign({}, ed, { questions: (_IC.data || {}).questions || [], entries: L.entries || [], leaderName: L.leader ? L.leader.name : '' })) + '</div>'));
 }
 function _icTouch(ed) {
   ed.ver++; _icDraftSave(ed); if (!ed.finishing && !ed.done) _icSchedule(ed);
@@ -3327,6 +3329,14 @@ function execUndo() {
 document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.getAttribute && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
 });
+// L3 LT-Q10: Ctrl/Cmd+Enter in a note clicks its box's save button ([data-ce] inside [data-ce-box] or the sheet).
+function _ceSave(e) {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || !e.target || e.target.tagName !== 'TEXTAREA') return;
+  const box = e.target.closest('[data-ce-box], .mo-box'), b = box && box.querySelector('[data-ce]');
+  if (!b || b.disabled || b.getAttribute('aria-busy') === 'true') return;
+  e.preventDefault(); b.click();
+}
+document.addEventListener('keydown', _ceSave);
 // ── ESCAPE KEY CLOSES MODALS ──
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -3407,7 +3417,8 @@ function phoneLink(raw, firstName, isParent) {
   // would matter, so both steps are needed, in this order).
   const fn = esc(String(firstName || '').replace(/['\\]/g, ''));
   const num = esc(String(raw).replace(/['\\]/g, ''));
-  return `<a onclick="callPhone('${num}','${fn}',${isParent ? 'true' : 'false'})" style="color:var(--accent-press);font-weight:700;cursor:pointer;text-decoration:none">${esc(fmtPhone(raw))}</a>`;
+  // L3 LT-B4: a button, so Tab reaches it on a laptop.
+  return `<button type="button" class="ph-num" onclick="callPhone('${num}','${fn}',${isParent ? 'true' : 'false'})">${esc(fmtPhone(raw))}</button>`;
 }
 // R1 DO NOT CONTACT (LINK_REV 6): the server strips mobile + parentPhone for non-admin logins; admin/oversight keep the
 // numbers and see the same banner. s.dnc is the server's flag (false or missing = show nothing).
@@ -12851,7 +12862,7 @@ function _lkFormHtml() {
     body = `<div id="lk-rf-list">${_lkRfListHtml(g)}</div>
       <div class="lk-step"><span>Guests</span><div><button type="button" aria-label="Fewer guests" onclick="_lkRfGuestStep(-1)">${icS('minus')}</button><b id="lk-rf-gv">${esc(f.guests || 0)}</b><button type="button" aria-label="More guests" onclick="_lkRfGuestStep(1)">${icS('plus')}</button></div></div>`;
   }
-  return `<div class="lk-rf"><div class="lk-rh"><div class="lk-rg">${esc(lgDisplayName(g.name))}</div>${date}</div>
+  return `<div class="lk-rf" data-ce-box><div class="lk-rh"><div class="lk-rg">${esc(lgDisplayName(g.name))}</div>${date}</div>
     ${clash ? `<div class="lk-alert warn">${icS('info')}<div>${esc("There's already a report for that date. Edit it.")}${last.editable && !last.blocked ? `<div class="lk-mt"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkEditReport('${esc(last.reportId)}')">Edit that report</button></div>` : '<p class="lk-sub">Edit it in Elvanto, or pick another date.</p>'}</div></div>` : ''}
     <button type="button" class="lk-dnm${f.didNotMeet ? ' on' : ''}" role="switch" aria-checked="${!!f.didNotMeet}" onclick="_lkRfDnm()">Group didn't meet<i></i></button>
     ${body}
@@ -12861,7 +12872,7 @@ function _lkFormHtml() {
       <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.rf.priv=this.checked"> Private?</label></div>
     ${f.err && !clash ? `<div class="lk-alert warn">${icS('info')}<div>${esc(f.err)}</div></div>` : ''}
     <div class="lk-bar"><div class="lk-bc" id="lk-rf-c">${_lkRfBarText()}</div><button type="button" class="btn btn-secondary" onclick="_lkRfBack()">Cancel</button>
-      <button type="button" class="btn btn-primary"${clash ? ' disabled' : ''} onclick="_lkReportSend()">${edit ? 'Update' : 'Send'}</button></div></div>`;
+      <button type="button" class="btn btn-primary" data-ce${clash ? ' disabled' : ''} onclick="_lkReportSend()">${edit ? 'Update' : 'Send'}</button></div></div>`;
 }
 function _lkPaintGroups() {
   const g = LINK.gid ? _lkGroup() : null;
@@ -13645,7 +13656,7 @@ function _lkStepBtns() {
   const can = !!r && _lkCanComplete(r), re = !!r && !!r.personId && _lkBoss();
   return `<button type="button" class="btn btn-secondary" onclick="closeModal()">${can || re ? 'Cancel' : 'Close'}</button>
       ${re ? `<button type="button" class="btn btn-secondary" onclick="_lkReassign()">Reassign</button>` : ''}
-      ${can ? `<button type="button" class="btn btn-primary" onclick="_lkStepSend()">${icS('check')} ${_lkFlowKind(r) === 'parent' ? 'Send parent text' : 'Complete'}</button>` : ''}`;
+      ${can ? `<button type="button" class="btn btn-primary" data-ce onclick="_lkStepSend()">${icS('check')} ${_lkFlowKind(r) === 'parent' ? 'Send parent text' : 'Complete'}</button>` : ''}`;
 }
 // The admin/oversight pick, as a leader from _lkPickList(r) (null = Nobody).
 function _lkPickList(r) {
