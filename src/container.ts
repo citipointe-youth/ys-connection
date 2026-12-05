@@ -79,7 +79,8 @@ import { makeWriteScope, type WriteScope } from './services/write-scope';
 import { makeNoticeService, NOTICE_HISTORY_DAYS, type NoticeService } from './services/notice.service';
 import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
-import { makeDncKind, makeDncLiftKind } from './services/dnc-alert';
+import { makeDncKind, makeDncLiftKind, makeDncFeedJob } from './services/dnc-alert';
+import { can } from './services/access-control';
 import { makeConsentWeekKind } from './services/consent-week-alert';
 import { makeLifegroupKind } from './services/lifegroup-reminder';
 import { makeIdCheckService, type IdCheckService } from './services/id-check.service';
@@ -340,7 +341,8 @@ export async function buildContainer(): Promise<Container> {
   const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, audit: connectionAudit,
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
-    jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) }] });
+    jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },
+      makeDncFeedJob({ link, connections, students, users, can, notices })] });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,
     auditFeed: () => connectionAudit.checkFeed() });
