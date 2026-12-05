@@ -1749,12 +1749,12 @@ function navBack() {
 }
 function _navPop(e) {
   if (!S.user) return;
-  // L3 BK-Q4: Forward (an entry past the stack) with a sheet open only closes the sheet.
-  if (e && e.state && e.state.ysnav > NAV.stack.length && document.querySelector('#modal-root .mo')) { closeModal(); return; }
+  // L3 BK-Q4: Forward (an entry past the stack) with a sheet open only closes the sheet (through the typed guard). A sheet sliding out (.out) counts as closed.
+  if (e && e.state && e.state.ysnav > NAV.stack.length && document.querySelector('#modal-root .mo:not(.out)')) { _moDismiss(); return; }
   // QA 24: the sign-in-again sheet holds the screen still, typed text included.
   if (S.reauth) { try { history.pushState({ ysnav: NAV.stack.length }, ''); } catch (e) {} return; }
   // A sheet is open: back closes it and stays on the screen (the entry the browser just popped is put back).
-  if (NAV.stack.length && document.querySelector('#modal-root .mo')) { _moDismiss(); try { history.pushState({ ysnav: NAV.stack.length }, ''); } catch (e) {} return; }
+  if (NAV.stack.length && document.querySelector('#modal-root .mo:not(.out)')) { _moDismiss(); try { history.pushState({ ysnav: NAV.stack.length }, ''); } catch (e) {} return; }
   // B25/B26: leaving a filled New person form or an unsent report asks first (the popped entry is put back meanwhile).
   // No loop: Discard sets the one-shot _navPop.leave before its navBack, so that one pop goes through.
   if (_navPop.leave) _navPop.leave = false;
@@ -1792,9 +1792,9 @@ function _navPop(e) {
   render();
 }
 // D1: capture before an await; after it, navigate/open a sheet/paint only if the user is still on that screen and entity.
-function _here() { return { s: _navSnap(), k: LINK.ik ? LINK.ik.key : null, n: NAV.stack.length, mo: document.querySelector('#modal-root .mo') }; }
+function _here() { return { s: _navSnap(), k: LINK.ik ? LINK.ik.key : null, n: NAV.stack.length, mo: document.querySelector('#modal-root .mo:not(.out)') }; }
 function _still(h) { return !!h && _navSame(h.s, _navSnap()) && h.k === (LINK.ik ? LINK.ik.key : null) && h.n === NAV.stack.length; }
-function _stillSheet(h) { return !!h && !!h.mo && h.mo === document.querySelector('#modal-root .mo'); }
+function _stillSheet(h) { return !!h && !!h.mo && h.mo === document.querySelector('#modal-root .mo:not(.out)'); }
 // L3 FL-X1: open the sheet at once (title + skeleton), then fill its body when load() resolves, if it is still open.
 // A failed load shows Try again in place (no second entrance: _moFill writes only the body).
 async function _sheetLoad(head, load, opts) {

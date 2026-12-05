@@ -151,3 +151,38 @@ describe('L3 sheet first, data second', () => {
     expect(extractFn(html, '_lkIamPick')).toContain("_sheetLoad('<div class=\"mo-title\">Who are you?</div>'");
   });
 });
+
+// L3 fix S2/N9: a sheet sliding out (.mo.out) counts as closed for Back; Forward closes through the typed guard.
+describe('L3 fix: Back while a sheet closes', () => {
+  function navKit(open: 'closing' | 'open') {
+    const calls: string[] = [];
+    (globalThis as any).__navDoc = { querySelector: (s: string) => (open === 'open' || !s.includes(':not(.out)') ? {} : null) };
+    (globalThis as any).__navCalls = calls;
+    const pre = `var document = globalThis.__navDoc; var calls = globalThis.__navCalls;
+      var history = { pushState() { calls.push('push'); }, back() { calls.push('back'); } };
+      var S = { user: {}, page: 'students' }; var NAV = { stack: [{ p: 'home' }] }; var LINK = {};
+      var _moDismiss = () => calls.push('dismiss'); var closeModal = () => calls.push('close');
+      var _nyRaw = () => ({}); var _setupDirty = () => false; var _lkGroup = () => null;
+      var _navSnap = () => ({}); var _navSame = () => false; var render = () => calls.push('render');`;
+    return { calls, f: loadFns(['_navPop'], pre) };
+  }
+  it('Back with a closing sheet goes back (no dismiss, no extra entry)', () => {
+    const { calls, f } = navKit('closing');
+    f._navPop({ state: { ysnav: 0 } });
+    expect(calls).toEqual(['render']);
+  });
+  it('Back with an open sheet only dismisses it', () => {
+    const { calls, f } = navKit('open');
+    f._navPop({ state: { ysnav: 0 } });
+    expect(calls).toEqual(['dismiss', 'push']);
+  });
+  it('Forward with an open sheet uses the typed guard', () => {
+    const { calls, f } = navKit('open');
+    f._navPop({ state: { ysnav: 5 } });
+    expect(calls).toEqual(['dismiss']);
+  });
+  it('_here/_stillSheet ignore a closing sheet', () => {
+    expect(extractFn(html, '_here')).toContain("#modal-root .mo:not(.out)");
+    expect(extractFn(html, '_stillSheet')).toContain("#modal-root .mo:not(.out)");
+  });
+});

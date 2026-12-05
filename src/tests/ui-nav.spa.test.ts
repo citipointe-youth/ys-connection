@@ -58,7 +58,7 @@ describe('L3 back keeps the scroll', () => {
     const G: any = {
       S: { user: { id: 'u1' }, page: 'students' }, LINK: {}, NAV: { stack: opts.stack || [] }, calls, rafs,
       window: { scrollY: opts.y || 0, innerHeight: 800, requestAnimationFrame: (f: () => void) => rafs.push(f), scrollTo: (x: number, y: number) => calls.scroll.push([x, y]) },
-      document: { querySelector: (q: string) => (q === '#modal-root .mo' && opts.sheet ? {} : null), documentElement: { scrollHeight: opts.height ?? 3000 } },
+      document: { querySelector: (q: string) => (q.startsWith('#modal-root .mo') && opts.sheet ? {} : null), documentElement: { scrollHeight: opts.height ?? 3000 } },
       history: { pushState: () => { calls.pushes++; }, back: () => {} },
     };
     (globalThis as any).__nv = G;
@@ -98,10 +98,10 @@ describe('L3 back keeps the scroll', () => {
     expect(t.calls.scroll).toEqual([]);
     expect(t.G.NAV.restore).toBeNull();
   });
-  it('Forward with a sheet open only closes the sheet', () => {
+  it('Forward with a sheet open only closes the sheet, through the typed guard (L3 fix N9)', () => {
     const t = env({ sheet: true, stack: [{ p: 'home' }, { p: 'students' }] });
     t.f._navPop({ state: { ysnav: 3 } });
-    expect(t.calls.closes).toBe(1);
+    expect(t.calls.dismiss).toBe(1); expect(t.calls.closes).toBe(0);
     expect(t.calls.pushes).toBe(0);
     expect(t.calls.renders).toBe(0);
   });
