@@ -27,6 +27,6 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
       return deps.alerts.run(new Date(), [...ALWAYS_RUN_KINDS, ...due.map((d) => d.kind)], due); },
     // The Vercel cron catch-up (cron secret, checked in the adapter): birthdays only (Hobby is daily).
     // L8 T23: the daily cron (vercel.json 0 23 * * * UTC) runs the always-run kinds and the silent-PC check (not always-run).
-    alertsCron: async () => { await S.housekeep(); return deps.alerts.run(new Date(), [...new Set([...ALWAYS_RUN_KINDS, 'silent' as const])]); },
+    alertsCron: async () => { await S.housekeep(); return deps.alerts.run(new Date(), [...ALWAYS_RUN_KINDS, 'silent' as const]); },
   };
 }
