@@ -14,7 +14,7 @@ async function buildService() {
   await users.init();
   const now = new Date().toISOString();
   const grade = await users.save({
-    id: 'u-grade', displayName: 'Grade Leader', email: 'grade7g', role: 'grade',
+    id: 'u-grade', displayName: 'Grade Leader', email: 'grade7g', role: 'grade' as never, // a stored pre-L1 Grade row
     grade: 7, quad: null, status: 'active', passwordHash: await hashPassword('correcthorse1'),
     mustChangePassword: true, createdAt: now, updatedAt: now,
   });
@@ -286,9 +286,9 @@ describe('Account Service — previewAccount()', () => {
       passwordHash: 'x', mustChangePassword: over.mustChangePassword ?? false,
       createdAt: now, updatedAt: now,
     });
-    const gradeUser = await mk({ id: 'u-grade', displayName: 'Grade 9', email: 'grade9g', role: 'grade', grade: 9 });
+    const gradeUser = await mk({ id: 'u-grade', displayName: 'Grade 9', email: 'grade9g', role: 'grade' as never, grade: 9 });
     const quadUser = await mk({ id: 'u-quad', displayName: 'Girls Yr 7-9', email: 'g79', role: 'quad', quad: 'g79' });
-    const inactiveGrade = await mk({ id: 'u-inactive', displayName: 'Grade 10', email: 'grade10g', role: 'grade', grade: 10, status: 'inactive' });
+    const inactiveGrade = await mk({ id: 'u-inactive', displayName: 'Grade 10', email: 'grade10g', role: 'grade' as never, grade: 10, status: 'inactive' });
     const oversightUser = await mk({ id: 'u-oversight', displayName: 'Oversight', email: 'oversight', role: 'oversight' });
     const leaderUser = await mk({ id: 'u-leader', displayName: 'Leader', email: 'leader1', role: 'leader' });
     const settings = new InMemorySettingsRepository();

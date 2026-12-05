@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { assertCan, cohortScoped, isQuadOversight, canAccessGrade, canAccessGender, canSetViewGrades, quadGenderOf, quadGradesOf, actorGrades, leaderInScope, assertLeaderInScope } from './access-control';
+import { assertCan, cohortScoped, isQuadOversight, canAccessGrade, canAccessGender, canSetViewGrades, quadGenderOf, quadGradesOf, leaderInScope, assertLeaderInScope } from './access-control';
 import type { ILeaderRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import { MINISTRY_CONFIG_DEFAULTS, gradeRange, assertGradesInRange } from '../core/ministry-config';
 import type { Leader } from '../core/entities/leader';
@@ -71,19 +71,6 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
         return all.filter((l) => leaderInScope(actor, l, structure, extra));
       }
 
-      if (actor.role === 'grade') {
-        // Grade login sees only leaders of their own GENDER that are for any of
-        // their grade(s) (or all-grades / created by them). actorGrades()
-        // generalises the single-grade case to a multi-grade account (§5.1a).
-        const myGrades = actorGrades(actor);
-        return all.filter(
-          (l) =>
-            (l.gender == null || canAccessGender(actor, l.gender)) &&
-            ((l.createdByGrade != null && myGrades.includes(l.createdByGrade)) ||
-              l.grades.length === 0 ||
-              l.grades.some((g) => myGrades.includes(g))),
-        );
-      }
       if (cohortScoped(actor)) {
         // Quad login sees only leaders within their quad's gender AND year bracket (quad oversight: plus its ticked ones).
         const qg = quadGenderOf(actor.quad);
@@ -118,14 +105,9 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       }
       await assertInRange(data.grades ?? []);
 
-      // Grade login: leader is automatically scoped to their grade
       let grades: Grade[];
       let leaderGender: Leader['gender'] = (data.gender ?? null) as Leader['gender'];
-      if (actor.role === 'grade') {
-        const myGrades = actorGrades(actor) as Grade[];
-        if (myGrades.length === 0) throw new BadRequestError('Grade login has no grade assigned');
-        grades = myGrades;
-      } else if (cohortScoped(actor)) {
+      if (cohortScoped(actor)) {
         // Quad login (and quad oversight): new leaders auto-set to the quad's gender; year focus limited to the bracket.
         const bracket = quadGradesOf(actor.quad, await structureOf()) as Grade[]; // QA #15: this ministry's bracket, Grade 6 only when it's on
         if (!bracket.length) throw new BadRequestError('This Junior/Senior login has no group set');
@@ -147,7 +129,7 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
         gender: leaderGender,
         grades,
         active: true,
-        createdByGrade: actor.role === 'grade' ? (actorGrades(actor)[0] ?? null) as Grade | null : null,
+        createdByGrade: null,
         smsTemplate: data.smsTemplate ?? null,
         createdAt: now,
         updatedAt: now,
@@ -160,10 +142,6 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       const existing = await repo.findById(id);
       if (!existing) throw new NotFoundError('Leader not found');
 
-      // Grade login can only update leaders they created (any of their grades)
-      if (actor.role === 'grade' && !(existing.createdByGrade != null && actorGrades(actor).includes(existing.createdByGrade))) {
-        throw new ForbiddenError('You can only edit leaders you created');
-      }
       // Quad login can only edit leaders within their gender + year bracket
       if (cohortScoped(actor)) {
         assertLeaderInQuadScope(actor, existing);
@@ -202,9 +180,6 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       assertCan(actor, 'leader:write');
       const existing = await repo.findById(id);
       if (!existing) throw new NotFoundError('Leader not found');
-      if (actor.role === 'grade' && !(existing.createdByGrade != null && actorGrades(actor).includes(existing.createdByGrade))) {
-        throw new ForbiddenError('You can only delete leaders you created');
-      }
       if (cohortScoped(actor)) {
         assertLeaderInQuadScope(actor, existing);
       }

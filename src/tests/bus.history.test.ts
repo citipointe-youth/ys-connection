@@ -139,8 +139,8 @@ describe('history', () => {
   it('is for oversight and admin only: quad, grade and a self-identified coordinator get 403', async () => {
     const { f } = await pastNightWorld();
     await expect(f.svc.history(f.at('quad', WK2))).rejects.toMatchObject({ statusCode: 403 });
-    await expect(f.svc.history(f.at('grade', WK2))).rejects.toMatchObject({ statusCode: 403 });
-    await expect(f.svc.history(f.at('grade', WK2, 'L2'))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.history(f.at('quad', WK2))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.history(f.at('quad', WK2, 'L2'))).rejects.toMatchObject({ statusCode: 403 });
     expect((await f.svc.history(f.at('oversight', WK2))).canEdit).toBe(true);
     const adm = await f.svc.history(f.at('admin', WK2));
     expect(adm.nights[0]!.edits).toBeDefined();
@@ -149,7 +149,7 @@ describe('history', () => {
   it('pastRunMap: the same four', async () => {
     const { f, runId } = await pastNightWorld();
     await expect(f.svc.pastRunMap(f.at('quad', WK2), runId)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(f.svc.pastRunMap(f.at('grade', WK2, 'L2'), runId)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.pastRunMap(f.at('quad', WK2, 'L2'), runId)).rejects.toMatchObject({ statusCode: 403 });
     await expect(f.svc.pastRunMap(f.at('oversight', WK2), runId)).resolves.toBeTruthy();
     await expect(f.svc.pastRunMap(f.at('admin', WK2), runId)).resolves.toBeTruthy();
   });

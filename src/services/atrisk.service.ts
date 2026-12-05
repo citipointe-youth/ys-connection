@@ -146,7 +146,7 @@ export function makeAtRiskService(
           ? new Set((await connRepo.findByLeader(actor.leaderId)).map((c) => c.studentId))
           : new Set<string>();
         students = students.filter((s) => myIds.has(s.id));
-      } else if (actor.role === 'grade' || cohortScoped(actor)) {
+      } else if (cohortScoped(actor)) {
         // Scope by role (grade -> own grade(s) + own gender; quad -> bracket +
         // gender). cohortModel/genderPolicy from config relax this appropriately.
         students = students.filter((s) => canAccessStudent(actor, s.grade, s.gender, structure));

@@ -82,7 +82,7 @@ export function makeOverviewService(
       const cohorted = structure.cohortModel !== 'none';
 
       const scoped = allStudents.filter((s) =>
-        (actor.role === 'grade' || cohortScoped(actor))
+        (cohortScoped(actor))
           ? canAccessStudent(actor, s.grade, s.gender, structure)
           : true,
       );

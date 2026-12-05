@@ -40,8 +40,8 @@ const ADMIN = actor(ADMIN_ID, 'admin');
 const OVERSIGHT = actor(DIR_ID, 'oversight');
 const QUAD = actor(QUAD_ID, 'quad', { quad: 'g79' });
 const QUAD_B = actor(QB_ID, 'quad', { quad: 'b1012' });
-const GRADE = actor(GRADE_ID, 'grade', { grade: 9, gender: 'female' });
-const GRADE2 = actor(GRADE2_ID, 'grade', { grade: 9, gender: 'male' });
+const GRADE = actor(GRADE_ID, 'quad', { quad: 'g79' }) /* L1: was a grade 9 girls login */;
+const GRADE2 = actor(GRADE2_ID, 'quad', { quad: 'b79' }) /* L1: was a grade 9 boys login */;
 const LEADER = actor(LEAD_ID, 'leader', { leaderId: L_CODY });
 const DEV = { id: 'dev-1', label: 'iPhone · Safari' };
 
@@ -87,7 +87,7 @@ async function setup(mode: Mode | Modes = 'on', o: { console?: boolean; caps?: P
   await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS,
     modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, ...modes } } } as never);
   for (const [id, email, role] of [[ADMIN_ID, 'admin', 'admin'], [DIR_ID, 'oversight', 'oversight'], [QUAD_ID, 'g79', 'quad'],
-    [GRADE_ID, 'grade9g', 'grade'], [LEAD_ID, 'cody', 'leader'], [GRADE2_ID, 'grade9b', 'grade'], [QB_ID, 'b1012', 'quad']] as const) {
+    [GRADE_ID, 'juniorgirls', 'quad'], [LEAD_ID, 'cody', 'leader'], [GRADE2_ID, 'juniorguys', 'quad'], [QB_ID, 'b1012', 'quad']] as const) {
     await users.save({ id, email, displayName: `${email} name`, role, status: 'active', createdAt: T0, updatedAt: T0 } as never);
   }
   await students.save(student(S_AMY, 'Amy', 'Adams', 'female', 9) as never);
@@ -389,7 +389,7 @@ describe('D2 enqueue', () => {
       action: { id: it1.id, type: 'checkIn', status: 'pending', reason: null } });
     const row = (await h.link.getAction(it1.id))!;
     expect(row).toMatchObject({ studentId: S_AMY, personId: P_AMY, serviceDate: TODAY, createdBy: GRADE_ID,
-      leaderId: null, leaderName: 'grade login', dedupeKey: `checkIn:${ST}:${P_AMY}` });
+      leaderId: null, leaderName: 'quad login', dedupeKey: `checkIn:${ST}:${P_AMY}` });
   });
 
   it('B12 / T-36: 600 new inserts per login in 10 min; the 601st is refused RATE_LIMITED; replays and duplicates never count', async () => {
@@ -513,7 +513,7 @@ describe('D2 enqueue', () => {
     expect(await h.link.getAction(it2.id)).toMatchObject({ leaderId: L_DANA, leaderName: 'Dana Day' });
     const it3 = checkIn(P_TOM);
     await enq(h.svc, GRADE, it3, DEV);
-    expect(await h.link.getAction(it3.id)).toMatchObject({ leaderId: null, leaderName: 'grade login' });
+    expect(await h.link.getAction(it3.id)).toMatchObject({ leaderId: null, leaderName: 'quad login' });
   });
 
   it('same-action dedupe: a second checkIn from another login → duplicate + existingId, one row', async () => {
@@ -892,7 +892,7 @@ describe('D3 cancel, undo, listActions', () => {
     expect(mine.map((r) => r.id)).toEqual([a.id]);
     expect(Object.keys(mine[0]!).sort()).toEqual(['createdAt', 'hasNote', 'id', 'leaderName', 'login', 'reason', 'resultAt',
       'status', 'type']);
-    expect(mine[0]).toMatchObject({ login: 'grade9g', leaderName: 'Dana Day', hasNote: true });
+    expect(mine[0]).toMatchObject({ login: 'juniorgirls', leaderName: 'Dana Day', hasNote: true });
     expect(JSON.stringify(mine)).not.toContain('private words');
     expect(await h.svc.listActions(OVERSIGHT, { ids })).toEqual([]); // T9: an oversight login sees its own rows only
     const all = await h.svc.listActions(ADMIN, { ids });
@@ -1087,7 +1087,7 @@ describe('D4 batch and the action log', () => {
     expect(rows.map((r) => `${r.event}:${r.outcome}`)).toEqual(['checkIn:saved', 'checkIn:replay', 'checkIn:duplicate',
       'checkIn:refused:BAD_REQUEST', 'completeStep:saved', 'submitReport:saved', 'cancel:refused:LINK_NOT_YOURS',
       'cancel:cancelled', 'identity:logged']);
-    for (const r of rows) expect(r).toMatchObject({ userId: GRADE_ID, login: 'grade9g', deviceId: DEV.id, deviceLabel: DEV.label });
+    for (const r of rows) expect(r).toMatchObject({ userId: GRADE_ID, login: 'juniorgirls', deviceId: DEV.id, deviceLabel: DEV.label });
     expect(rows[0]).toMatchObject({ leaderId: L_DANA, leaderName: 'Dana Day', targetKind: 'person', targetId: P_AMY,
       targetName: 'Amy Adams', outboxId: a.id });
     expect(rows[2]).toMatchObject({ outboxId: a.id });
@@ -1377,7 +1377,7 @@ describe('D6 admin: matching, log', () => {
   });
 
   it('log: newest first, filters from/to/login/event, max 2,000', async () => {
-    const at = (iso: string) => ({ id: nid(), at: iso, userId: GRADE_ID, login: 'grade9g', deviceId: null, deviceLabel: null,
+    const at = (iso: string) => ({ id: nid(), at: iso, userId: GRADE_ID, login: 'juniorgirls', deviceId: null, deviceLabel: null,
       event: 'checkIn' as const, leaderId: null, leaderName: null, prevLeaderId: null, prevLeaderName: null, targetKind: null,
       targetId: null, targetName: null, outboxId: null, outcome: 'saved' });
     await h.link.addLog([at('2026-10-15T10:00:00.000Z'), at('2026-10-16T05:00:00.000Z'), at('2026-10-01T05:00:00.000Z'),
@@ -1709,7 +1709,7 @@ describe('UX batch 2026-10-12 (lane Y1)', () => {
     const sub = report({ date: '2026-10-15', guests: 3 });
     await enq(h.svc, GRADE, sub, DEV);
     setRow(h.link, sub.id, { status: 'sent', result_at: '2026-10-16T08:45:00.000Z', report_id: u(418) });
-    expect((await h.svc.lifegroups(GRADE)).groups[0]!.history.map((x) => x.reportId)).toEqual([u(418), R1, u(417)]);
+    expect((await h.svc.lifegroups(GRADE)).groups.find((g) => g.groupId === G9F)!.history.map((x) => x.reportId)).toEqual([u(418), R1, u(417)]);
   });
   it('I2: within a grade + gender, Mon..Sun then no day, then name', async () => {
     const h = await setup();
@@ -1844,7 +1844,7 @@ describe('F1 (review 2026-10-16): "I am" is limited to leaders in scope', () => 
     const h = await setup();
     const it1 = checkIn(P_AMY, { leaderId: L_CODY });
     expect((await enq(h.svc, GRADE, it1, DEV)).outcome).toBe('saved');
-    expect(await h.link.getAction(it1.id)).toMatchObject({ leaderId: null, leaderName: 'grade login' });
+    expect(await h.link.getAction(it1.id)).toMatchObject({ leaderId: null, leaderName: 'quad login' });
   });
   it('a note type under an out-of-scope leader is refused like a missing "I am"', async () => {
     const h = await setup();

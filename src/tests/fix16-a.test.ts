@@ -105,6 +105,6 @@ describe('F-50(a) personVisible', () => {
   it('unknown gender is hidden from a gender-scoped login, visible to an unscoped one', () => {
     expect(personVisible(G79, row(null), {})).toBe(false);
     expect(personVisible(G79, row('female'), {})).toBe(true);
-    expect(personVisible(A('grade', { grades: [8] } as any), row(null), {})).toBe(true);
+    expect(personVisible(A('oversight'), row(null), {})).toBe(true);
   });
 });

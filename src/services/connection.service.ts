@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, cohortScoped, canAccessStudent, canAccessGender, actorGrades, assertLeaderSelf, assertLeaderInScope, leaderStudentVisible, studentRecordVisible } from './access-control';
+import { assertCan, cohortScoped, canAccessStudent, canAccessGender, assertLeaderSelf, assertLeaderInScope, leaderStudentVisible, studentRecordVisible } from './access-control';
 import {
   parseAllocationRows,
   planAllocationSync,
@@ -186,7 +186,7 @@ export function makeConnectionService(
         if (!student) return false;
         // Junior leader: only their own connections.
         if (actor.role === 'leader') return a.leaderId === actor.leaderId;
-        if (actor.role === 'grade' || cohortScoped(actor)) {
+        if (cohortScoped(actor)) {
           return opts?.crossGrade
             ? canAccessGender(actor, student.gender, structure)
             : canAccessStudent(actor, student.grade, student.gender, structure);
@@ -205,15 +205,6 @@ export function makeConnectionService(
       const leader = await leaderRepo.findById(leaderId);
       if (!leader) throw new NotFoundError('Leader not found');
       if (cohortScoped(actor)) await assertQuadPair(actor, student, leader); // BK-B1
-
-      if (actor.role === 'grade') {
-        const ownGrade = student.grade != null && actorGrades(actor).includes(student.grade);
-        if (!ownGrade) {
-          if (!leader.gender || student.gender !== leader.gender) {
-            throw new BadRequestError('Cross-grade connection requires student and leader to share gender');
-          }
-        }
-      }
 
       const existing = await connRepo.findByStudentAndLeader(studentId, leaderId);
       if (existing) throw new ConflictError('Connection already exists');
@@ -281,7 +272,7 @@ export function makeConnectionService(
         // F-10 (FX3): a junior leader exports only its own rows; grade/quad only students they may
         // access (canAccessStudent, the same one rule as leaderSummary).
         if (actor.role === 'leader' && a.leaderId !== actor.leaderId) continue;
-        if ((actor.role === 'grade' || cohortScoped(actor)) && !canAccessStudent(actor, student.grade, student.gender, structure)) continue;
+        if ((cohortScoped(actor)) && !canAccessStudent(actor, student.grade, student.gender, structure)) continue;
         const svcPct = student.svcTotal > 0
           ? Math.round((student.svcAttended / student.svcTotal) * 100) + '%'
           : '—';

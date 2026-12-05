@@ -5,29 +5,18 @@ import type { IUserRepository } from '../repositories/interfaces/entity-reposito
 import type { Actor, User, SafeUser } from '../core/entities/user';
 import { MAX_LOGIN_HISTORY, MAX_LOGIN_DEVICES } from '../core/entities/user';
 import type { LoginDevice } from '../core/entities/user';
-import type { Grade, Quad } from '../core/types/enums';
+import { USER_ROLES, type Grade, type Quad } from '../core/types/enums';
 import { UnauthorizedError, SetupIncompleteError } from '../core/errors/app-error';
 import { LoginInputSchema } from '../core/validation/auth.schema';
 import { quadGenderOf } from './access-control';
 
-// Derive a grade/quad login's gender scope. Quad logins come from their quad;
-// grade logins from the email convention (grade7g -> female, grade7b -> male,
-// or a "girls"/"boys" word). Anything else (incl. an ungendered grade account
-// or oversight/admin) returns null = no gender restriction.
+// A quad login's (and quad oversight's) gender scope comes from its quad; anything else is null = no gender restriction.
 export function deriveActorGender(user: User): 'male' | 'female' | null {
-  if (user.role === 'quad') return quadGenderOf(user.quad);
-  if (user.role === 'grade') {
-    // Explicit gender field wins when set (§5.1a — multi-grade accounts can't
-    // encode gender in a single-grade email regex). Falls through to the email
-    // convention for existing single-grade accounts that never set it.
-    if (user.gender === 'male' || user.gender === 'female') return user.gender;
-    const local = (user.email || '').split('@')[0]?.toLowerCase() ?? '';
-    if (!local.startsWith('grade')) return null;
-    if (/^grade\s*\d+\s*g$/.test(local) || local.includes('girl')) return 'female';
-    if (/^grade\s*\d+\s*b$/.test(local) || local.includes('boy') || local.includes('guy')) return 'male';
-  }
-  return null;
+  return user.role === 'quad' || user.role === 'oversight' ? quadGenderOf(user.quad) : null;
 }
+
+// L1 (decision 10): a stored row whose role is no longer in USER_ROLES (a retired Grade login) answers as inactive.
+const usable = (u: User | null | undefined): u is User => !!u && u.status === 'active' && (USER_ROLES as readonly string[]).includes(u.role);
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 // Admin account-preview tokens (see the `preview` param on issueTokenFor below)
@@ -174,14 +163,14 @@ export function makeAuthService(users: IUserRepository, opts: { userTtlMs?: numb
 
       const { email, password, deviceId, deviceLabel } = parsed.data;
       const user = await users.findByEmail(email);
-      if (!user || user.status !== 'active' || !user.passwordHash) throw new UnauthorizedError(LOGIN_ERROR);
+      if (!usable(user) || !user.passwordHash) throw new UnauthorizedError(LOGIN_ERROR);
 
       const valid = await verifyPassword(password, user.passwordHash);
       if (!valid) throw new UnauthorizedError(LOGIN_ERROR);
       // Re-read after the slow bcrypt check: a retire (Simple logins on, role off, lock) that
       // landed meanwhile must win. The full-row saves below would otherwise write 'active' back.
       const fresh = await users.findById(user.id);
-      if (!fresh || fresh.status !== 'active') throw new UnauthorizedError(LOGIN_ERROR);
+      if (!usable(fresh)) throw new UnauthorizedError(LOGIN_ERROR);
       // F5: a sign-in just read the row, so this instance's cache must not answer the new token with an older
       // (e.g. inactive, before a reactivation) copy. ponytail: per-instance only; another instance may lag <= 60 s.
       recent.delete(fresh.id);
@@ -211,7 +200,7 @@ export function makeAuthService(users: IUserRepository, opts: { userTtlMs?: numb
       // POST /accounts/me/password hands back works at once while this instance's cache still holds the old hash.
       let user = await currentUser(session.userId);
       if (user && session.pw && session.pw !== passwordFingerprint(user.passwordHash)) user = await currentUser(session.userId, true);
-      if (!user || user.status !== 'active') return null;
+      if (!usable(user)) return null;
       if (session.pw && session.pw !== passwordFingerprint(user.passwordHash)) return null; // password reset since issue
       // Tokens from before this deploy carry no pw: honoured until their 12 h expiry.
       const actor = toActor(user);
@@ -226,7 +215,7 @@ export function makeAuthService(users: IUserRepository, opts: { userTtlMs?: numb
 
     async issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number) {
       const user = await users.findById(userId);
-      if (!user || user.status !== 'active') return null;
+      if (!usable(user)) return null;
       recent.delete(userId); // F5: as in login
       const actor = actorOverrides ? { ...toActor(user), ...actorOverrides } : toActor(user);
       return signSession(actor, Date.now() + (ttlMs ?? TOKEN_TTL_MS), passwordFingerprint(user.passwordHash));

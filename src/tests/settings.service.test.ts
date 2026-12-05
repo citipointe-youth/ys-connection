@@ -30,7 +30,7 @@ function makeUser(overrides: Partial<User>): User {
   const now = new Date().toISOString();
   return {
     id: overrides.id ?? 'u-' + Math.random().toString(36).slice(2),
-    displayName: 'Test User', email: 'test-user', role: 'grade', grade: null, quad: null,
+    displayName: 'Test User', email: 'test-user', role: 'grade' as never, grade: null, quad: null,
     status: 'active', mustChangePassword: false,
     createdAt: now, updatedAt: now, ...overrides,
   } as User;
@@ -194,7 +194,7 @@ describe('SettingsService', () => {
     it('deactivates active quad accounts when roles.enabled.quad flips false, leaves other roles alone', async () => {
       const { service, users } = await makeService();
       const q1 = await users.save(makeUser({ id: 'q1', role: 'quad', quad: 'g79' }));
-      const g1 = await users.save(makeUser({ id: 'g1', role: 'grade', grade: 9 }));
+      const g1 = await users.save(makeUser({ id: 'g1', role: 'grade' as never, grade: 9 }));
 
       await service.update(ADMIN, { ministryConfig: { roles: { enabled: { quad: false } } } });
 
@@ -262,9 +262,9 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
   async function fixture() {
     const f = await makeService();
     const { users } = f;
-    await users.save(makeUser({ id: 'g7', email: 'grade7g', role: 'grade', grade: 7 }));
-    await users.save(makeUser({ id: 'g8', email: 'grade8b', role: 'grade', grade: 8 }));
-    await users.save(makeUser({ id: 'g9', email: 'grade9g', role: 'grade', grade: 9, status: 'inactive', updatedAt: 'old' }));
+    await users.save(makeUser({ id: 'g7', email: 'grade7g', role: 'grade' as never, grade: 7 }));
+    await users.save(makeUser({ id: 'g8', email: 'grade8b', role: 'grade' as never, grade: 8 }));
+    await users.save(makeUser({ id: 'g9', email: 'grade9g', role: 'grade' as never, grade: 9, status: 'inactive', updatedAt: 'old' }));
     await users.save(makeUser({ id: 'q1', email: 'girls-junior', role: 'quad', quad: 'g79', displayName: 'Girls Yr 7–9' }));
     await users.save(makeUser({ id: 'q2', email: 'b79', role: 'quad', quad: 'b79', displayName: 'Boys Yr 7–9' }));
     await users.save(makeUser({ id: 'q3', email: 'g1012', role: 'quad', quad: 'g1012', displayName: 'Girls Yr 10–12' }));

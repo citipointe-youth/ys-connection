@@ -1,4 +1,4 @@
-import { assertCan, cohortScoped, lifegroupNameVisible, canAccessQuadGroup, canAccessGrade, canAccessGender, canAccessStudent, quadGenderOf, quadGradesOf, actorGrades } from './access-control';
+import { assertCan, cohortScoped, lifegroupNameVisible, canAccessQuadGroup, canAccessGrade, canAccessGender, canAccessStudent, quadGenderOf, quadGradesOf } from './access-control';
 import type {
   IStudentRepository,
   ILifegroupRepository,
@@ -145,7 +145,7 @@ export function makeLifegroupStatsService(
       const studentVisible = (sid: string): boolean => {
         const s = studentById.get(sid);
         if (!s) return false;
-        return (actor.role === 'grade' || cohortScoped(actor))
+        return (cohortScoped(actor))
           ? canAccessStudent(actor, s.grade, s.gender, structure)
           : true;
       };
@@ -235,14 +235,10 @@ export function makeLifegroupStatsService(
       // the top-level `overall` still shows — a reporting-granularity choice
       // only, per-actor scoping is unaffected (bug 8 follow-up, 2026-07-11).
       const allGrades = gradeRange(structure);
-      const visibleGrades = !cohorted ? [] : actor.role === 'grade'
-        ? actorGrades(actor)
-        : cohortScoped(actor)
+      const visibleGrades = !cohorted ? [] : cohortScoped(actor)
           ? quadGradesOf(actor.quad, structure)
           : allGrades;
-      const visibleQuads: Quad[] = !cohorted ? [] : actor.role === 'grade'
-        ? []
-        : cohortScoped(actor)
+      const visibleQuads: Quad[] = !cohorted ? [] : cohortScoped(actor)
           ? (actor.quad ? [actor.quad] : [])
           : [...QUADS];
 

@@ -39,7 +39,7 @@ const actor = (role: string): Actor => ({
   id: 'u-' + role, role: role as any, displayName: role, grade: 9 as any, quad: role === 'quad' ? 'g79' as any : null,
   gender: 'female', leaderId: role === 'leader' ? 'L1' : null,
 } as Actor);
-const STRIPPED = ['leader', 'grade', 'quad'];
+const STRIPPED = ['leader', 'quad'];
 const KEEP = ['admin', 'oversight'];
 
 /** Every DNC student has dnc true and (non-admin) no phones; every other student is untouched. */
@@ -79,7 +79,7 @@ describe('R1 DNC strip: student.service', () => {
   }
   it('no link wired = nobody is DNC', async () => {
     const w = await world();
-    const out = await makeStudentService(w.students, w.settings, w.conns).list(actor('grade'));
+    const out = await makeStudentService(w.students, w.settings, w.conns).list(actor('quad'));
     expect(out.every((s) => s.dnc === false && s.mobile)).toBe(true);
   });
 });
@@ -149,19 +149,19 @@ describe('R1 makeDnc cache', () => {
     try {
       const roster = vi.fn(async () => ROSTER);
       const dnc = makeDnc({ roster });
-      await Promise.all([dnc.forActor(actor('grade')), dnc.forActor(actor('admin'))]);
+      await Promise.all([dnc.forActor(actor('quad')), dnc.forActor(actor('admin'))]);
       expect(roster).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(61_000);
-      await dnc.forActor(actor('grade'));
+      await dnc.forActor(actor('quad'));
       expect(roster).toHaveBeenCalledTimes(2);
     } finally { vi.useRealTimers(); }
   });
   it('a failed roster read fails closed and is not cached', async () => {
     let fail = true;
     const dnc = makeDnc({ roster: async () => { if (fail) throw new Error('db down'); return ROSTER; } });
-    await expect(dnc.forActor(actor('grade'))).rejects.toThrow('db down');
+    await expect(dnc.forActor(actor('quad'))).rejects.toThrow('db down');
     fail = false;
-    const mark = await dnc.forActor(actor('grade'));
+    const mark = await dnc.forActor(actor('quad'));
     expect(mark({ mobile: '0400' }, 'sC01')).toEqual({ mobile: null, dnc: true });
   });
 });

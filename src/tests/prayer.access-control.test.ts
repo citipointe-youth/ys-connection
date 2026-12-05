@@ -7,23 +7,23 @@ const A = (role: string, opts: { grade?: number; gender?: string; quad?: string 
      grade: (opts.grade ?? null) as any, gender: (opts.gender ?? null) as any, quad: (opts.quad ?? null) as any });
 
 describe('Prayer RBAC', () => {
-  it('all five roles can read and write prayers', () => {
-    for (const r of ['leader', 'grade', 'quad', 'oversight', 'admin']) {
+  it('all four roles can read and write prayers', () => {
+    for (const r of ['leader', 'quad', 'oversight', 'admin']) {
       expect(can(A(r), 'prayer:read')).toBe(true);
       expect(can(A(r), 'prayer:write')).toBe(true);
     }
   });
   it('only admin can import prayers', () => {
     expect(can(A('admin'), 'prayer:import')).toBe(true);
-    for (const r of ['leader', 'grade', 'quad', 'oversight']) {
+    for (const r of ['leader', 'quad', 'oversight']) {
       expect(can(A(r), 'prayer:import')).toBe(false);
     }
   });
 });
 
 describe('generalPrayerCreatorScope', () => {
-  it('grade/quad creators get their own bracket+gender; admin/oversight/leader get no boundary', () => {
-    expect(generalPrayerCreatorScope(A('grade', { grade: 9, gender: 'female' }))).toEqual({ grades: [9], gender: 'female' });
+  it('quad and quad oversight creators get their own bracket+gender; admin/oversight/leader get no boundary', () => {
+    expect(generalPrayerCreatorScope(A('oversight', { quad: 'g1012' }))).toEqual({ grades: [10, 11, 12], gender: 'female' });
     expect(generalPrayerCreatorScope(A('quad', { quad: 'b79' }))).toEqual({ grades: [6, 7, 8, 9], gender: 'male' }) // T13: grade 6 is junior;
     expect(generalPrayerCreatorScope(A('admin'))).toEqual({ grades: null, gender: null });
     expect(generalPrayerCreatorScope(A('oversight'))).toEqual({ grades: null, gender: null });
@@ -32,14 +32,12 @@ describe('generalPrayerCreatorScope', () => {
 });
 
 describe('canAccessGeneralPrayer', () => {
-  const G9F = A('grade', { grade: 9, gender: 'female' });
-  const G9M = A('grade', { grade: 9, gender: 'male' });
-  const G8M = A('grade', { grade: 8, gender: 'male' });
+  const QG79 = A('quad', { quad: 'g79' });
   const QB79 = A('quad', { quad: 'b79' });
   const QB1012 = A('quad', { quad: 'b1012' });
 
   it('a wide-open (admin/oversight/leader) creator scope is visible to everyone', () => {
-    for (const viewer of [G9F, QB79, A('admin'), A('oversight'), A('leader')]) {
+    for (const viewer of [QG79, QB79, A('admin'), A('oversight'), A('leader')]) {
       expect(canAccessGeneralPrayer(viewer, null, null)).toBe(true);
     }
   });
@@ -53,29 +51,26 @@ describe('canAccessGeneralPrayer', () => {
     expect(canAccessGeneralPrayer(A('leader'), [9], 'female')).toBe(false);
     expect(canAccessGeneralPrayer(A('leader'), [7, 8, 9], 'male')).toBe(false);
   });
-  it('a grade-scoped prayer is visible only within the same grade+gender', () => {
-    expect(canAccessGeneralPrayer(G9F, [9], 'female')).toBe(true);
-    expect(canAccessGeneralPrayer(G9M, [9], 'female')).toBe(false); // same grade, different gender
-    expect(canAccessGeneralPrayer(G8M, [9], 'female')).toBe(false); // different grade
+  it('a scoped prayer is visible only within an overlapping bracket+gender', () => {
+    expect(canAccessGeneralPrayer(QG79, [9], 'female')).toBe(true);
+    expect(canAccessGeneralPrayer(QB79, [9], 'female')).toBe(false); // same grade, different gender
+    expect(canAccessGeneralPrayer(A('quad', { quad: 'g1012' }), [9], 'female')).toBe(false); // different bracket
   });
   it("a quad-scoped prayer is visible to grades within that quad's bracket+gender", () => {
-    expect(canAccessGeneralPrayer(A('grade', { grade: 7, gender: 'male' }), [7, 8, 9], 'male')).toBe(true);
-    expect(canAccessGeneralPrayer(A('grade', { grade: 9, gender: 'male' }), [7, 8, 9], 'male')).toBe(true);
-    expect(canAccessGeneralPrayer(A('grade', { grade: 9, gender: 'female' }), [7, 8, 9], 'male')).toBe(false);
-    expect(canAccessGeneralPrayer(A('grade', { grade: 10, gender: 'male' }), [7, 8, 9], 'male')).toBe(false);
+    expect(canAccessGeneralPrayer(QB79, [7, 8, 9], 'male')).toBe(true);
+    expect(canAccessGeneralPrayer(A('oversight', { quad: 'b79' }), [7, 8, 9], 'male')).toBe(true);
+    expect(canAccessGeneralPrayer(QG79, [7, 8, 9], 'male')).toBe(false);
     expect(canAccessGeneralPrayer(QB1012, [7, 8, 9], 'male')).toBe(false); // non-overlapping bracket
   });
 
   it('L2: a null grades axis imposes no grade boundary (symmetric with the gender branch)', () => {
-    // grades null, gender set — e.g. an ungendered grade login's general prayer
-    // (actorGrades non-empty, genderScopeOf null). Any grade may view it as
-    // long as gender matches (or the viewer is ungendered too).
-    expect(canAccessGeneralPrayer(A('grade', { grade: 9, gender: 'female' }), null, 'female')).toBe(true);
-    expect(canAccessGeneralPrayer(A('grade', { grade: 9, gender: 'male' }), null, 'female')).toBe(false);
-    // grades set, gender null — grade must still overlap; any gender passes.
-    expect(canAccessGeneralPrayer(A('grade', { grade: 9, gender: 'male' }), [9], null)).toBe(true);
-    expect(canAccessGeneralPrayer(A('grade', { grade: 8, gender: 'male' }), [9], null)).toBe(false);
+    // grades null, gender set: any grade may view it as long as gender matches.
+    expect(canAccessGeneralPrayer(QG79, null, 'female')).toBe(true);
+    expect(canAccessGeneralPrayer(QB79, null, 'female')).toBe(false);
+    // grades set, gender null: grade must still overlap; any gender passes.
+    expect(canAccessGeneralPrayer(QB79, [9], null)).toBe(true);
+    expect(canAccessGeneralPrayer(QB1012, [9], null)).toBe(false);
     // both null is still the pre-existing "wide open" shortcut.
-    expect(canAccessGeneralPrayer(A('grade', { grade: 9, gender: 'female' }), null, null)).toBe(true);
+    expect(canAccessGeneralPrayer(QG79, null, null)).toBe(true);
   });
 });
