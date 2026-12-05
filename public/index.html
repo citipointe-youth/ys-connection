@@ -380,7 +380,15 @@ html{-webkit-tap-highlight-color:transparent}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
   .spin{animation-duration:.6s!important;animation-iteration-count:infinite!important}
+  .dots i{animation:none!important;opacity:1}
 }
+/* L3 DS-Q21: list rows fade in (stagger --i 0-5), counts keep their width, the autosave dots pulse */
+@keyframes li-in{from{opacity:0;transform:translateY(4px)}}
+.li-in{animation:li-in var(--t-fade) var(--ease-out) both;animation-delay:calc(var(--i,0) * 20ms)}
+.count,.pbar-n,.stat-v,.tstat-v{font-variant-numeric:tabular-nums}
+.dots i{display:inline-block;width:3px;height:3px;margin-left:2px;border-radius:50%;background:currentColor;vertical-align:middle;animation:dot 1s ease-in-out infinite;opacity:.3}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{50%{opacity:1}}
 
 /* Toast */
 #toast{position:fixed;bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));left:50%;transform:translateX(-50%) translateY(8px);background:#111827;color:#fff;padding:10px 14px;border-radius:var(--r);font-size:14px;font-weight:400;pointer-events:none;opacity:0;transition:opacity var(--t-toast) var(--ease-out),transform var(--t-toast) var(--ease-out);z-index:300;width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:8px;line-height:1.35}
@@ -2422,10 +2430,10 @@ function _icListHtml(data, isAdmin) {
     ? `<div class="card" style="margin-bottom:var(--s3)"><div class="lk-d">No start date is set, so due dates count from each leader's last check.</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="_icSetStart()">Set the start date</button></div>`
     : '<p class="lk-d" style="margin:0 0 var(--s3)">No start date is set yet, so due dates count from each last check.</p>';
   if (!rows.length) h += `<div class="card lk-d">${isAdmin ? 'No leaders are ticked for you yet. Use Assign leaders below.' : 'No leaders are ticked for you yet. Ask the admin.'}</div>`;
-  for (const l of rows) {
+  for (const [i, l] of rows.entries()) {
     const due = !rh.cycleStart && !l.lastCheckOn ? 'Due now' : 'Due ' + fmtDay(l.dueOn);
     const meta = (l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) + ' · ' : '') + due;
-    h += `<div class="card rc"><div class="rc-top"><button type="button" class="lk-nm rc-go" style="${_IC_BTN}" onclick="_icOpenLeader(${_icJs(l.id)})">${esc(l.name)}</button>`
+    h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go" style="${_IC_BTN}" onclick="_icOpenLeader(${_icJs(l.id)})">${esc(l.name)}</button>`
       + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div><div class="lk-d">${esc(meta)}</div></div>`;
   }
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
@@ -2565,12 +2573,17 @@ function _icEdit(id) {
   go('idcheck-edit');
   if (ed.ver) _icSchedule(ed);
 }
+// L3 DS-Q21: one autosave line. 'saving' has three pulsing dots (still under reduced motion); 'saved' the site time.
+function _autosaveLine(state, at) {
+  if (state === 'saving') return 'Saving<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+  if (state === 'error') return 'Not saved. Try again.';
+  const [H, M] = _siteHHMM(+at).split(':').map(Number);
+  return 'Saved ' + (H % 12 || 12) + ':' + String(M).padStart(2, '0') + (H < 12 ? 'am' : 'pm');
+}
 function _icStatusText(ed) {
   if (ed.status === 'retry') return 'Not saved, retrying';
   if (ed.status === 'error') return 'Not saved: ' + (ed.errMsg || 'the server refused it');
-  if (ed.status !== 'saved') return '';
-  const [H, M] = _siteHHMM(ed.savedAt).split(':').map(Number);
-  return 'Saved ' + (H % 12 || 12) + ':' + String(M).padStart(2, '0') + (H < 12 ? 'am' : 'pm');
+  return ed.status === 'saved' ? _autosaveLine('saved', ed.savedAt) : '';
 }
 function _icEditHtml(st) {
   const c = st.content, ans = c.answers || {}, B = _IC_BTN;
@@ -2634,7 +2647,7 @@ function _icOpenQ(k) {
   if (!el.hidden) { const t = el.querySelector('textarea'); if (t) t.focus(); }
 }
 function _icSchedule(ed = _IC.ed) { if (!ed) return; clearTimeout(ed.timer); ed.timer = setTimeout(() => _icFlush(ed), 1500); }
-function _icPaint(ed) { const el = _IC.ed === ed && document.getElementById('ic-status'); if (el) el.textContent = _icStatusText(ed); }
+function _icPaint(ed) { const el = _IC.ed === ed && document.getElementById('ic-status'); if (el) el.innerHTML = ed.status === 'saving' ? _autosaveLine('saving') : esc(_icStatusText(ed)); }
 // Send the newest state if the server does not have it yet. Autosave never finishes a check. true = the server has it.
 async function _icFlush(ed = _IC.ed, keep) {
   if (!ed || ed.done || ed.dead) return true; // finished here, or let go: this editor never sends again
@@ -2647,6 +2660,7 @@ async function _icFlush(ed = _IC.ed, keep) {
   const ver = ed.ver, body = JSON.parse(JSON.stringify({ leaderId: ed.leaderId, kind: ed.kind, heldOn: ed.heldOn, finished: false, content: ed.content }));
   const p = API.put('/id-checks/entries/' + encodeURIComponent(ed.id), body, 0, true, !!keep && JSON.stringify(body).length < 60000);
   _IC.flying[ed.id] = p;
+  ed.status = 'saving'; _icPaint(ed);
   try {
     await p;
     ed.sentVer = ver; ed.retryN = 0; ed.status = 'saved'; ed.savedAt = Date.now();

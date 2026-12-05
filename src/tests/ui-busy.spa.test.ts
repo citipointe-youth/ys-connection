@@ -99,3 +99,25 @@ describe('L3 busy()', () => {
   });
 });
 
+// L3 Y15 (DS-Q21): lists fade in, counts hold still, autosave says when.
+describe('L3 list fade, steady counts, autosave line', () => {
+  const pre = 'var _siteHHMM = () => "21:14";';
+  it('_autosaveLine: saving has dots, saved has the site time, error says try again', () => {
+    const { _autosaveLine } = loadFns(['_autosaveLine'], pre);
+    expect(_autosaveLine('saved', new Date('2026-12-05T11:14:00Z'))).toContain('Saved 9:14pm');
+    expect(_autosaveLine('saving')).toContain('class="dots"');
+    expect(_autosaveLine('error')).toBe('Not saved. Try again.');
+  });
+  it('the ID-check status paints the saving line while a save is on the wire', () => {
+    const src = extractFn(html, '_icFlush');
+    expect(src).toContain("ed.status = 'saving'");
+    expect(extractFn(html, '_icPaint')).toContain("_autosaveLine('saving')");
+  });
+  it('CSS: li-in keyframes with a stagger, tabular counts, still dots under reduced motion', () => {
+    expect(css).toMatch(/@keyframes li-in\{from\{opacity:0;transform:translateY\(4px\)\}\}/);
+    expect(css).toMatch(/\.li-in\{animation:li-in var\(--t-fade\) var\(--ease-out\) both;animation-delay:calc\(var\(--i,0\) \* 20ms\)\}/);
+    expect(css).toMatch(/\.count,\.pbar-n,\.stat-v,\.tstat-v\{font-variant-numeric:tabular-nums\}/);
+    expect(css).toMatch(/\.dots i\{[^}]*animation:/);
+    expect(css).toMatch(/prefers-reduced-motion:reduce\)\{[^]*\.dots i\{animation:none/);
+  });
+});
