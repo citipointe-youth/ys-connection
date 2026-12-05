@@ -1438,10 +1438,18 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (!(await d.students.findById(b.studentId))) throw new NotFoundError('No such student.');
         const holder = roster.find((r) => r.personId !== personId && r.studentId === b.studentId);
         if (holder?.active) throw new ConflictError('This student is already matched to someone else.');
+        // L2 T22 (IA-73, F-15): an inactive DNC holder hands the student only to a DNC profile, so a match never drops the flag.
+        if (holder && isDnc(holder.consent) && !isDnc(roster.find((r) => r.personId === personId)!.consent)) {
+          throw new ConflictError('This student was Do Not Contact on an older Elvanto profile. Set the flag on the new profile first.');
+        }
         // An inactive holder (a merged or removed Elvanto profile) is released first (APP-11 B).
         if (holder) release.push({ personId: holder.personId, studentId: null, match: 'none' });
         change = { personId, studentId: b.studentId, match: 'manual' };
-      } else change = { personId, studentId: null, match: 'none' };
+      } else {
+        // L2 T22 (IA-77): releasing an inactive DNC row stores ignored, so rematchRoster never re-matches it and the name key keeps the student DNC.
+        const r = roster.find((x) => x.personId === personId)!;
+        change = { personId, studentId: null, match: !r.active && isDnc(r.consent) ? 'ignored' : 'none' };
+      }
       await d.link.setMatches([...release, change]);
       if (change.studentId) { // r25: Elvanto's grade wins; then (operator 2026-10-14) its gender when name + grade agree
         const s = await d.students.findById(change.studentId);
