@@ -60,6 +60,8 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   if (/\b_lkSending\(/.test(body) && !names.includes('_lkSending')) body += '\n' + extractFn(src, '_lkSending');
   // Plain-language pass (2026-10-25): a function that reads _lkSay / _lkSys / _lkPlainStatus brings them (and _lkBoss) along.
   body = withPlain(body, names, prelude);
+  // L3 Y12: error paths call toastErr(msg); a test's own toast stub still sees the same arguments.
+  if (/\btoastErr\(/.test(body) && !names.includes('toastErr') && !/\btoastErr\b/.test(prelude)) prelude += '\nvar toastErr = (...a) => toast(...a);';
   if (/\b_lkBoss\(/.test(body) && !/\b(?:var|let|const) S\b/.test(prelude)) prelude = 'var S = {};\n' + prelude;
   // eslint-disable-next-line no-new-func
   return new Function(`${prelude}\n${body}\nreturn { ${returns.join(', ')} };`)();
