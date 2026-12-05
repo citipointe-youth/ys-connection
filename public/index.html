@@ -1304,7 +1304,9 @@ const API = (() => {
   return {
     setToken(t) { _t = t; try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); } catch (e) {} },
     get token() { return _t; },
-    get: (p) => {
+    // L3 RB-B8: opts.quiet = a background poll (no loading bar, no retry).
+    get: (p, opts) => {
+      const quiet = !!(opts && opts.quiet);
       const cached = Cache.get(p);
       if (cached !== null) return Promise.resolve(cached);
       // QA 5: a read that started before a Cache.del may hold pre-write data: not joined, not cached.
@@ -1313,18 +1315,19 @@ const API = (() => {
       // A 503 here is the server's own request-timeout guard (a slow/cold DB connection
       // acquisition, not a real data or permission error) — explicitly retryable, and a
       // retry right after almost always succeeds. Retry once, transparently, before
-      // surfacing a failure (GET only: safe to retry since reads are idempotent).
-      const promise = r('GET', p)
-        .catch(err => (err.status === 503 ? r('GET', p) : Promise.reject(err)))
+      // surfacing a failure (GET only: safe to retry since reads are idempotent). L3 RB-B8: after 1-2 s, so a burst
+      // of phones does not hit the pool again at once; a quiet poll does not retry (the next poll is the retry).
+      const promise = r('GET', p, undefined, undefined, quiet)
+        .catch(err => (err.status === 503 && !quiet ? new Promise((ok) => setTimeout(ok, 1000 + Math.random() * 1000)).then(() => r('GET', p)) : Promise.reject(err)))
         // QA 5: a /batch reply is never cached under its own key. Cache.del could not reach it, so for 30 s it re-seeded
         // the paths just invalidated with their pre-write values (Home's connection % after connecting a student).
-        .then(data => { Cache.failed.delete(p); if (gen === Cache.gen && !p.startsWith('/batch?')) Cache.set(p, data); if (_inflight.get(p) === promise) _inflight.delete(p); return data; })
+        .then(data => { Cache.failed.delete(p); Cache.servedStale.delete(p); if (gen === Cache.gen && !p.startsWith('/batch?')) Cache.set(p, data); if (_inflight.get(p) === promise) _inflight.delete(p); return data; })
         .catch(err => {
           if (_inflight.get(p) === promise) _inflight.delete(p);
           // QA 22: no answer or a server failure is not "no data": the last-known copy if there is one, else remember the failure.
           if (err.status && err.status < 500) throw err;
           const stale = Cache.getStale(p);
-          if (stale !== null) return stale;
+          if (stale !== null) { Cache.servedStale.add(p); return stale; }
           Cache.failed.add(p);
           throw err;
         });
@@ -1413,6 +1416,7 @@ const Cache = (() => {
   return {
     gen: 0, // bumped by every del/clear (QA 5)
     failed: new Set(), // paths whose last load got no answer or a 5xx (QA 22)
+    servedStale: new Set(), // L3 RB-B8: paths last answered from the old copy (setApp says so)
     get(key) {
       const e = store.get(key);
       return (e && Date.now() - e.ts < TTL) ? e.data : null;
@@ -1424,7 +1428,7 @@ const Cache = (() => {
     // A '?'-suffixed match too, so del('/students') also drops '/students?crossGrade=1'
     // (Connect Setup's widened variant) without every call site needing to know it exists.
     del(...keys) { this.gen++; for (const k of keys) { for (const sk of store.keys()) { if (sk === k || sk.startsWith(k + '/') || sk.startsWith(k + '?')) store.delete(sk); } } },
-    clear() { this.gen++; store.clear(); this.failed.clear(); },
+    clear() { this.gen++; store.clear(); this.failed.clear(); this.servedStale.clear(); },
   };
 })();
 
@@ -1999,9 +2003,12 @@ function _pageNeeds(p) {
   return { leaders: CONNECT_PATHS, 'at-risk': ATRISK_PATHS, prayers: PRAYER_PATHS, notices: ['/notices'], students: STUDENTS_PATHS, trends: TREND_PATHS, import: IMPORT_PATHS, birthdays: BIRTHDAYS_PATHS, admin: ADMIN_PATHS }[p] || [];
 }
 function _loadFailedNow() { return _pageNeeds(S.page).some(p => Cache.failed.has(p) && Cache.getStale(p) === null); }
+// L3 RB-B8: a page painted from an old copy says so, once, at the top.
+function _staleNote() { return _pageNeeds(S.page).some(p => Cache.servedStale.has(p)) ? _stHtml('wait', "Couldn't refresh. Showing the last copy.") : ''; }
 function setApp(h) {
   const main = document.getElementById('page-main');
   if (h && _loadFailedNow()) h = `<div class="empty" id="load-failed"><div class="empty-title">Couldn't load this</div><div class="empty-sub">Check your signal and try again. Nothing here has changed.</div><button type="button" class="btn btn-secondary" onclick="render()">Try again</button></div>`;
+  else if (h) h = _staleNote() + h;
   if (_shellReady && main) {
     // Preserve the scroll position when re-rendering the SAME page (e.g. opening a
     // dropdown), but reset to the top when navigating to a different page. The
