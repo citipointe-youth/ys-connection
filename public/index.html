@@ -1426,7 +1426,7 @@ const Cache = (() => {
     // Last-known value ignoring the TTL — powers stale-while-revalidate on Home so a
     // lapsed cache paints instantly instead of blocking on a (possibly cold) re-fetch.
     getStale(key) { const e = store.get(key); return e ? e.data : null; },
-    set(key, data) { store.set(key, { data, ts: Date.now() }); this.failed.delete(key); },
+    set(key, data) { store.set(key, { data, ts: Date.now() }); this.failed.delete(key); this.servedStale.delete(key); },
     // A '?'-suffixed match too, so del('/students') also drops '/students?crossGrade=1'
     // (Connect Setup's widened variant) without every call site needing to know it exists.
     del(...keys) { this.gen++; for (const k of keys) { for (const sk of store.keys()) { if (sk === k || sk.startsWith(k + '/') || sk.startsWith(k + '?')) store.delete(sk); } } },

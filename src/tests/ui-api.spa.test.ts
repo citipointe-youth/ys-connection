@@ -56,6 +56,13 @@ describe('L3 reads retry gently', () => {
     await API.get('/students');
     expect(Cache.servedStale.has('/students')).toBe(false);
   });
+  it('M1: a fresh batch load clears the stale mark too', async () => {
+    const { API, Cache } = apiKit(async () => ok({ results: { students: ['new'] } }));
+    Cache.servedStale.add('/students');
+    await API.batch(['/students']);
+    expect(Cache.get('/students')).toEqual(['new']);
+    expect(Cache.servedStale.has('/students')).toBe(false);
+  });
 });
 
 describe('L3 setApp says when a copy is old', () => {
