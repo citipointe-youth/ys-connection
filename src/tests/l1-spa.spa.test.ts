@@ -230,3 +230,45 @@ describe('T5 scope', () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe('T6 ticked leaders', () => {
+  const HTML = loadIndexHtml();
+  const LEADERS = [{ id: 'A', fullName: 'Amy Sample', gender: 'female', grades: [8] }, { id: 'B', fullName: 'Bea Dummyton', gender: 'female', grades: [11] },
+    { id: 'C', fullName: 'Cat Codeman', gender: null, grades: [] }];
+  const STUDENTS = [{ id: 's1', firstName: 'Sam', lastName: 'Sample', grade: 11, gender: 'female', quad: 'g1012' }];
+  const stubs = `var _vgActive = () => false, helpTip = () => '', icS = () => '', icEmpty = () => '', _hasAttended = () => true, _pickByFirst = () => 0;
+    var esc = (x) => String(x), shell = (b) => b, _inactiveLeadersHtml = () => '', _syncConnectThumb = () => {};
+    var document = { activeElement: null, querySelectorAll: () => [] };
+    function _gradeList() { return [7,8,9,10,11,12]; } ${extractFn(HTML, 'quadGrades')} ${extractFn(HTML, 'quadGender')}`;
+  const connect = (u: any) => {
+    let out = '';
+    new Function('cap', `var S = { user: ${JSON.stringify(u)}, settings: null }; ${BANDS} ${stubs}
+      var _aS = { students: ${JSON.stringify(STUDENTS)}, leaders: ${JSON.stringify(LEADERS)}, allocs: { s1: ['B'] }, gf: new Set(), df: new Set() };
+      var setApp = cap; ${extractFn(HTML, 'renderConnectView')} renderConnectView();`)((h: string) => { out = h; });
+    return out;
+  };
+  it('quad oversight: in-quad and blank leaders editable, a ticked senior leader read-only (IA-78, IA-96)', () => {
+    const h = connect(QO_G);
+    expect(h).toContain("showEditLeader('A')");
+    expect(h).toContain("openStudentPicker('A'");
+    expect(h).toContain("showEditLeader('C')");
+    expect(h).not.toContain("showEditLeader('B')");
+    expect(h).not.toContain("openStudentPicker('B'");
+    expect(h).not.toContain("removeConnectWithUndo('s1','B')");
+  });
+  it('admin: every leader editable', () => {
+    const h = connect(ADMIN);
+    for (const id of ['A', 'B', 'C']) expect(h).toContain(`showEditLeader('${id}')`);
+    expect(h).toContain("removeConnectWithUndo('s1','B')");
+  });
+  it('showEditLeader on a ticked leader opens read-only', async () => {
+    let shown = '';
+    await new Function('cap', `var S = { user: ${JSON.stringify(QO_G)} }; ${BANDS} ${stubs}
+      var _editLeader = null, API = { get: async () => (${JSON.stringify(LEADERS[1])}) }, modal = cap, toastErr = () => {};
+      ${extractFn(HTML, 'showEditLeader')} return showEditLeader('B');`)((h: string) => { shown = h; });
+    expect(shown).toContain('Shown for ID checks.');
+    expect(shown).toContain('Bea Dummyton');
+    expect(shown).not.toContain('submitEditLeader');
+    expect(shown).not.toContain('confirmDelLeader');
+  });
+});

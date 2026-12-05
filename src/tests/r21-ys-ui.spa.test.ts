@@ -22,7 +22,7 @@ describe('L1-1 Setup leader cards: same outer size, ~3.5 student rows', () => {
     expect(src).toContain('<div class="connect-leader-head">');
     expect(src).toContain('<div class="connect-leader-sub">');
     // the count sits on the meta line, the Add button on the same row
-    expect(src).toMatch(/connect-leader-sub">\s*<span class="connect-leader-meta">[^\n]*student\$\{n!==1\?'s':''\}<\/span><\/span>\s*\$\{canEdit\?`<button class="connect-add-btn"/);
+    expect(src).toMatch(/connect-leader-sub">\s*<span class="connect-leader-meta">[^\n]*student\$\{n!==1\?'s':''\}<\/span><\/span>\s*\$\{ed\?`<button class="connect-add-btn"/);
     expect(css('.connect-add-btn')).toContain('min-height:40px');
     expect(css('.connect-add-btn')).toContain('flex:none');
   });
