@@ -80,7 +80,7 @@ import { makeNoticeService, NOTICE_HISTORY_DAYS, type NoticeService } from './se
 import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
 import { makeConsentWeekKind } from './services/consent-week-alert';
-import { makeSilentKind } from './services/silent-console-alert';
+import { makeSilentKind, makeSilentCheck } from './services/silent-console-alert';
 import { makeLifegroupKind } from './services/lifegroup-reminder';
 import { makeIdCheckService, type IdCheckService } from './services/id-check.service';
 import { makeConnectionService, type ConnectionService } from './services/connection.service';
@@ -173,6 +173,8 @@ export interface Services {
   nightSummary: NightSummaryService;
   /** Leader alerts (birthdays, lifegroup reminders): POST + GET /sync/alerts. */
   alerts: AlertRun;
+  /** L8 T24: the church-PC-quiet check on an admin/oversight GET /auth/me. */
+  silentCheck: (role: string | undefined) => Promise<void>;
   /** L1 T12 (BK-X1): the write guard every `target` route runs before its handler. */
   writeScope: WriteScope;
   users: IUserRepository;
@@ -389,6 +391,7 @@ export async function buildContainer(): Promise<Container> {
     reconcile,
     nightSummary,
     alerts,
+    silentCheck: makeSilentCheck({ link, alerts, errorLog }),
     writeScope: makeWriteScope({ students, leaders, connections, settings }),
     errorLog,
     users,
