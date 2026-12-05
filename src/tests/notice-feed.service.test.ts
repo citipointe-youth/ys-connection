@@ -55,6 +55,17 @@ describe('T9 feed read rule, module off', () => {
     expect(await svc.list(ADMIN)).toEqual([]);
     expect(await svc.list(OVERSIGHT)).toEqual([]);
   });
+  it('review S5: quad oversight with ?leaderId sees its quad leader row; a junior never sees another leader row', async () => {
+    const { svc, repo } = await setup('off');
+    const james = sys({ toLeaderId: L_JAMES }), rachel = sys({ toLeaderId: L_RACHEL });
+    await repo.add(james); await repo.add(rachel);
+    expect(ids(await svc.list(QO_JG, { leaderId: L_JAMES }))).toEqual([james.id]);
+    expect(ids(await svc.list(JUNIOR))).toEqual([james.id]);
+  });
+  it('review S2: a non-UUID ?leaderId is a 400, not a database error', async () => {
+    const { svc } = await setup('off');
+    await expect(svc.list(JUNIORGUYS, { leaderId: 'not-a-uuid' })).rejects.toMatchObject({ statusCode: 400 });
+  });
   it('a login row: only that login', async () => {
     const { svc, repo } = await setup('off');
     const n = sys({ kind: 'newp_nudge', toUserId: QO_JG.id });
@@ -84,6 +95,12 @@ describe('T9 feed read rule, module off', () => {
 });
 
 describe('T9 module on: admin notices, quad oversight compose', () => {
+  it('review S5: a junior leader gets no admin notice and no newp row, module on', async () => {
+    const { svc, repo } = await setup('on');
+    await svc.send(ADMIN, { title: 't', body: 'b', recipients: ['b79'] });
+    await repo.add(sys({ kind: 'newp', recipients: ['b79'] }));
+    expect(await svc.list(JUNIOR)).toEqual([]);
+  });
   it('an admin notice to g79: its quad oversight sees it, another does not; oversight and admin do', async () => {
     const { svc } = await setup('on');
     const n = await svc.send(ADMIN, { title: 't', body: 'b', recipients: ['g79'] });
