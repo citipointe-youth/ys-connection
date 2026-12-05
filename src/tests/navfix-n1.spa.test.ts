@@ -14,7 +14,7 @@ function notices(opts: { post?: (b: any) => Promise<any> } = {}) {
     var localStorage = { getItem: (k) => (k in env.store ? env.store[k] : null), setItem: (k, v) => { env.store[k] = String(v); }, removeItem: (k) => { delete env.store[k]; } };
     var API = { post: (p, b, t, q, k) => { env.posts.push({ p, b, k, stored: env.store['ysc.ntDraft.u1'] }); return env.post ? env.post(b) : Promise.resolve({ id: b.requestId }); }, get: async () => [] };
     var Cache = { del: () => {}, getStale: () => [] };
-    var toast = (m) => env.toasts.push(m);
+    var toast = (m) => env.toasts.push(m), toastErr = toast; // L3 Y12: error paths call toastErr
     var _here = () => ({ p: S.page }), _still = (h) => h.p === S.page;
     var _lkUuid = () => 'rid-' + (++env.n);
     var esc = (s) => String(s).replace(/</g, '&lt;');
@@ -92,7 +92,7 @@ function bus() {
     var _busBlockWrite = () => false, _busBulkCount = () => {}, _busQs = () => '', _busTripQs = () => '', busRefresh = async () => {};
     var API = { post: () => (env.post ? env.post() : Promise.resolve({})) };
     var _busSend = () => (env.post ? env.post() : Promise.resolve({}));
-    var closeModal = () => { env.closes++; }, toast = (m) => env.toasts.push(m);
+    var closeModal = () => { env.closes++; }, toast = (m) => env.toasts.push(m), toastErr = toast; // L3 Y12: error paths call toastErr
     var _here = () => ({ mo: env.mo }), _stillSheet = (h) => !!h.mo && h.mo === env.mo;
     var document = { getElementById: () => null };
     ${fns(['busBulkSave', 'busSaveMyCarStops'])}

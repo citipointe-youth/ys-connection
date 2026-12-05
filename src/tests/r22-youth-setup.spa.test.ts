@@ -55,7 +55,7 @@ describe('A1 the Save confirm names what will be switched off', () => {
     const html = loadIndexHtml();
     const save = extractFn(html, 'saveMinistrySetup');
     expect(save).toContain("...(confirmIntakeOff ? { confirmIntakeOff: true } : {})");
-    expect(save).toContain("if (e.code === 'INTAKE_OFF_CONFIRM') _setupIntakeOffConfirm(); else toast(e.message);");
+    expect(save).toContain("if (e.code === 'INTAKE_OFF_CONFIRM') _setupIntakeOffConfirm(); else toastErr(e.message);"); // L3 Y12: error paths call toastErr
     const ask = extractFn(html, '_setupIntakeOffConfirm');
     expect(ask).toContain('Turning Intakes off deletes waiting intake rows.');
     expect(ask).toContain('saveMinistrySetup(true)');

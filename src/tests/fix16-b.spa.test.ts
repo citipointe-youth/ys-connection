@@ -138,6 +138,7 @@ describe('F-26 toast timer', () => {
       document: { getElementById: () => el },
       setTimeout: (fn: () => void, ms: number) => { const id = ++nid; timers.push({ at: now + ms, fn, id }); return id; },
       clearTimeout: (id: number) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+      Date: { now: () => now }, icS: () => '', esc: (x: any) => String(x), // L3 Y12: the toast has an icon, escapes, and pauses on hover
     };
     const toast = new Function(...Object.keys(env), `${extractFn(html, 'toast')}\nreturn toast;`)(...Object.values(env));
     const advance = (to: number) => { now = to; timers.filter((t) => t.at <= to).forEach((t) => { timers.splice(timers.indexOf(t), 1); t.fn(); }); };

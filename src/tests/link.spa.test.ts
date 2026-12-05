@@ -64,6 +64,7 @@ function makeEnv(e: Partial<Env> = {}) {
     const go = (p) => __calls.gos.push(p);
     const shell = (h) => h;
     const toast = (m) => __calls.toasts.push(m);
+    const toastErr = toast; // L3 Y12: error paths call toastErr
     const modal = (h) => __calls.modals.push(h);
     const closeModal = () => { __calls.closed++; };
     const icS = (k) => '<svg data-ic="' + k + '"></svg>';

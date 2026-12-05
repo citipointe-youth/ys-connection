@@ -421,7 +421,7 @@ describe('Y2-11 grade filter saves are chained per leader', () => {
     try {
       const patches: any[] = [], rejects: Array<(e: Error) => void> = [], toasts: string[] = [];
       const env: Record<string, any> = {
-        _vgLocal: {}, _vgBusy: {}, _vgTimer: null, _previewStash: null, getMyLeaderId: () => 'L1', _vgLeader: () => null, _vgRepaint: () => {}, toast: (m: string) => toasts.push(m),
+        _vgLocal: {}, _vgBusy: {}, _vgTimer: null, _previewStash: null, getMyLeaderId: () => 'L1', _vgLeader: () => null, _vgRepaint: () => {}, toast: (m: string) => toasts.push(m), toastErr: (m: string) => toasts.push(m), /* L3 Y12: error paths call toastErr */
         API: { patch: (_p: string, b: any) => { patches.push(b); return new Promise((res, rej) => { rejects.push(rej); void res; }); } },
       };
       const fns = withStubs(['_vgSet', '_vgSave', '_vgReset'], env);

@@ -374,9 +374,11 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 }
 
 /* Toast */
-#toast{position:fixed;bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b));left:50%;transform:translateX(-50%) translateY(10px);background:#111827;color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;font-weight:500;pointer-events:none;opacity:0;transition:all .22s;z-index:300;width:max-content;max-width:calc(100vw - 32px);text-align:center;line-height:1.35}
+#toast{position:fixed;bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));left:50%;transform:translateX(-50%) translateY(8px);background:#111827;color:#fff;padding:10px 14px;border-radius:var(--r);font-size:14px;font-weight:400;pointer-events:none;opacity:0;transition:opacity var(--t-toast) var(--ease-out),transform var(--t-toast) var(--ease-out);z-index:300;width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:8px;line-height:1.35}
+#toast.show.t-bad{pointer-events:auto;cursor:pointer}
+.toast-act{pointer-events:auto;background:none;border:0;color:#93c5fd;font:inherit;font-weight:600;padding:4px 6px;margin:-4px -6px -4px 4px;min-height:32px;cursor:pointer}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-@media(min-width:1024px){#toast{bottom:24px}}
+@media(min-width:1024px){#toast{bottom:calc(24px + var(--kb,0px));max-width:480px}}
 .sw-upd{position:fixed;top:calc(var(--safe-t) + 8px);left:50%;transform:translateX(-50%);z-index:400;background:var(--accent);color:#fff;border:none;border-radius:22px;padding:10px 18px;min-height:44px;font:inherit;font-size:14px;font-weight:700;box-shadow:var(--sh-2);cursor:pointer;max-width:calc(100vw - 32px)}
 
 /* Desktop table */
@@ -1105,6 +1107,13 @@ window.addEventListener('resize', _positionNprog);
 // closed, and not when focus just moved to another field - a scrollTo mid-keyboard interrupts iOS
 // scrolling the focused field into view (full-page New person form).
 function _kbOpen() { return !!window.visualViewport && window.innerHeight - window.visualViewport.height > 120; }
+// L3 LT-Q6 / IP-B1: --kb is the keyboard's height (0 when closed) so the toast sits above it; html.kb hides the touch top nav.
+function _kbSync() {
+  const open = _kbOpen(), h = document.documentElement;
+  h.style.setProperty('--kb', (open ? Math.round(window.innerHeight - window.visualViewport.height) : 0) + 'px');
+  h.classList.toggle('kb', open);
+}
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', _kbSync); window.visualViewport.addEventListener('scroll', _kbSync); }
 function _fixViewportGap() {
   if (_kbOpen()) return;
   requestAnimationFrame(() => window.scrollTo(0, window.scrollY));
@@ -1771,11 +1780,24 @@ function _reqId(btn, content) {
   if (o._reqKey !== k) { o._reqKey = k; o._reqId = _lkUuid(); }
   return o._reqId;
 }
-function toast(msg, dur = 2500) {
-  const el = document.getElementById('toast');
-  el.textContent = msg; el.classList.add('show');
-  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), dur); // F-26: a new toast gets its full time
+// L3 FL-X4 rule 5 / DS-Q23: the one toast. opts: a number (duration, old callers) or { dur, tone: 'info'|'ok'|'bad', action: { label, onclick } }.
+// Info 2500 ms, with an action 5000 ms, 'bad' stays until tapped. msg and the action label are escaped; onclick is caller code.
+function toast(msg, opts) {
+  const o = typeof opts === 'number' ? { dur: opts } : (opts || {});
+  const el = document.getElementById('toast'), tone = o.tone || 'info';
+  const act = o.action ? `<button type="button" class="toast-act" onclick="${esc(o.action.onclick)}">${esc(o.action.label)}</button>` : '';
+  el.innerHTML = icS(tone === 'ok' ? 'check' : tone === 'bad' ? 'xmark' : 'info') + `<span>${esc(msg)}</span>` + act;
+  el.classList.remove('t-info'); el.classList.remove('t-ok'); el.classList.remove('t-bad'); el.classList.add('t-' + tone); el.classList.add('show');
+  const hide = () => { clearTimeout(el._t); el._left = 0; el.classList.remove('show'); };
+  const run = (ms) => { clearTimeout(el._t); el._end = Date.now() + ms; el._t = setTimeout(hide, ms); }; // F-26: a new toast gets its full time
+  el._left = 0;
+  el.onclick = hide; // a tap (or the action) dismisses
+  el.onmouseenter = el.onfocusin = () => { if (el._end && !el._left) { el._left = Math.max(0, el._end - Date.now()); clearTimeout(el._t); } };
+  el.onmouseleave = el.onfocusout = () => { if (el._left) { const ms = el._left; el._left = 0; run(ms); } };
+  const dur = o.dur || (o.action ? 5000 : 2500);
+  if (tone === 'bad' && !o.dur) { clearTimeout(el._t); el._end = 0; } else run(dur);
 }
+function toastErr(msg) { toast(msg, { tone: 'bad' }); }
 function modal(html, onClose, opts) {
   opts = opts || {};
   const r = document.getElementById('modal-root');
@@ -2101,7 +2123,7 @@ async function _ntSend(d, btn) {
   } catch (e) {
     if (e.status >= 400 && e.status < 500) _ntDraftSet(null); // refused: nothing was saved
     else unsure = true;
-    toast(e.message || 'Could not send'); if (btn) btn.disabled = false;
+    toastErr(e.message || 'Could not send'); if (btn) btn.disabled = false;
   } finally {
     if (_ntBusy === d.requestId) _ntBusy = null;
     if (unsure && _still(h)) renderNotices(); // RV-C-m4: the draft is still kept: show its "Not sure this went" card again
@@ -2112,7 +2134,7 @@ function ntDiscard() { _ntDraftSet(null); renderNotices(); }
 async function deleteNotice(id) {
   if (!confirm('Delete this notice?')) return;
   try { await API.del('/notices/' + id); Cache.del('/notices'); renderNotices(); }
-  catch (e) { toast(e.message || 'Could not delete'); }
+  catch (e) { toastErr(e.message || 'Could not delete'); }
 }
 
 // Notice alerts (web push, ported from MyYouthCamp). Permission is asked ONLY from the "Turn on alerts" tap, never on load.
@@ -2239,7 +2261,7 @@ async function _pushLoginMoved() {
 }
 async function _ntPrefSet(kind, on) {
   const sub = await _ntPushSub();
-  if (sub) try { await _ntPushPost(sub, { prefs: { [kind]: on } }); } catch { toast("Couldn't save that. Try again."); }
+  if (sub) try { await _ntPushPost(sub, { prefs: { [kind]: on } }); } catch { toastErr("Couldn't save that. Try again."); }
   _ntPushDraw(); // redraws from the server's state (a failed save springs back)
 }
 function _urlB64ToUint8(b64) {
@@ -2320,7 +2342,7 @@ function _navRoute(params) {
 // offered: its own /students list has the same scoping as GET /students/:id (R4). None left = a toast.
 async function _bdayList(ids) {
   let list;
-  try { list = await API.get('/students'); } catch { toast("Couldn't load students. Try again."); return; }
+  try { list = await API.get('/students'); } catch { toastErr("Couldn't load students. Try again."); return; }
   const by = new Map((list || []).map((s) => [s.id, s]));
   const kids = ids.map((id) => by.get(id)).filter(Boolean);
   if (!kids.length) { toast("Today's birthdays aren't on this login."); return; }
@@ -2461,7 +2483,7 @@ async function renderIdCheckLeader() {
     _IC.data = list; _IC.leader = Object.assign({}, d, { questions: list.questions });
   } catch (e) {
     if (!_still(h)) return;
-    toast(e.message || 'Could not load'); if (e.status === 404) { _IC.leaderId = null; go('idchecks'); }
+    toastErr(e.message || 'Could not load'); if (e.status === 404) { _IC.leaderId = null; go('idchecks'); }
     return;
   }
   if (_still(h)) setApp(shell(_icLeaderHtml(_IC.leader, S.user.id)));
@@ -2472,7 +2494,7 @@ async function _icDelete(id) {
   if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Delete for good?'; return; }
   if (btn) btn.disabled = true;
   await _icWaitFlying(id); // an in-flight save would recreate the entry the delete just removed
-  try { await API.del('/id-checks/entries/' + encodeURIComponent(id)); } catch (e) { toast(e.message || 'Could not delete'); if (btn) btn.disabled = false; return; }
+  try { await API.del('/id-checks/entries/' + encodeURIComponent(id)); } catch (e) { toastErr(e.message || 'Could not delete'); if (btn) btn.disabled = false; return; }
   try { localStorage.removeItem(_icDraftKey(id)); } catch (e) {}
   if (S.page === 'idcheck-leader') renderIdCheckLeader();
 }
@@ -2928,7 +2950,7 @@ async function _icExportGo(kind) {
       XLSX.writeFile(wb, base + '.xlsx');
       toast('Downloaded');
     } else _downloadText(base + '.txt', _icExportText(d.leader, d.entries, _ICX.sections), 'text/plain'); // toasts Downloaded itself
-  } catch (e) { toast(e && e.status === 404 ? 'You no longer have access to this leader.' : 'Could not export. Try again.'); }
+  } catch (e) { toastErr(e && e.status === 404 ? 'You no longer have access to this leader.' : 'Could not export. Try again.'); }
   finally { _ICX.busy = false; }
 }
 /*IC-EXPORT*/
@@ -3102,7 +3124,7 @@ async function _vgSave(id) {
   } catch (e) {
     // Not saved: drop the tap so the screen shows the real saved filter again, and say why.
     if (_vgLocal[id] === grades) { delete _vgLocal[id]; _vgRepaint(); }
-    toast(e.message);
+    toastErr(e.message);
   } finally {
     const again = _vgBusy[id] === 2; delete _vgBusy[id];
     if (again) _vgSave(id);
@@ -3939,8 +3961,8 @@ async function submitCreateAdmin() {
     S.settings = await API.get('/settings').catch(() => S.settings);
     setTimeout(() => go('home'), 150);
   } catch (e) {
-    if (e.status === 409) { toast(e.message); SETUP.status = null; S.page = 'home'; renderLogin(); return; }
-    toast(e.message);
+    if (e.status === 409) { toastErr(e.message); SETUP.status = null; S.page = 'home'; renderLogin(); return; }
+    toastErr(e.message);
   }
 }
 async function renderSystemCheck() {
@@ -4778,7 +4800,7 @@ async function _saveSmsTemplate(leaderId, elId) {
     Cache.del('/leaders', '/connections/leader/' + leaderId); // Y1-8: Home refills its box from the cached follow-up too
     await API.get('/leaders'); // refetch now so _myCustomSmsTemplate()'s synchronous Cache.getStale read sees the new template immediately, not just after the next natural /leaders fetch
     toast('✓ Template saved');
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 // The service day that ends the week containing an ISO date, formatted "D/M"
@@ -4891,7 +4913,7 @@ async function submitAddLeader(btn) {
 // SY-01: the leader open in Edit leader. confirmDelLeader reads the name from here, never through onclick.
 let _editLeader = null;
 async function showEditLeader(id) {
-  let l; try { l = await API.get(`/leaders/${id}`); } catch { toast('Not found'); return; }
+  let l; try { l = await API.get(`/leaders/${id}`); } catch { toastErr('Not found'); return; }
   _editLeader = l;
   const u = S.user;
   // Grade/quad logins can broaden which OTHER grades a leader covers, so they
@@ -4986,7 +5008,7 @@ async function doDelLeader(id) {
         if (lost) toast(`Leader back, but ${lost} student${lost!==1?'s':''} could not be reconnected`, 5000);
       } catch (e) { toast('Undo failed: ' + e.message); }
     });
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 // ============================================================
@@ -5436,7 +5458,7 @@ async function addConnFromPicker(studentId) {
     filterPicker();
     const s = _aS.students.find(x => x.id === studentId);
     if (s) toast(`${s.firstName} ${s.lastName} connected${leaderName ? ' to ' + leaderName : ''}`);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 // Remove a connection from inside the picker (demo: remPick). The page behind
@@ -5454,7 +5476,7 @@ async function remPick(studentId) {
     filterPicker();
     const s = _aS.students.find(x => x.id === studentId);
     if (s) toast(`${s.firstName} ${s.lastName} removed`);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 // Repaint the page behind the picker once it closes, so leader counts are
 // current when the admin sees Connect Setup again — NOT called per-toggle
@@ -5480,7 +5502,7 @@ async function removeConnectWithUndo(studentId, leaderId) {
         renderConnectView();
       } catch (e) { toast('Undo failed: ' + e.message); }
     });
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 // ============================================================
@@ -6089,7 +6111,7 @@ function _prayersHtml(list) {
     <button class="pfab" onclick="openPrayerModal()">${icS('plus')} Add Prayer</button>`;
 }
 async function _markPrayerAnswered(id) {
-  try { await API.patch('/prayers/' + id + '/status', { status: 'answered' }); } catch (e) { toast(e.message || 'Could not save'); return; }
+  try { await API.patch('/prayers/' + id + '/status', { status: 'answered' }); } catch (e) { toastErr(e.message || 'Could not save'); return; }
   Cache.del('/prayers');
   renderPrayers();
 }
@@ -6214,7 +6236,7 @@ async function submitPrayer(prayerId, btn) {
     if (prayerId) await API.patch('/prayers/' + prayerId, { text });
     else await API.post('/prayers', { studentId: sid, text, requestId: _reqId(btn, [sid, text]) });
     return true;
-  } catch (e) { toast(e.message || 'Could not save'); return false; } });
+  } catch (e) { toastErr(e.message || 'Could not save'); return false; } });
   if (!saved) return;
   Cache.del('/prayers');
   closeModal();
@@ -6232,16 +6254,16 @@ function _deletePrayerConfirm(id) {
 }
 async function _archivePrayer(id) {
   try { await API.patch('/prayers/' + id + '/status', { status: 'archived' }); }
-  catch (e) { toast(e.message || 'Could not archive'); return; }
+  catch (e) { toastErr(e.message || 'Could not archive'); return; }
   Cache.del('/prayers'); closeModal(); renderPrayers();
 }
 async function _deletePrayer(id) {
   try { await API.del('/prayers/' + id); }
-  catch (e) { toast(e.message || 'Could not delete'); return; }
+  catch (e) { toastErr(e.message || 'Could not delete'); return; }
   Cache.del('/prayers'); closeModal(); renderPrayers();
 }
 async function _markPrayerOpen(id) {
-  try { await API.patch('/prayers/' + id + '/status', { status: 'open' }); } catch (e) { toast(e.message || 'Could not save'); return; }
+  try { await API.patch('/prayers/' + id + '/status', { status: 'open' }); } catch (e) { toastErr(e.message || 'Could not save'); return; }
   Cache.del('/prayers');
   renderPrayers();
 }
@@ -6424,7 +6446,7 @@ function _stuGradHtml(rows) {
       <button type="button" class="btn btn-secondary btn-sm" onclick="_stuUngrad('${esc(r.id)}')">Undo</button></div>`).join('')}</details>`;
 }
 async function _stuUngrad(id) {
-  try { await API.post('/students/' + encodeURIComponent(id) + '/ungraduate'); } catch (e) { toast(e.message || 'Could not undo'); return; }
+  try { await API.post('/students/' + encodeURIComponent(id) + '/ungraduate'); } catch (e) { toastErr(e.message || 'Could not undo'); return; }
   Cache.del('/students'); toast('Back in the lists');
   if (S.page === 'students') renderStudents();
 }
@@ -6571,13 +6593,13 @@ function sdLeaderSearch(sid) {
 }
 async function assignSD(sid, lid) {
   try { await API.post('/connections', { studentId: sid, leaderId: lid }); }
-  catch (e) { toast(e.message || 'Could not assign'); return; }
+  catch (e) { toastErr(e.message || 'Could not assign'); return; }
   Cache.del('/connections', '/overview', '/at-risk');
   toast('Connected'); render(); showStudentDetail(sid);
 }
 async function unassignSD(sid, lid) {
   try { await API.del(`/connections/${sid}/${lid}`); }
-  catch (e) { toast(e.message || 'Could not remove'); return; }
+  catch (e) { toastErr(e.message || 'Could not remove'); return; }
   Cache.del('/connections', '/overview', '/at-risk');
   toast('Disconnected'); render(); showStudentDetail(sid);
 }
@@ -6593,7 +6615,7 @@ async function showStudentDetail(id, opts) {
       API.get(`/connections/student/${id}`),
       API.get('/leaders').catch(() => []),
     ]);
-  } catch { toast('Failed to load'); return; }
+  } catch { toastErr('Failed to load'); return; }
   if (n !== showStudentDetail.n || !_still(h)) return;
   _sdStudent = s; _sdLeaders = allLeaders; _sdAssigned = new Set(myAllocs.map(a => a.leaderId));
   const canEdit = ['grade', 'quad', 'oversight', 'admin'].includes(S.user.role);
@@ -7188,7 +7210,7 @@ function _offAll() {
 function _offGrad(btn, id) { return _once(btn, () => _offPost([id])); }
 async function _offPost(ids) {
   let r;
-  try { r = await API.post('/students/off-roster/graduate', { ids }); } catch (e) { toast(e.message || 'Could not graduate'); _offLoad(); return; }
+  try { r = await API.post('/students/off-roster/graduate', { ids }); } catch (e) { toastErr(e.message || 'Could not graduate'); _offLoad(); return; }
   // A skipped id is no longer a candidate (now on the roster, or already graduated), so it leaves the list too.
   const gone = new Set(ids);
   _offS.rows = _offS.rows.filter(x => !gone.has(x.id));
@@ -8005,7 +8027,7 @@ async function _elLoad() {
 async function elWho(code) {
   if (/^audit-/.test(code) && window.CA) { CA.reset(); go('ca-quality'); return; } /*CA-HOOK*/ // reset: open the current year
   let d;
-  try { d = await API.fresh('/admin/reconcile/latest'); } catch (e) { toast(e.message); return; }
+  try { d = await API.fresh('/admin/reconcile/latest'); } catch (e) { toastErr(e.message); return; }
   const li = (s) => `<li>${s}</li>`;
   _elRs = [];
   const sec = {
@@ -8032,7 +8054,7 @@ async function elResend(i) {
   if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Send to Elvanto?'; return; }
   btn.disabled = true;
   let res;
-  try { res = await API.post('/admin/reconcile/resend', _elRs[i]); } catch (e) { btn.disabled = false; btn.dataset.armed = ''; btn.textContent = 'Send again'; toast(e.message); return; }
+  try { res = await API.post('/admin/reconcile/resend', _elRs[i]); } catch (e) { btn.disabled = false; btn.dataset.armed = ''; btn.textContent = 'Send again'; toastErr(e.message); return; }
   btn.textContent = 'Queued';
   toast('Queued. The console sends it soon.');
   if (res && res.id) _elRsPoll(i, res.id);
@@ -8063,7 +8085,7 @@ async function _elRsPoll(i, id) {
 function elToggle(id) { _elOpen = _elOpen === id ? '' : id; _elPaint(); }
 function elToggleIgnored() { _elShowIgnored = !_elShowIgnored; _elPaint(); }
 async function elFlag(id, flags) {
-  try { await API.patch('/admin/errors/' + encodeURIComponent(id), flags); } catch (e) { toast(e.message); return; }
+  try { await API.patch('/admin/errors/' + encodeURIComponent(id), flags); } catch (e) { toastErr(e.message); return; }
   const r = (_elRows || []).find(x => x.id === id);
   if (r) Object.assign(r, flags);
   if (flags.ignored === true) toast('Ignored. Use Show ignored to undo.');
@@ -8073,7 +8095,7 @@ async function elFlag(id, flags) {
 async function elDelete(id) {
   const btn = document.getElementById('el-del-' + id);
   if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Delete?'; return; }
-  try { await API.del('/admin/errors/' + encodeURIComponent(id)); } catch (e) { toast(e.message); return; }
+  try { await API.del('/admin/errors/' + encodeURIComponent(id)); } catch (e) { toastErr(e.message); return; }
   _elRows = (_elRows || []).filter(x => x.id !== id);
   _elPaint();
 }
@@ -8081,7 +8103,7 @@ async function elClearFyi() {
   const btn = document.getElementById('el-clrfyi');
   if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Tap again to clear ' + (_elRows || []).filter(x => x.tier === 'fyi').length + ' FYI'; return; }
   let d;
-  try { d = await API.del('/admin/errors?tier=fyi'); } catch (e) { toast(e.message); return; }
+  try { d = await API.del('/admin/errors?tier=fyi'); } catch (e) { toastErr(e.message); return; }
   _elRows = (_elRows || []).filter(x => x.tier !== 'fyi');
   toast('Cleared ' + ((d && d.deleted) || 0));
   _elPaint();
@@ -8130,7 +8152,7 @@ async function usRetry(id) {
   btn.disabled = true; btn.textContent = 'Sending...';
   _usBusy.add(id);
   try { toast(_nyMessage(await API.post('/admin/unsent/' + encodeURIComponent(id) + '/retry', { confirm: true }, 45000)).lines.join(' '), 8000); }
-  catch (e) { toast(e.message, 8000); } // 409 UNSENT_BUSY: another phone is resending it
+  catch (e) { toastErr(e.message, 8000); } // 409 UNSENT_BUSY: another phone is resending it
   finally { _usBusy.delete(id); }
   _usLoad();
 }
@@ -8138,7 +8160,7 @@ async function usRetry(id) {
 async function usDelete(id) {
   const btn = document.getElementById('us-del-' + id);
   if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Delete for good?'; return; }
-  try { await API.del('/admin/unsent/' + encodeURIComponent(id)); } catch (e) { toast(e.message); return; }
+  try { await API.del('/admin/unsent/' + encodeURIComponent(id)); } catch (e) { toastErr(e.message); return; }
   _usRows = (_usRows || []).filter(x => x.id !== id);
   _usPaint();
 }
@@ -8281,7 +8303,7 @@ async function wizStep3Confirmed() {
     toast('✓ Full reset complete');
     _wiz.step3Done = true;
     renderWizard();
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 function wizHandleAuditImportFile(input) {
@@ -8659,7 +8681,7 @@ async function saveMinistrySetup(confirmIntakeOff) {
     ]);
     _adminData = { settings, users, history };
     await renderAdminView(settings, users, history);
-  } catch (e) { if (e.code === 'INTAKE_OFF_CONFIRM') _setupIntakeOffConfirm(); else toast(e.message); } // a module refusal is plain text
+  } catch (e) { if (e.code === 'INTAKE_OFF_CONFIRM') _setupIntakeOffConfirm(); else toastErr(e.message); } // a module refusal is plain text
 }
 
 // Login style (2026-10-27): one control for the stored cohort model, Quad/Grade roles and logins.simple. Pure.
@@ -9555,7 +9577,7 @@ async function toggleUserStatus(id, currentStatus) {
     _adminData.users = _adminData.users.map(u => u.id === id ? updated : u);
     toast(currentStatus==='active' ? 'Account deactivated' : 'Account activated');
     renderAdminView(_adminData.settings, _adminData.users);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 function confirmDelUser(id) {
@@ -9576,7 +9598,7 @@ async function doDelUser(id) {
     _adminData.users = _adminData.users.filter(u => u.id !== id);
     closeModal(); toast('Account deleted');
     renderAdminView(_adminData.settings, _adminData.users);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 // ── Admin account preview ("Preview" button, Admin -> Accounts) ──
@@ -9602,7 +9624,7 @@ async function enterPreview(id) {
     Cache.clear();
     _shellReady = false;
     go('home'); NAV.stack = []; // S3: back never returns to the admin's screens
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 
 function exitPreview() {
@@ -10974,7 +10996,7 @@ async function busRefresh() {
       const [view, myCar, cst] = await Promise.all([_busGet('/bus/run'), _busGet('/bus/my-car', _busTripQs()), _modOn('busConsentForm') ? _busGet('/bus/consent/status').catch(() => null) : null]);
       if (gen === BUS.gen) { if (cst) BUS.consentStatus = cst; if (BUS.view && BUS.view.run.id !== view.run.id) BUS.routeMin = {}; BUS.view = view; BUS.version = view.run.version; BUS.myCar = myCar; BUS.failed = false; }
     } catch (e) {
-      if (gen === BUS.gen) { BUS.failed = true; toast(e.message || 'Bus Ministry unavailable'); }
+      if (gen === BUS.gen) { BUS.failed = true; toastErr(e.message || 'Bus Ministry unavailable'); }
     } finally {
       if (gen === BUS.gen) { BUS.loading = null; BUS.loadingAs = null; }
     }
@@ -11332,7 +11354,7 @@ async function nySend(ev, send) {
       if (!send) mine.result = null;
     }
     if (here()) renderNewYouth();
-    else toast(err.text, 8000);
+    else toastErr(err.text, 8000);
   } finally {
     mine.sending = false;
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; } // only if the host is still looking at this button
@@ -13595,7 +13617,7 @@ async function _lkReassign() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
   if (!r || !r.personId || !_lkBoss()) return;
   const l = _lkPicked(r), elv = _lkReassignElv(r, l);
-  try { await _lkAssignSave(r, l); } catch (e) { toast(e.message || 'Could not assign.'); return; }
+  try { await _lkAssignSave(r, l); } catch (e) { toastErr(e.message || 'Could not assign.'); return; }
   LINK.fs = null;
   closeModal();
   if (elv) _lkPush({ kind: 'action', id: _lkUuid(), type: 'reassignStep', payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId, assignTo: l.personId }, note: null, leaderId: getMyLeaderId() || null }, true);
@@ -13694,7 +13716,7 @@ function _lkStepSend() {
   // admin/oversight: the pick gets the next step (no Elvanto person = Elvanto's usual pick); a changed pick is also saved here.
   // Other logins send no assignTo: the server gives the next step to the current assignee.
   const l = _lkBoss() && r.personId ? _lkPicked(r) : null;
-  if (_lkBoss() && r.personId && (l ? l.id : null) !== (r.currentLeaderId || null)) _lkAssignSave(r, l).catch((e) => toast(e.message || 'Could not assign.'));
+  if (_lkBoss() && r.personId && (l ? l.id : null) !== (r.currentLeaderId || null)) _lkAssignSave(r, l).catch((e) => toastErr(e.message || 'Could not assign.'));
   if (LINK.fres) delete LINK.fres[r.rowId];
   LINK.fs = null;
   closeModal();
@@ -13841,7 +13863,7 @@ async function _lkLogExport() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Activity');
     XLSX.writeFile(wb, _lkLogFile(_lkToday()));
-  } catch (e) { toast(e.message || 'Could not export.'); }
+  } catch (e) { toastErr(e.message || 'Could not export.'); }
 }
 // The action as a verb, for the admin's unclear list ("Check in · Amy Adams · by Dana Day"; B3 / T-7).
 function _lkVerb(t) {
@@ -14024,7 +14046,7 @@ async function _lkAdmUnclearGo() {
   LINK.adm.uAsk = null;
   closeModal();
   try { await API.post('/link/admin/unclear/' + encodeURIComponent(u.id), { landed: u.landed }); toast(u.landed ? 'Marked Saved' : 'Marked Not landed'); }
-  catch (e) { toast(e.message || 'Could not save.'); }
+  catch (e) { toastErr(e.message || 'Could not save.'); }
   await _lkAdmLoadActs();
 }
 function _lkAdmDraw(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; }
@@ -14047,7 +14069,7 @@ async function _lkAdmLoadRoster() {
 function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
 async function _lkAdmSet(personId, body) {
   try { await API.post('/link/admin/roster/' + encodeURIComponent(personId), body); }
-  catch (e) { toast(e.message || 'Could not save.'); return; }
+  catch (e) { toastErr(e.message || 'Could not save.'); return; }
   await _lkAdmLoadRoster();
 }
 function _lkAdmMatch(personId, studentId) { return _lkAdmSet(personId, { studentId: studentId || null }); }
@@ -16639,11 +16661,11 @@ function busHideSuggestion(id) {
 }
 async function busLinkGuest(id, studentId) {
   try { await API.post('/bus/guests/' + id + '/link?' + _busQs(), { studentId }); BUS.pending = (BUS.pending || []).filter((p) => p.id !== id); busRefresh(); }
-  catch (e) { toast(e.message); }
+  catch (e) { toastErr(e.message); }
 }
 async function busDismissGuest(id) {
   try { await API.post('/bus/guests/' + id + '/dismiss?' + _busQs(), {}); BUS.pending = (BUS.pending || []).filter((p) => p.id !== id); busRefresh(); }
-  catch (e) { toast(e.message); }
+  catch (e) { toastErr(e.message); }
 }
 
 function _busPickTab(ids, tab, seesPast, seesAnalysis) { return ids.includes(tab) || (tab === 'analysis' && seesAnalysis) || (tab === 'past' && seesPast) ? tab : ids[0]; }
@@ -16801,7 +16823,7 @@ async function busDeletePastRider(btn, i) {
   if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Delete?'; btn.style.width = 'auto'; btn.style.padding = '0 10px'; return; }
   const p = (BUS.view.pastRiders || [])[i]; if (!p) return;
   const qs = p.studentId ? 'studentId=' + encodeURIComponent(p.studentId) : 'guestId=' + encodeURIComponent(p.guestId);
-  try { await _busSend('DELETE', '/bus/past-riders', null, qs); toast('Removed'); } catch (e) { toast(e.message); }
+  try { await _busSend('DELETE', '/bus/past-riders', null, qs); toast('Removed'); } catch (e) { toastErr(e.message); }
 }
 // Past rider tap → confirm where they're going tonight: their saved addresses (last used
 // first, pre-selected) or a new one, then add them.
@@ -16810,7 +16832,7 @@ async function busAddPast(i) {
   const p = (BUS.view.pastRiders || [])[i];
   if (!p) return;
   let addrs;
-  try { addrs = await _busGet('/bus/addresses', (p.studentId ? 'studentId=' + p.studentId : 'guestId=' + p.guestId)); } catch (e) { toast(e.message); return; }
+  try { addrs = await _busGet('/bus/addresses', (p.studentId ? 'studentId=' + p.studentId : 'guestId=' + p.guestId)); } catch (e) { toastErr(e.message); return; }
   addrs.sort((a, b) => Number(b.id === p.addressId) - Number(a.id === p.addressId));
   // Operator 2026-10-23: a consent-only past rider (no saved address) gets the consent form row pre-selected; R8: the leader still picks.
   modal(`<div class="mo-title">Add ${esc(p.name)}</div>
@@ -16826,7 +16848,7 @@ async function busSavePast(i) {
   try {
     await _busSend('POST', '/bus/riders', { ...(p.studentId ? { studentId: p.studentId } : { guestId: p.guestId }), ...a });
     closeModal(); toast(`${p.name} added${_busOverMsg(a)}`); renderBus();
-  } catch (e) { if (!_busConsentUnmatched(e, p.consent)) toast(e.message); }
+  } catch (e) { if (!_busConsentUnmatched(e, p.consent)) toastErr(e.message); }
   finally { BUS.addingPast = false; }
 }
 
@@ -16969,7 +16991,7 @@ async function busAdd(i) {
   try {
     await _busSend('POST', '/bus/riders', { ...(h.kind === 'student' ? { studentId: h.id } : { guestId: h.id }), ...a });
     closeModal(); BUS.search = ''; BUS.hits = []; toast(`${h.name} added${_busOverMsg(a)}`); renderBus();
-  } catch (e) { if (!_busConsentUnmatched(e, h.consent)) toast(e.message); }
+  } catch (e) { if (!_busConsentUnmatched(e, h.consent)) toastErr(e.message); }
 }
 // ── Add several (owner, 2026-10-09): tick regulars (their last-used address) and/or add others
 // by name + address at the bottom, then one "Add N". Posts each rider in turn, refreshes once.
@@ -17096,12 +17118,12 @@ async function busSaveNewPerson() {
     const g = await API.post('/bus/guests?' + _busQs(), { firstName, lastName, grade: gradeV ? Number(gradeV) : null, gender: _busNpGender, phone: phone || null });
     await _busSend('POST', '/bus/riders', { guestId: g.id, ...a });
     _busNpGender = null; closeModal(); BUS.search = ''; BUS.hits = []; toast(`${g.name} added${_busOverMsg(a)}`); renderBus(); // I10: the server's tidied name
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 async function busEditRider(id, pick) {
   const r = BUS.view.riders.find((x) => x.id === id); if (!r || BUS.view.run.readOnly) return;
   let addrs;
-  try { addrs = await _busGet('/bus/riders/' + id + '/addresses'); } catch (e) { toast(e.message); return; }
+  try { addrs = await _busGet('/bus/riders/' + id + '/addresses'); } catch (e) { toastErr(e.message); return; }
   modal(`<div class="mo-title">${esc(r.name)}</div>${_busConsentDetailsHtml(r.consent)}
     ${_modOn('busConsentForm') ? `<button type="button" class="btn btn-secondary btn-sm" onclick="busConsentForm({ riderId: '${esc(id)}' })">Consent form</button>` : ''}
     ${_busAddressPicker(addrs, { riderId: id, currentId: r.addressId }, false, _busConsentPickerRow(r.consent, r.consent && r.consent.details && pick === 'consent:' + r.consent.details.formId))}
@@ -17121,14 +17143,14 @@ async function busDeleteAddress(riderId, addressId) {
     toast('Address deleted');
     if (wasCurrent) busEditRider(riderId);
     else document.getElementById('bus-addr-row-' + addressId)?.remove();
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 async function busSaveRider(id) {
   const a = _busReadAddress(); if (!a) return;
   try {
     await _busSend('PATCH', '/bus/riders/' + id, a); closeModal();
     const over = _busOverMsg(a); if (over) toast('Saved' + over);
-  } catch (e) { const r = BUS.view.riders.find((x) => x.id === id) || {}; if (!_busConsentUnmatched(e, r.consent)) toast(e.message); }
+  } catch (e) { const r = BUS.view.riders.find((x) => x.id === id) || {}; if (!_busConsentUnmatched(e, r.consent)) toastErr(e.message); }
 }
 // F7: the consent address could not be found. Switch the sheet to "New address", pre-filled from the form's address, and stay.
 function _busConsentUnmatched(e, c) {
@@ -17136,7 +17158,7 @@ function _busConsentUnmatched(e, c) {
   const a = (c && c.details && c.details.address) || {}, text = [a.line1, [a.city, a.state, a.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const nw = document.querySelector('input[name="bus-addr"][value="new"]'); if (nw) nw.checked = true;
   const t = document.getElementById('bus-addr-text'); if (t) t.value = text;
-  toast(e.message); return true;
+  toastErr(e.message); return true;
 }
 // Review E10: a bus is never full, so whoever puts a student on an over-full bus is told (BUS.view is already refreshed).
 function _busOverMsg(a) {
@@ -17214,7 +17236,7 @@ function _bcQuery(who) { return who.riderId ? 'riderId=' + encodeURIComponent(wh
 async function busConsentForm(who, keep) {
   if (!_modOn('busConsentForm')) return;
   if (!keep) {
-    let p; try { p = await _busGet('/bus/consent/prefill', _bcQuery(who)); } catch (e) { toast(e.message); return; }
+    let p; try { p = await _busGet('/bus/consent/prefill', _bcQuery(who)); } catch (e) { toastErr(e.message); return; }
     BUS.bc = { who, p, requestId: (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) };
   }
   modal(`<div class="mo-title">Bus consent form</div>${_bcFormHtml(BUS.bc.f || BUS.bc.p)}`); _bcPickupShown();
@@ -17233,7 +17255,7 @@ async function _bcSend() {
   try {
     const r = await API.post('/bus/consent-form?' + _busQs(), Object.assign({}, BUS.bc.who, f, { requestId: BUS.bc.requestId, readOut: true }), 45000);
     const m = _bcResultText(r); modal(`<div class="mo-title">Bus consent form</div><div class="card ${m.tone}">${m.lines.map((l) => '<p>' + esc(l) + '</p>').join('')}</div><div class="mo-actions"><button class="btn btn-primary" onclick="closeModal();renderBus()">Done</button></div>`);
-  } catch (e) { if (btn) btn.disabled = false; toast(e.message); }
+  } catch (e) { if (btn) btn.disabled = false; toastErr(e.message); }
 }
 // Spec 5.5 step 2: a changed name re-runs the search. Exactly one hit: that person becomes the target and their prefill
 // fills only the EMPTY fields (what the leader typed stays).
@@ -17264,7 +17286,7 @@ function busConfirmRemove(id) {
     <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
     <button class="btn btn-danger" onclick="busRemove('${id}')">Remove</button></div>`);
 }
-async function busRemove(id) { if (_busBlockWrite()) return; try { await _busSend('DELETE', '/bus/riders/' + id); closeModal(); } catch (e) { toast(e.message); } }
+async function busRemove(id) { if (_busBlockWrite()) return; try { await _busSend('DELETE', '/bus/riders/' + id); closeModal(); } catch (e) { toastErr(e.message); } }
 
 function busSettings() {
   const b = (S.settings.ministryConfig.busMinistry) || {};
@@ -17297,7 +17319,7 @@ async function busSaveSettings() {
   if (church.address && !church.placeId) { toast('Pick the address from the suggestions list'); return; }
   const patch = { ministryConfig: { busMinistry: { churchAddress: church.address, churchPlaceId: church.placeId || '', coordinatorLeaderIds, consentDeclaration: document.getElementById('bus-decl').value.trim() || MINISTRY_CONFIG_DEFAULTS_CLIENT.busMinistry.consentDeclaration } } };
   try { S.settings = await API.patch('/settings', patch); Cache.clear(); closeModal(); toast('Saved'); busRefresh(); }
-  catch (e) { toast(e.message); }
+  catch (e) { toastErr(e.message); }
 }
 
 // ── Car setup / Routes / My car (Task 7) ──
@@ -17367,7 +17389,7 @@ function busLockCar(el) {
   if (_busBlockWrite()) { el.checked = !el.checked; return; }
   busRunVeh(el.dataset.rv, { locked: el.checked });
 }
-async function busRunVeh(id, patch) { try { await _busSend('PATCH', '/bus/run/vehicles/' + id, patch); } catch (e) { toast(e.message); busRefresh(); } }
+async function busRunVeh(id, patch) { try { await _busSend('PATCH', '/bus/run/vehicles/' + id, patch); } catch (e) { toastErr(e.message); busRefresh(); } }
 // Task 2: turning a running car off would otherwise silently bounce its riders back to
 // Unassigned — confirm first when it actually has riders, reusing .mo-actions. Re-checks the
 // checkbox immediately (the modal is about to cover it anyway) so the UI doesn't show "off"
@@ -17393,7 +17415,7 @@ function busToggleVeh(checkbox, runVehicleId, running) {
 }
 async function busSetPool() {
   const ids = [...document.querySelectorAll('.bus-pool input:checked')].map((i) => i.value);
-  try { await _busSend('PATCH', '/bus/run/pool', { availableLeaderIds: ids }); } catch (e) { toast(e.message); }
+  try { await _busSend('PATCH', '/bus/run/pool', { availableLeaderIds: ids }); } catch (e) { toastErr(e.message); }
 }
 // "Edit pool" sheet — the standing willing-to-do-drop-homes flag per leader (BusLeaderView.inPool),
 // separate from tonight's availability ticked above (busSetPool/availablePoolLeaderIds).
@@ -17411,7 +17433,7 @@ function busEditPoolSheet() {
     <button class="btn btn-secondary btn-full" onclick="closeModal()">Done</button>`, null, { boxClass: 'bus-fill' });
 }
 async function busSetInPool(leaderId, inPool) {
-  try { await _busSend('PATCH', '/bus/leader-prefs/' + leaderId, { inPool }); busEditPoolSheet(); } catch (e) { toast(e.message); }
+  try { await _busSend('PATCH', '/bus/leader-prefs/' + leaderId, { inPool }); busEditPoolSheet(); } catch (e) { toastErr(e.message); }
 }
 function _busEndsAtField(prefix, endsAt, endsAddress, tonightOnly, endsPlaceId, checked) {
   // R19-U9: one section on the spacing tokens: 8px select -> address, 16px to the next section.
@@ -17468,7 +17490,7 @@ async function busSaveVehicle(vehicleId, btn) {
     const rv = BUS.view.vehicles.find((x) => x.vehicleId === saved.id);
     if (rv && tonightOnly) await _busSend('PATCH', '/bus/run/vehicles/' + rv.id, { endsAt, endsAddress, endsPlaceId });
     closeModal(); toast('Saved');
-  } catch (e) { toast(e.message); } });
+  } catch (e) { toastErr(e.message); } });
 }
 // Task 2: archiving a vehicle currently running with riders would bounce them to Unassigned
 // just like turning it off — confirm first when it has riders.
@@ -17487,7 +17509,7 @@ function busConfirmArchiveVehicle(id) {
 }
 async function busArchiveVehicle(id) {
   const f = BUS.view.fleet.find((x) => x.id === id);
-  try { await API.patch('/bus/vehicles/' + id + '?' + _busQs(), { ...f, archived: true }); closeModal(); busRefresh(); } catch (e) { toast(e.message); }
+  try { await API.patch('/bus/vehicles/' + id + '?' + _busQs(), { ...f, archived: true }); closeModal(); busRefresh(); } catch (e) { toastErr(e.message); }
 }
 // Tonight's leaders on a car (carried over from last week's run) — the car card's leader
 // chips open this checklist sheet; Save writes the run vehicle's leaderIds directly.
@@ -17511,7 +17533,7 @@ function _busFilterChecks(listId, q) {
 }
 async function busSaveCarLeaders(runVehicleId) {
   const leaderIds = [...document.querySelectorAll('#rvl-leaders input:checked')].map((i) => i.value);
-  try { await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { leaderIds }); closeModal(); } catch (e) { toast(e.message); }
+  try { await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { leaderIds }); closeModal(); } catch (e) { toastErr(e.message); }
 }
 
 // BUS-2: the Bus chip plus "Over by N" (warning only; a bus is never full). Car setup + Assign.
@@ -17603,7 +17625,7 @@ async function busRemoveOwnCarFor(runVehicleId) {
   if (!rv || !rv.ownerLeaderId) return;
   // ?owner= names the car's leader; the coordinator keeps their own as= so the server can check bus:coordinate.
   try { await API.del('/bus/run/own-car?' + _busQs('owner=' + encodeURIComponent(rv.ownerLeaderId))); closeModal(); toast('Removed'); busRefresh(); }
-  catch (e) { toast(e.message); }
+  catch (e) { toastErr(e.message); }
 }
 
 function busMoveSheet(riderId) {
@@ -17637,11 +17659,11 @@ async function busMove(riderId, runVehicleId) {
     const res = await _busSend('POST', '/bus/riders/' + riderId + '/move', { runVehicleId });
     _busClearRouteMin(oldId, runVehicleId); closeModal();
     if (res && res.reordered === false) toast("Moved — couldn't re-optimise the route (Google unreachable). Use Optimise route on My car.");
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 async function busUnpin(riderId) {
   const carId = (BUS.view.riders.find((x) => x.id === riderId) || {}).runVehicleId;
-  try { await _busSend('POST', '/bus/riders/' + riderId + '/move', { unpin: true }); _busClearRouteMin(carId, carId); closeModal(); } catch (e) { toast(e.message); }
+  try { await _busSend('POST', '/bus/riders/' + riderId + '/move', { unpin: true }); _busClearRouteMin(carId, carId); closeModal(); } catch (e) { toastErr(e.message); }
 }
 
 function _busFitCount(v) { return v.riders.filter((r) => !r.runVehicleId && !r.pinned && r.placeId).length; }
@@ -17678,7 +17700,7 @@ async function busUnassignAll() {
   if (_busBlockWrite()) return;
   closeModal();
   try { const r = await _busSend('POST', '/bus/run/unassign-all'); BUS.routeMin = {}; toast(r.unassigned ? `${r.unassigned} unassigned` : 'No one to unassign'); }
-  catch (e) { toast(e.message); }
+  catch (e) { toastErr(e.message); }
 }
 function busRoutesMenu() {
   modal(`<div class="mo-title">Re-generate all routes?</div>
@@ -17696,7 +17718,7 @@ async function busGenerate(mode) {
     const notes = [res.unassigned ? `${res.unassigned} still unassigned` : '', res.noAddressPin ? `${res.noAddressPin} need a map pin` : '',
       res.noFemaleLeader ? `${res.noFemaleLeader} ${res.noFemaleLeader === 1 ? 'girl needs' : 'girls need'} a car with a female leader` : ''].filter(Boolean);
     toast(notes.length ? notes.join(' · ') : 'Routes ready', 4000);
-  } catch (e) { toast(e.message || 'Could not work out routes', 6000); }
+  } catch (e) { toastErr(e.message || 'Could not work out routes', 6000); }
   finally { BUS.generating = false; await busRefresh(); }
 }
 function _busUndoBar() {
@@ -17705,7 +17727,7 @@ function _busUndoBar() {
   const locked = !!_busLockedBy(v, Date.now(), BUS.generating); // Task 5: disabled while another device holds the lock
   return `<div class="bus-undo" role="status"><span>Routes updated</span><button class="btn btn-secondary btn-sm" ${locked ? 'disabled' : ''} onclick="busUndo()">Undo</button></div>`;
 }
-async function busUndo() { try { await _busSend('POST', '/bus/run/undo'); BUS.routeMin = {}; toast('Undone'); } catch (e) { toast(e.message); } }
+async function busUndo() { try { await _busSend('POST', '/bus/run/undo'); BUS.routeMin = {}; toast('Undone'); } catch (e) { toastErr(e.message); } }
 
 function _busRoutesHtml() {
   const v = BUS.view;
@@ -17914,7 +17936,7 @@ async function busSaveOwnCar() {
   try {
     const res = await _busSend('POST', '/bus/run/own-car', body, _busTripQs()); BUS.ocDraft = null; closeModal();
     toast(_busSkippedMsg(res && res.skipped) || (unpicked ? 'Saved. No address picked — ends at last drop' : 'Saved'), (res && res.skipped && res.skipped.length) || unpicked ? 7000 : undefined);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 // Review B: the server never moves a rider who is already in another car/bus that night; it names them back.
 function _busSkippedMsg(skipped) {
@@ -17928,7 +17950,7 @@ function busRemoveOwnCar() {
     <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
     <button class="btn btn-danger" onclick="busRemoveOwnCarConfirmed()">Remove</button></div>`);
 }
-async function busRemoveOwnCarConfirmed() { try { await _busSend('DELETE', '/bus/run/own-car', null, _busTripQs()); closeModal(); } catch (e) { toast(e.message); } }
+async function busRemoveOwnCarConfirmed() { try { await _busSend('DELETE', '/bus/run/own-car', null, _busTripQs()); closeModal(); } catch (e) { toastErr(e.message); } }
 
 function _busToggleStop(i) {
   const el = document.getElementById('stop-detail-' + i);
@@ -17953,7 +17975,7 @@ function busEditDroppedTime(id) {
 async function busSaveDroppedTime(id) {
   const hhmm = document.getElementById('bd-time').value;
   if (!hhmm) { toast('Choose a time'); return; }
-  try { await _busSend('POST', '/bus/riders/' + id + '/dropped', { dropped: true, at: _busDropAtIso(hhmm) }, _busTripQs()); closeModal(); } catch (e) { toast(e.message); }
+  try { await _busSend('POST', '/bus/riders/' + id + '/dropped', { dropped: true, at: _busDropAtIso(hhmm) }, _busTripQs()); closeModal(); } catch (e) { toastErr(e.message); }
 }
 // Combines the chosen clock time with tonight's run date. After midnight the
 // drop is really on the NEXT calendar day (a run spans a Friday night into
@@ -18090,7 +18112,7 @@ async function busMoveStop(i, dir) {
   const o = BUS.myCar.stops.map((s) => s.id), j = i + dir;
   if (j < 0 || j >= o.length) return;
   [o[i], o[j]] = [o[j], o[i]];
-  try { await _busSend('POST', '/bus/run/my-car/stops', { riderIds: o, removeIds: [] }, _busTripQs()); } catch (e) { toast(e.message); }
+  try { await _busSend('POST', '/bus/run/my-car/stops', { riderIds: o, removeIds: [] }, _busTripQs()); } catch (e) { toastErr(e.message); }
 }
 async function busOptimiseMyCar(btn) {
   const label = btn && btn.innerHTML;
@@ -18098,7 +18120,7 @@ async function busOptimiseMyCar(btn) {
   try {
     const res = await _busSend('POST', '/bus/run/my-car/optimise', null, _busTripQs());
     toast(res && res.optimised === false ? "Couldn't reach Google — order unchanged" : 'Route optimised');
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
   if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }
 }
 function _busEmcRemove(btn, id) {
@@ -18114,7 +18136,7 @@ async function busSaveMyCarStops() {
   try {
     await _busSend('POST', '/bus/run/my-car/stops', { riderIds: BUS._emcOrder, removeIds: BUS._emcRemoved }, _busTripQs());
     if (!h || _stillSheet(h)) closeModal(); toast('Saved');
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 // "Car details" (own car only) hands off to the existing own-car sheet, pre-filled from the
 // current car and the riders still in the in-progress Edit-my-car list — see busOwnCarSheet/
@@ -18165,7 +18187,7 @@ async function busTryCars(count) {
   try {
     const res = await API.post('/bus/analysis/extra-cars?' + _busQs(), { count, seats }, 30000);
     BUS.extra = [res, ...(BUS.extra || [])].slice(0, 4);
-  } catch (e) { toast(e.message || 'Could not try that', 4000); }
+  } catch (e) { toastErr(e.message || 'Could not try that', 4000); }
   finally { BUS.trying = false; if (S.page === 'bus' && BUS.tab === 'analysis') renderBus(); }
 }
 function _busAnalysisHtml() {
@@ -18441,7 +18463,7 @@ async function busPastSave(runId, riderId) {
     if (S.page === 'bus' && BUS.tab === 'past') renderBus();
     busPastNight(runId);
     toast('Saved');
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastErr(e.message); }
 }
 async function busExportHist() {
   const h = BUS.hist; if (!h) return;
