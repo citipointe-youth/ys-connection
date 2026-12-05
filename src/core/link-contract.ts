@@ -61,7 +61,10 @@ export const LINK_CONTRACT_VERSION = 1;
 // ConsentRow.steps and consentSave.confirmed take up to 6 (the console slices to 4 for an app below rev 28); a roster row may carry
 // consentOn / notReceivedOn (YYYY-MM-DD; a bad value is dropped like dob, so it never rejects the push; a rev-27 app strips them).
 // consentChoice is offered only once the console's last claim said linkRev >= 28 (rule 5). MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 28;
+// Rev 29 (2026-12-05, L2 phone edit): type phoneEdit {personId, field: mobile|parentPhone}; the number is the row's encrypted note only
+// (normalised 04 + 8 digits, never in the payload or a result). Offered only once the console's last claim said linkRev >= 29 (rule 5).
+// MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 29;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -71,7 +74,7 @@ export const NOTE_FAILED_DETAIL = 'Removed; the note was not saved.';
 
 export const ACTION_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText',
-  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice'] as const;
+  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice', 'phoneEdit'] as const;
 /** Rev 15 (L7): the unclear saves the console can re-check (read only). Not the intake chains, lookups or console-local links. */
 export const RECHECK_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'removeFromFlowStep', 'consentFix', 'reassignStep'] as const; // rev 22: reassignStep (the row's assignee uuid re-read)
@@ -210,6 +213,8 @@ export const PAYLOAD_SCHEMAS = {
     .refine((p) => p.decision === 'decline' || p.personId !== null, 'approve needs a person'),
   // Rev 28: one button on a consent plan row; the console sets a row mark from choice and runs the consent chain. Ids and a word only.
   consentChoice: z.object({ date: Ymd, row: Uuid, choice: z.enum(['visitor', 'keepInactive', 'churchMember', 'addToStep0', 'assume']) }).strict(),
+  // Rev 29: write one phone field on the person's Elvanto profile. The number is the encrypted note (04 + 8 digits), never the payload.
+  phoneEdit: z.object({ personId: Uuid, field: z.enum(['mobile', 'parentPhone']) }).strict(),
 } satisfies Record<(typeof ACTION_TYPES)[number], z.ZodTypeAny>;
 
 // ---- POST /sync/claim (spec 3.2)
