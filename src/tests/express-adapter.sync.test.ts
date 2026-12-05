@@ -275,13 +275,14 @@ describe('F4: /sync/alerts (console trigger + cron catch-up)', () => {
     } finally { srv.close(); }
   });
 
-  it('GET /sync/alerts good bearer runs bday only', async () => {
+  it('GET /sync/alerts good bearer runs the always-run kinds + silent', async () => {
     process.env['CRON_SECRET'] = CRON;
     delete process.env['LINK_SYNC_TOKEN']; // the cron does not need the link
     const r = await get(`Bearer ${CRON}`);
     expect(r.status).toBe(200);
-    expect(await j(r)).toEqual({ bday: { leaders: 0, sent: 0, failed: 0, skipped: 'module-off' } });
-    expect(alertRun.run.mock.calls.map((c) => c[1])).toEqual([['bday']]);
+    const off = { leaders: 0, sent: 0, failed: 0, skipped: 'module-off' };
+    expect(await j(r)).toEqual({ bday: off, lgrem: off, silent: off });
+    expect(alertRun.run.mock.calls.map((c) => c[1])).toEqual([['bday', 'lgrem', 'silent']]);
   });
 
   it('both routes are in UNTIMED_ROUTES', async () => {
