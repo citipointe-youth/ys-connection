@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { buildContainer, type Container } from '../container';
 import { buildRoutes } from '../api/http/router';
 import { createApp } from '../api/http/express-adapter';
@@ -10,10 +11,14 @@ import { seedDemoData } from '../seed';
 import { hashPassword } from '../utils/crypto';
 import type { Route } from '../api/http/types';
 
-type Ids = { student: string; leader: string; group: string; flowRow: string; prayer: string; notice: string; user: string };
+type Ids = { student: string; leader: string; group: string; flowRow: string; flowPerson: string; prayer: string; notice: string; user: string };
 type Call = { path: string; body?: unknown };
 const X = '00000000-0000-4000-8000-00000000dead'; // an id nothing has
 const at = (path: string, body: unknown = {}) => (): Call => ({ path, body });
+// R3: a two-row flow mirror (junior-guy and senior-girl rows) seeded in beforeAll, as link.quad-oversight.test.ts does.
+const wu = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const FLOW = wu(7501), STEP = wu(7502), ROW_JB = wu(7503), ROW_SG = wu(7504), P_JB = wu(7101), P_SG = wu(7102), G_X = wu(7401);
+let JAMES_ID = '';
 
 export const WALK: Record<string, (ids: Ids) => Call> = {
   // ----- target: the write guard -----
@@ -41,8 +46,9 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'DELETE /id-checks/entries/:id': (i) => ({ path: `/id-checks/entries/${i.leader}` }),
   'POST /accounts/users/password': (i) => ({ path: '/accounts/users/password', body: { userId: i.user, id: i.user, password: 'newpassword12' } }),
   'POST /accounts/me/password': at('/accounts/me/password'),
-  'POST /link/batch': (i) => ({ path: '/link/batch', body: { items: [{ type: 'completeStep', flowRowId: i.flowRow, groupId: i.group }] } }),
-  'POST /link/flows/assign': (i) => ({ path: '/link/flows/assign', body: { rowId: i.flowRow, leaderId: i.leader } }),
+  'POST /link/batch': (i) => ({ path: '/link/batch', body: { items: [{ kind: 'action', id: randomUUID(), type: 'completeStep', leaderId: JAMES_ID,
+    payload: { rowId: i.flowRow, flowId: FLOW, stepId: STEP, personId: i.flowPerson, notePrivate: false } }] } }),
+  'POST /link/flows/assign': (i) => ({ path: '/link/flows/assign', body: { flowId: FLOW, personId: i.flowPerson, leaderId: i.leader } }),
   'POST /auth/logout': at('/auth/logout'),
   // ----- role -----
   'POST /bus/google-check': at('/bus/google-check'), 'PATCH /settings': at('/settings'), 'POST /settings/elvanto-check': at('/settings/elvanto-check'),
@@ -101,9 +107,13 @@ describe('T13 write walk', () => {
     try { json = JSON.parse(text); code = json?.code; } catch { /* not JSON */ }
     return { status: r.status, code, json };
   };
+  // N2: also ID-check entries and ticks, user password hashes and the link outbox.
+  const idCheckRows = async () => [...(await Promise.all((await c.repos.leaders.findAll()).map((l) => c.repos.idChecks.listByLeader(l.id)))).flat(),
+    ...(await c.repos.idChecks.ticks()).map((t) => ({ id: JSON.stringify(t) }))];
   const snap = async () => JSON.stringify(await Promise.all([c.repos.students.findAll(), c.repos.leaders.findAll(),
-    c.repos.connections.findAll(), c.repos.prayers.findAll(), c.repos.notices.findAll()]
-    .map(async (p) => (await p).map((x: any) => x).sort((a: any, b: any) => String(a.id).localeCompare(String(b.id))))));
+    c.repos.connections.findAll(), c.repos.prayers.findAll(), c.repos.notices.findAll(), idCheckRows(),
+    c.repos.users.findAll().then((us) => us.map((u) => ({ id: u.id, h: u.passwordHash }))), c.repos.link.listActions({})]
+    .map(async (p) => ((await p) as any[]).map((x: any) => x).sort((a: any, b: any) => String(a.id).localeCompare(String(b.id))))));
   /** A fresh student + leader + connection in one cohort; a junior-guy student is also connected to James (the junior login). */
   const fresh = async (senior: boolean): Promise<Ids> => {
     const [grade, gender] = senior ? [11, 'female'] : [8, 'male'];
@@ -115,7 +125,7 @@ describe('T13 write walk', () => {
     const p = await call('POST', '/prayers', 'admin', { studentId: s.json.id, text: 'Sample' });
     const n = await call('POST', '/notices', 'admin', { title: 't', body: 'b', recipients: [senior ? 'g1012' : 'b79'] });
     expect([p.json?.id, n.json?.id].every(Boolean), `fresh ${p.status} ${n.status}`).toBe(true);
-    return { student: s.json.id, leader: l.json.id, group: X, flowRow: X, prayer: p.json.id, notice: n.json.id, user: senior ? SENIORGIRLS : JUNIORGUYS_USER };
+    return { student: s.json.id, leader: l.json.id, group: X, flowRow: senior ? ROW_SG : ROW_JB, flowPerson: senior ? P_SG : P_JB, prayer: p.json.id, notice: n.json.id, user: senior ? SENIORGIRLS : JUNIORGUYS_USER };
   };
   const cohortBody = (senior: boolean) => ({ firstName: 'Sample', lastName: 'Dummyton', grade: senior ? 11 : 8, gender: senior ? 'female' : 'male' });
   const send = async (r: Route, who: Login, ids: Ids, senior: boolean) => {
@@ -136,6 +146,18 @@ describe('T13 write walk', () => {
     const leaders = await c.repos.leaders.findAll();
     JAMES = leaders.find((l) => l.fullName === 'James Thompson')!.id;
     RACHEL = leaders.find((l) => l.fullName === 'Rachel Green')!.id;
+    JAMES_ID = JAMES;
+    const meta = { takenAt: new Date().toISOString(), consoleId: wu(7601) };
+    const person = (personId: string, gender: string, grade: number) => ({ personId, firstName: 'Sample', lastName: 'Dummyton', gender, grade, kind: 'student', consent: 'ok' });
+    await c.repos.link.replaceMirror('roster', [person(P_JB, 'male', 8), person(P_SG, 'female', 11)] as never, meta);
+    const row = (rowId: string, personId: string, grade: number, gender: string) => ({ rowId, flowId: FLOW, flowName: 'Youth - Follow up', stepId: STEP,
+      stepName: 'Call them', stepOrder: 3, personId, name: 'Sample Dummyton', due: '2026-12-20', assignedTo: '', grade, gender, mobile: '0400000000',
+      mobileIsParent: false, consent: 'ok' });
+    await c.repos.link.replaceMirror('flows', [row(ROW_JB, P_JB, 8, 'male'), row(ROW_SG, P_SG, 11, 'female')] as never, meta);
+    const live = 'live' as const;
+    await c.repos.link.claim({ console: { consoleId: meta.consoleId, label: 'PC', contractVersion: 1, consoleVersion: '1', inWindow: true, pollSeconds: 60,
+      capabilities: { checkIn: live, checkOut: live, submitReport: live, editReport: live, completeStep: live, firstTimerCheckIn: live,
+        addGroupMember: live, removeGroupMember: live }, linkRev: 21 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 } as never);
     const users = await c.repos.users.findAll();
     SENIORGIRLS = users.find((u) => u.email === 'seniorgirls')!.id;
     JUNIORGUYS_USER = users.find((u) => u.email === 'juniorguys')!.id;
@@ -198,11 +220,19 @@ describe('T13 write walk', () => {
         // own device / own account; /link/batch refuses per item inside a 200 (Task 5)
         const smokeOnly = ['POST /notices/push', 'POST /notices/push/off', 'POST /accounts/me/password', 'POST /link/batch'].includes(key(r));
         if (fiveXX(r, res) || (!smokeOnly && res.status < 400)) bad.push(`${key(r)} out ${who} ${res.status}`);
+        // R3: the senior-girl completeStep item is refused inside a 200 batch
+        if (key(r) === 'POST /link/batch' && (res.status !== 200 || res.json?.results?.[0]?.outcome !== 'refused')) {
+          bad.push(`${key(r)} out ${who} ${res.status} ${JSON.stringify(res.json?.results?.[0] ?? res.json)}`);
+        }
+        // R3: flows/assign on the senior-girl row is a refusal, not a 404 for a missing row
+        if (key(r) === 'POST /link/flows/assign' && res.status !== 403) bad.push(`${key(r)} out ${who} ${res.status} ${res.code}`);
         if ((await snap()) !== before) bad.push(`${key(r)} out ${who} changed data`);
       }
       for (const who of ALL) {
         const res = await send(r, who, await inIds(who), false);
         if (fiveXX(r, res)) bad.push(`${key(r)} in ${who} ${res.status}`);
+        // R3: the same item on the junior-guy row is not refused for a login that sees that row (so the refusal above is scope)
+        if (key(r) === 'POST /link/batch' && who !== 'junior' && res.json?.results?.[0]?.outcome === 'refused') bad.push(`${key(r)} in ${who} refused`);
         const mustPass = r.path.startsWith('/prayers/') || (key(r) === 'DELETE /notices/:id' && who !== 'juniorguys' && who !== 'junior');
         if (mustPass && res.status >= 400) bad.push(`${key(r)} in ${who} refused ${res.status} ${res.code}`);
       }
@@ -245,9 +275,16 @@ describe('T13 write walk', () => {
     const r3 = await call('PATCH', `/leaders/${sr.leader}/view-grades`, 'juniorguys', { grades: [8] });
     expect([r3.status, r3.code]).toEqual([403, 'OUT_OF_SCOPE']);
     expect((await c.repos.leaders.findById(sr.leader))!.viewGrades ?? null).toBeNull();
-    // in quad still works
+    // in quad still works (N3: connect and disconnect succeed)
     const jr2 = await fresh(false);
     expect((await call('POST', '/connections', 'juniorguys', { studentId: jr.student, leaderId: jr2.leader })).status).toBeLessThan(300);
+    expect((await call('DELETE', `/connections/${jr.student}/${jr2.leader}`, 'juniorguys')).status).toBeLessThan(300);
+    expect(await c.repos.connections.findByStudentAndLeader(jr.student, jr2.leader)).toBeNull();
+    // N3: all-quad oversight connects and disconnects anywhere
+    const sr2 = await fresh(true);
+    expect((await call('POST', '/connections', 'oversight', { studentId: sr.student, leaderId: sr2.leader })).status).toBeLessThan(300);
+    expect((await call('DELETE', `/connections/${sr.student}/${sr2.leader}`, 'oversight')).status).toBeLessThan(300);
+    expect(await c.repos.connections.findByStudentAndLeader(sr.student, sr2.leader)).toBeNull();
   });
 
   it('IA-78: a ticked out-of-quad leader stays read-only for quad oversight', async () => {
