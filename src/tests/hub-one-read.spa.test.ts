@@ -1,4 +1,4 @@
-// W0 Y8 (CH-X4, CH-B3, I-1 fix 3): the hub makes one /link/hub read, keeps a failed date's last list, and backs off on 503.
+// W0 Y8 (CH-X4, CH-B3, I-1 fix 3): the hub makes one /link/hub read, keeps a failed date's last list, and backs off on any failure.
 import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, loadFns } from './helpers/extract-fn';
 
@@ -44,6 +44,21 @@ describe('W0 Y8: the hub reads /link/hub once', () => {
     const I = (globalThis as any).__I, seen: number[] = [];
     for (let i = 0; i < 4; i++) { await F._hubLoad(true); seen.push(I.hubBack); }
     expect(seen).toEqual([10000, 20000, 30000, 0]);
+  });
+  it('W0-2-13: any failure (504, 502, no network) backs off, not only 503', async () => {
+    const F = hub([{ status: 504 }, { status: 502 }]);
+    const I = (globalThis as any).__I, seen: number[] = [];
+    for (let i = 0; i < 2; i++) { await F._hubLoad(true); seen.push(I.hubBack); }
+    expect(seen).toEqual([10000, 20000]);
+  });
+  it('W0-2-11: a Refresh-asked date kept from failed (old takenAt) does not hold "Updating" open when the other asked date is new', async () => {
+    const D2 = '2026-11-28', ask = Date.now() - 1000;
+    const fresh = { ...LIST, date: D2, takenAt: new Date().toISOString() };
+    const view = { ...hubView({ lists: { ['consent|' + D2]: fresh }, failed: ['consent|' + D] }), consent: { dates: [{ date: D }, { date: D2 }], nearPurge: 0 } };
+    const F = hub([view], { gen: 0, hubAsk: ask, hubAskDates: ['consent|' + D, 'consent|' + D2], hub: { lists: { ['consent|' + D]: LIST } } });
+    await F._hubLoad(true);
+    expect((globalThis as any).__I.hubAsk).toBe(0);
+    expect((globalThis as any).__I.hubMsg).toBe('Updated 7:52pm');
   });
   it('a 503 keeps every list the hub had', async () => {
     const F = hub([hubView(), { status: 503 }]);
