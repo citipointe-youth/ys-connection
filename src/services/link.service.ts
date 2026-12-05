@@ -34,7 +34,7 @@ import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
-import { checkIntakeItem, consentsGate, intakeGate, isIntakeType, revertRefusedMarks } from './link-intake.service';
+import { checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, revertRefusedMarks } from './link-intake.service';
 import {
   can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
@@ -615,6 +615,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         || (prev.leaderId ?? null) !== me0.id) throw new LinkIdReused();
       Object.assign(who, { id: prev.leaderId, name: prev.leaderName });
       Object.assign(tgt, await targetOf(c, prev));
+      if (prev.type === 'intakeMark' && (prev.status === 'pending' || prev.status === 'claimed') && !(await newerMark(d.link, prev))) await markDeclined(prev.type, prev.payload); // L2 fix X2-5
       return ok(prev, 'replay');
     };
     // 1. T10: the item's own screen must be usable (the batch envelope only checks that one is); X19: intake = admin + module
@@ -939,11 +940,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     try {
       const row = await d.link.insertAction({ id: it.id, type: it.type, payload: p, note, dedupeKey: key,
         serviceDate, studentId, personId, createdBy: c.actor.id, leaderId: me.id, leaderName: me.name, ...(supersede ? { supersede } : {}) });
-      // L2 T17 (CH-X2): YS owns the Decline, set on accept after the outbox insert (the intakeMark stays queued: the console mirrors it, 3.5).
-      const mk = p as { mode?: string; date?: string; row?: string; mark?: string };
-      if (it.type === 'intakeMark' && d.intake && (mk.mode === 'intake' || mk.mode === 'consent') && (mk.mark === 'decline' || mk.mark === 'undo')) {
-        await d.intake.setDeclined(mk.mode, mk.date!, String(mk.row), mk.mark === 'decline');
-      }
+      await markDeclined(it.type, p);
       return ok(row, 'saved');
     } catch (e) {
       if (e instanceof LinkIdExists) { // a concurrent flush stored the same id first (APP-72): re-read, then replay
@@ -956,6 +953,14 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return row ? dup(row) : { id: it.id, kind: 'action', outcome: 'duplicate', existingId, mine: false };
       }
       throw e;
+    }
+  }
+
+  /** L2 T17 (CH-X2): YS owns the Decline, set on accept after the outbox insert (the intakeMark stays queued: the console mirrors it, 3.5). */
+  async function markDeclined(type: ActionType, p: unknown) {
+    const mk = p as { mode?: string; date?: string; row?: string; mark?: string };
+    if (type === 'intakeMark' && d.intake && (mk.mode === 'intake' || mk.mode === 'consent') && (mk.mark === 'decline' || mk.mark === 'undo')) {
+      await d.intake.setDeclined(mk.mode, mk.date!, String(mk.row), mk.mark === 'decline');
     }
   }
 

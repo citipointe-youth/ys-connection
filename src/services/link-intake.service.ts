@@ -144,13 +144,17 @@ export async function revertRefusedMarks(link: Pick<ILinkRepository, 'getAction'
   for (const id of ids) {
     const row = await link.getAction(id), x = (row?.payload ?? {}) as Mark;
     if (row?.type !== 'intakeMark' || row.status !== 'refused' || (x.mode !== 'intake' && x.mode !== 'consent') || (x.mark !== 'decline' && x.mark !== 'undo')) continue;
-    const marks = await link.listActions({ types: ['intakeMark'] }); // newest first
-    const newer = marks.slice(0, Math.max(0, marks.findIndex((a) => a.id === id))).some((a) => {
-      const y = a.payload as Mark;
-      return a.status !== 'cancelled' && y.mode === x.mode && y.date === x.date && String(y.row) === String(x.row) && (y.mark === 'decline' || y.mark === 'undo');
-    });
-    if (!newer) await intake.setDeclined(x.mode, x.date!, String(x.row), x.mark === 'undo');
+    if (!(await newerMark(link, row))) await intake.setDeclined(x.mode, x.date!, String(x.row), x.mark === 'undo');
   }
+}
+/** L2 fix X2-2/X2-5: a Decline/Undo of the same row (mode, date) queued after this intakeMark and not cancelled. */
+export async function newerMark(link: Pick<ILinkRepository, 'listActions'>, row: Pick<OutboxRow, 'id' | 'payload'>) {
+  type Mark = { mode?: string; date?: string; row?: string; mark?: string };
+  const x = row.payload as Mark, marks = await link.listActions({ types: ['intakeMark'] }); // newest first
+  return marks.slice(0, Math.max(0, marks.findIndex((a) => a.id === row.id))).some((a) => {
+    const y = a.payload as Mark;
+    return a.status !== 'cancelled' && y.mode === x.mode && y.date === x.date && String(y.row) === String(x.row) && (y.mark === 'decline' || y.mark === 'undo');
+  });
 }
 
 export function makeIntakeService(d: IntakeServiceDeps) {

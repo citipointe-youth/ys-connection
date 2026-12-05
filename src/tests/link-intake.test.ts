@@ -771,6 +771,17 @@ describe('rev 24: intakeMark (Decline / Undo) and declined plan rows', () => {
     await h.sync.claim(CLAIM4());
     expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
   });
+  it('L2 fix X2-5: when setDeclined fails after the insert, the client retry of the same id (replay) sets it', async () => {
+    const h = await setup();
+    const real = h.intakeRepo.setDeclined.bind(h.intakeRepo);
+    h.intakeRepo.setDeclined = async () => { throw new Error('db blip'); };
+    const it1 = act('intakeMark', markP());
+    await batch(h, [it1]).catch(() => {});
+    h.intakeRepo.setDeclined = real;
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    expect((await one(h, it1)).outcome).toBe('replay');
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+  });
   it('T17: intakeSave, consentSave, intakeText and consentChoice on a declined row are refused; intakeMark is not (consentApprove never reaches checkIntakeItem)', async () => {
     const h = await setup();
     await one(h, act('intakeMark', markP()));
