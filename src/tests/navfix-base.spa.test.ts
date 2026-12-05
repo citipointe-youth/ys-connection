@@ -9,7 +9,7 @@ describe('C0 still-here guard', () => {
       var S = { page: 'link-intake' };
       var NAV = { stack: [{}] };
       var LINK = { gid: null, rf: null, ik: { key: 'fam1', tab: 'intake', date: '2026-10-16', csub: null } };
-      var document = { querySelector: (q) => (q === '#modal-root .mo' ? env.mo : null) };`;
+      var document = { querySelector: (q) => (q.startsWith('#modal-root .mo') ? env.mo : null) };`;
     const f = new Function('env', `${prelude}\n${['_navSnap', '_navSame', '_here', '_still', '_stillSheet']
       .map((n) => extractFn(loadIndexHtml(), n)).join('\n')}
       return { _here, _still, _stillSheet, S, NAV, LINK };`)(env);
@@ -63,7 +63,7 @@ describe('C0 API keepalive pass-through', () => {
     const calls: any[] = [];
     const fetch = async (path: string, opts: any) => { calls.push({ path, opts }); return { ok: true, json: async () => ({ ok: 1 }) }; };
     const API = new Function('fetch', `
-      const _lsGet = () => null, _npStart = () => {}, _npDone = () => {}, Cache = { get: () => null, set: () => {}, failed: new Set() }, SECTION_OF = {};
+      const _lsGet = () => null, _npStart = () => {}, _npDone = () => {}, Cache = { get: () => null, set: () => {}, failed: new Set(), servedStale: new Set() } /* L3 Y20 */, SECTION_OF = {};
       ${src.slice(start, end + 6)}
       return API;`)(fetch);
     return { API, calls };

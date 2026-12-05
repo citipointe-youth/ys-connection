@@ -165,7 +165,7 @@ describe('r31: the queue answer for a reassignStep', () => {
   const R = loadFns(['_lkResults', '_lkSay'], `
     var LINK = { resGen: 0, loadGen: 0, gmOpen: {}, mres: {}, refusals: {}, fails: 0 }, TOASTS = [], Q = [], BOSS = true;
     var LK_FLOW_TYPES = ['completeStep', 'removeFromFlowStep'], LK_MEM_TYPES = ['addGroupMember', 'removeGroupMember'];
-    function _lkBoss() { return BOSS; } function toast(t) { TOASTS.push(t); } function _lkPlainToast(t) { return t; }
+    function _lkBoss() { return BOSS; } function toast(t) { TOASTS.push(t); } function _lkTellAdmin(t) { return t; } /* L3 WD-X1 */
     function _lkQGet() { return Q; } function _lkQSet(q) { Q = q; } function _lkSchedule() {} function _lkRefreshView() {} function _lkMembersLoad() {}
     function setBoss(b) { BOSS = b; }
   `, ['_lkResults', 'TOASTS', 'setBoss']);

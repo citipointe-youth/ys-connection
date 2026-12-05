@@ -14,6 +14,7 @@ function world(page = 'home') {
   };
   const fns = new Function('env', `
     const S = env.S, LINK = env.LINK, BUS = env.BUS, NAV = { stack: [] };
+    const window = { scrollY: 0 }; function _navRestore() {} // L3 Y18: Back keeps the scroll
     let _arNameFilter = '';
     const history = { pushState() {}, back() { env.calls.push('back'); }, go() {} };
     const document = { querySelector: () => null };
