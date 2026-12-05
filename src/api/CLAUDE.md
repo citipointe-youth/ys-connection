@@ -4,7 +4,7 @@ Thin controllers -> declarative route table (`http/router.ts`) -> Express adapte
 
 ## Write routes need a `scope` (L1, BK-X1)
 
-Every non-GET `auth: true` route carries `scope` in `router.ts`, or `buildRoutes` throws at startup (`applyWriteGuard`, `src/services/write-scope.ts`). `{ target: (r) => ({ students, leaders, cohort }) }` runs the write guard before the handler (403 `OUT_OF_SCOPE` for an existing out-of-quad target; a missing id passes through to the service's 404). Otherwise `role(...)`, `svc(...)` or `ruling(...)` names who checks instead. `write-scope.test.ts` pins the ruling set; add the route to `WALK` in `write-scope-walk.test.ts` too.
+Every non-GET `auth: true` route carries `scope` in `router.ts`, or `buildRoutes` throws at startup (`applyWriteGuard`, `src/services/write-scope.ts`). `{ target: (r) => ({ students, leaders, cohort }) }` runs the write guard before the handler (403 `OUT_OF_SCOPE` for an existing out-of-quad target; a missing id passes through to the service's 404). Otherwise `role(...)`, `svc(...)` or `ruling(...)` names who checks instead. `PATCH`/`DELETE /leaders/:id` are `svc` (IA-96): `assertLeaderInQuadScope` lets a quad edit its unassigned leaders (no gender or grades); no ticks (IA-78). The guard runs before the module check, so an existing out-of-scope id answers 403 even on a module-off route (a known UUID's existence only). `write-scope.test.ts` pins the ruling set; add the route to `WALK` in `write-scope-walk.test.ts` too.
 
 ## Adding a new top-level API route
 
