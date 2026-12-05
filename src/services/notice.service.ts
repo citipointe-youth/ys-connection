@@ -6,7 +6,7 @@ import type { ILeaderRepository, INoticePushRepository, INoticeRepository, ISett
 import { alertModuleOn } from '../core/module-tree';
 import { NOTICE_QUADS, type Notice } from '../core/entities/notice';
 import type { Actor } from '../core/entities/user';
-import { AppError, ConflictError, ForbiddenError, NotFoundError, ModuleDisabledError } from '../core/errors/app-error';
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ModuleDisabledError } from '../core/errors/app-error';
 import type { ErrorLogService } from './error-log.service';
 import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-send';
 
@@ -89,8 +89,11 @@ export function makeNoticeService(
   const ownQuadOnly = (actor: Actor, recipients: readonly string[]) => recipients.length === 1 && recipients[0] === actor.quad;
   return {
     async list(actor, opts) {
-      const on = await moduleOn();
+      if (opts?.leaderId && !z.string().uuid().safeParse(opts.leaderId).success) throw new BadRequestError('leaderId must be a leader id.'); // review S2
+      const settings = settingsRepo ? await settingsRepo.getSettings() : null; // review N2: one read
+      const on = !settings || settings.ministryConfig.modules.notices === 'on';
       const since = new Date(now().getTime() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString();
+      // ponytail: every row of the last 30 days, filtered in JS; push the recipient filter into SQL past a few thousand rows.
       const all = await repo.findSince(since);
       const quad = cohortScoped(actor) ? actor.quad : null;
       // A leader row for a non-junior login: only the leader it names in ?leaderId, and only one in its scope (no ID-check
@@ -99,8 +102,7 @@ export function makeNoticeService(
       if (actor.role === 'leader') leaderId = actor.leaderId ?? null;
       else if (opts?.leaderId && push && cohortScoped(actor)) {
         const l = await push.leaders.findById(opts.leaderId);
-        const structure = settingsRepo ? (await settingsRepo.getSettings()).ministryConfig.structure : undefined;
-        if (l && leaderInScope(actor, l, structure)) leaderId = l.id;
+        if (l && leaderInScope(actor, l, settings?.ministryConfig.structure)) leaderId = l.id;
       }
       return all.filter((n) => {
         if (n.kind === 'notice') return on && (seesAll(actor) || (!!quad && n.recipients.includes(quad)));
