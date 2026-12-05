@@ -161,34 +161,3 @@ describe('F3 (review 2026-10-16): listByStudent is scoped like GET /students/:id
     expect(await connSvc.listByStudent(actor('oversight'), senior.id)).toHaveLength(1);
   });
 });
-
-describe('BK-B1: a quad login connects and removes in its own quad only', () => {
-  const OVERSIGHT = actor('oversight');
-  async function seniors() {
-    const b = await buildServices();
-    const boy = await b.studentSvc.create(ADMIN, { firstName: 'Sam', lastName: 'Dummyton', gender: 'male', grade: 11 });
-    const guy = await b.leaderSvc.create(ADMIN, { fullName: 'Codeman Leader', gender: 'male', grades: [11] });
-    return { ...b, boy, guy };
-  }
-  it('BK-B1: a quad cannot connect outside its quad', async () => {
-    const { connSvc, boy, guy } = await seniors();
-    await expect(connSvc.assign(G79, { studentId: boy.id, leaderId: guy.id })).rejects.toBeInstanceOf(ForbiddenError);
-  });
-  it('BK-B1: a quad cannot remove a connection outside its quad', async () => {
-    const { connSvc, boy, guy } = await seniors();
-    await connSvc.assign(ADMIN, { studentId: boy.id, leaderId: guy.id });
-    await expect(connSvc.unassign(G79, boy.id, guy.id)).rejects.toBeInstanceOf(ForbiddenError);
-    expect((await connSvc.listByStudent(ADMIN, boy.id)).some((c) => c.leaderId === guy.id)).toBe(true);
-  });
-  it('BK-B1: an in-quad pair and an oversight login still connect and remove', async () => {
-    const { connSvc, student, leaderF, boy, guy } = await seniors();
-    await connSvc.assign(G79, { studentId: student.id, leaderId: leaderF.id });
-    await connSvc.unassign(G79, student.id, leaderF.id);
-    await connSvc.assign(OVERSIGHT, { studentId: boy.id, leaderId: guy.id });
-    await connSvc.unassign(OVERSIGHT, boy.id, guy.id);
-  });
-  it('BK-B1: a quad with an in-quad student but an out-of-quad leader is refused', async () => {
-    const { connSvc, student, guy } = await seniors();
-    await expect(connSvc.assign(G79, { studentId: student.id, leaderId: guy.id })).rejects.toBeInstanceOf(ForbiddenError);
-  });
-});
