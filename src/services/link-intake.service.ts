@@ -92,6 +92,8 @@ export async function checkIntakeItem(repo: ILinkIntakeRepository, type: ActionT
     if (!(await repo.rows(mode, date)).some((r) => r.key === p.row)) throw new BadRequestError('This family is not in the plan. Refresh.');
     return;
   }
+  // L2 T17 (CH-X2): YS owns the Decline; a save on a declined row is refused (consentApprove targets a form, not a plan row).
+  if ((await repo.rows(mode, date)).some((r) => r.key === p.row && r.declined)) throw new BadRequestError('This one is declined. Undo the decline first.');
   if (now.getTime() - Date.parse(d.takenAt!) > INTAKE_STALE_MS) throw new IntakeStale();
   if (type === 'consentChoice') { // rev 28: a button on one consent plan row; no step keys to check (the console plans the steps from the mark)
     if (!(await repo.rows(mode, date)).some((r) => r.key === p.row)) throw new BadRequestError('This family is not in the plan. Refresh.');
@@ -336,7 +338,11 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       } catch { await d.errorLog?.record({ category: 'link', code: 'svc6m-failed', route: 'POST /sync/push/consentPlan' }); }
       for (const r of held) if (r.reason === INACTIVE_FLAG && r.svc6m === 0) Object.assign(r, { status: 'done', reason: '', outcome: 'Inactive: no services in 6 months' });
       const inputs = 'inputs' in req ? req.inputs : null;
-      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows);
+      // L2 (design 3.2): an Undo still open for this (mode, date) wins over the console's old pushed mark.
+      const undoOpen = new Set((await d.link.listActions({ types: ['intakeMark'], statuses: ['pending', 'claimed'] }))
+        .map((a) => a.payload as { mode?: string; date?: string; row?: string; mark?: string })
+        .filter((x) => x.mark === 'undo' && x.mode === mode && x.date === req.date).map((x) => String(x.row)));
+      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen });
       cache.clear(); // I-1 fix 4: a push is new data
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };
     },

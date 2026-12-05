@@ -908,6 +908,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     try {
       const row = await d.link.insertAction({ id: it.id, type: it.type, payload: p, note, dedupeKey: key,
         serviceDate, studentId, personId, createdBy: c.actor.id, leaderId: me.id, leaderName: me.name, ...(supersede ? { supersede } : {}) });
+      // L2 T17 (CH-X2): YS owns the Decline, set on accept after the outbox insert (the intakeMark stays queued: the console mirrors it, 3.5).
+      const mk = p as { mode?: string; date?: string; row?: string; mark?: string };
+      if (it.type === 'intakeMark' && d.intake && (mk.mode === 'intake' || mk.mode === 'consent') && (mk.mark === 'decline' || mk.mark === 'undo')) {
+        await d.intake.setDeclined(mk.mode, mk.date!, String(mk.row), mk.mark === 'decline');
+      }
       return ok(row, 'saved');
     } catch (e) {
       if (e instanceof LinkIdExists) { // a concurrent flush stored the same id first (APP-72): re-read, then replay
