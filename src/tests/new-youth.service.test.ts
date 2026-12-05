@@ -15,7 +15,7 @@ const REF = expect.stringMatching(APP_REF_RE);
 const studentHtml = readFileSync(join(__dirname, 'fixtures/elvanto-student-form.html'), 'utf8');
 const parentHtml = readFileSync(join(__dirname, 'fixtures/elvanto-parent-form.html'), 'utf8');
 const ADMIN: Actor = { id: 'a-admin', role: 'admin' as any, displayName: 'A', grade: null as any, quad: null as any };
-const GRADE: Actor = { id: 'a-grade', role: 'grade' as any, displayName: 'G', grade: 9 as any, quad: null as any };
+const GRADE: Actor = { id: 'a-grade', role: 'quad', displayName: 'G', grade: null, quad: 'g79' }; // L1: was a grade login
 const LEADER: Actor = { id: 'a-leader', role: 'leader' as any, displayName: 'L', grade: null as any, quad: null as any };
 
 const INPUT = {
@@ -91,7 +91,7 @@ describe('NewYouthService.send', () => {
     expect((await svc.send(LEADER, INPUT)).ref).toBe(r.ref); // a repeat answers with the same send
   });
 
-  it.each([['leader', LEADER], ['grade', GRADE]] as const)('admin-only mode: %s gets 404 ModuleDisabled and nothing is fetched', async (_n, who) => {
+  it.each([['leader', LEADER], ['quad', GRADE]] as const)('admin-only mode: %s gets 404 ModuleDisabled and nothing is fetched', async (_n, who) => {
     const f = fakeFetch();
     const svc = makeNewYouthService(await settingsWith('admin'), { fetchFn: f.fetchFn, live: true });
     await expect(svc.send(who, INPUT)).rejects.toMatchObject({ statusCode: 404 });

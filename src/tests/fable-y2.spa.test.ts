@@ -19,7 +19,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 describe('Y2-1 the pill is not in #lk-top', () => {
   const queued = [{ kind: 'action', id: 'a1' }];
   const mk = (extra: Record<string, any> = {}) => {
-    const els: Record<string, { innerHTML: string }> = { 'lk-top': { innerHTML: '' }, 'lk-pill': { innerHTML: '' } };
+    const els: Record<string, { innerHTML: string }> = { 'lk-top': { innerHTML: '' }, 'lk-st': { innerHTML: '' } }; // L3 Y21: the status line host
     const env = {
       LINK: { red: false, people: {}, gres: {}, fres: {}, mres: {}, flash: false }, S: { page: 'link-checkin' },
       _lkQGet: () => queued, _lkSay: (a: string) => a, _lkBanner: () => '<div class="lk-alert">banner</div>',
@@ -27,22 +27,22 @@ describe('Y2-1 the pill is not in #lk-top', () => {
       document: { getElementById: (id: string) => els[id] || null },
       ...extra,
     };
-    return { fns: withStubs(['_lkPill', '_lkTop', '_lkPh', '_lkRefreshView'], env), els };
+    return { fns: withStubs(['_lkPill', '_stHtml', '_lkTop', '_lkPh', '_lkRefreshView'], env), els };
   };
   it('the HTML that fills #lk-top holds no lk-pill; the title-row host does', () => {
     const { fns } = mk();
-    expect(fns._lkTop([])).not.toContain('lk-pill');
+    expect(fns._lkTop([])).not.toContain('class="st '); // L3 Y21: the status line, not a pill
     expect(fns._lkTop([])).toContain('banner');
     const row = fns._lkPh('Check-in');
     expect(row).toContain('<h1>Check-in</h1>');
-    expect(row).toContain('id="lk-pill"');
-    expect(row).toContain('lk-pill wait');
+    expect(row).toContain('id="lk-st"'); // L3 Y21
+    expect(row).toContain('st st-wait');
   });
   it('a refresh repaints the pill host and leaves the banner host without a pill', () => {
     const { fns, els } = mk();
     fns._lkRefreshView();
-    expect(els['lk-pill']!.innerHTML).toContain('lk-pill wait');
-    expect(els['lk-top']!.innerHTML).not.toContain('lk-pill');
+    expect(els['lk-st']!.innerHTML).toContain('st st-wait'); // L3 Y21
+    expect(els['lk-top']!.innerHTML).not.toContain('class="st ');
   });
 });
 
@@ -421,7 +421,7 @@ describe('Y2-11 grade filter saves are chained per leader', () => {
     try {
       const patches: any[] = [], rejects: Array<(e: Error) => void> = [], toasts: string[] = [];
       const env: Record<string, any> = {
-        _vgLocal: {}, _vgBusy: {}, _vgTimer: null, _previewStash: null, getMyLeaderId: () => 'L1', _vgLeader: () => null, _vgRepaint: () => {}, toast: (m: string) => toasts.push(m),
+        _vgLocal: {}, _vgBusy: {}, _vgTimer: null, _previewStash: null, getMyLeaderId: () => 'L1', _vgLeader: () => null, _vgRepaint: () => {}, toast: (m: string) => toasts.push(m), toastErr: (m: string) => toasts.push(m), /* L3 Y12: error paths call toastErr */
         API: { patch: (_p: string, b: any) => { patches.push(b); return new Promise((res, rej) => { rejects.push(rej); void res; }); } },
       };
       const fns = withStubs(['_vgSet', '_vgSave', '_vgReset'], env);
@@ -464,7 +464,7 @@ describe('Y3-5 the dead newYouthForms fallback is gone from the SPA', () => {
 
 describe('C1-3 the leader line for a refused saved-before', () => {
   it('_lkStatusText says to check in Elvanto', () => {
-    const f = withStubs(['_lkStatusText'], { LK_OFFLINE_MS: 900000 });
+    const f = withStubs(['_lkStatusText', '_lkTellAdmin'], { LK_OFFLINE_MS: 900000, _lkSay: (b: string) => b });
     expect(f._lkStatusText({ status: 'refused', type: 'completeStep', reason: 'saved-before' })).toBe('Saved before but not showing in Elvanto. Check in Elvanto.');
   });
 });
@@ -526,15 +526,15 @@ describe('Gate: .lk-ph title, pill and toast CSS', () => {
   // A pin: the layout itself was checked in a real browser at 360 and 320 (Lifegroup report with the 2-line "Sent. Waiting for Elvanto." pill).
   const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
   it('the title is the fixed item (no ellipsis) and the pill shrinks and wraps', () => {
-    const h1 = /\.lk-ph h1\{([^}]*)\}/.exec(css)![1]!, pill = /\.lk-ph \.lk-pill\{([^}]*)\}/.exec(css)![1]!;
+    const h1 = /\.lk-ph h1\{([^}]*)\}/.exec(css)![1]!, pill = /\.lk-ph \.st\{([^}]*)\}/.exec(css)![1]!;
     expect(h1).toContain('flex:none');
     expect(h1).not.toMatch(/ellipsis|overflow/);
     expect(pill).toContain('flex:0 1 auto');
     expect(pill).toContain('min-width:0');
   });
   it('toasts have an opaque background; the Undo button is 44px', () => {
-    expect(/\n\.lk-toast\{position:fixed[^}]*\}/.exec(css)![0]).toMatch(/background:#111827/);
+    // L3 Y13: one toast (no .lk-toast); its action takes taps
     expect(/\n#toast\{position:fixed[^}]*\}/.exec(css)![0]).toMatch(/background:#111827/);
-    expect(css).toMatch(/\.lk-toast \.btn\{[^}]*min-height:44px/);
+    expect(css).toMatch(/\.toast-act\{pointer-events:auto/);
   });
 });

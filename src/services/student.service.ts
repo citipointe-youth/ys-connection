@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { assertCan, can, canAccessGender, canAccessStudent, studentRecordVisible, type StructureScope } from './access-control';
+import { assertCan, cohortScoped, can, canAccessGender, canAccessStudent, studentRecordVisible, type StructureScope } from './access-control';
 import type { IStudentRepository, ISettingsRepository, IConnectionRepository, IPrayerRepository, IServiceSessionRepository, IServiceAttendanceRepository, ILifegroupWeekRepository, ILifegroupAttendanceRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { Student } from '../core/entities/student';
@@ -8,7 +9,7 @@ import type { Status } from '../core/link-types';
 import type { Actor } from '../core/entities/user';
 import { computeQuad } from '../core/types/enums';
 import { MINISTRY_CONFIG_DEFAULTS, assertGradesInRange } from '../core/ministry-config';
-import { NotFoundError } from '../core/errors/app-error';
+import { AppError, NotFoundError } from '../core/errors/app-error';
 import { makeDnc, type Contact, type ContactState, type Dnc } from './dnc';
 import { isRealDob } from './terms';
 import { offRoster } from './link-rules';
@@ -22,8 +23,8 @@ export interface PhoneEditView { allowed: boolean; /** F-03: the matched roster 
 export type StudentDetail = StudentView & { /** L2 (design 1.3): the contact state with its dates (replaces consentStatus) */ contactDetail: Contact; phoneEdit: PhoneEditView };
 
 const CreateStudentSchema = z.object({
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
+  firstName: typedName(60),
+  lastName: typedName(60),
   gender: z.enum(['male', 'female', 'other']),
   grade: z.number().int().min(6).max(12).nullable().optional(),
   mobile: z.string().nullable().optional(),
@@ -147,7 +148,7 @@ export function makeStudentService(
       // `crossGrade` widens this to "own gender only" — used by Connect Setup's Add
       // Students picker so a leader whose grades have been broadened (self-service,
       // see updateGrades) can actually be offered students from that other grade.
-      else if (actor.role === 'grade' || actor.role === 'quad') {
+      else if (cohortScoped(actor)) {
         students = filter?.crossGrade
           ? students.filter((s) => canAccessGender(actor, s.gender, structure))
           : students.filter((s) => canAccessStudent(actor, s.grade, s.gender, structure));
@@ -230,6 +231,12 @@ export function makeStudentService(
       assertGradesInRange((settingsRepo ? (await settingsRepo.getSettings()).ministryConfig : MINISTRY_CONFIG_DEFAULTS).structure, [patch.grade]);
       const gender = patch.gender ?? existing.gender;
       const grade = patch.grade !== undefined ? (patch.grade ?? null) : existing.grade;
+      if (cohortScoped(actor)) { // M3 (L1): quad oversight cannot move a student out of its quad
+        const structure = await structureScope();
+        if (!canAccessStudent(actor, existing.grade, existing.gender, structure) || !canAccessStudent(actor, grade, gender, structure)) {
+          throw new AppError('OUT_OF_SCOPE', 'This is not in your group.', 403);
+        }
+      }
       return repo.save({
         ...existing,
         ...patch,

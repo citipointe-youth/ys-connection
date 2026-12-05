@@ -10,9 +10,8 @@ import { quadLabelFor, QUAD_USERNAMES } from '../core/types/enums';
 
 export type CohortModel = 'grades-quads' | 'none';
 
-export type TargetAccountSpec =
-  | { role: 'grade'; username: string; displayName: string; grades: number[]; gender: 'male' | 'female' }
-  | { role: 'quad'; username: string; displayName: string; quad: 'g79' | 'b79' | 'g1012' | 'b1012' };
+// L1 (AD-X5, decision 9): no Grade role, so the only cohort logins are the four quads.
+export type TargetAccountSpec = { role: 'quad'; username: string; displayName: string; quad: 'g79' | 'b79' | 'g1012' | 'b1012' };
 
 export interface ExistingAccountLite {
   id: string;
@@ -20,13 +19,7 @@ export interface ExistingAccountLite {
   email: string;
   displayName: string;
   status: string;
-  // Optional: when supplied, lets planCohortAccountLayout also detect a
-  // username-matched account whose actual grades/gender/quad have drifted
-  // from what that username's target spec expects (see `mismatched` below).
-  // Omit (or leave undefined) to skip that check for a given account —
-  // existing callers/tests that don't have this data keep working unchanged.
-  grades?: number[] | null;
-  gender?: string | null;
+  // Optional: when supplied, a username-matched quad account whose quad has drifted is listed in `mismatched`.
   quad?: string | null;
 }
 
@@ -50,88 +43,13 @@ export interface CohortLayoutPlan {
   mismatched: CohortLayoutMismatch[];
 }
 
-// "Grade N" | "Grades N–M" — mirrors the SPA's gradeBadgeLabel()/gradesLabel()
-// for a contiguous bracket (all brackets built by gradeBrackets() below are
-// contiguous, so the non-contiguous ", "-joined case never applies here).
-function gradeWordLabel(grades: number[], gradeWord: string): string {
-  const g = [...grades].sort((a, b) => a - b);
-  const nums = g.length > 1 ? `${g[0]}–${g[g.length - 1]}` : String(g[0]);
-  return `${gradeWord}${g.length > 1 ? 's' : ''} ${nums}`;
-}
-
-// Split [gradeMin, gradeMax] into brackets, anchored from the TOP down in
-// pairs — the default 7-12 range yields [[7,8],[9,10],[11,12]] (bug 8's
-// "boys and girls 7/8, 9/10, 11/12"). Anything below the top two pairs folds
-// into ONE lowest bracket instead of spawning a separate one: with Grade 6
-// included (gradeMin 6), the range 6-12 yields [[6,7,8],[9,10],[11,12]] — the
-// 7/8 account widens to 6-7-8, it does NOT become a 4th account (bug 8
-// follow-up, 2026-07-11 — "the 7,8 account should include grade 6, not a
-// separate grade 6 account"). gradeMax is always 12 in practice (the Youth
-// Setup UI no longer exposes it), but this stays generic over both bounds.
-export function gradeBrackets(gradeMin: number, gradeMax: number): number[][] {
-  const top: number[][] = [];
-  let g = gradeMax;
-  while (g - 1 >= gradeMin + 2) { top.unshift([g - 1, g]); g -= 2; }
-  const lowest: number[] = [];
-  for (let n = gradeMin; n <= g; n++) lowest.push(n);
-  if (lowest.length) top.unshift(lowest);
-  return top;
-}
-
 const QUAD_TARGETS = ['g79', 'b79', 'g1012', 'b1012'] as const;
 
-// The full target account set for a cohort model — 'none' (Simple) is the 6
-// grade-bracket accounts; 'grades-quads' (Complex) is one account per grade
-// per gender plus the 4 quads (mirrors the app's own seed layout). With Simple
-// (Junior/Senior) logins on, Complex is the 4 quads only, with the Junior/Senior names.
-export function buildTargetAccounts(
-  targetCohort: CohortModel,
-  gradeMin: number,
-  gradeMax: number,
-  gradeWord: string,
-  simple = false,
-): TargetAccountSpec[] {
-  const out: TargetAccountSpec[] = [];
-  const genders: { gender: 'male' | 'female'; label: string; suffix: 'g' | 'b' }[] = [
-    { gender: 'female', label: 'Girls', suffix: 'g' },
-    { gender: 'male', label: 'Boys', suffix: 'b' },
-  ];
-  if (targetCohort === 'none') {
-    for (const bracket of gradeBrackets(gradeMin, gradeMax)) {
-      for (const g of genders) {
-        out.push({
-          role: 'grade',
-          username: `grade${bracket.join('')}${g.suffix}`,
-          displayName: `${gradeWordLabel(bracket, gradeWord)} ${g.label}`,
-          grades: bracket,
-          gender: g.gender,
-        });
-      }
-    }
-  } else {
-    for (let grade = gradeMin; grade <= gradeMax && !simple; grade++) {
-      for (const g of genders) {
-        out.push({
-          role: 'grade',
-          username: `grade${grade}${g.suffix}`,
-          displayName: `${gradeWordLabel([grade], gradeWord)} ${g.label}`,
-          grades: [grade],
-          gender: g.gender,
-        });
-      }
-    }
-    for (const q of QUAD_TARGETS) {
-      out.push({ role: 'quad', username: QUAD_USERNAMES[q], displayName: quadLabelFor(q), quad: q });
-    }
-  }
-  return out;
-}
-
-function sameGradeSet(a: number[] | null | undefined, b: number[]): boolean {
-  if (!a || a.length !== b.length) return false;
-  const as = [...a].sort((x, y) => x - y);
-  const bs = [...b].sort((x, y) => x - y);
-  return as.every((v, i) => v === bs[i]);
+// The target account set for a cohort model: Simple ('none', "Oversight and leaders") has no cohort logins;
+// Complex ('grades-quads') is the four quads.
+export function buildTargetAccounts(targetCohort: CohortModel): TargetAccountSpec[] {
+  if (targetCohort === 'none') return [];
+  return QUAD_TARGETS.map((q) => ({ role: 'quad' as const, username: QUAD_USERNAMES[q], displayName: quadLabelFor(q), quad: q }));
 }
 
 // Compares a username-matched existing account against the target spec that
@@ -143,18 +61,10 @@ function findMismatchReason(existingAcct: ExistingAccountLite, target: TargetAcc
   if (existingAcct.role !== target.role) {
     return `expected role "${target.role}", found "${existingAcct.role}"`;
   }
-  const reasons: string[] = [];
-  if (target.role === 'grade') {
-    if (existingAcct.grades !== undefined && !sameGradeSet(existingAcct.grades, target.grades)) {
-      reasons.push(`expected grades [${target.grades.join(',')}], found [${(existingAcct.grades || []).join(',')}]`);
-    }
-    if (existingAcct.gender !== undefined && existingAcct.gender !== target.gender) {
-      reasons.push(`expected gender "${target.gender}", found "${existingAcct.gender ?? 'none'}"`);
-    }
-  } else if (existingAcct.quad !== undefined && existingAcct.quad !== target.quad) {
-    reasons.push(`expected quad "${target.quad}", found "${existingAcct.quad ?? 'none'}"`);
+  if (existingAcct.quad !== undefined && existingAcct.quad !== target.quad) {
+    return `expected quad "${target.quad}", found "${existingAcct.quad ?? 'none'}"`;
   }
-  return reasons.length ? reasons.join('; ') : null;
+  return null;
 }
 
 // Diff the target account set against what already exists. Accounts are
@@ -170,13 +80,9 @@ function findMismatchReason(existingAcct: ExistingAccountLite, target: TargetAcc
 // "never silently edit" rule as everything else here.
 export function planCohortAccountLayout(
   targetCohort: CohortModel,
-  gradeMin: number,
-  gradeMax: number,
-  gradeWord: string,
   existing: ExistingAccountLite[],
-  simple = false,
 ): CohortLayoutPlan {
-  const targets = buildTargetAccounts(targetCohort, gradeMin, gradeMax, gradeWord, simple);
+  const targets = buildTargetAccounts(targetCohort);
   const existingUsernames = new Set(existing.map((u) => u.email.toLowerCase()));
   const targetUsernames = new Set(targets.map((t) => t.username.toLowerCase()));
   const targetsByUsername = new Map(targets.map((t) => [t.username.toLowerCase(), t]));

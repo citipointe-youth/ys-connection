@@ -36,7 +36,7 @@ import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import { checkIntakeItem, consentsGate, intakeGate, isIntakeType } from './link-intake.service';
 import {
-  can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, genderScopeOf, isAdminRole, leaderInScope, modeAllows, studentRecordVisible, type StructureScope,
+  can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
 import {
@@ -350,7 +350,7 @@ function currentOf(f: LinkFlowRow, assigned: Leader | undefined, leaders: Leader
 /** T6: a youth roster person this login may pick (admin/oversight: anyone; else grade, then gender when known). */
 // F-50(a): unknown gender is visible only to a login with no gender scope (as flowRowVisible).
 export function personVisible(a: Actor, r: LinkRosterRow, s: StructureScope): boolean {
-  return isAdminRole(a) || (canAccessGrade(a, r.grade, s) && (r.gender ? canAccessGender(a, r.gender, s) : genderScopeOf(a, s) == null));
+  return seesAll(a) || (canAccessGrade(a, r.grade, s) && (r.gender ? canAccessGender(a, r.gender, s) : genderScopeOf(a, s) == null));
 }
 /** T10: the three link screens, each its own module mode (ministryConfig.modules). */
 type Feature = (typeof LINK_FEATURES)[number];
@@ -740,7 +740,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       Object.assign(tgt, { kind: 'person', id: mp.personId,
         name: r ? fullName(r) : g.members.find((m) => m.personId === mp.personId)?.name ?? null });
       if (!groupVisible(c.actor, g, c.structure) && !(await leadsGroup(c, g, it.leaderId ?? null))) throw new ForbiddenError('This group is not one of yours.');
-      if (!canEditGroupMembers(c.actor, await leadsGroup(c, g, me.id))) {
+      if (!canEditGroupMembers(c.actor, await leadsGroup(c, g, me.id), groupVisible(c.actor, g, c.structure))) {
         throw new ForbiddenError('Only a leader of this group can change who is in it.');
       }
       personId = mp.personId;
@@ -811,6 +811,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (!leaders.some((l) => l.active && personOf(l) === to && (fitsRow(l, row, byRoster) || l.id === current?.id))) {
           throw new BadRequestError('Pick a leader from the list.');
         }
+        // L1 (G1-20): quad oversight hands a row only to a leader of its own quad.
+        if (!leaders.some((l) => l.active && personOf(l) === to && leaderInScope(c.actor, l, c.structure))) throw new ForbiddenError('Pick a leader from your group.');
       }
       if (it.type === 'completeStep') {
         // 2026-10-24 (ruling Q4, r21 rule kept): only the admin or an oversight login picks who gets the next step, and only a leader who
@@ -830,6 +832,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
             throw new BadRequestError('Pick a leader from the list.');
           }
           if (pa.assignTo && !offers(pa.assignTo)) throw new BadRequestError("Elvanto doesn't offer that leader for the next step. Pick another, or leave it to Elvanto.");
+          // L1 (G1-20): quad oversight hands the next step only to a leader of its own quad.
+          if (pa.assignTo && !leaders.some((l) => l.active && personOf(l) === pa.assignTo && leaderInScope(c.actor, l, c.structure))) throw new ForbiddenError('Pick a leader from your group.');
         } else {
           delete pa.assignTo;
           const to = current ? personOf(current) : null;
@@ -1033,7 +1037,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // Y6c: the DNC state is for admin/oversight only, and only once a link screen is on (one roster read, in parallel).
       const mods = settings.ministryConfig.modules;
       const boss = isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
-      const [consoles, mirrors, roster] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null]);
+      const [consoles, mirrors, roster0] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null]);
+      // L1: quad oversight's DNC state counts its own quad's roster rows only.
+      const roster = roster0 && !seesAll(actor) ? roster0.filter((r) => personVisible(actor, r, settings.ministryConfig.structure)) : roster0;
       const n = newest(consoles);
       const console = n
         ? { lastSeenAt: n.lastSeenAt, online: t - Date.parse(n.lastSeenAt) <= (2 * n.pollSeconds + 60) * 1000,
@@ -1245,7 +1251,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const [flows, roster, open, assigns, leaders, pushed, consoles, mirrors] = await Promise.all([c.flows(), c.roster(),
         d.link.listActions({ types: FLOW_ROW_TYPES, statuses: OPEN }), d.link.flowAssignments(), c.leaders(), d.link.flowSteps(), c.consoles(), c.mirror()]);
       const done = await d.link.listActions({ types: FLOW_ROW_TYPES, statuses: ['sent', 'refused', 'cancelled'], serviceDateFrom: addDays(c.today, -FLOW_BACK_DAYS) });
-      const seesDnc = isAdminRole(actor); // R1: admin/oversight keep a DO NOT CONTACT person's number (and see the banner)
+      // R1: admin/oversight keep a DO NOT CONTACT person's number (and see the banner); L1: quad oversight per row, its quad's only.
+      const seesDnc = (f: LinkFlowRow) => { const r = f.personId ? byId.get(f.personId) : undefined;
+        return canSeeDncPhones(actor, { grade: f.grade ?? r?.grade ?? null, gender: f.gender ?? r?.gender ?? null }, c.structure); };
       const now = clock();
       const people = peopleFlowOf(flows, now, c.time.timeZone, peoplePrefix(c.settings));
       const cRows = flows.some((f) => isConsentStep(f, people)) ? await c.consentRows() : []; // R4: one light read, only with a step 0
@@ -1261,7 +1269,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           const consent = shownConsent(f, byId), dnc = isDnc(consent) || isDnc(f.personId ? byId.get(f.personId)?.consent : undefined);
           return { rowId: f.rowId, flowId: f.flowId, stepId: f.stepId, flowName: f.flowName, stepName: f.stepName,
             stepOrder: f.stepOrder, personId: f.personId, name: f.name, due: f.due, assignedTo: f.assignedTo, openAction: o ? view(o) : null,
-            grade: f.grade, gender: f.gender, mobile: dnc && !seesDnc ? null : f.mobile, mobileIsParent: f.mobileIsParent, serviceVisits: f.serviceVisits ?? null,
+            grade: f.grade, gender: f.gender, mobile: dnc && !seesDnc(f) ? null : f.mobile, mobileIsParent: f.mobileIsParent, serviceVisits: f.serviceVisits ?? null,
             assignedLeaderId: l?.id ?? null, assignedLeaderName: l?.fullName ?? null, ...currentFields(currentOf(f, l, leaders), personOf),
             consent, dnc, consentStep: isConsentStep(f, people), ...consentWait(f, consent, cRows, now, people, c.time),
             ...refusedLast(o, done.filter((r) => (r.payload as { rowId?: string }).rowId === f.rowId)) };
@@ -1275,7 +1283,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // S5: the console is reading the flows now (progress posted after the last flows push landed)
       const progress = progressOf(newest(consoles), 'flows', clock().getTime(), mirrors.find((m) => m.kind === 'flows')?.appliedAt ?? null);
       // 2026-10-24 (replaces r21 assignees): the Assigned to picker's leaders, admin/oversight only (they alone pick or reassign).
-      const pick = (): FlowLeader[] => leaders.filter((l) => l.active).sort((a, b) => a.fullName.localeCompare(b.fullName))
+      const pick = (): FlowLeader[] => leaders.filter((l) => l.active && leaderInScope(actor, l, c.structure)).sort((a, b) => a.fullName.localeCompare(b.fullName))
         .map((l) => ({ id: l.id, name: l.fullName, personId: personOf(l), gender: l.gender, grades: [...l.grades] }));
       return { rows, ...(isAdminRole(actor) ? { leaders: pick() } : {}), steps: [...steps.values()].filter((s) => !stepHidden(actor, s, hidden)) // T11: admin/oversight see every step
         .sort((a, b) => a.flowName.localeCompare(b.flowName) || a.stepOrder - b.stepOrder), progress };
@@ -1344,7 +1352,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return { id: r.id, type: r.type, personId: pid, name: x ? fullName(x) : null, status: r.status, reason: r.reason,
           createdAt: r.createdAt, resultAt: r.resultAt };
       });
-      return { groupId: g.groupId, canEdit: canEditGroupMembers(actor, await leadsGroup(c, g, me.id)), members, changes };
+      return { groupId: g.groupId, canEdit: canEditGroupMembers(actor, await leadsGroup(c, g, me.id), groupVisible(actor, g, c.structure)), members, changes };
     },
 
     async youth(actor, q) {
@@ -1383,6 +1391,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (!l || !rows.some((f) => fitsRow(l, f, byId) || currentOf(f, assigned, leaders)?.id === l.id)) {
           throw new BadRequestError('Pick a leader from the list.');
         }
+        if (!leaderInScope(actor, l, c.structure)) throw new ForbiddenError('Pick a leader from your group.'); // L1 (G1-20)
       }
       await d.link.setFlowAssign({ ...b, assignedBy: await c.login() });
       return { ok: true };

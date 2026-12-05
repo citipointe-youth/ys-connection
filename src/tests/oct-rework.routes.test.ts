@@ -32,7 +32,7 @@ describe('oct rework routes (memory mode, seeded)', () => {
     leaderId = l.id;
     server = createApp(buildRoutes(services), services.auth, services.health).listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    for (const u of ['admin', 'juniorgirls', 'grade7']) tokens[u] = await login(u);
+    for (const u of ['admin', 'juniorgirls']) tokens[u] = await login(u);
   });
   afterAll(() => { server.close(); });
 
@@ -50,9 +50,6 @@ describe('oct rework routes (memory mode, seeded)', () => {
     const r = await patch(tokens['juniorgirls']!, { grades: [7] });
     expect(r.status).toBe(200);
     expect((await j(r)).viewGrades).toEqual([7]);
-  });
-  it('grade login is refused', async () => {
-    expect((await patch(tokens['grade7']!, { grades: [7] })).status).toBe(403);
   });
   it('GET /bus/run/cars: no token -> 401 JSON', async () => {
     const r = await cars(null);

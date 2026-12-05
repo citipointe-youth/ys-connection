@@ -17,7 +17,7 @@ import { elvantoReady, checkForms, checkBusForm, formUrl, type FormCheck, type F
 // The optional roles a ministry can switch off in Setup (Admin always exists
 // and isn't toggleable — see ministry-config.ts). User.role values match these
 // names exactly, so no extra mapping is needed to find the accounts a toggle covers.
-const OPTIONAL_ROLES: Exclude<UserRole, 'admin'>[] = ['oversight', 'grade', 'quad', 'leader'];
+const OPTIONAL_ROLES: Exclude<UserRole, 'admin'>[] = ['oversight', 'quad', 'leader'];
 
 const SettingsPatchSchema = z.object({
   termGapDays: z.number().int().min(1).optional(),
@@ -160,7 +160,6 @@ export function makeSettingsService(
       // on a flip, so a half-applied flip (a failed save mid-loop) is repaired by saving again.
       let simpleFlip = false;
       let simpleOnNow = false;
-      let retire: User[] = [];
       let intakeOff = false;
 
       if (ministryConfigPatch !== undefined) {
@@ -170,14 +169,7 @@ export function makeSettingsService(
           || (base?.prayers !== undefined && base.prayers !== cur.modules.prayers)) {
           throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
         }
-        // retiredGradeIds / gradeRoleWasOn are SERVER-OWNED: drop them from any client patch
-        // (stale draft, second tab, settings file, raw PATCH) so the stored values carry forward.
         let cleanPatch: Record<string, unknown> = ministryConfigPatch;
-        const loginsPatch = ministryConfigPatch['logins'];
-        if (loginsPatch && typeof loginsPatch === 'object' && !Array.isArray(loginsPatch)) {
-          const { retiredGradeIds: _r, gradeRoleWasOn: _w, ...rest } = loginsPatch as Record<string, unknown>;
-          cleanPatch = { ...ministryConfigPatch, logins: rest };
-        }
         // Bus consent check stamps are push-only (ingestBusConsentForms): a settings save keeps the stored values, so a
         // stale SPA echo never overwrites a newer console check.
         const busPatch = cleanPatch['busMinistry'];
@@ -218,32 +210,13 @@ export function makeSettingsService(
           // grades-quads cohort model and the Quad role) or Oversight and leaders (cohort model none, no Quad role).
           // A half-and-half state is refused. Grade 6 is junior since T13, so Include Grade 6 is fine.
           if ((merged.structure.cohortModel === 'grades-quads') !== merged.roles.enabled.quad) throw new BadRequestError(LOGIN_STYLE_MSG);
-          merged.roles.enabled.grade = false;
-          // Every active grade login is retired and listed (normally none while on).
-          retire = (await users.findByRole('grade')).filter((u) => u.status === 'active');
-          const listed = wasOn ? cur.logins.retiredGradeIds : [];
-          merged.logins.retiredGradeIds = [...new Set([...listed, ...retire.map((u) => u.id)])];
-          if (!wasOn) merged.logins.gradeRoleWasOn = cur.roles.enabled.grade;
-        } else if (wasOn) {
-          merged.roles.enabled.grade = cur.logins.gradeRoleWasOn;
-          // Restore BEFORE the write that clears the list: a failure here leaves the stored
-          // config (Simple on, full list) untouched, and saving OFF again finishes the job.
-          // Only ids that still exist, are still grade logins and are still inactive come back.
-          for (const id of cur.logins.retiredGradeIds) {
-            const u = await users.findById(id);
-            if (u && u.role === 'grade' && u.status === 'inactive') {
-              await users.save({ ...u, status: 'active', updatedAt: new Date().toISOString() });
-            }
-          }
-          merged.logins.retiredGradeIds = [];
-        }
+        } // L1 (AD-X5): no Grade role, so no grade logins to retire or restore.
         update.ministryConfig = merged;
         intakeOff = merged.modules.intakeAdmin === 'off' && cur.modules.intakeAdmin === 'on';
 
         const before = cur.roles?.enabled;
         const after = merged.roles.enabled;
-        // While Simple is on, the retire list above is the only path for grade logins.
-        rolesJustDisabled = OPTIONAL_ROLES.filter((r) => before?.[r] !== false && after[r] === false && !(isOn && r === 'grade'));
+        rolesJustDisabled = OPTIONAL_ROLES.filter((r) => before?.[r] !== false && after[r] === false);
       }
 
       if (Object.keys(patch).length > 0) {
@@ -266,7 +239,6 @@ export function makeSettingsService(
       invalidateTrendsCache();
       invalidateLgStatsCache();
 
-      for (const u of retire) await users.save({ ...u, status: 'inactive', updatedAt: new Date().toISOString() });
       if (intakeOff) await onIntakeOff?.();
 
       // A role toggled OFF in Setup deactivates every currently-active account of

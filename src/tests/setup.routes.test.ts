@@ -99,12 +99,12 @@ describe('setup routes (memory mode, empty user repo)', () => {
     } finally { s2.close(); }
   });
 
-  it('8. POST /bus/google-check: no auth -> 401; grade user -> 403; admin -> 400 when Google is not set up', async () => {
+  it('8. POST /bus/google-check: no auth -> 401; quad user -> 403; admin -> 400 when Google is not set up', async () => {
     expect((await post('/bus/google-check', {})).status).toBe(401);
     const now = new Date().toISOString();
     await services.users.save({
-      id: 'grade-user-1', displayName: 'G', email: 'grade9g', role: 'grade', grade: 9, grades: [9], gender: 'female',
-      quad: null, leaderId: null, status: 'active', mustChangePassword: false, createdAt: now, updatedAt: now,
+      id: 'grade-user-1', displayName: 'G', email: 'juniorgirls', role: 'quad', grade: null, grades: null, gender: null,
+      quad: 'g79', leaderId: null, status: 'active', mustChangePassword: false, createdAt: now, updatedAt: now,
     });
     const gradeToken = (await services.auth.issueTokenFor('grade-user-1'))!;
     expect((await post('/bus/google-check', {}, { authorization: `Bearer ${gradeToken}` })).status).toBe(403);

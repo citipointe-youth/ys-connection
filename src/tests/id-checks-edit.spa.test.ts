@@ -5,7 +5,7 @@ import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const FNS = ['esc', '_icJs', '_icDraftDropIf', '_icLetGo', '_icWaitFlying', '_icSectionTitle', '_icLastTime', '_icMine', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icEd', '_icAnswered', '_icHasContent',
-  '_icNew', '_icEdit', '_icStatusText', '_icEditHtml', 'renderIdCheckEdit', '_icTouch', '_icSet', '_icAns', '_icAsk', '_icNote', '_icSchedule',
+  '_icNew', '_icEdit', '_autosaveLine', '_icStatusText', '_icEditHtml', 'renderIdCheckEdit', '_icTouch', '_icSet', '_icAns', '_icAsk', '_icNote', '_icSchedule',
   '_icPaint', '_icFlush', '_icFinish', '_icClose', '_icWire', '_icResendDrafts', '_icClearLocal', '_icLogout', '_logoutLostText'];
 const CONSTS = ['_IC', '_IC_BTN', '_IC_BACKOFF'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
@@ -16,7 +16,7 @@ function setup(user = 'u1', store = new Map<string, string>()) {
   const puts: Put[] = [];
   const pages: string[] = [], toasts: string[] = [];
   let html = '';
-  const status: any = { textContent: '' };
+  const status: any = { textContent: '', set innerHTML(v: string) { this.textContent = v.replace(/<[^>]*>/g, ''); } }; // L3 Y15: the status line is painted as markup (Saving dots)
   const env: Record<string, any> = {
     S: { user: { id: user, role: 'oversight' } },
     fmtDay: (v: string) => 'D:' + v, _siteDay: () => '2026-10-30', _siteHHMM: () => '14:14', icS: () => '', _lkUuid: () => 'e1',

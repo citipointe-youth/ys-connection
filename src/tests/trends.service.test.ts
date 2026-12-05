@@ -96,16 +96,6 @@ describe('Trends Service', () => {
   });
 
   // TC51 — grad scoping works
-  it('TC51: grade-9 actor sees only grade-9 student attendance', async () => {
-    const { trendsSvc, studentSvc } = await makeServices();
-    // Add a grade-10 student who attends no sessions — they should not affect grade-9 view
-    await studentSvc.create(ADMIN, { firstName: 'Carol', lastName: 'White', gender: 'female', grade: 10 });
-    const data = await trendsSvc.get(actor('grade', { grade: 9 }));
-    // Grade-9 has 2 students (Alice + Bob)
-    // sess-2 both attend → totalAttended should be 2 for the final session
-    const lastSession = data.ministry.sessions[data.ministry.sessions.length - 1];
-    expect(lastSession?.totalAttended).toBe(2);
-  });
 
   // TC52 — previous-term trend shown in at-risk entry
   it('TC52: at-risk entry includes previous-term fields', async () => {

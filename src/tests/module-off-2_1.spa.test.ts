@@ -86,7 +86,7 @@ async function noticeHarness() {
   return { svc, settings };
 }
 describe('OFF-api: Notices refuses when off; turning alerts off always works', () => {
-  it('refuses list, send, remove, pushConfig and subscribe; unsubscribe still answers ok', async () => {
+  it('refuses send, remove, pushConfig and subscribe; the list holds no admin notice (L1 T9); unsubscribe still answers ok', async () => {
     const { svc, settings } = await noticeHarness();
     await setModules(settings, { notices: 'on' });
     const sent = await svc.send(ADMIN, { title: 'Camp', body: 'Bring a hat', recipients: ['b79'] });
@@ -94,7 +94,7 @@ describe('OFF-api: Notices refuses when off; turning alerts off always works', (
     const modsOn = await modulesOf(settings);
 
     await setModules(settings, { notices: 'off' });
-    await expect(svc.list(ADMIN)).rejects.toThrow(ModuleDisabledError);
+    expect(await svc.list(ADMIN)).toEqual([]); // L1 T9: the feed list answers whatever the module says; admin notices hide
     await expect(svc.send(ADMIN, { title: 'x', body: 'y', recipients: ['b79'] })).rejects.toThrow(ModuleDisabledError);
     await expect(svc.remove(ADMIN, sent.id)).rejects.toThrow(ModuleDisabledError);
     await expect(svc.pushConfig(ADMIN)).rejects.toThrow(ModuleDisabledError);

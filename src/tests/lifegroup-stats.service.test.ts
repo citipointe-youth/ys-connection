@@ -104,13 +104,6 @@ describe('Lifegroup Stats Service', () => {
     expect(g79.current.weeksRan).toBe(2);
   });
 
-  it('scopes to a single grade for a grade login', async () => {
-    const { statsSvc } = await setup();
-    const gradeActor: Actor = { id: 'g9', role: 'grade', displayName: 'G9', grade: 9, quad: null };
-    const data = await statsSvc.get(gradeActor);
-    expect(data.byGrade.map((g) => g.grade)).toEqual([9]);
-    expect(data.byQuad).toHaveLength(0); // grade logins don't get a quad breakdown
-  });
 
   it('individual lifegroup average divides by the weeks THAT group met, while the grade average divides by valid services', async () => {
     const r = makeRepos();

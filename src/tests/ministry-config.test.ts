@@ -18,7 +18,7 @@ describe('MinistryConfigSchema', () => {
     expect(MINISTRY_CONFIG_DEFAULTS.branding.logoImage).toBe(null);
     expect(MINISTRY_CONFIG_DEFAULTS.modules.connectionAudit).toBe(false); // module tree: Connection Audit needs New person form, off by default
     expect(MINISTRY_CONFIG_DEFAULTS.structure.cohortModel).toBe('grades-quads');
-    expect(MINISTRY_CONFIG_DEFAULTS.roles.enabled).toEqual({ oversight: true, grade: true, quad: true, leader: false });
+    expect(MINISTRY_CONFIG_DEFAULTS.roles.enabled).toEqual({ oversight: true, quad: true, leader: false });
   });
 
   it('rejects an invalid hex colour', () => {
@@ -116,7 +116,7 @@ describe('T10 link modules checkin / lifegroupReport / flows (off / admin / on)'
 describe('logins and modules.prayers (October rework)', () => {
   it('parses {} with Simple logins off and Prayers on', () => {
     const cfg = MinistryConfigSchema.parse({});
-    expect(cfg.logins).toEqual({ simple: false, retiredGradeIds: [], gradeRoleWasOn: true });
+    expect(cfg.logins).toEqual({ simple: false });
     expect(cfg.modules.prayers).toBe(true);
   });
 
@@ -129,18 +129,18 @@ describe('logins and modules.prayers (October rework)', () => {
       busMinistry: { churchAddress: '1 Church St', coordinatorLeaderIds: ['l1'] },
     };
     const cfg = MinistryConfigSchema.parse(old);
-    expect(cfg.logins).toEqual({ simple: false, retiredGradeIds: [], gradeRoleWasOn: true });
+    expect(cfg.logins).toEqual({ simple: false });
     expect(cfg.modules.prayers).toBe(true);
     expect(cfg.modules.busMinistry).toBe(true);
     expect(cfg.modules.newYouthForms).toBe('admin') // D9: legacy shadow reads as admin;
   });
 
-  it('mergeMinistryConfig deep-merges logins (keeps retiredGradeIds/gradeRoleWasOn)', () => {
-    const base = mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, {
-      logins: { simple: false, retiredGradeIds: ['u1', 'u2'], gradeRoleWasOn: false },
+  it('mergeMinistryConfig strips the old retiredGradeIds/gradeRoleWasOn and roles.enabled.grade (L1 decision 9)', () => {
+    const merged = mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, {
+      logins: { simple: true, retiredGradeIds: ['u1', 'u2'], gradeRoleWasOn: false }, roles: { enabled: { grade: true } },
     });
-    const merged = mergeMinistryConfig(base, { logins: { simple: true } });
-    expect(merged.logins).toEqual({ simple: true, retiredGradeIds: ['u1', 'u2'], gradeRoleWasOn: false });
+    expect(merged.logins).toEqual({ simple: true });
+    expect('grade' in merged.roles.enabled).toBe(false);
   });
 
   it('MINISTRY_CONFIG_DEFAULTS has logins.simple false and modules.prayers true', () => {

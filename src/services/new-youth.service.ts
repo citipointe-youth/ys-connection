@@ -1,5 +1,6 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { typedName } from '../core/validation/text';
 import type { Actor } from '../core/entities/user';
 import type { ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import { AppError, BadRequestError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
@@ -57,7 +58,7 @@ const LABELS: Record<string, string> = {
   parentGender: 'parent gender', send: 'request',
 };
 
-const name = z.string().trim().min(1).max(50).transform(EF.tidyName);
+const name = typedName(50).transform(EF.tidyName);
 const mobile = z.string().transform((v, ctx) => {
   const m = EF.toAuMobile(v);
   if (!m) { ctx.addIssue({ code: z.ZodIssueCode.custom }); return z.NEVER; }

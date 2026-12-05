@@ -17,6 +17,7 @@ import { BadRequestError, ConflictError, ForbiddenError, UnauthorizedError } fro
 export interface SetupCheck {
   id: string; label: string; state: 'ok' | 'fix' | 'optional';
   fix?: string; generate?: 'hex32' | 'base64key' | 'setupCode'; link?: string;
+  linkLabel?: string; // L9 Y1 (SU-Q8): the words on the row's link
 }
 export interface SetupStatus { needsAdmin: boolean; checks: SetupCheck[] }
 export interface SetupService {
@@ -50,7 +51,9 @@ async function onSeedPassword(u: User): Promise<boolean> {
   if (!p) { p = verifyPassword(LEGACY_SEED_PASSWORD, u.passwordHash).catch(() => false); seedPwCache.set(u.passwordHash, p); }
   return p;
 }
-const LINK_TOKEN_FIX = 'In Vercel, add LINK_SYNC_TOKEN (Production), 32+ characters, the same value as in the console (Advanced › Setup › YS link). Then redeploy.';
+// L9 Y2 (SU-B7): the fix lines name the console's setup block first (one instruction set with the console), then Generate.
+const LINK_TOKEN_FIX = "In Vercel, add LINK_SYNC_TOKEN (Production): the value from the console's setup block. Then redeploy. If it is lost, type a new one of 32+ characters in both places: here in Vercel, and in the console's YS link token row.";
+const blockFix = (name: string) => `In Vercel, add ${name}: the value from the console's setup block, or select Generate, then Copy. Then redeploy.`;
 
 export function makeSetupService(deps: {
   users: IUserRepository;
@@ -104,15 +107,15 @@ export function makeSetupService(deps: {
         version !== null && version >= LATEST_MIGRATION ? ok('schema', 'Database version') :
           fix('schema', 'Database version', 'The database is not up to date. In Vercel, open Deployments. Select Redeploy on the top row.'),
         secretOk() && (env['SESSION_SECRET'] ?? '').length >= 32 ? ok('sessionSecret', 'SESSION_SECRET') :
-          fix('sessionSecret', 'SESSION_SECRET', 'Select Generate. Select Copy. In Vercel, add the value as SESSION_SECRET. Then redeploy.', 'hex32'),
+          fix('sessionSecret', 'SESSION_SECRET', blockFix('SESSION_SECRET'), 'hex32'),
         isEncryptionKeyValid(env) ? ok('encryptionKey', 'FIELD_ENCRYPTION_KEY') :
-          fix('encryptionKey', 'FIELD_ENCRYPTION_KEY', 'Select Generate. Select Copy. In Vercel, add the value as FIELD_ENCRYPTION_KEY. Then redeploy.\nWARNING: Save this key in a safe place. If you lose it, the app cannot read phone numbers. If the app already has data, do not replace this key.', 'base64key'),
+          fix('encryptionKey', 'FIELD_ENCRYPTION_KEY', blockFix('FIELD_ENCRYPTION_KEY') + '\nWARNING: Save this key in a safe place. If you lose it, the app cannot read phone numbers. If the app already has data, do not replace this key.', 'base64key'),
         env['APP_ORIGIN'] && origin && normOrigin(env['APP_ORIGIN']) === normOrigin(origin) ? ok('appOrigin', 'APP_ORIGIN') :
           fix('appOrigin', 'APP_ORIGIN', `In Vercel, set APP_ORIGIN to ${normOrigin(origin) || 'the address of this page'}. Then redeploy.`),
       ];
       if (needs) {
         checks.push(norm(env['SETUP_CODE'] ?? '').length >= 16 ? ok('setupCode', 'SETUP_CODE') :
-          fix('setupCode', 'SETUP_CODE', 'Select Generate. Select Copy. In Vercel, add the value as SETUP_CODE. Then redeploy.', 'setupCode'));
+          fix('setupCode', 'SETUP_CODE', blockFix('SETUP_CODE'), 'setupCode'));
       }
       if (!needs && dbOk) {
         const all = await within3s(users.findAll()).catch(() => null);
@@ -122,18 +125,18 @@ export function makeSetupService(deps: {
           + hits.map((u) => `${u.displayName} (${u.email}${u.status === 'active' ? '' : ', inactive'})`).join(', ')
           + '. In Admin > Accounts, tap the key button on each one and set a new password.'));
       }
-      checks.push({ id: 'google', label: googleStatusText(googleConfigStatus(env as NodeJS.ProcessEnv)), state: 'optional', link: GUIDE_GOOGLE });
+      checks.push({ id: 'google', label: googleStatusText(googleConfigStatus(env as NodeJS.ProcessEnv)), state: 'optional', link: GUIDE_GOOGLE, linkLabel: 'Bus maps setup guide (optional, 30 min)' });
       // Elvanto link (spec §10.1): never the value. readLinkSyncToken is the one rule (APP-39).
       const linkSet = readLinkSyncToken(env) !== undefined;
       const linkBlank = (env['LINK_SYNC_TOKEN'] ?? '').trim() === '';
-      const linkLabel = `Elvanto link token: ${linkSet ? 'set' : linkBlank ? 'not set' : 'too short (32+ characters)'}`;
+      const linkText = `Elvanto link token: ${linkSet ? 'set' : linkBlank ? 'not set' : 'too short (32+ characters)'}`;
       // Y6c: New person, Check-in, Flows, Lifegroup report and New youth & consent (R4a#2) cannot work without the token, so with one on the row is ok or fix.
       // Not known (no settings source, DB down or slow): optional, as before.
       const mods = dbOk && deps.settings
         ? await within3s(deps.settings.getSettings()).then((s) => s.ministryConfig.modules, () => undefined) : undefined;
       const linkNeeded = !!mods && ([mods.newYouthForms, mods.checkin, mods.flows, mods.lifegroupReport, mods.intakeAdmin].some((m) => m !== 'off') || mods.busConsentForm);
-      checks.push(!linkNeeded ? { id: 'link', state: 'optional', label: linkLabel }
-        : linkSet ? ok('link', linkLabel) : fix('link', linkLabel, LINK_TOKEN_FIX));
+      checks.push(!linkNeeded ? { id: 'link', state: 'optional', label: linkText }
+        : linkSet ? ok('link', linkText) : fix('link', linkText, LINK_TOKEN_FIX));
       // Y2a: step-0 Complete refuses while this is unknown. Not on the first-admin page (no flows yet; it would block the create).
       // Skipped with the DB down; its reads are bounded (3 s, like probeDb) so the Database fix row always comes back.
       // Modular setup (lane 2.5): only a location with Flows on needs it; modules not known = shown.
@@ -176,7 +179,7 @@ export function makeSetupService(deps: {
         const current = await deps.settings.getSettings();
         await deps.settings.updateSettings({
           ministryConfig: mergeMinistryConfig(current.ministryConfig, {
-            logins: { simple: true }, roles: { enabled: { grade: false } },
+            logins: { simple: true },
             modules: { flowHiddenStep: { '*': [] } }, // ruling B (2026-10-27): a new location hides no flow step until it ticks one
           }),
         });

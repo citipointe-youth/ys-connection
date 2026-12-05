@@ -47,13 +47,6 @@ describe.each([[6, true], [7, false]] as const)('Include Grade 6 (gradeMin=%i): 
     await verdict(svc.update(ADMIN, s.id, { grade: 6 }));
   });
 
-  it('account create (grade + grades)', async () => {
-    const users = new InMemoryUserRepository(); await users.init();
-    const svc = makeAccountService(users, await settings(gradeMin));
-    const base = { displayName: 'G', password: 'password123', role: 'grade', gender: 'female' };
-    await verdict(svc.create(ADMIN, { ...base, email: 'g6a', grade: 6 }));
-    await verdict(svc.create(ADMIN, { ...base, email: 'g6b', grades: [6, 7] }));
-  });
 
   it('leader create + updateGrades', async () => {
     const repo = new InMemoryLeaderRepository(); await repo.init();

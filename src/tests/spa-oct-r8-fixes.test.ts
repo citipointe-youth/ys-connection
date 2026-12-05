@@ -293,7 +293,7 @@ describe('T9 the Bus nav slot label is raw (renderers escape it once) and short 
 
 describe('T10 grade chips are 40 px touch targets', () => {
   it('the coarse-pointer block sizes .vg-bar .fc', () => {
-    expect(loadIndexHtml()).toMatch(/@media\(pointer:coarse\)\{[^}]*\}?[^@]*\.vg-bar \.fc\{min-height:40px;min-width:31px\}/); // I1: 30% narrower, height kept
+    expect(loadIndexHtml()).toMatch(/@media\(pointer:coarse\)\{[^}]*\}?[^@]*\.vg-bar \.fc\{min-height:44px;min-width:31px\}/); // I1: 30% narrower; L3 IP-B4: 44 on touch, no 40 left
   });
 });
 

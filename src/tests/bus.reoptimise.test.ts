@@ -109,7 +109,7 @@ describe('pastRunMap', () => {
   it('404 for an unknown night; 403 for a grade login; 400 when nobody is routable', async () => {
     const { f, at, runId } = await setup();
     await expect(f.svc.pastRunMap(at('admin'), 'nope')).rejects.toMatchObject({ statusCode: 404 });
-    await expect(f.svc.pastRunMap(at('grade'), runId)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.pastRunMap(at('quad'), runId)).rejects.toMatchObject({ statusCode: 403 });
     const g = await busFixture();
     const rv = await g.car('Bus', 8, ['L1']);
     const r = await g.rider('s1', null); // no map pin

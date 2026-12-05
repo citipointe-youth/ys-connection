@@ -84,14 +84,12 @@ describe('createFirstAdmin', () => {
 
 describe('createFirstAdmin: new installs default to Simple logins', () => {
   const body = { code: good.SETUP_CODE, displayName: 'A', password: 'longenough' };
-  it('stores logins.simple, gradeRoleWasOn and Grade off', async () => {
+  it('stores logins.simple', async () => {
     const settings = new InMemorySettingsRepository();
     const { s } = svc(good, { settings });
     await s.createFirstAdmin(body);
     const cfg = (await settings.getSettings()).ministryConfig;
     expect(cfg.logins.simple).toBe(true);
-    expect(cfg.logins.gradeRoleWasOn).toBe(true);
-    expect(cfg.roles.enabled.grade).toBe(false);
   });
   it('writes the settings before the admin is created', async () => {
     const settings = new InMemorySettingsRepository();
@@ -183,9 +181,30 @@ describe('status', () => {
     expect(r.needsAdmin).toBe(true);
     expect(byId(r.checks, 'database').state).toBe('fix');
   });
+  it('fix lines name the console block first, then Generate', async () => { // L9 Y2 (SU-B7)
+    const r = await svc({ PERSISTENCE: 'memory' }, { probeDb: async () => false, schemaVersion: async () => null }).s.status(null, 'https://church.vercel.app');
+    expect(byId(r.checks, 'sessionSecret').fix).toBe("In Vercel, add SESSION_SECRET: the value from the console's setup block, or select Generate, then Copy. Then redeploy.");
+    expect(byId(r.checks, 'encryptionKey').fix).toBe("In Vercel, add FIELD_ENCRYPTION_KEY: the value from the console's setup block, or select Generate, then Copy. Then redeploy.\nWARNING: Save this key in a safe place. If you lose it, the app cannot read phone numbers. If the app already has data, do not replace this key.");
+    expect(byId(r.checks, 'setupCode').fix).toBe("In Vercel, add SETUP_CODE: the value from the console's setup block, or select Generate, then Copy. Then redeploy.");
+    const { s } = svc({ ...good, LINK_SYNC_TOKEN: '' }, { settings: { getSettings: async () => ({ ministryConfig: { modules: { flows: 'on' } } }) } as any });
+    expect(byId((await s.status(null, 'https://church.vercel.app')).checks, 'link').fix).toBe("In Vercel, add LINK_SYNC_TOKEN (Production): the value from the console's setup block. Then redeploy. If it is lost, type a new one of 32+ characters in both places: here in Vercel, and in the console's YS link token row.");
+  });
+  it('no fix line names an Advanced › Setup path', async () => {
+    const r = await svc({ PERSISTENCE: 'memory', LINK_SYNC_TOKEN: '' }, { probeDb: async () => false, schemaVersion: async () => null }).s.status(null, 'https://church.vercel.app');
+    for (const c of r.checks) expect(c.fix ?? '').not.toMatch(/Advanced ›|Advanced >/);
+  });
   it('google row text', async () => {
     const r = await svc().s.status(null, 'https://church.vercel.app');
     expect(byId(r.checks, 'google')).toMatchObject({ state: 'optional', label: 'Google: not set up. Bus uses test routes.' });
+  });
+  it('google row carries linkLabel and keeps its link', async () => { // L9 Y1 (SU-Q8)
+    const row = byId((await svc().s.status(null, 'https://church.vercel.app')).checks, 'google') as { linkLabel?: string; link?: string };
+    expect(row.linkLabel).toBe('Bus maps setup guide (optional, 30 min)');
+    expect(row.link).toMatch(/GOOGLE-SETUP\.md$/);
+  });
+  it('needsAdmin row ids and order unchanged', async () => {
+    const r = await svc().s.status(null, 'https://church.vercel.app');
+    expect(r.checks.map((c) => c.id)).toEqual(['persistence', 'database', 'databasePort', 'schema', 'sessionSecret', 'encryptionKey', 'appOrigin', 'setupCode', 'google', 'link']);
   });
 });
 
@@ -227,7 +246,7 @@ describe('status: Elvanto link token row', () => {
 
 describe('status: link token row is needed once a link screen is on (Y6c)', () => {
   const TOKEN = 'Lk' + 'q7'.repeat(20);
-  const FIX = 'In Vercel, add LINK_SYNC_TOKEN (Production), 32+ characters, the same value as in the console (Advanced › Setup › YS link). Then redeploy.';
+  const FIX = "In Vercel, add LINK_SYNC_TOKEN (Production): the value from the console's setup block. Then redeploy. If it is lost, type a new one of 32+ characters in both places: here in Vercel, and in the console's YS link token row."; // L9 Y2
   async function row(v: string | undefined, modules: Record<string, string>, o: { probeDb?: () => Promise<boolean> } = {}) {
     const settings = new InMemorySettingsRepository();
     await settings.init();
