@@ -281,8 +281,8 @@ describe('F4: /sync/alerts (console trigger + cron catch-up)', () => {
     const r = await get(`Bearer ${CRON}`);
     expect(r.status).toBe(200);
     const off = { leaders: 0, sent: 0, failed: 0, skipped: 'module-off' };
-    expect(await j(r)).toEqual({ bday: off, lgrem: off, silent: off });
-    expect(alertRun.run.mock.calls.map((c) => c[1])).toEqual([['bday', 'lgrem', 'silent']]);
+    expect(await j(r)).toEqual({ bday: off, lgrem: off, dnc: off, dnc_lift: off, silent: off });
+    expect(alertRun.run.mock.calls.map((c) => c[1])).toEqual([['bday', 'lgrem', 'dnc', 'dnc_lift', 'silent']]); // L2's dnc kinds are always-run
   });
 
   it('both routes are in UNTIMED_ROUTES', async () => {
