@@ -283,7 +283,7 @@ export async function buildContainer(): Promise<Container> {
 
   // ----- Services -----
   const auth = makeAuthService(users);
-  const dnc = makeDnc(link); // R1: one shared DO NOT CONTACT cache for every student read
+  const dnc = makeDnc({ link, intake: intakeRepo, students, settings }); // R1/L2: one shared contact-state cache for every student read
   const student = makeStudentService(students, settings, connections, prayers, dnc,
     { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance });
   const leader = makeLeaderService(leaders, settings);

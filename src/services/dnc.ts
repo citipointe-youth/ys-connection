@@ -1,10 +1,15 @@
 // R1 (LINK_REV 6): DO NOT CONTACT. A student is DNC when a link_roster row matched to it (studentId) carries consent
-// 'contact' or 'all'. An inactive row counts too (resilience H3): a person dropped from one roster push keeps the last
+// 'contact' or 'all', or (L2, design 1.4, fail closed) has no matched row and a namesake roster row (inactive/ignored too) is DNC. An inactive row counts too (resilience H3): a person dropped from one roster push keeps the last
 // known flag instead of getting their phones back (kept by autoMatch's DNC hold, I-2 gap 1). Every student-shaped response gets `dnc`, and a
 // non-admin/oversight login gets mobile / parentPhone stripped to null for a DNC student.
 import { isDnc } from '../core/link-contract';
-import { canSeeDncPhones } from './access-control';
+import { can, canAccessGrade, canSeeDncPhones, type StructureScope } from './access-control';
+import { brisbaneToday, consentFriday, consentPending, isConsentStep, peopleFlowName } from './link-rules';
+import { nameKey } from './name-key';
+import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
+import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
+import type { ISettingsRepository, IStudentRepository } from '../repositories/interfaces/entity-repositories';
 import type { Actor } from '../core/entities/user';
 import type { Consent, LinkRosterRow } from '../core/link-types';
 
@@ -31,53 +36,103 @@ export function phonesVisible(state: ContactState, cls: PhoneClass, hideUnmarked
   return state === 'ok' || state === 'assumed' || (state === 'unmarked' && !hideUnmarked);
 }
 
-// Any student-shaped object; only a mobile / parentPhone key that is present is nulled.
-export type DncMark = <T extends object>(o: T, studentId: string | null | undefined) => T & { dnc: boolean };
-export interface Dnc { forActor(actor: Actor): Promise<DncMark>; /** Every DNC student id (the same cached set forActor uses). */ ids(): Promise<Set<string>> }
-/** Rev 28 (E): what the roster last said about a student's consent. asOf = the roster push time (the values can be up to 24 h older, from the console's facts cache). */
-export interface ConsentStatus { state: 'on-file' | 'not-received' | 'none' | 'unknown'; consentOn: string | null; notReceivedOn: string | null;
-  asOf: string | null; /** asOf is over 27 h old: the 3-hourly roster plus the 24 h facts cache. */ stale: boolean }
+// L2 (design 1.3): a student's contact state with what the profile line shows. Derived at read time, never stored.
+export interface Contact { state: ContactState; /** waiting (a): the consent Friday YYYY-MM-DD; else null */ until: string | null;
+  consentOn: string | null; notReceivedOn: string | null; dncSince: string | null;
+  /** the roster push time of the row it came from; stale = over 27 h old (the 3-hourly roster plus the 24 h facts cache) */ asOf: string | null; stale: boolean;
+  /** dnc came from the name-key rule (1.4): no matched row, a namesake roster row is DNC */ byName: boolean }
+export interface DncScope { grade: number | null; gender?: string | null }
+// Any student-shaped object; only a mobile / parentPhone key that is present is nulled. `scope` (the Students list and get) switches on
+// the `none` rule (design 1.2: no student:read:sensitive, or a grade/quad login outside its grades); every other caller passes none.
+export type DncMark = <T extends object>(o: T, studentId: string | null | undefined, scope?: DncScope) => T & { dnc: boolean; contact: ContactState; elvantoId?: string | null };
+export interface Dnc {
+  forActor(actor: Actor): Promise<DncMark>;
+  /** Every student id in state dnc (matched DNC rows and the name-key hits). */ ids(): Promise<Set<string>>;
+  contact(studentId: string, now?: number): Promise<Contact>;
+  /** The design 1.2 cell for this login and student: the numbers show (and may be edited, T-1). */
+  phonesFor(actor: Actor, student: { id: string; grade: number | null; gender?: string | null }): Promise<boolean>;
+}
+export interface DncDeps {
+  link?: Pick<ILinkRepository, 'roster'> & Partial<Pick<ILinkRepository, 'flows'>>;
+  intake?: Pick<ILinkIntakeRepository, 'rows'>;
+  students?: Pick<IStudentRepository, 'findAll'>;
+  settings?: Pick<ISettingsRepository, 'getSettings'>;
+  /** L5 seam (design 1.6): the students of matched new-person records; unset here (empty). */
+  newPeople?: { waitingStudentIds(): Promise<Set<string>> };
+}
 const STALE_MS = 27 * 3_600_000;
-
 const TTL_MS = 60_000;
 
-/** No `link` (test constructors) = nobody is DNC. */
-/** Rev 28 (E): also the consent status of one student, and the one 60 s cached roster read (reused by the intake service). */
-export function makeDnc(link?: Pick<ILinkRepository, 'roster'>): Dnc & { roster(): Promise<LinkRosterRow[]>; consentStatus(studentId: string, now?: number): Promise<ConsentStatus> } {
-  // ponytail: per-instance 60 s cache + in-flight dedupe, so a consent change reaches the strip
-  // within a minute. Clear it from the roster push if that lag ever matters.
-  let cache: { at: number; rows: Promise<LinkRosterRow[]> } | null = null;
-  function rows(): Promise<LinkRosterRow[]> {
-    if (!link) return Promise.resolve([]);
-    const now = Date.now();
-    if (!cache || now - cache.at > TTL_MS) {
-      const p = link.roster();
-      const entry = { at: now, rows: p };
-      cache = entry;
-      p.catch(() => { if (cache === entry) cache = null; }); // a failed read is not cached
-    }
-    return cache.rows;
-  }
-  const ids = async () => new Set((await rows()).filter((r) => r.studentId && isDnc(r.consent)).map((r) => r.studentId as string));
+interface Entry { contact: Omit<Contact, 'stale'>; elvantoId: string | null }
+interface Loaded { byId: Map<string, Entry>; dncIds: Set<string>; hideUnmarked: boolean; structure: StructureScope; studentsWired: boolean;
+  /** a student findAll did not return (graduated): its matched row only */ other(id: string): Entry }
+
+/** Every dep is optional for test constructors: no link = nobody is DNC; no students = no name-key hits and every id is known. */
+export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRow[]> } {
+  // ponytail: per-instance 60 s cache + in-flight dedupe, four reads per 60 s; fold into the W0 hub read if pool pressure returns.
+  const cached = <T>(read: () => Promise<T>) => {
+    let cache: { at: number; p: Promise<T> } | null = null;
+    return () => {
+      const now = Date.now();
+      if (!cache || now - cache.at > TTL_MS) {
+        const entry = { at: now, p: read() };
+        cache = entry;
+        entry.p.catch(() => { if (cache === entry) cache = null; }); // a failed read is not cached (fail closed: the caller's request fails)
+      }
+      return cache.p;
+    };
+  };
+  const rows = cached(async () => (d.link ? d.link.roster() : []));
+  const load = cached(async (): Promise<Loaded> => {
+    // F-08: no read here is caught and treated as empty; any failure rejects the whole load.
+    const [roster, flows, consentRows, students, settings, newWaiting] = await Promise.all([rows(), d.link?.flows ? d.link.flows() : [],
+      d.intake ? d.intake.rows('consent') : [], d.students ? d.students.findAll() : [], d.settings ? d.settings.getSettings() : null,
+      d.newPeople ? d.newPeople.waitingStudentIds() : new Set<string>()]);
+    const cfg = settings?.ministryConfig ?? MINISTRY_CONFIG_DEFAULTS, site = cfg.structure, t = new Date();
+    const people = peopleFlowName(flows.map((f) => f.flowName), brisbaneToday(t, site.timeZone), cfg.elvanto?.peopleFlowPrefix ?? '');
+    const byStudent = new Map(roster.filter((r) => r.studentId).map((r) => [r.studentId!, r]));
+    const dncByKey = new Map(roster.filter((r) => isDnc(r.consent)).map((r) => [nameKey(r.firstName, r.lastName), r]));
+    const entry = (id: string, names: { firstName: string; lastName: string } | null): Entry => {
+      const m = byStudent.get(id), flag = m ? m.consent ?? 'unknown' : null;
+      const hit = !m && names ? dncByKey.get(nameKey(names.firstName, names.lastName)) : undefined;
+      // waiting (a): a New People consent-step row of the matched person still inside its consent week
+      const f = m ? flows.find((x) => x.personId === m.personId && isConsentStep(x, people)
+        && consentPending({ personId: x.personId, consent: flag, due: x.due, textedOn: x.textedOn }, consentRows, t, site)) : undefined;
+      const state = contactState({ flag, nameDnc: !!hit, notReceivedOn: m?.notReceivedOn ?? null, pending: !!f, newWaiting: newWaiting.has(id) });
+      const src = m ?? hit;
+      return { elvantoId: m?.personId ?? null, contact: { state, until: state === 'waiting' && f ? consentFriday(f.due, f.textedOn, site.serviceDayOfWeek) : null,
+        consentOn: m?.consentOn ?? null, notReceivedOn: m?.notReceivedOn ?? null, dncSince: src?.dncSince ?? null, asOf: src?.updatedAt ?? null, byName: !!hit } };
+    };
+    const byId = new Map(students.map((s) => [s.id, entry(s.id, s)]));
+    const dncIds = new Set([...byId].filter(([, e]) => e.contact.state === 'dnc').map(([id]) => id));
+    for (const [id, r] of byStudent) if (!byId.has(id) && isDnc(r.consent)) dncIds.add(id);
+    return { byId, dncIds, hideUnmarked: cfg.hideUnmarkedPhones ?? false, structure: site, studentsWired: !!d.students, other: (id) => entry(id, null) };
+  });
+  const entryOf = (L: Loaded, id: string) => L.byId.get(id) ?? L.other(id);
+  // Design 1.2/1.3: keep (canSeeDncPhones; never for a student load() does not know) > none (scope passed and today's phonesHidden rule) > scoped.
+  const classOf = (L: Loaded, actor: Actor, id: string, scope?: DncScope): PhoneClass =>
+    canSeeDncPhones(actor) && (!L.studentsWired || L.byId.has(id)) ? 'keep'
+      : scope && (!can(actor, 'student:read:sensitive') || ((actor.role === 'grade' || actor.role === 'quad') && !canAccessGrade(actor, scope.grade, L.structure))) ? 'none'
+        : 'scoped';
   return {
-    ids,
     roster: rows,
-    async consentStatus(studentId, now = Date.now()) {
-      const r = studentId ? (await rows()).find((x) => x.studentId === studentId) : undefined; // student_id is unique; an inactive row counts, as DNC does
-      if (!r) return { state: 'unknown', consentOn: null, notReceivedOn: null, asOf: null, stale: false };
-      const consentOn = r.consentOn ?? null, notReceivedOn = r.notReceivedOn ?? null;
-      // the flag is read first: all = none whatever the dates; unknown/missing = unknown, unless only a Not Received date exists (seam I1)
-      const state: ConsentStatus['state'] = r.consent === 'all' ? 'none' : !r.consent || r.consent === 'unknown' ? (notReceivedOn && !consentOn ? 'not-received' : 'unknown')
-        : consentOn ? 'on-file' : notReceivedOn ? 'not-received' : r.consent === 'ok' ? 'unknown' : 'none'; // ok = a consent date exists, so none delivered means unknown
-      return { state, consentOn, notReceivedOn, asOf: r.updatedAt, stale: now - Date.parse(r.updatedAt) > STALE_MS };
+    async ids() { return new Set((await load()).dncIds); },
+    async contact(studentId, now = Date.now()) {
+      const c = entryOf(await load(), studentId).contact;
+      return { ...c, stale: !!c.asOf && now - Date.parse(c.asOf) > STALE_MS };
+    },
+    async phonesFor(actor, s) {
+      const L = await load();
+      return phonesVisible(entryOf(L, s.id).contact.state, classOf(L, actor, s.id, s), L.hideUnmarked);
     },
     async forActor(actor) {
-      const set = await ids();
-      const keep = canSeeDncPhones(actor);
-      return <T extends object>(o: T, studentId: string | null | undefined) => {
-        const dnc = !!studentId && set.has(studentId);
-        if (!dnc || keep) return { ...o, dnc };
-        return { ...o, dnc, ...('mobile' in o && { mobile: null }), ...('parentPhone' in o && { parentPhone: null }) } as T & { dnc: boolean };
+      const L = await load();
+      return <T extends object>(o: T, studentId: string | null | undefined, scope?: DncScope) => {
+        const e = studentId ? entryOf(L, studentId) : null, state: ContactState = e ? e.contact.state : 'unmarked';
+        const cls = studentId ? classOf(L, actor, studentId, scope) : 'scoped';
+        const out = { ...o, dnc: state === 'dnc', contact: state, ...(cls === 'keep' ? { elvantoId: e?.elvantoId ?? null } : {}) };
+        if (phonesVisible(state, cls, L.hideUnmarked)) return out;
+        return { ...out, ...('mobile' in o && { mobile: null }), ...('parentPhone' in o && { parentPhone: null }) } as T & { dnc: boolean; contact: ContactState };
       };
     },
   };
