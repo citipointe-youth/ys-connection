@@ -41,7 +41,7 @@ describe('Leader Service — quad add/edit parity (scoped to gender + bracket)',
   it('quad cannot edit a leader outside its scope', async () => {
     const s = await svc();
     const senior = await s.create(ADMIN, { fullName: 'Senior', gender: 'female', grades: [11] });
-    await expect(s.update(G79, senior.id, { fullName: 'Nope' })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(s.update(G79, senior.id, { fullName: 'Nope' })).rejects.toMatchObject({ code: 'OUT_OF_SCOPE', statusCode: 403 });
   });
 
   it('quad can edit a leader within its scope', async () => {
@@ -54,7 +54,7 @@ describe('Leader Service — quad add/edit parity (scoped to gender + bracket)',
   it('quad cannot delete a leader outside its scope', async () => {
     const s = await svc();
     const senior = await s.create(ADMIN, { fullName: 'Senior', gender: 'male', grades: [12] });
-    await expect(s.remove(G79, senior.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(s.remove(G79, senior.id)).rejects.toMatchObject({ code: 'OUT_OF_SCOPE', statusCode: 403 });
   });
 
   it('list() scopes a quad to its OWN gender + bracket only', async () => {
