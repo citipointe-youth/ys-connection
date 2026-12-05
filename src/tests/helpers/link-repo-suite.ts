@@ -381,7 +381,7 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         await repo.claim({ ...claimArgs({ max: 0 }), swept });
         expect(await repo.getAction(old.id)).toMatchObject({ status: 'refused', reason: 'too-old' });
         expect((await repo.getAction(chk.id))!.status).toBe('pending');
-        expect(swept).toContainEqual({ type: 'intakeAnswer', reason: 'too-old' });
+        expect(swept).toContainEqual({ id: old.id, type: 'intakeAnswer', reason: 'too-old' }); // L2 fix X2-2: the id rides along
       });
       it('steps + stop are kept; planned -> sent/planned; a final intake note is dropped at the next claim; 14 days -> deleted', async () => {
         const a = await repo.insertAction(ia());
