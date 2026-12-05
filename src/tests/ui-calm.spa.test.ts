@@ -30,3 +30,26 @@ describe('L3 calm chrome', () => {
     expect(style).toMatch(/\.qcard-title::before\{[^}]*width:8px;height:8px/);
   });
 });
+
+// L3 Y17 (DS-X4, open point 5 A): a subtle iridescent layer that stands still on old phones and under reduced motion.
+describe('L3 iridescent background', () => {
+  it('_stillBg', async () => {
+    const { loadFns } = await import('./helpers/extract-fn');
+    const { _stillBg } = loadFns(['_stillBg']);
+    expect(_stillBg({ deviceMemory: 2 }, false)).toBe(true);
+    expect(_stillBg({ hardwareConcurrency: 2 }, false)).toBe(true);
+    expect(_stillBg({ hardwareConcurrency: 8, deviceMemory: 8 }, false)).toBe(false);
+    expect(_stillBg({}, true)).toBe(true);
+    expect(_stillBg({}, false)).toBe(false);
+  });
+  it('CSS: a fixed layer behind the page, transform-only drift, still when html.still', () => {
+    expect(style).toMatch(/body::before\{content:"";position:fixed;inset:-30%;z-index:-1;pointer-events:none;background:radial-gradient\(/);
+    expect(style).toContain('animation:iri 60s ease-in-out infinite alternate');
+    expect(style).toContain('@keyframes iri{to{transform:translate3d(5%,-4%,0) rotate(6deg)}}');
+    expect(style).toContain('html.still body::before{animation:none}');
+    expect(rule('body')).toContain('background:var(--page)');
+  });
+  it('boot marks html.still', () => {
+    expect(html).toMatch(/_stillBg\(navigator, [^)]*prefers-reduced-motion: reduce[^)]*\)[^;]*\) document\.documentElement\.classList\.add\('still'\)/);
+  });
+});

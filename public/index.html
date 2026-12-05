@@ -94,6 +94,10 @@ html{scroll-padding-top:calc(var(--hdr-h,56px) + 12px);font-size:16px;-webkit-te
    up" mid-scroll. dvh tracks the live viewport instead — same fix/rationale as the camp
    platform's html,body{height:100dvh}. */
 body{font-family:var(--font);color:var(--ink);background:var(--page);min-height:100vh;min-height:100dvh;overflow-x:clip;overscroll-behavior-y:contain}
+/* L3 DS-X4: a subtle iridescent layer behind the page (YS only); it drifts by transform and stands still on html.still */
+body::before{content:"";position:fixed;inset:-30%;z-index:-1;pointer-events:none;background:radial-gradient(38% 32% at 18% 12%,rgba(26,26,242,.06),transparent 70%),radial-gradient(34% 30% at 86% 28%,rgba(13,148,136,.05),transparent 70%),radial-gradient(42% 38% at 55% 88%,rgba(219,39,119,.045),transparent 70%);animation:iri 60s ease-in-out infinite alternate}
+@keyframes iri{to{transform:translate3d(5%,-4%,0) rotate(6deg)}}
+html.still body::before{animation:none}
 button{cursor:pointer;border:none;background:none;font-family:inherit;font-size:inherit}
 input,select,textarea{font-family:inherit;font-size:inherit}
 #app{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;max-width:100%;overflow-x:clip}
@@ -18641,8 +18645,11 @@ function _onSignalBack() {
 }
 window.addEventListener('online', _onSignalBack);
 document.addEventListener('visibilitychange', _onSignalBack);
+// L3 DS-X4 (open point 5 A): the background stands still under reduced motion or on a phone with < 4 GB or < 4 cores.
+function _stillBg(nav, reduced) { return !!reduced || (nav.deviceMemory || 8) < 4 || (nav.hardwareConcurrency || 8) < 4; }
 async function boot() {
   _reloadViewportFix(); // Y1-4: first, so the nav correction is never seen
+  try { if (_stillBg(navigator, !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches))) document.documentElement.classList.add('still'); } catch (e) {}
   let token = null;
   try { token = localStorage.getItem('yap_token'); } catch (e) {} // F-33
   let meDown = false;
