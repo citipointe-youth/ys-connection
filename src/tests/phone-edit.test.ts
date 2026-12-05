@@ -1,5 +1,7 @@
 // L2 T19-T20 (T-1, LINK_REV 29): phoneEdit, the one new Elvanto writer. Numbers are 0400 000 0xx fakes only.
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { makeLinkService } from '../services/link.service';
 import { makeSyncService } from '../services/sync.service';
 import { makeStudentService } from '../services/student.service';
@@ -20,6 +22,7 @@ const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}
 const T0 = '2026-01-01T00:00:00.000Z';
 const NOW = new Date(); // the student read side and makeDnc read the real clock
 const CONSOLE = u(900);
+const fixture = (f: string): any => JSON.parse(readFileSync(join(__dirname, 'fixtures', 'elvanto-link', f), 'utf8'));
 const P_OK = u(11), P_DNC = u(12), P_WAIT = u(13), P_FAR = u(14), P_OFF = u(15), P_LOOSE = u(16);
 const stu = (id: string, firstName: string, grade = 9): Student => ({ id, firstName, lastName: 'Sample', gender: 'female', grade, quad: 'g79',
   mobile: '0400000001', parentPhone: '0400000002', dateOfBirth: null, svcAttended: 0, svcTotal: 0, grpAttended: 0, grpTotal: 0, grpMetWeeks: 0,
@@ -29,7 +32,7 @@ const actor = (role: string, over: Partial<Actor> = {}): Actor => ({ id: 'u-' + 
 const CAPS: Capabilities = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live', phoneEdit: 'live' };
 
 async function setup(o: { rev?: number; caps?: Capabilities; modules?: Record<string, unknown>; noConsole?: boolean } = {}) {
-  const now = () => NOW;
+  const clk = { t: NOW }, now = () => clk.t;
   const link = new InMemoryLinkRepository({ now });
   const settings = new InMemorySettingsRepository(); const students = new InMemoryStudentRepository(); const leaders = new InMemoryLeaderRepository();
   const users = new InMemoryUserRepository(); const sessions = new InMemoryServiceSessionRepository(); const attendance = new InMemoryServiceAttendanceRepository();
@@ -57,7 +60,9 @@ async function setup(o: { rev?: number; caps?: Capabilities; modules?: Record<st
   const sync = makeSyncService({ link, settings, students, users, now });
   const people = makeStudentService(students, settings, conns, undefined, dnc, { link, sessions, serviceAttendance: attendance,
     weeks: { findAll: async () => [] }, lifegroupAttendance: { findAll: async () => [] } } as never);
-  return { link, svc, sync, settings, students, stu: people };
+  // a sync with its own dnc (no 60 s cache from the accept), as after the minute the real cache holds
+  const freshSync = () => makeSyncService({ link, settings, students, users, now, dnc: makeDnc({ link: { roster: () => link.roster(), flows }, students, settings }) });
+  return { link, svc, sync, settings, students, stu: people, clk, row, freshSync };
 }
 let idn = 100;
 const item = (personId: string, note: string | null = '0400 000 011', field = 'mobile') =>
@@ -225,6 +230,28 @@ describe('phoneEdit store, wipe, unclear (design 5.3, T20a)', () => {
     expect(JSON.stringify(await h.link.listLog({ from: '2000-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z', limit: 500 }))).not.toContain('0400000011');
     expect(textFor('link', 'unclear', 'phoneEdit', null, 2).line1).toBe('2 phone saves may not have reached Elvanto');
     expect(textFor('link', 'unclear', 'phoneEdit', null, 1).line1).toBe('1 phone save may not have reached Elvanto');
+  });
+});
+
+describe('L2 fix N2: DNC re-checked when the console leases the edit', () => {
+  it('a student who turned DNC after the tap: the edit is refused locked at the claim, never handed out, the note wiped', async () => {
+    const h = await setup();
+    const r = await one(h, item(P_OK, '0400000021'), actor('leader'));
+    expect(r.outcome).toBe('saved');
+    h.clk.t = new Date(NOW.getTime() + 60_000);
+    await h.link.replaceMirror('roster', [h.row(P_OK, 'Ok', 'all'), h.row(P_DNC, 'Dee', 'all'), h.row(P_WAIT, 'Wai', 'unknown'), h.row(P_FAR, 'Far', 'ok', 12),
+      h.row(P_LOOSE, 'Loose', 'ok')], { takenAt: '2026-12-01T02:00:00.000Z', consoleId: CONSOLE });
+    const claim = await h.freshSync().claim({ ...fixture('claim-request-rev29.json'), consoleId: CONSOLE });
+    expect(claim.rows.map((x: any) => x.id)).not.toContain(r.id);
+    expect(await h.link.getAction(r.id)).toMatchObject({ status: 'refused', reason: 'locked' });
+    expect(h.link._peekNote(r.id)).toBeNull();
+  });
+  it('an admin edit of a student already DNC at the tap is still handed out', async () => {
+    const h = await setup();
+    h.clk.t = new Date(NOW.getTime() + 60_000);
+    const r = await one(h, item(P_DNC, '0400000022'));
+    const claim = await h.freshSync().claim({ ...fixture('claim-request-rev29.json'), consoleId: CONSOLE });
+    expect(claim.rows.map((x: any) => x.id)).toContain(r.id);
   });
 });
 
