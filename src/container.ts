@@ -369,7 +369,7 @@ export async function buildContainer(): Promise<Container> {
   const health = cachedProbe(async (): Promise<Record<string, unknown>> => {
     const [db, sv] = await Promise.all([probeDb(), schemaVersion()]);
     return { db: db ? 'ok' : 'down', schema: { current: sv.v, expected: LATEST_MIGRATION, ...(sv.why ? { why: sv.why } : {}) } };
-  }, 30_000, Date.now, (h) => h['db'] === 'ok' && (h['schema'] as { current: string | null }).current !== null);
+  }, 30_000, Date.now, (h) => (h['db'] === 'ok' && (h['schema'] as { current: string | null }).current !== null ? 30_000 : 5_000)); // W0-2-04
 
   const services: Services = {
     auth, student, leader, prayer, notice, idCheck, connection, followup, overview, atRisk, trends, lifegroupStats,
