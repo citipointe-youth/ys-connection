@@ -75,7 +75,7 @@ function keys(html: string): string[] {
 
 const CAPTURE = { out: '' };
 const baseEnv = (role: string, extra: Record<string, any> = {}) => ({
-  S: { user: { id: 'u1', role, displayName: 'Name', quad: 'g79', grade: 8 }, page: 'home', settings: { ministryConfig: MINISTRY_CONFIG() } },
+  S: { user: { id: 'u1', role, displayName: 'Name', quad: role === 'oversight' ? null : 'g79', grade: 8 }, page: 'home', settings: { ministryConfig: MINISTRY_CONFIG() } },
   L: (k: string) => k, esc: (s: any) => String(s), icN: (k: string) => `<i ${k}>`, icS: (k: string) => `<i ${k}>`,
   setApp: (h: string) => { CAPTURE.out = h; }, shell: (h: string) => h,
   ...extra,

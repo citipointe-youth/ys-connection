@@ -47,3 +47,68 @@ describe('T1 role predicates', () => {
     expect(f.esc('<b>')).toBe('&lt;b&gt;');
   });
 });
+
+describe('T2 route guards', () => {
+  const HTML = loadIndexHtml();
+  const PRED = ['_isQO', '_seesAll', '_quadOf', '_canImport'].map((n) => extractFn(HTML, n)).join('\n');
+  async function runRender(user: any, page: string) {
+    const calls: string[] = [];
+    const run = new Function('calls', `
+      var S = { user: ${JSON.stringify(user)}, page: ${JSON.stringify(page)} };
+      var _shellReady = true, PAGE_MODULE = {};
+      var go = (p) => calls.push('go:' + p);
+      var _settingsRetry = () => {}, _updateNavActive = () => {}, _lkBoot = () => {}, _busStopPoll = () => {};
+      var _prayersOn = () => true, _noticesOn = () => true, _icOn = () => true, _modOn = () => true;
+      var renderImport = async () => calls.push('renderImport'), renderHome = async () => calls.push('renderHome');
+      var CA = { render: async () => calls.push('CA.render') }, window = { CA };
+      ${PRED}
+      ${extractFn(HTML, 'render')}
+      return render();`);
+    await run(calls);
+    return calls;
+  }
+  it('quad and quad oversight go Home from import and ca-* (VA-B7, IA-80)', async () => {
+    for (const u of [{ role: 'quad', quad: 'g79' }, QO_G]) {
+      expect(await runRender(u, 'import')).toEqual(['go:home']);
+      expect(await runRender(u, 'ca-week')).toEqual(['go:home']);
+    }
+  });
+  it('admin and all-quad oversight still open Import and the Connection Audit', async () => {
+    for (const u of [ADMIN, OV]) {
+      expect(await runRender(u, 'import')).toEqual(['renderImport']);
+      expect(await runRender(u, 'ca-week')).toEqual(['CA.render']);
+    }
+  });
+  it('renderImport and CA.render guard a direct call', () => {
+    expect(extractFn(HTML, 'renderImport')).toMatch(/^async function renderImport\(\) \{\s*if \(!_canImport\(\)\) \{ go\('home'\); return; \}/);
+    expect(HTML).toContain("if (!S.user || !_canImport()) { go('home'); return; }");
+    expect(HTML).not.toContain("['oversight','admin'].includes(S.user.role)");
+  });
+  function nav(u: any) {
+    return new Function(`var S = { user: ${JSON.stringify(u)}, settings: { ministryConfig: { modules: {} } } }; var L = (k) => k;
+      var _prayersOn = () => true, _busOn = () => true, _nyOn = () => false, _linkOn = () => false;
+      ${PRED}
+      ${['moreItems', '_navSlots', '_navItemsBase'].map((n) => extractFn(HTML, n)).join('\n')}
+      return { base: _navItemsBase().map(x => x.id), more: moreItems().map(x => x.id), slots: _navSlots().filter(Boolean).map(x => x.id) };`)();
+  }
+  it('quad oversight nav has no Import or Connection Audit; all-quad oversight keeps both', () => {
+    const qo = nav(QO_B), ov = nav(OV);
+    expect(qo.base).not.toContain('import'); expect(qo.base).not.toContain('ca-week');
+    expect(qo.more).not.toContain('import');
+    expect(ov.base).toContain('import'); expect(ov.base).toContain('ca-week');
+    expect(ov.more).toContain('import');
+  });
+  it('_navSlots keeps More for quad oversight only with 2+ modules', () => {
+    expect(nav(QO_B).slots).toContain('more'); // prayers + bus
+    const one = new Function(`var S = { user: ${JSON.stringify(QO_B)}, settings: null }; var L = (k) => k;
+      var _prayersOn = () => true, _busOn = () => false, _nyOn = () => false, _linkOn = () => false;
+      ${PRED}
+      ${['moreItems', '_navSlots', '_navItemsBase'].map((n) => extractFn(HTML, n)).join('\n')}
+      return _navSlots().filter(Boolean).map(x => x.id);`)();
+    expect(one).not.toContain('more');
+    expect(one).toContain('prayers');
+  });
+  it('_prefetch asks import history only when _canImport()', () => {
+    expect(extractFn(HTML, '_prefetch')).toMatch(/canImport = _canImport\(\)/);
+  });
+});

@@ -2097,7 +2097,7 @@ function _prefetch() {
   // pooler client connections (the EMAXCONN / 200 ceiling). Collapsing login's prefetch
   // to a single request is the core of the 2026-07-05 incident fix (see CLAUDE.md).
   // QA 1: only the logins with import:run may read /import/history; anyone else got a 403 on every sign-in.
-  const canImport = !!S.user && ['admin', 'oversight'].includes(S.user.role);
+  const canImport = _canImport();
   // Y1-3: the /batch promise is kept, so a cold Home that opens while it is out waits for it instead of sending a second /batch.
   // Only the /batch job: the own-GET paths (import history, prayers, notices) never hold Home's first paint.
   const p = API.batch(['/overview', '/students', '/leaders', '/connections', '/at-risk', '/trends', '/lifegroups/stats']).catch(() => {});
@@ -3785,7 +3785,7 @@ function moreItems() {
     // T4: Intake, the admin login with module intakeAdmin On (a plain switch: no admin-only state, no inheriting New person).
     if (r === 'admin' && (((S.settings && S.settings.ministryConfig) || {}).modules || {}).intakeAdmin === 'on') xs.push({ id:'link-intake', ic:'id', label:'New youth & consent', mbl:'Intake', open:"go('link-intake')" });
     // r22 U1 (operator): Import left Home, so an oversight (no Admin tab) always has it in More (_navSlots keeps More for an oversight).
-    if (r === 'oversight') xs.push({ id:'import', ic:'upload', label:'Import', open:"go('import')" });
+    if (r === 'oversight' && _canImport()) xs.push({ id:'import', ic:'upload', label:'Import', open:"go('import')" });
   }
   return xs;
 }
@@ -3793,7 +3793,8 @@ function moreItems() {
 function _navSlots(u) {
   const more = moreItems();
   // Y5: a junior leader has no Setup page, so More (with Change password) is always there; r22 U1: an oversight's More always holds Import.
-  const pw = ['leader', 'oversight'].includes(((u || S.user) || {}).role);
+  const nu = (u || S.user) || {}; // quad oversight has no Import, so More only with 2+ modules (IA-80)
+  const pw = nu.role === 'leader' || (nu.role === 'oversight' && _seesAll(nu));
   return _navItemsBase(u).map(it => {
     if (it.id !== 'prayers') return it;
     if (more.length >= 2 || pw) return { id:'more', ic:'grid', label:'More', mbl:'More', action:'openMore()' };
@@ -3884,8 +3885,8 @@ function _navItemsBase(u = S.user) {
     { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
     { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
     { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
-    { id:'import',     ic:'upload',   label:'Import',            mbl:'Import' },
-    ...(caOn ? [caItem] : []), /*CA-HOOK*/
+    ...(_isQO(u) ? [] : [{ id:'import',     ic:'upload',   label:'Import',            mbl:'Import' }]),
+    ...(caOn && !_isQO(u) ? [caItem] : []), /*CA-HOOK*/
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays', wide:true },
   ];
 }
@@ -3948,6 +3949,8 @@ async function render() {
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
   if (p === 'notices' && !_noticesOn()) { go('home'); return; }
   if (p.indexOf('idcheck') === 0 && !_icOn()) { go('home'); return; }
+  // VA-B7, IA-80: Import and the Connection Audit are admin and all-quad oversight only, by URL or Back too.
+  if ((p === 'import' || String(p).indexOf('ca-') === 0) && !_canImport()) { go('home'); return; }
   if (p && p.indexOf('ca-') === 0 && window.CA) { await CA.render(p); return; } /*CA-HOOK*/
   if (p==='home') await renderHome();
   else if (p==='bus') await renderBus(); /*BUS-HOOK*/
@@ -7256,6 +7259,7 @@ function _importBodyHtml(history) {
   return body;
 }
 async function renderImport() {
+  if (!_canImport()) { go('home'); return; }
   const _pg = S.page;
   const allFresh = IMPORT_PATHS.every(p => Cache.get(p) !== null);
   const haveStale = IMPORT_PATHS.every(p => Cache.getStale(p) !== null);
@@ -10909,7 +10913,7 @@ function dispatch(p){
   S.page='ca-week';return rWeek();
 }
 async function render(p){
-  if(!S.user||!['oversight','admin'].includes(S.user.role)){go('home');return;}
+  if (!S.user || !_canImport()) { go('home'); return; }
   // Ensure the audit list is known and a year is loaded (default: most recent).
   await auditList();
   if(!AUDIT&&AUDIT_YEAR==null){ await auditLoad(AUDIT_SUMMARIES&&AUDIT_SUMMARIES.length?AUDIT_SUMMARIES[0].year:Number(_siteDay(Date.now()).slice(0,4))); } // no row yet: the current year's list status (Y8)
