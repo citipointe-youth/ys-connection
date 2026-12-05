@@ -151,11 +151,10 @@ function gradeHitsOutside(allow: string[]): string[] {
   return out;
 }
 const HOME_VIEW = ['_homeViewUser', '_hScopeSvcAvg', '_renderHomeInner', '_homeTiles'];
-const T8_T9 = ['confirmSaveMinistrySetup']; // T8 emptied the account functions; T9 empties this
 
 describe('T4 no grade login', () => {
-  it('no Grade login branch outside the Home grade view (and the T8/T9 account functions)', () => {
-    expect(gradeHitsOutside([...HOME_VIEW, ...T8_T9])).toEqual([]);
+  it('no Grade login branch outside the Home grade view', () => {
+    expect(gradeHitsOutside(HOME_VIEW)).toEqual([]);
   });
   it('an unknown role (a stored grade row) draws no nav', () => {
     const f = loadFns(['_navItemsBase'], 'var S = { settings: null };');
@@ -383,5 +382,30 @@ describe('T8 accounts', () => {
   });
   it('T4 guard: the account functions hold no Grade login check now', () => {
     expect(gradeHitsOutside([...HOME_VIEW, 'confirmSaveMinistrySetup'])).toEqual([]);
+  });
+});
+
+describe('T9 youth setup', () => {
+  const HTML = loadIndexHtml();
+  const diff = new Function(`${extractFn(HTML, '_setupRiskyDiff')} return _setupRiskyDiff;`)();
+  it('_setupRiskyDiff knows no grade role', () => {
+    expect(diff({ roles: { enabled: { grade: true } } }, { roles: { enabled: { grade: false } } })).toEqual([]);
+    expect(diff({ roles: { enabled: { oversight: true } } }, { roles: { enabled: { oversight: false } } })).toEqual(['roles.oversight']);
+  });
+  const confirm = (draftSimple: boolean) => {
+    let out = '';
+    new Function('cap', `var _adminData = { settings: { ministryConfig: { logins: { simple: ${!draftSimple} } } }, users: [{ role: 'quad', status: 'active' }] };
+      var _setupDraft = { logins: { simple: ${draftSimple} } }, modal = cap;
+      ${extractFn(HTML, '_setupRiskyDiff')} ${extractFn(HTML, 'confirmSaveMinistrySetup')} confirmSaveMinistrySetup();`)((h: string) => { out = h; });
+    return out;
+  };
+  it('the Junior/Senior confirm words name no grade logins', () => {
+    expect(confirm(true)).toContain('This renames the 4 Junior/Senior logins to Junior Girls, Junior Guys, Senior Girls and Senior Guys.');
+    expect(confirm(false)).toContain('This turns Junior/Senior logins off. The 4 Junior/Senior logins keep their names.');
+    expect(confirm(true) + confirm(false)).not.toMatch(/grade logins/i);
+  });
+  it('no server-owned grade login machinery left (decision 11), and no grade check anywhere outside the Home view', () => {
+    for (const w of ['_stripServerOwnedLogins', 'retiredGradeIds', 'gradeRoleWasOn', 'no grade logins']) expect(HTML).not.toContain(w);
+    expect(gradeHitsOutside(HOME_VIEW)).toEqual([]);
   });
 });
