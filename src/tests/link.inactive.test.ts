@@ -60,7 +60,7 @@ async function setup(o: { matched?: boolean; held?: boolean; at?: Date; sessions
   const errorLog = { record: vi.fn(async () => {}) };
   const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
     limiter: { isBlocked: () => false }, now, errorLog, intake: intakeRepo });
-  const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance, roster: makeDnc(link).roster, status: (a) => svc.status(a), now, errorLog }); // the container's one cached roster read
+  const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance, roster: makeDnc({ link }).roster, status: (a) => svc.status(a), now, errorLog }); // the container's one cached roster read
   const sync = makeSyncService({ link, settings, students, users, now, errorLog, intake });
   await link.claim({ console: { consoleId: u(601), label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60,
     capabilities: { consentChoice: 'live' }, linkRev: 28 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });

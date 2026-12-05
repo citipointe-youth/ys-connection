@@ -574,7 +574,7 @@ describe('rematchRoster', () => {
     expect((await link.roster()).find((r) => r.personId === alex.personId)).toMatchObject({ studentId: 's1', match: 'auto', consent: 'contact' });
     await svc.push('roster', { ...body, takenAt: '2026-10-16T09:30:00.000Z', rows: body.rows.slice(1) });
     await rematchRoster(link, students);
-    expect((await makeDnc(link).ids()).has('s1')).toBe(true);
+    expect((await makeDnc({ link }).ids()).has('s1')).toBe(true);
   });
 });
 

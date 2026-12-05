@@ -64,7 +64,7 @@ async function world() {
     await students.save(student(id, 'Kid' + n));
     await conns.save({ id: 'c' + id, studentId: id, leaderId: 'L1', assignedByRole: 'admin', createdAt: T0 });
   }
-  const dnc = makeDnc({ roster: async () => ROSTER });
+  const dnc = makeDnc({ link: { roster: async () => ROSTER }, students, settings });
   return { students, conns, leaders, settings, dnc };
 }
 
@@ -148,7 +148,7 @@ describe('R1 makeDnc cache', () => {
     vi.useFakeTimers();
     try {
       const roster = vi.fn(async () => ROSTER);
-      const dnc = makeDnc({ roster });
+      const dnc = makeDnc({ link: { roster } });
       await Promise.all([dnc.forActor(actor('grade')), dnc.forActor(actor('admin'))]);
       expect(roster).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(61_000);
@@ -158,11 +158,11 @@ describe('R1 makeDnc cache', () => {
   });
   it('a failed roster read fails closed and is not cached', async () => {
     let fail = true;
-    const dnc = makeDnc({ roster: async () => { if (fail) throw new Error('db down'); return ROSTER; } });
+    const dnc = makeDnc({ link: { roster: async () => { if (fail) throw new Error('db down'); return ROSTER; } } });
     await expect(dnc.forActor(actor('grade'))).rejects.toThrow('db down');
     fail = false;
     const mark = await dnc.forActor(actor('grade'));
-    expect(mark({ mobile: '0400' }, 'sC01')).toEqual({ mobile: null, dnc: true });
+    expect(mark({ mobile: '0400' }, 'sC01')).toEqual({ mobile: null, dnc: true, contact: 'dnc' });
   });
 });
 
@@ -198,5 +198,113 @@ describe('resilience H3: a known DO NOT CONTACT is sticky', () => {
     expect((await repo.roster())[0]!.consent).toBe('contact');
     await push('ok', '2026-10-15T04:00:00.000Z');
     expect((await repo.roster())[0]!.consent).toBe('ok');
+  });
+});
+
+// ---- L2 T15b: contact state per student, name-key fail closed, the phone gate on list and get (design 1.2-1.4) ----
+describe('L2 contact state through makeDnc', () => {
+  const NP = 'NP Youth';
+  const stu = (id: string, firstName: string, lastName: string, grade = 9): Student => ({ ...student(id, firstName), lastName, grade });
+  const rr = (studentId: string | null, over: Partial<LinkRosterRow> = {}): LinkRosterRow => ({
+    personId: 'p-' + (studentId ?? over.firstName), firstName: 'X', lastName: 'Y', gender: 'female', grade: 9, kind: 'student', active: true,
+    studentId, match: studentId ? 'auto' : 'none', updatedAt: T0, consent: 'ok', ...over });
+  const flow = (personId: string, due: string) => ({ rowId: 'r-' + personId, flowId: 'f1', flowName: NP + ' 2026', stepId: 's0', stepName: '0 New',
+    stepOrder: 0, personId, name: 'X', due, assignedTo: '', grade: 9, gender: 'female' as const, mobile: null, mobileIsParent: false });
+  async function deps(o: { students: Student[]; roster: LinkRosterRow[]; flows?: ReturnType<typeof flow>[]; consentRows?: { key: string; status: string }[]; cfg?: object }) {
+    const students = new InMemoryStudentRepository(); const settings = new InMemorySettingsRepository();
+    await Promise.all([students.init(), settings.init()]);
+    for (const s of o.students) await students.save(s);
+    await settings.updateSettings({ ministryConfig: mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { elvanto: { peopleFlowPrefix: NP }, ...o.cfg } as any) });
+    const link = { roster: async () => o.roster, flows: async () => (o.flows ?? []) as any };
+    const intake = { rows: async () => (o.consentRows ?? []) as any };
+    return { link, intake, students, settings };
+  }
+  const phonesOf = async (dnc: ReturnType<typeof makeDnc>, role: string, id: string) => (await dnc.forActor(actor(role)))({ mobile: '0400 000 001', parentPhone: '0400 000 002' }, id);
+
+  it('assumed shows numbers to a scoped leader', async () => {
+    const dnc = makeDnc(await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [rr('s1', { consent: 'unknown', notReceivedOn: '2026-02-01' })] }));
+    expect(await phonesOf(dnc, 'grade', 's1')).toMatchObject({ contact: 'assumed', dnc: false, mobile: '0400 000 001', parentPhone: '0400 000 002' });
+  });
+  it('waiting (a flow row whose Friday is ahead) hides numbers from a scoped leader; after that Friday with the row done they show', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z')); // Wed 10:00 Brisbane; due Mon 30 Nov -> consent Friday 4 Dec
+      let d = await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [rr('s1', { personId: 'pW', consent: 'unknown' })], flows: [flow('pW', '2026-11-30')] });
+      let dnc = makeDnc(d);
+      expect(await phonesOf(dnc, 'grade', 's1')).toMatchObject({ contact: 'waiting', mobile: null, parentPhone: null });
+      expect(await phonesOf(dnc, 'admin', 's1')).toMatchObject({ contact: 'waiting', mobile: '0400 000 001' });
+      expect(await dnc.contact('s1')).toMatchObject({ state: 'waiting', until: '2026-12-04' });
+      vi.setSystemTime(new Date('2026-12-05T00:00:00.000Z'));
+      d = await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [rr('s1', { personId: 'pW', consent: 'ok' })], flows: [flow('pW', '2026-11-30')], consentRows: [{ key: 'pW', status: 'done' }] });
+      dnc = makeDnc(d);
+      expect(await phonesOf(dnc, 'grade', 's1')).toMatchObject({ contact: 'ok', mobile: '0400 000 001' });
+      expect((await dnc.contact('s1')).until).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+  it('hideUnmarkedPhones hides an unmarked student from a scoped leader; admin still sees them', async () => {
+    const d = await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [], cfg: { hideUnmarkedPhones: true } });
+    const dnc = makeDnc(d);
+    expect(await phonesOf(dnc, 'leader', 's1')).toMatchObject({ contact: 'unmarked', mobile: null, parentPhone: null });
+    expect(await phonesOf(dnc, 'admin', 's1')).toMatchObject({ mobile: '0400 000 001' });
+    expect(await phonesOf(makeDnc(await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [] })), 'leader', 's1')).toMatchObject({ mobile: '0400 000 001' });
+  });
+  it('name key: an unmatched student hit by an inactive or ignored DNC row is dnc byName; namesakes both; a matched student is not hit', async () => {
+    const d = await deps({
+      students: [stu('s1', 'Sam', 'Sample'), stu('s2', 'Sam', 'Sample', 10), stu('s3', 'Dee', 'Dummyton'), stu('s4', 'Cody', 'Codeman')],
+      roster: [rr(null, { personId: 'pA', firstName: 'SAM', lastName: 'Sample', consent: 'all', active: false }),
+        rr(null, { personId: 'pB', firstName: 'Dee', lastName: 'Dummyton', consent: 'contact', match: 'ignored' }),
+        rr('s4', { personId: 'pC', firstName: 'Cody', lastName: 'Codeman', consent: 'ok' }),
+        rr(null, { personId: 'pD', firstName: 'Cody', lastName: 'Codeman', consent: 'all' })],
+    });
+    const dnc = makeDnc(d);
+    for (const id of ['s1', 's2', 's3']) expect(await dnc.contact(id), id).toMatchObject({ state: 'dnc', byName: true });
+    expect(await dnc.contact('s4')).toMatchObject({ state: 'ok', byName: false });
+    expect([...await dnc.ids()].sort()).toEqual(['s1', 's2', 's3']);
+    expect(await phonesOf(dnc, 'grade', 's1')).toMatchObject({ dnc: true, mobile: null });
+  });
+  it('W0: both rematchRoster paths (push and reconcile) read through the new ids()', async () => {
+    const { InMemoryLinkRepository } = await import('../repositories/in-memory/link.repository');
+    const { rematchRoster } = await import('../services/sync.service');
+    const link = new InMemoryLinkRepository(); const students = new InMemoryStudentRepository(); await students.init();
+    await students.save(stu('s1', 'Sam', 'Sample'));
+    await link.replaceMirror('roster', [{ personId: 'pA', firstName: 'Sam', lastName: 'Sample', gender: 'male', grade: 11, kind: 'student', consent: 'all' }], { takenAt: '2026-12-01T00:00:00.000Z', consoleId: 'c1' });
+    await rematchRoster(link, students); // gender/grade disagree: no auto match, so only the name key marks s1
+    expect((await link.roster())[0]!.studentId).toBeNull();
+    expect((await makeDnc({ link, students }).ids()).has('s1')).toBe(true);
+    await link.setMatches([{ personId: 'pA', studentId: 's1', match: 'manual' }]);
+    expect((await makeDnc({ link, students }).contact('s1'))).toMatchObject({ state: 'dnc', byName: false });
+  });
+  it('F-01: no student:read:sensitive = no numbers for an ok student; a quad crossGrade list hides numbers outside its grades', async () => {
+    const d = await deps({ students: [stu('s1', 'Sam', 'Sample'), stu('s2', 'Dee', 'Dummyton', 12)], roster: [rr('s1'), rr('s2')] });
+    const dnc = makeDnc(d);
+    const bare = { ...actor('grade'), role: 'guest' } as unknown as Actor;
+    expect((await dnc.forActor(bare))({ mobile: '0400 000 001' }, 's1', { grade: 9 })).toMatchObject({ contact: 'ok', mobile: null });
+    expect(await dnc.phonesFor(bare, { id: 's1', grade: 9 })).toBe(false);
+    const svc = makeStudentService(d.students, d.settings, undefined, undefined, dnc);
+    const list = await svc.list(actor('quad'), { crossGrade: true });
+    expect(list.find((s) => s.id === 's2')).toMatchObject({ mobile: null, parentPhone: null });
+    expect(list.find((s) => s.id === 's1')!.mobile).toMatch(/^04/);
+    expect((await svc.get(actor('quad'), 's1')).mobile).toMatch(/^04/);
+  });
+  for (const broken of ['flows', 'intake', 'settings'] as const) {
+    it(`F-08: a failing ${broken} read fails closed (forActor and contact reject) and is not cached`, async () => {
+      const d = await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [rr('s1')] });
+      let fail = true;
+      const boom = <T>(ok: () => Promise<T>) => async () => { if (fail) throw new Error('db down'); return ok(); };
+      const dnc = makeDnc({ ...d, link: broken === 'flows' ? { ...d.link, flows: boom(d.link.flows) } : d.link,
+        intake: broken === 'intake' ? { rows: boom(d.intake.rows) as any } : d.intake,
+        settings: broken === 'settings' ? { getSettings: boom(() => d.settings.getSettings()) } : d.settings });
+      await expect(dnc.forActor(actor('grade'))).rejects.toThrow('db down');
+      await expect(dnc.contact('s1')).rejects.toThrow('db down');
+      fail = false;
+      expect(await phonesOf(dnc, 'grade', 's1')).toMatchObject({ contact: 'ok', mobile: '0400 000 001' });
+    });
+  }
+  it('F-14: elvantoId only for keep', async () => {
+    const dnc = makeDnc(await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [rr('s1', { personId: 'pK' })] }));
+    expect(await phonesOf(dnc, 'admin', 's1')).toMatchObject({ elvantoId: 'pK' });
+    expect('elvantoId' in await phonesOf(dnc, 'grade', 's1')).toBe(false);
+    const svc = makeStudentService((await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [] })).students, undefined, undefined, undefined, dnc);
+    expect('elvantoId' in (await svc.get(actor('grade'), 's1'))).toBe(false);
   });
 });

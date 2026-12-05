@@ -1,6 +1,7 @@
 // Bus consent (spec 2026-10-22 §5.4, R7/R11): the chip + details on Bus views; status, check and prefill.
 import { describe, it, expect, vi } from 'vitest';
 import { makeBusService } from '../services/bus.service';
+import type { ContactState, Dnc } from '../services/dnc';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
 import { setup, actor } from './helpers/bus-setup';
 import type { BusConsentForm } from '../core/entities/bus';
@@ -154,7 +155,8 @@ describe('DNC on consent details', () => {
   it('a DNC student: the parent phone in the details goes through the DNC mark', async () => {
     const t = await setup();
     const dnc = { forActor: async () => <T extends object>(o: T, id: string | null | undefined) =>
-      ({ ...o, dnc: id === 's1', ...(id === 's1' && 'parentPhone' in o ? { parentPhone: null } : {}) }) as T & { dnc: boolean }, ids: async () => new Set<string>() };
+      ({ ...o, dnc: id === 's1', contact: id === 's1' ? 'dnc' : 'unmarked', ...(id === 's1' && 'parentPhone' in o ? { parentPhone: null } : {}) }) as T & { dnc: boolean; contact: ContactState },
+      ids: async () => new Set<string>(), contact: async () => { throw new Error('unused'); }, phonesFor: async () => false } satisfies Dnc;
     const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, undefined, dnc, { link: new InMemoryLinkRepository() });
     await t.bus.upsertConsentForms([form({})]);
     await svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
