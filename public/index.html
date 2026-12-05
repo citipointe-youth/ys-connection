@@ -302,8 +302,14 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .eg-dots{display:flex;gap:6px}
 .eg-dots i{width:8px;height:8px;border-radius:999px;background:var(--surface-2);display:block;transition:.15s}
 .eg-dots i.on{background:var(--accent);width:20px}
-.mo-box{background:var(--surface);border-radius:20px 20px 0 0;width:100%;max-height:100%;overflow-y:auto;padding:18px 18px max(18px,env(safe-area-inset-bottom));animation:rise .2s}
-.mo-handle{width:40px;height:4px;background:var(--surface-2);border-radius:2px;margin:0 auto 16px}
+.mo-box{background:var(--surface);border-radius:20px 20px 0 0;width:100%;max-height:100%;overflow-y:auto;padding:18px 18px max(18px,env(safe-area-inset-bottom))}
+.mo.in{animation:mo-fade var(--t-fade) var(--ease-out)}
+.mo-box.in{animation:sheet-in var(--t-sheet-in) var(--ease-out)}
+.mo.out{opacity:0;transition:opacity var(--t-fade)}
+.mo.out .mo-box{transform:translateY(100%);transition:transform var(--t-sheet-out) var(--ease-in)}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes mo-fade{from{opacity:0}}
+.mo-handle{width:40px;height:4px;background:var(--surface-2);border-radius:2px;margin:0 auto 16px;touch-action:none}
 .mo-x{display:none}
 /* L3 dialog from 600 */
 @media(min-width:600px){
@@ -312,6 +318,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
   .mo-box.picker{width:min(640px,calc(100vw - 48px))}
   .mo-box.mo-two{width:min(820px,calc(100vw - 48px))}
   .mo-handle{display:none}
+  .mo-box.in{animation:mo-fade var(--t-fade) var(--ease-out)}
+  .mo.out .mo-box{transform:none;opacity:0;transition:opacity var(--t-fade)}
   .mo-x{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-10px -10px 0 8px;float:right;position:sticky;top:0;z-index:3;border:0;border-radius:50%;background:var(--surface);color:var(--ink-2);cursor:pointer}
 }
 /* L3 dialog end */
@@ -357,7 +365,6 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
    that, so the content area just stays put/empty until data arrives. */
 .spin{width:20px;height:20px;border:2.5px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite;display:inline-block}
 @keyframes spin{to{transform:rotate(360deg)}}
-@keyframes rise{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}
 
 /* Respect reduced-motion: keep the spinner (it conveys loading state) but drop
    decorative transitions/animations. */
@@ -1775,13 +1782,18 @@ function modal(html, onClose, opts) {
   // Impeccable review 2026-10-24 #3: a real dialog. Focus moves into the sheet, #app behind it is inert (so Tab and
   // screen readers stay in the sheet), Esc closes (keydown below), and closeModal gives focus back to the opener.
   // A sheet replaced by another sheet keeps the first opener.
+  // L3 Y11: a fresh sheet (or one opened while the last was closing) rises; a replaced sheet swaps in place (FL-B7).
+  const fresh = !r.innerHTML || !!r._closing;
+  if (r._closing) { clearTimeout(closeModal._t); r._closing = false; }
   if (!r.innerHTML) { const a = document.activeElement; r._opener = a && a !== document.body ? a : null; }
+  const oldBox = !fresh && opts.keepScroll ? r.querySelector('.mo-box') : null, keepTop = oldBox ? oldBox.scrollTop : 0;
   if (r._ask) { r._ask = false; const p = typeof LINK !== 'undefined' && LINK ? LINK.ask : null; if (p) { LINK.ask = null; p(false); } } // a _lkAsk question replaced by another sheet is answered No: its caller (doLogout) must not hang
-  r.innerHTML = `<div class="mo ${opts.overlayClass||''}" id="mo-overlay"><div class="mo-box ${opts.boxClass||''}${opts.narrow ? ' narrow' : ''}" role="dialog" aria-modal="true" tabindex="-1"><button type="button" class="mo-x" aria-label="Close" onclick="_moDismiss()">${icN('xmark')}</button><div class="mo-handle"></div>${html}</div></div>`;
+  r.innerHTML = `<div class="mo ${opts.overlayClass||''}${fresh ? ' in' : ''}" id="mo-overlay"><div class="mo-box ${opts.boxClass||''}${opts.narrow ? ' narrow' : ''}${fresh ? ' in' : ''}" role="dialog" aria-modal="true" tabindex="-1"><button type="button" class="mo-x" aria-label="Close" onclick="_moDismiss()">${icN('xmark')}</button><div class="mo-handle"></div>${html}</div></div>`;
   r._onClose = onClose;
   r._typed = false; r._armed = 0;
   r.querySelector('#mo-overlay').addEventListener('click', e => { if (e.target.id === 'mo-overlay') _moDismiss(); });
   const box = r.querySelector('.mo-box'), t = box.querySelector('.mo-title');
+  if (keepTop) box.scrollTop = keepTop;
   if (t) { if (!t.id) t.id = 'mo-title'; box.setAttribute('aria-labelledby', t.id); }
   const app = document.getElementById('app');
   if (app) app.inert = true;
@@ -1814,15 +1826,36 @@ function _moFitViewport() {
 }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', _moFitViewport); window.visualViewport.addEventListener('scroll', _moFitViewport); }
 function closeModal() {
-  const r = document.getElementById('modal-root'); r._ask = false; if (r._onClose) r._onClose(); r.innerHTML = ''; r._onClose = null;
-  // F-52: the tap that closed the sheet must not land on the page underneath (iOS ghost click).
+  const r = document.getElementById('modal-root'); if (r._closing) return; r._ask = false; const cb = r._onClose; r._onClose = null; if (cb) cb();
+  // L3 Y11 (FL-X4 rules 3-4): the sheet slides out (fades from 600); the fading overlay takes the closing tap, so it never lands
+  // on the page underneath (F-52 iOS ghost click), then the root clears. Reduced motion: clears at once.
+  const mo = r.querySelector('#mo-overlay');
+  if (!mo || !mo.classList || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) r.innerHTML = '';
+  else { mo.classList.remove('in'); mo.classList.add('out'); r._closing = true; clearTimeout(closeModal._t); closeModal._t = setTimeout(() => { r._closing = false; r.innerHTML = ''; }, 180); }
   const app = document.getElementById('app');
   if (app) app.inert = false;
   const o = r._opener; r._opener = null; // #3: focus goes back to what opened the sheet, while it is still on the page
   // UI diff review L2: never refocus a text field (iOS would bring the keyboard back up on close)
   if (o && o.isConnected && o.focus && !(o.matches && o.matches('input,textarea,select'))) { try { o.focus({ preventScroll: true }); } catch (e) {} }
-  if (app) { app.style.pointerEvents = 'none'; clearTimeout(closeModal._t); closeModal._t = setTimeout(() => { app.style.pointerEvents = ''; }, 350); }
 }
+// L3 Y11 (FL-?2): below 600, a downward drag from the handle or the box's top 24 px that ends more than 80 px down (or
+// faster than .5 px/ms) dismisses through the typed guard; otherwise the box springs back. List scrolling is untouched.
+function _moSwipe(e) {
+  const box = e.target && e.target.closest && e.target.closest('#modal-root .mo-box');
+  if (!box || innerWidth >= 600 || e.pointerType === 'mouse') return;
+  if (!e.target.closest('.mo-handle') && e.clientY - box.getBoundingClientRect().top > 24) return;
+  const y0 = e.clientY, t0 = Date.now(); let dy = 0;
+  box.style.transition = 'none';
+  const move = (m) => { dy = Math.max(0, m.clientY - y0); box.style.transform = dy ? 'translateY(' + dy + 'px)' : ''; };
+  const end = () => {
+    box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', end); box.removeEventListener('pointercancel', end);
+    box.style.transition = ''; box.style.transform = '';
+    if (dy > 80 || (dy > 24 && dy / Math.max(1, Date.now() - t0) > 0.5)) _moDismiss(); // a flick needs some travel
+  };
+  try { box.setPointerCapture(e.pointerId); } catch (err) {}
+  box.addEventListener('pointermove', move); box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+}
+document.addEventListener('pointerdown', _moSwipe);
 
 // Irreversible bulk actions: require typing a word to arm the confirm button
 // (Recommendation 5). Reuses modal(); onConfirm is a zero-arg function.
