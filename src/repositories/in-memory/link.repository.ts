@@ -130,7 +130,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
       if (row.status === 'claimed' && row.leaseOwner !== a.console.consoleId && row.leaseUntil
         && Date.parse(row.leaseUntil) < now - a.leaseLostMs) { // B1 / X6: the owner reclaims its own rows instead
         Object.assign(row, { status: 'unclear', reason: 'lease-lost', resultAt: nowIso, updatedAt: nowIso });
-        a.swept?.push({ type: row.type, reason: 'lease-lost' });
+        a.swept?.push({ id: row.id, type: row.type, reason: 'lease-lost' });
       }
     }
     // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases (never shortens one, never revives one).
@@ -178,14 +178,14 @@ export class InMemoryLinkRepository implements ILinkRepository {
     return out;
   }
 
-  async sweepTooOld(cutoffDays: number): Promise<{ type: ActionType; reason: 'too-old' }[]> {
+  async sweepTooOld(cutoffDays: number): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
     const now = this.nowMs(); const nowIso = this.nowIso();
-    const out: { type: ActionType; reason: 'too-old' }[] = [];
+    const out: { id: string; type: ActionType; reason: 'too-old' }[] = [];
     for (const { row } of this.outbox.values()) {
       const maxAge = INTAKE.includes(row.type) ? DAY : cutoffDays * DAY; // X19: an intake row waits at most 24 h
       if (row.status === 'pending' && Date.parse(row.createdAt) < now - maxAge) {
         Object.assign(row, { status: 'refused', reason: 'too-old', resultAt: nowIso, updatedAt: nowIso });
-        out.push({ type: row.type, reason: 'too-old' });
+        out.push({ id: row.id, type: row.type, reason: 'too-old' });
       }
     }
     return out;

@@ -217,9 +217,9 @@ export class SupabaseLinkRepository implements ILinkRepository {
           select id from link_outbox where status = 'claimed' and lease_until < now() - make_interval(secs => ${a.leaseLostMs / 1000})
             and lease_owner <> ${c.consoleId}
           order by id for update skip locked)
-        returning type`;
+        returning id, type`;
       a.swept?.push(...tooOld,
-        ...lost.map((r) => ({ type: r.type as ActionType, reason: 'lease-lost' as const })));
+        ...lost.map((r) => ({ id: r.id as string, type: r.type as ActionType, reason: 'lease-lost' as const })));
       // lease
       const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off');
       // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases, so rows queued behind slow ones in its
@@ -284,13 +284,13 @@ export class SupabaseLinkRepository implements ILinkRepository {
   }
 
   /** S-2 / D6: the too-old sweep, run by claim (in its transaction) and by the link read path (sweepIfDue). */
-  async sweepTooOld(cutoffDays: number, q: SqlClient = this.sql): Promise<{ type: ActionType; reason: 'too-old' }[]> {
+  async sweepTooOld(cutoffDays: number, q: SqlClient = this.sql): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
     const tooOld = await q`
       update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
       where id in (
         select id from link_outbox where status = 'pending' and created_at < now() - make_interval(days => ${cutoffDays})
         order by id for update skip locked)
-      returning type`;
+      returning id, type`;
     // X19: an intake row waits at most 24 h (a plan that old is no use; the admin re-decides from a fresh one).
     const tooOldIntake = await q`
       update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
@@ -298,8 +298,8 @@ export class SupabaseLinkRepository implements ILinkRepository {
         select id from link_outbox where status = 'pending' and created_at < now() - interval '24 hours'
           and type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice')
         order by id for update skip locked)
-      returning type`;
-    return [...tooOld, ...tooOldIntake].map((r) => ({ type: r.type as ActionType, reason: 'too-old' as const }));
+      returning id, type`;
+    return [...tooOld, ...tooOldIntake].map((r) => ({ id: r.id as string, type: r.type as ActionType, reason: 'too-old' as const }));
   }
 
   /**

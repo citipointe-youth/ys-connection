@@ -137,6 +137,22 @@ export interface IntakeServiceDeps {
   errorLog?: Pick<ErrorLogService, 'record'>;
 }
 
+/** L2 fix X2-2: an accepted Decline / Undo sets YS's flag at once (T17). When that mark ends refused (the console's answer, or the
+ *  too-old sweep) and no newer mark of the row is live, the flag goes back, so YS and the console agree again. Idempotent. */
+export async function revertRefusedMarks(link: Pick<ILinkRepository, 'getAction' | 'listActions'>, intake: Pick<ILinkIntakeRepository, 'setDeclined'>, ids: string[]) {
+  type Mark = { mode?: string; date?: string; row?: string; mark?: string };
+  for (const id of ids) {
+    const row = await link.getAction(id), x = (row?.payload ?? {}) as Mark;
+    if (row?.type !== 'intakeMark' || row.status !== 'refused' || (x.mode !== 'intake' && x.mode !== 'consent') || (x.mark !== 'decline' && x.mark !== 'undo')) continue;
+    const marks = await link.listActions({ types: ['intakeMark'] }); // newest first
+    const newer = marks.slice(0, Math.max(0, marks.findIndex((a) => a.id === id))).some((a) => {
+      const y = a.payload as Mark;
+      return a.status !== 'cancelled' && y.mode === x.mode && y.date === x.date && String(y.row) === String(x.row) && (y.mark === 'decline' || y.mark === 'undo');
+    });
+    if (!newer) await intake.setDeclined(x.mode, x.date!, String(x.row), x.mark === 'undo');
+  }
+}
+
 export function makeIntakeService(d: IntakeServiceDeps) {
   const clock = d.now ?? (() => new Date());
   const gate = async (actor: Actor) => { const s = await d.settings.getSettings(); intakeGate(actor, s); return s; };
@@ -303,6 +319,9 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     },
 
     /** POST /sync/push/intakePlan | consentPlan (already parsed). Module Off: nothing is stored. */
+    /** L2 fix X2-2: see revertRefusedMarks. */
+    settleRefused: (ids: string[]) => revertRefusedMarks(d.link, d.intake, ids),
+
     async push(kind: 'intakePlan' | 'consentPlan', req: z.infer<typeof IntakePush> | z.infer<typeof ConsentPush>, settings: AppSettings) {
       if (settings.ministryConfig.modules.intakeAdmin !== 'on') return { applied: false };
       const mode: IntakeMode = kind === 'intakePlan' ? 'intake' : 'consent';
