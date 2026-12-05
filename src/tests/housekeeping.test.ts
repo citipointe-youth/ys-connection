@@ -34,7 +34,7 @@ describe('housekeep: named jobs', () => {
     expect(record).toHaveBeenCalledWith({ category: 'link', code: 'housekeep-failed', route: 'housekeep:link', count: 1 });
   });
 
-  it('S5: a hung job is cut at 10 s; a job queued after 15 s in total is skipped', async () => {
+  it('S5: a hung job is cut at 10 s; the next gets only what is left of 15 s; a job queued after that is skipped', async () => {
     vi.useFakeTimers();
     const d = await deps();
     const record = vi.fn(async () => {});
@@ -45,9 +45,11 @@ describe('housekeep: named jobs', () => {
       { name: 'hang2', run: () => new Promise(() => {}) },
       { name: 'late', run: async () => { ran.push('late'); } },
     ] });
-    const p = svc.housekeep();
-    await vi.advanceTimersByTimeAsync(20_000);
-    await expect(p).resolves.toBeUndefined();
+    let done = false;
+    const p = svc.housekeep().then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(done).toBe(true); // review S1: hang2 is cut at 15 s in total, not given its own 10 s
+    await p;
     expect(ran).toEqual(['second']);
     expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:hang', count: 1 });
     expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:hang2', count: 1 });
