@@ -125,10 +125,8 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
 
 // L1 (G1-20, VA-B7): quad oversight (oversight with a quad) loses the ministry-wide CSV import and with it the
 // Connection Audit (IA-80).
-const QUAD_OVERSIGHT_DENY = new Set<Action>(['import:run']);
-
 export function can(actor: Actor, action: Action): boolean {
-  if (isQuadOversight(actor) && QUAD_OVERSIGHT_DENY.has(action)) return false;
+  if (action === 'import:run' && isQuadOversight(actor)) return false;
   return ROLE_PERMISSIONS[actor.role]?.has(action) ?? false;
 }
 
@@ -161,18 +159,13 @@ export function isIdCheckTickTarget(u: { role: UserRole; status: string }): bool
   return u.status === 'active' && (u.role === 'oversight' || u.role === 'admin');
 }
 
-/** Who a notice's alert goes to: active admin/oversight (every notice) and the active quad logins it is addressed to. */
-/** L1 (G1-10): who may turn push on for a device: notice:alerts holders, and a junior leader (its own assignments only). */
-export function canUsePush(actor: Pick<Actor, 'role' | 'quad'>): boolean {
-  return can(actor as Actor, 'notice:alerts') || actor.role === 'leader';
-}
-
 /** L1: a junior leader receives only newp_assign; notice:alerts holders any kind. */
 export function receivesAlertKind(u: { role: UserRole; quad?: string | null }, kind: string): boolean {
   if (u.role === 'leader') return kind === 'newp_assign';
   return can(u as unknown as Actor, 'notice:alerts');
 }
 
+/** Who a notice's alert goes to: active admin/oversight (every notice) and the active quad logins it is addressed to. */
 export function receivesNoticePush(u: { role: UserRole; quad?: string | null; status: string }, recipients: readonly string[]): boolean {
   if (u.status !== 'active') return false;
   if (seesAll(u)) return true;

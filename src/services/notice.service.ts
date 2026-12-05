@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, canUsePush, cohortScoped, isQuadOversight, leaderInScope, receivesNoticePush, seesAll } from './access-control';
+import { assertCan, cohortScoped, isQuadOversight, leaderInScope, receivesNoticePush, seesAll } from './access-control';
 import type { ILeaderRepository, INoticePushRepository, INoticeRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { alertModuleOn } from '../core/module-tree';
 import { NOTICE_QUADS, type Notice } from '../core/entities/notice';
@@ -136,7 +136,7 @@ export function makeNoticeService(
     },
     async pushConfig(actor, endpoint) {
       await assertOn();
-      if (!canUsePush(actor)) assertCan(actor, 'notice:alerts'); // L1: or a junior leader (canUsePush)
+      if (actor.role !== 'leader') assertCan(actor, 'notice:alerts'); // L1 (G1-10): a junior leader may push its own assignments
       const publicKey = (push && readVapid(env)?.publicKey) || null;
       const mine = typeof endpoint === 'string' && endpoint && push ? await push.subs.findById(subId(endpoint)) : null;
       const m = settingsRepo ? (await settingsRepo.getSettings()).ministryConfig.modules : null;
@@ -145,7 +145,7 @@ export function makeNoticeService(
     },
     async subscribe(actor, input) {
       await assertOn();
-      if (!canUsePush(actor)) assertCan(actor, 'notice:alerts'); // L1: or a junior leader (canUsePush)
+      if (actor.role !== 'leader') assertCan(actor, 'notice:alerts'); // L1 (G1-10): a junior leader may push its own assignments
       if (!push || !readVapid(env)) throw new AppError('PUSH_OFF', "Alerts aren't set up yet.", 503);
       const d = SubscribeSchema.parse(input);
       const id = subId(d.endpoint);
@@ -163,7 +163,7 @@ export function makeNoticeService(
     },
     // Not module-gated: turning alerts off always works.
     async unsubscribe(actor, input) {
-      if (!canUsePush(actor)) assertCan(actor, 'notice:alerts'); // L1: or a junior leader (canUsePush)
+      if (actor.role !== 'leader') assertCan(actor, 'notice:alerts'); // L1 (G1-10): a junior leader may push its own assignments
       const d = UnsubscribeSchema.parse(input);
       const id = subId(d.endpoint);
       if (push && (await push.subs.findById(id))?.userId === actor.id) await push.subs.delete(id);
