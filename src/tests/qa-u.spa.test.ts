@@ -43,7 +43,6 @@ describe('validation errors in plain words', () => {
     const y = loadFns(['_validationText', '_acctProblems'], loadIndexHtml().match(/^const _FIELD_WORDS = .*$/m)![0] + ` function _gradeWord() { return 'Year'; }`);
     expect(y._validationText([{ code: 'invalid_type', expected: 'integer', received: 'float', path: ['grades', 0], message: 'Expected integer, received float' }])).toBe('Year must be a whole number.');
     expect(y._validationText([{ code: 'invalid_type', expected: 'integer', received: 'undefined', path: ['grade'], message: 'Required' }])).toBe('Year is required.');
-    expect(y._acctProblems({ displayName: 'A', email: 'a', password: 'longenough1', role: 'grade', grades: [], gender: 'male' })).toEqual(['Select at least one year.']);
   });
   it('names the field and rewrites zod wording', () => {
     expect(f._validationText([
@@ -59,10 +58,10 @@ describe('validation errors in plain words', () => {
     expect(f._validationText(undefined)).toBe(null);
   });
   it('Add Account lists every problem at once', () => {
-    const ok = { displayName: 'Grade 9', email: 'grade9', password: 'longenough1', role: 'admin' };
+    const ok = { displayName: 'Junior Girls', email: 'g79', password: 'longenough1', role: 'admin' };
     expect(f._acctProblems(ok)).toEqual([]);
-    expect(f._acctProblems({ role: 'grade', displayName: '', email: 'a b', password: 'short', grades: [] }))
-      .toEqual(['Enter a display name.', 'Username can use letters, numbers and . _ - @ + only. No spaces.', 'Password needs at least 8 characters.', 'Select at least one grade.', 'Select a gender scope.']);
+    expect(f._acctProblems({ role: 'quad', displayName: '', email: 'a b', password: 'short', quad: null }))
+      .toEqual(['Enter a display name.', 'Username can use letters, numbers and . _ - @ + only. No spaces.', 'Password needs at least 8 characters.', 'A Junior/Senior login needs a group.']);
     expect(f._acctProblems({ ...ok, password: '        ' })).toEqual(["Password can't be only spaces."]);
   });
 });
