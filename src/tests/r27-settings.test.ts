@@ -116,13 +116,13 @@ describe('Login style on the server', () => {
       mustChangePassword: false, createdAt: 'x', updatedAt: 'x' } as User);
     return { service, repo, users };
   }
-  it('Oversight and leaders saves with Junior/Senior logins kept on; the retired grade logins stay retired', async () => {
+  it('Oversight and leaders saves with Junior/Senior logins kept on; a stored grade login is left as it is', async () => {
     const { service, repo, users } = await svc();
     await service.update(ADMIN, { ministryConfig: { structure: { cohortModel: 'none' }, roles: { enabled: { quad: false, leader: true } } } });
     const mc = (await repo.getSettings()).ministryConfig;
     expect(mc.structure.cohortModel).toBe('none');
     expect(mc.logins.simple).toBe(true);
-    expect(mc.roles.enabled).toMatchObject({ grade: false, quad: false, leader: true });
+    expect(mc.roles.enabled).toMatchObject({ quad: false, leader: true });
     expect((await users.findById('g7'))!.status).toBe('inactive');
   });
   it('a half-and-half state is refused with the Login style words', async () => {

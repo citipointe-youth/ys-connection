@@ -89,7 +89,7 @@ describe('Account Service — create() defaults mustChangePassword to false', ()
     const admin = actorFor('u-admin', 'admin');
     const created = await svc.create(admin, {
       displayName: 'New Leader', email: 'newleader', password: 'longenoughpw',
-      role: 'grade', grade: 8, gender: 'female',
+      role: 'oversight',
     });
     const stored = await users.findById(created.id);
     expect(stored?.mustChangePassword).toBe(false);
@@ -237,41 +237,36 @@ describe('Account Service — cohort account layout (bug 8)', () => {
 
   it('plan is a pure dry-run — nothing is written', async () => {
     const { svc, users } = await buildService();
-    const plan = await svc.planCohortLayout(admin, 'none');
-    expect(plan.toCreate).toHaveLength(6);
+    const plan = await svc.planCohortLayout(admin, 'grades-quads');
+    expect(plan.toCreate).toHaveLength(4);
     expect(await users.findAll()).toHaveLength(1); // just the seeded grade7g account from buildService()
   });
 
   it('apply creates the target accounts with one-time passwords and mustChangePassword: false (shared logins, SPEC #5)', async () => {
     const { svc, users } = await buildService();
-    const report = await svc.applyCohortLayout(admin, 'none');
-    expect(report.created).toHaveLength(6);
+    const report = await svc.applyCohortLayout(admin, 'grades-quads');
+    expect(report.created).toHaveLength(4);
     expect(report.created.every((c) => c.password.length >= 8)).toBe(true);
-    const created = await users.findByEmail('grade78g');
-    expect(created?.mustChangePassword).toBe(false);
+    const created = await users.findByEmail('juniorgirls');
     for (const c of report.created) expect((await users.findByEmail(c.username))?.mustChangePassword).toBe(false);
-    expect(created?.gender).toBe('female');
-    expect(created?.grades).toEqual([7, 8]);
+    expect(created).toMatchObject({ role: 'quad', quad: 'g79', grades: null, gender: null });
   });
 
   it('re-applying the same layout is a no-op the second time', async () => {
     const { svc } = await buildService();
-    await svc.applyCohortLayout(admin, 'none');
-    const second = await svc.applyCohortLayout(admin, 'none');
+    await svc.applyCohortLayout(admin, 'grades-quads');
+    const second = await svc.applyCohortLayout(admin, 'grades-quads');
     expect(second.created).toHaveLength(0);
     expect(second.deactivated).toHaveLength(0);
   });
 
-  it('applying Complex deactivates the pre-existing grade7g seed account (outside the 12-grade+quad target only if not matching) — verifies matching, not blanket wipe', async () => {
+  it('L1: applying either layout deactivates a pre-existing grade account (no Grade role)', async () => {
     const { svc, users } = await buildService();
-    // grade7g already matches the Complex layout's own username convention,
-    // so it must be left alone, not deactivated.
-    const report = await svc.applyCohortLayout(admin, 'grades-quads');
-    const stillActive = await users.findByEmail('grade7g');
-    expect(stillActive?.status).toBe('active');
-    // Y5 (SPEC #5): layout logins are shared, so none forces a password change (grade and quad alike).
-    for (const c of report.created) expect((await users.findByEmail(c.username))?.mustChangePassword).toBe(false);
-  }, 20000); // bcrypt for ~16 created accounts: over 5 s on a busy machine
+    const report = await svc.applyCohortLayout(admin, 'none');
+    expect(report.created).toEqual([]);
+    expect(report.deactivated.map((d) => d.username)).toEqual(['grade7g']);
+    expect((await users.findByEmail('grade7g'))?.status).toBe('inactive');
+  });
 
   it('rejects a non-admin caller', async () => {
     const { svc } = await buildService();
@@ -299,7 +294,7 @@ describe('Account Service — previewAccount()', () => {
     const settings = new InMemorySettingsRepository();
     await settings.init();
     const svc = makeAccountService(users, settings);
-    return { svc, gradeUser, quadUser, inactiveGrade, oversightUser, leaderUser };
+    return { svc, users, gradeUser, quadUser, inactiveGrade, oversightUser, leaderUser };
   }
 
   it('rejects a non-admin actor', async () => {
@@ -337,11 +332,18 @@ describe('Account Service — previewAccount()', () => {
     ).rejects.toBeInstanceOf(BadRequestError);
   });
 
-  it('returns a SafeUser (no passwordHash) for an active grade account', async () => {
+  it('rejects an active grade account (L1: no Grade role)', async () => {
     const { svc, gradeUser } = await buildPreviewFixtures();
-    const result = await svc.previewAccount(actorFor('u-admin', 'admin'), gradeUser.id);
-    expect(result.id).toBe(gradeUser.id);
-    expect(result.role).toBe('grade');
+    await expect(svc.previewAccount(actorFor('u-admin', 'admin'), gradeUser.id)).rejects.toBeInstanceOf(BadRequestError);
+  });
+
+  it('returns a SafeUser (no passwordHash) for an active quad oversight account (L1)', async () => {
+    const { svc, users } = await buildPreviewFixtures();
+    const now = new Date().toISOString();
+    await users.save({ id: 'u-qo', displayName: 'Oversight Junior Guys', email: 'oversightjuniorguys', role: 'oversight', grade: null,
+      quad: 'b79', status: 'active', passwordHash: 'x', mustChangePassword: false, createdAt: now, updatedAt: now });
+    const result = await svc.previewAccount(actorFor('u-admin', 'admin'), 'u-qo');
+    expect(result).toMatchObject({ id: 'u-qo', role: 'oversight', quad: 'b79' });
     expect((result as any).passwordHash).toBeUndefined();
   });
 
@@ -383,22 +385,10 @@ describe('Account Service — guard while Simple logins is on', () => {
   }
   const gradeInput = { displayName: 'G8', email: 'grade8g', password: 'longenough', role: 'grade', grades: [8], gender: 'female' };
 
-  it('on: creating a grade account is 400', async () => {
-    const { svc } = await build(true);
-    await expect(svc.create(admin, gradeInput)).rejects.toMatchObject({ statusCode: 400, message: MSG });
-  });
-  it('on: toggleStatus on an inactive grade account is 400', async () => {
-    const { svc, inactive } = await build(true);
-    await expect(svc.toggleStatus(admin, inactive.id)).rejects.toMatchObject({ statusCode: 400, message: MSG });
-  });
   it('on: update cannot activate a grade account (status is not in the update schema): a rename succeeds, still inactive', async () => {
     const { svc, inactive } = await build(true);
     const r = await svc.update(admin, inactive.id, { displayName: 'X', status: 'active' });
     expect(r).toMatchObject({ displayName: 'X', status: 'inactive' });
-  });
-  it('on: update that turns an active quad into a grade account is 400', async () => {
-    const { svc, quadUser } = await build(true);
-    await expect(svc.update(admin, quadUser.id, { role: 'grade', grades: [7], gender: 'female' })).rejects.toMatchObject({ statusCode: 400, message: MSG });
   });
   it('on: deactivating an active grade account is allowed', async () => {
     const { svc, grade } = await build(true);
@@ -408,10 +398,5 @@ describe('Account Service — guard while Simple logins is on', () => {
     const { svc } = await build(true);
     await expect(svc.create(admin, { displayName: 'Q', email: 'b79', password: 'longenough', role: 'quad', quad: 'b79' })).resolves.toMatchObject({ role: 'quad' });
     await expect(svc.create(admin, { displayName: 'D', email: 'dir', password: 'longenough', role: 'oversight' })).resolves.toMatchObject({ role: 'oversight' });
-  });
-  it('off: all of the above are allowed', async () => {
-    const { svc, inactive } = await build(false);
-    await expect(svc.create(admin, gradeInput)).resolves.toMatchObject({ role: 'grade' });
-    expect((await svc.toggleStatus(admin, inactive.id)).status).toBe('active');
   });
 });

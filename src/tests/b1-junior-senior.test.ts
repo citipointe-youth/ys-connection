@@ -24,8 +24,7 @@ describe('JS1: a fresh install lays out the 4 Junior/Senior logins and no grade 
     const { user } = await s.createFirstAdmin({ code: env.SETUP_CODE, displayName: 'A', password: 'longenough' });
     const cfg = (await settings.getSettings()).ministryConfig;
     const st = cfg.structure;
-    const plan = planCohortAccountLayout(st.cohortModel, st.gradeMin, st.gradeMax, st.gradeLabel,
-      [{ id: user.id, role: 'admin', email: 'admin', displayName: 'A', status: 'active' }] as never, cfg.logins.simple);
+    const plan = planCohortAccountLayout(st.cohortModel, [{ id: user.id, role: 'admin', email: 'admin', displayName: 'A', status: 'active' }]);
     expect(plan.toCreate.map((t) => t.displayName)).toEqual(['Junior Girls', 'Junior Guys', 'Senior Girls', 'Senior Guys']);
     expect(plan.toCreate.every((t) => t.role === 'quad')).toBe(true);
     expect(plan.toDeactivate).toEqual([]);

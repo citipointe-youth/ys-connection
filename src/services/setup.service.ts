@@ -176,7 +176,7 @@ export function makeSetupService(deps: {
         const current = await deps.settings.getSettings();
         await deps.settings.updateSettings({
           ministryConfig: mergeMinistryConfig(current.ministryConfig, {
-            logins: { simple: true }, roles: { enabled: { grade: false } },
+            logins: { simple: true },
             modules: { flowHiddenStep: { '*': [] } }, // ruling B (2026-10-27): a new location hides no flow step until it ticks one
           }),
         });
