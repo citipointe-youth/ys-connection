@@ -6,7 +6,7 @@ import { loadIndexHtml, extractFn, loadFns, SITE_TIME_SRC, withPlain } from './h
 const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '_linkOn', '_linkAdminOn', 'moreItems', 'setMyLeaderId', '_vgSnap', '_vgActive',
   '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
   '_lkBanner', '_lkKey', '_lkQGet', '_lkQSet', '_lkUuid', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkSending', '_lkMerge', '_lkApply',
-  '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
+  '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_stHtml', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
   '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
@@ -410,10 +410,10 @@ describe('F1.2 queue', () => {
     await vi.advanceTimersByTimeAsync(1); expect(h.calls.posts).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(14999); expect(h.calls.posts).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1); expect(h.calls.posts).toHaveLength(3);
-    expect(h.fns._lkPill()).toContain('1 saving…'); // plain pass: a grade login
+    expect(h.fns._lkPill()).toContain('1 waiting to send'); // L3 WD-X1: four states, every role
     await vi.advanceTimersByTimeAsync(44999); expect(h.calls.posts).toHaveLength(3);
     await vi.advanceTimersByTimeAsync(1); expect(h.calls.posts).toHaveLength(4);
-    expect(strip(h.fns._lkPill())).toBe("Couldn't save. Tap to try again"); // plain pass: a grade login
+    expect(strip(h.fns._lkPill())).toBe('Not sent. Tap to retry.'); // L3 WD-X1: four states, every role
     await vi.advanceTimersByTimeAsync(60000); expect(h.calls.posts).toHaveLength(5);
     await vi.advanceTimersByTimeAsync(60000); expect(h.calls.posts).toHaveLength(6);
     expect(h.fns._lkQGet()).toHaveLength(1);
@@ -2463,7 +2463,7 @@ describe('T-17 / X14 outside the window a pending row says when it goes', () => 
 
 describe('T-46 UI minors', () => {
   it('APP-57/58/59: the retry pill, the tick rows and the Checked in summary are 40 px touch targets', () => {
-    expect(html).toMatch(/\.lk-pill\.bad\{[^}]*min-height:40px;padding:8px 14px/);
+    expect(html).toMatch(/button\.st\{[^}]*min-height:44px/); // L3 Y21: the retry is a .st button
     expect(html).toMatch(/\.lk-chk\{[^}]*min-height:40px/);
     expect(html).toMatch(/\.lk-done summary\{[^}]*min-height:40px/);
   });

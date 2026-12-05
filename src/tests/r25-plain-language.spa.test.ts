@@ -10,7 +10,7 @@ const PRE = `var S = { user: { role: 'grade' } };
   function _lkQGet() { return Q; } function setQ(q) { Q = q; }
   function esc(s) { return String(s); } function icS() { return ''; }
   function _lkTime() { return '7:05 pm'; } function _lkSeen() { return '7:02 pm'; } function _lkOutsideWindow() { return false; }`;
-const f = loadFns(['_lkStatusText', '_lkStatusHtml', '_lkBanner', '_lkOfflineSince', '_lkPill', '_plainErr', '_lkStepBlock', '_lkPlainToast'],
+const f = loadFns(['_lkStatusText', '_lkStatusHtml', '_lkBanner', '_lkOfflineSince', '_lkPill', '_stHtml', '_plainErr', '_lkStepBlock', '_lkPlainToast'],
   PRE + '\nfunction _lkPeopleFlowFound() { return true; } function _lkConsentWait() { return false; }',
   ['_lkStatusHtml', '_lkBanner', '_lkPill', '_plainErr', '_lkStepBlock', '_lkPlainToast', 'role', 'setQ', 'LINK']);
 const as = (r: string) => f.role(r);
@@ -56,17 +56,17 @@ describe('door banner', () => {
 });
 
 describe('pill', () => {
-  it('non-boss reads saving / could not save; boss keeps the old words', () => {
+  it('every role reads the same four states', () => { // L3 WD-X1: four states
     f.setQ([{ kind: 'action' }, { kind: 'action' }]);
-    as('grade'); expect(f._lkPill()).toContain('2 saving…');
+    as('grade'); expect(f._lkPill()).toContain('2 waiting to send');
     as('admin'); expect(f._lkPill()).toContain('2 waiting to send');
     f.LINK.red = true;
-    as('grade'); expect(f._lkPill()).toContain("Couldn't save. Tap to try again");
-    as('admin'); expect(f._lkPill()).toContain('Not saved — tap to retry');
+    as('grade'); expect(f._lkPill()).toContain('Not sent. Tap to retry.');
+    as('admin'); expect(f._lkPill()).toContain('Not sent. Tap to retry.');
     f.LINK.red = false; f.setQ([]);
     f.LINK.people = { S: { people: [{ mine: true, action: { status: 'pending' } }], leaders: [] } };
-    as('quad'); expect(f._lkPill()).toContain('Saving…');
-    as('oversight'); expect(f._lkPill()).toContain('Sent. Waiting for Elvanto.');
+    as('quad'); expect(f._lkPill()).toContain('Waiting to send'); // L3 WD-X1
+    as('oversight'); expect(f._lkPill()).toContain('Waiting to send');
     f.LINK.people = {};
   });
 });

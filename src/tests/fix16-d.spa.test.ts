@@ -133,13 +133,13 @@ describe('F-13 the pill', () => {
     let LINK = { red: false, flash: true, people: {}, gres: {}, fres: {}, mres: {} }; var S = { user: { role: 'admin' } };
     function _lkQGet() { return []; }
     function set(x) { Object.assign(LINK, x); }`;
-  const f = loadFns(['_lkPill'], prelude, ['_lkPill', 'set']);
-  it('a pending row of mine gives "Sent. Waiting for Elvanto.", never "All saved"', () => {
+  const f = loadFns(['_lkPill', '_stHtml', 'esc', '_lkTime'], prelude, ['_lkPill', 'set']);
+  it('a pending row of mine gives "Waiting to send", never "All saved"', () => {
     f.set({ flash: true, people: { S: { people: [{ mine: true, action: { status: 'pending' } }], leaders: [] } } });
-    expect(f._lkPill()).toContain('Sent. Waiting for Elvanto.');
+    expect(f._lkPill()).toContain('Waiting to send'); // L3 WD-X1: four states
     expect(f._lkPill()).not.toContain('All saved');
     f.set({ people: {}, gres: { G: { status: 'claimed' } } });
-    expect(f._lkPill()).toContain('Sent. Waiting for Elvanto.');
+    expect(f._lkPill()).toContain('Sending…'); // L3 WD-X1: four states
   });
   // L3 Y13 (WD-X3): the rows say Saved; the pill draws nothing once confirmed.
   it('once confirmed, no pill', () => {
