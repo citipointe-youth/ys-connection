@@ -54,8 +54,9 @@ describe('#3 sheets are dialogs: focus in, background inert, focus back', () => 
     const app: any = { style: {}, inert: false };
     const root: any = { _onClose: null, innerHTML: '', querySelector: (s: string) => (s === '.mo-box' ? box : overlay) };
     const document: any = { activeElement: opener, body: {}, getElementById: (id: string) => (id === 'app' ? app : root) };
+    // L3 Y10 (Y-?7): modal() draws its close button with icN.
     const fns = new Function('document', 'window', 'setTimeout', 'clearTimeout',
-      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
+      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nfunction icN() { return ''; }\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
     return { fns, log, title, box, app, root, document };
   };
   it('modal() marks the box role=dialog aria-modal, labels it by its title, makes #app inert and focuses the box', () => {
@@ -210,8 +211,9 @@ describe('UI diff review L2 / L3', () => {
     const app: any = { style: {}, inert: false };
     const root: any = { _onClose: null, innerHTML: '', querySelector: (s: string) => (s === '.mo-box' ? box : { addEventListener() {} }) };
     const document: any = { activeElement: field, body: {}, getElementById: (id: string) => (id === 'app' ? app : root) };
+    // L3 Y10 (Y-?7): modal() draws its close button with icN.
     const f = new Function('document', 'window', 'setTimeout', 'clearTimeout',
-      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
+      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nfunction icN() { return ''; }\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
     f.modal('<p>x</p>'); f.closeModal();
     expect(log).toEqual(['box']);
   });
