@@ -30,24 +30,38 @@
   font-display:swap;
   src:url('/fonts/space-grotesk-latin.woff2') format('woff2');
 }
+/* ui-tokens START: YS public/index.html is the source. The console's console.css and spike/fixtures/ui-tokens.css are byte copies; digest-tokens.js copies the values. */
 :root{
-  /* Brand palette — matched to the YS logo (electric ultramarine) */
-  --accent:#1a1af2;--accent-dark:#1111c9;--accent-light:#ececff;
-  --navy:#0a0a2e;
-  --danger:#d42020;--danger-light:#fee2e2;--warn:#f59e0b;--warn-light:#fef3c7;
-  --success:#10b981;--success-light:#d1fae5;
-  --girl-light:#fce7f3;--girl-dark:#be185d;--boy-light:#dbeafe;--boy-dark:#1d4ed8;--mix-light:#f3e8ff;--mix-dark:#6d28d9;
-  --ink:#1f2937;--ink-mid:#475569;--ink-faint:#5a6a7e; /* impeccable 2026-10-24 #4: text tokens >= 4.5:1 on white, paper, paper-dark and chip */
-  --paper:#f4f7fc;--paper-card:#ffffff;--paper-dark:#e8edf4;
-  --line:#e8edf4;--chip:#ececff;
-  --radius:12px;--radius-sm:8px;
-  --shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.05);
-  --shadow-md:0 4px 12px rgba(18,35,59,.10),0 2px 4px rgba(0,0,0,.05);
+--ink:#1f2937;--ink-2:#475569;--ink-3:#5a6a7e;
+--page:#f4f7fc;--surface:#fff;--surface-2:#eef2f8;
+--line:#e2e8f0;--line-2:#cbd5e1;--field:#7b8aa0;
+--accent:#1a1af2;--accent-press:#1111c9;--accent-tint:#ececff;--navy:#0a0a2e;
+--ok:#047857;--ok-bg:#d1fae5;--warn:#92400e;--warn-bg:#fef3c7;--bad:#b91c1c;--bad-bg:#fee2e2;
+--girl:#be185d;--girl-bg:#fce7f3;--girl-2:#831843;--girl-2-bg:#fbcfe8;
+--guy:#1d4ed8;--guy-bg:#dbeafe;--guy-2:#1e3a8a;--guy-2-bg:#bfdbfe;
+--r-sm:6px;--r:10px;--r-lg:16px;
+--sh-1:0 1px 2px rgba(15,23,42,.06);--sh-2:0 8px 24px rgba(15,23,42,.14);
+--ring:0 0 0 3px rgba(26,26,242,.22);
+--f-12:12px;--f-13:13px;--f-15:15px;--f-17:17px;--f-22:22px;--f-28:28px;
+--t-press:80ms;--t-release:120ms;--t-fade:120ms;--t-toast:160ms;--t-sheet-in:240ms;--t-sheet-out:180ms;
+--ease-out:cubic-bezier(.2,.8,.2,1);--ease-in:cubic-bezier(.4,0,1,1);
+--delay-spinner:300ms;--min-spinner:400ms;--delay-bar:150ms;
+}
+/* ui-tokens END */
+:root{
+  /* L3 legacy aliases: deleted in Y4 */
+  --accent-dark:var(--accent-press);--accent-light:var(--accent-tint);--chip:var(--accent-tint);
+  --danger:var(--bad);--danger-light:var(--bad-bg);--warn-light:var(--warn-bg);
+  --success:var(--ok);--success-light:var(--ok-bg);
+  --girl-light:var(--girl-bg);--girl-dark:var(--girl);--boy-light:var(--guy-bg);--boy-dark:var(--guy);
+  --ink-mid:var(--ink-2);--ink-faint:var(--ink-3);
+  --paper:var(--page);--paper-card:var(--surface);--paper-dark:var(--surface-2);
+  --radius:var(--r);--radius-sm:var(--r-sm);
+  --shadow:var(--sh-1);--shadow-md:var(--sh-2);
+  --t-display:var(--f-28);--t-h1:var(--f-22);--t-h2:var(--f-17);--t-title:var(--f-15);
+  --t-body:var(--f-15);--t-sm:var(--f-13);--t-label:var(--f-12);--t-micro:var(--f-12);
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
   --font-display:'Space Grotesk','Segoe UI',var(--font);
-  /* Type scale — 8 steps, 11px legibility floor (no UI text below 11px) */
-  --t-display:34px;--t-h1:24px;--t-h2:19px;--t-title:16px;
-  --t-body:15px;--t-sm:13px;--t-label:12px;--t-micro:11px;
   --safe-b:env(safe-area-inset-bottom,0px);
   --safe-t:env(safe-area-inset-top,0px);
   /* UI standard 2026-10-18 (B): the only spacing steps. Card padding s4, card gap s3, line gap s2, section s5, gutter s4. */
@@ -239,10 +253,10 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .pill.warn,.c-warn{background:var(--warn-light);color:#92400e}
 .pill.bad,.c-danger,.lk-od{background:var(--danger-light);color:#991b1b}
 .lk-nl,.lk-od{flex:none}
-.quad-g79{background:#fce7f3;color:#9d174d}
-.quad-b79{background:#dbeafe;color:#1e40af}
-.quad-g1012{background:#f3e8ff;color:#6d28d9}
-.quad-b1012{background:#d1fae5;color:#065f46}
+.quad-g79{background:var(--girl-bg);color:var(--girl)}
+.quad-b79{background:var(--guy-bg);color:var(--guy)}
+.quad-g1012{background:var(--girl-2-bg);color:var(--girl-2)}
+.quad-b1012{background:var(--guy-2-bg);color:var(--guy-2)}
 .risk-stopped{color:#7f1d1d;background:#fee2e2}
 .risk-declining{color:#1e3a5f;background:#dbeafe}
 
@@ -375,8 +389,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .drop.open > .drop-head .drop-chev{transform:rotate(90deg)}
 .drop-head{min-height:44px;box-sizing:border-box} /* a 44px tap strip: the card padding around a 19px head did not respond (QA MOB-8) */
 .qcard.drop.open{grid-column:1/-1;max-width:480px;width:100%}
-.qcard.g79{border-color:#ec4899}.qcard.b79{border-color:#3b82f6}
-.qcard.g1012{border-color:#8b5cf6}.qcard.b1012{border-color:#10b981}
+.qcard.g79{border-color:var(--girl)}.qcard.b79{border-color:var(--guy)}
+.qcard.g1012{border-color:var(--girl-2)}.qcard.b1012{border-color:var(--guy-2)}
 
 /* Tab bar */
 .tbbar{display:flex;gap:6px;overflow-x:auto;margin-bottom:16px;padding-bottom:2px;-ms-overflow-style:none;scrollbar-width:none}
@@ -387,8 +401,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .tbbar.admin-tabs{-webkit-mask-image:none;mask-image:none} /* 2026-10-22: pills on every width, wrapped, so no scroll fade */
 
 /* Preview banner */
-.preview-banner{background:var(--warn);color:#1a1200;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;border-radius:var(--radius-sm);font-size:12px;font-weight:700;margin-bottom:8px}
-.preview-banner .btn{background:rgba(0,0,0,.15);color:#1a1200;border:none;padding:4px 10px;font-size:11px}
+.preview-banner{background:var(--warn-bg);color:var(--warn);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;border-radius:var(--radius-sm);font-size:12px;font-weight:700;margin-bottom:8px}
+.preview-banner .btn{background:rgba(0,0,0,.08);color:var(--warn);border:none;padding:4px 10px;font-size:11px}
 .preview-banner .btn{min-height:44px;flex:none;white-space:nowrap}
 .preview-banner>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* F-48b */
 .mo-box li:empty{display:none}
@@ -891,8 +905,8 @@ body:has(.lk-toast.show) #toast{z-index:302;bottom:calc(130px + var(--safe-b))} 
 .lk-tick{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}.lk-tick-sp{width:22px;flex:none}
 .lk-selall{font-size:13px;margin:2px 0 8px;min-height:36px;color:var(--ink-mid)}
 .lk-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px}.lk-bulk>span{flex:1;font-weight:700;font-size:14px}
-.fc.lk-ff-boy{color:var(--boy-dark)}.fc.lk-ff-girl{color:var(--girl-dark)}.fc.lk-ff-mix{color:var(--mix-dark)}
-.fc.lk-ff-mix.on{background:var(--mix-dark);border-color:var(--mix-dark);color:#fff}
+.fc.lk-ff-boy{color:var(--boy-dark)}.fc.lk-ff-girl{color:var(--girl-dark)}.fc.lk-ff-mix{color:var(--navy)}
+.fc.lk-ff-mix.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .fc.lk-ff-boy.on{background:var(--boy-dark);border-color:var(--boy-dark);color:#fff}.fc.lk-ff-girl.on{background:var(--girl-dark);border-color:var(--girl-dark);color:#fff}
 .lk-ff2{display:flex;gap:8px;margin-bottom:10px;align-items:center}.lk-ff2 .fs{flex:2 1 0;min-width:0;min-height:44px}.lk-ff2 .fi{flex:4.5 1 0;min-width:0;min-height:44px}.lk-ff2 .lk-mine{flex:0 0 auto;display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;cursor:pointer}.lk-ff2 .lk-mine input{width:20px;height:20px}
 @media(max-width:479px){.lk-ff2{flex-wrap:wrap}.lk-ff2 .fs{flex:1 1 140px}.lk-ff2 .fi{flex:1 0 100%}}
@@ -4567,7 +4581,7 @@ async function _renderHomeInner(stale, fromCache) {
               const gradeStuds = qStud.filter(s => s.grade === gr);
               gradeRows += _hGradeMini(_gradeWord() + ' ' + gr + _gsfx(quadGender(q.quad)), gradeStuds, _hGradeSvcAvg(gradeStuds));
             }
-            const qBorder = quadGender(q.quad) === 'female' ? '#ec4899' : null;
+            const qBorder = quadGender(q.quad) === 'female' ? 'var(--girl)' : null;
             body += _hAttTile(quadLabel(q.quad), qStud, _hQuadAvg(trends, q.quad), { dropId: 'hq-' + q.quad, gradeRows, hideLifegroupRow: true, borderColor: qBorder });
           }
           body += '</div>';
@@ -6760,7 +6774,7 @@ async function renderTrends() {
   const byGrade = gradeStats(students);
   const byQuad = quadStats(students);
 
-  const QUAD_COLORS = { g79:'#ec4899', b79:'#3b82f6', g1012:'#8b5cf6', b1012:'#10b981' };
+  const QUAD_COLORS = { g79:'#be185d', b79:'#1d4ed8', g1012:'#831843', b1012:'#1e3a8a' };   // L3 DS-Q10: the quad tokens' values (SVG fills)
 
   let body = `<div class="ph"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
     <div><div class="ph-title">Attendance Trends</div><div class="ph-sub">${L('service')} &amp; ${L('smallGroup').toLowerCase()} overview</div></div>
