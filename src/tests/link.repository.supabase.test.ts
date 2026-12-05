@@ -47,7 +47,7 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(c).toMatch(/update link_outbox set note = null where status in \('sent','refused','shadowed','cancelled'\) and note is not null and created_at < now\(\) - interval '30 days'/);
     expect(c).toContain("delete from link_log where at < now() - interval '400 days'");
   });
-  it('Y3-S1: housekeep runs the two note wipes first, and a failing statement does not skip the ones after it (one throw at the end)', async () => {
+  it('Y3-S1: housekeep runs the three note wipes first, and a failing statement does not skip the ones after it (one throw at the end)', async () => {
     const ran: string[] = [];
     const sql = (async (parts: TemplateStringsArray) => {
       const q = flat(parts.join('?'));
@@ -56,9 +56,10 @@ describe('SupabaseLinkRepository SQL text', () => {
       return [];
     }) as never;
     await expect(new SupabaseLinkRepository(sql).housekeep()).rejects.toThrow();
-    expect(ran).toHaveLength(5);
+    expect(ran).toHaveLength(6);
     expect(ran[0]).toContain('set note = null');
-    expect(ran[1]).toContain('set note = null');
+    expect(ran[1]).toContain('set note = null'); // L2 T20a: the phoneEdit wipe
+    expect(ran[2]).toContain('set note = null');
   });
   it('claim lease: due rows on the DB clock, reclaim same console only, oldest first, skip locked', () => {
     const c = flat(method('claim'));
@@ -98,8 +99,9 @@ describe('SupabaseLinkRepository SQL text', () => {
   });
   it('never logs a value: one warn line, a row id only', () => {
     expect(src).not.toMatch(/console\./);
-    expect(src.match(/logger\.\w+\(/g)).toEqual(['logger.warn(']);
+    expect(src.match(/logger\.\w+\(/g)).toEqual(['logger.warn(', 'logger.warn(']);
     expect(src).toContain("logger.warn('flow mobile unreadable', { rowId: r.row_id })");
+    expect(src).toContain("logger.warn('takeNote: note unreadable', { id })"); // L2 T20a: a row id only
     const consent = readFileSync(join(__dirname, '..', 'repositories', 'supabase', 'supabase.link-consent.ts'), 'utf8'); // rev 6
     expect(consent).not.toMatch(/console\./);
     expect(consent.match(/logger\.\w+\(/g)).toEqual(['logger.warn(', 'logger.warn(']);

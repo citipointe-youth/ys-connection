@@ -50,6 +50,8 @@ export interface IStudentRepository extends IRepository<Student> {
   deleteAll(): Promise<void>;
   /** r25: writes ONLY graduated_at (null = un-graduate). False when there is no such student. */
   setGraduated(id: string, at: string | null): Promise<boolean>;
+  /** L2 T20a: writes ONLY one phone field (a phoneEdit that Saved), encrypted at rest like save(). */
+  setPhone(id: string, field: 'mobile' | 'parentPhone', value: string): Promise<void>;
 }
 
 export interface ILeaderRepository extends IRepository<Leader> {

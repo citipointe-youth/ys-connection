@@ -51,6 +51,8 @@ export interface ILinkRepository {
   /** S-2 / D6: pending rows past the cut-off (cutoffDays; intake types 24 h) -> refused too-old. Also run inside claim. */
   sweepTooOld(cutoffDays: number): Promise<{ type: ActionType; reason: 'too-old' }[]>;
   applyResults(consoleId: string, items: ResultItem[], now: Date): Promise<ResultReply>;
+  /** L2 T20a: one-shot read-and-clear of a row's note (a phoneEdit's number), decrypted. null = none, or undecryptable (logged by id). */
+  takeNote(id: string): Promise<string | null>;
   listConsoles(): Promise<ConsoleRow[]>;
   /** S5: store one progress entry on that console (stamped now); entries over 10 min old are dropped. Unknown console: no-op. */
   setProgress(consoleId: string, key: string, p: Omit<LinkProgress, 'at'>): Promise<void>;

@@ -228,6 +228,15 @@ export function makeSyncService(d: SyncDeps) {
       const reply = await d.link.applyResults(req.consoleId, req.results, now());
       // Link seam review #1 (2026-10-24): a retried check-in is pending again with a check-out queued behind it (M2): nothing reached
       // Elvanto, so the Undo / Check out wins, as before M2. Cancel the check-in first: if that fails it was re-claimed, and the queue stands.
+      // L2 T20a (design 5.3): a phoneEdit's number goes to the student only on Saved; any other final outcome drops it. retry keeps it.
+      for (const id of reply.applied) {
+        const row = await d.link.getAction(id);
+        if (row?.type !== 'phoneEdit' || row.status === 'pending' || row.status === 'claimed') continue;
+        const n = await d.link.takeNote(id);
+        if (n === null || row.status !== 'sent') continue;
+        const sid = (await d.link.roster()).find((r) => r.personId === row.personId)?.studentId;
+        if (sid) await d.students.setPhone(sid, (row.payload as { field: 'mobile' | 'parentPhone' }).field, n); // no longer matched: skip
+      }
       const appliedNow = new Set(reply.applied);
       for (const it of req.results) {
         if (it.outcome !== 'retry' || !appliedNow.has(it.id)) continue;

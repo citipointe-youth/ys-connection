@@ -189,6 +189,7 @@ describe('link_outbox: intake expiry and purge', () => {
     expect(LIST).toBe(`(${INTAKE_TYPES.map((t) => `'${t}'`).join(',')})`);
     expect(link).toContain(`select id from link_outbox where status = 'pending' and created_at < now() - interval '24 hours' and type in ${LIST}`);
     expect(link).toContain(`update link_outbox set note = null where type in ${LIST} and note is not null`);
+    expect(link).toContain("update link_outbox set note = null where type = 'phoneEdit' and note is not null and status in ('sent','refused','cancelled','unclear')"); // L2 T20a
     expect(link).toContain(`delete from link_outbox where type in ${LIST} and created_at < now() - interval '14 days'`);
     expect(link).toContain('JSONB_COLS.has(k) && v != null ? this.j(v) : v');
   });

@@ -425,6 +425,13 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         await repo.claim(claimArgs());
         expect(Date.now() - Date.parse((await repo.getAction(a.id))!.claimedAt!)).toBeLessThan(60_000);
       });
+      it('L2 T20a: takeNote is one-shot and gives the decrypted note', async () => {
+        const pid = randomUUID();
+        const a = await repo.insertAction(newRow({ type: 'phoneEdit', payload: { personId: pid, field: 'mobile' }, note: '0400000021', personId: pid }));
+        expect(await repo.takeNote(a.id)).toBe('0400000021');
+        expect(await repo.takeNote(a.id)).toBeNull();
+        expect(await repo.takeNote(randomUUID())).toBeNull();
+      });
     });
 
     describe('purge', () => {
