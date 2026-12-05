@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HIDDEN_CHARS } from '../core/validation/text';
 import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
@@ -42,7 +43,6 @@ export const CreateUserSchema = z.object({
 
 // Name limits for NEW and RENAMED accounts only. Existing accounts are never re-checked (login matches the stored
 // username as is), so nothing here can lock one out. No control, zero-width or right-to-left override characters.
-const HIDDEN_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/;
 export const NewNamesSchema = z.object({
   displayName: z.string().trim().min(1, 'Enter a display name.').max(60, 'Display name is too long (60 characters at most).')
     .refine((v) => !HIDDEN_CHARS.test(v) && !/[<>]/.test(v), 'Display name has a character that is not allowed.'),

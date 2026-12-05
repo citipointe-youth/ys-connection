@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
 import { assertCan, can, canAccessGender, canAccessGrade, canAccessStudent, studentRecordVisible, type StructureScope } from './access-control';
 import type { IStudentRepository, ISettingsRepository, IConnectionRepository, IPrayerRepository, IServiceSessionRepository, IServiceAttendanceRepository, ILifegroupWeekRepository, ILifegroupAttendanceRepository } from '../repositories/interfaces/entity-repositories';
@@ -18,8 +19,8 @@ export type StudentView = Student & { dnc: boolean };
 export type StudentDetail = StudentView & { consentStatus: ConsentStatus };
 
 const CreateStudentSchema = z.object({
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
+  firstName: typedName(60),
+  lastName: typedName(60),
   gender: z.enum(['male', 'female', 'other']),
   grade: z.number().int().min(6).max(12).nullable().optional(),
   mobile: z.string().nullable().optional(),
