@@ -2155,6 +2155,16 @@ function _noticesOn() {
   return m.notices === 'on' && !!S.user && ['admin', 'oversight', 'quad'].includes(S.user.role);
 }
 function _noticeSender() { return !!S.user && ['admin', 'oversight'].includes(S.user.role); }
+// L1 decision 5: the Notices page and Home card draw admin notices only; GET /notices also returns system feed rows
+// (dnc, newp*), which L4's bell draws.
+function _adminNotices(list) { return (list || []).filter(n => (n.kind || 'notice') === 'notice'); }
+// Decision 6: admin and all-quad oversight delete any notice; quad oversight only one sent to exactly its own group.
+function _noticeCanDelete(n) {
+  if (!n || (n.kind || 'notice') !== 'notice' || !_noticeSender()) return false;
+  if (!_isQO()) return true;
+  const r = n.recipients || [];
+  return r.length === 1 && r[0] === S.user.quad;
+}
 function _noticeToList(n) {
   return (n.recipients || []).map(q => { const f = NOTICE_QUADS.find(x => x[0] === q); return f ? f[1] : q; }).join(', ');
 }
@@ -2163,14 +2173,14 @@ function _noticeCardHtml(n, showTo) {
     <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:var(--f-13);overflow-wrap:anywhere">${esc(n.title)}</div>
     <div style="font-size:var(--f-13);color:var(--ink-2);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.body)}</div>
     <div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">${esc(n.senderName || '')} · ${esc(_relTime(n.createdAt))}${showTo ? ' · To: ' + esc(_noticeToList(n)) : ''}</div></div>
-    ${showTo ? `<button type="button" class="btn btn-ghost btn-sm" aria-label="Delete notice" onclick="deleteNotice('${esc(n.id)}')">${icS('trash')}</button>` : ''}
+    ${showTo && _noticeCanDelete(n) ? `<button type="button" class="btn btn-ghost btn-sm" aria-label="Delete notice" onclick="deleteNotice('${esc(n.id)}')">${icS('trash')}</button>` : ''}
   </div></div>`;
 }
 // Home: notices sent in the last 24 hours, not dismissable.
 function _noticeHomeHtml(list) {
   if (!_noticesOn()) return '';
   const cut = Date.now() - 86400000;
-  const xs = (list || []).filter(n => new Date(n.createdAt).getTime() >= cut);
+  const xs = _adminNotices(list).filter(n => new Date(n.createdAt).getTime() >= cut);
   if (!xs.length) return '';
   return `<div style="margin-bottom:10px"><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:6px">${icS('bell')} Notices</div>${xs.map(n => _noticeCardHtml(n, false)).join('')}</div>`;
 }
@@ -2180,10 +2190,11 @@ function _noticesHtml(list) {
   if (_noticeSender()) {
     h += `<div class="card"><div class="fg"><label class="fl" for="nt-title">Title</label><input class="fi" id="nt-title" maxlength="120" autocomplete="off"></div>
       <div class="fg"><label class="fl" for="nt-body">Message</label><textarea class="ft" id="nt-body" rows="4" maxlength="1000"></textarea></div>
-      <div class="fg"><label class="fl">Send to</label>${NOTICE_QUADS.map(q => `<label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer"><input type="checkbox" class="nt-q" value="${q[0]}"> <span>${esc(q[1])}</span></label>`).join('')}<div class="help-text">Only the groups you tick see this notice. Admin and oversight see every notice.</div></div>
+      <div class="fg"><label class="fl">Send to</label>${NOTICE_QUADS.filter(q => !_isQO() || q[0] === S.user.quad).map(q => `<label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer"><input type="checkbox" class="nt-q" value="${q[0]}"${_isQO() ? ' checked disabled' : ''}> <span>${esc(q[1])}</span></label>`).join('')}<div class="help-text">Only the groups you tick see this notice. Admin and oversight see every notice.</div></div>
       <button type="button" class="btn btn-primary btn-full" id="nt-send" onclick="submitNotice()">Send notice</button></div>`;
   }
-  h += (list || []).length ? list.map(n => _noticeCardHtml(n, _noticeSender())).join('')
+  list = _adminNotices(list);
+  h += list.length ? list.map(n => _noticeCardHtml(n, _noticeSender())).join('')
     : `<div style="padding:24px 8px;text-align:center;color:var(--ink-3);font-size:var(--f-13)">No notices in the last 30 days.</div>`;
   return h;
 }
@@ -2200,7 +2211,8 @@ async function renderNotices() {
 async function submitNotice() {
   const title = (document.getElementById('nt-title').value || '').trim();
   const body = (document.getElementById('nt-body').value || '').trim();
-  const recipients = Array.from(document.querySelectorAll('.nt-q')).filter(c => c.checked).map(c => c.value);
+  // G1-20: quad oversight sends to its own group only (the server requires exactly that).
+  const recipients = _isQO() ? [S.user.quad] : Array.from(document.querySelectorAll('.nt-q')).filter(c => c.checked).map(c => c.value);
   if (!title || !body) { toast('Add a title and a message'); return; }
   if (!recipients.length) { toast('Pick at least one login to send to'); return; }
   const btn = document.getElementById('nt-send'); if (btn) btn.disabled = true;
