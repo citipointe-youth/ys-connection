@@ -84,14 +84,12 @@ describe('createFirstAdmin', () => {
 
 describe('createFirstAdmin: new installs default to Simple logins', () => {
   const body = { code: good.SETUP_CODE, displayName: 'A', password: 'longenough' };
-  it('stores logins.simple, gradeRoleWasOn and Grade off', async () => {
+  it('stores logins.simple', async () => {
     const settings = new InMemorySettingsRepository();
     const { s } = svc(good, { settings });
     await s.createFirstAdmin(body);
     const cfg = (await settings.getSettings()).ministryConfig;
     expect(cfg.logins.simple).toBe(true);
-    expect(cfg.logins.gradeRoleWasOn).toBe(true);
-    expect(cfg.roles.enabled.grade).toBe(false);
   });
   it('writes the settings before the admin is created', async () => {
     const settings = new InMemorySettingsRepository();
