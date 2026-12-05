@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { makeLinkService } from '../services/link.service';
 import { makeSyncService } from '../services/sync.service';
+import { makeStudentService } from '../services/student.service';
 import { textFor } from '../services/error-log-text';
 import { makeDnc } from '../services/dnc';
 import { auMobile } from '../services/link-rules';
@@ -17,7 +18,7 @@ import type { Capabilities } from '../core/link-types';
 
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const T0 = '2026-01-01T00:00:00.000Z';
-const NOW = new Date('2026-12-02T00:00:00.000Z');
+const NOW = new Date(); // the student read side and makeDnc read the real clock
 const CONSOLE = u(900);
 const P_OK = u(11), P_DNC = u(12), P_WAIT = u(13), P_FAR = u(14), P_OFF = u(15), P_LOOSE = u(16);
 const stu = (id: string, firstName: string, grade = 9): Student => ({ id, firstName, lastName: 'Sample', gender: 'female', grade, quad: 'g79',
@@ -54,7 +55,9 @@ async function setup(o: { rev?: number; caps?: Capabilities; modules?: Record<st
   if (!o.noConsole) await link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
     pollSeconds: 60, capabilities: o.caps ?? CAPS, linkRev: o.rev ?? 29 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
   const sync = makeSyncService({ link, settings, students, users, now });
-  return { link, svc, sync, settings, students };
+  const people = makeStudentService(students, settings, conns, undefined, dnc, { link, sessions, serviceAttendance: attendance,
+    weeks: { findAll: async () => [] }, lifegroupAttendance: { findAll: async () => [] } } as never);
+  return { link, svc, sync, settings, students, stu: people };
 }
 let idn = 100;
 const item = (personId: string, note: string | null = '0400 000 011', field = 'mobile') =>
@@ -211,5 +214,31 @@ describe('phoneEdit store, wipe, unclear (design 5.3, T20a)', () => {
     expect(JSON.stringify(await h.link.listLog({ from: '2000-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z', limit: 500 }))).not.toContain('0400000011');
     expect(textFor('link', 'unclear', 'phoneEdit', null, 2).line1).toBe('2 phone saves may not have reached Elvanto');
     expect(textFor('link', 'unclear', 'phoneEdit', null, 1).line1).toBe('1 phone save may not have reached Elvanto');
+  });
+});
+
+describe('phoneEdit read side on StudentDetail (T20b, F-03)', () => {
+  it('allowed per the gate; elvantoId set exactly when allowed', async () => {
+    const h = await setup();
+    const L = actor('leader'), A = actor('admin');
+    expect((await h.stu.get(L, 'sOK')).phoneEdit).toEqual({ allowed: true, elvantoId: P_OK, open: {} });
+    for (const id of ['sDNC', 'sWAIT']) expect((await h.stu.get(L, id)).phoneEdit, id).toEqual({ allowed: false, elvantoId: null, open: {} });
+    expect((await h.stu.get(A, 'sDNC')).phoneEdit).toMatchObject({ allowed: true, elvantoId: P_DNC });
+    for (const id of ['sLOOSE', 'sOFF']) expect((await h.stu.get(A, id)).phoneEdit, id).toMatchObject({ allowed: false, elvantoId: null }); // unmatched / inactive
+    const old = await setup({ rev: 28 });
+    expect((await old.stu.get(A, 'sOK')).phoneEdit).toMatchObject({ allowed: false, elvantoId: null });
+  });
+  it('open: the latest per field while pending, and a refused one inside 24 h; never the number', async () => {
+    const h = await setup();
+    const a = await one(h, item(P_OK, '0400000031'));
+    const b = await one(h, item(P_OK, '0400000032', 'parentPhone'));
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: CAPS, linkRev: 29 }, max: 20, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: b.id, outcome: 'refused', reason: 'unknown' }] });
+    const pe = (await h.stu.get(actor('admin'), 'sOK')).phoneEdit;
+    expect(pe.open).toEqual({ mobile: { id: a.id, status: 'claimed' }, parentPhone: { id: b.id, status: 'refused' } });
+    expect(JSON.stringify(pe)).not.toMatch(/040000003/);
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: a.id, outcome: 'sent', sentLogKey: `setField:ys:${a.id}` }] });
+    expect((await h.stu.get(actor('admin'), 'sOK')).phoneEdit.open.mobile).toBeUndefined(); // Saved: the profile shows the number
   });
 });
