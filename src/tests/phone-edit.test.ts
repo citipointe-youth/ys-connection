@@ -207,6 +207,17 @@ describe('phoneEdit store, wipe, unclear (design 5.3, T20a)', () => {
     expect(mark!.payload).toEqual({ ref: a, landed: true, sentLogKey: KEY(a), push: null });
     expect((await h.students.findById('sOK'))!.mobile).toBe('0400000001'); // the number arrives with the next import (OP-5)
   });
+  it('L2 fix X2-3: a new edit after an unclear one is saved; the old row is settled not-landed and the console is told', async () => {
+    const h = await setup();
+    const a = await sent(h);
+    await res(h, [{ id: a, outcome: 'unclear', sentLogKey: KEY(a) }]);
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: { ...CAPS, unclearMark: 'live' } as Capabilities, linkRev: 29 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    expect((await one(h, item(P_OK, '0400000020'))).outcome).toBe('saved');
+    expect(await h.link.getAction(a)).toMatchObject({ status: 'refused', reason: 'not-landed' });
+    const [mark] = await h.link.listActions({ types: ['unclearMark'] });
+    expect(mark!.payload).toMatchObject({ ref: a, landed: false, sentLogKey: KEY(a) });
+  });
   it('no link log row holds the number; the unclear Error log line is in words', async () => {
     const h = await setup();
     const a = await sent(h);
