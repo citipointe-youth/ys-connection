@@ -167,6 +167,14 @@ export function dedupeKey(type: ActionType, payload: Record<string, unknown>): s
   }
 }
 
+/** L2 T19 (rev 29): an Australian mobile as 04 + 8 digits, or null. The mirror of the console's phoneFix (youth-plan.js):
+ *  04xxxxxxxx, 4xxxxxxxx, +614..., 614..., with spaces and dashes. */
+export function auMobile(raw: string): string | null {
+  const s = raw.replace(/[\s-]/g, '');
+  const m = /^(?:\+?61|0)?(4\d{8})$/.exec(s);
+  return m ? '0' + m[1] : null;
+}
+
 // ---------------- Group members (T6, contract X18) ----------------
 
 export interface GroupMember { personId: string; name: string; leader: boolean }

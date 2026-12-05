@@ -10,7 +10,7 @@ import type { AppSettings } from '../core/entities/settings';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type {
   ILeaderRepository, IServiceAttendanceRepository, IServiceSessionRepository, ISettingsRepository, IStudentRepository,
-  IUserRepository,
+  IUserRepository, IConnectionRepository,
 } from '../repositories/interfaces/entity-repositories';
 import type {
   ActionType, Capabilities, ConsoleRow, LinkFlowRow, LinkFlowStep, LinkGroupRow, LinkLastReport, LinkLogRow, LinkRosterRow,
@@ -26,7 +26,7 @@ import {
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
-import { dncFullyOn } from './dnc';
+import { dncFullyOn, type Dnc } from './dnc';
 import { makeStudentService } from './student.service';
 import { gradeRange, hiddenStepsOf } from '../core/ministry-config';
 import { LINK_FEATURES } from '../core/module-tree';
@@ -36,11 +36,11 @@ import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import { checkIntakeItem, consentsGate, intakeGate, isIntakeType } from './link-intake.service';
 import {
-  can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, genderScopeOf, isAdminRole, leaderInScope, modeAllows, type StructureScope,
+  can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, genderScopeOf, isAdminRole, leaderInScope, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
 import {
-  LINK_CUTOFF_DAYS, addDays, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
+  LINK_CUTOFF_DAYS, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
   noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowName, consentStepAllowed, consentFriday,
   instantOf, rosterPersonMatcher, type SiteTime,
 } from './link-rules';
@@ -239,6 +239,9 @@ export interface LinkServiceDeps {
   errorLog?: Pick<ErrorLogService, 'record'>;
   /** T4 (X19): the pushed intake plans, to check an intake batch item. Without it every intake item is refused. */
   intake?: ILinkIntakeRepository;
+  /** L2 T19: the phone gate for a phoneEdit (design 1.2) and a junior leader's own students. Without them every phoneEdit is refused. */
+  dnc?: Pick<Dnc, 'phonesFor'>;
+  connections?: Pick<IConnectionRepository, 'findByLeader'>;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -432,7 +435,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   }
 
 
-  async function gate(actor: Actor, need: Feature[] | 'any' | 'admin'): Promise<AppSettings> {
+  async function gate(actor: Actor, need: Feature[] | 'any' | 'admin' | 'phone'): Promise<AppSettings> {
     const settings = await access(actor, need);
     await sweepIfDue();
     return settings;
@@ -453,9 +456,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       logger.warn('too-old sweep failed', { message: e instanceof Error ? e.message : String(e) });
     }
   }
-  async function access(actor: Actor, need: Feature[] | 'any' | 'admin'): Promise<AppSettings> {
+  async function access(actor: Actor, need: Feature[] | 'any' | 'admin' | 'phone'): Promise<AppSettings> {
     const settings = await d.settings.getSettings();
     if (settings.ministryConfig.modules.liveLink === false) throw new ModuleDisabledError('Elvanto link'); // modular setup: Live Elvanto link off = every link read, admin too
+    if (need === 'phone') return settings; // L2 T19: a phoneEdit-only batch / read; each item has its own phone gate, no link module needed
     const admin = can(actor, 'link:admin');
     if (need === 'admin') {
       if (!admin) throw new ForbiddenError('Only the admin can do this.');
@@ -596,7 +600,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // stored row, so a retried item still names its person.
     const replay = async (prev: OutboxRow): Promise<ItemResult> => {
       const noteGiven = it.note != null && it.note.trim() !== '';
-      const me0 = await resolveLeader(c, it.leaderId, false);
+      const me0 = it.type === 'phoneEdit' ? { id: null } : await resolveLeader(c, it.leaderId, false);
       // R4 (rev 9): notReceived is the server's own mark on a stored completeStep, never part of what the phone sent.
       // 2026-10-24: so is assignTo for a non-admin (the server sets it to the current assignee).
       const sent = (x: unknown) => {
@@ -619,7 +623,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     const consentType = isConsentType(it.type);
     if (intake) intakeGate(c.actor, c.settings);
     else if (consentType) consentsGate(c.actor, c.settings); // modular setup: the Consents hub's types follow consentsHubOn
-    else if (!usable(c.actor, c.settings, FEATURE_OF[it.type]!)) throw new ModuleDisabledError('Elvanto link');
+    else if (it.type !== 'phoneEdit' && !usable(c.actor, c.settings, FEATURE_OF[it.type]!)) throw new ModuleDisabledError('Elvanto link'); // L2 T19: phoneEdit = the phone gate (step 4b)
     if (it.type === 'removeFromFlowStep' && !can(c.actor, 'link:flowRemove')) throw new ForbiddenError('Only the admin or an oversight login can remove someone from a step.');
     if (it.type === 'reassignStep' && !isAdminRole(c.actor)) throw new ForbiddenError('Only the admin or an oversight login can reassign.'); // r21 rule (Q4)
     // 2. replay / id reuse
@@ -630,6 +634,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     if (con && (con.capabilities[it.type] ?? 'off') === 'off') throw new LinkUnavailable(); // X18: unlisted = off
     // Rev 27 (rule 5): a per-block mark or a 'later' mark goes only to a console that has said linkRev >= 27 (an older one's strict schema refuses it).
     if (it.type === 'intakeMark' && ((it.payload.row as string | undefined)?.includes(':') || it.payload.mark === 'later') && con && (con.linkRev ?? 1) < 27) throw new LinkUnavailable();
+    // L2 T19 (rule 5): a phone edit only to a console that has said linkRev >= 29 (and none seen yet = nothing to send it).
+    if (it.type === 'phoneEdit' && (!con || (con.linkRev ?? 1) < 29)) throw new LinkUnavailable();
     // 3b. the 3-day cut-off counts from the tap, not from when the phone got a signal (B8 / APP-16 A)
     if (tap && tap.at.getTime() < c.t.getTime() - LINK_CUTOFF_DAYS * 86_400_000) throw new LinkTooOld();
     // 4. type checks, note, "I am"
@@ -641,16 +647,20 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       throw new AppError('VALIDATION_ERROR', 'Validation failed', 400);
     }
     const p = parsed.data as Record<string, unknown> & { serviceTimeId?: string; personId?: string | null };
-    const note = it.note == null || it.note.trim() === '' ? null : it.note;
+    let note = it.note == null || it.note.trim() === '' ? null : it.note;
+    if (it.type === 'phoneEdit') { // L2 T19 check 1: the stored note is the normalised number, never logged
+      note = note === null ? null : auMobile(note);
+      if (note === null) throw new BadRequestError('Enter an Australian mobile number.');
+    }
     const noteType = NOTE_TYPES.includes(it.type);
     const lookup = it.type === 'consentLookup' || it.type === 'doorSearch';
-    if (note !== null && !noteType && !intake && !lookup) throw new BadRequestError('A note can only go on a lifegroup report or a flow step.');
+    if (note !== null && !noteType && !intake && !lookup && it.type !== 'phoneEdit') throw new BadRequestError('A note can only go on a lifegroup report or a flow step.');
     if (lookup && note !== null && note.length > LOOKUP_Q_MAX) throw new BadRequestError(`Search for up to ${LOOKUP_Q_MAX} characters.`);
     if (it.type === 'doorSearch' && (note === null || note.trim().length < DOOR_Q_MIN)) throw new BadRequestError(`Type at least ${DOOR_Q_MIN} letters of the name.`);
     const member = MEMBER_TYPES.includes(it.type);
     // Rev 6: a removal needs "I am" only when it carries a note (the note is signed with it).
     const needMe = it.type === 'removeFromFlowStep' ? note !== null : noteType || (member && !isAdminRole(c.actor));
-    const me = await resolveLeader(c, it.leaderId, needMe);
+    const me = it.type === 'phoneEdit' ? { id: null, name: c.actor.displayName } : await resolveLeader(c, it.leaderId, needMe); // design 5.3: leader_id null
     Object.assign(who, me);
     // X1: the claim row carries "Self identified leader: <name> — <note>", so the leader's part is capped to fit 1,900.
     const room = Math.min(LINK_NOTE_MAX, noteRoom(me.name));
@@ -712,6 +722,16 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (rp.date !== b.date) throw new BadRequestError('The date of a report cannot be changed here.');
       }
       serviceDate = rp.date;
+    } else if (it.type === 'phoneEdit') { // L2 T19 check 3: an active matched roster row, the student, the phone gate (design 1.2)
+      const pp = p as unknown as { personId: string };
+      const r = roster.find((x) => x.personId === pp.personId);
+      const s = r?.active && r.studentId ? await d.students.findById(r.studentId) : null;
+      if (!r || !s || !d.dnc) throw new ForbiddenError('This number cannot be changed here.');
+      Object.assign(tgt, { kind: 'person', id: r.personId, name: fullName(r) });
+      const mine = c.actor.role !== 'leader' ? studentRecordVisible(c.actor, s, c.structure)
+        : !!c.actor.leaderId && !!d.connections && (await d.connections.findByLeader(c.actor.leaderId)).some((x) => x.studentId === s.id);
+      if (!mine || !(await d.dnc.phonesFor(c.actor, s))) throw new ForbiddenError('This number cannot be changed here.');
+      personId = r.personId;
     } else if (member) { // T6: addGroupMember / removeGroupMember
       const mp = p as unknown as { groupId: string; personId: string };
       const g = (await c.groups()).find((x) => x.groupId === mp.groupId);
@@ -904,7 +924,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     const supersede = it.type === 'intakeAnswer' ? { type: it.type, dedupeKey: key }
       : it.type === 'consentLookup' ? { type: it.type, createdBy: c.actor.id, kind: String(p.kind) }
       : it.type === 'doorSearch' ? { type: it.type, createdBy: c.actor.id }
-      : it.type === 'reassignStep' || it.type === 'intakeMark' || it.type === 'consentChoice' ? { type: it.type, dedupeKey: key } : undefined; // rev 22: a newer Reassign of the row replaces a pending one
+      : it.type === 'reassignStep' || it.type === 'intakeMark' || it.type === 'consentChoice' || it.type === 'phoneEdit' ? { type: it.type, dedupeKey: key } : undefined; // rev 22: a newer Reassign of the row replaces a pending one
     try {
       const row = await d.link.insertAction({ id: it.id, type: it.type, payload: p, note, dedupeKey: key,
         serviceDate, studentId, personId, createdBy: c.actor.id, leaderId: me.id, leaderName: me.name, ...(supersede ? { supersede } : {}) });
@@ -1080,7 +1100,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     },
 
     async listActions(actor, q) {
-      const c = context(actor, await gate(actor, 'any'));
+      const c = context(actor, await gate(actor, (q as { type?: unknown } | undefined)?.type === 'phoneEdit' ? 'phone' : 'any')); // L2 T19: own phone edits (createdBy below)
       const Q = z.object({ ids: z.union([z.string(), z.array(z.string())]).optional(), serviceDate: Ymd.optional(),
         type: z.enum(ACTION_TYPES).optional(), status: z.literal('unclear').optional() }); // CY-A1: the admin card's unclear rows, any date
       const f = Q.parse(q ?? {});
@@ -1107,7 +1127,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     },
 
     async batch(actor, body) {
-      const c = context(actor, await gate(actor, 'any')); // T10: each action item is checked against its own module
+      // T10: each action item is checked against its own module; L2 T19: a batch of phone edits only needs no link module.
+      const items0 = (body as { items?: unknown } | null)?.items;
+      const phoneOnly = Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
+      const c = context(actor, await gate(actor, phoneOnly ? 'phone' : 'any'));
       const parsed = BatchBody.safeParse(body); // only a bad envelope fails the whole call
       if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400, { details: parsed.error.errors });
       const b = parsed.data;

@@ -1,0 +1,126 @@
+// L2 T19-T20 (T-1, LINK_REV 29): phoneEdit, the one new Elvanto writer. Numbers are 0400 000 0xx fakes only.
+import { describe, it, expect, vi } from 'vitest';
+import { makeLinkService } from '../services/link.service';
+import { makeDnc } from '../services/dnc';
+import { auMobile } from '../services/link-rules';
+import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
+import {
+  InMemorySettingsRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemoryUserRepository,
+  InMemoryServiceSessionRepository, InMemoryServiceAttendanceRepository, InMemoryConnectionRepository,
+} from '../repositories/in-memory';
+import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig } from '../core/ministry-config';
+import type { Actor } from '../core/entities/user';
+import type { Student } from '../core/entities/student';
+import type { Capabilities } from '../core/link-types';
+
+const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const T0 = '2026-01-01T00:00:00.000Z';
+const NOW = new Date('2026-12-02T00:00:00.000Z');
+const CONSOLE = u(900);
+const P_OK = u(11), P_DNC = u(12), P_WAIT = u(13), P_FAR = u(14), P_OFF = u(15), P_LOOSE = u(16);
+const stu = (id: string, firstName: string, grade = 9): Student => ({ id, firstName, lastName: 'Sample', gender: 'female', grade, quad: 'g79',
+  mobile: '0400000001', parentPhone: '0400000002', dateOfBirth: null, svcAttended: 0, svcTotal: 0, grpAttended: 0, grpTotal: 0, grpMetWeeks: 0,
+  prevSvcAttended: 0, prevSvcTotal: 0, prevGrpAttended: 0, prevGrpTotal: 0, atRiskStatus: 'regular', dataSource: null, createdAt: T0, updatedAt: T0 });
+const actor = (role: string, over: Partial<Actor> = {}): Actor => ({ id: 'u-' + role, role: role as Actor['role'], displayName: role,
+  grade: 9 as never, quad: role === 'quad' ? 'g79' as never : null, gender: 'female', leaderId: role === 'leader' ? 'L1' : null, ...over } as Actor);
+const CAPS: Capabilities = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live', phoneEdit: 'live' };
+
+async function setup(o: { rev?: number; caps?: Capabilities; modules?: Record<string, unknown>; noConsole?: boolean } = {}) {
+  const now = () => NOW;
+  const link = new InMemoryLinkRepository({ now });
+  const settings = new InMemorySettingsRepository(); const students = new InMemoryStudentRepository(); const leaders = new InMemoryLeaderRepository();
+  const users = new InMemoryUserRepository(); const sessions = new InMemoryServiceSessionRepository(); const attendance = new InMemoryServiceAttendanceRepository();
+  const conns = new InMemoryConnectionRepository();
+  for (const r of [settings, students, leaders, users, sessions, attendance, conns]) await r.init();
+  await settings.updateSettings({ ministryConfig: mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { checkin: 'on', lifegroupReport: 'on', flows: 'on', ...o.modules } } as never) });
+  await leaders.save({ id: 'L1', fullName: 'Em Leader', gender: 'female', grades: [9], active: true, createdByGrade: null, smsTemplate: null, createdAt: T0, updatedAt: T0 } as never);
+  for (const [id, n, g] of [['sOK', 'Ok', 9], ['sDNC', 'Dee', 9], ['sWAIT', 'Wai', 9], ['sFAR', 'Far', 12], ['sOFF', 'Off', 9], ['sLOOSE', 'Loose', 9]] as const) await students.save(stu(id, n, g));
+  for (const id of ['sOK', 'sDNC', 'sWAIT', 'sOFF']) await conns.save({ id: 'c' + id, studentId: id, leaderId: 'L1', assignedByRole: 'admin', createdAt: T0 } as never);
+  const row = (personId: string, firstName: string, consent: string, grade = 9) => ({ personId, firstName, lastName: 'Sample', gender: 'female' as const, grade, kind: 'student' as const, consent: consent as never });
+  await link.replaceMirror('roster', [row(P_OK, 'Ok', 'ok'), row(P_DNC, 'Dee', 'all'), row(P_WAIT, 'Wai', 'unknown'), row(P_FAR, 'Far', 'ok', 12),
+    row(P_OFF, 'Off', 'ok'), row(P_LOOSE, 'Loose', 'ok')], { takenAt: '2026-12-01T00:00:00.000Z', consoleId: CONSOLE });
+  await link.setMatches([['sOK', P_OK], ['sDNC', P_DNC], ['sWAIT', P_WAIT], ['sFAR', P_FAR], ['sOFF', P_OFF]].map(([studentId, personId]) => ({ personId: personId!, studentId: studentId!, match: 'manual' as const })));
+  await link.replaceMirror('roster', [row(P_OK, 'Ok', 'ok'), row(P_DNC, 'Dee', 'all'), row(P_WAIT, 'Wai', 'unknown'), row(P_FAR, 'Far', 'ok', 12),
+    row(P_LOOSE, 'Loose', 'ok')], { takenAt: '2026-12-01T01:00:00.000Z', consoleId: CONSOLE }); // P_OFF now inactive
+  // sWAIT waits: a New People step-0 row inside its consent week (makeDnc reads the real clock, so the due date is today)
+  await settings.updateSettings({ ministryConfig: mergeMinistryConfig((await settings.getSettings()).ministryConfig, { elvanto: { peopleFlowPrefix: 'NP' } } as never) });
+  const flows = async () => [{ rowId: 'r1', flowId: 'f1', flowName: 'NP 2026', stepId: 's0', stepName: '0 New', stepOrder: 0, personId: P_WAIT, name: 'Wai',
+    due: new Date().toISOString().slice(0, 10), assignedTo: '', grade: 9, gender: 'female' as const, mobile: null, mobileIsParent: false }];
+  const dnc = makeDnc({ link: { roster: () => link.roster(), flows }, students, settings });
+  const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
+    limiter: { isBlocked: () => false }, now, dnc, connections: conns });
+  if (!o.noConsole) await link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+    pollSeconds: 60, capabilities: o.caps ?? CAPS, linkRev: o.rev ?? 29 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+  return { link, svc, settings, students };
+}
+let idn = 100;
+const item = (personId: string, note: string | null = '0400 000 011', field = 'mobile') =>
+  ({ kind: 'action', id: u(++idn), type: 'phoneEdit', payload: { personId, field }, note, leaderId: null });
+type H = Awaited<ReturnType<typeof setup>>;
+const one = async (h: H, it: unknown, who: Actor = actor('admin')) =>
+  (await h.svc.batch(who, { device: { id: 'dev-1', label: 'iPhone' }, sentAt: NOW.toISOString(), items: [it] })).results[0]! as any;
+
+describe('auMobile', () => {
+  it('accepts the Australian mobile shapes and returns 04 + 8 digits', () => {
+    for (const raw of ['0400000011', '400000011', '+61400000011', '61400000011', '0400 000-011']) expect(auMobile(raw), raw).toBe('0400000011');
+  });
+  it('rejects a landline, a short number, empty and letters', () => {
+    for (const raw of ['0200000011', '04000000', '', '04000000ab', 'call me']) expect(auMobile(raw), raw).toBeNull();
+  });
+});
+
+describe('phoneEdit accept (design 5.3)', () => {
+  it('admin: accepted, the row holds personId, no leader, the normalised note', async () => {
+    const h = await setup();
+    const r = await one(h, item(P_OK, '+61 400 000 011'));
+    expect(r.outcome).toBe('saved');
+    const row = (await h.link.getAction(r.id))!;
+    expect(row).toMatchObject({ type: 'phoneEdit', personId: P_OK, leaderId: null, studentId: 'sOK', dedupeKey: `phoneEdit:${P_OK}:mobile` });
+    expect(h.link._peekNote(r.id)).toBe('0400000011');
+  });
+  it('check 1: a bad number is refused in words', async () => {
+    const h = await setup();
+    for (const n of ['0200000011', null]) expect(await one(h, item(P_OK, n))).toMatchObject({ outcome: 'refused', code: 'BAD_REQUEST', message: 'Enter an Australian mobile number.' });
+  });
+  it('check 2: a console on rev 28, or with the capability off, is LinkUnavailable', async () => {
+    expect(await one(await setup({ rev: 28 }), item(P_OK))).toMatchObject({ outcome: 'refused', code: 'LINK_UNAVAILABLE' });
+    expect(await one(await setup({ caps: { ...CAPS, phoneEdit: 'off' } }), item(P_OK))).toMatchObject({ outcome: 'refused', code: 'LINK_UNAVAILABLE' });
+    expect(await one(await setup({ noConsole: true }), item(P_OK))).toMatchObject({ outcome: 'refused', code: 'LINK_UNAVAILABLE' });
+  });
+  it('check 3: an inactive or unmatched roster row, or no such person, is Forbidden', async () => {
+    const h = await setup();
+    for (const p of [P_OFF, P_LOOSE, u(99)]) expect(await one(h, item(p)), p).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
+  });
+  it('check 4: the phone gate; a junior leader edits a connected ok student only; admin edits a dnc one', async () => {
+    const h = await setup();
+    const L = actor('leader');
+    expect((await one(h, item(P_OK), L)).outcome).toBe('saved');
+    for (const p of [P_DNC, P_WAIT, P_FAR]) expect(await one(h, item(p), L), p).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
+    expect((await one(h, item(P_DNC))).outcome).toBe('saved');
+    expect(await one(h, item(P_FAR), actor('quad'))).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' }); // outside its grades
+  });
+  it('a second pending edit of the same person and field cancels the first; the other field is its own', async () => {
+    const h = await setup();
+    const a = await one(h, item(P_OK, '0400000011'));
+    const p = await one(h, item(P_OK, '0400000012', 'parentPhone'));
+    const b = await one(h, item(P_OK, '0400000013'));
+    expect((await h.link.getAction(a.id))!.status).toBe('cancelled');
+    expect((await h.link.getAction(b.id))!.status).toBe('pending');
+    expect((await h.link.getAction(p.id))!.status).toBe('pending');
+  });
+  it('a junior leader with no link module usable: the batch is accepted and GET /link/actions returns their own row', async () => {
+    const h = await setup({ modules: { checkin: 'off', lifegroupReport: 'off', flows: 'off' } });
+    const L = actor('leader');
+    const r = await one(h, item(P_OK), L);
+    expect(r.outcome).toBe('saved');
+    expect((await h.svc.listActions(L, { type: 'phoneEdit' })).map((x: any) => x.id)).toEqual([r.id]);
+    await expect(h.svc.listActions(L, { type: 'checkIn' })).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
+    // a mixed batch still needs a link module
+    await expect(h.svc.batch(L, { device: { id: 'd', label: 'x' }, sentAt: NOW.toISOString(), items: [item(P_OK), { ...item(P_OK), type: 'checkIn' }] }))
+      .rejects.toMatchObject({ code: 'MODULE_DISABLED' });
+  });
+  it('with liveLink off the batch is refused', async () => {
+    const h = await setup({ modules: { liveLink: false } });
+    await expect(h.svc.batch(actor('admin'), { device: { id: 'd', label: 'x' }, sentAt: NOW.toISOString(), items: [item(P_OK)] })).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
+  });
+});
