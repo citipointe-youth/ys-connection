@@ -23,7 +23,7 @@ import type { ErrorLogEntry } from '../repositories/interfaces/error-log.reposit
 const DAY = 86_400_000;
 const j = async (r: Response): Promise<any> => r.json();
 const admin = { id: 'a1', role: 'admin', displayName: 'A', grade: null, quad: null } as Actor;
-const grade = { id: 'g1', role: 'grade', displayName: 'G', grade: 9, quad: null } as Actor;
+const grade = { id: 'g1', role: 'quad', displayName: 'G', grade: null, quad: 'b79' } as Actor; // a scoped (non-admin) login
 const entry = (over: Partial<ErrorLogEntry> = {}): ErrorLogEntry => ({ id: 'x', category: 'server', code: 'INTERNAL_ERROR',
   route: 'GET /students', status: 500, message: 'm', tier: 'later', foldKey: null, role: 'admin', at: '2026-10-13T00:00:00.000Z', ...over });
 
@@ -172,7 +172,7 @@ describe('error-log.service', () => {
     expect(text).not.toMatch(/Sam|Smith|0412/);
     expect(rows.map((r) => [r.code, r.route]).sort()).toEqual([
       ['INTERNAL_ERROR', 'GET /students/:id'], ['JS_TypeError', 'line 12:3'], ['NETWORK', 'POST /link/batch']].sort());
-    expect(rows.every((r) => r.category === 'client' && r.lastRole === 'grade')).toBe(true);
+    expect(rows.every((r) => r.category === 'client' && r.lastRole === 'quad')).toBe(true);
     await expect(svc.reportClient(grade, { kind: 'evil' })).rejects.toBeTruthy();
   });
 
@@ -545,7 +545,7 @@ describe('Error log routes (memory, seeded)', () => {
       handler: async () => { throw new Error('secret Sam Smith 0412345678'); } }];
     server = createApp(routes, services.auth, services.health, services.errorLog).listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    for (const u of ['admin', 'grade7']) {
+    for (const u of ['admin', 'juniorgirls']) {
       const r = await fetch(base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email: u, password: 'test-only-pass' }) });
       tokens[u] = (await j(r)).token;
@@ -565,32 +565,32 @@ describe('Error log routes (memory, seeded)', () => {
   it('r21 L6b (T9): POST /admin/reconcile/resend is admin only; a row not in the last check is a 400', async () => {
     const body = { kind: 'checkin', personId: '00000000-0000-4000-8000-000000000001', date: '2026-10-20' };
     expect((await call('POST', '/admin/reconcile/resend', undefined, body)).status).toBe(401);
-    expect((await call('POST', '/admin/reconcile/resend', tokens['grade7'], body)).status).toBe(403);
+    expect((await call('POST', '/admin/reconcile/resend', tokens['juniorgirls'], body)).status).toBe(403);
     expect((await call('POST', '/admin/reconcile/resend', tokens['admin'], body)).status).toBe(400);
   });
 
   it('a grade login may report but not read, flag or delete', async () => {
-    expect((await call('POST', '/admin/errors/client', tokens['grade7'], { kind: 'js', code: 'TypeError', route: 'line 1:1' })).status).toBe(200);
+    expect((await call('POST', '/admin/errors/client', tokens['juniorgirls'], { kind: 'js', code: 'TypeError', route: 'line 1:1' })).status).toBe(200);
     for (const [m, p] of [['GET', '/admin/errors'], ['DELETE', '/admin/errors'], ['PATCH', '/admin/errors/x'], ['DELETE', '/admin/errors/x']] as const) {
-      expect((await call(m, p, tokens['grade7'], m === 'PATCH' ? { ignored: true } : undefined)).status).toBe(403);
+      expect((await call(m, p, tokens['juniorgirls'], m === 'PATCH' ? { ignored: true } : undefined)).status).toBe(403);
     }
   });
 
   it('a 500 is logged by the adapter; admin reads, ignores and deletes it', async () => {
     const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await call('GET', '/admin/boom', tokens['grade7'])).status).toBe(500);
+    expect((await call('GET', '/admin/boom', tokens['juniorgirls'])).status).toBe(500);
     warn.mockRestore();
     const list = await j(await call('GET', '/admin/errors', tokens['admin']));
     expect(JSON.stringify(list)).not.toMatch(/Sam|0412|secret/);
     const boom = list.rows.find((r: any) => r.route === 'GET /admin/boom');
-    expect(boom).toMatchObject({ category: 'server', code: 'INTERNAL_ERROR', status: 500, lastRole: 'grade', count: 1 });
+    expect(boom).toMatchObject({ category: 'server', code: 'INTERNAL_ERROR', status: 500, lastRole: 'quad', count: 1 });
     expect(list.rows.some((r: any) => r.category === 'client' && r.code === 'JS_TypeError')).toBe(true);
     expect((await call('PATCH', `/admin/errors/${boom.id}`, tokens['admin'], { ignored: true })).status).toBe(200);
     expect((await call('DELETE', `/admin/errors/${boom.id}`, tokens['admin'])).status).toBe(200);
     expect((await j((await call('DELETE', '/admin/errors?category=client', tokens['admin'])))).deleted).toBe(1);
   });
   it('DELETE /admin/errors?tier=fyi clears FYI rows only', async () => {
-    await call('POST', '/admin/errors/client', tokens['grade7'], { kind: 'api', code: '', route: 'GET /students', status: 0 }); // NETWORK, fyi
+    await call('POST', '/admin/errors/client', tokens['juniorgirls'], { kind: 'api', code: '', route: 'GET /students', status: 0 }); // NETWORK, fyi
     const before = (await j(await call('GET', '/admin/errors', tokens['admin']))).rows;
     const fyi = before.filter((r: any) => r.tier === 'fyi').length;
     expect(fyi).toBeGreaterThan(0);

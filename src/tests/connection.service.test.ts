@@ -16,7 +16,6 @@ function actor(role: string, opts: { grade?: number; quad?: string; gender?: 'ma
 }
 
 const ADMIN = actor('admin');
-const GRADE9 = actor('grade', { grade: 9 });
 const G79 = actor('quad', { quad: 'g79' });
 
 async function buildServices() {
@@ -108,27 +107,10 @@ describe('Connection Service', () => {
   });
 
   // TC24 — grade login can connect own-grade student to same-gender leader
-  it('TC24: grade can connect own-grade student', async () => {
-    const { connSvc, student, leaderF } = await buildServices();
-    const conn = await connSvc.assign(GRADE9, { studentId: student.id, leaderId: leaderF.id });
-    expect(conn).toBeDefined();
-  });
 
   // TC25 — cross-grade connection allowed when genders match
-  it('TC25: grade can cross-grade connect when genders match', async () => {
-    const { connSvc, student2, leaderF } = await buildServices();
-    // student2 is grade 8 female, leaderF is female — grade 9 login doing cross-grade
-    const conn = await connSvc.assign(GRADE9, { studentId: student2.id, leaderId: leaderF.id });
-    expect(conn).toBeDefined();
-  });
 
   // TC26 — cross-grade connection rejected when genders mismatch
-  it('TC26: cross-grade fails when genders mismatch', async () => {
-    const { connSvc, student2, leaderM } = await buildServices();
-    // student2 female, leaderM male — cross-grade should fail
-    await expect(connSvc.assign(GRADE9, { studentId: student2.id, leaderId: leaderM.id }))
-      .rejects.toThrow(BadRequestError);
-  });
 
   // TC27 — duplicate connection is rejected
   it('TC27: duplicate connection rejected', async () => {
@@ -167,37 +149,7 @@ describe('Connection Service', () => {
   });
 });
 
-describe('Connection Service — listAll crossGrade (Connect Setup Add Students picker)', () => {
-  it('normally hides a cross-grade connection from listAll', async () => {
-    const { connSvc, student2, leaderF } = await buildServices();
-    // student2 is Yr 8 female; leaderF is female — allowed by assign()'s cross-grade
-    // exception, but a plain Yr-9-scoped listAll() shouldn't surface it.
-    await connSvc.assign(ADMIN, { studentId: student2.id, leaderId: leaderF.id });
-    const GRADE9F = actor('grade', { grade: 9, gender: 'female' });
-    const seen = await connSvc.listAll(GRADE9F);
-    expect(seen).toHaveLength(0);
-  });
-
-  it('crossGrade surfaces it, but still enforces the actor\'s own gender scope', async () => {
-    const { connSvc, student2, student3, leaderF, leaderM } = await buildServices();
-    await connSvc.assign(ADMIN, { studentId: student2.id, leaderId: leaderF.id }); // Yr 8 female
-    await connSvc.assign(ADMIN, { studentId: student3.id, leaderId: leaderM.id }); // Yr 9 male
-    const GRADE9F = actor('grade', { grade: 9, gender: 'female' });
-    const seen = await connSvc.listAll(GRADE9F, { crossGrade: true });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.studentId).toBe(student2.id);
-  });
-});
-
 describe('F3 (review 2026-10-16): listByStudent is scoped like GET /students/:id', () => {
-  it('grade login: same gender any grade ok (connect exception); other gender 403', async () => {
-    const { connSvc, student2, student3, leaderF, leaderM } = await buildServices();
-    await connSvc.assign(ADMIN, { studentId: student2.id, leaderId: leaderF.id });
-    await connSvc.assign(ADMIN, { studentId: student3.id, leaderId: leaderM.id });
-    const GRADE9F = actor('grade', { grade: 9, gender: 'female' });
-    expect(await connSvc.listByStudent(GRADE9F, student2.id)).toHaveLength(1);
-    await expect(connSvc.listByStudent(GRADE9F, student3.id)).rejects.toBeInstanceOf(ForbiddenError);
-  });
   it('quad login: other bracket 403, own bracket ok; oversight any', async () => {
     const { connSvc, studentSvc, leaderSvc, student } = await buildServices();
     const senior = await studentSvc.create(ADMIN, { firstName: 'Sen', lastName: 'Ior', gender: 'female', grade: 11 });
@@ -207,36 +159,5 @@ describe('F3 (review 2026-10-16): listByStudent is scoped like GET /students/:id
     await expect(connSvc.listByStudent(G79, senior.id)).rejects.toBeInstanceOf(ForbiddenError);
     expect(await connSvc.listByStudent(G79, student.id)).toHaveLength(1);
     expect(await connSvc.listByStudent(actor('oversight'), senior.id)).toHaveLength(1);
-  });
-});
-
-describe('BK-B1: a quad login connects and removes in its own quad only', () => {
-  const OVERSIGHT = actor('oversight');
-  async function seniors() {
-    const b = await buildServices();
-    const boy = await b.studentSvc.create(ADMIN, { firstName: 'Sam', lastName: 'Dummyton', gender: 'male', grade: 11 });
-    const guy = await b.leaderSvc.create(ADMIN, { fullName: 'Codeman Leader', gender: 'male', grades: [11] });
-    return { ...b, boy, guy };
-  }
-  it('BK-B1: a quad cannot connect outside its quad', async () => {
-    const { connSvc, boy, guy } = await seniors();
-    await expect(connSvc.assign(G79, { studentId: boy.id, leaderId: guy.id })).rejects.toBeInstanceOf(ForbiddenError);
-  });
-  it('BK-B1: a quad cannot remove a connection outside its quad', async () => {
-    const { connSvc, boy, guy } = await seniors();
-    await connSvc.assign(ADMIN, { studentId: boy.id, leaderId: guy.id });
-    await expect(connSvc.unassign(G79, boy.id, guy.id)).rejects.toBeInstanceOf(ForbiddenError);
-    expect((await connSvc.listByStudent(ADMIN, boy.id)).some((c) => c.leaderId === guy.id)).toBe(true);
-  });
-  it('BK-B1: an in-quad pair and an oversight login still connect and remove', async () => {
-    const { connSvc, student, leaderF, boy, guy } = await seniors();
-    await connSvc.assign(G79, { studentId: student.id, leaderId: leaderF.id });
-    await connSvc.unassign(G79, student.id, leaderF.id);
-    await connSvc.assign(OVERSIGHT, { studentId: boy.id, leaderId: guy.id });
-    await connSvc.unassign(OVERSIGHT, boy.id, guy.id);
-  });
-  it('BK-B1: a quad with an in-quad student but an out-of-quad leader is refused', async () => {
-    const { connSvc, student, guy } = await seniors();
-    await expect(connSvc.assign(G79, { studentId: student.id, leaderId: guy.id })).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

@@ -4,7 +4,7 @@ import type { HttpRequest } from '../http/types';
 import type { SyncService } from '../../services/sync.service';
 import type { ReconcileService } from '../../services/reconcile.service';
 import type { NightSummaryService } from '../../services/night-summary.service';
-import type { AlertRun } from '../../services/alert-run.service';
+import { ALWAYS_RUN_KINDS, type AlertRun } from '../../services/alert-run.service';
 import { parseBody } from '../../services/sync.service';
 import { AlertsRequest } from '../../core/link-contract';
 
@@ -24,7 +24,7 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
     // RB-Q1: housekeeping (the link purges) runs first on every trigger (today only the console POST; the cron once CRON_SECRET is set), whatever the notices module or VAPID say.
     alerts: async (r: HttpRequest) => { await S.housekeep(); // Y3-N1: before the body check, so a bad body never skips the purges
       const b = parseBody(AlertsRequest, r.body), due = b.due ?? [];
-      return deps.alerts.run(new Date(), ['bday', 'lgrem', ...due.map((d) => d.kind)], due); },
+      return deps.alerts.run(new Date(), [...ALWAYS_RUN_KINDS, ...due.map((d) => d.kind)], due); },
     // The Vercel cron catch-up (cron secret, checked in the adapter): birthdays only (Hobby is daily).
     alertsCron: async () => { await S.housekeep(); return deps.alerts.run(new Date(), ['bday']); },
   };

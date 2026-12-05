@@ -81,11 +81,6 @@ describe('At-Risk Service — dynamic computation', () => {
     expect(found).toBeUndefined();
   });
 
-  it('TC44: grade login only sees own grade at-risk', async () => {
-    const { atRiskSvc } = await makeServices();
-    const list = await atRiskSvc.list(actor('grade', { grade: 9 }));
-    expect(list.every(e => e.grade === 9)).toBe(true);
-  });
 
   it('TC45: g79 quad sees only female Yr 7-9 at-risk', async () => {
     const { atRiskSvc } = await makeServices();

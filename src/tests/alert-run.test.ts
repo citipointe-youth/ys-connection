@@ -38,7 +38,7 @@ function make(o: { env?: Record<string, string>; notices?: 'on' | 'off'; sender?
   const sent: string[] = [];
   const logged: any[] = [];
   const n = o.leaders ?? 2;
-  const leaders = Array.from({ length: n }, (_, i) => ({ id: lid(i + 1), active: true }));
+  const leaders = Array.from({ length: n }, (_, i) => ({ id: lid(i + 1), active: true, gender: 'male', grades: [8] }));
   const users = o.users ?? [U('u1')];
   const sender: PushSender = o.sender ?? (async (s) => { sent.push(s.endpoint); });
   const run = makeAlertRun({
@@ -183,7 +183,7 @@ describe('alert run: controller (/sync/alerts)', () => {
     const subs = new InMemoryNoticePushRepository();
     await subs.save(sub('d1', 'u1', lid(1)));
     const run = makeAlertRun({
-      subs, users: { findAll: async () => [U('u1')] as any }, leaders: { findAll: async () => [{ id: lid(1), active: true }] as any },
+      subs, users: { findAll: async () => [U('u1')] as any }, leaders: { findAll: async () => [{ id: lid(1), active: true, gender: 'male', grades: [8] }] as any },
       settings: { getSettings: async () => ({ ministryConfig: { modules: { notices: 'on', liveLink: false }, structure: { timeZone: 'Australia/Brisbane' } } }) } as any,
       claims: new InMemoryAlertSendRepository(), sender: async () => {}, env: VAPID, errorLog: { record: async () => {} },
     }, [stubKind()]);

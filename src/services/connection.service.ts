@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, canAccessStudent, canAccessGender, actorGrades, assertLeaderSelf, assertLeaderInScope, leaderStudentVisible, studentRecordVisible } from './access-control';
+import { assertCan, cohortScoped, canAccessStudent, canAccessGender, assertLeaderSelf, assertLeaderInScope, leaderStudentVisible, studentRecordVisible } from './access-control';
 import {
   parseAllocationRows,
   planAllocationSync,
@@ -129,12 +129,6 @@ export function makeConnectionService(
     });
   }
 
-  // BK-B1: a quad login connects and removes in its own quad only (the student and the leader both).
-  const assertQuadPair = async (actor: Actor, student: { grade: number | null; gender: string }, leader: Leader) => {
-    const structure = (await settingsRepo.getSettings()).ministryConfig.structure;
-    if (!canAccessStudent(actor, student.grade, student.gender, structure)) throw new ForbiddenError('Not in your quad');
-    assertLeaderInScope(actor, leader, structure);
-  };
   return {
     async listByStudent(actor, studentId) {
       assertCan(actor, 'student:read');
@@ -186,7 +180,7 @@ export function makeConnectionService(
         if (!student) return false;
         // Junior leader: only their own connections.
         if (actor.role === 'leader') return a.leaderId === actor.leaderId;
-        if (actor.role === 'grade' || actor.role === 'quad') {
+        if (cohortScoped(actor)) {
           return opts?.crossGrade
             ? canAccessGender(actor, student.gender, structure)
             : canAccessStudent(actor, student.grade, student.gender, structure);
@@ -204,16 +198,7 @@ export function makeConnectionService(
       if (!student) throw new NotFoundError('Student not found');
       const leader = await leaderRepo.findById(leaderId);
       if (!leader) throw new NotFoundError('Leader not found');
-      if (actor.role === 'quad') await assertQuadPair(actor, student, leader); // BK-B1
-
-      if (actor.role === 'grade') {
-        const ownGrade = student.grade != null && actorGrades(actor).includes(student.grade);
-        if (!ownGrade) {
-          if (!leader.gender || student.gender !== leader.gender) {
-            throw new BadRequestError('Cross-grade connection requires student and leader to share gender');
-          }
-        }
-      }
+      // BK-B1: the write guard (write-scope.ts, L1 T12) refuses an out-of-quad student or leader before this runs.
 
       const existing = await connRepo.findByStudentAndLeader(studentId, leaderId);
       if (existing) throw new ConflictError('Connection already exists');
@@ -231,12 +216,7 @@ export function makeConnectionService(
 
     async unassign(actor, studentId, leaderId) {
       assertCan(actor, 'connection:write');
-      if (actor.role === 'quad') { // BK-B1: load both first; a missing one is today's 404
-        const [student, leader] = await Promise.all([studentRepo.findById(studentId), leaderRepo.findById(leaderId)]);
-        if (!student) throw new NotFoundError('Student not found');
-        if (!leader) throw new NotFoundError('Leader not found');
-        await assertQuadPair(actor, student, leader);
-      }
+      // BK-B1: the write guard (write-scope.ts, L1 T12) refuses an out-of-quad pair before this runs.
       const deleted = await connRepo.deleteByStudentAndLeader(studentId, leaderId);
       if (!deleted) throw new NotFoundError('Connection not found');
       invalidateOverviewCache();
@@ -281,7 +261,7 @@ export function makeConnectionService(
         // F-10 (FX3): a junior leader exports only its own rows; grade/quad only students they may
         // access (canAccessStudent, the same one rule as leaderSummary).
         if (actor.role === 'leader' && a.leaderId !== actor.leaderId) continue;
-        if ((actor.role === 'grade' || actor.role === 'quad') && !canAccessStudent(actor, student.grade, student.gender, structure)) continue;
+        if ((cohortScoped(actor)) && !canAccessStudent(actor, student.grade, student.gender, structure)) continue;
         const svcPct = student.svcTotal > 0
           ? Math.round((student.svcAttended / student.svcTotal) * 100) + '%'
           : '—';

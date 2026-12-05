@@ -129,11 +129,11 @@ describe('route analysis', () => {
   it('every Bus login except a non-coordinating junior leader (2026-10-15); module off → 404', async () => {
     const f = await busFixture();
     await expect(f.svc.analysis(f.ctx('quad'))).resolves.toBeTruthy();
-    await expect(f.svc.analysis(f.ctx('grade'))).resolves.toBeTruthy();
+    await expect(f.svc.analysis(f.ctx('quad'))).resolves.toBeTruthy();
     await expect(f.svc.analysis(f.ctx('leader'))).rejects.toMatchObject({ statusCode: 403 });
     const s0 = await f.settings.getSettings();
     await f.settings.updateSettings({ ministryConfig: { ...s0.ministryConfig, busMinistry: { ...s0.ministryConfig.busMinistry, coordinatorLeaderIds: ['L1'] } } });
-    await expect(f.svc.analysis(f.ctx('grade', 'L1'))).resolves.toBeTruthy();
+    await expect(f.svc.analysis(f.ctx('quad', 'L1'))).resolves.toBeTruthy();
     const off = await busFixture();
     const s = await off.settings.getSettings();
     await off.settings.updateSettings({ ministryConfig: { ...s.ministryConfig, modules: { ...s.ministryConfig.modules, busMinistry: false } } });

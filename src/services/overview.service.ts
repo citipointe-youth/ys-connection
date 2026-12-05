@@ -1,4 +1,4 @@
-import { assertCan, canAccessStudent } from './access-control';
+import { assertCan, cohortScoped, canAccessStudent } from './access-control';
 import type {
   IStudentRepository,
   ILeaderRepository,
@@ -82,7 +82,7 @@ export function makeOverviewService(
       const cohorted = structure.cohortModel !== 'none';
 
       const scoped = allStudents.filter((s) =>
-        (actor.role === 'grade' || actor.role === 'quad')
+        (cohortScoped(actor))
           ? canAccessStudent(actor, s.grade, s.gender, structure)
           : true,
       );

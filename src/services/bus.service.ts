@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
 import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
@@ -111,8 +112,8 @@ const PHONE_CHARS_RE = /^[0-9 +()-]*$/;
 // must still look like a phone (digits/space/+/()/- only) and have >=8 digits once those
 // separators are stripped, or the add is rejected with "Check the phone number".
 const NewGuest = z.object({
-  firstName: z.string().trim().min(1).max(60).regex(NAME_RE, 'Invalid name').transform(tidyName), // I10: "harper" -> "Harper"
-  lastName: z.string().trim().min(1).max(60).regex(NAME_RE, 'Invalid name').transform(tidyName),
+  firstName: typedName(60).refine((v) => NAME_RE.test(v), 'Invalid name').transform(tidyName), // I10: "harper" -> "Harper"
+  lastName: typedName(60).refine((v) => NAME_RE.test(v), 'Invalid name').transform(tidyName),
   grade: z.number().int().nullable(), gender: z.enum(['male', 'female']),
   phone: z.string().trim().max(20).nullable().optional()
     .transform((v) => (v && v.length > 0 ? v : null))

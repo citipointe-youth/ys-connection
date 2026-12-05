@@ -24,18 +24,18 @@ function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; sender?
   const users = o.users ?? [ADMIN, DIR, JG, SG, GR, LD].map((a) => U(a));
   const sender: PushSender = o.sender ?? (async (s, p) => { sent.push(s.endpoint); expect(JSON.parse(p).title).toBe('New notice'); });
   const svc = makeNoticeService(new InMemoryNoticeRepository(), settingsRepo, () => NOW, {
-    subs, users: { findAll: async () => users as any }, leaders: { findAll: async () => LEADERS as any }, sender, env: o.env ?? VAPID,
+    subs, users: { findAll: async () => users as any }, leaders: { findAll: async () => LEADERS as any, findById: async (id: string) => (LEADERS as any[]).find((l) => l.id === id) ?? null }, sender, env: o.env ?? VAPID,
     errorLog: { record: async (r) => { logged.push(r); } },
   });
   return { svc, subs, sent, logged };
 }
 
 describe('notice push: subscribe / unsubscribe / RBAC / module', () => {
-  it('quad, admin and oversight may subscribe; grade and leader are refused', async () => {
+  it('quad, admin, oversight and (L1 T10) a junior leader may subscribe; a stored grade role is refused', async () => {
     const { svc, subs } = make();
-    for (const [a, n] of [[ADMIN, 'a'], [DIR, 'd'], [JG, 'j']] as const) await expect(svc.subscribe(a, sub(n))).resolves.toEqual({ ok: true, leaderId: null });
-    for (const a of [GR, LD]) await expect(svc.subscribe(a, sub('x'))).rejects.toThrow();
-    expect((await subs.findAll()).length).toBe(3);
+    for (const [a, n] of [[ADMIN, 'a'], [DIR, 'd'], [JG, 'j'], [LD, 'l']] as const) await expect(svc.subscribe(a, sub(n))).resolves.toEqual({ ok: true, leaderId: null });
+    await expect(svc.subscribe(GR, sub('x'))).rejects.toThrow();
+    expect((await subs.findAll()).length).toBe(4);
   });
   it('validates the subscription body', async () => {
     const { svc } = make();

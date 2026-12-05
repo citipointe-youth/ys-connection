@@ -13,25 +13,9 @@ function actor(role: string, opts: { grade?: number; quad?: string; gender?: 'ma
 }
 
 describe('RBAC — can()', () => {
-  // TC01 — grade login can read students
-  it('TC01: grade can read students', () => {
-    expect(can(actor('grade', { grade: 9 }), 'student:read')).toBe(true);
-  });
 
-  // TC02 — grade login can write leaders
-  it('TC02: grade can write leaders', () => {
-    expect(can(actor('grade', { grade: 9 }), 'leader:write')).toBe(true);
-  });
 
-  // TC03 — grade login CANNOT import CSV
-  it('TC03: grade cannot import', () => {
-    expect(can(actor('grade', { grade: 9 }), 'import:run')).toBe(false);
-  });
 
-  // TC04 — grade login CANNOT manage admin
-  it('TC04: grade cannot admin:manage', () => {
-    expect(can(actor('grade', { grade: 9 }), 'admin:manage')).toBe(false);
-  });
 
   // TC05 — quad login CAN write leaders (scoped to gender + bracket; see leader.service.test)
   it('TC05: quad can write leaders', () => {
@@ -39,26 +23,12 @@ describe('RBAC — can()', () => {
   });
 
   // Gendered grade login: own grade + own gender only.
-  it('gendered grade login sees only its own gender; ungendered sees both', () => {
-    const g7girls = actor('grade', { grade: 7, gender: 'female' });
-    expect(canAccessStudent(g7girls, 7, 'female')).toBe(true);
-    expect(canAccessStudent(g7girls, 7, 'male')).toBe(false);   // wrong gender
-    expect(canAccessStudent(g7girls, 8, 'female')).toBe(false); // wrong grade
-    expect(canAccessGender(g7girls, 'female')).toBe(true);
-    expect(canAccessGender(g7girls, 'male')).toBe(false);
-    // Ungendered grade login (no gender derived) still sees both genders.
-    const g7 = actor('grade', { grade: 7, gender: null });
-    expect(canAccessStudent(g7, 7, 'male')).toBe(true);
-    expect(canAccessStudent(g7, 7, 'female')).toBe(true);
-  });
 
-  // deriveActorGender from the email convention.
-  it('deriveActorGender reads grade email g/b suffix and quad gender', () => {
+  it('deriveActorGender: quad and quad oversight take the quad gender; everyone else none (L1: no Grade role)', () => {
     const mk = (role: string, email: string, quad?: string): User =>
       ({ id: 'u', displayName: 'X', email, role: role as any, grade: 7 as any, quad: (quad ?? null) as any, status: 'active', createdAt: '', updatedAt: '' });
-    expect(deriveActorGender(mk('grade', 'grade7g'))).toBe('female');
-    expect(deriveActorGender(mk('grade', 'grade7b'))).toBe('male');
-    expect(deriveActorGender(mk('grade', 'grade7'))).toBeNull(); // no suffix
+    expect(deriveActorGender(mk('oversight', 'oversightjuniorgirls', 'g79'))).toBe('female');
+    expect(deriveActorGender(mk('oversight', 'oversight'))).toBeNull();
     expect(deriveActorGender(mk('quad', 'b1012', 'b1012'))).toBe('male');
     expect(deriveActorGender(mk('admin', 'admin'))).toBeNull();
   });
@@ -89,20 +59,12 @@ describe('RBAC — can()', () => {
 
   // TC10 — assertCan throws for forbidden
   it('TC10: assertCan throws ForbiddenError', () => {
-    expect(() => assertCan(actor('grade', { grade: 7 }), 'admin:manage')).toThrow(ForbiddenError);
+    expect(() => assertCan(actor('quad', { quad: 'g79' }), 'admin:manage')).toThrow(ForbiddenError);
   });
 });
 
 describe('canAccessGrade()', () => {
-  // TC11 — grade login accesses own grade
-  it('TC11: grade accesses own grade', () => {
-    expect(canAccessGrade(actor('grade', { grade: 9 }), 9)).toBe(true);
-  });
 
-  // TC12 — grade login denied other grade
-  it('TC12: grade denied other grade', () => {
-    expect(canAccessGrade(actor('grade', { grade: 9 }), 10)).toBe(false);
-  });
 
   // TC13 — g79 quad accesses Gr 7
   it('TC13: g79 quad accesses Gr 7', () => {
@@ -125,10 +87,6 @@ describe('canAccessGrade()', () => {
     expect(canAccessGrade(actor('oversight'), 12)).toBe(true);
   });
 
-  // TC17 — grade login with null grade returns false
-  it('TC17: grade with null grade returns false', () => {
-    expect(canAccessGrade(actor('grade', {}), 9)).toBe(false);
-  });
 });
 
 describe('canAccessGender()', () => {
@@ -147,11 +105,6 @@ describe('canAccessGender()', () => {
     expect(canAccessGender(actor('quad', { quad: 'b79' }), 'male')).toBe(true);
   });
 
-  // TC21 — grade login can access any gender
-  it('TC21: grade can access any gender', () => {
-    expect(canAccessGender(actor('grade', { grade: 8 }), 'male')).toBe(true);
-    expect(canAccessGender(actor('grade', { grade: 8 }), 'female')).toBe(true);
-  });
 
   // TC22 — oversight can access any gender
   it('TC22: oversight can access any gender', () => {
@@ -161,13 +114,13 @@ describe('canAccessGender()', () => {
 });
 
 describe('RBAC — intake:write (New youth forms)', () => {
-  it.each(['leader', 'grade', 'quad', 'oversight', 'admin'])('%s can send new youth forms', (role) => {
+  it.each(['leader', 'quad', 'oversight', 'admin'])('%s can send new youth forms', (role) => {
     expect(can(actor(role), 'intake:write')).toBe(true);
   });
 });
 
 describe('RBAC — canUseNewYouth (off / admin / on)', () => {
-  const roles = ['leader', 'grade', 'quad', 'oversight', 'admin'];
+  const roles = ['leader', 'quad', 'oversight', 'admin'];
   it.each(roles)('off: %s cannot', (role) => {
     expect(canUseNewYouth(actor(role), 'off')).toBe(false);
   });
@@ -180,7 +133,7 @@ describe('RBAC — canUseNewYouth (off / admin / on)', () => {
 });
 
 describe('RBAC — Elvanto link (link:use / link:admin)', () => {
-  const roles = ['leader', 'grade', 'quad', 'oversight', 'admin'];
+  const roles = ['leader', 'quad', 'oversight', 'admin'];
   it.each(roles)('link:use: %s can', (role) => {
     expect(can(actor(role), 'link:use')).toBe(true);
   });
@@ -211,8 +164,8 @@ const ALL_ACTIONS = [
 type _MissingAction = Exclude<Action, (typeof ALL_ACTIONS)[number]>;
 const _allActionsListed: [_MissingAction] extends [never] ? true : never = true;
 void _allActionsListed;
-const ALL_ROLES = ['leader', 'grade', 'quad', 'oversight', 'admin'] as const;
-const simpleCfg = (simple: boolean) => ({ logins: { simple, retiredGradeIds: [], gradeRoleWasOn: true } });
+const ALL_ROLES = ['leader', 'quad', 'oversight', 'admin'] as const;
+const simpleCfg = (simple: boolean) => ({ logins: { simple } });
 
 describe('RBAC — canWithConfig (Simple logins)', () => {
   it('quad loses bus:coordinate only while Simple logins is on', () => {
@@ -224,7 +177,7 @@ describe('RBAC — canWithConfig (Simple logins)', () => {
     for (const role of ALL_ROLES) {
       for (const action of ALL_ACTIONS) {
         for (const simple of [true, false]) {
-          const a = actor(role, { quad: role === 'quad' ? 'g79' : undefined, grade: role === 'grade' ? 9 : undefined });
+          const a = actor(role, { quad: role === 'quad' ? 'g79' : undefined });
           const expected = role === 'quad' && action === 'bus:coordinate' && simple ? false : can(a, action);
           expect(canWithConfig(a, action, simpleCfg(simple)), `${role} ${action} simple=${simple}`).toBe(expected);
         }
@@ -256,20 +209,24 @@ describe('RBAC — canUseNewYouth full table', () => {
 });
 
 describe('RBAC — canSetViewGrades', () => {
-  it.each(['quad', 'oversight', 'admin'])('%s may write any leader', (role) => {
-    expect(canSetViewGrades(actor(role, { quad: role === 'quad' ? 'g79' : undefined }), 'L1')).toBe(true);
-    expect(canSetViewGrades(actor(role, { quad: role === 'quad' ? 'g79' : undefined }), 'L2')).toBe(true);
+  const L = (id: string, gender: string | null = 'female', grades: number[] = [8]) => ({ id, gender, grades });
+  it.each(['oversight', 'admin'])('%s may write any leader', (role) => {
+    expect(canSetViewGrades(actor(role), L('L1'))).toBe(true);
+    expect(canSetViewGrades(actor(role), L('L2', 'male', [11]))).toBe(true);
+  });
+  it('quad may write a leader of its quad only (L1)', () => {
+    expect(canSetViewGrades(actor('quad', { quad: 'g79' }), L('L1'))).toBe(true);
+    expect(canSetViewGrades(actor('quad', { quad: 'g79' }), L('L2', 'male', [11]))).toBe(false);
   });
   it('leader may write only its own leaderId', () => {
     const me: Actor = { ...actor('leader'), leaderId: 'L1' };
-    expect(canSetViewGrades(me, 'L1')).toBe(true);
-    expect(canSetViewGrades(me, 'L2')).toBe(false);
+    expect(canSetViewGrades(me, L('L1'))).toBe(true);
+    expect(canSetViewGrades(me, L('L2'))).toBe(false);
   });
   it('a leader with no leaderId cannot write', () => {
-    expect(canSetViewGrades(actor('leader'), 'L1')).toBe(false);
+    expect(canSetViewGrades(actor('leader'), L('L1'))).toBe(false);
   });
   it('grade cannot write', () => {
-    expect(canSetViewGrades(actor('grade', { grade: 9 }), 'L1')).toBe(false);
   });
 });
 

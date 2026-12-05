@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripHidden } from './validation/text';
 
 // Step 0 of the YS Connection <-> Elvanto Sync Console link (spec docs/superpowers/specs/2026-10-11-elvanto-link-contract.md).
 // Shapes only: no routes, no services. Fixtures: src/tests/fixtures/elvanto-link/ (11.1 keeps a byte copy).
@@ -115,7 +116,7 @@ export const SYNC_ERROR_CODES = ['UNAUTHORIZED', 'LINK_OFF', 'LINK_CONTRACT_MISM
 export const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, 'lower-case uuid');
 const Ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Iso = z.string().datetime();
-const Name = z.string().trim().min(1).max(60);
+const Name = z.string().trim().min(1).max(60).transform(stripHidden); // L1 T1: hidden characters stripped after the checks, never refused
 const Text = (max: number) => z.string().max(max);
 // Push tolerance: a value over the limit is cut, not a reason to refuse the whole push (optional, additive fields only).
 const Cut = (max: number) => z.string().transform((s) => s.slice(0, max));
@@ -276,7 +277,7 @@ export const ResultResponse = z.object({
 
 // ---- POST /sync/push/:kind (spec 3.4). One bad row rejects the whole push.
 const Consent = z.enum(CONSENT_FLAGS);
-const RosterRow = z.object({ personId: Uuid, firstName: Name, lastName: z.string().trim().max(60), gender: Gender.nullable(), grade: Grade.optional(), // no grade key = unknown (Elvanto hid the field): the stored grade is kept; null = a real blank
+const RosterRow = z.object({ personId: Uuid, firstName: Name, lastName: z.string().trim().max(60).transform(stripHidden), gender: Gender.nullable(), grade: Grade.optional(), // no grade key = unknown (Elvanto hid the field): the stored grade is kept; null = a real blank
   kind: z.enum(['student', 'leader', 'other']), consent: Consent.optional(), // rev 6 (R1); missing = unknown
   dob: z.string().optional().catch(undefined), // rev 23: never rejects the push (A6); dobFixes checks it
   consentOn: Ymd.optional().catch(undefined), notReceivedOn: Ymd.optional().catch(undefined) }); // rev 28: same pattern
@@ -293,7 +294,7 @@ const GroupRow = z.object({ groupId: Uuid, name: Text(120), meets: Text(40),
   lastReport: LastReport.nullable(),
   history: z.array(LastReport).transform((h) => h.slice(0, 8)).optional() }); // T8: newest first; more than 8 keeps the newest 8
 const FlowRow = z.object({ rowId: Uuid, flowId: Uuid, flowName: Text(120), stepId: Uuid, stepName: Text(120),
-  stepOrder: z.number().int().min(0), personId: Uuid.nullable(), name: Text(120), due: Ymd.nullable(), assignedTo: Text(120),
+  stepOrder: z.number().int().min(0), personId: Uuid.nullable(), name: Text(120).transform(stripHidden), due: Ymd.nullable(), assignedTo: Text(120),
   // T4: the person's own grade/gender, and their mobile as bare digits (else the parent's, mobileIsParent true).
   grade: Grade.optional(), gender: Gender.nullable().optional(), mobile: z.string().regex(/^\d{6,15}$/).nullable().optional(),
   mobileIsParent: z.boolean().optional(), consent: Consent.optional(), // rev 6 (R1)
@@ -463,7 +464,7 @@ export const BusConsentFormsResponse = z.object({ applied: z.boolean(), rows: z.
 
 // ---- Rev 20 (door search): the youth one doorSearch row found (not archived, Youth Demographic, this location). Names, grade and
 // gender only: never a phone, address or birthday. No hit never pushes (the console answers refused person-unknown instead).
-export const DoorSearchRow = z.object({ personId: Uuid, firstName: Name, lastName: z.string().trim().max(60), gender: Gender.nullable(), grade: Grade }).strict();
+export const DoorSearchRow = z.object({ personId: Uuid, firstName: Name, lastName: z.string().trim().max(60).transform(stripHidden), gender: Gender.nullable(), grade: Grade }).strict();
 export const DoorSearchPush = z.object({ contractVersion: Version, consoleId: Uuid, takenAt: Iso, requestId: Uuid,
   rows: z.array(DoorSearchRow).min(1).max(10) }).strict();
 

@@ -1,14 +1,14 @@
 import { z } from 'zod';
+import { HIDDEN_CHARS } from '../core/validation/text';
 import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
-import { assertCan } from './access-control';
-import type { IUserRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
+import { assertCan, can } from './access-control';
+import type { IUserRepository, ISettingsRepository, INoticeRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
-import type { UserRole, Grade, Quad } from '../core/types/enums';
-import { AppError, NotFoundError, BadRequestError, ConflictError } from '../core/errors/app-error';
-import { assertGradesInRange } from '../core/ministry-config';
+import type { UserRole, Quad } from '../core/types/enums';
+import { AppError, NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../core/errors/app-error';
 import { planCohortAccountLayout, type CohortLayoutPlan } from './cohort-account-layout';
 
 const CohortModelSchema = z.enum(['grades-quads', 'none']);
@@ -26,49 +26,22 @@ export const CreateUserSchema = z.object({
   displayName: z.string().min(1),
   email: z.string().min(1),
   password: z.string().min(8).superRefine((pw, ctx) => { const m = passwordProblem(pw); if (m) ctx.addIssue({ code: 'custom', message: m }); }),
-  role: z.enum(['leader', 'grade', 'quad', 'oversight', 'admin']),
+  // L1 (AD-X5): no Grade role. A stale form's grade/grades/gender keys are stripped by Zod.
+  role: z.enum(['leader', 'quad', 'oversight', 'admin']),
   // For a `leader` (junior leader) account — the Leader record it is bound to.
   leaderId: z.string().nullable().optional(),
-  // Legacy single-grade field (back-compat). New account forms send `grades`.
-  grade: z.number().int().min(6).max(12).nullable().optional(),
-  // Multi-grade grade accounts (§5.1a): one or more grades. When present it is
-  // authoritative and `grade` is derived from it.
-  grades: z.array(z.number().int().min(6).max(12)).nullable().optional(),
-  // Explicit gender scope for a grade login (null = both). Required in practice
-  // for a >1-grade account; optional for single-grade ones (email convention).
-  gender: z.enum(['male', 'female']).nullable().optional(),
+  // A Junior/Senior login's group; on an oversight login it makes quad oversight (L1, G1-20). Other roles store null.
   quad: z.enum(['g79', 'b79', 'g1012', 'b1012']).nullable().optional(),
 });
 
 // Name limits for NEW and RENAMED accounts only. Existing accounts are never re-checked (login matches the stored
 // username as is), so nothing here can lock one out. No control, zero-width or right-to-left override characters.
-const HIDDEN_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/;
 export const NewNamesSchema = z.object({
   displayName: z.string().trim().min(1, 'Enter a display name.').max(60, 'Display name is too long (60 characters at most).')
     .refine((v) => !HIDDEN_CHARS.test(v) && !/[<>]/.test(v), 'Display name has a character that is not allowed.'),
   email: z.string().min(1, 'Enter a username.').max(40, 'Username is too long (40 characters at most).')
     .regex(/^[A-Za-z0-9._@+-]+$/, 'Username can use letters, numbers and . _ - @ + only. No spaces.'),
 }).partial();
-
-/**
- * Normalise the incoming grade/grades pair into the stored representation:
- * `grades` is the full deduped, sorted set; `grade` is the single-grade
- * back-compat anchor (set only when exactly one grade, else null). Returns
- * undefined when neither field was supplied (so a partial update leaves them
- * untouched).
- */
-function normaliseGrades(
-  grade: number | null | undefined,
-  grades: number[] | null | undefined,
-): { grade: Grade | null; grades: Grade[] } | undefined {
-  let list: number[] | undefined;
-  if (grades !== undefined && grades !== null) list = grades;
-  else if (grade !== undefined && grade !== null) list = [grade];
-  else if (grades === null || grade === null) list = [];
-  else return undefined;
-  const uniq = [...new Set(list)].sort((a, b) => a - b) as Grade[];
-  return { grade: (uniq.length === 1 ? uniq[0]! : null) as Grade | null, grades: uniq };
-}
 
 function toSafe(u: User): SafeUser {
   const { passwordHash: _pw, ...safe } = u;
@@ -123,13 +96,17 @@ function generateTempPassword(): string {
   return randomBytes(9).toString('base64url');
 }
 
-const SIMPLE_ON_MSG = 'Turn off Junior/Senior logins first';
+const hasQuad = (role: string) => role === 'quad' || role === 'oversight';
 
-export function makeAccountService(users: IUserRepository, settings: ISettingsRepository): AccountService {
-  // While Simple (Junior/Senior) logins is on, no grade account may be created or made active.
-  async function simpleOn(): Promise<boolean> {
-    return (await settings.getSettings()).ministryConfig.logins.simple;
-  }
+// L1 T7 (AD-?5, decision 8): the Junior/Senior (quad) logins share one password. Admin resets any account; all-quad
+// oversight any quad login; quad oversight its own quad's login only.
+function mayResetPassword(actor: Actor, target: User): boolean {
+  if (can(actor, 'admin:manage')) return true;
+  if (actor.role !== 'oversight' || target.role !== 'quad') return false;
+  return actor.quad == null || actor.quad === target.quad;
+}
+
+export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>): AccountService {
   async function guardAdmin(id: string, action: string) {
     const admins = await users.findByRole('admin');
     if (admins.length <= 1) {
@@ -139,8 +116,8 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
 
   return {
     async list(actor) {
-      assertCan(actor, 'admin:manage');
-      const all = await users.findAll();
+      if (actor.role !== 'oversight') assertCan(actor, 'admin:manage');
+      const all = (await users.findAll()).filter((u) => mayResetPassword(actor, u));
       return all
         .sort((a, b) => a.displayName.localeCompare(b.displayName))
         .map(toSafe);
@@ -151,20 +128,11 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       // QA #3 (as Notices): a resend of the same new account returns the first one. Prod's unique users.email alone would
       // answer "already in use" to a retry whose first try had worked.
       const data = CreateUserSchema.extend({ requestId: z.string().uuid().optional() }).and(NewNamesSchema).parse(input); // both rule sets at once, so every problem is reported together
-      assertGradesInRange((await settings.getSettings()).ministryConfig.structure, [data.grade, ...(data.grades ?? [])]);
-      if (data.role === 'grade' && (await simpleOn())) throw new BadRequestError(SIMPLE_ON_MSG);
       const existing = await users.findByEmail(data.email);
       if (existing && data.requestId && existing.id === data.requestId) return toSafe(existing);
       if (existing) throw new ConflictError('Username already in use');
       if (data.requestId && (await users.findById(data.requestId))) throw new ConflictError('This save id is already used. Save again.'); // save() upserts by id
 
-      const gradeSet = normaliseGrades(data.grade, data.grades);
-      if (data.role === 'grade' && (!gradeSet || gradeSet.grades.length === 0)) {
-        throw new BadRequestError('Grade login requires at least one grade');
-      }
-      if (data.role === 'grade' && data.gender == null) {
-        throw new BadRequestError('Grade login requires a gender scope');
-      }
       if (data.role === 'quad' && data.quad == null) {
         throw new BadRequestError('A Junior/Senior login needs a group');
       }
@@ -179,10 +147,10 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         displayName: data.displayName,
         email: data.email,
         role: data.role as UserRole,
-        grade: gradeSet ? gradeSet.grade : ((data.grade ?? null) as Grade | null),
-        grades: gradeSet ? gradeSet.grades : null,
-        gender: data.role === 'grade' ? (data.gender ?? null) : null,
-        quad: (data.quad ?? null) as Quad | null,
+        grade: null,
+        grades: null,
+        gender: null,
+        quad: hasQuad(data.role) ? ((data.quad ?? null) as Quad | null) : null,
         leaderId: data.role === 'leader' ? (data.leaderId ?? null) : null,
         status: 'active',
         passwordHash,
@@ -205,7 +173,6 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         ...(patch.displayName !== undefined && patch.displayName !== existing.displayName ? { displayName: patch.displayName } : {}),
         ...(patch.email !== undefined && patch.email !== existing.email ? { email: patch.email } : {}),
       });
-      assertGradesInRange((await settings.getSettings()).ministryConfig.structure, [patch.grade, ...(patch.grades ?? [])]);
       // The protected admin account's username is its stable login identity — it
       // can never be changed, unlike its display name (see isProtectedAdmin above).
       if (isProtectedAdmin(existing) && patch.email !== undefined && patch.email !== existing.email) {
@@ -217,21 +184,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         const other = await users.findByEmail(patch.email);
         if (other && other.id !== id) throw new ConflictError('Username already in use');
       }
-      const gradeSet = normaliseGrades(patch.grade, patch.grades);
       const nextRole = (patch.role ?? existing.role) as UserRole;
-      const nextGrades = gradeSet ? gradeSet.grades : (existing.grades ?? (existing.grade != null ? [existing.grade] : []));
-      if (nextRole === 'grade' && nextGrades.length === 0) {
-        throw new BadRequestError('Grade login requires at least one grade');
-      }
-      const nextGender = patch.gender !== undefined ? patch.gender : existing.gender;
-      if (nextRole === 'grade' && nextGender == null) {
-        throw new BadRequestError('Grade login requires a gender scope');
-      }
-      // `status` is not part of the update schema (activation goes through toggleStatus), so the
-      // only way update() can leave an active grade account behind is a role change to grade.
-      if (nextRole === 'grade' && existing.role !== 'grade' && existing.status === 'active' && (await simpleOn())) {
-        throw new BadRequestError(SIMPLE_ON_MSG);
-      }
       const nextLeaderId = patch.leaderId !== undefined ? (patch.leaderId ?? null) : (existing.leaderId ?? null);
       if (nextRole === 'leader' && !nextLeaderId) {
         throw new BadRequestError('Junior leader login requires a linked leader record');
@@ -241,20 +194,23 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         ...(patch.displayName ? { displayName: patch.displayName } : {}),
         ...(patch.email ? { email: patch.email } : {}),
         ...(patch.role ? { role: patch.role as UserRole } : {}),
-        ...(gradeSet ? { grade: gradeSet.grade, grades: gradeSet.grades } : {}),
-        ...(patch.gender !== undefined ? { gender: (patch.gender ?? null) } : {}),
         ...(patch.quad !== undefined ? { quad: patch.quad as Quad | null } : {}),
+        ...(hasQuad(nextRole) ? {} : { quad: null }),
         // Bind/unbind the leader record; cleared when the role is no longer 'leader'.
         leaderId: nextRole === 'leader' ? nextLeaderId : null,
         updatedAt: new Date().toISOString(),
       };
-      return toSafe(await users.save(updated));
+      const saved = await users.save(updated);
+      // Review X3: rows addressed to this login were for its old scope; a move must not keep them readable.
+      if (updated.role !== existing.role || (updated.quad ?? null) !== (existing.quad ?? null)) await notices?.deleteForUser(id);
+      return toSafe(saved);
     },
 
     async setPassword(actor, id, newPassword) {
-      assertCan(actor, 'admin:manage');
+      if (actor.role !== 'oversight') assertCan(actor, 'admin:manage');
       const existing = await users.findById(id);
       if (!existing) throw new NotFoundError('User not found');
+      if (!mayResetPassword(actor, existing)) throw new ForbiddenError("You can reset only a Junior/Senior login's password.");
       if (typeof newPassword === 'string' && newPassword.length < 8) throw new BadRequestError('Password must be at least 8 characters');
       const bad = passwordProblem(newPassword);
       if (bad) throw new BadRequestError(bad);
@@ -267,6 +223,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') throw new BadRequestError('Enter your current password and a new password');
       const existing = await users.findById(actor.id);
       if (!existing) throw new NotFoundError('User not found');
+      if (existing.role === 'quad' && !existing.mustChangePassword) {
+        throw new AppError('SHARED_PASSWORD', 'Ask an admin or oversight to change this shared password.', 403);
+      }
       if (!existing.passwordHash || !(await verifyPassword(currentPassword, existing.passwordHash))) {
         // QA 8: not a 401. The session is fine, and a 401 tells the client it has expired and signs the person out.
         throw new AppError('WRONG_CURRENT_PASSWORD', 'Current password is incorrect', 400);
@@ -292,9 +251,6 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (isProtectedAdmin(existing) && existing.status === 'active') {
         throw new BadRequestError(`The "${existing.displayName}" account cannot be deactivated`);
       }
-      if (existing.role === 'grade' && existing.status !== 'active' && (await simpleOn())) {
-        throw new BadRequestError(SIMPLE_ON_MSG);
-      }
       const updated = await users.save({
         ...existing,
         status: existing.status === 'active' ? 'inactive' : 'active',
@@ -310,8 +266,8 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (existing.status !== 'active') {
         throw new BadRequestError('Only active accounts can be previewed');
       }
-      if (existing.role !== 'grade' && existing.role !== 'quad') {
-        throw new BadRequestError('Only Grade and Junior/Senior accounts can be previewed');
+      if (existing.role !== 'quad' && !(existing.role === 'oversight' && existing.quad)) {
+        throw new BadRequestError('Only Junior/Senior and quad oversight accounts can be previewed');
       }
       return toSafe(existing);
     },
@@ -330,36 +286,20 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
     async planCohortLayout(actor, targetCohortInput) {
       assertCan(actor, 'admin:manage');
       const targetCohort = CohortModelSchema.parse(targetCohortInput);
-      const [current, all] = await Promise.all([settings.getSettings(), users.findAll()]);
-      const structure = current.ministryConfig.structure;
+      const all = await users.findAll();
       return planCohortAccountLayout(
         targetCohort,
-        structure.gradeMin,
-        structure.gradeMax,
-        structure.gradeLabel,
-        all.map((u) => ({
-          id: u.id, role: u.role, email: u.email, displayName: u.displayName, status: u.status,
-          grades: u.grades ?? (u.grade != null ? [u.grade] : []), gender: u.gender, quad: u.quad,
-        })),
-        current.ministryConfig.logins.simple,
+        all.map((u) => ({ id: u.id, role: u.role, email: u.email, displayName: u.displayName, status: u.status, quad: u.quad })),
       );
     },
 
     async applyCohortLayout(actor, targetCohortInput) {
       assertCan(actor, 'admin:manage');
       const targetCohort = CohortModelSchema.parse(targetCohortInput);
-      const [current, all] = await Promise.all([settings.getSettings(), users.findAll()]);
-      const structure = current.ministryConfig.structure;
+      const all = await users.findAll();
       const plan = planCohortAccountLayout(
         targetCohort,
-        structure.gradeMin,
-        structure.gradeMax,
-        structure.gradeLabel,
-        all.map((u) => ({
-          id: u.id, role: u.role, email: u.email, displayName: u.displayName, status: u.status,
-          grades: u.grades ?? (u.grade != null ? [u.grade] : []), gender: u.gender, quad: u.quad,
-        })),
-        current.ministryConfig.logins.simple,
+        all.map((u) => ({ id: u.id, role: u.role, email: u.email, displayName: u.displayName, status: u.status, quad: u.quad })),
       );
 
       const now = new Date().toISOString();
@@ -369,19 +309,11 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       for (const spec of plan.toCreate) {
         const password = generateTempPassword();
         const passwordHash = await hashPassword(password);
-        const user: User =
-          spec.role === 'grade'
-            ? {
-                id: generateId(), displayName: spec.displayName, email: spec.username, role: 'grade',
-                grade: (spec.grades.length === 1 ? spec.grades[0]! : null) as Grade | null,
-                grades: spec.grades as Grade[], gender: spec.gender, quad: null, leaderId: null,
-                status: 'active', passwordHash, mustChangePassword: false, createdAt: now, updatedAt: now,
-              }
-            : {
-                id: generateId(), displayName: spec.displayName, email: spec.username, role: 'quad',
-                grade: null, grades: null, gender: null, quad: spec.quad as Quad, leaderId: null,
-                status: 'active', passwordHash, mustChangePassword: false, createdAt: now, updatedAt: now,
-              };
+        const user: User = {
+          id: generateId(), displayName: spec.displayName, email: spec.username, role: 'quad',
+          grade: null, grades: null, gender: null, quad: spec.quad as Quad, leaderId: null,
+          status: 'active', passwordHash, mustChangePassword: false, createdAt: now, updatedAt: now,
+        };
         await users.save(user);
         created.push({ username: spec.username, displayName: spec.displayName, password });
       }

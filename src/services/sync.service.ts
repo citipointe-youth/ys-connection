@@ -51,6 +51,12 @@ export async function rematchRoster(link: Pick<ILinkRepository, 'roster' | 'setM
   return changes;
 }
 
+/** L1 (F-03): one housekeeping job. Every job is idempotent and runs on each trigger (no per-day key). */
+export type HousekeepJob = { name: string; run: () => Promise<unknown> };
+const HOUSEKEEP_JOB_MS = 10_000;
+// ponytail: one fixed budget for the whole list (both triggers run it before the alert run's 40 s); per-job budgets if the list outgrows it.
+const HOUSEKEEP_BUDGET_MS = 15_000;
+
 export interface SyncDeps {
   link: ILinkRepository; settings: ISettingsRepository; students: IStudentRepository; users: IUserRepository;
   now?: () => Date;
@@ -64,6 +70,8 @@ export interface SyncDeps {
   audit?: Pick<ConnectionAuditService, 'ingest'>;
   /** Rev 18 (bus consent, spec 2026-10-22): push kind busConsentForms. Without it that push is not applied. */
   busConsent?: (req: BusConsentFormsPushBody) => Promise<z.infer<typeof BusConsentFormsResponse>>;
+  /** L1 (F-03): housekeeping jobs run after the link purges, in order. Lanes append theirs in the container. */
+  jobs?: HousekeepJob[];
 }
 
 /** Version first (from the raw body), then Zod. Issues carry path + message only, never a value. */
@@ -121,8 +129,14 @@ export function makeSyncService(d: SyncDeps) {
     /** RB-Q1: the link purges (PII notes included), run by /sync/alerts before the alert run. Never throws.
      *  Y3-S2: capped at 10 s so it cannot eat the alert run's 40 s inside Vercel's 60 s; the purges are idempotent, so a cut-off run finishes next time. */
     async housekeep(): Promise<void> {
-      try { await withTimeout(d.link.housekeep(), 10_000); }
-      catch { await d.errorLog?.record({ category: 'link', code: 'housekeep-failed', route: 'sync alerts', count: 1 }); }
+      // Link purges first, then each job; each in its own try/catch and timeout; never throws. Logs the job name only.
+      const start = Date.now();
+      for (const j of [{ name: 'link', run: () => d.link.housekeep() }, ...(d.jobs ?? [])]) {
+        const left = HOUSEKEEP_BUDGET_MS - (Date.now() - start);
+        if (left <= 0) break; // the rest run at the next trigger
+        try { await withTimeout(j.run(), Math.min(HOUSEKEEP_JOB_MS, left)); }
+        catch { await d.errorLog?.record({ category: j.name === 'link' ? 'link' : 'server', code: 'housekeep-failed', route: `housekeep:${j.name}`, count: 1 }); }
+      }
     },
     async claim(body: unknown): Promise<z.infer<typeof ClaimResponse>> {
       const req = parseBody(ClaimRequest, body);

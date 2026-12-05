@@ -102,7 +102,7 @@ async function rig(o: { groups?: LinkGroupRow[]; outbox?: OutboxRow[]; roster?: 
   for (const s of o.subs ?? [sub('d1', 'u1', L1)]) await subs.save(s);
   const sent: { endpoint: string; payload: string }[] = [];
   const sender: PushSender = async (s, payload) => { sent.push({ endpoint: s.endpoint, payload }); };
-  const leaders = o.leaders ?? [{ id: L1, fullName: 'Ari Leaderson', gender: null, active: true }];
+  const leaders = o.leaders ?? [{ id: L1, fullName: 'Ari Leaderson', gender: 'male', grades: [8], active: true }];
   const takenAt = o.takenAt === undefined ? '2026-11-10T09:00:00Z' : o.takenAt;
   const kind = makeLifegroupKind({
     link: {
@@ -160,9 +160,10 @@ describe('lifegroup reminder sweep', () => {
     expect(await r.go()).toMatchObject({ hidden: 0, sent: 1 });
   });
   // Review 21 Nov: a device subscribed as a leader its login may not act as gets no reminder for a group outside its scope.
-  it('an out-of-scope leader on the subscription: hidden', async () => {
+  // Review X2 (L1): the alert run now drops an out-of-scope "I am" pick before any kind plans, so it is not even counted hidden.
+  it('an out-of-scope leader on the subscription: nothing sent', async () => {
     const r = await rig({ groups: [grp({ grade: 11, name: 'Grade 11 Boys' })], leaders: [{ id: L1, fullName: 'Ari Leaderson', gender: 'female', grades: [8], active: true }] });
-    expect(await r.go()).toMatchObject({ hidden: 1, sent: 0 });
+    expect(await r.go()).toMatchObject({ sent: 0 });
   });
 
   it('lgremOn=false is skipped', async () => {
@@ -204,7 +205,7 @@ describe('lifegroup reminder sweep', () => {
     const P3 = '000000f3-0000-4000-8000-000000000000', L2 = '00000002-0000-4000-8000-000000000000';
     const two = grp({ members: [{ personId: P1, name: 'Ari Leaderson', leader: true }, { personId: P3, name: 'Bee Coleader', leader: true }] });
     const mk = (outbox: OutboxRow[]) => rig({ groups: [two], outbox, roster: [ros(P1, 'Ari', 'Leaderson'), ros(P3, 'Bee', 'Coleader')],
-      leaders: [{ id: L1, fullName: 'Ari Leaderson', gender: null, active: true }, { id: L2, fullName: 'Bee Coleader', gender: null, active: true }],
+      leaders: [{ id: L1, fullName: 'Ari Leaderson', gender: 'male', grades: [8], active: true }, { id: L2, fullName: 'Bee Coleader', gender: 'male', grades: [8], active: true }],
       subs: [sub('d1', 'u1', L1), sub('d2', 'u1', L2)], takenAt: '2026-11-10T21:00:00Z' });
     const both = await mk([]);
     expect((await both.go()).sent).toBe(2);       // control: both get it while unsent
