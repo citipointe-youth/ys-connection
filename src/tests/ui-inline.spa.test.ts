@@ -28,4 +28,11 @@ describe('L3 inline styles', () => {
     });
     expect(off).toEqual([]);
   });
+  // Y6 (DS-Q18/Q17): tile numbers --ink, captions --ink-2, no opacity dimming; fill or border, not both.
+  it('tile text is full colour', () => {
+    const dim = [...script.matchAll(/style="([^"]*)"/g)].map((m) => m[1]!).filter((st) => /opacity:.(6|62|8|82|85)(;|$)/.test(st) && !st.startsWith('font-size:var(--f-12);opacity:.85;overflow:hidden')); // the branding preview (L6) keeps its own look
+    expect(dim).toEqual([]);
+    expect(html).not.toMatch(/.tstat-p{[^}]*opacity/);
+  });
+  it('fill or border, not both', () => expect(styles.filter((st) => /background:var(--surface-2)/.test(st) && /(^|;)border:/.test(st))).toEqual([]));
 });

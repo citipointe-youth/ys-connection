@@ -501,7 +501,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .tstat-cell{text-align:center;padding:10px 6px;background:var(--page);border-radius:var(--r-sm)}
 .tstat-v{font-size:1.5rem;font-weight:800;color:var(--ink);line-height:1}
 .tstat-l{font-size:var(--f-12);font-weight:600;color:var(--ink-3);text-transform:none;letter-spacing:0;margin-top:3px}
-.tstat-p{font-size:11px;color:var(--ink-3);opacity:.6;margin-top:3px}
+.tstat-p{font-size:11px;color:var(--ink-2);margin-top:3px}
 
 /* ── TWO-LINE NAV LABEL ── */
 .ni-lbl{display:flex;flex-direction:column;align-items:center;line-height:1.15}
@@ -4138,23 +4138,23 @@ function _hAttTile(label, studs, avgWk, opts) {
   const grpAvg = (opts.grpAvgWk != null) ? opts.grpAvgWk : 0;
   const drop = !!opts.dropId;
   const borderStyle = opts.borderColor ? `--qc:${opts.borderColor};` : '';   // L3 DS-Q9: the quad colour is the title dot, not a stripe
-  const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-3);font-weight:800">›</span>` : '';
+  const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-2);font-weight:800">›</span>` : '';
   if (opts.bar) { // 13 Nov 2026 (quad Home): one full-width, compact bar: the label, then Seen and Weekly for the service and (when on) lifegroups
-    const num = (v, cap, bg) => `<div style="flex:1;text-align:center;background:${bg};border-radius:4px;padding:1px 2px;line-height:1.15"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${v}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">${cap}</div></div>`;
+    const num = (v, cap, bg) => `<div style="flex:1;text-align:center;background:${bg};border-radius:4px;padding:1px 2px;line-height:1.15"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${v}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${cap}</div></div>`;
     return `<div class="qcard" style="padding:6px 10px;${borderStyle}"><div style="display:flex;align-items:center;gap:6px"><div class="qcard-title" style="width:64px;font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div>`
       + num(svcUniq, L('service') + ' seen', 'var(--surface-2)') + num(avgWk, L('service') + ' wk', 'var(--surface-2)')
       + (opts.hideLifegroupRow ? '' : num(grpUniq, L('smallGroupPlural') + ' seen', '#eef0fb') + num(grpAvg, L('smallGroupPlural') + ' wk', '#eef0fb')) + '</div></div>';
   }
   const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
     + `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center${opts.hideLifegroupRow ? '' : ';margin-bottom:3px'}">
-    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-3);width:64px">${L('service')}</div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${svcUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Seen</div></div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${avgWk}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Weekly</div></div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('service')}</div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${svcUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${avgWk}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
   </div>`
     + (opts.hideLifegroupRow ? '' : `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center">
-    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-3);width:64px;opacity:.8">${L('smallGroupPlural')}</div>
-    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.85">${grpUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Seen</div></div>
-    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.85">${grpAvg}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-3)">Weekly</div></div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('smallGroupPlural')}</div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${grpUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${grpAvg}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
   </div>`);
   if (drop) {
     return `<div class="qcard drop" id="${opts.dropId}" style="padding:11px;${borderStyle}">`
@@ -4428,18 +4428,18 @@ async function _renderHomeInner(stale, fromCache) {
   body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
   body += `<thead><tr>
     <th style="font-size:var(--f-12);font-weight:700;opacity:.55;text-align:left;padding-bottom:4px">This term</th>
-    <th style="font-size:var(--f-12);font-weight:700;opacity:.6;text-align:center;padding-bottom:4px">Seen</th>
-    <th style="font-size:var(--f-12);font-weight:700;opacity:.6;text-align:center;padding-bottom:4px">Weekly</th>
+    <th style="font-size:var(--f-12);font-weight:700;text-align:center;padding-bottom:4px">Seen</th>
+    <th style="font-size:var(--f-12);font-weight:700;text-align:center;padding-bottom:4px">Weekly</th>
   </tr></thead><tbody>`;
   body += `<tr style="background:rgba(255,255,255,.1)">
-    <td style="font-size:var(--f-13);font-weight:700;opacity:.82;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td>
+    <td style="font-size:var(--f-13);font-weight:700;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td>
     <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcUniq}</span></td>
     <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcAvg}</span></td>
   </tr>`;
   if (lifegroupsOn) body += `<tr style="background:rgba(255,255,255,.05)">
-    <td style="font-size:var(--f-13);font-weight:700;opacity:.62;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td>
-    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em;opacity:.82">${grpUniq}</span></td>
-    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em;opacity:.82">${grpAvgWk}</span></td>
+    <td style="font-size:var(--f-13);font-weight:700;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td>
+    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${grpUniq}</span></td>
+    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${grpAvgWk}</span></td>
   </tr>`;
   body += `</tbody></table>`;
 
@@ -4469,7 +4469,7 @@ async function _renderHomeInner(stale, fromCache) {
       <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Seen</th>
       <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Weekly</th>
     </tr></thead><tbody>`;
-    if (pSvcTot > 0) body += `<tr style="background:rgba(255,255,255,.06)"><td style="font-size:var(--f-12);font-weight:700;opacity:.5;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.62">${pSvcUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.62">${pSvcAvg}</span></td></tr>`;
+    if (pSvcTot > 0) body += `<tr style="background:rgba(255,255,255,.06)"><td style="font-size:var(--f-12);font-weight:700;opacity:.5;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${pSvcUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${pSvcAvg}</span></td></tr>`;
     if (lifegroupsOn && pGrpTot > 0) body += `<tr style="background:rgba(255,255,255,.03)"><td style="font-size:var(--f-12);font-weight:700;opacity:.45;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpAvg}</span></td></tr>`;
     body += `</tbody></table>`;
     body += `</div>`;
