@@ -18,7 +18,7 @@ export type PerLeaderKind = 'bday' | 'lgrem' | 'dnc' | 'newp_assign';
 /** Claimed once per (kind, key) in prompt_sends. */
 export type OnceKind = 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge';
 /** The kinds POST /sync/alerts runs on every trigger; lanes append theirs in their merge. The cron keeps ['bday']. */
-export const ALWAYS_RUN_KINDS: AlertKindName[] = ['bday', 'lgrem'];
+export const ALWAYS_RUN_KINDS: AlertKindName[] = ['bday', 'lgrem', 'dnc', 'dnc_lift']; // L2 T24: dnc, dnc_lift
 /** Consent automation: a prompt the console says is due now (Fri 19:45 text, Fri 06:30 record), counts only. */
 export interface Due { kind: 'consentText' | 'consentRecord'; date: string; counts: { save: number; text: number; record: number; assume: number; move: number; held: number } }
 export type Skip = 'window' | 'push-off' | 'module-off' | 'stale' | null;
