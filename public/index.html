@@ -1587,6 +1587,7 @@ function progBar(stage, done, total) {
 }
 function esc(s) {
   return String(s == null ? '' : s)
+    .replace(/[‎‏‪-‮⁦-⁩]/g, '') // BK-B6: bidi controls cannot flip a name; ZWJ/ZWNJ stay
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
@@ -3081,6 +3082,18 @@ function _juniorMin() { return gradeBands().junior[0]; }
 // Junior/Senior Girls/Guys, the quad logins' names (0025) and what Notices, Lifegroups and Flows already say (Flows
 // abbreviates them Jr/Sr by ruling). Mirrors quadLabelFor() on the server.
 function quadLabel(q) { return SIMPLE_QUAD_LABELS[q] || q; }
+// L1 (G1-20) role predicates. Scope ("which students") asks _quadOf/_seesAll; powers ("may this login do X") keep the
+// role check, so a quad oversight login (role oversight + quad) is scoped like its quad but keeps oversight powers.
+function _isQO(u = S.user) { return !!u && u.role === 'oversight' && !!u.quad; }
+function _seesAll(u = S.user) { return !!u && (u.role === 'admin' || (u.role === 'oversight' && !u.quad)); }
+function _quadOf(u = S.user) { return u && (u.role === 'quad' || u.role === 'oversight') && u.quad ? u.quad : null; }
+function _canImport(u = S.user) { return _seesAll(u); }
+// Mirrors leader.service.ts assertLeaderInQuadScope: quad oversight edits only its quad's leaders (IA-78, IA-96).
+function _leaderEditable(l, u = S.user) {
+  if (!_isQO(u)) return true;
+  const qg = quadGrades(u.quad), gs = (l && l.grades) || [];
+  return (!gs.length || gs.some(g => qg.includes(g))) && (l.gender == null || l.gender === quadGender(u.quad));
+}
 // Fixed role labels (not per-deployment configurable, §5.2). grade/quad
 // logins keep their own richer badges (grade numbers / quad name) — see
 // roleBadge/roleBadgeInner below.
@@ -3577,20 +3590,11 @@ function _relTime(iso) {
 // Quad helpers (gender + year bracket) — mirror backend quadGenderOf/quadGradesOf
 function quadGrades(q) { return (q === 'g79' || q === 'b79') ? gradeBands().junior : (q === 'g1012' || q === 'b1012') ? gradeBands().senior : []; }
 function quadGender(q) { return (q === 'g79' || q === 'g1012') ? 'female' : (q === 'b79' || q === 'b1012') ? 'male' : null; }
-// The gender a login is scoped to: quad logins from their quad; grade logins from
-// the email convention (grade7g -> female, grade7b -> male). null = both (ungendered).
+// The gender a login is scoped to: quad logins and quad oversight from their quad. null = both (ungendered).
+// Mirrors backend deriveActorGender(). Keep in sync.
 function _loginGender(u) {
   if (!u) return null;
-  if (u.role === 'quad') return quadGender(u.quad);
-  if (u.role === 'grade') {
-    // Explicit gender field wins (§5.1a — a multi-grade account sets it at
-    // creation; a single-grade one may still rely on the email convention).
-    // Mirrors backend deriveActorGender(). Keep in sync.
-    if (u.gender === 'male' || u.gender === 'female') return u.gender;
-    const local = (u.email || '').split('@')[0].toLowerCase();
-    if (/^grade\s*\d+\s*g$/.test(local) || local.includes('girl')) return 'female';
-    if (/^grade\s*\d+\s*b$/.test(local) || local.includes('boy') || local.includes('guy')) return 'male';
-  }
+  if (u.role === 'quad' || u.role === 'oversight') return quadGender(u.quad);
   return null;
 }
 // Mirrors backend isProtectedAdmin() (account.service.ts) — the bootstrap admin
