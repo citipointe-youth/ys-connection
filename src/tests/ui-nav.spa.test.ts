@@ -49,3 +49,61 @@ describe('L3 nav shell', () => {
     expect(extractFn(html, '_updateNavActive')).not.toContain('scrollLeft');
   });
 });
+
+// L3 Y18 (FL-X2, FL-B1, BK-Q4): Back keeps your place; Forward closes a stale sheet.
+describe('L3 back keeps the scroll', () => {
+  function env(opts: { y?: number; stack?: any[]; sheet?: boolean; height?: number } = {}) {
+    const calls: any = { scroll: [] as number[][], pushes: 0, renders: 0, closes: 0, dismiss: 0 };
+    const rafs: Array<() => void> = [];
+    const G: any = {
+      S: { user: { id: 'u1' }, page: 'students' }, LINK: {}, NAV: { stack: opts.stack || [] }, calls, rafs,
+      window: { scrollY: opts.y || 0, innerHeight: 800, requestAnimationFrame: (f: () => void) => rafs.push(f), scrollTo: (x: number, y: number) => calls.scroll.push([x, y]) },
+      document: { querySelector: (q: string) => (q === '#modal-root .mo' && opts.sheet ? {} : null), documentElement: { scrollHeight: opts.height ?? 3000 } },
+      history: { pushState: () => { calls.pushes++; }, back: () => {} },
+    };
+    (globalThis as any).__nv = G;
+    const pre = 'var G = globalThis.__nv, S = G.S, LINK = G.LINK, NAV = G.NAV, window = G.window, document = G.document, history = G.history;'
+      + ' var render = () => { G.calls.renders++; }, closeModal = () => { G.calls.closes++; }, _moDismiss = () => { G.calls.dismiss++; }, _setupDirty = () => false, _nyRaw = () => ({}), _lkGroup = () => null;';
+    const f = loadFns(['_navSnap', '_navSame', '_navPop', '_navRestore', 'navPush'], pre);
+    const flush = () => { while (rafs.length) rafs.shift()!(); };
+    return { G, f, calls, flush };
+  }
+  it('a pushed snap carries y; same-ness ignores it', () => {
+    const t = env({ y: 900 });
+    t.f.navPush();
+    const a = t.G.NAV.stack[0];
+    expect(a.y).toBe(900);
+    expect(t.f._navSame(a, { ...a, y: 0 })).toBe(true);
+  });
+  it('Back restores y after the paint, clamped to the page height', () => {
+    const t = env({ stack: [{ p: 'students', g: 0, gid: null, i: 0, t: null, d: null, c: null, y: 900 }] });
+    t.G.S.page = 'home';
+    t.f._navPop({ state: { ysnav: 0 } });
+    expect(t.calls.renders).toBe(1);
+    t.f._navRestore();
+    t.flush();
+    expect(t.calls.scroll.at(-1)).toEqual([0, 900]);
+    expect(t.G.NAV.restore).toBeNull();
+    const u = env({ height: 1200, stack: [{ p: 'students', g: 0, gid: null, i: 0, t: null, d: null, c: null, y: 900 }] });
+    u.G.S.page = 'home';
+    u.f._navPop({ state: { ysnav: 0 } });
+    u.f._navRestore(); u.flush();
+    expect(u.calls.scroll.at(-1)).toEqual([0, 400]);
+  });
+  it('a restore meant for another page is dropped (Forward starts at 0)', () => {
+    const t = env();
+    t.G.S.page = 'home';
+    t.G.NAV.restore = { p: 'students', y: 900, until: Date.now() + 3000 };
+    t.f._navRestore(); t.flush();
+    expect(t.calls.scroll).toEqual([]);
+    expect(t.G.NAV.restore).toBeNull();
+  });
+  it('Forward with a sheet open only closes the sheet', () => {
+    const t = env({ sheet: true, stack: [{ p: 'home' }, { p: 'students' }] });
+    t.f._navPop({ state: { ysnav: 3 } });
+    expect(t.calls.closes).toBe(1);
+    expect(t.calls.pushes).toBe(0);
+    expect(t.calls.renders).toBe(0);
+  });
+  it('setApp calls _navRestore after painting', () => expect(extractFn(html, 'setApp')).toContain('_navRestore()'));
+});

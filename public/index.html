@@ -1728,7 +1728,7 @@ function _navSnap() {
 }
 function _navSame(a, b) { return a.p === b.p && a.g === b.g && a.gid === b.gid && a.i === b.i && a.t === b.t && a.d === b.d && a.c === b.c; }
 function navPush() {
-  NAV.stack.push(_navSnap());
+  NAV.stack.push({ ..._navSnap(), y: window.scrollY || 0 }); // L3 FL-X2: Back puts the reader where they were; _navSame ignores y
   try { history.pushState({ ysnav: NAV.stack.length }, ''); } catch (e) {}
 }
 function navReset() {
@@ -1740,8 +1740,10 @@ function navBack() {
   if (NAV.stack.length) { try { history.back(); return; } catch (e) {} _navPop(); }
   else if (S.page !== 'home') { S.page = 'home'; render(); }
 }
-function _navPop() {
+function _navPop(e) {
   if (!S.user) return;
+  // L3 BK-Q4: Forward (an entry past the stack) with a sheet open only closes the sheet.
+  if (e && e.state && e.state.ysnav > NAV.stack.length && document.querySelector('#modal-root .mo')) { closeModal(); return; }
   // QA 24: the sign-in-again sheet holds the screen still, typed text included.
   if (S.reauth) { try { history.pushState({ ysnav: NAV.stack.length }, ''); } catch (e) {} return; }
   // A sheet is open: back closes it and stays on the screen (the entry the browser just popped is put back).
@@ -1773,7 +1775,8 @@ function _navPop() {
   if (_navSame(s, _navSnap())) { if (NAV.stack.length) { try { history.back(); } catch (e) {} } return; }
   const same = s.p === S.page;
   S.page = s.p;
-  if (s.p === 'link-groups') { LINK.gid = s.gid || null; LINK.rf = null; if (same) { _lkPaintGroups(); return; } }
+  NAV.restore = s.y ? { p: s.p, y: s.y, until: Date.now() + 3000 } : null; // FL-X2: setApp scrolls back once painted
+  if (s.p === 'link-groups') { LINK.gid = s.gid || null; LINK.rf = null; if (same) { _lkPaintGroups(); _navRestore(); return; } }
   if (s.p === 'link-intake' && LINK.ik) {
     const I = LINK.ik;
     if (I.key && !s.i) { _ikLeave(); I.key = null; I.det = null; I.detErr = null; I.pick = null; I.hubFam = null; I.hubKid = 0; }
@@ -1785,6 +1788,19 @@ function _navPop() {
 function _here() { return { s: _navSnap(), k: LINK.ik ? LINK.ik.key : null, n: NAV.stack.length, mo: document.querySelector('#modal-root .mo') }; }
 function _still(h) { return !!h && _navSame(h.s, _navSnap()) && h.k === (LINK.ik ? LINK.ik.key : null) && h.n === NAV.stack.length; }
 function _stillSheet(h) { return !!h && !!h.mo && h.mo === document.querySelector('#modal-root .mo'); }
+// L3 FL-X2: after a Back paint, two frames later scroll to the saved y, clamped to the page. A cold page paints a short
+// skeleton first, so the restore stays (up to 3 s) until the page is tall enough; any other page drops it.
+function _navRestore() {
+  const r = NAV.restore; if (!r) return;
+  if (r.p !== S.page || Date.now() > r.until) { NAV.restore = null; return; }
+  const raf = window.requestAnimationFrame || ((f) => setTimeout(f, 16));
+  raf(() => raf(() => {
+    if (NAV.restore !== r) return;
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    window.scrollTo(0, Math.min(r.y, max));
+    if (max >= r.y) NAV.restore = null;
+  }));
+}
 window.addEventListener('popstate', _navPop);
 // QA #3, the shared save guard. One press at a time, with a busy button. key = the button, or a string when there is none to show.
 const _inFlight = new Set();
@@ -1982,6 +1998,7 @@ function setApp(h) {
     if (nbar) nbar.scrollLeft = keepX;
     _lastRenderedPage = S.page;
     _updateNavActive();
+    _navRestore();
   } else {
     document.getElementById('app').innerHTML = h;
     _lastRenderedPage = S.page;

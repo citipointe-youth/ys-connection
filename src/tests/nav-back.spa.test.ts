@@ -17,6 +17,7 @@ function navWorld() {
   };
   const prelude = `
     const S = env.S, LINK = env.LINK, NAV = { stack: [] };
+    const window = { scrollY: 0 }; // L3 Y18: a pushed snapshot keeps the scroll
     const history = { pushState() { env.pushed++; }, back() { env.histBack++; }, go() {} };
     const document = { querySelector: () => (env.modalOpen ? {} : null) };
     const localStorage = { setItem() {} };
