@@ -136,9 +136,9 @@ export function makeAtRiskService(
   return {
     async list(actor, filter) {
       assertCan(actor, 'atrisk:read');
-      const [allStudents, settings, mark] = await Promise.all([studentRepo.findAll(), settingsRepo.getSettings(), dnc.forActor(actor)]);
+      const [allStudents, settings, mark, dncIds] = await Promise.all([studentRepo.findAll(), settingsRepo.getSettings(), dnc.forActor(actor), dnc.ids()]);
       const structure = settings.ministryConfig.structure;
-      let students = allStudents;
+      let students = allStudents.filter((s) => !dncIds.has(s.id)); // L2 T18 (gap 7): a DNC student is never an at-risk follow-up
 
       // Junior leader (§5.2): only their own connected students.
       if (actor.role === 'leader') {
