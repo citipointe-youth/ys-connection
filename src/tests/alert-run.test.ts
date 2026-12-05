@@ -204,6 +204,6 @@ describe('alert run: controller (/sync/alerts)', () => {
     await c.alerts({ body: BODY } as any);
     await c.alertsCron();
     await expect(c.alerts({ body: { consoleId: BODY.consoleId } } as any)).rejects.toThrow();
-    expect(calls).toEqual([['bday', 'lgrem'], ['bday']]);
+    expect(calls).toEqual([['bday', 'lgrem'], ['bday', 'lgrem', 'silent']]);
   });
 });

@@ -80,6 +80,7 @@ import { makeNoticeService, NOTICE_HISTORY_DAYS, type NoticeService } from './se
 import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
 import { makeConsentWeekKind } from './services/consent-week-alert';
+import { makeSilentKind } from './services/silent-console-alert';
 import { makeLifegroupKind } from './services/lifegroup-reminder';
 import { makeIdCheckService, type IdCheckService } from './services/id-check.service';
 import { makeConnectionService, type ConnectionService } from './services/connection.service';
@@ -328,7 +329,7 @@ export async function buildContainer(): Promise<Container> {
   const notice = makeNoticeService(notices, settings, undefined, { subs: noticePush, users, leaders, errorLog });
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
-    makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord')]);
+    makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'), makeSilentKind({ link })]);
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent });
