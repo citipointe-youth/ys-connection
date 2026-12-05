@@ -105,7 +105,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
   async housekeep(): Promise<void> { // RB-Q1: the §4.3 purges, out of claim()
     const now = this.nowMs();
     for (const [k, r] of this.rosterRows) {
-      if (!r.active && (r.match === 'none' || r.match === 'ignored') && Date.parse(r.updatedAt) < now - 90 * DAY) this.rosterRows.delete(k);
+      if (!r.active && (r.match === 'none' || r.match === 'ignored') && !isDnc(r.consent) && Date.parse(r.updatedAt) < now - 90 * DAY) this.rosterRows.delete(k);
     }
     for (const { row } of this.outbox.values()) {
       if (PURGEABLE.includes(row.status) && row.note !== null && Date.parse(row.createdAt) < now - 30 * DAY) row.note = null;
@@ -115,7 +115,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     for (const [id, { row }] of this.outbox) {
       if (!INTAKE.includes(row.type) || row.status === 'pending' || row.status === 'claimed') continue;
       row.note = null;
-      if (Date.parse(row.createdAt) < now - 14 * DAY) this.outbox.delete(id);
+      if (row.status !== 'unclear' && Date.parse(row.createdAt) < now - 14 * DAY) this.outbox.delete(id);
     }
   }
 
@@ -160,7 +160,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     for (const { row } of due) {
       const reclaimed = row.status === 'claimed';
       const live = reclaimed && Date.parse(row.leaseUntil!) >= now; // R19-L4: own live lease re-handed = same attempt
-      Object.assign(row, { status: 'claimed', leaseOwner: a.console.consoleId,
+      Object.assign(row, { status: 'claimed', leaseOwner: a.console.consoleId, claimedAt: row.status === 'pending' ? nowIso : row.claimedAt ?? null,
         leaseUntil: new Date(now + a.leaseSeconds * 1000).toISOString(), attempts: row.attempts + (live ? 0 : 1), updatedAt: nowIso });
       let note: string | null = null;
       try {

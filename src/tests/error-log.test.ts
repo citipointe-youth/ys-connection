@@ -308,6 +308,20 @@ describe('error-log.service', () => {
     link._backdate('link_outbox', id, 'created_at', now.toISOString()); // stands in for "the console picked it up"
     expect((await svc.list(admin)).rows).toEqual([]);
   });
+  it('L2 T16 (RB-B5): a claimed row unanswered over 1 h counts once under claimed-1h by type; 59 min does not; nothing is cancelled', async () => {
+    const now = new Date('2026-10-13T10:00:00Z');
+    const rows = [{ id: 'a', type: 'consentSave', status: 'claimed', createdAt: now.toISOString(), claimedAt: new Date(now.getTime() - 61 * 60_000).toISOString() },
+      { id: 'b', type: 'consentSave', status: 'claimed', createdAt: now.toISOString(), claimedAt: new Date(now.getTime() - 59 * 60_000).toISOString() }];
+    const cancelPending = vi.fn();
+    const link = { listActions: async (f: { statuses: string[] }) => rows.filter((r) => f.statuses.includes(r.status)), cancelPending } as any;
+    const repo = new InMemoryErrorLogRepository();
+    const svc = makeErrorLogService({ repo, link, now: () => now });
+    expect((await svc.list(admin)).rows).toMatchObject([{ code: 'claimed-1h', route: 'consentSave', count: 1, line1: '1 save the church PC took but never answered' }]);
+    expect(rows.map((r) => r.status)).toEqual(['claimed', 'claimed']);
+    expect(cancelPending).not.toHaveBeenCalled();
+    rows[0]!.status = 'sent';
+    expect((await svc.list(admin)).rows).toEqual([]);
+  });
   it('YSREL2 fix: a recheck row pending past 24 h never writes an Error log line', async () => {
     const repo = new InMemoryErrorLogRepository();
     const old = new Date(Date.parse('2026-10-13T10:00:00Z') - 30 * 3_600_000).toISOString();

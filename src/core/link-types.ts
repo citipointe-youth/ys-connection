@@ -33,6 +33,8 @@ export interface OutboxRow {
   attempts: number; retryAt: string | null; leaseOwner: string | null; leaseUntil: string | null;
   resultAt: string | null; sentLogKey: string | null; reportId: string | null;
   createdAt: string; updatedAt: string;
+  /** L2 T16 (RB-B5): when a console first claimed it (null = never); the claimed-1h count reads it. */
+  claimedAt?: string | null;
   /** X19: an intake chain's per-step outcomes and why it stopped (null for every other type). */
   steps?: ResultStep[] | null; stop?: ResultStop | null;
   /** Rev 24: the family's name an `unclear` intake result carried (the unclear card); cleared when resolved. */
