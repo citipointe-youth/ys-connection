@@ -23,8 +23,8 @@ describe('I3 Connect Setup leader search', () => {
   it('the box is inside the oversight/admin (+ quad, r21 L1) gate, and cards carry data-name', () => {
     const src = extractFn(loadIndexHtml(), 'renderConnectView');
     expect(src).toMatch(/showSearch \? `<div class="sbar">[^`]*id="cs-lq"/);
-    expect(src).toContain("const showSearch = showGender || u.role === 'quad';");
-    expect(src).toContain("const showGender = ['oversight','admin'].includes(u.role);");
+    expect(src).toContain('const showSearch = showGender || !!_quadOf(u);');
+    expect(src).toContain('const showGender = _seesAll(u);');
     expect(src).toContain('data-name="${esc(l.fullName.toLowerCase())}"');
     expect(src).toContain('oninput="_csLeaderQ(this.value)"');
   });

@@ -3179,7 +3179,7 @@ function _iamNewLogin(uid) {
 // _vgLocal holds taps not yet saved (and every tap during an account preview, which
 // is never saved). Key present with null = "back to my grades".
 let _vgLocal = {}, _vgTimer = null;
-function _vgActive() { return !!(S.user && S.user.role === 'quad'); } // T4 (2026-10-14b): every quad login, Simple logins on or off
+function _vgActive() { return !!_quadOf(S.user); } // T4 (2026-10-14b): every quad login, Simple logins on or off
 function _vgLeader(id) {
   const ls = Cache.getStale('/leaders') || [];
   return ls.find(l => l.id === id) || null;
@@ -3301,7 +3301,7 @@ function _vgBar() {
 // (localStorage, per login). Nothing saved: the "I am" filter's grade when it is exactly one, else All.
 function _homeGradeKey() { return 'yap_home_grade.' + ((S.user && S.user.id) || ''); }
 function _homeGrade() {
-  if (!S.user || S.user.role !== 'quad') return null;
+  if (!_quadOf(S.user)) return null;
   const bracket = quadGrades(S.user.quad);
   let saved = null;
   try { saved = localStorage.getItem(_homeGradeKey()); } catch {}
@@ -4268,7 +4268,7 @@ function _hScopeSvcAvg(trends, u) {
   if (!trends) return 0;
   // Multi-grade grade login: sum the per-grade averages across its grades.
   if (u.role === 'grade') return userGrades(u).reduce((a, g) => a + _hGradeAvg(trends, g), 0);
-  if (u.role === 'quad') return _hQuadAvg(trends, u.quad);
+  if (_quadOf(u)) return _hQuadAvg(trends, u.quad);
   return trends.ministry ? Math.round(trends.ministry.averageAttendance) : 0;
 }
 // Merge per-grade session series (trends.byGrade) across a set of grades into a
@@ -4340,7 +4340,7 @@ function _hAttTile(label, studs, avgWk, opts) {
 // (_connSet in _renderHomeInner) — skip that whole round-trip for grade/quad
 // logins, who never render that section, to shrink Home's cold-load fan-out.
 function HOME_PATHS() {
-  const wide = S.user && ['admin', 'oversight'].includes(S.user.role);
+  const wide = _seesAll();
   return wide
     ? ['/overview', '/trends', '/students', '/lifegroups/stats', '/connections']
     : ['/overview', '/trends', '/students', '/lifegroups/stats'];
@@ -4511,12 +4511,12 @@ function _attnHtml(a) {
       + (key ? `<button type="button" class="btn btn-secondary" style="padding:2px 8px;font-size:var(--f-12)" onclick="_attnDismiss('${key}',${Number(n)})">Dismiss</button>` : '') + '</div>').join('') + '</div>';
 }
 function _attnBadges(a) { return a ? { problems: a.errors + a.unsent + a.fix.length, link: a.unclear + a.waiting } : {}; }
-function _attnSlot(role) { return role === 'admin' || role === 'oversight' ? `<div id="home-attn">${_attnHtml(_attnMine())}</div>` : ''; }
+function _attnSlot(u) { return _seesAll(u) ? `<div id="home-attn">${_attnHtml(_attnMine())}</div>` : ''; }
 // ponytail: one reload a minute per login (up to 7 small reads, admin/oversight only); a shared /batch section if it ever bites.
 let _attnBusy = null; // the read in flight: a second call meanwhile (stale paint + revalidate, Home then Admin) waits for it
 async function _attnLoad(force) {
   const u = S.user, role = u && u.role;
-  if (role !== 'admin' && role !== 'oversight') return;
+  if (!_seesAll(u)) return; // IA-100: admin and all-quad oversight only
   const mine = _attnMine();
   if (!force && mine && Date.now() - mine.at < 60000) return;
   if (_attnBusy) return _attnBusy;
@@ -4550,7 +4550,7 @@ async function _renderHomeInner(stale, fromCache) {
   // Stale mode reads straight from the last-known cache (Promise.resolve, no network)
   // so the page paints instantly; renderHome handles the background refresh.
   const G = stale ? (p) => Promise.resolve(Cache.getStale(p)) : (p) => API.get(p);
-  const needConns = ['admin', 'oversight'].includes(qu.role);
+  const needConns = _seesAll(qu);
   let stats, trends, sc = [], lgStats = null, conns = [], notices = [];
   try {
     [stats, trends, sc, lgStats, conns, notices] = await Promise.all([
@@ -4577,7 +4577,7 @@ async function _renderHomeInner(stale, fromCache) {
   // show at all for oversight/admin. See _homeBirthdaysCtx's doc comment.
   // Junior/Senior logins: the shared grade filter narrows "Birthdays this week" and the
   // quad's "Attendance by Grade" tiles only (hero totals stay whole-bracket).
-  _homeBirthdaysCtx = (u.role === 'grade' || u.role === 'quad') ? _scopedWeeklyBirthdays(sc) : null;
+  _homeBirthdaysCtx = (u.role === 'grade' || !!_quadOf(qu)) ? _scopedWeeklyBirthdays(sc) : null;
   const _connSet = new Set((conns || []).map(a => a.studentId));
   const _lgGrade = g => (lgStats && lgStats.byGrade || []).find(x => x.grade === g);
   const _lgScope = _hg != null ? _lgGrade(_hg) : (lgStats && lgStats.overall);
@@ -4594,8 +4594,8 @@ async function _renderHomeInner(stale, fromCache) {
   // max weeks any one group ran. Fall back to the per-student calc when stats absent.
   const grpAvgWk = _lgScope ? _lgScope.current.avgPerWeek : (grpWeeks > 0 ? Math.round(grpAtt / grpWeeks) : 0);
 
-  let body = _noticeHomeHtml(notices) + _attnSlot(qu.role) + `<div style="background:linear-gradient(150deg,var(--navy),#26276b);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px">`;
-  const heroTitle = u.role === 'grade' ? (gradeBadgeLabel(u) + _gsfx(_loginGender(u))) : u.displayName;
+  let body = _noticeHomeHtml(notices) + _attnSlot(qu) + `<div style="background:linear-gradient(150deg,var(--navy),#26276b);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px">`;
+  const heroTitle = u.role === 'grade' ? (gradeBadgeLabel(u) + _gsfx(_loginGender(qu))) : u.displayName;
   body += `<div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-family:var(--font-display);font-size:var(--f-17);font-weight:700;letter-spacing:-.01em;line-height:1.1;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(heroTitle)}</div></div>`;
   body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
   body += `<thead><tr>
@@ -4650,7 +4650,7 @@ async function _renderHomeInner(stale, fromCache) {
     body += `<div style="display:flex;justify-content:flex-end">${trendsPill}</div>`;
   }
   body += `</div>`;
-  if (qu.role === 'quad') body += _homeGradeBar(_hg);
+  if (_quadOf(qu)) body += _homeGradeBar(_hg);
   body += _homeCheckinTile();
   /*BUS-HOOK*/ body += _busHomeTile();
   /*BUS-HOOK*/ body += _busNewPeopleCard();
@@ -4667,7 +4667,7 @@ async function _renderHomeInner(stale, fromCache) {
     // ── Quick action tiles ABOVE the breakdown ──
     // Grade: Trends now lives in the hero banner (opposite Prev term), so drop it
     // here — leaving just Birthdays, which then gets the full-width single column.
-    const qa = _homeTiles(u);
+    const qa = _homeTiles(qu);
     if (qa.length) {
       body += `<div class="qa-grid" style="display:grid;grid-template-columns:${u.role === 'grade' ? '1fr' : 'repeat(2,minmax(0,1fr))'};gap:6px;margin-bottom:10px">`;
       for (const x of qa) {
@@ -4688,7 +4688,7 @@ async function _renderHomeInner(stale, fromCache) {
       // Connection by Grade bars — rendered FIRST (above Attendance/Lifegroups),
       // so leaders see the connection gap before the raw attendance numbers.
       // Hidden entirely under cohortModel 'none' (no grade cohorting — §6b).
-      if (_cohorted() && ['admin', 'oversight'].includes(u.role)) {
+      if (_cohorted() && _seesAll(u)) {
         // Oversight/admin: each grade row split into girls (left) and boys (right).
         const grades = _gradeList().filter(gr => sc.some(s => s.grade === gr));
         if (grades.length) {
@@ -4714,14 +4714,14 @@ async function _renderHomeInner(stale, fromCache) {
           }
           body += '</div>';
         }
-      } else if (u.role === 'quad' && stats.byGrade) {
+      } else if (_quadOf(u) && stats.byGrade) {
         const vg = stats.byGrade.filter(g => g.totalStudents > 0);
         if (vg.length) {
           body += '<div class="sh">Connection by Grade ' + helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.') + '</div><div class="card" style="padding:8px 12px">';
           for (const g of vg) {
             const pct = g.totalStudents > 0 ? Math.round(g.connectedStudents / g.totalStudents * 100) : 0;
             body += `<div style="display:flex;align-items:center;gap:12px;padding:3px 0;border-bottom:1px solid var(--line)">
-              <div style="width:60px;font-size:var(--f-13);font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(u))}</div>
+              <div style="width:60px;font-size:var(--f-13);font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(qu))}</div>
               <div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div></div>
               <div style="font-size:var(--f-12);color:var(--ink-2);width:90px;text-align:right">${g.connectedStudents}/${g.totalStudents} (${pct}%)</div>
             </div>`;
@@ -4733,7 +4733,7 @@ async function _renderHomeInner(stale, fromCache) {
       // Oversight/Admin: Youth By Quad — tap to expand per-grade rows. Youth-only
       // (no Lifegroups row/columns): the separate "Lifegroups by Quad" section
       // below already covers that, so showing it here too was redundant.
-      if (['admin', 'oversight'].includes(u.role)) {
+      if (_seesAll(u)) {
         const vq = (stats.byQuad || []).filter(q => q.totalStudents > 0);
         if (vq.length) {
           body += '<div class="sh">' + L('service') + ' By Group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
@@ -4755,13 +4755,13 @@ async function _renderHomeInner(stale, fromCache) {
       // dropdown onto that grade's named-lifegroup breakdown (formerly a separate
       // "Lifegroups by Grade" section below; folded in here so quad only has to
       // tap one tile instead of scrolling to a second section for the same grade).
-      if (u.role === 'quad') {
+      if (_quadOf(u)) {
         // 13 Nov 2026: no dropdown: one compact full-width bar per grade with the four numbers.
         body += '<div class="sh">Attendance by Grade</div><div style="display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:12px">';
         for (const gr of _hQuadGrades(u.quad)) {
           const gLg = lifegroupsOn ? _lgGrade(gr) : null;
           const attOpts = { grpAvgWk: gLg ? gLg.current.avgPerWeek : 0, hideLifegroupRow: !lifegroupsOn, bar: true };
-          body += _hAttTile(_gradeWord() + ' ' + gr + _gsfx(_loginGender(u)), sc.filter(s => s.grade === gr), _hGradeAvg(trends, gr), attOpts);
+          body += _hAttTile(_gradeWord() + ' ' + gr + _gsfx(_loginGender(qu)), sc.filter(s => s.grade === gr), _hGradeAvg(trends, gr), attOpts);
         }
         body += '</div>';
       }
@@ -4769,7 +4769,7 @@ async function _renderHomeInner(stale, fromCache) {
       // average = individuals attending a lifegroup each week the scope ran.
       // Quad no longer gets a separate "Lifegroups by Grade" section here — that
       // content now lives inside each Attendance-by-Grade tile's dropdown above.
-      if (lifegroupsOn && lgStats && ['admin', 'oversight'].includes(u.role)) {
+      if (lifegroupsOn && lgStats && _seesAll(u)) {
         const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
         if (quads.length) {
           body += '<div class="sh">' + L('smallGroupPlural') + ' by Group</div><div style="margin-bottom:16px">';
@@ -4975,11 +4975,11 @@ function _toggleHomePrev() {
 
 function showAddLeader() {
   const u = S.user;
-  const allowedGrades = u.role === 'quad' ? quadGrades(u.quad) : _gradeList();
+  const allowedGrades = _quadOf(u) ? quadGrades(u.quad) : _gradeList();
   const gcbs = allowedGrades.map(g =>
     `<label style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><input type="checkbox" value="${g}" class="gcb"> Grade ${g}</label>`
   ).join('');
-  const qg = u.role === 'quad' ? quadGender(u.quad) : null;
+  const qg = _quadOf(u) ? quadGender(u.quad) : null;
   const genderField = qg
     ? `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg"><option value="${qg}" selected>${qg==='female'?'Female':'Male'}</option></select><p style="font-size:var(--f-12);color:var(--ink-2);margin-top:3px">Limited to your Junior/Senior group</p></div>`
     : `<div class="fg"><label class="fl" for="lg">Gender</label><select class="fs" id="lg"><option value="">Any gender</option><option value="female">Female</option><option value="male">Male</option></select></div>`;
@@ -4988,7 +4988,7 @@ function showAddLeader() {
     <div id="le"></div>
     <div class="fg"><label class="fl" for="ln">Full Name *</label><input class="fi" id="ln" placeholder="Sarah Mitchell"></div>
     ${genderField}
-    <div class="fg"><label class="fl">Grade Focus${u.role==='quad'?' (your group)':' (leave blank = all)'}</label>${gcbs}</div>
+    <div class="fg"><label class="fl">Grade Focus${_quadOf(u)?' (your group)':' (leave blank = all)'}</label>${gcbs}</div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitAddLeader(this)">Add Leader</button>
@@ -5017,7 +5017,7 @@ async function showEditLeader(id) {
   // Quad logins can broaden which OTHER grades a leader covers, so they
   // can see and connect students from those grades too — not just their own
   // default bracket. Gender stays locked for them regardless (see below).
-  const canBroadenGrades = u.role === 'quad';
+  const canBroadenGrades = !!_quadOf(u);
   const allowedGrades = _gradeList();
   const gcbs = allowedGrades.map(g =>
     `<label style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><input type="checkbox" value="${g}" class="gcb" ${l.grades?.includes(g)?'checked':''}> Grade ${g}</label>`
@@ -5197,7 +5197,7 @@ function renderConnectView() {
   // a grade login, own quad bracket for a quad login), or they double-count
   // students who only show up here because of that widening. oversight/admin have
   // no narrower remit than the full fetch, so they're unfiltered.
-  const inOwnScope = s => u.role === 'quad' ? s.quad === u.quad : true;
+  const inOwnScope = s => _quadOf(u) ? s.quad === u.quad : true;
   // The grade/gender filter chips above (gf/df) narrow which leader cards show;
   // apply the same filter to the student's OWN grade/gender so Total/Connected/
   // Pending and "Students not Connected" track the active filter too, instead of
@@ -5212,10 +5212,10 @@ function renderConnectView() {
   // Filters are scoped to the login: grade logins get none (they only see their
   // grade's leaders); quad logins get a grade filter for their bracket but no
   // gender filter (leaders are already their gender); oversight/admin get both.
-  const fGrades = u.role === 'quad' ? quadGrades(u.quad)
-    : ['oversight','admin'].includes(u.role) ? _gradeList() : [];
-  const showGender = ['oversight','admin'].includes(u.role);
-  const showSearch = showGender || u.role === 'quad'; // r21 L1: Junior/Senior logins get the same leader search
+  const fGrades = _quadOf(u) ? quadGrades(u.quad)
+    : _seesAll(u) ? _gradeList() : [];
+  const showGender = _seesAll(u);
+  const showSearch = showGender || !!_quadOf(u); // r21 L1: Junior/Senior logins get the same leader search
   const gChips = fGrades.map(g =>
     `<button class="fc ${gf.has(g)?'on':''}" onclick="toggleAF('g',${g})" aria-pressed="${gf.has(g)}">${g}</button>`
   ).join('');
@@ -5387,7 +5387,7 @@ function openStudentPicker(leaderId, leaderGender) {
   // other grade(s) they were broadened into further down the same list.
   const mu = S.user || {};
   window._pickerOwnGrades = new Set(
-    mu.role === 'quad' ? quadGrades(mu.quad)
+    _quadOf(mu) ? quadGrades(mu.quad)
     : []
   );
   window._pickerLeaders = _aS.leaders || [];
@@ -5678,7 +5678,7 @@ async function renderUpcomingBirthdays() {
 
   // Grade/gender dropdown filters — admin/oversight only (they see the whole
   // ministry list here; grade/quad logins are already scoped server-side).
-  const showBdayFilters = ['admin', 'oversight'].includes(u.role);
+  const showBdayFilters = _seesAll(u);
   let scopedStudents = students || [];
   const vgOn = _vgActive(); // Junior/Senior logins: the shared grade filter
   if (vgOn) scopedStudents = _vgStudents(scopedStudents, _vgGrades());
@@ -5799,9 +5799,9 @@ async function renderMyStudents() {
   // Grade + gender filters that narrow the leader dropdown, as Health's .fc chips — scoped to the
   // login: grade → none; quad → its year bracket (no gender); oversight/admin → all years + gender.
   const mu = S.user;
-  const myYears = mu.role === 'quad' ? quadGrades(mu.quad)
-    : ['oversight','admin'].includes(mu.role) ? _gradeList() : [];
-  const showG = ['oversight','admin'].includes(mu.role);
+  const myYears = _quadOf(mu) ? quadGrades(mu.quad)
+    : _seesAll(mu) ? _gradeList() : [];
+  const showG = _seesAll(mu);
   const _fc = (on, click, lbl) => `<button class="fc ${on ? 'on' : ''}" aria-pressed="${on}" onclick="${click}">${lbl}</button>`;
   const _fl = (w) => `<span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${w}</span>`;
   let filters = '';
@@ -6028,9 +6028,9 @@ async function renderAtRisk() {
 
   _arScoped = scoped;
 
-  const arGrades = u.role==='quad'
+  const arGrades = _quadOf(u)
     ? quadGrades(u.quad) : _gradeList();
-  const arGenders = ['oversight','admin'].includes(u.role) ? ['male','female'] : [];
+  const arGenders = _seesAll(u) ? ['male','female'] : [];
   const gChips = arGrades.map(g => `<button class="fc ${_arFilter.grade==g?'on':''}" onclick="setArFilter('grade',${g})">${g}</button>`).join('');
   const dChips = arGenders.map(g => `<button class="fc ${_arFilter.gender===g?'on':''}" onclick="setArFilter('gender','${g}')">${g.charAt(0).toUpperCase()+g.slice(1)}</button>`).join('');
 
@@ -6180,8 +6180,8 @@ function _prayersHtml(list) {
   // Same chip set Health uses: grade role gets none (already single-scoped),
   // quad gets its own 3 grades, oversight/admin get every configured grade +
   // gender. See renderAtRisk() for the reference pattern.
-  const prGrades = u.role === 'quad' ? quadGrades(u.quad) : _gradeList();
-  const prGenders = ['oversight', 'admin'].includes(u.role) ? ['male', 'female'] : [];
+  const prGrades = _quadOf(u) ? quadGrades(u.quad) : _gradeList();
+  const prGenders = _seesAll(u) ? ['male', 'female'] : [];
   const gChips = prGrades.map(g => `<button class="fc ${_prayerFilter.grade == g ? 'on' : ''}" onclick="setPrayerFilter('grade',${g})">${g}</button>`).join('');
   const dChips = prGenders.map(g => `<button class="fc ${_prayerFilter.gender === g ? 'on' : ''}" onclick="setPrayerFilter('gender','${g}')">${g.charAt(0).toUpperCase() + g.slice(1)}</button>`).join('');
   let filterHtml = '';
@@ -6293,7 +6293,7 @@ function _prayerPickStudent(id) {
 function _prayerWho(general) {
   if (!general) return "Seen by admin and oversight, the logins for this student's " + _gradeWord().toLowerCase() + ' and gender, and leaders connected to them.';
   const r = S.user && S.user.role;
-  return r === 'quad' ? 'A general prayer is seen by admin, oversight and the logins that share your ' + _gradeWord().toLowerCase() + 's and gender.' : 'A general prayer is seen by every login.';
+  return _quadOf() ? 'A general prayer is seen by admin, oversight and the logins that share your ' + _gradeWord().toLowerCase() + 's and gender.' : 'A general prayer is seen by every login.';
 }
 function _prayerUseGeneral() {
   window._prayerPickStudentId = null;
@@ -6618,10 +6618,10 @@ function renderStudentView() {
   const vis = _visStudents();
 
   const u = S.user;
-  const ssGrades = u.role==='quad'
+  const ssGrades = _quadOf(u)
     ? quadGrades(u.quad)
     : _gradeList();
-  const ssGenders = ['oversight','admin'].includes(u.role) ? ['male','female'] : [];
+  const ssGenders = _seesAll(u) ? ['male','female'] : [];
   const gChips = ssGrades.map(g => `<button class="fc ${gf.has(g)?'on':''}" onclick="toggleSF('g',${g})">${g}</button>`).join('');
   const dChips = ssGenders.map(g => `<button class="fc ${df.has(g)?'on':''}" onclick="toggleSF('d','${g}')">${g.charAt(0).toUpperCase()+g.slice(1)}</button>`).join('');
 
@@ -6963,7 +6963,7 @@ async function renderTrends() {
     // their own scoped quad+by-grade section further down (matching how the
     // Lifegroups tab already scopes quad server-side), so this whole-ministry
     // block would otherwise leak ministry-wide data to a quad account.
-    if (['oversight', 'admin'].includes(u.role)) {
+    if (_seesAll(u)) {
       const mn = (trends && trends.ministry) || {};
       body += `<div class="sh">Ministry Overview</div><div class="card">`;
       body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:8px">Whole-ministry service attendance · this term${_termNote ? ` (${_termNote})` : ''}</div>`;
@@ -6988,7 +6988,7 @@ async function renderTrends() {
       }
     }
 
-    if (u.role === 'quad') {
+    if (_quadOf(u)) {
       // 14 Nov 2026: the same grade filter as Home; the numbers and ONE weekly chart follow the chosen grades (no per-grade lines).
       const sel = _vgGrades() || quadGrades(u.quad);
       body += _vgBar();
@@ -7061,7 +7061,7 @@ async function renderTrends() {
         body += '</div>';
       }
 
-      if (u.role === 'quad') {
+      if (_quadOf(u)) {
         body += `<div class="sh">By Grade</div><div class="card">`;
         const grades = (lgStats.byGrade || []);
         if (grades.length) for (const g of grades) body += _lgGradeBlock(g, true, _gsfx(_loginGender(u)), 'tlg-' + g.grade);
@@ -12531,7 +12531,7 @@ function _lkIamListHtml(q, ls) {
   // F-01 (FX3): a grade/quad login may pick only its own leaders: the server's /leaders?pick=1 list (leaderInScope),
   // loaded once per session into LINK.iamPick (undefined = not asked, null = loading, 'err' = failed, Set = loaded).
   // FAIL CLOSED: no names until the list is in; a failure shows a retry. Admin, oversight and junior leader: unchanged.
-  const u = S.user, scoped = !!u && u.role === 'quad';
+  const u = S.user, scoped = !!_quadOf(u); // review-L1-2 X2: quad oversight uses the ?pick=1 list too
   LINK.iamQ = q || '';
   if (scoped && LINK.iamPick === undefined) {
     LINK.iamPick = null;

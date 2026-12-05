@@ -112,7 +112,7 @@ describe('S1.3 grade filter core', () => {
     expect(f._vgBar()).toContain('Answer "Who are you?" on Home to use your grades');
   });
   it('non-quad login: null and no bar', () => {
-    const f = load({ me: 'L1', role: 'oversight', leaders: [{ id: 'L1', grades: [8] }] });
+    const f = load({ me: 'L1', role: 'admin', leaders: [{ id: 'L1', grades: [8] }] }); // an oversight with a quad is quad oversight (L1)
     expect(f._vgGrades()).toBeNull();
     expect(f._vgBar()).toBe('');
   });

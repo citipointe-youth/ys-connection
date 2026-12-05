@@ -169,3 +169,64 @@ describe('T4 no grade login', () => {
     expect(run('grade')).toBe('');
   });
 });
+
+describe('T5 scope', () => {
+  const HTML = loadIndexHtml();
+  const env = (u: any, extra = '') => `var S = { user: ${JSON.stringify(u)}, settings: null }; ${BANDS} ${extra}`;
+  it('HOME_PATHS: quad oversight skips /connections; all-quad oversight keeps it', () => {
+    const f = (u: any) => new Function(`${env(u)} ${extractFn(HTML, 'HOME_PATHS')} return HOME_PATHS();`)();
+    expect(f(QO_G)).not.toContain('/connections');
+    expect(f(OV)).toContain('/connections');
+  });
+  it('no Needs-attention card for quad oversight (IA-100)', () => {
+    const f = (u: any) => new Function(`${env(u)} var _attnHtml = () => 'ATTN', _attnMine = () => null; ${extractFn(HTML, '_attnSlot')} return _attnSlot(S.user);`)();
+    expect(f(QO_G)).toBe('');
+    expect(f(ADMIN)).toContain('ATTN');
+    expect(f(OV)).toContain('ATTN');
+  });
+  it('the grade filter and Home grade buttons work for quad oversight', () => {
+    const vg = new Function(`${env(QO_G)} ${extractFn(HTML, '_vgActive')} return _vgActive();`)();
+    expect(vg).toBe(true);
+    const hg = new Function(`${env({ ...QO_G, id: 'u1' })} ${extractFn(HTML, 'quadGrades')}
+      var localStorage = { getItem: () => '8' }; var _vgGrades = () => null; function _homeGradeKey() { return 'k'; }
+      ${extractFn(HTML, '_homeGrade')} return _homeGrade();`)();
+    expect(hg).toBe(8);
+  });
+  const prayers = (u: any, vgOn: boolean) => new Function(`${env(u)}
+    var _prayerCache = [], _prayerFilter = {}, _vgActive = () => ${vgOn}, _vgBar = () => 'VGBAR', _vgPrayers = (l) => l, _vgGrades = () => null;
+    var _prayerPassesFilter = () => true, _prayerSection = () => '', _prayerGroupsHtml = () => '', icS = () => '', icEmpty = () => '';
+    function _gradeList() { return [7,8,9,10,11,12]; }
+    ${extractFn(HTML, 'quadGrades')} ${extractFn(HTML, '_prayersHtml')} return _prayersHtml([{ id: 'p1', status: 'open' }]);`)();
+  it('Prayers: quad oversight gets its quad grades and no gender chips', () => {
+    const h = prayers(QO_G, false);
+    expect(h).toContain("setPrayerFilter('grade',9)");
+    expect(h).not.toContain("setPrayerFilter('grade',10)");
+    expect(h).not.toContain("setPrayerFilter('gender'");
+    expect(prayers(QO_G, true)).toContain('VGBAR');
+    expect(prayers(OV, false)).toContain("setPrayerFilter('gender'");
+  });
+  it('Health and Students chip sets follow _quadOf/_seesAll', () => {
+    for (const fn of ['renderAtRisk', 'renderStudentView']) {
+      const src = extractFnRaw(HTML, fn);
+      expect(src, fn).toMatch(/_quadOf\(u\)/);
+      expect(src, fn).toMatch(/_seesAll\(u\) \? \['male', ?'female'\]/);
+    }
+  });
+  it('quad single-grade Home survives: the real login feeds the hero gender, tiles and birthdays (review S1)', () => {
+    const src = extractFnRaw(HTML, '_renderHomeInner');
+    expect(src).toContain('_loginGender(qu)');
+    expect(src).toContain('_homeTiles(qu)');
+    expect(src).toContain('_quadOf(qu)');
+    expect(src).not.toContain('_loginGender(u)');
+    expect(src).not.toContain('_homeTiles(u)');
+  });
+  it('no admin/oversight role-list scope check is left outside the power checks', () => {
+    const POWERS = ['_noticeSender', '_icOn', 'moreItems'];
+    const src = loadIndexHtml();
+    const ranges = POWERS.map((n) => { const b = extractFnRaw(src, n); const a = src.indexOf(b); return [a, a + b.length]; });
+    const hits = [...src.matchAll(/\[\s*'(?:admin|oversight)',\s*'(?:admin|oversight)'\s*\]\.includes\(/g)]
+      .filter((m) => !ranges.some(([a, b]) => m.index! >= a && m.index! < b))
+      .map((m) => 'line ' + src.slice(0, m.index).split('\n').length);
+    expect(hits).toEqual([]);
+  });
+});
