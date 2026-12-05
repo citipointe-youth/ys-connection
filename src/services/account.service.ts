@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { assertCan, can } from './access-control';
-import type { IUserRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
+import type { IUserRepository, ISettingsRepository, INoticeRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
@@ -106,7 +106,7 @@ function mayResetPassword(actor: Actor, target: User): boolean {
   return actor.quad == null || actor.quad === target.quad;
 }
 
-export function makeAccountService(users: IUserRepository, settings: ISettingsRepository): AccountService {
+export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>): AccountService {
   async function guardAdmin(id: string, action: string) {
     const admins = await users.findByRole('admin');
     if (admins.length <= 1) {
@@ -200,7 +200,10 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         leaderId: nextRole === 'leader' ? nextLeaderId : null,
         updatedAt: new Date().toISOString(),
       };
-      return toSafe(await users.save(updated));
+      const saved = await users.save(updated);
+      // Review X3: rows addressed to this login were for its old scope; a move must not keep them readable.
+      if (updated.role !== existing.role || (updated.quad ?? null) !== (existing.quad ?? null)) await notices?.deleteForUser(id);
+      return toSafe(saved);
     },
 
     async setPassword(actor, id, newPassword) {
