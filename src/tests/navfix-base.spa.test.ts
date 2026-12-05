@@ -9,7 +9,7 @@ describe('C0 still-here guard', () => {
       var S = { page: 'link-intake' };
       var NAV = { stack: [{}] };
       var LINK = { gid: null, rf: null, ik: { key: 'fam1', tab: 'intake', date: '2026-10-16', csub: null } };
-      var document = { querySelector: (q) => (q === '#modal-root .mo' ? env.mo : null) };`;
+      var document = { querySelector: (q) => (q.startsWith('#modal-root .mo') ? env.mo : null) };`;
     const f = new Function('env', `${prelude}\n${['_navSnap', '_navSame', '_here', '_still', '_stillSheet']
       .map((n) => extractFn(loadIndexHtml(), n)).join('\n')}
       return { _here, _still, _stillSheet, S, NAV, LINK };`)(env);
