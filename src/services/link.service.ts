@@ -1468,6 +1468,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     async setMatch(actor, personId, body) {
       await gate(actor, 'admin');
       const b = z.object({ studentId: Uuid.nullable(), ignore: z.literal(true).optional() }).parse(body ?? {});
+      if (b.ignore && b.studentId) throw new BadRequestError('Ignore or match, not both.'); // L2 fix guard-bypass
+      const target = b.ignore ? null : b.studentId;
       const roster = await d.link.roster();
       if (!roster.some((r) => r.personId === personId)) throw new NotFoundError('This person is not in the roster.');
       let change: { personId: string; studentId: string | null; match: Match };
@@ -1476,15 +1478,15 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // ignored or released row lets a same-name profile auto-match, and a differing-name match has no name key, so either
       // would lift the flag silently. The way out: match the student to a profile with the flag set, or lift it in Elvanto.
       const self = roster.find((r) => r.personId === personId)!;
-      if (self.studentId && isDnc(self.consent) && self.studentId !== (b.ignore ? null : b.studentId)) {
+      if (self.studentId && isDnc(self.consent) && self.studentId !== target) {
         throw new ConflictError('This student is Do Not Contact through this Elvanto profile. Match the student to a profile with the flag set, or clear the flag in Elvanto, first.');
       }
       // L2 fix (residual): an unmatched DNC row holds its namesake students by name (autoMatch's key; findAll skips graduated, as autoMatch does). An
       // ignore, or a match to another student, would let a same-name profile take one and drop the flag silently. Refuse both.
-      if (isDnc(self.consent) && !self.studentId && (b.ignore || b.studentId)) {
+      if (isDnc(self.consent) && !self.studentId && (b.ignore || target)) {
         const k = matchKey(self.firstName, self.lastName);
         const names = (await d.students.findAll()).filter((s) => matchKey(s.firstName, s.lastName) === k);
-        if (names.length && !names.some((s) => s.id === b.studentId)) {
+        if (names.length && !names.some((s) => s.id === target)) {
           throw new ConflictError('A student with this name is Do Not Contact through this Elvanto profile. Match the student to it, or clear the flag in Elvanto, first.');
         }
       }
