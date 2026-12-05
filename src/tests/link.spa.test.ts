@@ -114,8 +114,8 @@ describe('F1.1 switch and More entries', () => {
     expect(on('admin', { flows: 'admin' }, 'flows')).toBe(true);
     expect(on('admin', { lifegroupReport: 'off', flows: 'on' }, 'lifegroupReport')).toBe(false);
     // an explicit off beats an inherited on
-    expect(makeEnv({ role: 'grade', mode: 'on', modules: { checkin: 'off' } }).fns._linkOn('checkin')).toBe(false);
-    expect(makeEnv({ role: 'grade', mode: 'on', modules: { checkin: 'off' } }).fns._linkOn('flows')).toBe(true);
+    expect(makeEnv({ role: 'quad', quad: 'b79', mode: 'on', modules: { checkin: 'off' } }).fns._linkOn('checkin')).toBe(false);
+    expect(makeEnv({ role: 'quad', quad: 'b79', mode: 'on', modules: { checkin: 'off' } }).fns._linkOn('flows')).toBe(true);
   });
   it('_linkAdminOn: the admin login whatever the switches say, nobody else', () => {
     for (const mode of ['off', 'admin', 'on']) {
@@ -560,7 +560,7 @@ describe('B13 / T-37 the phone queue belongs to one login (APP-13, APP-33, APP-7
     const h = makeEnv({ role: 'admin' });
     h.fns._lkQSet([item(1)]);
     const { S } = h.get();
-    S.user = { id: 'u2', role: 'grade' }; // enterPreview swaps the token and the user, then resets LINK
+    S.user = { id: 'u2', role: 'quad', quad: 'b79' }; // enterPreview swaps the token and the user, then resets LINK
     h.fns._lkSoftReset();
     await h.fns._lkFlush();
     expect(h.calls.posts).toHaveLength(0);
@@ -577,13 +577,13 @@ describe('B13 / T-37 the phone queue belongs to one login (APP-13, APP-33, APP-7
     h.fns._lkQSet([item(1)]);
     const f = h.fns._lkFlush();
     const { S } = h.get();
-    S.user = { id: 'u2', role: 'grade' };
+    S.user = { id: 'u2', role: 'quad', quad: 'b79' };
     h.fns._lkSoftReset();
     h.fns._lkQSet([item(2)]);
     release(null);
     await f;
     expect(h.fns._lkQGet().map((x: any) => x.id)).toEqual([P(2)]);
-    S.user = { id: 'u1', role: 'grade' };
+    S.user = { id: 'u1', role: 'quad', quad: 'b79' };
     expect(h.fns._lkQGet().map((x: any) => x.id)).toEqual([P(1)]); // replays next time: nothing lost
   });
   it('a quota error removes the stored key and keeps the queue in memory for that login only', () => {
@@ -593,7 +593,7 @@ describe('B13 / T-37 the phone queue belongs to one login (APP-13, APP-33, APP-7
     h.fns._lkQSet([item(1), item(2)]);
     expect(h.env.storage.has('ysc.lkq.u1')).toBe(false);
     expect(h.fns._lkQGet()).toHaveLength(2);
-    h.get().S.user = { id: 'u2', role: 'grade' };
+    h.get().S.user = { id: 'u2', role: 'quad', quad: 'b79' };
     expect(h.fns._lkQGet()).toHaveLength(0);
   });
   it('a stored queue is stamped; on login, other logins older than 3 days are dropped', () => {
@@ -1997,7 +1997,7 @@ describe('F3 flow steps', () => {
     await h.fns._lkLoadFlows(true);
     expect(h.get().LINK.fLeaders).toEqual(LDRS());
     expect(h.get().LINK.fAssignees).toBeUndefined();
-    const o = makeEnv({ role: 'grade', fresh: () => Promise.resolve({ rows: [], steps: [] }) });
+    const o = makeEnv({ role: 'quad', quad: 'b79', fresh: () => Promise.resolve({ rows: [], steps: [] }) });
     await o.fns._lkLoadFlows(true);
     expect(o.get().LINK.fLeaders).toEqual([]);
   });

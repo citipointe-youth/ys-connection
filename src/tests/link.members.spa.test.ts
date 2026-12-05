@@ -6,7 +6,7 @@ const prelude = `
   const LK_MEM_TYPES = ['addGroupMember', 'removeGroupMember'];
   let LINK = { gm: {}, gmOpen: {}, mres: {}, status: null };
   let Q = [];
-  const S = { user: { role: 'grade' } };
+  const S = { user: { role: 'quad', quad: 'b79' } };
   let MY = null;
   function getMyLeaderId() { return MY; }
   function _lkQGet() { return Q.slice(); }

@@ -6,7 +6,7 @@ import { loadFns } from './helpers/extract-fn';
 const P = 'p1', SVC = 's1';
 function setup(post: (p?: string, b?: any) => Promise<any>, onLine = true) {
   const prelude = `
-    const S = { user: { id: 'u1', role: 'grade' }, page: 'link-checkin' };
+    const S = { user: { id: 'u1', role: 'quad', quad: 'b79' }, page: 'link-checkin' };
     const LINK = { svc: '${SVC}', refusals: {}, services: [], fails: 0, flushing: null, timer: null, inflight: {}, toast: null, gmOpen: {}, mres: {}, status: null, loadGen: 0,
       people: { '${SVC}': { people: [{ personId: '${P}', name: 'Ava Sample', grade: 7, checkedIn: false, action: null, mine: false }], leaders: [] } } };
     let Q = [];
