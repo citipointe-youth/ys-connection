@@ -107,7 +107,6 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .hdr-tt{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.2}
 .role-line{font-size:var(--f-13);font-weight:600;color:rgba(255,255,255,.72);background:none;border:0;padding:0;font-family:inherit;white-space:nowrap;cursor:pointer;position:relative} /* L3 DS-Q4: a plain line under the title, no pill */
 .btn-icon{border:0;font-family:inherit;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;flex-shrink:0}
-.btn-icon:hover{background:rgba(255,255,255,.25)}
 @media(min-width:1024px){.hdr{padding:0 28px}.hdr-top{height:56px}.hdr h1{font-size:20px}}
 
 /* SVG icons */
@@ -126,7 +125,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .desk-nav{display:none}
 @media(min-width:1024px){.desk-nav{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 10px}}
 .desk-nav>button{background:none;border:0;font-family:inherit;flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-size:13px;font-weight:600;color:rgba(255,255,255,.75);cursor:pointer;transition:all .15s;white-space:nowrap}
-.desk-nav>button.on,.desk-nav>button:hover{background:rgba(255,255,255,.2);color:#fff}
+.desk-nav>button.on{background:rgba(255,255,255,.2);color:#fff}
 .desk-nav .ic-n{width:16px;height:16px}
 
 /* Bottom nav */
@@ -178,12 +177,12 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;min-height:44px;border-radius:var(--r-sm);font-size:14px;font-weight:600;cursor:pointer;transition:all .15s;border:none;white-space:nowrap}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 a.btn{text-decoration:none}
-.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{background:var(--accent-press)}
-.btn-secondary{background:var(--surface-2);color:var(--ink)}.btn-secondary:hover{background:#d1d5db}
-.btn-danger{background:var(--bad);color:#fff}.btn-danger:hover{background:#dc2626}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-secondary{background:var(--surface-2);color:var(--ink)}
+.btn-danger{background:var(--bad);color:#fff}
 .btn-sm{padding:7px 12px;min-height:44px;font-size:13px;border-radius:6px}
-.btn-ghost{background:transparent;color:var(--ink-2);padding:6px 8px}.btn-ghost:hover{background:var(--surface-2);color:var(--ink)}
-.btn-ghost:disabled{opacity:.35;cursor:not-allowed}.btn-ghost:disabled:hover{background:transparent}
+.btn-ghost{background:transparent;color:var(--ink-2);padding:6px 8px}
+.btn-ghost:disabled{opacity:.35;cursor:not-allowed}
 .btn-full{width:100%}
 
 /* Forms */
@@ -198,7 +197,7 @@ a.btn{text-decoration:none}
 
 /* List items */
 .li{background:var(--surface);border-radius:var(--r);border:1px solid var(--line-2);padding:var(--s3) var(--s4);margin-bottom:var(--s2);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;transition:box-shadow .15s,transform .12s}
-.li:hover{box-shadow:var(--sh-2)}.li:active{transform:scale(.985)}
+.li:active{transform:scale(.985)}
 .li.acct-girls{background:#fdf2f8}
 .li.acct-boys{background:#eff6ff}
 .li-body{flex:1;min-width:0}
@@ -368,7 +367,6 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
   .dt{width:100%;border-collapse:collapse;font-size:14px}
   .dt th{text-align:left;padding:10px 12px;border-bottom:2px solid var(--line);font-size:var(--f-12);text-transform:none;letter-spacing:0;color:var(--ink-3);font-weight:600}
   .dt td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
-  .dt tr:hover td{background:var(--page)}
 }
 
 /* Responsive */
@@ -411,7 +409,6 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 @media(min-width:600px){.connect-grid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:1024px){.connect-grid{grid-template-columns:repeat(3,1fr)}}
 .connect-leader{background:var(--surface);border-radius:var(--r);border:1px solid var(--line-2);box-shadow:var(--sh-1);padding:6px 12px 10px;position:relative;transition:box-shadow .15s;min-width:0;overflow:hidden}
-.connect-leader:hover{box-shadow:var(--sh-2)}
 .connect-leader-name{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* r21 L1 (tightened 6 Nov: 40px rows, no head gap): two header rows (name + edit; meta + count + Add Students) so the list window fits ~3.5 students in the
    same 279px card (old: name row, meta line, full-width Add bar, 2.3 tall rows). The half row says it scrolls. */
@@ -422,7 +419,6 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .connect-leader-meta>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .connect-leader-meta>:last-child{flex:none;white-space:nowrap}
 .connect-add-btn{flex:none;min-height:40px;padding:0 10px;font-size:12px;border-radius:var(--r-sm);background:var(--accent-tint);color:var(--accent-press);font-weight:700;cursor:pointer;border:none;transition:background .15s;text-align:center}
-.connect-add-btn:hover{background:#c7d2fe}
 /* Two- and three-column cards (>= 540px, the grid's own breakpoint) are narrow: keep the full meta line, Add bar below it */
 @media(min-width:600px){.connect-leader-sub{flex-wrap:wrap;row-gap:4px}.connect-leader-meta{flex-basis:100%;justify-content:space-between}.connect-add-btn{flex:1 1 100%;font-size:13px}}
 .connect-add-btn:disabled{opacity:.45;cursor:not-allowed}
@@ -460,7 +456,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .picker-done{padding-top:10px;margin-top:4px;border-top:1px solid var(--line)}
 .picker-list{overflow-y:auto;max-height:calc(96vh - 200px)}
 .picker-item{display:flex;align-items:center;gap:12px;padding:13px 12px;border-radius:var(--r-sm);cursor:pointer;transition:background .1s;border:none;background:none;width:100%;text-align:left;min-height:60px}
-.picker-item:hover,.picker-item:focus{background:var(--accent-tint);outline:none}
+.picker-item:focus{background:var(--accent-tint);outline:none}
 .picker-item.assigned{background:var(--ok-bg);cursor:default}
 .picker-item-name{font-size:15px;font-weight:600;color:var(--ink)}
 .picker-item-meta{font-size:12px;color:var(--ink-2);margin-top:1px}
@@ -477,7 +473,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 #undo-toast{position:fixed;bottom:calc(84px + var(--safe-b));left:50%;transform:translateX(-50%) translateY(10px);background:#1e293b;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;pointer-events:none;opacity:0;transition:all .22s;z-index:301;display:flex;align-items:center;gap:12px;white-space:nowrap;max-width:92vw}
 #undo-toast.show{pointer-events:all;opacity:1;transform:translateX(-50%) translateY(0)}
 #undo-toast button{background:rgba(255,255,255,.2);border:none;color:#fff;padding:4px 10px;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer}
-#undo-toast button:hover{background:rgba(255,255,255,.35)}
 @media(min-width:1024px){#undo-toast{bottom:32px}}
 
 /* ── ROLE BADGE TOOLTIP ── */
@@ -516,7 +511,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .htip{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--accent);background:var(--accent-tint);color:var(--accent);font-size:11px;font-weight:800;line-height:1;cursor:pointer;position:relative;padding:0;font-family:inherit;vertical-align:middle;flex:0 0 auto}
 .htip-pop{position:absolute;z-index:200;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:max-content;max-width:240px;background:var(--navy);color:#fff;border-radius:10px;padding:9px 11px;font-size:.74rem;line-height:1.45;font-weight:500;text-align:left;box-shadow:0 10px 28px rgba(10,10,46,.32);opacity:0;visibility:hidden;transition:opacity .12s;white-space:pre-line}
 .htip-pop::before{content:"";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom-color:var(--navy)}
-.htip:hover .htip-pop,.htip.open .htip-pop{opacity:1;visibility:visible}
+.htip.open .htip-pop{opacity:1;visibility:visible}
 .htip.tip-left .htip-pop{left:auto;right:0;transform:none}
 .htip.tip-left .htip-pop::before{left:auto;right:6px;transform:none}
 
@@ -530,12 +525,13 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   :root{--nav-h:40px} /* .pg clears 40 + 12 = 52px here */
   .bus-tile{padding-block:4px} /*BUS-HOOK*/
 }
+@media(pointer:fine){.fc,.tbbtn,.btn-icon{min-height:32px;min-width:32px}}
 @media(pointer:coarse){
-  .tbbtn,.btn-icon{min-height:40px} /* .btn-sm keeps its 44px (N08) */
-  .btn-sm,.btn-icon{min-width:40px}
+  .fc,.tbbtn,.btn-icon,.btn-sm,details>summary{min-height:44px} /* L3 IP-B4: 44 on touch */
+  .btn-sm,.btn-icon{min-width:44px}
   .filter-row{gap:4px}
   .filter-row .fc{padding-inline:5px}
-  .vg-bar .fc{min-height:40px;min-width:31px}
+  .vg-bar .fc{min-height:44px;min-width:31px}
   .filter-row .fc,button[onclick="go('trends')"]{min-height:44px;min-width:31px}
   .role-line::after{content:"";position:absolute;inset:-14px -4px} /* L3 DS-Q4: 44 px tall hit area */
   .htip::after{content:"";position:absolute;inset:-13px} /* rel20 U13: 18px "?" gets a 44px hit area, no visual change */
@@ -644,7 +640,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
    of reusing the header-only look verbatim (the mockup's own .btn-icon is transparent/
    ink-coloured — this reconciles the name clash between the two). */
 .bus-pg .btn-icon{background:transparent;color:var(--ink-2);min-width:44px;min-height:44px;border-radius:8px}
-.bus-pg .btn-icon:hover{background:var(--surface-2);color:var(--ink)}
 .car-pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.5;white-space:nowrap;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
 .c-girl{background:var(--girl-bg);color:var(--girl)}
 .c-boy{background:var(--guy-bg);color:var(--guy)}
@@ -709,7 +704,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 @media(min-width:600px){.bus-gen .btn-primary{flex:0 0 auto;min-width:240px}}
 .bus-routes > .veh-card{margin-bottom:0}
 .route-row.clickable{cursor:pointer;border-radius:6px}
-.route-row.clickable:hover{background:var(--page)}
 .bus-lock{margin-bottom:10px}
 /* Was inline (pushed later content down) and got visually buried under the sticky
    floating Save bar (.mo-box > .btn-primary.btn-full, z-index:2) in a long sheet.
@@ -1009,6 +1003,25 @@ button.rc-go{padding:0;text-align:left}
 .strip>.lk-d{flex:1 1 160px;color:var(--accent-press)}
 .lk-svc .tbbar{margin-bottom:0;flex:1;min-width:0}
 /* END LINK CSS */
+/* L3 IP-B4: hover only on devices that hover (a tap never leaves a stuck hover). Same order as before. */
+@media(hover:hover){
+  .btn-icon:hover{background:rgba(255,255,255,.25)}
+  .desk-nav>button:hover{background:rgba(255,255,255,.2);color:#fff}
+  .btn-primary:hover{background:var(--accent-press)}
+  .btn-secondary:hover{background:#d1d5db}
+  .btn-danger:hover{background:#dc2626}
+  .btn-ghost:hover{background:var(--surface-2);color:var(--ink)}
+  .btn-ghost:disabled:hover{background:transparent}
+  .li:hover{box-shadow:var(--sh-2)}
+  .dt tr:hover td{background:var(--page)}
+  .connect-leader:hover{box-shadow:var(--sh-2)}
+  .connect-add-btn:hover{background:#c7d2fe}
+  .picker-item:hover{background:var(--accent-tint)}
+  #undo-toast button:hover{background:rgba(255,255,255,.35)}
+  .htip:hover .htip-pop{opacity:1;visibility:visible}
+  .bus-pg .btn-icon:hover{background:var(--surface-2);color:var(--ink)}
+  .route-row.clickable:hover{background:var(--page)}
+}
 </style>
 </head>
 <body>
