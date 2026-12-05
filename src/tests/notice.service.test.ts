@@ -59,7 +59,7 @@ describe('notice service', () => {
   it('lists only the last 30 days', async () => {
     const { repo, svc } = make();
     const mk = (id: string, daysAgo: number) => repo.save({ id, title: id, body: 'b', recipients: ['b79'], senderId: 'a', senderName: 'a',
-      createdAt: new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString() });
+      createdAt: new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString(), kind: 'notice', toLeaderId: null, toUserId: null, key: null, ref: null });
     await mk('new', 1); await mk('edge', 29); await mk('old', 31);
     expect((await svc.list(A('admin'))).map((n) => n.id)).toEqual(['new', 'edge']);
   });

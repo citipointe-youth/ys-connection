@@ -3,7 +3,7 @@ import type { User } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
 import type { Leader } from '../../core/entities/leader';
 import type { PrayerRequest } from '../../core/entities/prayer';
-import type { Notice, NoticePushSub } from '../../core/entities/notice';
+import type { Notice, NoticePushSub, NoticeKind, NoticeQuad } from '../../core/entities/notice';
 import type { Connection } from '../../core/entities/connection';
 import type { IdCheckEntry, IdCheckTick } from '../../core/entities/id-check';
 import type {
@@ -73,6 +73,13 @@ export interface IPrayerRepository extends IRepository<PrayerRequest> {
 export interface INoticeRepository extends IRepository<Notice> {
   /** Notices created at or after `iso`, newest first. */
   findSince(iso: string): Promise<Notice[]>;
+  /** L1 (F-02): insert a feed row; false = a duplicate (same kind + recipient + key), nothing written. */
+  add(n: Notice): Promise<boolean>;
+  /** Rows of these kinds whose whole ref equals `ref`: new title/body (and recipients when given). Returns the count. */
+  updateByRef(ref: string, kinds: NoticeKind[], patch: { title: string; body: string; recipients?: NoticeQuad[] }): Promise<number>;
+  deleteByRef(ref: string, kinds: NoticeKind[]): Promise<number>;
+  /** Every row created before `iso`, any kind. Returns the count. */
+  deleteBefore(iso: string): Promise<number>;
 }
 
 /** Notice alert devices. Tiny table (one row per subscribed phone), so findAll is the send-time read. */

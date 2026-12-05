@@ -103,7 +103,7 @@ export function makeNoticeService(
       }
       const saved = await repo.save({
         id: d.requestId ?? generateId(), title: d.title, body: d.body, recipients: [...new Set(d.recipients)],
-        senderId: actor.id, senderName: actor.displayName, createdAt: now().toISOString(),
+        senderId: actor.id, senderName: actor.displayName, createdAt: now().toISOString(), kind: 'notice', toLeaderId: null, toUserId: null, key: null, ref: null,
       });
       await pushNotice(saved);
       return saved;

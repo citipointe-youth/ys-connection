@@ -4,7 +4,7 @@ import type { User } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
 import type { Leader } from '../../core/entities/leader';
 import type { PrayerRequest } from '../../core/entities/prayer';
-import type { Notice, NoticePushSub } from '../../core/entities/notice';
+import type { Notice, NoticePushSub, NoticeKind, NoticeQuad } from '../../core/entities/notice';
 import type { Connection } from '../../core/entities/connection';
 import type {
   ServiceSession,
@@ -175,6 +175,30 @@ export class InMemoryNoticeRepository extends InMemoryBaseRepository<Notice> imp
   async findSince(iso: string): Promise<Notice[]> {
     return Array.from(this.store.values()).filter((n) => n.createdAt >= iso)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((n) => this.clone(n));
+  }
+  async add(n: Notice): Promise<boolean> {
+    const k = (x: Notice) => `${x.kind}|${x.toLeaderId ?? ''}|${x.toUserId ?? ''}|${x.key}`;
+    if (n.key != null && Array.from(this.store.values()).some((x) => x.key != null && k(x) === k(n))) return false;
+    this.store.set(n.id, this.clone(n));
+    return true;
+  }
+  private matching(ref: string, kinds: NoticeKind[]): Notice[] {
+    return Array.from(this.store.values()).filter((n) => n.ref === ref && kinds.includes(n.kind));
+  }
+  async updateByRef(ref: string, kinds: NoticeKind[], patch: { title: string; body: string; recipients?: NoticeQuad[] }): Promise<number> {
+    const rows = this.matching(ref, kinds);
+    for (const n of rows) this.store.set(n.id, { ...n, title: patch.title, body: patch.body, recipients: [...(patch.recipients ?? n.recipients)] });
+    return rows.length;
+  }
+  async deleteByRef(ref: string, kinds: NoticeKind[]): Promise<number> {
+    const rows = this.matching(ref, kinds);
+    for (const n of rows) this.store.delete(n.id);
+    return rows.length;
+  }
+  async deleteBefore(iso: string): Promise<number> {
+    const rows = Array.from(this.store.values()).filter((n) => n.createdAt < iso);
+    for (const n of rows) this.store.delete(n.id);
+    return rows.length;
   }
 }
 export class InMemoryNoticePushRepository extends InMemoryBaseRepository<NoticePushSub> implements INoticePushRepository {}
