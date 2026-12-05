@@ -15163,11 +15163,13 @@ function _hubSnapApply(snap) {
   return ['unlinked', 'mismatches', 'forms'].every((k) => snap.kinds && snap.kinds[k]); // a null kind (unreadable, not pushed yet) falls back to the lookup: never a false all-clear
 }
 // CH-X4: ONE /link/hub read brings both modes' dates, every date's rows, the snapshot and flows (the server caches 2.5 s per date).
-// CH-B3: a date the server names in `failed` keeps its last list. I-1 fix 3: a 503 doubles the poll (10, 20, 30 s); a good load resets it.
+// CH-B3: a date the server names in `failed` keeps its last list. I-1 fix 3: a failed load (503, 504, no network) doubles the poll (10, 20, 30 s); a good load resets it.
 async function _hubLoad(quiet) {
   const I = _ik(), gen = ++I.gen;
+  let loaded = false;
   try {
     const h = await API.fresh('/link/hub' + (quiet ? '' : '?view=1'), quiet);
+    loaded = true;
     if (I.hubSend) await _hubSendPoll(I);
     if (_ik() !== I || I.gen !== gen) return;
     const hd = h.head || {}, snap = h.snap || null, fl = h.flows || null;
@@ -15184,7 +15186,7 @@ async function _hubLoad(quiet) {
     // Only the lists Refresh asked for count; an unreadable one (null) never holds it open, but one of them must be newer.
     // F5 (2026-11-21): the plan dates it asked for count too, and a non-live snapshot's lookups do not (they reload on their own).
     const asked = (snap && snap.live ? IK_LK_KINDS.map((k) => snap.kinds && snap.kinds[k]) : [])
-      .concat((I.hubAskDates || []).map((k) => I.hub.lists[k] || null));
+      .concat((I.hubAskDates || []).map((k) => (failed.includes(k) ? null : I.hub.lists[k] || null))); // W0-2-11: a kept (failed) list is old, so it never holds Refresh open
     if (I.hubAsk && asked.some(Boolean) && asked.every((k) => !k || Date.parse(k.takenAt) >= I.hubAsk)) { I.hubAsk = 0; I.hubMsg = 'Updated ' + _lkTime(new Date().toISOString()); }
     if (I.hubAsk && Date.now() - I.hubAsk > 120e3 * Math.max(1, (I.hubAskDates || []).length)) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; } // 4e: 120 s per date asked
     I.err = null;
@@ -15199,7 +15201,7 @@ async function _hubLoad(quiet) {
     }
   } catch (e) {
     if (_ik() === I && I.gen === gen) {
-      if (e && e.status === 503) I.hubBack = Math.min(30e3, (I.hubBack || 5e3) * 2); // I-1 fix 3: the pool is full, poll less
+      if (!loaded) I.hubBack = Math.min(30e3, (I.hubBack || 5e3) * 2); // I-1 fix 3 (W0-2-13: any failed read, not only 503): the pool is full or the net is down, poll less
       I.err = e.message || 'Could not load ' + _hubTitle() + '.';
     }
   }
