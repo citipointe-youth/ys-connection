@@ -27,7 +27,7 @@ import { makeLinkController } from '../controllers/link.controller';
 import { makeSyncController } from '../controllers/sync.controller';
 
 export function buildRoutes(services: Services): Route[] {
-  const auth = makeAuthController({ auth: services.auth, users: services.users });
+  const auth = makeAuthController({ auth: services.auth, users: services.users, silentCheck: services.silentCheck });
   const student = makeStudentController({ student: services.student });
   const leader = makeLeaderController({ leader: services.leader });
   const prayer = makePrayerController({ prayer: services.prayer });
