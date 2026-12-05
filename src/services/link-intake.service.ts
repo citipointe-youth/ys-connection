@@ -325,10 +325,14 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       } catch { await d.errorLog?.record({ category: 'link', code: 'svc6m-failed', route: 'POST /sync/push/consentPlan' }); }
       for (const r of held) if (r.reason === INACTIVE_FLAG && r.svc6m === 0) Object.assign(r, { status: 'done', reason: '', outcome: 'Inactive: no services in 6 months' });
       const inputs = 'inputs' in req ? req.inputs : null;
-      // L2 (design 3.2): an Undo still open for this (mode, date) wins over the console's old pushed mark.
-      const undoOpen = new Set((await d.link.listActions({ types: ['intakeMark'], statuses: ['pending', 'claimed'] }))
-        .map((a) => a.payload as { mode?: string; date?: string; row?: string; mark?: string })
-        .filter((x) => x.mark === 'undo' && x.mode === mode && x.date === req.date).map((x) => String(x.row)));
+      // L2 (design 3.2) + fix X2-1: the newest Decline/Undo of each row for this (mode, date) that was not refused or cancelled wins;
+      // when it is an Undo (open or already answered), a stale pushed `declined: true` cannot turn the row back on. listActions is newest first.
+      const newest = new Map<string, string>();
+      for (const a of await d.link.listActions({ types: ['intakeMark'], statuses: ['pending', 'claimed', 'sent', 'unclear'] })) {
+        const x = a.payload as { mode?: string; date?: string; row?: string; mark?: string };
+        if (x.mode === mode && x.date === req.date && (x.mark === 'decline' || x.mark === 'undo') && !newest.has(String(x.row))) newest.set(String(x.row), x.mark);
+      }
+      const undoOpen = new Set([...newest].filter(([, m]) => m === 'undo').map(([k]) => k));
       const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen });
       cache.clear(); // I-1 fix 4: a push is new data
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };
