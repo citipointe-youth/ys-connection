@@ -520,8 +520,8 @@ object `LINK`, helpers `_lk*`.
   Actions are queued, not in Elvanto yet. Use the kiosk too."; a type in `shadow` → grey "Practice mode: not sent to
   Elvanto. Check in the usual way."; `checkOut` `locked` → "This isn't connected yet. Do it in Elvanto." (for
   check-out); `off` → that action is hidden. Admin: "2 consoles are running" when `consoles > 1`.
-- **Status lines** `_lkStatusText(row)`: the contract §5.3/§5.4 leader lines word for word, plus two app lines:
-  queued on the phone → "Waiting to send."; mirror-only in (no row) → "In Elvanto."
+- **Status lines** `_lkStatusText(row)`: superseded by L3 (5 Dec 2026): four states for every role (Waiting to send /
+  Sending… / Saved / the reason), not the contract §5.3/§5.4 lines word for word. See `docs/areas/elvanto-link.md` "Status words".
 - **Door screen** (mockup frame 1), modelled on the camp daily check-in:
   1. Pill + banner. 2. Service line "Fri 16 Oct · Youth 6:30 pm" + Change; no default → the "Pick a service" sheet
   opens first (frame 2). 3. "New person (first time here)" button. 4. Search + Grade select (All, 7–12, Leaders). No

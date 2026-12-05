@@ -317,7 +317,7 @@ describe('D6 intake wording: a pending row over 15 min says the console has not 
     expect(f._ikChip({ actions: [{ type: 'intakeSave', status: 'pending', createdAt: old }] }).line).toBe("Console hasn't picked this up yet (since SEEN(" + old + '))');
     expect(f._ikChip({ actions: [{ type: 'intakeAnswer', status: 'pending', createdAt: old }] }).line).toBe("Console hasn't picked this up yet (since SEEN(" + old + '))');
     expect(f._ikChip({ actions: [{ type: 'intakeSave', status: 'pending', createdAt: at(14) }] }).line).toBe('Waiting for the console.');
-    expect(f._ikChip({ actions: [{ type: 'intakeSave', status: 'claimed', createdAt: old }] }).line).toBe('Sending to Elvanto…');
+    expect(f._ikChip({ actions: [{ type: 'intakeSave', status: 'claimed', createdAt: old }] }).line).toBe('Sending…'); // L3 WD-X1: four states
   });
 });
 

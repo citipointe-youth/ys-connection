@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadIndexHtml, extractFn, loadFns, SITE_TIME_SRC, withPlain } from './helpers/extract-fn';
 
 const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '_linkOn', '_linkAdminOn', 'moreItems', 'setMyLeaderId', '_vgSnap', '_vgActive',
-  '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
+  '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkTellAdmin', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
   '_lkBanner', '_lkKey', '_lkQGet', '_lkQSet', '_lkUuid', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkSending', '_lkMerge', '_lkApply',
   '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_stHtml', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
   '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
@@ -161,18 +161,18 @@ describe('F1.1 switch and More entries', () => {
 });
 
 describe('F1.1 _lkStatusText (contract §5.3 / §5.4 word for word)', () => {
-  const t = makeEnv().fns._lkStatusText;
+  const t = makeEnv({ role: 'admin' }).fns._lkStatusText; // L3 WD-X1: the boss words; a grade login reads [boss, plain][1]
   it('every status', () => {
-    expect(t({ status: 'pending', reason: null })).toBe('Waiting for Elvanto.');
-    expect(t({ status: 'pending', reason: null }, '7:02 pm')).toBe('Waiting for Elvanto. Elvanto last reached 7:02 pm');
+    expect(t({ status: 'pending', reason: null })).toBe('Waiting to send'); // L3 WD-X1: four states
+    expect(t({ status: 'pending', reason: null }, '7:02 pm')).toBe('Waiting to send'); // L3 WD-X1: four states
     expect(t({ status: 'pending', reason: 'awaiting-approval' })).toBe('Waiting for the new-person form to be approved.');
-    expect(t({ status: 'claimed' })).toBe('Sending to Elvanto…');
-    expect(t({ status: 'sent', reason: null, resultAt: '2026-10-16T09:02:00.000Z' })).toBe('In Elvanto 7:02 pm');
-    expect(t({ status: 'sent', reason: 'already' })).toBe('Already in Elvanto');
+    expect(t({ status: 'claimed' })).toBe('Sending…'); // L3 WD-X1: four states
+    expect(t({ status: 'sent', reason: null, resultAt: '2026-10-16T09:02:00.000Z' })).toBe('Saved'); // L3 WD-X1: four states (the time is added by _stHtml)
+    expect(t({ status: 'sent', reason: 'already' })).toBe('Saved'); // L3 WD-X1: four states
     expect(t({ status: 'unclear', reason: 'lease-lost' })).toBe('Not sure it saved. The admin is checking Elvanto.');
     expect(t({ status: 'cancelled' })).toBe('Cancelled.');
-    expect(t({ status: 'queued' })).toBe('Waiting to send.');
-    expect(t({ status: 'mirror' })).toBe('In Elvanto.');
+    expect(t({ status: 'queued' })).toBe('Waiting to send'); // L3 WD-X1: four states
+    expect(t({ status: 'mirror' })).toBe('Checked in'); // L3 WD-X1: four states (L5 CI-Q3 verb)
   });
   it('every refusal reason', () => {
     const lines: Record<string, string> = {
@@ -209,8 +209,8 @@ describe('A3 / X9 lines by action type', () => {
   it('check-out no-room and flow-step already', () => {
     expect(t({ status: 'refused', type: 'checkOut', reason: 'no-room' })).toBe('Checked in with no room, so there is nothing to check out.'); // T6 (2026-10-21)
     expect(t({ status: 'refused', type: 'checkIn', reason: 'no-room' })).toBe("No check-in room found for this person. Tap again in a few minutes, or check in on the kiosk.");
-    expect(t({ status: 'sent', type: 'completeStep', reason: 'already' })).toBe("Done once already. If it's back on the list, do it in Elvanto.");
-    expect(t({ status: 'sent', type: 'checkIn', reason: 'already' })).toBe('Already in Elvanto');
+    expect(t({ status: 'sent', type: 'completeStep', reason: 'already' })).toBe("Done once already. If it's back on the list, tell the admin."); // L3 WD-X1: four states (a grade login)
+    expect(t({ status: 'sent', type: 'checkIn', reason: 'already' })).toBe('Saved'); // L3 WD-X1: four states
   });
   it('S1: a shadow capability no longer raises a practice banner (practice mode is gone)', () => {
     const st = (caps: any) => ({ console: { lastSeenAt: '2026-10-16T06:12:00.000Z', online: true, inWindow: true, pollSeconds: 60,
@@ -1186,9 +1186,9 @@ describe('F1 fix: no Unicode symbols in the LINK block', () => {
     const block = html.slice(html.indexOf('/* ── LINK MODULE ──'), html.indexOf('/* ── END LINK MODULE ── */'));
     expect(block).not.toMatch(/[←-⇿☀-➿]/);
     const h = makeEnv({ role: 'admin' });
-    expect(h.fns._lkStatusHtml({ status: 'sent', reason: 'already' })).toBe('<svg data-ic="check"></svg> Already in Elvanto');
-    expect(h.fns._lkStatusHtml({ status: 'pending', reason: null })).toBe('Waiting for Elvanto.');
-    expect(h.fns._lkStatusHtml({ status: 'refused', reason: 'report-exists' })).toBe('There&#39;s already a report for that date. Edit it.');
+    expect(h.fns._lkStatusHtml({ status: 'sent', reason: 'already' })).toBe('<span class="st st-ok" role="status">Saved</span>'); // L3 WD-X1: four states
+    expect(h.fns._lkStatusHtml({ status: 'pending', reason: null })).toBe('<span class="st st-wait" role="status">Waiting to send</span>'); // L3 WD-X1: four states
+    expect(h.fns._lkStatusHtml({ status: 'refused', reason: 'report-exists' })).toBe('<span class="st st-bad" role="status">There&#39;s already a report for that date. Edit it.</span>'); // L3 WD-X1: four states
   });
 });
 
@@ -1452,7 +1452,7 @@ describe('F2 lifegroup report', () => {
     expect(q[0].payload).toEqual({ groupId: G(1), date: '2026-10-13', didNotMeet: false, attendees: [P(61)], guests: 99, notesPrivate: false, serviceTimeId: P(50) });
     expect(h.get().LINK.rf).toBeNull();
     expect(h.fns._lkGroupAct(h.get().LINK.groups[0]).status).toBe('queued');
-    expect(strip(h.fns._lkGroupHtml(h.get().LINK.groups[0]))).toContain('Waiting to send.');
+    expect(strip(h.fns._lkGroupHtml(h.get().LINK.groups[0]))).toContain('Waiting to send'); // L3 WD-X1: four states
     h.fns._lkReportUndo();
     expect(h.fns._lkQGet()).toEqual([]);
     // a blank note is sent as null; "No service" as null
@@ -1899,7 +1899,7 @@ describe('F3 flow steps', () => {
   it('a row with an open action (or one still on the phone) cannot be completed', () => {
     const h = setup('L1', [row(1, { openAction: { id: P(90), type: 'completeStep', status: 'pending', reason: null } }), row(2)]);
     const rows = h.fns._lkFlowsHtml().split('lk-row').slice(1);
-    expect(strip(rows[0])).toContain('Saving…');
+    expect(strip(rows[0])).toContain('Waiting to send'); // L3 WD-X1: four states
     // the detail sheet still opens (text, assign) but offers no Complete
     h.fns._lkOpenStep(F(1));
     expect(h.calls.modals).toHaveLength(1);
@@ -1955,7 +1955,7 @@ describe('F3 flow steps', () => {
     expect(q[0]).toMatchObject({ kind: 'action', type: 'completeStep', note: 'Called, all good', leaderId: 'L1', _f: F(2) });
     expect(q[0].payload).toEqual({ rowId: F(2), flowId: F(100), stepId: F(202), personId: P(2), notePrivate: true });
     expect(h.calls.closed).toBe(1);
-    expect(strip(h.fns._lkFlowsHtml())).toContain('Waiting to send.');
+    expect(strip(h.fns._lkFlowsHtml())).toContain('Waiting to send'); // L3 WD-X1: four states
     h.fns._lkStepUndo(F(2));
     expect(h.fns._lkQGet()).toEqual([]);
     // a blank note goes as null; private defaults off
@@ -2057,7 +2057,7 @@ describe('F3 flow steps', () => {
     expect(new Set(q.map((x: any) => x.id)).size).toBe(2);
     q.forEach((x: any) => expect(x).toMatchObject({ type: 'completeStep', note: 'Rang them', leaderId: 'L1', payload: { notePrivate: true } }));
     expect(L.fsel).toEqual({});
-    expect(strip(h.fns._lkFlowsHtml())).toContain('Waiting to send.');
+    expect(strip(h.fns._lkFlowsHtml())).toContain('Waiting to send'); // L3 WD-X1: four states
   });
   it('R4 bulk: needs "I am" first; leaders never get tick boxes or chips', () => {
     const h = makeEnv({ role: 'admin', leaderId: null });
@@ -2452,12 +2452,12 @@ describe('T-17 / X14 outside the window a pending row says when it goes', () => 
   it('online, outside the window: "Usually under a minute. (fix16 GAP-3)"; inside the window or offline: not', () => {
     const h = makeEnv();
     h.get().LINK.status = st({});
-    expect(h.fns._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting for Elvanto. Usually under a minute.');
+    expect(h.fns._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting to send'); // L3 WD-X1: four states
     expect(h.fns._lkStatusText({ status: 'pending', reason: 'awaiting-approval' })).toBe('Waiting for the new-person form to be approved.');
     h.get().LINK.status = st({ inWindow: true });
-    expect(h.fns._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting for Elvanto.');
+    expect(h.fns._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting to send'); // L3 WD-X1: four states
     h.get().LINK.status = st({ online: false });
-    expect(h.fns._lkStatusText({ status: 'pending', reason: null }, '4:12 pm')).toBe('Waiting for Elvanto. Elvanto last reached 4:12 pm');
+    expect(h.fns._lkStatusText({ status: 'pending', reason: null }, '4:12 pm')).toBe('Waiting to send'); // L3 WD-X1: four states
   });
 });
 

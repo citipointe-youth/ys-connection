@@ -14,7 +14,7 @@ describe('New youth SPA', () => {
     expect(listOf('NY_CONDITIONS')).toEqual(LABELS.conditions);
   });
   it('bus consent result: one line, no parent step, no "undefined"', () => {
-    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Bus consent form is in Elvanto.'] });
+    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Bus consent form was sent.'] }); // L3 WD-X1: four states
     const w = nyMessage({ result: 'unconfirmed', dropoff: null, queued: true });
     expect(w.tone).toBe('warn');
     expect(w.lines.join(' ')).not.toMatch(/undefined|Student/);
@@ -22,7 +22,7 @@ describe('New youth SPA', () => {
   });
   it('both sent → good, no retry', () => {
     const m = nyMessage({ student: 'sent', parent: 'sent', dryRun: false });
-    expect(m).toEqual({ tone: 'good', retryParent: false, lines: ['Student form is in Elvanto.', 'Parent form is in Elvanto.'] });
+    expect(m).toEqual({ tone: 'good', retryParent: false, lines: ['Student form was sent.', 'Parent form was sent.'] }); // L3 WD-X1: four states
   });
   it('student rejected → bad, says nothing else was sent', () => {
     const m = nyMessage({ student: 'failed', parent: 'skipped', dryRun: false });
@@ -238,7 +238,7 @@ describe('leaving the screen mid-send (I2)', () => {
     expect(t.last()).not.toContain('id="ny-send"');
     d.res({ student: 'sent', parent: 'sent', dryRun: false });
     await sending;
-    expect(t.last()).toContain('Student form is in Elvanto.');
+    expect(t.last()).toContain('Student form was sent.'); // L3 WD-X1: four states
   });
   it('the More entry resets only when nothing is in flight', () => {
     const t = harness(async () => ({}));

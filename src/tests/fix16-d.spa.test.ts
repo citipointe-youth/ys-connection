@@ -170,38 +170,37 @@ describe('F-28 a past service is read-only for check-out', () => {
 });
 
 describe('F-35 refusals: "Tell the admin." for non-admin logins', () => {
+  // L3 WD-X1: the reason table holds [boss, plain]; no rewrite layer.
   const prelude = `
     let S = { user: { role: 'grade' } };
-    function _lkStatusText(row) { return row.t; }
-    function esc(s) { return String(s); }
-    function icS() { return ''; }
+    function _lkSay(b, p) { return S.user.role === 'admin' || S.user.role === 'oversight' ? b : p; }
     function role(r) { S.user.role = r; }`;
-  const f = loadFns(['_lkStatusHtml'], prelude, ['_lkStatusHtml', 'role']);
-  const h = (t: string) => f._lkStatusHtml({ status: 'refused', t });
+  const f = loadFns(['_lkStatusText', '_lkTellAdmin'], prelude, ['_lkStatusText', 'role']);
+  const h = (reason: string, x: any = {}) => f._lkStatusText({ status: 'refused', reason, ...x });
   it('grade / quad / leader logins', () => {
     for (const r of ['grade', 'quad', 'leader']) {
       f.role(r);
-      expect(h("This isn't connected yet. Do it in Elvanto.")).toBe("This isn't connected yet. Tell the admin.");
-      expect(h('Too late to send. Do it in Elvanto.')).toBe('Too late to send. Tell the admin.');
-      expect(h('Do this in Elvanto for now.')).toBe('Tell the admin.');
-      expect(h('This step changed in Elvanto. Do it there.')).toBe('This step changed. Tell the admin.'); // plain pass: no Elvanto
-      expect(h('Edit this report in Elvanto.')).toBe('Tell the admin.');
-      expect(h("Pick who gets the next step, or Elvanto's usual pick, then Complete again.")).toBe('Tell the admin.'); // r21 review #1
+      expect(h('locked')).toBe("This isn't connected yet. Tell the admin.");
+      expect(h('too-old')).toBe('Too late to send. Tell the admin.');
+      expect(h('x', { message: 'Do this in Elvanto for now.' })).toBe('Tell the admin.');
+      expect(h('step-moved')).toBe('This step changed. Reload and try again.');
+      expect(h('multi-service')).toBe('Tell the admin.');
+      expect(h('assignee-needed')).toBe('Tell the admin.'); // r21 review #1
     }
   });
   it('admin / oversight keep "Do it in Elvanto."', () => {
     for (const r of ['admin', 'oversight']) {
       f.role(r);
-      expect(h('Too late to send. Do it in Elvanto.')).toBe('Too late to send. Do it in Elvanto.');
-      expect(h("Pick who gets the next step, or Elvanto's usual pick, then Complete again.")).toBe("Pick who gets the next step, or Elvanto's usual pick, then Complete again.");
+      expect(h('too-old')).toBe('Too late to send. Do it in Elvanto.');
+      expect(h('assignee-needed')).toBe("Pick who gets the next step, or Elvanto's usual pick, then Complete again.");
     }
   });
 });
 
 describe('GAP-3 honest ETA', () => {
   it('the pending line says "Usually under a minute." outside the window', () => {
-    const f = loadFns(['_lkStatusText'], `function _lkOutsideWindow() { return true; } function _lkTime() { return ''; }`, ['_lkStatusText']);
-    expect(f._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting for Elvanto. Usually under a minute.');
+    const f = loadFns(['_lkStatusText', '_lkTellAdmin'], `function _lkOutsideWindow() { return true; } function _lkTime() { return ''; }`, ['_lkStatusText']);
+    expect(f._lkStatusText({ status: 'pending', reason: null })).toBe('Waiting to send'); // L3 WD-X1: four states (no ETA line)
   });
 });
 

@@ -16,7 +16,7 @@ const prelude = `
   function _lkTime() { return '7:02 pm'; }
   function setState(o) { if (o.LINK) LINK = Object.assign(LINK, o.LINK); if (o.Q) Q = o.Q; if ('MY' in o) MY = o.MY; if (o.role) S.user.role = o.role; }
 `;
-const f = loadFns(['esc', '_lkMemberRows', '_lkYouthFilter', '_lkMemOff', '_lkStatusText', '_lkStatusHtml', '_lkStatusTone'],
+const f = loadFns(['esc', '_lkMemberRows', '_lkYouthFilter', '_lkMemOff', '_lkStatusText', '_lkTellAdmin', '_lkStatusHtml', '_stHtml', '_lkStatusTone'],
   prelude, ['_lkMemberRows', '_lkYouthFilter', '_lkMemOff', '_lkStatusText', 'setState']);
 
 const G = 'g1';
@@ -78,8 +78,8 @@ describe('T6 _lkMemOff and status lines', () => {
     expect(f._lkMemOff('addGroupMember')).toBe(false);
   });
   it('the two new reasons have their own words', () => {
-    expect(f._lkStatusText({ status: 'refused', reason: 'group-unknown' })).toBe("This group isn't in Elvanto any more. Reload.");
-    expect(f._lkStatusText({ status: 'refused', reason: 'leader-member' })).toBe('Remove a leader in Elvanto.');
+    expect(f._lkStatusText({ status: 'refused', reason: 'group-unknown' })).toBe("Couldn't save. Try again, or tell the admin."); // L3 WD-X1: four states (a non-boss login)
+    expect(f._lkStatusText({ status: 'refused', reason: 'leader-member' })).toBe('Tell the admin.'); // L3 WD-X1: four states (a grade login)
   });
 });
 

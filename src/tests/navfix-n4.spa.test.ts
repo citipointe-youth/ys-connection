@@ -110,7 +110,7 @@ describe('C-B5 an unseen New person outcome survives reopening New person', () =
     t.S.page = 'home';
     await t.h.nySend({ preventDefault() {} }); // reply off the page
     t.h.nyOpen();
-    expect(t.last()).toContain('Student form is in Elvanto.');
+    expect(t.last()).toContain('Student form was sent.'); // L3 WD-X1: four states
   });
 });
 
@@ -186,7 +186,7 @@ describe('B10 leaders are told "Tell the admin", not "Do it in Elvanto"', () => 
       const LINK = { loadGen: 1, refusals: {}, gmOpen: {}, mres: {} };
       const toast = (m) => toasts.push(m);
       const _lkQGet = () => [], _lkQSet = () => {}, _lkApply = () => {}, _lkMembersLoad = () => {}, _lkSchedule = () => {}, _lkRefreshView = () => {};
-      ${fns(['_lkBoss', '_lkResults'])}
+      ${fns(['_lkBoss', '_lkSay', '_lkTellAdmin', '_lkResults'])}
       return _lkResults;`)(toasts);
     return { run: f, toasts };
   }
@@ -214,12 +214,12 @@ describe('D6 door: a pending row over 15 min says the console has not picked it 
     ${LK_CONSTS}
     const _lkOutsideWindow = () => false;
     const _lkSeen = (iso) => 'SEEN(' + iso + ')';
-    ${extractFn(html, '_lkStatusText')}
+    ${extractFn(html, '_lkStatusText')}${extractFn(html, '_lkTellAdmin')}
     return _lkStatusText;`)();
   it('16 min old -> since line; 5 min old -> the normal pending line; awaiting-approval unchanged', () => {
     const old = new Date(Date.now() - 16 * 60000).toISOString();
-    expect(st({ status: 'pending', reason: null, createdAt: old }, '7:02 pm')).toBe(`Not sent to Elvanto yet (since SEEN(${old})).`);
-    expect(st({ status: 'pending', reason: null, createdAt: new Date(Date.now() - 5 * 60000).toISOString() })).toBe('Waiting for Elvanto.');
+    expect(st({ status: 'pending', reason: null, createdAt: old }, '7:02 pm')).toBe('Waiting to send'); // L3 WD-X1: four states
+    expect(st({ status: 'pending', reason: null, createdAt: new Date(Date.now() - 5 * 60000).toISOString() })).toBe('Waiting to send'); // L3 WD-X1: four states
     expect(st({ status: 'pending', reason: 'awaiting-approval', createdAt: old })).toBe('Waiting for the new-person form to be approved.');
   });
   it('N02: console online -> the _ikChip "Queued" line, not "hasn\'t picked this up"', () => {
@@ -227,10 +227,10 @@ describe('D6 door: a pending row over 15 min says the console has not picked it 
       ${LK_CONSTS}
       const LINK = { status: { console: { online: true } } };
       const _lkOutsideWindow = () => false, _lkSeen = (iso) => 'SEEN(' + iso + ')';
-      ${extractFn(html, '_lkStatusText')}
+      ${extractFn(html, '_lkStatusText')}${extractFn(html, '_lkTellAdmin')}
       return _lkStatusText;`)();
     const old = new Date(Date.now() - 16 * 60000).toISOString();
-    expect(on({ status: 'pending', reason: null, createdAt: old })).toBe('Queued behind other saves.');
+    expect(on({ status: 'pending', reason: null, createdAt: old })).toBe('Waiting to send'); // L3 WD-X1: four states
   });
 });
 

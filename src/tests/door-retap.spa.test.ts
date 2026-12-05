@@ -25,7 +25,7 @@ function setup(post: (p?: string, b?: any) => Promise<any>, onLine = true) {
     function saved() { return LINK.people['${SVC}'].people[0]; }
   `;
   const names = ['_lkCheck', '_lkUndo', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkMerge', '_lkApply', '_lkFlush', '_lkFailed', '_lkResults',
-    '_lkRowHtml', '_lkStatusTone', '_lkStatusText', '_lkStatusHtml'];
+    '_lkRowHtml', '_lkStatusTone', '_lkStatusText', '_lkTellAdmin', '_lkStatusHtml', '_stHtml'];
   (globalThis as any).__post = post; (globalThis as any).__n = { n: 0 };
   return loadFns(names, prelude, ['_lkCheck', '_lkUndo', '_lkQGet', 'row', 'saved']);
 }
@@ -58,7 +58,7 @@ describe('door re-tap while the first tap is being sent', () => {
     vi.useFakeTimers();
     const f = setup(() => Promise.reject(new Error('offline')), false);
     f._lkCheck(P, 'checkIn');
-    expect(f.row()).toContain('Waiting to send.');
+    expect(f.row()).toContain('Waiting to send'); // L3 WD-X1: four states
     expect(f.row()).not.toContain('aria-disabled');
     await vi.advanceTimersByTimeAsync(700);
     f._lkUndo(P);
@@ -69,7 +69,7 @@ describe('door re-tap while the first tap is being sent', () => {
     const f = setup(() => Promise.reject(new Error('dead wifi')));
     f._lkCheck(P, 'checkIn');
     await vi.advanceTimersByTimeAsync(700);
-    expect(f.row()).toContain('Waiting to send.');
+    expect(f.row()).toContain('Waiting to send'); // L3 WD-X1: four states
     f._lkUndo(P);
     expect(f._lkQGet()).toEqual([]);
   });
