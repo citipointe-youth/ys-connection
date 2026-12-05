@@ -406,6 +406,25 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         expect(await repo.getAction(b.id)).toBeNull();
         expect(await repo.getAction(a.id)).not.toBeNull();
       });
+      it('L2 T16 (RB-B4 / RB-?3 A): an unclear consentSave 40 days old survives housekeep; a sent one of the same age goes', async () => {
+        const mk = () => repo.insertAction(newRow({ type: 'consentSave', personId: null, payload: { date: '2026-10-16', row: randomUUID(), confirmed: ['k1'], one: true } }));
+        const u = await mk(), s = await mk();
+        const args = intakeArgs();
+        await repo.claim(args);
+        await repo.applyResults(args.console.consoleId, [{ id: u.id, outcome: 'unclear', sentLogKey: 'k-u', detail: 'no confirm' },
+          { id: s.id, outcome: 'sent', sentLogKey: 'k-s' }], new Date());
+        for (const id of [u.id, s.id]) await h.backdate('link_outbox', id, 'created_at', ago(40 * DAY));
+        await repo.housekeep();
+        expect(await repo.getAction(u.id)).toMatchObject({ status: 'unclear' });
+        expect((await repo.listActions({ statuses: ['unclear'] })).map((r) => r.id)).toContain(u.id);
+        expect(await repo.getAction(s.id)).toBeNull();
+      });
+      it('L2 T16 (RB-B5): claim stamps claimedAt', async () => {
+        const a = await repo.insertAction(newRow());
+        expect((await repo.getAction(a.id))!.claimedAt ?? null).toBeNull();
+        await repo.claim(claimArgs());
+        expect(Date.now() - Date.parse((await repo.getAction(a.id))!.claimedAt!)).toBeLessThan(60_000);
+      });
     });
 
     describe('purge', () => {
@@ -422,6 +441,21 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         expect(left).not.toContain(p2);
         expect(left).toContain(p3);
         expect(left).toContain(p4);
+      });
+      it('L2 T16 (IA-65): an inactive unmatched roster row 100 days old is kept when DNC, deleted when ok or unknown', async () => {
+        const [pc, pa, po, pu, live] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+        const row = (personId: string, firstName: string, consent: LinkRosterPushRow['consent']) => ({ ...roster(personId, firstName), consent });
+        await repo.replaceMirror('roster', [row(pc, 'Cee', 'contact'), row(pa, 'Ayy', 'all'), row(po, 'Oh', 'ok'), row(pu, 'Uu', 'unknown')], { takenAt: ago(60_000), consoleId: randomUUID() });
+        await repo.replaceMirror('roster', [roster(live)], { takenAt: ago(1000), consoleId: randomUUID() });
+        for (const p of [pc, pa, po, pu]) await h.backdate('link_roster', p, 'updated_at', ago(100 * DAY));
+        await repo.housekeep();
+        const left = (await repo.roster()).map((r) => r.personId);
+        expect(left).toEqual(expect.arrayContaining([pc, pa, live]));
+        expect(left).not.toContain(po);
+        expect(left).not.toContain(pu);
+        const { makeDnc } = await import('../../services/dnc');
+        const students = { findAll: async () => [{ id: 'sCee', firstName: 'Cee', lastName: 'Sample' }] as any };
+        expect((await makeDnc({ link: repo, students }).contact('sCee'))).toMatchObject({ state: 'dnc', byName: true });
       });
       it('notes nulled on final rows older than 30 days; log rows older than 400 days deleted', async () => {
         const old = await repo.insertAction(newRow({ note: 'old note' }));

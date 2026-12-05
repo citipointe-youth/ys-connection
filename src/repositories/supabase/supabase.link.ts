@@ -41,7 +41,7 @@ function toOutbox(r: Row, note: string | null): OutboxRow {
     reason: r.reason ?? null, detail: r.detail ?? null, attempts: r.attempts, retryAt: iso(r.retry_at),
     leaseOwner: r.lease_owner ?? null, leaseUntil: iso(r.lease_until), resultAt: iso(r.result_at),
     sentLogKey: r.sent_log_key ?? null, reportId: r.report_id ?? null, createdAt: toIso(r.created_at),
-    updatedAt: toIso(r.updated_at), steps: r.steps ?? null, stop: r.stop ?? null, resultName: r.result_name ?? null };
+    updatedAt: toIso(r.updated_at), claimedAt: iso(r.claimed_at), steps: r.steps ?? null, stop: r.stop ?? null, resultName: r.result_name ?? null };
 }
 function toConsole(r: Row): ConsoleRow {
   return { consoleId: r.console_id, label: r.label, lastSeenAt: toIso(r.last_seen_at), contractVersion: r.contract_version,
@@ -168,12 +168,13 @@ export class SupabaseLinkRepository implements ILinkRepository {
           and created_at < now() - interval '30 days'`,
       () => this.sql`
         delete from link_roster
-        where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'`,
+        where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'
+          and coalesce(consent, 'unknown') not in ('contact','all')`, // L2 IA-65: a DNC row stays (the name key reads it)
       () => this.sql`delete from link_log where at < now() - interval '400 days'`,
       () => this.sql`
         delete from link_outbox
         where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
-          and status not in ('pending','claimed')`,
+          and status not in ('pending','claimed','unclear')`, // L2 RB-B4: an unclear row waits for its resolve
     ];
     let bad = false;
     for (const q of steps) { try { await q(); } catch { bad = true; } }
