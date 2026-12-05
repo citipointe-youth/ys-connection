@@ -6,7 +6,7 @@ import { makeSyncController } from '../api/controllers/sync.controller';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import { makeNoticeService } from '../services/notice.service';
-import { canUsePush, receivesAlertKind } from '../services/access-control';
+import { receivesAlertKind } from '../services/access-control';
 import type { Actor } from '../core/entities/user';
 
 const VAPID = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:x@example.com' };
@@ -76,8 +76,7 @@ describe('T10 always-run list', () => {
 
 describe('T10 junior leader push', () => {
   const JUNIOR: Actor = { id: 'j1', role: 'leader', displayName: 'J', grade: null, quad: null, gender: null, leaderId: lid(1) };
-  it('canUsePush / receivesAlertKind', () => {
-    expect(canUsePush(JUNIOR)).toBe(true);
+  it('receivesAlertKind', () => {
     expect(receivesAlertKind({ role: 'leader' }, 'dnc')).toBe(false);
     expect(receivesAlertKind({ role: 'leader' }, 'newp_assign')).toBe(true);
     expect(receivesAlertKind({ role: 'quad' }, 'dnc')).toBe(true);

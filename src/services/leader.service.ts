@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { assertCan, cohortScoped, isQuadOversight, canAccessGrade, canAccessGender, canSetViewGrades, quadGenderOf, quadGradesOf, leaderInScope, assertLeaderInScope } from './access-control';
+import { assertCan, cohortScoped, isQuadOversight, canAccessGrade, canSetViewGrades, quadGenderOf, quadGradesOf, leaderInScope, assertLeaderInScope } from './access-control';
 import type { ILeaderRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import { MINISTRY_CONFIG_DEFAULTS, gradeRange, assertGradesInRange } from '../core/ministry-config';
 import type { Leader } from '../core/entities/leader';

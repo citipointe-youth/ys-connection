@@ -5,7 +5,6 @@ import type { IStudentRepository, ILeaderRepository, IConnectionRepository, ISet
 import type { Route, WriteTarget, AuthedRequest } from '../api/http/types';
 import { seesAll, cohortScoped, canAccessStudent, leaderInScope } from './access-control';
 
-export type { WriteTarget };
 export interface WriteScope { assert(actor: Actor, t: WriteTarget): Promise<void> }
 
 const ids = (v: unknown[] | undefined): string[] => (v ?? []).filter((x): x is string => typeof x === 'string' && x !== '');
