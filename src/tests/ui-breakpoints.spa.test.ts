@@ -31,4 +31,29 @@ describe('L3 breakpoints', () => {
     expect(css).toContain('@media(min-width:1024px){html{font-size:17px}}');
     expect(css).toContain('@media(min-width:1366px){html{font-size:18px}}');
   });
+  // Y9 (IP-B4): hover only where it exists; 44 on touch, 32 on a fine pointer (.btn keeps 44).
+  it('every :hover rule sits inside @media(hover:hover)', () => {
+    const body = css.slice(css.indexOf('<style>') + 7).replace(/\/\*[\s\S]*?\*\//g, '');
+    const stack: string[] = [];
+    const bad: string[] = [];
+    let buf = '';
+    for (const ch of body) {
+      if (ch === '{') {
+        const sel = buf.trim();
+        if (/:hover/.test(sel) && !sel.startsWith('@') && !stack.some((a) => a.startsWith('@media(hover:hover)'))) bad.push(sel);
+        stack.push(sel); buf = '';
+      } else if (ch === '}') { stack.pop(); buf = ''; }
+      else if (ch === ';') buf = '';
+      else buf += ch;
+    }
+    expect(bad).toEqual([]);
+  });
+  it('fine pointer: chips and icon buttons 32; touch: 44', () => {
+    expect(css).toContain('@media(pointer:fine){.fc,.tbbtn,.btn-icon{min-height:32px;min-width:32px}}');
+    const at = css.indexOf('@media(pointer:coarse){\n');
+    const coarse = css.slice(at, css.indexOf('\n}', at));
+    expect(coarse).toContain('.fc,.tbbtn,.btn-icon,.btn-sm,details>summary{min-height:44px}');
+    expect(coarse).toContain('.btn-sm,.btn-icon{min-width:44px}');
+    expect(coarse).not.toMatch(/:40px/);
+  });
 });

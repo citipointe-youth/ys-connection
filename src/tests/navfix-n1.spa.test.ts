@@ -234,7 +234,7 @@ describe('B14 coarse-pointer targets', () => {
     expect(coarse).toMatch(/button\[onclick="go\('trends'\)"\][^{]*\{[^}]*min-height:44px;min-width:31px/);
     expect(coarse).toContain('.filter-row .fc{padding-inline:5px}');
     expect(coarse).toContain('.filter-row{gap:4px}');
-    expect(coarse).toContain('.vg-bar .fc{min-height:40px;min-width:31px}');
+    expect(coarse).toContain('.vg-bar .fc{min-height:44px;min-width:31px}'); // L3 IP-B4: 44 on touch, no 40 left
   });
 });
 
