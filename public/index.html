@@ -377,7 +377,7 @@ html{-webkit-tap-highlight-color:transparent}
 .btn:active,.li:active,.fc:active,.tbbtn:active{transform:scale(.97);transition:transform var(--t-press) var(--ease-out)}
 [aria-busy=true]{opacity:1;pointer-events:none;cursor:progress}
 .btn .spin{width:14px;height:14px;border-width:2px;border-color:currentColor;border-top-color:transparent}
-.btn-err{font-size:var(--f-13);color:var(--bad);margin-top:6px}
+.btn-err{font-size:var(--f-13);color:var(--bad);margin-top:6px;flex-basis:100%}
 
 /* Respect reduced-motion: keep the spinner (it conveys loading state) but drop
    decorative transitions/animations. */
@@ -399,7 +399,7 @@ html{-webkit-tap-highlight-color:transparent}
 
 /* Toast */
 #toast{position:fixed;bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));left:50%;transform:translateX(-50%) translateY(8px);background:#111827;color:#fff;padding:10px 14px;border-radius:var(--r);font-size:14px;font-weight:400;pointer-events:none;opacity:0;transition:opacity var(--t-toast) var(--ease-out),transform var(--t-toast) var(--ease-out);z-index:300;width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:8px;line-height:1.35}
-#toast.show.t-bad{pointer-events:auto;cursor:pointer}
+#toast.show{pointer-events:auto}#toast.show.t-bad{cursor:pointer}
 .toast-act{pointer-events:auto;background:none;border:0;color:#93c5fd;font:inherit;font-weight:600;padding:4px 6px;margin:-4px -6px -4px 4px;min-height:32px;cursor:pointer}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 @media(min-width:1024px){#toast{bottom:calc(24px + var(--kb,0px));max-width:480px}}
@@ -841,7 +841,7 @@ button.st{cursor:pointer;min-height:44px;font-weight:600}
 #lk-list .lk-row:has(.lk-st) .lk-nm{display:block;white-space:nowrap;text-overflow:ellipsis}
 #lk-list .lk-row:has(.btn+.btn) .lk-chip{display:none}
 .lk-st .ic-s{width:12px;height:12px;vertical-align:-2px}
-.lk-st.grey{color:var(--ink-3)}.lk-st.wait{color:#92400e}.lk-st.ok{color:#047857}.lk-st.bad{color:#b91c1c}.lk-st.prac{color:var(--ink-2)}
+.lk-st.grey{color:var(--ink-3)}.lk-st.wait{color:var(--warn)}.lk-st.ok{color:var(--ok)}.lk-st.bad{color:var(--bad)}.lk-st.prac{color:var(--ink-2)}
 .lk-done{margin-top:6px}
 .lk-done summary{list-style:none;cursor:pointer;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font-size:13px;color:var(--ink-2);font-weight:600;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;min-height:40px;box-sizing:border-box}
 .lk-done summary::-webkit-details-marker{display:none}
@@ -3334,7 +3334,7 @@ document.addEventListener('keydown', (e) => {
 });
 // L3 LT-Q10: Ctrl/Cmd+Enter in a note clicks its box's save button ([data-ce] inside [data-ce-box] or the sheet).
 function _ceSave(e) {
-  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || !e.target || e.target.tagName !== 'TEXTAREA') return;
+  if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey) || !e.target || e.target.tagName !== 'TEXTAREA') return;
   const box = e.target.closest('[data-ce-box], .mo-box'), b = box && box.querySelector('[data-ce]');
   if (!b || b.disabled || b.getAttribute('aria-busy') === 'true') return;
   e.preventDefault(); b.click();
@@ -12320,7 +12320,7 @@ function _lkRowHtml(p) {
   if (p.checkedIn) line = act && act.status !== 'cancelled' ? act : { status: 'mirror' };
   else if (act && ['queued', 'refused', 'unclear'].includes(act.status)) line = act;
   const sending = !!act && act.status === 'queued' && _lkSending(LINK.svc, p.personId);
-  const lineHtml = sending ? '<div class="lk-st wait">Saving…</div>' : line ? `<div class="lk-st ${_lkStatusTone(line)}">${_lkStatusHtml(line, _lkLastSeen())}</div>` : '';
+  const lineHtml = sending ? '<div class="lk-st wait">Sending…</div>' : line ? `<div class="lk-st ${_lkStatusTone(line)}">${_lkStatusHtml(line, _lkLastSeen())}</div>` : '';
   // B6 / T-30: Undo only while the tap is still on this phone or the check-in is still pending (a cancel); every
   // checked-in row (not just queued) also offers Check out, which anyone on the door may do.
   const queued = !!act && act.status === 'queued';
