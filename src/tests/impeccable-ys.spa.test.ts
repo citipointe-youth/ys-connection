@@ -54,8 +54,9 @@ describe('#3 sheets are dialogs: focus in, background inert, focus back', () => 
     const app: any = { style: {}, inert: false };
     const root: any = { _onClose: null, innerHTML: '', querySelector: (s: string) => (s === '.mo-box' ? box : overlay) };
     const document: any = { activeElement: opener, body: {}, getElementById: (id: string) => (id === 'app' ? app : root) };
+    // L3 Y10 (Y-?7): modal() draws its close button with icN.
     const fns = new Function('document', 'window', 'setTimeout', 'clearTimeout',
-      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
+      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nfunction icN() { return ''; }\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
     return { fns, log, title, box, app, root, document };
   };
   it('modal() marks the box role=dialog aria-modal, labels it by its title, makes #app inert and focuses the box', () => {
@@ -86,9 +87,10 @@ describe('#4 text colours reach 4.5:1', () => {
     .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
   const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number]; return (x + 0.05) / (y + 0.05); };
   const tok = (n: string) => html.match(new RegExp(`--${n}:(#[0-9a-f]{6})`))![1]!;
-  it('--ink-faint, --ink-mid and --danger on white, paper, paper-dark and chip', () => {
-    for (const fg of ['ink-faint', 'ink-mid', 'danger']) for (const bg of ['#ffffff', tok('paper'), tok('paper-dark'), tok('chip')]) {
-      if (fg === 'danger' && bg !== '#ffffff' && bg !== tok('paper')) continue; // red text sits on cards and the page
+  // L3 DS-X1: the shared token names (ink-3/ink-2/bad on white, page, surface-2 and accent-tint; --line is a border, never a fill under text).
+  it('--ink-3, --ink-2 and --bad on white, page, surface-2 and accent-tint', () => {
+    for (const fg of ['ink-3', 'ink-2', 'bad']) for (const bg of ['#ffffff', tok('page'), tok('surface-2'), tok('accent-tint')]) {
+      if (fg === 'bad' && bg !== '#ffffff' && bg !== tok('page')) continue; // red text sits on cards and the page
       expect(ratio(tok(fg), bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
   });
@@ -180,9 +182,11 @@ describe('#5 Connection Audit tabs and chips', () => {
   });
   it('touch targets 44px; the scope label, caption and footer are at least the 11px floor', () => {
     expect(html).toContain('@media(pointer:coarse){.ca-tabs .tbbtn,.ca-scope .fc,.ca-quads .fc,.ca-scope-sel{min-height:44px}');
-    expect(html).toMatch(/\.ca-scope-lb\{[^}]*font-size:var\(--t-micro\)/);
-    expect(html).toMatch(/\.ca-cap\{font-size:var\(--t-micro\)/);
-    expect(html).toMatch(/\.ca-foot\{display:block;font-size:var\(--t-label\)/);
+    // L3 DS-Q7: the label size is the shared --f-12.
+    expect(html).toMatch(/\.ca-scope-lb\{[^}]*font-size:var\(--f-12\)/);
+    // L3 DS-X1: --t-micro / --t-label are --f-12.
+    expect(html).toMatch(/\.ca-cap\{font-size:var\(--f-12\)/);
+    expect(html).toMatch(/\.ca-foot\{display:block;font-size:var\(--f-12\)/);
     expect(html).not.toMatch(/\.ca-chip2\{[^}]*font-size/);
   });
   it('quick wins: the chevl icon exists; the Term report says "1 person"', () => {
@@ -207,8 +211,9 @@ describe('UI diff review L2 / L3', () => {
     const app: any = { style: {}, inert: false };
     const root: any = { _onClose: null, innerHTML: '', querySelector: (s: string) => (s === '.mo-box' ? box : { addEventListener() {} }) };
     const document: any = { activeElement: field, body: {}, getElementById: (id: string) => (id === 'app' ? app : root) };
+    // L3 Y10 (Y-?7): modal() draws its close button with icN.
     const f = new Function('document', 'window', 'setTimeout', 'clearTimeout',
-      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
+      `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nfunction icN() { return ''; }\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
     f.modal('<p>x</p>'); f.closeModal();
     expect(log).toEqual(['box']);
   });

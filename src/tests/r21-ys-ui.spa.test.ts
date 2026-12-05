@@ -27,7 +27,8 @@ describe('L1-1 Setup leader cards: same outer size, ~3.5 student rows', () => {
     expect(css('.connect-add-btn')).toContain('flex:none');
   });
   it('>= 540px (2-3 column grid) keeps the full meta line with the Add bar below it', () => {
-    expect(HTML).toContain('@media(min-width:540px){.connect-leader-sub{flex-wrap:wrap;row-gap:4px}.connect-leader-meta{flex-basis:100%;justify-content:space-between}.connect-add-btn{flex:1 1 100%;font-size:13px}}');
+    // L3 Y table: breakpoints 600 / 1024 / 1366 only (was 540 / 599).
+    expect(HTML).toContain('@media(min-width:600px){.connect-leader-sub{flex-wrap:wrap;row-gap:4px}.connect-leader-meta{flex-basis:100%;justify-content:space-between}.connect-add-btn{flex:1 1 100%;font-size:13px}}');
   });
   it('student rows are 39px (38 + rule) with 36px Profile/remove buttons; the list window shows 3.5 rows', () => {
     const row = px(css('.connect-stud-row'), 'min-height');
@@ -53,7 +54,7 @@ describe('L1-1 Setup leader cards: same outer size, ~3.5 student rows', () => {
 
 describe('L1-2 Accounts rows on a phone', () => {
   it('under 600px a row is one line: name/username left, icons right, pill in the username row, text ellipsised', () => {
-    const m = HTML.match(/@media\(max-width:599px\)\{\.rc\.rc-row\{([^}]*)\}([^\n]*)/);
+    const m = HTML.match(/@media\(max-width:599\.98px\)\{\.rc\.rc-row\{([^}]*)\}([^\n]*)/);
     expect(m).not.toBeNull();
     expect(m![1]).toContain('display:grid');
     expect(m![1]).toContain('grid-template-rows:auto auto');

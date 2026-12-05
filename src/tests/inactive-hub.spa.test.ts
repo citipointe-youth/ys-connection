@@ -108,7 +108,8 @@ describe('compact tiles (3 Dec follow-up)', () => {
     expect(card(F, row())).toContain('class="hub-acts"');
     const css = HTML.match(/^\.hub-acts \.btn-sm\{[^}]*\}/m)![0];
     expect(css).toMatch(/min-height:32px/);
-    expect(HTML).toMatch(/\.btn:focus-visible\{outline:2px/);
+    // L3 DS-B7: one shared focus-ring rule lists .btn.
+    expect(HTML).toMatch(/\.btn:focus-visible[^{]*\{outline:2px/);
   });
 });
 

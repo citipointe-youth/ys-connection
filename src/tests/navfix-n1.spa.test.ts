@@ -14,7 +14,7 @@ function notices(opts: { post?: (b: any) => Promise<any> } = {}) {
     var localStorage = { getItem: (k) => (k in env.store ? env.store[k] : null), setItem: (k, v) => { env.store[k] = String(v); }, removeItem: (k) => { delete env.store[k]; } };
     var API = { post: (p, b, t, q, k) => { env.posts.push({ p, b, k, stored: env.store['ysc.ntDraft.u1'] }); return env.post ? env.post(b) : Promise.resolve({ id: b.requestId }); }, get: async () => [] };
     var Cache = { del: () => {}, getStale: () => [] };
-    var toast = (m) => env.toasts.push(m);
+    var toast = (m) => env.toasts.push(m), toastErr = toast; // L3 Y12: error paths call toastErr
     var _here = () => ({ p: S.page }), _still = (h) => h.p === S.page;
     var _lkUuid = () => 'rid-' + (++env.n);
     var esc = (s) => String(s).replace(/</g, '&lt;');
@@ -92,7 +92,7 @@ function bus() {
     var _busBlockWrite = () => false, _busBulkCount = () => {}, _busQs = () => '', _busTripQs = () => '', busRefresh = async () => {};
     var API = { post: () => (env.post ? env.post() : Promise.resolve({})) };
     var _busSend = () => (env.post ? env.post() : Promise.resolve({}));
-    var closeModal = () => { env.closes++; }, toast = (m) => env.toasts.push(m);
+    var closeModal = () => { env.closes++; }, toast = (m) => env.toasts.push(m), toastErr = toast; // L3 Y12: error paths call toastErr
     var _here = () => ({ mo: env.mo }), _stillSheet = (h) => !!h.mo && h.mo === env.mo;
     var document = { getElementById: () => null };
     ${fns(['busBulkSave', 'busSaveMyCarStops'])}
@@ -122,6 +122,7 @@ function navWorld(page: string) {
   const env: any = { asks: [] as string[], answer: true, pending: 0, pushed: 0, renders: 0, raw: {}, resets: 0 };
   const f = new Function('env', `
     var S = { user: { id: 'u1' }, page: ${JSON.stringify(page)} }, NAV = { stack: [] };
+    var window = { scrollY: 0 }, _navRestore = () => {}; // L3 Y18: a pushed snapshot keeps the scroll; Back restores it
     var LINK = { gid: 'g1', rf: null, rfd: {}, ik: null };
     var history = { pushState() { env.pushed++; }, back() { env.pending++; }, go() {} };
     var document = { querySelector: () => null };
@@ -234,7 +235,7 @@ describe('B14 coarse-pointer targets', () => {
     expect(coarse).toMatch(/button\[onclick="go\('trends'\)"\][^{]*\{[^}]*min-height:44px;min-width:31px/);
     expect(coarse).toContain('.filter-row .fc{padding-inline:5px}');
     expect(coarse).toContain('.filter-row{gap:4px}');
-    expect(coarse).toContain('.vg-bar .fc{min-height:40px;min-width:31px}');
+    expect(coarse).toContain('.vg-bar .fc{min-height:44px;min-width:31px}'); // L3 IP-B4: 44 on touch, no 40 left
   });
 });
 
