@@ -42,6 +42,10 @@ describe('L3 Ctrl/Cmd+Enter saves a note', () => {
     b.disabled = false; b.getAttribute = (k: string) => (k === 'aria-busy' ? 'true' : null);
     _ceSave(ev({ ctrlKey: true }, b)); expect(b.n).toBe(0);
   });
+  it('L3 fix N8: Ctrl+Enter mid IME composition does nothing', () => {
+    const b = button();
+    _ceSave(ev({ ctrlKey: true, isComposing: true }, b)); expect(b.n).toBe(0);
+  });
   it('the listener is wired and three save buttons carry data-ce', () => {
     expect(html).toContain("document.addEventListener('keydown', _ceSave)");
     expect(html.match(/ data-ce[ >]/g)!.length).toBeGreaterThanOrEqual(3);
