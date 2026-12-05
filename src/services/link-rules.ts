@@ -494,8 +494,9 @@ export function genderFixes<S extends MatchStudent>(roster: LinkRosterRow[], stu
  * manual/ignored row, or an auto row that is still an active student.
  * I-2 gap 1 (DNC hold): an inactive student row with consent contact/all keeps its auto/ambiguous student (the sticky DNC flag
  * stays on the student, fail closed: a new active same-name row stays unmatched). A released one (none/ambiguous) is re-found by
- * name + gender only (not grade: an inactive row's grade is stale) when exactly one free student fits and no active roster row has
- * the same name key; while it stays released, an active row with its name key is never auto-matched (Y5-S2, fail closed).
+ * name + gender only (not grade: an inactive row's grade is stale) when exactly one free student fits, even if an active roster row
+ * has the same name key (IA-88: the student stays held by a DNC row); while a none/ambiguous DNC row has the name key, an active
+ * row with that key is never auto-matched (Y5-S2, fail closed).
  */
 export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): MatchChange[] {
   const studentIds = new Set(students.map((s) => s.id));
@@ -524,8 +525,10 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
   });
   // Students another row still points at (the unique index allows one person per student).
   const taken = new Set(state.filter((x) => x.studentId).map((x) => x.studentId!));
-  // Y5-S2: a name key with a released DNC row: an active same-name row never auto-matches (fail closed, IA-5; the admin matches by hand).
-  const dncKeys = new Set(state.filter((x) => dncHold(x.r) && !x.studentId).map((x) => nameKey(x.r.firstName, x.r.lastName)));
+  // Y5-S2: a name key with a released (none/ambiguous) DNC row: an active same-name row never auto-matches (fail closed, IA-5;
+  // the admin matches by hand). An `ignored` DNC row does not block.
+  const dncKeys = new Set(state.filter((x) => dncHold(x.r) && !x.studentId && (x.match === 'none' || x.match === 'ambiguous'))
+    .map((x) => nameKey(x.r.firstName, x.r.lastName)));
 
   const changes: MatchChange[] = [];
   for (const x of state) {
@@ -534,7 +537,7 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
     if (dncHold(r) && !studentId && (match === 'none' || match === 'ambiguous')) {
       const k = nameKey(r.firstName, r.lastName); // re-find only: never a tie-break, never a new 'ambiguous'
       const hits = (byKey.get(k) ?? []).filter((s) => genderFits(r.gender, s.gender) && !taken.has(s.id));
-      if (!rosterKeyCount.get(k) && hits.length === 1) { studentId = hits[0]!.id; match = 'auto'; taken.add(studentId); }
+      if (hits.length === 1) { studentId = hits[0]!.id; match = 'auto'; taken.add(studentId); }
     } else if (eligible(r) && (match === 'none' || match === 'ambiguous')) {
       const k = nameKey(r.firstName, r.lastName);
       const fits = (byKey.get(k) ?? []).filter((s) => genderFits(r.gender, s.gender));
