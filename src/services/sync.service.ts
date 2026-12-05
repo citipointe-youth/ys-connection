@@ -132,8 +132,9 @@ export function makeSyncService(d: SyncDeps) {
       // Link purges first, then each job; each in its own try/catch and timeout; never throws. Logs the job name only.
       const start = Date.now();
       for (const j of [{ name: 'link', run: () => d.link.housekeep() }, ...(d.jobs ?? [])]) {
-        if (Date.now() - start >= HOUSEKEEP_BUDGET_MS) break; // the rest run at the next trigger
-        try { await withTimeout(j.run(), HOUSEKEEP_JOB_MS); }
+        const left = HOUSEKEEP_BUDGET_MS - (Date.now() - start);
+        if (left <= 0) break; // the rest run at the next trigger
+        try { await withTimeout(j.run(), Math.min(HOUSEKEEP_JOB_MS, left)); }
         catch { await d.errorLog?.record({ category: j.name === 'link' ? 'link' : 'server', code: 'housekeep-failed', route: `housekeep:${j.name}`, count: 1 }); }
       }
     },
