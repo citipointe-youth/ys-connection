@@ -162,6 +162,10 @@ export class SupabaseLinkRepository implements ILinkRepository {
         update link_outbox set note = null
         where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and note is not null
           and status in ('sent','refused','shadowed','cancelled','unclear')`,
+      // L2 T20a: a phone edit's number, the backstop behind takeNote (the row itself stays, like any non-intake row).
+      () => this.sql`
+        update link_outbox set note = null
+        where type = 'phoneEdit' and note is not null and status in ('sent','refused','cancelled','unclear')`,
       () => this.sql`
         update link_outbox set note = null
         where status in ('sent','refused','shadowed','cancelled') and note is not null
@@ -179,6 +183,16 @@ export class SupabaseLinkRepository implements ILinkRepository {
     let bad = false;
     for (const q of steps) { try { await q(); } catch { bad = true; } }
     if (bad) throw new Error('housekeep');
+  }
+
+  async takeNote(id: string): Promise<string | null> {
+    const rows = await this.sql`
+      with old as (select id, note from link_outbox where id = ${id} for update)
+      update link_outbox o set note = null from old where o.id = old.id and old.note is not null
+      returning old.note`;
+    const n = rows[0]?.note as string | null | undefined;
+    if (n == null) return null;
+    try { return maybeDecrypt(n, noteAad(id)); } catch { logger.warn('takeNote: note unreadable', { id }); return null; }
   }
 
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {

@@ -1,6 +1,8 @@
 // L2 T19-T20 (T-1, LINK_REV 29): phoneEdit, the one new Elvanto writer. Numbers are 0400 000 0xx fakes only.
 import { describe, it, expect, vi } from 'vitest';
 import { makeLinkService } from '../services/link.service';
+import { makeSyncService } from '../services/sync.service';
+import { textFor } from '../services/error-log-text';
 import { makeDnc } from '../services/dnc';
 import { auMobile } from '../services/link-rules';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
@@ -51,7 +53,8 @@ async function setup(o: { rev?: number; caps?: Capabilities; modules?: Record<st
     limiter: { isBlocked: () => false }, now, dnc, connections: conns });
   if (!o.noConsole) await link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
     pollSeconds: 60, capabilities: o.caps ?? CAPS, linkRev: o.rev ?? 29 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
-  return { link, svc, settings, students };
+  const sync = makeSyncService({ link, settings, students, users, now });
+  return { link, svc, sync, settings, students };
 }
 let idn = 100;
 const item = (personId: string, note: string | null = '0400 000 011', field = 'mobile') =>
@@ -122,5 +125,91 @@ describe('phoneEdit accept (design 5.3)', () => {
   it('with liveLink off the batch is refused', async () => {
     const h = await setup({ modules: { liveLink: false } });
     await expect(h.svc.batch(actor('admin'), { device: { id: 'd', label: 'x' }, sentAt: NOW.toISOString(), items: [item(P_OK)] })).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
+  });
+});
+
+describe('phoneEdit store, wipe, unclear (design 5.3, T20a)', () => {
+  const KEY = (id: string) => `setField:ys:${id}`;
+  async function sent(h: H, field = 'mobile', note = '0400000011', personId = P_OK) {
+    const r = await one(h, item(personId, note, field));
+    const claimed = await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: CAPS, linkRev: 29 }, max: 20, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    expect(claimed.find((x) => x.row.id === r.id)?.row.note).toBe(note); // decrypted only inside claim()
+    return r.id as string;
+  }
+  const res = (h: H, results: unknown[]) => h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results });
+
+  it('sent stores the number on the student and the note is gone; already does the same', async () => {
+    const h = await setup();
+    const a = await sent(h);
+    await res(h, [{ id: a, outcome: 'sent', sentLogKey: KEY(a) }]);
+    expect((await h.students.findById('sOK'))!.mobile).toBe('0400000011');
+    expect(h.link._peekNote(a)).toBeNull();
+    const b = await sent(h, 'parentPhone', '0400000012');
+    await res(h, [{ id: b, outcome: 'already' }]);
+    expect((await h.students.findById('sOK'))!.parentPhone).toBe('0400000012');
+    expect(h.link._peekNote(b)).toBeNull();
+  });
+  it('refused and unclear do not store, and the note is gone; retry keeps it', async () => {
+    const h = await setup();
+    const a = await sent(h, 'mobile', '0400000013');
+    await res(h, [{ id: a, outcome: 'refused', reason: 'unknown' }]);
+    const b = await sent(h, 'parentPhone', '0400000014');
+    await res(h, [{ id: b, outcome: 'unclear', sentLogKey: KEY(b) }]);
+    expect(await h.students.findById('sOK')).toMatchObject({ mobile: '0400000001', parentPhone: '0400000002' });
+    expect([h.link._peekNote(a), h.link._peekNote(b)]).toEqual([null, null]);
+    const c = await sent(h, 'mobile', '0400000015');
+    await res(h, [{ id: c, outcome: 'retry', retrySeconds: 60, reason: 'console-busy' }]);
+    expect(h.link._peekNote(c)).toBe('0400000015');
+    expect((await h.students.findById('sOK'))!.mobile).toBe('0400000001');
+  });
+  it('a sent edit whose roster row is no longer matched stores nothing, silently', async () => {
+    const h = await setup();
+    const a = await sent(h);
+    await h.link.setMatches([{ personId: P_OK, studentId: null, match: 'none' }]);
+    await res(h, [{ id: a, outcome: 'sent', sentLogKey: KEY(a) }]);
+    expect((await h.students.findById('sOK'))!.mobile).toBe('0400000001');
+    expect(h.link._peekNote(a)).toBeNull();
+  });
+  it('takeNote is one-shot', async () => {
+    const h = await setup();
+    const r = await one(h, item(P_OK, '0400000016'));
+    expect(await h.link.takeNote(r.id)).toBe('0400000016');
+    expect(await h.link.takeNote(r.id)).toBeNull();
+  });
+  it('housekeeping alone wipes a Saved, a refused and an unclear phoneEdit note (takeNote stubbed out)', async () => {
+    const h = await setup();
+    h.link.takeNote = async () => null;
+    const a = await sent(h, 'mobile', '0400000017');
+    const b = await sent(h, 'parentPhone', '0400000018');
+    const c = await sent(h, 'mobile', '0400000019', P_DNC);
+    await res(h, [{ id: a, outcome: 'sent', sentLogKey: KEY(a) }, { id: b, outcome: 'refused', reason: 'unknown' },
+      { id: c, outcome: 'unclear', sentLogKey: KEY(c) }]);
+    expect(h.link._peekNote(a)).toBe('0400000017');
+    await h.link.housekeep();
+    expect([h.link._peekNote(a), h.link._peekNote(b), h.link._peekNote(c)]).toEqual([null, null, null]);
+    expect(await h.link.getAction(c)).toBeTruthy(); // the unclear row waits for its resolve
+  });
+  it('an unclear phoneEdit: the admin card names the student (F-10); Landed queues an unclearMark with push null', async () => {
+    const h = await setup();
+    const a = await sent(h);
+    await res(h, [{ id: a, outcome: 'unclear', sentLogKey: KEY(a) }]);
+    const card = (await h.svc.listActions(actor('admin'), { status: 'unclear' })).find((x: any) => x.id === a) as any;
+    expect(card.name).toBe('Ok Sample');
+    const caps = { ...CAPS, unclearMark: 'live' } as Capabilities;
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: caps, linkRev: 29 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    expect(await h.svc.resolveUnclear(actor('admin'), a, { landed: true })).toMatchObject({ ok: true, status: 'sent', marked: true });
+    const [mark] = await h.link.listActions({ types: ['unclearMark'] });
+    expect(mark!.payload).toEqual({ ref: a, landed: true, sentLogKey: KEY(a), push: null });
+    expect((await h.students.findById('sOK'))!.mobile).toBe('0400000001'); // the number arrives with the next import (OP-5)
+  });
+  it('no link log row holds the number; the unclear Error log line is in words', async () => {
+    const h = await setup();
+    const a = await sent(h);
+    await res(h, [{ id: a, outcome: 'sent', sentLogKey: KEY(a) }]);
+    expect(JSON.stringify(await h.link.listLog({ from: '2000-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z', limit: 500 }))).not.toContain('0400000011');
+    expect(textFor('link', 'unclear', 'phoneEdit', null, 2).line1).toBe('2 phone saves may not have reached Elvanto');
+    expect(textFor('link', 'unclear', 'phoneEdit', null, 1).line1).toBe('1 phone save may not have reached Elvanto');
   });
 });

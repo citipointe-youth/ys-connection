@@ -566,7 +566,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     }
     if (isIntakeType(r.type)) return { kind: null, id: null, name: r.resultName ?? null }; // rev 24: the family's name an unclear result carried
     if (r.type === 'doorSearch') return { kind: null, id: null, name: null }; // X19: the family is in the plan, not the roster; rev 20: the typed name stays in the note
-    if (MEMBER_TYPES.includes(r.type)) {
+    if (MEMBER_TYPES.includes(r.type) || r.type === 'phoneEdit') { // L2 F-10: an unclear phone edit names the student
       const x = (await c.roster()).find((y) => y.personId === p.personId);
       return { kind: 'person', id: p.personId ?? null, name: x ? fullName(x) : null };
     }
@@ -1462,7 +1462,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (row.status !== 'unclear') throw new ConflictError('This is no longer waiting for a check.');
       // Rev 27 (2b): tell the console's own sent-log too, so its hold clears and the day re-pushes. The key and the push come from THIS row,
       // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) has nothing in the console's log.
-      const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice'].includes(row.type) ? unclearMarkPayload(row, b.data.landed) : null;
+      const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit'].includes(row.type) ? unclearMarkPayload(row, b.data.landed) : null;
       const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id, outcome: 'resolved', landed: b.data.landed }], c.t);
       if (!res.applied.includes(id)) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
       let marked = false;

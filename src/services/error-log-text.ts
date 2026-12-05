@@ -137,6 +137,8 @@ const FALLBACK_SERVER: Entry = ['later', 'An error with no description yet ({cod
 const FALLBACK_LINK: Entry = ['later', 'The console refused {type} ({code})', `Admin > Elvanto link shows the console's own words.${TELL}`];
 
 const lc = (s: string) => s.toLowerCase().replace('elvanto link action', 'Elvanto link action'); // proper noun mid-sentence
+// L2 T20a: an unclear phone edit (the number is gone from YS; the next import brings it if it landed).
+const PHONE_UNCLEAR: Entry = ['now', ['1 phone save may not have reached Elvanto', '{n} phone saves may not have reached Elvanto'], UNCLEAR_FIX];
 const own = <T>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined); // codes can be untrusted
 function label(route: string): string {
   const t = route.startsWith('POST /link/batch ') ? route.slice('POST /link/batch '.length) : route;
@@ -151,7 +153,7 @@ export function textFor(category: string, code: string, route: string, status: n
     else if (own(CLIENT, code)) e = CLIENT[code]!;
     else if (own(TEXT, code)) e = ['fyi', TEXT[code]![1], TEXT[code]![2]]; // a client copy of a server code: the server row acts
     else e = CLIENT.OTHER!;
-  } else e = own(TEXT, code) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
+  } else e = (category === 'link' && code === 'unclear' && route === 'phoneEdit' ? PHONE_UNCLEAR : own(TEXT, code)) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
   let tier = e[0];
   if (category === 'link' && code === 'too-old' && route === 'consentLookup') tier = 'fyi';
   if (category === 'link' && tier === 'later' && CONSENT_RAISE.has(route)) tier = 'now';

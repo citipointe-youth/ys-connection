@@ -113,6 +113,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     this.log = this.log.filter((l) => Date.parse(l.at) >= now - 400 * DAY);
     // X19: an intake row's note goes once it is final; the row itself after 14 days.
     for (const [id, { row }] of this.outbox) {
+      if (row.type === 'phoneEdit' && row.status !== 'pending' && row.status !== 'claimed') row.note = null; // L2 T20a: the wipe backstop
       if (!INTAKE.includes(row.type) || row.status === 'pending' || row.status === 'claimed') continue;
       row.note = null;
       if (row.status !== 'unclear' && Date.parse(row.createdAt) < now - 14 * DAY) this.outbox.delete(id);
@@ -366,6 +367,13 @@ export class InMemoryLinkRepository implements ILinkRepository {
     (target as unknown as Record<string, unknown>)[key] = value;
   }
   /** Test-only: the stored note as plaintext. */
+  async takeNote(id: string): Promise<string | null> {
+    const r = this.outbox.get(id)?.row;
+    if (!r || r.note == null) return null;
+    const n = r.note;
+    r.note = null;
+    return n;
+  }
   _peekNote(id: string): string | null { return this.outbox.get(id)?.row.note ?? null; }
 }
 

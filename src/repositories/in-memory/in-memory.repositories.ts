@@ -104,6 +104,10 @@ export class InMemoryStudentRepository
     s.graduatedAt = at;
     return true;
   }
+  async setPhone(id: string, field: 'mobile' | 'parentPhone', value: string): Promise<void> {
+    const s = this.store.get(id);
+    if (s) s[field] = value;
+  }
 }
 
 // ---------------------------------------------------------------------------
