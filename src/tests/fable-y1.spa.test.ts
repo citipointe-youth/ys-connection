@@ -27,7 +27,7 @@ function homeHarness(o: { hold?: string[]; role?: string; notices?: boolean; rea
     _homeError: () => { calls.homeError++; },
     fetch: (url: string) => { calls.urls.push(url); if ((o.hold || []).some((h) => url.startsWith(h))) return new Promise(() => {}); return Promise.resolve({ ok: true, json: async () => ({ results: {} }) }); },
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    _npStart: () => {}, _npDone: () => {}, _errReport: () => {}, _errRoute: () => '', _plainErr: (_m: any, _s: any, _c: any, said: string) => said,
+    _skel: () => '', /* L3 Y16: cold pages paint a skeleton */ _npStart: () => {}, _npDone: () => {}, _errReport: () => {}, _errRoute: () => '', _plainErr: (_m: any, _s: any, _c: any, said: string) => said,
     _validationText: () => null, _handleAuthExpired: () => {}, _moduleOffHit: () => {}, _moduleDisabledRefresh: () => {},
     _lsGet: () => null, _isAuthExpired: () => false,
   };

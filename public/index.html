@@ -383,6 +383,9 @@ html{-webkit-tap-highlight-color:transparent}
   .dots i{animation:none!important;opacity:1}
 }
 /* L3 DS-Q21: list rows fade in (stagger --i 0-5), counts keep their width, the autosave dots pulse */
+/* L3 FL-Q1: skeleton rows pulse by opacity; still under reduced motion (the global rule) */
+.skel-row{height:52px;border-radius:var(--r);background:var(--surface-2);margin-bottom:var(--s2);animation:skel 1.2s ease-in-out infinite alternate}
+@keyframes skel{to{opacity:.5}}
 @keyframes li-in{from{opacity:0;transform:translateY(4px)}}
 .li-in{animation:li-in var(--t-fade) var(--ease-out) both;animation-delay:calc(var(--i,0) * 20ms)}
 .count,.pbar-n,.stat-v,.tstat-v{font-variant-numeric:tabular-nums}
@@ -1067,20 +1070,29 @@ button.rc-go{padding:0;text-align:left}
 // while in flight, then snaps to 100% and fades. Only real network requests call this
 // (from API's r()); a Cache hit in API.get returns before ever calling r(), so cached
 // navigations never flash the bar. Ported from the camp app's #nprog driver.
-let _npCount = 0, _npTimer = null, _npVal = 0, _npFadeTimer = null, _npResetTimer = null;
+let _npCount = 0, _npTimer = null, _npVal = 0, _npFadeTimer = null, _npResetTimer = null, _npShowT = null;
 function _npStart() {
   _npCount++;
   if (_npCount > 1) return;
   const el = document.getElementById('nprog'); if (!el) return;
-  clearTimeout(_npFadeTimer); clearTimeout(_npResetTimer);
-  _npVal = 8; el.classList.add('on'); el.style.width = _npVal + '%';
-  clearInterval(_npTimer);
-  _npTimer = setInterval(() => { _npVal += Math.max(0.4, (90 - _npVal) * 0.09); if (_npVal >= 90) _npVal = 90; el.style.width = _npVal + '%'; }, 170);
+  clearTimeout(_npFadeTimer); clearTimeout(_npResetTimer); clearTimeout(_npShowT);
+  // L3 FL-Q1: the bar waits --delay-bar (150 ms), so a fast request never flashes it
+  _npShowT = setTimeout(() => {
+    _npShowT = null;
+    _npVal = 8; el.classList.add('on'); el.style.width = _npVal + '%';
+    clearInterval(_npTimer);
+    _npTimer = setInterval(() => { _npVal += Math.max(0.4, (90 - _npVal) * 0.09); if (_npVal >= 90) _npVal = 90; el.style.width = _npVal + '%'; }, 170);
+  }, 150);
+}
+// L3 FL-Q1: a cold page shows its title and four grey rows at once, not a blank page.
+function _skel(title) {
+  return `<div aria-busy="true">${title ? `<div class="ph"><h1>${esc(title)}</h1></div>` : ''}${'<div class="skel-row"></div>'.repeat(4)}</div>`;
 }
 function _npDone() {
   if (_npCount > 0) _npCount--;
   if (_npCount > 0) return;
   const el = document.getElementById('nprog'); if (!el) return;
+  if (_npShowT) { clearTimeout(_npShowT); _npShowT = null; el.classList.remove('on'); el.style.width = '0'; return; } // never shown (and a bar left fading from the last request goes)
   clearInterval(_npTimer); _npTimer = null;
   el.style.width = '100%';
   _npFadeTimer = setTimeout(() => {
@@ -2124,7 +2136,7 @@ function _noticesHtml(list) {
 async function renderNotices() {
   const _pg = S.page;
   let list = Cache.getStale('/notices');
-  if (list == null) { setApp(shell('')); try { list = await API.get('/notices'); } catch { list = []; } if (S.page !== _pg) return; }
+  if (list == null) { setApp(shell(_skel('Notices'))); try { list = await API.get('/notices'); } catch { list = []; } if (S.page !== _pg) return; }
   const d = _noticeSender() && _ntDraftGet();
   const warn = d && d.requestId !== _ntBusy ? `<div class="card"><div style="font-size:var(--f-13);color:var(--warn)">Not sure this went: <b>${esc(d.title || '')}</b></div>
     <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn btn-primary btn-sm" onclick="ntResend()">Send again</button><button type="button" class="btn btn-secondary btn-sm" onclick="ntDiscard()">Discard</button></div></div>` : '';
@@ -2444,7 +2456,7 @@ function _icMine() { const u = S.user ? S.user.id : null; if (_IC.uid !== u) Obj
 async function renderIdChecks() {
   _icMine(); _icLetGo();
   const h = _here();
-  if (!_IC.data) setApp(shell(''));
+  if (!_IC.data) setApp(shell(_skel('ID Checks')));
   else setApp(shell(_icListHtml(_IC.data, S.user.role === 'admin')));
   let d;
   try { d = await _icGet('/id-checks'); } catch (e) { if (_still(h)) setApp(shell(`<div class="sh">ID Checks</div><div class="card lk-d">${esc(e.message || 'Could not load.')}</div>`)); return; }
@@ -2508,7 +2520,7 @@ async function renderIdCheckLeader() {
   _icMine(); _icLetGo();
   if (!_IC.leaderId) { go('idchecks'); return; }
   const h = _here(), id = _IC.leaderId;
-  if (_IC.leader && _IC.leader.leader.id === id) setApp(shell(_icLeaderHtml(_IC.leader, S.user.id))); else setApp(shell(''));
+  if (_IC.leader && _IC.leader.leader.id === id) setApp(shell(_icLeaderHtml(_IC.leader, S.user.id))); else setApp(shell(_skel()));
   try {
     const path = '/id-checks/leaders/' + encodeURIComponent(id);
     let [d, list] = await Promise.all([_icGet(path), _IC.data ? _IC.data : _icGet('/id-checks')]);
@@ -4312,7 +4324,7 @@ async function renderHome() {
     _revalidateHome();
     return;
   }
-  setApp(shell(''));
+  setApp(shell(_skel()));
   // Cold load: warm the cache with ONE /batch request first, so _renderHomeInner's
   // per-path API.get calls all hit the cache instead of fanning out into 4-5 separate
   // requests. That login-time fan-out (multiplied across many simultaneous logins) is
@@ -5075,7 +5087,7 @@ async function renderConnect() {
     await loadConnectData(p => Promise.resolve(Cache.getStale(p)));
     if (!allFresh) _revalidateConnect();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('Connect')));
     await loadConnectData(p => API.get(p));
     if (S.page !== _pg) return;
   }
@@ -5603,7 +5615,7 @@ async function renderUpcomingBirthdays() {
     conns = Cache.getStale('/connections') || [];
     if (!allFresh) _revalidateBirthdays();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('Birthdays')));
     try { [students, leaders, conns] = await Promise.all([
       API.get('/students').catch(() => []),
       API.get('/leaders').catch(() => []),
@@ -5720,7 +5732,7 @@ async function renderMyStudents() {
     allStudents = Cache.getStale('/students') || [];
     if (!allFresh) _revalidateMyStudents();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('My students')));
     [leaders, allStudents] = await Promise.all([
       API.get('/leaders?pick=1').catch(() => []),
       API.get('/students').catch(() => []),
@@ -5951,7 +5963,7 @@ async function renderAtRisk() {
     allStu = Cache.getStale('/students') || [];
     if (!allFresh) _revalidateAtRisk();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('At risk')));
     try { allStu = await API.get('/students'); } catch {}
     if (S.page !== _pg) return;
   }
@@ -6019,7 +6031,7 @@ async function renderPrayers() {
     list = Cache.getStale('/prayers') || [];
     if (!allFresh) _revalidatePrayers();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('Prayers')));
     try { list = await API.get('/prayers'); } catch {}
     if (S.page !== _pg) return;
   }
@@ -6452,7 +6464,7 @@ async function renderStudents() {
     leaders = Cache.getStale('/leaders') || [];
     if (!allFresh) _revalidateStudents();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('Students')));
     [students, leaders] = await Promise.all([
       API.get('/students').catch(() => []),
       API.get('/leaders').catch(() => []),
@@ -6836,7 +6848,7 @@ async function renderTrends() {
     lgStats  = Cache.getStale('/lifegroups/stats');
     if (!allFresh) _revalidateTrends();
   } else {
-    if (!_allCached('/students')) setApp(shell(''));
+    if (!_allCached('/students')) setApp(shell(_skel('Trends')));
     [students, overview, trends, lgStats] = await Promise.all([
       API.get('/students').catch(() => []),
       API.get('/overview').catch(() => null),
@@ -7186,7 +7198,7 @@ async function renderImport() {
     history = Cache.getStale('/import/history') || [];
     if (!allFresh) _revalidateImport();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('Import')));
     try { history = await API.get('/import/history'); } catch {}
     if (S.page !== _pg) return;
   }
@@ -7767,7 +7779,7 @@ async function renderAdmin() {
     history = Cache.getStale('/import/history') || [];
     if (!allFresh) _revalidateAdmin();
   } else {
-    setApp(shell(''));
+    setApp(shell(_skel('Admin')));
     [settings, users, history] = await Promise.all([
       API.get('/settings').catch(() => ({})),
       API.get('/accounts/users').catch(() => []),
