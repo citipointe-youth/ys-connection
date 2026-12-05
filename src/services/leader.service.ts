@@ -222,7 +222,6 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       if (!canSetViewGrades(actor, existing, cfg ? cfg.ministryConfig.structure : undefined)) throw new ForbiddenError("You cannot change this leader's grade filter");
       const parsed = ViewGradesSchema.safeParse(input);
       if (!parsed.success) throw new BadRequestError('Pick at least one grade, or reset to your grades');
-      if (cohortScoped(actor)) assertLeaderInScope(actor, existing, cfg ? cfg.ministryConfig.structure : undefined); // BK-B1
 
       let grades: Grade[] | null = null;
       if (parsed.data.grades) {

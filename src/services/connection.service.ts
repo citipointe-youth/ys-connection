@@ -129,12 +129,6 @@ export function makeConnectionService(
     });
   }
 
-  // BK-B1: a quad login connects and removes in its own quad only (the student and the leader both).
-  const assertQuadPair = async (actor: Actor, student: { grade: number | null; gender: string }, leader: Leader) => {
-    const structure = (await settingsRepo.getSettings()).ministryConfig.structure;
-    if (!canAccessStudent(actor, student.grade, student.gender, structure)) throw new ForbiddenError('Not in your quad');
-    assertLeaderInScope(actor, leader, structure);
-  };
   return {
     async listByStudent(actor, studentId) {
       assertCan(actor, 'student:read');
@@ -204,7 +198,7 @@ export function makeConnectionService(
       if (!student) throw new NotFoundError('Student not found');
       const leader = await leaderRepo.findById(leaderId);
       if (!leader) throw new NotFoundError('Leader not found');
-      if (cohortScoped(actor)) await assertQuadPair(actor, student, leader); // BK-B1
+      // BK-B1: the write guard (write-scope.ts, L1 T12) refuses an out-of-quad student or leader before this runs.
 
       const existing = await connRepo.findByStudentAndLeader(studentId, leaderId);
       if (existing) throw new ConflictError('Connection already exists');
@@ -222,12 +216,7 @@ export function makeConnectionService(
 
     async unassign(actor, studentId, leaderId) {
       assertCan(actor, 'connection:write');
-      if (cohortScoped(actor)) { // BK-B1: load both first; a missing one is today's 404
-        const [student, leader] = await Promise.all([studentRepo.findById(studentId), leaderRepo.findById(leaderId)]);
-        if (!student) throw new NotFoundError('Student not found');
-        if (!leader) throw new NotFoundError('Leader not found');
-        await assertQuadPair(actor, student, leader);
-      }
+      // BK-B1: the write guard (write-scope.ts, L1 T12) refuses an out-of-quad pair before this runs.
       const deleted = await connRepo.deleteByStudentAndLeader(studentId, leaderId);
       if (!deleted) throw new NotFoundError('Connection not found');
       invalidateOverviewCache();
