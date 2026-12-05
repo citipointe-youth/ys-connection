@@ -32,7 +32,6 @@ const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text
 // 3 Dec hotfix 2 (Tom): the console holds an Inactive student (no mark) with no parent in the consent flow under this text (no buttons). At ingest
 // one with no service in 6 months (svc6m 0) is stored done, so only those who came to services stay in Needs action. Not known (null) stays.
 export const INACTIVE_FLAG = 'Inactive: no parent in the consent flow';
-const reasonOf = (r: { holds: readonly { text: string }[] }) => r.holds[0]?.text ?? '';
 const SVC_WINDOW_DAYS = 182;                  // "services in 6 months"
 const INTAKE: readonly string[] = INTAKE_TYPES;
 export const isIntakeType = (t: ActionType) => INTAKE.includes(t);
@@ -329,7 +328,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     async push(kind: 'intakePlan' | 'consentPlan', req: z.infer<typeof IntakePush> | z.infer<typeof ConsentPush>, settings: AppSettings) {
       if (settings.ministryConfig.modules.intakeAdmin !== 'on') return { applied: false };
       const mode: IntakeMode = kind === 'intakePlan' ? 'intake' : 'consent';
-      const rows: IntakeRowWrite[] = req.rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: reasonOf(r), outcome: 'outcome' in r ? r.outcome : '',
+      const rows: IntakeRowWrite[] = req.rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.holds[0]?.text ?? '', outcome: 'outcome' in r ? r.outcome : '',
         fromApp: 'fromApp' in r ? r.fromApp : false,
         declined: r.declined === true,
         hasText: mode === 'intake' && r.steps.some((s) => s.state === 'todo' && s.key.startsWith('complete:parent:')),

@@ -2,7 +2,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { planDnc, planDncLift, dncText, makeDncKind, makeDncLiftKind, makeDncFeedJob } from '../services/dnc-alert';
-import { can } from '../services/access-control';
 import { InMemoryNoticeRepository } from '../repositories/in-memory/in-memory.repositories';
 import { buildContainer } from '../container';
 import { buildRoutes } from '../api/http/router';
@@ -107,7 +106,7 @@ describe('L2 T25 dncFeed job', () => {
   const users = [user('uA', 'oversight'), { ...user('uQ', 'oversight'), quad: 'b79' }, user('uAdmin', 'admin'), { ...user('uOff', 'admin'), status: 'inactive' }];
   async function job(rows: unknown[]) {
     const notices = new InMemoryNoticeRepository(); await notices.init();
-    const run = makeDncFeedJob({ ...deps(rows), users: { findAll: async () => users as never }, can, notices }).run;
+    const run = makeDncFeedJob({ ...deps(rows), users: { findAll: async () => users as never }, notices }).run;
     return { notices, run };
   }
   it('one dnc row per connected leader (key, ref = student id); a second run adds none', async () => {
