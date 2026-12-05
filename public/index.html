@@ -81,8 +81,8 @@
    container, so overflow-y stays 'visible' and window is the sole scroller again, per
    the "Scroll handling" architecture note in CLAUDE.md. Don't revert to 'hidden' here. */
 html{scroll-padding-top:calc(var(--hdr-h,56px) + 12px);font-size:16px;-webkit-text-size-adjust:100%;overflow-x:clip;touch-action:pan-x pan-y;overscroll-behavior-y:contain}
-@media(min-width:768px){html{font-size:17px}}
-@media(min-width:1280px){html{font-size:18px}}
+@media(min-width:1024px){html{font-size:17px}}
+@media(min-width:1366px){html{font-size:18px}}
 /* overscroll-behavior-y:contain on the window scroller stops the native pull-to-refresh/
    rubber-band bounce from dragging the whole page up/down past the sticky header and
    fixed bottom nav (camp app hit the same "screen dragging" bug — same fix, ported here
@@ -107,7 +107,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .role-badge{background:rgba(255,255,255,.18);border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;text-transform:none;white-space:nowrap}
 .btn-icon{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;flex-shrink:0}
 .btn-icon:hover{background:rgba(255,255,255,.25)}
-@media(min-width:768px){.hdr{padding:0 28px}.hdr-top{height:56px}.hdr h1{font-size:20px}}
+@media(min-width:1024px){.hdr{padding:0 28px}.hdr-top{height:56px}.hdr h1{font-size:20px}}
 
 /* SVG icons */
 .ic-n,.ic-s,.ic-lg,.ic-xs{display:inline-block;vertical-align:middle;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -123,7 +123,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 
 /* Desktop nav — wraps; labels hidden below 1024px (icon-only). 14 Nov 2026: no max-height clip: on a laptop the larger root font wrapped More (the last pill) onto a row the 120px cap hid */
 .desk-nav{display:none}
-@media(min-width:768px){.desk-nav{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 10px}}
+@media(min-width:1024px){.desk-nav{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 10px}}
 .desk-nav a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-size:13px;font-weight:600;color:rgba(255,255,255,.75);cursor:pointer;transition:all .15s;white-space:nowrap}
 .desk-nav a.on,.desk-nav a:hover{background:rgba(255,255,255,.2);color:#fff}
 .desk-nav .ic-n{width:16px;height:16px}
@@ -134,7 +134,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* F-44: beats the old inline size/.75 on "Connections" (bottomNavItems) */
 .bot-nav a.on{color:var(--accent)}
 .bot-nav a .ic-n{transition:color .15s}
-@media(min-width:768px){.bot-nav{display:none}}
+@media(min-width:1024px){.bot-nav{display:none}}
 
 /* Page */
 /* Bottom padding must clear the fixed .bot-nav's real rendered height (~57-68px
@@ -150,8 +150,12 @@ input,select,textarea{font-family:inherit;font-size:inherit}
    entirely (.bot-nav is display:none there).
 */
 .pg{flex:1;padding:var(--s4) var(--s4) calc(var(--nav-h) + var(--s3) + var(--safe-b));max-width:680px;margin:0 auto;width:100%;overflow-x:clip} /* UI standard 2026-10-18: 64 + 12 = the old 76px, now tied to --nav-h */
-@media(min-width:768px){.pg{padding:20px 24px;max-width:1000px}}
-@media(max-width:767px){.pg:has(.pfab){padding-bottom:calc(164px + var(--safe-b))}} /* F-47f: the last prayer clears the Add Prayer pill */
+@media(min-width:600px){.pg{padding-inline:24px;max-width:720px}}
+@media(min-width:1024px){.pg{padding:20px 24px;max-width:1000px}}
+@media(min-width:1366px){.pg{padding-inline:32px}}
+.w-form{max-width:680px;margin-inline:auto}
+.w-list{max-width:720px;margin-inline:auto}
+@media(max-width:1023.98px){.pg:has(.pfab){padding-bottom:calc(164px + var(--safe-b))}} /* F-47f: the last prayer clears the Add Prayer pill */
 
 /* Cards */
 .card{background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:var(--s4);margin-bottom:var(--s3)}
@@ -160,7 +164,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 
 /* Stat grid */
 .stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:20px}
-@media(min-width:480px){.stat-grid{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:600px){.stat-grid{grid-template-columns:repeat(4,1fr)}}
 .stat{background:var(--surface);border-radius:var(--r-sm);box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:14px;text-align:center}
 .stat-v{font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:-.01em;color:var(--navy);line-height:1}
 .stat-l{font-size:var(--f-12);font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0;margin-top:4px}
@@ -273,7 +277,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 /* Modal */
 .mo-box:focus{outline:none}
 .mo{position:fixed;inset:0;background:rgba(8,14,25,.55);z-index:200;display:flex;align-items:flex-end;justify-content:center;padding-top:calc(env(safe-area-inset-top) + 24px)}
-@media(min-width:768px){.mo{align-items:center;padding:24px}}
+@media(min-width:600px){.mo{align-items:center;padding:24px}}
 /* Elvanto export guide — full-screen step viewer (Import screen + Connection Audit data tab) */
 .eg-wrap{position:fixed;inset:0;background:rgba(8,14,25,.62);z-index:210;display:none;align-items:center;justify-content:center;padding:12px}
 .eg-wrap.show{display:flex}
@@ -297,7 +301,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .eg-dots i{width:8px;height:8px;border-radius:999px;background:var(--surface-2);display:block;transition:.15s}
 .eg-dots i.on{background:var(--accent);width:20px}
 .mo-box{background:var(--surface);border-radius:20px 20px 0 0;width:100%;max-width:520px;max-height:100%;overflow-y:auto;padding:18px 18px max(18px,env(safe-area-inset-bottom));animation:rise .2s}
-@media(min-width:768px){.mo-box{border-radius:var(--r)}}
+@media(min-width:600px){.mo-box{border-radius:var(--r)}}
 .mo-handle{width:40px;height:4px;background:var(--surface-2);border-radius:2px;margin:0 auto 16px}
 .mo-title{font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:-.01em;margin-bottom:16px}
 .more-list{display:flex;flex-direction:column;gap:8px}
@@ -353,11 +357,11 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 /* Toast */
 #toast{position:fixed;bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b));left:50%;transform:translateX(-50%) translateY(10px);background:#111827;color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;font-weight:500;pointer-events:none;opacity:0;transition:all .22s;z-index:300;width:max-content;max-width:calc(100vw - 32px);text-align:center;line-height:1.35}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-@media(min-width:768px){#toast{bottom:24px}}
+@media(min-width:1024px){#toast{bottom:24px}}
 .sw-upd{position:fixed;top:calc(var(--safe-t) + 8px);left:50%;transform:translateX(-50%);z-index:400;background:var(--accent);color:#fff;border:none;border-radius:22px;padding:10px 18px;min-height:44px;font:inherit;font-size:14px;font-weight:700;box-shadow:var(--sh-2);cursor:pointer;max-width:calc(100vw - 32px)}
 
 /* Desktop table */
-@media(min-width:768px){
+@media(min-width:1024px){
   .dt{width:100%;border-collapse:collapse;font-size:14px}
   .dt th{text-align:left;padding:10px 12px;border-bottom:2px solid var(--line);font-size:var(--f-12);text-transform:none;letter-spacing:0;color:var(--ink-3);font-weight:600}
   .dt td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -366,7 +370,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 
 /* Responsive */
 .mob{display:block}.desk{display:none}
-@media(min-width:768px){.mob{display:none}.desk{display:block}}
+@media(min-width:1024px){.mob{display:none}.desk{display:block}}
 
 /* Quad overview cards */
 .qcard{background:var(--surface);border-radius:var(--r);padding:14px;box-shadow:var(--sh-1)}
@@ -401,8 +405,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 
 /* ── SCALE-READY CONNECTION CARDS ── */
 .connect-grid{display:grid;grid-template-columns:1fr;gap:12px}
-@media(min-width:540px){.connect-grid{grid-template-columns:repeat(2,1fr)}}
-@media(min-width:900px){.connect-grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:600px){.connect-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1024px){.connect-grid{grid-template-columns:repeat(3,1fr)}}
 .connect-leader{background:var(--surface);border-radius:var(--r);border:1px solid var(--line-2);box-shadow:var(--sh-1);padding:6px 12px 10px;position:relative;transition:box-shadow .15s;min-width:0;overflow:hidden}
 .connect-leader:hover{box-shadow:var(--sh-2)}
 .connect-leader-name{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -417,7 +421,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .connect-add-btn{flex:none;min-height:40px;padding:0 10px;font-size:12px;border-radius:var(--r-sm);background:var(--accent-tint);color:var(--accent-press);font-weight:700;cursor:pointer;border:none;transition:background .15s;text-align:center}
 .connect-add-btn:hover{background:#c7d2fe}
 /* Two- and three-column cards (>= 540px, the grid's own breakpoint) are narrow: keep the full meta line, Add bar below it */
-@media(min-width:540px){.connect-leader-sub{flex-wrap:wrap;row-gap:4px}.connect-leader-meta{flex-basis:100%;justify-content:space-between}.connect-add-btn{flex:1 1 100%;font-size:13px}}
+@media(min-width:600px){.connect-leader-sub{flex-wrap:wrap;row-gap:4px}.connect-leader-meta{flex-basis:100%;justify-content:space-between}.connect-add-btn{flex:1 1 100%;font-size:13px}}
 .connect-add-btn:disabled{opacity:.45;cursor:not-allowed}
 /* A native scrollbar only flashes during an active touch drag on phones (OS-level
    overlay-scrollbar behavior that CSS can't override), so this preview draws its own
@@ -442,7 +446,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .mo-box.picker{max-width:640px;max-height:96vh}
 .mo-box.mo-two{max-width:820px}
 .sd-two{display:grid;grid-template-columns:1fr;gap:0 18px}
-@media(min-width:768px){.sd-two{grid-template-columns:1fr 1fr}}
+@media(min-width:600px){.sd-two{grid-template-columns:1fr 1fr}}
 /* Top-anchored, keyboard-safe picker: a flex column whose middle list scrolls so
    the search stays at the top and the Done button stays visible at the bottom.
    The box height is pinned to the visible viewport in JS (_sizePicker). */
@@ -471,7 +475,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 #undo-toast.show{pointer-events:all;opacity:1;transform:translateX(-50%) translateY(0)}
 #undo-toast button{background:rgba(255,255,255,.2);border:none;color:#fff;padding:4px 10px;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer}
 #undo-toast button:hover{background:rgba(255,255,255,.35)}
-@media(min-width:768px){#undo-toast{bottom:32px}}
+@media(min-width:1024px){#undo-toast{bottom:32px}}
 
 /* ── ROLE BADGE TOOLTIP ── */
 .role-badge{position:relative;cursor:pointer;border:0;color:inherit;font-family:inherit}
@@ -518,8 +522,8 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 /* ── Phone fixes (2026-10): narrow tiles, landscape nav, tap targets, tab-bar scroll cue ── */
 .bot-nav a{min-width:0;overflow:hidden}
 .btn{overflow-wrap:anywhere}
-@media(max-width:380px){.qa-grid{grid-template-columns:1fr!important}}
-@media(max-height:500px) and (max-width:767px){
+@media(max-width:599.98px){.qa-grid{grid-template-columns:1fr!important}}
+@media(max-height:500px) and (max-width:1023.98px){
   .bot-nav{padding:2px 0 calc(2px + var(--safe-b))}
   .bot-nav a{flex-direction:row;justify-content:center;gap:5px;min-height:40px;padding:2px}
   :root{--nav-h:40px} /* .pg clears 40 + 12 = 52px here */
@@ -537,12 +541,12 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   label[style*="flex"]:has(> input[type=checkbox]){min-height:44px;align-items:center} /* tick rows (Add Account grades, Youth Setup): the whole row is the tap target */
 }
 /* rel20 U13 + U14 #21: touch iPad top nav = one row of 44px links that scrolls sideways (no 2nd row holding one link). */
-@media(pointer:coarse) and (min-width:768px){
+@media(pointer:coarse) and (min-width:1024px){
   .desk-nav{flex-wrap:nowrap;overflow-x:auto;max-height:none;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent)}
   .desk-nav::-webkit-scrollbar{display:none}
   .desk-nav a{min-height:44px;flex:0 0 auto}
 }
-@media(max-width:767px){
+@media(max-width:599.98px){
   .tbbar{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent)}
 }
 
@@ -590,19 +594,19 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .ca-warnb{position:sticky;bottom:78px;background:#fffaf0;border:1px solid #fbd38d;border-radius:12px;padding:9px 11px;font-size:.66rem;color:#7a5a10;display:flex;gap:8px;align-items:flex-start;box-shadow:0 6px 18px rgba(18,35,59,.14);margin-top:14px;z-index:90}
 .ca-warnb b{color:#92660b}
 .ca-warnb .ca-wi{flex:none;font-size:.8rem;line-height:1}
-@media(min-width:768px){.ca-warnb{bottom:12px}}
+@media(min-width:1024px){.ca-warnb{bottom:12px}}
 .ca-head{font-size:.95rem;font-weight:700;line-height:1.4;margin:0 0 10px}
 .ca-cap{font-size:var(--f-12);color:var(--ca-muted);margin-top:2px}
 .ca-flag{font-size:.78rem;line-height:1.45}
 .ca-quads{margin:0 0 12px}
 .ca-spark{display:block;width:100%;height:28px;margin-top:6px;color:var(--ca-blue)}
-@media(min-width:480px) and (max-width:719px){.ca-tiles{grid-template-columns:repeat(2,1fr)}}
-@media(min-width:720px){.ca-tiles{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:600px) and (max-width:1023.98px){.ca-tiles{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1024px){.ca-tiles{grid-template-columns:repeat(4,1fr)}}
 .ca-fu summary{cursor:pointer}
 .ca-fu-table{display:none;width:100%;border-collapse:collapse;font-size:.72rem}
 .ca-fu-table th,.ca-fu-table td,.ca-qt th,.ca-qt td{text-align:left;padding:6px 8px;border-top:1px solid var(--ca-line)}
 .ca-fu-card .rc-foot a{display:inline-block;padding:12px 0;margin:-12px 0}   /* ~44px tap target without growing the row */
-@media(min-width:720px){.ca-fu-cards{display:none}.ca-fu-table{display:table}}
+@media(min-width:600px){.ca-fu-cards{display:none}.ca-fu-table{display:table}}
 .ca-qt{width:100%;border-collapse:collapse;font-size:.7rem}
 .ca-foot{display:block;font-size:var(--f-12);color:var(--ca-muted);margin:14px 0 0;text-decoration:none}
 .ca-foot.warn{color:#7a5a10;background:#fffaf0;padding:6px 9px;border-radius:8px}
@@ -618,12 +622,12 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-head{flex-wrap:wrap}.bus-head .bus-head-act{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 /* Phone-tight layout: narrower gutters/cards, one-line title, tabs share the row instead of scrolling off. */
 /* R19-U14 #14: #page-main already gives the 16px phone gutter, so .bus-pg adds none (was 16 + 12 = 28). */
-@media(max-width:767px){.bus-pg{padding-left:0;padding-right:0}.bus-pg .card{padding:12px}}
+@media(max-width:599.98px){.bus-pg{padding-left:0;padding-right:0}.bus-pg .card{padding:12px}}
 .bus-pg .ph-title{white-space:nowrap}
 .bus-pg .ph{margin-bottom:12px}
 .bus-pg .tbbar{margin-bottom:10px}
 /* BUS-1: the 4 bus tabs fit from ~330px, so no right-edge fade (it cut into "Trip logging") */
-@media(max-width:767px){.bus-pg .tbbar{gap:4px;-webkit-mask-image:none;mask-image:none}.bus-pg .tbbar .tbbtn{flex:1 0 auto;padding:7px 8px}}
+@media(max-width:599.98px){.bus-pg .tbbar{gap:4px;-webkit-mask-image:none;mask-image:none}.bus-pg .tbbar .tbbtn{flex:1 0 auto;padding:7px 8px}}
 .bus-pg .drop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
@@ -635,7 +639,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-foot{text-align:center;font-size:11.5px;color:var(--ink-2);margin-top:4px}
 .bus-hits{margin-bottom:12px}
 .bus-qrow{display:flex;gap:8px;align-items:flex-start}.bus-qrow .sbar{flex:1}.bus-bulk-btn{flex:none;height:42px;gap:6px}
-@media(max-width:420px){.bus-bulk-btn span{display:none}}
+@media(max-width:599.98px){.bus-bulk-btn span{display:none}}
 /* The live app's existing .btn-icon is a white circle meant for the dark .hdr gradient
    header; Bus Ministry's icon buttons (settings gear, trash, edit, kebab) sit on light
    .pg card backgrounds, so .bus-pg scopes a visible, 44x44 tap-target override instead
@@ -685,7 +689,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .stop-detail{background:var(--page);border-radius:8px;padding:7px 10px;margin-top:5px;font-size:11.5px;color:var(--ink-2);line-height:1.5}
 .bus-routes{display:grid;gap:12px}
 /* R19-U14 #19: auto-fit (no empty third column with 2 cards); cards keep their own height. */
-@media(min-width:768px){.bus-routes{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}}
+@media(min-width:600px){.bus-routes{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}}
 .li.bus-move{width:100%;text-align:left}
 .li.bus-move:disabled{opacity:.4;cursor:default}
 .mycar-id{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:12px;color:var(--ink-2)}
@@ -704,7 +708,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 /* ── R2: generate controls, autocomplete, undo toast ── */
 .bus-gen{display:flex;gap:8px;align-items:center;margin-bottom:12px}
 .bus-gen .btn-primary{flex:1;min-height:44px}
-@media(min-width:768px){.bus-gen .btn-primary{flex:0 0 auto;min-width:240px}}
+@media(min-width:600px){.bus-gen .btn-primary{flex:0 0 auto;min-width:240px}}
 .bus-routes > .veh-card{margin-bottom:0}
 .route-row.clickable{cursor:pointer;border-radius:6px}
 .route-row.clickable:hover{background:var(--page)}
@@ -723,7 +727,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   background:var(--navy);color:#fff;border-radius:var(--r-sm);padding:6px 6px 6px 14px;font-size:13px}
 /* ── R3: Route analysis — map above the list on phones, beside it at ≥768px ── */
 .bus-an{display:grid;gap:12px}
-@media(min-width:768px){.bus-an{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.an-mapcol{position:sticky;top:12px}}
+@media(min-width:1024px){.bus-an{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.an-mapcol{position:sticky;top:12px}}
 .an-map{display:block;width:100%;aspect-ratio:1/1;border-radius:var(--r);border:1px solid var(--line);background:var(--surface-2);object-fit:cover}
 .an-map-empty{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--ink-2)}
 @media(max-height:500px){.an-map{max-height:70vh;width:auto;max-width:100%;margin:0 auto}}
@@ -832,7 +836,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .lk-toast{position:fixed;bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b));left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:4px 4px 4px 16px;border-radius:20px;font-size:14px;font-weight:500;display:none;align-items:center;gap:10px;z-index:301;max-width:calc(100vw - 32px)}
 .lk-toast.show{display:flex}.lk-toast span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lk-toast{pointer-events:none}.lk-toast .btn{background:#fff;color:#111827;flex:none;pointer-events:auto;min-height:44px}
-@media(min-width:768px){.lk-toast{bottom:24px}}
+@media(min-width:1024px){.lk-toast{bottom:24px}}
 body:has(.lk-toast.show) #toast{z-index:302;bottom:calc(130px + var(--safe-b))} /* F-26: an error stays readable above the Undo toast */
 .lk-tag.amber{color:#92400e;background:var(--warn-bg);border-color:var(--warn);margin-left:6px}
 .lk-lq-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:var(--ink-2)}
@@ -901,7 +905,7 @@ body:has(.lk-toast.show) #toast{z-index:302;bottom:calc(130px + var(--safe-b))} 
 .fc.lk-ff-mix.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .fc.lk-ff-boy.on{background:var(--guy);border-color:var(--guy);color:#fff}.fc.lk-ff-girl.on{background:var(--girl);border-color:var(--girl);color:#fff}
 .lk-ff2{display:flex;gap:8px;margin-bottom:10px;align-items:center}.lk-ff2 .fs{flex:2 1 0;min-width:0;min-height:44px}.lk-ff2 .fi{flex:4.5 1 0;min-width:0;min-height:44px}.lk-ff2 .lk-mine{flex:0 0 auto;display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;cursor:pointer}.lk-ff2 .lk-mine input{width:20px;height:20px}
-@media(max-width:479px){.lk-ff2{flex-wrap:wrap}.lk-ff2 .fs{flex:1 1 140px}.lk-ff2 .fi{flex:1 0 100%}}
+@media(max-width:599.98px){.lk-ff2{flex-wrap:wrap}.lk-ff2 .fs{flex:1 1 140px}.lk-ff2 .fi{flex:1 0 100%}}
 .lk-ff{flex-wrap:nowrap}.lk-ff .fc{min-height:36px;flex:1 1 0;padding:6px 2px;font-size:13px;white-space:nowrap;text-align:center}
 .lk-cf{gap:4px}.lk-cf .fc{font-size:12px;padding:6px 0;min-width:0} /* six chips fit a 375px phone */
 @media(pointer:coarse){.lk-ff .fc{min-height:44px}} /* impeccable 2026-10-24 #7: back to the I1 44px chip ruling (36px above won on order) */
@@ -978,7 +982,7 @@ button.rc-go{padding:0;text-align:left}
 .ar-body{padding:0 12px 12px}
 .ar-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--s2)}
 /* rel20 U14 #20: on a phone the section card is the only card; students are ruled rows in it (one 16px gutter). */
-@media(max-width:599px){.ar-body{padding:0 0 var(--s1)}.ar-grid{gap:0}.ar-body .ar-rc{border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding-inline:var(--s4)}}
+@media(max-width:599.98px){.ar-body{padding:0 0 var(--s1)}.ar-grid{gap:0}.ar-body .ar-rc{border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding-inline:var(--s4)}}
 .ar-rc .rc-foot>.lk-d{font-size:13px;color:var(--ink)}
 .rc-pills{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s1);flex:0 1 auto;max-width:55%}
 .rc .lk-d{margin-top:2px}
@@ -996,7 +1000,7 @@ button.rc-go{padding:0;text-align:left}
    row). Under 600px the row is a grid: name/username in column 1, each icon a 40px column (footer flattened by
    display:contents, buttons span both text rows), the pill in the username row's right end (never the name row); both text
    lines are one line with an ellipsis. ~58px a row, about twice as many per screen. */
-@media(max-width:599px){.rc.rc-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;grid-auto-columns:40px;grid-auto-flow:column;align-items:center;align-content:center;gap:0;padding:var(--s1) var(--s3);margin-bottom:var(--s1)}.rc-row>.rc-main,.rc-row>.rc-foot{display:contents}.rc-row .lk-nm,.rc-row .lk-d{grid-column:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc-row .lk-nm{grid-row:1;margin-right:var(--s2)}.rc-row .lk-d{grid-row:2;margin:2px var(--s2) 0 0;padding-right:64px}.rc-row>.rc-foot>.chip{grid-column:1;grid-row:2;justify-self:end;margin:2px var(--s2) 0 0}.rc-row>.rc-foot>.btn{grid-row:1/span 2}.rc-row>.rc-foot>.acct-pv{margin:0}}
+@media(max-width:599.98px){.rc.rc-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;grid-auto-columns:40px;grid-auto-flow:column;align-items:center;align-content:center;gap:0;padding:var(--s1) var(--s3);margin-bottom:var(--s1)}.rc-row>.rc-main,.rc-row>.rc-foot{display:contents}.rc-row .lk-nm,.rc-row .lk-d{grid-column:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc-row .lk-nm{grid-row:1;margin-right:var(--s2)}.rc-row .lk-d{grid-row:2;margin:2px var(--s2) 0 0;padding-right:64px}.rc-row>.rc-foot>.chip{grid-column:1;grid-row:2;justify-self:end;margin:2px var(--s2) 0 0}.rc-row>.rc-foot>.btn{grid-row:1/span 2}.rc-row>.rc-foot>.acct-pv{margin:0}}
 /* The footer's empty space falls through to the whole-card link; its own children keep their taps. */
 .rc-foot{pointer-events:none}.rc-foot>*{pointer-events:auto}
 .rc-go{color:inherit;text-decoration:none}
