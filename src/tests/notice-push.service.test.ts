@@ -24,7 +24,7 @@ function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; sender?
   const users = o.users ?? [ADMIN, DIR, JG, SG, GR, LD].map((a) => U(a));
   const sender: PushSender = o.sender ?? (async (s, p) => { sent.push(s.endpoint); expect(JSON.parse(p).title).toBe('New notice'); });
   const svc = makeNoticeService(new InMemoryNoticeRepository(), settingsRepo, () => NOW, {
-    subs, users: { findAll: async () => users as any }, leaders: { findAll: async () => LEADERS as any }, sender, env: o.env ?? VAPID,
+    subs, users: { findAll: async () => users as any }, leaders: { findAll: async () => LEADERS as any, findById: async (id: string) => (LEADERS as any[]).find((l) => l.id === id) ?? null }, sender, env: o.env ?? VAPID,
     errorLog: { record: async (r) => { logged.push(r); } },
   });
   return { svc, subs, sent, logged };
