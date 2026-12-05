@@ -45,6 +45,8 @@ Cutover planned Sun 25 Oct night (fallback Mon 26 / Wed 28). Do these first, in 
 
 ## Open items
 
+- **L2 (round 2026-12), not built:** I-2 gap 8 (bus guests have no DNC contact state) and gap 9 (manual-match edge cases beyond IA-73/IA-77). Later console clean-up: once every console runs rev 29 and YS owns Declined, a console release may stop sending `declined: true`; that day a YS rollback to rev 28 stops being safe (`DEPLOY.md`), so do it only with that note updated.
+
 **Ship A (W0, 5 Dec 2026)**
 - R-3: live `/health` read `schema.current` null. `/health` now says `schema.why` (`timeout` / `empty` / SQLSTATE) and does not cache a null. After Ship A, read `why` once: `empty` means the read sees no rows (role or RLS): fix in W1 with a `security definer` read.
 - HC-B6 closed: a down db is HTTP 503 `status: 'down'` (the console setup step reads it as database down).
