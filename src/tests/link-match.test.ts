@@ -58,19 +58,36 @@ describe('L2 T22 IA-73: a DNC holder blocks a match to a non-DNC profile', () =>
   });
 });
 
-describe('L2 T22 IA-77: releasing an inactive DNC row keeps the student DNC', () => {
-  it('stores ignored; after rematchRoster it is still unmatched and the student reads dnc by name', async () => {
+const HOLD = 'This student is Do Not Contact through this Elvanto profile. Match the student to a profile with the flag set, or clear the flag in Elvanto, first.';
+const dncOf = (h: Awaited<ReturnType<typeof setup>>, id: string) => makeDnc({ link: h.link, students: h.students, settings: h.settings }).contact(id);
+
+describe('L2 fix L2D-1/L2D-2 (IA-77 refuse): a DNC row never lets go of its student by matching', () => {
+  it('L2D-1: release of an inactive DNC holder is refused; a same-name unknown profile cannot take the student on rematch', async () => {
     const h = await setup();
-    expect(await h.svc.setMatch(ADMIN, P_OLD, { studentId: null })).toMatchObject({ studentId: null, match: 'ignored' });
+    const live = [row(P_OK, 'Samuel', 'Sample', 'ok'), row(P_UNK, 'Sammy', 'Sample', 'unknown'), row(P_DNC, 'Samson', 'Sample', 'all'),
+      row(u(6), 'Sam', 'Sample', 'unknown')];
+    await h.link.replaceMirror('roster', live, { takenAt: '2026-12-01T02:00:00.000Z', consoleId: u(900) });
+    await expect(h.svc.setMatch(ADMIN, P_OLD, { studentId: null })).rejects.toMatchObject({ code: 'CONFLICT', message: HOLD });
+    await expect(h.svc.setMatch(ADMIN, P_OLD, { studentId: null, ignore: true })).rejects.toMatchObject({ code: 'CONFLICT', message: HOLD });
     await rematchRoster(h.link, h.students);
-    expect(await byId(h, P_OLD)).toMatchObject({ studentId: null, match: 'ignored' });
-    const c = await makeDnc({ link: h.link, students: h.students, settings: h.settings }).contact(sS);
-    expect([c.state, c.byName]).toEqual(['dnc', true]);
+    expect(await byId(h, P_OLD)).toMatchObject({ studentId: sS });
+    expect((await dncOf(h, sS)).state).toBe('dnc');
   });
-  it('a release of an active row, or of an inactive non-DNC row, stays none', async () => {
+  it('L2D-2: a differing-name manual DNC match: release, ignore and move are refused; the student stays dnc', async () => {
+    const h = await setup();
+    await h.svc.setMatch(ADMIN, P_DNC, { studentId: sT }); // Samson Sample -> Tom Dummyton: the name key misses
+    await expect(h.svc.setMatch(ADMIN, P_DNC, { studentId: null })).rejects.toMatchObject({ code: 'CONFLICT', message: HOLD });
+    await expect(h.svc.setMatch(ADMIN, P_DNC, { studentId: null, ignore: true })).rejects.toMatchObject({ code: 'CONFLICT', message: HOLD });
+    await expect(h.svc.setMatch(ADMIN, P_DNC, { studentId: sS })).rejects.toMatchObject({ code: 'CONFLICT', message: HOLD });
+    expect(await byId(h, P_DNC)).toMatchObject({ studentId: sT, match: 'manual' });
+    expect(await byId(h, P_OLD)).toMatchObject({ studentId: sS, match: 'manual' });
+    expect((await dncOf(h, sT)).state).toBe('dnc');
+  });
+  it('a release of an active row, or of an inactive non-DNC row, stays none; a DNC row with no student may be ignored', async () => {
     const h = await setup();
     await h.svc.setMatch(ADMIN, P_OK, { studentId: sT });
     expect(await h.svc.setMatch(ADMIN, P_OK, { studentId: null })).toMatchObject({ match: 'none' });
     expect(await h.svc.setMatch(ADMIN, P_OLD2, { studentId: null })).toMatchObject({ match: 'none' });
+    expect(await h.svc.setMatch(ADMIN, P_DNC, { studentId: null, ignore: true })).toMatchObject({ match: 'ignored' });
   });
 });
