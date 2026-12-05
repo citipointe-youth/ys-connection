@@ -103,4 +103,25 @@ describe('L2 fix L2D-1/L2D-2 (IA-77 refuse): a DNC row never lets go of its stud
     expect((await byId(h, P_NEW)).studentId ?? null).toBeNull();
     expect((await dncOf(h, sT)).state).toBe('dnc');
   });
+  it('L2 fix residual (a): an unmatched DNC row may be matched only to a namesake student, never to another one', async () => {
+    const h = await setup();
+    const P_GONE = u(7);
+    const base = [row(P_OK, 'Samuel', 'Sample', 'ok'), row(P_UNK, 'Sammy', 'Sample', 'unknown'), row(P_DNC, 'Samson', 'Sample', 'all')];
+    await h.link.replaceMirror('roster', [...base, row(P_GONE, 'Tom', 'Dummyton', 'contact')], { takenAt: '2026-12-01T02:00:00.000Z', consoleId: u(900) });
+    await h.link.replaceMirror('roster', base, { takenAt: '2026-12-01T03:00:00.000Z', consoleId: u(900) });
+    await expect(h.svc.setMatch(ADMIN, P_GONE, { studentId: sU })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect((await dncOf(h, sT)).state).toBe('dnc');
+    expect(await h.svc.setMatch(ADMIN, P_GONE, { studentId: sT })).toMatchObject({ studentId: sT, match: 'manual' });
+  });
+  it('L2 fix residual (b): the namesake check uses autoMatch\'s key (hyphen, apostrophe, diacritic) and skips graduated students', async () => {
+    const h = await setup();
+    const sZ = u(14), sG = u(15), P_Z = u(7), P_G = u(8);
+    await h.students.save(stu(sZ, 'Zoe', "O'Sample-Codeman"));
+    await h.students.save(stu(sG, 'Gus', 'Dummyton')); await h.students.setGraduated(sG, T0);
+    const base = [row(P_OK, 'Samuel', 'Sample', 'ok')];
+    await h.link.replaceMirror('roster', [...base, row(P_Z, 'Zoë', 'OSample Codeman', 'contact'), row(P_G, 'Gus', 'Dummyton', 'contact')], { takenAt: '2026-12-01T02:00:00.000Z', consoleId: u(900) });
+    await h.link.replaceMirror('roster', base, { takenAt: '2026-12-01T03:00:00.000Z', consoleId: u(900) });
+    await expect(h.svc.setMatch(ADMIN, P_Z, { studentId: null, ignore: true })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await h.svc.setMatch(ADMIN, P_G, { studentId: null, ignore: true })).toMatchObject({ match: 'ignored' });
+  });
 });
