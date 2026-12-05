@@ -68,19 +68,6 @@ describe('validation errors in plain words', () => {
 });
 
 // Item 28: the About text is built from the settings, so branding, terminology and enabled roles show through.
-describe('what a grade login sees', () => {
-  const f = loadFns(['_roleDesc', '_loginGender'], `function _gradeWord() { return 'Grade'; } function quadGender() { return null; }`);
-  const GENDERED = 'Sees only its own grades, boys or girls. Can connect same-gender students from other grades (no phone numbers).';
-  it('this login: the gendered sentence is unchanged; one with no gender says it sees both', () => {
-    expect(f._roleDesc('grade', { role: 'grade', gender: 'female', email: 'x' })).toBe(GENDERED);
-    expect(f._roleDesc('grade', { role: 'grade', email: 'grade9g' })).toBe(GENDERED);
-    expect(f._roleDesc('grade', { role: 'grade', email: 'grade9' })).toBe('Sees only its own grades, boys and girls. Can connect students from other grades (no phone numbers).');
-  });
-  it('no particular login (About, Add Account): true for both kinds', () => {
-    expect(f._roleDesc('grade')).toBe('Sees only its own grades: boys, girls or both, as set on the login. Can connect students from other grades with the same limit (no phone numbers).');
-  });
-});
-
 // QA integrate: the two gaps the lanes left, and the merged buttons that must hand their button to _once.
 describe('integration: first paint, About reach, busy buttons', () => {
   const html = loadIndexHtml();

@@ -3094,38 +3094,30 @@ function _leaderEditable(l, u = S.user) {
   const qg = quadGrades(u.quad), gs = (l && l.grades) || [];
   return (!gs.length || gs.some(g => qg.includes(g))) && (l.gender == null || l.gender === quadGender(u.quad));
 }
-// Fixed role labels (not per-deployment configurable, §5.2). grade/quad
-// logins keep their own richer badges (grade numbers / quad name) — see
-// roleBadge/roleBadgeInner below.
-const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Leader', grade: 'Grade', quad: 'Junior/Senior' };
+// Fixed role labels (not per-deployment configurable, §5.2). Quad logins and quad oversight keep their own richer
+// badges (the quad name) — see roleBadge/roleBadgeInner below.
+const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Leader', quad: 'Junior/Senior' };
 function _roleLabel(role) {
   return _ROLE_LABEL_DEFAULTS[role] || (role.charAt(0).toUpperCase() + role.slice(1));
 }
 const ROLE_TIPS = {
-  grade: (u) => `${gradeBadgeLabel(u)} login — manages leaders and connections for ${gradeBadgeLabel(u)}`,
   quad:  (u) => `${quadLabel(u.quad)} login — fully manages leaders and connections within its Junior/Senior group`,
   leader: () => `${_roleLabel('leader')} — sees and follows up only their own connected students`,
-  oversight: () => `${_roleLabel('oversight')} — full ministry access, can import data`,
+  oversight: (u) => _isQO(u) ? `${quadLabel(u.quad)} oversight: manages its own group, plus ID checks for leaders given to it` : `${_roleLabel('oversight')} — full ministry access, can import data`,
   admin: () => `${_roleLabel('admin')} — full access including settings and accounts`,
 };
 function roleBadge(u) {
   if (!u) return '';
-  let label, tip;
-  if (u.role === 'grade') { label = gradeBadgeLabel(u); }
-  else if (u.role === 'quad') { label = quadLabel(u.quad); }
-  else { label = _roleLabel(u.role); }
-  tip = (ROLE_TIPS[u.role]||(() => ''))(u);
+  const label = roleBadgeInner(u), tip = (ROLE_TIPS[u.role]||(() => ''))(u);
   return `<button type="button" class="role-line" onclick="showScopeInfo()" aria-label="${esc(label + ': ' + tip + '. Tap for more.')}">${esc(label)}</button>`;
 }
 // What a login of this role sees, in short plain words (verified against access-control.ts, prayer/notice services).
 function _roleDesc(role, u) { // u: this login; left out when describing the role in general (About, Add Account)
   const gw = _gradeWord().toLowerCase() + 's';
   return {
-    grade: !u ? 'Sees only its own ' + gw + ': boys, girls or both, as set on the login. Can connect students from other ' + gw + ' with the same limit (no phone numbers).'
-      : _loginGender(u) ? 'Sees only its own ' + gw + ', boys or girls. Can connect same-gender students from other ' + gw + ' (no phone numbers).'
-      : 'Sees only its own ' + gw + ', boys and girls. Can connect students from other ' + gw + ' (no phone numbers).',
     quad: 'Sees only its own Junior or Senior group (boys or girls). Can connect same-gender students from other ' + gw + ' (no phone numbers).',
-    oversight: 'Sees every student and leader. Can import data.',
+    oversight: u && _isQO(u) ? "Sees only its own group's students and leaders, plus leaders given to it for ID checks. Can assign, send notices to its group and run flows. No import."
+      : 'Sees every student and leader. Can import data.',
     admin: 'Sees everything. Also manages accounts and settings.',
     leader: 'Sees only the students connected to its linked leader.',
   }[role] || '';
@@ -3142,8 +3134,8 @@ function showScopeInfo() {
 function roleBadgeInner(u) {
   // Returns just the label string for use inside shell() where we can't return HTML
   if (!u) return '';
-  if (u.role === 'grade') return gradeBadgeLabel(u);
   if (u.role === 'quad') return quadLabel(u.quad);
+  if (_isQO(u)) return quadLabel(u.quad) + ' oversight';
   return _roleLabel(u.role);
 }
 

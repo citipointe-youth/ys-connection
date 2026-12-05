@@ -112,3 +112,27 @@ describe('T2 route guards', () => {
     expect(extractFn(HTML, '_prefetch')).toMatch(/canImport = _canImport\(\)/);
   });
 });
+
+describe('T3 badge', () => {
+  const HTML = loadIndexHtml();
+  const f = loadFns(['roleBadgeInner', 'roleBadge', '_roleDesc', '_roleLabel', 'quadLabel', '_loginGender', 'quadGender', 'esc'],
+    `var S = { user: null }; var SIMPLE_QUAD_LABELS = { g79: 'Junior Girls', b79: 'Junior Guys' }; function _gradeWord() { return 'Grade'; }
+     ${HTML.match(/^const _ROLE_LABEL_DEFAULTS = .*$/m)![0]}
+     ${HTML.match(/^const ROLE_TIPS = \{[\s\S]*?^\};/m)![0]}`,
+    ['roleBadgeInner', 'roleBadge', '_roleDesc', '_ROLE_LABEL_DEFAULTS']);
+  it('quad oversight label and description', () => {
+    expect(f.roleBadgeInner(QO_G)).toBe('Junior Girls oversight');
+    expect(f.roleBadgeInner(OV)).toBe('Oversight');
+    expect(f._roleDesc('oversight', QO_B)).toContain('No import.');
+    expect(f._roleDesc('oversight', OV)).toBe('Sees every student and leader. Can import data.');
+  });
+  it('no Grade role', () => {
+    expect(f._roleDesc('grade')).toBe('');
+    expect(f._ROLE_LABEL_DEFAULTS.grade).toBeUndefined();
+  });
+  it('roleBadge for quad oversight carries the label and the tip', () => {
+    const h = f.roleBadge(QO_G);
+    expect(h).toContain('>Junior Girls oversight</button>');
+    expect(h).toContain('Junior Girls oversight: manages its own group, plus ID checks for leaders given to it');
+  });
+});
