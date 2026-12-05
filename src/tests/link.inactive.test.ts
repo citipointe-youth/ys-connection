@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeLinkService } from '../services/link.service';
-import { makeIntakeService, checkIntakeItem, INACTIVE_DEFAULT, INACTIVE_FLAG } from '../services/link-intake.service';
+import { makeIntakeService, checkIntakeItem, INACTIVE_FLAG } from '../services/link-intake.service';
 import { makeSyncService } from '../services/sync.service';
 import { makeDnc } from '../services/dnc';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
@@ -156,35 +156,17 @@ describe('svc6m edges and "no data"', () => {
   });
 });
 
-describe('3 Dec follow-up: the Leave-inactive default row', () => {
-  it('is stored with the default reason, counts as Ready, and carries svc6m', async () => {
-    const h = await setup({ dflt: true });
-    const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
-    const r = res.rows.find((x: any) => x.key === P_HELD);
-    expect(r.status).toBe('ready');
-    expect(r.reason).toBe(INACTIVE_DEFAULT);
-    expect(r.svc6m).toBe(2);
-    const dates: any = await h.intake.list(ADMIN, { mode: 'consent' });
-    expect(dates.dates.find((x: any) => x.date === DATE).counts.ready).toBeGreaterThanOrEqual(1);
+describe('L2 T21 CH-Q9: the server no longer infers the Leave-inactive default', () => {
+  it('the source has no INACTIVE_DEFAULT and no isDefault', () => {
+    const src = readFileSync(join(__dirname, '..', 'services', 'link-intake.service.ts'), 'utf8');
+    expect(src).not.toMatch(/INACTIVE_DEFAULT|isDefault/);
   });
-  it('review I2: a Consent-on-file default (Complete todo, a done Stays Inactive step) is named too', async () => {
-    const h = await setup({ dflt: 'onFile' });
-    const r = ((await h.intake.list(ADMIN, { mode: 'consent', date: DATE })) as any).rows.find((x: any) => x.key === P_HELD);
-    expect([r.status, r.reason, r.svc6m]).toEqual(['ready', INACTIVE_DEFAULT, 2]);
-  });
-  it('review M2: a row with a consentChoice sent, pending or claimed is no longer read as the default', async () => {
-    const h = await setup({ dflt: true });
-    await h.svc.batch(ADMIN, { device: { id: 'dev-1', label: 'iPhone' }, sentAt: NOW.toISOString(),
-      items: [{ kind: 'action', id: u(950), type: 'consentChoice', payload: { date: DATE, row: P_HELD, choice: 'keepInactive' }, note: null, leaderId: null }] } as never);
-    const r = ((await h.intake.list(ADMIN, { mode: 'consent', date: DATE })) as any).rows.find((x: any) => x.key === P_HELD);
-    expect(r.reason).toBe('');
-    expect('svc6m' in r).toBe(false);
-  });
-  it('a Ready row without that shape keeps an empty reason and no svc6m', async () => {
-    const h = await setup();
-    const res: any = await h.intake.list(ADMIN, { mode: 'consent', date: DATE });
-    const v = res.rows.find((x: any) => x.key === P_VISITOR);
-    expect(v.reason === INACTIVE_DEFAULT || 'svc6m' in v).toBe(false);
+  it('a row with the old default shape lists as a plain row: no reason, no svc6m', async () => {
+    for (const dflt of [true, 'onFile'] as const) {
+      const h = await setup({ dflt });
+      const r = ((await h.intake.list(ADMIN, { mode: 'consent', date: DATE })) as any).rows.find((x: any) => x.key === P_HELD);
+      expect([r.reason, 'svc6m' in r], String(dflt)).toEqual(['', false]);
+    }
   });
 });
 
