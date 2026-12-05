@@ -77,7 +77,7 @@
    _positionNprog() to sit at the bottom edge of .hdr once the shell exists — matching
    the camp app, where the bar hugs the header instead of sitting at the literal top of
    the viewport (which put it in the notch/status-bar strip and made it barely visible). */
-#nprog{position:fixed;top:0;left:0;height:3px;width:0;z-index:1000;background:linear-gradient(90deg,var(--accent),var(--accent-dark));border-radius:0 2px 2px 0;opacity:0;transition:width .18s ease,opacity .3s ease,top .15s ease;pointer-events:none;box-shadow:0 0 8px rgba(26,26,242,.55)}
+#nprog{position:fixed;top:0;left:0;height:3px;width:0;z-index:1000;background:var(--accent);border-radius:0 2px 2px 0;opacity:0;transition:width .18s ease,opacity .3s ease,top .15s ease;pointer-events:none}
 #nprog.on{opacity:1}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 /* overflow-x here (and on body/#app/.pg below) MUST be 'clip', not 'hidden'. Per the CSS
@@ -110,7 +110,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 #app{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;max-width:100%;overflow-x:clip}
 
 /* Header */
-.hdr{background:linear-gradient(150deg,var(--accent) 0%,var(--navy) 130%);color:#fff;padding:var(--safe-t) 16px 0;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;position:sticky;top:0;z-index:100;box-shadow:0 2px 12px rgba(10,10,46,.28)}
+.hdr{background:var(--navy);color:#fff;padding:var(--safe-t) 16px 0;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;position:sticky;top:0;z-index:100}
 .hdr h1{font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:-.01em}
 .hdr-brand{display:flex;align-items:center;gap:9px}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;height:56px}
@@ -182,7 +182,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;min-height:44px;border-radius:var(--radius-sm);font-size:14px;font-weight:600;cursor:pointer;transition:all .15s;border:none;white-space:nowrap}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 a.btn{text-decoration:none}
-.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{background:var(--accent-dark);transform:translateY(-1px)}.btn-primary:active{transform:translateY(0)}
+.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{background:var(--accent-dark)}
 .btn-secondary{background:var(--paper-dark);color:var(--ink)}.btn-secondary:hover{background:#d1d5db}
 .btn-danger{background:var(--danger);color:#fff}.btn-danger:hover{background:#dc2626}
 .btn-sm{padding:7px 12px;min-height:44px;font-size:13px;border-radius:6px}
@@ -241,7 +241,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .prow .pl1 b{font-weight:800;color:var(--ink)}
 .prow .pgo{flex-shrink:0;width:26px;height:26px;border-radius:8px;border:1px solid rgba(16,185,129,.35);background:var(--success-light);color:var(--success);display:grid;place-items:center}
 .prow .pans{flex-shrink:0;display:inline-flex;align-items:center;gap:3px;font-size:9.5px;font-weight:800;color:#15803d;background:var(--success-light);border-radius:20px;padding:3px 8px;text-transform:uppercase;letter-spacing:.03em;border:none;cursor:pointer;font-family:inherit}
-.pfab{position:fixed;right:16px;bottom:114px;z-index:90;background:var(--accent);color:#fff;font-weight:800;font-size:13px;padding:11px 16px;border-radius:24px;box-shadow:0 8px 20px rgba(26,26,242,.4);display:flex;align-items:center;gap:6px;border:none;cursor:pointer}
+.pfab{position:fixed;right:16px;bottom:114px;z-index:90;background:var(--accent);color:#fff;font-weight:800;font-size:13px;padding:11px 16px;border-radius:24px;box-shadow:var(--sh-2);display:flex;align-items:center;gap:6px;border:none;cursor:pointer}
 
 /* Chips */
 /* Pills (N07b): one base shape (20px tall), five tones. The older names (.chip + .c-*, .lk-tag, .lk-nl, .lk-od, .lk-chip,
@@ -338,11 +338,11 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .al-warn{background:var(--warn-light);color:#92400e}
 
 /* Login */
-.login-pg{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:linear-gradient(150deg,var(--accent) 0%,var(--navy) 130%)}
+.login-pg{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--navy)}
 .login-card{background:#fff;border-radius:var(--radius);padding:28px;width:100%;max-width:380px;box-shadow:0 20px 40px rgba(0,0,0,.2)}
 .login-logo{text-align:center;margin-bottom:20px}
 .login-logo .icon{display:flex;justify-content:center;margin-bottom:8px;color:var(--navy)}
-.login-badge{width:74px;height:74px;border-radius:20px;background:linear-gradient(150deg,var(--accent),var(--navy));display:flex;align-items:center;justify-content:center;margin:0 auto 14px;box-shadow:0 10px 24px rgba(26,26,242,.32)}
+.login-badge{width:74px;height:74px;border-radius:20px;background:var(--navy);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
 .login-logo h1{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.01em}
 .login-logo p{font-size:13px;color:var(--ink-mid);margin-top:4px}
 
@@ -365,7 +365,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 #toast{position:fixed;bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b));left:50%;transform:translateX(-50%) translateY(10px);background:#111827;color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;font-weight:500;pointer-events:none;opacity:0;transition:all .22s;z-index:300;width:max-content;max-width:calc(100vw - 32px);text-align:center;line-height:1.35}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 @media(min-width:768px){#toast{bottom:24px}}
-.sw-upd{position:fixed;top:calc(var(--safe-t) + 8px);left:50%;transform:translateX(-50%);z-index:400;background:var(--accent);color:#fff;border:none;border-radius:22px;padding:10px 18px;min-height:44px;font:inherit;font-size:14px;font-weight:700;box-shadow:0 6px 18px rgba(10,10,46,.3);cursor:pointer;max-width:calc(100vw - 32px)}
+.sw-upd{position:fixed;top:calc(var(--safe-t) + 8px);left:50%;transform:translateX(-50%);z-index:400;background:var(--accent);color:#fff;border:none;border-radius:22px;padding:10px 18px;min-height:44px;font:inherit;font-size:14px;font-weight:700;box-shadow:var(--sh-2);cursor:pointer;max-width:calc(100vw - 32px)}
 
 /* Desktop table */
 @media(min-width:768px){
@@ -380,7 +380,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 @media(min-width:768px){.mob{display:none}.desk{display:block}}
 
 /* Quad overview cards */
-.qcard{background:var(--paper-card);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);border-left:4px solid var(--accent)}
+.qcard{background:var(--paper-card);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+.qcard-title::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;background:var(--qc,var(--accent))}
 /* Generic collapsible: contents are rendered up-front but hidden, and toggled in
    the DOM (no page re-render). Direct-child selectors so nesting works. */
 .drop > .drop-body{display:none}
@@ -389,8 +390,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .drop.open > .drop-head .drop-chev{transform:rotate(90deg)}
 .drop-head{min-height:44px;box-sizing:border-box} /* a 44px tap strip: the card padding around a 19px head did not respond (QA MOB-8) */
 .qcard.drop.open{grid-column:1/-1;max-width:480px;width:100%}
-.qcard.g79{border-color:var(--girl)}.qcard.b79{border-color:var(--guy)}
-.qcard.g1012{border-color:var(--girl-2)}.qcard.b1012{border-color:var(--guy-2)}
+.qcard.g79{--qc:var(--girl)}.qcard.b79{--qc:var(--guy)}
+.qcard.g1012{--qc:var(--girl-2)}.qcard.b1012{--qc:var(--guy-2)}
 
 /* Tab bar */
 .tbbar{display:flex;gap:6px;overflow-x:auto;margin-bottom:16px;padding-bottom:2px;-ms-overflow-style:none;scrollbar-width:none}
@@ -486,7 +487,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .role-badge::before{content:'';position:absolute;inset:-9px -4px}
 
 /* ── FIRST-RUN CARD ── */
-.first-run{background:linear-gradient(135deg,var(--accent-light),#eff6ff);border-radius:var(--radius);padding:20px;margin-bottom:20px;border:1px solid rgba(37,99,235,.2)}
+.first-run{background:var(--surface);border-radius:var(--radius);padding:20px;margin-bottom:20px;border:1px solid var(--line-2)}
 .first-run h3{font-size:16px;font-weight:800;margin-bottom:10px;color:var(--accent-dark)}
 .first-run-step{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}
 .first-run-num{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
@@ -595,7 +596,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .ca-usl{flex:1;min-width:0}
 .ca-ust{font-size:.78rem;font-weight:700}
 .ca-uss{font-size:.62rem;color:var(--ca-muted);margin-top:1px}
-.ca-warnb{position:sticky;bottom:78px;background:#fffaf0;border:1px solid #fbd38d;border-left:4px solid var(--ca-amber);border-radius:12px;padding:9px 11px;font-size:.66rem;color:#7a5a10;display:flex;gap:8px;align-items:flex-start;box-shadow:0 6px 18px rgba(18,35,59,.14);margin-top:14px;z-index:90}
+.ca-warnb{position:sticky;bottom:78px;background:#fffaf0;border:1px solid #fbd38d;border-radius:12px;padding:9px 11px;font-size:.66rem;color:#7a5a10;display:flex;gap:8px;align-items:flex-start;box-shadow:0 6px 18px rgba(18,35,59,.14);margin-top:14px;z-index:90}
 .ca-warnb b{color:#92660b}
 .ca-warnb .ca-wi{flex:none;font-size:.8rem;line-height:1}
 @media(min-width:768px){.ca-warnb{bottom:12px}}
@@ -613,7 +614,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 @media(min-width:720px){.ca-fu-cards{display:none}.ca-fu-table{display:table}}
 .ca-qt{width:100%;border-collapse:collapse;font-size:.7rem}
 .ca-foot{display:block;font-size:var(--t-label);color:var(--ca-muted);margin:14px 0 0;text-decoration:none}
-.ca-foot.warn{color:#7a5a10;background:#fffaf0;border-left:4px solid var(--ca-amber);padding:6px 9px;border-radius:8px}
+.ca-foot.warn{color:#7a5a10;background:#fffaf0;padding:6px 9px;border-radius:8px}
 /* ── CA MODULE CSS END ── */
 
 /* ── BUS MODULE CSS ── */
@@ -827,7 +828,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .pbar-top{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
 .pbar-n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .pbar-track{position:relative;height:4px;border-radius:2px;background:var(--paper-dark);overflow:hidden}
-.pbar-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--accent-dark));transition:width .4s ease}
+.pbar-fill{height:100%;border-radius:2px;background:var(--accent);transition:width .4s ease}
 .pbar-fill.ind{position:absolute;left:0;width:35%;animation:pbar-slide 1.3s ease-in-out infinite}
 @keyframes pbar-slide{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
 @media(prefers-reduced-motion:reduce){.pbar-fill.ind{animation:none!important;transform:none;width:100%;opacity:.35}}
@@ -4145,15 +4146,15 @@ function _hAttTile(label, studs, avgWk, opts) {
   // (weekly), supplied from /lifegroups/stats; falls back to 0 if absent.
   const grpAvg = (opts.grpAvgWk != null) ? opts.grpAvgWk : 0;
   const drop = !!opts.dropId;
-  const borderStyle = opts.borderColor ? `border-left-color:${opts.borderColor};` : '';
+  const borderStyle = opts.borderColor ? `--qc:${opts.borderColor};` : '';   // L3 DS-Q9: the quad colour is the title dot, not a stripe
   const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-faint);font-weight:800">›</span>` : '';
   if (opts.bar) { // 13 Nov 2026 (quad Home): one full-width, compact bar: the label, then Seen and Weekly for the service and (when on) lifegroups
     const num = (v, cap, bg) => `<div style="flex:1;text-align:center;background:${bg};border-radius:4px;padding:1px 2px;line-height:1.15"><div style="font-family:var(--font-display);font-size:15px;font-weight:700">${v}</div><div style="font-size:10px;font-weight:700;color:var(--ink-faint)">${cap}</div></div>`;
-    return `<div class="qcard" style="padding:6px 10px;${borderStyle}"><div style="display:flex;align-items:center;gap:6px"><div style="width:64px;font-size:13px;font-weight:700;color:var(--ink-mid)">${label}</div>`
+    return `<div class="qcard" style="padding:6px 10px;${borderStyle}"><div style="display:flex;align-items:center;gap:6px"><div class="qcard-title" style="width:64px;font-size:13px;font-weight:700;color:var(--ink-mid)">${label}</div>`
       + num(svcUniq, L('service') + ' seen', 'var(--paper-dark)') + num(avgWk, L('service') + ' wk', 'var(--paper-dark)')
       + (opts.hideLifegroupRow ? '' : num(grpUniq, L('smallGroupPlural') + ' seen', '#eef0fb') + num(grpAvg, L('smallGroupPlural') + ' wk', '#eef0fb')) + '</div></div>';
   }
-  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div style="font-size:13px;font-weight:700;color:var(--ink-mid)">${label}</div></div>`
+  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:13px;font-weight:700;color:var(--ink-mid)">${label}</div></div>`
     + `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center${opts.hideLifegroupRow ? '' : ';margin-bottom:3px'}">
     <div style="font-size:11px;font-weight:800;color:var(--ink-faint);text-transform:uppercase;width:64px">${L('service')}</div>
     <div style="text-align:center;background:var(--paper-dark);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:16px;font-weight:700">${svcUniq}</div><div style="font-size:11px;font-weight:700;color:var(--ink-faint);text-transform:uppercase">Seen</div></div>
