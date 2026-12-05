@@ -114,8 +114,9 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/leaders',     auth: true, handler: (r) => leader.list(r) },
     { method: 'POST',   path: '/leaders',     auth: true, scope: svc('leader.create pins grades + gender to the quad'), handler: (r) => leader.create(r) },
     { method: 'GET',    path: '/leaders/:id', auth: true, handler: (r) => leader.get(r) },
-    { method: 'PATCH',  path: '/leaders/:id', auth: true, scope: leaderParam, handler: (r) => leader.update(r) },
-    { method: 'DELETE', path: '/leaders/:id', auth: true, scope: leaderParam, handler: (r) => leader.remove(r) },
+    // R1 (IA-96): the service's quad check, so a quad still edits its unassigned leaders (no gender or grades); IA-78 holds (no ticks).
+    { method: 'PATCH',  path: '/leaders/:id', auth: true, scope: svc('leader.update: assertLeaderInQuadScope before the clamp; IA-78 no ticks'), handler: (r) => leader.update(r) },
+    { method: 'DELETE', path: '/leaders/:id', auth: true, scope: svc('leader.remove: assertLeaderInQuadScope; IA-78 no ticks'), handler: (r) => leader.remove(r) },
     { method: 'PATCH',  path: '/leaders/:id/sms-template', auth: true, scope: leaderParam, handler: (r) => leader.updateSmsTemplate(r) },
     { method: 'PATCH',  path: '/leaders/:id/grades',       auth: true, scope: leaderParam, handler: (r) => leader.updateGrades(r) },
     { method: 'PATCH',  path: '/leaders/:id/view-grades',  auth: true, scope: leaderParam, handler: (r) => leader.setViewGrades(r) },
@@ -208,7 +209,7 @@ export function buildRoutes(services: Services): Route[] {
     // registration order, and :year would otherwise swallow them.
     { method: 'GET',    path: '/audits',       auth: true, handler: (r) => connectionAudit.list(r) },
     { method: 'GET',    path: '/audits/export-all', auth: true, handler: (r) => connectionAudit.exportAll(r) },
-    { method: 'POST',   path: '/audits/import-all', auth: true, scope: role('import:run'), handler: (r) => connectionAudit.importAll(r) },
+    { method: 'POST',   path: '/audits/import-all', auth: true, scope: role('admin:manage'), handler: (r) => connectionAudit.importAll(r) },
     { method: 'POST',   path: '/audits/sources/:source', auth: true, scope: role('admin:manage'), handler: (r) => connectionAudit.uploadSource(r) },
     { method: 'GET',    path: '/audits/:year', auth: true, handler: (r) => connectionAudit.get(r) },
     { method: 'DELETE', path: '/audits/:year', auth: true, scope: role('import:run'), handler: (r) => connectionAudit.remove(r) },

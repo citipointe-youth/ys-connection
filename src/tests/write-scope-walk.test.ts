@@ -263,6 +263,16 @@ describe('T13 write walk', () => {
     expect((await call('GET', `/leaders/${RACHEL}`, 'oversightjuniorguys')).status).toBe(200);
   });
 
+  it('R1 (IA-96): quad and quad oversight still edit an unassigned leader (no gender, no grades)', async () => {
+    const t = new Date().toISOString();
+    const id = '00000000-0000-4000-8000-0000000000b1';
+    await c.repos.leaders.save({ ...(await c.repos.leaders.findById(JAMES))!, id, fullName: 'Sample Unassigned', gender: null, grades: [], createdAt: t, updatedAt: t });
+    for (const who of ['juniorguys', 'oversightjuniorguys'] as const) {
+      const r = await call('PATCH', `/leaders/${id}`, who, { fullName: `Sample ${who}` });
+      expect(r.status, `${who} ${r.code}`).toBeLessThan(300);
+    }
+  });
+
   it('M3: quad oversight cannot move its own student out of its quad', async () => {
     const jr = await fresh(false);
     const before = JSON.stringify(await c.repos.students.findById(jr.student));
