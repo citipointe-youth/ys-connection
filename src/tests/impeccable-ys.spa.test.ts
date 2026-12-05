@@ -181,7 +181,8 @@ describe('#5 Connection Audit tabs and chips', () => {
   });
   it('touch targets 44px; the scope label, caption and footer are at least the 11px floor', () => {
     expect(html).toContain('@media(pointer:coarse){.ca-tabs .tbbtn,.ca-scope .fc,.ca-quads .fc,.ca-scope-sel{min-height:44px}');
-    expect(html).toMatch(/\.ca-scope-lb\{[^}]*font-size:var\(--t-micro\)/);
+    // L3 DS-Q7: the label size is the shared --f-12.
+    expect(html).toMatch(/\.ca-scope-lb\{[^}]*font-size:var\(--f-12\)/);
     expect(html).toMatch(/\.ca-cap\{font-size:var\(--t-micro\)/);
     expect(html).toMatch(/\.ca-foot\{display:block;font-size:var\(--t-label\)/);
     expect(html).not.toMatch(/\.ca-chip2\{[^}]*font-size/);
