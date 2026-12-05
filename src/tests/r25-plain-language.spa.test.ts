@@ -81,7 +81,11 @@ describe('API wrapper error text (_plainErr)', () => {
     expect(f._plainErr('POST', 409, 'LINK_UNAVAILABLE', 'Do this in Elvanto for now.')).toBe("Couldn't save. Try again.");
     expect(f._plainErr('POST', 409, 'LINK_BUSY_ROW', 'Something is already waiting...')).toBe('Already saving. Wait a moment.');
     expect(f._plainErr('POST', 409, 'CONFLICT', "There's already a report for that date. Edit it.")).toBe("There's already a report for that date. Edit it.");
-    expect(f._plainErr('POST', 502, 'ELVANTO_UNREACHABLE', "Couldn't reach Elvanto, so nothing was sent.")).toBe("Couldn't save. Try again."); // L3 WD-X1: no "the system"
+    expect(f._plainErr('POST', 502, 'ELVANTO_UNREACHABLE', "Couldn't reach Elvanto, so nothing was sent.")).toBe("Couldn't send. Try again."); // L3 WD-X1: no "the system"
+    // L3 fix S4: a setup error is not fixed by a retry; a read says load.
+    expect(f._plainErr('POST', 409, 'ELVANTO_NOT_SET', 'Elvanto forms are not set up.')).toBe("Couldn't send. Tell the admin.");
+    expect(f._plainErr('POST', 409, 'ELVANTO_FORM_CHANGED', 'The form changed.')).toBe("Couldn't send. Tell the admin.");
+    expect(f._plainErr('GET', 502, 'ELVANTO_UNREACHABLE', 'x')).toBe("Couldn't load. Try again.");
   });
   it('boss: the server words unchanged', () => {
     as('admin');
