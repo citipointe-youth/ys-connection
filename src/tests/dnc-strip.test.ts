@@ -43,8 +43,9 @@ const STRIPPED = ['leader', 'grade', 'quad'];
 const KEEP = ['admin', 'oversight'];
 
 /** Every DNC student has dnc true and (non-admin) no phones; every other student is untouched. */
-function expectStrip(role: string, items: { id: string; dnc: boolean; mobile?: string | null; parentPhone?: string | null }[], phones: ('mobile' | 'parentPhone')[] = ['mobile', 'parentPhone']) {
-  expect(items.map((i) => i.id).sort()).toEqual([...IDS].sort()); // nobody is dropped
+function expectStrip(role: string, items: { id: string; dnc: boolean; mobile?: string | null; parentPhone?: string | null }[], phones: ('mobile' | 'parentPhone')[] = ['mobile', 'parentPhone'], dropDnc = false) {
+  // L2 T18 (gap 7): follow-up and at-risk drop DNC students; every other list keeps them (nobody else is dropped)
+  expect(items.map((i) => i.id).sort()).toEqual(IDS.filter((id) => !dropDnc || !DNC_IDS.has(id)).sort());
   for (const i of items) {
     const dnc = DNC_IDS.has(i.id);
     expect(i.dnc, `${role} ${i.id} dnc`).toBe(dnc);
@@ -98,6 +99,35 @@ describe('R1 DNC strip: connection.service', () => {
   }
 });
 
+describe('L2 T18: a DNC student by name key leaves follow-up and at-risk too, and stays in My students', () => {
+  it('name-key DNC: absent from birthdays / notSeenService / notSeenGroup and at-risk; My students lists it with dnc true', async () => {
+    const w = await world();
+    const sessions = new InMemoryServiceSessionRepository(); const att = new InMemoryServiceAttendanceRepository();
+    const weeks = new InMemoryLifegroupWeekRepository(); const grp = new InMemoryLifegroupAttendanceRepository();
+    for (const r of [sessions, att, weeks, grp]) await r.init();
+    await sessions.save({ id: 'SS1', importId: 'i', sessionDate: '2026-06-12', sessionName: 'x', isRegular: true, isValid: true, totalAttendance: 200, sortOrder: 0, createdAt: T0 } as any);
+    await weeks.save({ id: 'W1', lifegroupId: 'G1', weekStart: '2026-06-08', createdAt: T0 } as any);
+    const today = new Date(); const bday = `2010-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    for (const id of IDS) await w.students.save({ ...(await w.students.findById(id))!, dateOfBirth: bday, grpTotal: 4, prevGrpAttended: 3, prevGrpTotal: 4 });
+    // sK03 'ok' row is unmatched here; a namesake DNC row (inactive) marks it by name
+    const roster = ROSTER.filter((r) => r.studentId !== 'sK03').concat([{ ...ROSTER[2]!, studentId: null, match: 'none', personId: 'p-nk', firstName: 'Kid2', lastName: 'Test', consent: 'all', active: false }]);
+    const dnc = makeDnc({ link: { roster: async () => roster }, students: w.students, settings: w.settings });
+    const gone = new Set([...DNC_IDS, 'sK03']);
+    for (const role of ['leader', 'quad', 'admin']) {
+      const f = await makeFollowupService(w.conns, w.students, w.leaders, sessions, att, weeks, grp, dnc).leaderFollowup(actor(role), 'L1');
+      for (const list of [f.birthdays, f.notSeenService, f.notSeenGroup]) {
+        expect(list.length, role).toBeGreaterThan(0);
+        expect(list.filter((s) => gone.has(s.id)), role).toEqual([]);
+      }
+      const ar = await makeAtRiskService(w.students, w.settings, w.conns, dnc).list(actor(role));
+      expect(ar.length).toBeGreaterThan(0);
+      expect(ar.filter((e) => gone.has(e.studentId)), role).toEqual([]);
+    }
+    const mine = (await makeConnectionService(w.conns, w.students, w.leaders, w.settings, dnc).leaderSummary(actor('admin'), 'L1')).students;
+    expect(mine.filter((s) => gone.has(s.id)).map((s) => [s.id, s.dnc]).sort()).toEqual([...gone].sort().map((id) => [id, true]));
+  });
+});
+
 describe('R1 DNC strip: followup.service (Home follow-up)', () => {
   for (const role of [...STRIPPED, ...KEEP]) {
     it(`notSeenService for ${role}`, async () => {
@@ -107,7 +137,7 @@ describe('R1 DNC strip: followup.service (Home follow-up)', () => {
       for (const r of [sessions, att, weeks, grp]) await r.init();
       await sessions.save({ id: 'SS1', importId: 'i', sessionDate: '2026-06-12', sessionName: 'x', isRegular: true, isValid: true, totalAttendance: 200, sortOrder: 0, createdAt: T0 } as any);
       const svc = makeFollowupService(w.conns, w.students, w.leaders, sessions, att, weeks, grp, w.dnc);
-      expectStrip(role, (await svc.leaderFollowup(actor(role), 'L1')).notSeenService);
+      expectStrip(role, (await svc.leaderFollowup(actor(role), 'L1')).notSeenService, undefined, true);
     });
   }
 });
@@ -117,7 +147,7 @@ describe('R1 DNC strip: atrisk.service (Health)', () => {
     it(`list marks DNC students and still lists them for ${role}`, async () => {
       const w = await world();
       const out = await makeAtRiskService(w.students, w.settings, w.conns, w.dnc).list(actor(role));
-      expectStrip(role, out.map((e) => ({ ...e, id: e.studentId })), []); // Health carries no phones
+      expectStrip(role, out.map((e) => ({ ...e, id: e.studentId })), [], true); // Health carries no phones
     });
   }
 });
