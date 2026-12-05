@@ -256,20 +256,25 @@ describe('RBAC — canUseNewYouth full table', () => {
 });
 
 describe('RBAC — canSetViewGrades', () => {
-  it.each(['quad', 'oversight', 'admin'])('%s may write any leader', (role) => {
-    expect(canSetViewGrades(actor(role, { quad: role === 'quad' ? 'g79' : undefined }), 'L1')).toBe(true);
-    expect(canSetViewGrades(actor(role, { quad: role === 'quad' ? 'g79' : undefined }), 'L2')).toBe(true);
+  const L = (id: string, gender: string | null = 'female', grades: number[] = [8]) => ({ id, gender, grades });
+  it.each(['oversight', 'admin'])('%s may write any leader', (role) => {
+    expect(canSetViewGrades(actor(role), L('L1'))).toBe(true);
+    expect(canSetViewGrades(actor(role), L('L2', 'male', [11]))).toBe(true);
+  });
+  it('quad may write a leader of its quad only (L1)', () => {
+    expect(canSetViewGrades(actor('quad', { quad: 'g79' }), L('L1'))).toBe(true);
+    expect(canSetViewGrades(actor('quad', { quad: 'g79' }), L('L2', 'male', [11]))).toBe(false);
   });
   it('leader may write only its own leaderId', () => {
     const me: Actor = { ...actor('leader'), leaderId: 'L1' };
-    expect(canSetViewGrades(me, 'L1')).toBe(true);
-    expect(canSetViewGrades(me, 'L2')).toBe(false);
+    expect(canSetViewGrades(me, L('L1'))).toBe(true);
+    expect(canSetViewGrades(me, L('L2'))).toBe(false);
   });
   it('a leader with no leaderId cannot write', () => {
-    expect(canSetViewGrades(actor('leader'), 'L1')).toBe(false);
+    expect(canSetViewGrades(actor('leader'), L('L1'))).toBe(false);
   });
   it('grade cannot write', () => {
-    expect(canSetViewGrades(actor('grade', { grade: 9 }), 'L1')).toBe(false);
+    expect(canSetViewGrades(actor('grade', { grade: 9 }), L('L1'))).toBe(false);
   });
 });
 

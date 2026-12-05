@@ -720,7 +720,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       Object.assign(tgt, { kind: 'person', id: mp.personId,
         name: r ? fullName(r) : g.members.find((m) => m.personId === mp.personId)?.name ?? null });
       if (!groupVisible(c.actor, g, c.structure) && !(await leadsGroup(c, g, it.leaderId ?? null))) throw new ForbiddenError('This group is not one of yours.');
-      if (!canEditGroupMembers(c.actor, await leadsGroup(c, g, me.id))) {
+      if (!canEditGroupMembers(c.actor, await leadsGroup(c, g, me.id), groupVisible(c.actor, g, c.structure))) {
         throw new ForbiddenError('Only a leader of this group can change who is in it.');
       }
       personId = mp.personId;
@@ -1316,7 +1316,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return { id: r.id, type: r.type, personId: pid, name: x ? fullName(x) : null, status: r.status, reason: r.reason,
           createdAt: r.createdAt, resultAt: r.resultAt };
       });
-      return { groupId: g.groupId, canEdit: canEditGroupMembers(actor, await leadsGroup(c, g, me.id)), members, changes };
+      return { groupId: g.groupId, canEdit: canEditGroupMembers(actor, await leadsGroup(c, g, me.id), groupVisible(actor, g, c.structure)), members, changes };
     },
 
     async youth(actor, q) {

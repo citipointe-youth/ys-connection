@@ -139,8 +139,31 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
   ]),
 };
 
+// L1 (G1-20, VA-B7): quad oversight (oversight with a quad) loses the ministry-wide CSV import and with it the
+// Connection Audit (IA-80).
+const QUAD_OVERSIGHT_DENY = new Set<Action>(['import:run']);
+
 export function can(actor: Actor, action: Action): boolean {
+  if (isQuadOversight(actor) && QUAD_OVERSIGHT_DENY.has(action)) return false;
   return ROLE_PERMISSIONS[actor.role]?.has(action) ?? false;
+}
+
+type RoleQuad = { role: UserRole; quad?: string | null };
+/** L1: sees every quad: admin, or oversight with no quad (all-quad oversight). */
+export function seesAll(a: RoleQuad): boolean {
+  return a.role === 'admin' || (a.role === 'oversight' && !a.quad);
+}
+/** L1: an oversight login tied to one quad. */
+export function isQuadOversight(a: RoleQuad): boolean {
+  return a.role === 'oversight' && !!a.quad;
+}
+/** L1: scoped to one quad's grades + gender: a quad login or quad oversight. */
+export function cohortScoped(a: RoleQuad): boolean {
+  return a.role === 'quad' || isQuadOversight(a);
+}
+/** L1: the active quad oversight login(s) of a quad (L5's nudge and recipients). */
+export function quadOversightLogins<U extends { role: UserRole; quad?: string | null; status: string }>(users: U[], quad: string): U[] {
+  return users.filter((u) => u.status === 'active' && u.role === 'oversight' && u.quad === quad);
 }
 
 /** ID Checks (spec 2026-10-30 §7.4): the role must allow it AND the caller must be ticked. No admin short-cut;
@@ -157,8 +180,8 @@ export function isIdCheckTickTarget(u: { role: UserRole; status: string }): bool
 /** Who a notice's alert goes to: active admin/oversight (every notice) and the active quad logins it is addressed to. */
 export function receivesNoticePush(u: { role: UserRole; quad?: string | null; status: string }, recipients: readonly string[]): boolean {
   if (u.status !== 'active') return false;
-  if (u.role === 'admin' || u.role === 'oversight') return true;
-  return u.role === 'quad' && !!u.quad && recipients.includes(u.quad);
+  if (seesAll(u)) return true;
+  return cohortScoped(u) && !!u.quad && recipients.includes(u.quad);
 }
 
 // can() with the config-dependent exceptions. ROLE_PERMISSIONS stays static; the only
@@ -185,23 +208,28 @@ export function canUseNewYouth(actor: Actor, mode: NewYouthMode): boolean {
   return can(actor, 'intake:write') && modeAllows(actor, mode);
 }
 
-// Who may save a leader's Grades filter (PATCH /leaders/:id/view-grades): quad, oversight and
-// admin any leader; a junior leader only its own record; grade never.
-export function canSetViewGrades(actor: Actor, leaderId: string): boolean {
-  if (actor.role === 'quad' || actor.role === 'oversight' || actor.role === 'admin') return true;
-  if (actor.role === 'leader') return !!actor.leaderId && actor.leaderId === leaderId;
+// Who may save a leader's Grades filter (PATCH /leaders/:id/view-grades): admin and all-quad oversight any leader;
+// quad and quad oversight a leader of their quad; a junior leader only its own record; grade never.
+export function canSetViewGrades(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope): boolean {
+  if (seesAll(actor)) return true;
+  if (cohortScoped(actor)) return leaderInScope(actor, leader, structure);
+  if (actor.role === 'leader') return !!actor.leaderId && actor.leaderId === leader.id;
   return false;
 }
 
 // T6 (2026-10-13): who may add or remove a lifegroup member through the Elvanto link: admin and oversight, or a link
 // login whose "I am" leader leads that group in Elvanto (the caller works out leadsGroup).
-export function canEditGroupMembers(actor: Actor, leadsGroup: boolean): boolean {
-  return actor.role === 'admin' || actor.role === 'oversight' || (leadsGroup && can(actor, 'link:use'));
+// L1: quad oversight edits any group it can see (groupVisible).
+export function canEditGroupMembers(actor: Actor, leadsGroup: boolean, groupVisible: boolean): boolean {
+  if (seesAll(actor)) return true;
+  if (isQuadOversight(actor)) return groupVisible;
+  return leadsGroup && can(actor, 'link:use');
 }
 
-// R1 (LINK_REV 6): only admin and oversight still get a DO NOT CONTACT student's mobile / parent phone.
-export function canSeeDncPhones(actor: Actor): boolean {
-  return isAdminRole(actor);
+// R1 (LINK_REV 6): only admin and oversight still get a DO NOT CONTACT student's mobile / parent phone. L1: quad
+// oversight per student, its quad's only; with no student it answers false for quad oversight (fail closed).
+export function canSeeDncPhones(actor: Actor, student?: { grade: number | null; gender: string | null }): boolean {
+  return isAdminRole(actor) && (seesAll(actor) || (!!student && canAccessStudent(actor, student.grade, student.gender ?? '')));
 }
 // The ministry-wide logins (admin, oversight): the Elvanto link's flows, groups and youth pickers see everyone.
 export function isAdminRole(actor: Actor): boolean {
@@ -242,16 +270,17 @@ export function assertLeaderSelf(actor: Actor, leaderId: string): void {
  * (`GET /leaders?pick=1`) and the leader-detail routes. Admin/oversight: any leader. Junior leader: itself only.
  * Grade/quad: same gender (null fails) AND grades intersect the login's bracket ([] fails).
  */
-export function leaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope): boolean {
-  if (actor.role === 'admin' || actor.role === 'oversight') return true;
+export function leaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope, extra?: ReadonlySet<string>): boolean {
+  if (seesAll(actor)) return true;
   if (actor.role === 'leader') return !!actor.leaderId && actor.leaderId === leader.id;
-  if (actor.role !== 'grade' && actor.role !== 'quad') return false;
+  if (actor.role !== 'grade' && !cohortScoped(actor)) return false;
+  if (extra?.has(leader.id)) return true; // IA-78: a leader ticked for quad oversight in ID Checks (reads only)
   return leader.gender != null && canAccessGender(actor, leader.gender, structure) && leader.grades.some((g) => canAccessGrade(actor, g, structure));
 }
 
 /** F-01: refuse (403) a leader outside leaderInScope. */
-export function assertLeaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope): void {
-  if (!leaderInScope(actor, leader, structure)) throw new ForbiddenError('This leader is not one of yours');
+export function assertLeaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope, extra?: ReadonlySet<string>): void {
+  if (!leaderInScope(actor, leader, structure, extra)) throw new ForbiddenError('This leader is not one of yours');
 }
 
 /** F-01: which of a leader's students this login may see (junior leader: all of its own; grade/quad: canAccessStudent). */
@@ -266,9 +295,9 @@ export function leaderStudentVisible(actor: Actor, s: { grade: number | null; ge
  * on its bracket + gender. Junior leaders are decided by their own connections (the caller checks that).
  */
 export function studentRecordVisible(actor: Actor, s: { grade: number | null; gender: string }, structure?: StructureScope): boolean {
-  if (actor.role === 'admin' || actor.role === 'oversight') return true;
+  if (seesAll(actor)) return true;
   if (actor.role === 'grade') return canAccessGender(actor, s.gender, structure);
-  if (actor.role === 'quad') return canAccessStudent(actor, s.grade, s.gender, structure);
+  if (cohortScoped(actor)) return canAccessStudent(actor, s.grade, s.gender, structure);
   return false;
 }
 
@@ -303,8 +332,9 @@ export interface StructureScope {
 export function canAccessGrade(actor: Actor, grade: number | null, structure?: StructureScope): boolean {
   switch (actor.role) {
     case 'admin':
-    case 'oversight':
       return true;
+    case 'oversight': // L1: all-quad oversight sees every grade; quad oversight its quad's (null grade: no)
+      return !actor.quad || (grade != null && quadGradesOf(actor.quad, structure).includes(grade));
     case 'grade':
       // Multi-grade grade accounts (§5.1a): access any of the actor's grades.
       // actorGrades() falls back to [actor.grade] for legacy single-grade
@@ -368,9 +398,9 @@ export function genderScopeOf(actor: Actor, structure?: StructureScope): 'male' 
   // brackets + no quads, vs one account per grade + quad rollups), never
   // whether an account's own grades/gender are enforced.
   if (structure && structure.genderPolicy && structure.genderPolicy !== 'strict') return null;
-  if (actor.role === 'quad') return quadGenderOf(actor.quad);
+  if (cohortScoped(actor)) return quadGenderOf(actor.quad);
   if (actor.role === 'grade') return actor.gender ?? null; // ungendered grade login = both
-  return null; // oversight/admin
+  return null; // all-quad oversight/admin
 }
 
 export function canAccessGender(actor: Actor, gender: string, structure?: StructureScope): boolean {
@@ -384,14 +414,14 @@ export function canAccessGender(actor: Actor, gender: string, structure?: Struct
  * ruling 2026-10-24) a grade login holding any grade in the quad's bracket; the gender scope must fit.
  */
 export function canAccessQuadGroup(actor: Actor, quad: string, structure?: StructureScope): boolean {
-  if (actor.role === 'admin' || actor.role === 'oversight') return true;
+  if (seesAll(actor)) return true;
   return quadGradesOf(quad, structure).some((g) => canAccessGrade(actor, g, structure))
     && canAccessGender(actor, quadGenderOf(quad) ?? '', structure);
 }
 
 /** 2026-11-21: may this login see a lifegroup with this name (groupScopeOf: its grades, else its quads)? */
 export function lifegroupNameVisible(actor: Actor, name: string, structure?: StructureScope): boolean {
-  if (actor.role === 'admin' || actor.role === 'oversight') return true;
+  if (seesAll(actor)) return true;
   const sc = groupScopeOf(name);
   if (sc.grades.length) return sc.grades.some((g) => canAccessGrade(actor, g, structure))
     && (sc.genders.length > 1 || canAccessGender(actor, sc.genders[0]!, structure));
@@ -418,7 +448,7 @@ export function generalPrayerCreatorScope(
     const grades = actorGrades(actor);
     return { grades: grades.length ? grades : null, gender: genderScopeOf(actor, structure) };
   }
-  if (actor.role === 'quad') {
+  if (cohortScoped(actor)) {
     const grades = quadGradesOf(actor.quad);
     return { grades: grades.length ? grades : null, gender: genderScopeOf(actor, structure) };
   }
@@ -457,9 +487,9 @@ export function canAccessGeneralPrayer(
   createdByGender: 'male' | 'female' | null,
   structure?: StructureScope,
 ): boolean {
-  if (actor.role === 'admin' || actor.role === 'oversight') return true;
+  if (seesAll(actor)) return true;
   if (createdByGrades == null && createdByGender == null) return true;
-  const viewerGrades = actor.role === 'quad' ? quadGradesOf(actor.quad) : actorGrades(actor);
+  const viewerGrades = cohortScoped(actor) ? quadGradesOf(actor.quad) : actorGrades(actor);
   // L2 (2026-07-19): only enforce grade overlap when createdByGrades is
   // non-null — a null grades axis means "no boundary on grade", the same way
   // the gender check below only compares when BOTH sides are non-null. The

@@ -238,11 +238,11 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
     },
 
     async setViewGrades(actor, id, input) {
-      if (!canSetViewGrades(actor, id)) throw new ForbiddenError("You cannot change this leader's grade filter");
-      const parsed = ViewGradesSchema.safeParse(input);
-      if (!parsed.success) throw new BadRequestError('Pick at least one grade, or reset to your grades');
       const [existing, cfg] = await Promise.all([repo.findById(id), settings ? settings.getSettings() : null]);
       if (!existing) throw new NotFoundError('Leader not found');
+      if (!canSetViewGrades(actor, existing, cfg ? cfg.ministryConfig.structure : undefined)) throw new ForbiddenError("You cannot change this leader's grade filter");
+      const parsed = ViewGradesSchema.safeParse(input);
+      if (!parsed.success) throw new BadRequestError('Pick at least one grade, or reset to your grades');
       if (actor.role === 'quad') assertLeaderInScope(actor, existing, cfg ? cfg.ministryConfig.structure : undefined); // BK-B1
 
       let grades: Grade[] | null = null;
