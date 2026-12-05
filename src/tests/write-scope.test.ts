@@ -93,6 +93,9 @@ describe('every write route is classed', () => {
       || (/^\w+ \/bus\//.test(k) && k !== 'POST /bus/google-check')).sort();
     expect(ruling).toEqual(expected);
     expect(ruling.length).toBeGreaterThan(20);
+    // Review R2: an open write route is only setup, login or a console /sync route (fail closed covers auth: true only).
+    const open = routes.filter((r) => r.auth === false && r.method !== 'GET' && !r.sync).map(key).sort();
+    expect(open).toEqual(['POST /auth/login', 'POST /setup/admin']);
     const logout = writes.find((r) => key(r) === 'POST /auth/logout')!;
     expect(logout.scope).toMatchObject({ by: 'service' });
   });
