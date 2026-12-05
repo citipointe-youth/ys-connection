@@ -187,6 +187,15 @@ describe('status', () => {
     const r = await svc().s.status(null, 'https://church.vercel.app');
     expect(byId(r.checks, 'google')).toMatchObject({ state: 'optional', label: 'Google: not set up. Bus uses test routes.' });
   });
+  it('google row carries linkLabel and keeps its link', async () => { // L9 Y1 (SU-Q8)
+    const row = byId((await svc().s.status(null, 'https://church.vercel.app')).checks, 'google') as { linkLabel?: string; link?: string };
+    expect(row.linkLabel).toBe('Bus maps setup guide (optional, 30 min)');
+    expect(row.link).toMatch(/GOOGLE-SETUP\.md$/);
+  });
+  it('needsAdmin row ids and order unchanged', async () => {
+    const r = await svc().s.status(null, 'https://church.vercel.app');
+    expect(r.checks.map((c) => c.id)).toEqual(['persistence', 'database', 'databasePort', 'schema', 'sessionSecret', 'encryptionKey', 'appOrigin', 'setupCode', 'google', 'link']);
+  });
 });
 
 describe('status: review fixes', () => {
