@@ -168,7 +168,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
   // One mode's dates view (no date) or one date's list, without gate or status: the shared read behind list() and hub().
   const readListRaw = async (mode: IntakeMode, date: string | undefined, tz: string) => {
     const t = clock();
-    const [dates, rows] = await Promise.all([d.intake.dates(mode), d.intake.rows(mode, date)]);
+    const [dates, rows] = await Promise.all([memo(`${mode}|#dates`, () => d.intake.dates(mode)), d.intake.rows(mode, date)]); // W0-2-09: once per mode per hub
     const dateView = (x: (typeof dates)[number]) => ({ date: x.date, takenAt: x.takenAt, stale: stale(x.takenAt, t), cut: x.cut,
       inputs: x.inputsFrom ? { from: x.inputsFrom, at: x.inputsAt } : null, refreshAskedAt: x.refreshAskedAt });
     if (!date) {
@@ -198,18 +198,20 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
   };
   type DateList = Awaited<ReturnType<typeof readListRaw>>;
-  // I-1 fix 4: cached per (mode, date) with in-flight dedupe; a rejected read is not cached; a push clears it.
+  // I-1 fix 4: cached per (mode, date), and each mode's dates read (W0-2-09), with in-flight dedupe; a rejected read is not cached; a push clears it.
   // ponytail: per instance, 2.5 s; a shared cache only if pool refusals continue after Ship A.
   const HUB_CACHE_MS = 2500;
-  const cache = new Map<string, { at: number; p: Promise<DateList> }>();
-  const readList = (mode: IntakeMode, date: string | undefined, tz: string): Promise<DateList> => {
-    const k = `${mode}|${date ?? ''}`, now = clock().getTime(), hit = cache.get(k);
-    if (hit && now - hit.at >= 0 && now - hit.at < HUB_CACHE_MS) return hit.p;
-    const entry = { at: now, p: readListRaw(mode, date, tz) };
+  const cache = new Map<string, { at: number; p: Promise<unknown> }>();
+  function memo<T>(k: string, read: () => Promise<T>): Promise<T> {
+    const now = clock().getTime(), hit = cache.get(k);
+    if (hit && now - hit.at >= 0 && now - hit.at < HUB_CACHE_MS) return hit.p as Promise<T>;
+    const entry = { at: now, p: read() };
     cache.set(k, entry);
     entry.p.catch(() => { if (cache.get(k) === entry) cache.delete(k); });
     return entry.p;
-  };
+  }
+  const readList = (mode: IntakeMode, date: string | undefined, tz: string): Promise<DateList> =>
+    memo(`${mode}|${date ?? ''}`, () => readListRaw(mode, date, tz));
   const headOf = async (actor: Actor) => {
     const st = await d.status(actor);
     return { console: st.console, consoleLinkRev: st.consoleLinkRev, appLinkRev: st.appLinkRev };
@@ -239,12 +241,11 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const [head, ik, cs, snap, flows] = await Promise.all([headOf(actor),
         ikOn ? readList('intake', undefined, tz) : null, readList('consent', undefined, tz),
         more.snapshot().catch(() => null), more.flows().catch(() => null)]);
-      const pick = (v: DateList | null) => (v && v.dates ? { dates: v.dates, nearPurge: v.nearPurge ?? 0 } : null);
-      const intake = pick(ik), consent = pick(cs);
-      const want = ([['intake', intake], ['consent', consent]] as const).flatMap(([m, v]) => (v ? v.dates.map((x) => `${m}|${x.date}`) : []));
-      const got = await Promise.all(want.map((k) => { const [m, dt] = k.split('|') as [IntakeMode, string]; return readList(m, dt, tz).then((l) => l, () => null); }));
+      const intake = ik && { dates: ik.dates!, nearPurge: ik.nearPurge! }, consent = { dates: cs.dates!, nearPurge: cs.nearPurge! };
+      const want = ([['intake', intake], ['consent', consent]] as const).flatMap(([m, v]) => (v ? v.dates.map((x) => [m, x.date] as const) : []));
+      const got = await Promise.all(want.map(([m, dt]) => readList(m, dt, tz).catch(() => null)));
       const lists: Record<string, DateList> = {}, failed: string[] = [];
-      want.forEach((k, i) => { const l = got[i]; if (l) lists[k] = l; else failed.push(k); });
+      want.forEach(([m, dt], i) => { const l = got[i], k = `${m}|${dt}`; if (l) lists[k] = l; else failed.push(k); });
       return { head, intake, consent, lists, failed, snap, flows };
     },
 
