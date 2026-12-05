@@ -272,3 +272,49 @@ describe('T6 ticked leaders', () => {
     expect(shown).not.toContain('confirmDelLeader');
   });
 });
+
+describe('T7 notices', () => {
+  const HTML = loadIndexHtml();
+  const pre = (u: any) => `var S = { user: ${JSON.stringify(u)} }; var esc = (x) => String(x), icS = () => '', _relTime = () => 'now';
+    ${HTML.match(/^const NOTICE_QUADS = .*$/m)![0]}`;
+  const fns = ['_adminNotices', '_noticeCanDelete', '_noticeSender', '_noticeToList', '_noticeCardHtml', '_noticesHtml'];
+  const load = (u: any) => new Function(`${pre(u)} ${fns.map((n) => extractFn(HTML, n)).join('\n')} return { ${fns.join(', ')} };`)();
+  it('_adminNotices keeps notice rows (no kind = notice)', () => {
+    expect(load(ADMIN)._adminNotices([{ kind: 'notice' }, {}, { kind: 'dnc' }, { kind: 'newp' }])).toHaveLength(2);
+  });
+  it('compose: quad oversight gets one fixed box for its group; admin four', () => {
+    const qo = load(QO_B)._noticesHtml([]);
+    const boxes = qo.match(/<input type="checkbox" class="nt-q"[^>]*>/g)!;
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0]).toContain('value="b79"');
+    expect(boxes[0]).toContain('checked');
+    expect(boxes[0]).toContain('disabled');
+    const ad = load(ADMIN)._noticesHtml([]).match(/<input type="checkbox" class="nt-q"[^>]*>/g)!;
+    expect(ad).toHaveLength(4);
+    expect(ad.join('')).not.toContain('disabled');
+  });
+  it('_noticeCanDelete (decision 6)', () => {
+    expect(load(ADMIN)._noticeCanDelete({ kind: 'notice', recipients: ['g79'] })).toBe(true);
+    expect(load(OV)._noticeCanDelete({ recipients: ['g79'] })).toBe(true);
+    const qo = load(QO_B);
+    expect(qo._noticeCanDelete({ kind: 'notice', recipients: ['b79'] })).toBe(true);
+    expect(qo._noticeCanDelete({ kind: 'notice', recipients: ['b79', 'g79'] })).toBe(false);
+    expect(load(ADMIN)._noticeCanDelete({ kind: 'dnc', recipients: ['b79'] })).toBe(false);
+  });
+  it('the Notices page lists notice rows only, Delete only where allowed', () => {
+    const h = load(QO_B)._noticesHtml([{ id: 'n1', kind: 'notice', recipients: ['b79'], title: 't1', body: 'b' },
+      { id: 'n2', kind: 'notice', recipients: ['b79', 'g79'], title: 't2', body: 'b' }, { id: 'n3', kind: 'dnc', recipients: ['b79'], title: 't3', body: 'b' }]);
+    expect(h).toContain("deleteNotice('n1')");
+    expect(h).toContain('t2');
+    expect(h).not.toContain("deleteNotice('n2')");
+    expect(h).not.toContain('t3');
+  });
+  it('submitNotice: quad oversight sends to its own group whatever the page says', async () => {
+    let sent: any = null;
+    await new Function('spy', `${pre(QO_B)} ${BANDS}
+      var toast = () => {}, _lkUuid = () => 'r1', _ntSend = (d) => { spy(d); };
+      var document = { getElementById: (id) => ({ value: id === 'nt-title' ? 'T' : 'B' }), querySelectorAll: () => [{ checked: true, value: 'g1012' }] };
+      ${extractFn(HTML, 'submitNotice')} return submitNotice();`)((d: any) => { sent = d; });
+    expect(sent.recipients).toEqual(['b79']);
+  });
+});
