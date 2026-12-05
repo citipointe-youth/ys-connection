@@ -177,7 +177,7 @@ body.toast-on .pg{padding-bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b) +
 /* Buttons */
 /* UI standard (C): two looks for actions, primary (one per card) and secondary; both at least 44px tall.
    .btn-ghost is for icon-only buttons; a worded action is primary or secondary. */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;min-height:44px;border-radius:var(--r-sm);font-size:14px;font-weight:600;cursor:pointer;transition:all .15s;border:none;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;min-height:44px;border-radius:var(--r-sm);font-size:14px;font-weight:600;cursor:pointer;transition:transform var(--t-release) var(--ease-out);border:none;white-space:nowrap}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 a.btn{text-decoration:none}
 .btn-primary{background:var(--accent);color:#fff}
@@ -199,8 +199,7 @@ a.btn{text-decoration:none}
 .setup-gen{display:flex;gap:8px;align-items:center;margin-top:6px}.setup-gen code{word-break:break-all;font-size:12px}
 
 /* List items */
-.li{background:var(--surface);border-radius:var(--r);border:1px solid var(--line-2);padding:var(--s3) var(--s4);margin-bottom:var(--s2);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;transition:box-shadow .15s,transform .12s}
-.li:active{transform:scale(.985)}
+.li{background:var(--surface);border-radius:var(--r);border:1px solid var(--line-2);padding:var(--s3) var(--s4);margin-bottom:var(--s2);box-shadow:var(--sh-1);display:flex;align-items:center;gap:12px;transition:transform var(--t-release) var(--ease-out)}
 .li.acct-girls{background:#fdf2f8}
 .li.acct-boys{background:#eff6ff}
 .li-body{flex:1;min-width:0}
@@ -333,7 +332,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 
 /* Filters */
 .filter-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center}
-.fc{padding:6px 12px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:all .15s}
+.fc{padding:6px 12px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:transform var(--t-release) var(--ease-out)}
 .fc.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 
 /* Search */
@@ -368,6 +367,13 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
    that, so the content area just stays put/empty until data arrives. */
 .spin{width:20px;height:20px;border:2.5px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite;display:inline-block}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* L3 DS-X3/DS-Q19/DS-Q20: press, busy, error */
+html{-webkit-tap-highlight-color:transparent}
+.tbbtn{transition:transform var(--t-release) var(--ease-out)}
+.btn:active,.li:active,.fc:active,.tbbtn:active{transform:scale(.97);transition:transform var(--t-press) var(--ease-out)}
+[aria-busy=true]{opacity:1;pointer-events:none;cursor:progress}
+.btn .spin{width:14px;height:14px;border-width:2px;border-color:currentColor;border-top-color:transparent}
+.btn-err{font-size:var(--f-13);color:var(--bad);margin-top:6px}
 
 /* Respect reduced-motion: keep the spinner (it conveys loading state) but drop
    decorative transitions/animations. */
@@ -1758,13 +1764,39 @@ function _stillSheet(h) { return !!h && !!h.mo && h.mo === document.querySelecto
 window.addEventListener('popstate', _navPop);
 // QA #3, the shared save guard. One press at a time, with a busy button. key = the button, or a string when there is none to show.
 const _inFlight = new Set();
-async function _once(key, fn) {
+// L3 DS-Q19/Q20 (FL-Q2): a button press shows Saving… at once, a spinner only after --delay-spinner (300 ms, then held
+// --min-spinner 400 ms), then "Saved" with a tick for 1.2 s; a failure puts the button back with one .btn-err under it.
+// work: a promise or a function returning one. A resolve of false (or opts.done === null) skips the Saved tick.
+function busy(btn, work, opts) {
+  const o = opts || {}, was = btn.innerHTML, label = o.label || 'Saving…';
+  const old = btn.nextElementSibling;
+  if (old && old.classList && old.classList.contains('btn-err')) old.remove();
+  btn.setAttribute('aria-busy', 'true'); btn.setAttribute('aria-disabled', 'true');
+  btn.innerHTML = `<span>${esc(label)}</span>`;
+  let spunAt = 0;
+  const spin = setTimeout(() => { spunAt = Date.now(); btn.innerHTML = `<span class="spin" aria-hidden="true"></span><span>${esc(label)}</span>`; }, 300);
+  const settle = () => new Promise((r) => { clearTimeout(spin); const w = spunAt ? spunAt + 400 - Date.now() : 0; if (w > 0) setTimeout(r, w); else r(); });
+  const end = () => { btn.removeAttribute('aria-busy'); btn.removeAttribute('aria-disabled'); btn.innerHTML = was; };
+  return Promise.resolve().then(() => (typeof work === 'function' ? work() : work)).then(async (r) => {
+    await settle();
+    if (r === false || o.done === null) end();
+    else { btn.innerHTML = icS('check') + `<span>${esc(o.done || 'Saved')}</span>`; setTimeout(end, 1200); }
+    return r;
+  }, async (e) => {
+    await settle(); end();
+    const d = document.createElement('div');
+    d.className = 'btn-err'; d.setAttribute('role', 'alert'); d.textContent = (e && e.message) || 'Something went wrong. Try again.';
+    btn.insertAdjacentElement('afterend', d);
+    throw e;
+  });
+}
+// A button key gets busy(); its callers catch their own errors (a resolve is not proof of a save), so no Saved tick here.
+async function _once(key, fn, opts) {
   if (_inFlight.has(key)) return;
   _inFlight.add(key);
-  const btn = key && key.nodeType ? key : null, was = btn && btn.innerHTML;
-  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
-  try { return await fn(); }
-  finally { _inFlight.delete(key); if (btn) { btn.disabled = false; btn.innerHTML = was; } }
+  const btn = key && key.nodeType ? key : null;
+  try { return await (btn ? busy(btn, fn, { done: null, ...(opts || {}) }) : fn()); }
+  finally { _inFlight.delete(key); }
 }
 // One requestId per form content: a retry after a lost reply reuses it, so the server returns the first row (as Notices do).
 function _reqId(btn, content) {
@@ -3989,7 +4021,7 @@ function renderLogin() {
         ${/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? `<p style="text-align:center;font-size:var(--f-12);line-height:1.9;color:var(--ink-3);margin-top:14px">Install as an app — <a href="/install.html" style="color:var(--accent)">how to add to Home Screen</a><br>Password not saving? — <a href="/save-password.html" style="color:var(--accent)">how to save it manually</a></p>` : ''}
       </div>
     </div>`;
-  document.getElementById('lform')?.addEventListener('submit', e => { e.preventDefault(); _once('login', doLogin); });
+  document.getElementById('lform')?.addEventListener('submit', e => { e.preventDefault(); _once(e.submitter || document.querySelector('#lform [type=submit]'), doLogin, { label: 'Signing in…' }); }); // VA-R2
   _positionNprog();
 }
 
@@ -4014,6 +4046,7 @@ async function doLogin() {
   const password = document.getElementById('lpw')?.value;
   const errEl = document.getElementById('lerr');
   if (!email || !password) { errEl.innerHTML = '<div class="alert al-err">Enter your username and your password.</div>'; return; }
+  errEl.innerHTML = ''; // FL-B3: an old error never sits next to a new try
   try {
     const res = await API.post('/auth/login', { email, password, deviceId: _deviceId(), deviceLabel: _deviceLabel(navigator.userAgent) });
     API.setToken(res.token); S.user = res.user;
