@@ -142,13 +142,12 @@ describe('F4 phone sweep: a scoped login never gets an out-of-scope or DNC phone
     expect(sum.text).not.toContain(garcia);
   });
 
-  it('L2 T23: quad oversight keeps its own quad DNC numbers and never another quad', async () => {
+  // L2M-4: the "never another quad" half lives in dnc-strip.test.ts (T23); here Harper Evans is out of scope on every route anyway.
+  it('L2 T23: quad oversight keeps its own quad DNC numbers', async () => {
     const num = (n: string) => [...phones].filter(([, v]) => v.what === n).map(([p]) => p);
     const tok = tokens['oversightjuniorguys']!;
     const list = (await get('/students', tok)).text;
     expect(num('William Garcia').every((p) => list.includes(p))).toBe(true);
-    const flows = (await get('/link/flows', tok)).text;
-    for (const p of [...num('Harper Evans'), ...num('flow Harper Evans')]) expect(list + flows).not.toContain(p);
     expect((await get('/students', tokens['juniorguys']!)).text).not.toContain(num('William Garcia')[0]!); // a quad login still loses them
   });
 
