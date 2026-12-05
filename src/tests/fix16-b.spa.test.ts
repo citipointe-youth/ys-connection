@@ -188,9 +188,10 @@ describe('CSS fixes', () => {
     expect(html).toContain('<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">');
     expect(css).toContain('.bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}');
   });
-  it('F-45 inputs 16 px with a #94a3b8 border; the viewport meta is unchanged', () => {
-    expect(css).toMatch(/\.fi,\.fs,\.ft\{[^}]*border:1\.5px solid #94a3b8;[^}]*font-size:16px/);
-    expect(css).toMatch(/\.sbar input\{[^}]*border:1\.5px solid #94a3b8;[^}]*font-size:16px/);
+  // L3 DS-Q16: the edge is the --field token (1 px); the font stays 16 px.
+  it('F-45 inputs 16 px with a --field border; the viewport meta is unchanged', () => {
+    expect(css).toMatch(/\.fi,\.fs,\.ft\{[^}]*border:1px solid var\(--field\);[^}]*font-size:16px/);
+    expect(css).toMatch(/\.sbar input\{[^}]*border:1px solid var\(--field\);[^}]*font-size:16px/);
     expect(html).toContain('maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
   });
   it('F-47f the Prayers page clears the floating Add Prayer pill', () => {
