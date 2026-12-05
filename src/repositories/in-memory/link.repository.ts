@@ -7,7 +7,7 @@ import type { ActionType, ClaimArgs, ClaimedRow, ConsoleRow, LinkFlowAssign, Lin
 } from '../../core/link-types';
 import { LinkIdExists, LinkOpenDuplicate } from '../../core/errors/link-errors';
 import { applyOutcome } from '../../services/link-rules';
-import { INTAKE_TYPES, stickyConsent } from '../../core/link-contract';
+import { INTAKE_TYPES, isDnc, stickyConsent } from '../../core/link-contract';
 
 const INTAKE = INTAKE_TYPES as readonly string[];
 
@@ -241,7 +241,8 @@ export class InMemoryLinkRepository implements ILinkRepository {
           gender: p.gender, grade: p.grade, kind: p.kind, active: true, studentId: old?.studentId ?? null,
           match: old?.match ?? 'none', updatedAt: now, consent,
           consentOn: keepDates ? old.consentOn ?? null : p.consentOn ?? null,
-          notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null }); // rev 28: absent = null (see anyDates)
+          notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null, // rev 28: absent = null (see anyDates)
+          dncSince: isDnc(consent) !== isDnc(old?.consent) ? now : old?.dncSince ?? null }); // L2: stamped on each DNC transition (post-sticky)
       }
       for (const r of this.rosterRows.values()) if (!seen.has(r.personId) && r.active) { r.active = false; r.updatedAt = now; }
     } else if (kind === 'services') {

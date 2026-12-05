@@ -4,6 +4,7 @@
 import type { SqlClient } from './client';
 import { toIso } from './client';
 import { chunk } from './bulk';
+import { isDnc } from '../../core/link-contract';
 import { maybeEncrypt, maybeDecrypt } from '../../utils/field-crypto';
 import type { ConsentLookupStored, ConsentSnapshotStored, ILinkRepository, LinkActionFilter, LinkRosterPushRow } from '../interfaces/link.repository';
 import { putConsentLookup, readConsentLookup, putConsentSnapshot, readConsentSnapshots, consentSnapshotMeta, askConsentSnapshot, clearConsentSnapshots } from './supabase.link-consent';
@@ -50,7 +51,8 @@ function toConsole(r: Row): ConsoleRow {
 function toRoster(r: Row): LinkRosterRow {
   return { personId: r.person_id, firstName: r.first_name, lastName: r.last_name, gender: r.gender ?? null,
     grade: r.grade ?? null, kind: r.kind, active: r.active, studentId: r.student_id ?? null, match: r.match as Match,
-    updatedAt: toIso(r.updated_at), consent: r.consent ?? null, consentOn: ymd(r.consent_on), notReceivedOn: ymd(r.not_received_on) };
+    updatedAt: toIso(r.updated_at), consent: r.consent ?? null, consentOn: ymd(r.consent_on), notReceivedOn: ymd(r.not_received_on),
+    dncSince: r.dnc_since ? toIso(r.dnc_since) : null };
 }
 function toLog(r: Row): LinkLogRow {
   return { id: r.id, at: toIso(r.at), userId: r.user_id, login: r.login, deviceId: r.device_id ?? null,
@@ -354,13 +356,14 @@ export class SupabaseLinkRepository implements ILinkRepository {
       if (kind === 'roster') {
         const push = rows as LinkRosterPushRow[];
         const anyDates = push.some((p) => p.consentOn || p.notReceivedOn); // a push with no dates at all keeps the stored ones
+        const stamp = new Date().toISOString(); // L2: a new DNC row's dnc_since
         // rev 28: the dates follow the flag's stickiness, and a push carrying no dates at all leaves them
         const keepDates = tx`(${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all')))`;
         for (const b of chunk(push)) {
           await tx`
             insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
               last_name: p.lastName, gender: p.gender, grade: p.grade, kind: p.kind, active: true, consent: p.consent ?? null,
-              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null })))}
+              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null, dnc_since: isDnc(p.consent) ? stamp : null })))}
             on conflict (person_id) do update set first_name = excluded.first_name, last_name = excluded.last_name,
               gender = excluded.gender, grade = excluded.grade, kind = excluded.kind, active = true,
               -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
@@ -368,6 +371,10 @@ export class SupabaseLinkRepository implements ILinkRepository {
                 and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end,
               consent_on = case when ${keepDates} then link_roster.consent_on else excluded.consent_on end,
               not_received_on = case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end,
+              -- L2 (0064): a new stamp on each change into or out of DNC, judged on the post-sticky flag
+              dnc_since = case when (coalesce(excluded.consent in ('contact', 'all'), false)
+                  or (coalesce(excluded.consent, 'unknown') = 'unknown' and coalesce(link_roster.consent in ('contact', 'all'), false)))
+                is distinct from coalesce(link_roster.consent in ('contact', 'all'), false) then now() else link_roster.dnc_since end,
               updated_at = now()`;
         }
         const ids = push.map((p) => p.personId);

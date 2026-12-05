@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ILinkRepository, LinkRosterPushRow } from '../../repositories/interfaces/link.repository';
-import type { ActionType, Capabilities, ClaimArgs, ResultItem, NewOutboxRow, LinkLogRow, LinkServiceRow, LinkGroupRow, LinkFlowRow } from '../../core/link-types';
+import type { ActionType, Capabilities, ClaimArgs, ResultItem, NewOutboxRow, LinkLogRow, LinkServiceRow, LinkGroupRow, LinkFlowRow, LinkRosterRow } from '../../core/link-types';
 import { LinkIdExists, LinkOpenDuplicate } from '../../core/errors/link-errors';
 import { ResultResponse } from '../../core/link-contract';
 
@@ -514,6 +514,35 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         const rows = await repo.roster();
         expect(rows.find((x) => x.personId === a)).toMatchObject({ consent: 'contact', consentOn: '2026-03-12' });
         expect(rows.find((x) => x.personId === b)).toMatchObject({ consentOn: '2026-01-02' });
+      });
+      it('L2 T15a: dncSince is stamped on each change into or out of DNC, kept otherwise, and kept on a dropped row', async () => {
+        const [a, b, d, n] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]; const c = randomUUID();
+        const at = (rows: LinkRosterRow[], id: string) => rows.find((x) => x.personId === id)!;
+        await repo.replaceMirror('roster', [{ ...roster(a), consent: 'ok' }, { ...roster(b, 'Jo'), consent: 'contact' }, { ...roster(d, 'Kit'), consent: 'all' }],
+          { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+        let r = await repo.roster();
+        expect(at(r, a).dncSince ?? null).toBeNull(); // a new non-DNC row
+        const bSince = at(r, b).dncSince!; // a new DNC row gets the time
+        expect(Date.now() - Date.parse(bSince)).toBeLessThan(60_000);
+        await h.backdate('link_roster', b, 'dnc_since', ago(DAY));
+        await h.backdate('link_roster', d, 'dnc_since', ago(DAY));
+        const bOld = at(await repo.roster(), b).dncSince!, dOld = at(await repo.roster(), d).dncSince!;
+        // a -> contact (into DNC), b stays contact (unchanged), b's sibling d dropped from the push (kept), n new and ok
+        await repo.replaceMirror('roster', [{ ...roster(a), consent: 'contact' }, { ...roster(b, 'Jo'), consent: 'contact' }, { ...roster(n, 'Lu'), consent: 'ok' }],
+          { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
+        r = await repo.roster();
+        expect(Date.now() - Date.parse(at(r, a).dncSince!)).toBeLessThan(60_000);
+        expect(at(r, b).dncSince).toBe(bOld);
+        expect(at(r, d)).toMatchObject({ active: false, consent: 'all', dncSince: dOld });
+        expect(at(r, n).dncSince ?? null).toBeNull();
+        // OP-1: a lift (contact -> ok) stamps a new time too; an unknown push keeps the sticky flag and its stamp
+        await repo.replaceMirror('roster', [{ ...roster(a), consent: 'unknown' }, { ...roster(b, 'Jo'), consent: 'ok' }],
+          { takenAt: '2026-10-16T10:00:00.000Z', consoleId: c });
+        r = await repo.roster();
+        expect(at(r, b).consent).toBe('ok');
+        expect(at(r, b).dncSince).not.toBe(bOld);
+        expect(Date.now() - Date.parse(at(r, b).dncSince!)).toBeLessThan(60_000);
+        expect(at(r, a).consent).toBe('contact');
       });
       it('services, groups and flows replace fully; mirrorState shows each kind', async () => {
         const c = randomUUID();
