@@ -356,7 +356,7 @@ export interface MatchChange { personId: string; studentId: string | null; match
 /** Matching only (not dedupe): the X8 fold with spaces, hyphens, apostrophes and dots dropped, so "Faux Cook",
  *  "Faux-Cook" and "FauxCook" agree. First and last stay separate; a surname alone never matches. */
 export const matchFold = (s: string) => nameFold(s).replace(/[\s'.-]/g, '');
-const nameKey = (first: string, last: string) => `${matchFold(first)}|${matchFold(last)}`;
+export const nameKey = (first: string, last: string) => `${matchFold(first)}|${matchFold(last)}`;
 
 /**
  * Read-time name match (decision 20; B11): one active roster row of kind leader with the X8-folded name. No leader row
