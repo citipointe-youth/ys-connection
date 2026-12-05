@@ -2,6 +2,10 @@
 
 Thin controllers -> declarative route table (`http/router.ts`) -> Express adapter (`http/express-adapter.ts`). An `auth: true` route's handler takes `AuthedRequest` (`ctx` non-null): the adapter returns 401 before it runs, so controllers do not re-check `req.ctx` (`auth-routes.test.ts` pins the 401 for every such route). Every route fails fast with a retryable 503 after 20 s; CSV/audit import routes and New person are exempt (`UNTIMED_ROUTES`).
 
+## Write routes need a `scope` (L1, BK-X1)
+
+Every non-GET `auth: true` route carries `scope` in `router.ts`, or `buildRoutes` throws at startup (`applyWriteGuard`, `src/services/write-scope.ts`). `{ target: (r) => ({ students, leaders, cohort }) }` runs the write guard before the handler (403 `OUT_OF_SCOPE` for an existing out-of-quad target; a missing id passes through to the service's 404). Otherwise `role(...)`, `svc(...)` or `ruling(...)` names who checks instead. `write-scope.test.ts` pins the ruling set; add the route to `WALK` in `write-scope-walk.test.ts` too.
+
 ## Adding a new top-level API route
 
 **Checklist: adding a new top-level API route.** This has caused two separate production incidents (`/manifest.json` 2026-07-11, `/prayers` 2026-07-18) from the same root cause. The second incident's own writeup notes the lesson from the first "apparently didn't stick as a checklist item" — hence this checklist. A new top-level resource needs registering in **all three** of:

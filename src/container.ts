@@ -75,6 +75,7 @@ import { makeStudentService, type StudentService } from './services/student.serv
 import { makeDnc } from './services/dnc';
 import { makeLeaderService, type LeaderService } from './services/leader.service';
 import { makePrayerService, type PrayerService } from './services/prayer.service';
+import { makeWriteScope, type WriteScope } from './services/write-scope';
 import { makeNoticeService, NOTICE_HISTORY_DAYS, type NoticeService } from './services/notice.service';
 import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
@@ -171,6 +172,8 @@ export interface Services {
   nightSummary: NightSummaryService;
   /** Leader alerts (birthdays, lifegroup reminders): POST + GET /sync/alerts. */
   alerts: AlertRun;
+  /** L1 T12 (BK-X1): the write guard every `target` route runs before its handler. */
+  writeScope: WriteScope;
   users: IUserRepository;
   setup: SetupService;
   /** Cached (30 s) db + schema probe for GET /health. */
@@ -385,6 +388,7 @@ export async function buildContainer(): Promise<Container> {
     reconcile,
     nightSummary,
     alerts,
+    writeScope: makeWriteScope({ students, leaders, connections, settings }),
     errorLog,
     users,
     setup,

@@ -17,6 +17,11 @@ export class RawResponse {
   constructor(readonly contentType: string, readonly body: Uint8Array) {}
 }
 
+/** L1 T12 (BK-X1): what a write touches. Extractors may pass raw body values; non-string ids are ignored. */
+export type WriteTarget = { students?: unknown[]; leaders?: unknown[]; cohort?: { grade: unknown; gender: unknown } };
+/** L1 T12: every non-GET session route is classed. `target` runs the write guard; `by` names who checks instead. */
+export type RouteScope = { target: (r: AuthedRequest) => WriteTarget } | { by: 'role' | 'service' | 'ruling'; why: string };
+
 interface RouteBase {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
@@ -30,6 +35,8 @@ interface RouteBase {
   // F4: the Vercel cron (GET /sync/alerts). The adapter checks `Authorization: Bearer <CRON_SECRET>` instead (same rules
   // as `sync`; unset = 503 CRON_OFF). Use with auth: false.
   cron?: true;
+  /** L1 T12: required on every non-GET `auth: true` route (applyWriteGuard throws at startup otherwise). */
+  scope?: RouteScope;
 }
 
 export type Route =
