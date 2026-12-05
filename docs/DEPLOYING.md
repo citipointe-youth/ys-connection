@@ -37,6 +37,8 @@ Keep these in a password manager that two staff can open:
 - `SESSION_SECRET`, `FIELD_ENCRYPTION_KEY` and `SETUP_CODE` (step 4).
 - The admin password (step 4).
 
+Setting up with the console? Its Make YS Connection screen makes SESSION_SECRET, FIELD_ENCRYPTION_KEY, LINK_SYNC_TOKEN and SETUP_CODE as one block. Paste the block into Environment Variables in step 3, and skip Generate in step 4.
+
 WARNING: If you lose `FIELD_ENCRYPTION_KEY`, the app cannot read phone numbers.
 
 ## 1. GitHub (5 min)
@@ -100,6 +102,8 @@ Vercel runs the app.
 | `DATABASE_URL` | The Session pooler string from step 2, with your password |
 | `APP_ORIGIN` | `https://your-project.vercel.app` (you can fix this after the first deploy) |
 
+If you have the console's setup block, paste it here too. Keep **Production** ticked.
+
 CAUTION: Do not add `NODE_ENV`. The build fails with it.
 
 Do not add `CORS_ORIGINS`.
@@ -139,6 +143,8 @@ Expected result: the page "Set up the app" shows a list of checks.
 [Screenshot: 10 app-setup-checklist — the checklist with fake values]
 
 WARNING: The app shows each generated value only until you reload the page. Copy each value to your password manager and to Vercel. If the app already has data, do not replace `FIELD_ENCRYPTION_KEY`.
+
+If you pasted the console's setup block in step 3, these rows show as done. Skip steps 2 to 6.
 
 2. Find the row `SESSION_SECRET`. Select **Generate**. Select **Copy**.
 3. In Vercel, open **Settings** > **Environment Variables**. Select **Add**.
