@@ -12,6 +12,7 @@
 - **Client mirrors, keep in sync:** `MINISTRY_CONFIG_DEFAULTS_CLIENT` (ministry-config); `_isBirthdayInWeek()` is a frontend port of `followup.service.ts`'s `isBirthdayInWeek` — **keep them in sync**; the intake hold wording (`IK_HOLD`, `_ikHoldText`, `_ikNext`, ...) is a port of 11.1 `ix-logic.js`: **keep the two in sync**; `toAuMobile`/`tidyName` mirror `elvanto-forms.ts`; `_linkOn`'s `['checkin', 'lifegroupReport', 'flows']` mirrors `LINK_FEATURES` in `core/module-tree.ts`.
 - **CA `_lgCombine()`** rebuilds each lifegroup entry from a fixed field list: a new per-lifegroup field needs to be explicitly folded into that merge or it silently disappears when more than one term is selected.
 - **Forms:** a bare `<button>` inside a form defaults to `type="submit"`; give Cancel-type buttons `type="button"`.
+- **Frozen shared UI:** the style block (tokens included) and the shared helpers (`toast`, `modal`/`closeModal`, `busy`, `_skel`, `_sheetLoad`, `_stHtml`, `_kbSync`, `API.get`, `_navSnap`) are frozen after the L3 round: a lane's shared change is one `shared:` commit. Breakpoints are 600 / 1024 / 1366 only (`spa-ui.md`, UI foundation).
 - **No dark mode:** **the app has no dark mode — never add `prefers-color-scheme:dark` rules**.
 - **Bottom clearance:** keep `.pg`'s base (mobile) padding-bottom at `76px` = `calc(var(--nav-h) + var(--s3) + safe-b)` (it clears the fixed `.bot-nav`; desktop replaces it).
 - **Nav labels:** two-line bottom-nav labels use the `.ni-lbl` pattern; keep new multi-word nav labels on this pattern.
