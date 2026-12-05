@@ -3,7 +3,11 @@
 import { isDnc } from '../core/link-contract';
 import type { LinkRosterRow } from '../core/link-types';
 import type { Connection } from '../core/entities/connection';
-import type { IAlertSendRepository, IStudentRepository } from '../repositories/interfaces/entity-repositories';
+import type { IAlertSendRepository, INoticeRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
+import { feedNotice } from '../core/entities/notice';
+import type { Actor } from '../core/entities/user';
+import type { can as Can } from './access-control';
+import type { HousekeepJob } from './sync.service';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { AlertItem, AlertKind } from './alert-run.service';
 
@@ -80,6 +84,25 @@ export function makeDncLiftKind(deps: Pick<DncDeps, 'link'>): AlertKind {
       if (!p) return { skipped: null, items: [] };
       return { skipped: null, items: [{ key: p.key, leaderId: '', once: true, subs: ctx.admins,
         payload: { title: DNC_TITLE, body: liftText(p.n), tag: 'dnc_lift', screen: 'student', ids: p.ids.slice(0, 50) } }] }; // the bulk cap
+    },
+  };
+}
+
+/** T25: the in-app feed, push or not, module on or off (design 2.3/2.4). The add is idempotent on (kind, recipient, key), so it runs
+ *  on every trigger. Lift rows go to admin logins only (IA-68): active, notice:alerts + intake:admin, the same set as ctx.admins. */
+export function makeDncFeedJob(deps: DncDeps & { users: Pick<IUserRepository, 'findAll'>; can: typeof Can; notices: Pick<INoticeRepository, 'add'> }): HousekeepJob {
+  return {
+    name: 'dncFeed',
+    async run() {
+      const now = new Date();
+      for (const it of await planDnc(deps, now))
+        await deps.notices.add(feedNotice({ kind: 'dnc', toLeaderId: it.leaderId, key: it.key, ref: it.studentId, title: DNC_TITLE, body: dncText([it]) }, now));
+      const lift = await planDncLift(deps, now);
+      if (!lift) return;
+      const admins = (await deps.users.findAll()).filter((u) => u.status === 'active'
+        && deps.can(u as unknown as Actor, 'notice:alerts') && deps.can(u as unknown as Actor, 'intake:admin'));
+      for (const u of admins)
+        await deps.notices.add(feedNotice({ kind: 'dnc_lift', toUserId: u.id, key: lift.key, ref: lift.ids, title: DNC_TITLE, body: liftText(lift.n) }, now));
     },
   };
 }

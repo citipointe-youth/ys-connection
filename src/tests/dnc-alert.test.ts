@@ -1,6 +1,12 @@
 // L2 T24/T25 (design 2.3, 2.4): a DNC flag tells the connected leaders (push + feed); a lift tells admin as a count. Fictional names only.
 import { describe, it, expect } from 'vitest';
-import { planDnc, planDncLift, dncText, makeDncKind, makeDncLiftKind } from '../services/dnc-alert';
+import type { AddressInfo } from 'node:net';
+import { planDnc, planDncLift, dncText, makeDncKind, makeDncLiftKind, makeDncFeedJob } from '../services/dnc-alert';
+import { can } from '../services/access-control';
+import { InMemoryNoticeRepository } from '../repositories/in-memory/in-memory.repositories';
+import { buildContainer } from '../container';
+import { buildRoutes } from '../api/http/router';
+import { createApp } from '../api/http/express-adapter';
 import { makeAlertRun } from '../services/alert-run.service';
 import { InMemoryNoticePushRepository, InMemoryAlertSendRepository } from '../repositories/in-memory/in-memory.repositories';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
@@ -94,5 +100,63 @@ describe('L2 T24 POST /sync/alerts sends the dnc push', () => {
     await c.alerts({ body } as never);
     await c.alerts({ body } as never);
     expect(m.sent.filter((s) => s.body.tag === 'dnc').map((s) => s.to).sort()).toEqual(['dA', 'dB']);
+  });
+});
+
+describe('L2 T25 dncFeed job', () => {
+  const users = [user('uA', 'oversight'), { ...user('uQ', 'oversight'), quad: 'b79' }, user('uAdmin', 'admin'), { ...user('uOff', 'admin'), status: 'inactive' }];
+  async function job(rows: unknown[]) {
+    const notices = new InMemoryNoticeRepository(); await notices.init();
+    const run = makeDncFeedJob({ ...deps(rows), users: { findAll: async () => users as never }, can, notices }).run;
+    return { notices, run };
+  }
+  it('one dnc row per connected leader (key, ref = student id); a second run adds none', async () => {
+    const j = await job([row(1, 'all', new Date(Date.now() - 3_600_000).toISOString())]);
+    await j.run(); await j.run();
+    const all = await j.notices.findAll();
+    expect(all.map((n) => [n.kind, n.toLeaderId, n.ref, n.title, n.body]).sort()).toEqual([L1, L2].map((l) =>
+      ['dnc', l, sid(1), 'Do not contact', 'Do not contact: Sam (Yr 9). Please stop texting or calling.']));
+    expect(all[0]!.key).toMatch(/^dnc:/);
+  });
+  it('a lift: one dnc_lift row per active admin login, none for oversight logins', async () => {
+    const t = new Date(Date.now() - 3_600_000).toISOString();
+    const j = await job([row(1, 'ok', t), row(2, 'unknown', t)]);
+    await j.run(); await j.run();
+    expect((await j.notices.findAll()).map((n) => [n.kind, n.toUserId, n.ref, n.body]))
+      .toEqual([['dnc_lift', 'uAdmin', `${sid(1)},${sid(2)}`, '2 students are no longer marked Do not contact. Check each one.']]);
+  });
+});
+
+describe('L2 T25 POST /sync/alerts writes the feed with push off and the module off', () => {
+  it('the leader reads its dnc row; a second run adds no second row', async () => {
+    const saved = process.env['LINK_SYNC_TOKEN'];
+    const TOKEN = 'Tk_' + 'f5'.repeat(20);
+    process.env['LINK_SYNC_TOKEN'] = TOKEN;
+    for (const k of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY']) expect(process.env[k]).toBeUndefined();
+    const c = await buildContainer();
+    const leader = (await c.repos.leaders.findAll())[0]!, st = (await c.repos.students.findAll())[0];
+    expect((await c.repos.settings.getSettings()).ministryConfig.modules.notices).not.toBe('on');
+    const studentId = st?.id ?? sid(1);
+    if (!st) await c.repos.students.save({ ...(STUDENTS[0] as object), gender: 'male' } as never);
+    await c.repos.connections.save({ id: 'c1', studentId, leaderId: leader?.id ?? L1, assignedByRole: 'admin', createdAt: new Date().toISOString() } as never);
+    const r0 = { personId: 'p1', firstName: 'Sam', lastName: 'Sample', gender: 'male', grade: 9, kind: 'student', consent: 'ok' };
+    await c.repos.link.replaceMirror('roster', [r0] as never, { takenAt: new Date(Date.now() - 60_000).toISOString(), consoleId: sid(900) });
+    await c.repos.link.setMatches([{ personId: 'p1', studentId, match: 'manual' }]);
+    await c.repos.link.replaceMirror('roster', [{ ...r0, consent: 'all' }] as never, { takenAt: new Date().toISOString(), consoleId: sid(900) });
+    const server = createApp(buildRoutes(c.services), c.services.auth).listen(0);
+    try {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      for (let i = 0; i < 2; i++) {
+        const r = await fetch(`${base}/sync/alerts`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+          body: JSON.stringify({ contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' }) });
+        expect(r.status).toBe(200);
+      }
+      const me = { id: 'u-j', role: 'leader', displayName: 'J', grade: null, quad: null, gender: null, leaderId: leader?.id ?? L1 } as never;
+      const feed = (await c.services.notice.list(me)).filter((n) => n.kind === 'dnc');
+      expect(feed.map((n) => n.ref)).toEqual([studentId]);
+    } finally {
+      server.close();
+      if (saved === undefined) delete process.env['LINK_SYNC_TOKEN']; else process.env['LINK_SYNC_TOKEN'] = saved;
+    }
   });
 });
