@@ -47,6 +47,19 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(c).toMatch(/update link_outbox set note = null where status in \('sent','refused','shadowed','cancelled'\) and note is not null and created_at < now\(\) - interval '30 days'/);
     expect(c).toContain("delete from link_log where at < now() - interval '400 days'");
   });
+  it('Y3-S1: housekeep runs the two note wipes first, and a failing statement does not skip the ones after it (one throw at the end)', async () => {
+    const ran: string[] = [];
+    const sql = (async (parts: TemplateStringsArray) => {
+      const q = flat(parts.join('?'));
+      ran.push(q);
+      if (ran.length === 1) throw new Error('lock wait');
+      return [];
+    }) as never;
+    await expect(new SupabaseLinkRepository(sql).housekeep()).rejects.toThrow();
+    expect(ran).toHaveLength(5);
+    expect(ran[0]).toContain('set note = null');
+    expect(ran[1]).toContain('set note = null');
+  });
   it('claim lease: due rows on the DB clock, reclaim same console only, oldest first, skip locked', () => {
     const c = flat(method('claim'));
     expect(c).toContain('retry_at is null or retry_at <= now()');

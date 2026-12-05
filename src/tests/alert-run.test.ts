@@ -190,6 +190,14 @@ describe('alert run: controller (/sync/alerts)', () => {
     await expect(ctl(run).alerts({ body: BODY } as any)).resolves.toEqual({ bday: { leaders: 1, sent: 1, failed: 0, skipped: null } });
   });
 
+  it('Y3-N1: a bad body still runs housekeeping (independent of the alert body)', async () => {
+    let n = 0;
+    const c = makeSyncController({ sync: { housekeep: async () => { n++; } } as never, reconcile: {} as never, nightSummary: {} as never,
+      alerts: { run: async () => ({}) } as never });
+    await expect(c.alerts({ body: { consoleId: BODY.consoleId } } as any)).rejects.toThrow();
+    expect(n).toBe(1);
+  });
+
   it('POST runs bday + lgrem, the cron runs bday only; a bad body never runs', async () => {
     const calls: string[][] = [];
     const c = ctl({ run: async (_n: Date, w: string[]) => { calls.push(w); return {}; } });

@@ -63,6 +63,22 @@ afterEach(() => { spies.forEach((s) => s.mockRestore()); });
 
 // ---------------- C1: version gate ----------------
 
+describe('sync.service housekeep (RB-Q1)', () => {
+  it('Y3-S2: a hung housekeep is cut at 10 s, records housekeep-failed and never throws', async () => {
+    vi.useFakeTimers();
+    try {
+      const { link, settings, students, users } = await setup();
+      const record = vi.fn(async () => {});
+      link.housekeep = () => new Promise<void>(() => {});
+      const svc = makeSyncService({ link, settings, students, users, errorLog: { record } as never });
+      const p = svc.housekeep();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(p).resolves.toBeUndefined();
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ code: 'housekeep-failed' }));
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe('sync.service version gate', () => {
   const bodies = (v: unknown) => ({ ...claimReq, contractVersion: v });
 
