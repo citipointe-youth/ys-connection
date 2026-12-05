@@ -33,6 +33,8 @@ export interface OutboxRow {
   attempts: number; retryAt: string | null; leaseOwner: string | null; leaseUntil: string | null;
   resultAt: string | null; sentLogKey: string | null; reportId: string | null;
   createdAt: string; updatedAt: string;
+  /** L2 T16 (RB-B5): when a console first claimed it (null = never); the claimed-1h count reads it. */
+  claimedAt?: string | null;
   /** X19: an intake chain's per-step outcomes and why it stopped (null for every other type). */
   steps?: ResultStep[] | null; stop?: ResultStop | null;
   /** Rev 24: the family's name an `unclear` intake result carried (the unclear card); cleared when resolved. */
@@ -53,14 +55,16 @@ export interface LinkProgress { done: number | null; total: number | null; stage
 export interface ClaimArgs { console: Omit<ConsoleRow, 'lastSeenAt'>; max: number; leaseSeconds: number;
   cutoffDays: number; leaseLostMs: number;
   /** T3: the repo pushes each row its sweep closed (too-old / lease-lost) here, for the admin Error log. */
-  swept?: { type: ActionType; reason: 'too-old' | 'lease-lost' }[]; }
+  swept?: { id: string; type: ActionType; reason: 'too-old' | 'lease-lost' }[]; }
 export interface ClaimedRow { row: OutboxRow; reclaimed: boolean; noteUnreadable: boolean; }
 export interface MirrorStateRow { kind: MirrorKind; takenAt: string; consoleId: string; rowCount: number; appliedAt: string; }
 export interface LinkRosterRow { personId: string; firstName: string; lastName: string; gender: 'male' | 'female' | null;
   grade: number | null; kind: 'student' | 'leader' | 'other'; active: boolean; studentId: string | null; match: Match;
   updatedAt: string; /** Rev 6 (R1): null = unknown (an older console, or never read). */ consent?: Consent | null;
   /** Rev 28 (E): the profile's consent date / Consent Not Received date (YYYY-MM-DD); null = not known at the last push. */
-  consentOn?: string | null; notReceivedOn?: string | null; }
+  consentOn?: string | null; notReceivedOn?: string | null;
+  /** L2 (0064): when the flag last went into or out of DNC (contact/all); null = not since 0064. A lift stamps it too (OP-1). */
+  dncSince?: string | null; }
 export interface LinkServiceRow { serviceTimeId: string; serviceId: string; name: string; startsAt: string; ymd: string;
   rooms: { id: string; name: string }[];
   checkedIn: { personId: string; roomId: string; firstName?: string; lastName?: string }[]; } // T3: names when pushed

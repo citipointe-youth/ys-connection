@@ -79,6 +79,7 @@ import { makeWriteScope, type WriteScope } from './services/write-scope';
 import { makeNoticeService, NOTICE_HISTORY_DAYS, type NoticeService } from './services/notice.service';
 import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
+import { makeDncKind, makeDncLiftKind, makeDncFeedJob } from './services/dnc-alert';
 import { makeConsentWeekKind } from './services/consent-week-alert';
 import { makeLifegroupKind } from './services/lifegroup-reminder';
 import { makeIdCheckService, type IdCheckService } from './services/id-check.service';
@@ -286,7 +287,7 @@ export async function buildContainer(): Promise<Container> {
 
   // ----- Services -----
   const auth = makeAuthService(users);
-  const dnc = makeDnc(link); // R1: one shared DO NOT CONTACT cache for every student read
+  const dnc = makeDnc({ link, intake: intakeRepo, students, settings }); // R1/L2: one shared contact-state cache for every student read
   const student = makeStudentService(students, settings, connections, prayers, dnc,
     { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance });
   const leader = makeLeaderService(leaders, settings,
@@ -328,17 +329,19 @@ export async function buildContainer(): Promise<Container> {
   const notice = makeNoticeService(notices, settings, undefined, { subs: noticePush, users, leaders, errorLog });
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
-    makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord')]);
+    makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
+    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link })]);
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
-    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo });
+    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections });
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog });
-  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, audit: connectionAudit,
+  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, dnc, audit: connectionAudit,
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
-    jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) }] });
+    jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },
+      makeDncFeedJob({ link, connections, students, users, notices })] });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,
     auditFeed: () => connectionAudit.checkFeed() });

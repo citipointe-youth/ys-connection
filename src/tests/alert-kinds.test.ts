@@ -70,7 +70,7 @@ describe('T10 always-run list', () => {
       alerts: { run: async (_n: Date, which: string[]) => { calls.push(which); return {}; } } as never });
     await c.alerts({ body: BODY } as any);
     await c.alertsCron();
-    expect(ALWAYS_RUN_KINDS).toEqual(['bday', 'lgrem']);
+    expect(ALWAYS_RUN_KINDS).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift']); // L2 T24 appends dnc, dnc_lift
     expect(calls).toEqual([ALWAYS_RUN_KINDS, ['bday']]);
   });
 });

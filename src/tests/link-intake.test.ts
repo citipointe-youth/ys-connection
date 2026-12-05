@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { makeLinkService, type LinkService } from '../services/link.service';
-import { makeIntakeService, checkIntakeItem, INTAKE_STALE_MS } from '../services/link-intake.service';
+import { makeIntakeService, checkIntakeItem, INTAKE_STALE_MS, revertRefusedMarks } from '../services/link-intake.service';
 import { makeSyncService } from '../services/sync.service';
 import { makeSettingsService } from '../services/settings.service';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
@@ -189,6 +189,7 @@ describe('link_outbox: intake expiry and purge', () => {
     expect(LIST).toBe(`(${INTAKE_TYPES.map((t) => `'${t}'`).join(',')})`);
     expect(link).toContain(`select id from link_outbox where status = 'pending' and created_at < now() - interval '24 hours' and type in ${LIST}`);
     expect(link).toContain(`update link_outbox set note = null where type in ${LIST} and note is not null`);
+    expect(link).toContain("update link_outbox set note = null where type = 'phoneEdit' and note is not null and status in ('sent','refused','cancelled','unclear')"); // L2 T20a
     expect(link).toContain(`delete from link_outbox where type in ${LIST} and created_at < now() - interval '14 days'`);
     expect(link).toContain('JSONB_COLS.has(k) && v != null ? this.j(v) : v');
   });
@@ -691,6 +692,144 @@ describe('rev 24: intakeMark (Decline / Undo) and declined plan rows', () => {
     const l = await h.intake.list(ADMIN, { mode: 'intake', date: DATE }) as any;
     expect(l.rows.map((r: any) => [r.title, r.declined])).toEqual([['Ava Sample', true], ['Liam Example', false]]);
     expect((await h.intake.row(ADMIN, { mode: 'intake', date: DATE, key: SUB_S })).row.declined).toBe(true);
+  });
+  // ---- L2 T17 (CH-X2, CH-B2, RB-X2): YS owns the Decline ----
+  const declinedOf = async (h: Hx, mode: 'intake' | 'consent', key: string) => (await h.intakeRepo.rows(mode, DATE)).find((r) => r.key === key)!.declined;
+  let tick = 0;
+  const repush = (h: Hx, mutate: (b: any) => void = () => {}) => {
+    const b = fx('push-intake.json'); b.takenAt = new Date(Date.parse(b.takenAt) + (++tick) * 1000).toISOString(); mutate(b);
+    return h.sync.push('intakePlan', b);
+  };
+  it('T17: a decline accepted in the batch shows declined on the next list(), with no console push', async () => {
+    const h = await setup();
+    expect((await one(h, act('intakeMark', markP()))).outcome).toBe('saved');
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+    const l = await h.intake.list(ADMIN, { mode: 'intake', date: DATE }) as any;
+    expect(l.rows.find((r: any) => r.key === SUB_S).declined).toBe(true);
+    expect((await one(h, act('intakeMark', markP({ mode: 'consent', row: P_STU })))).outcome).toBe('saved');
+    expect(await declinedOf(h, 'consent', P_STU)).toBe(true);
+  });
+  it('T17: a push without the flag keeps it; a push with the flag turns a known row on; a new key is seeded from the push', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP()));
+    await h.link.cancelPending((await h.link.listActions({ types: ['intakeMark'], statuses: ['pending'] }))[0]!.id); // the console took it
+    expect(await repush(h)).toMatchObject({ applied: true });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+    const other = fx('push-intake.json').rows[1]?.key as string | undefined;
+    if (other) {
+      expect(await declinedOf(h, 'intake', other)).toBe(false);
+      await repush(h, (b) => { b.rows[1].declined = true; });
+      expect(await declinedOf(h, 'intake', other)).toBe(true);
+    }
+    const h2 = await setup({ push: false });
+    await repush(h2, (b) => { b.rows[0].declined = true; });
+    expect(await declinedOf(h2, 'intake', SUB_S)).toBe(true);
+  });
+  it('T17: with an undo open, a pushed flag does not turn it back on; undo then a clean push stays off', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP()));
+    await one(h, act('intakeMark', markP({ mark: 'undo' })));
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    await repush(h, (b) => { b.rows[0].declined = true; }); // the console's old mark, before it took the undo
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    for (const r of await h.link.listActions({ types: ['intakeMark'], statuses: ['pending'] })) await h.link.cancelPending(r.id);
+    await repush(h);
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+  });
+  it('L2 fix X2-1: an undo the console already answered (sent) still wins over a stale pushed flag; a later Decline turns it on', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP()));
+    const un = await one(h, act('intakeMark', markP({ mark: 'undo' })));
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: INTAKE_CAPS, linkRev: 29 }, max: 5, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    await h.link.applyResults(CONSOLE, [{ id: un.id, outcome: 'already' }], NOW);
+    expect((await h.link.getAction(un.id))!.status).toBe('sent');
+    await repush(h, (b) => { b.rows[0].declined = true; }); // a stale console plan that still carries the old mark
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    await one(h, act('intakeMark', markP()));
+    await repush(h, (b) => { b.rows[0].declined = true; });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+  });
+  it('L2 fix X2-2: a refused Decline puts the row back; a refused Undo puts the Decline back; a newer mark is left alone', async () => {
+    const h = await setup();
+    const dec = await one(h, act('intakeMark', markP()));
+    const MK = () => CLAIM4({ linkRev: 29, capabilities: { ...CLAIM4().capabilities, intakeMark: 'live' } });
+    await h.sync.claim(MK());
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: dec.id, outcome: 'refused', reason: 'plan-changed' }] });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    await one(h, act('intakeMark', markP()));
+    const un = await one(h, act('intakeMark', markP({ mark: 'undo' })));
+    await h.sync.claim(MK());
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: un.id, outcome: 'refused', reason: 'locked' }] });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+  });
+  it('L2 fix X2-2: a newer mark is left alone: a refused Decline re-run after a new Decline keeps the flag on', async () => {
+    const h = await setup();
+    const dec = await one(h, act('intakeMark', markP()));
+    await h.sync.claim(CLAIM4({ linkRev: 29, capabilities: { ...CLAIM4().capabilities, intakeMark: 'live' } }));
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: dec.id, outcome: 'refused', reason: 'plan-changed' }] });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    expect((await one(h, act('intakeMark', markP()))).outcome).toBe('saved');
+    await revertRefusedMarks(h.link, h.intakeRepo, [dec.id]); // the sweep / a re-posted refusal names the old id again
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+  });
+  it('L2 fix X2-2: a Decline the too-old sweep refuses puts the row back', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP()));
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+    h.clock.now = new Date(NOW.getTime() + 25 * 3_600_000);
+    await h.sync.claim(CLAIM4());
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+  });
+  it('L2 fix X2-5: when setDeclined fails after the insert, the client retry of the same id (replay) sets it', async () => {
+    const h = await setup();
+    const real = h.intakeRepo.setDeclined.bind(h.intakeRepo);
+    h.intakeRepo.setDeclined = async () => { throw new Error('db blip'); };
+    const it1 = act('intakeMark', markP());
+    await batch(h, [it1]).catch(() => {});
+    h.intakeRepo.setDeclined = real;
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    expect((await one(h, it1)).outcome).toBe('replay');
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+  });
+  it('T17: intakeSave, consentSave, intakeText and consentChoice on a declined row are refused; intakeMark is not (consentApprove never reaches checkIntakeItem)', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP()));
+    await one(h, act('intakeMark', markP({ mode: 'consent', row: P_STU })));
+    const msg = 'This one is declined. Undo the decline first.';
+    expect(await one(h, act('intakeSave', saveP()))).toMatchObject({ outcome: 'refused', code: 'BAD_REQUEST', message: msg });
+    expect(await one(h, act('intakeText', { date: DATE, row: SUB_S, key: row1().steps[4].key }))).toMatchObject({ outcome: 'refused', message: msg });
+    expect(await one(h, act('consentSave', { date: DATE, row: P_STU, confirmed: keysOf(fx('push-consent.json').rows[0]) }))).toMatchObject({ outcome: 'refused', message: msg });
+    await expect(checkIntakeItem(h.intakeRepo, 'consentChoice', { date: DATE, row: P_STU, choice: 'visitor' }, null, NOW)).rejects.toThrow(msg);
+    expect((await one(h, act('intakeMark', markP({ mark: 'undo' })))).outcome).toBe('saved');
+    expect((await one(h, act('intakeSave', saveP()))).outcome).toBe('saved');
+  });
+  it('T17 (OP-7): mode form and mark later never touch declined', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP({ mode: 'form', date: '2026-08-14', row: u(9) })));
+    await one(h, act('intakeMark', markP({ mark: 'later' })));
+    expect((await h.intakeRepo.rows('intake', DATE)).some((r) => r.declined)).toBe(false);
+  });
+  it('T17: in memory, setDeclined and replace in either order hold the OR rule', async () => {
+    for (const order of ['mark-first', 'push-first']) {
+      const h = await setup();
+      const push = () => repush(h);
+      const mark = () => h.intakeRepo.setDeclined('intake', DATE, SUB_S, true);
+      if (order === 'mark-first') { await mark(); await push(); } else { await push(); await mark(); }
+      expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+      expect(await h.intakeRepo.setDeclined('intake', DATE, u(9), true)).toBe(false); // no such row
+    }
+  });
+  it('T17 rollback safety (F-02): after a decline and after an undo the intakeMark is still queued for the console and handed out', async () => {
+    for (const mark of ['decline', 'undo']) {
+      const h = await setup();
+      const r = await one(h, act('intakeMark', markP({ mark })));
+      const q = await h.link.listActions({ types: ['intakeMark'], statuses: ['pending'] });
+      expect(q.map((x) => [x.id, x.payload])).toEqual([[r.id, markP({ mark })]]);
+      const got = await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+        pollSeconds: 60, capabilities: INTAKE_CAPS, linkRev: 28 }, max: 5, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+      expect(got.map((c) => c.row.id)).toContain(r.id);
+    }
   });
   it('an unclear result carries the family name, kept on the row and used as its target name', async () => {
     const h = await setup();

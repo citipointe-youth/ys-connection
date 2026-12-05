@@ -51,6 +51,8 @@ describe('error-log-text', () => {
   it('counted entries pick singular / plural and set counted; others do not', () => {
     expect(textFor('link', 'pending-24h', 'checkIn', null, 1)).toMatchObject({ line1: '1 check-in action has waited over 24 hours', counted: true });
     expect(textFor('link', 'pending-24h', 'checkIn', null, 3).line1).toBe('3 check-in actions have waited over 24 hours');
+    expect(textFor('link', 'claimed-1h', 'consentSave', null, 1)).toMatchObject({ line1: '1 save the church PC took but never answered', counted: true });
+    expect(textFor('link', 'claimed-1h', 'consentSave', null, 3).line1).toBe('3 saves the church PC took but never answered');
     expect(textFor('reconcile', 'recon-unmatched', '', null, 96).line1).toBe('96 roster students have no student record in YS');
     expect(textFor('reconcile', 'recon-unmatched', '', null, 1).line1).toBe('1 roster student has no student record in YS');
     expect(textFor('server', 'SERVICE_UNAVAILABLE', 'GET /x', 503, 40).counted).toBe(false);

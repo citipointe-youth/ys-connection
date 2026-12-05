@@ -43,6 +43,11 @@ Intake/consent rows may carry `stuck` (step keys, max 20); `intakeSave` / `conse
 - Server: act-later error-log rows age out at 30 days (4d). `reconcile.resend` returns the new outbox `id` (4c). `MIN_CONSOLE_REV` stays 12.
 - Open: `resolveUnclear` with no stored key or a console without the `unclearMark` cap resolves locally only (no 400).
 
+## 2026-12-05: LINK_REV 29 (phone edit; migration `0064`, round 2026-12 Ship B)
+- New claim type `phoneEdit {personId, field: mobile|parentPhone}` (strict). The number travels only in the row's encrypted note (`04` + 8 digits), never in the payload or a result. The console offers it only once YS's last claim reply said `linkRev >= 29` (rule 5) and its capability is `live`; a console below 29 makes YS answer `LinkUnavailable`.
+- `link_roster.dnc_since` (0064) is YS-only (not pushed). The intake/consent push `declined: true` is still sent by the rev-29 console (a rev-28 YS mirrors it); YS 29 owns the flag (`consent-flows.md`).
+- Fixtures: the rev-29 claim fixtures carry `phoneEdit`. `MIN_CONSOLE_REV` stays 12. Ship YS first.
+
 ## 2026-12-03: LINK_REV 28 (inactive consent buttons; migration `0060`, SW `ysc-v189`)
 - New claim type `consentChoice {date, row, choice}` (`INTAKE_TYPES`, admin only; `choice` is `visitor | keepInactive | churchMember | addToStep0 | assume`; strict). The console offers it only to an app whose last claim said `linkRev >= 28` (rule 5). Dedupe key `cc:<date>:<row>`.
 - A consentPlan row's outcome may be 'Left as Visitor, tap again'. `ConsentRow.steps` and `consentSave.confirmed` take up to 6 (was 4); the console slices to 4 for an app below rev 28.

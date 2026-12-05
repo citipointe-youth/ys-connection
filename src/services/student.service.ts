@@ -1,22 +1,26 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { assertCan, cohortScoped, can, canAccessGender, canAccessGrade, canAccessStudent, studentRecordVisible, type StructureScope } from './access-control';
+import { assertCan, cohortScoped, can, canAccessGender, canAccessStudent, studentRecordVisible, type StructureScope } from './access-control';
 import type { IStudentRepository, ISettingsRepository, IConnectionRepository, IPrayerRepository, IServiceSessionRepository, IServiceAttendanceRepository, ILifegroupWeekRepository, ILifegroupAttendanceRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { Student } from '../core/entities/student';
+import type { Status } from '../core/link-types';
 import type { Actor } from '../core/entities/user';
 import { computeQuad } from '../core/types/enums';
 import { MINISTRY_CONFIG_DEFAULTS, assertGradesInRange } from '../core/ministry-config';
 import { AppError, NotFoundError } from '../core/errors/app-error';
-import { makeDnc, type Dnc, type ConsentStatus } from './dnc';
+import { makeDnc, type Contact, type ContactState, type Dnc } from './dnc';
 import { isRealDob } from './terms';
 import { offRoster } from './link-rules';
 
 /** R1: every student read carries `dnc`; phones are null for a DNC student unless admin/oversight. */
-export type StudentView = Student & { dnc: boolean };
+export type StudentView = Student & { dnc: boolean; contact: ContactState };
 /** Rev 28 (E): the student detail also carries the consent status (same RBAC as the student). */
-export type StudentDetail = StudentView & { consentStatus: ConsentStatus };
+/** L2 T20b (design 5.3): may this login edit the numbers (phoneEdit), and the open edit per field. Never the typed number. */
+export interface PhoneEditView { allowed: boolean; /** F-03: the matched roster person id when allowed, else null (its own value, not forActor's) */ elvantoId: string | null;
+  open: Partial<Record<'mobile' | 'parentPhone', { id: string; status: Status }>> }
+export type StudentDetail = StudentView & { /** L2 (design 1.3): the contact state with its dates (replaces consentStatus) */ contactDetail: Contact; phoneEdit: PhoneEditView };
 
 const CreateStudentSchema = z.object({
   firstName: typedName(60),
@@ -34,7 +38,7 @@ const GraduateOffRosterSchema = z.object({ ids: z.array(z.string().min(1).max(64
 
 /** Import > Not on the Elvanto roster: what it reads. Absent (test constructors) = held, nobody listed. */
 export interface OffRosterDeps {
-  link: Pick<ILinkRepository, 'roster' | 'mirrorState'>;
+  link: Pick<ILinkRepository, 'roster' | 'mirrorState'> & Partial<Pick<ILinkRepository, 'listActions' | 'listConsoles'>>;
   sessions: Pick<IServiceSessionRepository, 'findAll'>;
   serviceAttendance: Pick<IServiceAttendanceRepository, 'findAll'>;
   weeks: Pick<ILifegroupWeekRepository, 'findAll'>;
@@ -58,10 +62,6 @@ export interface StudentService {
   graduateOffRoster(actor: Actor, input: unknown): Promise<{ graduated: string[]; skipped: string[] }>;
 }
 
-function stripSensitive(s: Student): Student {
-  return { ...s, mobile: null, parentPhone: null };
-}
-
 export function makeStudentService(
   repo: IStudentRepository,
   settingsRepo?: ISettingsRepository,
@@ -71,7 +71,7 @@ export function makeStudentService(
   // the container always supplies it in production. When absent, remove() simply
   // doesn't cascade-delete prayers (today's pre-M1 behaviour).
   prayerRepo?: IPrayerRepository,
-  dnc: Dnc & Pick<ReturnType<typeof makeDnc>, 'consentStatus'> = makeDnc(), // R1: optional; absent = nobody is DNC
+  dnc?: Dnc, // R1: optional; absent = a gate over this service's own students and settings, with no roster (nobody is DNC)
   offRosterDeps?: OffRosterDeps,
 ): StudentService {
   // Structure config for scoping (cohortModel/genderPolicy, §5). Optional repo so
@@ -89,10 +89,33 @@ export function makeStudentService(
     const conns = await connRepo.findByLeader(actor.leaderId);
     return new Set(conns.map((c) => c.studentId));
   }
+  const gate = dnc ?? makeDnc({ students: repo, settings: settingsRepo });
   // F3 (review 2026-10-16): the cross-grade connect exception shows a same-gender student of another grade — names only, no phones.
-  const phonesHidden = (actor: Actor, s: Student, structure: StructureScope) =>
-    !can(actor, 'student:read:sensitive') ||
-    ((cohortScoped(actor)) && !canAccessGrade(actor, s.grade, structure));
+  // L2 (F-01): that rule (the old phonesHidden) now lives in the phone gate, switched on by the scope both call sites pass.
+  const scopeOf = (s: Student) => ({ grade: s.grade, gender: s.gender });
+  // L2 T20b: the T19 accept rules (matched active roster row, console rev 29 with phoneEdit on, the phone gate), so the SPA never
+  // offers an edit the batch would refuse. open = per field the latest edit while pending/claimed, or refused/unclear/cancelled in 24 h.
+  const OPEN_FINAL_MS = 24 * 3_600_000;
+  async function phoneEditOf(actor: Actor, s: Student): Promise<PhoneEditView> {
+    const link = offRosterDeps?.link;
+    const none: PhoneEditView = { allowed: false, elvantoId: null, open: {} };
+    if (!link?.listActions || !link.listConsoles) return none;
+    const [roster, consoles] = await Promise.all([link.roster(), link.listConsoles()]);
+    const r = roster.find((x) => x.studentId === s.id && x.active);
+    if (!r) return none;
+    const con = [...consoles].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0];
+    const allowed = !!con && (con.linkRev ?? 1) >= 29 && (con.capabilities.phoneEdit ?? 'off') !== 'off' && await gate.phonesFor(actor, s);
+    const open: PhoneEditView['open'] = {};
+    const now = Date.now();
+    for (const a of (await link.listActions({ types: ['phoneEdit'], personId: r.personId })).sort((x, y) => x.createdAt.localeCompare(y.createdAt))) {
+      const f = (a.payload as { field?: 'mobile' | 'parentPhone' }).field;
+      if (!f) continue;
+      const live = a.status === 'pending' || a.status === 'claimed'
+        || ((a.status === 'refused' || a.status === 'unclear' || a.status === 'cancelled') && now - Date.parse(a.resultAt ?? a.updatedAt) < OPEN_FINAL_MS);
+      if (live) open[f] = { id: a.id, status: a.status }; else delete open[f]; // the newest row per field decides
+    }
+    return { allowed, elvantoId: allowed ? r.personId : null, open };
+  }
   async function offRosterNow() {
     if (!offRosterDeps) return { rows: [] as Student[], held: true, rosterAt: null };
     const [mirrors, roster, students] = await Promise.all([offRosterDeps.link.mirrorState(), offRosterDeps.link.roster(), repo.findAll()]);
@@ -145,10 +168,8 @@ export function makeStudentService(
         );
       }
 
-      students = students.map((s) => (phonesHidden(actor, s, structure) ? stripSensitive(s) : s));
-
-      const mark = await dnc.forActor(actor);
-      return students.map((s) => mark(s, s.id)).sort((a, b) => a.lastName.localeCompare(b.lastName));
+      const mark = await gate.forActor(actor);
+      return students.map((s) => mark(s, s.id, scopeOf(s))).sort((a, b) => a.lastName.localeCompare(b.lastName));
     },
 
     async get(actor, id) {
@@ -166,8 +187,8 @@ export function makeStudentService(
       const structure = await structureScope();
       if (actor.role !== 'leader' && !studentRecordVisible(actor, s, structure)) throw new NotFoundError('Student not found');
 
-      const mark = await dnc.forActor(actor);
-      return { ...mark(phonesHidden(actor, s, structure) ? stripSensitive(s) : s, s.id), consentStatus: await dnc.consentStatus(s.id) };
+      const mark = await gate.forActor(actor);
+      return { ...mark(s, s.id, scopeOf(s)), contactDetail: await gate.contact(s.id), phoneEdit: await phoneEditOf(actor, s) };
     },
 
     async create(actor, input) {

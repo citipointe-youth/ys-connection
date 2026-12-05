@@ -162,8 +162,17 @@ export function dedupeKey(type: ActionType, payload: Record<string, unknown>): s
     case 'consentApprove': return `ca:${p.subId}:${p.block}:${p.decision}`; // rev 27: one open approve and one open decline per child block (the SPA/fixKey stay ca:<sub>:<block>)
     case 'intakeMark': return `im:${p.mode}:${p.date}:${p.row}`; // rev 24: a newer decline/undo of the row supersedes a pending one (link.service)
     case 'consentChoice': return `cc:${p.date}:${p.row}`; // rev 28: one open choice per consent plan row
+    case 'phoneEdit': return `phoneEdit:${p.personId}:${p.field}`; // rev 29: a second edit of the same field supersedes the first
     case 'reassignStep': return `ra:${p.rowId}`; // rev 22: one open Reassign per row (a newer one supersedes the pending one, link.service)
   }
+}
+
+/** L2 T19 (rev 29): an Australian mobile as 04 + 8 digits, or null. The mirror of the console's phoneFix (youth-plan.js):
+ *  04xxxxxxxx, 4xxxxxxxx, +614..., 614..., with spaces and dashes. */
+export function auMobile(raw: string): string | null {
+  const s = raw.replace(/[\s-]/g, '');
+  const m = /^(?:\+?61|0)?(4\d{8})$/.exec(s);
+  return m ? '0' + m[1] : null;
 }
 
 // ---------------- Group members (T6, contract X18) ----------------
@@ -347,7 +356,7 @@ export interface MatchChange { personId: string; studentId: string | null; match
 /** Matching only (not dedupe): the X8 fold with spaces, hyphens, apostrophes and dots dropped, so "Faux Cook",
  *  "Faux-Cook" and "FauxCook" agree. First and last stay separate; a surname alone never matches. */
 export const matchFold = (s: string) => nameFold(s).replace(/[\s'.-]/g, '');
-const nameKey = (first: string, last: string) => `${matchFold(first)}|${matchFold(last)}`;
+export const nameKey = (first: string, last: string) => `${matchFold(first)}|${matchFold(last)}`;
 
 /**
  * Read-time name match (decision 20; B11): one active roster row of kind leader with the X8-folded name. No leader row

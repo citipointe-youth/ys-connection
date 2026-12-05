@@ -790,6 +790,7 @@
      "audit-source-failed": "now",
      "bad-answer": "fyi",
      "chain-not-done": "fyi",
+     "claimed-1h": "now",
      "console-cannot-read": "later",
      "cron-bad-token": "later",
      "did-not-meet-conflict": "fyi",
