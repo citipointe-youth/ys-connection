@@ -39,7 +39,8 @@ export function feedNotice(p: { kind: FeedKind; toLeaderId?: string; toUserId?: 
   return {
     id: randomUUID(), title: p.title, body: p.body, recipients: p.recipients ?? [], senderId: SYSTEM_SENDER, senderName: '',
     createdAt: now.toISOString(), kind: p.kind, toLeaderId: p.toLeaderId ?? null, toUserId: p.toUserId ?? null, key: p.key ?? null,
-    ref: ids && ids.length > 0 && ids.length <= FEED_REF_MAX_IDS ? ids.join(',') : null,
+    // review N3: also text-only when the joined ids would not fit the 2000-char column check
+    ref: ids && ids.length > 0 && ids.length <= FEED_REF_MAX_IDS && ids.join(',').length <= 2000 ? ids.join(',') : null,
   };
 }
 

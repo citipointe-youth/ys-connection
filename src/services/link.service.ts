@@ -1225,7 +1225,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const done = await d.link.listActions({ types: FLOW_ROW_TYPES, statuses: ['sent', 'refused', 'cancelled'], serviceDateFrom: addDays(c.today, -FLOW_BACK_DAYS) });
       // R1: admin/oversight keep a DO NOT CONTACT person's number (and see the banner); L1: quad oversight per row, its quad's only.
       const seesDnc = (f: LinkFlowRow) => { const r = f.personId ? byId.get(f.personId) : undefined;
-        return canSeeDncPhones(actor, { grade: f.grade ?? r?.grade ?? null, gender: f.gender ?? r?.gender ?? null }); };
+        return canSeeDncPhones(actor, { grade: f.grade ?? r?.grade ?? null, gender: f.gender ?? r?.gender ?? null }, c.structure); };
       const now = clock();
       const people = peopleFlowOf(flows, now, c.time.timeZone, peoplePrefix(c.settings));
       const cRows = flows.some((f) => isConsentStep(f, people)) ? await c.consentRows() : []; // R4: one light read, only with a step 0

@@ -48,6 +48,8 @@ describe('quad oversight predicates', () => {
     expect(canSeeDncPhones(QO)).toBe(false);
     expect(canSeeDncPhones(O)).toBe(true);
     expect(canSeeDncPhones(QUAD, { grade: 8, gender: 'male' })).toBe(false);
+    // review X4: the structure is honoured (Include Grade 6 off: a Grade 6 boy is not junior)
+    expect(canSeeDncPhones(QO, { grade: 6, gender: 'male' }, { gradeMin: 7, gradeMax: 12 } as never)).toBe(false);
   });
   it('notice push follows its quad', () => {
     expect(receivesNoticePush({ role: 'oversight', quad: 'g79', status: 'active' }, ['b79'])).toBe(false);
