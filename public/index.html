@@ -134,7 +134,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 
 /* Bottom nav */
 .bot-nav{display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px 0 calc(6px + var(--safe-b));position:fixed;left:0;right:0;bottom:0;z-index:100;box-shadow:0 -2px 8px rgba(18,35,59,.06)}
-.bot-nav>button{background:none;border:0;font-family:inherit;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--ink-2);text-transform:none;letter-spacing:0;padding:4px 2px;cursor:pointer;transition:color .15s}
+.bot-nav>button{background:none;border:0;font-family:inherit;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--ink-2);text-transform:none;letter-spacing:0;padding:4px 2px;cursor:pointer;transition:color .15s;min-width:0;overflow:hidden}
 .bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* F-44: beats the old inline size/.75 on "Connections" (bottomNavItems) */
 .bot-nav>button.on{color:var(--accent)}
 .bot-nav>button .ic-n{transition:color .15s}
@@ -374,7 +374,6 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 @keyframes spin{to{transform:rotate(360deg)}}
 /* L3 DS-X3/DS-Q19/DS-Q20: press, busy, error */
 html{-webkit-tap-highlight-color:transparent}
-.tbbtn{transition:transform var(--t-release) var(--ease-out)}
 .btn:active,.li:active,.fc:active,.tbbtn:active{transform:scale(.97);transition:transform var(--t-press) var(--ease-out)}
 [aria-busy=true]{opacity:1;pointer-events:none;cursor:progress}
 .btn .spin{width:14px;height:14px;border-width:2px;border-color:currentColor;border-top-color:transparent}
@@ -435,8 +434,9 @@ html{-webkit-tap-highlight-color:transparent}
 /* Tab bar */
 .tbbar{display:flex;gap:6px;overflow-x:auto;margin-bottom:16px;padding-bottom:2px;-ms-overflow-style:none;scrollbar-width:none}
 .tbbar::-webkit-scrollbar{display:none}
-.tbbtn{flex-shrink:0;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);cursor:pointer}
+.tbbtn{flex-shrink:0;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);cursor:pointer;transition:transform var(--t-release) var(--ease-out)}
 .tbbtn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.row{display:flex;align-items:center;gap:8px} /* L3 fix (ponytail): the repeated inline row */
 .admin-tabs{flex-wrap:wrap} /* every Admin tab visible, none cut mid-word */
 .tbbar.admin-tabs{-webkit-mask-image:none;mask-image:none} /* 2026-10-22: pills on every width, wrapped, so no scroll fade */
 
@@ -555,7 +555,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .htip.tip-left .htip-pop::before{left:auto;right:6px;transform:none}
 
 /* ── Phone fixes (2026-10): narrow tiles, landscape nav, tap targets, tab-bar scroll cue ── */
-.bot-nav>button{min-width:0;overflow:hidden}
 .btn{overflow-wrap:anywhere}
 @media(max-width:599.98px){.qa-grid{grid-template-columns:1fr!important}}
 @media(max-height:500px) and (max-width:1023.98px){
@@ -2265,7 +2264,7 @@ function _ntPushCardHtml(st, cfg) {
   const btn = st === 'on' ? `<button type="button" class="btn btn-secondary btn-sm" id="nt-push-btn" onclick="noticePushOff()">Turn off alerts</button>`
     : st === 'off' ? `<button type="button" class="btn btn-primary btn-sm" id="nt-push-btn" onclick="noticePushOn()">Turn on alerts</button>` : '';
   // Per-phone switches (S4): only while alerts are on and the site module is on; they need an "I am" pick to mean anything.
-  const sw = (k, label) => `<label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:var(--f-13);cursor:pointer"><input type="checkbox" id="nt-pref-${k}" ${pf[k] !== false ? 'checked' : ''} onchange="_ntPrefSet('${k}', this.checked)"> <span>${label}</span></label>`;
+  const sw = (k, label) => `<label class="row" style="margin-top:8px;font-size:var(--f-13);cursor:pointer"><input type="checkbox" id="nt-pref-${k}" ${pf[k] !== false ? 'checked' : ''} onchange="_ntPrefSet('${k}', this.checked)"> <span>${label}</span></label>`;
   const rows = st !== 'on' || !(m.birthdayAlerts || m.lifegroupReminders) ? ''
     : !getMyLeaderId() ? `<div style="margin-top:8px;font-size:var(--f-13);color:var(--ink-3)">Pick 'I am' to get birthday and lifegroup alerts.</div>`
     : (m.birthdayAlerts ? sw('bday', 'Birthdays') : '') + (m.lifegroupReminders ? sw('lgrem', 'Lifegroup reminders') : '');
@@ -4520,7 +4519,7 @@ function _attnHtml(a) {
   const seen = _attnSeen(), L = _attnLines(a).filter((l) => !(l[2] && Number(seen[l[2]]) >= l[3]));
   if (!L.length) return '';
   return `<div class="card" style="padding:10px 12px;margin-bottom:10px"><div style="font-weight:700;display:flex;align-items:center;gap:6px;margin-bottom:4px">${icS('info')} Needs attention</div>`
-    + L.map(([t, on, key, n]) => `<div style="display:flex;align-items:center;gap:8px">` + (on ? `<div role="button" tabindex="0" onclick="${key === 'needsYou' ? '_ikOpenNeed();' : ''}${on}" style="flex:1;padding:5px 0;cursor:pointer;color:var(--accent-press)">${esc(t)} ›</div>` : `<div style="flex:1;padding:5px 0">${esc(t)}</div>`)
+    + L.map(([t, on, key, n]) => `<div class="row">` + (on ? `<div role="button" tabindex="0" onclick="${key === 'needsYou' ? '_ikOpenNeed();' : ''}${on}" style="flex:1;padding:5px 0;cursor:pointer;color:var(--accent-press)">${esc(t)} ›</div>` : `<div style="flex:1;padding:5px 0">${esc(t)}</div>`)
       + (key ? `<button type="button" class="btn btn-secondary" style="padding:2px 8px;font-size:var(--f-12)" onclick="_attnDismiss('${key}',${Number(n)})">Dismiss</button>` : '') + '</div>').join('') + '</div>';
 }
 function _attnBadges(a) { return a ? { problems: a.errors + a.unsent + a.fix.length, link: a.unclear + a.waiting } : {}; }
@@ -5050,7 +5049,7 @@ async function showEditLeader(id) {
     <div class="fg"><label class="fl" for="ln">Full Name</label><input class="fi" id="ln" value="${esc(l.fullName)}"></div>
     ${genderField}
     <div class="fg"><label class="fl">Grade Focus</label>${gcbs}</div>
-    <div class="fg"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:var(--f-13)"><input type="checkbox" id="la" ${l.active?'checked':''}> Active</label></div>
+    <div class="fg"><label class="row" style="cursor:pointer;font-size:var(--f-13)"><input type="checkbox" id="la" ${l.active?'checked':''}> Active</label></div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitEditLeader('${id}')">Save</button>
@@ -5185,7 +5184,7 @@ function _inactiveLeadersHtml() {
   }
   if (!ls.length) return '';
   const rows = ls.slice().sort((a, b) => String(a.fullName).localeCompare(String(b.fullName))).map(l =>
-    `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1;min-width:0">${esc(l.fullName)} <span style="font-size:var(--f-12);color:var(--ink-3)">· Gr ${esc((l.grades || []).join(', ') || 'All')}</span></span><button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit ${esc(l.fullName)}" onclick="showEditLeader('${esc(l.id)}')">${icS('edit')}</button></div>`).join('');
+    `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1;min-width:0">${esc(l.fullName)} <span style="font-size:var(--f-12);color:var(--ink-3)">· Gr ${esc((l.grades || []).join(', ') || 'All')}</span></span><button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit ${esc(l.fullName)}" onclick="showEditLeader('${esc(l.id)}')">${icS('edit')}</button></div>`).join('');
   return `<details class="card" id="inactive-leaders"${_inactiveLeadersHtml.open ? ' open' : ''} ontoggle="_inactiveLeadersHtml.open = this.open" style="margin-top:16px;padding:11px"><summary style="cursor:pointer;font-size:var(--f-13);font-weight:700">Inactive leaders (${ls.length})</summary><div style="margin-top:6px">${rows}</div></details>`;
 }
 function renderConnectView() {
@@ -6209,7 +6208,7 @@ function _prayersHtml(list) {
   const body = _prayerCache.length
     ? filterHtml + _prayerSection('open', 'Open', open) + _prayerSection('answered', 'Answered', answered) +
       (archived.length ? `<div class="drop" id="draw-arch">
-        <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('draw-arch')">
+        <div class="drop-head row" style="cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('draw-arch')">
           <span class="drop-chev">${icS('chevd')}</span>
           <div style="flex:1;font-size:var(--f-13);font-weight:700">Archived</div>
           <span style="font-size:var(--f-12);color:var(--ink-2)">${archived.length}</span>
@@ -6697,7 +6696,7 @@ function sdLeaderSearch(sid) {
     _syncConnectThumb(el);
     return;
   }
-  el.innerHTML = list.map(l => `<button onclick="assignSD('${sid}','${l.id}')" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer">
+  el.innerHTML = list.map(l => `<button onclick="assignSD('${sid}','${l.id}')" class="row" style="width:100%;text-align:left;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer">
     <div style="flex:1;font-size:var(--f-13);font-weight:600">${esc(l.fullName)}</div>
     <span style="color:var(--accent);font-size:var(--f-17);font-weight:700">+</span></button>`).join('');
   _syncConnectThumb(el);
@@ -6854,7 +6853,7 @@ function _lgGroupRow(lg, showPrev) {
 function _lgGradeBlock(g, showPrev, gsfx, id) {
   gsfx = gsfx || '';
   let h = `<div class="drop" id="${id}">
-    <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('${id}')">
+    <div class="drop-head row" style="cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('${id}')">
       <span class="drop-chev" style="font-size:var(--f-12)">›</span>
       <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(_gradeWord())} ${g.grade}${gsfx}</div>
       <span style="font-size:var(--f-12);color:var(--ink-2)">${g.current.uniqueAttenders} seen · ${g.current.avgPerWeek} weekly</span>
@@ -10497,7 +10496,7 @@ function showLgRoster(id){
 function showGroup(id){
   const g=model().groups.find(x=>x.id===id);if(!g)return;
   let h='<div style="font-size:var(--f-15);font-weight:800;margin-bottom:6px">'+esc(g.name)+'</div>'
-    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:var(--f-12);color:var(--ca-muted)">'+g.enrolled+' enrolled · '+g.active+' active · '+g.va+' visits/person · '+g.weeksRun+' weeks run</span>'+gChip(g)+'</div>';
+    +'<div class="row" style="flex-wrap:wrap;margin-bottom:10px"><span style="font-size:var(--f-12);color:var(--ca-muted)">'+g.enrolled+' enrolled · '+g.active+' active · '+g.va+' visits/person · '+g.weeksRun+' weeks run</span>'+gChip(g)+'</div>';
   h+='<div style="max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border-top:1px solid var(--ca-line)">';
   for(const s of g.mem.slice().sort((a,b)=>b.gA-a.gA)){
     h+='<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--ca-line)"><div style="font-size:var(--f-13);font-weight:600">'+esc(s.fn+' '+s.ln)+'</div><div style="font-size:var(--f-12);color:var(--ca-muted)">'+s.gA+'/'+s.gT+' '+L('smallGroupPlural').toLowerCase()+' · '+s.sA+'/'+s.sT+' '+L('service')+'</div></div>';
