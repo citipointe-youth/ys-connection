@@ -10,8 +10,14 @@ describe('L3 status line', () => {
   const { _stHtml } = loadFns(['_stHtml', 'esc', '_lkTime'], PRE);
   it('wait, offline', () => {
     const h = _stHtml('wait', 'Waiting to send', { offline: true });
-    expect(h).toMatch(/^<span class="st st-wait" role="status">/);
+    expect(h).toMatch(/^<span class="st st-wait">/);
     expect(h).toContain('Waiting to send · console offline');
+  });
+  it('L3 fix S7: only the page-level line is live', () => {
+    expect(_stHtml('wait', 'x', { live: true })).toBe('<span class="st st-wait" role="status">x</span>');
+    expect(html).toMatch(/function _staleNote\(\).*\{ live: true \}/);
+    const pill = html.slice(html.indexOf('function _lkPill()'), html.indexOf('function _lkBoot()'));
+    expect(pill.match(/_stHtml\('(wait|send)'.*live: true/g)!.length).toBe(3);
   });
   it('ok with a time', () => {
     const h = _stHtml('ok', 'Saved', { at: '2026-12-05T09:14:00Z' });
@@ -65,7 +71,7 @@ describe('L3 one status vocabulary', () => {
     }
   }
   it('sent with resultAt shows the time; the html is a .st line', () => {
-    expect(f._lkStatusHtml({ status: 'sent', resultAt: '2026-12-05T09:14:00Z' })).toBe('<span class="st st-ok" role="status">Saved 9:14 am</span>');
+    expect(f._lkStatusHtml({ status: 'sent', resultAt: '2026-12-05T09:14:00Z' })).toBe('<span class="st st-ok">Saved 9:14 am</span>');
     expect(f._lkStatusHtml({ status: 'claimed' })).toContain('st st-send');
   });
   it('too-old: admin does it in Elvanto, a quad login tells the admin', () => {
