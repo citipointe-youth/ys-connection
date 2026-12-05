@@ -931,6 +931,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       : it.type === 'consentLookup' ? { type: it.type, createdBy: c.actor.id, kind: String(p.kind) }
       : it.type === 'doorSearch' ? { type: it.type, createdBy: c.actor.id }
       : it.type === 'reassignStep' || it.type === 'intakeMark' || it.type === 'consentChoice' || it.type === 'phoneEdit' ? { type: it.type, dedupeKey: key } : undefined; // rev 22: a newer Reassign of the row replaces a pending one
+    // L2 fix X2-3: an unclear phoneEdit of the same person and field would hold the key for good; a new edit settles it as not landed
+    // (the console's sent-log is told), then queues. The new write still reads first and confirms.
+    if (it.type === 'phoneEdit') {
+      for (const u of (await d.link.listActions({ types: ['phoneEdit'], statuses: ['unclear'] })).filter((r) => r.dedupeKey === key)) await settleUnclear(c, u, false);
+    }
     try {
       const row = await d.link.insertAction({ id: it.id, type: it.type, payload: p, note, dedupeKey: key,
         serviceDate, studentId, personId, createdBy: c.actor.id, leaderId: me.id, leaderName: me.name, ...(supersede ? { supersede } : {}) });
@@ -952,6 +957,24 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       }
       throw e;
     }
+  }
+
+  /** CY-A1 resolve, shared by resolveUnclear and (L2 fix X2-3) a new phoneEdit over an unclear one: settle the row, then tell the
+   *  console's sent-log (rev 27 unclearMark). null = the row was no longer unclear (nothing written). */
+  async function settleUnclear(c: Ctx, row: OutboxRow, landed: boolean): Promise<{ marked: boolean } | null> {
+    const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit'].includes(row.type) ? unclearMarkPayload(row, landed) : null;
+    const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id: row.id, outcome: 'resolved', landed }], c.t);
+    if (!res.applied.includes(row.id)) return null;
+    let marked = false;
+    if (mark && con && (con.linkRev ?? 1) >= 27 && (con.capabilities.unclearMark ?? 'off') !== 'off') {
+      try {
+        await d.link.insertAction({ id: randomUUID(), type: 'unclearMark', payload: mark, note: null, dedupeKey: dedupeKey('unclearMark', mark),
+          serviceDate: row.serviceDate, studentId: null, personId: null, createdBy: c.actor.id, leaderId: row.leaderId, leaderName: row.leaderName,
+          supersede: { type: 'unclearMark', dedupeKey: dedupeKey('unclearMark', mark) } });
+        marked = true;
+      } catch (e) { if (!(e instanceof LinkOpenDuplicate)) throw e; marked = true; }
+    }
+    return { marked };
   }
 
   /** One action item: never throws for a refusal; non-AppErrors propagate (the batch turns them into a 503). */
@@ -1484,18 +1507,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (row.status !== 'unclear') throw new ConflictError('This is no longer waiting for a check.');
       // Rev 27 (2b): tell the console's own sent-log too, so its hold clears and the day re-pushes. The key and the push come from THIS row,
       // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) has nothing in the console's log.
-      const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit'].includes(row.type) ? unclearMarkPayload(row, b.data.landed) : null;
-      const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id, outcome: 'resolved', landed: b.data.landed }], c.t);
-      if (!res.applied.includes(id)) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
-      let marked = false;
-      if (mark && con && (con.linkRev ?? 1) >= 27 && (con.capabilities.unclearMark ?? 'off') !== 'off') {
-        try {
-          await d.link.insertAction({ id: randomUUID(), type: 'unclearMark', payload: mark, note: null, dedupeKey: dedupeKey('unclearMark', mark),
-            serviceDate: row.serviceDate, studentId: null, personId: null, createdBy: c.actor.id, leaderId: row.leaderId, leaderName: row.leaderName,
-            supersede: { type: 'unclearMark', dedupeKey: dedupeKey('unclearMark', mark) } });
-          marked = true;
-        } catch (e) { if (!(e instanceof LinkOpenDuplicate)) throw e; marked = true; }
-      }
+      const r = await settleUnclear(c, row, b.data.landed);
+      if (!r) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
+      const marked = r.marked;
       const status = b.data.landed ? 'sent' as const : 'refused' as const;
       await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'action', targetId: id,
         targetName: null, outboxId: id, outcome: b.data.landed ? 'sent' : 'refused:not-landed' })]);
