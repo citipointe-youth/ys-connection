@@ -10,6 +10,7 @@ import type { ActionType, ClaimArgs, LinkFlowStep, LinkRosterRow, MirrorKind, Ou
 import type { AuditPushBody, BusConsentFormsPushBody, BusConsentFormsResponse, ConsentLookupPush, ConsentPush, ConsentSnapshotPush, DoorSearchPush, IntakePush } from '../core/link-contract';
 import type { ConnectionAuditService, IngestResult } from './connection-audit.service';
 import type { IntakeService } from './link-intake.service';
+import type { Dnc } from './dnc';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations } from './link-rules';
@@ -72,6 +73,8 @@ export interface SyncDeps {
   busConsent?: (req: BusConsentFormsPushBody) => Promise<z.infer<typeof BusConsentFormsResponse>>;
   /** L1 (F-03): housekeeping jobs run after the link purges, in order. Lanes append theirs in the container. */
   jobs?: HousekeepJob[];
+  /** L2 fix N2: a phoneEdit is re-checked against DNC when leased. Without it, no re-check. */
+  dnc?: Pick<Dnc, 'contact'>;
 }
 
 /** Version first (from the raw body), then Zod. Issues carry path + message only, never a value. */
@@ -171,7 +174,23 @@ export function makeSyncService(d: SyncDeps) {
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
       });
       await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
-      const ok = claimed.filter((c) => !c.noteUnreadable); // the repo already stored those as refused
+      // L2 fix N2 (fail closed): DNC re-checked at the lease. A phoneEdit whose student turned DNC after the tap is refused locked and
+      // never handed out; its note goes at once. ponytail: dnc's 60 s cache, so a flip inside that minute still goes (the accept gate held).
+      const late = new Set<string>();
+      if (d.dnc && claimed.some((c) => c.row.type === 'phoneEdit')) {
+        const roster = await d.link.roster();
+        for (const c of claimed) {
+          if (c.row.type !== 'phoneEdit') continue;
+          const sid = roster.find((r) => r.personId === c.row.personId)?.studentId;
+          const k = sid ? await d.dnc.contact(sid) : null;
+          if (k?.state === 'dnc' && !!k.dncSince && k.dncSince > c.row.createdAt) late.add(c.row.id);
+        }
+        if (late.size) {
+          await d.link.applyResults(req.consoleId, [...late].map((id) => ({ id, outcome: 'refused' as const, reason: 'locked' as const })), now());
+          for (const id of late) await d.link.takeNote(id);
+        }
+      }
+      const ok = claimed.filter((c) => !c.noteUnreadable && !late.has(c.row.id)); // the repo already stored noteUnreadable ones as refused
       if (d.errorLog) {
         // One write per (type, reason) with its count, all in parallel: a bounded batch, not one awaited write per row.
         const groups = new Map<string, { code: string; route: string; count: number }>();
