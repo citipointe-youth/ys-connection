@@ -1,0 +1,79 @@
+// L1 T11 (F-03, spec 2.4/2.6): housekeeping runs named jobs in order, each guarded; notices older than 30 days go.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import { makeSyncService } from '../services/sync.service';
+import {
+  InMemorySettingsRepository, InMemoryStudentRepository, InMemoryUserRepository,
+} from '../repositories/in-memory';
+import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
+import { buildContainer } from '../container';
+import { buildRoutes } from '../api/http/router';
+import { createApp } from '../api/http/express-adapter';
+import { LINK_CONTRACT_VERSION } from '../core/link-contract';
+import { feedNotice } from '../core/entities/notice';
+
+async function deps() {
+  const link = new InMemoryLinkRepository(), settings = new InMemorySettingsRepository();
+  const students = new InMemoryStudentRepository(), users = new InMemoryUserRepository();
+  for (const r of [settings, students, users]) await r.init();
+  return { link, settings, students, users };
+}
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe('housekeep: named jobs', () => {
+  it('a failing link purge logs housekeep:link and the next job still runs', async () => {
+    const d = await deps();
+    d.link.housekeep = async () => { throw new Error('db down'); };
+    const record = vi.fn(async () => {});
+    const ran: string[] = [];
+    const svc = makeSyncService({ ...d, errorLog: { record } as never, jobs: [{ name: 'notices', run: async () => { ran.push('notices'); } }] });
+    await expect(svc.housekeep()).resolves.toBeUndefined();
+    expect(ran).toEqual(['notices']);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith({ category: 'link', code: 'housekeep-failed', route: 'housekeep:link', count: 1 });
+  });
+
+  it('S5: a hung job is cut at 10 s; a job queued after 15 s in total is skipped', async () => {
+    vi.useFakeTimers();
+    const d = await deps();
+    const record = vi.fn(async () => {});
+    const ran: string[] = [];
+    const svc = makeSyncService({ ...d, errorLog: { record } as never, jobs: [
+      { name: 'hang', run: () => new Promise(() => {}) },
+      { name: 'second', run: async () => { ran.push('second'); } },
+      { name: 'hang2', run: () => new Promise(() => {}) },
+      { name: 'late', run: async () => { ran.push('late'); } },
+    ] });
+    const p = svc.housekeep();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(p).resolves.toBeUndefined();
+    expect(ran).toEqual(['second']);
+    expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:hang', count: 1 });
+    expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:hang2', count: 1 });
+  });
+});
+
+describe('POST /sync/alerts deletes notices older than 30 days (module off, VAPID unset)', () => {
+  it('the old row goes, today\'s stays', async () => {
+    const saved = process.env['LINK_SYNC_TOKEN'];
+    const TOKEN = 'Tk_' + 'h7'.repeat(20);
+    process.env['LINK_SYNC_TOKEN'] = TOKEN;
+    const c = await buildContainer();
+    const now = Date.now();
+    const old = feedNotice({ kind: 'dnc', title: 't', body: 'b', toUserId: '00000000-0000-4000-8000-000000000001' }, new Date(now - 31 * 86_400_000));
+    const fresh = feedNotice({ kind: 'dnc', title: 't', body: 'b', toUserId: '00000000-0000-4000-8000-000000000001' }, new Date(now));
+    await c.repos.notices.add(old); await c.repos.notices.add(fresh);
+    const server = createApp(buildRoutes(c.services), c.services.auth).listen(0);
+    try {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const r = await fetch(`${base}/sync/alerts`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+        body: JSON.stringify({ contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' }) });
+      expect(r.status).toBe(200);
+      expect((await c.repos.notices.findAll()).map((n) => n.id)).toEqual([fresh.id]);
+    } finally {
+      server.close();
+      if (saved === undefined) delete process.env['LINK_SYNC_TOKEN']; else process.env['LINK_SYNC_TOKEN'] = saved;
+    }
+  });
+});

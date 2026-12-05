@@ -75,7 +75,7 @@ import { makeStudentService, type StudentService } from './services/student.serv
 import { makeDnc } from './services/dnc';
 import { makeLeaderService, type LeaderService } from './services/leader.service';
 import { makePrayerService, type PrayerService } from './services/prayer.service';
-import { makeNoticeService, type NoticeService } from './services/notice.service';
+import { makeNoticeService, NOTICE_HISTORY_DAYS, type NoticeService } from './services/notice.service';
 import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
 import { makeConsentWeekKind } from './services/consent-week-alert';
@@ -333,7 +333,9 @@ export async function buildContainer(): Promise<Container> {
     limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo });
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog });
   const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, audit: connectionAudit,
-    busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req) });
+    busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
+    // L1 (F-03): lanes append their jobs here in their merges.
+    jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) }] });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,
     auditFeed: () => connectionAudit.checkFeed() });
