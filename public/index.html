@@ -1956,16 +1956,19 @@ function closeModal() {
 function _moSwipe(e) {
   const box = e.target && e.target.closest && e.target.closest('#modal-root .mo-box');
   if (!box || innerWidth >= 600 || e.pointerType === 'mouse') return;
-  if (!e.target.closest('.mo-handle') && e.clientY - box.getBoundingClientRect().top > 24) return;
-  const y0 = e.clientY, t0 = Date.now(); let dy = 0;
+  // L3 fix S3: the top strip swipes only at the sheet's top (scrolled, it is content); capture waits for an 8 px drag.
+  if (!e.target.closest('.mo-handle') && (box.scrollTop > 0 || e.clientY - box.getBoundingClientRect().top > 24)) return;
+  const y0 = e.clientY, t0 = Date.now(); let dy = 0, cap = false;
   box.style.transition = 'none';
-  const move = (m) => { dy = Math.max(0, m.clientY - y0); box.style.transform = dy ? 'translateY(' + dy + 'px)' : ''; };
+  const move = (m) => {
+    dy = Math.max(0, m.clientY - y0); box.style.transform = dy ? 'translateY(' + dy + 'px)' : '';
+    if (!cap && dy > 8) { cap = true; try { box.setPointerCapture(m.pointerId); } catch (err) {} }
+  };
   const end = () => {
     box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', end); box.removeEventListener('pointercancel', end);
     box.style.transition = ''; box.style.transform = '';
     if (dy > 80 || (dy > 24 && dy / Math.max(1, Date.now() - t0) > 0.5)) _moDismiss(); // a flick needs some travel
   };
-  try { box.setPointerCapture(e.pointerId); } catch (err) {}
   box.addEventListener('pointermove', move); box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
 }
 document.addEventListener('pointerdown', _moSwipe);

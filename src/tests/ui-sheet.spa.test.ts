@@ -186,3 +186,28 @@ describe('L3 fix: Back while a sheet closes', () => {
     expect(extractFn(html, '_stillSheet')).toContain("#modal-root .mo:not(.out)");
   });
 });
+
+// L3 fix S3: the top strip only swipes when the sheet is at its top; capture waits for a real drag (taps stay taps).
+describe('L3 fix: swipe does not eat taps', () => {
+  function swipeKit(scrollTop: number) {
+    const h: Record<string, (e: any) => void> = {}, cap: number[] = [];
+    const box: any = { scrollTop, style: {}, getBoundingClientRect: () => ({ top: 100 }), setPointerCapture: (id: number) => cap.push(id),
+      addEventListener: (k: string, f: any) => { h[k] = f; }, removeEventListener: () => {} };
+    const target = { closest: (s: string) => (s.includes('mo-box') ? box : null) };
+    const f = loadFns(['_moSwipe'], 'var innerWidth = 400; var _moDismiss = () => {};');
+    return { h, cap, f, down: () => f._moSwipe({ target, clientY: 110, pointerType: 'touch', pointerId: 7 }) };
+  }
+  it('a tap in the top strip is not captured', () => {
+    const t = swipeKit(0); t.down();
+    expect(t.cap).toEqual([]);
+    t.h.pointermove!({ clientY: 113, pointerId: 7 });
+    expect(t.cap).toEqual([]);
+    t.h.pointermove!({ clientY: 125, pointerId: 7 });
+    expect(t.cap).toEqual([7]);
+  });
+  it('a scrolled sheet: the top strip is content, no swipe', () => {
+    const t = swipeKit(40); t.down();
+    expect(t.h.pointermove).toBeUndefined();
+  });
+});
+
