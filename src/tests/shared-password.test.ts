@@ -6,7 +6,7 @@ import { hashPassword } from '../utils/crypto';
 import type { Actor, User } from '../core/entities/user';
 
 const T = '2026-12-05T00:00:00.000Z';
-const actorOf = (u: User): Actor => ({ id: u.id, role: u.role, displayName: u.displayName, grade: null, quad: u.quad, gender: null, leaderId: null });
+const actorOf = (u: User): Actor => ({ id: u.id, role: u.role, displayName: u.displayName, grade: null, quad: u.quad ?? null, gender: null, leaderId: null });
 
 async function setup() {
   const users = new InMemoryUserRepository(), settings = new InMemorySettingsRepository();
