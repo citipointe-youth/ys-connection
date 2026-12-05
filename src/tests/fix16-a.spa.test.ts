@@ -56,7 +56,7 @@ describe('F-01 SPA pickers', () => {
     expect(out).not.toContain('No Gender');
     // request failure: an error with a retry, never the unfiltered list
     f.setNext(Promise.reject(new Error('down')));
-    f.set({ role: 'grade', grades: [8] }, undefined);
+    f.set({ role: 'quad', quad: 'b79' }, undefined);
     f._lkIamListHtml('', ls);
     await new Promise((r) => setTimeout(r, 0));
     const err = f._lkIamListHtml('', ls);

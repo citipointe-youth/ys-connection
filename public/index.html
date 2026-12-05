@@ -3813,7 +3813,7 @@ function openMore() {
     <button type="button" class="btn btn-secondary btn-full" style="margin-top:10px" onclick="closeModal()">Cancel</button>`);
 }
 function _navItemsBase(u = S.user) {
-  if (!u) return [];
+  if (!u || !['leader', 'quad', 'admin', 'oversight'].includes(u.role)) return []; // L1: no Grade login; an unknown role draws no nav
   const modules = (S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules) || {};
   // CA defaults true (empty/absent config = current behaviour).
   const caOn = modules.connectionAudit !== false;
@@ -3825,17 +3825,6 @@ function _navItemsBase(u = S.user) {
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
     { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
     { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
-    { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
-  ];
-  // Grade: Home | Health | My Connections | Prayers | Setup  (Trends + Birthdays in quick actions; Prayers and My Connections swapped 2026-10-11)
-  if (u.role === 'grade') return [
-    { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
-    { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
-    // quick actions:
-    { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
   ];
   // Quad (Junior/Senior, 2026-10-14): the grade nav with My Connections where Trends was (Trends is the Home
@@ -4210,7 +4199,7 @@ function _busLogoutReset() {
 // Y5 (SPEC #5): grade and quad logins are shared by a team, so a new password signs everyone on it out.
 function _sharedPwWarn() {
   const r = S.user && S.user.role;
-  return r === 'grade' || r === 'quad' ? '<div class="alert al-warn">Everyone using this login is signed out. They need the new password.</div>' : '';
+  return r === 'quad' ? '<div class="alert al-warn">Everyone using this login is signed out. They need the new password.</div>' : '';
 }
 function renderMustChangePassword() {
   _shellReady = false;
@@ -4988,7 +4977,7 @@ function showAddLeader() {
   const u = S.user;
   const allowedGrades = u.role === 'quad' ? quadGrades(u.quad) : _gradeList();
   const gcbs = allowedGrades.map(g =>
-    `<label style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><input type="checkbox" value="${g}" class="gcb" ${u.role==='grade'&&userGrades(u).includes(g)?'checked disabled':''}> Grade ${g}</label>`
+    `<label style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><input type="checkbox" value="${g}" class="gcb"> Grade ${g}</label>`
   ).join('');
   const qg = u.role === 'quad' ? quadGender(u.quad) : null;
   const genderField = qg
@@ -4999,7 +4988,7 @@ function showAddLeader() {
     <div id="le"></div>
     <div class="fg"><label class="fl" for="ln">Full Name *</label><input class="fi" id="ln" placeholder="Sarah Mitchell"></div>
     ${genderField}
-    ${u.role!=='grade'?`<div class="fg"><label class="fl">Grade Focus${u.role==='quad'?' (your group)':' (leave blank = all)'}</label>${gcbs}</div>`:'<p style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:12px">Leader will be limited to your grade automatically</p>'}
+    <div class="fg"><label class="fl">Grade Focus${u.role==='quad'?' (your group)':' (leave blank = all)'}</label>${gcbs}</div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitAddLeader(this)">Add Leader</button>
@@ -5025,10 +5014,10 @@ async function showEditLeader(id) {
   let l; try { l = await API.get(`/leaders/${id}`); } catch { toastErr('Not found'); return; }
   _editLeader = l;
   const u = S.user;
-  // Grade/quad logins can broaden which OTHER grades a leader covers, so they
+  // Quad logins can broaden which OTHER grades a leader covers, so they
   // can see and connect students from those grades too — not just their own
   // default bracket. Gender stays locked for them regardless (see below).
-  const canBroadenGrades = u.role === 'grade' || u.role === 'quad';
+  const canBroadenGrades = u.role === 'quad';
   const allowedGrades = _gradeList();
   const gcbs = allowedGrades.map(g =>
     `<label style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><input type="checkbox" value="${g}" class="gcb" ${l.grades?.includes(g)?'checked':''}> Grade ${g}</label>`
@@ -5208,10 +5197,7 @@ function renderConnectView() {
   // a grade login, own quad bracket for a quad login), or they double-count
   // students who only show up here because of that widening. oversight/admin have
   // no narrower remit than the full fetch, so they're unfiltered.
-  const _ownGrades = new Set(userGrades(u));
-  const inOwnScope = s => u.role === 'quad' ? s.quad === u.quad
-    : (u.role === 'grade') ? _ownGrades.has(s.grade)
-    : true;
+  const inOwnScope = s => u.role === 'quad' ? s.quad === u.quad : true;
   // The grade/gender filter chips above (gf/df) narrow which leader cards show;
   // apply the same filter to the student's OWN grade/gender so Total/Connected/
   // Pending and "Students not Connected" track the active filter too, instead of
@@ -5401,8 +5387,7 @@ function openStudentPicker(leaderId, leaderGender) {
   // other grade(s) they were broadened into further down the same list.
   const mu = S.user || {};
   window._pickerOwnGrades = new Set(
-    mu.role === 'grade' ? userGrades(mu)
-    : mu.role === 'quad' ? quadGrades(mu.quad)
+    mu.role === 'quad' ? quadGrades(mu.quad)
     : []
   );
   window._pickerLeaders = _aS.leaders || [];
@@ -6043,7 +6028,7 @@ async function renderAtRisk() {
 
   _arScoped = scoped;
 
-  const arGrades = u.role==='grade' ? [] : u.role==='quad'
+  const arGrades = u.role==='quad'
     ? quadGrades(u.quad) : _gradeList();
   const arGenders = ['oversight','admin'].includes(u.role) ? ['male','female'] : [];
   const gChips = arGrades.map(g => `<button class="fc ${_arFilter.grade==g?'on':''}" onclick="setArFilter('grade',${g})">${g}</button>`).join('');
@@ -6195,7 +6180,7 @@ function _prayersHtml(list) {
   // Same chip set Health uses: grade role gets none (already single-scoped),
   // quad gets its own 3 grades, oversight/admin get every configured grade +
   // gender. See renderAtRisk() for the reference pattern.
-  const prGrades = u.role === 'grade' ? [] : u.role === 'quad' ? quadGrades(u.quad) : _gradeList();
+  const prGrades = u.role === 'quad' ? quadGrades(u.quad) : _gradeList();
   const prGenders = ['oversight', 'admin'].includes(u.role) ? ['male', 'female'] : [];
   const gChips = prGrades.map(g => `<button class="fc ${_prayerFilter.grade == g ? 'on' : ''}" onclick="setPrayerFilter('grade',${g})">${g}</button>`).join('');
   const dChips = prGenders.map(g => `<button class="fc ${_prayerFilter.gender === g ? 'on' : ''}" onclick="setPrayerFilter('gender','${g}')">${g.charAt(0).toUpperCase() + g.slice(1)}</button>`).join('');
@@ -6308,7 +6293,7 @@ function _prayerPickStudent(id) {
 function _prayerWho(general) {
   if (!general) return "Seen by admin and oversight, the logins for this student's " + _gradeWord().toLowerCase() + ' and gender, and leaders connected to them.';
   const r = S.user && S.user.role;
-  return r === 'grade' || r === 'quad' ? 'A general prayer is seen by admin, oversight and the logins that share your ' + _gradeWord().toLowerCase() + 's and gender.' : 'A general prayer is seen by every login.';
+  return r === 'quad' ? 'A general prayer is seen by admin, oversight and the logins that share your ' + _gradeWord().toLowerCase() + 's and gender.' : 'A general prayer is seen by every login.';
 }
 function _prayerUseGeneral() {
   window._prayerPickStudentId = null;
@@ -6415,7 +6400,7 @@ function _arSectionsHtml(scoped, u) {
     let cards = '';
     for (const s of items) {
       const _arPhone = s.mobile || s.parentPhone;
-      const _arPills = (u.role !== 'grade' ? quadChip(s.quad) : '') + dncChip(s);
+      const _arPills = quadChip(s.quad) + dncChip(s);
       cards += `
         <div class="li rc ar-rc">
           <div class="rc-top"><button type="button" class="lk-nm rc-go" onclick="showStudentDetail('${s.id}')" title="View profile" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">${esc(s.firstName)} ${esc(s.lastName)}</button>${_arPills ? `<span class="rc-pills">${_arPills}</span>` : ''}${icS('chevr')}</div>
@@ -6633,7 +6618,7 @@ function renderStudentView() {
   const vis = _visStudents();
 
   const u = S.user;
-  const ssGrades = u.role==='grade' ? [] : u.role==='quad'
+  const ssGrades = u.role==='quad'
     ? quadGrades(u.quad)
     : _gradeList();
   const ssGenders = ['oversight','admin'].includes(u.role) ? ['male','female'] : [];
@@ -6727,7 +6712,7 @@ async function showStudentDetail(id, opts) {
   } catch { toastErr('Failed to load'); return; }
   if (n !== showStudentDetail.n || !_still(h)) return;
   _sdStudent = s; _sdLeaders = allLeaders; _sdAssigned = new Set(myAllocs.map(a => a.leaderId));
-  const canEdit = ['grade', 'quad', 'oversight', 'admin'].includes(S.user.role);
+  const canEdit = ['quad', 'oversight', 'admin'].includes(S.user.role);
   const pct = svcPct(s);
   const grpPct = s.grpTotal > 0 ? Math.round(s.grpAttended / s.grpTotal * 100) : null;
 
@@ -7003,26 +6988,7 @@ async function renderTrends() {
       }
     }
 
-    if (u.role === 'grade') {
-      const _og = new Set(userGrades(u));
-      const gl = students.filter(s => _og.has(s.grade));
-      const c = _svcAgg(gl, false), p = _svcAgg(gl, true);
-      body += `<div class="sh">${gradeBadgeLabel(u)}${_gsfx(_loginGender(u))}</div><div class="card">`;
-      body += statCard([c.uniq, c.avg], ['Seen','Weekly'], _svcPrevSub(p));
-      body += '</div>';
-      // Weekly attendance bar graph for this login's grade(s) (gender-scoped
-      // server-side). Merge the per-grade session series so a multi-grade login
-      // sees one combined chart (single-grade → that grade's series unchanged).
-      const gvalid = _mergeGradeSessions(trends, userGrades(u)).filter(s => !s.isOutlier);
-      if (gvalid.length) {
-        const peak = Math.max(1, ...gvalid.map(s => s.totalAttended));
-        const cs = gvalid.map(s => ({ date: s.sessionDate, pct: Math.round(s.totalAttended / peak * 100), att: s.totalAttended, tot: s.totalPresent }));
-        body += `<div class="sh">Weekly Attendance</div><div class="card">`;
-        body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:10px">${gvalid.length} ${esc(_serviceDayName())}${gvalid.length === 1 ? '' : 's'} this term</div>`;
-        body += colChart(cs, 56);
-        body += '</div>';
-      }
-    } else if (u.role === 'quad') {
+    if (u.role === 'quad') {
       // 14 Nov 2026: the same grade filter as Home; the numbers and ONE weekly chart follow the chosen grades (no per-grade lines).
       const sel = _vgGrades() || quadGrades(u.quad);
       body += _vgBar();
@@ -7078,23 +7044,7 @@ async function renderTrends() {
       body += `<div class="card"><div style="color:var(--ink-3);font-size:var(--f-13)">${L('smallGroup')} stats unavailable.</div></div>`;
     } else {
       const oc = lgStats.overall.current, op = lgStats.overall.previous;
-      if (u.role === 'grade') {
-        // Grade-only: mirror the Fridays tab's own layout — "Grade X Boys" stat
-        // card, then Weekly Attendance in its own separate box. No weeks-ran note
-        // here — that's already shown per-group in the breakout below.
-        body += `<div class="sh">${gradeBadgeLabel(u)}${_gsfx(_loginGender(u))}</div><div class="card">`;
-        body += statCard([oc.uniqueAttenders, oc.avgPerWeek], ['Seen','Weekly'],
-          op.weeksRan>0 ? ['prev: '+op.uniqueAttenders, 'prev: '+op.avgPerWeek] : null);
-        body += '</div>';
-        const gwk = (lgStats.overall.weekly || []).filter(w => w.attended != null);
-        if (gwk.length) {
-          const gpeakW = Math.max(1, ...gwk.map(w => w.attended));
-          const gwkSess = gwk.map(w => ({ date: w.weekStart, lbl: _fridayLabel(w.weekStart), pct: Math.round(w.attended / gpeakW * 100), att: w.attended, tot: w.attended }));
-          body += `<div class="sh">Weekly Attendance</div><div class="card">`;
-          body += colChart(gwkSess, 56);
-          body += '</div>';
-        }
-      } else {
+      { // the ministry-wide overview (the grade-login layout left with the Grade role, L1)
         body += `<div class="sh">Overview</div><div class="card">`;
         body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:8px">Individuals attending a lifegroup · this term</div>`;
         body += statCard([oc.uniqueAttenders, oc.avgPerWeek], ['Seen','Weekly'],
@@ -7111,15 +7061,7 @@ async function renderTrends() {
         body += '</div>';
       }
 
-      if (u.role === 'grade') {
-        // Multi-grade grade login: flatten every visible grade's lifegroups
-        // (single-grade → exactly its one byGrade entry, unchanged).
-        const allLg = (lgStats.byGrade || []).flatMap(gg => gg.lifegroups || []);
-        body += `<div class="sh">${gradeBadgeLabel(u)}${_gsfx(_loginGender(u))} ${L('smallGroupPlural')}</div><div class="card">`;
-        if (allLg.length) for (const lg of allLg) body += _lgGroupRow(lg, true);
-        else body += `<div style="color:var(--ink-3);font-size:var(--f-13)">No lifegroups ran this term</div>`;
-        body += '</div>';
-      } else if (u.role === 'quad') {
+      if (u.role === 'quad') {
         body += `<div class="sh">By Grade</div><div class="card">`;
         const grades = (lgStats.byGrade || []);
         if (grades.length) for (const g of grades) body += _lgGradeBlock(g, true, _gsfx(_loginGender(u)), 'tlg-' + g.grade);
@@ -12589,7 +12531,7 @@ function _lkIamListHtml(q, ls) {
   // F-01 (FX3): a grade/quad login may pick only its own leaders: the server's /leaders?pick=1 list (leaderInScope),
   // loaded once per session into LINK.iamPick (undefined = not asked, null = loading, 'err' = failed, Set = loaded).
   // FAIL CLOSED: no names until the list is in; a failure shows a retry. Admin, oversight and junior leader: unchanged.
-  const u = S.user, scoped = !!u && (u.role === 'grade' || u.role === 'quad');
+  const u = S.user, scoped = !!u && u.role === 'quad';
   LINK.iamQ = q || '';
   if (scoped && LINK.iamPick === undefined) {
     LINK.iamPick = null;

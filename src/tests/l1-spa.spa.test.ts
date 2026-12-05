@@ -1,6 +1,6 @@
 // L1-SPA (round 2026-12): the SPA half of roles, scope and notices. One describe per plan task.
 import { describe, it, expect } from 'vitest';
-import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
+import { loadFns, loadIndexHtml, extractFn, extractFnRaw } from './helpers/extract-fn';
 
 const BANDS = 'function gradeBands(){ return { junior:[7,8,9], senior:[10,11,12] }; }';
 const QO_G = { role: 'oversight', quad: 'g79' };
@@ -134,5 +134,38 @@ describe('T3 badge', () => {
     const h = f.roleBadge(QO_G);
     expect(h).toContain('>Junior Girls oversight</button>');
     expect(h).toContain('Junior Girls oversight: manages its own group, plus ID checks for leaders given to it');
+  });
+});
+
+// Grep guard: a Grade login check may stay only in Home's client grade view (decision 3, L4 replaces it) and, until
+// T8/T9 of this lane, in the account and Youth Setup functions those tasks rewrite.
+const GRADE_RE = /(?:role|\br)\s*[!=]==?\s*'grade'|'grade'\s*\]\.includes|\['grade',\s*'(?:quad|oversight|admin|leader)'/g;
+function gradeHitsOutside(allow: string[]): string[] {
+  const src = loadIndexHtml();
+  const ranges = allow.map((n) => { const body = extractFnRaw(src, n); const a = src.indexOf(body); return [a, a + body.length]; });
+  const out: string[] = [];
+  for (const m of src.matchAll(GRADE_RE)) {
+    if (ranges.some(([a, b]) => m.index! >= a && m.index! < b)) continue;
+    out.push('line ' + src.slice(0, m.index).split('\n').length + ': ' + m[0]);
+  }
+  return out;
+}
+const HOME_VIEW = ['_homeViewUser', '_hScopeSvcAvg', '_renderHomeInner', '_homeTiles'];
+const T8_T9 = ['renderAdminView', '_loginActivityBodyHtml', 'confirmSaveMinistrySetup', 'suggestEmail', 'toggleUserRoleFields',
+  '_acctProblems', 'submitAddUser', 'showEditUser', 'submitEditUser'];
+
+describe('T4 no grade login', () => {
+  it('no Grade login branch outside the Home grade view (and the T8/T9 account functions)', () => {
+    expect(gradeHitsOutside([...HOME_VIEW, ...T8_T9])).toEqual([]);
+  });
+  it('an unknown role (a stored grade row) draws no nav', () => {
+    const f = loadFns(['_navItemsBase'], 'var S = { settings: null };');
+    expect(f._navItemsBase({ role: 'grade', grades: [9] })).toEqual([]);
+    expect(f._navItemsBase(QUAD_B).length).toBeGreaterThan(0);
+  });
+  it('the shared-password warning is for quad logins only', () => {
+    const run = (role: string) => new Function(`var S = { user: { role: '${role}' } }; ${extractFn(loadIndexHtml(), '_sharedPwWarn')} return _sharedPwWarn();`)();
+    expect(run('quad')).not.toBe('');
+    expect(run('grade')).toBe('');
   });
 });

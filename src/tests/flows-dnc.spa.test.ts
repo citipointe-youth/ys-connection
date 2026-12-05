@@ -172,7 +172,7 @@ describe('R1 DNC on flow rows: no number, no Text, Complete blocked, Remove only
     const r = R({ dnc: true });
     expect(f._lkCanRemove(r)).toBe(true);
     f.set({ role: 'oversight' }); expect(f._lkCanRemove(r)).toBe(true);
-    f.set({ role: 'grade' }); expect(f._lkCanRemove(r)).toBe(false);
+    f.set({ role: 'quad', quad: 'b79' }); expect(f._lkCanRemove(r)).toBe(false);
     f.set({ role: 'admin', queue: [{ kind: 'action', type: 'removeFromFlowStep', id: 'x', payload: { rowId: r.rowId } }] });
     expect(f._lkCanRemove(r)).toBe(false);
     expect(f._lkCanComplete(r)).toBe(false);

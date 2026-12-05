@@ -172,7 +172,7 @@ describe('F-28 a past service is read-only for check-out', () => {
 describe('F-35 refusals: "Tell the admin." for non-admin logins', () => {
   // L3 WD-X1: the reason table holds [boss, plain]; no rewrite layer.
   const prelude = `
-    let S = { user: { role: 'grade' } };
+    let S = { user: { role: 'quad', quad: 'b79' } };
     function _lkSay(b, p) { return S.user.role === 'admin' || S.user.role === 'oversight' ? b : p; }
     function role(r) { S.user.role = r; }`;
   const f = loadFns(['_lkStatusText', '_lkTellAdmin'], prelude, ['_lkStatusText', 'role']);

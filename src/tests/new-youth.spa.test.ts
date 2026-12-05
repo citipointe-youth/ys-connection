@@ -317,7 +317,7 @@ const ids = (xs: any[]) => xs.map((i) => i.id);
 // The Elvanto link entries share this switch (link.spa.test.ts covers them); these tests look at the rest.
 // r22 U1: an oversight's More also ends with Import (r22-u1-ui.spa.test.ts pins it); these tests are about the modules.
 const noLink = (xs: string[]) => xs.filter((id) => !id.startsWith('link-') && id !== 'import');
-const ROLES = ['leader', 'grade', 'quad', 'oversight', 'admin'];
+const ROLES = ['leader', 'quad', 'oversight', 'admin'];
 
 describe('_nyOn: who sees the New person screen', () => {
   it('off: nobody', () => {
@@ -327,11 +327,11 @@ describe('_nyOn: who sees the New person screen', () => {
     for (const r of ROLES) expect(nyOnFn(modeOf('on', r))()).toBe(true);
   });
   it('admin: the admin login only', () => {
-    for (const r of ['leader', 'grade', 'quad', 'oversight']) expect(nyOnFn(modeOf('admin', r))()).toBe(false);
+    for (const r of ['leader', 'quad', 'oversight']) expect(nyOnFn(modeOf('admin', r))()).toBe(false);
     expect(nyOnFn(modeOf('admin', 'admin'))()).toBe(true);
   });
   it('a legacy boolean still works (true = on, false/missing = off)', () => {
-    expect(nyOnFn(modeOf(true, 'grade'))()).toBe(true);
+    expect(nyOnFn(modeOf(true, 'quad'))()).toBe(true);
     expect(nyOnFn(modeOf(false, 'admin'))()).toBe(false);
     expect(nyOnFn(modeOf(undefined, 'admin'))()).toBe(false);
     expect(nyOnFn({ user: { role: 'admin' }, settings: null })()).toBe(false);
@@ -339,23 +339,21 @@ describe('_nyOn: who sees the New person screen', () => {
 });
 
 describe('bottom nav order', () => {
-  it('grade: Home | Health | My Connections | Prayers | Setup', () => {
-    const n = navFns(modeOf('off', 'grade'));
+  it('quad: Home | Health | My Connections | Prayers | Setup', () => {
+    const n = navFns(modeOf('off', 'quad'));
     expect(ids(n.bottomNavItems())).toEqual(['home', 'at-risk', 'my-students', 'prayers', 'leaders']);
-    expect(ids(n.navItems())).toEqual(['home', 'at-risk', 'my-students', 'prayers', 'leaders', 'trends', 'birthdays']);
+    expect(ids(n.navItems())).toEqual(['home', 'at-risk', 'my-students', 'prayers', 'leaders', 'trends', 'students', 'birthdays']);
   });
   it('leader: Home | More | Health | My Connections | Birthdays (Y5: More always, for Change password)', () => {
     const n = navFns(modeOf('off', 'leader'));
     expect(ids(n.bottomNavItems())).toEqual(['home', 'more', 'at-risk', 'my-students', 'birthdays']);
   });
   it('the swap keeps each item id, icon, label and mbl as they were', () => {
-    const g = navFns(modeOf('off', 'grade')).navItems();
+    const g = navFns(modeOf('off', 'quad')).navItems();
     expect(g.find((i) => i.id === 'prayers')).toMatchObject({ ic: 'pray', label: 'Prayers', mbl: 'Prayers' });
     expect(g.find((i) => i.id === 'my-students')).toMatchObject({ ic: 'users', label: 'My Connections' });
   });
-  it('quad, oversight and admin keep their order', () => {
-    // Junior/Senior (2026-10-14): the grade nav, with My Connections where Trends was.
-    expect(ids(navFns(modeOf('off', 'quad')).bottomNavItems())).toEqual(ids(navFns(modeOf('off', 'grade')).bottomNavItems()));
+  it('oversight and admin keep their order', () => {
     // r22 U1 (operator): an oversight always gets More (it always holds Import).
     expect(ids(navFns(modeOf('off', 'oversight')).bottomNavItems())).toEqual(['home', 'at-risk', 'more', 'trends', 'leaders']);
     // 2026-10-14: Elvanto link moved to an Admin tab, so with every module off the admin's slot is plain Prayers again.
@@ -386,7 +384,7 @@ describe('the More menu (in the Prayers slot)', () => {
   });
   it('Elvanto link is an Admin tab (2026-10-14): no role gets it in More', () => {
     for (const mode of ['off', 'admin', 'on']) {
-      for (const r of ['admin', 'leader', 'grade', 'quad', 'oversight']) expect(ids(navFns(modeOf(mode, r)).moreItems()), `${mode}/${r}`).not.toContain('link-admin');
+      for (const r of ['admin', 'leader', 'quad', 'oversight']) expect(ids(navFns(modeOf(mode, r)).moreItems()), `${mode}/${r}`).not.toContain('link-admin');
     }
   });
   it('Bus on: every role gets More in the Prayers slot, same position', () => {
@@ -403,7 +401,7 @@ describe('the More menu (in the Prayers slot)', () => {
   it('admin: New person is in More for the admin only', () => {
     expect(noLink(ids(navFns(modeOf('admin', 'admin')).moreItems()))).toEqual(['prayers', 'new-youth']);
     expect(noLink(ids(navFns(modeOf('admin', 'admin', true)).moreItems()))).toEqual(['prayers', 'bus', 'new-youth']);
-    for (const r of ['leader', 'grade', 'quad', 'oversight']) expect(noLink(ids(navFns(modeOf('admin', r, true)).moreItems())), r).toEqual(['prayers', 'bus']);
+    for (const r of ['leader', 'quad', 'oversight']) expect(noLink(ids(navFns(modeOf('admin', r, true)).moreItems())), r).toEqual(['prayers', 'bus']);
   });
   it('on: New person is in More for every role', () => {
     for (const r of ROLES) expect(noLink(ids(navFns(modeOf('on', r)).moreItems())), r).toEqual(['prayers', 'new-youth']);
@@ -422,7 +420,7 @@ describe('the More menu (in the Prayers slot)', () => {
   });
   it('the sheet marks the page you are on', () => {
     let shown = '';
-    navFns({ ...modeOf('off', 'grade', true), page: 'bus' }, (h) => { shown = h; }).openMore();
+    navFns({ ...modeOf('off', 'quad', true), page: 'bus' }, (h) => { shown = h; }).openMore();
     // 2026-10-16 (operator): the current page's row re-opens its landing screen (New person still only closes).
     expect(shown).toMatch(/class="more-row on" onclick="closeModal\(\);go\('bus'\)"><i bus>/);
     expect(shown).toMatch(/class="more-row" onclick="closeModal\(\);go\('prayers'\)"><i pray>/);
@@ -483,11 +481,11 @@ describe('the host is the "I am" leader (ledger 22)', () => {
     expect(t.last()).not.toContain('id="ny-host"');
     const host = new Function('S', 'esc', 'getMyLeaderId', '_lkMyName', `${extractFn(html, '_nyHost')}; ${extractFn(html, '_nyHostHtml')}; return _nyHostHtml;`);
     const esc = (s: any) => String(s).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const out = host({ user: { role: 'grade' } }, esc, () => 'L1', () => 'Cody <b>Codeman</b>')();
+    const out = host({ user: { role: 'quad' } }, esc, () => 'L1', () => 'Cody <b>Codeman</b>')();
     expect(out).toContain('Host: Cody &lt;b&gt;Codeman&lt;/b&gt;');
     expect(out).toContain('_nyPickHost()');
     expect(out).toContain('>Change<');
-    const none = host({ user: { role: 'grade' } }, esc, () => null, () => '')();
+    const none = host({ user: { role: 'quad' } }, esc, () => null, () => '')();
     expect(none).toContain('>Pick<');
     // a junior leader login uses its bound leader: no Change
     const bound = host({ user: { role: 'leader', displayName: 'Dana' } }, esc, () => 'L9', () => '')();
