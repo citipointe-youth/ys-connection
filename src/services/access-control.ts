@@ -216,8 +216,8 @@ export function canEditGroupMembers(actor: Actor, leadsGroup: boolean, groupVisi
 
 // R1 (LINK_REV 6): only admin and oversight still get a DO NOT CONTACT student's mobile / parent phone. L1: quad
 // oversight per student, its quad's only; with no student it answers false for quad oversight (fail closed).
-export function canSeeDncPhones(actor: Actor, student?: { grade: number | null; gender: string | null }): boolean {
-  return isAdminRole(actor) && (seesAll(actor) || (!!student && canAccessStudent(actor, student.grade, student.gender ?? '')));
+export function canSeeDncPhones(actor: Actor, student?: { grade: number | null; gender: string | null }, structure?: StructureScope): boolean {
+  return isAdminRole(actor) && (seesAll(actor) || (!!student && canAccessStudent(actor, student.grade, student.gender ?? '', structure)));
 }
 // The ministry-wide logins (admin, oversight): the Elvanto link's flows, groups and youth pickers see everyone.
 export function isAdminRole(actor: Actor): boolean {

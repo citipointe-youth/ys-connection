@@ -24,6 +24,7 @@ describe('feedNotice', () => {
     expect(row({ kind: 'dnc_lift', toUserId: U1, ref: ['a', 'b', 'c'] }).ref).toBe('a,b,c');
     const ids = Array.from({ length: FEED_REF_MAX_IDS + 1 }, (_, i) => `id${i}`);
     expect(row({ kind: 'dnc_lift', toUserId: U1, ref: ids }).ref).toBeNull();
+    expect(row({ kind: 'dnc_lift', toUserId: U1, ref: ['x'.repeat(1001), 'y'.repeat(1000)] }).ref).toBeNull(); // review N3: over 2000 chars
   });
   it('refuses two recipients', () => {
     expect(() => row({ toLeaderId: L1, toUserId: U1 })).toThrow();
