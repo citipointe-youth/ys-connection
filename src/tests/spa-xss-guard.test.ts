@@ -150,6 +150,8 @@ const HANDLER_ALLOW = new Set([
   "vehicleId ? `'${vehicleId}'` : 'null'",
   // L3 Y12: toast's action onclick is caller code (fixed strings at each call site), esc()d as an attribute
   'esc(o.action.onclick)',
+  // L3 Y21: _stHtml's retry onclick is a fixed call from its caller
+  'esc(o.onclick)',
   // Fable Y2: a fixed call chosen by the line's own key, and an index into d.kept (a number); no data in either
   "key === 'needsYou' ? '_ikOpenNeed();' : ''", "fi < 0 ? `_ikUnkeepAt(${ii})` : `_ikUnkeep(${fi},${ii})`",
 ]);

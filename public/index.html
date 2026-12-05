@@ -247,7 +247,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 /* Chips */
 /* Pills (N07b): one base shape (20px tall), five tones. The older names (.chip + .c-*, .lk-tag, .lk-nl, .lk-od, .lk-chip,
    .badge) map onto it; they keep only their own colour/width below. New markup: <span class="pill ok|warn|bad|info|neutral">. */
-.pill,.chip,.lk-tag,.lk-nl,.lk-od,.lk-chip,.badge{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:16px;white-space:nowrap}
+.pill,.chip,.lk-tag,.lk-nl,.lk-od,.lk-chip,.badge{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:var(--r-sm);font-size:11px;font-weight:700;line-height:16px;white-space:nowrap}
 .pill.info,.c-accent{background:var(--accent-tint);color:var(--accent-press)}
 .pill.neutral,.c-neutral,.lk-nl,.badge{background:var(--surface-2);color:var(--ink-2)}
 .pill.ok,.c-success{background:var(--ok-bg);color:#065f46}
@@ -805,13 +805,14 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-lock-chk input{width:20px;height:20px}
 /* ── END BUS MODULE CSS ── */
 /* LINK CSS (Elvanto link screens; no gender colours anywhere) */
-.lk-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;margin-bottom:10px;border:none;font-family:inherit}
-.lk-pill.wait{background:var(--warn-bg);color:#92400e}
-.lk-pill.ok{background:var(--ok-bg);color:#047857}
-.lk-pill.bad{background:var(--bad-bg);color:#b91c1c;cursor:pointer;min-height:40px;padding:8px 14px}
-.lk-pill.fade{animation:lkfade 3s forwards}
-.lk-ph{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}.lk-ph h1{flex:none;max-width:100%;white-space:nowrap}.lk-ph .lk-pill{margin:0;flex:0 1 auto;min-width:0;text-align:center;line-height:1.25}
-@keyframes lkfade{0%,60%{opacity:1}100%{opacity:0}}
+/* L3 DS-X5/DS-Q6: the one status line, a dot and text. wait / send (dot pulses) / ok / bad (a button when it retries). */
+.st{display:inline-flex;align-items:center;gap:6px;font-size:var(--f-13);color:var(--ink-2);background:none;border:0;padding:0;font-family:inherit;text-align:left}
+.st::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}
+.st-send::before{animation:st-pulse 1s ease-in-out infinite alternate}
+@keyframes st-pulse{from{opacity:.3}to{opacity:1}}
+button.st{cursor:pointer;min-height:44px;font-weight:600}
+.lk-ph{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}.lk-ph h1{flex:none;max-width:100%;white-space:nowrap}.lk-ph .st{margin:0;flex:0 1 auto;min-width:0;text-align:center;line-height:1.25}
 .lk-alert{padding:10px 12px;border-radius:var(--r-sm);font-size:13px;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
 .lk-alert.practice{background:var(--surface-2);color:#334155}
 .lk-alert.warn{background:var(--warn-bg);color:#92400e}
@@ -11924,16 +11925,24 @@ function _lkResults(items, results) {
   if (left.length) _lkSchedule(rate || unanswered ? 15000 : 300);
   _lkRefreshView();
 }
+// L3 DS-X5: one status line (spec 2.5 words). wait + offline adds " · console offline"; ok + at adds the time; bad + onclick is a button.
+function _stHtml(state, text, opts) {
+  const o = opts || {};
+  const t = esc(text) + (state === 'wait' && o.offline ? ' · console offline' : '') + (state === 'ok' && o.at ? ' ' + esc(_lkTime(o.at)) : '');
+  return state === 'bad' && o.onclick ? `<button type="button" class="st st-bad" onclick="${esc(o.onclick)}">${t}</button>` : `<span class="st st-${state}" role="status">${t}</span>`;
+}
 function _lkPill() {
   let n = 0;
   try { n = _lkQGet().filter((it) => it.kind !== 'identity').length; } catch (e) {}
-  if (LINK.red && n) return `<button type="button" class="lk-pill bad" onclick="_lkRetry()">${_lkSay('Not saved — tap to retry', "Couldn't save. Tap to try again")}</button>`;
-  if (n) return `<span class="lk-pill wait">${n} ${_lkSay('waiting to send', 'saving…')}</span>`;
+  if (LINK.red && n) return _stHtml('bad', 'Not sent. Tap to retry.', { onclick: '_lkRetry()' });
+  const off = !!(LINK.status && LINK.status.console && LINK.status.console.online === false);
+  if (n) return _stHtml('wait', n + ' waiting to send', { offline: off });
   // F-13: off the phone is not in Elvanto: while any of my rows still waits for the console, no saved pill.
   const acts = [];
   Object.keys(LINK.people || {}).forEach((k) => { const d = LINK.people[k] || {}; [].concat(d.people || [], d.leaders || []).forEach((p) => { if (p.mine) acts.push(p.action); }); });
   [LINK.gres, LINK.fres, LINK.mres].forEach((m) => Object.keys(m || {}).forEach((k) => acts.push(m[k])));
-  if (acts.some((a) => a && (a.status === 'pending' || a.status === 'claimed'))) { return `<span class="lk-pill wait">${_lkSay('Sent. Waiting for Elvanto.', 'Saving…')}</span>`; }
+  if (acts.some((a) => a && a.status === 'claimed')) return _stHtml('send', 'Sending…');
+  if (acts.some((a) => a && a.status === 'pending')) return _stHtml('wait', 'Waiting to send', { offline: off });
   return '';
 }
 function _lkBoot() {
@@ -12076,7 +12085,7 @@ try {
 function _lkRefreshView() {
   try {
     if (!_lkOnPage()) return;
-    const top = document.getElementById('lk-top'), ph = document.getElementById('lk-pill'); // Y2-1: the pill lives at the right of the title row, out of the flow
+    const top = document.getElementById('lk-top'), ph = document.getElementById('lk-st'); // Y2-1: the status line lives at the right of the title row, out of the flow
     if (ph) ph.innerHTML = _lkPill();
     if (top) top.innerHTML = (S.page === 'link-admin' ? _lkPill() : '') + _lkTop(S.page === 'link-checkin' ? LK_DOOR_TYPES : S.page === 'link-groups' ? LK_GROUP_TYPES : S.page === 'link-flows' ? _lkFlowTypes() : []);
     const list = document.getElementById('lk-list');
@@ -12098,7 +12107,7 @@ function _lkRefreshView() {
 }
 function _lkTop(types) { return _lkBanner(types); }
 // Y2-1: the three link screens' title row; the pill is drawn in its host so a first tap never moves the list below.
-function _lkPh(title) { return `<div class="ph lk-ph"><h1>${esc(title)}</h1><span id="lk-pill">${_lkPill()}</span></div>`; }
+function _lkPh(title) { return `<div class="ph lk-ph"><h1>${esc(title)}</h1><span id="lk-st">${_lkPill()}</span></div>`; }
 // ── Pages ──
 async function renderLink(p) {
   const role = S.user.role;
