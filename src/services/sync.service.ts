@@ -19,6 +19,7 @@ import { computeQuad } from '../core/types/enums';
 import { parseGroupName } from './import.service';
 import { LINK_FEATURES, consentsHubOn } from '../core/module-tree';
 import type { ErrorLogService } from './error-log.service';
+import { withTimeout } from '../utils/timeout';
 // 2026-10-24: the console names a missing consent field only in detail (FIX_SHAPE, 11.1 ys-link.js:72-76); a contract reason would need a LINK_REV.
 const NO_DATE = /has no consent date field/;
 const NO_TOTAL = /has no TOTAL non-consent date field/;
@@ -117,6 +118,12 @@ export function makeSyncService(d: SyncDeps) {
     known.add(id);
   };
   return {
+    /** RB-Q1: the link purges (PII notes included), run by /sync/alerts before the alert run. Never throws.
+     *  Y3-S2: capped at 10 s so it cannot eat the alert run's 40 s inside Vercel's 60 s; the purges are idempotent, so a cut-off run finishes next time. */
+    async housekeep(): Promise<void> {
+      try { await withTimeout(d.link.housekeep(), 10_000); }
+      catch { await d.errorLog?.record({ category: 'link', code: 'housekeep-failed', route: 'sync alerts', count: 1 }); }
+    },
     async claim(body: unknown): Promise<z.infer<typeof ClaimResponse>> {
       const req = parseBody(ClaimRequest, body);
       // X-1: a console below MIN_CONSOLE_REV (missing = 1) is refused before the heartbeat: it must be updated first.

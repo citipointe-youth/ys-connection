@@ -1,6 +1,6 @@
 // R1 (LINK_REV 6): DO NOT CONTACT. A student is DNC when a link_roster row matched to it (studentId) carries consent
 // 'contact' or 'all'. An inactive row counts too (resilience H3): a person dropped from one roster push keeps the last
-// known flag instead of getting their phones back. Every student-shaped response gets `dnc`, and a
+// known flag instead of getting their phones back (kept by autoMatch's DNC hold, I-2 gap 1). Every student-shaped response gets `dnc`, and a
 // non-admin/oversight login gets mobile / parentPhone stripped to null for a DNC student.
 import { isDnc } from '../core/link-contract';
 import { canSeeDncPhones } from './access-control';

@@ -8,6 +8,8 @@ import type { Actor } from '../core/entities/user';
 import { createApp, UNTIMED_ROUTES } from '../api/http/express-adapter';
 import { makeSyncController } from '../api/controllers/sync.controller';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
+import { buildContainer } from '../container';
+import { buildRoutes } from '../api/http/router';
 
 const j = async (r: Response): Promise<any> => r.json();
 
@@ -24,7 +26,7 @@ const SECRET_BODY = 'note-body-should-never-be-logged';
 const seen: { sync: HttpRequest[]; session: HttpRequest[] } = { sync: [], session: [] };
 // F4: the real controller rows for /sync/alerts, with a spy run.
 const alertRun = { run: vi.fn(async (_now: Date, which: string[]) => Object.fromEntries(which.map((k) => [k, { leaders: 0, sent: 0, failed: 0, skipped: 'module-off' }]))) };
-const syncCtl = makeSyncController({ sync: {} as never, reconcile: {} as never, nightSummary: {} as never, alerts: alertRun as never });
+const syncCtl = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, alerts: alertRun as never });
 const routes: Route[] = [
   { method: 'POST', path: '/sync/alerts', auth: false, sync: true, handler: (r) => syncCtl.alerts(r) },
   { method: 'GET', path: '/sync/alerts', auth: false, cron: true, handler: () => syncCtl.alertsCron() },
@@ -291,5 +293,43 @@ describe('F4: /sync/alerts (console trigger + cron catch-up)', () => {
     await get(`Bearer ${CRON}`);
     await post(`Bearer ${TOKEN}`);
     expect(timed.labels).toEqual([]);
+  });
+});
+
+describe('RB-Q1: housekeeping runs from both /sync/alerts triggers', () => {
+  const VAPID = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
+  const savedEnv = { ...process.env };
+  afterAll(() => { for (const k of [...VAPID, 'LINK_SYNC_TOKEN', 'CRON_SECRET']) { if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k]; } });
+
+  it('RB-Q1: POST and GET /sync/alerts wipe a final intake note with VAPID unset and notices off', async () => {
+    for (const k of VAPID) delete process.env[k];
+    const CRON = 'Cr_' + 'h7'.repeat(15);
+    process.env['LINK_SYNC_TOKEN'] = TOKEN; process.env['CRON_SECRET'] = CRON;
+    const { repos, services } = await buildContainer();
+    const s = await repos.settings.getSettings();
+    expect(s.ministryConfig.modules.notices).not.toBe('on');
+    const srv = createApp(buildRoutes(services), services.auth).listen(0);
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    const finalRow = async () => {
+      const id = crypto.randomUUID();
+      await repos.link.insertAction({ id, type: 'intakeAnswer', payload: {}, note: 'a note', dedupeKey: id, serviceDate: '2026-10-16', studentId: null,
+        personId: null, createdBy: 'u1', leaderId: null, leaderName: 'A' });
+      expect(await repos.link.cancelPending(id)).toBe(true);
+      expect((await repos.link.getAction(id))!.hasNote).toBe(true);
+      return id;
+    };
+    try {
+      const a = await finalRow();
+      const r = await fetch(`${url}/sync/alerts`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+        body: JSON.stringify({ contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' }) });
+      expect(r.status).toBe(200);
+      expect((await j(r)).bday.skipped).toBe('push-off');
+      expect((await repos.link.getAction(a))!.hasNote).toBe(false);
+      const b = await finalRow();
+      const g = await fetch(`${url}/sync/alerts`, { headers: { authorization: `Bearer ${CRON}` } });
+      expect(g.status).toBe(200);
+      expect((await j(g)).bday.skipped).toBe('push-off');
+      expect((await repos.link.getAction(b))!.hasNote).toBe(false);
+    } finally { srv.close(); }
   });
 });

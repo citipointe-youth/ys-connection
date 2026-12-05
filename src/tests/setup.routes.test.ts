@@ -89,6 +89,16 @@ describe('setup routes (memory mode, empty user repo)', () => {
     expect(typeof body.ts).toBe('string');
   });
 
+  it('HC-B6: db down -> 503 and status down', async () => {
+    const app = createApp(buildRoutes(services), services.auth, async () => ({ db: 'down', schema: { current: null, expected: LATEST_MIGRATION, why: 'timeout' } }));
+    const s2 = app.listen(0);
+    try {
+      const r = await fetch(`http://127.0.0.1:${(s2.address() as AddressInfo).port}/health`);
+      expect(r.status).toBe(503);
+      expect(await j(r)).toMatchObject({ status: 'down', db: 'down', schema: { why: 'timeout' } });
+    } finally { s2.close(); }
+  });
+
   it('8. POST /bus/google-check: no auth -> 401; grade user -> 403; admin -> 400 when Google is not set up', async () => {
     expect((await post('/bus/google-check', {})).status).toBe(401);
     const now = new Date().toISOString();

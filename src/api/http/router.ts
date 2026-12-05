@@ -269,6 +269,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/link/admin/log',          auth: true, handler: (r) => linkCtl.log(r) },
     // T4 (X19): admin Intakes + Consents, under the existing /link prefix (vercel.json + sw.js already route /link)
     { method: 'GET',    path: '/link/intake',             auth: true, handler: (r) => linkCtl.intakeList(r) },
+    { method: 'GET',    path: '/link/hub',                auth: true, handler: (r) => linkCtl.hub(r) }, // CH-X4
     { method: 'GET',    path: '/link/intake/row',         auth: true, handler: (r) => linkCtl.intakeRow(r) },
     { method: 'POST',   path: '/link/intake/refresh',     auth: true, handler: (r) => linkCtl.intakeRefresh(r) },
     // Rev 6 (R2 b/c): poll a consentLookup's answer (under /link: vercel.json + sw.js API_RE already route it)

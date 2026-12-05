@@ -351,20 +351,25 @@ export async function buildContainer(): Promise<Container> {
       return true;
     } catch { return false; }
   };
-  const schemaVersion = async (): Promise<string | null> => {
-    if (!useSupabase) return LATEST_MIGRATION;
+  // R-3: `why` says why current is null (no PII): 'timeout', 'empty' (no rows seen), or the SQLSTATE.
+  const schemaVersion = async (): Promise<{ v: string | null; why?: string }> => {
+    if (!useSupabase) return { v: LATEST_MIGRATION };
     try {
       const q = sql<{ v: string | null }[]>`select max(version) as v from schema_migrations`;
-      const [r] = await Promise.race([q, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))]);
-      return r?.v ?? null;
+      const [r] = await Promise.race([q, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000))]); // 5 s: cold Supavisor connect
+      const v = r?.v ?? null;
+      return v === null ? { v, why: 'empty' } : { v };
     }
-    catch { return null; }
+    catch (e) {
+      const err = e as { code?: unknown; message?: unknown };
+      return { v: null, why: err.message === 'timeout' && err.code === undefined ? 'timeout' : String(err.code ?? 'error') };
+    }
   };
-  const setup = makeSetupService({ users, auth, settings, env: process.env, probeDb, schemaVersion, flows: () => link.flows() }); // Y2a: New People flow row
+  const setup = makeSetupService({ users, auth, settings, env: process.env, probeDb, schemaVersion: async () => (await schemaVersion()).v, flows: () => link.flows() }); // Y2a: New People flow row
   const health = cachedProbe(async (): Promise<Record<string, unknown>> => {
-    const [db, current] = await Promise.all([probeDb(), schemaVersion()]);
-    return { db: db ? 'ok' : 'down', schema: { current, expected: LATEST_MIGRATION } };
-  }, 30_000);
+    const [db, sv] = await Promise.all([probeDb(), schemaVersion()]);
+    return { db: db ? 'ok' : 'down', schema: { current: sv.v, expected: LATEST_MIGRATION, ...(sv.why ? { why: sv.why } : {}) } };
+  }, 30_000, Date.now, (h) => (h['db'] === 'ok' && (h['schema'] as { current: string | null }).current !== null ? 30_000 : 5_000)); // W0-2-04
 
   const services: Services = {
     auth, student, leader, prayer, notice, idCheck, connection, followup, overview, atRisk, trends, lifegroupStats,

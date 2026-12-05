@@ -39,11 +39,26 @@ describe('SupabaseLinkRepository SQL text', () => {
   it('Y7 renew: locks the own live leases in id order with skip locked (no deadlock with applyResults)', () => {
     expect(flat(method('claim'))).toContain("updated_at = now() where id in (select id from link_outbox where status = 'claimed' and lease_owner = ${c.consoleId} and lease_until >= now() order by id for update skip locked)");
   });
-  it('claim purge: roster after 90 days on updated_at, notes after 30 days on created_at, log after 400 days on at', () => {
-    const c = flat(method('claim'));
+  it('RB-Q1 housekeep: roster after 90 days on updated_at, notes after 30 days on created_at, log after 400 days on at; claim purges nothing', () => {
+    expect(flat(method('claim'))).not.toContain('delete from link_log');
+    expect(flat(method('claim'))).not.toContain('delete from link_roster');
+    const c = flat(method('housekeep'));
     expect(c).toMatch(/delete from link_roster where active = false and match in \('none','ignored'\) and updated_at < now\(\) - interval '90 days'/);
     expect(c).toMatch(/update link_outbox set note = null where status in \('sent','refused','shadowed','cancelled'\) and note is not null and created_at < now\(\) - interval '30 days'/);
     expect(c).toContain("delete from link_log where at < now() - interval '400 days'");
+  });
+  it('Y3-S1: housekeep runs the two note wipes first, and a failing statement does not skip the ones after it (one throw at the end)', async () => {
+    const ran: string[] = [];
+    const sql = (async (parts: TemplateStringsArray) => {
+      const q = flat(parts.join('?'));
+      ran.push(q);
+      if (ran.length === 1) throw new Error('lock wait');
+      return [];
+    }) as never;
+    await expect(new SupabaseLinkRepository(sql).housekeep()).rejects.toThrow();
+    expect(ran).toHaveLength(5);
+    expect(ran[0]).toContain('set note = null');
+    expect(ran[1]).toContain('set note = null');
   });
   it('claim lease: due rows on the DB clock, reclaim same console only, oldest first, skip locked', () => {
     const c = flat(method('claim'));
@@ -51,6 +66,9 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(c).toMatch(/or \(status = 'claimed' and lease_owner = \$\{c\.consoleId\}\)\)/); // C01 rev 12: own leases, live or ended
     expect(c).toMatch(/order by \(status = 'claimed'\), created_at, id limit \$\{a\.max\} for update skip locked/);
     expect(c).toContain('lease_until = now() + make_interval(secs => ');
+  });
+  it('I-1 fix 8: the lease stamps claimed_at on a pending row only', () => {
+    expect(flat(method('claim'))).toContain("claimed_at = case when status = 'pending' then now() else claimed_at end");
   });
   it('B4 / APP-3: claim does not lease a checkOut while an older checkIn for the same person and service is open', () => {
     expect(flat(method('claim'))).toMatch(/and not \(o\.type = 'checkOut' and exists \( select 1 from link_outbox i where i\.type = 'checkIn' and i\.person_id = o\.person_id and i\.payload->>'serviceTimeId' = o\.payload->>'serviceTimeId' and i\.status in \('pending','claimed'\) and \(i\.created_at, i\.id\) < \(o\.created_at, o\.id\)\)\)/);
