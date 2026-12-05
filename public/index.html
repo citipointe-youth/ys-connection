@@ -5014,6 +5014,14 @@ async function showEditLeader(id) {
   let l; try { l = await API.get(`/leaders/${id}`); } catch { toastErr('Not found'); return; }
   _editLeader = l;
   const u = S.user;
+  if (!_leaderEditable(l, u)) { // IA-78 (provisional B): quad oversight sees a ticked out-of-quad leader read-only
+    const gw = l.gender === 'female' ? 'Female' : l.gender === 'male' ? 'Male' : 'Any';
+    modal(`<div class="mo-title">${esc(l.fullName)}</div>
+      <p class="lk-sub">Gr ${esc((l.grades || []).join(', ') || 'All')} · ${gw}</p>
+      <p class="lk-sub">Shown for ID checks. Only its own group can change it.</p>
+      <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button></div>`);
+    return;
+  }
   // Quad logins can broaden which OTHER grades a leader covers, so they
   // can see and connect students from those grades too — not just their own
   // default bracket. Gender stays locked for them regardless (see below).
@@ -5274,6 +5282,7 @@ function renderConnectView() {
   } else {
     body += '<div class="connect-grid">';
     for (const l of visLeaders) {
+      const ed = canEdit && _leaderEditable(l); // IA-78: a ticked out-of-quad leader is read-only to quad oversight
       const assignedStudents = students.filter(s => allocs[s.id]?.includes(l.id)).sort(_pickByFirst);
       const n = assignedStudents.length;
 
@@ -5288,7 +5297,7 @@ function renderConnectView() {
             <div class="connect-stud-meta">Gr ${s.grade||'—'} · ${s.gender}</div>
           </div>
           <button class="btn btn-ghost btn-sm" style="padding:4px 6px;background:var(--accent-tint);color:var(--accent-press)" onclick="event.stopPropagation();showStudentDetail('${s.id}')" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">Profile</button>
-          ${canEdit?`<button class="btn btn-ghost btn-sm" style="padding:4px 6px;color:var(--bad)" onclick="event.stopPropagation();removeConnectWithUndo('${s.id}','${l.id}')" aria-label="Disconnect ${esc(s.firstName)} ${esc(s.lastName)} from ${esc(l.fullName)}">×</button>`:''}
+          ${ed?`<button class="btn btn-ghost btn-sm" style="padding:4px 6px;color:var(--bad)" onclick="event.stopPropagation();removeConnectWithUndo('${s.id}','${l.id}')" aria-label="Disconnect ${esc(s.firstName)} ${esc(s.lastName)} from ${esc(l.fullName)}">×</button>`:''}
         </div>`;
       }
 
@@ -5299,11 +5308,11 @@ function renderConnectView() {
       body += `<div class="connect-leader" data-name="${esc(l.fullName.toLowerCase())}"${lq && !l.fullName.toLowerCase().includes(lq) ? ' style="display:none"' : ''}>
         <div class="connect-leader-head">
           <div class="connect-leader-name" style="flex:1;display:flex;align-items:center;gap:4px">${gi?`<span style="display:inline-flex;flex:none">${gi}</span>`:''}${esc(l.fullName)}</div>
-          ${canEdit?`<button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit leader" onclick="showEditLeader('${l.id}')">${icS('edit')}</button>`:''}
+          ${ed?`<button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit leader" onclick="showEditLeader('${l.id}')">${icS('edit')}</button>`:''}
         </div>
         <div class="connect-leader-sub">
           <span class="connect-leader-meta"><span>Gr ${l.grades?.join(', ')||'All'} · ${l.gender||'any gender'}</span><span><b>${n}</b> student${n!==1?'s':''}</span></span>
-          ${canEdit?`<button class="connect-add-btn" onclick="openStudentPicker('${l.id}','${l.gender||''}')">+ Add Students</button>`:''}
+          ${ed?`<button class="connect-add-btn" onclick="openStudentPicker('${l.id}','${l.gender||''}')">+ Add Students</button>`:''}
         </div>
         ${assignedStudents.length?`<div class="connect-students-wrap"><div class="connect-students" onscroll="_syncConnectThumb(this)">${studentRows}</div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div>`:''}
       </div>`;
