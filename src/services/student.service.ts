@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { assertCan, can, canAccessGender, canAccessGrade, canAccessStudent, studentRecordVisible, type StructureScope } from './access-control';
+import { assertCan, cohortScoped, can, canAccessGender, canAccessGrade, canAccessStudent, studentRecordVisible, type StructureScope } from './access-control';
 import type { IStudentRepository, ISettingsRepository, IConnectionRepository, IPrayerRepository, IServiceSessionRepository, IServiceAttendanceRepository, ILifegroupWeekRepository, ILifegroupAttendanceRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { Student } from '../core/entities/student';
 import type { Actor } from '../core/entities/user';
 import { computeQuad } from '../core/types/enums';
 import { MINISTRY_CONFIG_DEFAULTS, assertGradesInRange } from '../core/ministry-config';
-import { NotFoundError } from '../core/errors/app-error';
+import { AppError, NotFoundError } from '../core/errors/app-error';
 import { makeDnc, type Dnc, type ConsentStatus } from './dnc';
 import { isRealDob } from './terms';
 import { offRoster } from './link-rules';
@@ -92,7 +92,7 @@ export function makeStudentService(
   // F3 (review 2026-10-16): the cross-grade connect exception shows a same-gender student of another grade — names only, no phones.
   const phonesHidden = (actor: Actor, s: Student, structure: StructureScope) =>
     !can(actor, 'student:read:sensitive') ||
-    ((actor.role === 'grade' || actor.role === 'quad') && !canAccessGrade(actor, s.grade, structure));
+    ((actor.role === 'grade' || cohortScoped(actor)) && !canAccessGrade(actor, s.grade, structure));
   async function offRosterNow() {
     if (!offRosterDeps) return { rows: [] as Student[], held: true, rosterAt: null };
     const [mirrors, roster, students] = await Promise.all([offRosterDeps.link.mirrorState(), offRosterDeps.link.roster(), repo.findAll()]);
@@ -125,7 +125,7 @@ export function makeStudentService(
       // `crossGrade` widens this to "own gender only" — used by Connect Setup's Add
       // Students picker so a leader whose grades have been broadened (self-service,
       // see updateGrades) can actually be offered students from that other grade.
-      else if (actor.role === 'grade' || actor.role === 'quad') {
+      else if (actor.role === 'grade' || cohortScoped(actor)) {
         students = filter?.crossGrade
           ? students.filter((s) => canAccessGender(actor, s.gender, structure))
           : students.filter((s) => canAccessStudent(actor, s.grade, s.gender, structure));
@@ -210,6 +210,12 @@ export function makeStudentService(
       assertGradesInRange((settingsRepo ? (await settingsRepo.getSettings()).ministryConfig : MINISTRY_CONFIG_DEFAULTS).structure, [patch.grade]);
       const gender = patch.gender ?? existing.gender;
       const grade = patch.grade !== undefined ? (patch.grade ?? null) : existing.grade;
+      if (cohortScoped(actor)) { // M3 (L1): quad oversight cannot move a student out of its quad
+        const structure = await structureScope();
+        if (!canAccessStudent(actor, existing.grade, existing.gender, structure) || !canAccessStudent(actor, grade, gender, structure)) {
+          throw new AppError('OUT_OF_SCOPE', 'This is not in your group.', 403);
+        }
+      }
       return repo.save({
         ...existing,
         ...patch,

@@ -286,7 +286,8 @@ export async function buildContainer(): Promise<Container> {
   const dnc = makeDnc(link); // R1: one shared DO NOT CONTACT cache for every student read
   const student = makeStudentService(students, settings, connections, prayers, dnc,
     { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance });
-  const leader = makeLeaderService(leaders, settings);
+  const leader = makeLeaderService(leaders, settings,
+    async (uid) => new Set((await idChecks.ticks()).filter((t) => t.userId === uid).map((t) => t.leaderId))); // L1 (IA-78): reads only
   const prayer = makePrayerService(prayers, students, settings, connections);
   const connection = makeConnectionService(connections, students, leaders, settings, dnc);
   const followup = makeFollowupService(

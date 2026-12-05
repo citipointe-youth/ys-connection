@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { assertCan, canAccessGrade, canAccessGender, canSetViewGrades, quadGenderOf, quadGradesOf, actorGrades, leaderInScope, assertLeaderInScope } from './access-control';
+import { assertCan, cohortScoped, isQuadOversight, canAccessGrade, canAccessGender, canSetViewGrades, quadGenderOf, quadGradesOf, actorGrades, leaderInScope, assertLeaderInScope } from './access-control';
 import type { ILeaderRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import { MINISTRY_CONFIG_DEFAULTS, gradeRange, assertGradesInRange } from '../core/ministry-config';
 import type { Leader } from '../core/entities/leader';
 import type { Actor } from '../core/entities/user';
 import type { Grade } from '../core/types/enums';
-import { NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '../core/errors/app-error';
+import { AppError, NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '../core/errors/app-error';
 
 const CreateLeaderSchema = z.object({
   fullName: typedName(100),
@@ -42,19 +42,20 @@ export interface LeaderService {
 const ViewGradesSchema = z.object({ grades: z.array(z.number().int()).min(1).nullable() });
 
 /** A quad may only manage leaders within its gender + year bracket. */
+// L1 (IA-78): refused before any clamp; a leader ticked in ID Checks does not widen this (writes stay quad-only).
 function assertLeaderInQuadScope(actor: Actor, leader: Leader): void {
   const bracket = quadGradesOf(actor.quad);
   const qg = quadGenderOf(actor.quad);
   const gradeOk = leader.grades.length === 0 || leader.grades.some((g) => bracket.includes(g));
   const genderOk = leader.gender == null || leader.gender === qg;
-  if (!gradeOk || !genderOk) {
-    throw new ForbiddenError('You can only manage leaders in your Junior/Senior group');
-  }
+  if (!gradeOk || !genderOk) throw new AppError('OUT_OF_SCOPE', 'This is not in your group.', 403);
 }
 
 // settings is optional for tests (container.ts always wires it);
 // without it the grade range is the default structure (7-12).
-export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsRepository): LeaderService {
+/** ticksOf (L1, IA-78): the leaders ticked for a login in ID Checks; quad oversight may READ them (list, detail, pick). */
+export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsRepository, ticksOf?: (userId: string) => Promise<Set<string>>): LeaderService {
+  const extraOf = async (actor: Actor) => (isQuadOversight(actor) && ticksOf ? ticksOf(actor.id) : undefined);
   const assertInRange = async (grades: number[]) =>
     assertGradesInRange((settings ? (await settings.getSettings()).ministryConfig : MINISTRY_CONFIG_DEFAULTS).structure, grades);
   const structureOf = async () => (settings ? (await settings.getSettings()).ministryConfig.structure : undefined);
@@ -66,7 +67,8 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       // F-01 (FX3): ?pick=1 = the Home "who are you" pickers, strict leaderInScope (Bus keeps the plain list).
       if (opts?.pick) {
         const structure = settings ? (await settings.getSettings()).ministryConfig.structure : undefined;
-        return all.filter((l) => leaderInScope(actor, l, structure));
+        const extra = await extraOf(actor);
+        return all.filter((l) => leaderInScope(actor, l, structure, extra));
       }
 
       if (actor.role === 'grade') {
@@ -82,13 +84,15 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
               l.grades.some((g) => myGrades.includes(g))),
         );
       }
-      if (actor.role === 'quad') {
-        // Quad login sees only leaders within their quad's gender AND year bracket.
+      if (cohortScoped(actor)) {
+        // Quad login sees only leaders within their quad's gender AND year bracket (quad oversight: plus its ticked ones).
         const qg = quadGenderOf(actor.quad);
+        const extra = await extraOf(actor);
         return all.filter(
           (l) =>
-            (l.gender == null || l.gender === qg) &&
-            (l.grades.length === 0 || l.grades.some((g) => canAccessGrade(actor, g))),
+            extra?.has(l.id) ||
+            ((l.gender == null || l.gender === qg) &&
+              (l.grades.length === 0 || l.grades.some((g) => canAccessGrade(actor, g)))),
         );
       }
       return all;
@@ -98,7 +102,7 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       assertCan(actor, 'leader:read');
       const l = await repo.findById(id);
       if (!l) throw new NotFoundError('Leader not found');
-      assertLeaderInScope(actor, l, await structureOf()); // F2 (2026-10-16): same rule as /leaders?pick=1 and /connections/leader/:id
+      assertLeaderInScope(actor, l, await structureOf(), await extraOf(actor)); // F2 (2026-10-16): same rule as /leaders?pick=1 and /connections/leader/:id
       return l;
     },
 
@@ -121,8 +125,8 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
         const myGrades = actorGrades(actor) as Grade[];
         if (myGrades.length === 0) throw new BadRequestError('Grade login has no grade assigned');
         grades = myGrades;
-      } else if (actor.role === 'quad') {
-        // Quad login: new leaders auto-set to the quad's gender; year focus limited to the bracket.
+      } else if (cohortScoped(actor)) {
+        // Quad login (and quad oversight): new leaders auto-set to the quad's gender; year focus limited to the bracket.
         const bracket = quadGradesOf(actor.quad, await structureOf()) as Grade[]; // QA #15: this ministry's bracket, Grade 6 only when it's on
         if (!bracket.length) throw new BadRequestError('This Junior/Senior login has no group set');
         const requested = (data.grades ?? []) as Grade[];
@@ -161,7 +165,7 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
         throw new ForbiddenError('You can only edit leaders you created');
       }
       // Quad login can only edit leaders within their gender + year bracket
-      if (actor.role === 'quad') {
+      if (cohortScoped(actor)) {
         assertLeaderInQuadScope(actor, existing);
       }
 
@@ -171,7 +175,7 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
         patch.gender !== undefined ? ((patch.gender ?? null) as Leader['gender']) : existing.gender;
       let nextGrades: Grade[] = patch.grades !== undefined ? (patch.grades as Grade[]) : existing.grades;
       // Quad cannot move a leader outside their gender + bracket
-      if (actor.role === 'quad') {
+      if (cohortScoped(actor)) {
         const bracket = quadGradesOf(actor.quad, await structureOf()) as Grade[]; // QA #15
         nextGender = quadGenderOf(actor.quad);
         if (patch.grades !== undefined) {
@@ -201,7 +205,7 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       if (actor.role === 'grade' && !(existing.createdByGrade != null && actorGrades(actor).includes(existing.createdByGrade))) {
         throw new ForbiddenError('You can only delete leaders you created');
       }
-      if (actor.role === 'quad') {
+      if (cohortScoped(actor)) {
         assertLeaderInQuadScope(actor, existing);
       }
       await repo.delete(id);
@@ -243,12 +247,12 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       if (!canSetViewGrades(actor, existing, cfg ? cfg.ministryConfig.structure : undefined)) throw new ForbiddenError("You cannot change this leader's grade filter");
       const parsed = ViewGradesSchema.safeParse(input);
       if (!parsed.success) throw new BadRequestError('Pick at least one grade, or reset to your grades');
-      if (actor.role === 'quad') assertLeaderInScope(actor, existing, cfg ? cfg.ministryConfig.structure : undefined); // BK-B1
+      if (cohortScoped(actor)) assertLeaderInScope(actor, existing, cfg ? cfg.ministryConfig.structure : undefined); // BK-B1
 
       let grades: Grade[] | null = null;
       if (parsed.data.grades) {
         const structure = cfg ? cfg.ministryConfig.structure : MINISTRY_CONFIG_DEFAULTS.structure;
-        const allowed = actor.role === 'quad'
+        const allowed = cohortScoped(actor)
           ? gradeRange(structure).filter((g) => quadGradesOf(actor.quad).includes(g))
           : gradeRange(structure);
         if (parsed.data.grades.some((g) => !allowed.includes(g))) {

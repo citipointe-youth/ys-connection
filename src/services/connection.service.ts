@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, canAccessStudent, canAccessGender, actorGrades, assertLeaderSelf, assertLeaderInScope, leaderStudentVisible, studentRecordVisible } from './access-control';
+import { assertCan, cohortScoped, canAccessStudent, canAccessGender, actorGrades, assertLeaderSelf, assertLeaderInScope, leaderStudentVisible, studentRecordVisible } from './access-control';
 import {
   parseAllocationRows,
   planAllocationSync,
@@ -186,7 +186,7 @@ export function makeConnectionService(
         if (!student) return false;
         // Junior leader: only their own connections.
         if (actor.role === 'leader') return a.leaderId === actor.leaderId;
-        if (actor.role === 'grade' || actor.role === 'quad') {
+        if (actor.role === 'grade' || cohortScoped(actor)) {
           return opts?.crossGrade
             ? canAccessGender(actor, student.gender, structure)
             : canAccessStudent(actor, student.grade, student.gender, structure);
@@ -204,7 +204,7 @@ export function makeConnectionService(
       if (!student) throw new NotFoundError('Student not found');
       const leader = await leaderRepo.findById(leaderId);
       if (!leader) throw new NotFoundError('Leader not found');
-      if (actor.role === 'quad') await assertQuadPair(actor, student, leader); // BK-B1
+      if (cohortScoped(actor)) await assertQuadPair(actor, student, leader); // BK-B1
 
       if (actor.role === 'grade') {
         const ownGrade = student.grade != null && actorGrades(actor).includes(student.grade);
@@ -231,7 +231,7 @@ export function makeConnectionService(
 
     async unassign(actor, studentId, leaderId) {
       assertCan(actor, 'connection:write');
-      if (actor.role === 'quad') { // BK-B1: load both first; a missing one is today's 404
+      if (cohortScoped(actor)) { // BK-B1: load both first; a missing one is today's 404
         const [student, leader] = await Promise.all([studentRepo.findById(studentId), leaderRepo.findById(leaderId)]);
         if (!student) throw new NotFoundError('Student not found');
         if (!leader) throw new NotFoundError('Leader not found');
@@ -281,7 +281,7 @@ export function makeConnectionService(
         // F-10 (FX3): a junior leader exports only its own rows; grade/quad only students they may
         // access (canAccessStudent, the same one rule as leaderSummary).
         if (actor.role === 'leader' && a.leaderId !== actor.leaderId) continue;
-        if ((actor.role === 'grade' || actor.role === 'quad') && !canAccessStudent(actor, student.grade, student.gender, structure)) continue;
+        if ((actor.role === 'grade' || cohortScoped(actor)) && !canAccessStudent(actor, student.grade, student.gender, structure)) continue;
         const svcPct = student.svcTotal > 0
           ? Math.round((student.svcAttended / student.svcTotal) * 100) + '%'
           : '—';

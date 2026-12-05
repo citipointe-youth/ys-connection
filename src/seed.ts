@@ -51,6 +51,27 @@ export async function seedDemoData(repos: Repositories, password = randomBytes(1
       role: 'quad', grade: null, quad: 'b1012',
       status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
     },
+    // L1 (G1-20): quad oversight, one per quad.
+    {
+      id: generateId(), displayName: 'Oversight Junior Girls', email: 'oversightjuniorgirls',
+      role: 'oversight', grade: null, quad: 'g79',
+      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
+    },
+    {
+      id: generateId(), displayName: 'Oversight Junior Guys', email: 'oversightjuniorguys',
+      role: 'oversight', grade: null, quad: 'b79',
+      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
+    },
+    {
+      id: generateId(), displayName: 'Oversight Senior Girls', email: 'oversightseniorgirls',
+      role: 'oversight', grade: null, quad: 'g1012',
+      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
+    },
+    {
+      id: generateId(), displayName: 'Oversight Senior Guys', email: 'oversightseniorguys',
+      role: 'oversight', grade: null, quad: 'b1012',
+      status: 'active', passwordHash: pw, createdAt: now, updatedAt: now,
+    },
     {
       id: generateId(), displayName: 'Grade 7', email: 'grade7',
       role: 'grade', grade: 7, quad: null,
@@ -105,6 +126,8 @@ export async function seedDemoData(repos: Repositories, password = randomBytes(1
   const sample = byName('Sample Dummyton');
   await repos.idChecks.setTicks(ov.id, [sample.id, byName('James Thompson').id], true);
   await repos.idChecks.setTicks(ov2.id, [sample.id], true);
+  // L1 (IA-78): an out-of-quad ID-check assignment, for the quad oversight tests.
+  await repos.idChecks.setTicks(users.find((u) => u.email === 'oversightjuniorguys')!.id, [byName('Rachel Green').id], true);
   await repos.idChecks.upsert({
     id: generateId(), leaderId: sample.id, leaderName: sample.fullName, kind: 'check', heldOn: now.slice(0, 10), finished: true,
     authorId: ov.id, authorName: ov.displayName, createdAt: now, updatedAt: now,

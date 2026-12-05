@@ -1,4 +1,4 @@
-import { assertCan, lifegroupNameVisible, canAccessQuadGroup, canAccessGrade, canAccessGender, canAccessStudent, quadGenderOf, quadGradesOf, actorGrades } from './access-control';
+import { assertCan, cohortScoped, lifegroupNameVisible, canAccessQuadGroup, canAccessGrade, canAccessGender, canAccessStudent, quadGenderOf, quadGradesOf, actorGrades } from './access-control';
 import type {
   IStudentRepository,
   ILifegroupRepository,
@@ -145,7 +145,7 @@ export function makeLifegroupStatsService(
       const studentVisible = (sid: string): boolean => {
         const s = studentById.get(sid);
         if (!s) return false;
-        return (actor.role === 'grade' || actor.role === 'quad')
+        return (actor.role === 'grade' || cohortScoped(actor))
           ? canAccessStudent(actor, s.grade, s.gender, structure)
           : true;
       };
@@ -237,12 +237,12 @@ export function makeLifegroupStatsService(
       const allGrades = gradeRange(structure);
       const visibleGrades = !cohorted ? [] : actor.role === 'grade'
         ? actorGrades(actor)
-        : actor.role === 'quad'
+        : cohortScoped(actor)
           ? quadGradesOf(actor.quad, structure)
           : allGrades;
       const visibleQuads: Quad[] = !cohorted ? [] : actor.role === 'grade'
         ? []
-        : actor.role === 'quad'
+        : cohortScoped(actor)
           ? (actor.quad ? [actor.quad] : [])
           : [...QUADS];
 
