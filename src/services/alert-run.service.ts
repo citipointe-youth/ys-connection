@@ -7,10 +7,17 @@ import type { Leader } from '../core/entities/leader';
 import type { Modules } from '../core/ministry-config';
 import type { IAlertSendRepository, ILeaderRepository, INoticePushRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ErrorLogService } from './error-log.service';
-import { can, type StructureScope } from './access-control';
+import { can, receivesAlertKind, type StructureScope } from './access-control';
 import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-send';
 
-export type AlertKindName = 'bday' | 'lgrem' | 'consentText' | 'consentRecord';
+// L1 (F-05): every push kind of the round. Lanes do not widen these unions again.
+export type AlertKindName = 'bday' | 'lgrem' | 'consentText' | 'consentRecord' | 'dnc' | 'newp_assign' | 'dnc_lift' | 'newp' | 'newp_nudge' | 'silent';
+/** Claimed per (kind, key, leader) in alert_sends. */
+export type PerLeaderKind = 'bday' | 'lgrem' | 'dnc' | 'newp_assign';
+/** Claimed once per (kind, key) in prompt_sends. */
+export type OnceKind = 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge';
+/** The kinds POST /sync/alerts runs on every trigger; lanes append theirs in their merge. The cron keeps ['bday']. */
+export const ALWAYS_RUN_KINDS: AlertKindName[] = ['bday', 'lgrem'];
 /** Consent automation: a prompt the console says is due now (Fri 19:45 text, Fri 06:30 record), counts only. */
 export interface Due { kind: 'consentText' | 'consentRecord'; date: string; counts: { save: number; text: number; record: number; assume: number; move: number; held: number } }
 export type Skip = 'window' | 'push-off' | 'module-off' | 'stale' | null;
@@ -19,7 +26,11 @@ export interface Counts { leaders: number; sent: number; failed: number; skipped
 export type EligibleSub = NoticePushSub & { user: User };
 export interface AlertCtx { now: Date; tz: string; modules: Modules; structure: StructureScope; leaders: Leader[]; subs: EligibleSub[];
   /** Subs of active users with notice:alerts + intake:admin, leader picked or not (the consent prompts). */
-  admins: NoticePushSub[]; due: Due[] }
+  admins: NoticePushSub[]; due: Due[];
+  /** L1: subs of active users with notice:alerts, leader picked or not (login-wide kinds). */
+  logins: EligibleSub[];
+  /** L1: subs of active junior leaders on their own leader (only newp_assign reads it; `subs` never holds a junior). */
+  juniorSubs: EligibleSub[] }
 /** One leader's alert; `subs` already filtered by the kind (its pref, visibility). */
 /** `once`: claimed once per (kind, key) for everyone (prompt_sends), not per leader; leaderId is then ''. */
 export interface AlertItem { key: string; leaderId: string; subs: NoticePushSub[]; payload: object; once?: true }
@@ -69,19 +80,28 @@ export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
         const u = s.leaderId && activeLeaders.has(s.leaderId) ? userById.get(s.userId) : undefined;
         return u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') ? [{ ...s, user: u }] : [];
       });
+      const logins: EligibleSub[] = subs.flatMap((s) => {
+        const u = userById.get(s.userId);
+        return u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') ? [{ ...s, user: u }] : [];
+      });
+      const juniorSubs: EligibleSub[] = subs.flatMap((s) => {
+        const u = userById.get(s.userId);
+        return u && u.status === 'active' && u.role === 'leader' && !!s.leaderId && s.leaderId === u.leaderId && activeLeaders.has(s.leaderId)
+          && receivesAlertKind(u, 'newp_assign') ? [{ ...s, user: u }] : [];
+      });
       const admins = subs.filter((s) => { const u = userById.get(s.userId);
         return !!u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') && can(u as unknown as Actor, 'intake:admin'); });
 
       let failedAll = 0;
       for (const k of todo) {
-        const p = await k.plan({ now, tz: cfg.structure.timeZone, modules: cfg.modules, structure: cfg.structure, leaders, subs: eligible, admins, due });
+        const p = await k.plan({ now, tz: cfg.structure.timeZone, modules: cfg.modules, structure: cfg.structure, leaders, subs: eligible, admins, due, logins, juniorSubs });
         const c: Counts = { leaders: 0, sent: 0, failed: 0, skipped: p.skipped };
         if (p.hidden !== undefined) c.hidden = p.hidden;
         if (p.unlinked !== undefined) c.unlinked = p.unlinked;
         const reached = new Set<string>();
         for (const it of p.items) {
           if (clock() - start > ALERT_BUDGET_MS) break; // the rest stay unclaimed for the next run
-          const won = it.once ? await deps.claims.claimOnce(k.kind as Due['kind'], it.key) : await deps.claims.claim(k.kind as 'bday' | 'lgrem', it.key, it.leaderId);
+          const won = it.once ? await deps.claims.claimOnce(k.kind as OnceKind, it.key) : await deps.claims.claim(k.kind as PerLeaderKind, it.key, it.leaderId);
           if (!won) continue;
           const r = await sendToSubs(it.subs, JSON.stringify(it.payload), { sender, vapid: vapid!, repo: deps.subs });
           c.sent += r.sent;

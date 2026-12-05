@@ -25,6 +25,8 @@ const OPEN = new Set<string>([
   'GET /bus/run', 'GET /bus/run/cars', 'GET /bus/run/version', 'PATCH /bus/run/pool', 'DELETE /bus/run/own-car', 'POST /bus/run/my-car/stops',
   'GET /bus/search', 'GET /bus/my-car', 'POST /bus/riders/:id/dropped', 'GET /bus/consent/status', 'POST /bus/consent-form',
   'POST /bus/vehicles', 'PATCH /bus/vehicles/:id', 'GET /bus/places/autocomplete', 'GET /bus/places/details',
+  // L1 T10 (G1-10): a junior leader turns push on for its own assignments (newp_assign only; leaderId forced to its own).
+  'GET /notices/push', 'POST /notices/push', 'POST /notices/push/off',
   // Elvanto link screens: feature + scope checks in link.service.
   'GET /link/status', 'GET /link/checkin', 'GET /link/actions', 'POST /link/batch', 'GET /link/lifegroups', 'GET /link/youth', 'GET /link/flows',
 ]);

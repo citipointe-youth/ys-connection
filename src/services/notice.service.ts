@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, cohortScoped, isQuadOversight, leaderInScope, receivesNoticePush, seesAll } from './access-control';
+import { assertCan, canUsePush, cohortScoped, isQuadOversight, leaderInScope, receivesNoticePush, seesAll } from './access-control';
 import type { ILeaderRepository, INoticePushRepository, INoticeRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { alertModuleOn } from '../core/module-tree';
 import { NOTICE_QUADS, type Notice } from '../core/entities/notice';
@@ -136,7 +136,7 @@ export function makeNoticeService(
     },
     async pushConfig(actor, endpoint) {
       await assertOn();
-      assertCan(actor, 'notice:alerts');
+      if (!canUsePush(actor)) assertCan(actor, 'notice:alerts'); // L1: or a junior leader (canUsePush)
       const publicKey = (push && readVapid(env)?.publicKey) || null;
       const mine = typeof endpoint === 'string' && endpoint && push ? await push.subs.findById(subId(endpoint)) : null;
       const m = settingsRepo ? (await settingsRepo.getSettings()).ministryConfig.modules : null;
@@ -145,13 +145,15 @@ export function makeNoticeService(
     },
     async subscribe(actor, input) {
       await assertOn();
-      assertCan(actor, 'notice:alerts');
+      if (!canUsePush(actor)) assertCan(actor, 'notice:alerts'); // L1: or a junior leader (canUsePush)
       if (!push || !readVapid(env)) throw new AppError('PUSH_OFF', "Alerts aren't set up yet.", 503);
       const d = SubscribeSchema.parse(input);
       const id = subId(d.endpoint);
       const old = await push.subs.findById(id);
       // An unknown or inactive leader saves null; so does a missing one, so a new login never inherits the last pick.
-      const leaderId = d.leaderId && (await push.leaders.findAll()).some((l) => l.id === d.leaderId && l.active) ? d.leaderId : null;
+      // L1 (G1-10): a junior leader's device is always on its own leader, whatever the body says.
+      const want = actor.role === 'leader' ? actor.leaderId ?? null : d.leaderId;
+      const leaderId = want && (await push.leaders.findAll()).some((l) => l.id === want && l.active) ? want : null;
       // Same device, new login: the row moves to whoever subscribed last.
       await push.subs.save({
         id, userId: actor.id, endpoint: d.endpoint, p256dh: d.keys.p256dh, auth: d.keys.auth, createdAt: now().toISOString(), leaderId,
@@ -161,7 +163,7 @@ export function makeNoticeService(
     },
     // Not module-gated: turning alerts off always works.
     async unsubscribe(actor, input) {
-      assertCan(actor, 'notice:alerts');
+      if (!canUsePush(actor)) assertCan(actor, 'notice:alerts'); // L1: or a junior leader (canUsePush)
       const d = UnsubscribeSchema.parse(input);
       const id = subId(d.endpoint);
       if (push && (await push.subs.findById(id))?.userId === actor.id) await push.subs.delete(id);

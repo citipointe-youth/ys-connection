@@ -113,13 +113,13 @@ export class SupabaseNoticePushRepository implements INoticePushRepository {
 /** Alert ledger (migration 0056). claim = insert before sending; true only for the caller that inserted the row. */
 export class SupabaseAlertSendRepository implements IAlertSendRepository {
   constructor(private sql: SqlClient) {}
-  async claim(kind: 'bday' | 'lgrem', key: string, leaderId: string): Promise<boolean> {
+  async claim(kind: 'bday' | 'lgrem' | 'dnc' | 'newp_assign', key: string, leaderId: string): Promise<boolean> {
     const rows = await this.sql`
       insert into alert_sends (kind, key, leader_id) values (${kind}, ${key}, ${leaderId})
       on conflict do nothing returning leader_id`;
     return rows.length > 0;
   }
-  async claimOnce(kind: 'consentText' | 'consentRecord', key: string): Promise<boolean> {
+  async claimOnce(kind: 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge', key: string): Promise<boolean> {
     const rows = await this.sql`
       insert into prompt_sends (kind, key) values (${kind}, ${key})
       on conflict do nothing returning key`;
