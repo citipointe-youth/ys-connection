@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, can, receivesNoticePush } from './access-control';
+import { assertCan, cohortScoped, isQuadOversight, leaderInScope, receivesNoticePush, seesAll } from './access-control';
 import type { ILeaderRepository, INoticePushRepository, INoticeRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { alertModuleOn } from '../core/module-tree';
 import { NOTICE_QUADS, type Notice } from '../core/entities/notice';
 import type { Actor } from '../core/entities/user';
-import { AppError, ConflictError, NotFoundError, ModuleDisabledError } from '../core/errors/app-error';
+import { AppError, ConflictError, ForbiddenError, NotFoundError, ModuleDisabledError } from '../core/errors/app-error';
 import type { ErrorLogService } from './error-log.service';
 import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-send';
 
@@ -32,7 +32,7 @@ const UnsubscribeSchema = z.object({ endpoint: z.string().min(1).max(1000) });
 export interface NoticePushDeps {
   subs: INoticePushRepository;
   users: Pick<IUserRepository, 'findAll'>;
-  leaders: Pick<ILeaderRepository, 'findAll'>;
+  leaders: Pick<ILeaderRepository, 'findAll' | 'findById'>;
   errorLog?: Pick<ErrorLogService, 'record'>;
   sender?: PushSender;
   env?: Record<string, string | undefined>;
@@ -47,8 +47,8 @@ export function pushPayload(n: Pick<Notice, 'title'>): string {
 }
 
 export interface NoticeService {
-  /** Last 30 days, newest first. admin/oversight: all. A quad login: only those addressed to its quad. Anyone else: none. */
-  list(actor: Actor): Promise<Notice[]>;
+  /** Last 30 days, newest first; the feed read rule (L1 T9, docs/areas/notices-prayers.md). */
+  list(actor: Actor, opts?: { leaderId?: string }): Promise<Notice[]>;
   send(actor: Actor, input: unknown): Promise<Notice>;
   remove(actor: Actor, id: string): Promise<void>;
   /** `publicKey` null = VAPID env not set (alerts aren't set up yet). With `endpoint`, also this login's own device state. */
@@ -78,24 +78,42 @@ export function makeNoticeService(
     if (failed) await push.errorLog?.record({ category: 'server', code: 'PUSH_FAILED', route: 'POST /notices', count: failed });
   }
 
-  // Off by default: every route answers 404 (ModuleDisabledError) and stored notices are kept.
-  async function assertOn(): Promise<void> {
-    if (!settingsRepo) return;
-    if ((await settingsRepo.getSettings()).ministryConfig.modules.notices !== 'on') throw new ModuleDisabledError('Notices');
+  // Off by default: compose, delete, admin notices and push answer 404 (ModuleDisabledError); stored notices are kept.
+  // System feed rows (kind != 'notice') are listed whatever the module says (L1 decision 4).
+  async function moduleOn(): Promise<boolean> {
+    return !settingsRepo || (await settingsRepo.getSettings()).ministryConfig.modules.notices === 'on';
   }
+  async function assertOn(): Promise<void> {
+    if (!(await moduleOn())) throw new ModuleDisabledError('Notices');
+  }
+  const ownQuadOnly = (actor: Actor, recipients: readonly string[]) => recipients.length === 1 && recipients[0] === actor.quad;
   return {
-    async list(actor) {
-      await assertOn();
+    async list(actor, opts) {
+      const on = await moduleOn();
       const since = new Date(now().getTime() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString();
       const all = await repo.findSince(since);
-      if (can(actor, 'notice:write')) return all;
-      if (actor.role === 'quad' && actor.quad) return all.filter((n) => n.recipients.includes(actor.quad as never));
-      return [];
+      const quad = cohortScoped(actor) ? actor.quad : null;
+      // A leader row for a non-junior login: only the leader it names in ?leaderId, and only one in its scope (no ID-check
+      // extras, so never another quad's DNC row). Junior leaders: their own leader; the param is ignored.
+      let leaderId: string | null = null;
+      if (actor.role === 'leader') leaderId = actor.leaderId ?? null;
+      else if (opts?.leaderId && push && cohortScoped(actor)) {
+        const l = await push.leaders.findById(opts.leaderId);
+        const structure = settingsRepo ? (await settingsRepo.getSettings()).ministryConfig.structure : undefined;
+        if (l && leaderInScope(actor, l, structure)) leaderId = l.id;
+      }
+      return all.filter((n) => {
+        if (n.kind === 'notice') return on && (seesAll(actor) || (!!quad && n.recipients.includes(quad)));
+        if (n.toUserId) return n.toUserId === actor.id;
+        if (n.toLeaderId) return n.toLeaderId === leaderId;
+        return !!quad && n.recipients.includes(quad); // review M1: by quad, never through seesAll
+      });
     },
     async send(actor, input) {
       await assertOn();
       assertCan(actor, 'notice:write');
       const d = SendSchema.parse(input);
+      if (isQuadOversight(actor) && !ownQuadOnly(actor, [...new Set(d.recipients)])) throw new ForbiddenError('You can send to your own group only.');
       if (d.requestId) {
         const dup = await repo.findById(d.requestId);
         if (dup && dup.senderId !== actor.id) throw new ConflictError('This send id is already used. Send again.'); // never another sender's notice
@@ -111,6 +129,9 @@ export function makeNoticeService(
     async remove(actor, id) {
       await assertOn();
       assertCan(actor, 'notice:write');
+      const n = await repo.findById(id);
+      if (!n || n.kind !== 'notice') throw new NotFoundError('Notice not found');
+      if (isQuadOversight(actor) && !ownQuadOnly(actor, n.recipients)) throw new ForbiddenError("You can remove your own group's notices only.");
       if (!(await repo.delete(id))) throw new NotFoundError('Notice not found');
     },
     async pushConfig(actor, endpoint) {

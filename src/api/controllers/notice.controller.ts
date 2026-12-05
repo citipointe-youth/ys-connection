@@ -4,7 +4,8 @@ import type { NoticeService } from '../../services/notice.service';
 export function makeNoticeController(deps: { notice: NoticeService }) {
   return {
     async list(req: AuthedRequest) {
-      return deps.notice.list(req.ctx);
+      const leaderId = req.query['leaderId'];
+      return deps.notice.list(req.ctx, typeof leaderId === 'string' && leaderId ? { leaderId } : undefined);
     },
     async send(req: AuthedRequest) {
       return deps.notice.send(req.ctx, req.body);
