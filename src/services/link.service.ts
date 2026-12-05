@@ -1442,23 +1442,26 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (!roster.some((r) => r.personId === personId)) throw new NotFoundError('This person is not in the roster.');
       let change: { personId: string; studentId: string | null; match: Match };
       const release: { personId: string; studentId: null; match: Match }[] = [];
+      // L2 fix L2D-1/L2D-2 (IA-77 refuse, IA-73): a DNC row never lets go of its student here (ignore, release or move). An
+      // ignored or released row lets a same-name profile auto-match, and a differing-name match has no name key, so either
+      // would lift the flag silently. The way out: match the student to a profile with the flag set, or lift it in Elvanto.
+      const self = roster.find((r) => r.personId === personId)!;
+      if (self.studentId && isDnc(self.consent) && self.studentId !== (b.ignore ? null : b.studentId)) {
+        throw new ConflictError('This student is Do Not Contact through this Elvanto profile. Match the student to a profile with the flag set, or clear the flag in Elvanto, first.');
+      }
       if (b.ignore) change = { personId, studentId: null, match: 'ignored' };
       else if (b.studentId) {
         if (!(await d.students.findById(b.studentId))) throw new NotFoundError('No such student.');
         const holder = roster.find((r) => r.personId !== personId && r.studentId === b.studentId);
         if (holder?.active) throw new ConflictError('This student is already matched to someone else.');
         // L2 T22 (IA-73, F-15): an inactive DNC holder hands the student only to a DNC profile, so a match never drops the flag.
-        if (holder && isDnc(holder.consent) && !isDnc(roster.find((r) => r.personId === personId)!.consent)) {
+        if (holder && isDnc(holder.consent) && !isDnc(self.consent)) {
           throw new ConflictError('This student was Do Not Contact on an older Elvanto profile. Set the flag on the new profile first.');
         }
         // An inactive holder (a merged or removed Elvanto profile) is released first (APP-11 B).
         if (holder) release.push({ personId: holder.personId, studentId: null, match: 'none' });
         change = { personId, studentId: b.studentId, match: 'manual' };
-      } else {
-        // L2 T22 (IA-77): releasing an inactive DNC row stores ignored, so rematchRoster never re-matches it and the name key keeps the student DNC.
-        const r = roster.find((x) => x.personId === personId)!;
-        change = { personId, studentId: null, match: !r.active && isDnc(r.consent) ? 'ignored' : 'none' };
-      }
+      } else change = { personId, studentId: null, match: 'none' };
       await d.link.setMatches([...release, change]);
       if (change.studentId) { // r25: Elvanto's grade wins; then (operator 2026-10-14) its gender when name + grade agree
         const s = await d.students.findById(change.studentId);
