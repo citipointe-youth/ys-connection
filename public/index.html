@@ -7854,20 +7854,19 @@ async function renderAdminView(settings, users, history) {
     // whole section here even if inactive accounts of that role still exist —
     // settings.service.ts's role-disable also bulk-deactivates them, but the
     // section itself is gated on the toggle, not on "any accounts left".
-    const roleOrder = ['admin','oversight','quad','grade','leader'];
+    const roleOrder = ['admin','oversight','quad','leader'];
     const roleLabels = {
       admin: _roleLabel('admin'), oversight: _roleLabel('oversight'),
-      quad: _roleLabel('quad') + ' Logins', grade: _roleLabel('grade') + ' Logins',
+      quad: _roleLabel('quad') + ' Logins',
       leader: _roleLabel('leader') + 's',
     };
     const rolesEnabled = (settings.ministryConfig && settings.ministryConfig.roles && settings.ministryConfig.roles.enabled) || {};
     const grouped = {};
     for (const u of users) { if (!grouped[u.role]) grouped[u.role]=[]; grouped[u.role].push(u); }
-    // Sort grade logins by grade number, quads by quad label
-    if (grouped.grade) grouped.grade.sort((a,b) => (a.grade||0) - (b.grade||0));
+    // Sort quads by quad label (stored grade rows are not drawn: L6 adds a Retired row)
     if (grouped.quad) grouped.quad.sort((a,b) => (a.quad||'').localeCompare(b.quad||''));
     // Inactive accounts sink to the bottom of their own role group — stable
-    // sort (JS's Array#sort is stable) so it layers on top of the grade-number/
+    // sort (JS's Array#sort is stable) so it layers on top of the
     // quad-label ordering above rather than replacing it.
     for (const role of roleOrder) {
       if (grouped[role]) grouped[role].sort((a, b) => (a.status === 'inactive' ? 1 : 0) - (b.status === 'inactive' ? 1 : 0));
@@ -7893,9 +7892,9 @@ async function renderAdminView(settings, users, history) {
         const acctGender = _loginGender(u);
         const acctGenderClass = acctGender === 'female' ? ' acct-girls' : acctGender === 'male' ? ' acct-boys' : '';
         body += `<div class="li rc rc-row${acctGenderClass}">
-          <div class="rc-main"><div class="lk-nm">${esc(u.displayName)}</div><div class="lk-d">${esc(u.email)}</div></div>
+          <div class="rc-main"><div class="lk-nm">${esc(u.displayName)}</div><div class="lk-d">${esc(u.email) + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div></div>
           <div class="rc-foot rc-icons">${statusChip(u.status)}
-            ${(u.role==='grade'||u.role==='quad') && u.status==='active' ? `<button class="btn btn-ghost btn-sm acct-pv" onclick="confirmEnterPreview('${u.id}')" title="Preview as ${esc(u.displayName)}" aria-label="Preview as ${esc(u.displayName)}">${icS('eye')}</button>` : ''}
+            ${(u.role==='quad'||_isQO(u)) && u.status==='active' ? `<button class="btn btn-ghost btn-sm acct-pv" onclick="confirmEnterPreview('${u.id}')" title="Preview as ${esc(u.displayName)}" aria-label="Preview as ${esc(u.displayName)}">${icS('eye')}</button>` : ''}
             <button class="btn btn-ghost btn-sm" onclick="showEditUser('${u.id}')" title="Edit account" aria-label="Edit ${esc(u.displayName)}">${icS('edit')}</button>
             <button class="btn btn-ghost btn-sm" onclick="showSetPassword('${u.id}')" title="Reset password" aria-label="Reset password for ${esc(u.displayName)}">${icS('key')}</button>
             <button class="btn btn-ghost btn-sm" ${isProtectedAdmin?'disabled':''} onclick="toggleUserStatus('${u.id}','${u.status}')" title="${lockTitle}" aria-label="${lockTitle}">${u.status==='active'?icS('lock'):icS('unlock')}</button>
@@ -7981,7 +7980,7 @@ function _laRelTime(iso) {
   return _laFmtBrisbane(iso).split(',')[0];
 }
 function _laGroup(users) {
-  const defs = [['admin', 'Admins'], ['grade', 'Grade accounts'], ['quad', 'Junior/Senior accounts']];
+  const defs = [['admin', 'Admins'], ['quad', 'Junior/Senior accounts']];
   const known = defs.map(d => d[0]);
   const out = defs.map(d => ({ key: d[0], label: d[1], users: users.filter(u => u.role === d[0]) }));
   out.push({ key: 'other', label: 'Other', users: users.filter(u => !known.includes(u.role)) });
@@ -8014,7 +8013,7 @@ function _loginActivityBodyHtml(users) {
   const row = u => {
     const history = u.loginHistory || [];
     const devices = u.loginDevices || [];
-    const rl = u.role === 'grade' ? gradeBadgeLabel(u) : u.role === 'quad' ? quadLabel(u.quad) : _roleLabel(u.role);
+    const rl = roleBadgeInner(u);
     const inactive = u.status === 'inactive' ? ' · inactive' : '';
     let meta;
     if (_laLastMs(u) === -Infinity) {
@@ -9342,31 +9341,17 @@ const CONFIRM_WIPE_STRING = 'I understand this cannot be undone';
 // grades/gender — i.e. it looks like an untouched seed/auto-generated name.
 let _acctAutoEmail = null;
 let _acctAutoName = null;
-function _acctSuggestedGradeEmail(grades, gender) {
-  if (!grades || !grades.length) return '';
-  return 'grade' + grades.slice().sort((a, b) => a - b).join('') + (gender === 'female' ? 'g' : gender === 'male' ? 'b' : '');
-}
-function _acctSuggestedGradeName(grades, gender) {
-  if (!grades || !grades.length) return '';
-  const g = grades.slice().sort((a, b) => a - b);
-  return gradeBadgeLabel({ grades: g }) + (gender === 'female' ? ' Girls' : gender === 'male' ? ' Boys' : '');
-}
 function suggestEmail() {
   const role = document.getElementById('u-role')?.value;
   const emailEl = document.getElementById('u-email');
   const nameEl = document.getElementById('u-name');
   if (!emailEl) return;
   let suggestedEmail = '', suggestedName = '';
-  if (role === 'grade') {
-    const gs = [...document.querySelectorAll('.ugcb:checked')].map(el => parseInt(el.value, 10));
-    const gender = document.getElementById('u-gender')?.value;
-    suggestedEmail = _acctSuggestedGradeEmail(gs, gender);
-    suggestedName = _acctSuggestedGradeName(gs, gender);
-  } else if (role === 'quad') {
+  if (role === 'quad') {
     const quad = document.getElementById('u-quad')?.value;
     if (quad) suggestedEmail = quad;
   } else if (role === 'oversight') {
-    suggestedEmail = 'oversight';
+    suggestedEmail = 'oversight' + (document.getElementById('u-quad')?.value || '');
   } else if (role === 'admin') {
     suggestedEmail = 'admin';
   }
@@ -9382,29 +9367,17 @@ async function showAddUser() {
   modal(`
     <div class="mo-title">Add Account</div>
     <div id="uerr"></div>
-    <div class="fg"><label class="fl" for="u-name">Display Name</label><input class="fi" id="u-name" placeholder="Grade 9" maxlength="60"></div>
-    <div class="fg"><label class="fl" for="u-email">Username ${helpTip('The name used to log in. For a grade login, also set Gender scope below.')}</label><input class="fi" id="u-email" type="text" placeholder="grade9" maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+    <div class="fg"><label class="fl" for="u-name">Display Name</label><input class="fi" id="u-name" placeholder="Junior Girls" maxlength="60"></div>
+    <div class="fg"><label class="fl" for="u-email">Username ${helpTip('The name used to log in.')}</label><input class="fi" id="u-email" type="text" placeholder="g79" maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
     <div class="fg"><label class="fl" for="u-pw">Password <span style="font-weight:400;color:var(--ink-2)">(8 or more characters)</span></label><input class="fi" id="u-pw" type="password" autocomplete="new-password"></div>
     <div class="fg"><label class="fl" for="u-role">Role</label>
       <select class="fs" id="u-role" onchange="toggleUserRoleFields();suggestEmail()">${_accRoleOptions('')}</select>
       <div class="help-text" id="u-role-desc"></div>
     </div>
-    <div id="u-grade-f" class="fg">
-      <label class="fl">Grade(s) ${helpTip('One or more grades this login manages. A login covering several grades keeps the lean grade-login view — for aggregate trends across grades, create a Junior/Senior account instead.')}</label>
-      <div id="u-grades" onchange="suggestEmail()">${_accGradeChecks([])}</div>
-    </div>
-    <div id="u-gender-f" class="fg">
-      <label class="fl" for="u-gender">Gender scope</label>
-      <select class="fs" id="u-gender" onchange="suggestEmail()">
-        <option value="" selected disabled>Select gender…</option>
-        <option value="female">Girls only</option>
-        <option value="male">Boys only</option>
-      </select>
-    </div>
     <div id="u-quad-f" class="fg" style="display:none">
-      <label class="fl" for="u-quad">Group</label>
+      <label class="fl" for="u-quad" id="u-quad-l">Group</label>
       <select class="fs" id="u-quad" onchange="suggestEmail()">
-        ${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}">${esc(quadLabel(q))}</option>`).join('')}
+        <option value="" selected>All groups</option>${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}">${esc(quadLabel(q))}</option>`).join('')}
       </select>
     </div>
     <div id="u-leader-f" class="fg" style="display:none">
@@ -9420,21 +9393,11 @@ async function showAddUser() {
   suggestEmail();
 }
 
-// Grade checkboxes for the account form (mirrors the leader-grades `gcb` UI, own
-// class `ugcb` so the two don't collide). `sel` = pre-checked grades.
-function _accGradeChecks(sel) {
-  const set = new Set(sel || []);
-  return _gradeList().map(g =>
-    `<label style="display:inline-flex;align-items:center;gap:6px;margin:0 12px 5px 0"><input type="checkbox" value="${g}" class="ugcb" ${set.has(g)?'checked':''}> ${g}</label>`
-  ).join('');
-}
-
-// Config-aware role <option>s: Admin always available; Oversight/Grade/Quad/
+// Config-aware role <option>s: Admin always available; Oversight/Quad/
 // Leader are opt-in per ministry (ministryConfig.roles.enabled, §5.2).
 function _accRoleOptions(selected) {
   const en = (S.settings && S.settings.ministryConfig && S.settings.ministryConfig.roles && S.settings.ministryConfig.roles.enabled) || {};
   const roles = [];
-  if (en.grade) roles.push('grade');
   if (en.quad) roles.push('quad');
   if (en.oversight) roles.push('oversight');
   roles.push('admin');
@@ -9453,9 +9416,13 @@ function _accLeaderOptions(selectedId) {
 function toggleUserRoleFields() {
   const role = document.getElementById('u-role')?.value;
   const rd = document.getElementById('u-role-desc'); if (rd) rd.textContent = _roleDesc(role);
-  const g = document.getElementById('u-grade-f'); if (g) g.style.display = role==='grade'?'block':'none';
-  const gen = document.getElementById('u-gender-f'); if (gen) gen.style.display = role==='grade'?'block':'none';
-  const q = document.getElementById('u-quad-f'); if (q) q.style.display = role==='quad'?'block':'none';
+  // G1-20: the group select shows for quad and oversight; "All groups" (value '') only for oversight, so a quad login
+  // always has a group (hiding the option does not change the value: move off '' by hand).
+  const q = document.getElementById('u-quad-f'); if (q) q.style.display = role==='quad' || role==='oversight' ? 'block' : 'none';
+  const all = document.querySelector('#u-quad option[value=""]'); if (all) all.hidden = role !== 'oversight';
+  const qs = document.getElementById('u-quad');
+  if (qs && role === 'quad' && !qs.value) { const first = [...(qs.options || [])].find(o => o.value); if (first) qs.value = first.value; }
+  const ql = document.getElementById('u-quad-l'); if (ql) ql.textContent = role === 'oversight' ? 'Group (leave on All groups for the whole ministry)' : 'Group';
   const ld = document.getElementById('u-leader-f'); if (ld) ld.style.display = role==='leader'?'block':'none';
 }
 
@@ -9469,8 +9436,7 @@ function _acctProblems(f) {
   if (!f.password) out.push('Enter a password.');
   else if (!f.password.trim()) out.push("Password can't be only spaces.");
   else if (f.password.length < 8) out.push('Password needs at least 8 characters.');
-  if (f.role === 'grade' && !(f.grades && f.grades.length)) out.push('Select at least one ' + _gradeWord().toLowerCase() + '.');
-  if (f.role === 'grade' && !f.gender) out.push('Select a gender scope.');
+  if (f.role === 'quad' && !f.quad) out.push('A Junior/Senior login needs a group.');
   if (f.role === 'leader' && !f.leaderId) out.push('Select the leader record this login is for.');
   return out;
 }
@@ -9479,15 +9445,13 @@ async function submitAddUser(btn) {
   const email = document.getElementById('u-email')?.value?.trim();
   const password = document.getElementById('u-pw')?.value;
   const role = document.getElementById('u-role')?.value;
-  const grades = role==='grade' ? [...document.querySelectorAll('.ugcb:checked')].map(el=>parseInt(el.value,10)) : null;
-  const gender = role==='grade' ? (document.getElementById('u-gender')?.value || null) : null;
-  const quad = role==='quad' ? document.getElementById('u-quad')?.value : null;
+  const quad = role==='quad' || role==='oversight' ? (document.getElementById('u-quad')?.value || null) : null; // '' = all groups
   const leaderId = role==='leader' ? (document.getElementById('u-leader')?.value || null) : null;
   const errEl = document.getElementById('uerr');
-  const problems = _acctProblems({ displayName, email, password, role, grades, gender, leaderId });
+  const problems = _acctProblems({ displayName, email, password, role, quad, leaderId });
   if (problems.length) { errEl.innerHTML = '<div class="alert al-err">' + problems.map(esc).join('<br>') + '</div>'; return; }
   return _once(btn, async () => { try {
-    const body = { displayName, email, password, role, grades, gender, quad, leaderId };
+    const body = { displayName, email, password, role, quad, leaderId };
     const created = await API.post('/accounts/users', { ...body, requestId: _reqId(btn, body) });
     Cache.del('/accounts/users');
     _adminData.users = [..._adminData.users, created];
@@ -9501,18 +9465,7 @@ async function showEditUser(id) {
   let u; try { u = (await API.get('/accounts/users')).find(x => x.id===id); } catch {}
   if (!u) return '<p class="lk-sub">This account is no longer here.</p>';
   try { _accLeaders = await API.get('/leaders'); } catch { _accLeaders = []; }
-  // Seed the auto-suggest trackers: only treat the stored username/display name
-  // as "still the default" (and therefore still eligible to be kept in sync by
-  // suggestEmail() below) when they exactly match what this account's CURRENT
-  // grades/gender would generate. A name the admin already customised away from
-  // that pattern never matches here, so it's left alone (bug 3).
-  if (u.role === 'grade') {
-    const g = userGrades(u);
-    _acctAutoEmail = (u.email === _acctSuggestedGradeEmail(g, u.gender)) ? u.email : null;
-    _acctAutoName = (u.displayName === _acctSuggestedGradeName(g, u.gender)) ? u.displayName : null;
-  } else {
-    _acctAutoEmail = null; _acctAutoName = null;
-  }
+  _acctAutoEmail = null; _acctAutoName = null; // an existing account's names are never auto-changed
   const _protectedEdit = _isProtectedAdmin(u);
   return `
     <div id="uerr"></div>
@@ -9521,21 +9474,9 @@ async function showEditUser(id) {
     <div class="fg"><label class="fl" for="u-role">Role</label>
       <select class="fs" id="u-role" onchange="toggleUserRoleFields()">${_accRoleOptions(u.role)}</select>
     </div>
-    <div id="u-grade-f" class="fg" style="${u.role!=='grade'?'display:none':''}">
-      <label class="fl">Grade(s) ${helpTip('One or more grades this login manages. A login covering several grades keeps the lean grade-login view — for aggregate trends across grades, create a Junior/Senior account instead.')}</label>
-      <div id="u-grades" onchange="suggestEmail()">${_accGradeChecks(userGrades(u))}</div>
-    </div>
-    <div id="u-gender-f" class="fg" style="${u.role!=='grade'?'display:none':''}">
-      <label class="fl" for="u-gender">Gender scope</label>
-      <select class="fs" id="u-gender" onchange="suggestEmail()">
-        <option value="" ${!u.gender?'selected':''} disabled>Select gender…</option>
-        <option value="female" ${u.gender==='female'?'selected':''}>Girls only</option>
-        <option value="male" ${u.gender==='male'?'selected':''}>Boys only</option>
-      </select>
-    </div>
-    <div id="u-quad-f" class="fg" style="${u.role!=='quad'?'display:none':''}">
-      <label class="fl" for="u-quad">Group</label>
-      <select class="fs" id="u-quad">${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}" ${q===u.quad?'selected':''}>${esc(quadLabel(q))}</option>`).join('')}</select>
+    <div id="u-quad-f" class="fg" style="${u.role!=='quad'&&u.role!=='oversight'?'display:none':''}">
+      <label class="fl" for="u-quad" id="u-quad-l">${u.role==='oversight'?'Group (leave on All groups for the whole ministry)':'Group'}</label>
+      <select class="fs" id="u-quad"><option value=""${u.role!=='oversight'?' hidden':''}${!u.quad?' selected':''}>All groups</option>${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}" ${q===u.quad?'selected':''}>${esc(quadLabel(q))}</option>`).join('')}</select>
     </div>
     <div id="u-leader-f" class="fg" style="${u.role!=='leader'?'display:none':''}">
       <label class="fl" for="u-leader">${esc(_roleLabel('leader'))} — linked leader ${helpTip('A junior-leader login sees only the students connected to this leader record.')}</label>
@@ -9552,16 +9493,14 @@ async function submitEditUser(id) {
   const displayName = document.getElementById('u-name')?.value?.trim();
   const email = document.getElementById('u-email')?.value?.trim();
   const role = document.getElementById('u-role')?.value;
-  const grades = role==='grade' ? [...document.querySelectorAll('.ugcb:checked')].map(el=>parseInt(el.value,10)) : null;
-  const gender = role==='grade' ? (document.getElementById('u-gender')?.value || null) : null;
-  const quad = role==='quad' ? document.getElementById('u-quad')?.value : null;
+  // Decision 10: oversight keeps its group on every edit ('' = all groups -> null).
+  const quad = role==='quad' || role==='oversight' ? (document.getElementById('u-quad')?.value || null) : null;
   const leaderId = role==='leader' ? (document.getElementById('u-leader')?.value || null) : null;
   if (!displayName || !email) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Name and username are required</div>'; return; }
-  if (role==='grade' && (!grades || !grades.length)) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Select at least one grade</div>'; return; }
-  if (role==='grade' && !gender) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Select a gender scope</div>'; return; }
+  if (role==='quad' && !quad) { document.getElementById('uerr').innerHTML='<div class="alert al-err">A Junior/Senior login needs a group.</div>'; return; }
   if (role==='leader' && !leaderId) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Select the leader record this login is for</div>'; return; }
   try {
-    const updated = await API.patch(`/accounts/users/${id}`, { displayName, email, role, grades, gender, quad, leaderId });
+    const updated = await API.patch(`/accounts/users/${id}`, { displayName, email, role, quad, leaderId });
     Cache.del('/accounts/users');
     _adminData.users = _adminData.users.map(u => u.id === id ? updated : u);
     closeModal(); toast('Account updated');

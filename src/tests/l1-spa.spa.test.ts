@@ -151,8 +151,7 @@ function gradeHitsOutside(allow: string[]): string[] {
   return out;
 }
 const HOME_VIEW = ['_homeViewUser', '_hScopeSvcAvg', '_renderHomeInner', '_homeTiles'];
-const T8_T9 = ['renderAdminView', '_loginActivityBodyHtml', 'confirmSaveMinistrySetup', 'suggestEmail', 'toggleUserRoleFields',
-  '_acctProblems', 'submitAddUser', 'showEditUser', 'submitEditUser'];
+const T8_T9 = ['confirmSaveMinistrySetup']; // T8 emptied the account functions; T9 empties this
 
 describe('T4 no grade login', () => {
   it('no Grade login branch outside the Home grade view (and the T8/T9 account functions)', () => {
@@ -316,5 +315,73 @@ describe('T7 notices', () => {
       var document = { getElementById: (id) => ({ value: id === 'nt-title' ? 'T' : 'B' }), querySelectorAll: () => [{ checked: true, value: 'g1012' }] };
       ${extractFn(HTML, 'submitNotice')} return submitNotice();`)((d: any) => { sent = d; });
     expect(sent.recipients).toEqual(['b79']);
+  });
+});
+
+describe('T8 accounts', () => {
+  const HTML = loadIndexHtml();
+  const dom = (vals: Record<string, string>) => {
+    const els: Record<string, any> = {};
+    for (const [k, v] of Object.entries(vals)) els[k] = { value: v, innerHTML: '', style: {}, textContent: '' };
+    const opts = [{ value: '', hidden: false }, { value: 'g79' }, { value: 'b79' }];
+    if (els['u-quad']) els['u-quad'].options = opts;
+    return { els, document: { getElementById: (id: string) => els[id] || (els[id] = { value: '', innerHTML: '', style: {}, textContent: '' }), querySelectorAll: () => [],
+      querySelector: (q: string) => (q === '#u-quad option[value=""]' ? opts[0] : null) } };
+  };
+  const run = (fn: string, vals: Record<string, string>, call: string) => {
+    const d = dom(vals); const calls: any[] = [];
+    const r = new Function('document', 'calls', `var S = { user: { role: 'admin' }, settings: null }; var esc = (x) => String(x);
+      var API = { patch: async (p, b) => { calls.push(['patch', p, b]); return b; }, post: async (p, b) => { calls.push(['post', p, b]); return b; } };
+      var Cache = { del() {} }, _adminData = { users: [], settings: {} }, closeModal = () => {}, toast = () => {}, renderAdminView = () => {};
+      var _once = (btn, f) => f(), _reqId = () => 'r1', _roleDesc = () => '', _gradeWord = () => 'Grade';
+      ${extractFn(HTML, fn)} ${fn === 'submitAddUser' ? extractFn(HTML, '_acctProblems') : ''} return ${call};`)(d.document, calls);
+    return Promise.resolve(r).then(() => ({ calls, els: d.els }));
+  };
+  const base = { 'u-name': 'Sample', 'u-email': 'oversightg79' };
+  it('_accRoleOptions offers no Grade role', () => {
+    const f = new Function(`var S = { settings: { ministryConfig: { roles: { enabled: { grade: true, quad: true, oversight: true, leader: true } } } } };
+      var esc = (x) => String(x); ${extractFn(HTML, '_roleLabel')} ${HTML.match(/^const _ROLE_LABEL_DEFAULTS = .*$/m)![0]}
+      ${extractFn(HTML, '_accRoleOptions')} return _accRoleOptions('');`)();
+    expect(f).not.toContain('value="grade"');
+  });
+  it('edit keeps an oversight login\'s group; All groups sends null; no grades/gender keys (decision 10)', async () => {
+    const a = await run('submitEditUser', { ...base, 'u-role': 'oversight', 'u-quad': 'g79' }, "submitEditUser('id1')");
+    expect(a.calls[0][2]).toMatchObject({ role: 'oversight', quad: 'g79' });
+    expect(a.calls[0][2]).not.toHaveProperty('grades');
+    expect(a.calls[0][2]).not.toHaveProperty('gender');
+    const b = await run('submitEditUser', { ...base, 'u-role': 'oversight', 'u-quad': '' }, "submitEditUser('id1')");
+    expect(b.calls[0][2].quad).toBeNull();
+  });
+  it('edit refuses a Junior/Senior login with no group (review S3)', async () => {
+    const a = await run('submitEditUser', { ...base, 'u-role': 'quad', 'u-quad': '' }, "submitEditUser('id1')");
+    expect(a.calls).toEqual([]);
+    expect(a.els.uerr.innerHTML).toContain('needs a group');
+  });
+  it('switching to quad with All groups picks the first real group', async () => {
+    const a = await run('toggleUserRoleFields', { 'u-role': 'quad', 'u-quad': '' }, 'toggleUserRoleFields()');
+    expect(a.els['u-quad'].value).toBe('g79');
+  });
+  it('add: oversight with a group posts it; quad with no group shows the problem and posts nothing', async () => {
+    const a = await run('submitAddUser', { ...base, 'u-pw': 'longenough1', 'u-role': 'oversight', 'u-quad': 'g79' }, 'submitAddUser({})');
+    expect(a.calls[0][2]).toMatchObject({ role: 'oversight', quad: 'g79' });
+    const b = await run('submitAddUser', { ...base, 'u-pw': 'longenough1', 'u-role': 'quad', 'u-quad': '' }, 'submitAddUser({})');
+    expect(b.calls).toEqual([]);
+    expect(b.els.uerr.innerHTML).toContain('needs a group');
+  });
+  it('suggestEmail: oversight with a group', async () => {
+    const a = await run('suggestEmail', { 'u-role': 'oversight', 'u-quad': 'b79', 'u-email': '', 'u-name': 'x' }, 'suggestEmail()');
+    expect(a.els['u-email'].value).toBe('oversightb79');
+  });
+  it('accounts list: no grade group, preview and group line for quad oversight', () => {
+    const src = extractFnRaw(HTML, 'renderAdminView');
+    expect(src).toContain("const roleOrder = ['admin','oversight','quad','leader'];");
+    expect(src).toContain("(u.role==='quad'||_isQO(u)) && u.status==='active'");
+    expect(src).toContain("esc(u.email) + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')");
+    expect(extractFnRaw(HTML, '_laGroup')).not.toContain("'grade'");
+    expect(extractFnRaw(HTML, '_loginActivityBodyHtml')).toContain('const rl = roleBadgeInner(u);');
+    expect(HTML).not.toContain('_acctSuggestedGrade');
+  });
+  it('T4 guard: the account functions hold no Grade login check now', () => {
+    expect(gradeHitsOutside([...HOME_VIEW, 'confirmSaveMinistrySetup'])).toEqual([]);
   });
 });
