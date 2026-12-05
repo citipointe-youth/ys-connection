@@ -104,8 +104,9 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .hdr-brand{display:flex;align-items:center;gap:9px}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;height:56px}
 .hdr-meta{display:flex;align-items:center;gap:10px}
-.role-badge{background:rgba(255,255,255,.18);border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;text-transform:none;white-space:nowrap}
-.btn-icon{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;flex-shrink:0}
+.hdr-tt{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.2}
+.role-line{font-size:var(--f-13);font-weight:600;color:rgba(255,255,255,.72);background:none;border:0;padding:0;font-family:inherit;white-space:nowrap;cursor:pointer;position:relative} /* L3 DS-Q4: a plain line under the title, no pill */
+.btn-icon{border:0;font-family:inherit;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;flex-shrink:0}
 .btn-icon:hover{background:rgba(255,255,255,.25)}
 @media(min-width:1024px){.hdr{padding:0 28px}.hdr-top{height:56px}.hdr h1{font-size:20px}}
 
@@ -124,17 +125,19 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 /* Desktop nav — wraps; labels hidden below 1024px (icon-only). 14 Nov 2026: no max-height clip: on a laptop the larger root font wrapped More (the last pill) onto a row the 120px cap hid */
 .desk-nav{display:none}
 @media(min-width:1024px){.desk-nav{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 10px}}
-.desk-nav a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-size:13px;font-weight:600;color:rgba(255,255,255,.75);cursor:pointer;transition:all .15s;white-space:nowrap}
-.desk-nav a.on,.desk-nav a:hover{background:rgba(255,255,255,.2);color:#fff}
+.desk-nav>button{background:none;border:0;font-family:inherit;flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-size:13px;font-weight:600;color:rgba(255,255,255,.75);cursor:pointer;transition:all .15s;white-space:nowrap}
+.desk-nav>button.on,.desk-nav>button:hover{background:rgba(255,255,255,.2);color:#fff}
 .desk-nav .ic-n{width:16px;height:16px}
 
 /* Bottom nav */
 .bot-nav{display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px 0 calc(6px + var(--safe-b));position:fixed;left:0;right:0;bottom:0;z-index:100;box-shadow:0 -2px 8px rgba(18,35,59,.06)}
-.bot-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--ink-2);text-transform:none;letter-spacing:0;padding:4px 2px;cursor:pointer;transition:color .15s}
+.bot-nav>button{background:none;border:0;font-family:inherit;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--ink-2);text-transform:none;letter-spacing:0;padding:4px 2px;cursor:pointer;transition:color .15s}
 .bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* F-44: beats the old inline size/.75 on "Connections" (bottomNavItems) */
-.bot-nav a.on{color:var(--accent)}
-.bot-nav a .ic-n{transition:color .15s}
+.bot-nav>button.on{color:var(--accent)}
+.bot-nav>button .ic-n{transition:color .15s}
+@media(min-width:600px) and (max-width:1023.98px){.bot-nav{justify-content:center}.bot-nav>button{max-width:120px}}
 @media(min-width:1024px){.bot-nav{display:none}}
+@media(pointer:fine) and (min-width:1024px){.desk-nav>button{min-height:36px}}
 
 /* Page */
 /* Bottom padding must clear the fixed .bot-nav's real rendered height (~57-68px
@@ -478,8 +481,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 @media(min-width:1024px){#undo-toast{bottom:32px}}
 
 /* ── ROLE BADGE TOOLTIP ── */
-.role-badge{position:relative;cursor:pointer;border:0;color:inherit;font-family:inherit}
-.role-badge::before{content:'';position:absolute;inset:-9px -4px}
 
 /* ── FIRST-RUN CARD ── */
 .first-run{background:var(--surface);border-radius:var(--r);padding:20px;margin-bottom:20px;border:1px solid var(--line-2)}
@@ -520,12 +521,12 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .htip.tip-left .htip-pop::before{left:auto;right:6px;transform:none}
 
 /* ── Phone fixes (2026-10): narrow tiles, landscape nav, tap targets, tab-bar scroll cue ── */
-.bot-nav a{min-width:0;overflow:hidden}
+.bot-nav>button{min-width:0;overflow:hidden}
 .btn{overflow-wrap:anywhere}
 @media(max-width:599.98px){.qa-grid{grid-template-columns:1fr!important}}
 @media(max-height:500px) and (max-width:1023.98px){
   .bot-nav{padding:2px 0 calc(2px + var(--safe-b))}
-  .bot-nav a{flex-direction:row;justify-content:center;gap:5px;min-height:40px;padding:2px}
+  .bot-nav>button{flex-direction:row;justify-content:center;gap:5px;min-height:40px;padding:2px}
   :root{--nav-h:40px} /* .pg clears 40 + 12 = 52px here */
   .bus-tile{padding-block:4px} /*BUS-HOOK*/
 }
@@ -536,16 +537,13 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   .filter-row .fc{padding-inline:5px}
   .vg-bar .fc{min-height:40px;min-width:31px}
   .filter-row .fc,button[onclick="go('trends')"]{min-height:44px;min-width:31px}
+  .role-line::after{content:"";position:absolute;inset:-14px -4px} /* L3 DS-Q4: 44 px tall hit area */
   .htip::after{content:"";position:absolute;inset:-13px} /* rel20 U13: 18px "?" gets a 44px hit area, no visual change */
   .prow .pgo{width:44px;height:44px} /* QA MOB-14: the Mark answered tick was 26px */
   label[style*="flex"]:has(> input[type=checkbox]){min-height:44px;align-items:center} /* tick rows (Add Account grades, Youth Setup): the whole row is the tap target */
 }
-/* rel20 U13 + U14 #21: touch iPad top nav = one row of 44px links that scrolls sideways (no 2nd row holding one link). */
-@media(pointer:coarse) and (min-width:1024px){
-  .desk-nav{flex-wrap:nowrap;overflow-x:auto;max-height:none;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent)}
-  .desk-nav::-webkit-scrollbar{display:none}
-  .desk-nav a{min-height:44px;flex:0 0 auto}
-}
+/* L3 LT-B1: the desk nav wraps (no sideways scroll); 44 px on touch, hidden while the keyboard is up. */
+@media(pointer:coarse) and (min-width:1024px){.desk-nav>button{min-height:44px}html.kb .desk-nav{display:none}}
 @media(max-width:599.98px){
   .tbbar{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent)}
 }
@@ -1867,13 +1865,9 @@ function setApp(h) {
 function _updateNavActive() {
   const cur = S.page;
   document.querySelectorAll('[data-nav-page]').forEach(el => {
-    el.classList.toggle('on', el.dataset.navPage === cur || (cur === 'link-admin' && el.dataset.navPage === 'admin') || (el.dataset.navPage === 'more' && moreItems().some(m => m.id === cur)));
-    // rel20: the touch-iPad top nav scrolls sideways; keep the current page's link in view.
-    const nav = el.parentElement;
-    if (el.classList.contains('on') && nav && nav.classList.contains('desk-nav') && nav.scrollWidth > nav.clientWidth) {
-      const r = el.getBoundingClientRect(), n = nav.getBoundingClientRect();
-      if (r.left < n.left || r.right > n.right - 24) nav.scrollLeft += r.right - (n.right - 24); // only when cut off
-    }
+    const on = el.dataset.navPage === cur || (cur === 'link-admin' && el.dataset.navPage === 'admin') || (el.dataset.navPage === 'more' && moreItems().some(m => m.id === cur));
+    el.classList.toggle('on', on);
+    if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); // L3 IP-X1
   });
   const brandIc = document.getElementById('hdr-brand-ic');
   if (brandIc) brandIc.innerHTML = _hdrBrandHtml();
@@ -1898,16 +1892,15 @@ function _initShell() {
   if (!u) return;
   const items = navItems();
   const bn = bottomNavItems();
-  const dlinks = items.map(it => `<a data-nav-page="${it.id}"${it.action ? ' aria-haspopup="dialog"' : ''} onclick="${_navClick(it)}">${icN(it.ic)}<span class="nav-lbl"> ${esc(it.label)}</span></a>`).join('');
-  const mlinks = bn.map(it => `<a data-nav-page="${it.id}"${it.action ? ' aria-haspopup="dialog"' : ''} onclick="${_navClick(it)}">${icN(it.ic)}<span>${it.mbl||esc(it.label)}</span></a>`).join('');
+  const dlinks = items.map(it => `<button type="button" data-nav-page="${it.id}"${it.action ? ' aria-haspopup="dialog"' : ''} onclick="${_navClick(it)}">${icN(it.ic)}<span class="nav-lbl"> ${esc(it.label)}</span></button>`).join('');
+  const mlinks = bn.map(it => `<button type="button" data-nav-page="${it.id}"${it.action ? ' aria-haspopup="dialog"' : ''} onclick="${_navClick(it)}">${icN(it.ic)}<span>${it.mbl||esc(it.label)}</span></button>`).join('');
   document.getElementById('app').innerHTML = `
     <div class="hdr">
       ${_previewStash ? _previewBannerHtml(u) : ''}
       <div class="hdr-top">
-        <div class="hdr-brand" id="hdr-brand"><span id="hdr-brand-ic">${_hdrBrandHtml()}</span><h1>${esc(appName())}</h1></div>
+        <div class="hdr-brand" id="hdr-brand"><span id="hdr-brand-ic">${_hdrBrandHtml()}</span><div class="hdr-tt"><h1>${esc(appName())}</h1>${roleBadge(u)}</div></div>
         <div class="hdr-meta">
-          ${roleBadge(u)}
-          <div class="btn-icon" onclick="doLogout()" title="Sign out" aria-label="Sign out">${icN('logout')}</div>
+          <button type="button" class="btn-icon" onclick="doLogout()" title="Sign out" aria-label="Sign out">${icN('logout')}</button>
         </div>
       </div>
       <nav class="desk-nav">${dlinks}</nav>
@@ -2928,7 +2921,7 @@ function roleBadge(u) {
   else if (u.role === 'quad') { label = quadLabel(u.quad); }
   else { label = _roleLabel(u.role); }
   tip = (ROLE_TIPS[u.role]||(() => ''))(u);
-  return `<button type="button" class="role-badge" onclick="showScopeInfo()" aria-label="${esc(label + ': ' + tip + '. Tap for more.')}">${esc(label)}</button>`;
+  return `<button type="button" class="role-line" onclick="showScopeInfo()" aria-label="${esc(label + ': ' + tip + '. Tap for more.')}">${esc(label)}</button>`;
 }
 // What a login of this role sees, in short plain words (verified against access-control.ts, prayer/notice services).
 function _roleDesc(role, u) { // u: this login; left out when describing the role in general (About, Add Account)
