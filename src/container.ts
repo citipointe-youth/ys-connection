@@ -81,6 +81,7 @@ import { makeAlertRun, type AlertRun } from './services/alert-run.service';
 import { makeBirthdayKind } from './services/birthday-alert';
 import { makeDncKind, makeDncLiftKind, makeDncFeedJob } from './services/dnc-alert';
 import { makeConsentWeekKind } from './services/consent-week-alert';
+import { makeSilentKind, makeSilentCheck } from './services/silent-console-alert';
 import { makeLifegroupKind } from './services/lifegroup-reminder';
 import { makeIdCheckService, type IdCheckService } from './services/id-check.service';
 import { makeConnectionService, type ConnectionService } from './services/connection.service';
@@ -173,6 +174,8 @@ export interface Services {
   nightSummary: NightSummaryService;
   /** Leader alerts (birthdays, lifegroup reminders): POST + GET /sync/alerts. */
   alerts: AlertRun;
+  /** L8 T24: the church-PC-quiet check on an admin/oversight GET /auth/me. */
+  silentCheck: (role: string | undefined) => Promise<void>;
   /** L1 T12 (BK-X1): the write guard every `target` route runs before its handler. */
   writeScope: WriteScope;
   users: IUserRepository;
@@ -330,7 +333,7 @@ export async function buildContainer(): Promise<Container> {
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
-    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link })]);
+    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link })]);
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent });
@@ -391,6 +394,7 @@ export async function buildContainer(): Promise<Container> {
     reconcile,
     nightSummary,
     alerts,
+    silentCheck: makeSilentCheck({ link, alerts, errorLog }),
     writeScope: makeWriteScope({ students, leaders, connections, settings }),
     errorLog,
     users,
