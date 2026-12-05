@@ -6,7 +6,7 @@ import { ACTION_TYPES } from '../core/link-contract';
 
 const NAMES = ['_lkFlowBucket', '_lkFlowShown', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkDay', 'fmtDay', '_lkFlowFree', '_lkFlowAct', '_lkCap', '_lkCapOff', '_lkCanComplete', '_lkHubOwned',
   '_lkTickable', '_lkSelIds', '_lkTextHref', '_lkSmsHref', '_lkFirstName', '_lkOfflineSince', 'dncChip', 'dncBanner', '_lkFfGet',
-  '_lkFfHtml', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkStatusText', '_lkFlowTypes',
+  '_lkFfHtml', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkStatusText', '_lkTellAdmin', '_lkFlowTypes',
   '_lkMemOff', '_lkCanRemove', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit'];
 const PRELUDE = `
   var STORE = {}, THROW = false, ROLE = 'admin', QUEUE = [], HUB = false;
@@ -237,8 +237,8 @@ describe('L5 flow rows', () => {
 describe('Remove / consent refusal lines', () => {
   it('locked remove reads as the plain locked line (r21 L6b T5: remove with a note is live, never "not switched on")', () => {
     expect(f._lkStatusText({ status: 'refused', reason: 'locked', type: 'removeFromFlowStep' })).toBe("This isn't connected yet. Do it in Elvanto.");
-    expect(f._lkStatusText({ status: 'sent', type: 'removeFromFlowStep', reason: 'already' })).toBe('Not in this step any more.');
-    expect(f._lkStatusText({ status: 'sent', type: 'removeFromFlowStep', resultAt: 'x' })).toBe('Removed from the step in Elvanto 7:02 pm');
+    expect(f._lkStatusText({ status: 'sent', type: 'removeFromFlowStep', reason: 'already' })).toBe('Saved'); // L3 WD-X1: four states
+    expect(f._lkStatusText({ status: 'sent', type: 'removeFromFlowStep', resultAt: 'x' })).toBe('Saved'); // L3 WD-X1: four states
   });
   it('CONSENT_CHECK_FIRST shows "Do the consent check first"', () => {
     expect(f._lkStatusText({ status: 'refused', code: 'CONSENT_CHECK_FIRST', message: 'x', type: 'completeStep' })).toMatch(/^Do the consent check first/);

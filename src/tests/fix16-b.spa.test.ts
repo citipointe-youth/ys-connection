@@ -138,6 +138,7 @@ describe('F-26 toast timer', () => {
       document: { getElementById: () => el },
       setTimeout: (fn: () => void, ms: number) => { const id = ++nid; timers.push({ at: now + ms, fn, id }); return id; },
       clearTimeout: (id: number) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+      Date: { now: () => now }, icS: () => '', esc: (x: any) => String(x), // L3 Y12: the toast has an icon, escapes, and pauses on hover
     };
     const toast = new Function(...Object.keys(env), `${extractFn(html, 'toast')}\nreturn toast;`)(...Object.values(env));
     const advance = (to: number) => { now = to; timers.filter((t) => t.at <= to).forEach((t) => { timers.splice(timers.indexOf(t), 1); t.fn(); }); };
@@ -149,8 +150,8 @@ describe('F-26 toast timer', () => {
     advance(4600);
     expect(el.classList.s.has('show')).toBe(false);
   });
-  it('#toast rises above a showing Undo toast', () => {
-    expect(css).toMatch(/body:has\(\.lk-toast\.show\) #toast\{[^}]*z-index:302/);
+  it('one toast: no second Undo toast to rise above (L3 Y13)', () => {
+    expect(css).not.toContain('lk-toast');
   });
 });
 
@@ -183,14 +184,15 @@ describe('CSS fixes', () => {
   it('F-44 DNC red #b91c1c, inactive nav label --ink-mid, nav label 11 px', () => {
     expect(css).toMatch(/\.c-dnc\{background:#b91c1c/);
     expect(css).toMatch(/\.dnc-banner\{[^}]*background:#b91c1c/);
-    expect(css).toMatch(/\.bot-nav a\{flex:1;[^}]*color:var\(--ink-mid\)/);
+    expect(css).toMatch(/\.bot-nav>button\{[^}]*flex:1;[^}]*color:var\(--ink-2\)/); // L3 DS-X1 + LT-B1: --ink-2; the items are buttons
     // The "My / Connections" second line carries an inline 7.5px (bottomNavItems, lane C): only !important beats it.
-    expect(html).toContain('<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:7.5px">');
+    expect(html).toContain('<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">'); // L3 DS-B9: no 7.5px
     expect(css).toContain('.bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}');
   });
-  it('F-45 inputs 16 px with a #94a3b8 border; the viewport meta is unchanged', () => {
-    expect(css).toMatch(/\.fi,\.fs,\.ft\{[^}]*border:1\.5px solid #94a3b8;[^}]*font-size:16px/);
-    expect(css).toMatch(/\.sbar input\{[^}]*border:1\.5px solid #94a3b8;[^}]*font-size:16px/);
+  // L3 DS-Q16: the edge is the --field token (1 px); the font stays 16 px.
+  it('F-45 inputs 16 px with a --field border; the viewport meta is unchanged', () => {
+    expect(css).toMatch(/\.fi,\.fs,\.ft\{[^}]*border:1px solid var\(--field\);[^}]*font-size:16px/);
+    expect(css).toMatch(/\.sbar input\{[^}]*border:1px solid var\(--field\);[^}]*font-size:16px/);
     expect(html).toContain('maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
   });
   it('F-47f the Prayers page clears the floating Add Prayer pill', () => {
@@ -238,21 +240,28 @@ describe('F-51 color-scheme', () => {
 
 // ── F-52: tap-through guard + SW offline match ──
 describe('F-52', () => {
-  it('closeModal blocks taps on #app for 350 ms', () => {
+  // L3 Y11 (FL-X4 rule 4): no #app pointer lock; the fading overlay takes the closing tap until the root clears.
+  it('closeModal leaves the fading overlay over #app until it clears', () => {
     const app: any = { style: {} };
     let later: (() => void) | null = null, ms = 0;
-    const root: any = { _onClose: null, innerHTML: 'x' };
+    const set = new Set<string>(['mo']);
+    const mo = { classList: { add: (c: string) => set.add(c), remove: (c: string) => set.delete(c) } };
+    const root: any = { _onClose: null, innerHTML: 'x', querySelector: () => mo };
     const env = {
       document: { getElementById: (id: string) => (id === 'app' ? app : root) },
       setTimeout: (fn: () => void, t: number) => { later = fn; ms = t; },
       clearTimeout: () => {},
+      window: {},
     };
-    const closeModal = new Function(...Object.keys(env), `${extractFn(html, 'closeModal')}\nreturn closeModal;`)(...Object.values(env));
+    const closeModal = new Function(...Object.keys(env), `${extractFn(html, 'closeModal')}
+return closeModal;`)(...Object.values(env));
     closeModal();
-    expect(app.style.pointerEvents).toBe('none');
-    expect(ms).toBe(350);
+    expect(app.style.pointerEvents).toBeUndefined();
+    expect(set.has('out')).toBe(true);
+    expect(root.innerHTML).toBe('x');
+    expect(ms).toBe(180);
     later!();
-    expect(app.style.pointerEvents).toBe('');
+    expect(root.innerHTML).toBe('');
   });
   it('sw.js serves the cached shell for /?nav=notices offline (ignoreSearch)', async () => {
     const src = readFileSync(join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8');
