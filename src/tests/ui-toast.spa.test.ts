@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loadIndexHtml, loadFns } from './helpers/extract-fn';
+import { loadIndexHtml, loadFns, extractFn } from './helpers/extract-fn';
 
 // L3 FL-X4 rule 5 / DS-Q23 / LT-Q6 / IP-B1: one toast, an optional action, above the keyboard.
 const html = loadIndexHtml().replace(/\r\n/g, '\n');
@@ -76,5 +76,58 @@ describe('L3 toast', () => {
     expect(css).toMatch(/#toast\{[^}]*translateY\(8px\)[^}]*transition:opacity var\(--t-toast\)/);
     expect(css).toContain('@media(min-width:1024px){#toast{bottom:calc(24px + var(--kb,0px));max-width:480px}}');
     expect(css).toMatch(/\.toast-act\{pointer-events:auto/);
+  });
+});
+
+// L3 Y13 (FL-B10, FL-Q5, WD-X3): the door and undo use the one toast; toasts never repeat the screen.
+describe('L3 one toast everywhere', () => {
+  it('no second toast element or CSS is left', () => {
+    expect(html).not.toContain('undo-toast');
+    expect(html).not.toContain('lk-toast');
+    expect(html).not.toContain('body:has(.lk-toast');
+  });
+  function lk() {
+    const calls: any[] = [];
+    const el: any = { classList: { s: new Set(['show']), remove(c: string) { this.s.delete(c); } }, innerHTML: '_lkToastUndo()' };
+    (globalThis as any).__lk = {
+      toast: (...a: any[]) => calls.push(a),
+      LINK: { people: { s1: { people: [{ personId: 'p1', name: 'Sample Dummyton' }] } }, toast: null, toastT: null },
+      document: { getElementById: () => el },
+    };
+    const fns = loadFns(['_lkTapToast', '_lkToastDraw', 'esc'], 'var G = globalThis.__lk; var toast = G.toast; var LINK = G.LINK; var document = G.document; var setTimeout = () => 1; var clearTimeout = () => {};');
+    return { calls, el, LINK: (globalThis as any).__lk.LINK, fns };
+  }
+  it('a door tap is one toast with Undo; clearing it hides the toast', () => {
+    const t = lk();
+    t.fns._lkTapToast('s1', 'p1', 'checkIn', 'a1');
+    expect(t.calls).toEqual([['Checked in Sample Dummyton', { action: { label: 'Undo', onclick: '_lkToastUndo()' } }]]);
+    t.LINK.toast = null;
+    t.fns._lkToastDraw();
+    expect(t.el.classList.s.has('show')).toBe(false);
+  });
+  it('showUndoToast uses the one toast with an Undo wired to execUndo()', () => {
+    const calls: any[] = [];
+    (globalThis as any).__ut = (...a: any[]) => calls.push(a);
+    const src = extractFn(html, 'showUndoToast') + '\n' + extractFn(html, 'execUndo');
+    const f = new Function('toast', `const _undo = { pending: null }; ${src}; return { showUndoToast, execUndo };`)((globalThis as any).__ut);
+    let undone = 0;
+    f.showUndoToast('Removed', () => undone++);
+    expect(calls).toEqual([['Removed', { action: { label: 'Undo', onclick: 'execUndo()' } }]]);
+    f.execUndo(); f.execUndo();
+    expect(undone).toBe(1);
+  });
+  it('FL-Q5: the page clears a showing toast', () => {
+    expect(css).toMatch(/body\.toast-on \.pg\{padding-bottom:calc\([^}]*var\(--toast-h,0px\)\)\}/);
+    const src = extractFn(html, 'toast');
+    expect(src).toContain('--toast-h');
+    expect(src).toContain("'toast-on'");
+  });
+  it('WD-X3: a New person result off the screen toasts two words at most; no "All saved" pill', () => {
+    const src = extractFn(html, 'nySend');
+    expect(src).not.toContain(".lines.join(' ')");
+    expect(src).toMatch(/'Sent'/);
+    expect(src).toMatch(/'Not sent'/);
+    expect(extractFn(html, '_lkPill')).not.toContain('All saved');
+    expect(html).not.toContain('LINK.flash');
   });
 });

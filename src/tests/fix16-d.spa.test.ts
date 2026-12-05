@@ -141,9 +141,10 @@ describe('F-13 the pill', () => {
     f.set({ people: {}, gres: { G: { status: 'claimed' } } });
     expect(f._lkPill()).toContain('Sent. Waiting for Elvanto.');
   });
-  it('once confirmed, the flash says All saved', () => {
-    f.set({ flash: true, people: { S: { people: [{ mine: true, action: { status: 'sent' } }, { mine: false, action: { status: 'pending' } }] } }, gres: {} });
-    expect(f._lkPill()).toContain('All saved');
+  // L3 Y13 (WD-X3): the rows say Saved; the pill draws nothing once confirmed.
+  it('once confirmed, no pill', () => {
+    f.set({ people: { S: { people: [{ mine: true, action: { status: 'sent' } }, { mine: false, action: { status: 'pending' } }] } }, gres: {} });
+    expect(f._lkPill()).toBe('');
   });
 });
 
@@ -216,7 +217,7 @@ describe('F-33 a phone that cannot store taps says so once', () => {
   it('one toast however many taps', () => {
     f._lkQSet([{ id: 1 }]);
     f._lkQSet([{ id: 1 }, { id: 2 }]);
-    expect(f.t()).toEqual(["This phone can't keep taps. Keep the app open until All saved."]);
+    expect(f.t()).toEqual(["This phone can't keep taps. Keep the app open until nothing is waiting."]); // L3 Y13: no All saved pill any more
   });
 });
 
