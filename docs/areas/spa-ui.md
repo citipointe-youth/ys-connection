@@ -26,6 +26,7 @@ The style block and these helpers are frozen for screen lanes; a shared change i
 - **Status line:** `_stHtml(state, text, opts)`: one `.st` line, a dot and text; states `wait` / `send` / `ok` / `bad` (a retry button with `opts.onclick`). The same four wordings for every role.
 - **Back / Forward:** Back restores the scroll position (`navPush` keeps y); Forward with a sheet open only closes the sheet.
 - **Keyboard:** phone numbers are `<button class="ph-num">` (Tab-reachable). Ctrl/Cmd+Enter in a textarea clicks the `[data-ce]` button in its `[data-ce-box]` or sheet (`_ceSave`).
+- **Role predicates (L1, G1-20):** `_isQO(u)`, `_seesAll(u)`, `_quadOf(u)`, `_canImport(u)`, `_leaderEditable(l, u)` (u defaults to `S.user`). Scope (which students, grades, genders) asks `_quadOf`/`_seesAll`; powers (notices, ID checks, flows, bus, Assign) keep their role check, so quad oversight stays `role: 'oversight'`. `esc()` drops bidi controls (BK-B6).
 - **Background:** a subtle iridescent layer behind the page; still under reduced motion and on phones with under 4 GB or 4 cores.
 
 ## Screens and navigation
