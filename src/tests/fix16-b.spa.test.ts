@@ -239,21 +239,28 @@ describe('F-51 color-scheme', () => {
 
 // ── F-52: tap-through guard + SW offline match ──
 describe('F-52', () => {
-  it('closeModal blocks taps on #app for 350 ms', () => {
+  // L3 Y11 (FL-X4 rule 4): no #app pointer lock; the fading overlay takes the closing tap until the root clears.
+  it('closeModal leaves the fading overlay over #app until it clears', () => {
     const app: any = { style: {} };
     let later: (() => void) | null = null, ms = 0;
-    const root: any = { _onClose: null, innerHTML: 'x' };
+    const set = new Set<string>(['mo']);
+    const mo = { classList: { add: (c: string) => set.add(c), remove: (c: string) => set.delete(c) } };
+    const root: any = { _onClose: null, innerHTML: 'x', querySelector: () => mo };
     const env = {
       document: { getElementById: (id: string) => (id === 'app' ? app : root) },
       setTimeout: (fn: () => void, t: number) => { later = fn; ms = t; },
       clearTimeout: () => {},
+      window: {},
     };
-    const closeModal = new Function(...Object.keys(env), `${extractFn(html, 'closeModal')}\nreturn closeModal;`)(...Object.values(env));
+    const closeModal = new Function(...Object.keys(env), `${extractFn(html, 'closeModal')}
+return closeModal;`)(...Object.values(env));
     closeModal();
-    expect(app.style.pointerEvents).toBe('none');
-    expect(ms).toBe(350);
+    expect(app.style.pointerEvents).toBeUndefined();
+    expect(set.has('out')).toBe(true);
+    expect(root.innerHTML).toBe('x');
+    expect(ms).toBe(180);
     later!();
-    expect(app.style.pointerEvents).toBe('');
+    expect(root.innerHTML).toBe('');
   });
   it('sw.js serves the cached shell for /?nav=notices offline (ignoreSearch)', async () => {
     const src = readFileSync(join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8');
