@@ -63,7 +63,7 @@ export interface SyncDeps {
   /** T3: refused / expired rows go to the admin Error log (type + reason only). D1: `sweep` turns unclear rows into live counts. */
   errorLog?: Pick<ErrorLogService, 'record'> & Partial<Pick<ErrorLogService, 'sweep'>>;
   /** T4 (X19): the claim hint and the intakePlan / consentPlan pushes. Without it those pushes are not applied. */
-  intake?: Pick<IntakeService, 'hint' | 'push'>;
+  intake?: Pick<IntakeService, 'hint' | 'push' | 'settleRefused'>;
   /** T8 (rev 5): POST /sync/leaders. Without it the reply is an empty list. */
   leaders?: Pick<ILeaderRepository, 'findActive'>;
   /** Rev 16 (spec 2026-10-22): push kind audit, one Connection Audit source per body. Without it that push is not applied. */
@@ -170,6 +170,7 @@ export function makeSyncService(d: SyncDeps) {
           capabilities, linkRev },
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
       });
+      await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
       const ok = claimed.filter((c) => !c.noteUnreadable); // the repo already stored those as refused
       if (d.errorLog) {
         // One write per (type, reason) with its count, all in parallel: a bounded batch, not one awaited write per row.
@@ -251,6 +252,7 @@ export function makeSyncService(d: SyncDeps) {
         const sid = (await d.link.roster()).find((r) => r.personId === row.personId)?.studentId;
         if (sid) await d.students.setPhone(sid, (row.payload as { field: 'mobile' | 'parentPhone' }).field, n); // no longer matched: skip
       }
+      await d.intake?.settleRefused(req.results.filter((it) => it.outcome === 'refused' && reply.applied.includes(it.id)).map((it) => it.id)); // L2 fix X2-2: a refused Decline/Undo puts YS's flag back
       const appliedNow = new Set(reply.applied);
       for (const it of req.results) {
         if (it.outcome !== 'retry' || !appliedNow.has(it.id)) continue;

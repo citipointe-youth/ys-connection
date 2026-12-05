@@ -750,6 +750,27 @@ describe('rev 24: intakeMark (Decline / Undo) and declined plan rows', () => {
     await repush(h, (b) => { b.rows[0].declined = true; });
     expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
   });
+  it('L2 fix X2-2: a refused Decline puts the row back; a refused Undo puts the Decline back; a newer mark is left alone', async () => {
+    const h = await setup();
+    const dec = await one(h, act('intakeMark', markP()));
+    const MK = () => CLAIM4({ linkRev: 29, capabilities: { ...CLAIM4().capabilities, intakeMark: 'live' } });
+    await h.sync.claim(MK());
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: dec.id, outcome: 'refused', reason: 'plan-changed' }] });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    await one(h, act('intakeMark', markP()));
+    const un = await one(h, act('intakeMark', markP({ mark: 'undo' })));
+    await h.sync.claim(MK());
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: un.id, outcome: 'refused', reason: 'locked' }] });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+  });
+  it('L2 fix X2-2: a Decline the too-old sweep refuses puts the row back', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP()));
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+    h.clock.now = new Date(NOW.getTime() + 25 * 3_600_000);
+    await h.sync.claim(CLAIM4());
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+  });
   it('T17: intakeSave, consentSave, intakeText and consentChoice on a declined row are refused; intakeMark is not (consentApprove never reaches checkIntakeItem)', async () => {
     const h = await setup();
     await one(h, act('intakeMark', markP()));

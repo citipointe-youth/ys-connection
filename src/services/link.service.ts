@@ -34,7 +34,7 @@ import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
-import { checkIntakeItem, consentsGate, intakeGate, isIntakeType } from './link-intake.service';
+import { checkIntakeItem, consentsGate, intakeGate, isIntakeType, revertRefusedMarks } from './link-intake.service';
 import {
   can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
@@ -450,7 +450,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     lastSweep = t;
     try {
       const n = new Map<string, number>();
-      for (const s of await d.link.sweepTooOld(LINK_CUTOFF_DAYS)) if (s.type !== 'recheck') n.set(s.type, (n.get(s.type) ?? 0) + 1); // L7: never an Error log line
+      const swept = await d.link.sweepTooOld(LINK_CUTOFF_DAYS);
+      if (d.intake) await revertRefusedMarks(d.link, d.intake, swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2
+      for (const s of swept) if (s.type !== 'recheck') n.set(s.type, (n.get(s.type) ?? 0) + 1); // L7: never an Error log line
       await Promise.all([...n].map(([route, count]) => d.errorLog?.record({ category: 'link', code: 'too-old', route, role: 'console', count })));
     } catch (e) {
       logger.warn('too-old sweep failed', { message: e instanceof Error ? e.message : String(e) });
