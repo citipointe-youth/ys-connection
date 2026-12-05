@@ -780,6 +780,7 @@
      "ROUTING_FAILED": "later",
      "SERVICE_UNAVAILABLE": "fyi",
      "SETUP_INCOMPLETE": "now",
+     "SILENT_CHECK_FAILED": "fyi",
      "STUDENT_FORM_FAILED": "now",
      "STUDENT_FORM_UNCONFIRMED": "now",
      "UNSENT_SAVE_FAILED": "now",
