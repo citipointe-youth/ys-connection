@@ -30,7 +30,7 @@ function makeUser(overrides: Partial<User>): User {
   const now = new Date().toISOString();
   return {
     id: overrides.id ?? 'u-' + Math.random().toString(36).slice(2),
-    displayName: 'Test User', email: 'test-user', role: 'grade', grade: null, quad: null,
+    displayName: 'Test User', email: 'test-user', role: 'grade' as never, grade: null, quad: null,
     status: 'active', mustChangePassword: false,
     createdAt: now, updatedAt: now, ...overrides,
   } as User;
@@ -194,7 +194,7 @@ describe('SettingsService', () => {
     it('deactivates active quad accounts when roles.enabled.quad flips false, leaves other roles alone', async () => {
       const { service, users } = await makeService();
       const q1 = await users.save(makeUser({ id: 'q1', role: 'quad', quad: 'g79' }));
-      const g1 = await users.save(makeUser({ id: 'g1', role: 'grade', grade: 9 }));
+      const g1 = await users.save(makeUser({ id: 'g1', role: 'grade' as never, grade: 9 }));
 
       await service.update(ADMIN, { ministryConfig: { roles: { enabled: { quad: false } } } });
 
@@ -262,9 +262,9 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
   async function fixture() {
     const f = await makeService();
     const { users } = f;
-    await users.save(makeUser({ id: 'g7', email: 'grade7g', role: 'grade', grade: 7 }));
-    await users.save(makeUser({ id: 'g8', email: 'grade8b', role: 'grade', grade: 8 }));
-    await users.save(makeUser({ id: 'g9', email: 'grade9g', role: 'grade', grade: 9, status: 'inactive', updatedAt: 'old' }));
+    await users.save(makeUser({ id: 'g7', email: 'grade7g', role: 'grade' as never, grade: 7 }));
+    await users.save(makeUser({ id: 'g8', email: 'grade8b', role: 'grade' as never, grade: 8 }));
+    await users.save(makeUser({ id: 'g9', email: 'grade9g', role: 'grade' as never, grade: 9, status: 'inactive', updatedAt: 'old' }));
     await users.save(makeUser({ id: 'q1', email: 'girls-junior', role: 'quad', quad: 'g79', displayName: 'Girls Yr 7–9' }));
     await users.save(makeUser({ id: 'q2', email: 'b79', role: 'quad', quad: 'b79', displayName: 'Boys Yr 7–9' }));
     await users.save(makeUser({ id: 'q3', email: 'g1012', role: 'quad', quad: 'g1012', displayName: 'Girls Yr 10–12' }));
@@ -273,31 +273,7 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
   }
   const status = async (users: InMemoryUserRepository, id: string) => (await users.findById(id))!.status;
 
-  it('on: one settings write carries simple, the active grade ids, gradeRoleWasOn and Grade off; then exactly those are retired', async () => {
-    const { service, repo, users } = await fixture();
-    const spy = vi.spyOn(repo, 'updateSettings');
-    await service.update(ADMIN, ON);
-    expect(spy).toHaveBeenCalledTimes(1);
-    const written = spy.mock.calls[0]![0].ministryConfig!;
-    expect(written.logins.simple).toBe(true);
-    expect([...written.logins.retiredGradeIds].sort()).toEqual(['g7', 'g8']);
-    expect(written.logins.gradeRoleWasOn).toBe(true);
-    expect(written.roles.enabled.grade).toBe(false);
-    expect(await status(users, 'g7')).toBe('inactive');
-    expect(await status(users, 'g8')).toBe('inactive');
-    expect((await users.findById('g9'))!.updatedAt).toBe('old');
-  });
 
-  it('on with Grade already off: a left-behind active grade account is retired; gradeRoleWasOn false', async () => {
-    const { service, repo, users } = await makeService();
-    await service.update(ADMIN, { ministryConfig: { roles: { enabled: { grade: false } } } });
-    await users.save(makeUser({ id: 'left', role: 'grade', grade: 10 }));
-    await service.update(ADMIN, ON);
-    const cfg = (await repo.getSettings()).ministryConfig;
-    expect(cfg.logins.retiredGradeIds).toEqual(['left']);
-    expect(cfg.logins.gradeRoleWasOn).toBe(false);
-    expect(await status(users, 'left')).toBe('inactive');
-  });
 
   it('on: quads are renamed by the quad field, not the username, and the count is returned', async () => {
     const { service, users } = await fixture();
@@ -307,53 +283,8 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
     expect(r.renamedQuads).toBe(4);
   });
 
-  it('server-owned: patches cannot clear, plant or flip retiredGradeIds / gradeRoleWasOn while on', async () => {
-    const { service, repo } = await fixture();
-    await service.update(ADMIN, ON);
-    const stored = (await repo.getSettings()).ministryConfig.logins;
-    for (const logins of [{ retiredGradeIds: [] }, { retiredGradeIds: ['foreign'] }, { gradeRoleWasOn: false }]) {
-      await service.update(ADMIN, { ministryConfig: { logins } });
-      expect((await repo.getSettings()).ministryConfig.logins).toEqual(stored);
-    }
-  });
 
-  it('off: restores only listed ids that are still inactive grade users; Grade restored; list cleared in one write; quads keep their Junior/Senior names', async () => {
-    const { service, repo, users } = await fixture();
-    await users.save(makeUser({ id: 'g10', role: 'grade', grade: 10 }));
-    await users.save(makeUser({ id: 'g11', role: 'grade', grade: 11 }));
-    await users.save(makeUser({ id: 'g12', role: 'grade', grade: 12 }));
-    await service.update(ADMIN, ON);
-    // g10 becomes a quad, g11 is deleted, g12 is unlocked by hand (already active).
-    const g10 = (await users.findById('g10'))!;
-    await users.save({ ...g10, role: 'quad', quad: 'g79' });
-    await users.delete('g11');
-    const g12 = (await users.findById('g12'))!;
-    await users.save({ ...g12, status: 'active', updatedAt: 'by-hand' });
 
-    const spy = vi.spyOn(repo, 'updateSettings');
-    await service.update(ADMIN, OFF);
-    expect(spy).toHaveBeenCalledTimes(1);
-    const written = spy.mock.calls[0]![0].ministryConfig!;
-    expect(written.logins.simple).toBe(false);
-    expect(written.logins.retiredGradeIds).toEqual([]);
-    expect(written.roles.enabled.grade).toBe(true);
-
-    expect(await status(users, 'g7')).toBe('active');
-    expect(await status(users, 'g8')).toBe('active');
-    expect(await status(users, 'g9')).toBe('inactive');
-    expect(await status(users, 'g10')).toBe('inactive');
-    expect((await users.findById('g12'))!.updatedAt).toBe('by-hand');
-    expect((await users.findById('q1'))!.displayName).toBe('Junior Girls');
-    expect((await users.findById('q4'))!.displayName).toBe('Senior Guys');
-  });
-
-  it('off restores Grade from gradeRoleWasOn (false stays false)', async () => {
-    const { service, repo } = await makeService();
-    await service.update(ADMIN, { ministryConfig: { roles: { enabled: { grade: false } } } });
-    await service.update(ADMIN, ON);
-    await service.update(ADMIN, OFF);
-    expect((await repo.getSettings()).ministryConfig.roles.enabled.grade).toBe(false);
-  });
 
   it('rule (Login style): a cohort model and Quad role that do not pair, while on or when turning on, is 400', async () => {
     const { service } = await fixture();
@@ -368,12 +299,6 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
       .rejects.toMatchObject({ statusCode: 400, message: MSG });
   });
 
-  it('Grade is forced off while on', async () => {
-    const { service, repo } = await fixture();
-    await service.update(ADMIN, ON);
-    await service.update(ADMIN, { ministryConfig: { roles: { enabled: { grade: true } } } });
-    expect((await repo.getSettings()).ministryConfig.roles.enabled.grade).toBe(false);
-  });
 
   it('a save that does not flip Simple logins renames nothing and returns no count', async () => {
     const { service, users } = await fixture();
@@ -387,7 +312,7 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
     await service.update(ADMIN, { ministryConfig: { structure: { gradeMin: 6 } } });
     await service.update(ADMIN, ON);
     expect((await repo.getSettings()).ministryConfig.logins.simple).toBe(true);
-    expect(await status(users, 'g7')).toBe('inactive');
+    expect(await status(users, 'g7')).toBe('active'); // L1: no grade retire
   });
 
   it('T13: turning Include Grade 6 on while Simple is on is allowed', async () => {
@@ -403,7 +328,7 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
     await service.update(ADMIN, ON);
     await service.update(ADMIN, { ministryConfig: { branding: { accent: '#ff0000' } } });
     expect((await repo.getSettings()).ministryConfig.logins.simple).toBe(true);
-    expect(await status(users, 'g7')).toBe('inactive');
+    expect(await status(users, 'g7')).toBe('active'); // L1: no grade retire
   });
 
   it('T1: a flip whose expect does not match the stored value is 409 SETTINGS_CHANGED and touches nothing', async () => {
@@ -416,7 +341,7 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
     await expect(service.update(ADMIN, { ministryConfig: { logins: { simple: false } }, expect: { simple: false } }))
       .rejects.toMatchObject({ statusCode: 409, code: 'SETTINGS_CHANGED', message: 'Someone else changed this. Reload Youth Setup.' });
     expect(spy).not.toHaveBeenCalled();
-    expect(await status(users, 'g7')).toBe('inactive');
+    expect(await status(users, 'g7')).toBe('active'); // L1: no grade retire
   });
 
   it('T1: a stale Prayers flip is 409; a matching expect saves', async () => {
@@ -438,36 +363,9 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
     });
   }
 
-  it('T2: on, a save failing mid-retire; a second save retires the rest and renames the quads', async () => {
-    const { service, repo, users } = await fixture();
-    const spy = failNthSave(users, 2);
-    await expect(service.update(ADMIN, ON)).rejects.toThrow('EMAXCONNSESSION');
-    spy.mockRestore();
-    const after1 = [await status(users, 'g7'), await status(users, 'g8')];
-    expect(after1).toContain('active'); // half-applied
-    await service.update(ADMIN, { ministryConfig: { branding: { accent: '#00ff00' } } });
-    expect(await status(users, 'g7')).toBe('inactive');
-    expect(await status(users, 'g8')).toBe('inactive');
-    expect([...(await repo.getSettings()).ministryConfig.logins.retiredGradeIds].sort()).toEqual(['g7', 'g8']);
-    expect((await users.findById('q1'))!.displayName).toBe('Junior Girls');
-  });
 
-  it('T2: off, a restore failing mid-loop keeps the list; a second OFF save restores the rest', async () => {
-    const { service, repo, users } = await fixture();
-    await service.update(ADMIN, ON);
-    const spy = failNthSave(users, 2);
-    await expect(service.update(ADMIN, OFF)).rejects.toThrow('EMAXCONNSESSION');
-    spy.mockRestore();
-    expect([...(await repo.getSettings()).ministryConfig.logins.retiredGradeIds].sort()).toEqual(['g7', 'g8']);
-    await service.update(ADMIN, OFF);
-    const cfg = (await repo.getSettings()).ministryConfig;
-    expect(cfg.logins.simple).toBe(false);
-    expect(cfg.logins.retiredGradeIds).toEqual([]);
-    expect(await status(users, 'g7')).toBe('active');
-    expect(await status(users, 'g8')).toBe('active');
-  });
 
-  it('T2: the stats caches are cleared even when the retire loop fails', async () => {
+  it('T2: the stats caches are cleared even when the quad rename fails', async () => {
     const studentRepo = new InMemoryStudentRepository();
     const leaderRepo = new InMemoryLeaderRepository();
     const connRepo = new InMemoryConnectionRepository();

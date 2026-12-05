@@ -78,7 +78,7 @@ describe('/id-checks over HTTP (seeded memory app)', () => {
       expect((await call(admin, 'GET', `/id-checks/leaders/${sample.id}`)).status).toBe(404);
       expect((await call(admin, 'GET', '/id-checks')).body.leaders).toEqual([]);
       expect((await call(admin, 'GET', '/id-checks/archived'))).toEqual({ status: 200, body: [] });
-      expect((await call(admin, 'GET', '/id-checks/access')).body.ticks).toHaveLength(3);
+      expect((await call(admin, 'GET', '/id-checks/access')).body.ticks).toHaveLength(4); // L1 T4: the seed adds one quad oversight tick
       await repos.settings.updateSettings({ ministryConfig: { ...cfg, modules: { ...cfg.modules, idChecks: 'off' } } });
       expect((await call(ov, 'GET', '/id-checks')).body.code).toBe('MODULE_DISABLED');
     } finally { server.close(); }

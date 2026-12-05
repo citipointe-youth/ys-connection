@@ -13,8 +13,8 @@ function req(id: string, ctx: Actor = actor()): AuthedRequest {
 }
 
 const targetUser: SafeUser = {
-  id: 'u-grade', displayName: 'Grade 9', email: 'grade9g', role: 'grade', grade: 9 as any,
-  quad: null, status: 'active', mustChangePassword: true,
+  id: 'u-grade', displayName: 'Grade 9', email: 'juniorgirls', role: 'quad', grade: null,
+  quad: 'g79', status: 'active', mustChangePassword: true,
   createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
 };
 

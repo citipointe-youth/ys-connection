@@ -59,7 +59,7 @@ describe('notice service', () => {
   it('lists only the last 30 days', async () => {
     const { repo, svc } = make();
     const mk = (id: string, daysAgo: number) => repo.save({ id, title: id, body: 'b', recipients: ['b79'], senderId: 'a', senderName: 'a',
-      createdAt: new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString() });
+      createdAt: new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString(), kind: 'notice', toLeaderId: null, toUserId: null, key: null, ref: null });
     await mk('new', 1); await mk('edge', 29); await mk('old', 31);
     expect((await svc.list(A('admin'))).map((n) => n.id)).toEqual(['new', 'edge']);
   });
@@ -73,11 +73,11 @@ describe('notice service', () => {
     await expect(svc.remove(A('admin'), n.id)).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it('module off: every call is 404-shaped and stored notices are kept', async () => {
+  it('module off: compose and delete are 404-shaped, the list holds no admin notice (L1: no 404), stored notices are kept', async () => {
     const repo = new InMemoryNoticeRepository();
     await makeNoticeService(repo, settings('on'), () => NOW).send(A('admin'), { title: 't', body: 'b', recipients: ['b79'] });
     const off = makeNoticeService(repo, settings('off'), () => NOW);
-    await expect(off.list(A('admin'))).rejects.toMatchObject({ code: 'MODULE_DISABLED', statusCode: 404 });
+    expect(await off.list(A('admin'))).toEqual([]);
     await expect(off.send(A('admin'), { title: 't', body: 'b', recipients: ['b79'] })).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
     await expect(off.remove(A('admin'), 'x')).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
     expect(await repo.findAll()).toHaveLength(1);
@@ -85,8 +85,9 @@ describe('notice service', () => {
 });
 
 describe('container wires notices, default off', () => {
-  it('a fresh container answers 404 until modules.notices is on', async () => {
+  it('a fresh container answers 404 to a send until modules.notices is on; the feed list answers empty', async () => {
     const { services } = await buildContainer();
-    await expect(services.notice.list(A('admin'))).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
+    expect(await services.notice.list(A('admin'))).toEqual([]);
+    await expect(services.notice.send(A('admin'), { title: 't', body: 'b', recipients: ['b79'] })).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
   });
 });

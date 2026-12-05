@@ -12,9 +12,9 @@ const actor = (role: string, opts: { grade?: number; gender?: string; quad?: str
 
 const ADMIN = actor('admin');
 const OVERSIGHT = actor('oversight');
-const G9F = actor('grade', { grade: 9, gender: 'female' });
-const G9M = actor('grade', { grade: 9, gender: 'male' });
-const G8M = actor('grade', { grade: 8, gender: 'male' });
+const G9F = actor('quad', { quad: 'g79' }); // L1: was a grade 9 girls login
+const G9M = actor('quad', { quad: 'b79' }); // L1: was grade 9 boys
+const G8M = actor('quad', { quad: 'b1012' }); // L1: was grade 8 boys; now another bracket
 const QB79 = actor('quad', { quad: 'b79' }); // Boys Yr 7-9
 const QG79 = actor('quad', { quad: 'g79' }); // Girls Yr 7-9
 const QB1012 = actor('quad', { quad: 'b1012' }); // Boys Yr 10-12
@@ -136,12 +136,12 @@ describe('PrayerService scoping + CRUD', () => {
     const created = await s.create(QB79, { text: 'Pray for the boys' });
 
     // Own quad, and every grade (7-9) + gender (male) within it.
-    for (const viewer of [QB79, actor('grade', { grade: 7, gender: 'male' }), actor('grade', { grade: 9, gender: 'male' })]) {
+    for (const viewer of [QB79, actor('oversight', { quad: 'b79' })]) {
       const list = await s.list(viewer);
       expect(list.map((p) => p.id)).toContain(created.id);
     }
     // Not a different gender in the same bracket, and not a different bracket.
-    for (const viewer of [QG79, actor('grade', { grade: 9, gender: 'female' }), QB1012, actor('grade', { grade: 10, gender: 'male' })]) {
+    for (const viewer of [QG79, actor('oversight', { quad: 'g1012' }), QB1012]) {
       const list = await s.list(viewer);
       expect(list.map((p) => p.id)).not.toContain(created.id);
     }

@@ -13,7 +13,7 @@ const student = (id: string, first: string, grade: number, gender: string): Stud
 });
 const prayer = (id: string, sid: string | null, text: string): PrayerRequest => ({
   id, studentId: sid, text, status: 'open', answerNote: null,
-  createdByLabel: 'Sarah', createdByRole: 'grade',
+  createdByLabel: 'Sarah', createdByRole: 'quad',
   createdByGrades: null, createdByGender: null,
   createdAt: '2026-07-18T00:00:00.000Z', updatedAt: '2026-07-18T00:00:00.000Z', answeredAt: null,
 });
@@ -82,7 +82,7 @@ describe('prayer CSV round-trip', () => {
   it("H1/M3: round-trips a general prayer's NON-null creator scope AND real timestamps through export -> import", () => {
     const scoped: PrayerRequest = {
       id: 'p1', studentId: null, text: 'pray for grade 9 girls', status: 'answered',
-      answerNote: 'praise report', createdByLabel: 'Sarah', createdByRole: 'grade',
+      answerNote: 'praise report', createdByLabel: 'Sarah', createdByRole: 'quad',
       createdByGrades: [9], createdByGender: 'female',
       createdAt: '2026-01-15T03:22:10.123Z', updatedAt: '2026-01-15T03:22:10.123Z',
       answeredAt: '2026-02-01T10:00:00.000Z',

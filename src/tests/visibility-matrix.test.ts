@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { canAccessStudent, type StructureScope } from '../services/access-control';
+import { canAccessStudent, quadGradesOf, type StructureScope } from '../services/access-control';
 import { makeStudentService } from '../services/student.service';
 import { makeOverviewService, invalidateOverviewCache } from '../services/overview.service';
 import { makeAtRiskService } from '../services/atrisk.service';
@@ -31,10 +31,10 @@ function scope(cohortModel: string, genderPolicy: string): StructureScope {
   return { cohortModel: cohortModel as any, genderPolicy: genderPolicy as any };
 }
 
-// A multi-grade grade login: grades 7,8,9, scoped to girls.
-const juniorGirls: Actor = { id: 'jg', role: 'grade', displayName: 'JG', grade: null, grades: [7, 8, 9], quad: null, gender: 'female' };
+// L1: was a multi-grade grade login (7-9 girls); the Junior Girls quad holds the same scope.
+const juniorGirls: Actor = { id: 'jg', role: 'quad', displayName: 'JG', grade: null, quad: 'g79' };
 
-describe('canAccessStudent — cohortModel × genderPolicy matrix (multi-grade grade login)', () => {
+describe('canAccessStudent — cohortModel × genderPolicy matrix (Junior Girls quad login)', () => {
   // Students spanning grades 6..13 (outside + inside the default 7-12) × 2 genders.
   const sample: { grade: number; gender: string }[] = [];
   for (let g = 6; g <= 13; g++) for (const gender of ['female', 'male']) sample.push({ grade: g, gender });
@@ -46,14 +46,14 @@ describe('canAccessStudent — cohortModel × genderPolicy matrix (multi-grade g
         const visible = sample.filter((s) => canAccessStudent(juniorGirls, s.grade, s.gender, sc));
         // Same result under 'none' as under 'grades-quads' — cohortModel no
         // longer affects per-actor scoping (only genderPolicy does).
+        const jg = quadGradesOf('g79', sc); // L1: the Junior Girls bracket
         if (genderPolicy === 'strict') {
-          // grades 7,8,9 AND female only.
-          expect(visible.every((s) => [7, 8, 9].includes(s.grade) && s.gender === 'female')).toBe(true);
-          expect(visible.length).toBe(3);
+          expect(visible.every((s) => jg.includes(s.grade) && s.gender === 'female')).toBe(true);
+          expect(visible.length).toBe(jg.length);
         } else {
-          // soft/off: grades 7,8,9, BOTH genders.
-          expect(visible.every((s) => [7, 8, 9].includes(s.grade))).toBe(true);
-          expect(visible.length).toBe(6);
+          // soft/off: the bracket, BOTH genders.
+          expect(visible.every((s) => jg.includes(s.grade))).toBe(true);
+          expect(visible.length).toBe(jg.length * 2);
         }
       });
     }

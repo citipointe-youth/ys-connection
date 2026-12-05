@@ -77,11 +77,11 @@ export function groupScopeOf(name: string): { grades: number[]; genders: ('femal
 // Role hierarchy:
 //   leader — sees ONLY their own connected students (own-connections-only
 //            scope). Optional role, off by default (§5.2, roles.enabled.leader).
-//   grade  — login scoped to one grade level (e.g. Grade 9), or several (§5.1a)
 //   quad   — Junior/Senior login scoped to one group (e.g. Junior Girls). Optional (roles.enabled.quad)
-//   oversight — ministry-wide read/write. Optional (roles.enabled.oversight)
+//   oversight — ministry-wide read/write; with `quad` set, quad oversight (its quad only, L1). Optional (roles.enabled.oversight)
+//   (L1, AD-X5: the Grade role is deleted; a stored grade row cannot sign in.)
 //   admin  — everything + back-office. Always available.
-export const USER_ROLES = ['leader', 'grade', 'quad', 'oversight', 'admin'] as const;
+export const USER_ROLES = ['leader', 'quad', 'oversight', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const STUDENT_GENDERS = ['male', 'female'] as const;
