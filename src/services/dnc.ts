@@ -63,7 +63,7 @@ export interface DncDeps {
 const STALE_MS = 27 * 3_600_000;
 const TTL_MS = 60_000;
 
-interface Entry { contact: Omit<Contact, 'stale'>; elvantoId: string | null }
+interface Entry { contact: Omit<Contact, 'stale'>; elvantoId: string | null; /** L2 T23: the student's own grade and gender (null = not a known student) */ who: { grade: number | null; gender: string | null } | null }
 interface Loaded { byId: Map<string, Entry>; dncIds: Set<string>; hideUnmarked: boolean; structure: StructureScope; studentsWired: boolean;
   /** a student findAll did not return (graduated): its matched row only */ other(id: string): Entry }
 
@@ -92,7 +92,7 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
     const people = peopleFlowName(flows.map((f) => f.flowName), brisbaneToday(t, site.timeZone), cfg.elvanto?.peopleFlowPrefix ?? '');
     const byStudent = new Map(roster.filter((r) => r.studentId).map((r) => [r.studentId!, r]));
     const dncByKey = new Map(roster.filter((r) => isDnc(r.consent)).map((r) => [nameKey(r.firstName, r.lastName), r]));
-    const entry = (id: string, names: { firstName: string; lastName: string } | null): Entry => {
+    const entry = (id: string, names: { firstName: string; lastName: string; grade: number | null; gender: string | null } | null): Entry => {
       const m = byStudent.get(id), flag = m ? m.consent ?? 'unknown' : null;
       const hit = !m && names ? dncByKey.get(nameKey(names.firstName, names.lastName)) : undefined;
       // waiting (a): a New People consent-step row of the matched person still inside its consent week
@@ -100,7 +100,7 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
         && consentPending({ personId: x.personId, consent: flag, due: x.due, textedOn: x.textedOn }, consentRows, t, site)) : undefined;
       const state = contactState({ flag, nameDnc: !!hit, notReceivedOn: m?.notReceivedOn ?? null, pending: !!f, newWaiting: newWaiting.has(id) });
       const src = m ?? hit;
-      return { elvantoId: m?.personId ?? null, contact: { state, until: state === 'waiting' && f ? consentFriday(f.due, f.textedOn, site.serviceDayOfWeek) : null,
+      return { who: names ? { grade: names.grade, gender: names.gender } : null, elvantoId: m?.personId ?? null, contact: { state, until: state === 'waiting' && f ? consentFriday(f.due, f.textedOn, site.serviceDayOfWeek) : null,
         consentOn: m?.consentOn ?? null, notReceivedOn: m?.notReceivedOn ?? null, dncSince: src?.dncSince ?? null, asOf: src?.updatedAt ?? null, byName: !!hit } };
     };
     const byId = new Map(students.map((s) => [s.id, entry(s.id, s)]));
@@ -109,9 +109,15 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
     return { byId, dncIds, hideUnmarked: cfg.hideUnmarkedPhones ?? false, structure: site, studentsWired: !!d.students, other: (id) => entry(id, null) };
   });
   const entryOf = (L: Loaded, id: string) => L.byId.get(id) ?? L.other(id);
-  // Design 1.2/1.3: keep (canSeeDncPhones; never for a student load() does not know) > none (scope passed and today's phonesHidden rule) > scoped.
+  // Design 1.2/1.3: keep (L2 T23: L1's per-student canSeeDncPhones on the grade and gender load() holds, never scope's; never for a
+  // student load() does not know) > none (scope passed and today's phonesHidden rule) > scoped. No students wired (test constructors): seesAll only.
+  const keepOf = (L: Loaded, actor: Actor, id: string) => {
+    if (!L.studentsWired) return canSeeDncPhones(actor);
+    const who = L.byId.get(id)?.who;
+    return !!who && canSeeDncPhones(actor, who, L.structure);
+  };
   const classOf = (L: Loaded, actor: Actor, id: string, scope?: DncScope): PhoneClass =>
-    canSeeDncPhones(actor) && (!L.studentsWired || L.byId.has(id)) ? 'keep'
+    keepOf(L, actor, id) ? 'keep'
       : scope && (!can(actor, 'student:read:sensitive') || (cohortScoped(actor) && !canAccessGrade(actor, scope.grade, L.structure))) ? 'none'
         : 'scoped';
   return {

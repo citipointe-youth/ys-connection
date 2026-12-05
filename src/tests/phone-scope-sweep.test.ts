@@ -18,13 +18,13 @@ const CONSOLE = '8f5a1c2e-0000-4000-8000-000000000001';
 const FLOW = 'f1000000-0000-4000-8000-0000000000f4', STEP = 'f5000000-0000-4000-8000-0000000000f4';
 const pid = (i: number) => `9e000000-0000-4000-8000-${String(500 + i).padStart(12, '0')}`;
 const NOW = new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 16); // Brisbane local time (the Bus clock check allows 36 h)
-const DNC_NAMES = ['William Garcia', 'Benjamin Davis']; // grade 8 and grade 9 boys: inside juniorguys' scope
+const DNC_NAMES = ['William Garcia', 'Benjamin Davis', 'Harper Evans']; // grade 8 and grade 9 boys: inside juniorguys' scope; L2 T23: a grade 10 girl outside it
 type Login = { name: string; sees: (grade: number | null, gender: string | null) => boolean;
   /** L1 (T5): quad oversight keeps its own quad's DNC numbers on these routes (red warning); L2 widens it to dnc.ts. */
   dncOn?: (path: string) => boolean };
 const LOGINS: Login[] = [
   { name: 'juniorguys', sees: (g, s) => s === 'male' && g != null && g >= 6 && g <= 9 },
-  { name: 'oversightjuniorguys', sees: (g, s) => s === 'male' && g != null && g >= 6 && g <= 9, dncOn: (p) => p.startsWith('/link/flows') }, // L1: elsewhere its DNC numbers stay hidden until L2 (decision 11)
+  { name: 'oversightjuniorguys', sees: (g, s) => s === 'male' && g != null && g >= 6 && g <= 9, dncOn: () => true }, // L2 T23 (F-12): its own quad's DNC numbers on every route; another quad's stay hidden (sees)
   { name: 'seniorgirls', sees: (g, s) => s === 'female' && g != null && g >= 10 },
 ];
 
@@ -140,6 +140,16 @@ describe('F4 phone sweep: a scoped login never gets an out-of-scope or DNC phone
     expect(sum.status).toBe(200);
     expect(/049[12]\d{6}/.test(sum.text)).toBe(true);
     expect(sum.text).not.toContain(garcia);
+  });
+
+  it('L2 T23: quad oversight keeps its own quad DNC numbers and never another quad', async () => {
+    const num = (n: string) => [...phones].filter(([, v]) => v.what === n).map(([p]) => p);
+    const tok = tokens['oversightjuniorguys']!;
+    const list = (await get('/students', tok)).text;
+    expect(num('William Garcia').every((p) => list.includes(p))).toBe(true);
+    const flows = (await get('/link/flows', tok)).text;
+    for (const p of [...num('Harper Evans'), ...num('flow Harper Evans')]) expect(list + flows).not.toContain(p);
+    expect((await get('/students', tokens['juniorguys']!)).text).not.toContain(num('William Garcia')[0]!); // a quad login still loses them
   });
 
   for (const login of LOGINS) {

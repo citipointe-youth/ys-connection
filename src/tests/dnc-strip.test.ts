@@ -330,6 +330,20 @@ describe('L2 contact state through makeDnc', () => {
       expect(await phonesOf(dnc, 'quad', 's1')).toMatchObject({ contact: 'ok', mobile: '0400 000 001' });
     });
   }
+  it('L2 T23: quad oversight keeps a dnc student in its quad (no scope), not the other gender; an unknown id is never keep', async () => {
+    const boy = { ...stu('sB', 'Sam', 'Sample'), gender: 'male' as const }, girl = { ...stu('sG', 'Sue', 'Sample'), gender: 'female' as const };
+    const dnc = makeDnc(await deps({ students: [boy, girl], roster: [rr('sB', { consent: 'all' }), rr('sG', { consent: 'all' }), rr('sGone', { consent: 'all' })] }));
+    const ov = { ...actor('oversight'), quad: 'b79', gender: 'male' } as unknown as Actor;
+    const mark = await dnc.forActor(ov);
+    const p = { mobile: '0400 000 001', parentPhone: '0400 000 002' };
+    expect(mark(p, 'sB')).toMatchObject({ dnc: true, mobile: '0400 000 001', elvantoId: 'p-sB' });
+    expect(mark(p, 'sG')).toMatchObject({ dnc: true, mobile: null, parentPhone: null });
+    expect(mark(p, 'sGone')).toMatchObject({ mobile: null });
+    expect('elvantoId' in mark(p, 'sGone')).toBe(false);
+    expect(await dnc.phonesFor(ov, { id: 'sB', grade: 9, gender: 'male' })).toBe(true);
+    expect(await dnc.phonesFor(ov, { id: 'sG', grade: 9, gender: 'female' })).toBe(false);
+    expect((await dnc.forActor(actor('admin')))(p, 'sGone')).toMatchObject({ mobile: null }); // admin too: an id load() does not know is never keep
+  });
   it('F-14: elvantoId only for keep', async () => {
     const dnc = makeDnc(await deps({ students: [stu('s1', 'Sam', 'Sample')], roster: [rr('s1', { personId: 'pK' })] }));
     expect(await phonesOf(dnc, 'admin', 's1')).toMatchObject({ elvantoId: 'pK' });
