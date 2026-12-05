@@ -736,6 +736,20 @@ describe('rev 24: intakeMark (Decline / Undo) and declined plan rows', () => {
     await repush(h);
     expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
   });
+  it('L2 fix X2-1: an undo the console already answered (sent) still wins over a stale pushed flag; a later Decline turns it on', async () => {
+    const h = await setup();
+    await one(h, act('intakeMark', markP()));
+    const un = await one(h, act('intakeMark', markP({ mark: 'undo' })));
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: INTAKE_CAPS, linkRev: 29 }, max: 5, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    await h.link.applyResults(CONSOLE, [{ id: un.id, outcome: 'already' }], NOW);
+    expect((await h.link.getAction(un.id))!.status).toBe('sent');
+    await repush(h, (b) => { b.rows[0].declined = true; }); // a stale console plan that still carries the old mark
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+    await one(h, act('intakeMark', markP()));
+    await repush(h, (b) => { b.rows[0].declined = true; });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
+  });
   it('T17: intakeSave, consentSave, intakeText and consentChoice on a declined row are refused; intakeMark is not (consentApprove never reaches checkIntakeItem)', async () => {
     const h = await setup();
     await one(h, act('intakeMark', markP()));
