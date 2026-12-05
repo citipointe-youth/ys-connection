@@ -6,12 +6,29 @@ import { isDnc } from '../core/link-contract';
 import { canSeeDncPhones } from './access-control';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { Actor } from '../core/entities/user';
-import type { LinkRosterRow } from '../core/link-types';
+import type { Consent, LinkRosterRow } from '../core/link-types';
 
 // Y6c: the DNC flag above only reaches a student through a matched roster row, so DNC is fully on once the roster was
 // pushed and no active roster student is still unmatched (none / ambiguous). Not in YS (ignored) is a decision, not a gap.
 export function dncFullyOn(rosterPushed: boolean, rows: Pick<LinkRosterRow, 'active' | 'kind' | 'match'>[]): boolean {
   return rosterPushed && !rows.some((r) => r.active && r.kind === 'student' && (r.match === 'none' || r.match === 'ambiguous'));
+}
+
+// L2 (design 1.1): one contact state per student, derived at read time, never stored. Precedence dnc > ok > assumed > waiting > unmarked.
+// flag = the student's MATCHED roster row's consent ('unknown' when that row has none); null = no matched row, the only case a name hit counts.
+export type ContactState = 'dnc' | 'ok' | 'assumed' | 'waiting' | 'unmarked';
+export function contactState(i: { flag: Consent | null; nameDnc: boolean; notReceivedOn: string | null; pending: boolean; newWaiting: boolean }): ContactState {
+  if (isDnc(i.flag) || (i.flag === null && i.nameDnc)) return 'dnc';
+  if (i.flag === 'ok') return 'ok';
+  if (i.flag !== null && i.notReceivedOn) return 'assumed';
+  return i.pending || i.newWaiting ? 'waiting' : 'unmarked';
+}
+// Design 1.2: keep = admin/oversight, scoped = any other login with student:read:sensitive in scope, none = no numbers at all.
+export type PhoneClass = 'keep' | 'scoped' | 'none';
+export function phonesVisible(state: ContactState, cls: PhoneClass, hideUnmarked: boolean): boolean {
+  if (cls === 'keep') return true;
+  if (cls === 'none') return false;
+  return state === 'ok' || state === 'assumed' || (state === 'unmarked' && !hideUnmarked);
 }
 
 // Any student-shaped object; only a mobile / parentPhone key that is present is nulled.
