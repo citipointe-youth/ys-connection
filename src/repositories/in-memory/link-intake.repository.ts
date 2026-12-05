@@ -1,6 +1,6 @@
 // X19 (T4): in-memory intake plans (memory mode; never saved to disk). Plain detail (only the Supabase repo
 // encrypts). Deep-clones on every read and write.
-import type { ILinkIntakeRepository, IntakeDateRow, IntakeMode, IntakePushMeta, IntakeRowLite, IntakeRowWrite }
+import { declinedOf, type ILinkIntakeRepository, type IntakeDateRow, type IntakeMode, type IntakePushMeta, type IntakeRowLite, type IntakeRowWrite }
   from '../interfaces/link-intake.repository';
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -12,20 +12,27 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
   private viewed: string | null = null;
   constructor(private clock: () => Date = () => new Date()) {}
 
-  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[]) {
+  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string> } = {}) {
     const prev = this.d.get(k2(mode, m.date));
     if (prev?.takenAt && Date.parse(m.takenAt) <= Date.parse(prev.takenAt)) return { applied: false, rows: 0 };
     const now = this.clock().toISOString();
-    for (const k of [...this.r.keys()]) if (k.startsWith(k2(mode, m.date) + '|')) this.r.delete(k);
+    const held = new Map<string, boolean>();
+    for (const [k, x] of [...this.r]) if (k.startsWith(k2(mode, m.date) + '|')) { held.set(x.lite.key, x.lite.declined); this.r.delete(k); }
     for (const x of rows) {
       const { detail, ...rest } = x;
       const done = x.status === 'done';
-      this.r.set(`${k2(mode, m.date)}|${x.key}`, { lite: { ...clone(rest), declined: x.declined === true, mode, date: m.date, takenAt: m.takenAt, doneAt: done ? now : null },
+      this.r.set(`${k2(mode, m.date)}|${x.key}`, { lite: { ...clone(rest), declined: declinedOf(held, x, opts.undoOpen), mode, date: m.date, takenAt: m.takenAt, doneAt: done ? now : null },
         detail: done ? null : clone(detail) });
     }
     this.d.set(k2(mode, m.date), { mode, date: m.date, takenAt: m.takenAt, consoleId: m.consoleId, rowCount: rows.length, cut: m.cut,
       inputsFrom: m.inputs?.from ?? null, inputsAt: m.inputs?.at ?? null, refreshAskedAt: null });
     return { applied: true, rows: rows.length };
+  }
+  async setDeclined(mode: IntakeMode, date: string, key: string, declined: boolean) {
+    const x = this.r.get(`${k2(mode, date)}|${key}`);
+    if (!x) return false;
+    x.lite.declined = declined;
+    return true;
   }
   async dates(mode?: IntakeMode) {
     return clone([...this.d.values()].filter((x) => !mode || x.mode === mode).sort((a, b) => b.date.localeCompare(a.date)));

@@ -32,7 +32,7 @@ describe('quad oversight (seeded memory server)', () => {
     for (const p of ['/overview', '/trends', '/lifegroups/stats', '/at-risk', `/connections/leader/${jt}/followup`]) {
       const a = await srv.as(QO, 'GET', p), b = await srv.as('juniorguys', 'GET', p);
       expect([p, a.status]).toEqual([p, 200]);
-      const strip = (x: any) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'generatedAt' ? undefined : v)));
+      const strip = (x: any) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'generatedAt' || k === 'elvantoId' ? undefined : v))); // L2 T23: quad oversight is keep in its quad, so it also gets elvantoId
       expect([p, strip(a.body)]).toEqual([p, strip(b.body)]);
     }
     expect((await srv.as(QO, 'GET', `/connections/leader/${leader('Rachel Green').id}/followup`)).status).toBe(403);

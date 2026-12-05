@@ -4,6 +4,7 @@
 import type { SqlClient } from './client';
 import { toIso } from './client';
 import { chunk } from './bulk';
+import { isDnc } from '../../core/link-contract';
 import { maybeEncrypt, maybeDecrypt } from '../../utils/field-crypto';
 import type { ConsentLookupStored, ConsentSnapshotStored, ILinkRepository, LinkActionFilter, LinkRosterPushRow } from '../interfaces/link.repository';
 import { putConsentLookup, readConsentLookup, putConsentSnapshot, readConsentSnapshots, consentSnapshotMeta, askConsentSnapshot, clearConsentSnapshots } from './supabase.link-consent';
@@ -40,7 +41,7 @@ function toOutbox(r: Row, note: string | null): OutboxRow {
     reason: r.reason ?? null, detail: r.detail ?? null, attempts: r.attempts, retryAt: iso(r.retry_at),
     leaseOwner: r.lease_owner ?? null, leaseUntil: iso(r.lease_until), resultAt: iso(r.result_at),
     sentLogKey: r.sent_log_key ?? null, reportId: r.report_id ?? null, createdAt: toIso(r.created_at),
-    updatedAt: toIso(r.updated_at), steps: r.steps ?? null, stop: r.stop ?? null, resultName: r.result_name ?? null };
+    updatedAt: toIso(r.updated_at), claimedAt: iso(r.claimed_at), steps: r.steps ?? null, stop: r.stop ?? null, resultName: r.result_name ?? null };
 }
 function toConsole(r: Row): ConsoleRow {
   return { consoleId: r.console_id, label: r.label, lastSeenAt: toIso(r.last_seen_at), contractVersion: r.contract_version,
@@ -50,7 +51,8 @@ function toConsole(r: Row): ConsoleRow {
 function toRoster(r: Row): LinkRosterRow {
   return { personId: r.person_id, firstName: r.first_name, lastName: r.last_name, gender: r.gender ?? null,
     grade: r.grade ?? null, kind: r.kind, active: r.active, studentId: r.student_id ?? null, match: r.match as Match,
-    updatedAt: toIso(r.updated_at), consent: r.consent ?? null, consentOn: ymd(r.consent_on), notReceivedOn: ymd(r.not_received_on) };
+    updatedAt: toIso(r.updated_at), consent: r.consent ?? null, consentOn: ymd(r.consent_on), notReceivedOn: ymd(r.not_received_on),
+    dncSince: r.dnc_since ? toIso(r.dnc_since) : null };
 }
 function toLog(r: Row): LinkLogRow {
   return { id: r.id, at: toIso(r.at), userId: r.user_id, login: r.login, deviceId: r.device_id ?? null,
@@ -160,22 +162,37 @@ export class SupabaseLinkRepository implements ILinkRepository {
         update link_outbox set note = null
         where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and note is not null
           and status in ('sent','refused','shadowed','cancelled','unclear')`,
+      // L2 T20a: a phone edit's number, the backstop behind takeNote (the row itself stays, like any non-intake row).
+      () => this.sql`
+        update link_outbox set note = null
+        where type = 'phoneEdit' and note is not null and status in ('sent','refused','cancelled','unclear')`,
       () => this.sql`
         update link_outbox set note = null
         where status in ('sent','refused','shadowed','cancelled') and note is not null
           and created_at < now() - interval '30 days'`,
       () => this.sql`
         delete from link_roster
-        where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'`,
+        where active = false and match in ('none','ignored') and updated_at < now() - interval '90 days'
+          and coalesce(consent, 'unknown') not in ('contact','all')`, // L2 IA-65: a DNC row stays (the name key reads it)
       () => this.sql`delete from link_log where at < now() - interval '400 days'`,
       () => this.sql`
         delete from link_outbox
         where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
-          and status not in ('pending','claimed')`,
+          and status not in ('pending','claimed','unclear')`, // L2 RB-B4: an unclear row waits for its resolve
     ];
     let bad = false;
     for (const q of steps) { try { await q(); } catch { bad = true; } }
     if (bad) throw new Error('housekeep');
+  }
+
+  async takeNote(id: string): Promise<string | null> {
+    const rows = await this.sql`
+      with old as (select id, note from link_outbox where id = ${id} for update)
+      update link_outbox o set note = null from old where o.id = old.id and old.note is not null
+      returning old.note`;
+    const n = rows[0]?.note as string | null | undefined;
+    if (n == null) return null;
+    try { return maybeDecrypt(n, noteAad(id)); } catch { logger.warn('takeNote: note unreadable', { id }); return null; }
   }
 
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
@@ -200,9 +217,9 @@ export class SupabaseLinkRepository implements ILinkRepository {
           select id from link_outbox where status = 'claimed' and lease_until < now() - make_interval(secs => ${a.leaseLostMs / 1000})
             and lease_owner <> ${c.consoleId}
           order by id for update skip locked)
-        returning type`;
+        returning id, type`;
       a.swept?.push(...tooOld,
-        ...lost.map((r) => ({ type: r.type as ActionType, reason: 'lease-lost' as const })));
+        ...lost.map((r) => ({ id: r.id as string, type: r.type as ActionType, reason: 'lease-lost' as const })));
       // lease
       const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off');
       // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases, so rows queued behind slow ones in its
@@ -267,13 +284,13 @@ export class SupabaseLinkRepository implements ILinkRepository {
   }
 
   /** S-2 / D6: the too-old sweep, run by claim (in its transaction) and by the link read path (sweepIfDue). */
-  async sweepTooOld(cutoffDays: number, q: SqlClient = this.sql): Promise<{ type: ActionType; reason: 'too-old' }[]> {
+  async sweepTooOld(cutoffDays: number, q: SqlClient = this.sql): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
     const tooOld = await q`
       update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
       where id in (
         select id from link_outbox where status = 'pending' and created_at < now() - make_interval(days => ${cutoffDays})
         order by id for update skip locked)
-      returning type`;
+      returning id, type`;
     // X19: an intake row waits at most 24 h (a plan that old is no use; the admin re-decides from a fresh one).
     const tooOldIntake = await q`
       update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
@@ -281,8 +298,8 @@ export class SupabaseLinkRepository implements ILinkRepository {
         select id from link_outbox where status = 'pending' and created_at < now() - interval '24 hours'
           and type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice')
         order by id for update skip locked)
-      returning type`;
-    return [...tooOld, ...tooOldIntake].map((r) => ({ type: r.type as ActionType, reason: 'too-old' as const }));
+      returning id, type`;
+    return [...tooOld, ...tooOldIntake].map((r) => ({ id: r.id as string, type: r.type as ActionType, reason: 'too-old' as const }));
   }
 
   /**
@@ -354,13 +371,14 @@ export class SupabaseLinkRepository implements ILinkRepository {
       if (kind === 'roster') {
         const push = rows as LinkRosterPushRow[];
         const anyDates = push.some((p) => p.consentOn || p.notReceivedOn); // a push with no dates at all keeps the stored ones
+        const stamp = new Date().toISOString(); // L2: a new DNC row's dnc_since
         // rev 28: the dates follow the flag's stickiness, and a push carrying no dates at all leaves them
         const keepDates = tx`(${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all')))`;
         for (const b of chunk(push)) {
           await tx`
             insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
               last_name: p.lastName, gender: p.gender, grade: p.grade, kind: p.kind, active: true, consent: p.consent ?? null,
-              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null })))}
+              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null, dnc_since: isDnc(p.consent) ? stamp : null })))}
             on conflict (person_id) do update set first_name = excluded.first_name, last_name = excluded.last_name,
               gender = excluded.gender, grade = excluded.grade, kind = excluded.kind, active = true,
               -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
@@ -368,6 +386,10 @@ export class SupabaseLinkRepository implements ILinkRepository {
                 and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end,
               consent_on = case when ${keepDates} then link_roster.consent_on else excluded.consent_on end,
               not_received_on = case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end,
+              -- L2 (0064): a new stamp on each change into or out of DNC, judged on the post-sticky flag
+              dnc_since = case when (coalesce(excluded.consent in ('contact', 'all'), false)
+                  or (coalesce(excluded.consent, 'unknown') = 'unknown' and coalesce(link_roster.consent in ('contact', 'all'), false)))
+                is distinct from coalesce(link_roster.consent in ('contact', 'all'), false) then now() else link_roster.dnc_since end,
               updated_at = now()`;
         }
         const ids = push.map((p) => p.personId);

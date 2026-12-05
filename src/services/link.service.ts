@@ -10,7 +10,7 @@ import type { AppSettings } from '../core/entities/settings';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type {
   ILeaderRepository, IServiceAttendanceRepository, IServiceSessionRepository, ISettingsRepository, IStudentRepository,
-  IUserRepository,
+  IUserRepository, IConnectionRepository,
 } from '../repositories/interfaces/entity-repositories';
 import type {
   ActionType, Capabilities, ConsoleRow, LinkFlowRow, LinkFlowStep, LinkGroupRow, LinkLastReport, LinkLogRow, LinkRosterRow,
@@ -26,7 +26,7 @@ import {
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
-import { dncFullyOn } from './dnc';
+import { dncFullyOn, type Dnc } from './dnc';
 import { makeStudentService } from './student.service';
 import { gradeRange, hiddenStepsOf } from '../core/ministry-config';
 import { LINK_FEATURES } from '../core/module-tree';
@@ -34,15 +34,15 @@ import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
-import { checkIntakeItem, consentsGate, intakeGate, isIntakeType } from './link-intake.service';
+import { checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, revertRefusedMarks } from './link-intake.service';
 import {
-  can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, type StructureScope,
+  can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
 import {
-  LINK_CUTOFF_DAYS, addDays, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
+  LINK_CUTOFF_DAYS, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
   noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowName, consentStepAllowed, consentFriday,
-  instantOf, rosterPersonMatcher, type SiteTime,
+  instantOf, rosterPersonMatcher, nameKey as matchKey, type SiteTime,
 } from './link-rules';
 import { checkInEvidence, saveRosterFixes } from './sync.service';
 
@@ -239,6 +239,9 @@ export interface LinkServiceDeps {
   errorLog?: Pick<ErrorLogService, 'record'>;
   /** T4 (X19): the pushed intake plans, to check an intake batch item. Without it every intake item is refused. */
   intake?: ILinkIntakeRepository;
+  /** L2 T19: the phone gate for a phoneEdit (design 1.2) and a junior leader's own students. Without them every phoneEdit is refused. */
+  dnc?: Pick<Dnc, 'phonesFor'>;
+  connections?: Pick<IConnectionRepository, 'findByLeader'>;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -432,7 +435,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   }
 
 
-  async function gate(actor: Actor, need: Feature[] | 'any' | 'admin'): Promise<AppSettings> {
+  async function gate(actor: Actor, need: Feature[] | 'any' | 'admin' | 'phone'): Promise<AppSettings> {
     const settings = await access(actor, need);
     await sweepIfDue();
     return settings;
@@ -447,15 +450,18 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     lastSweep = t;
     try {
       const n = new Map<string, number>();
-      for (const s of await d.link.sweepTooOld(LINK_CUTOFF_DAYS)) if (s.type !== 'recheck') n.set(s.type, (n.get(s.type) ?? 0) + 1); // L7: never an Error log line
+      const swept = await d.link.sweepTooOld(LINK_CUTOFF_DAYS);
+      if (d.intake) await revertRefusedMarks(d.link, d.intake, swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2
+      for (const s of swept) if (s.type !== 'recheck') n.set(s.type, (n.get(s.type) ?? 0) + 1); // L7: never an Error log line
       await Promise.all([...n].map(([route, count]) => d.errorLog?.record({ category: 'link', code: 'too-old', route, role: 'console', count })));
     } catch (e) {
       logger.warn('too-old sweep failed', { message: e instanceof Error ? e.message : String(e) });
     }
   }
-  async function access(actor: Actor, need: Feature[] | 'any' | 'admin'): Promise<AppSettings> {
+  async function access(actor: Actor, need: Feature[] | 'any' | 'admin' | 'phone'): Promise<AppSettings> {
     const settings = await d.settings.getSettings();
     if (settings.ministryConfig.modules.liveLink === false) throw new ModuleDisabledError('Elvanto link'); // modular setup: Live Elvanto link off = every link read, admin too
+    if (need === 'phone') return settings; // L2 T19: a phoneEdit-only batch / read; each item has its own phone gate, no link module needed
     const admin = can(actor, 'link:admin');
     if (need === 'admin') {
       if (!admin) throw new ForbiddenError('Only the admin can do this.');
@@ -562,7 +568,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     }
     if (isIntakeType(r.type)) return { kind: null, id: null, name: r.resultName ?? null }; // rev 24: the family's name an unclear result carried
     if (r.type === 'doorSearch') return { kind: null, id: null, name: null }; // X19: the family is in the plan, not the roster; rev 20: the typed name stays in the note
-    if (MEMBER_TYPES.includes(r.type)) {
+    if (MEMBER_TYPES.includes(r.type) || r.type === 'phoneEdit') { // L2 F-10: an unclear phone edit names the student
       const x = (await c.roster()).find((y) => y.personId === p.personId);
       return { kind: 'person', id: p.personId ?? null, name: x ? fullName(x) : null };
     }
@@ -596,7 +602,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // stored row, so a retried item still names its person.
     const replay = async (prev: OutboxRow): Promise<ItemResult> => {
       const noteGiven = it.note != null && it.note.trim() !== '';
-      const me0 = await resolveLeader(c, it.leaderId, false);
+      const me0 = it.type === 'phoneEdit' ? { id: null } : await resolveLeader(c, it.leaderId, false);
       // R4 (rev 9): notReceived is the server's own mark on a stored completeStep, never part of what the phone sent.
       // 2026-10-24: so is assignTo for a non-admin (the server sets it to the current assignee).
       const sent = (x: unknown) => {
@@ -609,6 +615,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         || (prev.leaderId ?? null) !== me0.id) throw new LinkIdReused();
       Object.assign(who, { id: prev.leaderId, name: prev.leaderName });
       Object.assign(tgt, await targetOf(c, prev));
+      if (prev.type === 'intakeMark' && (prev.status === 'pending' || prev.status === 'claimed') && !(await newerMark(d.link, prev))) await markDeclined(prev.type, prev.payload); // L2 fix X2-5
       return ok(prev, 'replay');
     };
     // 1. T10: the item's own screen must be usable (the batch envelope only checks that one is); X19: intake = admin + module
@@ -619,7 +626,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     const consentType = isConsentType(it.type);
     if (intake) intakeGate(c.actor, c.settings);
     else if (consentType) consentsGate(c.actor, c.settings); // modular setup: the Consents hub's types follow consentsHubOn
-    else if (!usable(c.actor, c.settings, FEATURE_OF[it.type]!)) throw new ModuleDisabledError('Elvanto link');
+    else if (it.type !== 'phoneEdit' && !usable(c.actor, c.settings, FEATURE_OF[it.type]!)) throw new ModuleDisabledError('Elvanto link'); // L2 T19: phoneEdit = the phone gate (step 4b)
     if (it.type === 'removeFromFlowStep' && !can(c.actor, 'link:flowRemove')) throw new ForbiddenError('Only the admin or an oversight login can remove someone from a step.');
     if (it.type === 'reassignStep' && !isAdminRole(c.actor)) throw new ForbiddenError('Only the admin or an oversight login can reassign.'); // r21 rule (Q4)
     // 2. replay / id reuse
@@ -630,6 +637,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     if (con && (con.capabilities[it.type] ?? 'off') === 'off') throw new LinkUnavailable(); // X18: unlisted = off
     // Rev 27 (rule 5): a per-block mark or a 'later' mark goes only to a console that has said linkRev >= 27 (an older one's strict schema refuses it).
     if (it.type === 'intakeMark' && ((it.payload.row as string | undefined)?.includes(':') || it.payload.mark === 'later') && con && (con.linkRev ?? 1) < 27) throw new LinkUnavailable();
+    // L2 T19 (rule 5): a phone edit only to a console that has said linkRev >= 29 (and none seen yet = nothing to send it).
+    if (it.type === 'phoneEdit' && (!con || (con.linkRev ?? 1) < 29)) throw new LinkUnavailable();
     // 3b. the 3-day cut-off counts from the tap, not from when the phone got a signal (B8 / APP-16 A)
     if (tap && tap.at.getTime() < c.t.getTime() - LINK_CUTOFF_DAYS * 86_400_000) throw new LinkTooOld();
     // 4. type checks, note, "I am"
@@ -641,16 +650,20 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       throw new AppError('VALIDATION_ERROR', 'Validation failed', 400);
     }
     const p = parsed.data as Record<string, unknown> & { serviceTimeId?: string; personId?: string | null };
-    const note = it.note == null || it.note.trim() === '' ? null : it.note;
+    let note = it.note == null || it.note.trim() === '' ? null : it.note;
+    if (it.type === 'phoneEdit') { // L2 T19 check 1: the stored note is the normalised number, never logged
+      note = note === null ? null : auMobile(note);
+      if (note === null) throw new BadRequestError('Enter an Australian mobile number.');
+    }
     const noteType = NOTE_TYPES.includes(it.type);
     const lookup = it.type === 'consentLookup' || it.type === 'doorSearch';
-    if (note !== null && !noteType && !intake && !lookup) throw new BadRequestError('A note can only go on a lifegroup report or a flow step.');
+    if (note !== null && !noteType && !intake && !lookup && it.type !== 'phoneEdit') throw new BadRequestError('A note can only go on a lifegroup report or a flow step.');
     if (lookup && note !== null && note.length > LOOKUP_Q_MAX) throw new BadRequestError(`Search for up to ${LOOKUP_Q_MAX} characters.`);
     if (it.type === 'doorSearch' && (note === null || note.trim().length < DOOR_Q_MIN)) throw new BadRequestError(`Type at least ${DOOR_Q_MIN} letters of the name.`);
     const member = MEMBER_TYPES.includes(it.type);
     // Rev 6: a removal needs "I am" only when it carries a note (the note is signed with it).
     const needMe = it.type === 'removeFromFlowStep' ? note !== null : noteType || (member && !isAdminRole(c.actor));
-    const me = await resolveLeader(c, it.leaderId, needMe);
+    const me = it.type === 'phoneEdit' ? { id: null, name: c.actor.displayName } : await resolveLeader(c, it.leaderId, needMe); // design 5.3: leader_id null
     Object.assign(who, me);
     // X1: the claim row carries "Self identified leader: <name> — <note>", so the leader's part is capped to fit 1,900.
     const room = Math.min(LINK_NOTE_MAX, noteRoom(me.name));
@@ -712,6 +725,16 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (rp.date !== b.date) throw new BadRequestError('The date of a report cannot be changed here.');
       }
       serviceDate = rp.date;
+    } else if (it.type === 'phoneEdit') { // L2 T19 check 3: an active matched roster row, the student, the phone gate (design 1.2)
+      const pp = p as unknown as { personId: string };
+      const r = roster.find((x) => x.personId === pp.personId);
+      const s = r?.active && r.studentId ? await d.students.findById(r.studentId) : null;
+      if (!r || !s || !d.dnc) throw new ForbiddenError('This number cannot be changed here.');
+      Object.assign(tgt, { kind: 'person', id: r.personId, name: fullName(r) });
+      const mine = c.actor.role !== 'leader' ? studentRecordVisible(c.actor, s, c.structure)
+        : !!c.actor.leaderId && !!d.connections && (await d.connections.findByLeader(c.actor.leaderId)).some((x) => x.studentId === s.id);
+      if (!mine || !(await d.dnc.phonesFor(c.actor, s))) throw new ForbiddenError('This number cannot be changed here.');
+      personId = r.personId;
     } else if (member) { // T6: addGroupMember / removeGroupMember
       const mp = p as unknown as { groupId: string; personId: string };
       const g = (await c.groups()).find((x) => x.groupId === mp.groupId);
@@ -908,10 +931,16 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     const supersede = it.type === 'intakeAnswer' ? { type: it.type, dedupeKey: key }
       : it.type === 'consentLookup' ? { type: it.type, createdBy: c.actor.id, kind: String(p.kind) }
       : it.type === 'doorSearch' ? { type: it.type, createdBy: c.actor.id }
-      : it.type === 'reassignStep' || it.type === 'intakeMark' || it.type === 'consentChoice' ? { type: it.type, dedupeKey: key } : undefined; // rev 22: a newer Reassign of the row replaces a pending one
+      : it.type === 'reassignStep' || it.type === 'intakeMark' || it.type === 'consentChoice' || it.type === 'phoneEdit' ? { type: it.type, dedupeKey: key } : undefined; // rev 22: a newer Reassign of the row replaces a pending one
+    // L2 fix X2-3: an unclear phoneEdit of the same person and field would hold the key for good; a new edit settles it as not landed
+    // (the console's sent-log is told), then queues. The new write still reads first and confirms.
+    if (it.type === 'phoneEdit') {
+      for (const u of (await d.link.listActions({ types: ['phoneEdit'], statuses: ['unclear'] })).filter((r) => r.dedupeKey === key)) await settleUnclear(c, u, false);
+    }
     try {
       const row = await d.link.insertAction({ id: it.id, type: it.type, payload: p, note, dedupeKey: key,
         serviceDate, studentId, personId, createdBy: c.actor.id, leaderId: me.id, leaderName: me.name, ...(supersede ? { supersede } : {}) });
+      await markDeclined(it.type, p);
       return ok(row, 'saved');
     } catch (e) {
       if (e instanceof LinkIdExists) { // a concurrent flush stored the same id first (APP-72): re-read, then replay
@@ -925,6 +954,32 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       }
       throw e;
     }
+  }
+
+  /** L2 T17 (CH-X2): YS owns the Decline, set on accept after the outbox insert (the intakeMark stays queued: the console mirrors it, 3.5). */
+  async function markDeclined(type: ActionType, p: unknown) {
+    const mk = p as { mode?: string; date?: string; row?: string; mark?: string };
+    if (type === 'intakeMark' && d.intake && (mk.mode === 'intake' || mk.mode === 'consent') && (mk.mark === 'decline' || mk.mark === 'undo')) {
+      await d.intake.setDeclined(mk.mode, mk.date!, String(mk.row), mk.mark === 'decline');
+    }
+  }
+
+  /** CY-A1 resolve, shared by resolveUnclear and (L2 fix X2-3) a new phoneEdit over an unclear one: settle the row, then tell the
+   *  console's sent-log (rev 27 unclearMark). null = the row was no longer unclear (nothing written). */
+  async function settleUnclear(c: Ctx, row: OutboxRow, landed: boolean): Promise<{ marked: boolean } | null> {
+    const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit'].includes(row.type) ? unclearMarkPayload(row, landed) : null;
+    const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id: row.id, outcome: 'resolved', landed }], c.t);
+    if (!res.applied.includes(row.id)) return null;
+    let marked = false;
+    if (mark && con && (con.linkRev ?? 1) >= 27 && (con.capabilities.unclearMark ?? 'off') !== 'off') {
+      try {
+        await d.link.insertAction({ id: randomUUID(), type: 'unclearMark', payload: mark, note: null, dedupeKey: dedupeKey('unclearMark', mark),
+          serviceDate: row.serviceDate, studentId: null, personId: null, createdBy: c.actor.id, leaderId: row.leaderId, leaderName: row.leaderName,
+          supersede: { type: 'unclearMark', dedupeKey: dedupeKey('unclearMark', mark) } });
+        marked = true;
+      } catch (e) { if (!(e instanceof LinkOpenDuplicate)) throw e; marked = true; }
+    }
+    return { marked };
   }
 
   /** One action item: never throws for a refusal; non-AppErrors propagate (the batch turns them into a 503). */
@@ -1081,7 +1136,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     },
 
     async listActions(actor, q) {
-      const c = context(actor, await gate(actor, 'any'));
+      const c = context(actor, await gate(actor, (q as { type?: unknown } | undefined)?.type === 'phoneEdit' ? 'phone' : 'any')); // L2 T19: own phone edits (createdBy below)
       const Q = z.object({ ids: z.union([z.string(), z.array(z.string())]).optional(), serviceDate: Ymd.optional(),
         type: z.enum(ACTION_TYPES).optional(), status: z.literal('unclear').optional() }); // CY-A1: the admin card's unclear rows, any date
       const f = Q.parse(q ?? {});
@@ -1108,7 +1163,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     },
 
     async batch(actor, body) {
-      const c = context(actor, await gate(actor, 'any')); // T10: each action item is checked against its own module
+      // T10: each action item is checked against its own module; L2 T19: a batch of phone edits only needs no link module.
+      const items0 = (body as { items?: unknown } | null)?.items;
+      const phoneOnly = Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
+      const c = context(actor, await gate(actor, phoneOnly ? 'phone' : 'any'));
       const parsed = BatchBody.safeParse(body); // only a bad envelope fails the whole call
       if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400, { details: parsed.error.errors });
       const b = parsed.data;
@@ -1410,15 +1468,37 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     async setMatch(actor, personId, body) {
       await gate(actor, 'admin');
       const b = z.object({ studentId: Uuid.nullable(), ignore: z.literal(true).optional() }).parse(body ?? {});
+      if (b.ignore && b.studentId) throw new BadRequestError('Ignore or match, not both.'); // L2 fix guard-bypass
+      const target = b.ignore ? null : b.studentId;
       const roster = await d.link.roster();
       if (!roster.some((r) => r.personId === personId)) throw new NotFoundError('This person is not in the roster.');
       let change: { personId: string; studentId: string | null; match: Match };
       const release: { personId: string; studentId: null; match: Match }[] = [];
+      // L2 fix L2D-1/L2D-2 (IA-77 refuse, IA-73): a DNC row never lets go of its student here (ignore, release or move). An
+      // ignored or released row lets a same-name profile auto-match, and a differing-name match has no name key, so either
+      // would lift the flag silently. The way out: match the student to a profile with the flag set, or lift it in Elvanto.
+      const self = roster.find((r) => r.personId === personId)!;
+      if (self.studentId && isDnc(self.consent) && self.studentId !== target) {
+        throw new ConflictError('This student is Do Not Contact through this Elvanto profile. Match the student to a profile with the flag set, or clear the flag in Elvanto, first.');
+      }
+      // L2 fix (residual): an unmatched DNC row holds its namesake students by name (autoMatch's key; findAll skips graduated, as autoMatch does). An
+      // ignore, or a match to another student, would let a same-name profile take one and drop the flag silently. Refuse both.
+      if (isDnc(self.consent) && !self.studentId && (b.ignore || target)) {
+        const k = matchKey(self.firstName, self.lastName);
+        const names = (await d.students.findAll()).filter((s) => matchKey(s.firstName, s.lastName) === k);
+        if (names.length && !names.some((s) => s.id === target)) {
+          throw new ConflictError('A student with this name is Do Not Contact through this Elvanto profile. Match the student to it, or clear the flag in Elvanto, first.');
+        }
+      }
       if (b.ignore) change = { personId, studentId: null, match: 'ignored' };
       else if (b.studentId) {
         if (!(await d.students.findById(b.studentId))) throw new NotFoundError('No such student.');
         const holder = roster.find((r) => r.personId !== personId && r.studentId === b.studentId);
         if (holder?.active) throw new ConflictError('This student is already matched to someone else.');
+        // L2 T22 (IA-73, F-15): an inactive DNC holder hands the student only to a DNC profile, so a match never drops the flag.
+        if (holder && isDnc(holder.consent) && !isDnc(self.consent)) {
+          throw new ConflictError('This student was Do Not Contact on an older Elvanto profile. Set the flag on the new profile first.');
+        }
         // An inactive holder (a merged or removed Elvanto profile) is released first (APP-11 B).
         if (holder) release.push({ personId: holder.personId, studentId: null, match: 'none' });
         change = { personId, studentId: b.studentId, match: 'manual' };
@@ -1443,18 +1523,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (row.status !== 'unclear') throw new ConflictError('This is no longer waiting for a check.');
       // Rev 27 (2b): tell the console's own sent-log too, so its hold clears and the day re-pushes. The key and the push come from THIS row,
       // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) has nothing in the console's log.
-      const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice'].includes(row.type) ? unclearMarkPayload(row, b.data.landed) : null;
-      const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id, outcome: 'resolved', landed: b.data.landed }], c.t);
-      if (!res.applied.includes(id)) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
-      let marked = false;
-      if (mark && con && (con.linkRev ?? 1) >= 27 && (con.capabilities.unclearMark ?? 'off') !== 'off') {
-        try {
-          await d.link.insertAction({ id: randomUUID(), type: 'unclearMark', payload: mark, note: null, dedupeKey: dedupeKey('unclearMark', mark),
-            serviceDate: row.serviceDate, studentId: null, personId: null, createdBy: c.actor.id, leaderId: row.leaderId, leaderName: row.leaderName,
-            supersede: { type: 'unclearMark', dedupeKey: dedupeKey('unclearMark', mark) } });
-          marked = true;
-        } catch (e) { if (!(e instanceof LinkOpenDuplicate)) throw e; marked = true; }
-      }
+      const r = await settleUnclear(c, row, b.data.landed);
+      if (!r) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
+      const marked = r.marked;
       const status = b.data.landed ? 'sent' as const : 'refused' as const;
       await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'action', targetId: id,
         targetName: null, outboxId: id, outcome: b.data.landed ? 'sent' : 'refused:not-landed' })]);
