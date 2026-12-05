@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeAccountService } from '../services/account.service';
-import { InMemoryUserRepository, InMemorySettingsRepository } from '../repositories/in-memory';
+import { InMemoryUserRepository, InMemorySettingsRepository, InMemoryNoticeRepository } from '../repositories/in-memory';
+import { feedNotice } from '../core/entities/notice';
 import { hashPassword } from '../utils/crypto';
 import type { Actor } from '../core/entities/user';
 import { BadRequestError, NotFoundError, ForbiddenError } from '../core/errors/app-error';
@@ -23,6 +24,28 @@ async function buildService() {
   const svc = makeAccountService(users, settings);
   return { svc, users, grade };
 }
+
+describe('review X3: a login whose role or quad changes loses its addressed feed rows', () => {
+  it('quad change and role change delete to_user_id rows; a name change keeps them', async () => {
+    const users = new InMemoryUserRepository(); await users.init();
+    const settings = new InMemorySettingsRepository(); await settings.init();
+    const notices = new InMemoryNoticeRepository(); await notices.init();
+    const svc = makeAccountService(users, settings, notices);
+    const now = new Date().toISOString();
+    const qo = await users.save({ id: 'u-qo', displayName: 'QO', email: 'qo1', role: 'oversight', quad: 'b79', status: 'active',
+      passwordHash: await hashPassword('correcthorse1'), mustChangePassword: false, createdAt: now, updatedAt: now } as never);
+    const row = () => notices.add(feedNotice({ kind: 'newp_nudge', title: 't', body: 'b', toUserId: qo.id }, new Date()));
+    const admin = actorFor('u-admin', 'admin');
+    await row();
+    await svc.update(admin, qo.id, { displayName: 'QO renamed' });
+    expect(await notices.findAll()).toHaveLength(1);
+    await svc.update(admin, qo.id, { quad: 'g79' });
+    expect(await notices.findAll()).toHaveLength(0);
+    await row();
+    await svc.update(admin, qo.id, { role: 'admin' });
+    expect(await notices.findAll()).toHaveLength(0);
+  });
+});
 
 describe('Account Service — self-service password change', () => {
   it('an empty body is a 400, not a bcrypt 500 (review 2026-10-16 minor)', async () => {
@@ -249,7 +272,7 @@ describe('Account Service — cohort account layout (bug 8)', () => {
     expect(report.created.every((c) => c.password.length >= 8)).toBe(true);
     const created = await users.findByEmail('juniorgirls');
     for (const c of report.created) expect((await users.findByEmail(c.username))?.mustChangePassword).toBe(false);
-    expect(created).toMatchObject({ role: 'quad', quad: 'g79', grades: null, gender: null });
+    expect(created).toMatchObject({ role: 'quad', quad: 'g79', grades: null, gender: null, mustChangePassword: false }); // Y5 (review S4)
   });
 
   it('re-applying the same layout is a no-op the second time', async () => {

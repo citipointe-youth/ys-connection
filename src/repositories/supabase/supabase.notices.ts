@@ -53,11 +53,9 @@ export class SupabaseNoticeRepository implements INoticeRepository {
     return rows.length > 0;
   }
   async updateByRef(ref: string, kinds: NoticeKind[], patch: { title: string; body: string; recipients?: NoticeQuad[] }): Promise<number> {
-    const rows = patch.recipients
-      ? await this.sql`update notices set title = ${patch.title}, body = ${patch.body}, recipients = ${patch.recipients as unknown as string[]}
-          where ref = ${ref} and kind = any(${kinds as unknown as string[]}) returning id`
-      : await this.sql`update notices set title = ${patch.title}, body = ${patch.body}
-          where ref = ${ref} and kind = any(${kinds as unknown as string[]}) returning id`;
+    const rows = await this.sql`update notices set title = ${patch.title}, body = ${patch.body},
+        recipients = coalesce(${(patch.recipients ?? null) as unknown as string[]}::text[], recipients)
+      where ref = ${ref} and kind = any(${kinds as unknown as string[]}) returning id`;
     return rows.length;
   }
   async deleteByRef(ref: string, kinds: NoticeKind[]): Promise<number> {
@@ -65,6 +63,9 @@ export class SupabaseNoticeRepository implements INoticeRepository {
   }
   async deleteBefore(iso: string): Promise<number> {
     return (await this.sql`delete from notices where created_at < ${iso} returning id`).length;
+  }
+  async deleteForUser(userId: string): Promise<number> {
+    return (await this.sql`delete from notices where to_user_id = ${userId} returning id`).length;
   }
   async delete(id: string): Promise<boolean> {
     return (await this.sql`delete from notices where id = ${id} returning id`).length > 0;

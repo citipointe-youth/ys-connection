@@ -200,6 +200,11 @@ export class InMemoryNoticeRepository extends InMemoryBaseRepository<Notice> imp
     for (const n of rows) this.store.delete(n.id);
     return rows.length;
   }
+  async deleteForUser(userId: string): Promise<number> {
+    const rows = Array.from(this.store.values()).filter((n) => n.toUserId === userId);
+    for (const n of rows) this.store.delete(n.id);
+    return rows.length;
+  }
 }
 export class InMemoryNoticePushRepository extends InMemoryBaseRepository<NoticePushSub> implements INoticePushRepository {}
 export class InMemoryAlertSendRepository implements IAlertSendRepository {

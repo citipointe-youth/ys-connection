@@ -311,7 +311,7 @@ export async function buildContainer(): Promise<Container> {
     (kind) => afterImport(kind),
     async () => groupIdsByName(await link.groups()));
   const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off());
-  const account = makeAccountService(users, settings);
+  const account = makeAccountService(users, settings, notices);
   const admin = makeAdminService(
     students, leaders, connections,
     serviceSessions, serviceAttendance,
