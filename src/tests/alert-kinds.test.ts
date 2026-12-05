@@ -64,14 +64,14 @@ describe('T10 recipients', () => {
 
 describe('T10 always-run list', () => {
   const BODY = { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' };
-  it('POST runs ALWAYS_RUN_KINDS; the cron runs bday only', async () => {
+  it('POST runs ALWAYS_RUN_KINDS; the cron runs them and silent (L8 T23)', async () => {
     const calls: string[][] = [];
     const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never,
       alerts: { run: async (_n: Date, which: string[]) => { calls.push(which); return {}; } } as never });
     await c.alerts({ body: BODY } as any);
     await c.alertsCron();
     expect(ALWAYS_RUN_KINDS).toEqual(['bday', 'lgrem']);
-    expect(calls).toEqual([ALWAYS_RUN_KINDS, ['bday']]);
+    expect(calls).toEqual([ALWAYS_RUN_KINDS, [...ALWAYS_RUN_KINDS, 'silent']]);
   });
 });
 
