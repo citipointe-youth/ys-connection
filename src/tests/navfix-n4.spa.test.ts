@@ -125,7 +125,7 @@ describe('C-B9/D3 New person request id + unsent marker', () => {
     await t.h.nySend({ preventDefault() {} });
     expect(seen.stored.id).toBe(seen.body.requestId);
     expect(seen.body.requestId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(seen.stored.first).toBe('Alex');
+    expect(seen.stored).not.toHaveProperty('first'); // L5: no name in storage
     expect(seen.stored).not.toHaveProperty('lastName');
     expect(seen.ms).toBe(45000);
     expect(seen.keep).toBe(true);
@@ -162,7 +162,7 @@ describe('C-B9/D3 New person request id + unsent marker', () => {
   it('the form page warns about an unfinished send on this phone, with Dismiss', () => {
     const t = nyHarness(async () => ({}), { [KEY]: JSON.stringify({ id: 'x', first: 'Alex', h: 'h', at: Date.now() }) });
     t.h.renderNewYouth();
-    expect(t.last()).toMatch(/A send for Alex at .+ didn't finish on this phone\. Check Elvanto before sending again\./);
+    expect(t.last()).toMatch(/A send at .+ didn't finish on this phone\. Check Elvanto before sending again\./);
     expect(t.last()).toContain('Dismiss');
     expect(extractFn(html, '_nyReqDismiss')).toContain('renderNewYouth');
   });

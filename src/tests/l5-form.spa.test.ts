@@ -37,7 +37,8 @@ function harness(opts: { early?: boolean; fine?: boolean; post?: (p: string, b: 
     post: (p: string, b: any) => { posts.push([p, b]); return opts.post ? opts.post(p, b) : Promise.resolve({ student: 'sent', parent: 'sent' }); },
     del: (p: string) => { dels.push(p); return Promise.resolve({ ok: true }); },
   };
-  const ls = { getItem: () => null, setItem: (k: string, v: string) => sets.push([k, v]), removeItem() {} };
+  const store: Record<string, string> = {};
+  const ls = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { sets.push([k, v]); store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
   const factory = new Function('S', 'API', 'toast', 'document', 'localStorage', 'setApp', 'shell', 'esc', 'go', 'window', 'NY_ALLERGIES',
     'NY_CONDITIONS', 'getMyLeaderId', '_lkMyName', '_lkIamPick', '_gradeList', 'NY_ERR_IDS', '_lkUuid', 'Cache', 'matchMedia',
     `var toastErr = toast; let NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false };
@@ -136,14 +137,14 @@ describe('L5 T18 CI-Q5 missing fields', () => {
     for (const f of ['lastName', 'dob', 'grade', 'mobile', 'parentFirst', 'parentLast', 'parentMobile']) expect(t.els['ny-' + f].attrs['aria-invalid']).toBe('true');
     for (const f of ['firstName', 'gender', 'school']) expect(t.els['ny-' + f].attrs['aria-invalid']).not.toBe('true');
     expect(t.els['ny-lastName-err'].textContent).toBe('Add the last name.');
-    expect(t.els['ny-lastName'].scrolled).toBe(1);
-    expect(t.els['ny-lastName'].focused).toBe(1);
+    expect(t.els['ny-grade'].scrolled).toBe(1); // N1: the first missing in form order
+    expect(t.els['ny-grade'].focused).toBe(1);
   });
   it('coarse pointer: scrolled, not focused (no keyboard pop)', async () => {
     const t = harness(); t.fill({ firstName: 'Avery' });
     await t.h.nySend({ preventDefault() {} });
-    expect(t.els['ny-lastName'].scrolled).toBe(1);
-    expect(t.els['ny-lastName'].focused).toBe(0);
+    expect(t.els['ny-gender'].scrolled).toBe(1);
+    expect(t.els['ny-gender'].focused).toBe(0);
   });
   it('typing in a marked field clears its mark', () => {
     const t = harness(); t.els['ny-lastName'].attrs['aria-invalid'] = 'true'; t.els['ny-lastName-err'].textContent = 'Add the last name.';
@@ -185,5 +186,44 @@ describe('L5 T18 copy and layout', () => {
   it('Y-?4 A: one column, max 680, every size', () => {
     const t = harness(); t.h.renderNewYouth();
     expect(t.last()).toContain('<form id="ny-form" style="max-width:680px;margin:0 auto"');
+  });
+});
+
+describe('L5 fixer (review-L5-T18-T22 B1, I2, I3, N1; marker)', () => {
+  it('B1: early on, a failed student send, Back to the form: the rest is live again (a fresh early row)', async () => {
+    const t = harness({ early: true, post: (p) => Promise.resolve(p === '/intake/new-youth' ? { student: 'failed', parent: 'failed' } : { id: 'x' }) });
+    t.fill(FULL); t.h._nyInput(); await tick();
+    await t.h.nySend({ preventDefault() {} });
+    expect(t.h.NY.reqId).toBeNull();
+    t.h.nyBack();
+    expect(t.h.NY.reqId).toBeTruthy();
+  });
+  it('I3 + I2: an unknown outcome never discards its id; when the marker id wins, the new early row is discarded after the answer', async () => {
+    let fail = true;
+    const t = harness({ early: true, post: (p) => (p === '/intake/new-youth' && fail ? Promise.reject(Object.assign(new Error('x'), { status: 502 })) : Promise.resolve({ student: 'sent', parent: 'sent' })) });
+    t.fill(FULL); t.h._nyInput(); await tick();
+    const first = t.h.NY.reqId;
+    await t.h.nySend({ preventDefault() {} });
+    expect(t.h.NY.unknown).toBe(true);
+    t.h.nyReset();
+    expect(t.dels).toEqual([]);
+    fail = false;
+    t.fill(FULL); t.h._nyInput(); await tick();
+    const second = t.h.NY.reqId;
+    expect(second).not.toBe(first);
+    await t.h.nySend({ preventDefault() {} });
+    expect(t.posts.filter(([p]) => p === '/intake/new-youth').map(([, b]) => b.requestId)).toEqual([first, first]);
+    expect(t.dels).toEqual(['/intake/new-people/' + second]);
+  });
+  it('N1: missing fields follow the form order (gender before last name)', async () => {
+    const t = harness(); t.fill({ ...FULL, gender: '', lastName: '' });
+    await t.h.nySend({ preventDefault() {} });
+    expect(t.toasts).toContain('Add the gender');
+  });
+  it('the C-B9 marker holds the id, hash and time only, never a first name', async () => {
+    const t = harness(); t.fill(FULL);
+    await t.h.nySend({ preventDefault() {} });
+    const m = JSON.parse(t.sets.find(([k]) => k.startsWith('ysc.nyReq.'))![1]);
+    expect(Object.keys(m).sort()).toEqual(['at', 'h', 'id']);
   });
 });
