@@ -11981,9 +11981,14 @@ function _lkResultPoll() {
         const fin = { status: a.status, reason: a.reason || null, resultAt: a.resultAt || null };
         if (x.k === 'door') { if (a.status !== 'refused' && a.status !== 'cancelled') _lkApply(svc, x.pid, Object.assign({ id: a.id, type: a.type }, fin), true); }
         else { if (!LINK[x.k]) LINK[x.k] = {}; LINK[x.k][x.key] = Object.assign({}, x.a, fin); }
+        if (x.k === 'gres' && a.status === 'sent' && LINK.sentAt && LINK.sentAt[x.key]) LINK.sentAt[x.key].savedAt = a.resultAt || new Date().toISOString();
       });
     } catch (e) {}
     if (landed && page === 'link-checkin') await _lkLoadPeople(svc, true); // refused / cancelled: the server decides the state
+    if (landed && page === 'link-groups') { // L5 CI-Q7 / CI-B5: Saved brings the report (and Edit); refused opens the form again
+      if (LINK.gid && _lkRfRestore(LINK.gid)) { _lkPaintGroups(); return; }
+      await _lkLoadGroups(true);
+    }
     _lkRefreshView();
   }, ids.some((id) => now - seen[id] < 120000) ? 5000 : 15000);
 }
@@ -12557,7 +12562,8 @@ function _lkReportHtml(g, r) {
   const edit = r.editable && !r.blocked && !_lkCapOff('editReport')
     ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkEditReport('${esc(r.reportId)}')">${icS('edit')} Edit</button>`
     : `<p class="lk-sub">${_lkSay('Edit this report in Elvanto.', 'Tell the admin.')}</p>`;
-  return `<div class="card"><div class="lk-sec">Report</div>
+  const sv = (LINK.sentAt || {})[g.groupId], saved = sv && sv.savedAt && sv.date === r.date; // L5 CI-Q7: the one card, now with Edit
+  return `<div class="card"><div class="lk-sec">${saved ? icS('check') + ' Saved ' + esc(_lkTime(sv.savedAt)) : 'Report'}</div>
     ${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}${here}<div class="lk-mt">${edit}</div></div>`;
 }
 // The week body: every report in the week (a same-day duplicate is flagged), else Submit for that week's meeting date.
@@ -12570,14 +12576,28 @@ function _lkWeekBodyHtml(g, w) {
       + (_lkCapOff('submitReport') ? '' : `<button type="button" class="btn btn-secondary btn-full" onclick="_lkAddReport('${esc(w.start)}')">${icS('plus')} Add report</button>`);
   }
   const a = _lkGroupAct(g), s = (LINK.sentAt || {})[g.groupId];
-  if (a && ['queued', 'pending', 'claimed'].includes(a.status) && (a.type === 'submitReport' || a.type === 'editReport')) {
-    const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId());
-    return `<div class="card lk-sentc"><div class="lk-svc-t">${icS('check')} Report sent</div><p class="lk-sub">Sent by ${esc((me && me.fullName) || 'you')}${s ? ' ' + esc(_lkTime(new Date(s.at).toISOString())) : ''}. It is on its way; Edit appears once it has landed.</p></div>`;
+  // L5 CI-Q7: one card. "Sent…" (with Undo / Cancel) until the poll answers, then "Saved" + time; Edit comes with the report.
+  if (a && ['queued', 'pending', 'claimed', 'sent'].includes(a.status) && (a.type === 'submitReport' || a.type === 'editReport')) {
+    const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId()), done = a.status === 'sent';
+    const at = done ? a.resultAt : s && new Date(s.at).toISOString();
+    return `<div class="card lk-sentc"><div class="lk-svc-t">${icS('check')} ${done ? 'Saved' : 'Sent…'}${at ? ' ' + esc(_lkTime(at)) : ''}</div><p class="lk-sub">By ${esc((me && me.fullName) || 'you')}.</p>${done ? '' : _lkReportBtn(g, a)}</div>`;
   }
   const d = _lkReportDateFor(g.meets, w, _lkToday());
   if (d.state === 'later') return '<div class="card"><p class="lk-sub">This group has not met yet this week.</p></div>';
   if (d.state === 'old') return '<div class="card"><p class="lk-sub">No report for this week. It is more than 8 weeks ago.</p></div>';
   return `<div class="card"><p class="lk-sub">No report for this week.</p>${_lkCapOff('submitReport') ? '' : `<button type="button" class="btn btn-primary btn-full" onclick="_lkNewReport('${esc(d.date)}')">${icS('plus')} Submit report</button>`}</div>`;
+}
+function _lkReportBtn(g, a) {
+  if (a.status === 'queued') return `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportUndo()">Undo</button>`;
+  return a.status === 'pending' && LINK.gres && LINK.gres[g.groupId] === a ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportCancel()">Cancel report</button>` : '';
+}
+// L5 CI-B5: a refused report opens again on its form with the ticks and note kept and the reason shown.
+function _lkRfRestore(gid) {
+  const a = LINK.gres && LINK.gres[gid], f = LINK.rfKept && LINK.rfKept[gid];
+  if (!f || !a || a.status !== 'refused' || LINK.gid !== gid || LINK.rf) return false;
+  delete LINK.rfKept[gid];
+  LINK.rf = Object.assign(f, { err: _lkStatusText(a) });
+  return true;
 }
 // Back and forward over the last 8 weeks (index 0 = this week).
 function _lkWeekGo(step) {
@@ -12587,10 +12607,8 @@ function _lkWeekGo(step) {
 }
 function _lkGroupHtml(g) {
   const a = _lkGroupAct(g);
-  let btn = '';
-  if (a && a.status === 'queued') btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportUndo()">Undo</button>`;
-  else if (a && a.status === 'pending' && LINK.gres && LINK.gres[g.groupId] === a) btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportCancel()">Cancel report</button>`;
-  const line = a ? `<div class="rc-foot"><div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div>${btn}</div>` : '';
+  // L5 CI-Q7: in flight or saved = the one week card; the header keeps refused / unclear only.
+  const line = a && !['queued', 'pending', 'claimed', 'sent'].includes(a.status) ? `<div class="rc-foot"><div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div></div>` : '';
   const k = Math.max(0, Math.min(7, LINK.gwk || 0)), w = _lkWeeks(_lkToday())[k];
   const when = k === 0 ? 'This week' : k === 1 ? 'Last week' : k + ' weeks ago';
   // GAP-4: one tap to the newest week that still needs a report (and that can be sent from here).
@@ -12698,7 +12716,7 @@ function _lkFormHtml() {
     <div class="card"><div class="lk-sec">${f.didNotMeet ? 'Reason (optional)' : 'Notes'}</div>
       <textarea id="fl-note" class="fi" rows="${f.didNotMeet ? 2 : 4}" maxlength="1800" placeholder="${f.didNotMeet ? 'e.g. school camp' : 'Anything the team should know?'}" aria-label="${f.didNotMeet ? 'Reason' : 'Notes'}" oninput="_lkRfNote(this)">${esc(f.note)}</textarea>
       <div class="lk-d lk-right" id="lk-rf-n">${_lkNoteCount(String(f.note || '').length)}</div>
-      <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.rf.priv=this.checked"> Private?</label></div>
+      <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.rf.priv=this.checked"> Private?</label><p class="lk-d">Only staff see this note</p></div>
     ${f.err && !clash ? `<div class="lk-alert warn">${icS('info')}<div>${esc(f.err)}</div></div>` : ''}
     <div class="lk-bar"><div class="lk-bc" id="lk-rf-c">${_lkRfBarText()}</div><button type="button" class="btn btn-secondary" onclick="_lkRfBack()">Cancel</button>
       <button type="button" class="btn btn-primary" data-ce${clash ? ' disabled' : ''} onclick="_lkReportSend()">${edit ? 'Update' : 'Send'}</button></div></div>`;
@@ -12745,6 +12763,7 @@ function _lkOpenGroup(id, quiet) {
   // Y5: a report kept at a sign-out opens again, unless this session already holds a draft for that date.
   const d = _lkDraftGet(S.user && S.user.id), key = d && id + '|' + d.rf.date;
   if (d && d.gid === id && !(LINK.rfd && LINK.rfd[key])) { (LINK.rfd || (LINK.rfd = {}))[key] = d.rf; _lkFormOpen('submit', d.rf.date); return; }
+  if (_lkRfRestore(id)) { _lkPaintGroups(); return; } // L5 CI-B5
   _lkPaintGroups();
   const g = _lkGroup(), a = g && _lkGroupAct(g), w = _lkWeeks(_lkToday())[0];
   if (quiet || !g || _lkCapOff('submitReport') || (a && ['queued', 'pending', 'claimed'].includes(a.status)) || _lkWeekReports(g, w).length) return;
@@ -12859,8 +12878,9 @@ function _lkReportSend() {
   if (LINK.gres) delete LINK.gres[g.groupId];
   if (LINK.rfd) delete LINK.rfd[g.groupId + '|' + f.date];
   _lkDraftDrop(S.user && S.user.id, g.groupId);
+  (LINK.rfKept || (LINK.rfKept = {}))[g.groupId] = f; // L5 CI-B5
   LINK.rf = null;
-  (LINK.sentAt || (LINK.sentAt = {}))[g.groupId] = { at: Date.now(), by: lid };
+  (LINK.sentAt || (LINK.sentAt = {}))[g.groupId] = { at: Date.now(), by: lid, date: payload.date };
   _lkPush({ kind: 'action', id: _lkUuid(), type: f.mode === 'edit' ? 'editReport' : 'submitReport', payload, note, leaderId: lid }, true);
   _lkPaintGroups();
 }

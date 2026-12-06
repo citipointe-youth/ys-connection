@@ -17,7 +17,7 @@ function store(broken = false) {
   } };
 }
 
-const DRAFT_FNS = ['_lkFresh', '_lkKey', '_lkBoot', '_lkClear', '_lkSoftReset', '_lkDraftKey', '_lkDraftGet', '_lkDraftDrop', '_lkOpenGroup',
+const DRAFT_FNS = ['_lkFresh', '_lkKey', '_lkBoot', '_lkClear', '_lkSoftReset', '_lkDraftKey', '_lkDraftGet', '_lkDraftDrop', '_lkOpenGroup', '_lkRfRestore',
   '_lkFormOpen', '_lkRfTick', '_lkRfBack', '_lkReportSend', '_lkAddDays'];
 function draftEnv(broken = false) {
   const { m, ls } = store(broken);

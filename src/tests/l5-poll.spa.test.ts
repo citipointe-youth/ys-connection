@@ -16,6 +16,8 @@ const prelude = `
   const API = { fresh: async (url) => { __c.urls.push(url); return __c.reply; } };
   const _lkLoadPeople = async (svc) => { __c.loads.push(svc); return true; };
   const _lkRefreshView = () => { __c.refresh++; };
+  const _lkLoadGroups = async () => { __c.gloads = (__c.gloads || 0) + 1; return true; }; // L5 T16
+  const _lkPaintGroups = () => {};
 `;
 const id = (n: number) => `0b000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 function env(page: string, link: Record<string, unknown>) {
@@ -38,6 +40,7 @@ describe('L5 T14 one result poll', () => {
     expect(c.urls[0]).toBe('/link/actions?ids=' + [id(1), id(2)].join(','));
     expect(L().gres.g1).toMatchObject({ id: id(1), status: 'sent', resultAt: '2026-12-04T09:00:00Z' });
     expect(L().mres.m1).toMatchObject({ status: 'sent', groupId: 'g1' });
+    expect(c.gloads).toBe(1); // L5 T16 CI-Q7: Saved reloads the groups so the report (and Edit) shows
     expect(c.refresh).toBe(1);
   });
   it('flows page too', async () => {
