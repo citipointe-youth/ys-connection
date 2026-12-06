@@ -73,7 +73,7 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   // Repeats so a brought helper's own helpers come too (_lkDoorRefocus -> _lkFine).
   for (let k = 0; k < 2; k++) {
     for (const n of ['_lkDoorRefocus', '_lkFine', '_lkDoorWide', '_lkDoneHtml', '_lkListPaint', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkConsoleLine', '_lkReportBtn', '_lkRfRestore', '_lkFlowShort', '_lkCallText']) {
-      if (new RegExp(`\\b${n}\\(`).test(body) && !names.includes(n) && !new RegExp(`function ${n}\\(`).test(body + prelude)) body += '\n' + extractFn(src, n);
+      if (new RegExp(`\\b${n}\\(`).test(body) && !names.includes(n) && !new RegExp(`(?:function|const|let|var)\\s+${n}\\b`).test(body + prelude)) body += '\n' + extractFn(src, n);
     }
   }
   // A door tap or row asks _lkSending (a stub prelude with no queue answers false).

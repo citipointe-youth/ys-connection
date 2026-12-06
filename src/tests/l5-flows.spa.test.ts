@@ -11,6 +11,7 @@ describe('L5 T17 CI-Q8 flow headers', () => {
   it('drop the site prefix', () => {
     expect(f._lkFlowShort('Brisbane - Youth - New People 2026')).toBe('New People 2026');
     expect(f._lkFlowShort('Other Flow')).toBe('Other Flow');
+    expect(f._lkFlowShort('Brisbane - Youth - ')).toBe('Brisbane - Youth - '); // fixer N-2: never an empty header
     expect(extractFn(html, '_lkFlowsHtml')).toContain('esc(_lkFlowShort(f.flowName))');
   });
 });
