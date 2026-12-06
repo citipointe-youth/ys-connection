@@ -9179,7 +9179,7 @@ function _setupFlowHiddenHtml(md) {
   _setupFlowSteps.forEach((x) => (flows[x.flowId] = flows[x.flowId] || { name: x.flowName, steps: [] }).steps.push(x));
   return Object.keys(flows).map((id) => { const f = flows[id], hid = _flowHiddenList(picks, id, f.steps);
     return `<div class="fg"><div class="fl">Flow steps: ${esc(f.name)} ${helpTip('A ticked step is not listed on Flow steps for leader logins, and they cannot complete or assign it there. Admin and oversight logins still see it. The New youth & consent screen is not changed.')}</div>
-      ${f.steps.map((x) => `<label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:4px 0"><input type="checkbox" ${hid.includes(x.stepId) ? 'checked' : ''} onchange="_setupFlowStepToggle('${esc(id)}', '${esc(x.stepId)}', this.checked)"> <span>${esc(x.stepName)} <span class="help-text" style="margin:0">Leaders can't see or tick this</span></span></label>`).join('')}</div>`; }).join('');
+      ${f.steps.map((x) => `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin-left:28px"><input type="checkbox" style="margin-top:3px" ${hid.includes(x.stepId) ? 'checked' : ''} onchange="_setupFlowStepToggle('${esc(id)}', '${esc(x.stepId)}', this.checked)"> <span>${esc(x.stepName)}<span class="help-text" style="display:block;margin:0">Leaders can't see or tick this</span></span></label>`).join('')}</div>`; }).join('');
 }
 // T4: Intake (Elvanto) is a plain Off / On switch (R3), the admin login only; it does not follow New person.
 function _setupIntakeHtml(md) {
