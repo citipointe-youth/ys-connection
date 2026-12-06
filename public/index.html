@@ -5214,7 +5214,7 @@ function _newYearBanner(nowMs) {
   const d = _siteDay(nowMs), y = d.slice(0, 4);
   if (d.slice(5, 7) !== '01') return '';
   try { if (localStorage.getItem('ysc.nyb.' + y)) return ''; } catch {}
-  return `<div class="alert" id="nyb" style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="flex:1">New year: check each leader's grades.</span><button type="button" class="btn btn-ghost btn-sm" aria-label="Close" onclick="_nybClose(${Number(y)})">Close</button></div>`;
+  return `<div class="alert al-info" id="nyb" style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="flex:1">New year: check each leader's grades.</span><button type="button" class="btn btn-ghost btn-sm" aria-label="Close" onclick="_nybClose(${Number(y)})">Close</button></div>`;
 }
 function _nybClose(y) {
   try { localStorage.setItem('ysc.nyb.' + y, '1'); } catch {}
@@ -5520,7 +5520,7 @@ function renderConnectView() {
     <div class="ph">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div class="ph-title">Connect Setup ${helpTip('Search and connect are limited to your grade and gender. You can add students from other grades, but only ones matching your gender.')}</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
           ${canEdit?`<button class="btn btn-primary btn-sm" onclick="showAddLeader()">+ Add Leader</button>`:''}
           <button class="btn btn-secondary btn-sm" onclick="exportConnectCSV()" aria-label="Export connections to Excel">Export Excel</button>
           ${S.user.role !== 'quad' ? `<button class="btn btn-secondary btn-sm" onclick="showChangeOwnPassword()" aria-label="Change your password">Change Password</button>` : ''}
