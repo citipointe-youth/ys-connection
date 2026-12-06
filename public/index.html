@@ -11431,9 +11431,9 @@ function renderNewYouth() {
     pend = null;
   }
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
-  setApp(shell(`<div class="ph"><h1>New person</h1></div>
-    ${pend ? `<div class="card"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
-    ${NY.sibling ? `<div class="card">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
+  setApp(shell(`<div class="ph w-form"><h1>New person</h1></div>
+    ${pend ? `<div class="card w-form"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
+    ${NY.sibling ? `<div class="card w-form">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
     <form id="ny-form" style="max-width:680px;margin:0 auto" onsubmit="nySend(event)" oninput="_nyInput(event)" novalidate autocomplete="off">
     <div class="card lk-svc" id="ny-hostc">${_nyHostHtml()}</div>
     <div class="card"><div class="sh">Student</div>
