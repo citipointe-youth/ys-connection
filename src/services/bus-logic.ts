@@ -1,4 +1,4 @@
-import type { BusEligibility, BusGender } from '../core/entities/bus';
+import type { BusEligibility, BusGender, BusRunRider, BusRunVehicle, BusWarning } from '../core/entities/bus';
 
 export const PURGE_DAYS = 28;
 const LATE_NIGHT_CUTOFF_HOUR = 6; // before 06:00 the previous evening's run is still "tonight"
@@ -113,3 +113,43 @@ export function streetOf(address: string): string {
 
 /** Same order as the SPA's BUS_CAR_COLOURS (spa-bus.test pins them equal) — the static map paints routes in these. */
 export const BUS_CAR_COLOURS = ['#2563eb', '#db2777', '#059669', '#7c3aed', '#ea580c', '#0891b2', '#ca8a04', '#be123c'];
+
+// ---- L7 (round 2026-12) ----
+export const RECENT_RIDE_DAYS = 56; // G2-10: "rode in the last 8 weeks"
+export const BUS_LOG_YEARS = 3;     // G2-9: runs and car logs are kept 3 years
+
+/** G2-11: the three car warnings, nothing else, in this order. The charter bus is exempt from alone/female. */
+export function carWarnings(car: { adults: number; femaleAdult: boolean; bus: boolean },
+  riders: { id: string; gender: BusGender; consentOk: boolean }[]): BusWarning[] {
+  const out: BusWarning[] = [];
+  if (!car.bus && car.adults === 1 && riders.length === 1) out.push({ kind: 'alone', riderId: null });
+  if (!car.bus && !car.femaleAdult && riders.some((r) => r.gender === 'female')) out.push({ kind: 'female', riderId: null });
+  for (const r of riders) if (!r.consentOk) out.push({ kind: 'consent', riderId: r.id });
+  return out;
+}
+
+/** Each rider's most recent ride (key riderKey()). fleetVehicleId = the fleet car when they rode in one (kind 'car'), else null. */
+export function latestRides(runs: { id: string; serviceDate: string }[],
+  riders: Pick<BusRunRider, 'runId' | 'studentId' | 'guestId' | 'runVehicleId' | 'notRiding' | 'noShow'>[],
+  vehicles: Pick<BusRunVehicle, 'id' | 'vehicleId' | 'kind'>[]): Map<string, { date: string; fleetVehicleId: string | null }> {
+  const dateOf = new Map(runs.map((r) => [r.id, r.serviceDate]));
+  const carOf = new Map(vehicles.map((v) => [v.id, v]));
+  const out = new Map<string, { date: string; fleetVehicleId: string | null }>();
+  for (const r of riders) {
+    const date = dateOf.get(r.runId);
+    if (!date || r.notRiding || r.noShow) continue;
+    const k = riderKey(r), prev = out.get(k);
+    if (prev && prev.date >= date) continue;
+    const v = r.runVehicleId ? carOf.get(r.runVehicleId) : undefined;
+    out.set(k, { date, fleetVehicleId: v && v.vehicleId && (v.kind ?? 'car') === 'car' ? v.vehicleId : null });
+  }
+  return out;
+}
+
+/** The same calendar date BUS_LOG_YEARS back (UTC date math); 29 Feb falls back to 28 Feb. */
+export function retentionCutoff(today: string): string {
+  const d = new Date(`${today}T00:00:00Z`), m = d.getUTCMonth();
+  d.setUTCFullYear(d.getUTCFullYear() - BUS_LOG_YEARS);
+  if (d.getUTCMonth() !== m) d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+}

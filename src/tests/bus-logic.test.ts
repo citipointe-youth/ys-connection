@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig, DEFAULT_CONSENT_DECLARATION } from '../core/ministry-config';
 import { can } from '../services/access-control';
 import type { Actor } from '../core/entities/user';
-import { currentRunDate, localDay, isServiceDay, addDays, eligibilityOf, capacityOf, nameMatches, suburbOf, riderKey, phoneKey, phoneMatches, suburbOnly, tidyName } from '../services/bus-logic';
+import { currentRunDate, localDay, isServiceDay, addDays, eligibilityOf, capacityOf, nameMatches, suburbOf, riderKey, phoneKey, phoneMatches, suburbOnly, tidyName, carWarnings, latestRides, retentionCutoff, BUS_LOG_YEARS, RECENT_RIDE_DAYS } from '../services/bus-logic';
 
 const A = (role: string): Actor => ({ id: 'x', role: role as any, displayName: 'X', grade: null as any, quad: null as any });
 
@@ -127,4 +127,48 @@ describe('trip dates (BUS-1)', () => {
     expect(isServiceDay('2026-10-14', 5)).toBe(false);
   });
   it('addDays crosses months', () => { expect(addDays('2026-10-30', 3)).toBe('2026-11-02'); });
+});
+
+describe('L7 T2: carWarnings, latestRides, retentionCutoff', () => {
+  const rd = (id: string, gender: 'male' | 'female' | null = 'male', consentOk = true) => ({ id, gender, consentOk });
+  it('carWarnings: alone, female, consent; bus exempt from the first two; fixed order; nothing else', () => {
+    expect(carWarnings({ adults: 1, femaleAdult: false, bus: false }, [rd('a')])).toEqual([{ kind: 'alone', riderId: null }]);
+    expect(carWarnings({ adults: 2, femaleAdult: false, bus: false }, [rd('a')])).toEqual([]);
+    expect(carWarnings({ adults: 2, femaleAdult: false, bus: false }, [rd('a', 'female')])).toEqual([{ kind: 'female', riderId: null }]);
+    expect(carWarnings({ adults: 2, femaleAdult: true, bus: false }, [rd('a', 'female')])).toEqual([]);
+    expect(carWarnings({ adults: 1, femaleAdult: false, bus: true }, [rd('a', 'female', false)])).toEqual([{ kind: 'consent', riderId: 'a' }]);
+    expect(carWarnings({ adults: 2, femaleAdult: true, bus: false }, [rd('b', 'male', false), rd('a', 'male', false)]))
+      .toEqual([{ kind: 'consent', riderId: 'b' }, { kind: 'consent', riderId: 'a' }]);
+    expect(carWarnings({ adults: 1, femaleAdult: false, bus: false }, [rd('a', 'female', false)]).map((w) => w.kind))
+      .toEqual(['alone', 'female', 'consent']);
+    expect(carWarnings({ adults: 3, femaleAdult: true, bus: false }, [])).toEqual([]);
+  });
+  it('latestRides: latest ride per rider; notRiding / noShow skipped; fleet car vs own car / bus / no car', () => {
+    const runs = [{ id: 'r1', serviceDate: '2026-10-02' }, { id: 'r2', serviceDate: '2026-10-09' }];
+    const vehicles = [{ id: 'f1', vehicleId: 'V1', kind: 'car' as const }, { id: 'f2', vehicleId: 'V1', kind: 'car' as const },
+      { id: 'own', vehicleId: null, kind: 'car' as const }, { id: 'bus', vehicleId: 'B1', kind: 'bus' as const }];
+    const r = (runId: string, studentId: string | null, runVehicleId: string | null, x: { notRiding?: boolean; noShow?: boolean; guestId?: string } = {}) =>
+      ({ runId, studentId, guestId: x.guestId ?? null, runVehicleId, notRiding: x.notRiding ?? false, noShow: x.noShow ?? false });
+    const m = latestRides(runs, [
+      r('r1', 's1', 'f1'), r('r2', 's1', 'own'),           // latest = own car
+      r('r2', 's2', 'f2'), r('r1', 's2', 'bus'),           // latest = fleet car
+      r('r2', 's3', 'f2', { notRiding: true }), r('r1', 's3', 'bus'),
+      r('r2', 's4', 'f2', { noShow: true }),
+      r('r2', null, null, { guestId: 'g1' }),               // no car still counts
+      r('r1', 's5', 'bus'),
+    ], vehicles);
+    expect(m.get('s:s1')).toEqual({ date: '2026-10-09', fleetVehicleId: null });
+    expect(m.get('s:s2')).toEqual({ date: '2026-10-09', fleetVehicleId: 'V1' });
+    expect(m.get('s:s3')).toEqual({ date: '2026-10-02', fleetVehicleId: null });
+    expect(m.has('s:s4')).toBe(false);
+    expect(m.get('g:g1')).toEqual({ date: '2026-10-09', fleetVehicleId: null });
+    expect(m.get('s:s5')).toEqual({ date: '2026-10-02', fleetVehicleId: null });
+  });
+  it('retentionCutoff: same date three years back; 29 Feb clamps to 28 Feb', () => {
+    expect(BUS_LOG_YEARS).toBe(3);
+    expect(RECENT_RIDE_DAYS).toBe(56);
+    expect(retentionCutoff('2029-10-09')).toBe('2026-10-09');
+    expect(retentionCutoff('2028-02-29')).toBe('2025-02-28');
+    expect(retentionCutoff('2029-03-01')).toBe('2026-03-01');
+  });
 });
