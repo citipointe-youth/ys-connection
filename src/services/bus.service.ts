@@ -501,13 +501,13 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
 
   /** `ridersIn`: the caller's own ridingOf(runId) read, so one request reads the riders once. */
-  async function vehicleViews(runId: string, past = false, ridersIn?: Promise<BusRunRider[]>): Promise<BusRunVehicleView[]> {
+  async function vehicleViews(runId: string, past = false, ridersIn?: Promise<BusRunRider[]>, rvsIn?: BusRunVehicle[]): Promise<BusRunVehicleView[]> {
     const [all, riders] = await Promise.all([leaders.findAll(), ridersIn ?? ridingOf(runId)]);
     const byId = new Map(all.map((l) => [l.id, l]));
     // I7: count/name only leaders that still exist — a leader deleted mid-run must not show
     // as a "Leader" placeholder chip with an unknown-gender eligibility, or be deducted from
     // capacity at all.
-    return (await bus.listRunVehicles(runId)).map((v) => {
+    return (rvsIn ?? await bus.listRunVehicles(runId)).map((v) => {
       const leaderIds = v.leaderIds.filter((id) => byId.has(id));
       const eligibility = eligibilityOf(leaderIds.map((id) => genderOf(byId.get(id)?.gender ?? null)));
       // Task 7 (owner): replaces the old "Only 1 girl" chip — flags a car holding >=1 girl
@@ -1537,7 +1537,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const run = await tripRunIfAny(ctx, c); // browsing a date never creates its run
       if (!run) return { vehicle: null, stops: [], churchAddress: c.busMinistry.churchAddress, churchPlaceId: c.busMinistry.churchPlaceId,
         ownCarDraft: me ? { car: (await bus.getLeaderPrefs(me))?.ownCar ?? null, riderIds: [] } : null, onCarLeaders: [], log: null, warnings: [] };
-      const views = await vehicleViews(run.id);
+      const rvs = await bus.listRunVehicles(run.id); // one read: the views strip the log (3.5), the raw row keeps it
+      const views = await vehicleViews(run.id, false, undefined, rvs);
       const vehicle = me ? views.find((v) => v.running && (v.ownerLeaderId === me || v.leaderIds.includes(me))) ?? null : null;
       const stops: MyCarView['stops'] = [];
       if (vehicle) {
@@ -1561,8 +1562,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
             && (!mine || (!!r.studentId && mine.has(r.studentId)))).map((r) => r.id) }; // review B
       }
       let log: MyCarView['log'] = null, warnings: MyCarView['warnings'] = [];
-      if (vehicle) { // vehicleViews strips the log (3.5): read the raw row for the driver's own car
-        const raw = (await bus.listRunVehicles(run.id)).find((x) => x.id === vehicle.id);
+      if (vehicle) { // vehicleViews strips the log (3.5): the raw row for the driver's own car
+        const raw = rvs.find((x) => x.id === vehicle.id);
         const saved = raw?.carLog ?? null;
         const notes = new Map((saved?.warnings ?? []).map((w) => [warnKey(w), w.note]));
         warnings = (await liveWarnings(ctx, c, run, vehicle)).map((w) => ({ ...w, note: notes.get(warnKey(w)) ?? null }));
@@ -1582,13 +1583,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (!run) throw new NotFoundError('No car to log');
       // Review S1: a finished bus night is closed to the car log; a dated trip stays writable inside tripRunIfAny's window.
       if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That bus night is finished');
-      const rv = (await vehicleViews(run.id)).find((v) => v.running && (v.ownerLeaderId === me || v.leaderIds.includes(me)));
+      const rvs = await bus.listRunVehicles(run.id); // one read: the view for the warnings, the raw row for the log
+      const rv = (await vehicleViews(run.id, false, undefined, rvs)).find((v) => v.running && (v.ownerLeaderId === me || v.leaderIds.includes(me)));
       if (!rv) throw new NotFoundError('No car to log');
       const v = parseIn(CarLogIn, input);
       const given = new Map(v.warnings.map((w) => [warnKey(w), w.note || null]));
       const warnings = (await liveWarnings(ctx, c, run, rv)).map((w) => ({ ...w, note: given.get(warnKey(w)) ?? null }));
       const riderIds = (await ridingOf(run.id)).filter((r) => r.runVehicleId === rv.id).map((r) => r.id);
-      const raw = (await bus.listRunVehicles(run.id)).find((x) => x.id === rv.id)!;
+      const raw = rvs.find((x) => x.id === rv.id)!; // the view came from this list
       if (v.base !== undefined && v.base !== (raw.carLog?.savedAt ?? null)) throw new ConflictError(`Changed by ${raw.carLog?.savedBy ?? 'someone else'}. Check and save again.`);
       const by = await whoLabel(ctx); // review T3 #1: savedBy names the last saver; loggedBy stays the first logger
       await bus.saveCarLog(rv.id, { loggedAt: raw.loggedAt ?? nowIso(), loggedBy: raw.loggedAt ? raw.loggedBy : by,
