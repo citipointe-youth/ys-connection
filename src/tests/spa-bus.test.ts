@@ -2580,6 +2580,19 @@ describe('L7 T12 lift popup', () => {
     f.__set('open', true); await f.__tick(); f.__set('open', false); await f.__tick();
     expect([f.__s().posts.map((x: any) => x[1].personId), f.__s().sheets.length]).toEqual([['p1', 'p2'], 2]);
   });
+  it('review-T14 I-1: two check-ins during the first fetch of the night: both asked, in order', async () => {
+    const f = mk(); const a = f._busLiftAsk('p1'), b = f._busLiftAsk('p2'); await a; await b;
+    expect(f.__s().gets).toHaveLength(2);
+    await f.__tick();
+    expect([f.__s().posts.map((x: any) => x[1].personId), f.__s().sheets.length]).toEqual([['p1', 'p2'], 2]);
+  });
+  it('review-T14 I-2: after a claim is given up, the ids behind it are still asked', async () => {
+    const f = mk({ postFail: true }); f.__set('fails', 5);
+    f.__set('open', true); await f._busLiftAsk('p1'); await f._busLiftAsk('p2'); f.__set('open', false);
+    for (let i = 0; i < 6; i++) await f.__tick();
+    const s = f.__s();
+    expect([s.posts.filter((x: any) => x[1].personId === 'p1').length, s.posts.filter((x: any) => x[1].personId === 'p2').length, s.sheets.length]).toEqual([5, 1, 1]);
+  });
   it('T14: a logout empties the wait list, so a pending timer sends nothing', async () => {
     const f = mk(); f.__set('open', true); await f._busLiftAsk('p1');
     f.__s().BUS.lift = { day: null, ids: null, wait: [] }; f.__set('open', false); await f.__tick();
