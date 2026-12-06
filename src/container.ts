@@ -358,8 +358,9 @@ export async function buildContainer(): Promise<Container> {
     jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },
       makeDncFeedJob({ link, connections, students, users, notices }),
       // L5 (5.9): each idempotent or self-guarded, so each runs on every trigger
-      { name: 'newp-expire', run: () => newPeople.expireEarly(new Date()) }, { name: 'newp-rematch', run: () => newPeople.rematch() },
-      { name: 'newp-close', run: () => newPeople.closeUnmatched(new Date()) }, { name: 'newp-purge', run: () => newPeople.purgeOld(new Date()) },
+      // N4: the PII purges run before the roster-heavy rematch (one 10 s budget)
+      { name: 'newp-expire', run: () => newPeople.expireEarly(new Date()) }, { name: 'newp-close', run: () => newPeople.closeUnmatched(new Date()) },
+      { name: 'newp-purge', run: () => newPeople.purgeOld(new Date()) }, { name: 'newp-rematch', run: () => newPeople.rematch() },
       { name: 'newp-nudge', run: () => newPeople.nudgeData(new Date()) }] });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,

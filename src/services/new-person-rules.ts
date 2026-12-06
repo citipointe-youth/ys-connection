@@ -22,6 +22,8 @@ export const NEWP_PUSH_WAIT_MS = 2000;
 export interface NewPersonCard {
   id: string; firstName: string; grade: number; quads: NoticeQuad[];
   state: 'early' | 'sent' | 'matched'; returning: boolean; createdAt: string;
+  /** IA-116: an unmatched record whose name a DNC roster row holds (firstName is then ''); a matched one gets it from dnc.forActor. */
+  dnc?: boolean;
   onWay: { leaderId: string; name: string; how: 'accept' | 'assign' }[]; // live rows, oldest first
 }
 export interface QuadStats { quad: NoticeQuad; label: string; lastWeek: number; term: number; returning: number; notConnected: number }

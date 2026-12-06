@@ -29,8 +29,9 @@ create table if not exists new_people (
   nudged_at   timestamptz
 );
 create index if not exists new_people_created_at on new_people (created_at);
--- One roster person per record: two concurrent matches cannot both take one person (the losing step fails alone).
-create unique index if not exists new_people_person_id on new_people (person_id) where person_id is not null;
+-- One roster person per unmatched record: two concurrent matches cannot both take one person (the losing step fails alone).
+-- A matched record keeps its person; a later record of the same person matches again (returning).
+create unique index if not exists new_people_person_id on new_people (person_id) where person_id is not null and student_id is null;
 alter table new_people enable row level security;
 
 create table if not exists new_person_leaders (

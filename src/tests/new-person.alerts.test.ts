@@ -180,3 +180,12 @@ describe('L5 T9 run list', () => {
     expect(m.sent.filter((s) => s.payload['title'] === 'New person for you').map((s) => s.to)).toEqual(['u-jr2']);
   });
 });
+
+describe('L5 fixer IA-114', () => {
+  it('an early record is pushed with the grade only (no first name before the Send and its DNC check)', async () => {
+    const m = await make();
+    await m.repo.upsert(rec({ sentAt: null, nameKey: null }));
+    await m.run.run(NOW, ['newp']);
+    expect(m.sent.map((s) => s.payload.body)).toEqual(['Grade 8', 'Grade 8']);
+  });
+});

@@ -159,12 +159,12 @@ describe('L5 T5 discard and expiry', () => {
     await s.repo.saveLeader({ newPersonId: ID, leaderId: 'L3', how: 'accept', byUser: QG79.id, byRole: 'quad', createdAt: NOW.toISOString(), letGoAt: NOW.toISOString(), connectedAt: null });
     return s;
   }
-  it('discard by creator while early: one newp_unfinished row per live leader row (ref null), newp rows deleted, record gone', async () => {
+  it('discard by creator while early: one newp_unfinished row per live leader row (ref = id, no name), newp rows deleted, record gone', async () => {
     const { svc, repo, notices } = await earlyWithAcceptors();
     await svc.discard(QG79, ID);
     const un = await feed(notices, 'newp_unfinished');
     expect(un.map((n) => n.toLeaderId).sort()).toEqual(['L1', 'L2']);
-    expect(un[0]).toMatchObject({ ref: null, recipients: [], title: 'Form not finished', body: 'Avery, Grade 8: check with the host.' });
+    expect(un[0]).toMatchObject({ ref: ID, recipients: [], title: 'Form not finished', body: 'Grade 8: check with the host.' }); // IA-114, H2
     expect(await feed(notices, 'newp')).toHaveLength(0);
     expect(await repo.findById(ID)).toBeNull();
   });
@@ -340,7 +340,7 @@ describe('L5 T8 housekeeping and nudge data', () => {
     const settings = new InMemorySettingsRepository(); await settings.init();
     const svc = makeNewPersonService({ repo, settings, leaders: new InMemoryLeaderRepository(), connections: new InMemoryConnectionRepository(),
       students: new InMemoryStudentRepository(), link: new InMemoryLinkRepository(), users: new InMemoryUserRepository(),
-      dnc: { contact: async () => ({ state: state.s }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set<string>() }, serviceSessions: { findValid: async () => [] }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
+      dnc: { contact: async () => ({ state: state.s }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set<string>(), roster: async () => [] }, serviceSessions: { findValid: async () => [] }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
       errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
     const old = at(-401 * DAY).toISOString();
     await repo.upsert(rec(ID, { createdAt: old, studentId: 's1', returning: false }));
@@ -498,5 +498,37 @@ describe('L5 T10 reads', () => {
     expect(rows.map((r) => r.id)).toEqual([ID]);
     expect(rows[0]!.candidates).toHaveLength(10);
     expect(rows[0]!.candidates.every((c) => !c.name.includes('Codeman'))).toBe(true);
+  });
+});
+
+describe('L5 fixer (IA-114, H3, M2)', () => {
+  it('IA-114: an early record\'s feed row carries no first name; the Send names it', async () => {
+    const { svc, notices } = await setup();
+    await svc.early(QG79, { requestId: ID, firstName: 'Avery', grade: 8, gender: 'f' });
+    expect((await feed(notices, 'newp'))[0]).toMatchObject({ body: 'Grade 8' });
+    await svc.assign(ADMIN, ID, { leaderId: 'L1' });
+    expect((await feed(notices, 'newp_assign'))[0]).toMatchObject({ body: 'Grade 8' });
+    await svc.onSent(SENT);
+    expect((await feed(notices, 'newp'))[0]).toMatchObject({ body: 'Avery, Grade 8' });
+    expect((await feed(notices, 'newp_assign'))[0]).toMatchObject({ body: 'Avery, Grade 8' });
+  });
+  it('H3: early on another login\'s record = 404; a Send with another login\'s early id gets a fresh record', async () => {
+    const { svc, repo } = await setup();
+    await svc.early(QG79, { requestId: ID, firstName: 'Avery', grade: 8, gender: 'f' });
+    await expect(svc.early(QB79, { requestId: ID, firstName: 'Dana', grade: 8, gender: 'm' })).rejects.toMatchObject({ statusCode: 404 });
+    await svc.onSent({ ...SENT, firstName: 'Dana', by: QB79.id });
+    expect(await repo.findById(ID)).toMatchObject({ firstName: 'Avery', sentAt: null });
+    expect((await repo.findAll()).filter((r) => r.firstName === 'Dana' && r.sentAt)).toHaveLength(1);
+  });
+  it('M2: a Send landing between the expire read and its delete keeps the record and writes no "not finished" row', async () => {
+    const s = await setup();
+    await s.svc.early(QG79, { requestId: ID, firstName: 'Avery', grade: 8, gender: 'f' });
+    await s.repo.saveLeader({ newPersonId: ID, leaderId: 'L1', how: 'accept', byUser: QG79.id, byRole: 'quad', createdAt: NOW.toISOString(), letGoAt: null, connectedAt: null });
+    const later = new Date('2026-12-04T15:00:00Z');
+    const lo = s.repo.leadersOf.bind(s.repo);
+    vi.spyOn(s.repo, 'leadersOf').mockImplementationOnce(async (ids) => { s.setNow(later); await s.svc.onSent(SENT); return lo(ids); });
+    await s.svc.expireEarly(later);
+    expect(await s.repo.findById(ID)).toMatchObject({ sentAt: later.toISOString() });
+    expect(await feed(s.notices, 'newp_unfinished')).toHaveLength(0);
   });
 });
