@@ -1,9 +1,9 @@
 // L5 T19-T21: the new-people SPA (G1-4, G1-6, G1-7, G1-14, G1-15, G1-19, CI-?5). Runs the REAL functions against stubs.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { extractFn, loadIndexHtml } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
-const FNS = ['_npHomeDraw', '_npHomeCardHtml', '_npStatsOpen', '_npStatsHtml', '_npAssignable', '_npAssignHtml', '_npAssignOpen', '_npAssign',
+const FNS = ['_npHomeDraw', '_npBanRestore', '_npBanKey', '_npBanDraw', '_npHomeCardHtml', '_npStatsOpen', '_npStatsHtml', '_npAssignable', '_npAssignHtml', '_npAssignOpen', '_npAssign',
   '_npSumLoad', '_npTonightHtml', '_npTonightInner', '_npFind'];
 
 function harness(o: { get?: (p: string) => Promise<any>; role?: string; quad?: string | null; nyOn?: boolean } = {}) {
@@ -162,5 +162,117 @@ describe('L5 T19 CI-?5 New tonight', () => {
 describe('L5 T19 lane-seams: student detail Remove', () => {
   it('a ticked out-of-quad leader shows no Remove to quad oversight (IA-78)', () => {
     expect(extractFn(html, '_sdBodyHtml')).toMatch(/canEdit && _leaderEditable\(/);
+  });
+});
+
+// ── T20: card, Accept, Let go bar, push clear, feed open ──
+const FNS20 = ['_npOpen', '_npCardHtml', '_npAccept', '_npBanKey', '_npBanner', '_npBanDraw', '_npBanRestore', '_npLetGo', '_npClearPush', '_npFeedOpen'];
+function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?: Map<string, string>; get?: (p: string) => Promise<any>; post?: (p: string, b: any) => Promise<any> } = {}) {
+  const S: any = { user: { id: o.uid ?? 'u1', role: 'quad', quad: o.quad === undefined ? 'g79' : o.quad } };
+  const store = o.store ?? new Map<string, string>();
+  const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
+  const body: any[] = [];
+  const mk = () => ({ id: '', className: '', innerHTML: '', remove() { const i = body.indexOf(this); if (i >= 0) body.splice(i, 1); } });
+  const doc = { getElementById: (id: string) => body.find((e) => e.id === id) ?? null, createElement: mk, body: { appendChild: (e: any) => body.push(e) } };
+  const calls: any = { gets: [] as string[], posts: [] as Array<[string, any]>, sheets: [] as string[], fills: [] as string[], picks: 0, stats: 0, tags: [] as string[], closed: 0 };
+  const API = { fresh: (p: string) => { calls.gets.push(p); return o.get ? o.get(p) : Promise.resolve(null); },
+    post: (p: string, b: any) => { calls.posts.push([p, b]); return o.post ? o.post(p, b) : Promise.resolve({ id: 'p1', firstName: 'Avery', grade: 8, quads: ['g79'], onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }); } };
+  const nav = { serviceWorker: { ready: Promise.resolve({ getNotifications: (f: any) => { calls.tags.push(f.tag); return Promise.resolve([{ close: () => calls.closed++ }]); } }) } };
+  const sheetLoad = async (head: string, load: () => Promise<string>) => { let x: string | null = null; try { x = await load(); } catch { x = null; } calls.sheets.push(head + (x ?? 'FAILED')); };
+  const ref: any = { me: o.me === undefined ? 'L1' : o.me };
+  const f = new Function('S', 'API', 'document', 'localStorage', 'navigator', '_sheetLoad', '_moFill', 'busy', 'getMyLeaderId', '_lkIamPick', '_npStatsOpen', 'esc', 'toastErr',
+    `const NP_BANNER_MS = 180000; let NP = { sum: null, stats: null, ban: null };
+    function _gradeWord() { return 'Grade'; }
+    ${['_quadOf'].map((n) => extractFn(html, n)).join('\n')}
+    ${FNS20.map((n) => extractFn(html, n)).join('\n')}
+    return { ${FNS20.join(', ')}, get NP() { return NP; }, set NP(v) { NP = v; } };`);
+  const h = f(S, API, doc, ls, nav, sheetLoad, (x: string) => calls.fills.push(x), (_b: any, w: () => Promise<any>) => w(), () => ref.me,
+    (then: () => void) => { calls.picks++; ref.me = 'L1'; then(); }, () => { calls.stats++; }, (s: any) => String(s ?? '').replace(/</g, '&lt;'), () => {});
+  return { h, S, store, body, calls, ref };
+}
+const card = (x: any = {}) => ({ id: 'p1', firstName: 'Avery', grade: 8, quads: ['g79'], state: 'sent', returning: false, createdAt: '', onWay: [], ...x });
+
+describe('L5 T20 G1-4 / G1-15 card', () => {
+  it('first and second acceptor wording', () => {
+    const t = h20({ me: 'L9' });
+    const o = t.h._npCardHtml(card({ onWay: [{ leaderId: 'L1', name: 'Sam Sample', how: 'accept' }, { leaderId: 'L2', name: 'Jo Codeman', how: 'assign' }] }));
+    expect(o).toContain('Sam Sample is on their way');
+    expect(o).toContain('Jo Codeman is also on their way');
+    expect(o).toContain('Avery, Grade 8');
+    expect(o).toContain(`_npAccept(this,'p1')`);
+  });
+  it('no Accept when this device leader already holds a live row, nor for a login outside the record quad', () => {
+    expect(h20({ me: 'L1' }).h._npCardHtml(card({ onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }))).not.toContain('_npAccept');
+    expect(h20({ quad: 'b79' }).h._npCardHtml(card())).not.toContain('_npAccept');
+    expect(h20({ quad: null }).h._npCardHtml(card())).not.toContain('_npAccept');
+  });
+  it('a 404 says "This person is no longer on the list."; the open clears its own push first (G1-19)', async () => {
+    const t = h20({ get: async () => { throw Object.assign(new Error('x'), { status: 404 }); } });
+    await t.h._npOpen('p1'); await tick();
+    expect(t.calls.sheets[0]).toContain('This person is no longer on the list.');
+    expect(t.calls.gets).toEqual(['/intake/new-people/p1']);
+    expect(t.calls.tags).toEqual(['newp-p1']);
+    expect(t.calls.closed).toBe(1);
+  });
+});
+
+describe('L5 T20 Accept and the Let go bar', () => {
+  it('accept without an "I am" leader opens the picker first, then accepts as that leader', async () => {
+    const t = h20({ me: null });
+    await t.h._npAccept(null, 'p1'); await tick();
+    expect(t.calls.picks).toBe(1);
+    expect(t.calls.posts[0]).toEqual(['/intake/new-people/p1/accept', { leaderId: 'L1' }]);
+  });
+  it('accept posts through busy, redraws the card and shows Let go for 180 s, then it goes', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = h20();
+      expect(extractFn(html, '_npAccept')).toContain('busy(btn, go)');
+      await t.h._npAccept({}, 'p1');
+      expect(t.calls.fills[0]).toContain('Sam is on their way');
+      expect(t.body[0].className).toBe('np-ban');
+      expect(t.body[0].innerHTML).toContain('Let go');
+      vi.advanceTimersByTime(179000);
+      expect(t.body).toHaveLength(1);
+      vi.advanceTimersByTime(2000);
+      expect(t.body).toHaveLength(0);
+      expect(t.store.size).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it('banner storage holds ids and a time only, never a name; another uid on the same phone sees none', async () => {
+    const t = h20();
+    await t.h._npAccept({}, 'p1');
+    const v = t.store.get('ysc.npBan.u1')!;
+    expect(Object.keys(JSON.parse(v)).sort()).toEqual(['id', 'leaderId', 'until']);
+    expect(v).not.toContain('Avery');
+    const other = h20({ uid: 'u2', store: t.store });
+    other.h._npBanRestore();
+    expect(other.body).toHaveLength(0);
+  });
+  it('a reload inside 180 s restores the bar; Let go posts let-go and removes it', async () => {
+    const store = new Map([['ysc.npBan.u1', JSON.stringify({ id: 'p1', leaderId: 'L1', until: Date.now() + 60000 })]]);
+    const t = h20({ store });
+    t.h._npBanRestore();
+    expect(t.body[0].innerHTML).toContain('Let go');
+    await t.h._npLetGo({});
+    expect(t.calls.posts).toEqual([['/intake/new-people/p1/let-go', { leaderId: 'L1' }]]);
+    expect(t.body).toHaveLength(0);
+    expect(store.size).toBe(0);
+    const old = h20({ store: new Map([['ysc.npBan.u1', JSON.stringify({ id: 'p1', leaderId: 'L1', until: Date.now() - 1 })]]) });
+    old.h._npBanRestore();
+    expect(old.body).toHaveLength(0);
+  });
+});
+
+describe('L5 T20 feed open', () => {
+  it('nudge opens stats, unfinished opens nothing, newp (row or ref) opens the card', async () => {
+    const t = h20({ get: async () => card() });
+    t.h._npFeedOpen({ kind: 'newp_nudge', ref: null });
+    expect(t.calls.stats).toBe(1);
+    t.h._npFeedOpen({ kind: 'newp_unfinished', ref: null });
+    expect(t.calls.gets).toEqual([]);
+    await t.h._npFeedOpen({ kind: 'newp', ref: 'p1' });
+    await t.h._npFeedOpen('p2');
+    expect(t.calls.gets).toEqual(['/intake/new-people/p1', '/intake/new-people/p2']);
   });
 });
