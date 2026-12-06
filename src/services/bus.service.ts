@@ -3,7 +3,7 @@ import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
 import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
-import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
+import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
@@ -61,6 +61,10 @@ export interface BusService {
   myCar(ctx: BusCtx): Promise<MyCarView>;
   /** L7 T-5: the driver's car log for their car tonight (or ?date= trip); a finished bus night is refused. */
   saveCarLog(ctx: BusCtx, input: unknown): Promise<MyCarView>;
+  /** L7 G2-5/G2-10: door ids of tonight's recent riders not yet riding or asked. Ids only. Empty off a bus night. */
+  liftCandidates(ctx: BusCtx): Promise<{ personIds: string[] }>;
+  /** Claim (no `lift`): `ask` true for exactly one caller per student per night. Yes (`lift: true`): tonight's Unassigned. */
+  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true }>;
   pendingGuests(ctx: BusCtx): Promise<PendingGuestView[]>;
   linkGuest(ctx: BusCtx, guestId: string, input: unknown): Promise<void>;
   dismissGuest(ctx: BusCtx, guestId: string): Promise<void>;
@@ -91,7 +95,7 @@ export interface BusConsentStatus { year: number; lastChecked: string; lastNew: 
 /** F4 (pre-flight): structural, so this lane needs no NewYouthService type; Task 10 wires the real one. */
 export type BusConsentSender = { sendBusConsent(actor: Actor, input: unknown): Promise<{ result: 'sent' | 'failed' | 'unconfirmed' | 'skipped';
   dropoff: string | null; queued?: boolean; repeat?: boolean }> };
-export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles'>; newYouth?: BusConsentSender }
+export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles' | 'roster'>; newYouth?: BusConsentSender }
 type ConsentFn = (who: { studentId: string | null; guestId: string | null }, at?: Pick<BusRunRider, 'snapAddress' | 'runVehicleId'>) => BusConsentView;
 
 /** BUS-2: one mapper for the three saved-address lists. A bus row (vehicleId) reads as "Bus drop off" — never a street. */
@@ -164,6 +168,7 @@ const MyCarStopsIn = z.object({ riderIds: z.array(z.string()), removeIds: z.arra
 const LinkIn = z.object({ studentId: z.string().min(1) });
 const DroppedIn = z.object({ dropped: z.boolean(), at: z.string().datetime().optional() });
 const ElsewhereIn = z.object({ note: z.string().trim().max(200).nullable() });
+const LiftIn = z.object({ personId: z.string().min(1).max(40), lift: z.literal(true).optional() });
 const CarLogIn = z.object({
   note: z.string().trim().max(500).default(''),
   warnings: z.array(z.object({ kind: z.enum(['alone', 'female', 'consent']), riderId: z.string().nullable().default(null),
@@ -610,6 +615,24 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       riders.map((r) => ({ id: r.id, gender: r.snapGender, consentOk: !c.modules.busConsentForm || cv(r).current })));
   }
   const warnKey = (w: BusWarning) => `${w.kind}:${w.riderId ?? ''}`;
+
+  /** L7: each person's latest ride in the RECENT_RIDE_DAYS before this run (that night itself excluded). */
+  async function recentRides(run: BusRun): Promise<Map<string, { date: string; fleetVehicleId: string | null }>> {
+    const from = addDays(run.serviceDate, -RECENT_RIDE_DAYS);
+    const runs = (await bus.listRuns()).filter((r) => r.serviceDate >= from && r.serviceDate < run.serviceDate);
+    const ids = runs.map((r) => r.id);
+    const [riders, vehicles] = await Promise.all([bus.listRunRidersOf(ids), bus.listRunVehiclesOf(ids)]);
+    return latestRides(runs, riders, vehicles);
+  }
+  /** L7 lift popup: tonight's run and who may be asked. null off a bus night or with no door link (checked before ensureRun). */
+  async function liftNight(ctx: BusCtx, c: MinistryConfig) {
+    if (!ext.link || !isServiceDay(localDay(ctx.localNow), c.structure.serviceDayOfWeek)) return null;
+    const run = await ensureRun(ctx, c);
+    const [recent, tonight, roster] = await Promise.all([recentRides(run), bus.listRunRiders(run.id), ext.link.roster()]);
+    const riding = new Set(tonight.filter((r) => !r.notRiding && r.studentId).map((r) => r.studentId!));
+    return { run, tonight, roster: roster.filter((r) => r.active && r.studentId),
+      isCandidate: (studentId: string) => recent.has(`s:${studentId}`) && !riding.has(studentId) };
+  }
 
   // "add a rider" flow does (resolveAddress + the race-safe upsert) — shared by addRider and
   // own-car's newRiders so a junior leader's own-car search adds someone the same way bus:roster
@@ -1541,6 +1564,33 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         carLog: { note: v.note, riderIds, warnings, savedAt: nowIso() } });
       await touch(ctx, run);
       return svc.myCar(ctx);
+    },
+    async liftCandidates(ctx) {
+      const c = await gate(ctx, 'bus:use');
+      const night = await liftNight(ctx, c);
+      if (!night) return { personIds: [] };
+      const asked = new Set((await bus.listLiftAsks(night.run.id)).map((a) => a.studentId));
+      return { personIds: night.roster.filter((r) => night.isCandidate(r.studentId!) && !asked.has(r.studentId!)).map((r) => r.personId) };
+    },
+    async lift(ctx, input) {
+      // G2-10 (L7-9): bus:use on purpose (the door may be a junior login); narrow write, nothing about the student comes back.
+      const c = await gate(ctx, 'bus:use');
+      const v = parseIn(LiftIn, input);
+      const night = await liftNight(ctx, c);
+      const studentId = night?.roster.find((r) => r.personId === v.personId)?.studentId ?? null;
+      const notListed = () => { if (v.lift) throw new BadRequestError('Not on the lift list'); return { ask: false }; };
+      if (!night || !studentId) return notListed();
+      const { run } = night;
+      if (!v.lift) return night.isCandidate(studentId) ? { ask: await bus.insertLiftAskIfAbsent(run.id, studentId) } : { ask: false };
+      // Review S4: already riding tonight (an earlier yes, or a coordinator placed them) -> done, the row is not touched.
+      if (night.tonight.some((r) => r.studentId === studentId && !r.notRiding)) return { ok: true as const };
+      if (!night.isCandidate(studentId)) return notListed();
+      if (lockActive(run)) throw lockConflict(run);
+      const addressId = (await bus.listAddresses({ studentId }))[0]?.id; // newest lastUsedAt first; none = placed bare (Fix address)
+      await placeRider(ctx, run, { studentId, ...(addressId ? { addressId } : {}) });
+      await bus.setLiftNeeded(run.id, studentId);
+      await touch(ctx, run);
+      return { ok: true as const };
     },
     async pendingGuests(ctx) {
       await gate(ctx, 'bus:analysis');

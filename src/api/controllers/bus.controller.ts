@@ -50,6 +50,8 @@ export function makeBusController(deps: { bus: BusService }) {
     setDropped: (r: HttpRequest) => b.setDropped(ctxOf(r), p(r, 'id'), r.body),
     setElsewhere: (r: HttpRequest) => b.setElsewhere(ctxOf(r), p(r, 'id'), r.body),
     saveCarLog: (r: HttpRequest) => b.saveCarLog(ctxOf(r), r.body),
+    liftCandidates: (r: HttpRequest) => b.liftCandidates(ctxOf(r)),
+    lift: (r: HttpRequest) => b.lift(ctxOf(r), r.body),
     consentStatus: (r: HttpRequest) => b.consentStatus(ctxOf(r)),
     consentSubmit: (r: HttpRequest) => b.consentSubmit(ctxOf(r), r.body),
     consentCheck: (r: HttpRequest) => b.consentCheck(ctxOf(r)),

@@ -228,6 +228,8 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/bus/search',               auth: true, handler: (r) => busCtl.search(r) },
     { method: 'GET',    path: '/bus/my-car',               auth: true, handler: (r) => busCtl.myCar(r) },
     { method: 'POST',   path: '/bus/my-car/log',           auth: true, scope: ruling("G2-7: the driver's own car; its riders are of any quad"), handler: (r) => busCtl.saveCarLog(r) },
+    { method: 'GET',    path: '/bus/lift',                 auth: true, handler: (r) => busCtl.liftCandidates(r) },
+    { method: 'POST',   path: '/bus/lift',                 auth: true, scope: ruling('G2-10: the popup goes to the person checking in, any quad; narrow write, no student data back'), handler: (r) => busCtl.lift(r) },
     { method: 'POST',   path: '/bus/riders',               auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.addRider(r) },
     { method: 'PATCH',  path: '/bus/riders/:id',           auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.updateRider(r) },
     { method: 'GET',    path: '/bus/riders/:id/addresses', auth: true, handler: (r) => busCtl.riderAddresses(r) },
