@@ -42,7 +42,7 @@ describe('Junior/Senior Home grade control', () => {
 describe('R5 leader switch / login snaps the grade filter to the leader\'s own grades', () => {
   const mk = (stale: any, local: any = {}) => {
     const calls: string[] = ((globalThis as any).__calls = []);
-    const f = loadFns(['getMyLeaderId', '_vgActive', 'setMyLeaderId', '_vgSnap', '_vgLeader', '_vgGrades', '_vgSave'], `
+    const f = loadFns(['getMyLeaderId', '_vgActive', 'setMyLeaderId', '_vgSnap', '_gsServer', '_vgLeader', '_vgGrades', '_vgSave'], `
       const store = { yap_leader_id: 'old' };
       const localStorage = { getItem(k) { return store[k] ?? null; }, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } };
       const S = { user: { role: 'quad', quad: 'g79' } };
