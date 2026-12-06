@@ -96,7 +96,7 @@ async function setup() {
   const connections = new InMemoryConnectionRepository(), students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository({ now: () => NOW });
   for (const l of [leader('L1'), leader('L2'), leader('L3')]) await leaders.save(l);
   const errorLog = { record: vi.fn(async () => {}) };
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, notices, alerts: { run: async () => ({}) as never }, errorLog,
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, users: new InMemoryUserRepository(), dnc: { contact: async () => ({ state: 'unmarked' }) as never }, notices, alerts: { run: async () => ({}) as never }, errorLog,
     limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
   /** A roster row for Avery Sample (grade 8, female), matched to student `sid` when given. */
   const seed = async (sid?: string, createdAt = OLD) => {
