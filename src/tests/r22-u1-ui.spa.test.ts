@@ -88,7 +88,7 @@ describe('Import tile (RV2 B)', () => {
     it(`${role}: no Import tile on Home, but navItems (the sidebar the console clicks) keeps Import`, () => {
       const n = nav(role, { prayers: true, bus: true });
       expect(ids(n._homeTiles({ role }))).not.toContain('import');
-      expect(ids(n._homeTiles({ role }))).toContain('students');
+      // L4 T8: Students is a nav tab now, not a Home quick tile
       expect(n.navItems().find((x: any) => x.id === 'import')).toMatchObject({ id: 'import', label: 'Import' });
     });
   }

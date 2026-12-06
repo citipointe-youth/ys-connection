@@ -69,7 +69,7 @@ describe('New youth SPA', () => {
     }
   });
   it('junior leaders may open the page', () => {
-    expect(html).toMatch(/\['home','my-students','at-risk','prayers','birthdays','bus','new-youth'\]/);
+    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'\]/); // L4 T8
   });
 });
 
@@ -339,25 +339,26 @@ describe('_nyOn: who sees the New person screen', () => {
 });
 
 describe('bottom nav order', () => {
-  it('quad: Home | Health | My Connections | Prayers | Setup', () => {
+  // L4 T8 (HC-X1): Health, My Connections and Student Search are one Students tab; Setup is Connect.
+  it('quad: Home | Students | Prayers | Connect | Trends', () => {
     const n = navFns(modeOf('off', 'quad'));
-    expect(ids(n.bottomNavItems())).toEqual(['home', 'at-risk', 'my-students', 'prayers', 'leaders']);
-    expect(ids(n.navItems())).toEqual(['home', 'at-risk', 'my-students', 'prayers', 'leaders', 'trends', 'students', 'birthdays']);
+    expect(ids(n.bottomNavItems())).toEqual(['home', 'students', 'prayers', 'leaders', 'trends']);
+    expect(ids(n.navItems())).toEqual(['home', 'students', 'prayers', 'leaders', 'trends', 'birthdays']);
   });
-  it('leader: Home | More | Health | My Connections | Birthdays (Y5: More always, for Change password)', () => {
+  it('leader: Home | More | Students | Birthdays (Y5: More always, for Change password)', () => {
     const n = navFns(modeOf('off', 'leader'));
-    expect(ids(n.bottomNavItems())).toEqual(['home', 'more', 'at-risk', 'my-students', 'birthdays']);
+    expect(ids(n.bottomNavItems())).toEqual(['home', 'more', 'students', 'birthdays']);
   });
   it('the swap keeps each item id, icon, label and mbl as they were', () => {
     const g = navFns(modeOf('off', 'quad')).navItems();
     expect(g.find((i) => i.id === 'prayers')).toMatchObject({ ic: 'pray', label: 'Prayers', mbl: 'Prayers' });
-    expect(g.find((i) => i.id === 'my-students')).toMatchObject({ ic: 'users', label: 'My Connections' });
+    expect(g.find((i) => i.id === 'students')).toMatchObject({ ic: 'users', label: 'Students', mbl: 'Students' });
   });
   it('oversight and admin keep their order', () => {
     // r22 U1 (operator): an oversight always gets More (it always holds Import).
-    expect(ids(navFns(modeOf('off', 'oversight')).bottomNavItems())).toEqual(['home', 'at-risk', 'more', 'trends', 'leaders']);
+    expect(ids(navFns(modeOf('off', 'oversight')).bottomNavItems())).toEqual(['home', 'students', 'more', 'trends', 'leaders']);
     // 2026-10-14: Elvanto link moved to an Admin tab, so with every module off the admin's slot is plain Prayers again.
-    expect(ids(navFns(modeOf('off', 'admin')).bottomNavItems())).toEqual(['home', 'at-risk', 'prayers', 'leaders', 'admin']);
+    expect(ids(navFns(modeOf('off', 'admin')).bottomNavItems())).toEqual(['home', 'students', 'prayers', 'leaders', 'admin']);
   });
   it('the shell builds both navs from _navClick, so desktop and bottom agree', () => {
     const shell = extractFn(html, '_initShell');

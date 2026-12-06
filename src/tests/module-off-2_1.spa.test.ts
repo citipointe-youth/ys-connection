@@ -124,7 +124,7 @@ async function renderGo(page: string, modules: Record<string, unknown>) {
     get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k as string] : NOOP),
   });
   // eslint-disable-next-line no-new-func
-  await new Function('__env', `with (__env) { ${['_modOn', '_prayersOn', '_noticesOn', 'render'].map((n) => extractFn(HTML, n)).join('\n')}\n return render(); }`)(scope);
+  await new Function('__env', `with (__env) { ${['_modOn', '_prayersOn', '_noticesOn', '_noticeSender', 'render'].map((n) => extractFn(HTML, n)).join('\n')}\n return render(); }`)(scope);
   return went;
 }
 describe('OFF-routes (client): the page dispatcher sends an off page Home', () => {

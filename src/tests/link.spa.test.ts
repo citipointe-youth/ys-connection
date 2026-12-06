@@ -156,7 +156,7 @@ describe('F1.1 switch and More entries', () => {
   });
   it('link pages are routed, and a junior leader may open the door screen only', () => {
     expect(html).toContain("else if (String(p).indexOf('link-') === 0) await renderLink(p);");
-    expect(html).toContain("['home','my-students','at-risk','prayers','birthdays','bus','new-youth'].includes(p) && p !== 'link-checkin'");
+    expect(html).toContain("['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin'"); // L4 T8
   });
 });
 
