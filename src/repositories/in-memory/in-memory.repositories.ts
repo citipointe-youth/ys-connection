@@ -117,6 +117,15 @@ export class InMemoryLeaderRepository
   extends InMemoryBaseRepository<Leader>
   implements ILeaderRepository
 {
+  // Step 7 AD-X2: container.ts passes the connections FK cascade (Postgres ON DELETE CASCADE) so memory mode matches.
+  constructor(private onDelete?: (id: string) => Promise<void>) { super(); }
+
+  override async delete(id: string): Promise<boolean> {
+    const ok = await super.delete(id);
+    if (ok && this.onDelete) await this.onDelete(id);
+    return ok;
+  }
+
   async findActive(): Promise<Leader[]> {
     return Array.from(this.store.values())
       .filter((l) => l.active)

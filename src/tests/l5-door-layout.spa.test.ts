@@ -144,7 +144,7 @@ describe('step 7 touch door keeps the search focused (FL-B5, FL-?1)', () => {
     const btn = tap(row({ checkedIn: false }), 'Check in');
     const handler = /onmousedown="([^"]+)"/.exec(btn)![1];
     let prevented = false;
-    new Function('event', handler)({ preventDefault: () => { prevented = true; } });
+    new Function('event', handler!)({ preventDefault: () => { prevented = true; } });
     if (!prevented) b.env.document.activeElement = {}; // the browser would focus the button
     withStubs(['_lkDoorRefocus', '_lkFine'], b.env)._lkDoorRefocus();
     expect(b.env.document.activeElement).toBe(b.el);
