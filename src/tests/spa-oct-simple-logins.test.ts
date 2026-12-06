@@ -237,10 +237,10 @@ describe('S1.4 the filter on six screens (quad login, filter [8])', () => {
   it('each screen renders _vgBar and applies its helper', () => {
     const src = loadIndexHtml();
     const uses: Record<string, string[]> = {
-      renderAtRisk: ['_vgBar()', '_vgStudents('],
       renderUpcomingBirthdays: ['_vgBar()', '_vgStudents('],
-      renderStudentView: ['_vgBar()'],
-      _visStudents: ['_vgStudents('],
+      renderStudentView: ["_gsBar('students')"], // L4 T7: one Students screen, Health is a view
+      _stuFilter: ['_vgStudents(', '_gsGrades()'],
+      _visStudents: ['_stuFilter('],
       renderConnectView: ['_vgBar()', '_vgLeaders(', '_vgStudents('],
       _prayersHtml: ['_vgBar()', '_vgPrayers('],
       // L4 T3 (HC-X3): Home draws the shared grade control; a quad with an "I am" reads the server pick.
@@ -254,7 +254,6 @@ describe('S1.4 the filter on six screens (quad login, filter [8])', () => {
   });
   it('not narrowed: My Connections, Bus, Connection Audit (Trends takes the filter from 14 Nov 2026, operator request)', () => {
     const src = loadIndexHtml();
-    for (const fn of ['renderMyStudents']) expect(extractFn(src, fn)).not.toMatch(/_vg[A-Za-z]/);
     expect(extractFn(src, 'renderTrends')).toContain('_vgBar()');
   });
 });

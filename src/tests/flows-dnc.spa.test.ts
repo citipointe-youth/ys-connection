@@ -262,7 +262,8 @@ describe('R1 student badge + banner', () => {
     expect(extractFn(src, 'showStudentDetail')).toContain('${dncBanner(s)}');
     expect(extractFn(src, '_followupListHtml')).toContain('dncChip(s)');
     expect(extractFn(src, '_scopedWeeklyBirthdays')).toContain('dnc: !!s.dnc');
-    expect((src.match(/dncChip\(s\)/g) || []).length).toBeGreaterThanOrEqual(7);
+    expect(extractFn(src, 'studentRow')).toContain('dncChip(s)'); // L4 T7: My connections, Health and All share studentRow
+    expect((src.match(/dncChip\(s\)/g) || []).length).toBeGreaterThanOrEqual(5);
   });
 });
 

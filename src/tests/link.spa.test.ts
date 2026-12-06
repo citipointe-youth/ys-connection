@@ -1252,12 +1252,11 @@ describe('F1 fix: "I am" switch guard (ledger 18)', () => {
     expect(html).toContain('onclick="_lkSwitchGuard(null).then((ok) => { if (ok) _busIdentityChanged(null); })"');
     expect(html).toContain(`onchange="_lkSwitchGuard(this.value || null).then((ok) => { if (ok) _busIdentityChanged(this.value); else this.value = getMyLeaderId() || ''; })"`);
     expect(extractFn(html, 'setMyLeaderId')).not.toMatch(/async|await/);
-    for (const fn of ['_homeNotYou', 'chooseHomeLeader', '_msNotYou', '_msPickLeader', '_lkIamUse']) {
+    for (const fn of ['_homeNotYou', 'chooseHomeLeader', '_lkIamUse']) { // L4 T7: My Connections' Showing never sets the I am
       expect(extractFn(html, fn)).toContain('_lkSwitchLeader(');
     }
     expect(html).toContain('onclick="_homeNotYou()">Not you?</button>');
-    expect(html).toContain('onclick="_msNotYou()">Not you?</button>');
-    expect(html).toContain('onchange="_msPickLeader(this.value)"');
+    expect(extractFn(html, '_stuShow')).not.toContain('setMyLeaderId');
   });
 });
 

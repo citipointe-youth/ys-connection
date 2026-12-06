@@ -206,11 +206,8 @@ describe('T5 scope', () => {
     expect(prayers(OV, false)).toContain("setPrayerFilter('gender'");
   });
   it('Health and Students chip sets follow _quadOf/_seesAll', () => {
-    for (const fn of ['renderAtRisk', 'renderStudentView']) {
-      const src = extractFnRaw(HTML, fn);
-      expect(src, fn).toMatch(/_quadOf\(u\)/);
-      expect(src, fn).toMatch(/_seesAll\(u\) \? \['male', ?'female'\]/);
-    }
+    // L4 T7: Health is a view of renderStudentView; grades come from the shared pick (_gsScope uses _quadOf).
+    expect(extractFnRaw(HTML, 'renderStudentView')).toMatch(/if \(_seesAll\(u\)\) body \+= `<div class="filter-row">/);
   });
   it('quad single-grade Home survives: the real login feeds the hero gender, tiles and birthdays (review S1)', () => {
     const src = extractFnRaw(HTML, '_renderHomeInner');
