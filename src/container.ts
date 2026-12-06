@@ -361,7 +361,10 @@ export async function buildContainer(): Promise<Container> {
       // N4: the PII purges run before the roster-heavy rematch (one 10 s budget)
       { name: 'newp-expire', run: () => newPeople.expireEarly(new Date()) }, { name: 'newp-close', run: () => newPeople.closeUnmatched(new Date()) },
       { name: 'newp-purge', run: () => newPeople.purgeOld(new Date()) }, { name: 'newp-rematch', run: () => newPeople.rematch() },
-      { name: 'newp-nudge', run: () => newPeople.nudgeData(new Date()) }] });
+      { name: 'newp-nudge', run: () => newPeople.nudgeData(new Date()) },
+      // L7 G2-9: last; each job is isolated. A purge leaves one count-only Error log line (review-L7-T8 #3).
+      { name: 'busRetention', run: async () => { const n = await busSvc.purgeOldRuns(new Date());
+        if (n) await errorLog.record({ category: 'server', code: 'bus-retention', route: 'housekeep:busRetention', count: n }); } }] });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,
     auditFeed: () => connectionAudit.checkFeed() });

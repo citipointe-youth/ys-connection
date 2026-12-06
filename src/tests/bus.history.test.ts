@@ -280,3 +280,126 @@ describe('trip logging (BUS-1)', () => {
     expect(own.skipped).toEqual([{ name: 'Jess Tran', car: 'Van' }]);
   });
 });
+
+// L7 T7 (G2-9): who sees the car logs. Oversight/admin: every log in Past. A driver: their own cars in My past car logs.
+describe('L7 T7: car logs in Past', () => {
+  async function night() {
+    const f = await fixture();
+    const A = await f.car('Van A', 8, ['L1']), B = await f.car('Van B', 8, ['L2']);
+    const a = await f.rider('s1'), b = await f.rider('s2');
+    await f.svc.moveRider(f.admin, a.id, { runVehicleId: A }); await f.svc.moveRider(f.admin, b.id, { runVehicleId: B });
+    await f.svc.saveCarLog(f.at('quad', WK1, 'L1'), { note: 'Quiet', warnings: [{ kind: 'consent', riderId: a.id, note: 'Form coming' }] });
+    await f.svc.setElsewhere(f.at('quad', WK1, 'L1'), a.id, { note: 'Corner shop' });
+    return { ...f, A, B, a, b };
+  }
+  it('history().logs has the logged and the unlogged car; consent names from snapName; rides carry droppedElsewhere', async () => {
+    const f = await night();
+    const h = await f.svc.history(f.at('admin', WK2));
+    const logA = h.logs.find((l) => l.runVehicleId === f.A)!, logB = h.logs.find((l) => l.runVehicleId === f.B)!;
+    expect(logA).toMatchObject({ date: '2026-10-09', car: 'Van A', leaders: ['Tom'], loggedBy: 'Tom', savedBy: 'Tom', note: 'Quiet' });
+    expect(logA.loggedAt).not.toBeNull();
+    expect(logA.warnings).toContainEqual({ kind: 'consent', name: 'Jess Tran', note: 'Form coming' });
+    expect(logA.warnings).toContainEqual({ kind: 'alone', name: null, note: null });
+    expect(logB).toMatchObject({ car: 'Van B', loggedAt: null, loggedBy: null, savedAt: null, savedBy: null, note: '', warnings: [] });
+    expect(h.rides.find((r) => r.riderId === f.a.id)!.droppedElsewhere).toBe('Corner shop');
+    expect(h.rides.find((r) => r.riderId === f.b.id)!.droppedElsewhere).toBeNull();
+  });
+  it('a warning whose rider row is gone shows no name', async () => {
+    const f = await night();
+    await f.bus.saveCarLog(f.B, { loggedAt: '2026-10-09T09:00:00.000Z', loggedBy: 'Sarah', carLog: { note: '', riderIds: [],
+      warnings: [{ kind: 'consent', riderId: 'gone', note: 'x' }], savedAt: '2026-10-09T09:00:00.000Z', savedBy: 'Sarah' } });
+    const h = await f.svc.history(f.at('admin', WK2));
+    expect(h.logs.find((l) => l.runVehicleId === f.B)!.warnings).toEqual([{ kind: 'consent', name: null, note: 'x' }]);
+  });
+  it('quad oversight gets every log (L7-3, provisional)', async () => {
+    const f = await night();
+    const base = f.at('oversight', WK2);
+    const h = await f.svc.history({ ...base, actor: { ...base.actor, quad: 'g1012' } });
+    expect(h.logs.map((l) => l.runVehicleId).sort()).toEqual([f.A, f.B].sort());
+  });
+});
+
+describe('L7 T7: myLogs', () => {
+  async function nights() {
+    const f = await fixture();
+    const A = await f.car('Van A', 8, ['L1', 'L2']);
+    const a = await f.rider('s1'), b = await f.rider('s2'), c = await f.rider('s3');
+    await f.svc.moveRider(f.admin, a.id, { runVehicleId: A }); await f.svc.moveRider(f.admin, b.id, { runVehicleId: A });
+    await f.svc.setDropped(f.at('quad', WK1, 'L1'), a.id, { dropped: true });
+    await f.svc.setElsewhere(f.at('quad', WK1, 'L1'), b.id, { note: 'Corner shop' });
+    await f.svc.saveCarLog(f.at('quad', WK1, 'L1'), { note: 'Wk1' });
+    // Week 2 (built in the repo): L1's own car with a rider, and L4's car that names L1 only in leaderSnap (logged, no riders left).
+    await f.svc.getRun(f.at('admin', WK2));
+    const run2 = (await f.bus.listRuns()).find((r) => r.serviceDate === '2026-10-16')!;
+    const base = { runId: run2.id, vehicleId: null, seats: 4, plate: null, running: true, endsAt: 'church' as const, endsAddress: null,
+      endsPlaceId: null, colourIndex: 0, locked: false, kind: 'car' as const, loggedAt: null, loggedBy: null, carLog: null };
+    await f.bus.saveRunVehicle({ ...base, id: 'rv-own', ownerLeaderId: 'L1', name: 'Own car', leaderIds: [], leaderSnap: [] });
+    await f.bus.saveRunVehicle({ ...base, id: 'rv-snap', ownerLeaderId: 'L4', name: 'Snap car', leaderIds: [], leaderSnap: [{ id: 'L1', name: 'Tom', gender: 'male' }] });
+    await f.bus.saveCarLog('rv-snap', { loggedAt: '2026-10-16T09:00:00.000Z', loggedBy: 'Ben', carLog: { note: '', riderIds: [], warnings: [],
+      savedAt: '2026-10-16T09:00:00.000Z', savedBy: 'Ben' } });
+    await f.bus.saveRunRider({ ...(await f.bus.getRunRider(c.id))!, runId: run2.id, runVehicleId: 'rv-own', stopOrder: 1 });
+    return f;
+  }
+  it('owner, leaderIds member and leaderSnap-only all count; newest first; no address or mobile', async () => {
+    const f = await nights();
+    const out = await f.svc.myLogs(f.at('quad', WK3, 'L1'));
+    expect(out.logs.map((l) => l.car).sort()).toEqual(['Own car', 'Snap car', 'Van A']);
+    expect(out.logs.map((l) => l.date)).toEqual(['2026-10-16', '2026-10-16', '2026-10-09']);
+    const wk1 = out.logs.find((l) => l.car === 'Van A')!;
+    expect(wk1).toMatchObject({ trip: false, note: 'Wk1', loggedBy: 'Tom' });
+    expect(wk1.riders.map((r) => [r.name, r.grade, !!r.droppedAt, r.droppedElsewhere]))
+      .toEqual([['Jess Tran', 9, true, null], ['Sam Ode', 8, false, 'Corner shop']]);
+    for (const r of [...wk1.riders, ...out.logs.find((l) => l.car === 'Own car')!.riders])
+      expect(Object.keys(r).sort()).toEqual(['droppedAt', 'droppedElsewhere', 'grade', 'name', 'since']);
+  });
+  it('tonight is not listed; another leader sees only their own; no "I am": nothing', async () => {
+    const f = await nights();
+    expect((await f.svc.myLogs(f.at('quad', WK2, 'L1'))).logs.map((l) => l.car)).toEqual(['Van A']); // 16 Oct is tonight
+    expect((await f.svc.myLogs(f.at('quad', WK3, 'L2'))).logs.map((l) => l.car)).toEqual(['Van A']);
+    expect((await f.svc.myLogs(f.at('quad', WK3, 'L4'))).logs.map((l) => l.car)).toEqual(['Snap car']); // owner
+    expect((await f.svc.myLogs(f.at('quad', WK3, 'L3'))).logs).toEqual([]);
+    expect((await f.svc.myLogs(f.at('quad', WK3))).logs).toEqual([]);
+  });
+});
+
+// L7 fixer: the past log reads as it was saved (fable #7), survives the car being turned off (review-L7 #1),
+// and "My past car logs" lists only days before today (review-L7 #4).
+describe('L7 fixer: past car logs', () => {
+  async function logged() {
+    const f = await fixture();
+    const A = await f.car('Van A', 8, ['L1']), B = await f.car('Van B', 8, ['L2']);
+    const a = await f.rider('s1'), b = await f.rider('s2'), c = await f.rider('s3');
+    await f.svc.moveRider(f.admin, a.id, { runVehicleId: A }); await f.svc.moveRider(f.admin, b.id, { runVehicleId: A });
+    await f.svc.moveRider(f.admin, c.id, { runVehicleId: B });
+    await f.svc.saveCarLog(f.at('quad', WK1, 'L1'), { note: 'Wk1' });
+    const runId = (await f.svc.getRun(f.admin)).run.id;
+    return { ...f, A, B, a, b, c, runId };
+  }
+  it('a logged car turned off later keeps its log in Past and My past car logs', async () => {
+    const f = await logged();
+    await f.svc.updateRunVehicle(f.admin, f.A, { running: false });
+    const h = await f.svc.history(f.at('admin', WK2));
+    expect(h.logs.find((l) => l.runVehicleId === f.A)).toMatchObject({ note: 'Wk1' });
+    const mine = (await f.svc.myLogs(f.at('quad', WK2, 'L1'))).logs;
+    expect(mine.map((l) => [l.car, l.riders.map((r) => [r.name, r.since])])).toEqual([['Van A', [['Jess Tran', 'moved'], ['Sam Ode', 'moved']]]]);
+  });
+  it('the rider list is the one saved; a rider moved off or put on since is marked; the log carries its ids and colour', async () => {
+    const f = await logged();
+    await f.svc.editPastRider(f.at('admin', WK2), f.runId, f.b.id, { runVehicleId: null });
+    await f.svc.editPastRider(f.at('admin', WK2), f.runId, f.c.id, { runVehicleId: f.A });
+    const log = (await f.svc.myLogs(f.at('quad', WK2, 'L1'))).logs[0]!;
+    expect(log.riders.map((r) => [r.name, r.since])).toEqual([['Jess Tran', null], ['Sam Ode', 'moved'], ['Riley Kim', 'added']]);
+    const past = (await f.svc.history(f.at('admin', WK2))).logs.find((l) => l.runVehicleId === f.A)!;
+    expect(past.riderIds.sort()).toEqual([f.a.id, f.b.id].sort());
+    expect(typeof past.colour).toBe('number');
+  });
+  it('a trip logged today is not a past log until tomorrow', async () => {
+    const f = await fixture();
+    const TUE = '2026-10-13T19:00';
+    const trip = { ...f.at('quad', TUE, 'L1'), tripDate: '2026-10-13' };
+    await f.svc.saveOwnCar(trip, { car: { name: 'Sample car', seats: 5, endsAt: 'church' }, riderIds: [], newRiders: [{ studentId: 's3' }] });
+    await f.svc.saveCarLog(trip, { note: 'Trip' });
+    expect((await f.svc.myLogs(f.at('quad', TUE, 'L1'))).logs).toEqual([]);
+    expect((await f.svc.myLogs(f.at('quad', '2026-10-14T19:00', 'L1'))).logs.map((l) => l.note)).toEqual(['Trip']);
+  });
+});

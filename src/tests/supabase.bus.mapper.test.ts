@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, beforeAll } from 'vitest';
-import { busCrypt, toPrefs, encSnapAddress, decSnapAddress, toRunVehicle, toVehicle, toAddress } from '../repositories/supabase/supabase.bus';
+import { busCrypt, toPrefs, encSnapAddress, decSnapAddress, toRunVehicle, toVehicle, toAddress, toRider } from '../repositories/supabase/supabase.bus';
 
 beforeAll(() => {
   process.env['FIELD_ENCRYPTION_KEY'] = Buffer.alloc(32, 2).toString('base64');
@@ -80,5 +80,28 @@ describe('BUS-2 charter bus (migration 0038)', () => {
     const sql = readFileSync(join(__dirname, '..', '..', 'supabase', 'migrations', '0038_bus_charter.sql'), 'utf8');
     expect(sql).not.toMatch(/drop |rename |alter column|concurrently/i);
     expect((sql.match(/add column if not exists/gi) ?? []).length).toBe(3);
+  });
+});
+
+describe('L7 0066: car log and dropped elsewhere are encrypted per row', () => {
+  const rvRow = { id: 'rv1', run_id: 'r1', vehicle_id: null, owner_leader_id: null, name: 'Van', seats: 8, plate: null, running: true,
+    leader_ids: [], ends_at: 'church', ends_address: null, ends_place_id: null, colour_index: 0, leader_snap: [] };
+  const riderRow = { id: 'x1', run_id: 'r1', student_id: 's1', guest_id: null, address_id: null, run_vehicle_id: null, stop_order: null,
+    pinned: false, added_by: 'x', added_at: '2026-10-09T00:00:00Z', snap_name: 'Sam Sample', snap_grade: 9, snap_gender: 'male',
+    snap_address: ' ', snap_place_id: null, dropped_at: null, dropped_by: null, not_riding: false, no_show: false, note: null, was_guest: false };
+  const log = { note: 'Mum met us', riderIds: ['x1'], warnings: [{ kind: 'alone', riderId: null, note: 'ok' }], savedAt: '2026-10-09T09:00:00.000Z', savedBy: 'Tom' };
+
+  it('car_log round-trips under its own AAD; another row cannot read it; null stays null', () => {
+    const ct = busCrypt.enc(JSON.stringify(log), 'bus_run_vehicles:car_log:rv1');
+    const v = toRunVehicle({ ...rvRow, logged_at: '2026-10-09T08:00:00Z', logged_by: 'Pat', car_log: ct });
+    expect([v.loggedAt, v.loggedBy, v.carLog]).toEqual(['2026-10-09T08:00:00Z', 'Pat', log]);
+    expect(() => toRunVehicle({ ...rvRow, id: 'rv2', car_log: ct })).toThrow();
+    expect([toRunVehicle(rvRow).loggedAt, toRunVehicle(rvRow).loggedBy, toRunVehicle(rvRow).carLog]).toEqual([null, null, null]);
+  });
+  it('dropped_elsewhere round-trips as note does; null reads as null', () => {
+    const ct = busCrypt.enc('At the park', 'bus_run_riders:dropped_elsewhere:x1');
+    expect(toRider({ ...riderRow, dropped_elsewhere: ct }).droppedElsewhere).toBe('At the park');
+    expect(() => toRider({ ...riderRow, id: 'x2', dropped_elsewhere: ct })).toThrow();
+    expect(toRider(riderRow).droppedElsewhere).toBeNull();
   });
 });
