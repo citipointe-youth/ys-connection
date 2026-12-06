@@ -171,7 +171,7 @@ const MyCarStopsIn = z.object({ riderIds: z.array(z.string()), removeIds: z.arra
 const LinkIn = z.object({ studentId: z.string().min(1) });
 const DroppedIn = z.object({ dropped: z.boolean(), at: z.string().datetime().optional() });
 const ElsewhereIn = z.object({ note: z.string().trim().max(200).nullable() });
-const LiftIn = z.object({ personId: z.string().min(1).max(40), lift: z.literal(true).optional() });
+const LiftIn = z.object({ personId: z.string().min(1).max(40), lift: z.literal(true).optional(), claim: z.string().min(8).max(64).optional() });
 const CarLogIn = z.object({
   note: z.string().trim().max(500).default(''),
   warnings: z.array(z.object({ kind: z.enum(['alone', 'female', 'consent']), riderId: z.string().nullable().default(null),
@@ -1613,7 +1613,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const notListed = () => { if (v.lift) throw new BadRequestError('Not on the lift list'); return { ask: false }; };
       if (!night || !studentId) return notListed();
       const { run } = night;
-      if (!v.lift) return night.isCandidate(studentId) ? { ask: await bus.insertLiftAskIfAbsent(run.id, studentId) } : { ask: false };
+      if (!v.lift) return night.isCandidate(studentId) ? { ask: await bus.insertLiftAskIfAbsent(run.id, studentId, v.claim ?? null) } : { ask: false };
       // Review S4: already riding tonight (an earlier yes, or a coordinator placed them) -> done, the row is not touched.
       if (night.tonight.some((r) => r.studentId === studentId && !r.notRiding)) return { ok: true as const };
       if (!night.isCandidate(studentId)) return notListed();

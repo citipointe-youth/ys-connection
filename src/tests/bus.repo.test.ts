@@ -171,6 +171,16 @@ describe('L7 T1: car log, retention, lift asks (in-memory)', () => {
     const both = await Promise.all([r.insertLiftAskIfAbsent('a', 's2'), r.insertLiftAskIfAbsent('a', 's2')]);
     expect(both.filter(Boolean)).toHaveLength(1);
   });
+  it('L7 T14 (fable #5a): the same claim gets true again until the yes; another claim or none stays false', async () => {
+    const r = new InMemoryBusRepository(); await r.init();
+    expect(await r.insertLiftAskIfAbsent('a', 's1', 'tabA')).toBe(true);
+    expect(await r.insertLiftAskIfAbsent('a', 's1', 'tabA')).toBe(true); // the first reply was lost
+    expect(await r.insertLiftAskIfAbsent('a', 's1', 'tabB')).toBe(false);
+    expect(await r.insertLiftAskIfAbsent('a', 's1')).toBe(false);
+    await r.setLiftNeeded('a', 's1');
+    expect(await r.insertLiftAskIfAbsent('a', 's1', 'tabA')).toBe(false);
+    expect(await r.listLiftAsks('a')).toEqual([{ studentId: 's1', needsLift: true }]);
+  });
   it('setLiftNeeded sets needsLift, and creates the row when there is no ask (N2)', async () => {
     const r = new InMemoryBusRepository(); await r.init();
     await r.insertLiftAskIfAbsent('a', 's1');

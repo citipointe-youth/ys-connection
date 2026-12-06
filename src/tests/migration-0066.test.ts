@@ -24,6 +24,7 @@ describe('0066 text', () => {
     expect(SQL).toContain('primary key (run_id, student_id)');
     expect(SQL).toContain('references bus_runs(id) on delete cascade');
     expect(SQL).toContain('alter table bus_lift_asks enable row level security');
+    expect(SQL).toMatch(/^\s+claim text,/m); // L7 T14: random per-tab id, no PII
   });
   it('is additive and the latest or older', () => {
     expect(SQL).not.toMatch(/concurrently|drop table|drop column/i);
@@ -64,8 +65,11 @@ describe.skipIf(!URL || URL.includes(PROD_REF))('0066 on a real Postgres', () =>
         // review-L7-T1 #2: the repo's own SQL: one claim wins, and a yes sets needs_lift with or without an ask row.
         const repo = new SupabaseBusRepository(tx as never), s2 = randomUUID();
         expect([await repo.insertLiftAskIfAbsent(run, s2), await repo.insertLiftAskIfAbsent(run, s2)]).toEqual([true, false]);
+        const s3 = randomUUID(); // L7 T14 (fable #5a): the same claim again is true, another is false
+        expect([await repo.insertLiftAskIfAbsent(run, s3, 'tabA'), await repo.insertLiftAskIfAbsent(run, s3, 'tabA'),
+          await repo.insertLiftAskIfAbsent(run, s3, 'tabB')]).toEqual([true, true, false]);
         await repo.setLiftNeeded(run, s2); await repo.setLiftNeeded(run, randomUUID());
-        expect((await tx`select needs_lift from bus_lift_asks where run_id = ${run} and student_id <> ${student}`).map((r) => r['needs_lift'])).toEqual([true, true]);
+        expect((await tx`select needs_lift from bus_lift_asks where run_id = ${run} and student_id <> ${student} and student_id <> ${s3}`).map((r) => r['needs_lift'])).toEqual([true, true]);
         await tx`delete from bus_runs where id = ${run}`;
         expect((await tx`select 1 from bus_lift_asks`).length).toBe(0);
       });

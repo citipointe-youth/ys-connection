@@ -14,7 +14,7 @@ export class InMemoryBusRepository implements IBusRepository {
   private forms = new Map<string, BusConsentForm>();
   private submits = new Map<string, BusConsentSubmit>();
   private edits = new Map<string, BusRunEdit>();
-  private liftAsks = new Map<string, { runId: string; studentId: string; needsLift: boolean }>(); // key runId:studentId
+  private liftAsks = new Map<string, { runId: string; studentId: string; needsLift: boolean; claim: string | null }>(); // key runId:studentId
 
   async init(): Promise<void> {}
 
@@ -140,10 +140,13 @@ export class InMemoryBusRepository implements IBusRepository {
   async listLiftAsks(runId: string) {
     return [...this.liftAsks.values()].filter((a) => a.runId === runId).map((a) => ({ studentId: a.studentId, needsLift: a.needsLift }));
   }
-  async insertLiftAskIfAbsent(runId: string, studentId: string) {
-    const k = `${runId}:${studentId}`;
-    if (this.liftAsks.has(k)) return false;
-    this.liftAsks.set(k, { runId, studentId, needsLift: false }); return true;
+  async insertLiftAskIfAbsent(runId: string, studentId: string, claim: string | null = null) {
+    const k = `${runId}:${studentId}`, a = this.liftAsks.get(k);
+    if (a) return !!claim && a.claim === claim && !a.needsLift;
+    this.liftAsks.set(k, { runId, studentId, needsLift: false, claim }); return true;
   }
-  async setLiftNeeded(runId: string, studentId: string) { this.liftAsks.set(`${runId}:${studentId}`, { runId, studentId, needsLift: true }); }
+  async setLiftNeeded(runId: string, studentId: string) {
+    const k = `${runId}:${studentId}`;
+    this.liftAsks.set(k, { runId, studentId, needsLift: true, claim: this.liftAsks.get(k)?.claim ?? null });
+  }
 }
