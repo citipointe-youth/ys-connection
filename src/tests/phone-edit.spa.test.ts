@@ -1,0 +1,189 @@
+// L2-SPA T4 (L2-design 5.5, T-1): phone edit on the profile. Fake numbers only (0400 000 0xx).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { extractFn, loadIndexHtml } from './helpers/extract-fn';
+
+const FNS = ['esc', '_stHtml', '_sdPhonesHtml', '_peSlotHtml', '_peWords', '_peValid', '_peOpen', '_peCancel', '_peSend', '_pePoll', '_peDraw', '_peReRead'];
+const EID = '11111111-2222-4333-8444-555555555555';
+// Like loadFns, with the test's own stubs: storage writes land in T.store, so a test can prove nothing holds the digits.
+function harness(o: { online?: boolean; post?: (p: string, b: any) => Promise<any>; acts?: any[][] } = {}) {
+  const T: any = { posts: [], fresh: [], opened: [], dels: [], els: {} as Record<string, any>, acts: o.acts || [], store: { 'ysc.lkq.u1': '[]', 'ysc.ikq.u1': '[]' } };
+  (globalThis as any).__T = T;
+  (globalThis as any).__post = o.post || (async (_p: string, b: any) => ({ results: [{ id: b.items[0].id, kind: 'action', outcome: 'saved' }] }));
+  const src = loadIndexHtml();
+  const body = FNS.map((n) => extractFn(src, n)).join('\n');
+  const f = new Function(`
+    var T = globalThis.__T, __post = globalThis.__post;
+    var S = { user: { id: 'u1', role: 'leader' } };
+    let _PE = null, _sdStudent = null;
+    var navigator = { onLine: ${o.online === false ? 'false' : 'true'} };
+    var document = { getElementById: (id) => T.els[id] || null };
+    var API = { post: (p, b) => { T.posts.push([p, JSON.parse(JSON.stringify(b))]); return __post(p, b); },
+                fresh: async (p) => { T.fresh.push(p); return T.acts.shift() || []; } };
+    var Cache = { del: (p) => T.dels.push(p) };
+    var localStorage = { setItem: (k, v) => { T.store[k] = String(v); }, getItem: (k) => T.store[k] ?? null, removeItem: (k) => { delete T.store[k]; } };
+    var sessionStorage = localStorage;
+    function _stuOpen(id) { T.opened.push(id); }
+    function _lkUuid() { return 'act-1'; }
+    function fmtPhone(p) { return 'F' + p; }
+    function _lkTime() { return ''; }
+    ${body}
+    return { ${FNS.join(', ')}, S, getPE: () => _PE, setStu: (v) => { _sdStudent = v; } };
+  `)();
+  return { f, T };
+}
+
+const STU = (pe: any = { allowed: true, elvantoId: EID, open: {} }, extra: any = {}) =>
+  ({ id: 's1', firstName: 'Sample', lastName: 'Dummyton', mobile: '0400000011', parentPhone: '0400000012', dnc: false, phoneEdit: pe, ...extra });
+const el = () => ({ innerHTML: '', value: '', focus() {} });
+function openWith(h: ReturnType<typeof harness>, typed: string, field = 'mobile') {
+  h.T.els['pe-st-mobile'] = el(); h.T.els['pe-st-parentPhone'] = el();
+  h.f.setStu(STU());
+  h.f._peOpen(field);
+  h.T.els['pe-in'] = { value: typed, focus() {} };
+}
+
+describe('L2-SPA T4 phone edit: the control', () => {
+  it('no Edit when allowed is false', () => expect(harness().f._sdPhonesHtml(STU({ allowed: false, elvantoId: null, open: {} }))).not.toContain('_peOpen'));
+  it('no Edit in a hidden (DNC) phone cell', () => expect(harness().f._sdPhonesHtml(STU(undefined, { dnc: true, mobile: null, parentPhone: null }))).not.toContain('_peOpen'));
+  it('no Edit when unmatched (no elvantoId)', () => expect(harness().f._sdPhonesHtml(STU({ allowed: true, elvantoId: null, open: {} }))).not.toContain('_peOpen'));
+  it('no Edit from an old server (no phoneEdit); numbers still show', () => {
+    const h = harness().f._sdPhonesHtml(STU(null));
+    expect(h).not.toContain('_peOpen');
+    expect(h).toContain('F0400000011');
+  });
+  it('Edit next to Mobile and Parent, also for an empty number', () => {
+    const h = harness().f._sdPhonesHtml(STU(undefined, { parentPhone: null }));
+    expect(h).toContain('data-f="mobile" onclick="_peOpen(this.dataset.f)"');
+    expect(h).toContain('data-f="parentPhone" onclick="_peOpen(this.dataset.f)"');
+    expect(h).toContain('class="pe-row"');
+  });
+  it('an open edit from the server draws its state without a sheet', () => {
+    const h = harness().f._sdPhonesHtml(STU({ allowed: true, elvantoId: EID, open: { parentPhone: { id: 'a9', status: 'claimed' } } }));
+    expect(h).toContain('Sending…');
+  });
+  it('the edit row is a tel input with no autocomplete', () => {
+    const h = harness(); openWith(h, '');
+    const html = h.T.els['pe-st-mobile'].innerHTML;
+    expect(html).toMatch(/type="tel"/); expect(html).toMatch(/inputmode="tel"/); expect(html).toMatch(/autocomplete="off"/);
+  });
+});
+
+describe('L2-SPA T4 _peValid mirrors auMobile', () => {
+  const v = harness().f._peValid;
+  for (const ok of ['0412 345 678', '+61412345678', '61412345678', '412345678', '0412-345-678']) it(`accepts ${ok}`, () => expect(v(ok)).toBe(true));
+  for (const bad of ['0712345678', '041234567', 'abc', '']) it(`refuses ${bad || '(empty)'}`, () => expect(v(bad)).toBe(false));
+  it('invalid -> inline message and no post', async () => {
+    const h = harness(); openWith(h, '0712345678');
+    await h.f._peSend();
+    expect(h.T.posts).toHaveLength(0);
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Enter an Australian mobile, like 0412 345 678.');
+  });
+});
+
+describe('L2-SPA T4 send', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('posts exactly one phoneEdit item straight to /link/batch', async () => {
+    const h = harness(); openWith(h, '0400 000 013');
+    await h.f._peSend();
+    expect(h.T.posts).toHaveLength(1);
+    const [path, body] = h.T.posts[0];
+    expect(path).toBe('/link/batch');
+    expect(body.items).toEqual([{ kind: 'action', id: 'act-1', type: 'phoneEdit', payload: { personId: EID, field: 'mobile' }, note: '0400 000 013', leaderId: null }]);
+    expect(body.items[0].leaderId).toBeNull();
+  });
+  it('offline -> no post, Not sent. Tap to retry.', async () => {
+    const h = harness({ online: false }); openWith(h, '0400000013');
+    await h.f._peSend();
+    expect(h.T.posts).toHaveLength(0);
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Not sent. Tap to retry.');
+  });
+  it('post failure -> Not sent. Tap to retry.; a 400 message is shown escaped', async () => {
+    const h = harness({ post: async () => { const e: any = new Error('Bad <img src=x>'); e.status = 400; throw e; } });
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    const html = h.T.els['pe-st-mobile'].innerHTML;
+    expect(html).toContain('Not sent. Tap to retry.');
+    expect(html).toContain('Bad &lt;img src=x&gt;');
+    expect(html).not.toContain('<img');
+  });
+  it('a refused item -> Not sent, server text escaped', async () => {
+    const h = harness({ post: async (_p, b) => ({ results: [{ id: b.items[0].id, kind: 'action', outcome: 'refused', message: 'No <b>' }] }) });
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('No &lt;b&gt;');
+  });
+  it('the four state texts: pending, claimed, sent, refused', async () => {
+    const h = harness({ acts: [[{ id: 'act-1', status: 'claimed' }], [{ id: 'act-1', status: 'sent' }]] });
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Waiting to send');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Sending…');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Saved');
+    expect(h.T.opened).toEqual(['s1']); // sent: the profile re-reads (new number)
+    expect(h.T.dels).toContain('/students/s1');
+    const w = h.f._peWords;
+    expect(w('refused')).toEqual(['bad', 'Not sent. Tap to retry.']);
+    expect(w('unclear')).toEqual(['bad', 'Not sent. Tap to retry.']);
+    expect(w('cancelled')).toEqual(['bad', 'Not sent. Tap to retry.']);
+  });
+  it('Review Focus 2: a refused (locked) result re-reads the profile; the re-read with allowed:false draws no Edit', async () => {
+    const h = harness({ acts: [[{ id: 'act-1', status: 'refused', reason: 'locked' }]] });
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Not sent. Tap to retry.');
+    expect(h.T.opened).toEqual(['s1']);
+    const again = h.f._sdPhonesHtml(STU({ allowed: false, elvantoId: null, open: {} }, { dnc: true, mobile: null, parentPhone: null }));
+    expect(again).not.toContain('_peOpen');
+    expect(again).not.toContain('Not sent');
+  });
+  it('retry opens the input EMPTY (nothing kept)', async () => {
+    const h = harness({ online: false }); openWith(h, '0400000013');
+    await h.f._peSend();
+    h.f._peOpen('mobile');
+    const html = h.T.els['pe-st-mobile'].innerHTML;
+    expect(html).toContain('id="pe-in"');
+    expect(html).not.toContain('0400000013');
+    expect(JSON.stringify(h.f.getPE())).not.toContain('0400000013');
+  });
+  it('the poll stops after logout (S.user = null) and gives up after 60 tries', async () => {
+    const h = harness({ acts: Array.from({ length: 80 }, () => [{ id: 'act-1', status: 'pending' }]) });
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    await vi.advanceTimersByTimeAsync(3000);
+    const n = h.T.fresh.length;
+    h.f.S.user = null;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(h.T.fresh.length).toBe(n);
+    const h2 = harness({ acts: Array.from({ length: 80 }, () => [{ id: 'act-1', status: 'pending' }]) });
+    openWith(h2, '0400000013');
+    await h2.f._peSend();
+    await vi.advanceTimersByTimeAsync(3000 * 70);
+    expect(h2.T.fresh.length).toBe(60);
+    expect(h2.T.els['pe-st-mobile'].innerHTML).toContain('Waiting to send');
+  });
+});
+
+describe('L2-SPA T4 storage and logout (Review Focus 1)', () => {
+  it('the phone-edit code never touches storage or the persisted link queues', () => {
+    const src = loadIndexHtml();
+    const code = ['_peOpen', '_peCancel', '_peSend', '_pePoll', '_peDraw', '_peReRead', '_peSlotHtml'].map((n) => extractFn(src, n)).join('\n');
+    expect(code).not.toMatch(/localStorage|sessionStorage|_lkPush|_ikPost|_lkQSet|_ikQSet/);
+  });
+  it('after send + logout no storage value holds the digits; the queues hold no phoneEdit', async () => {
+    const h = harness(); openWith(h, '0400 000 019');
+    await h.f._peSend();
+    const store = h.T.store as Record<string, string>;
+    const all = Object.values(store).join('|');
+    expect(all).not.toContain('000 019'); expect(all).not.toContain('000019');
+    expect(store['ysc.lkq.u1']).not.toContain('phoneEdit'); expect(store['ysc.ikq.u1']).not.toContain('phoneEdit');
+    expect(JSON.stringify(h.f.getPE())).not.toMatch(/0400 ?000 ?019/);
+  });
+  it('doLogout clears _PE beside nyReset()', () => {
+    expect(extractFn(loadIndexHtml(), 'doLogout')).toMatch(/_PE = null;[^\n]*\n?\s*nyReset\(\)|nyReset\(\);[^\n]*\n\s*_PE = null;/);
+  });
+});

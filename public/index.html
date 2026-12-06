@@ -4340,6 +4340,7 @@ async function doLogout(asked) {
   _stuLogoutReset();
   _previewStash = null;
   nyReset(); /*NEW-YOUTH*/
+  _PE = null; // L2-SPA T4: a typed or in-flight phone edit never carries into the next login
   _icClearLocal();
   _setupGenDrop(); // review F1: an admin exists, so no setup value outlives a sign-out
   const t = _logoutLostText(ik, ic); if (t) toast(t, 6000); // IA-2: one toast for both
@@ -6677,9 +6678,80 @@ async function unassignSD(sid, lid) {
 }
 // HC-Q1: the numbers sit under the chips; each opens the call-or-message sheet (both numbers, DNC first).
 function _sdPhonesHtml(s) {
-  const row = (lbl, raw) => raw ? `<button type="button" class="btn btn-secondary btn-sm" onclick="callSheet('${s.id}')"><span style="color:var(--ink-2);font-weight:600">${lbl}</span> ${esc(fmtPhone(raw))}</button>` : '';
-  const h = row('Mobile', s.mobile) + row('Parent', s.parentPhone);
-  return h ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${h}</div>` : '';
+  const num = (lbl, raw) => raw ? `<button type="button" class="btn btn-secondary btn-sm" onclick="callSheet('${s.id}')"><span style="color:var(--ink-2);font-weight:600">${lbl}</span> ${esc(fmtPhone(raw))}</button>` : '';
+  const pe = s.phoneEdit;
+  if (!(pe && pe.allowed && pe.elvantoId && !s.dnc)) { // L2-SPA T4: no Edit (not allowed, unmatched, DNC, old server)
+    const h = num('Mobile', s.mobile) + num('Parent', s.parentPhone);
+    return h ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${h}</div>` : '';
+  }
+  const row = (lbl, raw, f) => `<div class="pe-row">${num(lbl, raw) || `<span class="lk-d">${lbl}: none</span>`}<button type="button" class="btn btn-secondary btn-sm" aria-label="Edit ${lbl} number" data-f="${f}" onclick="_peOpen(this.dataset.f)">Edit</button></div><div id="pe-st-${f}">${_peSlotHtml(s, f)}</div>`;
+  const rows = row('Mobile', s.mobile, 'mobile') + row('Parent', s.parentPhone, 'parentPhone');
+  return `<div style="margin-bottom:14px">${rows}</div>`;
+}
+// L2-SPA T4 (L2-design 5.5, T-1, IA-23): phone edit. Posted straight to /link/batch, online only: never the persisted link
+// queues (_lkPush/_ikPost keep clear text in localStorage) and never storage. The typed number lives in the input and one local
+// until the post returns. _PE (memory only, cleared at logout) = { sid, eid, field, id, state: edit|pending|claimed|sent|bad, msg }.
+let _PE = null;
+function _peWords(st) { return st === 'pending' ? ['wait', 'Waiting to send'] : st === 'claimed' ? ['send', 'Sending…'] : st === 'sent' ? ['ok', 'Saved'] : ['bad', 'Not sent. Tap to retry.']; }
+function _peValid(v) { return /^(?:\+?61|0)?4\d{8}$/.test(String(v || '').replace(/[\s-]/g, '')); } // mirrors link-rules.ts auMobile
+function _peSlotHtml(s, f) {
+  const P = _PE && _PE.sid === s.id && _PE.field === f ? _PE : null, msg = P && P.msg ? `<div class="btn-err" role="alert">${esc(P.msg)}</div>` : '';
+  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" style="flex:1;min-width:0;min-height:44px" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
+  const st = P ? P.state : ((s.phoneEdit && s.phoneEdit.open && s.phoneEdit.open[f]) || {}).status;
+  if (!st) return '';
+  const w = _peWords(st);
+  return _stHtml(w[0], w[1], w[0] === 'bad' ? { onclick: `_peOpen('${f}')` } : { live: true }) + msg;
+}
+function _peDraw() {
+  const s = _sdStudent;
+  if (s) ['mobile', 'parentPhone'].forEach((f) => { const el = document.getElementById('pe-st-' + f); if (el) el.innerHTML = _peSlotHtml(s, f); });
+}
+function _peOpen(field) {
+  const s = _sdStudent, pe = s && s.phoneEdit;
+  if (!pe || !pe.allowed || !pe.elvantoId) return;
+  _PE = { sid: s.id, eid: pe.elvantoId, field, id: null, state: 'edit', msg: '' }; // a retry starts empty: the number is retyped
+  _peDraw();
+  const i = document.getElementById('pe-in'); if (i) i.focus();
+}
+function _peCancel() { _PE = null; _peDraw(); }
+async function _peSend() {
+  const P = _PE; if (!P || P.state !== 'edit') return;
+  const inp = document.getElementById('pe-in'), v = inp ? inp.value : '';
+  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0412 345 678.'; _peDraw(); return; }
+  P.msg = '';
+  if (navigator.onLine === false) { P.state = 'bad'; _peDraw(); return; }
+  P.id = _lkUuid(); P.state = 'pending'; _peDraw();
+  let res = null;
+  try {
+    const r = await API.post('/link/batch', { sentAt: new Date().toISOString(), items: [{ kind: 'action', id: P.id, type: 'phoneEdit', payload: { personId: P.eid, field: P.field }, note: v, leaderId: null }] }, 25000, true);
+    res = ((r && r.results) || []).find((x) => x && x.id === P.id) || null;
+  } catch (e) {
+    if (_PE === P) { P.state = 'bad'; P.msg = e && e.status === 400 ? e.message || '' : ''; _peDraw(); }
+    return;
+  }
+  if (_PE !== P) return;
+  if (!res || !['saved', 'replay', 'duplicate'].includes(res.outcome)) { P.state = 'bad'; P.msg = (res && res.message) || ''; _peDraw(); return; }
+  if (res.outcome === 'duplicate' && res.existingId) P.id = res.existingId;
+  _pePoll(P);
+}
+// Every 3 s while this edit is the open one (max 60 tries = 3 min, then Waiting to send stays; phoneEdit.open carries it on).
+async function _pePoll(P) {
+  for (let n = 0; n < 60; n++) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    if (!S.user || _PE !== P) return;
+    let a = null;
+    try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(P.id), true)) || [])[0] || null; } catch (e) { a = null; }
+    if (!S.user || _PE !== P || !a) continue;
+    if (a.status === 'pending' || a.status === 'claimed') { P.state = a.status; _peDraw(); continue; }
+    P.state = a.status === 'sent' ? 'sent' : 'bad'; _peDraw();
+    _peReRead(P); return;
+  }
+}
+// Every final status re-reads the profile: Saved shows the new number; a student who turned DNC after the tap (claim refused
+// locked, L2 N2) loses the number and Edit at once. Only while that profile is still the one on screen.
+function _peReRead(P) {
+  Cache.del('/students/' + P.sid);
+  if (_sdStudent && _sdStudent.id === P.sid && document.getElementById('pe-st-' + P.field)) _stuOpen(P.sid);
 }
 function _sdChange(sid) {
   const el = document.getElementById('sd-chg'); if (!el) return;
