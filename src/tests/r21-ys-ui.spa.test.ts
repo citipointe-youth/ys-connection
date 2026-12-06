@@ -22,7 +22,7 @@ describe('L1-1 Setup leader cards: same outer size, ~3.5 student rows', () => {
     expect(src).toContain('<div class="connect-leader-head">');
     expect(src).toContain('<div class="connect-leader-sub">');
     // the count sits on the meta line, the Add button on the same row
-    expect(src).toMatch(/connect-leader-sub">\s*<span class="connect-leader-meta">[^\n]*student\$\{n!==1\?'s':''\}<\/span><\/span>\s*\$\{canEdit\?`<button class="connect-add-btn"/);
+    expect(src).toMatch(/connect-leader-sub">\s*<span class="connect-leader-meta">[^\n]*student\$\{n!==1\?'s':''\}<\/span><\/span>\s*\$\{ed\?`<button class="connect-add-btn"/);
     expect(css('.connect-add-btn')).toContain('min-height:40px');
     expect(css('.connect-add-btn')).toContain('flex:none');
   });
@@ -85,7 +85,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
   };
   const ids = (xs: any[]) => xs.map((i) => i.id);
   it('More has no Change password row except for a junior leader (Setup has it)', () => {
-    for (const r of ['admin', 'oversight', 'quad', 'grade']) {
+    for (const r of ['admin', 'oversight', 'quad']) {
       const e = nav(r, { busMinistry: true });
       e.n.openMore();
       expect(e.shown(), r).toContain("go('bus')");
@@ -97,7 +97,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
   });
   it('every login can reach Change password: a junior leader by More, the rest by Setup in the bottom bar', () => {
     expect(extractFn(HTML, 'renderConnectView')).toContain('onclick="showChangeOwnPassword()"');
-    for (const r of ['admin', 'oversight', 'quad', 'grade']) {
+    for (const r of ['admin', 'oversight', 'quad']) {
       for (const modules of [{}, { prayers: false }, { busMinistry: true }]) expect(ids(nav(r, modules).n.bottomNavItems()), r).toContain('leaders');
     }
     for (const modules of [{}, { prayers: false }]) expect(ids(nav('leader', modules).n.bottomNavItems())).toContain('more');
@@ -113,7 +113,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
       expect(ids(nav('oversight', modules).n.moreItems())).toEqual([id, 'import']);
       expect(ids(nav('oversight', modules).n.bottomNavItems())).toContain('more');
     }
-    for (const r of ['grade', 'quad']) {
+    for (const r of ['quad']) {
       for (const [modules, id, click] of cases) {
         const n = nav(r, modules).n;
         expect(ids(n.moreItems()), r + id).toEqual([id]);
@@ -125,10 +125,10 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
       }
     }
     expect(nav('admin', { prayers: false, intakeAdmin: 'on' }).n.bottomNavItems().find((i: any) => i.id === 'link-intake')).toMatchObject({ mbl: 'Intake' });
-    expect(nav('grade', { prayers: false, lifegroupReport: 'on' }).n.bottomNavItems().find((i: any) => i.id === 'link-groups')).toMatchObject({ mbl: 'Report' });
+    expect(nav('quad', { prayers: false, lifegroupReport: 'on' }).n.bottomNavItems().find((i: any) => i.id === 'link-groups')).toMatchObject({ mbl: 'Report' });
   });
   it('Check-in on: every login reaches it (tab or More)', () => {
-    for (const r of ['admin', 'oversight', 'quad', 'grade', 'leader']) {
+    for (const r of ['admin', 'oversight', 'quad', 'leader']) {
       for (const modules of [{ checkin: 'on' }, { checkin: 'on', prayers: false }, { checkin: 'on', busMinistry: true }]) {
         const n = nav(r, modules).n;
         const reach = ids(n.navItems()).includes('link-checkin') || (ids(n.navItems()).includes('more') && ids(n.moreItems()).includes('link-checkin'));

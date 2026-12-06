@@ -301,7 +301,7 @@ describe('R8 SPA minors', () => {
   it('the confirm hides the Bus coordinator lines while Bus is off', () => {
     const run = (bus: boolean) => {
       const f = loadFns(['_setupRiskyDiff', 'confirmSaveMinistrySetup'], `
-        let _adminData = { settings: { ministryConfig: { modules: { busMinistry: ${bus} } } }, users: [{ role: 'grade', status: 'active' }] };
+        let _adminData = { settings: { ministryConfig: { modules: { busMinistry: ${bus} } } }, users: [{ role: 'quad', status: 'active' }] };
         let _setupDraft = { logins: { simple: true }, modules: { busMinistry: ${bus} } };
         let html = ''; function modal(h) { html = h; } function __h() { return html; }`, ['confirmSaveMinistrySetup', '__h']);
       f.confirmSaveMinistrySetup();
@@ -309,7 +309,7 @@ describe('R8 SPA minors', () => {
     };
     expect(run(false)).not.toMatch(/Bus/);
     expect(run(true)).toMatch(/No Bus coordinators are set/);
-    expect(run(false)).toContain('switches off the 1 grade logins');
+    expect(run(false)).toContain('This renames the 4 Junior/Senior logins');
   });
   it('a stale /prayers MODULE_DISABLED only goes home from the prayers page', async () => {
     const run = async (page: string) => {

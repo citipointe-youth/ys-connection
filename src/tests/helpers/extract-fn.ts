@@ -6,7 +6,20 @@ export function loadIndexHtml(): string {
 }
 
 // Pulls the REAL source of a top-level `function name(...) {...}` out of the shipped HTML.
+// L1-SPA: a function that asks a role predicate (_isQO, _seesAll, _quadOf, _canImport, _leaderEditable) brings the
+// predicates it uses along, so harnesses that extract one nav/scope function keep working. extractFnRaw = the bare function.
+const ROLE_FNS = ['_isQO', '_seesAll', '_quadOf', '_canImport', '_leaderEditable'];
 export function extractFn(source: string, name: string): string {
+  let out = extractFnRaw(source, name);
+  if (ROLE_FNS.includes(name)) return out;
+  const need = new Set(ROLE_FNS.filter((n) => new RegExp(`\\b${n}\\(`).test(out)));
+  if (need.has('_canImport')) need.add('_seesAll');
+  if (need.has('_leaderEditable')) need.add('_isQO');
+  for (const n of need) out += '\n' + extractFnRaw(source, n);
+  return out;
+}
+
+export function extractFnRaw(source: string, name: string): string {
   const re = new RegExp(`(?:async )?function ${name}\\([^)]*\\)\\s*\\{`);
   const m = re.exec(source);
   if (!m) throw new Error(`could not find function ${name} in index.html`);

@@ -18,7 +18,7 @@ const PRELUDE = `
   function _setupRerender() {} function toast(t) { TOASTS.push(t); }
   function setDraft(d) { _setupDraft = d; } function draft() { return _setupDraft; }
 `;
-const f = loadFns(['_stripServerOwnedLogins', '_parseSettingsFile', 'exportSettingsFile', 'loadSettingsFile'], PRELUDE,
+const f = loadFns(['_parseSettingsFile', 'exportSettingsFile', 'loadSettingsFile'], PRELUDE,
   ['_parseSettingsFile', 'exportSettingsFile', 'loadSettingsFile', '__o', 'setDraft', 'draft', 'TOASTS']);
 
 const LOADED = 'Settings loaded. Select Save Youth Setup. Elvanto settings and screens are not changed. Set them up for this location.';

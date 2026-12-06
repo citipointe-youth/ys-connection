@@ -1830,7 +1830,7 @@ describe('BUS-1 Log a trip sheet (address optional, 4 taps)', () => {
   const tripView = (rv: string, stops = "[{ id: 's1', name: 'Jess Tran', address: '', grade: 9 }]", extra = '') => loadFns(['_busMyCarHtml', '_busTripDate', '_busLocalNow', '_busSuburb'], `
     const BUS = { tripDate: '2026-10-14', view: { leaders: [{ id: 'L1', name: 'Amy' }] },
       myCar: { churchAddress: '', vehicle: ${rv}, stops: ${stops} } };
-    const S = { user: { role: 'grade' } };
+    const S = { user: { role: 'quad', quad: 'b79' } };
     function getMyLeaderId() { return 'L1'; } function esc(s) { return String(s == null ? '' : s); } function icS() { return ''; }
     function _busToday() { return '2026-10-14'; } function dncChip() { return ''; } function _busWhere() { return ''; }
     function _busChipRow() { return ''; } function _busConsentChip() { return ''; } function _busConsentHintHtml() { return ''; } function _busConsentStatusHtml() { return ''; } function _busPinChip() { return ''; } function _busPinnedIcon() { return ''; } function _lkSwitchGuard() {} ${extra}`)._busMyCarHtml();

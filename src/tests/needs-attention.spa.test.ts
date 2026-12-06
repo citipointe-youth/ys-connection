@@ -136,7 +136,7 @@ describe('Y6b Home "Needs attention"', () => {
       const { f, calls } = run(role, broken());
       await f._attnLoad(true);
       expect(calls, role).toEqual([]);
-      expect(f._attnSlot(role), role).toBe('');
+      expect(f._attnSlot({ role, quad: role === 'quad' ? 'b79' : null }), role).toBe('');
     }
     expect(extractFn(HTML, 'renderLeaderHome')).not.toContain('attn');
   });
@@ -146,7 +146,7 @@ describe('Y6b Home "Needs attention"', () => {
     await f._attnLoad(true);
     expect(texts(f)).toEqual([]);
     expect(f._attnHtml(f.attn)).toBe('');
-    expect(f._attnSlot('admin')).toBe('<div id="home-attn"></div>');
+    expect(f._attnSlot({ role: 'admin' })).toBe('<div id="home-attn"></div>');
     // Never seen a console (no link in use): not "offline".
     const r = healthy();
     r['/link/status'] = { console: { online: false, lastSeenAt: null, capabilities: null }, consoleLinkRev: null, appLinkRev: 13 };
@@ -189,14 +189,14 @@ describe('Y6b Home "Needs attention"', () => {
     at();
     const { f } = run('admin', broken());
     await f._attnLoad(true);
-    expect(f._attnSlot('admin')).toContain('Needs attention');
+    expect(f._attnSlot({ role: 'admin' })).toContain('Needs attention');
     f.S.user = { id: 'someone-else', role: 'admin' };
-    expect(f._attnSlot('admin')).toBe('<div id="home-attn"></div>');
+    expect(f._attnSlot({ role: 'admin' })).toBe('<div id="home-attn"></div>');
     expect(f._adminTabsHtml('import')).not.toContain('pill warn');
   });
   it('Home draws the slot for admin and oversight and loads it after the paint', () => {
     const src = extractFn(HTML, '_renderHomeInner');
-    expect(src).toContain('_attnSlot(qu.role)');
+    expect(src).toContain('_attnSlot(qu)');
     expect(src).toContain('_attnLoad()');
   });
 });

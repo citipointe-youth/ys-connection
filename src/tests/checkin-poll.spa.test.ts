@@ -8,7 +8,7 @@ const HTML = loadIndexHtml();
 const FNS = ['_lkApply', '_lkCiWaiting', '_lkCiPoll'];
 const prelude = `
   const __c = globalThis.__ci;
-  const S = { user: { id: 'u1', role: 'grade' }, get page() { return __c.page; } };
+  const S = { user: { id: 'u1', role: 'quad', quad: 'b79' }, get page() { return __c.page; } };
   let LINK = null;
   function __link(v) { if (v !== undefined) LINK = v; return LINK; }
   const document = { get visibilityState() { return __c.vis; } };

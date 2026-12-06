@@ -186,6 +186,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       }
       const nextRole = (patch.role ?? existing.role) as UserRole;
       const nextLeaderId = patch.leaderId !== undefined ? (patch.leaderId ?? null) : (existing.leaderId ?? null);
+      // Review S3: the same rule as create; a Junior/Senior login with no group would see nothing.
+      const nextQuad = patch.quad !== undefined ? (patch.quad ?? null) : (existing.quad ?? null);
+      if (nextRole === 'quad' && nextQuad == null) throw new BadRequestError('A Junior/Senior login needs a group');
       if (nextRole === 'leader' && !nextLeaderId) {
         throw new BadRequestError('Junior leader login requires a linked leader record');
       }

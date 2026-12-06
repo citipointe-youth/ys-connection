@@ -423,3 +423,26 @@ describe('Account Service — guard while Simple logins is on', () => {
     await expect(svc.create(admin, { displayName: 'D', email: 'dir', password: 'longenough', role: 'oversight' })).resolves.toMatchObject({ role: 'oversight' });
   });
 });
+
+describe('L1-SPA T10 (review S3): an account PATCH cannot make a Junior/Senior login with no group', () => {
+  it('refuses quad with quad null or no stored quad; accepts quad with a group', async () => {
+    const { svc, users } = await buildService();
+    const now = new Date().toISOString();
+    const ov = await users.save({ id: 'u-ov', displayName: 'Oversight', email: 'oversight', role: 'oversight', quad: null, status: 'active',
+      passwordHash: await hashPassword('correcthorse1'), mustChangePassword: false, createdAt: now, updatedAt: now } as never);
+    const admin = actorFor('u-admin', 'admin');
+    await expect(svc.update(admin, ov.id, { role: 'quad', quad: null } as never)).rejects.toThrow('A Junior/Senior login needs a group');
+    await expect(svc.update(admin, ov.id, { role: 'quad' } as never)).rejects.toBeInstanceOf(BadRequestError);
+    const again = await users.findById(ov.id);
+    expect(again!.role).toBe('oversight');
+    expect(again!.quad ?? null).toBeNull();
+    const ok = await svc.update(admin, ov.id, { role: 'quad', quad: 'g79' } as never);
+    expect(ok.role).toBe('quad');
+    expect(ok.quad).toBe('g79');
+    // an existing quad login PATCHed with quad null alone (role comes from the stored row) is refused
+    await expect(svc.update(admin, ov.id, { quad: null } as never)).rejects.toThrow('A Junior/Senior login needs a group');
+    // an oversight edit with a group keeps it server-side, and a later rename does not drop it
+    expect((await svc.update(admin, ov.id, { role: 'oversight', quad: 'b79' } as never)).quad).toBe('b79');
+    expect((await svc.update(admin, ov.id, { displayName: 'Renamed' } as never)).quad).toBe('b79');
+  });
+});
