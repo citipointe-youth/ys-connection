@@ -213,6 +213,7 @@ describe('L2-SPA T6 No consent mark', () => {
     expect(h).toMatch(/^<details/);
     expect(h).not.toMatch(/<details[^>]* open/);
     expect(h).toContain('Hide phones with no consent mark');
+    expect(h).not.toContain('min-height:44px'); // 6 Dec: compact UI
   });
   it('60 -> 50 tiles + and 10 more', () => {
     const f = nc();

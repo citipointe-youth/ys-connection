@@ -166,6 +166,14 @@ describe('L2-SPA T8 Decline can leave step 0', () => {
     const { calls } = ask({ role: 'quad' });
     expect(calls.modals).toHaveLength(0);
   });
+  it('merge review I-1: the box uses the named row flow, not a stale family index', () => {
+    const flow2 = { ...flow, rowId: P(21), personId: P(2), name: 'Codeman, Ava' };
+    const I = { hub: { lists: { ['intake|' + D]: { date: D, rows: [row(), row({ key: P(2), personId: P(2), title: 'Ava Codeman' })] } }, flows: [flow, flow2] }, hubQ: '', fixes: {} };
+    const e = env(I);
+    expect(e.F._hubM().fams[0].kids[0].personId).toBe(P(2)); // index 0 is now Ava (sorted by title)
+    e.F._hubDeclAsk('intake', D, P(1), 'Sample Dummyton', 0, 0); // indexes taken before the re-sort
+    expect(e.I.declAlso.flow.personId).toBe(P(1));
+  });
   it('the remove refused in the reply -> "Declined. Not taken off step 0: <message>"; the Decline stands', async () => {
     const { F, calls, I } = ask({ post: (its: any[]) => its.map((i) => ({ kind: 'action', id: i.id, ...(i.type === 'removeFromFlowStep' ? { outcome: 'refused', message: 'Step <changed>.' } : { outcome: 'saved' }) })) });
     I.declAlso.s0 = true;
@@ -326,11 +334,23 @@ describe('L2-SPA T13 unclear age; LT-B7', () => {
     expect(extractFn(HTML, '_lkAdmStatusHtml')).toContain('<span class="lk-d">${esc(_lkAge(a.createdAt))}</span>');
   });
   // LT-B7 repro (fake-console shape): a needs-you intake row with no person yet, held on two dates, keeps the same row key.
-  it('LT-B7: a family with the same key on two dates titles the name once', () => {
-    const { F } = env({});
-    const r = row({ personId: null, status: 'needs-you', reason: 'Waiting for parent form', title: 'Sample Dummyton (Grade 9)' });
-    const M = F._hubModel({ lists: { 'intake|2026-11-27': { date: '2026-11-27', rows: [r] }, 'intake|2026-12-04': { date: '2026-12-04', rows: [r] } }, flows: [], mis: [] }, 0, CUT, {}, {});
+  const r7 = row({ personId: null, status: 'needs-you', reason: 'Waiting for parent form', title: 'Sample Dummyton (Grade 9)' });
+  const L7 = { 'intake|2026-11-27': { date: '2026-11-27', rows: [r7] }, 'intake|2026-12-04': { date: '2026-12-04', rows: [r7] } };
+  it('LT-B7 (merge review I-2): one kid, the newer date, one Decline; the Decline marks both dates', async () => {
+    const { F, calls } = env({ hub: { lists: L7, flows: [] }, hubQ: '', fixes: {} });
+    const M = F._hubModel({ lists: L7, flows: [], mis: [] }, 0, CUT, {}, {});
     expect(M.fams).toHaveLength(1);
+    expect(M.fams[0].kids).toHaveLength(1);
+    expect(M.fams[0].kids[0].intake.date).toBe('2026-12-04');
     expect(M.fams[0].title).toBe('Sample Dummyton (Grade 9)');
+    await F._hubDeclAll('intake', '2026-12-04', r7.key);
+    const marks = calls.posts.flatMap((x: any) => x.items || []).map((i: any) => i.payload.date).sort();
+    expect(marks).toEqual(['2026-11-27', '2026-12-04']);
+  });
+  it('merge review nit 4: a person declined on an older date with a live newer row keeps the step-0 flow', () => {
+    const { F } = env({});
+    const fl = { rowId: 'r1', flowId: 'f1', stepId: 's1', personId: P(1), consentStep: true, name: 'Dummyton, Sample' };
+    const r = F._hubFamilies({ lists: { 'intake|2026-11-20': { date: '2026-11-20', rows: [row({ declined: true })] }, 'intake|2026-11-27': { date: '2026-11-27', rows: [row()] } }, flows: [fl], mis: [] });
+    expect(r.fams[0].kids[0].flow).toBe(fl);
   });
 });

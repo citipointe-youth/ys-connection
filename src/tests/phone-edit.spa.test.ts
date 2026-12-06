@@ -77,7 +77,7 @@ describe('L2-SPA T4 _peValid mirrors auMobile', () => {
     const h = harness(); openWith(h, '0712345678');
     await h.f._peSend();
     expect(h.T.posts).toHaveLength(0);
-    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Enter an Australian mobile, like 0412 345 678.');
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Enter an Australian mobile, like 0491 570 006.');
   });
 });
 
