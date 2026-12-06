@@ -4159,7 +4159,12 @@ function _setupGenSave() {
   if (!SETUP.status) return;
   try {
     if (!Object.keys(SETUP.generated).length || !SETUP.status.needsAdmin || S.user) sessionStorage.removeItem('ys.setup.generated');
-    else sessionStorage.setItem('ys.setup.generated', JSON.stringify({ at: Date.now(), v: SETUP.generated }));
+    else {
+      // the hour runs from the first store, not the last save (L9-SPA re-check)
+      const old = JSON.parse(sessionStorage.getItem('ys.setup.generated'));
+      const at = old && Date.now() - old.at < 3600e3 ? old.at : Date.now();
+      sessionStorage.setItem('ys.setup.generated', JSON.stringify({ at, v: SETUP.generated }));
+    }
   } catch (e) { /* blocked storage: values stay in memory */ }
 }
 function _setupGenDrop() { SETUP.generated = {}; try { sessionStorage.removeItem('ys.setup.generated'); } catch (e) {} }
@@ -18987,6 +18992,7 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
   let typed = false; try { typed = !signOutAnyway && !!S.user && _swTyped(); } catch (e) {}
   if (typed) { _reauthOpen(); return; }
   _setupDraft = null; _setupClean = null; // unsaved Youth Setup must not reach the next login
+  _setupGenDrop(); // as doLogout: no setup value outlives a forced sign-out
   navReset();
   API.setToken(null);
   S.user = null;
