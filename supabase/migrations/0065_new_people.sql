@@ -25,7 +25,7 @@ create table if not exists new_people (
   person_id   text,
   student_id  uuid references students(id) on delete cascade,
   matched_at  timestamptz,
-  returning   boolean not null default false,
+  is_returning boolean not null default false,  -- not "returning": a reserved word (the 6 Dec prod build failed on it)
   nudged_at   timestamptz
 );
 create index if not exists new_people_created_at on new_people (created_at);

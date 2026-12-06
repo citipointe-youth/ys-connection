@@ -8,13 +8,13 @@ type Row = Record<string, any>;
 const rec = (r: Row): NewPerson => ({
   id: r.id, firstName: r.first_name ?? null, grade: Number(r.grade), gender: r.gender ?? null, nameKey: r.name_key ?? null,
   createdBy: r.created_by, createdAt: toIso(r.created_at), sentAt: isoOrNull(r.sent_at), personId: r.person_id ?? null,
-  studentId: r.student_id ?? null, matchedAt: isoOrNull(r.matched_at), returning: !!r.returning, nudgedAt: isoOrNull(r.nudged_at),
+  studentId: r.student_id ?? null, matchedAt: isoOrNull(r.matched_at), returning: !!r.is_returning, nudgedAt: isoOrNull(r.nudged_at),
 });
 const ldr = (r: Row): NewPersonLeader => ({
   newPersonId: r.new_person_id, leaderId: r.leader_id, how: r.how, byUser: r.by_user, byRole: r.by_role,
   createdAt: toIso(r.created_at), letGoAt: isoOrNull(r.let_go_at), connectedAt: isoOrNull(r.connected_at),
 });
-const COLS: Record<string, string> = { personId: 'person_id', studentId: 'student_id', matchedAt: 'matched_at', returning: 'returning',
+const COLS: Record<string, string> = { personId: 'person_id', studentId: 'student_id', matchedAt: 'matched_at', returning: 'is_returning',
   firstName: 'first_name', nameKey: 'name_key', nudgedAt: 'nudged_at', letGoAt: 'let_go_at', connectedAt: 'connected_at' };
 const snake = (fields: Record<string, unknown>) => {
   const o: Record<string, unknown> = {};
@@ -27,7 +27,7 @@ export class SupabaseNewPersonRepository implements INewPersonRepository {
   async init(): Promise<void> {}
   async upsert(r: NewPerson): Promise<void> {
     await this.sql`
-      insert into new_people (id, first_name, grade, gender, name_key, created_by, created_at, sent_at, person_id, student_id, matched_at, returning, nudged_at)
+      insert into new_people (id, first_name, grade, gender, name_key, created_by, created_at, sent_at, person_id, student_id, matched_at, is_returning, nudged_at)
       values (${r.id}, ${r.firstName}, ${r.grade}, ${r.gender}, ${r.nameKey}, ${r.createdBy}, ${r.createdAt}, ${r.sentAt}, ${r.personId},
         ${r.studentId}, ${r.matchedAt}, ${r.returning}, ${r.nudgedAt})
       on conflict (id) do update set first_name = excluded.first_name, grade = excluded.grade, gender = excluded.gender,
@@ -78,6 +78,6 @@ export class SupabaseNewPersonRepository implements INewPersonRepository {
     if (Object.keys(o).length) await this.sql`update new_person_leaders set ${this.sql(o as Record<string, any>, ...Object.keys(o))} where new_person_id = ${newPersonId} and leader_id = ${leaderId}`;
   }
   async matchedStudentIds(): Promise<string[]> {
-    return (await this.sql`select student_id from new_people where student_id is not null and returning = false`).map((r) => (r as Row).student_id as string);
+    return (await this.sql`select student_id from new_people where student_id is not null and is_returning = false`).map((r) => (r as Row).student_id as string);
   }
 }
