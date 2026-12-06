@@ -6547,31 +6547,74 @@ function setArNameFilter(v) {
 // STUDENTS
 // ============================================================
 let _sS = { students:[], leaderNames:new Set(), search:'', gf:new Set(), df:new Set(), sort:{key:'', dir:1}, grad:[] };
-// Sort keys for the desktop Student Search table. Youth/Lifegroup sort by
-// this-term % only (last-term is a comparison, not sorted on); Status sorts
-// worst-first (stopped/declining ahead of stable/rising) so a click surfaces
-// students needing attention.
-const _STUD_STATUS_ORDER = { stopped:0, declining:1, mixed:2, stable:3, rising:4 };
+// L4 T4 (LT-B3): the All list's header strip sorts by Name, Gr, Youth or LG (this-term rate). Default name A-Z.
 const _STUD_SORT_KEYS = {
   name: s => `${s.firstName} ${s.lastName}`.trim().toLowerCase(),
   gr: s => s.grade == null ? -1 : s.grade,
-  gender: s => (s.gender || '').toLowerCase(),
-  dob: s => s.dateOfBirth || '',
   youth: s => s.svcTotal > 0 ? s.svcAttended / s.svcTotal : -1,
   lifegroup: s => s.grpTotal > 0 ? s.grpAttended / s.grpTotal : -1,
-  status: s => { const c = _STUD_STATUS_ORDER[attendQual(s).category]; return c == null ? 3 : c; },
 };
 function _sortedStudents(vis) {
-  const { key, dir } = _sS.sort;
+  const key = _sS.sort.key || 'name', dir = _sS.sort.dir;
   const f = _STUD_SORT_KEYS[key];
   if (!f) return vis;
   return vis.slice().sort((a, b) => { const av = f(a), bv = f(b); return av < bv ? -dir : av > bv ? dir : 0; });
 }
-function _sortArrow(key) { return _sS.sort.key === key ? (_sS.sort.dir === 1 ? ' ▲' : ' ▼') : ''; }
 function sortStud(key) {
-  _sS.sort = { key, dir: _sS.sort.key === key ? -_sS.sort.dir : 1 };
+  _sS.sort = { key, dir: (_sS.sort.key || 'name') === key ? -_sS.sort.dir : 1 };
   const res = document.getElementById('stu-results');
   if (res) res.innerHTML = _studentResultsHtml(_visStudents());
+}
+// "LG" for the default Lifegroup label; a renamed small group keeps its own word.
+function _lgAbbr() { const w = L('smallGroup'); return /^life ?group$/i.test(w) ? 'LG' : w; }
+// L4 T4 (RW-X1): THE student row. mode 'line' (All: Name · Gr · Youth · LG · icon), 'two' (name, then
+// "Youth 3/10 · LG 1/6"), 'reason' (Health: "Youth 3/10, was 8/10 · LG 1/6, was 5/6"). No DOB (RW-B1), a cake in the
+// birthday week (RW-?4), the DNC chip on every mode (LT-B2), an arrow instead of status chips (RW-Q5). The call icon
+// is a sibling button (never nested), drawn only when the server sent a number.
+function studentRow(s, mode, opts) {
+  const o = opts || {}, lg = !o.hideLg && _lifegroupsOn(), id = esc(s.id);
+  const name = `${s.firstName || ''} ${s.lastName || ''}`.trim();
+  const svc = L('service'), lgW = _lgAbbr();
+  const trend = (a, t, pa, pt) => { const q = _streamQual(a, t, pa, pt); return q === 'declining' || q === 'stopped' ? 'down' : q === 'rising' ? 'up' : ''; };
+  const sTr = trend(s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal), gTr = trend(s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal);
+  const frac = (a, t) => t > 0 ? `${a}/${t}` : '-';
+  const cell = (a, t, tr, extra) => `<span class="s-n${t > 0 && a / t < 0.5 ? ' low' : ''}${extra || ''}">${frac(a, t)}${tr ? icS(tr === 'down' ? 'arrd' : 'arru') : ''}</span>`;
+  const sr = (w, a, t, tr) => t > 0 ? `${w} ${a} of ${t}${tr ? ', ' + tr : ''}` : `${w} none`;
+  const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
+  const nm = `${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
+  const wrap = name.length > 22 ? ' wrap' : '';
+  let inner, cls;
+  if (mode === 'line') {
+    cls = 'srow' + (o.all ? ' all' : '') + wrap;
+    inner = `<span class="s-nm">${nm}</span><span class="s-n">${o.hideGr || s.grade == null ? '' : esc(s.grade)}</span>`
+      + cell(s.svcAttended, s.svcTotal, sTr) + (lg ? cell(s.grpAttended, s.grpTotal, gTr) : '<span></span>')
+      + cell(s.prevSvcAttended, s.prevSvcTotal, '', ' s-prev') + (lg ? cell(s.prevGrpAttended, s.prevGrpTotal, '', ' s-prev') : '<span class="s-prev"></span>')
+      + '<span></span>';
+  } else {
+    const was = mode === 'reason';
+    const part = (w, a, t, pa, pt) => `${w} ${frac(a, t)}${was ? `, was ${frac(pa, pt)}` : ''}`;
+    const sub = part(svc, s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal) + (lg ? ' · ' + part(lgW, s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal) : '');
+    cls = 'srow two' + wrap;
+    inner = `<span class="s-nm">${nm}<span class="s-sub">${esc(sub)}</span></span><span></span>`;
+  }
+  const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phone')}</button>` : '';
+  return `<div class="srow-w"><button type="button" class="${cls}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
+}
+// One .stu-card. The All list ('line') starts with the sort strip (LT-B3); Gr hides when one grade is picked, LG
+// when lifegroups are off (RW-Q3); last-term columns from a 700 px card (.all).
+function studentListHtml(list, mode, opts) {
+  const o = Object.assign({}, opts || {});
+  const gs = _gsGrades();
+  if (o.hideGr == null) o.hideGr = !!(gs && gs.length === 1);
+  const lg = !o.hideLg && _lifegroupsOn();
+  let h = '<div class="stu-card">';
+  if (mode === 'line') {
+    o.all = true;
+    const key = _sS.sort.key || 'name', dir = _sS.sort.dir;
+    const b = (k, label) => `<button type="button" aria-sort="${key === k ? (dir === 1 ? 'ascending' : 'descending') : 'none'}" onclick="sortStud('${k}')">${label}</button>`;
+    h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last</span><span class="s-prev">${lg ? 'Last' : ''}</span><span></span></div>`;
+  }
+  return h + list.map(s => studentRow(s, mode, Object.assign({}, o, { sel: o.selId != null && o.selId === s.id }))).join('') + '</div>';
 }
 
 const STUDENTS_PATHS = ['/students', '/leaders'];
@@ -6657,48 +6700,17 @@ function _visStudents() {
   return vis;
 }
 
-// Just the results list (mobile cards + desktop table) — re-rendered on every
+// Just the results list (one .stu-card, L4 T4) — re-rendered on every
 // keystroke WITHOUT rebuilding the search input, so the cursor never jumps.
 function _studentResultsHtml(vis) {
   if (!vis.length) return `<div class="empty">${icEmpty('id')}<div class="empty-title">No students found</div></div>`;
-  const sorted = _sortedStudents(vis);
-  let h = '<div class="mob">';
-  for (const s of sorted) {
-    const pct = svcPct(s);
-    h += `<div class="li" onclick="showStudentDetail('${s.id}')" style="cursor:pointer">
-      <div class="li-body">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span class="li-title">${esc(s.firstName)} ${esc(s.lastName)}</span>
-          ${dncChip(s)}${qualChips(s)}
-        </div>
-        <div class="li-sub">Gr ${s.grade||'—'} · ${s.gender}${fmtBday(s.dateOfBirth) ? ' · ' + fmtBday(s.dateOfBirth) : ''}</div>
-        ${termRow(L('service'), s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal)}
-        ${(s.grpTotal>0||s.prevGrpTotal>0)?termRow(L('smallGroup'), s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal):''}
-      </div>
-      <div class="li-right" style="color:var(--ink-3)">›</div>
-    </div>`;
-  }
-  h += '</div>';
-  const sh = (key, label) => `<th onclick="sortStud('${key}')" style="cursor:pointer;user-select:none;white-space:nowrap">${label}${_sortArrow(key)}</th>`;
-  h += `<div class="desk" style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="dt"><thead><tr>${sh('name','Name')}${sh('gr','Gr')}${sh('gender','Gender')}${sh('dob','DOB')}${sh('youth',L('service')+' (this / last)')}${sh('lifegroup',L('smallGroup')+' (this / last)')}${sh('status','Status')}<th></th></tr></thead><tbody>`;
-  for (const s of sorted) {
-    const pct = svcPct(s);
-    const psvc = s.prevSvcTotal > 0 ? Math.round(s.prevSvcAttended / s.prevSvcTotal * 100) + '%' : '—';
-    const gp = s.grpTotal > 0 ? Math.round(s.grpAttended / s.grpTotal * 100) + '%' : '—';
-    const pgp = s.prevGrpTotal > 0 ? Math.round(s.prevGrpAttended / s.prevGrpTotal * 100) + '%' : '—';
-    h += `<tr>
-      <td><strong>${esc(s.firstName)} ${esc(s.lastName)}</strong></td>
-      <td>${s.grade||'—'}</td><td>${s.gender}</td>
-      <td>${fmtBday(s.dateOfBirth) || '—'}</td>
-      <td>${pct!==null?pct+'%':'—'} <span style="color:var(--ink-3)">/ ${psvc}</span></td>
-      <td>${gp} <span style="color:var(--ink-3)">/ ${pgp}</span></td>
-      <td>${qualChips(s) || '<span style="color:var(--ink-3)">—</span>'}</td>
-      <td><button class="btn btn-secondary btn-sm" onclick="showStudentDetail('${s.id}')">View →</button></td>
-    </tr>`;
-  }
-  h += '</tbody></table></div>';
-  return h;
+  return studentListHtml(_sortedStudents(vis), 'line');
 }
+
+// L4 T4: a row tap. T10 opens the side pane from 1024; until then the sheet.
+function _stuOpen(id) { showStudentDetail(id); }
+// The row's call icon (T5 draws the call-or-message sheet; until then the profile, which lists the numbers).
+function callSheet(id) { showStudentDetail(id); }
 
 function renderStudentView() {
   const { search, gf, df } = _sS;
