@@ -5322,7 +5322,8 @@ function renderConnectView() {
         <div style="display:flex;gap:6px">
           ${canEdit?`<button class="btn btn-primary btn-sm" onclick="showAddLeader()">+ Add Leader</button>`:''}
           <button class="btn btn-secondary btn-sm" onclick="exportConnectCSV()" aria-label="Export connections to Excel">Export Excel</button>
-          <button class="btn btn-secondary btn-sm" onclick="showChangeOwnPassword()" aria-label="Change your password">Change Password</button>
+          ${S.user.role !== 'quad' ? `<button class="btn btn-secondary btn-sm" onclick="showChangeOwnPassword()" aria-label="Change your password">Change Password</button>` : ''}
+          ${S.user.role === 'oversight' && _cohortModel() === 'grades-quads' ? `<button class="btn btn-secondary btn-sm" onclick="showQuadPasswords()">Junior/Senior passwords</button>` : ''}
         </div>
       </div>
       <div class="ph-sub">${connectedCount}/${totalStudents} students connected · ${visLeaders.length} leader${visLeaders.length!==1?'s':''}</div>
@@ -9419,6 +9420,37 @@ function copyText(text) {
 // Self-service password change (key icon on Connect Setup, all roles) — separate
 // from showSetPassword/submitSetPassword above, which is the admin-managing-
 // another-account flow and is untouched by this.
+// L6 AD-?5: one sheet for the shared Junior/Senior logins (a quad login cannot change its own: SHARED_PASSWORD).
+// The server lists only the logins this actor may reset. A changed password signs everyone on that login out.
+let _qpIds = [], _qpThen = null;
+function showQuadPasswords(onlyIds, then) {
+  _qpThen = then || null;
+  return _sheetLoad('<div class="mo-title">Junior/Senior passwords</div>', async () => {
+    const qs = ((await API.get('/accounts/users')) || []).filter((u) => u.role === 'quad' && u.status === 'active' && (!onlyIds || onlyIds.includes(u.id)));
+    _qpIds = qs.map((u) => u.id);
+    return _quadPwHtml(qs);
+  });
+}
+function _quadPwHtml(qs) {
+  if (!qs.length) return '<p class="lk-sub">No Junior/Senior logins.</p>';
+  return `<p class="lk-sub">Everyone on these logins is signed out.</p>${qs.map((u) => `<div class="fg"><label class="fl" for="qp-${u.id}">${esc(u.displayName)}</label>
+    <input class="fi" id="qp-${u.id}" type="password" autocomplete="new-password" placeholder="New password (min 8 chars)"><div id="qp-e-${u.id}"></div></div>`).join('')}
+    <div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-primary" style="flex:1" onclick="busy(this, submitQuadPasswords)">Save</button></div>`;
+}
+async function submitQuadPasswords() {
+  for (const id of _qpIds) {
+    const el = document.getElementById('qp-' + id), pw = el && el.value, err = document.getElementById('qp-e-' + id);
+    if (!pw) continue;
+    try { await API.post('/accounts/users/password', { id, password: pw }); }
+    catch (e) { if (err) err.innerHTML = `<div class="alert al-err">${esc(e.message || 'Could not change it.')}</div>`; return false; } // busy: no Saved tick
+    el.value = ''; el.disabled = true;
+    if (err) err.innerHTML = '<p class="lk-sub">Changed</p>';
+  }
+  const then = _qpThen;
+  closeModal(); toast('Passwords changed');
+  if (then) then();
+}
 function showChangeOwnPassword() {
   modal(`
     <div class="mo-title">Change Your Password</div>
