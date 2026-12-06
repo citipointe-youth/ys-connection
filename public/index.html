@@ -3606,12 +3606,24 @@ function dncChip(s) { return s && s.dnc ? '<span class="chip c-dnc">DO NOT CONTA
 function dncBanner(s) {
   return s && s.dnc ? `<div class="dnc-banner" role="alert">${icS('alert')}<div><b>Do not contact</b>The family asked us not to contact this student. Don't call or text the student or their parent.</div></div>` : '';
 }
-// Rev 28: the student sheet's one consent line, from GET /students/:id consentStatus (the roster's last word; no asOf = no roster row, show nothing).
-function consentLine(s) {
-  const c = s && s.consentStatus;
-  if (!c || !c.asOf) return '';
-  const what = c.state === 'on-file' ? 'on file ' + fmtDay(c.consentOn) : c.state === 'not-received' ? 'not received (marked ' + fmtDay(c.notReceivedOn) + ')' : c.state === 'none' ? 'none on file' : 'not known';
-  return '<div class="lk-d" style="margin:-6px 0 12px">' + esc('Consent: ' + what + ', as of ' + fmtDay(c.asOf) + (c.stale ? ' (may be out of date)' : '')) + '</div>';
+// L2-SPA (8.1; CH-X3, CH-?5 B): the profile's contact line from GET /students/:id contactDetail ('' from an old server).
+// dnc draws no line (dncBanner shows); admin/oversight get the since day and the name-key hint under the banner.
+function _contactLineHtml(s) {
+  const c = s && s.contactDetail, r = S.user && S.user.role;
+  if (!c) return '';
+  const day = (ts) => { const t = Date.parse(ts); return isFinite(t) ? _lkDay(_siteDay(t)) : String(ts); }; // a timestamp: the site day
+  if (c.state === 'dnc') {
+    if (r !== 'admin' && r !== 'oversight') return '';
+    const nm = 'Matched by name: link them in Matching';
+    return (c.dncSince ? `<div class="ct-line">${esc('since ' + day(c.dncSince))}</div>` : '')
+      + (c.byName ? `<div class="ct-line">${r === 'admin' ? `<a href="#" onclick="go('link-admin');return false">${nm}</a>` : nm}</div>` : '');
+  }
+  const t = { ok: ['tick', 'OK to contact'], assumed: ['tick', 'OK to contact · assumed (no parent reply)'],
+    waiting: ['info', c.until ? 'Consent week: wait until ' + _lkDay(c.until) : 'New person: wait for consent'],
+    unmarked: ['minus', 'No consent mark yet. Ask the admin.'] }[c.state];
+  if (!t) return '';
+  const asOf = c.asOf ? ' · as of ' + day(c.asOf) + (c.stale ? ' (may be out of date)' : '') : '';
+  return `<div class="ct-line">${icS(t[0])}<span>${esc(t[1] + asOf)}</span></div>`;
 }
 // A student is "rising" if their service OR lifegroup rate improved by >=20
 // points vs last term (needs data in both terms to judge).
@@ -6688,7 +6700,7 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
       ${fmtBday(s.dateOfBirth) ? `<span class="chip c-neutral">Born ${fmtBday(s.dateOfBirth)}</span>` : ''}
     </div>
     ${_sdPhonesHtml(s)}
-    ${consentLine(s)}
+    ${_contactLineHtml(s)}
 
     ${two ? '<div class="sd-two"><div>' : ''}<div class="sh">Attendance</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
