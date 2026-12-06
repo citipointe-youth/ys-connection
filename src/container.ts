@@ -208,7 +208,9 @@ export async function buildContainer(): Promise<Container> {
     : new InMemoryStudentRepository();
   const leaders: ILeaderRepository = useSupabase
     ? new SupabaseLeaderRepository(sql)
-    : new InMemoryLeaderRepository();
+    : new InMemoryLeaderRepository(async (id) => { // memory has no FK: mirror connections' ON DELETE CASCADE
+      for (const c of await connections.findByLeader(id)) await connections.deleteByStudentAndLeader(c.studentId, id);
+    });
   const prayers: IPrayerRepository = useSupabase
     ? new SupabasePrayerRepository(sql)
     : new InMemoryPrayerRepository();

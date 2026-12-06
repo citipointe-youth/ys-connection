@@ -16,7 +16,7 @@ function mk(wide = true, opts: { modal?: boolean; fine?: boolean } = {}) {
     var _sS = { students: [], mine: [], sel: null, pane: null };
     var window = { matchMedia: true };
     function matchMedia(q) { return { matches: q.includes('1024') ? E.wide : q.includes('fine') ? E.fine : false }; }
-    var API = { get: async (p) => { E.calls.push(p); return p.startsWith('/students/') ? Object.assign(${JSON.stringify(STU('x'))}, { id: p.split('/')[2], dnc: E.dnc }) : []; } };
+    var API = { get: async (p) => { E.calls.push(p); if (E.refuse) throw Object.assign(new Error('Not found'), { status: E.refuse }); return p.startsWith('/students/') ? Object.assign(${JSON.stringify(STU('x'))}, { id: p.split('/')[2], dnc: E.dnc }) : []; } };
     var document = {
       querySelector: (q) => (q.includes('modal-root') && E.modal ? {} : null),
       querySelectorAll: () => E.rows,
@@ -84,6 +84,15 @@ describe('L4 T10 two panes', () => {
     await c._stuPaneFill('s1');
     c._stuKey({ key: 'ArrowDown', target: { tagName: 'BUTTON' }, preventDefault() {} });
     expect(c._sS.sel).toBe('s1');
+  });
+  it('step 7 (G1-20): a 403 or 404 (out of scope; the server hides that the student exists) shows one line, with no Try again', async () => {
+    for (const st of [403, 404]) {
+      const f = mk();
+      f.E.refuse = st;
+      await f._stuPaneFill('s1');
+      expect(f.E.pane.innerHTML).toMatch(/This student isn(&#39;|')t available to you./);
+      expect(f.E.pane.innerHTML).not.toContain('Try again');
+    }
   });
   it('DNC banner in pane', async () => {
     const f = mk();

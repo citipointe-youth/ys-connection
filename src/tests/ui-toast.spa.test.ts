@@ -43,7 +43,8 @@ describe('L3 toast', () => {
   it('an action renders a button and gets 5000 ms', () => {
     const t = env();
     t.fns.toast('Removed', { action: { label: 'Undo', onclick: 'f()' } });
-    expect(t.el.innerHTML).toContain('<button type="button" class="toast-act" onclick="f()">Undo</button>');
+    // Step 7 re-check FL-B5: a tap on the action (touch compat mousedown) does not take focus from the door search; Tab still reaches it.
+    expect(t.el.innerHTML).toContain('<button type="button" class="toast-act" onmousedown="event.preventDefault()" onclick="f()">Undo</button>');
     expect(t.live().at(-1)!.ms).toBe(5000);
   });
   it('pauses on hover and resumes with the time left', () => {
@@ -94,7 +95,7 @@ describe('L3 one toast everywhere', () => {
       LINK: { people: { s1: { people: [{ personId: 'p1', name: 'Sample Dummyton' }] } }, toast: null, toastT: null },
       document: { getElementById: () => el },
     };
-    const fns = loadFns(['_lkTapToast', '_lkToastDraw', 'esc'], 'var G = globalThis.__lk; var toast = G.toast; var LINK = G.LINK; var document = G.document; var setTimeout = () => 1; var clearTimeout = () => {};');
+    const fns = loadFns(['_lkTapToast', '_lkToastExpire', '_lkToastDraw', 'esc'], 'var G = globalThis.__lk; var toast = G.toast; var LINK = G.LINK; var document = G.document; var setTimeout = () => 1; var clearTimeout = () => {};');
     return { calls, el, LINK: (globalThis as any).__lk.LINK, fns };
   }
   it('a door tap is one toast with Undo; clearing it hides the toast', () => {
@@ -129,5 +130,27 @@ describe('L3 one toast everywhere', () => {
     expect(src).toMatch(/'Not sent'/);
     expect(extractFn(html, '_lkPill')).not.toContain('All saved');
     expect(html).not.toContain('LINK.flash');
+  });
+});
+
+// Step 7 LT-Q6 (N1 carry-over): the door's Undo toast pauses on hover/focus like every toast; its own 5 s clear
+// (LINK.toastT) waits too, so the Undo is still there when the pointer leaves.
+describe('step 7 LT-Q6 door toast pauses on hover', () => {
+  it('hovered past 5 s the door Undo stays; after leaving it runs out its remaining time', () => {
+    const t = env();
+    (globalThis as any).__toast.LINK = { people: { s1: { people: [{ personId: 'p1', name: 'Sample Dummyton' }] } }, toast: null, toastT: null };
+    const pre = 'var T = globalThis.__toast; var document = T.document; var setTimeout = T.setTimeout; var clearTimeout = T.clearTimeout; var Date = T.Date; var LINK = T.LINK; var icS = () => "";';
+    const f = loadFns(['toast', 'esc', '_lkTapToast', '_lkToastDraw', '_lkToastExpire'], pre);
+    const LINK = (globalThis as any).__toast.LINK;
+    const fire = (now: number) => { t.g.now = now; for (const x of t.live().filter((x) => x.ms >= 0)) { x.ms = -1; x.f(); } };
+    f._lkTapToast('s1', 'p1', 'checkIn', 'a1');
+    t.g.now = 3000; t.el.onmouseenter();
+    fire(5000);
+    expect(LINK.toast).not.toBeNull();
+    expect(t.set.has('show')).toBe(true);
+    t.g.now = 9000; t.el.onmouseleave();
+    fire(10000); fire(11000);
+    expect(LINK.toast).toBeNull();
+    expect(t.set.has('show')).toBe(false);
   });
 });

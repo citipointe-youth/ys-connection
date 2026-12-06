@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loadFns, loadIndexHtml, extractFnRaw } from './helpers/extract-fn';
+import { loadFns, loadIndexHtml, extractFnRaw, extractFn } from './helpers/extract-fn';
 import { webcrypto } from 'node:crypto';
 
 const prelude = `const crypto = globalThis.__wc; const btoa = (s) => Buffer.from(s, 'binary').toString('base64');`;
@@ -226,5 +226,16 @@ describe('SU-Q8 link words', () => {
   it('no link, no anchor', () => {
     const { link, ...noLink } = base;
     expect(_setupChecklistHtml(st(noLink), {})).not.toContain('<a ');
+  });
+});
+
+// Step 7 re-run (setup-page): a gap under the subtitle, and the page's secondary buttons (Check again, Generate, Copy)
+// get an edge: on the setup page they are outlined on the white card instead of a pale fill (fill or border, not both).
+describe('step 7 setup page look', () => {
+  const h = loadIndexHtml();
+  it('scoped class, subtitle gap, outlined secondary buttons', () => {
+    expect(extractFn(h, 'renderSetup')).toContain('<div class="pg setup-pg" style="max-width:560px;margin:0 auto">');
+    expect(h).toContain('.setup-pg>.help-text{margin-bottom:var(--s3)}');
+    expect(h).toContain('.setup-pg .btn-secondary{background:var(--surface);border:1px solid var(--line)}');
   });
 });

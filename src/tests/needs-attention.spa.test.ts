@@ -88,6 +88,7 @@ describe('Y6b Home "Needs attention"', () => {
     expect(h).toContain("switchAdminTab('system')");
     expect(h).toContain("go('link-admin')");
     expect(h).toContain("go('link-intake')");
+    expect(h).toContain('<div class="row" style="gap:8px;padding:2px 0">'); // step 7 re-run: stacked Dismiss buttons do not touch
   });
   it('singular words for one of each', async () => {
     at();

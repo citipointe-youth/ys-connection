@@ -71,7 +71,7 @@ function setup(post: (p?: string, b?: any) => Promise<any>, person: Record<strin
     function row() { return _lkRowHtml(_lkMerge(LINK.people['${SVC}'].people, Q, '${SVC}')[0]); }
   `;
   const names = ['_lkCheck', '_lkUndo', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkMerge', '_lkApply', '_lkFlush', '_lkFailed', '_lkResults',
-    '_lkRowHtml', '_lkStatusTone', '_lkStatusText', '_lkTellAdmin', '_lkStatusHtml', '_stHtml', '_lkTapToast', '_lkToastDraw'];
+    '_lkRowHtml', '_lkStatusTone', '_lkStatusText', '_lkTellAdmin', '_lkStatusHtml', '_stHtml', '_lkTapToast', '_lkToastExpire', '_lkToastDraw'];
   (globalThis as any).__post = post; (globalThis as any).__n = { n: 0 }; (globalThis as any).__toasts = [];
   return loadFns(names, prelude, ['_lkCheck', '_lkUndo', '_lkQGet', 'row', '_lkRowHtml']);
 }

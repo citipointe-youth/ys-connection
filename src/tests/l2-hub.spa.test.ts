@@ -356,3 +356,19 @@ describe('L2-SPA T13 unclear age; LT-B7', () => {
     expect(r.fams[0].kids[0].flow).toBe(fl);
   });
 });
+
+// Step 7 Y-?6 B: from 1024 a hub card's actions (one or several) sit in the right column, in one row; an unlinked
+// form's per-child Decline / Leave pending are compact buttons, not half-width bands.
+describe('step 7 Y-?6 B hub actions on the right', () => {
+  const css = HTML.slice(0, HTML.indexOf('</style>'));
+  it('the hub card is a two-column grid from 1024 with the actions in column 2, no wrap', () => {
+    const m = /@media\(min-width:1024px\)\{(#hub-res \.rc:has\(>\.hub-acts\)[^\n]*)\}\n/.exec(css);
+    expect(m).not.toBeNull();
+    expect(m![1]).toContain('grid-template-columns:minmax(0,1fr) auto');
+    expect(m![1]).toMatch(/#hub-res \.rc>\.hub-acts\{grid-column:2;flex-wrap:nowrap/);
+    expect(extractFn(HTML, '_hubFamRow')).toContain('class="li lk-row rc"');
+  });
+  it('block buttons keep their own width', () => {
+    expect(css.indexOf('.lk-blk .rc-foot>.btn{flex:0 0 auto}')).toBeGreaterThan(css.indexOf('.rc-foot>.btn:not(:only-of-type){flex:1 1 140px}'));
+  });
+});
