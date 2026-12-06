@@ -26,7 +26,8 @@ function mkStudent(grade: number, gender: 'male' | 'female'): Student {
   return {
     id: 's' + n++, firstName: 'F' + n, lastName: 'L' + n, gender, grade, quad: computeQuad(grade, gender),
     mobile: '0400000000', parentPhone: null, dateOfBirth: null,
-    svcAttended: 0, svcTotal: 1, grpAttended: 0, grpTotal: 0, grpMetWeeks: 0,
+    svcAttended: 0, svcTotal: 3, // L4 T2 (BK-?3): 3 dates, so "stopped" (1 date is no longer at-risk)
+    grpAttended: 0, grpTotal: 0, grpMetWeeks: 0,
     prevSvcAttended: 1, prevSvcTotal: 1, prevGrpAttended: 0, prevGrpTotal: 0,
     atRiskStatus: 'stopped', dataSource: 'test', createdAt: now, updatedAt: now,
   };

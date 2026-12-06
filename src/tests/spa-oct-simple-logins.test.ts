@@ -88,7 +88,7 @@ describe('S1.2 Youth Setup', () => {
 
 describe('S1.3 grade filter core', () => {
   // The real _simpleLoginsOn and quadGrades are loaded too (not copies).
-  const VG = ['_simpleLoginsOn', '_structure', 'gradeBands', '_juniorMin', 'quadGrades', '_vgActive', '_vgLeader', '_vgGrades', '_vgSet', '_vgToggle', '_vgAll', '_vgMine', '_vgSave', '_vgReset', '_vgBar'];
+  const VG = ['_simpleLoginsOn', '_structure', 'gradeBands', '_juniorMin', 'quadGrades', '_quadOf', '_seesAll', '_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades', '_gsSet', '_gsMineGrades', '_gsMine', '_gsTap', '_gsBar', '_vgActive', '_vgLeader', '_vgGrades', '_vgSet', '_vgToggle', '_vgAll', '_vgMine', '_vgSave', '_vgReset', '_vgBar'];
   const prelude = (opts: { me?: string | null; role?: string; leaders?: any[]; preview?: boolean; simple?: boolean }) => `
     ${QL}
     const S = { page: 'at-risk', user: { role: ${JSON.stringify(opts.role ?? 'quad')}, quad: 'b79' }, settings: { ministryConfig: { logins: { simple: ${opts.simple ?? true} }, structure: {} } } };
@@ -100,16 +100,15 @@ describe('S1.3 grade filter core', () => {
     let _previewStash = ${opts.preview ? '{ token: 1 }' : 'null'};
     const __patches = []; const API = { patch: async (p, b) => { __patches.push([p, b]); return {}; } };
     let __renders = 0; function _vgRepaint() { __renders++; }
-    const _vgBusy = {}; let _vgLocal = {}, _vgTimer = null;
+    const _vgBusy = {}; let _vgLocal = {}, _vgTimer = null; const _gsMem = {};
     function toast() {}
     function __p() { return __patches; }
   `;
   const load = (o: Parameters<typeof prelude>[0]) => loadFns(VG, prelude(o), [...VG, '__p']);
 
-  it('no I am pick: null (whole bracket) and the hint', () => {
+  it('no I am pick: the per-device pick (none saved = null); no disabled-chips hint (L4 T3, HC-X3)', () => {
     const f = load({ me: null });
     expect(f._vgGrades()).toBeNull();
-    expect(f._vgBar()).toContain('Answer "Who are you?" on Home to use your grades');
   });
   it('non-quad login: null and no bar', () => {
     const f = load({ me: 'L1', role: 'admin', leaders: [{ id: 'L1', grades: [8] }] }); // an oversight with a quad is quad oversight (L1)
@@ -244,9 +243,9 @@ describe('S1.4 the filter on six screens (quad login, filter [8])', () => {
       _visStudents: ['_vgStudents('],
       renderConnectView: ['_vgBar()', '_vgLeaders(', '_vgStudents('],
       _prayersHtml: ['_vgBar()', '_vgPrayers('],
-      // Home (2026-10-14): the All/grade buttons replace the bar; the "I am" filter seeds their default.
-      _renderHomeInner: ['_homeGradeBar(', '_homeGrade()'],
-      _homeGrade: ['_vgGrades()'],
+      // L4 T3 (HC-X3): Home draws the shared grade control; a quad with an "I am" reads the server pick.
+      _renderHomeInner: ["_gsBar('home')", '_gsGrades()'],
+      _gsGrades: ['_vgGrades()'],
     };
     for (const [fn, needles] of Object.entries(uses)) {
       const body = extractFn(src, fn);
