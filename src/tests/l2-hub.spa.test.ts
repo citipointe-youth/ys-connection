@@ -309,3 +309,28 @@ describe('L2-SPA T12 Visitor on the flag; no HUB_DEFAULT', () => {
   });
   it('the source has no HUB_DEFAULT', () => expect(HTML.includes('HUB_DEFAULT')).toBe(false));
 });
+
+// ---- Task 13: unclear row age (RB-?3 A); LT-B7 ----
+describe('L2-SPA T13 unclear age; LT-B7', () => {
+  const age = (ago: number) => { vi.useFakeTimers(); vi.setSystemTime(Date.parse('2026-12-06T00:00:00Z'));
+    return loadFns(['_lkAge'], '', ['_lkAge'])._lkAge(new Date(Date.now() - ago).toISOString()); };
+  it('today, n days, n weeks', () => {
+    expect(age(3 * 3600e3)).toBe('today');
+    expect(age(864e5)).toBe('1 day');
+    expect(age(3 * 864e5)).toBe('3 days');
+    expect(age(13 * 864e5)).toBe('13 days');
+    expect(age(35 * 864e5)).toBe('5 weeks');
+    expect(loadFns(['_lkAge'], '', ['_lkAge'])._lkAge('nope')).toBe('');
+  });
+  it('each unclear row carries its muted age', () => {
+    expect(extractFn(HTML, '_lkAdmStatusHtml')).toContain('<span class="lk-d">${esc(_lkAge(a.createdAt))}</span>');
+  });
+  // LT-B7 repro (fake-console shape): a needs-you intake row with no person yet, held on two dates, keeps the same row key.
+  it('LT-B7: a family with the same key on two dates titles the name once', () => {
+    const { F } = env({});
+    const r = row({ personId: null, status: 'needs-you', reason: 'Waiting for parent form', title: 'Sample Dummyton (Grade 9)' });
+    const M = F._hubModel({ lists: { 'intake|2026-11-27': { date: '2026-11-27', rows: [r] }, 'intake|2026-12-04': { date: '2026-12-04', rows: [r] } }, flows: [], mis: [] }, 0, CUT, {}, {});
+    expect(M.fams).toHaveLength(1);
+    expect(M.fams[0].title).toBe('Sample Dummyton (Grade 9)');
+  });
+});

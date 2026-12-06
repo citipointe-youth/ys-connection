@@ -13966,6 +13966,11 @@ function _lkStatusLine(st, nowMs) {
   if (!c || !c.lastSeenAt) return 'No console seen yet. Taps wait on each phone and send later.';
   return `Console last seen ${_lkDayTime(c.lastSeenAt)}. ` + (nowMs - Date.parse(c.lastSeenAt) <= 600000 ? 'Taps send straight away.' : 'Taps wait on each phone and send when it is back.');
 }
+// RB-?3 A: how old an unclear row is (today / n days / n weeks), so an old one reads as old.
+function _lkAge(iso) {
+  const d = Math.floor((Date.now() - Date.parse(iso)) / 864e5);
+  return !isFinite(d) ? '' : d < 1 ? 'today' : d === 1 ? '1 day' : d < 14 ? d + ' days' : Math.floor(d / 7) + ' weeks';
+}
 function _lkAdmStatusHtml() {
   const st = LINK.status, c = st && st.console, adm = LINK.adm || {};
   if (!st) return '<div class="lk-sec">Status</div>' + (LINK.statusErr ? `<div class="card"><p>${esc(LINK.statusErr)}</p><button class="btn btn-secondary btn-sm" onclick="_lkStatusLoad()">Try again</button></div>` : progBar('Loading'));
@@ -13989,7 +13994,7 @@ function _lkAdmStatusHtml() {
     <p class="lk-sub">Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.</p>
     <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
       : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}</details>
-    ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')}<br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
+    ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')} <span class="lk-d">${esc(_lkAge(a.createdAt))}</span><br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
       ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">Landed</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not landed</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
 }
@@ -15279,7 +15284,7 @@ function _hubModel(src, now, cut, st, fixes) {
       const fri = _hubFriday(c);
       c.reasons = _hubReasons(c, st, fixes).map((r) => r[0] === 'hold' && r[1].startsWith('Parent texted late (') && fri && now < cut(fri) ? ['waiting', r[1]] : r);
     }
-    f.title = _ikAnd(f.kids.map((c) => c.name));
+    f.title = _ikAnd([...new Map(f.kids.map((c) => [c.personId || (c.intake && c.intake.row.key) || c.name, c.name])).values()]); // LT-B7: a row held over two dates is one name
     f.stage = f.kids.map((c) => c.stage).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
     // a Done child's old hold is history; a refused or unclear save still needs a look
     f.needs = f.kids.some((c) => c.reasons.some((r) => r[0] !== 'waiting' && (c.stage !== 'done' || r[0] === 'refused' || r[0] === 'unclear')));

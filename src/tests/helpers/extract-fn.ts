@@ -85,6 +85,8 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   if (/\bLK_PCATS\b/.test(body) && !/\bLK_PCATS\s*=/.test(prelude)) prelude = src.match(/^const LK_PCATS = \[[\s\S]*?\]\];/m)![0] + '\n' + prelude;
   // L2-SPA: studentRow draws the contact dot.
   if (/\b_contactDot\(/.test(body) && !names.includes('_contactDot') && !/function _contactDot\(/.test(prelude)) body += '\n' + extractFn(src, '_contactDot');
+  // L2-SPA RB-?3 A: the admin Status card's unclear rows carry their age.
+  if (/\b_lkAge\(/.test(body) && !names.includes('_lkAge')) body += '\n' + extractFn(src, '_lkAge');
   // A door tap or row asks _lkSending (a stub prelude with no queue answers false).
   if (/\b_lkSending\(/.test(body) && !names.includes('_lkSending')) body += '\n' + extractFn(src, '_lkSending');
   // Plain-language pass (2026-10-25): a function that reads _lkSay / _lkSys / _lkPlainStatus brings them (and _lkBoss) along.
