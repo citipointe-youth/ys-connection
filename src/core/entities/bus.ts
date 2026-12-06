@@ -65,6 +65,7 @@ export interface BusCarLog {
   riderIds: ID[];                                 // bus_run_riders ids on the car at save
   warnings: (BusWarning & { note: string | null })[];   // the warnings that applied at save + their "log info"
   savedAt: ISODateString;                         // last save (loggedAt on the row = first save)
+  savedBy: string;                                // who made the last save (loggedBy on the row = first logger)
 }
 export interface BusCarLogView {                  // one per running car that had riders, logged or not
   runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[];
@@ -152,7 +153,7 @@ export interface MyCarView {
   ownCarDraft: { car: BusOwnCar | null; riderIds: ID[] } | null;
   onCarLeaders: { id: ID; name: string }[]; // Task 10 — same list as BusRunView, for a picker rendered from myCar()
   // L7 car log: own car only. stale = riders on the car now differ from the saved snapshot.
-  log: { loggedAt: string; loggedBy: string | null; savedAt: string; note: string; stale: boolean } | null;
+  log: { loggedAt: string; loggedBy: string | null; savedAt: string; savedBy: string | null; note: string; stale: boolean } | null;
   warnings: (BusWarning & { note: string | null })[];   // live, with notes prefilled from the saved log
 }
 export interface PendingGuestView {

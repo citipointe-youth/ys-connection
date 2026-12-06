@@ -193,7 +193,7 @@ describe('L7 3.5: the car log never leaves through shared views', () => {
     const w = await world();
     await w.svc.moveRider(w.admin, w.a.id, { runVehicleId: w.rv });
     await w.bus.saveCarLog(w.rv, { loggedAt: '2026-10-09T09:00:00.000Z', loggedBy: 'Tom',
-      carLog: { note: 'secret note', riderIds: [w.a.id], warnings: [], savedAt: '2026-10-09T09:00:00.000Z' } });
+      carLog: { note: 'secret note', riderIds: [w.a.id], warnings: [], savedAt: '2026-10-09T09:00:00.000Z', savedBy: 'Tom' } });
     await w.svc.setElsewhere(w.ctx('quad', 'L1'), w.a.id, { note: 'secret place' });
     for (const c of [w.admin, w.ctx('quad', 'L1'), w.ctx('oversight'), jr()]) {
       const run = await w.svc.getRun(c);
