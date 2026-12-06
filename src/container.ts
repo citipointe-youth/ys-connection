@@ -97,6 +97,7 @@ import { makeLifegroupStatsService, type LifegroupStatsService } from './service
 import { makeConnectionAuditService, type ConnectionAuditService } from './services/connection-audit.service';
 import { makeNewYouthService, type NewYouthService } from './services/new-youth.service';
 import { makeNewPersonService } from './services/new-person.service';
+import { makeNewPersonKinds } from './services/new-person-alerts';
 import { makeBusService, type BusService } from './services/bus.service';
 import { ingestBusConsentForms } from './services/bus-consent';
 import { makeSetupService, type SetupService } from './services/setup.service';
@@ -339,7 +340,8 @@ export async function buildContainer(): Promise<Container> {
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
-    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link })]);
+    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }),
+    ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc })]); // L5 T9
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.
