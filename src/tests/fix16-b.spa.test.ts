@@ -222,7 +222,7 @@ describe('F-50c _handleAuthExpired', () => {
     const env = {
       _previewStash: null, _authExpiring: false,
       setTimeout: () => 0, navReset: () => {}, API: { setToken: () => {} }, S: {} as any,
-      _vgReset: () => {}, toast: () => {}, render: () => {}, _lkSoftReset: () => calls.push('reset'),
+      _vgReset: () => {}, _setupGenDrop: () => {}, toast: () => {}, render: () => {}, _lkSoftReset: () => calls.push('reset'),
     };
     const fn = new Function(...Object.keys(env), `let _shellReady;\n${extractFn(html, '_handleAuthExpired')}\nreturn _handleAuthExpired;`)(...Object.values(env));
     fn();

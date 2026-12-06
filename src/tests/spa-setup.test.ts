@@ -55,6 +55,9 @@ describe('setup values: sessionStorage only, one key', () => {
     const src = loadIndexHtml();
     expect(extractFnRaw(src, 'doLogout')).toMatch(/_setupGenDrop\(\)/);
     expect(extractFnRaw(src, 'boot')).toMatch(/if \(!settingsFailed && S\.settings && S\.settings\.needsAdmin === false\) _setupGenDrop\(\);/);
+    // carry: the forced sign-out (session expired) drops them too
+    const exp = extractFnRaw(src, '_handleAuthExpired');
+    expect(exp.slice(exp.indexOf('if (typed)'))).toMatch(/_setupGenDrop\(\)/);
   });
 });
 
@@ -115,6 +118,17 @@ describe('SU-Q9 generated values', () => {
     expect(f.store.getItem(KEY)).toBeNull();
     f.SETUP.generated = { setupCode: 'v' }; f._setupGenSave();
     expect(stored()).toEqual({ setupCode: 'v' });
+  });
+  it('carry: the hour runs from the first store; a later save does not slide it', () => {
+    reset(); f.SETUP.status = { needsAdmin: true, checks: [] };
+    const first = Date.now() - 50 * 60e3;
+    put({ setupCode: 'v' }, first);
+    f.SETUP.generated = { setupCode: 'v', encryptionKey: 'k' }; f._setupGenSave();
+    expect(JSON.parse(f.store.getItem(KEY)).at).toBe(first);
+    expect(stored()).toEqual({ setupCode: 'v', encryptionKey: 'k' });
+    put({ setupCode: 'v' }, Date.now() - 3600e3 - 1000); // an expired store restarts the hour
+    f._setupGenSave();
+    expect(Date.now() - JSON.parse(f.store.getItem(KEY)).at).toBeLessThan(5000);
   });
   it('F3: signed in (DB outage says needsAdmin) -> never stored', () => {
     reset(); f.S.user = { id: 1 }; f.SETUP.status = { needsAdmin: true, checks: [] }; f.SETUP.generated = { setupCode: 'v' };
