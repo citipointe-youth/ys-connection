@@ -12691,17 +12691,19 @@ function _lkRowHtml(p) {
   // checked-in row (not just queued) also offers Check out, which anyone on the door may do.
   const queued = !!act && act.status === 'queued';
   const undo = queued || (p.mine && p.checkedIn && !!act && act.type === 'checkIn' && act.status === 'pending');
+  // Step 7 FL-B5 / FL-?1: a touch tap's compat mousedown must not take focus off #lk-search (coarse refocus needs it there).
+  const nf = ' onmousedown="event.preventDefault()"';
   let btn = '';
-  if (undo) btn = `<button type="button" class="btn btn-secondary btn-sm"${sending ? ' aria-disabled="true" style="opacity:.45"' : ''} onclick="event.stopPropagation();if(!(LINK.doorHeld==='${pid}'&&Date.now()-(LINK.doorAt||0)<700))_lkUndo('${pid}')">Undo</button>`;
+  if (undo) btn = `<button type="button" class="btn btn-secondary btn-sm"${nf}${sending ? ' aria-disabled="true" style="opacity:.45"' : ''} onclick="event.stopPropagation();if(!(LINK.doorHeld==='${pid}'&&Date.now()-(LINK.doorAt||0)<700))_lkUndo('${pid}')">Undo</button>`;
   // RFIX: someone shown from the pushed check-in name alone (no roster row) can be checked out, never checked in.
   const canIn = !p.noRoster && !_lkCapOff('checkIn');
   // F-28: a past service is read-only for check-out (one stray tap must not check someone out of last week).
   const sv = (LINK.services || []).find((x) => x.serviceTimeId === LINK.svc), past = !!sv && sv.ymd < _lkSvcDay();
   // L5 CI-Q4: Check out only once the check-in has landed (a waiting row has Undo or nothing).
   const waiting = !!act && ['queued', 'pending', 'claimed'].includes(act.status);
-  if (p.checkedIn && !waiting) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
-  else if (!p.checkedIn && !undo && canIn) btn = `<button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkIn')">Check in</button>`;
-  const tap = !p.checkedIn && !undo && canIn ? ` role="button" onclick="_lkCheck('${pid}','checkIn')"` : '';
+  if (p.checkedIn && !waiting) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm"${nf} onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
+  else if (!p.checkedIn && !undo && canIn) btn = `<button type="button" class="btn btn-primary btn-sm"${nf} onclick="event.stopPropagation();_lkCheck('${pid}','checkIn')">Check in</button>`;
+  const tap = !p.checkedIn && !undo && canIn ? ` role="button"${nf} onclick="_lkCheck('${pid}','checkIn')"` : '';
   return `<div class="li lk-row"${tap}>${chip}<div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div>${lineHtml}</div>${btn}</div>`;
 }
 // A tap: instant. Tapping a person who still has an item in the queue removes it (nothing is sent).
