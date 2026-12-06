@@ -9,7 +9,7 @@ import type { BusRunRider } from '../core/entities/bus';
 import type { Actor } from '../core/entities/user';
 
 const TONIGHT = '2026-10-09', WED = '2026-10-14T19:00';
-const NAMES = ['Jess', 'Tran', 'Sam', 'Ode', 'Riley', 'Kim', 'Mia', 'Lee'];
+const NAMES = ['Jess', 'Tranfake', 'Sam', 'Odefake', 'Riley', 'Kimfake', 'Mia', 'Leefake'];
 
 async function world() {
   const link = new InMemoryLinkRepository();
