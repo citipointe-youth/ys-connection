@@ -10975,23 +10975,39 @@ function busSetTripDate(v) { BUS.tripDate = v || null; BUS.myCar = null; BUS.ocD
 function _busLiftBlocked() { return !!document.querySelector('#modal-root .mo') || S.page !== 'link-checkin'; }
 // Called by the door's check-in hook; never throws, never blocks the door. The candidate list is fetched once per
 // night (it only shrinks). A tapped candidate waits in BUS.lift.wait (memory only, not a queued write, G2-8) until the
-// screen is clear; then one claim per tap, oldest first. A failed fetch or claim means no popup and no retry.
+// screen is clear; then one claim at a time, oldest first. A failed candidate fetch means no popup and no retry.
+// L7 T14 (fable #5, #6): while ids wait, a 2 s timer (no request while blocked) asks again, so the last arrival behind
+// a sheet is still asked. A claim carries this tab's random id: a claim that failed or lost its reply is sent again
+// (5 tries) and the server answers true again to the same claim; a reply that lands under a new sheet waits the same way.
 // API.post, not _busSend: no Bus re-read per door tap (L7 open point 3).
 async function _busLiftAsk(pid) {
   try {
-    if (!_busOn()) return;
+    if (!_busOn() || (!pid && !BUS.lift.wait.length)) return;
     const day = _busToday(), gen = BUS.gen;
     if (BUS.lift.day !== day) {
       const ids = (await _busGet('/bus/lift')).personIds;
       if (gen !== BUS.gen) return; // review-L7 #6: a logout during the fetch; the list belonged to the last login
       BUS.lift = { day, ids: new Set(ids), wait: [] };
     }
-    if (BUS.lift.ids.delete(pid)) BUS.lift.wait.push(pid);
-    if (!BUS.lift.wait.length || _busLiftBlocked()) return;
-    const next = BUS.lift.wait.shift();
-    if ((await API.post('/bus/lift?' + _busQs(), { personId: next })).ask) _busLiftSheet(next);
+    const lift = BUS.lift;
+    if (pid && lift.ids.delete(pid)) lift.wait.push(pid);
+    if (!lift.wait.length) return;
+    if (_busLiftBlocked()) return _busLiftLater();
+    const next = lift.wait.shift();
+    BUS.liftTab = BUS.liftTab || _lkUuid();
+    let ask;
+    try { ask = (await API.post('/bus/lift?' + _busQs(), { personId: next, claim: BUS.liftTab })).ask; lift.tries = 0; } catch (e) {
+      // ponytail: 5 tries 2 s apart cover a blip, not a long outage (then no popup, as G2-8); an HTTP 4xx is an answer
+      if (lift === BUS.lift && !(e && e.status < 500) && (lift.tries = (lift.tries || 0) + 1) < 5) { lift.wait.unshift(next); _busLiftLater(); } else lift.tries = 0;
+      return;
+    }
+    if (!ask || lift !== BUS.lift) return;
+    if (_busLiftBlocked()) { lift.wait.unshift(next); return _busLiftLater(); }
+    _busLiftSheet(next);
+    if (lift.wait.length) _busLiftLater();
   } catch (e) { /* no popup */ }
 }
+function _busLiftLater() { if (!BUS.liftT) BUS.liftT = setTimeout(() => { BUS.liftT = null; return _busLiftAsk(); }, 2000); }
 // BUS-2: a rider on a bus shows "Bus drop off" instead of a suburb.
 function _busWhere(r) { const v = BUS.view && (BUS.view.vehicles || []).find((x) => x.id === r.runVehicleId); return v && v.kind === 'bus' ? 'Bus drop off' : _busSuburb(r.address || ''); }
 function _busSuburb(address) {
@@ -12679,6 +12695,7 @@ function _lkCheck(pid, type) {
     _lkPush({ kind: 'action', id, type, payload, note: null, leaderId: getMyLeaderId() || null }, true);
     _lkTapToast(svc, pid, type, id);
     _lkDoorRefocus();
+    /*BUS-HOOK*/ if (type === 'checkIn') _busLiftAsk(pid);
   } catch (e) {}
 }
 // Y2-3 / L5 FL-B5, LT-B5 (S14, L7 calls it too): after Check in, Undo and Check out the typed name is selected, so the
@@ -18684,7 +18701,8 @@ function _busLiftSheet(personId) {
   modal(`<div class="mo-title">Lift home tonight?</div>
     <div class="card-sub">${esc(`${(p && p.name) || 'They'} has had a lift in the last 8 weeks.`)}</div>
     <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">No</button>
-      <button class="btn btn-primary" onclick="busLiftYes('${personId}', this)">Needs a lift</button></div>`);
+      <button class="btn btn-primary" onclick="busLiftYes('${personId}', this)">Needs a lift</button></div>`,
+    () => setTimeout(_lkDoorRefocus, 0)); // L7 T14: after closeModal's own opener refocus (design 9)
 }
 // One 5 s retry on a 409 (a Generate is running), nothing queued (G2-8). busy() holds a double tap to one POST.
 async function busLiftYes(personId, btn) {

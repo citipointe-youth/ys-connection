@@ -12,6 +12,7 @@ create table if not exists bus_lift_asks (
   student_id uuid not null,                         -- no FK: same rule as bus_run_riders
   asked_at timestamptz not null default now(),
   needs_lift boolean not null default false,
+  claim text,                                       -- the asking phone's random per-tab id (a lost reply asks again; no PII)
   primary key (run_id, student_id)
 );
 alter table bus_lift_asks enable row level security;

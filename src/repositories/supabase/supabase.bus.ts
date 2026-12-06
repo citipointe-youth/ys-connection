@@ -309,9 +309,11 @@ export class SupabaseBusRepository implements IBusRepository {
     return (await this.sql`select student_id, needs_lift from bus_lift_asks where run_id = ${runId}`)
       .map((r) => ({ studentId: r['student_id'] as string, needsLift: r['needs_lift'] as boolean }));
   }
-  async insertLiftAskIfAbsent(runId: string, studentId: string) {
-    return (await this.sql`insert into bus_lift_asks (run_id, student_id) values (${runId}, ${studentId})
-      on conflict do nothing returning 1`).length === 1;
+  async insertLiftAskIfAbsent(runId: string, studentId: string, claim: string | null = null) {
+    // L7 T14 (fable #5a): the no-op update returns the row only for the same claim, still unanswered.
+    return (await this.sql`insert into bus_lift_asks (run_id, student_id, claim) values (${runId}, ${studentId}, ${claim})
+      on conflict (run_id, student_id) do update set claim = bus_lift_asks.claim
+      where bus_lift_asks.claim = excluded.claim and not bus_lift_asks.needs_lift returning 1`).length === 1;
   }
   async setLiftNeeded(runId: string, studentId: string) {
     await this.sql`insert into bus_lift_asks (run_id, student_id, needs_lift) values (${runId}, ${studentId}, true)

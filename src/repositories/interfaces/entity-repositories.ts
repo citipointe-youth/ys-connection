@@ -233,7 +233,7 @@ export interface IBusRepository {
   deleteRunsBefore(serviceDate: string): Promise<number>;
   listLiftAsks(runId: string): Promise<{ studentId: string; needsLift: boolean }[]>;
   /** true when this call inserted the row (the one claim per student per night). */
-  insertLiftAskIfAbsent(runId: string, studentId: string): Promise<boolean>;
+  insertLiftAskIfAbsent(runId: string, studentId: string, claim?: string | null): Promise<boolean>; // true: inserted, or this claim's own unanswered row
   /** Upsert: the row ends with needsLift true whether or not an ask existed. */
   setLiftNeeded(runId: string, studentId: string): Promise<void>;
 }

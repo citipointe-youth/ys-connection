@@ -71,6 +71,14 @@ describe('lift: claim', () => {
     expect(await w.svc.lift(w.me, { personId: 'nobody' })).toEqual({ ask: false });
     expect(await w.svc.lift(w.me, { personId: 'p3' })).toEqual({ ask: false }); // not a recent rider
   });
+  it('L7 T14 (fable #5a): a lost reply: the same phone claim gets { ask: true } again, another phone false', async () => {
+    const w = await world();
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    expect(await w.svc.lift(w.me, { personId: 'p1', claim: 'tab-aaaa1111' })).toEqual({ ask: true });
+    expect(await w.svc.lift(w.me, { personId: 'p1', claim: 'tab-aaaa1111' })).toEqual({ ask: true });
+    expect(await w.svc.lift(w.ctx('quad', 'L2'), { personId: 'p1', claim: 'tab-bbbb2222' })).toEqual({ ask: false });
+    await expect(w.svc.lift(w.me, { personId: 'p1', claim: 'x'.repeat(65) })).rejects.toThrow();
+  });
 });
 
 describe('lift: yes', () => {
