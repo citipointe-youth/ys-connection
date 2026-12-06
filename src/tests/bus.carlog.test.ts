@@ -101,3 +101,114 @@ describe('saveCarLog', () => {
     expect((await w.svc.myCar(w.me)).warnings.map((x) => x.kind)).toEqual(['alone', 'female']);
   });
 });
+
+describe('G2-9 deletes: a logged car keeps its riders', () => {
+  const KEEP = 'This trip has a saved car log, so it stays on record.';
+  const ownCar = { name: 'Sample car', seats: 5, endsAt: 'church' as const };
+  const runRows = async (w: Awaited<ReturnType<typeof world>>) => {
+    const ids = (await w.bus.listRuns()).map((r) => r.id);
+    return { rvs: await w.bus.listRunVehiclesOf(ids), riders: await w.bus.listRunRidersOf(ids) };
+  };
+
+  it('removeOwnCar on a logged dated trip: 400, car and riders stay; also for a coordinator', async () => {
+    const w = await world();
+    const trip = { ...w.ctx('quad', 'L3'), tripDate: '2026-10-06' };
+    const own = await w.svc.saveOwnCar(trip, { car: ownCar, riderIds: [], newRiders: [{ studentId: 's3' }] });
+    await w.svc.saveCarLog(trip, { note: 'Trip' });
+    await expect(w.svc.removeOwnCar(trip)).rejects.toMatchObject({ statusCode: 400, message: KEEP });
+    await expect(w.svc.removeOwnCar({ ...w.admin, tripDate: '2026-10-06' }, 'L3')).rejects.toMatchObject({ statusCode: 400, message: KEEP });
+    const { rvs, riders } = await runRows(w);
+    expect(rvs.find((v) => v.id === own.id)!.carLog!.note).toBe('Trip');
+    expect(riders.filter((r) => r.runVehicleId === own.id).map((r) => r.studentId)).toEqual(['s3']);
+  });
+  it('review S3: the same on a bus night', async () => {
+    const w = await world();
+    const me = w.ctx('quad', 'L3');
+    const c = await w.rider('s3');
+    const own = await w.svc.saveOwnCar(me, { car: ownCar, riderIds: [c.id] });
+    await w.svc.saveCarLog(me, {});
+    await expect(w.svc.removeOwnCar(me)).rejects.toMatchObject({ statusCode: 400, message: KEEP });
+    const { rvs, riders } = await runRows(w);
+    expect(rvs.find((v) => v.id === own.id)!.carLog).not.toBeNull();
+    expect(riders.find((r) => r.id === c.id)!.runVehicleId).toBe(own.id);
+  });
+  it('an unlogged own car is still removed as today', async () => {
+    const w = await world();
+    const me = w.ctx('quad', 'L3');
+    const c = await w.rider('s3');
+    const own = await w.svc.saveOwnCar(me, { car: ownCar, riderIds: [c.id] });
+    await w.svc.removeOwnCar(me);
+    const { rvs, riders } = await runRows(w);
+    expect(rvs.some((v) => v.id === own.id)).toBe(false);
+    expect(riders.find((r) => r.id === c.id)!.runVehicleId).toBeNull();
+  });
+  it('review S3: archiving a logged fleet car keeps tonight\'s run car, riders and log; next week has no car', async () => {
+    const w = await world();
+    await w.svc.saveCarLog(w.me, { note: 'Van log' });
+    const fleet = (await w.svc.getRun(w.admin)).fleet.find((v) => v.name === 'Van')!;
+    await w.svc.saveVehicle(w.admin, { ...fleet, archived: true });
+    const { rvs, riders } = await runRows(w);
+    expect(rvs.find((v) => v.id === w.van)!.carLog!.note).toBe('Van log');
+    expect(riders.find((r) => r.id === w.a.id)!.runVehicleId).toBe(w.van);
+    const next = await w.svc.getRun({ ...w.admin, localNow: '2026-10-16T19:00' });
+    expect(next.vehicles.some((v) => v.vehicleId === fleet.id)).toBe(false);
+  });
+  it('archiving an unlogged fleet car unassigns and deletes as today', async () => {
+    const w = await world();
+    const fleet = (await w.svc.getRun(w.admin)).fleet.find((v) => v.name === 'Van')!;
+    await w.svc.saveVehicle(w.admin, { ...fleet, archived: true });
+    const { rvs, riders } = await runRows(w);
+    expect(rvs.some((v) => v.id === w.van)).toBe(false);
+    expect(riders.find((r) => r.id === w.a.id)!.runVehicleId).toBeNull();
+  });
+  it('a mistaken guest on a logged car is kept as not riding; on an unlogged car the hard delete stays', async () => {
+    const w = await world();
+    const add = async () => {
+      const g = await w.svc.createGuest(w.admin, { firstName: 'Casey', lastName: 'Dummyton', grade: 9, gender: 'male', phone: null });
+      return { g, r: await w.svc.addRider(w.admin, { guestId: g.id, newAddress: { label: 'Home', address: '1 Sample St, Testville', placeId: 'fake:g' } }) };
+    };
+    const kept = await add();
+    await w.svc.moveRider(w.admin, kept.r.id, { runVehicleId: w.van });
+    await w.svc.saveCarLog(w.me, {});
+    await w.svc.removeRider(w.admin, kept.r.id);
+    expect((await w.bus.getRunRider(kept.r.id))!.notRiding).toBe(true);
+    expect(await w.bus.getGuest(kept.g.id)).not.toBeNull();
+    const gone = await add();
+    await w.svc.moveRider(w.admin, gone.r.id, { runVehicleId: w.ute });
+    await w.svc.removeRider(w.admin, gone.r.id);
+    expect(await w.bus.getRunRider(gone.r.id)).toBeNull();
+    expect(await w.bus.getGuest(gone.g.id)).toBeNull();
+  });
+  it('linkGuest: the guest row on a car stays (repointed), the unassigned student row goes; the opposite is unchanged', async () => {
+    const w = await world();
+    const g = await w.svc.createGuest(w.admin, { firstName: 'Casey', lastName: 'Codeman', grade: 10, gender: 'male', phone: null });
+    const gr = await w.svc.addRider(w.admin, { guestId: g.id, newAddress: { label: 'Home', address: '2 Sample St, Testville', placeId: 'fake:g2' } });
+    await w.svc.moveRider(w.admin, gr.id, { runVehicleId: w.van });
+    const sr = await w.rider('s3'); // unassigned
+    await w.svc.linkGuest(w.admin, g.id, { studentId: 's3' });
+    expect(await w.bus.getRunRider(sr.id)).toBeNull();
+    expect(await w.bus.getRunRider(gr.id)).toMatchObject({ studentId: 's3', guestId: null, wasGuest: true, runVehicleId: w.van });
+
+    const g2 = await w.svc.createGuest(w.admin, { firstName: 'Jo', lastName: 'Codeman', grade: 10, gender: 'female', phone: null });
+    const gr2 = await w.svc.addRider(w.admin, { guestId: g2.id, newAddress: { label: 'Home', address: '3 Sample St, Testville', placeId: 'fake:g3' } });
+    const sr2 = await w.rider('s4');
+    await w.svc.moveRider(w.admin, sr2.id, { runVehicleId: w.ute });
+    await w.svc.linkGuest(w.admin, g2.id, { studentId: 's4' });
+    expect(await w.bus.getRunRider(gr2.id)).toBeNull();
+    expect((await w.bus.getRunRider(sr2.id))!.runVehicleId).toBe(w.ute);
+  });
+  it('guest purge leaves the rider rows, their names and the car log readable', async () => {
+    const w = await world();
+    const g = await w.svc.createGuest(w.admin, { firstName: 'Casey', lastName: 'Sample', grade: 9, gender: 'male', phone: null });
+    const gr = await w.svc.addRider(w.admin, { guestId: g.id, newAddress: { label: 'Home', address: '4 Sample St, Testville', placeId: 'fake:g4' } });
+    await w.svc.moveRider(w.admin, gr.id, { runVehicleId: w.van });
+    await w.svc.saveCarLog(w.me, { note: 'Kept' });
+    const old = new Date(Date.now() - 29 * 86_400_000).toISOString();
+    await w.bus.saveGuest({ ...(await w.bus.getGuest(g.id))!, createdAt: old, lastRiddenAt: old });
+    await w.svc.getRun(w.admin); // runs purgeGuests
+    expect(await w.bus.getGuest(g.id)).toBeNull();
+    expect((await w.bus.getRunRider(gr.id))!.snapName).toBe('Casey Sample');
+    const { rvs } = await runRows(w);
+    expect(rvs.find((v) => v.id === w.van)!.carLog).toMatchObject({ note: 'Kept', riderIds: expect.arrayContaining([gr.id]) });
+  });
+});
