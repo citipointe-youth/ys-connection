@@ -5144,33 +5144,58 @@ async function submitEditLeader(id) {
 }
 
 function confirmDelLeader(id) {
-  const name = (_editLeader && _editLeader.id === id ? _editLeader.fullName : ((_aS.leaders || []).find(x => x.id === id) || {}).fullName) || 'This leader';
-  // How many students are currently connected to this leader (blast radius)?
-  const affected = Object.values(_aS.allocs || {}).filter(ids => (ids || []).includes(id));
-  const n = affected.length;
-  modal(`<div class="mo-title">Remove leader?</div>
-    <p style="color:var(--ink-2);margin-bottom:20px"><strong>${esc(name)}</strong> will be removed${n ? ` and <strong>${n} student${n!==1?'s':''}</strong> disconnected` : ''}.${S.settings && S.settings.ministryConfig && S.settings.ministryConfig.roles && S.settings.ministryConfig.roles.enabled && S.settings.ministryConfig.roles.enabled.leader ? ' If this leader has a login, it will show nothing until you tap Undo or link it to another leader.' : ''}</p>
-    <div style="display:flex;gap:8px">
+  // L6 AD-X2: "<name> has left": hand the students to a matching leader (AD-Q3) and offer the shared password change (AD-Q4).
+  const l = (_editLeader && _editLeader.id === id ? _editLeader : (_aS.leaders || []).find((x) => x.id === id)) || { id, fullName: 'This leader' };
+  const n = Object.values(_aS.allocs || {}).filter((ids) => (ids || []).includes(id)).length;
+  const g = _genderPolicy() !== 'off', gr = l.grades || [];
+  const to = (_aS.leaders || []).filter((x) => x.id !== id && x.active !== false && (!g || !l.gender || x.gender === l.gender) && (x.grades || []).some((y) => gr.includes(y)));
+  const q = _leaverQuad(l), ql = q ? esc(quadLabel(q)) : '';
+  const lr = S.settings && S.settings.ministryConfig && S.settings.ministryConfig.roles && S.settings.ministryConfig.roles.enabled && S.settings.ministryConfig.roles.enabled.leader;
+  modal(`<div class="mo-title">${esc(l.fullName)} has left</div>
+    ${n ? `<div class="fg"><label class="fl" for="lv-to">Their ${n} student${n !== 1 ? 's' : ''}</label>
+      <select id="lv-to" class="fs"><option value="" selected>Leave unconnected</option>${to.map((x) => `<option value="${esc(x.id)}">Give to ${esc(x.fullName)}</option>`).join('')}</select></div>` : ''}
+    ${q ? `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer"><input type="checkbox" id="lv-pw" style="margin-top:3px"> <span>Change the ${ql} password<span class="help-text" style="display:block;margin:0">Everyone on ${ql} is signed out and needs the new one.</span></span></label>` : ''}
+    ${_modOn('idChecks') ? '<p class="help-text">ID-check history is kept under Archived leaders.</p>' : ''}
+    ${lr ? '<p class="help-text">If this leader has a login, it will show nothing until you tap Undo or link it to another leader.</p>' : ''}
+    <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-danger" style="flex:1" onclick="doDelLeader('${id}')">Remove</button>
+      <button class="btn btn-danger" style="flex:1" onclick="_leaverGo('${id}')">Remove ${esc(String(l.fullName || '').split(' ')[0] || 'leader')}</button>
     </div>`);
+}
+function _leaverGo(id) {
+  const sel = document.getElementById('lv-to'), pw = document.getElementById('lv-pw');
+  doDelLeader(id, (sel && sel.value) || null, !!(pw && pw.checked));
+}
+// The quad login a leader's students sit under (Junior/Senior style only): gender + every grade in one band, else none.
+function _leaverQuad(l) {
+  if (_cohortModel() !== 'grades-quads' || !l || (l.gender !== 'female' && l.gender !== 'male')) return null;
+  const b = gradeBands(), gr = l.grades || [];
+  const band = !gr.length ? null : gr.every((x) => b.junior.includes(x)) ? '79' : gr.every((x) => b.senior.includes(x)) ? '1012' : null;
+  return band && (l.gender === 'female' ? 'g' : 'b') + band;
 }
 
 // Delete a leader, then offer Undo: re-create the leader and re-connect the same
 // students. Captures the leader record + its connected studentIds before deleting.
-async function doDelLeader(id) {
+// L6 AD-X2: toLeaderId takes the students over (Undo moves them back); changePw opens that quad's password sheet.
+async function doDelLeader(id, toLeaderId = null, changePw = false) {
   let leader, studentIds = [];
   try { leader = await API.get(`/leaders/${id}`); } catch {}
   studentIds = Object.entries(_aS.allocs || {}).filter(([, ids]) => (ids || []).includes(id)).map(([sid]) => sid);
   try {
     await API.del(`/leaders/${id}`);
+    const moved = [];
+    if (toLeaderId) for (const sid of studentIds.slice(0, 50)) { try { await API.post('/connections', { studentId: sid, leaderId: toLeaderId }); moved.push(sid); } catch {} }
     Cache.del('/leaders', '/connections', '/overview', '/at-risk');
     closeModal();
     renderConnect();
+    if (toLeaderId && moved.length < studentIds.length) toast(`${studentIds.length - moved.length} student${studentIds.length - moved.length !== 1 ? 's' : ''} could not be handed over`, 5000);
+    const q = changePw ? _leaverQuad(leader) : null;
+    if (q) showQuadPasswords([q]);
     showUndoToast(`Removed ${leader ? leader.fullName : 'leader'}`, async () => {
       try {
         // QA #20/#21: gender null = any gender. Same id (requestId), so a login linked to this leader still works.
         const recreated = await API.post('/leaders', { requestId: leader.id, fullName: leader.fullName, gender: leader.gender || null, grades: leader.grades || [], smsTemplate: leader.smsTemplate || null });
+        for (const sid of moved) { try { await API.del(`/connections/${sid}/${toLeaderId}`); } catch {} }
         let lost = 0;
         for (const sid of studentIds) { try { await API.post('/connections', { studentId: sid, leaderId: recreated.id }); } catch { lost++; } }
         Cache.del('/leaders', '/connections', '/overview', '/at-risk');
@@ -9360,7 +9385,7 @@ let _qpIds = [], _qpThen = null;
 function showQuadPasswords(onlyIds, then) {
   _qpThen = then || null;
   return _sheetLoad('<div class="mo-title">Junior/Senior passwords</div>', async () => {
-    const qs = ((await API.get('/accounts/users')) || []).filter((u) => u.role === 'quad' && u.status === 'active' && (!onlyIds || onlyIds.includes(u.id)));
+    const qs = ((await API.get('/accounts/users')) || []).filter((u) => u.role === 'quad' && u.status === 'active' && (!onlyIds || onlyIds.includes(u.id) || onlyIds.includes(u.quad))); // L6 AD-Q4: a quad key too
     _qpIds = qs.map((u) => u.id);
     return _quadPwHtml(qs);
   });
