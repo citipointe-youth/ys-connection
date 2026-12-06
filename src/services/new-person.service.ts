@@ -10,7 +10,7 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisable
 import { gradeRange } from '../core/ministry-config';
 import { typedName } from '../core/validation/text';
 import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
-import type { IConnectionRepository, ILeaderRepository, INoticeRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
+import type { IConnectionRepository, ILeaderRepository, INoticeRepository, IServiceSessionRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { LinkRosterRow } from '../core/link-types';
 import type { Student } from '../core/entities/student';
@@ -18,9 +18,10 @@ import type { RateLimiter } from '../utils/rate-limiter';
 import type { AlertKindName, AlertRun } from './alert-run.service';
 import type { ErrorLogService } from './error-log.service';
 import type { Dnc } from './dnc';
-import { addDays, brisbaneHHMM, brisbaneToday, serviceDay } from './link-rules';
-import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, type StructureScope } from './access-control';
-import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, assignable, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, planMatches, type MatchStep, type NewPersonCard } from './new-person-rules';
+import { addDays, brisbaneHHMM, brisbaneToday, genderFits, matchFold, serviceDay } from './link-rules';
+import { quadLabelFor } from '../core/types/enums';
+import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, seesAll, type StructureScope } from './access-control';
+import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, planMatches, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -33,7 +34,8 @@ export interface NewPersonDeps {
   students: Pick<IStudentRepository, 'findById' | 'findAllWithGraduated'>;
   link: Pick<ILinkRepository, 'roster' | 'flows'>;
   users: Pick<IUserRepository, 'findAll'>;
-  dnc: Pick<Dnc, 'contact'>;
+  dnc: Pick<Dnc, 'contact' | 'forActor'>;
+  serviceSessions: Pick<IServiceSessionRepository, 'findValid'>;
   notices: Pick<INoticeRepository, 'add' | 'updateByRef' | 'deleteByRef'>;
   alerts: Pick<AlertRun, 'run'>;
   errorLog: Pick<ErrorLogService, 'record'>;
@@ -65,7 +67,16 @@ export interface NewPersonService {
   purgeOld(now: Date): Promise<number>;
   /** newp-nudge (5.10): 08:00-11:59 site time, last night's sent records nobody took: one feed row per quad oversight login. */
   nudgeData(now: Date): Promise<number>;
+  /** 7.1-7.2: the hero card counts (one quad, four, or none) and tonight's count + the first names this login may see or made. */
+  summary(actor: Actor): Promise<NewPeopleSummary>;
+  /** 7.2: one record; a junior leader reads only a record its own leader holds a live row on. */
+  card(actor: Actor, id: string): Promise<NewPersonCard>;
+  /** 8.1: the stats popup: per quad the counts and the current term's sent records (max 100), with their flow steps. */
+  stats(actor: Actor): Promise<NewPeopleStats>;
+  /** 7.2: link:admin only; sent records with no student and a name still held, with roster candidates. */
+  unmatched(actor: Actor): Promise<{ rows: UnmatchedRow[] }>;
 }
+const ALL_QUADS: NoticeQuad[] = ['b79', 'g79', 'b1012', 'g1012'];
 export interface MatchInput { roster: LinkRosterRow[]; students: Pick<Student, 'id' | 'createdAt'>[] }
 
 const EarlySchema = z.object({
@@ -117,15 +128,18 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     createdBy: '', createdAt: now.toISOString(), sentAt: null, personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
 
   /** A record this login may see and write (New person on, not expired); unknown, expired and unseen all answer the same 404. */
-  async function load(actor: Actor, id: string) {
+  async function load(actor: Actor, id: string, juniorRead = false) {
     const now = clock(), mc = await config(), structure = mc.structure as StructureScope;
-    if (!canUseNewYouth(actor, mc.modules.newYouthForms)) throw new ModuleDisabledError('New person');
+    const on = canUseNewYouth(actor, mc.modules.newYouthForms);
+    if (!on && !(juniorRead && actor.role === 'leader')) throw new ModuleDisabledError('New person');
     const rec = await d.repo.findById(id);
     if (!rec || isExpired(rec, now, mc.structure.timeZone)) throw new NotFoundError();
     const rows = await d.repo.leadersOf([id]);
     const quads = newPersonQuads(rec.grade, rec.gender, structure);
     const myLive = !!actor.leaderId && rows.some((r) => r.leaderId === actor.leaderId && r.letGoAt === null);
-    if (!canSeeNewPerson(actor, quads, myLive)) throw new NotFoundError();
+    // 7.1: a junior leader with its own live assign row reads the card whatever the module says
+    const juniorOk = juniorRead && actor.role === 'leader' && rows.some((r) => r.leaderId === actor.leaderId && r.letGoAt === null && r.how === 'assign');
+    if (!(on || juniorOk) || !canSeeNewPerson(actor, quads, myLive)) throw new NotFoundError();
     return { rec, rows, quads, now, structure };
   }
   async function leaderOf(body: unknown): Promise<Leader | null> {
@@ -136,7 +150,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   async function cardOf(rec: NewPerson, quads: NoticeQuad[]): Promise<NewPersonCard> {
     const live = (await d.repo.leadersOf([rec.id])).filter((r) => r.letGoAt === null).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const onWay = await Promise.all(live.map(async (r) => ({ leaderId: r.leaderId, name: (await d.leaders.findById(r.leaderId))?.fullName ?? '', how: r.how })));
-    const firstName = rec.studentId ? (await d.students.findById(rec.studentId))?.firstName ?? '' : rec.firstName ?? '';
+    const firstName = await firstNameOf(rec);
     return { id: rec.id, firstName, grade: rec.grade, quads, state: rec.studentId ? 'matched' : rec.sentAt ? 'sent' : 'early',
       returning: rec.returning, createdAt: rec.createdAt, onWay };
   }
@@ -145,6 +159,28 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     if (!cohortScoped(actor) || !can(actor, 'connection:write') || !quads.includes(actor.quad as NoticeQuad)) throw new ForbiddenError('Only the quad logins can do this');
   }
   const liveRow = (rows: NewPersonLeader[], leaderId: string) => rows.find((r) => r.leaderId === leaderId && r.letGoAt === null);
+  /** The record's first name, or the student's once matched. */
+  async function firstNameOf(rec: NewPerson): Promise<string> {
+    return rec.studentId ? (await d.students.findById(rec.studentId))?.firstName ?? '' : rec.firstName ?? '';
+  }
+  /** Repo rule: a student-shaped answer goes through dnc.forActor (adds dnc / contact, strips phones; L5 shapes hold none). */
+  async function marked(actor: Actor) {
+    const m = await d.dnc.forActor(actor);
+    return <T extends object>(o: T, studentId: string | null) => (studentId ? m(o, studentId) : o);
+  }
+  async function termNow() {
+    const [s, sessions] = await Promise.all([d.settings.getSettings(), d.serviceSessions.findValid()]);
+    return termStart(sessions.map((x) => x.sessionDate.slice(0, 10)), s.termGapDays, s.ministryConfig.structure.serviceDayOfWeek);
+  }
+  /** 7.2: one QuadStats for a quad login or quad oversight, four for admin and all-quad oversight, none otherwise. */
+  async function statsFor(actor: Actor, recs: NewPerson[], rows: NewPersonLeader[], now: Date): Promise<QuadStats[]> {
+    const quads = seesAll(actor) ? ALL_QUADS : cohortScoped(actor) && actor.quad ? [actor.quad as NoticeQuad] : [];
+    if (!quads.length) return [];
+    const [s, sessions] = await Promise.all([d.settings.getSettings(), d.serviceSessions.findValid()]);
+    const st = s.ministryConfig.structure;
+    const got = quadStats(recs, rows, now, st.timeZone, sessions.map((x) => x.sessionDate.slice(0, 10)), s.termGapDays, st.serviceDayOfWeek, st);
+    return quads.map((q) => got.find((x) => x.quad === q) ?? { quad: q, label: quadLabelFor(q), lastWeek: 0, term: 0, returning: 0, notConnected: 0 });
+  }
 
   /** 5.7: a connection per live row not yet handed over; a pair that already exists is left alone (connectedAt stays null).
    *  Connections are written before the record is patched as matched, so a crash re-runs it. No scope check (done at accept/assign). */
@@ -324,6 +360,59 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         }
       }
       return nudged.size;
+    },
+
+    async summary(actor) {
+      const now = clock(), mc = await config(), tz = mc.structure.timeZone;
+      if (!canUseNewYouth(actor, mc.modules.newYouthForms)) throw new ModuleDisabledError('New person');
+      const recs = (await d.repo.findAll()).filter((r) => !isExpired(r, now, tz));
+      const rows = await d.repo.leadersOf(recs.map((r) => r.id));
+      const night = serviceDay(now, tz), tonight = recs.filter((r) => serviceDay(new Date(r.createdAt), tz) === night);
+      const names: string[] = [];
+      for (const r of tonight) {
+        const mine = r.createdBy === actor.id || canSeeNewPerson(actor, newPersonQuads(r.grade, r.gender, mc.structure),
+          !!actor.leaderId && rows.some((x) => x.newPersonId === r.id && x.leaderId === actor.leaderId && x.letGoAt === null));
+        const name = mine ? await firstNameOf(r) : '';
+        if (name) names.push(name);
+      }
+      return { quads: await statsFor(actor, recs, rows, now), tonight: { n: tonight.length, names } };
+    },
+
+    async card(actor, id) {
+      const { rec, quads } = await load(actor, id, true);
+      return (await marked(actor))(await cardOf(rec, quads), rec.studentId);
+    },
+
+    async stats(actor) {
+      const now = clock(), mc = await config(), tz = mc.structure.timeZone, svcDow = mc.structure.serviceDayOfWeek;
+      if (!canUseNewYouth(actor, mc.modules.newYouthForms)) throw new ModuleDisabledError('New person');
+      if (!seesAll(actor) && !cohortScoped(actor)) throw new NotFoundError();
+      const recs = (await d.repo.findAll()).filter((r) => !isExpired(r, now, tz));
+      const rows = await d.repo.leadersOf(recs.map((r) => r.id));
+      const [flows, mark, start] = await Promise.all([d.link.flows(), marked(actor), termNow()]);
+      const out: NewPeopleStats = { quads: [] };
+      for (const q of await statsFor(actor, recs, rows, now)) {
+        // recs is newest first (findAll)
+        const mine = recs.filter((r) => r.sentAt && inTermOf(r, start, tz, svcDow) && newPersonQuads(r.grade, r.gender, mc.structure).includes(q.quad))
+          .slice(0, STATS_PEOPLE_MAX);
+        const people = [];
+        for (const r of mine) {
+          const steps = r.personId ? flows.filter((f) => f.personId === r.personId).map((f) => ({ flowName: f.flowName, stepName: f.stepName })) : [];
+          people.push(mark({ ...(await cardOf(r, newPersonQuads(r.grade, r.gender, mc.structure))), flows: steps }, r.studentId));
+        }
+        out.quads.push({ ...q, people });
+      }
+      return out;
+    },
+
+    async unmatched(actor) {
+      assertCan(actor, 'link:admin');
+      const recs = (await d.repo.findAll()).filter((r) => r.sentAt && !r.studentId && r.firstName);
+      if (!recs.length) return { rows: [] };
+      const roster = (await d.link.roster()).filter((r) => r.active && r.kind === 'student');
+      return { rows: recs.map((r) => ({ id: r.id, firstName: r.firstName!, grade: r.grade, gender: r.gender, sentAt: r.sentAt!,
+        candidates: roster.filter((x) => matchFold(x.firstName) === matchFold(r.firstName!) && genderFits(r.gender ? { m: 'male', f: 'female' }[r.gender] : null, x.gender))
+          .slice(0, UNMATCHED_CANDIDATES_MAX).map((x) => ({ personId: x.personId, name: `${x.firstName} ${x.lastName}`.trim(), grade: x.grade })) })) };
     },
   };
 }
