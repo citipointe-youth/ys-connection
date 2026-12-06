@@ -207,10 +207,10 @@ describe('Y1-8 saving a message template drops the cached follow-up', () => {
     const env = {
       API: { patch: () => Promise.resolve({}), get: () => Promise.resolve([]) },
       document: { getElementById: () => ({ value: ' hi ' }) },
-      toast: () => {},
+      toast: () => {}, getMyLeaderId: () => 'L1', // L4 T6: the template belongs to the device's I am
     };
     const fn = new Function(...Object.keys(env), `${REAL_CACHE}\nCache.set('/leaders', [1]); Cache.set('/connections/leader/L1/followup', { t: 1 }); Cache.set('/connections/leader/L2/followup', { t: 2 });\n${extractFn(html, '_saveSmsTemplate')}\nreturn { _saveSmsTemplate, Cache };`)(...Object.values(env));
-    await fn._saveSmsTemplate('L1');
+    await fn._saveSmsTemplate(' hi ');
     expect(fn.Cache.getStale('/connections/leader/L1/followup')).toBeNull();
     expect(fn.Cache.getStale('/connections/leader/L2/followup')).not.toBeNull(); // only this leader's
   });

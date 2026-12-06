@@ -112,7 +112,7 @@ describe('Import tile (RV2 B)', () => {
 
 describe('My Connections restyle (RV2 C)', () => {
   const ms = (picked: string | null) => loadFns(
-    ['renderMyStudents', 'tLvF', '_smsTemplateBoxHtml', 'termRow', 'dncChip', 'riskChip'],
+    ['renderMyStudents', 'tLvF', 'termRow', 'dncChip', 'riskChip'], // L4 T6: the template box is the popup now
     `var S = { user: { role: 'admin' }, page: 'my-students' }; var out = ''; var gets = [];
      let _msLeader = ${JSON.stringify(picked)}; let _lvF = { year: new Set(), gender: new Set() };
      const MYSTUDENTS_PATHS = ['/leaders?pick=1', '/students'];
@@ -169,9 +169,7 @@ describe('My Connections restyle (RV2 C)', () => {
     expect(h).toMatch(/class="rc-foot"[\s\S]*0400000000[\s\S]*0400000001 parent/);
     expect(h).toContain('Exams &lt;soon&gt;');
     expect(h).toContain(`openPrayerModal('s1')`);
-    const tpl = h.indexOf('ms-sms-tpl');
-    expect(tpl).toBeGreaterThan(h.indexOf('showStudentDetail'));
-    expect(h).toMatch(/<div class="drop" id="ms-tpl-drop"[\s\S]*Message template[\s\S]*ms-sms-tpl/);
+    expect(h).not.toContain('ms-tpl-drop'); // L4 T6: one template popup (l4-template.spa)
   });
 
   it('the summary and prayers load together', async () => {
