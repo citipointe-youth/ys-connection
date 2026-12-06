@@ -751,7 +751,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const runRiders = await bus.listRunRiders(run.id);
       const existing = runRiders.find((r) => r.studentId === studentId);
       for (const r of runRiders.filter((r) => r.guestId === guestId)) {
-        if (existing) await bus.deleteRunRider(r.id);
+        // L7 G2-9: the row on a car (it may be in a car log) is the one that stays.
+        const keepGuestRow = !!existing && !!r.runVehicleId && !existing.runVehicleId;
+        if (keepGuestRow) await bus.deleteRunRider(existing.id);
+        if (existing && !keepGuestRow) await bus.deleteRunRider(r.id);
         else await bus.saveRunRider({ ...r, studentId, guestId: null, wasGuest: true });
       }
     }
@@ -1061,7 +1064,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // mistaken entry: fully delete the row, the guest and their saved addresses so "Pending new
       // people" drops accordingly. Anyone else is kept as a "not riding" row (history), never deleted.
       let mistaken = false;
-      if (r.guestId) {
+      const loggedCar = !!r.runVehicleId && !!(await bus.listRunVehicles(run.id)).find((v) => v.id === r.runVehicleId)?.loggedAt;
+      if (r.guestId && !loggedCar) { // L7 G2-9: a rider on a logged car is never hard-deleted
         const g = await bus.getGuest(r.guestId);
         if (g && !g.linkedStudentId) {
           const rows = await bus.listRunRidersOf((await bus.listRuns()).map((x) => x.id));
@@ -1104,7 +1108,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         if (lockActive(run)) throw lockConflict(run);
         const rvs = await bus.listRunVehicles(run.id);
         const rv = rvs.find((x) => x.vehicleId === saved.id);
-        if (rv && saved.archived) {
+        if (rv && saved.archived && rv.loggedAt) {
+          // L7 G2-9: a logged car stays on tonight's run with its riders; the archive takes effect from next week's run.
+        } else if (rv && saved.archived) {
           // M2: unassign the car's riders explicitly rather than relying on the DB's FK
           // ON DELETE SET NULL on run_vehicle_id alone — that only nulls run_vehicle_id,
           // leaving stop_order/pinned stale (same pattern removeOwnCar already uses).
@@ -1264,6 +1270,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is working off this run's current roster
       const rv = (await bus.listRunVehicles(run.id)).find((x) => x.ownerLeaderId === me);
       if (!rv) return;
+      // L7 G2-9 (L7-5): a car with a saved log is a safeguarding record; riders still come off through Edit stops.
+      if (rv.loggedAt) throw new BadRequestError('This trip has a saved car log, so it stays on record.');
       // rel19: on a non-bus night (a dated trip) there's no Assign to pick them up, so the trip's riders go with it.
       const trip = !isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek);
       for (const r of (await bus.listRunRiders(run.id)).filter((r) => r.runVehicleId === rv.id))
