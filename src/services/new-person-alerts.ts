@@ -25,26 +25,26 @@ const DAY_MS = 86_400_000;
 const labelOf = (ctx: AlertCtx) => (ctx.structure as { gradeLabel?: string }).gradeLabel ?? 'Grade';
 
 export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
-  /** S3: the record's first name, else (matched) the student's; null = skip the item and do not claim it (the next run retries). */
-  async function nameOf(rec: NewPerson, dncIds: () => Promise<Set<string>>): Promise<string | null> {
-    if (rec.firstName) return dncHoldsKey(await roster(), rec.nameKey) ? null : rec.firstName;
-    if (!rec.studentId || (await dncIds()).has(rec.studentId)) return null;
+  /** S3: the record's first name, else (matched) the student's; '' = grade only (IA-114: an early record, no DNC check yet);
+   *  null = skip the item and do not claim it (the next run retries). dnc.ids and dnc.roster are cached 60 s. */
+  async function nameOf(rec: NewPerson): Promise<string | null> {
+    if (!rec.sentAt) return '';
+    if (rec.firstName) return dncHoldsKey(await d.roster(), rec.nameKey) ? null : rec.firstName;
+    if (!rec.studentId || (await d.dnc.ids()).has(rec.studentId)) return null;
     return (await d.students.findById(rec.studentId))?.firstName || null;
   }
-  const lazy = <T>(f: () => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= f()); };
-  const roster = () => d.roster(); // dnc.roster is cached 60 s
+  const bodyOf = (name: string, ctx: AlertCtx, grade: number) => (name ? `${name}, ` : '') + `${labelOf(ctx)} ${grade}`;
 
   const newp: AlertKind = {
     kind: 'newp',
     async plan(ctx) {
       const since = new Date(ctx.now.getTime() - DAY_MS).toISOString();
-      const dncIds = lazy(() => d.dnc.ids());
       const items: AlertItem[] = [];
       for (const rec of await d.repo.findSince(since)) {
         if (isExpired(rec, ctx.now, ctx.tz)) continue;
-        const name = await nameOf(rec, dncIds);
-        if (!name) continue;
-        const payload = { title: 'New person', body: `${name}, ${labelOf(ctx)} ${rec.grade}`, tag: `newp-${rec.id}`, screen: 'newp', id: rec.id };
+        const name = await nameOf(rec);
+        if (name === null) continue;
+        const payload = { title: 'New person', body: bodyOf(name, ctx, rec.grade), tag: `newp-${rec.id}`, screen: 'newp', id: rec.id };
         // A changed quad at Send gets its own key: the new quad is pushed once, the old one not again.
         for (const q of newPersonQuads(rec.grade, rec.gender, ctx.structure)) {
           items.push({ key: `${rec.id}:${q}`, leaderId: '', once: true, payload,
@@ -59,7 +59,6 @@ export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
     kind: 'newp_assign',
     async plan(ctx) {
       const since = new Date(ctx.now.getTime() - DAY_MS).toISOString();
-      const dncIds = lazy(() => d.dnc.ids());
       // ponytail: reads every record's leader rows (at most ~400 days of door sign-ups); a since-filter on leader rows if it grows.
       const recs = (await d.repo.findAll()).filter((r) => !isExpired(r, ctx.now, ctx.tz));
       const byId = new Map(recs.map((r) => [r.id, r]));
@@ -67,11 +66,11 @@ export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
       for (const row of await d.repo.leadersOf(recs.map((r) => r.id))) {
         if (row.how !== 'assign' || row.letGoAt !== null || row.createdAt < since) continue;
         const rec = byId.get(row.newPersonId)!;
-        const name = await nameOf(rec, dncIds);
-        if (!name) continue;
+        const name = await nameOf(rec);
+        if (name === null) continue;
         items.push({ key: rec.id, leaderId: row.leaderId,
           subs: [...ctx.subs.filter((s) => s.leaderId === row.leaderId), ...ctx.juniorSubs.filter((s) => s.user.leaderId === row.leaderId)],
-          payload: { title: 'New person for you', body: `${name}, ${labelOf(ctx)} ${rec.grade}`, tag: `newp-${rec.id}`, screen: 'newp', id: rec.id } });
+          payload: { title: 'New person for you', body: bodyOf(name, ctx, rec.grade), tag: `newp-${rec.id}`, screen: 'newp', id: rec.id } });
       }
       return { skipped: null, items };
     },

@@ -22,23 +22,34 @@ export class InMemoryNewPersonRepository implements INewPersonRepository {
   async findAll(): Promise<NewPerson[]> { return [...this.recs.values()].sort(newest).map((r) => ({ ...r })); }
   async patch(id: string, fields: NewPersonPatch): Promise<void> {
     const r = this.recs.get(id);
-    if (r) this.recs.set(id, { ...r, ...fields });
+    if (!r) return;
+    const next = { ...r, ...fields };
+    if (next.personId && !next.studentId && [...this.recs.values()].some((o) => o.id !== id && !o.studentId && o.personId === next.personId)) {
+      throw Object.assign(new Error('new_people_person_id'), { code: '23505' }); // the 0065 partial unique index
+    }
+    this.recs.set(id, next);
   }
-  async remove(id: string): Promise<boolean> {
+  private drop(id: string): boolean {
     for (const k of [...this.rows.keys()]) if (k.startsWith(id + '|')) this.rows.delete(k);
     return this.recs.delete(id);
   }
+  async removeEarly(id: string): Promise<boolean> { return this.recs.get(id)?.sentAt === null && this.drop(id); }
+  async deleteAll(): Promise<void> { this.recs.clear(); this.rows.clear(); }
   async removeBefore(iso: string, keepIds: string[]): Promise<number> {
     const keep = new Set(keepIds);
     let n = 0;
-    for (const r of [...this.recs.values()]) if (r.createdAt < iso && !keep.has(r.id)) { await this.remove(r.id); n++; }
+    for (const r of [...this.recs.values()]) if (r.createdAt < iso && !keep.has(r.id)) { this.drop(r.id); n++; }
     return n;
   }
   async leadersOf(ids: string[]): Promise<NewPersonLeader[]> {
     const want = new Set(ids);
     return [...this.rows.values()].filter((r) => want.has(r.newPersonId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((r) => ({ ...r }));
   }
-  async saveLeader(row: NewPersonLeader): Promise<void> { this.rows.set(row.newPersonId + '|' + row.leaderId, { ...row }); }
+  async saveLeader(row: NewPersonLeader): Promise<void> {
+    const k = row.newPersonId + '|' + row.leaderId;
+    if (this.rows.get(k)?.letGoAt === null) return; // M3: a live row is never overwritten
+    this.rows.set(k, { ...row });
+  }
   async patchLeader(newPersonId: string, leaderId: string, fields: NewPersonLeaderPatch): Promise<void> {
     const k = newPersonId + '|' + leaderId, r = this.rows.get(k);
     if (r) this.rows.set(k, { ...r, ...fields });

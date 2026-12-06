@@ -53,8 +53,11 @@ export class SupabaseNewPersonRepository implements INewPersonRepository {
     const o = snake(fields);
     if (Object.keys(o).length) await this.sql`update new_people set ${this.sql(o as Record<string, any>, ...Object.keys(o))} where id = ${id}`;
   }
-  async remove(id: string): Promise<boolean> {
-    return (await this.sql`delete from new_people where id = ${id} returning id`).length > 0;
+  async removeEarly(id: string): Promise<boolean> {
+    return (await this.sql`delete from new_people where id = ${id} and sent_at is null returning id`).length > 0;
+  }
+  async deleteAll(): Promise<void> {
+    await this.sql`delete from new_people`; // new_person_leaders cascade
   }
   async removeBefore(iso: string, keepIds: string[]): Promise<number> {
     return (await this.sql`delete from new_people where created_at < ${iso} and id <> all(${keepIds}::uuid[]) returning id`).length;
@@ -68,7 +71,8 @@ export class SupabaseNewPersonRepository implements INewPersonRepository {
       insert into new_person_leaders (new_person_id, leader_id, how, by_user, by_role, created_at, let_go_at, connected_at)
       values (${r.newPersonId}, ${r.leaderId}, ${r.how}, ${r.byUser}, ${r.byRole}, ${r.createdAt}, ${r.letGoAt}, ${r.connectedAt})
       on conflict (new_person_id, leader_id) do update set how = excluded.how, by_user = excluded.by_user, by_role = excluded.by_role,
-        created_at = excluded.created_at, let_go_at = excluded.let_go_at, connected_at = excluded.connected_at`;
+        created_at = excluded.created_at, let_go_at = excluded.let_go_at, connected_at = excluded.connected_at
+      where new_person_leaders.let_go_at is not null`;
   }
   async patchLeader(newPersonId: string, leaderId: string, fields: NewPersonLeaderPatch): Promise<void> {
     const o = snake(fields);

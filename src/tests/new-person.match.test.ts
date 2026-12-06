@@ -122,7 +122,7 @@ async function setup() {
   for (const l of [leader('L1'), leader('L2'), leader('L3')]) await leaders.save(l);
   const errorLog = { record: vi.fn(async () => {}) };
   const dncIds = new Set<string>();
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, users: new InMemoryUserRepository(), dnc: { contact: async () => ({ state: 'unmarked' }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set(dncIds) }, serviceSessions: { findValid: async () => [] }, notices, alerts: { run: async () => ({}) as never }, errorLog,
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, users: new InMemoryUserRepository(), dnc: { contact: async () => ({ state: 'unmarked' }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set(dncIds), roster: () => link.roster() }, serviceSessions: { findValid: async () => [] }, notices, alerts: { run: async () => ({}) as never }, errorLog,
     limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
   /** A roster row for Avery Sample (grade 8, female), matched to student `sid` when given. */
   const seed = async (sid?: string, createdAt = OLD, o: Record<string, unknown> = {}) => {
@@ -339,5 +339,71 @@ describe('L5 T7 callers', () => {
     body.rows[0].dob = '2012-01-01'; body.takenAt = '2026-10-16T09:30:00.000Z';
     await sync.push('roster', body);
     expect(rematch).toHaveBeenLastCalledWith({ roster: expect.any(Array), students: expect.any(Array) });
+  });
+});
+
+describe('L5 fixer (review-L5 I-2, IA-116, H3, M3)', () => {
+  it('I-2: a matched record\'s person is matched again by a later record (returning)', async () => {
+    const h = await setup();
+    await h.seed(S1);
+    await h.svc.onSent(SENT);
+    expect(await h.repo.findById(R1)).toMatchObject({ personId: P1, studentId: S1 });
+    await h.svc.onSent({ ...SENT, id: R2 });
+    expect(await h.repo.findById(R2)).toMatchObject({ personId: P1, studentId: S1, returning: true });
+  });
+  it('I-2: link may pick a person a matched record holds; an unmatched holder = 409', async () => {
+    const h = await setup();
+    await h.seed(S1);
+    await h.repo.upsert(rec({ id: R2, nameKey: null, firstName: null, personId: P1, studentId: S1 }));
+    await h.repo.upsert(rec({ nameKey: nameKeyHash('Avery', 'Other') }));
+    await expect(h.svc.link(ADMIN, R1, { personId: P1 })).resolves.toMatchObject({ state: 'matched' });
+  });
+  it('N5: the memory repo refuses a person id another unmatched record holds', async () => {
+    const h = await setup();
+    await h.repo.upsert(rec({ personId: P1 }));
+    await h.repo.upsert(rec({ id: R2 }));
+    await expect(h.repo.patch(R2, { personId: P1 })).rejects.toThrow();
+    await h.repo.patch(R1, { studentId: S1 });
+    await expect(h.repo.patch(R2, { personId: P1 })).resolves.toBeUndefined();
+  });
+  it('IA-116: an unmatched DNC namesake shows no first name on the card or Home, and the card is marked dnc', async () => {
+    const h = await setup();
+    await h.seed(undefined, OLD, { consent: 'contact', active: false, grade: 11 });
+    await h.svc.onSent(SENT);
+    expect(await h.svc.card(QG79, R1)).toMatchObject({ firstName: '', dnc: true });
+    expect((await h.svc.summary(QG79)).tonight.names).toEqual([]);
+  });
+  it('N2/H2: a later match to a DNC student drops the name from the newp and newp_assign rows', async () => {
+    const h = await setup();
+    await h.seed();
+    await h.svc.onSent(SENT);
+    await h.svc.assign(OALL, R1, { leaderId: 'L1' });
+    await h.students.save(student(S1, 'Avery', LATER) as never);
+    await h.link.setMatches([{ personId: P1, studentId: S1, match: 'manual' }]);
+    h.dncIds.add(S1);
+    await h.svc.rematch();
+    const rows = (await h.notices.findSince('2000-01-01')).filter((n) => n.ref === R1).map((n) => [n.kind, n.title, n.body]).sort();
+    expect(rows).toEqual([['newp', 'New person', 'Grade 8'], ['newp_assign', 'New person for you', 'Grade 8']]);
+  });
+  it('H3: the hand-over skips a leader who does not fit the matched student, and lets that row go', async () => {
+    const h = await setup();
+    await h.link.replaceMirror('roster', [{ personId: P1, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 11, kind: 'student' }] as never, push([]) as never);
+    await h.students.save({ ...student(S1, 'Avery', OLD), grade: 11 } as never);
+    await h.link.setMatches([{ personId: P1, studentId: S1, match: 'auto' }]);
+    await h.repo.upsert(rec({ nameKey: null }));
+    await h.repo.saveLeader(lrow('L1'));
+    await h.svc.link(ADMIN, R1, { personId: P1 });
+    expect(await h.connections.findByStudent(S1)).toEqual([]);
+    expect((await h.repo.leadersOf([R1]))[0]!.letGoAt).toBe(NOW.toISOString());
+  });
+  it('M3: saving a live row again never clears connectedAt', async () => {
+    const h = await setup();
+    await h.repo.upsert(rec());
+    await h.repo.saveLeader(lrow('L1', { connectedAt: NOW.toISOString() }));
+    await h.repo.saveLeader(lrow('L1'));
+    expect((await h.repo.leadersOf([R1]))[0]!.connectedAt).toBe(NOW.toISOString());
+    await h.repo.patchLeader(R1, 'L1', { letGoAt: NOW.toISOString() });
+    await h.repo.saveLeader(lrow('L1'));
+    expect((await h.repo.leadersOf([R1]))[0]).toMatchObject({ letGoAt: null, connectedAt: null });
   });
 });

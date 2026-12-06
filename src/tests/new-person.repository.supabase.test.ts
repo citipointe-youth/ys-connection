@@ -23,5 +23,10 @@ describe('SupabaseNewPersonRepository SQL text', () => {
   it('findPending keeps a found person without a name key', () => expect(method('findPending')).toContain('(name_key is not null or person_id is not null)'));
   it('removeBefore skips keepIds', () => expect(method('removeBefore')).toContain('id <> all('));
   it('matchedStudentIds leaves out returning', () => expect(method('matchedStudentIds')).toContain('returning = false'));
-  it('saveLeader upserts on the pair', () => expect(method('saveLeader')).toContain('on conflict (new_person_id, leader_id) do update'));
+  it('saveLeader upserts on the pair, never over a live row (M3)', () => {
+    expect(method('saveLeader')).toContain('on conflict (new_person_id, leader_id) do update');
+    expect(method('saveLeader')).toContain('where new_person_leaders.let_go_at is not null');
+  });
+  it('removeEarly deletes only an unsent record (M2)', () => expect(method('removeEarly')).toContain('and sent_at is null'));
+  it('deleteAll empties new_people (IA-115)', () => expect(method('deleteAll')).toContain('delete from new_people'));
 });

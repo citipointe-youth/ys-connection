@@ -50,9 +50,9 @@ describe('InMemoryNewPersonRepository', () => {
     const r = new InMemoryNewPersonRepository();
     await r.upsert(rec());
     await r.saveLeader(row());
-    await r.saveLeader(row({ how: 'assign' }));
+    await r.saveLeader(row({ how: 'assign' })); // M3: a live row is kept as it is
     await r.saveLeader(row({ leaderId: 'L2' }));
-    expect((await r.leadersOf([A])).map((x) => x.leaderId + x.how)).toEqual(['L1assign', 'L2accept']);
+    expect((await r.leadersOf([A])).map((x) => x.leaderId + x.how)).toEqual(['L1accept', 'L2accept']);
     await r.patchLeader(A, 'L1', { letGoAt: '2026-12-04T10:00:00.000Z' });
     expect((await r.leadersOf([A]))[0]!.letGoAt).toBe('2026-12-04T10:00:00.000Z');
   });
