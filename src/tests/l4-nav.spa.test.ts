@@ -36,7 +36,7 @@ describe('L4 T8 nav', () => {
     }
   });
   it('IA-105: every nav page is reachable on a phone (bottom 5 or More) for quad and quad oversight', () => {
-    for (const u of [ROLES[2], { id: 'qo', role: 'oversight', quad: 'g79' }]) {
+    for (const u of [ROLES[2]!, { id: 'qo', role: 'oversight', quad: 'g79' }]) {
       const f = nav(u);
       const phone = new Set<string>(f.navItems().slice(0, 5).map((i: any) => i.id));
       for (const m of f.moreItems()) phone.add(m.id);
