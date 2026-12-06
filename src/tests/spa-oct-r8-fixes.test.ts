@@ -261,21 +261,7 @@ describe('T7/T8 grade filter repaints from the cache', () => {
     expect(f.__s().calls).toEqual([]);
     expect(f.__s().host.innerHTML).toContain('Follow Up · Tom');
   });
-  it('the hint on Home points below; elsewhere it points to Home', () => {
-    const mk = (page: string) => loadFns(['_vgBar'], `const S = { page: '${page}', user: { role: 'quad', quad: 'b79' } };
-      function _vgActive() { return true; } function quadGrades() { return [7, 8, 9]; } function getMyLeaderId() { return null; }
-      const Cache = { getStale() { return []; } }; function _vgGrades() { return null; } function esc(s) { return String(s); } function _gradeWord() { return 'Year'; }`);
-    expect(mk('home')._vgBar()).toContain('Answer "Who are you?" below to use your grades');
-    expect(mk('at-risk')._vgBar()).toContain('Answer "Who are you?" on Home to use your grades');
-  });
-  it('the bar is a labelled group; disabled chips are not shown as selected', () => {
-    const f = loadFns(['_vgBar'], `const S = { page: 'home', user: { role: 'quad', quad: 'b79' } };
-      function _vgActive() { return true; } function quadGrades() { return [7, 8, 9]; } function getMyLeaderId() { return null; }
-      const Cache = { getStale() { return []; } }; function _vgGrades() { return null; } function esc(s) { return String(s); } function _gradeWord() { return 'Year'; }`);
-    const h = f._vgBar();
-    expect(h).toContain('role="group"');
-    expect(h).not.toContain('fc on');
-  });
+  // L4 T3 (HC-X3): the disabled-chips "Answer Who are you" hint is gone; a quad with no "I am" uses the device pick (l4-grades.spa).
 });
 
 describe('T9 the Bus nav slot label is raw (renderers escape it once) and short on the bottom bar', () => {

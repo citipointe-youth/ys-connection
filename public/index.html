@@ -3253,7 +3253,7 @@ function _vgLeader(id) {
 function _vgGrades() {
   if (!_vgActive()) return null;
   const id = getMyLeaderId();
-  if (!id) return null;
+  if (!id || S.user.role !== 'quad') return _gsLocal(); // L4 T3: no "I am" or quad oversight = the per-device pick (_gsGrades)
   const bracket = quadGrades(S.user.quad);
   const l = _vgLeader(id);
   // R5: /leaders not loaded yet -> no filter until it is (then repaint), never the whole bracket by default.
@@ -3340,48 +3340,63 @@ function _vgToggle(g) {
 }
 function _vgAll() { if (_vgActive()) _vgSet(quadGrades(S.user.quad)); }
 function _vgMine() { _vgSet(null); }
-// The shared chip row: "Grades: [7] [8] [9] · All · My grades". Quad logins are one
-// gender, so there are no gender chips.
-function _vgBar() {
-  if (!_vgActive()) return '';
-  const bracket = quadGrades(S.user.quad);
-  // Screens without /leaders in hand (Health, Prayers) fetch it once, then repaint.
-  if (getMyLeaderId() && Cache.getStale('/leaders') == null) API.get('/leaders').then(() => _vgRepaint(), () => {});
-  const cur = _vgGrades();
-  const word = esc(_gradeWord()) + 's:';
-  if (!cur) {
-    const chips = bracket.map(g => `<button class="fc" style="opacity:.55" disabled>${g}</button>`).join('');
-    const where = S.page === 'home' ? 'below' : 'on Home';
-    return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${word}</span>${chips}</div>
-      <div class="help-text" style="margin:-4px 0 8px">Answer "Who are you?" ${where} to use your grades</div>`;
-  }
-  const all = bracket.every(g => cur.includes(g));
-  const chips = bracket.map(g => `<button class="fc ${cur.includes(g) ? 'on' : ''}" aria-pressed="${cur.includes(g)}" title="${esc(_gradeWord())} ${g}" onclick="_vgToggle(${g})">${g}</button>`).join('');
-  return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${word}</span>${chips}<span style="color:var(--ink-3)">·</span><button class="fc ${all ? 'on' : ''}" aria-pressed="${all}" onclick="_vgAll()">All</button><button class="fc" onclick="_vgMine()">My grades</button></div>`;
+// L4 T3 (HC-X3, DS-Q5, IP-Q7): ONE grade pick shared by Home, Students and the other screens.
+// null = All. A quad login with an "I am" keeps the server-saved view grades (_vgGrades, R5 reset kept); everyone
+// else keeps a per-device pick (localStorage yap_grades.<loginId>, filtered to the login's scope). An account
+// preview keeps its picks in memory only (_gsMem) and never saves.
+const _gsMem = {};
+function _gsServer() { return !!(S.user && S.user.role === 'quad' && getMyLeaderId()); }
+function _gsScope() { const q = _quadOf(S.user); return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
+function _gsKey() { return 'yap_grades.' + ((S.user && S.user.id) || ''); }
+// A pick inside the scope; an empty or whole-scope pick is All (null).
+function _gsNorm(grades) {
+  const scope = _gsScope();
+  const pick = Array.isArray(grades) ? scope.filter(g => grades.includes(g)) : [];
+  return pick.length && pick.length < scope.length ? pick : null;
 }
-
-// ── HOME GRADE BUTTONS (Junior/Senior logins, 2026-10-14) ──
-// All = the quad Home; a grade = that grade login's Home (same renderer, _homeViewUser). Per device
-// (localStorage, per login). Nothing saved: the "I am" filter's grade when it is exactly one, else All.
-function _homeGradeKey() { return 'yap_home_grade.' + ((S.user && S.user.id) || ''); }
-function _homeGrade() {
-  if (!_quadOf(S.user)) return null;
-  const bracket = quadGrades(S.user.quad);
+function _gsLocal() {
+  const k = _gsKey();
+  if (_previewStash && Object.prototype.hasOwnProperty.call(_gsMem, k)) return _gsMem[k];
   let saved = null;
-  try { saved = localStorage.getItem(_homeGradeKey()); } catch {}
-  if (saved === 'all') return null;
-  if (saved != null && bracket.includes(Number(saved))) return Number(saved);
-  const vg = _vgGrades();
-  return vg && vg.length === 1 ? vg[0] : null;
+  try { saved = JSON.parse(localStorage.getItem(k) || 'null'); } catch { saved = null; }
+  return _gsNorm(saved);
 }
-function _setHomeGrade(g) {
-  try { localStorage.setItem(_homeGradeKey(), g == null ? 'all' : String(g)); } catch {}
-  _renderHomeInner(true, true);
+function _gsGrades() { return _gsServer() ? _gsNorm(_vgGrades()) : _gsLocal(); }
+function _gsSet(grades) {
+  const g = _gsNorm(grades);
+  if (_gsServer()) return _vgSet(g || _gsScope().slice()); // _vgSet repaints; a preview never saves there either
+  if (_previewStash) _gsMem[_gsKey()] = g;
+  else { try { localStorage.setItem(_gsKey(), JSON.stringify(g)); } catch {} }
+  _vgRepaint();
 }
-function _homeGradeBar(cur) {
-  const b = (g, label) => `<button class="fc ${cur === g ? 'on' : ''}" aria-pressed="${cur === g}" onclick="_setHomeGrade(${g})">${label}</button>`;
-  return `<div class="filter-row" role="group" aria-label="Show Home for">${b(null, 'All')}${quadGrades(S.user.quad).map(g => b(g, g)).join('')}</div>`;
+// The "I am" leader's own grades inside the scope ([] = no My grades button).
+function _gsMineGrades() {
+  const id = getMyLeaderId(), l = id ? _vgLeader(id) : null;
+  return l && Array.isArray(l.grades) ? _gsScope().filter(g => l.grades.includes(g)) : [];
 }
+function _gsMine() { return _gsServer() ? _vgMine() : _gsSet(_gsMineGrades()); }
+// Home picks one grade (a tap selects only it); Students toggles.
+function _gsTap(g, where) {
+  if (where === 'home') return _gsSet([g]);
+  const cur = _gsGrades() || [];
+  _gsSet(cur.includes(g) ? cur.filter(x => x !== g) : cur.concat([g]));
+}
+// The segmented control "All · <grades> · My grades" (aria-pressed = selected).
+function _gsBar(where) {
+  const scope = _gsScope();
+  if (scope.length < 2) return '';
+  // Screens without /leaders in hand fetch it once, then repaint (the server pick and My grades read it).
+  if (getMyLeaderId() && Cache.getStale('/leaders') == null) API.get('/leaders').then(() => _vgRepaint(), () => {});
+  const cur = _gsGrades(), mine = _gsMineGrades(), w = where === 'home' ? 'home' : 'students';
+  const same = (a, b) => !!a && a.length === b.length && a.every(x => b.includes(x));
+  const b = (on, label, click, title) => `<button type="button" aria-pressed="${on}" onclick="${click}"${title ? ` title="${title}"` : ''}>${label}</button>`;
+  return `<div class="gs-seg" role="group" aria-label="Filter by grade">${b(!cur, 'All', '_gsSet(null)')}`
+    + scope.map(g => b(!!cur && cur.includes(g), g, `_gsTap(${g},'${w}')`, esc(_gradeWord()) + ' ' + g)).join('')
+    + (mine.length ? b(same(cur, mine) || (!cur && mine.length === scope.length), 'My grades', '_gsMine()') : '') + '</div>';
+}
+// The other screens (Connect, Birthdays, Prayers, Trends) draw the same control.
+function _vgBar() { return _vgActive() ? _gsBar('students') : ''; }
+
 // The login Home is drawn as: the quad itself (All), or a grade-N login of the quad's gender.
 function _homeViewUser(u, g) { return g == null ? u : { ...u, role: 'grade', grade: g, grades: [g], gender: quadGender(u.quad) }; }
 
@@ -4629,7 +4644,7 @@ async function _renderHomeInner(stale, fromCache) {
   if (S.page !== _pg) return; // navigated away while awaiting — don't overwrite the new page
   sc = sc || [];
   // Junior/Senior Home buttons: a picked grade draws the grade-N login's Home from the quad's data.
-  const _hg = _homeGrade();
+  const _hg = (gs => gs && gs.length === 1 ? gs[0] : null)(_quadOf(qu) ? _gsGrades() : null); // L4 T3 (T11 rewrites Home)
   const u = _homeViewUser(qu, _hg);
   if (_hg != null) {
     sc = sc.filter(s => s.grade === _hg);
@@ -4714,7 +4729,7 @@ async function _renderHomeInner(stale, fromCache) {
     body += `<div style="display:flex;justify-content:flex-end">${trendsPill}</div>`;
   }
   body += `</div>`;
-  if (_quadOf(qu)) body += _homeGradeBar(_hg);
+  if (_quadOf(qu)) body += _gsBar('home');
   body += _homeCheckinTile();
   /*BUS-HOOK*/ body += _busHomeTile();
   /*BUS-HOOK*/ body += _busNewPeopleCard();

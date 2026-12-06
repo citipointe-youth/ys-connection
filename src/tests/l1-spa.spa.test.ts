@@ -185,10 +185,12 @@ describe('T5 scope', () => {
   it('the grade filter and Home grade buttons work for quad oversight', () => {
     const vg = new Function(`${env(QO_G)} ${extractFn(HTML, '_vgActive')} return _vgActive();`)();
     expect(vg).toBe(true);
+    // L4 T3: the shared grade pick (per device for quad oversight), scoped to its quad.
     const hg = new Function(`${env({ ...QO_G, id: 'u1' })} ${extractFn(HTML, 'quadGrades')}
-      var localStorage = { getItem: () => '8' }; var _vgGrades = () => null; function _homeGradeKey() { return 'k'; }
-      ${extractFn(HTML, '_homeGrade')} return _homeGrade();`)();
-    expect(hg).toBe(8);
+      var localStorage = { getItem: () => '[8]' }; var _previewStash = null; var _gsMem = {}; function getMyLeaderId() { return 'L1'; }
+      function _gradeList() { return [7, 8, 9, 10, 11, 12]; } function _vgGrades() { return null; }
+      ${['_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades'].map((n) => extractFn(HTML, n)).join(';')} return _gsGrades();`)();
+    expect(hg).toEqual([8]);
   });
   const prayers = (u: any, vgOn: boolean) => new Function(`${env(u)}
     var _prayerCache = [], _prayerFilter = {}, _vgActive = () => ${vgOn}, _vgBar = () => 'VGBAR', _vgPrayers = (l) => l, _vgGrades = () => null;
