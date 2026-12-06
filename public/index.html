@@ -6653,7 +6653,7 @@ function _stuResultsHtml() {
   }
   const pool = _stuSearchable();
   if (v === 'health') {
-    const vis = _stuFilter(pool).filter(_hasAttended);
+    const vis = _stuFilter(pool).filter(_hasAttended).filter((s) => !s.dnc); // step 7 T-2: DNC drops out of follow-up
     if (!vis.length) return _sS.search ? _stuEmptyHtml(pool) : `<div class="empty">${icEmpty('check')}<div class="empty-title">Nothing flagged</div></div>`;
     const sec = {};
     for (const s of vis) (sec[attendQual(s).category] ||= []).push(s);
