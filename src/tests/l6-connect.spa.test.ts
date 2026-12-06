@@ -20,6 +20,7 @@ function mk(role: string, store: Record<string, string> = {}) {
 describe('L6 January banner', () => {
   it('shows in January for admin and oversight, not in February, not for a leader, not after close', () => {
     expect(mk('admin')._newYearBanner(JAN)).toContain("New year: check each leader's grades.");
+    expect(mk('admin')._newYearBanner(JAN)).toContain('class="alert al-info"'); // step 7 re-run: a card, not plain text
     expect(mk('oversight')._newYearBanner(JAN)).toContain('New year');
     expect(mk('admin')._newYearBanner(FEB)).toBe('');
     expect(mk('leader')._newYearBanner(JAN)).toBe('');
@@ -77,6 +78,6 @@ describe('step 7 AD-X4 and AD-?5', () => {
     const { extractFn, loadIndexHtml } = await import('./helpers/extract-fn');
     const html = loadIndexHtml();
     expect(extractFn(html, 'submitAddLeader')).toMatch(/await _loadMissingLeaders\(\);\s*await renderConnect\(\)/);
-    expect(extractFn(html, 'renderConnectView')).toContain('<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">\n          ${canEdit?');
+    expect(extractFn(html, 'renderConnectView')).toContain('<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">\n          ${canEdit?');
   });
 });
