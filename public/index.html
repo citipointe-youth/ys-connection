@@ -11013,7 +11013,10 @@ async function _busLiftAsk(pid) {
     let ask;
     try { ask = (await API.post('/bus/lift?' + _busQs(), { personId: next, claim: BUS.liftTab })).ask; lift.tries = 0; } catch (e) {
       // ponytail: 5 tries 2 s apart cover a blip, not a long outage (then no popup, as G2-8); an HTTP 4xx is an answer
-      if (lift === BUS.lift && !(e && e.status < 500) && (lift.tries = (lift.tries || 0) + 1) < 5) { lift.wait.unshift(next); _busLiftLater(); } else { lift.tries = 0; if (lift === BUS.lift && lift.wait.length) _busLiftLater(); } // I-2
+      if (lift !== BUS.lift) return; // I-2: a logout or new day replaced the list
+      lift.tries = e && e.status < 500 ? 5 : (lift.tries || 0) + 1;
+      if (lift.tries < 5) lift.wait.unshift(next); else lift.tries = 0;
+      if (lift.wait.length) _busLiftLater();
       return;
     }
     if (!ask || lift !== BUS.lift) return;
