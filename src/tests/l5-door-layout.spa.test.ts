@@ -117,3 +117,37 @@ describe('L5 T13 layout (FL-Q4, IP-X3, LT-Q2, IP-Q1)', () => {
     expect(html).toMatch(/matchMedia\('\(min-width:1024px\)'\)\.addEventListener\('change'/);
   });
 });
+
+// Step 7 FL-B5 / FL-?1: on a touch phone the tap's compat mousedown must not move focus off the search, so the coarse
+// branch of _lkDoorRefocus (focus still on the box) selects the name. Every door control the finger hits cancels it.
+describe('step 7 touch door keeps the search focused (FL-B5, FL-?1)', () => {
+  const env: any = {
+    LINK: { svc: 's1', refusals: {}, services: [] },
+    esc: (s: any) => String(s), _gradeWord: () => 'Grade', _lkCapOff: () => false, _lkSvcDay: () => '2026-12-06',
+    _lkSending: () => false, _lkStatusTone: () => '', _lkStatusHtml: () => '', _lkLastSeen: () => '',
+  };
+  const row = (p: any) => withStubs(['_lkRowHtml'], env)._lkRowHtml(Object.assign({ personId: 'p1', name: 'Ava', grade: 7 }, p));
+  const tap = (html: string, label: string) => {
+    const m = new RegExp(`<button[^>]*>${label}</button>`).exec(html);
+    expect(m, label).not.toBeNull();
+    return m![0];
+  };
+  it('Check in, Undo, Check out and the row tap all cancel the focus-moving mousedown', () => {
+    const fresh = row({ checkedIn: false });
+    const ins = row({ checkedIn: true, mine: true, action: { id: 'a', type: 'checkIn', status: 'pending' } });
+    const done = row({ checkedIn: true, action: { id: 'a', type: 'checkIn', status: 'done' } });
+    for (const b of [tap(fresh, 'Check in'), tap(ins, 'Undo'), tap(done, 'Check out')]) expect(b).toContain('onmousedown="event.preventDefault()"');
+    expect(/<div class="li lk-row"[^>]*>/.exec(fresh)![0]).toContain('onmousedown="event.preventDefault()"');
+  });
+  it('coarse tap path: mousedown cancelled leaves focus on #lk-search and the name selected after Check in', () => {
+    const b = box(true, false);
+    const btn = tap(row({ checkedIn: false }), 'Check in');
+    const handler = /onmousedown="([^"]+)"/.exec(btn)![1];
+    let prevented = false;
+    new Function('event', handler)({ preventDefault: () => { prevented = true; } });
+    if (!prevented) b.env.document.activeElement = {}; // the browser would focus the button
+    withStubs(['_lkDoorRefocus', '_lkFine'], b.env)._lkDoorRefocus();
+    expect(b.env.document.activeElement).toBe(b.el);
+    expect(b.calls).toEqual(['sel0-3']);
+  });
+});
