@@ -11334,6 +11334,10 @@ function _lkStatusText(row, lastSeen) {
     'saved-before': ['Saved before but not showing in Elvanto. Check in Elvanto.', 'Saved before but not showing. Tell the admin.'],
   };
   const say = (x) => (Array.isArray(x) ? _lkSay(x[0], x[1]) : x);
+  // L5 CI-Q3: a door row has one word per state ("Checking in…", then "Checked in").
+  const door = row.type === 'checkIn' || row.type === 'checkOut', inT = row.type === 'checkIn';
+  if (door && ['queued', 'pending', 'claimed'].includes(row.status) && row.reason !== 'awaiting-approval') return inT ? 'Checking in…' : 'Checking out…';
+  if (door && row.status === 'sent') return inT ? 'Checked in' : 'Checked out';
   switch (row.status) {
     case 'queued': return 'Waiting to send';
     case 'mirror': return 'Checked in'; // made at the door in Elvanto (L5 CI-Q3 keeps the verb)
@@ -11363,7 +11367,7 @@ function _lkStatusHtml(row, lastSeen) {
   const t = _lkStatusText(row, lastSeen);
   if (!t) return '';
   const tone = _lkStatusTone(row), s = row.status;
-  return _stHtml(s === 'claimed' ? 'send' : tone === 'ok' || tone === 'bad' ? tone : 'wait', t, { at: s === 'sent' ? row.resultAt : undefined, offline: !!lastSeen && (s === 'queued' || s === 'pending') });
+  return _stHtml(s === 'claimed' ? 'send' : tone === 'ok' || tone === 'bad' ? tone : 'wait', t, { at: s === 'sent' && row.type !== 'checkIn' && row.type !== 'checkOut' ? row.resultAt : undefined, offline: !!lastSeen && (s === 'queued' || s === 'pending') });
 }
 function _lkStatusTone(row) {
   const s = row && row.status;
@@ -11624,6 +11628,11 @@ function _lkResults(items, results) {
       if (tt && r.outcome === 'refused') { if (LINK.toastT) clearTimeout(LINK.toastT); LINK.toast = null; LINK.toastT = null; _lkToastDraw(); }
       else if (tt && r.outcome === 'cancelled' && it.type === 'checkOut') tt.b4 = true;
       else if (tt && r.outcome === 'duplicate' && r.existingId && r.mine) tt.id = r.existingId;
+      else if (tt && r.outcome === 'duplicate') { // L5 BK-Q3: another phone (or the kiosk) got there first: no Undo for a row that is not ours
+        if (LINK.toastT) clearTimeout(LINK.toastT);
+        LINK.toast = null; LINK.toastT = null;
+        toast(it.type === 'checkOut' ? 'Already checked out' : 'Already checked in', 4000);
+      }
       if (r.outcome === 'refused') {
         if (svc && pid) LINK.refusals[svc + ':' + pid] = { id: it.id, type: it.type, status: 'refused', reason: r.reason || null, message: r.message || '' };
         // A refused check-out leaves the row "in", where the row line is not shown: say why (B4).
@@ -11962,11 +11971,11 @@ function _lkCiPoll() {
 async function renderLinkCheckin() {
   _lkDayCheck();
   if (!LINK.services) {
-    setApp(shell(`${_lkPh('Check-in')}<div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>`));
+    setApp(shell(`${_lkPh('Check-in')}<div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>${_lkFirstTimeBtn()}`));
     try { _lkTakeServices(await API.fresh('/link/checkin')); LINK.loadErr = null; } catch (e) { LINK.loadErr = _lkSay(e.message || 'Could not load the services.', "Couldn't load. Try again."); }
     if (S.page !== 'link-checkin') return;
     if (!LINK.services) {
-      setApp(shell(`<div class="ph"><h1>Check-in</h1></div><div class="card"><p>${esc(LINK.loadErr)}</p>
+      setApp(shell(`<div class="ph"><h1>Check-in</h1></div>${_lkFirstTimeBtn()}<div class="card"><p>${esc(LINK.loadErr)}</p>
         <button class="btn btn-secondary btn-sm" onclick="renderLinkCheckin()">Try again</button></div>`));
       return;
     }
@@ -11982,11 +11991,16 @@ async function renderLinkCheckin() {
   if (cached) { const L = LINK, svc = LINK.svc; _lkLoadPeople(svc, true).then((ok) => { if (ok && LINK === L && LINK.svc === svc && S.page === 'link-checkin') _lkRefreshView(); }); }
   _lkRefreshView(); // fills an open leader sheet that was still loading (APP-56)
 }
+// L5 CI-X1 / CI-B1: New person lives on the door, above the search, whatever the service or console state.
+function _lkFirstTimeBtn() {
+  return _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-first" onclick="nyOpen()">+ First time here</button>` : '';
+}
 function _lkPaintDoor() {
   const s = _lkSvc();
   // T7: the search bar is the screen. Nothing is listed until someone types; the leaders button sits at the bottom.
   setApp(shell(`${_lkPh('Check-in')}
     <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
+    ${_lkFirstTimeBtn()}
     ${s || (LINK.services || []).length ? `<div class="card lk-svc"><div class="lk-svc-t">${s ? esc(_lkSvcLabel(s)) : 'Pick a service'}${s ? _lkNotToday(s) : ''}</div>
       <button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button></div>` : ''}
     ${_lkNoTonight()}
@@ -12040,7 +12054,6 @@ function _lkListHtml() {
   const q = String(LINK.q.search || '').trim();
   const add = typed && _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkNyFromDoor()">${icS('plus')} ${esc(`Add '${q}' as a new person`)}</button>` : '';
   return `${l.due.map(_lkRowHtml).join('') || (typed ? '<p class="lk-hint">Nobody here by that name.</p>' + add : '<p class="lk-hint">Type a name to check someone in.</p>')}
-    ${_nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="nyOpen()">${icS('plus')} New person (first time here)</button>` : ''}
     <div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
     <div id="lk-done-rows">${_lkDoneRowsHtml(l)}</div>
     ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}</div>`;
@@ -12069,18 +12082,20 @@ function _lkRowHtml(p) {
   if (p.checkedIn) line = act && act.status !== 'cancelled' ? act : { status: 'mirror' };
   else if (act && ['queued', 'refused', 'unclear'].includes(act.status)) line = act;
   const sending = !!act && act.status === 'queued' && _lkSending(LINK.svc, p.personId);
-  const lineHtml = sending ? '<div class="lk-st wait">Sending…</div>' : line ? `<div class="lk-st ${_lkStatusTone(line)}">${_lkStatusHtml(line, _lkLastSeen())}</div>` : '';
+  const lineHtml = sending ? `<div class="lk-st wait">${_lkStatusHtml({ type: act.type, status: 'claimed' }, '')}</div>` : line ? `<div class="lk-st ${_lkStatusTone(line)}">${_lkStatusHtml(line, _lkLastSeen())}</div>` : '';
   // B6 / T-30: Undo only while the tap is still on this phone or the check-in is still pending (a cancel); every
   // checked-in row (not just queued) also offers Check out, which anyone on the door may do.
   const queued = !!act && act.status === 'queued';
   const undo = queued || (p.mine && p.checkedIn && !!act && act.type === 'checkIn' && act.status === 'pending');
   let btn = '';
-  if (undo) btn = `<button type="button" class="btn btn-secondary btn-sm"${sending ? ' aria-disabled="true" style="opacity:.45"' : ''} onclick="event.stopPropagation();if(!(LINK.doorHeld==='${pid}'&&Date.now()-(LINK.doorAt||0)<600))_lkUndo('${pid}')">Undo</button>`;
+  if (undo) btn = `<button type="button" class="btn btn-secondary btn-sm"${sending ? ' aria-disabled="true" style="opacity:.45"' : ''} onclick="event.stopPropagation();if(!(LINK.doorHeld==='${pid}'&&Date.now()-(LINK.doorAt||0)<700))_lkUndo('${pid}')">Undo</button>`;
   // RFIX: someone shown from the pushed check-in name alone (no roster row) can be checked out, never checked in.
   const canIn = !p.noRoster && !_lkCapOff('checkIn');
   // F-28: a past service is read-only for check-out (one stray tap must not check someone out of last week).
   const sv = (LINK.services || []).find((x) => x.serviceTimeId === LINK.svc), past = !!sv && sv.ymd < _lkSvcDay();
-  if (p.checkedIn && !queued) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
+  // L5 CI-Q4: Check out only once the check-in has landed (a waiting row has Undo or nothing).
+  const waiting = !!act && ['queued', 'pending', 'claimed'].includes(act.status);
+  if (p.checkedIn && !waiting) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
   else if (!p.checkedIn && !undo && canIn) btn = `<button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkIn')">Check in</button>`;
   const tap = !p.checkedIn && !undo && canIn ? ` role="button" onclick="_lkCheck('${pid}','checkIn')"` : '';
   return `<div class="li lk-row"${tap}>${chip}<div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div>${lineHtml}</div>${btn}</div>`;
@@ -12090,11 +12105,11 @@ function _lkCheck(pid, type) {
   try {
     const svc = LINK.svc, s = _lkSvc();
     // F-02: a double tap must not undo, or tick the row that slid up. _lkLists keeps the tapped row in place for
-    // 600 ms (so the next row does not move under the finger), and a second tap on it (or its Undo) is ignored.
-    if (!svc || !s || (LINK.doorHeld === pid && Date.now() - (LINK.doorAt || 0) < 600) || _lkSending(svc, pid)) return;
+    // 700 ms (L5 BK-Q1; so the next row does not move under the finger), and a second tap on it (or its Undo) is ignored.
+    if (!svc || !s || (LINK.doorHeld === pid && Date.now() - (LINK.doorAt || 0) < 700) || _lkSending(svc, pid)) return;
     LINK.doorAt = Date.now(); LINK.doorHeld = pid;
     const at = LINK.doorAt; // r1: only this tap's own hold is cleared, never a later tap's
-    setTimeout(() => { if (LINK.doorAt === at) LINK.doorHeld = null; _lkRefreshView(); }, 620);
+    setTimeout(() => { if (LINK.doorAt === at) LINK.doorHeld = null; _lkRefreshView(); }, 720);
     delete LINK.refusals[svc + ':' + pid];
     const q = _lkQGet(), i = _lkQueuedIdx(q, svc, pid);
     if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) return;
@@ -12153,7 +12168,7 @@ function _lkToastUndo() {
 function _lkUndo(pid, fromToast) { // the toast's Undo is deliberate: it may queue an undo behind a tap on the wire
   try {
     if (!fromToast && _lkSending(LINK.svc, pid)) return;
-    LINK.doorHeld = null; // F-02: a deliberate Undo ends the 600 ms hold on that row
+    LINK.doorHeld = null; // F-02: a deliberate Undo ends the 700 ms hold on that row
     const svc = LINK.svc, q = _lkQGet(), i = _lkQueuedIdx(q, svc, pid);
     if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) return;
     if (i >= 0) { q.splice(i, 1); _lkQSet(q); _lkRefreshView(); return; }
