@@ -12761,8 +12761,19 @@ function _lkTapToast(svc, pid, type, id) {
   const msg = verb + ((p && p.name) || ''); // L3 FL-B10: drawn by the one toast (which escapes it)
   if (LINK.toastT) clearTimeout(LINK.toastT);
   LINK.toast = { svc, pid, id, type: type === 'checkOut' ? 'checkOut' : 'checkIn', msg }; // UI diff review M2: Undo acts on this tap's id only
-  LINK.toastT = setTimeout(() => { LINK.toast = null; LINK.toastT = null; _lkToastDraw(); }, 5000);
+  LINK.toastT = setTimeout(_lkToastExpire, 5000);
   _lkToastDraw();
+}
+// Step 7 LT-Q6: the door's own 5 s clear follows the toast's hover/focus pause: while the Undo toast still shows and is
+// paused (_left) or not yet run out (_end), wait that long again; then clear it.
+function _lkToastExpire() {
+  try {
+    const el = document.getElementById('toast');
+    const mine = el && el.classList.contains('show') && String(el.innerHTML).includes('_lkToastUndo()');
+    const wait = mine ? (el._left || (el._end || 0) - Date.now()) : 0;
+    if (wait > 0) { LINK.toastT = setTimeout(_lkToastExpire, wait); return; }
+  } catch (e) {}
+  LINK.toast = null; LINK.toastT = null; _lkToastDraw();
 }
 function _lkToastDraw() {
   // L3 FL-B10: the one #toast (role=status) shows it; clearing hides it only while it is still the door's Undo.
