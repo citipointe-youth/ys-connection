@@ -2232,7 +2232,7 @@ function _noticeCardHtml(n, showTo) {
 // L4 T12 (HC-?7 D, spec 2.4, IA-17, IA-66): the header bell, for every role. GET /notices answers with the module off
 // too (system rows only), scoped by this device's "I am". Unread is per device: ys-bell-seen.<loginId> = the newest
 // createdAt seen (like ys-attn-dismissed). No poll: _prefetch and the signal-back hook reload it.
-const _bell = { rows: [] };
+const _bell = { rows: [], shown: [] }; // shown = the list the open sheet drew (taps index into it, not into a reload)
 function _bellKey() { return 'ys-bell-seen.' + ((S.user && S.user.id) || ''); }
 function _bellUnread() {
   let seen = '';
@@ -2240,15 +2240,20 @@ function _bellUnread() {
   return _bell.rows.some(n => String(n.createdAt || '') > seen);
 }
 function _bellBtn() {
-  return `<button type="button" class="btn-icon" id="hdr-bell" aria-label="Notices" title="Notices" onclick="openBell()">${icN('bell')}${_bellUnread() ? '<span class="bell-dot"></span>' : ''}</button>`;
+  const unread = _bellUnread();
+  return `<button type="button" class="btn-icon" id="hdr-bell" aria-label="${unread ? 'Notices, new' : 'Notices'}" title="Notices" onclick="openBell()">${icN('bell')}${unread ? '<span class="bell-dot"></span>' : ''}</button>`;
 }
 function _bellPaint() { const b = document.getElementById('hdr-bell'); if (b) b.outerHTML = _bellBtn(); }
+// true when loaded. A failure empties the rows (never an earlier read's, or an earlier login's); a reply that lands
+// after the login changed is dropped.
 async function _bellLoad() {
-  const me = getMyLeaderId();
+  const me = getMyLeaderId(), u = S.user;
   let rows = null;
-  try { rows = await API.get('/notices' + (me ? '?leaderId=' + encodeURIComponent(me) : ''), { quiet: true }); } catch { return; }
+  try { rows = await API.get('/notices' + (me ? '?leaderId=' + encodeURIComponent(me) : ''), { quiet: true }); } catch { if (S.user === u) { _bell.rows = []; _bellPaint(); } return false; }
+  if (S.user !== u) return false;
   _bell.rows = (Array.isArray(rows) ? rows : []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   _bellPaint();
+  return true;
 }
 // A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> the student (one id only), notice -> none.
 function _bellTarget(n) {
@@ -2265,7 +2270,7 @@ function _bellRowsHtml(rows) {
   }).join('');
 }
 function _bellTap(i) {
-  const n = _bell.rows[i];
+  const n = _bell.shown[i];
   if (!n || !_bellTarget(n)) return;
   closeModal();
   if ((n.kind || '').startsWith('newp')) window._npFeedOpen(n); // lane-seams (L5 plan): L5 opens the new-youth card from the row
@@ -2273,15 +2278,16 @@ function _bellTap(i) {
 }
 function openBell() {
   return _sheetLoad('<div class="mo-title">Notices</div>', async () => {
-    await _bellLoad();
+    if (!(await _bellLoad())) return null; // _sheetFill shows "Couldn't load"
+    _bell.shown = _bell.rows;
     const newest = _bell.rows[0];
     if (newest) { try { localStorage.setItem(_bellKey(), String(newest.createdAt || '')); } catch {} }
     _bellPaint();
     let st = null;
-    try { _ntPushLast = await _ntPushEnv(); st = _ntPushState(_ntPushLast); } catch {}
-    const acts = (st === 'off' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();noticePushOn()">Turn on push</button>' : '')
+    if (_noticesOn()) { try { _ntPushLast = await _ntPushEnv(); st = _ntPushState(_ntPushLast); } catch {} } // module off: no key, so no button and no call
+    const acts = (st === 'off' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();noticePushOn()">Turn on alerts</button>' : '')
       + (_noticeSender() && _noticesOn() ? `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();go('notices')">Write a notice</button>` : '');
-    return _bellRowsHtml(_bell.rows) + (acts ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:var(--s3)">${acts}</div>` : '');
+    return _bellRowsHtml(_bell.shown) + (acts ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:var(--s3)">${acts}</div>` : '');
   });
 }
 function _noticesHtml(list) {
@@ -4269,6 +4275,7 @@ async function doLogout(asked) {
   _bdayFilter = { grade: null, gender: null };
   _prayerFilter = { grade: null, gender: null };
   _busLogoutReset();
+  _stuLogoutReset();
   _previewStash = null;
   nyReset(); /*NEW-YOUTH*/
   _icClearLocal();
@@ -6478,6 +6485,15 @@ function studSearch(v) {
 
 // Student-detail leader assignment (aligned to demo showSD/assignSD/unassignSD)
 let _sdStudent = null, _sdLeaders = [], _sdAssigned = new Set();
+// L4 fix (review-L4 #3, T12 #1, T5 nits 2-3): sign-out leaves no bell rows, student lists, search text or view choice
+// for the next login on this device.
+function _stuLogoutReset() {
+  _bell.rows = []; _bell.shown = [];
+  _sS.students = []; _sS.mine = []; _sS.search = ''; _sS.sel = _sS.pane = null;
+  _sdStudent = null;
+  for (const k in _callNames) delete _callNames[k];
+  try { sessionStorage.removeItem('yap_stu_view'); } catch {}
+}
 function sdEligibleLeaders() {
   const s = _sdStudent; if (!s) return [];
   return _sdLeaders.filter(l => !_sdAssigned.has(l.id)
