@@ -11,7 +11,7 @@ Cutover planned Sun 25 Oct night (fallback Mon 26 / Wed 28). Do these first, in 
 
 ## Leader alerts, Part F (2026-11-07, branch feat/bday-alerts; watch items from the spec)
 
-- **Operator follow-up: Vercel cron.** No `vercel.json` cron was added. `CRON_SECRET` (32+ chars) is not set, and `GET /sync/alerts` answers 503 `CRON_OFF` until it is set and a `crons` entry is added (the spec's value was `0 23 * * *`, 09:00 Brisbane). Until then the console's 15-min `POST /sync/alerts` is the only scheduler, so a console outage means no alerts that day.
+- **Operator follow-up: `CRON_SECRET`.** The Vercel cron item is closed: `vercel.json` has a daily `crons` entry for `/sync/alerts` (23:00 UTC = 09:00 Brisbane, round 2026-12 L8 T23). It does nothing until Thomas sets a 32+ character `CRON_SECRET` in Vercel (before Ship B); until then `GET /sync/alerts` answers 503 `CRON_OFF` and the console's 15-min `POST /sync/alerts` is the only scheduler, so a console outage means no alerts that day and no silent-church-PC push.
 - Both new modules ship Off, so Part F shows nothing. Phones send their "I am" pick on their next boot; give it a few days before turning a module on.
 - Watch: `ALERT_PUSH_FAILED` in the YS error log (`CRON_OFF` is the intended state, so the adapter writes no row for it); console log counts at each quarter hour; one real quad phone with "I am" set.
 - Rollback: turn the module off (instant, no ship). A YS rollback leaves the 0056 columns and `alert_sends` unused.
