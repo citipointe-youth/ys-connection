@@ -199,3 +199,51 @@ describe('L2-SPA T9 card date and This week', () => {
     expect(page({})).not.toContain('This week');
   });
 });
+
+// ---- Task 10: Refresh asks only open lists and retries once (CH-Q4, R-2) ----
+describe('L2-SPA T10 Refresh scope and retry', () => {
+  const D = '2026-11-20', D2 = '2026-11-13', T0 = Date.parse('2026-11-21T00:00:00Z');
+  const R10 = { names: ['_hubRefresh', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubWk'], ret: ['_hubRefresh'], pre: 'const _hubProg = () => {};' };
+  const asks = (c: any) => c.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
+  const run = async (lists: any, extra: any = {}, fresh?: any) => {
+    vi.useFakeTimers(); vi.setSystemTime(T0);
+    const e = env({ hub: { lists, flows: [] }, hubWk: 'all', gen: 0, ...extra }, { ...R10, fresh });
+    await e.F._hubRefresh();
+    return e;
+  };
+  it('an all-done list and an all-declined list are not asked; an open one is', async () => {
+    const { calls } = await run({ ['intake|' + D]: { date: D, rows: [row({ status: 'done' })] }, ['consent|' + D]: { date: D, rows: [row()] },
+      ['consent|' + D2]: { date: D2, rows: [row({ declined: true })] } });
+    expect(asks(calls)).toEqual(['consent|' + D]);
+  });
+  it('a list that failed to load is asked', async () => {
+    const { calls } = await run({ ['intake|' + D]: { date: D, rows: [row({ status: 'done' })] } }, { hubFailed: ['intake|' + D2] });
+    expect(asks(calls)).toEqual(['intake|' + D2]);
+  });
+  it('nothing open -> only the forms refresh', async () => {
+    const { calls } = await run({ ['intake|' + D]: { date: D, rows: [row({ status: 'done' })] } });
+    expect(asks(calls)).toEqual([]);
+    expect(calls.posts.map((x: any) => x.p)).toEqual(['/link/consents/refresh']);
+  });
+  const hubRead = (takenAt: string) => () => ({ head: {}, intake: { dates: [{ date: D }] }, consent: { dates: [] }, lists: { ['intake|' + D]: { date: D, takenAt, rows: [row()] } } });
+  it('an unmoved takenAt at 60 s -> exactly one re-ask, then "Console didn\'t answer"', async () => {
+    const { F, calls, I } = await run({ ['intake|' + D]: { date: D, rows: [row()] } }, {}, hubRead('2026-11-20T00:00:00Z'));
+    expect(asks(calls)).toEqual(['intake|' + D]);
+    vi.setSystemTime(T0 + 30e3); await F._hubLoad(true);
+    expect(asks(calls)).toHaveLength(1);
+    vi.setSystemTime(T0 + 61e3); await F._hubLoad(true);
+    vi.setSystemTime(T0 + 70e3); await F._hubLoad(true);
+    expect(asks(calls)).toEqual(['intake|' + D, 'intake|' + D]);
+    expect(I.hubMsg).toBe('');
+    vi.setSystemTime(T0 + 121e3); await F._hubLoad(true);
+    expect(asks(calls)).toHaveLength(2);
+    expect(I.hubMsg).toBe("Console didn't answer");
+  });
+  it('a moved takenAt -> no re-ask, Updated', async () => {
+    const { F, calls, I } = await run({ ['intake|' + D]: { date: D, rows: [row()] } }, {}, hubRead(new Date(T0 + 1000).toISOString()));
+    vi.setSystemTime(T0 + 61e3); await F._hubLoad(true);
+    expect(asks(calls)).toHaveLength(1);
+    expect(I.hubAsk).toBe(0);
+    expect(I.hubMsg).toMatch(/^Updated/);
+  });
+});
