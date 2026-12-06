@@ -2,7 +2,7 @@ import type { SqlClient } from './client';
 import { toIso } from './client';
 import { isEncrypted, decryptField, maybeEncrypt, encryptField } from '../../utils/field-crypto';
 import type { IBusRepository } from '../interfaces/entity-repositories';
-import type { BusVehicle, BusLeaderPrefs, BusGuest, BusAddress, BusRun, BusRunVehicle, BusRunRider,
+import type { BusVehicle, BusLeaderPrefs, BusGuest, BusAddress, BusRun, BusRunVehicle, BusRunVehicleWrite, BusRunRider,
   BusOwnCar, EndsAt, BusGender, BusConsentForm, BusConsentSubmit, BusUndoEntry, BusRunEdit, BusCarLog } from '../../core/entities/bus';
 
 export const busCrypt = {
@@ -190,7 +190,7 @@ export class SupabaseBusRepository implements IBusRepository {
   }
 
   async listRunVehicles(runId: string) { return (await this.sql`select * from bus_run_vehicles where run_id = ${runId} order by colour_index`).map(toRunVehicle); }
-  async saveRunVehicle(v: BusRunVehicle) {
+  async saveRunVehicle(v: BusRunVehicleWrite) {
     const r = await this.sql`
       insert into bus_run_vehicles (id, run_id, vehicle_id, owner_leader_id, name, seats, plate, running, leader_ids, ends_at, ends_address, ends_place_id, colour_index, leader_snap, locked, kind)
       values (${v.id}, ${v.runId}, ${v.vehicleId}, ${v.ownerLeaderId}, ${v.name}, ${v.seats}, ${v.plate}, ${v.running}, ${this.j(v.leaderIds)},

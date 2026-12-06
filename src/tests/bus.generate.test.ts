@@ -669,7 +669,7 @@ describe('L7 T6: last fleet car ridden', () => {
         lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T });
       const rv = await f.bus.saveRunVehicle({ id: generateId(), runId: run.id, vehicleId, ownerLeaderId: vehicleId ? null : 'L1', name: 'Old', seats: 8,
         plate: null, running: true, leaderIds: ['L1'], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false,
-        leaderSnap: [], kind, loggedAt: null, loggedBy: null, carLog: null });
+        leaderSnap: [], kind });
       await f.bus.saveRunRider({ id: generateId(), runId: run.id, studentId: sid, guestId: null, addressId: null, runVehicleId: rv.id, stopOrder: 1,
         pinned: false, addedBy: 'x', addedAt: T, snapName: 'Casey Sample', snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null,
         droppedAt: null, droppedBy: null, notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null });

@@ -29,7 +29,7 @@ describe('run lifecycle', () => {
     await bus.saveVehicle({ id: 'v1', name: 'Big Bus', plate: null, seats: 12, prefGrades: [], endsAt: 'church', endsAddress: null, endsPlaceId: null, sort: 0, archived: false, createdAt: now, updatedAt: now });
     const first = await svc.getRun(ctx('admin', null, '2026-10-02T19:00'));
     const rv = first.vehicles[0]!;
-    await bus.saveRunVehicle({ ...rv, leaderIds: ['L1'], endsAt: 'last_drop', loggedBy: null, carLog: null });
+    await bus.saveRunVehicle({ ...rv, leaderIds: ['L1'], endsAt: 'last_drop' });
     const next = await svc.getRun(ctx('admin', null, FRI_7PM));
     expect(next.vehicles[0]!.leaderIds).toEqual(['L1']);
     expect(next.vehicles[0]!.endsAt).toBe('church');
@@ -1044,8 +1044,7 @@ describe('L7 T8: purgeOldRuns', () => {
       const { run } = await s.bus.insertRunIfAbsent({ id: `run-${date}`, serviceDate: date, version: 0, availablePoolLeaderIds: [], lockBy: null,
         lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T0 });
       await s.bus.saveRunVehicle({ id: `rv-${date}`, runId: run.id, vehicleId: null, ownerLeaderId: 'L1', name: 'Car', seats: 4, plate: null, running: true,
-        leaderIds: [], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false, leaderSnap: [], kind: 'car',
-        loggedAt: null, loggedBy: null, carLog: null });
+        leaderIds: [], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false, leaderSnap: [], kind: 'car' });
       await s.bus.saveCarLog(`rv-${date}`, { loggedAt: T0, loggedBy: 'Tom', carLog: { note: 'n', riderIds: [], warnings: [], savedAt: T0, savedBy: 'Tom' } });
       await s.bus.saveRunRider({ id: `rr-${date}`, runId: run.id, studentId: 's1', guestId: null, addressId: null, runVehicleId: `rv-${date}`, stopOrder: 1,
         pinned: false, addedBy: 'x', addedAt: T0, snapName: 'Casey Sample', snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null,
