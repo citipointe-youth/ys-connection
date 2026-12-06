@@ -28,7 +28,8 @@ describe('A1 the Save confirm names what will be switched off', () => {
         { role: 'quad', status: 'active' }, { role: 'quad', status: 'active' }, { role: 'quad', status: 'active' }, { role: 'quad', status: 'active' },
         { role: 'quad', status: 'inactive' }, { role: 'oversight', status: 'active' }, { role: 'leader', status: 'active' }] };
       let _setupDraft = ${JSON.stringify(draft)};
-      let html = ''; function modal(h) { html = h; } function __h() { return html; }`, ['confirmSaveMinistrySetup', '__h']);
+      let html = ''; function modal(h) { html = h; } function __h() { return html; }
+      function saveMinistrySetup(x) { html = 'SAVED ' + x; } // L6 VA-B4: no risk line = no sheet, straight to the save`, ['confirmSaveMinistrySetup', '__h']);
     f.confirmSaveMinistrySetup();
     return f.__h() as string;
   };
@@ -44,13 +45,13 @@ describe('A1 the Save confirm names what will be switched off', () => {
     const h = confirm({ modules: { intakeAdmin: 'on' } }, { modules: { intakeAdmin: 'off' } });
     expect(h).toContain('Turning Intakes off deletes waiting intake rows.');
     expect(h).toContain('saveMinistrySetup(true)');
-    expect(confirm({}, {})).toContain('saveMinistrySetup(false)');
+    expect(confirm({}, {})).toBe('SAVED false');
   });
   it('MC8: a save the server refuses with INTAKE_OFF_CONFIRM asks, then resends with the flag', () => {
     const html = loadIndexHtml();
     const save = extractFn(html, 'saveMinistrySetup');
     expect(save).toContain("...(confirmIntakeOff ? { confirmIntakeOff: true } : {})");
-    expect(save).toContain("if (e.code === 'INTAKE_OFF_CONFIRM') _setupIntakeOffConfirm(); else toastErr(e.message);"); // L3 Y12: error paths call toastErr
+    expect(save).toContain("if (e.code === 'INTAKE_OFF_CONFIRM') { _setupIntakeOffConfirm(); return; }"); // L6 VA-B2: other refusals are lines under the bar
     const ask = extractFn(html, '_setupIntakeOffConfirm');
     expect(ask).toContain('Turning Intakes off deletes waiting intake rows.');
     expect(ask).toContain('saveMinistrySetup(true)');

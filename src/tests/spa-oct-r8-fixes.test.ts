@@ -36,13 +36,14 @@ describe('T1 Youth Setup sends a risky switch only when it changed, with expect'
        const Cache = { del() {} }; let _adminData = { users: [], history: [] };
        const bodies = [];
        const API = { patch: async (p, b) => { bodies.push(b); return { ministryConfig: { logins: { simple: true } }, renamedQuads: 4 }; }, get: async () => ({}) };
-       async function renderAdminView() {}
-       function __b() { return bodies; } function __d() { return [_setupDraft, _setupBase]; }`,
+       async function renderAdminView() {} function _setupRerender() {} function _setupState() { return ""; }
+       function __b() { return bodies; } function __d() { return [_setupDraft, _setupBase, _setupErr]; }`,
       ['saveMinistrySetup', '__b', '__d']);
     await g.saveMinistrySetup();
     expect(g.__b()[0].ministryConfig).toEqual({ logins: { simple: true }, branding: { accent: '#0f0' } });
     expect(g.__b()[0].expect).toEqual({ simple: false });
-    const [draft, base] = g.__d();
+    const [draft, base, err] = g.__d();
+    expect(err).toBeNull(); // L6 T13: a refused save is kept for the bar
     expect(draft).toEqual({ logins: { simple: true } });
     expect(base).toEqual({ simple: true, prayers: true });
   });
@@ -264,7 +265,7 @@ describe('R8 SPA minors', () => {
     };
     expect(run(true)).toContain('exportPrayersCSV()');
     expect(run(false)).not.toContain('exportPrayersCSV()');
-    expect(run(true)).toContain('Press Save Youth Setup to apply');
+    expect(run(true)).toContain('Press Save to apply') // L6 VA-B4: the one Save;
   });
 });
 

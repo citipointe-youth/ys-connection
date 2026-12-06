@@ -164,6 +164,8 @@
      }
     ],
     "youthSetup": [
+     "#setup-save",
+     "confirmSaveMinistrySetup()",
      "#su-modules",
      "_setupToggle('modules')",
      "h:Modules",
@@ -275,8 +277,7 @@
      "#su-danger",
      "_setupToggle('danger')",
      "h:Danger zone",
-     "doFullReset()",
-     "confirmSaveMinistrySetup()"
+     "doFullReset()"
     ]
    },
    "oversight": {

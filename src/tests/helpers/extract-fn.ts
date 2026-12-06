@@ -55,6 +55,9 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   }
   // Y4: the settings-file functions bring _dropLocationKeys and the Elvanto module list along.
   if (/\b_dropLocationKeys\(/.test(body) && !names.includes('_dropLocationKeys')) body += '\n' + extractFn(src, '_dropLocationKeys');
+  // L6 T13: the Save bar's error lines and the save's state come along with the body or the save.
+  if (/\b_setupErrHtml\(/.test(body) && !body.includes('function _setupErrHtml(')) body += '\n' + ['_setupErrHtml', '_setupErrLines'].filter((n) => !body.includes('function ' + n + '(')).map((n) => extractFn(src, n)).join('\n');
+  for (const v of ['_setupErr', '_setupBaseAt']) if (new RegExp('\\b' + v + '\\b').test(body) && !new RegExp('\\b(?:var|let|const) ' + v + '\\b|, *' + v + ' *=').test(prelude)) prelude = `var ${v} = null;\n` + prelude;
   // L6 AD-X3: a Youth Setup row brings its switch (and the real esc when the harness has none).
   if (/\b_setupSw\(/.test(body) && !body.includes('function _setupSw(')) {
     body += '\n' + extractFn(src, '_setupSw');

@@ -8475,6 +8475,8 @@ function _setupPatch(draft, base) {
 function _ensureSetupDraft(settings) {
   if (_setupDraft == null && settings && settings.ministryConfig) { // QA 22: a failed load must not seed an empty draft
     _setupBase = _setupBaseOf(settings && settings.ministryConfig);
+    _setupBaseAt = settings.updatedAt || null; // BK-B2: a save after another device's save is refused
+    _setupErr = null;
     _setupDraft = JSON.parse(JSON.stringify((settings && settings.ministryConfig) || {}));
     _setupServiceMinAttendance = (settings && settings.serviceMinAttendance) ?? 100;
     _setupTermGapDays = (settings && settings.termGapDays) ?? 14;
@@ -8485,9 +8487,13 @@ function _ensureSetupDraft(settings) {
 }
 
 async function saveMinistrySetup(confirmIntakeOff) {
-  try {
+  // L6 T13: busy() on the bar's Save (its Saved tick only on a resolved PATCH); a refusal is drawn as lines under the bar.
+  const btn = globalThis.document && document.getElementById('setup-save');
+  _setupErr = null;
+  const save = async () => {
     const res = await API.patch('/settings', {
       ..._setupPatch(_setupDraft, _setupBase),
+      expectUpdatedAt: _setupBaseAt || undefined,
       serviceMinAttendance: _setupServiceMinAttendance,
       termGapDays: _setupTermGapDays,
       ...(confirmIntakeOff ? { confirmIntakeOff: true } : {}),
@@ -8497,6 +8503,7 @@ async function saveMinistrySetup(confirmIntakeOff) {
     // page stays live until the re-render, and a tap there must not start from {}).
     _setupDraft = JSON.parse(JSON.stringify(fresh.ministryConfig || {}));
     _setupBase = _setupBaseOf(fresh.ministryConfig);
+    _setupBaseAt = fresh.updatedAt || null;
     _setupElv = null;
     _setupClean = _setupState();
     Cache.del('/settings');
@@ -8514,7 +8521,43 @@ async function saveMinistrySetup(confirmIntakeOff) {
     ]);
     _adminData = { settings, users, history };
     await renderAdminView(settings, users, history);
-  } catch (e) { if (e.code === 'INTAKE_OFF_CONFIRM') _setupIntakeOffConfirm(); else toastErr(e.message); } // a module refusal is plain text
+  };
+  try { await (btn ? busy(btn, save) : save()); }
+  catch (e) {
+    if (e.code === 'INTAKE_OFF_CONFIRM') { _setupIntakeOffConfirm(); return; }
+    _setupErr = { code: e.code || '', message: e.message || 'Something went wrong. Try again.' };
+    _setupRerender();
+  }
+}
+// VA-B2: a refusal is one line per sentence (the server joins its problems into one message).
+function _setupErrLines(msg) { return String(msg || '').split(/(?<=\.)\s+/).map((x) => x.trim()).filter(Boolean); }
+let _setupErr = null; // the last refused save { code, message }; cleared on the next save or a fresh draft
+let _setupBaseAt = null; // settings.updatedAt the draft was read at (BK-B2)
+function _setupErrHtml() {
+  const e = _setupErr;
+  if (!e) return '';
+  const box = (inner) => `<div class="alert" role="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">${inner}</div>`;
+  if (e.code === 'SETTINGS_CHANGED') return box(`Setup changed on another device. Reload. <button type="button" class="btn btn-secondary btn-sm" onclick="_setupReload()">Reload</button>`);
+  // VA-B3: a save that needs the Elvanto forms first offers the way there.
+  const elv = /Fill in Elvanto for this location/.test(e.message) ? ` <button type="button" class="btn btn-secondary btn-sm" onclick="_setupGoElvanto()">Go to Elvanto forms</button>` : '';
+  const lines = _setupErrLines(e.message).map((l) => '<li>' + esc(l) + '</li>').join('');
+  return box(`<ul style="margin:0;padding-left:18px">${lines}</ul>${elv}`);
+}
+function _setupGoElvanto() {
+  _setupOpen.advanced = true;
+  _setupRerender();
+  const el = document.getElementById('setup-elvanto');
+  if (el) el.scrollIntoView({ block: 'start' });
+}
+// The stale-tab way out: drop the draft and read the saved setup again.
+async function _setupReload() {
+  try {
+    Cache.del('/settings');
+    const settings = await API.get('/settings');
+    _setupDraft = null; _setupClean = null; _setupErr = null;
+    _adminData = { ..._adminData, settings };
+    _setupRerender();
+  } catch (e) { toastErr(e.message); }
 }
 
 // Login style (2026-10-27): one control for the stored cohort model, Quad/Grade roles and logins.simple. Pure.
@@ -8594,7 +8637,9 @@ function _youthSetupBody(settings, users) {
 
   // 2026-10-27: Login style replaces the cohort model, the Grade/Quad toggles, Junior/Senior logins, the presets row and
   // the account-layout button. The stored fields stay; _applyLoginStyle writes them.
-  let b = (_setupDirty() ? `<div style="position:sticky;top:var(--hdr-h,0);z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-tint);border-radius:10px;padding:8px 12px;margin-bottom:10px"><b style="font-size:var(--f-13)">Unsaved changes</b><button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` : '') + _setupCard('modules', 'Modules', `
+  // L6 T13 (VA-B4, DS-B2): the one Save control, always in the page (reserved height) so nothing shifts when it appears.
+  let b = `<div class="setup-bar${_setupDirty() ? ' dirty' : ''}"><span class="lk-d">Unsaved changes</span><button type="button" id="setup-save" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` + _setupErrHtml()
+    + _setupCard('modules', 'Modules', `
     ${_setupSw('connectionAudit', 'Connection Audit', 'A yearly report of how students move from first contact to committed.', mv('connectionAudit'), "_setupSet('modules.connectionAudit', this.checked)", _setupNeed(md, 'connectionAudit'))}
     ${_setupSw('lifegroups', lv('smallGroupPlural'), 'Small-group attendance and stats.', mv('lifegroups'), "_setupSet('modules.lifegroups', this.checked)")}
     ${_setupSw('prayers', 'Prayers', 'Prayer requests for students, or general ones. Saved prayers are kept when off.', mv('prayers') !== false, '_setupPrayersToggle(this)')}
@@ -8700,7 +8745,6 @@ function _youthSetupBody(settings, users) {
     <div class="help-text" style="margin-bottom:8px">Full Reset deletes every student, leader and record. Use it only when setting up a new location.</div>
     <button type="button" class="btn btn-danger" onclick="doFullReset()">Full Reset</button>`);
 
-  b += `<button class="btn btn-primary btn-full" style="margin-top:4px" onclick="confirmSaveMinistrySetup()">Save Youth Setup</button>`;
   return b;
 }
 
@@ -8750,9 +8794,9 @@ function confirmSaveMinistrySetup() {
   }).filter(Boolean);
   if (offs.length) risky += red(`This switches off ${offs.length > 1 ? offs.slice(0, -1).join(', ') + ' and ' + offs[offs.length - 1] : offs[0]}. Turning the role back on does not switch them back on.`);
   if (diff.includes('modules.intakeAdmin')) risky += red('Turning Intakes off deletes waiting intake rows.');
+  if (!risky) { saveMinistrySetup(false); return; } // VA-B4: no risk, no sheet
   modal(`<div class="mo-title">Save Youth Setup?</div>
     ${risky}
-    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">This updates live configuration (branding, terminology, structure, roles, modules) for everyone who uses the app. Some changes only fully appear for other users after they log out and back in.</div>
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="closeModal();saveMinistrySetup(${diff.includes('modules.intakeAdmin')})">Save</button>
@@ -8787,7 +8831,7 @@ function _setupPrayersToggle(el) {
   if (el.checked) { _setupSet('modules.prayers', true); return; }
   el.checked = true;
   modal(`<div class="mo-title">Export prayers first?</div>
-    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">Turning Prayers off hides it from every login. Saved prayers are kept, but the export stops working while it is off. Press Save Youth Setup to apply.</div>
+    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">Turning Prayers off hides it from every login. Saved prayers are kept, but the export stops working while it is off. Press Save to apply.</div>
     <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
       ${_prayersOn() ? `<button type="button" class="btn btn-secondary" onclick="exportPrayersCSV()">Download CSV</button>` : ''}
       <button type="button" class="btn btn-primary" onclick="_setupPrayersOff()">Turn off</button>
@@ -9049,7 +9093,7 @@ function loadSettingsFile(input) {
     if (r.serviceMinAttendance != null) _setupServiceMinAttendance = r.serviceMinAttendance;
     if (r.termGapDays != null) _setupTermGapDays = r.termGapDays;
     _setupRerender();
-    toast('Settings loaded. Select Save Youth Setup. Elvanto settings and screens are not changed. Set them up for this location.');
+    toast('Settings loaded. Select Save. Elvanto settings and screens are not changed. Set them up for this location.');
   });
 }
 function _downloadText(filename, text, mime) {
@@ -9074,7 +9118,7 @@ async function switchAdminTab(tab, scrollTo) {
   if (S.page !== 'admin') { go('admin'); return; }
   // Re-entering Youth Setup always starts from the server's current state, not
   // whatever was left over from an earlier visit this session.
-  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupOpen = { ..._SETUP_OPEN_DEFAULT }; }
+  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupErr = null; _setupOpen = { ..._SETUP_OPEN_DEFAULT }; }
   const [settings, users, history] = await Promise.all([
     API.get('/settings').catch(() => ({})),
     API.get('/accounts/users').catch(() => []),
