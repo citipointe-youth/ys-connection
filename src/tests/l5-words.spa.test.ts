@@ -23,7 +23,8 @@ describe('L5 T15 banner by console age (RB-Q4, RB-B7, BK-B5)', () => {
     expect(at(null, ['checkIn'])).toBe('');
   });
   it('15 min to 2 h: since the time, taps send when it is back', () => {
-    expect(at(58, ['checkIn'])).toBe('Console offline since 7:02 pm. Taps send when it is back.');
+    expect(at(58, ['checkIn'])).toBe('Console offline since 7:02 pm. Taps send when it is back. Use the kiosk tonight.');
+    expect(at(58, ['submitReport', 'editReport'])).toBe('Console offline since 7:02 pm. Taps send when it is back.'); // the kiosk is the door's
   });
   it('over 2 h: since the day; the admin checks the PC, everyone else tells the admin', () => {
     expect(at(26 * 60 + 58, ['checkIn'])).toBe('Console offline since Thu 3 Dec. Tell the admin.');

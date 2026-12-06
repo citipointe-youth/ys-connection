@@ -111,7 +111,7 @@ describe('F-11 / F-12 / F-51 the no-link line', () => {
   it('F-12 / L5 RB-Q4: one console line by age, the same on every link screen and for every role', () => {
     for (const r of ['admin', 'leader']) {
       f.role(r);
-      expect(text(f._lkBanner(['checkIn', 'checkOut'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back.');
+      expect(text(f._lkBanner(['checkIn', 'checkOut'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back. Use the kiosk tonight.');
       expect(text(f._lkBanner(['submitReport'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back.');
       expect(f._lkBanner(['checkIn'], { console: null })).toBe(''); // never seen: the admin page covers it
     }
