@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { InMemoryBusRepository } from '../repositories/in-memory';
-import type { BusRun, BusConsentForm } from '../core/entities/bus';
+import type { BusRun, BusConsentForm, BusRunVehicle, BusRunRider, BusCarLog } from '../core/entities/bus';
 
 const run = (id: string, date: string): BusRun => ({ id, serviceDate: date, version: 0, availablePoolLeaderIds: [],
   lockBy: null, lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null,
@@ -120,5 +120,63 @@ describe('InMemoryBusRepository bus consent forms', () => {
     expect(await r.listConsentSubmits()).toHaveLength(0);
     await r.reassignGuestConsentForms('g1', 'st9');
     expect((await r.listConsentForms())[0]).toMatchObject({ studentId: 'st9', guestId: null });
+  });
+});
+
+describe('L7 T1: car log, retention, lift asks (in-memory)', () => {
+  const rv = (id: string, runId: string): BusRunVehicle => ({ id, runId, vehicleId: null, ownerLeaderId: null, name: 'Van', seats: 8,
+    plate: null, running: true, leaderIds: [], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false,
+    leaderSnap: [], loggedAt: null, loggedBy: null, carLog: null });
+  const rider = (id: string, runId: string): BusRunRider => ({ id, runId, studentId: 's1', guestId: null, addressId: null,
+    runVehicleId: null, stopOrder: null, pinned: false, addedBy: 'x', addedAt: '2026-10-01T00:00:00.000Z', snapName: 'Sam Sample',
+    snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null, droppedAt: null, droppedBy: null, notRiding: false,
+    noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
+  const log: BusCarLog = { note: 'n', riderIds: ['x1'], warnings: [{ kind: 'alone', riderId: null, note: 'ok' }], savedAt: '2026-10-09T09:00:00.000Z' };
+
+  it('saveRunVehicle after saveCarLog keeps the log even when passed nulls', async () => {
+    const r = new InMemoryBusRepository(); await r.init();
+    await r.insertRunIfAbsent(run('a', '2026-10-09'));
+    await r.saveRunVehicle(rv('v1', 'a'));
+    await r.saveCarLog('v1', { loggedAt: '2026-10-09T08:00:00.000Z', loggedBy: 'Pat', carLog: log });
+    const saved = await r.saveRunVehicle({ ...rv('v1', 'a'), leaderIds: ['L1'] });
+    expect([saved.loggedAt, saved.loggedBy, saved.carLog]).toEqual(['2026-10-09T08:00:00.000Z', 'Pat', log]);
+    const [read] = await r.listRunVehicles('a');
+    expect([read!.leaderIds, read!.carLog]).toEqual([['L1'], log]);
+  });
+  it('deleteRunsBefore removes older runs with their children and keeps the cutoff date', async () => {
+    const r = new InMemoryBusRepository(); await r.init();
+    await r.insertRunIfAbsent(run('old1', '2026-10-02'));
+    await r.insertRunIfAbsent(run('old2', '2026-10-09'));
+    await r.insertRunIfAbsent(run('keep', '2026-10-10'));
+    for (const id of ['old1', 'old2', 'keep']) {
+      await r.saveRunVehicle(rv(`v-${id}`, id));
+      await r.saveRunRider(rider(`r-${id}`, id));
+      await r.insertRunEdit({ id: `e-${id}`, runId: id, at: '2026-10-01T00:00:00.000Z', by: 'x', detail: 'd' });
+      await r.insertLiftAskIfAbsent(id, 's1');
+    }
+    expect(await r.deleteRunsBefore('2026-10-10')).toBe(2);
+    expect((await r.listRuns()).map((x) => x.id)).toEqual(['keep']);
+    const all = ['old1', 'old2', 'keep'];
+    expect((await r.listRunVehiclesOf(all)).map((x) => x.runId)).toEqual(['keep']);
+    expect((await r.listRunRidersOf(all)).map((x) => x.runId)).toEqual(['keep']);
+    expect((await r.listRunEdits(all)).map((x) => x.runId)).toEqual(['keep']);
+    expect(await r.listLiftAsks('old1')).toEqual([]);
+    expect(await r.listLiftAsks('keep')).toEqual([{ studentId: 's1', needsLift: false }]);
+    expect(await r.deleteRunsBefore('2026-10-10')).toBe(0);
+  });
+  it('insertLiftAskIfAbsent claims once, also when two race', async () => {
+    const r = new InMemoryBusRepository(); await r.init();
+    expect(await r.insertLiftAskIfAbsent('a', 's1')).toBe(true);
+    expect(await r.insertLiftAskIfAbsent('a', 's1')).toBe(false);
+    const both = await Promise.all([r.insertLiftAskIfAbsent('a', 's2'), r.insertLiftAskIfAbsent('a', 's2')]);
+    expect(both.filter(Boolean)).toHaveLength(1);
+  });
+  it('setLiftNeeded sets needsLift, and creates the row when there is no ask (N2)', async () => {
+    const r = new InMemoryBusRepository(); await r.init();
+    await r.insertLiftAskIfAbsent('a', 's1');
+    await r.setLiftNeeded('a', 's1');
+    await r.setLiftNeeded('a', 's2');
+    expect((await r.listLiftAsks('a')).sort((x, y) => x.studentId.localeCompare(y.studentId)))
+      .toEqual([{ studentId: 's1', needsLift: true }, { studentId: 's2', needsLift: true }]);
   });
 });
