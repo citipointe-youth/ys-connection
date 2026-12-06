@@ -135,8 +135,14 @@ describe('F-13 the pill', () => {
     f.set({ flash: true, people: { S: { people: [{ mine: true, action: { status: 'pending' } }], leaders: [] } } });
     expect(f._lkPill()).toContain('Waiting to send'); // L3 WD-X1: four states
     expect(f._lkPill()).not.toContain('All saved');
-    f.set({ people: {}, gres: { G: { status: 'claimed' } } });
+    f.set({ people: {}, fres: { F: { status: 'claimed' } } });
     expect(f._lkPill()).toContain('Sending…'); // L3 WD-X1: four states
+    f.set({ fres: {} });
+  });
+  it('step 7 CI-Q7: a Lifegroup report waiting or sending draws no title-row pill (the card says it)', () => {
+    f.set({ people: {}, gres: { G: { status: 'pending' }, H: { status: 'claimed' } } });
+    expect(f._lkPill()).toBe('');
+    f.set({ gres: {} });
   });
   // L3 Y13 (WD-X3): the rows say Saved; the pill draws nothing once confirmed.
   it('once confirmed, no pill', () => {
