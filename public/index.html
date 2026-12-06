@@ -6581,7 +6581,7 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
   const assignedHtml = myAllocs.length
     ? myAllocs.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
         <span style="font-size:var(--f-13);font-weight:600">${esc(a.leaderName)}</span>
-        ${canEdit ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
+        ${canEdit && _leaderEditable(_sdLeaders.find((l) => l.id === a.leaderId) || {}) ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
       </div>`).join('')
     : '<p style="color:var(--ink-3);font-size:var(--f-13);padding:8px 0">Not connected yet</p>';
   return `${dncBanner(s)}
@@ -11279,6 +11279,85 @@ function _nyMarkMissing(miss) {
 }
 function nyBack() { NY.keep = NY.last; NY.result = null; NY.error = null; NY.unknown = false; renderNewYouth(); }
 
+/* L5 T19-T21 (G1): new people. Hero card on Home (#np-slot), stats popup with Assign, "New tonight" on the door,
+   the card with Accept and the 3 min Let go bar, the admin link list. The server decides scope; these only draw. */
+const NP_BANNER_MS = 180000;
+let NP = { sum: null, stats: null, ban: null };
+// S9: Home calls this after its paint. Nothing without the slot (renderLeaderHome has none), with New person off,
+// on a failed read, or with no quads (a junior leader).
+async function _npHomeDraw() {
+  if (!document.getElementById('np-slot') || !_nyOn()) return;
+  let sum = null;
+  try { sum = await API.get('/intake/new-people'); } catch (e) { return; }
+  NP.sum = sum;
+  const slot = document.getElementById('np-slot');
+  if (slot) slot.innerHTML = _npHomeCardHtml(sum);
+}
+// G1-6 / G1-14: one quad = last week + term (+ returning, not connected); several (admin, all-quad oversight) = one line each.
+function _npHomeCardHtml(sum) {
+  const qs = (sum && sum.quads) || [];
+  if (!qs.length) return '';
+  const more = (x) => [x.returning ? x.returning + ' returning' : '', x.notConnected ? x.notConnected + ' not connected' : ''].filter(Boolean).join(' · ');
+  const one = qs[0];
+  const body = qs.length === 1
+    ? `<div class="np-q"><span><strong>${esc(one.lastWeek)}</strong> last week · <strong>${esc(one.term)}</strong> this term</span></div>${more(one) ? `<p class="lk-sub">${esc(more(one))}</p>` : ''}`
+    : qs.map((x) => `<div class="np-q"><strong>${esc(x.label)}</strong><span>${esc(x.lastWeek)} last week · ${esc(x.term)} this term${more(x) ? ' · ' + esc(more(x)) : ''}</span></div>`).join('');
+  return `<div class="card np-hero" role="button" tabindex="0" onclick="_npStatsOpen()"><div class="sh">New people</div>${body}</div>`;
+}
+function _npStatsOpen() {
+  return _sheetLoad('<div class="mo-title">New people</div>', async () => { NP.stats = await API.get('/intake/new-people/stats'); return _npStatsHtml(NP.stats); });
+}
+// Per person: first name + grade, Returning, who is connected (or Not connected), flow steps; Assign for oversight and admin.
+function _npStatsHtml(d) {
+  const can = _seesAll() || _isQO(), qs = (d && d.quads) || [];
+  const row = (p) => {
+    const who = (p.onWay || []).map((o) => esc(o.name)).join(', ') || 'Not connected';
+    const flows = (p.flows || []).map((f) => `<div class="lk-sub">${esc(_lkFlowShort(f.flowName))}: ${esc(f.stepName)}</div>`).join('');
+    return `<div class="lk-row" style="display:flex;align-items:center;gap:var(--s2)">
+      <div style="flex:1;cursor:pointer" role="button" tabindex="0" onclick="_npOpen('${esc(p.id)}')"><strong>${esc(p.firstName)}, ${esc(_gradeWord())} ${esc(p.grade)}</strong>${p.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}
+        <div class="lk-sub">${who}</div>${flows}</div>
+      ${can ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_npAssignOpen('${esc(p.id)}')">Assign</button>` : ''}</div>`;
+  };
+  const out = qs.filter((x) => (x.people || []).length).map((x) => `<div class="sh">${esc(x.label)}</div>${x.people.map(row).join('')}`).join('');
+  return out || '<p class="lk-sub">No new people this term.</p>';
+}
+function _npFind(id) {
+  for (const x of ((NP.stats && NP.stats.quads) || [])) for (const p of (x.people || [])) if (p.id === id) return p;
+  return null;
+}
+// Mirror of new-person-rules.ts assignable: active, and fits one of the record's quads by gender and band.
+function _npAssignable(l, quads) {
+  return !!l && !!l.active && (quads || []).some((q) => l.gender === quadGender(q) && (l.grades || []).some((g) => quadGrades(q).includes(g)));
+}
+// Open point 9: the pick list filtered here (quad oversight: _leaderEditable); the server re-checks every assign.
+function _npAssignHtml(id, leaders, quads) {
+  const ok = (leaders || []).filter((l) => _npAssignable(l, quads) && _leaderEditable(l));
+  if (!ok.length) return '<p class="lk-sub">No leader fits this person.</p>';
+  return ok.map((l) => `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_npAssign(this,'${esc(id)}','${esc(l.id)}')">${esc(l.fullName)}</button>`).join('');
+}
+function _npAssignOpen(id) {
+  const p = _npFind(id);
+  if (!p) return;
+  return _sheetLoad(`<div class="mo-title">Assign ${esc(p.firstName)}</div>`, async () => _npAssignHtml(id, await API.get('/leaders?pick=1'), p.quads));
+}
+// DS-Q20: the Saved tick only from a confirmed reply. The leader hears by push (newp_assign).
+function _npAssign(btn, id, leaderId) {
+  return busy(btn, () => API.post('/intake/new-people/' + id + '/assign', { leaderId })).then(() => { Cache.del('/intake/new-people'); }, () => {});
+}
+// CI-?5 A: "New tonight · N" under Checked in; first names on tap; nothing at 0. Read with the door load and after a Send.
+function _npTonightInner(sum) {
+  const t = sum && sum.tonight;
+  if (!t || !t.n) return '';
+  return `<details class="lk-mb"><summary>New tonight · ${esc(t.n)}</summary><p class="lk-sub">${(t.names || []).map((n) => esc(n)).join(', ')}</p></details>`;
+}
+function _npTonightHtml() { return `<div id="np-tonight">${_npTonightInner(NP.sum)}</div>`; }
+async function _npSumLoad() {
+  if (!_nyOn()) return;
+  try { NP.sum = await API.get('/intake/new-people', { quiet: true }); } catch (e) { return; }
+  const el = document.getElementById('np-tonight');
+  if (el) el.innerHTML = _npTonightInner(NP.sum);
+}
+
 /* ── LINK MODULE ── Elvanto link screens (spec 2026-10-12-elvanto-link-app-design.md §9.2, §11).
    Same switch as New person (modules.newYouthForms). A tap never waits for the network: it goes into a
    per-login queue in localStorage and is sent in batches to POST /link/batch. The door list is kept in memory
@@ -12044,6 +12123,7 @@ function _lkResultPoll() {
 // The door screen (mockup frame 1). Loads the pick list once, then one service's list once (60 s refresh).
 async function renderLinkCheckin() {
   _lkDayCheck();
+  _npSumLoad(); // L5 CI-?5: "New tonight" re-read with the door load
   if (!LINK.services) {
     setApp(shell(`${_lkPh('Check-in')}<div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>${_lkFirstTimeBtn()}${_lkSearchHtml()}${progBar('Loading')}`)); // L5 FL-Q4
     try { _lkTakeServices(await API.fresh('/link/checkin')); LINK.loadErr = null; } catch (e) { LINK.loadErr = _lkSay(e.message || 'Could not load the services.', "Couldn't load. Try again."); }
@@ -12167,7 +12247,7 @@ function _lkDoneHtml(l) {
   const asOf = !hm || !_lkBoss() ? '' : stale ? `<span class="chip c-warn">${icS('alert')} ${esc('Kiosk check-ins as of ' + hm)}</span>` : `<span class="lk-asof">${esc('Kiosk check-ins as of ' + hm)}</span>`;
   return `<div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
     <div id="lk-done-rows" class="lk-list">${_lkDoneRowsHtml(l)}</div>
-    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}</div>`;
+    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${typeof _npTonightHtml === 'function' ? _npTonightHtml() : ''}</div>`; // L5 CI-?5, guarded as _nyLinkLoad
 }
 // r25: the door's no-results button. The typed name fills the New person form (first word = first name). Same C-B5
 // guard as nyOpen: a send in flight or an unseen outcome is shown first, never reset.
