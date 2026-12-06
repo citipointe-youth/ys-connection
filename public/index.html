@@ -4296,7 +4296,7 @@ async function doLogout(asked) {
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
-  BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.ocDraft = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = '';
+  BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.ocDraft = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.lift = { day: null, ids: null, wait: [] };
 }
 
 // Full-page gate for accounts flagged mustChangePassword (seeded/admin-set
@@ -10659,6 +10659,8 @@ const BUS = { view: null, myCar: null, cars: null, carsOpen: false, carsErr: fal
   // Own-car "add someone" search (Your car sheet) — kept separate from search/hits above (the
   // Students tab) so opening one never clobbers the other's in-progress query.
   ocSearch: '', ocHits: [], ocSearching: false, ocSearchErr: null, ocDraft: null,
+  // L7: car log draft ({ as, note, warn }), My past car logs ({ as, logs }), the door's lift popup (per night, ids only).
+  logDraft: null, myLogs: null, myLogsOpen: false, lift: { day: null, ids: null, wait: [] },
   tripDate: null }; // BUS-1: Trip logging day (null = today)
 // I5: a focused input/textarea/select inside the page must not be ripped out from under a
 // typing leader by a background repaint — losing focus closes the phone's on-screen keyboard
@@ -10692,7 +10694,7 @@ function _busTripDate() { return BUS.tripDate || _busToday(); }
 function _busTripQs() { return 'date=' + _busTripDate(); }
 // rel19: the header names the day being viewed: the trip's day on Trip logging, else the bus night.
 function _busHeadDate(v) { return BUS.tab === 'mycar' ? _busTripDate() : v.run.serviceDate; }
-function busSetTripDate(v) { BUS.tripDate = v || null; BUS.myCar = null; BUS.ocDraft = null; busRefresh(); renderBus(); }
+function busSetTripDate(v) { BUS.tripDate = v || null; BUS.myCar = null; BUS.ocDraft = null; BUS.logDraft = null; busRefresh(); renderBus(); }
 // BUS-2: a rider on a bus shows "Bus drop off" instead of a suburb.
 function _busWhere(r) { const v = BUS.view && (BUS.view.vehicles || []).find((x) => x.id === r.runVehicleId); return v && v.kind === 'bus' ? 'Bus drop off' : _busSuburb(r.address || ''); }
 function _busSuburb(address) {
@@ -17404,7 +17406,7 @@ function _busCarsHtml() {
     return `<div class="li"><div class="li-body"><div class="li-title">${icS('bus')} ${esc(rv.name)}</div>
       <div class="li-sub">${rv.seats} seats${riders ? ' · ' + esc(riders) : ''}</div>
       <div class="card-sub" style="margin-top:2px">To change it, use My car as that leader.</div></div>
-      ${v.canCoordinate ? `<button class="btn-icon bus-danger" aria-label="Remove ${esc(rv.name)}" onclick="busConfirmRemoveOwnCarFor('${rv.id}')">${icS('trash')}</button>` : ''}</div>`;
+      ${v.canCoordinate && !rv.loggedAt ? `<button class="btn-icon bus-danger" aria-label="Remove ${esc(rv.name)}" onclick="busConfirmRemoveOwnCarFor('${rv.id}')">${icS('trash')}</button>` : ''}</div>`;
   }).join('');
 
   // I12: total youth seats (fleet + own cars, seats minus leaders) vs riders tonight, "N short" when over.
@@ -17806,7 +17808,7 @@ function _busDropAtIso(hhmm) {
 // Its two UI entry points run _lkSwitchGuard first (unsent link actions warn before "I am" changes).
 function _busIdentityChanged(id) {
   setMyLeaderId(id || null);
-  BUS.myCar = null; BUS.ocDraft = null;
+  BUS.myCar = null; BUS.ocDraft = null; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false;
   busRefresh();
   renderBus();
 }
@@ -17847,15 +17849,18 @@ function _busMyCarHtml() {
     // R19-U11: the card always has a meta line, so it is never a bare title.
     const ends = rv.endsAt === 'church' ? 'church' : rv.endsAt === 'last_drop' ? 'last drop' : _busSuburb(rv.endsAddress || '') || 'an address';
     const links = mc.churchAddress ? _busMapsLinks(mc.stops.filter((s) => !s.droppedAt), mc.churchAddress, rv, mc.churchPlaceId, true) : [];
-    const removeOwn = rv.ownerLeaderId === mine ? `<button class="btn btn-ghost btn-full bus-danger" onclick="busRemoveOwnCar()">Remove this trip</button>` : '';
+    // L7 G2-9: a logged car is never removed (the log is a safeguarding record).
+    const removeOwn = rv.ownerLeaderId === mine && !rv.loggedAt ? `<button class="btn btn-ghost btn-full bus-danger" onclick="busRemoveOwnCar()">Remove this trip</button>` : '';
     const rows = mc.stops.map((s, i) => `<div class="route-row clickable" style="align-items:flex-start${s.droppedAt ? ';opacity:.55' : ''}" onclick="_busToggleStop(${i})">
       <div class="stop-num">${i + 1}</div>
       <div class="route-main"><div class="route-name">${esc(s.name)} ${s.pinned ? _busPinnedIcon() : ''} ${dncChip(s)}</div>
       <div class="route-sub">${esc([s.grade ? `Y${s.grade}` : '', _busWhere(s)].filter(Boolean).join(' · '))} ${_busPinChip(s, true)}</div>${_busChipRow(s)}
       <div class="stop-detail" id="stop-detail-${i}" style="display:none">${esc(s.address)}</div>
+      ${s.droppedElsewhere ? `<div class="route-sub">${esc('Dropped elsewhere: ' + s.droppedElsewhere)}</div>` : ''}
       <div class="mc-acts" onclick="event.stopPropagation()">
         <label class="cbx-row"><input type="checkbox" ${s.droppedAt ? 'checked' : ''} onchange="busToggleDropped('${s.id}', this.checked)"> Dropped off</label>
         ${s.droppedAt ? `<button class="btn btn-ghost btn-sm" onclick="busEditDroppedTime('${s.id}')">${esc(_busFmtTime(s.droppedAt))}</button>` : ''}
+        <button class="btn btn-ghost btn-sm" onclick="busElsewhereSheet('${s.id}')">Dropped elsewhere</button>
         ${s.mobile ? phoneLink(s.mobile, s.name.split(' ')[0]) : ''}
       </div></div>
       <div class="stop-arrows" onclick="event.stopPropagation()">
@@ -17866,7 +17871,6 @@ function _busMyCarHtml() {
     <div class="card">
       <div class="card-title">${esc(rv.name)}${rv.plate ? ' · ' + esc(rv.plate) : ''}</div>
       <div class="card-sub" style="margin:var(--s1) 0 var(--s2)">${esc([`${rv.seats} seats`, `Ends at ${ends}`, others.length ? `with ${others.join(', ')}` : ''].filter(Boolean).join(' · '))}</div>
-      ${rv.needsFemaleLeader ? `<div class="chip c-warn" style="margin-bottom:8px">${icS('alert')} No female leader</div>` : ''}
       ${mc.churchAddress ? links.map((l) => `<a class="btn btn-primary btn-full" href="${l.url}" target="_blank" rel="noopener">${icS('map')} ${esc(l.label)}</a>`).join('') :
         // Only admin has the Bus settings button; everyone else is told who to ask.
         `<div class="alert al-warn">${S.user && S.user.role === 'admin' ? 'Set the church address in Bus settings' : 'Ask an admin to set the church address'}</div>`}
@@ -17875,6 +17879,7 @@ function _busMyCarHtml() {
       <button class="btn btn-secondary btn-sm" onclick="busEditMyCarSheet()">${icS('edit')} ${rv.ownerLeaderId ? 'Edit trip' : 'Edit stops'}</button></div>
     ${rv.kind !== 'bus' && mc.stops.filter((s) => !s.droppedAt).length > 1 ? `<button class="btn btn-secondary btn-full" style="margin-bottom:8px" onclick="busOptimiseMyCar(this)">${icS('route')} Optimise route</button>` : ''}
     ${rows}
+    ${_busCarLogHtml(mc)}
     ${removeOwn}`;
   }
   if (mc.ownCarDraft) {
@@ -17887,6 +17892,70 @@ function _busMyCarHtml() {
     <button class="btn btn-primary btn-full" onclick="busOwnCarSheet()">${icS('plus')} Log a trip</button>`;
   }
   return `${top}<div class="card-sub">No car assigned.</div>`;
+}
+
+// ── L7 car log (T-5, G2-1/2/3/11): checked, noted and saved before the car drives off. Never blocks anything. ──
+// The typing lives in BUS.logDraft so the 10 s repaint never eats it (as BUS.ocDraft). Review S2: a draft belongs to
+// the "I am" that typed it; one left by another leader (an "I am" switch made outside Bus) is dropped, never shown.
+function _busLogDraftOf(mc, make) {
+  const me = getMyLeaderId();
+  if (BUS.logDraft && BUS.logDraft.as !== me) BUS.logDraft = null;
+  if (!BUS.logDraft && make && mc) {
+    const warn = {};
+    for (const w of mc.warnings || []) if (w.note != null) warn[w.kind + ':' + (w.riderId || '')] = w.note;
+    BUS.logDraft = { as: me, note: (mc.log && mc.log.note) || '', warn };
+  }
+  return BUS.logDraft;
+}
+// key null = the Notes field, else '<kind>:<riderId|>' (a warning's "Log info").
+function busLogDraft(key, text) {
+  const d = _busLogDraftOf(BUS.myCar, true); if (!d) return;
+  if (key === null) d.note = text; else d.warn[key] = text;
+}
+function _busCarLogHtml(mc) {
+  const d = _busLogDraftOf(mc), log = mc.log;
+  const names = new Map((mc.stops || []).map((s) => [s.id, s.name]));
+  const status = log ? `Saved ${_busFmtTime(log.savedAt)} by ${log.savedBy || log.loggedBy || ''}` : 'Save the car log before you drive off.';
+  const warns = (mc.warnings || []).map((w) => {
+    const k = w.kind + ':' + (w.riderId || ''), note = d && k in d.warn ? d.warn[k] : w.note;
+    const text = w.kind === 'consent' ? `No bus consent ${_busToday().slice(0, 4)}: ${names.get(w.riderId) || ''}` : { alone: 'One leader alone with one rider', female: 'No female adult in the car' }[w.kind];
+    return `<div class="alert al-warn">${icS('alert')} ${esc(text)}${note == null
+      ? ` <button type="button" class="btn btn-ghost btn-sm" onclick="busLogDraft('${k}', ''); renderBus()">Log info</button>`
+      : `<textarea class="fi" maxlength="300" placeholder="What was done about it" aria-label="What was done about it" oninput="busLogDraft('${k}', this.value)">${esc(note)}</textarea>`}</div>`;
+  }).join('');
+  return `<div class="card">
+    <div class="card-title">Car log</div>
+    <div class="card-sub">${esc(status)}</div>
+    ${log && log.stale ? `<div class="alert al-warn">${icS('alert')} Riders changed since the car log was saved. Save it again.</div>` : ''}
+    ${warns}
+    <label class="fl" for="bus-log-note">Notes</label>
+    <textarea class="fi" id="bus-log-note" maxlength="500" oninput="busLogDraft(null, this.value)">${esc(d ? d.note : (log && log.note) || '')}</textarea>
+    <div class="card-sub">Who else was in the car, and anything to record.</div>
+    <button class="btn btn-primary btn-full" onclick="busSaveCarLog(this)">Save car log</button>
+  </div>`;
+}
+// DS-Q20: the Saved tick comes from busy() on a confirmed reply; then the card's "Saved {time} by {name}" line is the
+// confirmation (no toast, WD-X3/F-25). A failure keeps the draft and busy shows the line under the button.
+async function busSaveCarLog(btn) {
+  const mc = BUS.myCar, d = _busLogDraftOf(mc, true); if (!d) return;
+  const body = { note: d.note, warnings: (mc.warnings || []).map((w) => ({ kind: w.kind, riderId: w.riderId, note: d.warn[w.kind + ':' + (w.riderId || '')] || '' })) };
+  try {
+    const res = await busy(btn, () => _busSend('POST', '/bus/my-car/log', body, _busTripQs()).catch(() => { throw new Error('Car log not saved. Try again.'); }));
+    BUS.myCar = res; BUS.logDraft = null; renderBus();
+  } catch (e) { /* busy drew the error line */ }
+}
+// G2-12: where a rider was dropped tonight; their saved address and the Maps links do not change.
+function busElsewhereSheet(id) {
+  const s = ((BUS.myCar && BUS.myCar.stops) || []).find((x) => x.id === id); if (!s) return;
+  modal(`<div class="mo-title">${esc('Dropped elsewhere: ' + s.name)}</div>
+    <textarea class="fi" id="bus-elsewhere" maxlength="200" aria-label="Where they were dropped">${esc(s.droppedElsewhere || '')}</textarea>
+    <div class="card-sub">Where they were dropped tonight. Their saved address does not change.</div>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="busSaveElsewhere('${s.id}', this)">Save</button></div>`);
+}
+async function busSaveElsewhere(id, btn) {
+  const note = document.getElementById('bus-elsewhere').value.trim() || null; // empty clears it
+  try { await busy(btn, () => _busSend('POST', '/bus/riders/' + id + '/elsewhere', { note }, _busTripQs())); closeModal(); } catch (e) { /* busy drew the error line */ }
 }
 
 // Task A (owner, 2026-10-08): "Edit my car" — reorder (↑/↓) or remove (two-tap) stops on the car
