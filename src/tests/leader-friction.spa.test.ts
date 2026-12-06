@@ -195,8 +195,8 @@ describe('Y5 Change password for every role', () => {
       expect(e.shown().includes('showChangeOwnPassword()'), r).toBe(r === 'leader');
     }
   });
-  it('the shared-login warning shows on a shared (grade or quad) login only, on both password screens', () => {
-    for (const [r, shared] of [['grade', true], ['quad', true], ['leader', false], ['admin', false], ['oversight', false]] as const) {
+  it('the shared-login warning shows on a shared (quad) login only, on both password screens', () => {
+    for (const [r, shared] of [['grade', false], ['quad', true], ['leader', false], ['admin', false], ['oversight', false]] as const) {
       const e = pwEnv(r);
       e.fns.showChangeOwnPassword();
       expect(e.shown().includes(WARN), r).toBe(shared);

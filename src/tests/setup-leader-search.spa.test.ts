@@ -9,7 +9,7 @@ const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ'
   const S = { user: { role: ${JSON.stringify(role)}, quad: 'g79' } };
   function _vgActive() { return false; } function _vgGrades() { return []; } function _vgLeaders(l) { return l; } function _vgStudents(s) { return s; }
   function _vgBar() { return ''; } function userGrades() { return [8]; } function _hasAttended() { return true; }
-  function quadGrades() { return [7, 8, 9]; } function _gradeList() { return [7, 8, 9]; } function _pickByFirst() { return 0; }
+  function quadGrades() { return [7, 8, 9]; } function quadGender() { return null; } function _gradeList() { return [7, 8, 9]; } function _pickByFirst() { return 0; }
   function helpTip() { return ''; } function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
   function icS() { return ''; } function icEmpty() { return ''; } function _inactiveLeadersHtml() { return ''; }
   function shell(b) { return b; } function setApp(h) { html = h; }
@@ -23,8 +23,8 @@ describe('I3 Connect Setup leader search', () => {
   it('the box is inside the oversight/admin (+ quad, r21 L1) gate, and cards carry data-name', () => {
     const src = extractFn(loadIndexHtml(), 'renderConnectView');
     expect(src).toMatch(/showSearch \? `<div class="sbar">[^`]*id="cs-lq"/);
-    expect(src).toContain("const showSearch = showGender || u.role === 'quad';");
-    expect(src).toContain("const showGender = ['oversight','admin'].includes(u.role);");
+    expect(src).toContain('const showSearch = showGender || !!_quadOf(u);');
+    expect(src).toContain('const showGender = _seesAll(u);');
     expect(src).toContain('data-name="${esc(l.fullName.toLowerCase())}"');
     expect(src).toContain('oninput="_csLeaderQ(this.value)"');
   });

@@ -52,9 +52,9 @@ describe('S1.2 Youth Setup', () => {
     expect(_setupRiskyDiff({ logins: { simple: true } }, { modules: { prayers: false } })).toEqual(['logins.simple', 'modules.prayers']);
   });
 
-  it('exportSettingsFile carries logins.simple, never the server-owned fields', () => {
-    const f = loadFns(['_stripServerOwnedLogins', 'exportSettingsFile'],
-      `let _setupDraft = { logins: { simple: true, retiredGradeIds: ['u1'], gradeRoleWasOn: true }, busMinistry: {} };
+  it('exportSettingsFile carries logins.simple (L1 decision 11: the server drops the old grade fields)', () => {
+    const f = loadFns(['exportSettingsFile'],
+      `let _setupDraft = { logins: { simple: true }, busMinistry: {} };
        let _setupServiceMinAttendance = 100, _setupTermGapDays = 14, __out = null;
        function _downloadText(n, t) { __out = t; } function __o() { return JSON.parse(__out); }`,
       ['exportSettingsFile', '__o']);
@@ -62,9 +62,9 @@ describe('S1.2 Youth Setup', () => {
     expect(f.__o().ministryConfig.logins).toEqual({ simple: true });
   });
 
-  it('_parseSettingsFile carries logins.simple, never the server-owned fields', () => {
-    const f = loadFns(['_stripServerOwnedLogins', '_parseSettingsFile'], '', ['_parseSettingsFile']);
-    const r = f._parseSettingsFile(JSON.stringify({ kind: 'ys-connection-settings', version: 1, ministryConfig: { logins: { simple: true, retiredGradeIds: ['x'], gradeRoleWasOn: false } } }));
+  it('_parseSettingsFile carries logins.simple', () => {
+    const f = loadFns(['_parseSettingsFile'], '', ['_parseSettingsFile']);
+    const r = f._parseSettingsFile(JSON.stringify({ kind: 'ys-connection-settings', version: 1, ministryConfig: { logins: { simple: true } } }));
     expect(r.ministryConfig.logins).toEqual({ simple: true });
   });
 
@@ -112,7 +112,7 @@ describe('S1.3 grade filter core', () => {
     expect(f._vgBar()).toContain('Answer "Who are you?" on Home to use your grades');
   });
   it('non-quad login: null and no bar', () => {
-    const f = load({ me: 'L1', role: 'oversight', leaders: [{ id: 'L1', grades: [8] }] });
+    const f = load({ me: 'L1', role: 'admin', leaders: [{ id: 'L1', grades: [8] }] }); // an oversight with a quad is quad oversight (L1)
     expect(f._vgGrades()).toBeNull();
     expect(f._vgBar()).toBe('');
   });

@@ -11,15 +11,10 @@ describe('A1 the Save confirm names what will be switched off', () => {
     expect(_setupRiskyDiff({}, { logins: { simple: true }, roles: { enabled: { leader: false } } })).toEqual(['logins.simple']);
     expect(_setupRiskyDiff({ roles: { enabled: { leader: true } } }, { roles: { enabled: { leader: false } } })).toEqual(['roles.leader']);
   });
-  it('Grade off is not flagged when the draft turns Junior/Senior on (that line says they come back)', () => {
-    expect(_setupRiskyDiff({}, { logins: { simple: true }, roles: { enabled: { grade: false } } })).toEqual(['logins.simple']);
-    expect(_setupRiskyDiff({ logins: { simple: true } }, { logins: { simple: true }, roles: { enabled: { grade: false } } })).toEqual([]);
-    expect(_setupRiskyDiff({}, { roles: { enabled: { grade: false } } })).toEqual(['roles.grade']);
-  });
   it('a role turned on, or unchanged, adds nothing', () => {
     expect(_setupRiskyDiff({ roles: { enabled: { quad: false } } }, { roles: { enabled: { quad: true } } })).toEqual([]);
     expect(_setupRiskyDiff({ roles: { enabled: { quad: false } } }, { roles: { enabled: { quad: false } } })).toEqual([]);
-    expect(_setupRiskyDiff({}, { roles: { enabled: { oversight: true, grade: true, quad: true, leader: false } } })).toEqual([]);
+    expect(_setupRiskyDiff({}, { roles: { enabled: { oversight: true, quad: true, leader: false } } })).toEqual([]);
   });
   it('flags New youth & consent going from on to off only', () => {
     expect(_setupRiskyDiff({ modules: { intakeAdmin: 'on' } }, { modules: { intakeAdmin: 'off' } })).toEqual(['modules.intakeAdmin']);
