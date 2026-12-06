@@ -25,7 +25,7 @@ export type Skip = 'window' | 'push-off' | 'module-off' | 'stale' | null;
 export interface Counts { leaders: number; sent: number; failed: number; skipped: Skip; hidden?: number; unlinked?: number }
 /** A subscription that may receive leader alerts (S6): leader picked and active, user active with notice:alerts. */
 export type EligibleSub = NoticePushSub & { user: User };
-export interface AlertCtx { now: Date; tz: string; modules: Modules; structure: StructureScope; leaders: Leader[]; subs: EligibleSub[];
+export interface AlertCtx { now: Date; tz: string; modules: Modules; structure: StructureScope & { gradeLabel: string }; leaders: Leader[]; subs: EligibleSub[];
   /** Subs of active users with notice:alerts + intake:admin, leader picked or not (the consent prompts). */
   admins: NoticePushSub[]; due: Due[];
   /** L1: subs of active users with notice:alerts, leader picked or not (login-wide kinds). Includes admin and all-quad

@@ -53,11 +53,31 @@ describe('setup values: sessionStorage only, one key', () => {
   });
   it('F1: logout and a boot that needs no admin drop the stored values', () => {
     const src = loadIndexHtml();
-    expect(extractFnRaw(src, 'doLogout')).toMatch(/_setupGenDrop\(\)/);
+    expect(extractFnRaw(src, '_sessionDrop')).toMatch(/_setupGenDrop\(\)/);
     expect(extractFnRaw(src, 'boot')).toMatch(/if \(!settingsFailed && S\.settings && S\.settings\.needsAdmin === false\) _setupGenDrop\(\);/);
     // carry: the forced sign-out (session expired) drops them too
     const exp = extractFnRaw(src, '_handleAuthExpired');
-    expect(exp.slice(exp.indexOf('if (typed)'))).toMatch(/_setupGenDrop\(\)/);
+    expect(exp.slice(exp.indexOf('if (typed)'))).toMatch(/_sessionDrop\(\)/);
+  });
+  it('step-6 I-1: both sign-out paths share one _sessionDrop; the preview switches share its _viewDrop part', () => {
+    const src = loadIndexHtml();
+    const view = extractFnRaw(src, '_viewDrop');
+    const drop = extractFnRaw(src, '_sessionDrop');
+    for (const r of ['_busLogoutReset()', '_stuLogoutReset()', '_npReset()', '_PE = null']) expect(view, r).toContain(r);
+    expect(drop).toContain('_viewDrop()');
+    for (const r of ['nyReset()', '_setupGenDrop()', '_vgReset()', '_lkSoftReset()']) expect(drop, r).toContain(r);
+    const out = extractFnRaw(src, 'doLogout');
+    const exp = extractFnRaw(src, '_handleAuthExpired');
+    const forced = exp.slice(exp.indexOf('if (typed)'));
+    expect(out).toContain('_sessionDrop()');
+    expect(forced).toContain('_sessionDrop()');
+    // a lane adds its reset to the shared drop, never to one path only
+    for (const r of ['_busLogoutReset()', '_stuLogoutReset()', '_npReset()', '_PE = null', 'nyReset()', '_setupGenDrop()']) {
+      expect(out, r).not.toContain(r);
+      expect(forced, r).not.toContain(r);
+    }
+    for (const n of ['enterPreview', 'exitPreview']) expect(extractFnRaw(src, n), n).toContain('_viewDrop()');
+    expect(exp.slice(0, exp.indexOf('if (typed)'))).toContain('_viewDrop()');
   });
 });
 

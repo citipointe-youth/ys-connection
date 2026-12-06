@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { gradeBands, quadLabelFor } from '../core/types/enums';
 import type { NoticeQuad } from '../core/entities/notice';
-import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
+import type { NewPerson, NewPersonGender, NewPersonLeader } from '../core/entities/new-person';
 import type { Actor } from '../core/entities/user';
 import type { Leader } from '../core/entities/leader';
 import { cohortScoped, quadGenderOf, quadGradesOf, seesAll, type StructureScope } from './access-control';
@@ -30,15 +30,18 @@ export interface QuadStats { quad: NoticeQuad; label: string; lastWeek: number; 
 export interface NewPeopleSummary { quads: QuadStats[]; tonight: { n: number; names: string[] } }
 export interface NewPeopleStats { quads: (QuadStats & { people: (NewPersonCard & { flows: { flowName: string; stepName: string }[] })[] })[] }
 export interface UnmatchedRow {
-  id: string; firstName: string; grade: number; gender: 'm' | 'f' | null; sentAt: string;
+  id: string; firstName: string; grade: number; gender: NewPersonGender; sentAt: string;
   candidates: { personId: string; name: string; grade: number | null }[];
 }
 
-/** G1-1: the quads a record belongs to. 'm'/'f' = one quad; null = both quads of the bracket (b first); outside both bands = []. */
-export function newPersonQuads(grade: number, gender: 'm' | 'f' | null, structure?: StructureScope): NoticeQuad[] {
+/** The form's m/f (the HTTP edge) as the stored gender. */
+export const longGender = (g: 'm' | 'f' | null): NewPersonGender => (g === 'f' ? 'female' : g === 'm' ? 'male' : null);
+
+/** G1-1: the quads a record belongs to. A gender = one quad; null = both quads of the bracket (b first); outside both bands = []. */
+export function newPersonQuads(grade: number, gender: NewPersonGender, structure?: StructureScope): NoticeQuad[] {
   const { junior, senior } = gradeBands(structure);
   const pair: NoticeQuad[] = junior.includes(grade) ? ['b79', 'g79'] : senior.includes(grade) ? ['b1012', 'g1012'] : [];
-  return gender == null ? pair : pair.filter((q) => (gender === 'f') === q.startsWith('g'));
+  return gender == null ? pair : pair.filter((q) => (gender === 'female') === q.startsWith('g'));
 }
 
 /** G1-8: an early record (never sent) is dead from midnight site time after the day it was made. */
@@ -65,7 +68,8 @@ export function assignable(leader: Pick<Leader, 'active' | 'gender' | 'grades'>,
   return quads.some((q) => leader.gender === quadGenderOf(q) && leader.grades.some((g) => quadGradesOf(q, structure).includes(g)));
 }
 
-const live = (r: NewPersonLeader) => r.letGoAt === null;
+/** A leader row not let go. */
+export const isLive = (r: NewPersonLeader) => r.letGoAt === null;
 
 /** The current term's first week (valid service dates, as aggregates.ts); null = no current term (every record counts). */
 export function termStart(termDates: string[], termGapDays: number, svcDow: number): string | null {
@@ -83,7 +87,7 @@ export function inTermOf(r: Pick<NewPerson, 'createdAt'>, start: string | null, 
  */
 export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Date, tz: string, termDates: string[], termGapDays: number,
   svcDow: number, structure?: StructureScope): QuadStats[] {
-  const liveOf = new Set(rows.filter(live).map((r) => r.newPersonId));
+  const liveOf = new Set(rows.filter(isLive).map((r) => r.newPersonId));
   const start = termStart(termDates, termGapDays, svcDow);
   const lastWeek = addDays(saturdayOf(serviceDay(now, tz), svcDow), -7);
   const out = new Map<NoticeQuad, QuadStats>();
@@ -102,7 +106,6 @@ export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Da
 }
 
 export interface MatchStep { id: string; personId?: string; studentId?: string; returning?: boolean }
-const LONG_GENDER = { m: 'male', f: 'female' } as const;
 
 /**
  * L5-design 5.6 + IA-101. For each pending record (sent, no student): 1. find the person (when personId is null) among active
@@ -129,8 +132,7 @@ export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], stude
     const fits = (grade: number | null) => grade === null || newPersonQuads(grade, rec.gender, structure).some((q) => quads.includes(q));
     let personId = rec.personId;
     if (!personId && rec.nameKey) {
-      const want = rec.gender ? LONG_GENDER[rec.gender] : null;
-      const hits = roster.filter((r) => r.active && r.kind === 'student' && !taken.has(r.personId) && genderFits(want, r.gender)
+      const hits = roster.filter((r) => r.active && r.kind === 'student' && !taken.has(r.personId) && genderFits(rec.gender, r.gender)
         && fits(r.grade) && keyOf.get(r.personId) === rec.nameKey);
       const pick = hits.length === 1 ? hits : hits.filter((r) => r.grade === rec.grade);
       const dncHeld = pick.length === 1 && roster.some((r) => r.personId !== pick[0]!.personId && isDnc(r.consent) && keyOf.get(r.personId) === rec.nameKey);
@@ -148,3 +150,20 @@ export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], stude
 export function dncHoldsKey(roster: Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[], key: string | null): boolean {
   return !!key && roster.some((r) => isDnc(r.consent) && nameKeyHash(r.firstName, r.lastName) === key);
 }
+
+export interface NameReads {
+  roster(): Promise<Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[]>;
+  dncIds(): Promise<Set<string>>;
+  studentFirstName(id: string): Promise<string | null | undefined>;
+}
+/** The one rule for the name a feed row or push may carry (step-6 thermo #1). '' = not yet: an early record has no
+ *  surname, so no DNC check (IA-114). null = no name: a DNC-held name key (IA-116), a DNC student (repo rule) or no
+ *  name at all; a push skips the item, a feed row shows the grade only. A matched record shows the student's name. */
+export async function shownNewPersonName(rec: NewPerson, r: NameReads): Promise<string | null> {
+  if (!rec.sentAt) return '';
+  if (rec.nameKey && dncHoldsKey(await r.roster(), rec.nameKey)) return null;
+  if (rec.studentId && (await r.dncIds()).has(rec.studentId)) return null;
+  return (rec.studentId ? await r.studentFirstName(rec.studentId) : rec.firstName) || null;
+}
+/** A feed or push body: first name + grade, or the grade alone. */
+export const newPersonBody = (name: string | null, label: string, grade: number) => (name ? `${name}, ` : '') + `${label} ${grade}`;

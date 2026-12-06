@@ -66,10 +66,11 @@
 .srow .s-prev{display:none}
 .srow-ic{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .srow-ic:active{background:var(--surface-2)}
-.stu-hdr{position:sticky;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
-.stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:left;cursor:pointer;height:28px}
+.stu-hdr{position:sticky;white-space:nowrap;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
+.stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:inherit;cursor:pointer;height:28px}
 .stu-hdr button[aria-sort="ascending"],.stu-hdr button[aria-sort="descending"]{color:var(--ink);font-weight:700}
 .stu-hdr .s-prev{display:none}
+.stu-hdr>*:not(:first-child){text-align:right} /* step-6 screenshot #3: headers over the right-aligned .s-n values */
 @media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 40px}.srow.two{grid-template-columns:minmax(0,1fr) 40px}}
 @container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 40px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
 .stu-two>.stu-pane{display:none}
@@ -85,7 +86,7 @@
 .stu-pane{background:var(--surface);border-radius:12px;box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:var(--s4);position:sticky;top:calc(var(--hdr-h,0px) + 12px);height:calc(100dvh - var(--hdr-h,0px) - 24px);overflow:auto}
 .stu-pane-empty{color:var(--ink-3);font-size:var(--f-15);padding:var(--s5) 0;text-align:center}
 .call-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:var(--s2) 0 var(--s4)}
-.call-row>.btn{min-height:44px;justify-content:center}
+.call-row>.btn{justify-content:center}
 .hero{background:var(--navy);color:var(--surface);border-radius:var(--r-lg);padding:var(--s4);margin-bottom:var(--s3)}
 .hero th{color:var(--surface);opacity:1;font-weight:600}
 .hero .gs-seg button{background:transparent;color:var(--surface);border-color:var(--ink-3)}
@@ -99,8 +100,7 @@
 .gs-seg{display:flex;flex-wrap:wrap;gap:4px;margin:var(--s2) 0}
 .gs-seg button{min-height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600}
-.gs-seg.view button{min-height:44px;flex:1}
-@media (pointer:coarse){.gs-seg button{min-height:44px}}
+.gs-seg.view button{min-height:36px;flex:1}
 /* L4 END */
 :root{
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
@@ -235,13 +235,13 @@ body.toast-on .pg{padding-bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b) +
 /* Buttons */
 /* UI standard (C): two looks for actions, primary (one per card) and secondary; both at least 44px tall.
    .btn-ghost is for icon-only buttons; a worded action is primary or secondary. */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;min-height:44px;border-radius:var(--r-sm);font-size:14px;font-weight:600;cursor:pointer;transition:transform var(--t-release) var(--ease-out);border:none;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 16px;min-height:36px;border-radius:var(--r-sm);font-size:14px;font-weight:600;cursor:pointer;transition:transform var(--t-release) var(--ease-out);border:none;white-space:nowrap}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 a.btn{text-decoration:none}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-secondary{background:var(--surface-2);color:var(--ink)}
 .btn-danger{background:var(--bad);color:#fff}
-.btn-sm{padding:7px 12px;min-height:44px;font-size:13px;border-radius:6px}
+.btn-sm{padding:4px 10px;min-height:30px;font-size:13px;border-radius:6px}
 .btn-ghost{background:transparent;color:var(--ink-2);padding:6px 8px}
 .btn-ghost:disabled{opacity:.35;cursor:not-allowed}
 .btn-full{width:100%}
@@ -329,6 +329,10 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 
 /* Section headers */
 .sh{font-size:var(--f-12);font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0;margin:var(--s5) 0 var(--s2);padding-bottom:4px;border-bottom:1px solid var(--line)}
+.card>.sh:first-child{margin-top:0}
+/* step-6 impeccable #7: one small chevron for folds, not the browser triangle */
+.fold>summary{list-style:none;cursor:pointer;font-size:var(--f-13);font-weight:600;color:var(--ink-2)}.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::before{content:"\203A";display:inline-block;margin-right:6px;transition:transform .2s}.fold[open]>summary::before{transform:rotate(90deg)} /* step-6 impeccable #6: no blank strip above a card's first heading */
 
 /* Empty state */
 .empty{text-align:center;padding:48px 24px;color:var(--ink-2)}
@@ -409,7 +413,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .al-err{background:var(--bad-bg);color:#991b1b}
 .al-ok{background:var(--ok-bg);color:#065f46}
 .al-info{background:var(--accent-tint);color:var(--accent-press)}
-.al-warn{background:var(--warn-bg);color:#92400e}
+.al-warn{background:var(--warn-bg);color:#92400e;flex-wrap:wrap}
+.al-warn>textarea.fi{flex:1 1 100%;min-height:36px} /* step-6 impeccable #9: the car-log note on its own full-width line */
 
 /* Login */
 .login-pg{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--navy)}
@@ -619,7 +624,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 }
 @media(pointer:fine){.fc,.tbbtn,.btn-icon{min-height:32px;min-width:32px}}
 @media(pointer:coarse){
-  .fc,.tbbtn,.btn-icon,.btn-sm,details>summary{min-height:44px} /* L3 IP-B4: 44 on touch */
   .btn-sm,.btn-icon{min-width:44px}
   .filter-row{gap:4px}
   .filter-row .fc{padding-inline:5px}
@@ -867,7 +871,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}
 .st-send::before{animation:st-pulse 1s ease-in-out infinite alternate}
 @keyframes st-pulse{from{opacity:.3}to{opacity:1}}
-button.st{cursor:pointer;min-height:44px;font-weight:600}
+button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-ph{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}.lk-ph h1{flex:none;max-width:100%;white-space:nowrap}.lk-ph .st{margin:0;flex:0 1 auto;min-width:0;text-align:center;line-height:1.25}
 .lk-alert{padding:10px 12px;border-radius:var(--r-sm);font-size:13px;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
 .lk-alert.practice{background:var(--surface-2);color:#334155}
@@ -1063,6 +1067,7 @@ button.st{cursor:pointer;min-height:44px;font-weight:600}
 .lk-bn{display:flex;align-items:center;gap:var(--s2);font-size:14px;font-weight:600}
 button.rc-go{padding:0;text-align:left}
 .rc-top{display:flex;align-items:flex-start;gap:var(--s2)}
+.rc-top>.lk-d{white-space:nowrap;flex:none} /* step-6 impeccable #3 */
 .rc-top>.lk-nm{flex:1 1 auto;min-width:0}
 .rc-top>.lk-tag,.rc-top>.chip,.rc-top>.ic-s{flex:none;margin-top:2px}
 .ar-rc{padding:var(--s3);margin:0}
@@ -1087,14 +1092,13 @@ button.rc-go{padding:0;text-align:left}
 .lk-svc .tbbar{margin-bottom:0;flex:1;min-width:0}
 /* L6 START */
 .adm-tabs{display:flex;gap:4px;margin-bottom:var(--s3)}
-.adm-tabs .tbbtn{flex:1 1 0;min-height:44px;padding:0 8px;white-space:nowrap}
+.adm-tabs .tbbtn{flex:1 1 0;padding:0 8px;white-space:nowrap}
 @media(max-width:599.98px){.adm-tabs{flex-wrap:wrap}.adm-tabs .tbbtn{flex:1 1 40%}}
 @media(min-width:600px){.adm-tabs{max-width:720px}}
 @media(min-width:1024px){.adm-tabs{max-width:1000px}}
 .acc-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);min-height:52px;padding:var(--s2) var(--s4);margin-bottom:var(--s2)}
 .acc-row>.acc-main{flex:1 1 140px;min-width:0}
 .acc-row>.acc-acts{display:flex;gap:var(--s1);margin-left:auto}
-.acc-row>.acc-acts .btn{min-height:44px}
 @media(pointer:fine){.acc-row>.acc-acts .btn{min-height:32px}}
 .acc-row .acc-lbl{display:none}
 @media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto}.acc-row .acc-lbl{display:inline}.acc-row .acc-ic{display:none}}
@@ -1109,7 +1113,7 @@ button.rc-go{padding:0;text-align:left}
 .soy-row input[type=checkbox]{width:22px;height:22px;flex:none}
 .tn-grp{border-top:1px solid var(--line);padding:var(--s2) 0}
 .tn-grp:first-child{border-top:0}
-.tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);min-height:44px;align-items:center;cursor:pointer;font-weight:600}
+.tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);align-items:center;cursor:pointer;font-weight:600}
 .tn-row{display:flex;gap:var(--s2);padding:var(--s1) 0 var(--s1) var(--s3);font-size:var(--f-13)}
 .tn-row>.lk-d{margin:0;color:var(--ink-3)}
 /* L6 END */
@@ -2293,7 +2297,8 @@ async function _bellLoad() {
 // A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> _navRoute (student or list), notice -> none.
 function _bellTarget(n) {
   const k = n.kind || 'notice', ref = n.ref ? String(n.ref) : '';
-  if (k.startsWith('newp')) return typeof window._npFeedOpen === 'function'; // L5 defines it (window: no hard name before L5 merges)
+  if (k === 'newp_nudge') return true; // N-2: as _npFeedOpen: the nudge opens the stats; other newp rows need a ref
+  if (k.startsWith('newp')) return k !== 'newp_unfinished' && !!ref;
   return (k === 'dnc' || k === 'dnc_lift') && !!ref; // L2-SPA T-2: a comma list opens the DNC list; null ref (over 50) no tap
 }
 function _bellRowsHtml(rows) {
@@ -2308,7 +2313,7 @@ function _bellTap(i) {
   const n = _bell.shown[i];
   if (!n || !_bellTarget(n)) return;
   closeModal();
-  if ((n.kind || '').startsWith('newp')) window._npFeedOpen(n); // lane-seams (L5 plan): L5 opens the new-youth card from the row
+  if ((n.kind || '').startsWith('newp')) _npFeedOpen(n); // L5 opens the new-youth card from the row
   else _navRoute({ screen: n.kind === 'dnc' ? 'dnc' : 'dnclift', ids: String(n.ref).split(',').slice(0, 10) }); // L2-SPA T-2
 }
 function openBell() {
@@ -2590,7 +2595,7 @@ function _navRoute(params) {
   if (ok && (screen === 'dnc' || screen === 'dnclift') && p.ids) { if (p.ids.length === 1) _stuOpen(p.ids[0]); else _bdayList(p.ids, screen === 'dnc' ? 'Do not contact' : 'Do not contact lifted'); return true; }
   if (ok && screen === 'lgreport' && p.g && p.d) { _lgremOpen(p.g, p.d); return true; }
   if (ok && screen === 'consentweek' && p.mode && p.date) { _cwOpen(p.mode, p.date); return true; }
-  if (ok && screen === 'newp' && typeof window._npOpen === 'function') { if (p.id) window._npOpen(p.id); else window._npStatsOpen(); return true; } // L5 6.4 (window: as the bell's _npFeedOpen)
+  if (ok && screen === 'newp') { if (p.id) _npOpen(p.id); else _npStatsOpen(); return true; } // L5 6.4
   go('notices');
   return ok && screen === 'notices';
 }
@@ -3635,7 +3640,7 @@ function _contactLineHtml(s) {
   if (c.state === 'dnc') {
     if (r !== 'admin' && r !== 'oversight') return '';
     const nm = 'Matched by name: link them in Matching';
-    return (c.dncSince ? `<div class="ct-line">${esc('since ' + day(c.dncSince))}</div>` : '')
+    return (c.dncSince ? `<div class="ct-line">${esc('Do not contact since ' + day(c.dncSince))}</div>` : '')
       + (c.byName ? `<div class="ct-line">${r === 'admin' ? `<a href="#" onclick="go('link-admin');return false">${nm}</a>` : nm}</div>` : '');
   }
   const t = { ok: ['tick', 'OK to contact'], assumed: ['tick', 'OK to contact · assumed (no parent reply)'],
@@ -4405,15 +4410,10 @@ async function doLogout(asked) {
   _stuLeader = null; _trTab = 'svc';
   _bdayFilter = { grade: null, gender: null };
   _prayerFilter = { grade: null, gender: null };
-  _busLogoutReset();
-  _stuLogoutReset();
   _previewStash = null;
-  nyReset(); /*NEW-YOUTH*/ if (typeof _npReset === 'function') _npReset(); // L5 I1 (seam: logout)
-  _PE = null; // L2-SPA T4: a typed or in-flight phone edit never carries into the next login
+  _sessionDrop();
   _icClearLocal();
-  _setupGenDrop(); // review F1: an admin exists, so no setup value outlives a sign-out
   const t = _logoutLostText(ik, ic); if (t) toast(t, 6000); // IA-2: one toast for both
-  _vgReset(); // unsaved grade taps never fire after logout or carry into the next login
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
   try {
     sessionStorage.removeItem('yap_ar_filter'); sessionStorage.removeItem('yap_prayer_filter'); sessionStorage.removeItem('yap_connect_filters');
@@ -4423,6 +4423,18 @@ async function doLogout(asked) {
   } finally { _logoutBusy = false; }
 }
 
+// Step-6 I-1: one drop for both sign-out paths (doLogout, the forced sign-out). A lane adds its per-login reset HERE,
+// never to one path. Not here: the unsent ID checks and link queue (doLogout sends then clears them; expiry keeps them).
+function _sessionDrop() {
+  _viewDrop();
+  nyReset(); /*NEW-YOUTH*/
+  _setupGenDrop(); // review F1: no setup value outlives a sign-out
+  _vgReset(); // unsaved grade taps never fire after logout or carry into the next login
+  _lkSoftReset(); // F-50c: drop the in-memory link lists; each login's tap queue stays under its own key
+}
+// N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
+// the new-person bar (L5 I1) and a typed or in-flight phone edit (L2-SPA T4).
+function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
@@ -4878,7 +4890,7 @@ async function _renderHomeInner(stale, fromCache) {
     body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
       + `<div style="margin-top:var(--s3)">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
-      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px;min-height:44px" onclick="go('birthdays')">See all</button></div></div></div>`;
+      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px" onclick="go('birthdays')">See all</button></div></div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
     if (_cohorted() && vg.length) {
       body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
@@ -4897,7 +4909,7 @@ async function _renderHomeInner(stale, fromCache) {
     const qa = _homeTiles(u);
     if (qa.length) {
       body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
-      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start;min-height:44px${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
       body += '</div>';
     }
     // Admin/oversight: Connection by grade (girls left, boys right; only students seen this term or last count).
@@ -4966,7 +4978,7 @@ async function _renderHomeInner(stale, fromCache) {
   // Fill the follow-up container after the main paint (the div is now in the DOM).
   renderHomeFollowup(fromCache);
   _attnLoad();
-  if (typeof window._npHomeDraw === 'function') window._npHomeDraw(); // L5 S9: the new-people hero card fills #np-slot
+  _npHomeDraw(); // L5 S9: the new-people hero card fills #np-slot
   _homeReady();
 }
 
@@ -5077,7 +5089,7 @@ async function _saveSmsTemplate(text) {
   await API.get('/leaders').catch(() => {}); // _myCustomSmsTemplate() reads the cached /leaders synchronously
 }
 function _smsTplBtn() {
-  return `<button type="button" class="btn btn-ghost btn-sm" style="min-width:44px;min-height:44px" aria-label="Message template" title="Message template" onclick="openSmsTemplate()">${icS('msg')}</button>`;
+  return `<button type="button" class="btn btn-ghost btn-sm" aria-label="Message template" title="Message template" onclick="openSmsTemplate()">${icS('msg')}</button>`;
 }
 
 // The service day that ends the week containing an ISO date, formatted "D/M"
@@ -5209,7 +5221,7 @@ function _missingLeadersHtml() {
   const m = _aS.missing, rows = (m && m.rows) || [];
   if (!rows.length) return '';
   const n = rows.length + (m.more || 0);
-  return `<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
+  return `<details class="card fold" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
     ${rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)"><span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button></div>`).join('')}
     ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}</details>`;
 }
@@ -6487,7 +6499,7 @@ function studentListHtml(list, mode, opts) {
     o.all = true;
     const key = _sS.sort.key || 'name', dir = _sS.sort.dir;
     const b = (k, label) => `<button type="button" aria-sort="${key === k ? (dir === 1 ? 'ascending' : 'descending') : 'none'}" onclick="sortStud('${k}')">${label}</button>`;
-    h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last</span><span class="s-prev">${lg ? 'Last' : ''}</span><span></span></div>`;
+    h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last ${esc(L('service'))}</span><span class="s-prev">${lg ? 'Last ' + esc(_lgAbbr()) : ''}</span><span></span></div>`;
   }
   if (o.selId == null && S.page === 'students') o.selId = _sS.sel; // L4 T10: the pane's student stays marked
   return h + list.map(s => studentRow(s, mode, Object.assign({}, o, { sel: o.selId != null && o.selId === s.id }))).join('') + '</div>';
@@ -6766,7 +6778,7 @@ function _peWords(st) { return st === 'pending' ? ['wait', 'Waiting to send'] : 
 function _peValid(v) { return /^(?:\+?61|0)?4\d{8}$/.test(String(v || '').replace(/[\s-]/g, '')); } // mirrors link-rules.ts auMobile
 function _peSlotHtml(s, f) {
   const P = _PE && _PE.sid === s.id && _PE.field === f ? _PE : null, msg = P && P.msg ? `<div class="btn-err" role="alert">${esc(P.msg)}</div>` : '';
-  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
+  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" placeholder="${f === 'mobile' ? 'Mobile number' : 'Parent number'}" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
   const st = P ? P.state : ((s.phoneEdit && s.phoneEdit.open && s.phoneEdit.open[f]) || {}).status;
   if (!st) return '';
   const w = _peWords(st);
@@ -6788,7 +6800,7 @@ function _peCancel() { _PE = null; _peDraw(); }
 async function _peSend() {
   const P = _PE; if (!P || P.state !== 'edit') return;
   const inp = document.getElementById('pe-in'), v = inp ? inp.value : '';
-  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0491 570 006.'; _peDraw(); return; }
+  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0400 000 000.'; _peDraw(); return; }
   P.msg = '';
   if (navigator.onLine === false) { P.state = 'bad'; _peDraw(); return; }
   P.id = _lkUuid(); P.state = 'pending'; _peDraw();
@@ -6876,9 +6888,9 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
     <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div></div>` : ''}
     ${two ? '</div></div>' : ''}
 
-    <div style="display:flex;gap:8px;margin-top:4px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
       ${_prayersOn() ? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal('${s.id}')">${icS('plus')} Prayer</button>` : ''}
-      ${inPane ? '<button class="btn btn-secondary btn-sm" onclick="_stuPaneClose()">Close</button>' : '<button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>'}
+      ${inPane ? '<button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="_stuPaneClose()">Close</button>' : '<button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="closeModal()">Close</button>'}
     </div>`;
 }
 
@@ -8408,7 +8420,7 @@ function _startYearHtml() {
   const rows = _soyRows(), ticks = _soyTicks(_siteDay(Date.now()).slice(0, 4)), done = rows.filter((r) => ticks.includes(r[0])).length;
   return `<div class="card"><div class="lk-sec" style="display:flex;justify-content:space-between"><span>Start of year</span><span class="lk-d">${done} of ${rows.length} done</span></div>
     <p class="lk-sub">Elvanto moves students up a grade and graduates Year 12s by itself. These are the human jobs.</p>
-    ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1;min-height:44px">
+    ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1">
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
     ${_busOn() ? '<p class="lk-sub">Bus consent resets on 1 January by itself.</p>' : ''}</div>`;
@@ -9112,7 +9124,7 @@ function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server alwa
 // L6 AD-X3: only to grey a switch whose need is off (the server's module tree decides, and says why when it refuses a save).
 const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], newPersonEarly: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
 function _setupNeed(md, k) {
-  const words = { busMinistry: 'Bus', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report' };
+  const words = { busMinistry: 'Bus', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report', flows: 'Flow steps' };
   const v = (x) => (md[x] != null ? md[x] : MINISTRY_CONFIG_DEFAULTS_CLIENT.modules[x]);
   const miss = (_SETUP_NEEDS[k] || []).find((x) => !(v(x) === true || v(x) === 'on' || v(x) === 'admin') || _setupNeed(md, x));
   return miss ? `Needs ${words[miss]}. Turn ${words[miss]} on first.` : '';
@@ -9734,6 +9746,7 @@ async function enterPreview(id) {
     API.setToken(res.token);
     S.user = res.user;
     _lkSoftReset(); /*LINK: the previewed login never sees or sends the admin's queue (B13) */
+    _viewDrop(); // N-1: the preview draws only what that login sees
     Cache.clear();
     _shellReady = false;
     go('home'); NAV.stack = []; // S3: back never returns to the admin's screens
@@ -9745,6 +9758,7 @@ function exitPreview() {
   API.setToken(_previewStash.token);
   S.user = _previewStash.user;
   _lkSoftReset(); /*LINK (B13) */
+  _viewDrop(); // N-1: the preview's lists and drafts stay behind
   _previewStash = null;
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
   setMyLeaderId(null); _vgReset(); // preview-only taps are dropped, never saved
@@ -11003,7 +11017,10 @@ async function _busLiftAsk(pid) {
     let ask;
     try { ask = (await API.post('/bus/lift?' + _busQs(), { personId: next, claim: BUS.liftTab })).ask; lift.tries = 0; } catch (e) {
       // ponytail: 5 tries 2 s apart cover a blip, not a long outage (then no popup, as G2-8); an HTTP 4xx is an answer
-      if (lift === BUS.lift && !(e && e.status < 500) && (lift.tries = (lift.tries || 0) + 1) < 5) { lift.wait.unshift(next); _busLiftLater(); } else { lift.tries = 0; if (lift === BUS.lift && lift.wait.length) _busLiftLater(); } // I-2
+      if (lift !== BUS.lift) return; // I-2: a logout or new day replaced the list
+      lift.tries = e && e.status < 500 ? 5 : (lift.tries || 0) + 1;
+      if (lift.tries < 5) lift.wait.unshift(next); else lift.tries = 0;
+      if (lift.wait.length) _busLiftLater();
       return;
     }
     if (!ask || lift !== BUS.lift) return;
@@ -11207,13 +11224,13 @@ const NY_ALLERGIES = ["Anaphylaxis","Asthmatic","Dairy Intolerance","Egg Allergy
 const NY_CONDITIONS = ["ADHD","Autism/Aspergers","Diabetes Type 1","Epilepsy"];
 let NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false };
 // The module state: 'off' | 'admin' | 'on' (D9: legacy 'shadow' = 'admin', legacy boolean true = on; the server normalises both).
-function _nyModeOf(v) { return v === true || v === 'on' ? 'on' : v === 'admin' || v === 'shadow' ? 'admin' : 'off'; }
+function _nyModeOf(v) { return v === true || v === 'on' || v === 'admin' || v === 'shadow' ? 'on' : 'off'; } // N-3: as the server (L6), a stored admin/shadow is on
 function _nyMode() {
   const mc = (S.settings && S.settings.ministryConfig) || {};
   return _nyModeOf(mc.modules && mc.modules.newYouthForms);
 }
 // Admin only shows the screen to the admin login only.
-function _nyOn() { const m = _nyMode(); return m === 'on' || (m === 'admin' && !!S.user && S.user.role === 'admin'); }
+function _nyOn() { return _nyMode() === 'on'; }
 // New person is reached from the More menu only (moreItems); it has no Home tile.
 function _navSig() { return navItems().map(it => it.id + '|' + (it.action || '')).join(','); }
 // The host is the self-identified "I am" leader (ledger 22); a junior leader login uses its bound leader.
@@ -11417,13 +11434,13 @@ function renderNewYouth() {
       <div${rest}>${input('lastName', 'Last name', 'autocapitalize="words"')}
       <div class="fg"><label class="fl" for="ny-dob">Date of birth</label><input class="fi" id="ny-dob" value="${esc(k.dobText != null ? k.dobText : _nyDobShow(k.dob))}" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10" autocomplete="off" aria-describedby="ny-dob-err" oninput="_nyDobInput(this)"><div class="fl" id="ny-dob-err" role="alert" style="color:var(--bad)"></div></div>
       ${input('school', 'School')}${input('mobile', 'Mobile', 'type="tel" inputmode="tel"')}
-      <details id="ny-addr"><summary>Address (optional)</summary>
+      <details class="fold" id="ny-addr"><summary>Address (optional)</summary>
         <div class="fg"><input class="fi" id="ny-street" placeholder="Street" value="${esc(addr.street || '')}"></div>
         <div class="fg"><input class="fi" id="ny-suburb" placeholder="Suburb" value="${esc(addr.suburb || '')}"></div>
         <div class="fg"><input class="fi" id="ny-state" placeholder="State" value="${esc(addr.state || ((S.settings && S.settings.ministryConfig && S.settings.ministryConfig.elvanto) || {}).state || '')}"></div>
         <div class="fg"><input class="fi" id="ny-postcode" placeholder="Postcode" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="${esc(addr.postcode || '')}" aria-describedby="ny-postcode-err" onblur="_nyBlur(this)"><div class="fl" id="ny-postcode-err" role="alert" style="color:var(--bad)"></div></div>
       </details>
-      <details><summary>Medical (optional)</summary>
+      <details class="fold"><summary>Medical (optional)</summary>
         ${ticks('ny-allergy', NY_ALLERGIES, k.allergies)}${ticks('ny-condition', NY_CONDITIONS, k.conditions)}
         <div class="fg"><label class="fl" for="ny-medicalNotes">Other allergies or instructions</label><textarea class="ft" id="ny-medicalNotes" rows="2">${val('medicalNotes')}</textarea></div>
       </details></div>
@@ -11437,7 +11454,7 @@ function renderNewYouth() {
     ${NY.error ? `<div class="card" id="ny-err"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
     <button class="btn btn-primary btn-full" id="ny-send" type="submit">Send</button></div>
     </form>`));
-  if (typeof _nyEarlyCheck === 'function') _nyEarlyCheck(); // L5 B1: a redraw with the three fields in (Back to the form after a failed send) makes a fresh early row
+  _nyEarlyCheck(); // L5 B1: a redraw with the three fields in (Back to the form after a failed send) makes a fresh early row
   // setApp keeps the scroll position, and a failed send leaves the host at the bottom: bring the card into view.
   const errEl = NY.error && document.getElementById('ny-err');
   if (errEl && errEl.scrollIntoView) errEl.scrollIntoView({ block: 'center' });
@@ -11782,7 +11799,7 @@ function _linkModeOf(feature) {
 function _linkOn(feature) {
   if (!feature) return ['checkin', 'lifegroupReport', 'flows'].some((f) => _linkOn(f));
   const m = _linkModeOf(feature);
-  return m === 'on' || (m === 'admin' && !!S.user && S.user.role === 'admin');
+  return m === 'on';
 }
 // The Elvanto link admin page: the admin login only, whatever the module switches say.
 function _linkAdminOn() { return !!S.user && S.user.role === 'admin'; }
@@ -12644,7 +12661,7 @@ function _lkDoneHtml(l) {
   const asOf = !hm || !_lkBoss() ? '' : stale ? `<span class="chip c-warn">${icS('alert')} ${esc('Kiosk check-ins as of ' + hm)}</span>` : `<span class="lk-asof">${esc('Kiosk check-ins as of ' + hm)}</span>`;
   return `<div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
     <div id="lk-done-rows" class="lk-list">${_lkDoneRowsHtml(l)}</div>
-    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${typeof _npTonightHtml === 'function' ? _npTonightHtml() : ''}</div>`; // L5 CI-?5, guarded as _nyLinkLoad
+    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${_npTonightHtml()}</div>`; // L5 CI-?5
 }
 // r25: the door's no-results button. The typed name fills the New person form (first word = first name). Same C-B5
 // guard as nyOpen: a send in flight or an unseen outcome is shown first, never reset.
@@ -14559,7 +14576,7 @@ async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }
   catch (e) { LINK.adm.rErr = e.message || 'Could not load the roster.'; }
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
-  if (typeof _npUnmatchedLoad === 'function') _npUnmatchedLoad(); // L5 G1-7 (guarded as _nyLinkLoad): the new people to link, under Matching
+  _npUnmatchedLoad(); // L5 G1-7: the new people to link, under Matching
 }
 function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
 async function _lkAdmSet(personId, body) {
@@ -15407,7 +15424,7 @@ function _ikFamilyPage() {
 function _ikHead(det, st, d) {
   const row = det.row || {}, nx = d ? _ikNext(det, d) : '';
   return `<div class="card"><div class="lk-svc-t">${esc(row.title)}</div>` + (nx ? `<div class="lk-d">${esc(nx)}</div>` : '')
-    + (d ? _ikHoldLines(d) : []).map((t) => `<div class="lk-st bad">${esc(t)}</div>`).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
+    + (d ? _ikHoldLines(d) : []).map((t) => `<div class="lk-st ${t.includes('No parent form yet') ? 'wait' : 'bad'}">${esc(t)}</div>`).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
 }
 // Consent automation R3b (rev 25): "Check and save again" for a step the console saved before and Elvanto doesn't show now. Only
 // the writers that are safe to repeat; the console re-reads Elvanto first and sends once only if it is still missing. Same list as
@@ -15962,7 +15979,7 @@ function _hubDeclAsk(mode, date, key, name) { // the card by its row, not by ind
   modal(`<div class="mo-title">${esc('Decline ' + (name || 'this student') + '?')}</div>`
     + (f ? `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>` : '')
     + (flow ? '<label class="pe-row"><input type="checkbox" id="hub-s0" onchange="if(_ik().declAlso)_ik().declAlso.s0=this.checked"><span>Also take them off New People step 0?</span></label>' : '')
-    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubDeclAlsoGo()">Decline</button></div>',
+    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-danger" onclick="_hubDeclAlsoGo()">Decline</button></div>',
     () => { _ik().declAlso = null; });
 }
 async function _hubDeclAlsoGo() {
@@ -16214,7 +16231,7 @@ function _hubPage() {
   return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
     + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? (I.hubWeek && I.hubWeek.y > 1 ? 'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y : 'Updating…') + (I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
     + `<div class="tbbar" role="group" aria-label="Show">${[['cur', 'Current week'], ['last', 'Last week'], ['all', 'All']].map(([k, l]) => `<button type="button" class="tbbtn ${_hubWk() === k ? 'on' : ''}" aria-pressed="${_hubWk() === k}" onclick="_hubSetWk('${k}')">${esc(l)}</button>`).join('')}</div>`
-    + (wd ? `<div class="strip"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">This week</button></div>` : '')
+    + (wd ? `<div style="margin-bottom:var(--s3)"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">Open this week's sheet</button></div>` : '')
     + _ikBanner(st, null) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '')
     + `<div id="hub-res">${_hubBodyHtml()}</div>` + (_ikModuleOn() ? _ikConsentHelp() : ''); // the help is the intake consent rules
 }
@@ -18661,10 +18678,11 @@ function _busCarLogHtml(mc) {
   const status = log ? `Saved ${_busFmtTime(log.savedAt)} by ${log.savedBy || log.loggedBy || ''}` : 'Save the car log before you drive off.';
   const warns = (mc.warnings || []).map((w) => {
     const k = w.kind + ':' + (w.riderId || ''), note = d && k in d.warn ? d.warn[k] : w.note;
-    const text = w.kind === 'consent' ? `No bus consent ${_busToday().slice(0, 4)}: ${names.get(w.riderId) || ''}` : _busWarnText(w.kind);
+    const nm = names.get(w.riderId), yr = _busToday().slice(0, 4);
+    const text = w.kind === 'consent' ? (nm ? `${nm}: no bus consent ${yr}` : `No bus consent ${yr}`) : _busWarnText(w.kind);
     return `<div class="alert al-warn">${icS('alert')} ${esc(text)}${note == null
       ? ` <button type="button" class="btn btn-ghost btn-sm" onclick="busLogDraft('${k}', ''); renderBus()">Log info</button>`
-      : `<textarea class="fi" maxlength="300" placeholder="What was done about it" aria-label="What was done about it" oninput="busLogDraft('${k}', this.value)">${esc(note)}</textarea>`}</div>`;
+      : `<textarea class="fi" rows="1" maxlength="300" placeholder="What was done about it" aria-label="What was done about it" oninput="busLogDraft('${k}', this.value)">${esc(note)}</textarea>`}</div>`;
   }).join('');
   return `<div class="card">
     <div class="card-title">Car log</div>
@@ -19183,7 +19201,7 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
     API.setToken(_previewStash.token);
     S.user = _previewStash.user;
     _lkSoftReset(); /*LINK (B13) */
-    _busLogoutReset(); // fable #12: the preview's Bus draft and logs stay behind
+    _viewDrop(); // fable #12, N-1: the preview's Bus draft, lists and drafts stay behind
     _previewStash = null;
     try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
     setMyLeaderId(null); _vgReset(); // as exitPreview: the preview's "I am" pick and taps stay behind
@@ -19197,15 +19215,12 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
   let typed = false; try { typed = !signOutAnyway && !!S.user && _swTyped(); } catch (e) {}
   if (typed) { _reauthOpen(); return; }
   _setupDraft = null; _setupClean = null; // unsaved Youth Setup must not reach the next login
-  _setupGenDrop(); // as doLogout: no setup value outlives a forced sign-out
   navReset();
   API.setToken(null);
   S.user = null;
   S.page = 'home';
   _shellReady = false;
-  _vgReset();
-  _lkSoftReset(); // F-50c: drop the in-memory link lists; the tap queue stays under its own key for retry
-  _busLogoutReset(); // fable #12: as logout; the next login on this phone gets no car log draft or past logs
+  _sessionDrop(); // I-1: as doLogout
   try { if (document.getElementById('modal-root').innerHTML) closeModal(); } catch (e) {} // QA 24: never a sheet floating over the sign-in screen
   toast('Signed out. Please log in again.');
   render();

@@ -1,6 +1,6 @@
 // L5 (G1): the new person record (migration 0065). No phone, DOB, address, school, medical or parent field, ever (G1-5).
 // Derived state, never stored: early (sentAt null, not expired), expired, sent (sentAt set, no student), matched (studentId set).
-export type NewPersonGender = 'm' | 'f' | null;
+export type NewPersonGender = 'male' | 'female' | null; // the student enum (step-6 thermo #2); m/f only at the HTTP edge
 
 export interface NewPerson {
   id: string;                 // the New person requestId

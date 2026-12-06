@@ -47,6 +47,8 @@ export interface BusRunVehicle {
   // L7 car log (0066): written only by saveCarLog, never by saveRunVehicle. loggedAt = first save; null = no log.
   loggedAt: ISODateString | null; loggedBy: string | null; carLog: BusCarLog | null;
 }
+/** What saveRunVehicle takes: never the car log (step-6 thermo #3). */
+export type BusRunVehicleWrite = Omit<BusRunVehicle, 'loggedAt' | 'loggedBy' | 'carLog'>;
 export interface BusRunRider {
   id: ID; runId: ID; studentId: ID | null; guestId: ID | null; addressId: ID | null;
   runVehicleId: ID | null; stopOrder: number | null; pinned: boolean;

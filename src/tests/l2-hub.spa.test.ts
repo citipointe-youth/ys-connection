@@ -200,7 +200,7 @@ describe('L2-SPA T9 card date and This week', () => {
   it('This week opens the newest consent date first', () => {
     const h = page({ 'consent|2026-11-14': {}, 'consent|2026-11-21': {}, 'intake|2026-11-28': {} });
     expect(h).toContain(`_cwOpen(&quot;consent&quot;,&quot;2026-11-21&quot;)`);
-    expect(h).toContain('>This week</button>');
+    expect(h).toContain(">Open this week's sheet</button>");
   });
   it('only intake dates -> the newest intake date', () => {
     expect(page({ 'intake|2026-11-21': {}, 'intake|2026-11-28': {} })).toContain(`_cwOpen(&quot;intake&quot;,&quot;2026-11-28&quot;)`);

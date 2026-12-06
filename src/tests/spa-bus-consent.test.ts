@@ -80,9 +80,9 @@ describe('address picker consent row (R8)', () => {
 describe('consent form sheet (R2, R3, R6)', () => {
   it('banner first, declaration shows the saved text with both links, the child name filled in', () => {
     const { _bcFormHtml } = loadFns(['_bcFormHtml', '_busAcField', '_busUuid'], PRE + ' const window = {}; const BUS = { ac: {} };');
-    const h = _bcFormHtml({ first: 'Jess', last: 'Tran', grade: 9, gender: 'f', declaration: 'May [child] ride?' });
+    const h = _bcFormHtml({ first: 'Jess', last: 'Tranfake', grade: 9, gender: 'f', declaration: 'May [child] ride?' });
     expect(h.indexOf('on the parent')).toBeLessThan(h.indexOf('bc-first'));
-    expect(h).toContain('May Jess Tran ride?');
+    expect(h).toContain('May Jess Tranfake ride?');
     expect(h).toContain('https://citipointechurch.com/privacypolicy'); expect(h).toContain('https://citipointechurch.com/parent-info');
   });
   it('every required field is named when missing; line 2 is optional', () => {
@@ -95,8 +95,8 @@ describe('consent form sheet (R2, R3, R6)', () => {
   });
   it('the confirm gate: Submit stays disabled until the tick (R2)', () => {
     const { _bcConfirmHtml } = loadFns(['_bcConfirmHtml'], PRE);
-    const h = _bcConfirmHtml('Alex Tran');
-    expect(h).toMatch(/I read the declaration to Alex Tran and they agreed/);
+    const h = _bcConfirmHtml('Alex Tranfake');
+    expect(h).toMatch(/I read the declaration to Alex Tranfake and they agreed/);
     expect(h).toMatch(/id="bc-submit"[^>]*disabled/);
   });
   it('result text: sent with drop-off; unconfirmed says check Elvanto, never "try again"', () => {
@@ -180,7 +180,7 @@ describe('fix round 1', () => {
     let sheet: any = { id: 1 };
     const { _bcRelookup, BUS } = loadFns(['_bcRelookup', '_bcQuery'], `
       const BUS = { bc: { p: { declaration: 'd' }, who: { riderId: 'r' } } };
-      const _bcRead = () => ({ first: 'Jess', last: 'Tran', address: {} });
+      const _bcRead = () => ({ first: 'Jess', last: 'Tranfake', address: {} });
       const _here = () => ({ mo: 1 }); const _stillSheet = (h) => globalThis.__sheetSame;
       const _busGet = async (p) => p.includes('search') ? [{ kind: 'student', id: 's1' }] : { address: {}, declaration: 'd2' };
       const busConsentForm = () => { globalThis.__rendered = true; };`, ['_bcRelookup', 'BUS']);
@@ -243,7 +243,7 @@ describe('consent form Address search (operator 2026-10-23)', () => {
     expect(f.els['bc-line1'].focused).toBe(true); expect(f.els['bc-line1'].value).toBe('old');
   });
   it('manual entry still submits: typed lines with no search pass the check and reach the confirm step', () => {
-    const vals: Record<string, string> = { 'bc-first': 'Jess', 'bc-last': 'Tran', 'bc-grade': '9', 'bc-gender': 'f', 'bc-mobile': '0400000001', 'bc-school': 'X',
+    const vals: Record<string, string> = { 'bc-first': 'Jess', 'bc-last': 'Tranfake', 'bc-grade': '9', 'bc-gender': 'f', 'bc-mobile': '0400000001', 'bc-school': 'X',
       'bc-line1': '7 Typed St', 'bc-line2': '', 'bc-city': 'Carina', 'bc-postcode': '4152', 'bc-state': 'QLD', 'bc-addr': '', 'bc-pname': 'Alex', 'bc-pphone': '0400000003', 'bc-pickup': 'y' };
     const f = loadFns(['busConsentSubmit', '_bcRead', '_bcMissing'], `const __v = ${JSON.stringify(vals)}; const document = { getElementById: (id) => ({ value: __v[id] || '' }) };
       const BUS = { bc: { p: { declaration: 'd' } } }; const toasts = []; const toast = (m) => toasts.push(m); let shown = ''; const modal = (h) => { shown = h; };

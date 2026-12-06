@@ -60,10 +60,10 @@ export async function busFixture(opts: { routing?: RoutingProvider; churchPlaceI
     modules: { busMinistry: true, busConsentForm: true },
     busMinistry: { churchAddress: '1 Church St, Testville', churchPlaceId: opts.churchPlaceId ?? 'fake:church' },
   }) });
-  await students.save(student('s1', 'Jess', 'Tran', 9, 'female', '0412345678'));
-  await students.save(student('s2', 'Sam', 'Ode', 8, 'male', '0499888777'));
-  await students.save(student('s3', 'Riley', 'Kim', 10, 'male'));
-  await students.save(student('s4', 'Mia', 'Lee', 9, 'female'));
+  await students.save(student('s1', 'Jess', 'Tranfake', 9, 'female', '0412345678'));
+  await students.save(student('s2', 'Sam', 'Odefake', 8, 'male', '0499888777'));
+  await students.save(student('s3', 'Riley', 'Kimfake', 10, 'male'));
+  await students.save(student('s4', 'Mia', 'Leefake', 9, 'female'));
   await leaders.save(leader('L1', 'Tom', 'male'));
   await leaders.save(leader('L2', 'Sarah', 'female'));
   await leaders.save(leader('L3', 'Amy', 'female'));

@@ -10,10 +10,10 @@ describe('bus consent wiring (F4)', () => {
     const { services, repos } = await buildContainer();
     const cfg = (await repos.settings.getSettings()).ministryConfig;
     await repos.settings.updateSettings({ ministryConfig: mergeMinistryConfig(cfg, { modules: { busMinistry: true, busConsentForm: true } }) });
-    await repos.students.save(student('s1', 'Jess', 'Tran', 9, 'female'));
+    await repos.students.save(student('s1', 'Jess', 'Tranfake', 9, 'female'));
     const spy = vi.spyOn(services.newYouth, 'sendBusConsent').mockResolvedValue({ result: 'failed', dropoff: null } as any);
     const route = buildRoutes(services).find((r) => r.method === 'POST' && r.path === '/bus/consent-form')!;
-    const body = { studentId: 's1', readOut: true, first: 'Jess', last: 'Tran' };
+    const body = { studentId: 's1', readOut: true, first: 'Jess', last: 'Tranfake' };
     const now = new Date().toISOString().slice(0, 16); // ctxOf wants the phone's local time near the server clock
     const res = await route.handler({ body, query: { now }, params: {}, ctx: actor('admin'), headers: {} } as any);
     expect(spy).toHaveBeenCalledTimes(1);

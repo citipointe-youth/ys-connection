@@ -7,9 +7,9 @@ import { UNTIMED_ROUTES } from '../api/http/express-adapter';
 import { setup } from './helpers/bus-setup';
 import type { BusConsentForm } from '../core/entities/bus';
 
-const body = { studentId: 's1', requestId: '0d7f5f0e-0000-4000-8000-000000000001', readOut: true, first: 'Jess', last: 'Tran', grade: '9', gender: 'f',
+const body = { studentId: 's1', requestId: '0d7f5f0e-0000-4000-8000-000000000001', readOut: true, first: 'Jess', last: 'Tranfake', grade: '9', gender: 'f',
   mobile: '0400000001', school: 'Example High', address: { line1: '1 Test St', line2: '', postcode: '4000', city: 'Brisbane City', state: 'QLD' },
-  parentName: 'Alex Tran', parentPhone: '0400000003', pickup: true, pickupBy: '' };
+  parentName: 'Alex Tranfake', parentPhone: '0400000003', pickup: true, pickupBy: '' };
 const claimWith = (link: InMemoryLinkRepository) => link.claim({ console: { consoleId: '8f5a1c2e-0000-4000-8000-000000000001',
   label: 'PC', contractVersion: 1, consoleVersion: 'x', inWindow: false, pollSeconds: 60,
   capabilities: { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live', busConsentCheck: 'live' } as any,
@@ -25,7 +25,7 @@ async function mk(result: 'sent' | 'failed' | 'unconfirmed', opts: { repeat?: bo
   return { ...t, svc, link, sent };
 }
 const consentForm = (over: Partial<BusConsentForm> = {}): BusConsentForm => ({ id: 'f1', submissionId: 'b5c10000-0000-4000-8000-000000000001', childIndex: 0,
-  submittedAt: '2026-10-05T01:00:00.000Z', year: 2026, studentId: 's1', guestId: null, first: 'Jess', last: 'Tran', source: 'public', createdAt: '2026-10-05T01:05:00.000Z',
+  submittedAt: '2026-10-05T01:00:00.000Z', year: 2026, studentId: 's1', guestId: null, first: 'Jess', last: 'Tranfake', source: 'public', createdAt: '2026-10-05T01:05:00.000Z',
   data: { grade: 9, gender: 'female', mobile: '', school: '', address: { line1: '1 Test St', line2: '-', postcode: '4000', city: 'Brisbane City', state: 'QLD' },
     parentName: '', parentPhone: '', pickup: true, pickupBy: '', filedBy: null }, ...over });
 
@@ -68,7 +68,7 @@ describe('consent form submit (R2)', () => {
   it('fix round 1: after a sent form, an audit-row or queue failure never turns the reply into an error; logged without PII', async () => {
     const t = await mk('sent');
     await claimWith(t.link);
-    t.bus.insertConsentSubmit = async () => { throw Object.assign(new Error('db down Jess Tran'), { code: '57P01' }); };
+    t.bus.insertConsentSubmit = async () => { throw Object.assign(new Error('db down Jess Tranfake'), { code: '57P01' }); };
     t.link.insertAction = async () => { throw Object.assign(new Error('boom'), { code: 'XX000' }); };
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
@@ -77,7 +77,7 @@ describe('consent form submit (R2)', () => {
       expect(lines).toHaveLength(2);
       expect(lines[0]).toContain('57P01');
       expect(lines[1]).toContain('XX000');
-      for (const l of lines) for (const pii of ['Jess', 'Tran', '0400000003', 'Alex', 'Test St']) expect(l).not.toContain(pii);
+      for (const l of lines) for (const pii of ['Jess', 'Tranfake', '0400000003', 'Alex', 'Test St']) expect(l).not.toContain(pii);
     } finally { err.mockRestore(); }
   });
   it('fix round 1: no console listing the type (LinkUnavailable) is expected and logs nothing', async () => {

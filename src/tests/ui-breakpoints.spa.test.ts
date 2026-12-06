@@ -48,11 +48,11 @@ describe('L3 breakpoints', () => {
     }
     expect(bad).toEqual([]);
   });
-  it('fine pointer: chips and icon buttons 32; touch: 44', () => {
+  it('fine pointer: chips and icon buttons 32; touch: no 44 px min-height (step-6, compact UI ruling 6 Dec)', () => {
     expect(css).toContain('@media(pointer:fine){.fc,.tbbtn,.btn-icon{min-height:32px;min-width:32px}}');
     const at = css.indexOf('@media(pointer:coarse){\n');
     const coarse = css.slice(at, css.indexOf('\n}', at));
-    expect(coarse).toContain('.fc,.tbbtn,.btn-icon,.btn-sm,details>summary{min-height:44px}');
+    expect(coarse).not.toContain('details>summary{min-height:44px}');
     expect(coarse).toContain('.btn-sm,.btn-icon{min-width:44px}');
     expect(coarse).not.toMatch(/:40px/);
   });

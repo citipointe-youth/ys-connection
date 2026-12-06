@@ -79,6 +79,15 @@ describe('saveCarLog', () => {
     expect(mc.log!.stale).toBe(true);
     expect(mc.warnings.map((x) => x.kind)).toEqual(['female', 'consent', 'consent']); // two riders: no longer alone; still no female adult
   });
+  it('step-6: saveCarLog and myCar read the run vehicles once each for the view and the raw row', async () => {
+    const w = await world();
+    const spy = vi.spyOn(w.bus, 'listRunVehicles');
+    await w.svc.myCar(w.me);
+    const mine = spy.mock.calls.length;
+    spy.mockClear();
+    await w.svc.saveCarLog(w.me, { note: 'n' });
+    expect(spy).toHaveBeenCalledTimes(mine + 2); // mine + 3 before the view and the raw row shared one read
+  });
   it('not on any car: 404; no "I am": 400', async () => {
     const w = await world();
     await expect(w.svc.saveCarLog(w.ctx('quad', 'L3'), {})).rejects.toMatchObject({ statusCode: 404, message: 'No car to log' });
@@ -242,7 +251,7 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
     await w.svc.setElsewhere(jr('L1'), w.a.id, { note: 'Corner shop' });
     const run = (await w.svc.getRun(w.admin)).run;
     const edits = await w.bus.listRunEdits([run.id]);
-    expect(edits.map((e) => [e.by, e.detail])).toEqual([['Tom', 'Jess Tran: dropped elsewhere set']]);
+    expect(edits.map((e) => [e.by, e.detail])).toEqual([['Tom', 'Jess Tranfake: dropped elsewhere set']]);
     expect(JSON.stringify(edits)).not.toContain('Corner shop');
   });
   it('fable #3: a save made from an older log is refused (409) and the newer log stays', async () => {

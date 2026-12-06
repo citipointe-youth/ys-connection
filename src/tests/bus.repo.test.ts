@@ -105,10 +105,10 @@ describe('InMemoryBusRepository bus consent forms', () => {
     const r = new InMemoryBusRepository(); await r.init();
     expect(await r.upsertConsentForms([form('f1', 's1', 0), form('f2', 's1', 1)])).toBe(2);
     await r.setConsentFormOwners([{ id: 'f1', studentId: 'st1', guestId: null }]);
-    expect(await r.upsertConsentForms([form('fX', 's1', 0, { first: 'Jamie-Lee' })])).toBe(0);
+    expect(await r.upsertConsentForms([form('fX', 's1', 0, { first: 'Jamie-Leefake' })])).toBe(0);
     const all = await r.listConsentForms();
     expect(all).toHaveLength(2);
-    expect(all.find((f) => f.childIndex === 0)).toMatchObject({ id: 'f1', studentId: 'st1', first: 'Jamie-Lee' });
+    expect(all.find((f) => f.childIndex === 0)).toMatchObject({ id: 'f1', studentId: 'st1', first: 'Jamie-Leefake' });
   });
   it('purge drops forms of years before the cut and old submits; guest rows move to the student', async () => {
     const r = new InMemoryBusRepository(); await r.init();

@@ -20,8 +20,8 @@ describe('route analysis', () => {
     expect(a.cars).toHaveLength(1);
     expect(a.cars[0]).toMatchObject({ runVehicleId: van, name: 'Van', routeMin: 30 });
     expect(a.cars[0]!.riders.map((r) => [r.name, r.stop, r.detourMin, r.detourPct, r.flagged])).toEqual([
-      ['Sam Ode', 2, 8, 28, true],      // 300+900−700 = 500s; 28% of 1800s ≥ 20%
-      ['Jess Tran', 1, 3, 11, false],   // 600+300−700 = 200s
+      ['Sam Odefake', 2, 8, 28, true],      // 300+900−700 = 500s; 28% of 1800s ≥ 20%
+      ['Jess Tranfake', 1, 3, 11, false],   // 600+300−700 = 200s
     ]);
     expect(a).toMatchObject({ detourMin: 10, detourPct: 20, unassigned: 0, longestMin: 30, totalMin: 30 });
   });

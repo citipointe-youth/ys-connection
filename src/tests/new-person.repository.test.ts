@@ -4,7 +4,7 @@ import { InMemoryNewPersonRepository } from '../repositories/in-memory/new-perso
 import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
 
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', C = '00000000-0000-4000-8000-00000000000c';
-const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: A, firstName: 'Avery', grade: 8, gender: 'f', nameKey: 'k1', createdBy: 'u1',
+const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: A, firstName: 'Avery', grade: 8, gender: 'female', nameKey: 'k1', createdBy: 'u1',
   createdAt: '2026-12-04T09:00:00.000Z', sentAt: '2026-12-04T09:05:00.000Z', personId: null, studentId: null, matchedAt: null,
   returning: false, nudgedAt: null, ...o });
 const row = (o: Partial<NewPersonLeader> = {}): NewPersonLeader => ({ newPersonId: A, leaderId: 'L1', how: 'accept', byUser: 'u2', byRole: 'quad',
