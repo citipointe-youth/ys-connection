@@ -43,7 +43,8 @@ describe('L3 toast', () => {
   it('an action renders a button and gets 5000 ms', () => {
     const t = env();
     t.fns.toast('Removed', { action: { label: 'Undo', onclick: 'f()' } });
-    expect(t.el.innerHTML).toContain('<button type="button" class="toast-act" onclick="f()">Undo</button>');
+    // Step 7 re-check FL-B5: a tap on the action (touch compat mousedown) does not take focus from the door search; Tab still reaches it.
+    expect(t.el.innerHTML).toContain('<button type="button" class="toast-act" onmousedown="event.preventDefault()" onclick="f()">Undo</button>');
     expect(t.live().at(-1)!.ms).toBe(5000);
   });
   it('pauses on hover and resumes with the time left', () => {

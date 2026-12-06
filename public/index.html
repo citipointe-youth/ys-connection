@@ -1974,7 +1974,7 @@ function _reqId(btn, content) {
 function toast(msg, opts) {
   const o = typeof opts === 'number' ? { dur: opts } : (opts || {});
   const el = document.getElementById('toast'), tone = o.tone || 'info';
-  const act = o.action ? `<button type="button" class="toast-act" onclick="${esc(o.action.onclick)}">${esc(o.action.label)}</button>` : '';
+  const act = o.action ? `<button type="button" class="toast-act" onmousedown="event.preventDefault()" onclick="${esc(o.action.onclick)}">${esc(o.action.label)}</button>` : '';
   el.innerHTML = icS(tone === 'ok' ? 'check' : tone === 'bad' ? 'xmark' : 'info') + `<span>${esc(msg)}</span>` + act;
   el.classList.remove('t-info'); el.classList.remove('t-ok'); el.classList.remove('t-bad'); el.classList.add('t-' + tone);
   const b = document.body, clear = (on) => { if (!b) return; b.classList.toggle('toast-on', on); if (on) document.documentElement.style.setProperty('--toast-h', (el.offsetHeight || 0) + 'px'); }; // FL-Q5
