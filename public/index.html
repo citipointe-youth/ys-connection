@@ -15979,7 +15979,7 @@ function _hubDeclAsk(mode, date, key, name) { // the card by its row, not by ind
   modal(`<div class="mo-title">${esc('Decline ' + (name || 'this student') + '?')}</div>`
     + (f ? `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>` : '')
     + (flow ? '<label class="pe-row"><input type="checkbox" id="hub-s0" onchange="if(_ik().declAlso)_ik().declAlso.s0=this.checked"><span>Also take them off New People step 0?</span></label>' : '')
-    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubDeclAlsoGo()">Decline</button></div>',
+    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-danger" onclick="_hubDeclAlsoGo()">Decline</button></div>',
     () => { _ik().declAlso = null; });
 }
 async function _hubDeclAlsoGo() {
