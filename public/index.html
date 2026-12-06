@@ -12246,7 +12246,8 @@ function _lkPill() {
   // F-13: off the phone is not in Elvanto: while any of my rows still waits for the console, no saved pill.
   const acts = [];
   Object.keys(LINK.people || {}).forEach((k) => { const d = LINK.people[k] || {}; [].concat(d.people || [], d.leaders || []).forEach((p) => { if (p.mine) acts.push(p.action); }); });
-  [LINK.gres, LINK.fres, LINK.mres].forEach((m) => Object.keys(m || {}).forEach((k) => acts.push(m[k])));
+  // Step 7 CI-Q7: a Lifegroup report's card says Sent…/Waiting itself (mockup 3: no title-row pill), so gres is left out.
+  [LINK.fres, LINK.mres].forEach((m) => Object.keys(m || {}).forEach((k) => acts.push(m[k])));
   if (acts.some((a) => a && a.status === 'claimed')) return _stHtml('send', 'Sending…', { live: true });
   if (acts.some((a) => a && a.status === 'pending')) return _stHtml('wait', 'Waiting to send', { offline: off, live: true });
   return '';
