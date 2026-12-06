@@ -3,7 +3,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { makeNewPersonService } from '../services/new-person.service';
 import { nameKeyHash } from '../services/new-person-rules';
 import { InMemoryNewPersonRepository } from '../repositories/in-memory/new-person.repository';
-import { InMemoryConnectionRepository, InMemoryLeaderRepository, InMemoryNoticeRepository, InMemorySettingsRepository, InMemoryStudentRepository } from '../repositories/in-memory';
+import { InMemoryConnectionRepository, InMemoryLeaderRepository, InMemoryNoticeRepository, InMemorySettingsRepository, InMemoryStudentRepository, InMemoryUserRepository } from '../repositories/in-memory';
+import { makeDnc } from '../services/dnc';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import { RateLimiter } from '../utils/rate-limiter';
@@ -34,10 +35,11 @@ async function setup(mods: Record<string, unknown> = {}, o: { limiter?: RateLimi
   const alerts = { run: vi.fn(async () => ({})) };
   const errorLog = { record: vi.fn(async () => {}) };
   let t = NOW;
-  const students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository();
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link,
+  const students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository(), users = new InMemoryUserRepository();
+  const dnc = makeDnc({ link, students, settings, newPeople: { waitingStudentIds: async () => new Set(await repo.matchedStudentIds()) } });
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users, dnc,
     limiter: o.limiter ?? new RateLimiter(60, 3_600_000), now: o.now ?? (() => t) });
-  return { svc, repo, notices, alerts, errorLog, connections, setNow: (d: Date) => { t = d; } };
+  return { svc, repo, notices, alerts, errorLog, connections, students, link, users, dnc, setNow: (d: Date) => { t = d; } };
 }
 const feed = async (n: InMemoryNoticeRepository, kind?: string) => (await n.findSince('2000-01-01')).filter((x) => !kind || x.kind === kind);
 
@@ -297,5 +299,88 @@ describe('L5 T6 accept, let go, assign', () => {
     await svc.accept(QG79, ID, { leaderId: 'L1' });
     expect((await svc.assign(ADMIN, ID, { leaderId: 'L1' })).onWay).toEqual([{ leaderId: 'L1', name: 'Sam L1', how: 'accept' }]);
     expect(await feed(notices, 'newp_assign')).toHaveLength(0);
+  });
+});
+
+describe('L5 T8 housekeeping and nudge data', () => {
+  const DAY = 86_400_000;
+  const rec = (id: string, o: Record<string, unknown> = {}) => ({ id, firstName: 'Avery', grade: 8, gender: 'f' as const, nameKey: 'k', createdBy: QG79.id,
+    createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
+  const at = (ms: number) => new Date(NOW.getTime() + ms);
+
+  it('close at 30 days nulls first_name and name_key of a sent unmatched record, not a 29-day one', async () => {
+    const h = await setup();
+    await h.repo.upsert(rec(ID, { sentAt: at(-30 * DAY - 1000).toISOString() }));
+    await h.repo.upsert(rec(ID2, { sentAt: at(-29 * DAY).toISOString() }));
+    expect(await h.svc.closeUnmatched(NOW)).toBe(1);
+    expect(await h.repo.findById(ID)).toMatchObject({ firstName: null, nameKey: null });
+    expect(await h.repo.findById(ID2)).toMatchObject({ firstName: 'Avery', nameKey: 'k' });
+    expect(await h.svc.closeUnmatched(NOW)).toBe(0);
+  });
+
+  it('review S1: a person-found record past 30 days still gets its student step and hand-over on the next rematch', async () => {
+    const h = await setup();
+    const P = '00000000-0000-4000-8000-000000000101', S = '00000000-0000-4000-8000-000000000201';
+    await h.repo.upsert(rec(ID, { sentAt: at(-31 * DAY).toISOString(), createdAt: at(-31 * DAY).toISOString(), personId: P }));
+    await h.repo.saveLeader({ newPersonId: ID, leaderId: 'L1', how: 'accept', byUser: QG79.id, byRole: 'quad', createdAt: NOW.toISOString(), letGoAt: null, connectedAt: null });
+    await h.svc.closeUnmatched(NOW);
+    await h.link.replaceMirror('roster', [{ personId: P, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student' }],
+      { takenAt: NOW.toISOString(), consoleId: '00000000-0000-4000-8000-000000000601' } as never);
+    await h.students.save({ id: S, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8, createdAt: NOW.toISOString() } as never);
+    await h.link.setMatches([{ personId: P, studentId: S, match: 'manual' }]);
+    await h.svc.rematch();
+    expect(await h.repo.findById(ID)).toMatchObject({ studentId: S });
+    expect(await h.connections.findByStudentAndLeader(S, 'L1')).not.toBeNull();
+  });
+
+  it('400-day purge: deletes a returning record; keeps a matched record whose student reads waiting; deletes it once a mark is there', async () => {
+    const state = { s: 'waiting' };
+    const repo = new InMemoryNewPersonRepository();
+    const settings = new InMemorySettingsRepository(); await settings.init();
+    const svc = makeNewPersonService({ repo, settings, leaders: new InMemoryLeaderRepository(), connections: new InMemoryConnectionRepository(),
+      students: new InMemoryStudentRepository(), link: new InMemoryLinkRepository(), users: new InMemoryUserRepository(),
+      dnc: { contact: async () => ({ state: state.s }) as never }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
+      errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
+    const old = at(-401 * DAY).toISOString();
+    await repo.upsert(rec(ID, { createdAt: old, studentId: 's1', returning: false }));
+    await repo.upsert(rec(ID2, { createdAt: old, studentId: 's2', returning: true }));
+    expect(await svc.purgeOld(NOW)).toBe(1);
+    expect(await repo.findById(ID)).not.toBeNull();
+    expect(await repo.findById(ID2)).toBeNull();
+    state.s = 'ok';
+    expect(await svc.purgeOld(NOW)).toBe(1);
+    expect(await repo.findById(ID)).toBeNull();
+  });
+
+  it('nudge: 07:59 nothing; 08:00 one row per quad oversight login, nudged_at set; second run no row; none without quad oversight; a live row is not nudged', async () => {
+    const h = await setup();
+    for (const [id, quad] of [['u-o1', 'g79'], ['u-o2', 'g79'], ['u-ob', 'b79']] as const) {
+      await h.users.save({ id, email: id, displayName: 'O', role: 'oversight', quad, status: 'active' } as never);
+    }
+    await h.repo.upsert(rec(ID)); // Fri 19:00 Brisbane, g79
+    await h.repo.upsert(rec(ID2));
+    await h.repo.saveLeader({ newPersonId: ID2, leaderId: 'L1', how: 'accept', byUser: QG79.id, byRole: 'quad', createdAt: NOW.toISOString(), letGoAt: null, connectedAt: null });
+    await h.repo.upsert(rec('00000000-0000-4000-8000-00000000000c', { grade: 11, gender: 'm' })); // b1012: no quad oversight
+    const sat0759 = new Date('2026-12-04T21:59:00Z'), sat0800 = new Date('2026-12-04T22:00:00Z');
+    expect(await h.svc.nudgeData(sat0759)).toBe(0);
+    expect(await h.svc.nudgeData(sat0800)).toBe(1);
+    const rows = await feed(h.notices, 'newp_nudge');
+    expect(rows.map((r) => r.toUserId).sort()).toEqual(['u-o1', 'u-o2']);
+    expect(rows[0]).toMatchObject({ key: 'g79:2026-12-04', title: 'New people not connected', body: '1 from last night.', recipients: [] });
+    expect(await h.repo.findById(ID)).toMatchObject({ nudgedAt: sat0800.toISOString() });
+    expect(await h.repo.findById(ID2)).toMatchObject({ nudgedAt: null });
+    expect(await h.repo.findById('00000000-0000-4000-8000-00000000000c')).toMatchObject({ nudgedAt: null });
+    expect(await h.svc.nudgeData(new Date('2026-12-04T23:00:00Z'))).toBe(0);
+    expect(await feed(h.notices, 'newp_nudge')).toHaveLength(2);
+  });
+
+  it('S7: a matched unmarked student reads waiting; an unmatched and a returning record add nobody', async () => {
+    const h = await setup();
+    await h.repo.upsert(rec(ID, { studentId: 's-new' }));
+    await h.repo.upsert(rec(ID2, { studentId: 's-back', returning: true }));
+    await h.repo.upsert(rec('00000000-0000-4000-8000-00000000000c'));
+    expect((await h.dnc.contact('s-new')).state).toBe('waiting');
+    expect((await h.dnc.contact('s-back')).state).toBe('unmarked');
+    expect((await h.dnc.contact('s-other')).state).toBe('unmarked');
   });
 });

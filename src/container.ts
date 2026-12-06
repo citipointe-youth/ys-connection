@@ -295,7 +295,8 @@ export async function buildContainer(): Promise<Container> {
 
   // ----- Services -----
   const auth = makeAuthService(users);
-  const dnc = makeDnc({ link, intake: intakeRepo, students, settings }); // R1/L2: one shared contact-state cache for every student read
+  const dnc = makeDnc({ link, intake: intakeRepo, students, settings, // L5 (S7): a matched new person reads waiting until a mark
+    newPeople: { waitingStudentIds: async () => new Set(await newPeopleRepo.matchedStudentIds()) } }); // R1/L2: one shared contact-state cache for every student read
   const student = makeStudentService(students, settings, connections, prayers, dnc,
     { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance });
   const leader = makeLeaderService(leaders, settings,
@@ -342,7 +343,7 @@ export async function buildContainer(): Promise<Container> {
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.
-  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, notices, alerts, errorLog,
+  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, users, dnc, notices, alerts, errorLog,
     limiter: new RateLimiter(60, 3_600_000) });
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent, newPeople });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
@@ -352,7 +353,11 @@ export async function buildContainer(): Promise<Container> {
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
     jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },
-      makeDncFeedJob({ link, connections, students, users, notices })] });
+      makeDncFeedJob({ link, connections, students, users, notices }),
+      // L5 (5.9): each idempotent or self-guarded, so each runs on every trigger
+      { name: 'newp-expire', run: () => newPeople.expireEarly(new Date()) }, { name: 'newp-rematch', run: () => newPeople.rematch() },
+      { name: 'newp-close', run: () => newPeople.closeUnmatched(new Date()) }, { name: 'newp-purge', run: () => newPeople.purgeOld(new Date()) },
+      { name: 'newp-nudge', run: () => newPeople.nudgeData(new Date()) }] });
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,
     auditFeed: () => connectionAudit.checkFeed() });

@@ -10,15 +10,17 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisable
 import { gradeRange } from '../core/ministry-config';
 import { typedName } from '../core/validation/text';
 import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
-import type { IConnectionRepository, ILeaderRepository, INoticeRepository, ISettingsRepository, IStudentRepository } from '../repositories/interfaces/entity-repositories';
+import type { IConnectionRepository, ILeaderRepository, INoticeRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { LinkRosterRow } from '../core/link-types';
 import type { Student } from '../core/entities/student';
 import type { RateLimiter } from '../utils/rate-limiter';
 import type { AlertKindName, AlertRun } from './alert-run.service';
 import type { ErrorLogService } from './error-log.service';
-import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, type StructureScope } from './access-control';
-import { NEWP_PUSH_WAIT_MS, assignable, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, planMatches, type MatchStep, type NewPersonCard } from './new-person-rules';
+import type { Dnc } from './dnc';
+import { addDays, brisbaneHHMM, brisbaneToday, serviceDay } from './link-rules';
+import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, type StructureScope } from './access-control';
+import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, assignable, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, planMatches, type MatchStep, type NewPersonCard } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -30,6 +32,8 @@ export interface NewPersonDeps {
   connections: IConnectionRepository;
   students: Pick<IStudentRepository, 'findById' | 'findAllWithGraduated'>;
   link: Pick<ILinkRepository, 'roster' | 'flows'>;
+  users: Pick<IUserRepository, 'findAll'>;
+  dnc: Pick<Dnc, 'contact'>;
   notices: Pick<INoticeRepository, 'add' | 'updateByRef' | 'deleteByRef'>;
   alerts: Pick<AlertRun, 'run'>;
   errorLog: Pick<ErrorLogService, 'record'>;
@@ -55,6 +59,12 @@ export interface NewPersonService {
   rematch(loaded?: MatchInput): Promise<void>;
   /** 7.2: the admin links a record to a roster person (link:admin); then the student step as 5.6. */
   link(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
+  /** newp-close: sent, unmatched, sent over 30 days ago: first name and name key go. Returns the count. */
+  closeUnmatched(now: Date): Promise<number>;
+  /** newp-purge: records over 400 days old go, except a matched new person whose student still reads waiting (5.9). */
+  purgeOld(now: Date): Promise<number>;
+  /** newp-nudge (5.10): 08:00-11:59 site time, last night's sent records nobody took: one feed row per quad oversight login. */
+  nudgeData(now: Date): Promise<number>;
 }
 export interface MatchInput { roster: LinkRosterRow[]; students: Pick<Student, 'id' | 'createdAt'>[] }
 
@@ -272,6 +282,48 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       await applySteps(planMatches([{ ...rec, personId: row.personId }], roster, students, new Set(), structure), now);
       const after = await d.repo.findById(id);
       return cardOf(after ?? rec, quads);
+    },
+
+    async closeUnmatched(now) {
+      const cut = new Date(now.getTime() - NAME_KEEP_DAYS * 86_400_000).toISOString();
+      let n = 0;
+      for (const r of await d.repo.findAll()) {
+        if (!r.sentAt || r.studentId || r.sentAt >= cut || (r.firstName === null && r.nameKey === null)) continue;
+        await d.repo.patch(r.id, { firstName: null, nameKey: null }); n++;
+      }
+      return n;
+    },
+
+    async purgeOld(now) {
+      const cut = new Date(now.getTime() - RECORD_KEEP_DAYS * 86_400_000).toISOString();
+      const keep: string[] = [];
+      for (const r of await d.repo.findAll()) {
+        if (r.createdAt < cut && r.studentId && !r.returning && (await d.dnc.contact(r.studentId, now.getTime())).state === 'waiting') keep.push(r.id);
+      }
+      return d.repo.removeBefore(cut, keep);
+    },
+
+    async nudgeData(now) {
+      const { structure } = await config(), tz = structure.timeZone, hhmm = brisbaneHHMM(now.toISOString(), tz);
+      if (hhmm < NUDGE_FROM || hhmm > NUDGE_TO) return 0;
+      const night = addDays(brisbaneToday(now, tz), -1);
+      const recs = (await d.repo.findAll()).filter((r) => r.sentAt && !r.nudgedAt && serviceDay(new Date(r.createdAt), tz) === night);
+      if (!recs.length) return 0;
+      const liveIds = new Set((await d.repo.leadersOf(recs.map((r) => r.id))).filter((r) => r.letGoAt === null).map((r) => r.newPersonId));
+      const byQuad = new Map<NoticeQuad, NewPerson[]>();
+      for (const r of recs) if (!liveIds.has(r.id)) for (const q of newPersonQuads(r.grade, r.gender, structure)) byQuad.set(q, [...(byQuad.get(q) ?? []), r]);
+      const users = await d.users.findAll();
+      const nudged = new Set<string>();
+      for (const [quad, rs] of byQuad) {
+        const to = quadOversightLogins(users, quad);
+        if (!to.length) continue; // no quad oversight: nothing is written (no admin fallback, spec 2.4)
+        for (const r of rs) if (!nudged.has(r.id)) { await d.repo.patch(r.id, { nudgedAt: now.toISOString() }); nudged.add(r.id); }
+        for (const u of to) {
+          await d.notices.add(feedNotice({ kind: 'newp_nudge', toUserId: u.id, key: `${quad}:${night}`, title: 'New people not connected',
+            body: `${rs.length} from last night.` }, now));
+        }
+      }
+      return nudged.size;
     },
   };
 }
