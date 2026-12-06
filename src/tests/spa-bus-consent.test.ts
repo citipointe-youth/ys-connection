@@ -113,7 +113,7 @@ describe('consent form sheet (R2, R3, R6)', () => {
     const html = loadIndexHtml();
     expect(html).not.toMatch(/deletes bus parent consents/);
     expect(html).toContain('Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms).');
-    expect(html).toContain('Bus consent forms count for one calendar year');
+    expect(html).toContain('Bus consent resets on 1 January by itself.'); // L6 AD-X1: Start of year footer
     expect(Number(readFileSync(join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8').match(/const CACHE = 'ysc-v(\d+)'/)![1])).toBeGreaterThanOrEqual(151); // later public/ changes bump it again
   });
 });

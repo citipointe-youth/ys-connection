@@ -1071,18 +1071,6 @@ button.rc-go{padding:0;text-align:left}
 .rc-foot{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--s2);margin-top:var(--s3)}
 .rc-foot>.lk-st,.rc-foot>.lk-d{flex:1 1 140px;margin:0}
 .rc-foot>.btn:not(:only-of-type){flex:1 1 140px}
-.rc-foot.rc-icons>.btn{flex:none} /* icon-only actions keep their own width */
-.rc-icons>.chip{order:9} /* status pill last: same spot on every Accounts row, with or without Preview */
-/* .rc-row: one-line row card (Admin Accounts): name+meta left, pill+icons right; icons wrap under the name only when too narrow */
-.rc.rc-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s3) var(--s4)}
-.rc-row>.rc-main{flex:1 1 140px;min-width:0}
-.rc-row>.rc-foot{flex:0 1 auto;margin-top:0;margin-left:auto}
-.rc-icons>.acct-pv{margin-right:16px}
-/* r21 L1: on a phone the pill + 5 icons did not fit beside the name, so the footer wrapped into its own 44px band (~124px a
-   row). Under 600px the row is a grid: name/username in column 1, each icon a 40px column (footer flattened by
-   display:contents, buttons span both text rows), the pill in the username row's right end (never the name row); both text
-   lines are one line with an ellipsis. ~58px a row, about twice as many per screen. */
-@media(max-width:599.98px){.rc.rc-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;grid-auto-columns:40px;grid-auto-flow:column;align-items:center;align-content:center;gap:0;padding:var(--s1) var(--s3);margin-bottom:var(--s1)}.rc-row>.rc-main,.rc-row>.rc-foot{display:contents}.rc-row .lk-nm,.rc-row .lk-d{grid-column:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc-row .lk-nm{grid-row:1;margin-right:var(--s2)}.rc-row .lk-d{grid-row:2;margin:2px var(--s2) 0 0;padding-right:64px}.rc-row>.rc-foot>.chip{grid-column:1;grid-row:2;justify-self:end;margin:2px var(--s2) 0 0}.rc-row>.rc-foot>.btn{grid-row:1/span 2}.rc-row>.rc-foot>.acct-pv{margin:0}}
 /* The footer's empty space falls through to the whole-card link; its own children keep their taps. */
 .rc-foot{pointer-events:none}.rc-foot>*{pointer-events:auto}
 .rc-go{color:inherit;text-decoration:none}
@@ -1092,6 +1080,34 @@ button.rc-go{padding:0;text-align:left}
 .strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);background:var(--accent-tint);border-radius:var(--r-sm);padding:var(--s3);margin-bottom:var(--s3)}
 .strip>.lk-d{flex:1 1 160px;color:var(--accent-press)}
 .lk-svc .tbbar{margin-bottom:0;flex:1;min-width:0}
+/* L6 START */
+.adm-tabs{display:flex;gap:4px;margin-bottom:var(--s3)}
+.adm-tabs .tbbtn{flex:1 1 0;min-height:44px;padding:0 8px;white-space:nowrap}
+@media(max-width:599.98px){.adm-tabs{flex-wrap:wrap}.adm-tabs .tbbtn{flex:1 1 40%}}
+@media(min-width:600px){.adm-tabs{max-width:720px}}
+@media(min-width:1024px){.adm-tabs{max-width:1000px}}
+.acc-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);min-height:52px;padding:var(--s2) var(--s4);margin-bottom:var(--s2)}
+.acc-row>.acc-main{flex:1 1 140px;min-width:0}
+.acc-row>.acc-acts{display:flex;gap:var(--s1);margin-left:auto}
+.acc-row>.acc-acts .btn{min-height:44px}
+@media(pointer:fine){.acc-row>.acc-acts .btn{min-height:32px}}
+.acc-row .acc-lbl{display:none}
+@media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto}.acc-row .acc-lbl{display:inline}.acc-row .acc-ic{display:none}}
+.setup-form{max-width:680px}
+.setup-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:var(--s3);min-height:44px;padding:var(--s2) var(--s3);margin-bottom:var(--s3);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);visibility:hidden}
+.setup-bar.dirty{visibility:visible}
+.setup-bar>.lk-d{flex:1;margin:0}
+.setup-errs{margin:0 0 var(--s3);padding-left:20px;color:var(--bad)}
+.soy-row{display:flex;align-items:center;gap:var(--s3);min-height:52px;padding:var(--s2) 0;border-top:1px solid var(--line)}
+.soy-row:first-child{border-top:0}
+.soy-row>label{flex:1;display:flex;align-items:center;gap:var(--s2);min-width:0}
+.soy-row input[type=checkbox]{width:22px;height:22px;flex:none}
+.tn-grp{border-top:1px solid var(--line);padding:var(--s2) 0}
+.tn-grp:first-child{border-top:0}
+.tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);min-height:44px;align-items:center;cursor:pointer;font-weight:600}
+.tn-row{display:flex;gap:var(--s2);padding:var(--s1) 0 var(--s1) var(--s3);font-size:var(--f-13)}
+.tn-row>.lk-d{margin:0;color:var(--ink-3)}
+/* L6 END */
 /* END LINK CSS */
 /* L3 IP-B4: hover only on devices that hover (a tap never leaves a stuck hover). Same order as before. */
 @media(hover:hover){
@@ -1211,7 +1227,7 @@ document.addEventListener('focusout', e => {
 // viewport-meta change forces fresh geometry: drop viewport-fit=cover and restore it two frames
 // later (tophatch/swift-pwa#285). Installed app only, every open (was: reloads only).
 function _reloadViewportFix() {
-  _vpSnap('open'); setTimeout(_vpCheck, 1000);
+  setTimeout(_vpCheck, 1000);
   if (!navigator.standalone) return;
   const meta = document.querySelector('meta[name="viewport"]');
   if (!meta) return;
@@ -1222,32 +1238,28 @@ function _reloadViewportFix() {
   }, 150);
 }
 window.addEventListener('pageshow', (e) => { if (e.persisted) _reloadViewportFix(); }); // back from the page cache: no boot()
-// Admin > System prints these: what the phone reported at open and 1 s later (after the fix above).
-// ponytail: diagnostic only; delete once the gap is understood.
-globalThis._vp = [];
-function _vpSnap(label) {
+// L6 HC-B3: the Admin > System "Screen:" readout is gone; only the safe-area read the heal below needs is left.
+function _vpSafeTop() {
   try {
     const d = document.createElement('div');
-    d.style.cssText = 'position:absolute;visibility:hidden;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)';
+    d.style.cssText = 'position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)';
     document.body.appendChild(d);
-    const cs = getComputedStyle(d), nav = performance.getEntriesByType('navigation')[0];
-    globalThis._vp.push(`${label}: ${nav ? nav.type : '?'} screen ${screen.height} inner ${innerHeight} vv ${window.visualViewport ? Math.round(visualViewport.height) : '?'} doc ${document.documentElement.clientHeight} dvh ${Math.round(parseFloat(cs.height))} safe ${parseFloat(cs.paddingTop)}/${parseFloat(cs.paddingBottom)}`);
+    const t = parseFloat(getComputedStyle(d).paddingTop) || 0;
     d.remove();
-    return parseFloat(cs.paddingTop) || 0;
+    return t;
   } catch (e) { return 0; }
 }
 // 24 Nov readout from a gap open: inner 812 on an 874 screen (the status band is NOT part of the page)
 // yet safe-area-inset-top 62 (WebKit thinks it is): the page draws under the opaque band and ends 62pt
 // short. The same numbers after a touch read safe-top 0. A touch heals it, so imitate one: a 1px scroll.
 function _vpCheck() {
-  const t = _vpSnap('1s');
+  const t = _vpSafeTop();
   if (!navigator.standalone || !t || innerHeight + t > screen.height + 1) return;
   const h = document.documentElement;
   h.style.minHeight = 'calc(100dvh + 2px)'; // the sign-in page cannot scroll otherwise
   window.scrollTo(0, 1);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     window.scrollTo(0, 0); h.style.minHeight = '';
-    setTimeout(() => _vpSnap('nudged'), 500);
   }));
 }
 
@@ -1568,7 +1580,7 @@ function _exportGuidesOn() {
   return !modules || modules.exportGuides !== 'hidden';
 }
 // modules.lifegroups: on by default; false hides small-group tracking/wording
-// ministry-wide (Setup > Modules & Import).
+// ministry-wide (Setup > Modules).
 function _lifegroupsOn() {
   const modules = S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules;
   return !(modules && modules.lifegroups === false);
@@ -2094,7 +2106,7 @@ function setApp(h) {
 function _updateNavActive() {
   const cur = S.page;
   document.querySelectorAll('[data-nav-page]').forEach(el => {
-    const on = el.dataset.navPage === cur || (cur === 'link-admin' && el.dataset.navPage === 'admin') || (el.dataset.navPage === 'more' && moreItems().some(m => m.id === cur));
+    const on = el.dataset.navPage === cur || ((cur === 'link-admin' || (cur === 'tonight' && S.user && S.user.role === 'admin')) && el.dataset.navPage === 'admin') || (el.dataset.navPage === 'more' && moreItems().some(m => m.id === cur));
     el.classList.toggle('on', on);
     if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); // L3 IP-X1
   });
@@ -3249,7 +3261,7 @@ function showScopeInfo() {
   if (!u) return;
   modal(`<div class="mo-title">${esc(roleBadgeInner(u))} login</div>
     <p class="lk-sub">${esc(_roleDesc(u.role, u))}</p>
-    <p class="lk-sub">Prayers follow the same limits. Notices reach only the groups they are sent to.${S.user.role === 'admin' ? '' : ' If you cannot see something you need, ask your admin.'}</p>
+    <p class="lk-sub">${_prayersOn() ? 'Prayers follow the same limits. ' : ''}Notices reach only the groups they are sent to.${S.user.role === 'admin' ? '' : ' If you cannot see something you need, ask your admin.'}</p>
     <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button></div>`);
 }
 function roleBadgeInner(u) {
@@ -3829,6 +3841,7 @@ const IC = {
   arru:     '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
   arrd:     '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
   arrr:     '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  clock:    '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
   arrl:     '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
   xmark:    '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   bell:     '<path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>',
@@ -3895,6 +3908,8 @@ function moreItems() {
     if (r === 'admin' && (((S.settings && S.settings.ministryConfig) || {}).modules || {}).intakeAdmin === 'on') xs.push({ id:'link-intake', ic:'id', label:'New youth & consent', mbl:'Intake', open:"go('link-intake')" });
     // r22 U1 (operator): Import left Home, so an oversight (no Admin tab) always has it in More (_navSlots keeps More for an oversight).
     if (r === 'oversight' && _canImport()) xs.push({ id:'import', ic:'upload', label:'Import', open:"go('import')" });
+    // L6 CI-X3: oversight has no Admin page, so Tonight (what went to Elvanto tonight) is a More page; admin sees it in Is it working?
+    if (r === 'oversight' && (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'))) xs.push({ id:'tonight', ic:'clock', label:'Tonight', open:"go('tonight')" });
   }
   return xs;
 }
@@ -4039,6 +4054,7 @@ async function render() {
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
   if (p === 'notices' && (!_noticesOn() || !_noticeSender())) { go('home'); return; } // L4 T8 (HC-?7 D): the bell is a quad's way in
   if (p.indexOf('idcheck') === 0 && !_icOn()) { go('home'); return; }
+  if (p === 'tonight' && S.user.role !== 'admin' && S.user.role !== 'oversight') { go('home'); return; } // L6 CI-X3 (the server scopes the rows)
   // VA-B7, IA-80: Import and the Connection Audit are admin and all-quad oversight only, by URL or Back too.
   if ((p === 'import' || String(p).indexOf('ca-') === 0) && !_canImport()) { go('home'); return; }
   if (p && p.indexOf('ca-') === 0 && window.CA) { await CA.render(p); return; } /*CA-HOOK*/
@@ -4062,6 +4078,7 @@ async function render() {
   else if (p==='import') await renderImport();
   else if (p==='birthdays') await renderUpcomingBirthdays();
   else if (p==='admin') await renderAdmin();
+  else if (p==='tonight') await renderTonight(); // L6 CI-X3
   else await renderHome();
 }
 
@@ -4204,8 +4221,7 @@ async function renderSystemCheck() {
   // A 401/403 leaves status and error both null (r22 A7): never pass null to the checklist.
   el.innerHTML = '<div class="lk-sec">System check</div>' + (SETUP.status ? _setupChecklistHtml(SETUP.status, { generate: true, fold: true })
     : `<div class="alert al-warn">${esc(SETUP.error || 'Could not load. Try again.')}</div>`)
-    + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`
-    + `<p style="font-size:var(--f-12);color:var(--ink-3);word-break:break-all;margin-top:10px">Screen: ${esc((globalThis._vp || []).join(' | '))}</p>`;
+    + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`;
   // Impeccable review 2026-10-24 quick win: on Problems, System check goes first while it has something to fix,
   // so "No errors in the log" never sits above six fix rows.
   const fix = !!SETUP.status && (SETUP.status.checks || []).some((c) => c.state === 'fix'), log = document.getElementById('err-log');
@@ -5083,6 +5099,44 @@ async function submitAddLeader(btn) {
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; } });
 }
 
+// L6 AD-Q10: in January (location time) admin and oversight get one closable reminder to check leader grades.
+function _newYearBanner(nowMs) {
+  const r = S.user && S.user.role;
+  if (r !== 'admin' && r !== 'oversight') return '';
+  const d = _siteDay(nowMs), y = d.slice(0, 4);
+  if (d.slice(5, 7) !== '01') return '';
+  try { if (localStorage.getItem('ysc.nyb.' + y)) return ''; } catch {}
+  return `<div class="alert" id="nyb" style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="flex:1">New year: check each leader's grades.</span><button type="button" class="btn btn-ghost btn-sm" aria-label="Close" onclick="_nybClose(${Number(y)})">Close</button></div>`;
+}
+function _nybClose(y) {
+  try { localStorage.setItem('ysc.nyb.' + y, '1'); } catch {}
+  const el = globalThis.document && document.getElementById('nyb'); if (el) el.remove();
+}
+// L6 AD-X4: admin, Live Elvanto link on: Elvanto leaders with no YS leader of the same name (server caps 50).
+async function _loadMissingLeaders() {
+  if (!S.user || S.user.role !== 'admin' || !_modOn('liveLink')) { _aS.missing = null; return; }
+  try { _aS.missing = await API.get('/link/admin/leaders-missing'); } catch { _aS.missing = null; }
+}
+function _missingLeadersHtml() {
+  const m = _aS.missing, rows = (m && m.rows) || [];
+  if (!rows.length) return '';
+  const n = rows.length + (m.more || 0);
+  return `<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
+    ${rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)"><span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button></div>`).join('')}
+    ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}</details>`;
+}
+async function _missingLeaderAdd(i) {
+  const r = ((_aS.missing && _aS.missing.rows) || [])[i];
+  if (!r) return false;
+  if (!r.grade) { showAddLeader(); const el = globalThis.document && document.getElementById('ln'); if (el) el.value = r.firstName + ' ' + r.lastName; return false; }
+  // Runs inside busy() (no double tap); an error rethrows so busy shows it by the button.
+  await API.post('/leaders', { requestId: _lkUuid(), fullName: r.firstName + ' ' + r.lastName, gender: r.gender || null, grades: [r.grade] });
+  Cache.del('/leaders', '/connections', '/overview');
+  toast('Leader added');
+  await _loadMissingLeaders();
+  await renderConnect();
+}
+
 // SY-01: the leader open in Edit leader. confirmDelLeader reads the name from here, never through onclick.
 let _editLeader = null;
 async function showEditLeader(id) {
@@ -5155,33 +5209,60 @@ async function submitEditLeader(id) {
 }
 
 function confirmDelLeader(id) {
-  const name = (_editLeader && _editLeader.id === id ? _editLeader.fullName : ((_aS.leaders || []).find(x => x.id === id) || {}).fullName) || 'This leader';
-  // How many students are currently connected to this leader (blast radius)?
-  const affected = Object.values(_aS.allocs || {}).filter(ids => (ids || []).includes(id));
-  const n = affected.length;
-  modal(`<div class="mo-title">Remove leader?</div>
-    <p style="color:var(--ink-2);margin-bottom:20px"><strong>${esc(name)}</strong> will be removed${n ? ` and <strong>${n} student${n!==1?'s':''}</strong> disconnected` : ''}.${S.settings && S.settings.ministryConfig && S.settings.ministryConfig.roles && S.settings.ministryConfig.roles.enabled && S.settings.ministryConfig.roles.enabled.leader ? ' If this leader has a login, it will show nothing until you tap Undo or link it to another leader.' : ''}</p>
-    <div style="display:flex;gap:8px">
+  // L6 AD-X2: "<name> has left": hand the students to a matching leader (AD-Q3) and offer the shared password change (AD-Q4).
+  const l = (_editLeader && _editLeader.id === id ? _editLeader : (_aS.leaders || []).find((x) => x.id === id)) || { id, fullName: 'This leader' };
+  const n = Object.values(_aS.allocs || {}).filter((ids) => (ids || []).includes(id)).length;
+  const g = _genderPolicy() !== 'off', gr = l.grades || [];
+  const to = (_aS.leaders || []).filter((x) => x.id !== id && x.active !== false && (!g || !l.gender || x.gender === l.gender) && (x.grades || []).some((y) => gr.includes(y)));
+  // A quad login cannot list or change shared passwords (403 on /accounts/users), so only admin/oversight get the tick.
+  const q = S.user && (S.user.role === 'admin' || S.user.role === 'oversight') ? _leaverQuad(l) : null, ql = q ? esc(quadLabel(q)) : '';
+  const lr = S.settings && S.settings.ministryConfig && S.settings.ministryConfig.roles && S.settings.ministryConfig.roles.enabled && S.settings.ministryConfig.roles.enabled.leader;
+  modal(`<div class="mo-title">${esc(l.fullName)} has left</div>
+    ${n ? `<div class="fg"><label class="fl" for="lv-to">Their ${n} student${n !== 1 ? 's' : ''}</label>
+      <select id="lv-to" class="fs"><option value="" selected>Leave unconnected</option>${to.map((x) => `<option value="${esc(x.id)}">Give to ${esc(x.fullName)}</option>`).join('')}</select></div>` : ''}
+    ${q ? `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer"><input type="checkbox" id="lv-pw" style="margin-top:3px"> <span>Change the ${ql} password<span class="help-text" style="display:block;margin:0">Everyone on ${ql} is signed out and needs the new one.</span></span></label>` : ''}
+    ${_modOn('idChecks') ? '<p class="help-text">ID-check history is kept under Archived leaders.</p>' : ''}
+    ${lr ? '<p class="help-text">If this leader has a login, it will show nothing until you tap Undo or link it to another leader.</p>' : ''}
+    <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-danger" style="flex:1" onclick="doDelLeader('${id}')">Remove</button>
+      <button class="btn btn-danger" style="flex:1" onclick="_leaverGo('${id}')">Remove ${esc(String(l.fullName || '').split(' ')[0] || 'leader')}</button>
     </div>`);
+}
+function _leaverGo(id) {
+  const sel = document.getElementById('lv-to'), pw = document.getElementById('lv-pw');
+  doDelLeader(id, (sel && sel.value) || null, !!(pw && pw.checked));
+}
+// The quad login a leader's students sit under (Junior/Senior style only): gender + every grade in one band, else none.
+function _leaverQuad(l) {
+  if (_cohortModel() !== 'grades-quads' || !l || (l.gender !== 'female' && l.gender !== 'male')) return null;
+  const b = gradeBands(), gr = l.grades || [];
+  const band = !gr.length ? null : gr.every((x) => b.junior.includes(x)) ? '79' : gr.every((x) => b.senior.includes(x)) ? '1012' : null;
+  return band && (l.gender === 'female' ? 'g' : 'b') + band;
 }
 
 // Delete a leader, then offer Undo: re-create the leader and re-connect the same
 // students. Captures the leader record + its connected studentIds before deleting.
-async function doDelLeader(id) {
+// L6 AD-X2: toLeaderId takes the students over (Undo moves them back); changePw opens that quad's password sheet.
+async function doDelLeader(id, toLeaderId = null, changePw = false) {
   let leader, studentIds = [];
   try { leader = await API.get(`/leaders/${id}`); } catch {}
   studentIds = Object.entries(_aS.allocs || {}).filter(([, ids]) => (ids || []).includes(id)).map(([sid]) => sid);
   try {
     await API.del(`/leaders/${id}`);
+    // moved = connections this hand-over made (Undo deletes them); done also counts a 409 (already with that leader).
+    const moved = []; let done = 0;
+    if (toLeaderId) for (const sid of studentIds.slice(0, 50)) { try { await API.post('/connections', { studentId: sid, leaderId: toLeaderId }); moved.push(sid); done++; } catch (e) { if (e && e.status === 409) done++; } }
     Cache.del('/leaders', '/connections', '/overview', '/at-risk');
     closeModal();
     renderConnect();
+    if (toLeaderId && done < studentIds.length) toast(`${studentIds.length - done} student${studentIds.length - done !== 1 ? 's' : ''} could not be handed over`, 5000);
+    const q = changePw ? _leaverQuad(leader) : null;
+    if (q) showQuadPasswords([q]);
     showUndoToast(`Removed ${leader ? leader.fullName : 'leader'}`, async () => {
       try {
         // QA #20/#21: gender null = any gender. Same id (requestId), so a login linked to this leader still works.
         const recreated = await API.post('/leaders', { requestId: leader.id, fullName: leader.fullName, gender: leader.gender || null, grades: leader.grades || [], smsTemplate: leader.smsTemplate || null });
+        for (const sid of moved) { try { await API.del(`/connections/${sid}/${toLeaderId}`); } catch {} }
         let lost = 0;
         for (const sid of studentIds) { try { await API.post('/connections', { studentId: sid, leaderId: recreated.id }); } catch { lost++; } }
         Cache.del('/leaders', '/connections', '/overview', '/at-risk');
@@ -5225,6 +5306,7 @@ async function renderConnect() {
     if (S.page !== _pg) return;
   }
   renderConnectView();
+  if (_aS.missing === undefined) { _aS.missing = null; _loadMissingLeaders().then(() => { if (S.page === _pg && _aS.missing) renderConnectView(); }); } // L6 AD-X4: once per page load
 }
 
 async function loadConnectData(G) {
@@ -5333,7 +5415,8 @@ function renderConnectView() {
         <div style="display:flex;gap:6px">
           ${canEdit?`<button class="btn btn-primary btn-sm" onclick="showAddLeader()">+ Add Leader</button>`:''}
           <button class="btn btn-secondary btn-sm" onclick="exportConnectCSV()" aria-label="Export connections to Excel">Export Excel</button>
-          <button class="btn btn-secondary btn-sm" onclick="showChangeOwnPassword()" aria-label="Change your password">Change Password</button>
+          ${S.user.role !== 'quad' ? `<button class="btn btn-secondary btn-sm" onclick="showChangeOwnPassword()" aria-label="Change your password">Change Password</button>` : ''}
+          ${S.user.role === 'oversight' && _cohortModel() === 'grades-quads' ? `<button class="btn btn-secondary btn-sm" onclick="showQuadPasswords()">Junior/Senior passwords</button>` : ''}
         </div>
       </div>
       <div class="ph-sub">${connectedCount}/${totalStudents} students connected · ${visLeaders.length} leader${visLeaders.length!==1?'s':''}</div>
@@ -5343,6 +5426,7 @@ function renderConnectView() {
       <div class="stat"><div class="stat-v" style="color:var(--ok)">${connectedCount}</div><div class="stat-l">Connected</div></div>
       <div class="stat"><div class="stat-v" style="color:var(--warn)">${Math.max(0, totalStudents - connectedCount)}</div><div class="stat-l">Pending</div></div>
     </div>
+    ${_newYearBanner(Date.now())}${_missingLeadersHtml()}
     ${unallocDrop}
     ${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders" placeholder="Search leaders…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
     ${vgOn ? _vgBar() : gChips ? `<div class="filter-row" role="group" aria-label="Filter by grade">
@@ -7637,7 +7721,7 @@ function parseCSV(csv) {
 // ============================================================
 // ADMIN
 // ============================================================
-let _adminTab = 'import';
+let _adminTab = 'working';
 
 const ADMIN_PATHS = ['/settings', '/accounts/users', '/import/history'];
 let _adminRevalidating = false;
@@ -7651,6 +7735,8 @@ function _revalidateAdmin() {
 }
 async function renderAdmin() {
   if (S.user?.role !== 'admin') { go('home'); return; }
+  // L6 N4: a clean Youth Setup draft reseeds from fresh settings (and its updatedAt), so a save made elsewhere is no false 409.
+  if (!_setupDirty()) { _setupDraft = null; _setupClean = null; }
   const _pg = S.page;
   const allFresh = ADMIN_PATHS.every(p => Cache.get(p) !== null);
   const haveStale = ADMIN_PATHS.every(p => Cache.getStale(p) !== null);
@@ -7673,15 +7759,61 @@ async function renderAdmin() {
   renderAdminView(settings, users, history);
 }
 
-// 2026-10-22 (RV1 B1): 6 tabs, pills on every width (they wrap to 2 rows on a phone); add new admin tabs here only.
-const ADMIN_TABS = [['link','Elvanto link'],['problems','Problems'],['import','Import'],['accounts','Accounts'],['youthsetup','Youth Setup'],['newyear','New Year']];
-// Old tab ids still open (Home links, error-log text): each lights the tab that holds it now. loginActivity stays a sub-view.
-const ADMIN_TAB_HOME = { errors:'problems', unsent:'problems', system:'problems', loginActivity:'accounts', data:'newyear' };
+// L6 AD-X6: four tabs; add new admin tabs here only.
+const ADMIN_TABS = [['working','Is it working?'],['accounts','Accounts'],['youthsetup','Youth Setup'],['startyear','Start of year']];
+// Old tab ids still open (Home links, error-log text, bookmarks): each lights the tab that holds it now. loginActivity and import stay sub-views.
+const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working', system:'working', link:'working', import:'working', newyear:'startyear', data:'startyear', loginActivity:'accounts' };
 let _adminScroll = null; // the Problems section an old id asked for; renderAdminView scrolls to it once
+// L6 CI-X3: Tonight = what went to Elvanto tonight, one row per kind; a kind with problems opens and names them.
+// t: GET /link/tonight (server-scoped); np: L5's GET /intake/new-people `tonight` ({ n, names }), null when off or absent.
+function _tonightHtml(t, np) {
+  const grp = (label, x) => {
+    const p = x.problems || [], rows = p.map((r) => `<div class="tn-row">${esc(r.name || 'Unknown person')} · ${esc(r.reason || 'Not landed yet')}</div>`).join('')
+      + (x.more > 0 ? `<div class="tn-row">and ${Number(x.more)} more</div>` : '');
+    return `<details class="tn-grp"${p.length ? ' open' : ''}><summary>${esc(label)} · ${Number(x.n)}<span>${p.length ? '' : 'All in'}</span></summary>${rows}</details>`;
+  };
+  const nyp = np ? `<details class="tn-grp"><summary>New people · ${Number(np.n)}</summary>${(np.names || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join('')}</details>` : '';
+  return grp('Check-ins', t.checkins) + nyp + grp('Reports', t.reports) + grp('Flow steps', t.flows);
+}
+async function _tonightLoad() {
+  const el = document.getElementById('tonight');
+  if (!el) return;
+  try {
+    // L5's new-people summary may be absent (404) or off: no New people row then.
+    const [t, np] = await Promise.all([API.fresh('/link/tonight', true), _nyOn() ? API.fresh('/intake/new-people', true).catch(() => null) : null]);
+    el.innerHTML = `<div class="card"><div class="lk-sec">Tonight</div>${_tonightHtml(t, np && np.tonight ? np.tonight : null)}</div>`;
+  } catch (e) {
+    el.innerHTML = `<div class="card"><p>Could not load Tonight. Try again.</p><button class="btn btn-secondary btn-sm" onclick="_tonightLoad()">Try again</button></div>`;
+  }
+}
+// The oversight page (More > Tonight); admin sees the same block in Admin > Is it working?.
+async function renderTonight() {
+  setApp(shell(`<div class="ph"><div class="ph-title">Tonight</div></div><div id="tonight">${progBar('Loading')}</div>`));
+  await _tonightLoad();
+}
+// L6 AD-Q1: one Accounts row: name, username, status, then Preview / Edit / Reset password (labels from 1024, icons below).
+function _accRowHtml(u) {
+  const g = _loginGender(u), gc = g === 'female' ? ' acct-girls' : g === 'male' ? ' acct-boys' : '';
+  const live = ['admin', 'oversight', 'quad', 'leader'].includes(u.role), nm = esc(u.displayName);
+  const btn = (click, ic, label, aria) => `<button class="btn btn-ghost btn-sm" onclick="${click}" aria-label="${aria}"><span class="acc-ic">${icS(ic)}</span><span class="acc-lbl">${label}</span></button>`;
+  const acts = !live ? '' : ((u.role === 'quad' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
+    + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
+  return `<div class="li acc-row${gc}"><div class="acc-main"><div class="lk-nm">${nm}</div></div>
+    <div class="lk-d">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div>
+    <div>${live ? statusChip(u.status) : '<span class="lk-d">Retired</span>'}</div><div class="acc-acts">${acts}</div></div>`;
+}
+// L6 AD-Q1: Deactivate / Activate and Delete sit at the foot of the Edit sheet; the protected Admin has neither.
+function _accDangerHtml(u) {
+  if (_isProtectedAdmin(u)) return '';
+  return `<div style="display:flex;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)">
+    <button class="btn btn-secondary btn-sm" onclick="toggleUserStatus('${u.id}','${u.status}')">${u.status === 'active' ? 'Deactivate' : 'Activate'}</button>
+    <button class="btn btn-secondary btn-sm" style="color:var(--bad)" onclick="confirmDelUser('${u.id}')">Delete</button></div>`;
+}
 function _adminTabsHtml(cur) {
   const b = typeof _attnBadges === 'function' ? _attnBadges(_attnMine()) : {}; // Y6b: the Home "Needs attention" counts
   cur = ADMIN_TAB_HOME[cur] || cur;
-  return `<div class="tbbar admin-tabs">${ADMIN_TABS.filter(([id]) => id !== 'link' || _modOn('liveLink')).map(([id, label]) => `<button class="tbbtn ${cur === id ? 'on' : ''}" onclick="switchAdminTab('${id}')">${esc(label)}${b[id] ? ` <span class="pill warn">${Number(b[id])}</span>` : ''}</button>`).join('')}</div>`;
+  b.working = (b.problems || 0) + (b.link || 0); // L6: the link page and Problems both live in Is it working?
+  return `<div class="tbbar admin-tabs adm-tabs">${ADMIN_TABS.map(([id, label]) => `<button class="tbbtn ${cur === id ? 'on' : ''}" onclick="switchAdminTab('${id}')">${esc(label)}${b[id] ? ` <span class="pill warn">${Number(b[id])}</span>` : ''}</button>`).join('')}</div>`;
 }
 async function renderAdminView(settings, users, history) {
   history = history || _adminData.history || [];
@@ -7735,49 +7867,41 @@ async function renderAdminView(settings, users, history) {
       if (role !== 'admin' && rolesEnabled[role] === false) continue;
       body += `<div class="role-group">
         <div class="role-group-header">${roleLabels[role] || role} (${group.length})</div>`;
-      for (const u of group) {
-        // The account named "Admin" is protected: it can always be edited (except
-        // renamed — see showEditUser), but never deactivated or deleted, regardless
-        // of how many other admin accounts exist.
-        const isProtectedAdmin = _isProtectedAdmin(u);
-        const lockTitle = isProtectedAdmin ? (u.status==='active'?`The "${esc(u.displayName)}" account can't be deactivated`:`The "${esc(u.displayName)}" account can't be activated`) : (u.status==='active'?'Deactivate':'Activate');
-        const delTitle = isProtectedAdmin ? `The "${esc(u.displayName)}" account can't be deleted` : `Delete ${esc(u.displayName)}`;
-        // Light gender-tinted background (girls/boys) on grade/quad rows — a
-        // scanning aid, purely cosmetic. _loginGender() already mirrors the
-        // backend's deriveActorGender() (explicit field first, email/quad
-        // fallback), so this reflects the account's real scope, not a guess.
-        const acctGender = _loginGender(u);
-        const acctGenderClass = acctGender === 'female' ? ' acct-girls' : acctGender === 'male' ? ' acct-boys' : '';
-        body += `<div class="li rc rc-row${acctGenderClass}">
-          <div class="rc-main"><div class="lk-nm">${esc(u.displayName)}</div><div class="lk-d">${esc(u.email) + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div></div>
-          <div class="rc-foot rc-icons">${statusChip(u.status)}
-            ${(u.role==='quad'||_isQO(u)) && u.status==='active' ? `<button class="btn btn-ghost btn-sm acct-pv" onclick="confirmEnterPreview('${u.id}')" title="Preview as ${esc(u.displayName)}" aria-label="Preview as ${esc(u.displayName)}">${icS('eye')}</button>` : ''}
-            <button class="btn btn-ghost btn-sm" onclick="showEditUser('${u.id}')" title="Edit account" aria-label="Edit ${esc(u.displayName)}">${icS('edit')}</button>
-            <button class="btn btn-ghost btn-sm" onclick="showSetPassword('${u.id}')" title="Reset password" aria-label="Reset password for ${esc(u.displayName)}">${icS('key')}</button>
-            <button class="btn btn-ghost btn-sm" ${isProtectedAdmin?'disabled':''} onclick="toggleUserStatus('${u.id}','${u.status}')" title="${lockTitle}" aria-label="${lockTitle}">${u.status==='active'?icS('lock'):icS('unlock')}</button>
-            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" ${isProtectedAdmin?'disabled':''} onclick="confirmDelUser('${u.id}')" title="${delTitle}" aria-label="${delTitle}">${icS('trash')}</button>
-          </div>
-        </div>`;
-      }
+      for (const u of group) body += _accRowHtml(u);
       body += '</div>';
     }
+    // L6 N8: a stored role that no longer signs in (e.g. a Grade login) shows as Retired, with nothing to press.
+    const retired = users.filter((u) => !roleOrder.includes(u.role));
+    if (retired.length) body += `<div class="role-group"><div class="role-group-header">Retired (${retired.length})</div>${retired.map(_accRowHtml).join('')}</div>`;
   }
 
   if (_adminTab === 'loginActivity') {
     body += _loginActivityBodyHtml(users);
   }
 
-  if (_adminTab === 'newyear') {
-    body += renderNewYearWizard();
+  if (_adminTab === 'startyear') {
+    body += _startYearHtml();
   }
 
-  // 2026-10-22 (RV1 B1): Problems stacks the three exception queues. Each loader paints its own heading, or nothing.
-  if (_adminTab === 'problems') body += '<div id="unsent-list"></div><div id="err-log">' + progBar('Loading') + '</div><div id="sys-check"></div>';
+  // L6 AD-X6: Is it working? = the link status line, Tonight, then the three exception queues (each loader paints its own
+  // heading, or nothing), then the ways to the link page and Import.
+  if (_adminTab === 'working') {
+    const row = (click, label) => `<button class="btn btn-secondary btn-full" style="justify-content:space-between;text-align:left;margin-top:10px" onclick="${click}"><span>${label}</span><span aria-hidden="true">›</span></button>`;
+    body += '<div id="lk-status"></div><div id="tonight"></div><div id="nc-mark"></div>' /*NOCONSENT-HOOK*/
+      + '<div id="unsent-list"></div><div id="err-log">' + progBar('Loading') + '</div><div id="sys-check"></div>'
+      + (_modOn('liveLink') ? row("go('link-admin')", 'Elvanto link: matching and activity') : '')
+      + (_canImport(S.user) ? row("switchAdminTab('import')", 'Import a file') : '');
+  }
 
   setApp(shell(body));
   if (_adminTab === 'import') _offLoad();
-  if (_adminTab === 'problems') {
+  if (_adminTab === 'working') {
     _usLoad(); _elLoad(); renderSystemCheck();
+    if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
+    if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
+  }
+  if (_adminTab === 'startyear' && _modOn('idChecks')) { // L6 AD-X1: leaders not on track (overdue, never, due soon)
+    API.get('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = String(((d && d.leaders) || []).filter((r) => r.status !== 'onTrack').length); }).catch(() => {});
   }
   const scrollEl = _adminScroll && document.getElementById(_adminScroll); // a Problems section, or a Youth Setup field (ID Checks start date)
   if (scrollEl) { const fld = scrollEl.tagName === 'INPUT'; scrollEl.scrollIntoView({ block: fld ? 'center' : 'start' }); if (fld) scrollEl.focus(); }
@@ -7803,6 +7927,7 @@ function _laOrder(users) {
   });
 }
 function _laFilterUsers(users, mode, nowMs) {
+  users = users.filter((u) => u.status === 'active' && u.role !== 'quad'); // L6 AD-Q6: shared Junior/Senior logins are not personal
   if (mode === 'never') return users.filter(u => _laLastMs(u) === -Infinity);
   if (mode === 'quiet') return users.filter(u => _laLastMs(u) < nowMs - 30 * 86400000);
   return users;
@@ -8094,175 +8219,49 @@ async function usDelete(id) {
   _usPaint();
 }
 
-// ── New Year Data Refresh wizard ──
-// A gated, in-order checklist through the existing pieces needed to roll the
-// platform into a new year: export the current allocations, back up every
-// saved Connection Audit year, wipe last year's data (including the Connection
-// Audit itself — Full Reset now leaves NO student data anywhere in the app),
-// re-import fresh attendance, restore allocations, then reload the Connection
-// Audit backup. Nothing here is a new capability except the audit backup/
-// restore pair — it's the existing Export/Reset/Import endpoints walked in the
-// one order that actually works, since Full Reset (step 3) deletes the leaders
-// that step 5's allocation import needs to match against, and re-importing the
-// lifegroup CSV (step 4) is what recreates them.
-// r22 L3: only Full Reset is gated (behind the three exports). Every other step is
-// always open, so a reload or a trip to Import mid-run never strands the admin.
-// State is deliberately in-memory only (session-based) — re-opening this tab
-// always starts a fresh run; there's no reliable way to know from the server
-// whether a past export was actually saved somewhere by the admin.
-let _wiz = { step1Done: false, prayersExportDone: false, prayersDeleteOk: false, step2Done: false, step3Done: false, step5Done: false, step6Done: false };
-function _wizReset() { _wiz = { step1Done: false, prayersExportDone: false, prayersDeleteOk: false, step2Done: false, step3Done: false, step5Done: false, step6Done: false }; }
-function renderWizard() { renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
-
-function _wizStepCard(n, title, desc, bodyHtml, done, locked) {
-  return `<div class="card" style="margin-bottom:10px${locked ? ';opacity:.5' : ''}">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-      <div style="width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:var(--f-12);font-weight:800;background:${done ? 'var(--ok)' : 'var(--surface-2)'};color:${done ? '#fff' : 'var(--ink-2)'}">${done ? '✓' : n}</div>
-      <div style="font-size:var(--f-13);font-weight:700">${esc(title)}</div>
-    </div>
-    <div class="help-text" style="margin-bottom:10px">${esc(desc)}</div>
-    ${locked ? '' : bodyHtml}
-  </div>`;
+// ── Start of year (L6 AD-X1, replaces the New Year wizard) ──
+// Elvanto moves students up and graduates Year 12s, so the year roll-over is a short list of human jobs. Ticks are this
+// browser's own note (localStorage, per year); pressing a row's button never ticks it. Full Reset lives in Youth Setup,
+// Danger zone (doFullReset).
+function _soyRows() {
+  return [['grades', "Check each leader's grades", 'Open leaders', "go('leaders')"],
+    ['left', 'Remove leaders who have left', 'Open leaders', "go('leaders')"],
+    _cohortModel() === 'grades-quads' ? ['pw', 'Change the four Junior/Senior passwords', 'Change', 'showQuadPasswords()'] : null,
+    _modOn('idChecks') ? ['ic', 'ID checks due this term: <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
 }
-
-function renderNewYearWizard() {
-  const caOn = !(S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules && S.settings.ministryConfig.modules.connectionAudit === false);
-  const skippedCard = `<div class="alert al-info">Skipped — Connection Audit is disabled for this deployment.</div>`;
-  const prayersOn = _prayersOn();
-  // Prayers off: they are still saved, and the Full Reset deletes them. The export is off too,
-  // so the admin either turns Prayers on to export, or ticks that they can go (T4).
-  const prayersSkippedCard = `<div class="alert al-warn" style="margin-bottom:8px">Prayers are switched off but still saved. Turn Prayers on and export them, or tick to confirm they can be deleted.</div>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${_wiz.prayersDeleteOk ? 'checked' : ''} onchange="_wiz.prayersDeleteOk=this.checked;renderWizard()"> <span>The saved prayers can be deleted</span></label>`;
-  const prayersSatisfied = prayersOn ? _wiz.prayersExportDone : !!_wiz.prayersDeleteOk;
-  // When CA is off, steps 2 and 6 (audit backup/restore) count as satisfied
-  // for gating purposes without any action — nothing to back up or restore.
-  const step2Satisfied = caOn ? _wiz.step2Done : true;
-  const step6Satisfied = caOn ? _wiz.step6Done : true;
-
-  let b = `<div class="card" style="margin-bottom:10px">
-    <div style="font-size:var(--f-13);color:var(--ink-2)">Do these in order. Full Reset unlocks after the three exports.</div>
-    <div style="font-size:var(--f-13);color:var(--ink-2);margin-top:6px">Bus consent forms count for one calendar year: every rider shows No consent from 1 January.</div>
-  </div>`;
-
-  b += _wizStepCard(1, 'Export Allocations',
-    "Downloads a CSV of every student–leader allocation (you'll re-import it in step 6).",
-    `<button class="btn btn-secondary btn-full" onclick="wizStep1()">Export Allocations</button>`,
-    _wiz.step1Done, false);
-
-  // A Full Reset (step 4) cascade-deletes prayers along with the students they're
-  // attached to, so they must be exported before it — same reasoning as allocations.
-  b += _wizStepCard(2, 'Export Prayers',
-    "Downloads a CSV of every prayer request (you'll re-import it in step 6, alongside allocations).",
-    prayersOn ? `<button class="btn btn-secondary btn-full" onclick="wizStepPrayersExport()">Export Prayers</button>` : prayersSkippedCard,
-    prayersSatisfied, false);
-
-  b += _wizStepCard(3, 'Export Connection Audit Data',
-    "Downloads a full backup of every saved Connection Audit year, so it survives the Full Reset in step 4. You'll re-load it in step 7, once the roster is rebuilt.",
-    caOn ? `<button class="btn btn-secondary btn-full" onclick="wizStep2()">Export Connection Audit Data</button>` : skippedCard,
-    step2Satisfied, false);
-
-  // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in a JS string in onclick).
-  const resetText = 'Permanently deletes all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved bus addresses for students, My car settings for leaders and flow assignments. Bus guests keep their addresses. Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms). Accounts are kept. This cannot be undone.';
-  b += _wizStepCard(4, 'Full Reset', resetText + (_modOn('idChecks') ? " ID-check history is kept. Leaders are deleted, so it moves to Archived leaders' history in More, ID Checks." : ''),
-    `<button class="btn btn-danger btn-full" onclick="confirmType({title:'Full Reset?',word:'RESET',danger:true,body:'${resetText}${_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : ''}',onConfirm:wizStep3Confirmed})">Full Reset</button>`,
-    _wiz.step3Done, !_wiz.step1Done || !step2Satisfied || !prayersSatisfied);
-
-  b += _wizStepCard(5, "Re-import this year's attendance",
-    'Go to the Import screen and upload the new Service and Group attendance exports. This also recreates any leader tagged "(leader)" in the group export — needed before step 6 can match allocations back on.',
-    '', false, false);
-
-  b += _wizStepCard(6, prayersOn ? 'Import Allocations & Prayers' : 'Import Allocations',
-    prayersOn ? "Re-import the allocations CSV from step 1 to restore every student–leader pairing, and the prayers CSV from step 2 to restore prayer history, onto the freshly imported roster."
-      : "Re-import the allocations CSV from step 1 to restore every student–leader pairing onto the freshly imported roster.",
-    `<label class="btn btn-secondary btn-full" style="cursor:pointer">Import Allocations
-      <input type="file" accept=".csv,.xlsx" style="display:none" onchange="wizHandleAllocationImportFile(this)">
-    </label>
-    <div id="alloc-import-status" style="margin-top:8px"></div>${prayersOn ? `
-    <label class="btn btn-secondary btn-full" style="cursor:pointer;margin-top:8px">Import Prayers
-      <input type="file" accept=".csv,.xlsx" style="display:none" onchange="handlePrayerImportFile(this)">
-    </label>
-    <div id="prayer-import-status" style="margin-top:8px"></div>` : ''}`,
-    _wiz.step5Done, false);
-
-  b += _wizStepCard(7, 'Re-import Connection Audit Data',
-    "Re-load the Connection Audit backup from step 3 so past years are available again for comparison.",
-    caOn ? `<label class="btn btn-secondary btn-full" style="cursor:pointer">Re-import Connection Audit Data
-      <input type="file" accept=".json" style="display:none" onchange="wizHandleAuditImportFile(this)">
-    </label>
-    <div id="audit-import-status" style="margin-top:8px"></div>` : skippedCard,
-    step6Satisfied, false);
-
-  return b;
+function _soyTicks(year) {
+  try { const v = JSON.parse(localStorage.getItem('ysc.soy.' + year) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
 }
-
-async function wizStep1() {
-  const exportOk = await exportAllocationsCSV();
-  if (!exportOk) return;
-  _wiz.step1Done = true;
-  renderWizard();
+function _soyTick(id, on) {
+  const y = _siteDay(Date.now()).slice(0, 4), t = _soyTicks(y).filter((x) => x !== id);
+  if (on) t.push(id);
+  try { localStorage.setItem('ysc.soy.' + y, JSON.stringify(t)); } catch {}
+  if (_adminData) renderAdminView(_adminData.settings, _adminData.users, _adminData.history);
 }
-
-async function wizStepPrayersExport() {
-  const exportOk = await exportPrayersCSV();
-  if (!exportOk) return;
-  _wiz.prayersExportDone = true;
-  renderWizard();
+function _startYearHtml() {
+  const rows = _soyRows(), ticks = _soyTicks(_siteDay(Date.now()).slice(0, 4)), done = rows.filter((r) => ticks.includes(r[0])).length;
+  return `<div class="card"><div class="lk-sec" style="display:flex;justify-content:space-between"><span>Start of year</span><span class="lk-d">${done} of ${rows.length} done</span></div>
+    <p class="lk-sub">Elvanto moves students up a grade and graduates Year 12s by itself. These are the human jobs.</p>
+    ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1;min-height:44px">
+      <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
+      <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
+    ${_busOn() ? '<p class="lk-sub">Bus consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
-
-async function wizStep2() {
-  try {
-    const audits = await API.get('/audits/export-all');
-    const payload = { exportedAt: new Date().toISOString(), audits };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `connection-audit-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-    URL.revokeObjectURL(url);
-    toast(`Exported ${audits.length} audit year${audits.length !== 1 ? 's' : ''}`);
-    _wiz.step2Done = true;
-    renderWizard();
-  } catch (e) { toast('Export failed: ' + e.message); }
+// r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
+function doFullReset() {
+  const t = 'Permanently deletes all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved bus addresses for students, My car settings for leaders and flow assignments. Bus guests keep their addresses. Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms). Accounts are kept. This cannot be undone.'
+    + (_modOn('idChecks') ? ' ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, ID Checks.' : '')
+    + (_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : '');
+  confirmType({title:'Full Reset?', word:'RESET', danger:true, body:t, onConfirm:_fullResetGo});
 }
-
-async function wizStep3Confirmed() {
+async function _fullResetGo() {
   try {
     await API.post('/admin/reset', { force: true, confirmWipe: CONFIRM_WIPE_STRING });
     Cache.clear();
     if (window.CA) CA.reset(); /*CA-HOOK*/
-    toast('✓ Full reset complete');
-    _wiz.step3Done = true;
-    renderWizard();
+    toast('Full reset complete');
+    switchAdminTab('youthsetup');
   } catch (e) { toastErr(e.message); }
-}
-
-function wizHandleAuditImportFile(input) {
-  const f = input.files[0];
-  if (!f) return;
-  const statusEl = document.getElementById('audit-import-status');
-  statusEl.innerHTML = `<div class="alert al-info"><div class="spin" style="margin-right:8px"></div>Reading backup…</div>`;
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    let audits;
-    try {
-      const parsed = JSON.parse(e.target.result);
-      audits = Array.isArray(parsed) ? parsed : parsed.audits;
-      if (!Array.isArray(audits)) throw new Error('Not a Connection Audit backup file');
-    } catch (err) { statusEl.innerHTML = `<div class="alert al-err">${esc((err && err.message) || 'Could not read this file')}</div>`; return; }
-    statusEl.innerHTML = `<div class="alert al-info">Found ${audits.length} audit year${audits.length !== 1 ? 's' : ''}. Importing…</div>`;
-    try {
-      const { imported } = await API.post('/audits/import-all', audits, 90000);
-      Cache.del('/audits');
-      statusEl.innerHTML = `<div class="alert al-ok">✓ Restored ${imported} audit year${imported !== 1 ? 's' : ''}</div>`;
-      _wiz.step6Done = true;
-      renderWizard();
-    } catch (err) { statusEl.innerHTML = `<div class="alert al-err">${esc(err.message)}</div>`; }
-  };
-  reader.readAsText(f);
-}
-
-function wizHandleAllocationImportFile(input) {
-  const f = input.files[0];
-  if (f) processAllocationImport(f, () => { _wiz.step5Done = true; renderWizard(); });
 }
 
 // ── Youth Setup (Admin tab) ──
@@ -8293,7 +8292,8 @@ let _logoModeOverride = null;
 // Which collapsible cards are expanded — keyed by card id, persists across the
 // full-body re-renders every field edit triggers (renderAdminView), so editing
 // a field inside an open card doesn't collapse it back.
-let _setupOpen = {};
+const _SETUP_OPEN_DEFAULT = { modules: true, service: true };
+let _setupOpen = { ..._SETUP_OPEN_DEFAULT };
 function _setupToggle(id) { _setupOpen[id] = !_setupOpen[id]; _setupRerender(); }
 function _setupRerender() { renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
 // headerActionHtml (optional) renders in the same row as the title, right-
@@ -8563,14 +8563,16 @@ function _setupPatch(draft, base) {
   else delete mc.logins;
   if (now.prayers !== b.prayers) { mc.modules = { ...(mc.modules || {}), prayers: now.prayers }; expect.prayers = b.prayers; }
   else if (mc.modules) { delete mc.modules.prayers; if (!Object.keys(mc.modules).length) delete mc.modules; }
-  // I1: an alert switch follows its parent off (it shows greyed and unticked), so turning Notices or Lifegroup report off saves.
+  // I1 / L6 AD-X3: a switch follows what it needs off (it shows greyed and unticked), so turning that off saves.
   const md = mc.modules;
-  if (md) for (const [k, ok] of [['birthdayAlerts', md.notices === 'on'], ['lifegroupReminders', md.notices === 'on' && _setupModuleMode(md, 'lifegroupReport') !== 'off']]) if (!ok && md[k] === 'on') md[k] = 'off';
+  if (md) for (const k of Object.keys(_SETUP_NEEDS)) if (_setupNeed(md, k) && (md[k] === true || md[k] === 'on' || md[k] === 'admin')) md[k] = md[k] === true ? false : 'off';
   return Object.keys(expect).length ? { ministryConfig: mc, expect } : { ministryConfig: mc };
 }
 function _ensureSetupDraft(settings) {
   if (_setupDraft == null && settings && settings.ministryConfig) { // QA 22: a failed load must not seed an empty draft
     _setupBase = _setupBaseOf(settings && settings.ministryConfig);
+    _setupBaseAt = settings.updatedAt || null; // BK-B2: a save after another device's save is refused
+    _setupErr = null;
     _setupDraft = JSON.parse(JSON.stringify((settings && settings.ministryConfig) || {}));
     _setupServiceMinAttendance = (settings && settings.serviceMinAttendance) ?? 100;
     _setupTermGapDays = (settings && settings.termGapDays) ?? 14;
@@ -8581,9 +8583,13 @@ function _ensureSetupDraft(settings) {
 }
 
 async function saveMinistrySetup(confirmIntakeOff) {
-  try {
+  // L6 T13: busy() on the bar's Save (its Saved tick only on a resolved PATCH); a refusal is drawn as lines under the bar.
+  const btn = globalThis.document && document.getElementById('setup-save');
+  _setupErr = null;
+  const save = async () => {
     const res = await API.patch('/settings', {
       ..._setupPatch(_setupDraft, _setupBase),
+      expectUpdatedAt: _setupBaseAt || undefined,
       serviceMinAttendance: _setupServiceMinAttendance,
       termGapDays: _setupTermGapDays,
       ...(confirmIntakeOff ? { confirmIntakeOff: true } : {}),
@@ -8593,6 +8599,7 @@ async function saveMinistrySetup(confirmIntakeOff) {
     // page stays live until the re-render, and a tap there must not start from {}).
     _setupDraft = JSON.parse(JSON.stringify(fresh.ministryConfig || {}));
     _setupBase = _setupBaseOf(fresh.ministryConfig);
+    _setupBaseAt = fresh.updatedAt || null;
     _setupElv = null;
     _setupClean = _setupState();
     Cache.del('/settings');
@@ -8610,7 +8617,43 @@ async function saveMinistrySetup(confirmIntakeOff) {
     ]);
     _adminData = { settings, users, history };
     await renderAdminView(settings, users, history);
-  } catch (e) { if (e.code === 'INTAKE_OFF_CONFIRM') _setupIntakeOffConfirm(); else toastErr(e.message); } // a module refusal is plain text
+  };
+  try { await (btn ? busy(btn, save) : save()); }
+  catch (e) {
+    if (e.code === 'INTAKE_OFF_CONFIRM') { _setupIntakeOffConfirm(); return; }
+    _setupErr = { code: e.code || '', message: e.message || 'Something went wrong. Try again.' };
+    _setupRerender();
+  }
+}
+// VA-B2: a refusal is one line per sentence (the server joins its problems into one message).
+function _setupErrLines(msg) { return String(msg || '').split(/(?<=\.)\s+/).map((x) => x.trim()).filter(Boolean); }
+let _setupErr = null; // the last refused save { code, message }; cleared on the next save or a fresh draft
+let _setupBaseAt = null; // settings.updatedAt the draft was read at (BK-B2)
+function _setupErrHtml() {
+  const e = _setupErr;
+  if (!e) return '';
+  const box = (inner) => `<div class="alert" role="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">${inner}</div>`;
+  if (e.code === 'SETTINGS_CHANGED') return box(`Setup changed on another device. Reload. <button type="button" class="btn btn-secondary btn-sm" onclick="_setupReload()">Reload</button>`);
+  // VA-B3: a save that needs the Elvanto forms first offers the way there.
+  const elv = /Fill in Elvanto for this location/.test(e.message) ? ` <button type="button" class="btn btn-secondary btn-sm" onclick="_setupGoElvanto()">Go to Elvanto forms</button>` : '';
+  const lines = _setupErrLines(e.message).map((l) => '<li>' + esc(l) + '</li>').join('');
+  return box(`<ul style="margin:0;padding-left:18px">${lines}</ul>${elv}`);
+}
+function _setupGoElvanto() {
+  _setupOpen.advanced = true;
+  _setupRerender();
+  const el = document.getElementById('setup-elvanto');
+  if (el) el.scrollIntoView({ block: 'start' });
+}
+// The stale-tab way out: drop the draft and read the saved setup again.
+async function _setupReload() {
+  try {
+    Cache.del('/settings');
+    const settings = await API.get('/settings');
+    _setupDraft = null; _setupClean = null; _setupErr = null;
+    _adminData = { ..._adminData, settings };
+    _setupRerender();
+  } catch (e) { toastErr(e.message); }
 }
 
 // Login style (2026-10-27): one control for the stored cohort model, Quad/Grade roles and logins.simple. Pure.
@@ -8637,11 +8680,9 @@ function _setupNoticesHtml(md, style) {
   if (style !== 'junior-senior') return '';
   md = md || {};
   // Leader alerts (2026-11-06): two more switches under Notices, greyed with a reason while what they need is off (the server resolves them off too).
-  const lgr = md.lifegroupReport, lgrOn = lgr === 'on' || lgr === 'admin' || lgr === true;
-  const alertSwitch = (k, label, tip, why) => `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:${why ? 'default' : 'pointer'}"><input type="checkbox" id="setup-${k}" ${!why && md[k] === 'on' ? 'checked' : ''} ${why ? 'disabled' : ''} onchange="_setupSet('modules.${k}', this.checked ? 'on' : 'off')"> <span>${label} ${helpTip(tip)}${why ? `<span class="help-text" style="display:block;margin:0">${why}</span>` : ''}</span></label>`;
-  return `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="setup-notices" ${md.notices === 'on' ? 'checked' : ''} onchange="_setupSet('modules.notices', this.checked ? 'on' : 'off')"> <span>Notices ${helpTip("Admin and oversight send a message to the four Junior/Senior logins (Junior or Senior, Guys or Girls). Shows under More and on Home for 24 hours. Off by default. Notices already sent are kept.")}</span></label>`
-    + alertSwitch('birthdayAlerts', 'Birthday alerts', "A phone alert at 8 am when a student a leader is connected to has a birthday. Each leader picks it on their phone under More, Notices. Off by default.", md.notices === 'on' ? '' : 'Needs Notices. Turn Notices on first.')
-    + alertSwitch('lifegroupReminders', 'Lifegroup report reminders', "A phone alert to a lifegroup's leaders 2 hours after it meets, when its report isn't in yet. Off by default.", md.notices !== 'on' ? 'Needs Notices. Turn Notices on first.' : lgrOn ? '' : 'Needs Lifegroup report. Turn Lifegroup report on first (Elvanto for this location below).');
+  return _setupSw('notices', 'Notices', 'Admin and oversight send a message to the four Junior/Senior logins.', md.notices === 'on', "_setupSet('modules.notices', this.checked ? 'on' : 'off')")
+    + _setupSw('birthdayAlerts', 'Birthday alerts', 'A phone alert at 8 am on a connected student birthday.', md.birthdayAlerts === 'on', "_setupSet('modules.birthdayAlerts', this.checked ? 'on' : 'off')", _setupNeed(md, 'birthdayAlerts'), true)
+    + _setupSw('lifegroupReminders', 'Lifegroup report reminders', 'A phone alert 2 hours after a lifegroup meets, when its report is not in.', md.lifegroupReminders === 'on', "_setupSet('modules.lifegroupReminders', this.checked ? 'on' : 'off')", _setupNeed(md, 'lifegroupReminders'), true);
 }
 function _youthSetupBody(settings, users) {
   _ensureSetupDraft(settings);
@@ -8692,7 +8733,34 @@ function _youthSetupBody(settings, users) {
 
   // 2026-10-27: Login style replaces the cohort model, the Grade/Quad toggles, Junior/Senior logins, the presets row and
   // the account-layout button. The stored fields stay; _applyLoginStyle writes them.
-  let b = (_setupDirty() ? `<div style="position:sticky;top:var(--hdr-h,0);z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-tint);border-radius:10px;padding:8px 12px;margin-bottom:10px"><b style="font-size:var(--f-13)">Unsaved changes</b><button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` : '') + _setupCard('structure', 'Structure & Roles', `
+  // L6 T13 (VA-B4, DS-B2): the one Save control, always in the page (reserved height) so nothing shifts when it appears.
+  let b = `<div class="setup-bar${_setupDirty() ? ' dirty' : ''}"><span class="lk-d">Unsaved changes</span><button type="button" id="setup-save" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` + _setupErrHtml()
+    + _setupCard('modules', 'Modules', `
+    ${_setupSw('connectionAudit', 'Connection Audit', 'A yearly report of how students move from first contact to committed.', mv('connectionAudit'), "_setupSet('modules.connectionAudit', this.checked)", _setupNeed(md, 'connectionAudit'))}
+    ${_setupSw('lifegroups', lv('smallGroupPlural'), 'Small-group attendance and stats.', mv('lifegroups'), "_setupSet('modules.lifegroups', this.checked)")}
+    ${_setupSw('prayers', 'Prayers', 'Prayer requests for students, or general ones. Saved prayers are kept when off.', mv('prayers') !== false, '_setupPrayersToggle(this)')}
+    ${_setupSw('busMinistry', lv('busMinistry'), 'Plan drop-home car runs after the service.', mv('busMinistry'), "_setupSet('modules.busMinistry', this.checked)")}
+    ${_setupSw('busConsentForm', 'Public consent form', 'Parents fill in the bus consent form on Elvanto.', mv('busConsentForm') !== false, "_setupSet('modules.busConsentForm', this.checked)", _setupNeed(md, 'busConsentForm'), true)}
+    ${_setupNoticesHtml(md, style)}
+    ${_setupSw('idchecks', 'ID Checks', "A record of each leader's ID check, with a reminder when the next one is due.", mv('idChecks') === 'on', "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')")}
+    ${mv('idChecks') === 'on' ? `<div class="fg"><label class="fl" for="setup-idchecks-start">First check cycle starts</label><input type="date" class="fi" id="setup-idchecks-start" value="${esc(String((cfg.idChecks || {}).cycleStart || ''))}" onchange="_setupSet('idChecks.cycleStart', this.value)"></div>
+    <div class="fg"><label class="fl" for="setup-idchecks-months">Months between checks</label><input type="number" class="fi" id="setup-idchecks-months" min="1" max="12" value="${esc(String((cfg.idChecks || {}).intervalMonths || 6))}" onchange="_setupSet('idChecks.intervalMonths', Math.min(12, Math.max(1, parseInt(this.value, 10) || 6)))"></div>` : ''}
+    ${_setupElvantoModulesHtml(md)}
+    ${_setupFlowHiddenHtml(md)}
+    ${_setupIntakeHtml(md)}
+    ${_setupSw('digest', 'Digest email', 'The weekly summary email the console sends.', mv('digest') !== false, "_setupSet('modules.digest', this.checked)")}
+    ${_setupSw('camp', 'Camp', 'The camp import and camp Messenger jobs in the console.', mv('camp') !== false, "_setupSet('modules.camp', this.checked)")}`);
+
+  b += _setupCard('service', 'Service', `
+    <div class="fg"><label class="fl" for="fl-service-day">Service day ${helpTip('The night your main service runs, e.g. Friday. The app uses it to work out terms and the Home screen\'s "Not Seen Last…" reminders.')}</label>
+      <select id="fl-service-day" class="fs" onchange="_setupSetNum('structure.serviceDayOfWeek', this.value)">${dayOpts}</select></div>
+    <div class="fg"><label class="fl" for="fl-consent-closes-at">Consent closes at ${helpTip('The time on the service day when parents can no longer reply to the consent text, e.g. 09:00.')}</label>
+      <input id="fl-consent-closes-at" class="fi" type="time" value="${esc(st.consentCutoff != null ? st.consentCutoff : dst.consentCutoff)}" onchange="_setupSet('structure.consentCutoff', this.value)"></div>
+    `);
+
+  // AD-X3 / AD-?4 A: everything set once (and the copy to another location) folds into one closed card.
+  b += _setupCard('advanced', 'Advanced (set once)', `
+    <div class="help-text" style="margin-bottom:8px">Names, colours, words, Elvanto forms, time zone, attendance rules, copy to another location</div>
     <div class="fg"><label class="fl" for="fl-login-style">Login style ${helpTip(loginStyleTip)}</label>
       <select id="fl-login-style" class="fs" onchange="_setupSetLoginStyle(this.value)">
         ${[['junior-senior', 'Junior/Senior'], ['oversight-leaders', 'Oversight and leaders']].map(([v, l]) => `<option value="${v}" ${style === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -8706,14 +8774,10 @@ function _youthSetupBody(settings, users) {
     <div class="help-text" style="margin-bottom:8px">Admin is always on. Turning a role off switches off its logins when you save.</div>
     ${adminRoleRow}
     ${roleToggleRows}
-    <div class="sh" style="margin:16px 0 8px">Service and attendance</div>
-    <div class="fg"><label class="fl" for="fl-service-day">Service day ${helpTip('The night your main service runs, e.g. Friday. The app uses it to work out terms and the Home screen\'s "Not Seen Last…" reminders.')}</label>
-      <select id="fl-service-day" class="fs" onchange="_setupSetNum('structure.serviceDayOfWeek', this.value)">${dayOpts}</select></div>
+    <div class="sh" style="margin:16px 0 8px">Time zone and attendance</div>
     <div class="fg"><label class="fl" for="fl-time-zone">Time zone ${helpTip('Where this location is, e.g. Australia/Brisbane. Every date and time in the app uses it.')}</label>
       <input id="fl-time-zone" class="fi" list="setup-tz" value="${esc(st.timeZone != null ? st.timeZone : dst.timeZone)}" onchange="_setupSet('structure.timeZone', this.value.trim())">
       <datalist id="setup-tz">${['Australia/Adelaide', 'Australia/Brisbane', 'Australia/Darwin', 'Australia/Hobart', 'Australia/Melbourne', 'Australia/Perth', 'Australia/Sydney'].map((z) => `<option value="${z}">`).join('')}</datalist></div>
-    <div class="fg"><label class="fl" for="fl-consent-closes-at">Consent closes at ${helpTip('The time on the service day when parents can no longer reply to the consent text, e.g. 09:00.')}</label>
-      <input id="fl-consent-closes-at" class="fi" type="time" value="${esc(st.consentCutoff != null ? st.consentCutoff : dst.consentCutoff)}" onchange="_setupSet('structure.consentCutoff', this.value)"></div>
     <div class="form-row">
       <div class="fg"><label class="fl" for="fl-min-attendance-for-a-valid-service">Min attendance for a valid service ${helpTip('A ' + esc(_serviceDayName()) + ' with fewer people than this is treated as a holiday or break, and left out of averages and attendance rates.')}</label>
         <input id="fl-min-attendance-for-a-valid-service" class="fi" type="number" min="0" max="2000" value="${_setupServiceMinAttendance}" onchange="_setupSetMinAtt(this.value)">
@@ -8721,9 +8785,7 @@ function _youthSetupBody(settings, users) {
       <div class="fg"><label class="fl" for="fl-term-gap-days">Term Gap (days) ${helpTip('If this many days pass with no services, the app treats it as the start of a new term (e.g. over the school holidays).')}</label>
         <input id="fl-term-gap-days" class="fi" type="number" min="1" max="90" value="${_setupTermGapDays}" onchange="_setupSetTermGap(this.value)">
       </div>
-    </div>`);
-
-  b += _setupCard('branding', 'Branding', `
+    </div>    <div class="sh" style="margin:16px 0 8px">Branding</div>
     <div class="fg"><label class="fl" for="fl-ministry-name">Ministry name ${helpTip('Shown under the app name on the login screen.')}</label>
       <input id="fl-ministry-name" class="fi" value="${esc(bv('ministryName'))}" onchange="_setupSet('branding.ministryName', this.value)"></div>
     <div class="fg"><label class="fl" for="fl-app-name">App name ${helpTip('The name shown at the top of the app, in the browser tab, and when installed on a phone\'s home screen.')}</label>
@@ -8731,9 +8793,9 @@ function _youthSetupBody(settings, users) {
     <div class="fg"><label class="fl" for="fl-short-name">Short name ${helpTip('The label under the icon when installed on a phone\'s home screen — keep it short so it isn\'t cut off.')}</label>
       <input id="fl-short-name" class="fi" value="${esc(bv('shortName'))}" onchange="_setupSet('branding.shortName', this.value)"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${[['accent','Accent'],['accentDark','Accent dark'],['accentLight','Accent light'],['navy','Navy']].map(([k,lab])=>
+      ${[['accent','Accent','_setupSetAccent(this.value)'],['navy','Navy',"_setupSet('branding.navy', this.value)"]].map(([k,lab,colourChange])=>
         `<div class="fg" style="flex:1;min-width:120px"><label class="fl">${lab}</label>
-          <input type="color" value="${esc(bv(k))}" style="width:100%;height:38px;padding:2px;border-radius:8px;border:1px solid var(--line)" onchange="_setupSet('branding.${k}', this.value)"></div>`).join('')}
+          <input type="color" value="${esc(bv(k))}" style="width:100%;height:38px;padding:2px;border-radius:8px;border:1px solid var(--line)" onchange="${colourChange}"></div>`).join('')}
     </div>
     <div class="fg"><label class="fl">Logo ${helpTip('Choose how your logo appears: the app\'s default mark, or a photo you upload and crop.')}</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -8756,44 +8818,29 @@ function _youthSetupBody(settings, users) {
           <div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('appName'))}</div>
           <div style="font-size:var(--f-12);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('ministryName'))}</div>
         </div>
-      </div></div>`);
-
-  b += _setupCard('terminology', 'Terminology', `
+      </div></div>    <div class="sh" style="margin:16px 0 8px">Terminology</div>
     <div class="help-text" style="margin-bottom:8px">Rename the words the app uses to match your ministry.</div>
     <div class="fg"><label class="fl" for="fl-small-group-singular">Small group (singular) ${helpTip('The word for your small groups, e.g. "Lifegroup". The plural is worked out automatically. Used throughout the app: Home, Trends, My Connections, Health, and every export that mentions small groups.')}</label><input id="fl-small-group-singular" class="fi" value="${esc(lv('smallGroup'))}" onchange="_setupSetSmallGroup(this.value)"></div>
     <div class="fg"><label class="fl" for="fl-service-main-gathering">Service / main gathering ${helpTip('The name for your main weekly gathering, e.g. "Youth". Used throughout the app: Home, Trends, Health, Student Search, exports, and the Connection Audit reports.')}</label><input id="fl-service-main-gathering" class="fi" value="${esc(lv('service'))}" onchange="_setupSet('labels.service', this.value)"></div>
-    <div class="fg"><label class="fl" for="fl-service-night-wording">Service night wording ${helpTip('What your main service is called in Elvanto, e.g. "Friday Nights". Shown in the app\'s step-by-step Elvanto export instructions so they match what you\'ll actually see there.')}</label><input id="fl-service-night-wording" class="fi" value="${esc(lv('serviceNight'))}" onchange="_setupSet('labels.serviceNight', this.value)"></div>
     <div class="fg"><label class="fl" for="fl-grade-word">Grade word ${helpTip('Swaps the word "Grade" for "Year" everywhere a grade number is shown, e.g. logins, student lists, and search.')}</label>
       <select id="fl-grade-word" class="fs" onchange="_setupSet('structure.gradeLabel', this.value)">
         ${['Grade','Year'].map(w=>`<option ${gLabel===w?'selected':''}>${w}</option>`).join('')}
       </select></div>
     <div class="fg"><label class="fl" for="fl-group-name-prefixes-to-strip">Group-name prefixes to strip ${helpTip('Text removed from the start of small-group names when shown in the app, one per line, e.g. "Brisbane - YS - ". Used on the Connection Audit lifegroup tab and its slide deck.')}</label>
       <textarea id="fl-group-name-prefixes-to-strip" class="fi" rows="2" onchange="_setupSetList('labels.groupNameStrip', this.value)">${esc((lv('groupNameStrip') || []).join('\n'))}</textarea></div>
-    <div class="fg"><label class="fl" for="fl-bus-ministry">Bus Ministry ${helpTip('The name shown for the Bus Ministry module, e.g. on the Home tile and its screens.')}</label><input id="fl-bus-ministry" class="fi" value="${esc(lv('busMinistry'))}" onchange="_setupSet('labels.busMinistry', this.value)"></div>`);
-
-  b += _setupCard('modules', 'Modules & Import', `
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('connectionAudit')?'checked':''} onchange="_setupSet('modules.connectionAudit', this.checked)"> <span>Connection Audit ${helpTip('A yearly report (Data tab) showing how students move from first contact to committed. Needs extra uploads — a New Person form, a Decision form, and Student Team attendance — on top of normal attendance. Turn off if your ministry doesn\'t run those forms.')}</span></label>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('lifegroups')?'checked':''} onchange="_setupSet('modules.lifegroups', this.checked)"> <span>${esc(lv('smallGroupPlural'))} ${helpTip('Small-group attendance tracking and stats. Turn off for ministries with no small groups.')}</span></label>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('prayers')!==false?'checked':''} onchange="_setupPrayersToggle(this)"> <span>Prayers ${helpTip("Prayer requests for students, or general ones. Turn off to hide Prayers from every login. Prayers already saved are kept.")}</span></label>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('busMinistry')?'checked':''} onchange="_setupSet('modules.busMinistry', this.checked)"> <span>${esc(lv('busMinistry'))} ${helpTip("Plan drop-home car runs after your service. Off by default.")}</span></label>
-    ${_setupNoticesHtml(md, style)}
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="setup-idchecks" ${mv('idChecks') === 'on' ? 'checked' : ''} onchange="_setupSet('modules.idChecks', this.checked ? 'on' : 'off')"> <span>ID Checks ${helpTip("Oversight and admin keep a record of each leader's ID check, with a reminder when the next one is due. Only logins ticked per leader can open a record. Off by default.")}</span></label>
-    ${mv('idChecks') === 'on' ? `<div class="fg"><label class="fl" for="setup-idchecks-start">First check cycle starts</label><input type="date" class="fi" id="setup-idchecks-start" value="${esc(String((cfg.idChecks || {}).cycleStart || ''))}" onchange="_setupSet('idChecks.cycleStart', this.value)"></div>
-    <div class="fg"><label class="fl" for="setup-idchecks-months">Months between checks</label><input type="number" class="fi" id="setup-idchecks-months" min="1" max="12" value="${esc(String((cfg.idChecks || {}).intervalMonths || 6))}" onchange="_setupSet('idChecks.intervalMonths', Math.min(12, Math.max(1, parseInt(this.value, 10) || 6)))"></div>` : ''}
-    ${_setupElvantoModulesHtml(md)}
-    ${_setupFlowHiddenHtml(md)}
-    ${_setupIntakeHtml(md)}`);
-
-  b += _setupCard('elvanto', 'Elvanto for this location', _setupElvCardHtml(cfg));
-
-  b += _setupCard('share', 'Use this setup at another location', `
-    <div class="help-text" style="margin-bottom:8px">To copy these settings to another location, select <b>Download settings file</b>. At the new location, select <b>Load settings file</b>. Then select <b>Save Youth Setup</b>.</div>
+    <div class="fg"><label class="fl" for="fl-bus-ministry">Bus Ministry ${helpTip('The name shown for the Bus Ministry module, e.g. on the Home tile and its screens.')}</label><input id="fl-bus-ministry" class="fi" value="${esc(lv('busMinistry'))}" onchange="_setupSet('labels.busMinistry', this.value)"></div>    <div id="setup-elvanto">    <div class="sh" style="margin:16px 0 8px">Elvanto for this location</div>
+    ${_setupElvCardHtml(cfg)}</div>
+    <div class="sh" style="margin:16px 0 8px">Use this setup at another location</div>
+    <div class="help-text" style="margin-bottom:8px">To copy these settings to another location, select <b>Download settings file</b>. At the new location, select <b>Load settings file</b>. Then select <b>Save</b>.</div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" style="flex:1" onclick="exportSettingsFile()">Download settings file</button>
       <label class="btn btn-secondary" style="flex:1;text-align:center">Load settings file<input type="file" accept=".json,application/json" hidden onchange="loadSettingsFile(this)"></label>
     </div>`);
 
-  b += `<button class="btn btn-primary btn-full" style="margin-top:4px" onclick="confirmSaveMinistrySetup()">Save Youth Setup</button>`;
+  b += _setupCard('danger', 'Danger zone', `
+    <div class="help-text" style="margin-bottom:8px">Full Reset deletes every student, leader and record. Use it only when setting up a new location.</div>
+    <button type="button" class="btn btn-danger" onclick="doFullReset()">Full Reset</button>`);
+
   return b;
 }
 
@@ -8843,9 +8890,9 @@ function confirmSaveMinistrySetup() {
   }).filter(Boolean);
   if (offs.length) risky += red(`This switches off ${offs.length > 1 ? offs.slice(0, -1).join(', ') + ' and ' + offs[offs.length - 1] : offs[0]}. Turning the role back on does not switch them back on.`);
   if (diff.includes('modules.intakeAdmin')) risky += red('Turning Intakes off deletes waiting intake rows.');
+  if (!risky) { saveMinistrySetup(false); return; } // VA-B4: no risk, no sheet
   modal(`<div class="mo-title">Save Youth Setup?</div>
     ${risky}
-    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">This updates live configuration (branding, terminology, structure, roles, modules) for everyone who uses the app. Some changes only fully appear for other users after they log out and back in.</div>
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="closeModal();saveMinistrySetup(${diff.includes('modules.intakeAdmin')})">Save</button>
@@ -8880,15 +8927,15 @@ function _setupPrayersToggle(el) {
   if (el.checked) { _setupSet('modules.prayers', true); return; }
   el.checked = true;
   modal(`<div class="mo-title">Export prayers first?</div>
-    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">Turning Prayers off hides it from every login. Saved prayers are kept, but the export stops working while it is off. Press Save Youth Setup to apply.</div>
+    <div style="font-size:var(--f-13);color:var(--ink-2);line-height:1.6">Turning Prayers off hides it from every login. Saved prayers are kept, but the export stops working while it is off. Press Save to apply.</div>
     <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
       ${_prayersOn() ? `<button type="button" class="btn btn-secondary" onclick="exportPrayersCSV()">Download CSV</button>` : ''}
       <button type="button" class="btn btn-primary" onclick="_setupPrayersOff()">Turn off</button>
       <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
     </div>`);
 }
-// Elvanto features (T10): four switches, each Off / Admin only / On. A key that is not stored yet follows
-// New person, like the server. A change writes all four, so changing one never moves the others by inheritance.
+// Elvanto features: four plain On/Off switches (AD-?2 A: a stored 'admin' reads as On). A key that is not stored yet
+// follows New person, like the server. A change writes all four, so changing one never moves the others by inheritance.
 const _SETUP_ELVANTO = [
   ['newYouthForms', 'New person', 'Adds a new student and parent to Elvanto from the app.'],
   ['checkin', 'Check-in', 'Check students and leaders in to the service from the app.'],
@@ -8896,17 +8943,21 @@ const _SETUP_ELVANTO = [
   ['flows', 'Flow steps', 'See and complete the Elvanto flow steps for students.'],
 ];
 function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server always sends each screen's own mode (resolveModules); no fallback
-// Modular setup: the switchboard keys (default on). The server refuses a save that leaves a module on without what it needs.
-const _SETUP_SWITCHES = [
-  ['liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app. Flows, Lifegroups, Check-in, New person and the Public consent form need it.'],
-  ['busConsentForm', 'Public consent form', 'Parents fill in the bus consent form on Elvanto. Needs Bus and Live Elvanto link.'],
-  ['digest', 'Digest email', 'The weekly summary email the console sends.'],
-  ['camp', 'Camp', 'The camp import and camp Messenger jobs in the console.'],
-];
+// L6 AD-X3: only to grey a switch whose need is off (the server's module tree decides, and says why when it refuses a save).
+const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
+function _setupNeed(md, k) {
+  const words = { busMinistry: 'Bus', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report' };
+  const v = (x) => (md[x] != null ? md[x] : MINISTRY_CONFIG_DEFAULTS_CLIENT.modules[x]);
+  const miss = (_SETUP_NEEDS[k] || []).find((x) => !(v(x) === true || v(x) === 'on' || v(x) === 'admin') || _setupNeed(md, x));
+  return miss ? `Needs ${words[miss]}. Turn ${words[miss]} on first.` : '';
+}
+// One module switch with its one-line description (or, when greyed, what it needs) under it. sub = indented under its parent.
+function _setupSw(k, label, desc, on, swChange, need, sub) {
+  return `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:${need ? 'default' : 'pointer'}${sub ? ';margin-left:28px' : ''}"><input type="checkbox" style="margin-top:3px" id="setup-${k}" ${!need && on ? 'checked' : ''} ${need ? 'disabled' : ''} onchange="${swChange}"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(need || desc)}</span></span></label>`;
+}
 function _setupElvantoModulesHtml(md) {
-  return _SETUP_SWITCHES.map(([k, label, tip]) => `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="setup-${k}" ${md[k] !== false ? 'checked' : ''} onchange="_setupSet('modules.${k}', this.checked)"> <span>${esc(label)} ${helpTip(tip)}</span></label>`).join('')
-    + _SETUP_ELVANTO.map(([k, label, tip]) => `<div class="fg"><label class="fl" for="setup-${k}">${esc(label)} ${helpTip(tip + ' Admin only shows it to the admin login only.')}</label>
-      <select class="fs" id="setup-${k}" onchange="_setupSetModule('${k}', this.value)">${[['off', 'Off'], ['admin', 'Admin only'], ['on', 'On']].map(([v, l]) => `<option value="${v}" ${_setupModuleMode(md, k) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
+  return _setupSw('liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app.', md.liveLink !== false, "_setupSet('modules.liveLink', this.checked)")
+    + _SETUP_ELVANTO.map(([k, label, desc]) => _setupSw(k, label, desc, _setupModuleMode(md, k) !== 'off', `_setupSetModule('${k}', this.checked)`, _setupNeed(md, k))).join('');
 }
 // 2026-10-14: per flow the console pushes, the steps Flow steps hides from leader logins and refuses to complete or assign.
 // 2026-10-27 (Option A): a list of step ids per flow. Mirrors stepHidden (link.service.ts): the flow's list, else the
@@ -8941,18 +8992,23 @@ function _setupFlowHiddenHtml(md) {
 }
 // T4: Intake (Elvanto) is a plain Off / On switch (R3), the admin login only; it does not follow New person.
 function _setupIntakeHtml(md) {
-  const needs = _setupModuleMode(md, 'newYouthForms') === 'off'; // greyed out with a reason, not hidden (the server resolves it off too)
-  const v = !needs && md && md.intakeAdmin === 'on' ? 'on' : 'off';
-  return `<div class="fg"><label class="fl" for="setup-intakeAdmin">New youth & consent (Elvanto) ${helpTip("New youth intakes and parent consents from the console's plan, for the admin login only. Off deletes the stored plans.")}</label>
-      ${needs ? '<div class="help-text" style="margin-bottom:4px">Needs New person. Turn New person on first.</div>' : ''}
-      <select class="fs" id="setup-intakeAdmin" ${needs ? 'disabled' : ''} onchange="_setupSet('modules.intakeAdmin', this.value)">${[['off', 'Off'], ['on', 'On']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  return _setupSw('intakeAdmin', 'New youth & consent', "New youth intakes and parent consents from the console's plan, for the admin login. Off deletes the stored plans.", md && md.intakeAdmin === 'on', "_setupSet('modules.intakeAdmin', this.checked ? 'on' : 'off')", _setupNeed(md || {}, 'intakeAdmin'));
 }
-function _setupSetModule(key, val) {
+function _setupSetModule(key, on) {
   if (!_setupDraft) _setupDraft = {};
   const md = _setupDraft.modules || (_setupDraft.modules = {});
-  const eff = {};
-  for (const [k] of _SETUP_ELVANTO) eff[k] = _setupModuleMode(md, k);
-  Object.assign(md, eff, { [key]: val });
+  for (const [k] of _SETUP_ELVANTO) md[k] = _setupModuleMode(md, k) === 'off' ? 'off' : 'on';
+  md[key] = on ? 'on' : 'off';
+  _setupRerender();
+}
+// AD-Q8: Accent dark and light are worked out from Accent (the stored keys stay for old settings files and the schema).
+function _shade(hex, t) {
+  const n = parseInt(String(hex).slice(1), 16), to = t < 0 ? 0 : 255, a = Math.abs(t);
+  return '#' + [16, 8, 0].map((sh) => { const c = (n >> sh) & 255; return Math.round(c + (to - c) * a).toString(16).padStart(2, '0'); }).join('');
+}
+function _setupSetAccent(v) {
+  if (!_setupDraft) _setupDraft = {};
+  _setupDraft.branding = { ...(_setupDraft.branding || {}), accent: v, accentDark: _shade(v, -0.18), accentLight: _shade(v, 0.85) };
   _setupRerender();
 }
 // Y1d: Elvanto for this location (admin). A pasted form link splits into the allow-listed address + form id, or
@@ -9133,7 +9189,7 @@ function loadSettingsFile(input) {
     if (r.serviceMinAttendance != null) _setupServiceMinAttendance = r.serviceMinAttendance;
     if (r.termGapDays != null) _setupTermGapDays = r.termGapDays;
     _setupRerender();
-    toast('Settings loaded. Select Save Youth Setup. Elvanto settings and screens are not changed. Set them up for this location.');
+    toast('Settings loaded. Select Save. Elvanto settings and screens are not changed. Set them up for this location.');
   });
 }
 function _downloadText(filename, text, mime) {
@@ -9151,15 +9207,14 @@ let _adminData = { settings: {}, users: [], history: [] };
 
 async function switchAdminTab(tab, scrollTo) {
   if (_setupLeaveAsk(() => switchAdminTab(tab, scrollTo))) return; // QA 27
-  // 2026-10-14: Elvanto link is its own page (link-admin), reached from this tab list; any other tab from there goes back to Admin.
-  if (tab === 'link') { go('link-admin'); return; }
+  // L6: the Elvanto link page (link-admin) is reached from a row in Is it working?; an old 'link' id opens that tab.
   // 2026-10-22 (RV1 B1): an old id opens the tab that holds it (errors/unsent/system also scroll to their section).
   _adminScroll = scrollTo || { errors:'err-log', unsent:'unsent-list', system:'sys-check' }[tab] || null;
-  _adminTab = tab === 'loginActivity' ? tab : ADMIN_TAB_HOME[tab] || tab;
+  _adminTab = tab === 'loginActivity' || tab === 'import' ? tab : ADMIN_TAB_HOME[tab] || tab;
   if (S.page !== 'admin') { go('admin'); return; }
   // Re-entering Youth Setup always starts from the server's current state, not
   // whatever was left over from an earlier visit this session.
-  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupOpen = {}; }
+  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupErr = null; _setupOpen = { ..._SETUP_OPEN_DEFAULT }; }
   const [settings, users, history] = await Promise.all([
     API.get('/settings').catch(() => ({})),
     API.get('/accounts/users').catch(() => []),
@@ -9331,7 +9386,7 @@ async function showEditUser(id) {
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitEditUser('${id}')">Save</button>
-    </div>`;
+    </div>${_accDangerHtml(u)}`;
   });
 }
 
@@ -9395,6 +9450,37 @@ function copyText(text) {
 // Self-service password change (key icon on Connect Setup, all roles) — separate
 // from showSetPassword/submitSetPassword above, which is the admin-managing-
 // another-account flow and is untouched by this.
+// L6 AD-?5: one sheet for the shared Junior/Senior logins (a quad login cannot change its own: SHARED_PASSWORD).
+// The server lists only the logins this actor may reset. A changed password signs everyone on that login out.
+let _qpIds = [], _qpThen = null;
+function showQuadPasswords(onlyIds, then) {
+  _qpThen = then || null;
+  return _sheetLoad('<div class="mo-title">Junior/Senior passwords</div>', async () => {
+    const qs = ((await API.get('/accounts/users')) || []).filter((u) => u.role === 'quad' && u.status === 'active' && (!onlyIds || onlyIds.includes(u.id) || onlyIds.includes(u.quad))); // L6 AD-Q4: a quad key too
+    _qpIds = qs.map((u) => u.id);
+    return _quadPwHtml(qs);
+  });
+}
+function _quadPwHtml(qs) {
+  if (!qs.length) return '<p class="lk-sub">No Junior/Senior logins.</p>';
+  return `<p class="lk-sub">Everyone on these logins is signed out.</p>${qs.map((u) => `<div class="fg"><label class="fl" for="qp-${u.id}">${esc(u.displayName)}</label>
+    <input class="fi" id="qp-${u.id}" type="password" autocomplete="new-password" placeholder="New password (min 8 chars)"><div id="qp-e-${u.id}"></div></div>`).join('')}
+    <div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-primary" style="flex:1" onclick="busy(this, submitQuadPasswords)">Save</button></div>`;
+}
+async function submitQuadPasswords() {
+  for (const id of _qpIds) {
+    const el = document.getElementById('qp-' + id), pw = el && el.value, err = document.getElementById('qp-e-' + id);
+    if (!pw) continue;
+    try { await API.post('/accounts/users/password', { id, password: pw }); }
+    catch (e) { if (err) err.innerHTML = `<div class="alert al-err">${esc(e.message || 'Could not change it.')}</div>`; return false; } // busy: no Saved tick
+    el.value = ''; el.disabled = true;
+    if (err) err.innerHTML = '<p class="lk-sub">Changed</p>';
+  }
+  const then = _qpThen;
+  closeModal(); toast('Passwords changed');
+  if (then) then();
+}
 function showChangeOwnPassword() {
   modal(`
     <div class="mo-title">Change Your Password</div>
@@ -11845,6 +11931,7 @@ function _lkRefreshView() {
     if (gp && g) gp.innerHTML = _lkGroupHtml(g);
     const ast = document.getElementById('lk-adm-status');
     if (ast && S.page === 'link-admin') ast.innerHTML = _lkAdmStatusHtml();
+    if (document.getElementById('lk-status')) _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6: Admin > Is it working?
     const fl = document.getElementById('lk-flist');
     if (fl && S.page === 'link-flows') fl.innerHTML = _lkFlowsHtml();
     const fr = document.getElementById('lk-fref');
@@ -13116,7 +13203,7 @@ function _lkStepBlock(r) {
   // (CONSENT_FLOW_UNKNOWN, link.service isStepZero), so the row is not tickable and the sheet says why instead of Complete.
   if (r && /^(step\s*)?0\b/i.test(String(r.stepName || '').trim()) && !_lkPeopleFlowFound()) {
     return "This year's New People flow wasn't found, so step 0 can't be completed." + (S.user && S.user.role === 'admin'
-      ? ' In Admin > Youth Setup > Elvanto for this location, check the New People flow name.' : ' Ask the admin.');
+      ? ' In Admin > Youth Setup > Advanced (set once) > Elvanto for this location, check the New People flow name.' : ' Ask the admin.');
   }
   if (r && r.consentStep && r.consent !== 'ok' && !r.notReceivedOk) {
     return _lkConsentWait(r) ? 'Waiting for the consent reply. Complete opens after ' + _lkDay(r.consentFriday) + ' ' + _cutoffWords() + '.' : _lkSay('Do the consent check first (New youth & consent).', 'Tell the admin.');
@@ -13219,7 +13306,7 @@ function _lkFlowsHtml() {
   LINK.fstep = {};
   let top = '';
   if (S.user && S.user.role === 'admin') { // Y2b: none = every step-0 Complete is refused (CONSENT_FLOW_UNKNOWN), so the admin is told why
-    if (!_lkPeopleFlowFound()) top += `<div class="lk-alert warn">${icS('info')}<div>${esc("This year's New People flow wasn't found, so step 0 can't be completed. In Admin > Youth Setup > Elvanto for this location, check the New People flow name. It must match the flow in Elvanto.")}</div></div>`;
+    if (!_lkPeopleFlowFound()) top += `<div class="lk-alert warn">${icS('info')}<div>${esc("This year's New People flow wasn't found, so step 0 can't be completed. In Admin > Youth Setup > Advanced (set once) > Elvanto for this location, check the New People flow name. It must match the flow in Elvanto.")}</div></div>`;
   }
   let body = '';
   if (boss) {
@@ -13733,8 +13820,16 @@ function _lkRevLine(st) {
   return typeof a === 'number' && typeof c === 'number' && c < a ? 'Console out of date (rev ' + c + ', app expects ' + a + '): update and restart the console' : '';
 }
 // Status: the console, each type's mode, mirror ages, today's counts by status, unclear rows named with the action.
+// L6 HC-Q6: "Fri 6:42 pm" at the location.
+function _lkDayTime(iso) { const t = Date.parse(iso); return isFinite(t) ? _DAY_NAMES[new Date(_siteDay(t) + 'T00:00:00Z').getUTCDay()].slice(0, 3) + ' ' + _lkTime(iso) : ''; }
+// L6 HC-Q6: the link status as one sentence. Seen in the last 10 minutes = taps go straight through.
+function _lkStatusLine(st, nowMs) {
+  const c = st && st.console;
+  if (!c || !c.lastSeenAt) return 'No console seen yet. Taps wait on each phone and send later.';
+  return `Console last seen ${_lkDayTime(c.lastSeenAt)}. ` + (nowMs - Date.parse(c.lastSeenAt) <= 600000 ? 'Taps send straight away.' : 'Taps wait on each phone and send when it is back.');
+}
 function _lkAdmStatusHtml() {
-  const st = LINK.status, c = st && st.console;
+  const st = LINK.status, c = st && st.console, adm = LINK.adm || {};
   if (!st) return '<div class="lk-sec">Status</div>' + (LINK.statusErr ? `<div class="card"><p>${esc(LINK.statusErr)}</p><button class="btn btn-secondary btn-sm" onclick="_lkStatusLoad()">Try again</button></div>` : progBar('Loading'));
   const kv = [['Console', !c || !c.lastSeenAt ? 'Not seen yet' : (c.online ? 'Online' : 'Offline') + ', last seen ' + _lkAt(c.lastSeenAt)],
     ['Consoles running', String((c && c.consoles) || 0)], ['Window', c && c.inWindow ? 'In the service window' : 'Outside the window']];
@@ -13742,18 +13837,20 @@ function _lkAdmStatusHtml() {
   // r22 A6: the same six mode rows as before; the longer log word list must not lengthen this card.
   ['checkIn', 'checkOut', 'firstTimerCheckIn', 'submitReport', 'editReport', 'completeStep'].filter((k) => k in caps).forEach((k) => kv.push([_lkEvents()[k], _lkWord('mode', caps[k])]));
   Object.keys(st.mirrors || {}).forEach((k) => { const m = st.mirrors[k]; kv.push([_lkWord('list', k), m && m.ageSeconds != null ? Math.round(m.ageSeconds / 60) + ' min old' : 'None yet']); });
-  const acts = LINK.adm.acts || [];
+  const acts = adm.acts || [];
   const counts = {};
   acts.forEach((a) => { counts[a.status] = (counts[a.status] || 0) + 1; });
-  const unclear = LINK.adm.unclear || acts.filter((a) => a.status === 'unclear'); // CY-A1: every unclear row, any date
+  const unclear = adm.unclear || acts.filter((a) => a.status === 'unclear'); // CY-A1: every unclear row, any date
   // B17: first-timers still not in Elvanto an hour after the tap (the console gives up at 24 h, X7).
   const waiting = acts.filter((a) => a.type === 'firstTimerCheckIn' && (a.status === 'pending' || a.status === 'claimed')
     && Date.now() - Date.parse(a.createdAt) > 36e5);
   const rev = _lkRevLine(st);
-  return `<div class="lk-sec">Status</div>${rev ? `<div class="lk-alert warn">${icS('info')}<div>${esc(rev)}</div></div>` : ''}${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
+  const opens = c && !c.inWindow && st.nextServiceAt ? `<p class="lk-sub">Check-in opens ${esc(_lkDayTime(st.nextServiceAt))}</p>` : '';
+  return `<div class="lk-sec">Status</div>${rev ? `<div class="lk-alert warn">${icS('info')}<div>${esc(rev)}</div></div>` : ''}<p>${esc(_lkStatusLine(st, Date.now()))}</p>${opens}
+    <details><summary>Details</summary>${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
     <p class="lk-sub">Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.</p>
-    <div class="lk-sec">Today</div>${LINK.adm.aErr ? `<p class="lk-sub">${esc(LINK.adm.aErr)}</p>` : !LINK.adm.acts ? progBar('Loading')
-      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}
+    <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
+      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}</details>
     ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')}<br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
       ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">Landed</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not landed</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
@@ -13901,6 +13998,7 @@ async function _lkAdmLoadActs() {
     LINK.adm.aErr = null;
   } catch (e) { LINK.adm.aErr = e.message || 'Could not load the actions.'; }
   _lkAdmDraw('lk-adm-status', _lkAdmStatusHtml());
+  _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6
 }
 async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }
@@ -13960,7 +14058,7 @@ async function _lkAdmLoadLog() {
 async function renderLinkAdmin() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
   LINK.adm.lErr = null; // Y1: LINK.adm survives navigation; Activity opens collapsed, and a failed load is retried on the next open
-  setApp(shell(`<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('settings')} Admin</div></div>${_adminTabsHtml('link')}<div id="lk-top">${_lkPill()}${_lkTop([])}</div>${_lkAdminHtml()}`));
+  setApp(shell(`<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('settings')} Admin</div></div>${_adminTabsHtml('working')}<div id="lk-top">${_lkPill()}${_lkTop([])}</div>${_lkAdminHtml()}`));
   _lkAdmLoadActs(); _lkAdmLoadRoster();
   _attnLoad();
 }

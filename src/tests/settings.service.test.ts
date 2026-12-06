@@ -339,7 +339,7 @@ describe('SettingsService — Simple (Junior/Senior) logins', () => {
     spy.mockClear();
     // A stale tab still thinks Simple is off and "turns it on" again — fine; but a stale OFF:
     await expect(service.update(ADMIN, { ministryConfig: { logins: { simple: false } }, expect: { simple: false } }))
-      .rejects.toMatchObject({ statusCode: 409, code: 'SETTINGS_CHANGED', message: 'Someone else changed this. Reload Youth Setup.' });
+      .rejects.toMatchObject({ statusCode: 409, code: 'SETTINGS_CHANGED', message: 'Setup changed on another device. Reload.' }); // L6 BK-?2
     expect(spy).not.toHaveBeenCalled();
     expect(await status(users, 'g7')).toBe('active'); // L1: no grade retire
   });
@@ -393,10 +393,10 @@ describe('T10 link module keys through PATCH /settings (the settings file is a G
     const { service } = await makeService();
     await service.update(ADMIN, { ministryConfig: { elvanto: brisbaneElvanto(), modules: { newYouthForms: 'admin', checkin: 'on', lifegroupReport: 'off', flows: 'admin' } } });
     const file = JSON.parse(JSON.stringify((await service.get()).ministryConfig));
-    expect([file.modules.checkin, file.modules.lifegroupReport, file.modules.flows]).toEqual(['on', 'off', 'admin']);
+    expect([file.modules.checkin, file.modules.lifegroupReport, file.modules.flows]).toEqual(['on', 'off', 'on']); // L6 AD-?2 A
     const fresh = await makeService();
     await fresh.service.update(ADMIN, { ministryConfig: file });
-    expect((await fresh.service.get()).ministryConfig.modules).toMatchObject({ newYouthForms: 'admin', checkin: 'on', lifegroupReport: 'off', flows: 'admin' });
+    expect((await fresh.service.get()).ministryConfig.modules).toMatchObject({ newYouthForms: 'on', checkin: 'on', lifegroupReport: 'off', flows: 'on' }); // L6 AD-?2 A
     await expect(service.update(ADMIN, { ministryConfig: { modules: { flows: 'sometimes' } } })).rejects.toBeTruthy();
   });
 });
@@ -461,5 +461,37 @@ describe('BRK-20 grade range', () => {
       await expect(service.update(ADMIN, { ministryConfig: { structure: s } })).rejects.toThrow(/Grades must run/);
     }
     expect((await service.update(ADMIN, { ministryConfig: { structure: { gradeMin: 6 } } })).ministryConfig.structure.gradeMin).toBe(6);
+  });
+});
+
+// L6 T3 (BK-?2 A): compare-and-set on updatedAt, so a Youth Setup tab opened before another device saved cannot overwrite it.
+describe('settings compare-and-set (expectUpdatedAt)', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 3));
+  it('stale save refused', async () => {
+    const { service } = await makeService();
+    const a = (await service.get()).updatedAt;
+    await tick();
+    const first = await service.update(ADMIN, { termGapDays: 9, expectUpdatedAt: a });
+    expect(first.updatedAt).not.toBe(a);
+    await tick();
+    await expect(service.update(ADMIN, { termGapDays: 11, expectUpdatedAt: a }))
+      .rejects.toMatchObject({ code: 'SETTINGS_CHANGED', statusCode: 409, message: 'Setup changed on another device. Reload.' });
+    expect((await service.get()).termGapDays).toBe(9);
+  });
+  it('fresh save passes', async () => {
+    const { service } = await makeService();
+    await tick();
+    const b = (await service.update(ADMIN, { termGapDays: 9 })).updatedAt;
+    await tick();
+    await expect(service.update(ADMIN, { termGapDays: 10, expectUpdatedAt: b })).resolves.toMatchObject({ termGapDays: 10 });
+  });
+  it('no expect: a patch without expectUpdatedAt passes', async () => {
+    const { service } = await makeService();
+    await expect(service.update(ADMIN, { termGapDays: 12 })).resolves.toMatchObject({ termGapDays: 12 });
+  });
+  it('format: +00:00 matches a stored Z time', async () => {
+    const { service, repo } = await makeService();
+    await repo.updateSettings({ updatedAt: '2026-12-06T01:02:03.456Z' });
+    await expect(service.update(ADMIN, { termGapDays: 8, expectUpdatedAt: '2026-12-06T01:02:03.456+00:00' })).resolves.toMatchObject({ termGapDays: 8 });
   });
 });

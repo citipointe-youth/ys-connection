@@ -16,19 +16,14 @@ describe('fix16 lane C', () => {
     expect(fn('_setupIntakeHtml')).not.toContain('Practice or Live');
   });
 
-  it('F-43: the Preview eye sits apart from lock and delete (first, with a 16px gap)', () => {
-    const src = fn('renderAdminView');
-    const eye = src.indexOf("confirmEnterPreview('${u.id}')");
-    const edit = src.indexOf("showEditUser('${u.id}')");
-    const lock = src.indexOf("toggleUserStatus('${u.id}'");
-    const del = src.indexOf("confirmDelUser('${u.id}')");
+  it('F-43 (L6 AD-Q1): Preview comes first; Deactivate and Delete moved to the Edit sheet', () => {
+    const src = fn('_accRowHtml');
+    const eye = src.indexOf('confirmEnterPreview('), edit = src.indexOf('showEditUser('), key = src.indexOf('showSetPassword(');
     expect(eye).toBeGreaterThan(0);
     expect(eye).toBeLessThan(edit);
-    expect(edit).toBeLessThan(lock);
-    expect(lock).toBeLessThan(del);
-    // r21 L1: the 16px gap is the acct-pv class (desktop/iPad); a phone row drops it for width (edit + key still sit between)
-    expect(src.slice(eye - 200, eye)).toContain('acct-pv');
-    expect(HTML).toContain('.rc-icons>.acct-pv{margin-right:16px}');
+    expect(edit).toBeLessThan(key);
+    const d = fn('_accDangerHtml');
+    expect(d.indexOf('toggleUserStatus(')).toBeLessThan(d.indexOf('confirmDelUser('));
   });
 
   it('F-46(a): preview confirm reads "Preview as X?" with Cancel on the left', () => {

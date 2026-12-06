@@ -71,11 +71,7 @@ function _setupSet(p, v) { globalThis.__k.push('set ' + p + '=' + v); } function
     // L4 T7: My Connections is a Students view of plain rows; prayers live on the profile.
     expect(html).toMatch(/\$\{_prayersOn\(\) \? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal/);
   });
-  it('New Year Refresh counts Prayers as done and skipped when off', () => {
-    const src = extractFn(loadIndexHtml(), 'renderNewYearWizard');
-    expect(src).toContain('prayersOn');
-    expect(src).toMatch(/prayersSatisfied/);
-  });
+  // L6 AD-X1: the New Year wizard (and its Prayers step) is gone; Start of year has no Prayers row.
 });
 
 describe('S2.2 _navSlots', () => {
