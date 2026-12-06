@@ -31,6 +31,7 @@ const UNCLEAR_FIX = "Check it in Elvanto, then tap Landed or Not landed in Admin
 const RECHECK_FIX = 'Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap Landed or Not landed there.';
 // Y6a: steps only the person who built the setup can do end with this.
 const TELL = ' Tell the person who set up the console.';
+const CHECK_FORMS = 'Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from Admin > Unsent new people.';
 
 export const TEXT: Record<string, Entry> = {
   // 6.1 Server and New person forms
@@ -47,13 +48,13 @@ export const TEXT: Record<string, Entry> = {
   PUSH_OFF: ['later', 'Notice alerts are not set up', `Add VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT in Vercel and redeploy.${TELL}`],
   SETUP_INCOMPLETE: ['now', 'Logins are failing: SESSION_SECRET is not set', `Set SESSION_SECRET in Vercel and redeploy.${TELL}`],
   ELVANTO_UNREACHABLE: ['now', 'Elvanto was unreachable, so a new person was not sent', 'Resend from Admin > Unsent new people.'],
-  ELVANTO_FORM_CHANGED: ['now', 'An Elvanto form changed, so a new person was not sent', 'Run Check forms in Admin > Youth Setup > Elvanto for this location, then resend from Admin > Unsent new people.'],
+  ELVANTO_FORM_CHANGED: ['now', 'An Elvanto form changed, so a new person was not sent', CHECK_FORMS],
   STUDENT_FORM_UNCONFIRMED: ['now', "A student form was sent but Elvanto didn't confirm it", "Search Elvanto for the person. Resend from Admin > Unsent new people only if they're missing."],
   PARENT_FORM_UNCONFIRMED: ['now', "A parent form was sent but Elvanto didn't confirm it", "Search Elvanto for the parent. Resend from Admin > Unsent new people only if they're missing."],
   STUDENT_FORM_FAILED: ['now', 'Elvanto rejected a student form', 'Open Admin > Unsent new people, fix the details and resend.'],
   PARENT_FORM_FAILED: ['now', 'Elvanto rejected a parent form', 'Open Admin > Unsent new people, fix the details and resend.'],
   BUS_CONSENT_FORM_UNCONFIRMED: ['now', 'A bus consent form may not have reached Elvanto', 'Check the bus consent form submissions in Elvanto, then resend or delete it in Admin > Unsent new people.'],
-  BUS_CONSENT_FORM_FAILED: ['now', 'Elvanto refused a bus consent form', 'Run Check forms in Admin > Youth Setup > Elvanto for this location, then resend from Admin > Unsent new people.'],
+  BUS_CONSENT_FORM_FAILED: ['now', 'Elvanto refused a bus consent form', CHECK_FORMS],
   CONSENT_ADDRESS_UNMATCHED: ['fyi', 'A consent form address was not found on Google', 'Nothing to do; the leader picked the address by hand.'],
   UNSENT_SAVE_FAILED: ['now', 'A failed new-person send could not be saved, so they may be lost', `Re-enter them from the welcome-desk form. FIELD_ENCRYPTION_KEY in Vercel needs checking.${TELL}`],
   NY_REQ_FAILED: ['fyi', 'The new-person double-tap guard was skipped (database blip)', 'Nothing to do; the send went ahead. If it repeats, check Admin > Unsent new people for a duplicate.'],
@@ -81,7 +82,7 @@ export const TEXT: Record<string, Entry> = {
   'recon-members': ['now', ["1 group member change from the app isn't in Elvanto", "{n} group member changes from the app aren't in Elvanto"], 'Tap Who?, then Send again on each row. If it still shows after the next import, change the group in Elvanto.'],
   'recon-failed': ['later', 'The {route} check failed to run', `The error is under "reconcile" in Vercel logs at that time.${TELL}`],
   // 6.3 Link refusal reasons (code = reason, route = action type)
-  locked: ['later', "{type} isn't switched on in the console", "Turn that type on in the console's Advanced › Setup › YS link, or in Admin > Youth Setup > Modules & Import."],
+  locked: ['later', "{type} isn't switched on in the console", "Turn that type on in the console's Advanced › Setup › YS link, or in Admin > Youth Setup > Modules."],
   // Incident 18 Oct: 41 refusals were one cause (rooms not read yet, normal before a service's first check-in); counted, so they fold into one line.
   'no-room': ['later', ['1 {type} refused: no room found', '{n} {type}s refused: no room found'],
     "Many at once: rooms not read yet; re-tap later. One: their Demographics match no room."],

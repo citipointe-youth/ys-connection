@@ -24,7 +24,7 @@ describe('CG1 every page, admin tab and nav id is owned once or is Core', () => 
   const all = [...new Set([...goTargets, ...adminTabs, ...Object.keys(pageModule), ...navIds])];
   it('finds the ids it is meant to check (the scan is not empty)', () => {
     expect(goTargets.length).toBeGreaterThan(10);
-    expect(adminTabs).toContain('link');
+    expect(adminTabs).toContain('working'); // L6 AD-X6: four tabs, the link page is a row in Is it working?
     expect(Object.keys(pageModule)).toEqual(expect.arrayContaining(['link-flows', 'link-checkin', 'link-groups'])); // the Object.assign lines count
   });
   it.each(all)('%s', (id) => {

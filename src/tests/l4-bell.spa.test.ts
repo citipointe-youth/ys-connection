@@ -26,6 +26,7 @@ function mk(o: { id?: string; role?: string; noticesOn?: boolean; me?: string | 
     async function _sheetLoad(head, load) { E.sheet = head + (await load()); }
     function closeModal() { E.calls.push('CLOSE'); }
     function _stuOpen(id) { E.opened.push(id); }
+    function _navRoute(p) { if (p.ids.length === 1) _stuOpen(p.ids[0]); else E.opened.push(p.screen + ':' + p.ids.join(',')); } // L2-SPA T-2: dnc rows route here
     function go(p) { E.calls.push('GO:' + p); }
     async function _ntPushEnv() { E.calls.push('PUSHENV'); return {}; }
     var _ntPushLast = null;
@@ -91,7 +92,7 @@ describe('L4 T12 bell', () => {
     expect(() => g._bellTap(Number(i))).not.toThrow();
     expect(g.E.calls).not.toContain('CLOSE');
   });
-  it('dnc row opens the student; a joined ref opens nothing', async () => {
+  it('dnc row opens the student; a joined ref opens the lift list (L2-SPA T-2)', async () => {
     const f = mk();
     await f.openBell();
     f._bellTap(0);
@@ -99,7 +100,7 @@ describe('L4 T12 bell', () => {
     f.E.rows = [{ id: 'x', kind: 'dnc_lift', ref: 's1,s2', title: 't', body: 'b', createdAt: '2026-12-04T00:00:00Z' }];
     await f.openBell();
     f._bellTap(0);
-    expect(f.E.opened).toEqual(['s9']);
+    expect(f.E.opened).toEqual(['s9', 'dnclift:s1,s2']); // L2-SPA T-2: was nothing
   });
   it('Turn on alerts only when off (IA-104); no push call with the module off; Write a notice only for senders with the module on', async () => {
     const off = mk({ push: 'off', noticesOn: true });

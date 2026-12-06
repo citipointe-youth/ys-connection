@@ -45,9 +45,9 @@ describe('OFF-nav', () => {
       else expect(navWithModules(role, { intakeAdmin: 'off' })).toEqual(navWithModules(role));
     }
   });
-  it('New person Admin only: a non-admin login loses it, the admin keeps it', () => {
+  it('New person stored Admin only reads as On (L6 AD-?2 A): every login keeps it', () => {
     expect(navWithModules('admin', { newYouthForms: 'admin' })).toEqual(navWithModules('admin'));
-    expectSubtraction(navWithModules('oversight'), navWithModules('oversight', { newYouthForms: 'admin' }), ['new-youth']); // (Check-in is admin only live)
+    expect(navWithModules('oversight', { newYouthForms: 'admin' })).toEqual(navWithModules('oversight'));
   });
 });
 
@@ -104,15 +104,15 @@ describe('OFF-text (Home attention, Youth Setup)', () => {
     expect(lines({ newYouthForms: 'off', busConsentForm: false }, { unsent: 2 })).toEqual([]);
   });
   it('Youth Setup: the Intakes switch is greyed out with a reason while New person is off, plain when it is on', () => {
-    const setup = (md: Record<string, unknown>) => loadFns(['_setupIntakeHtml', '_setupModuleMode', '_nyModeOf'], 'const helpTip = () => "";')._setupIntakeHtml(md);
+    const setup = (md: Record<string, unknown>) => loadFns(['_setupIntakeHtml', '_setupModuleMode', '_nyModeOf', '_setupSw'], 'const esc = (s) => String(s);')._setupIntakeHtml(md);
     const off = setup({ newYouthForms: 'off', intakeAdmin: 'on' });
     expect(off).toContain('disabled');
     expect(off).toContain('Needs New person');
-    expect(off).toMatch(/<option value="off" selected>/);
+    expect(off).not.toMatch(/id="setup-intakeAdmin" +checked/); // L6 AD-X3: a switch, unticked while greyed
     const on = setup({ newYouthForms: 'on', intakeAdmin: 'on' });
     expect(on).not.toContain('disabled');
     expect(on).not.toContain('Needs New person');
-    expect(on).toMatch(/<option value="on" selected>/);
+    expect(on).toMatch(/id="setup-intakeAdmin" +checked/);
   });
 });
 

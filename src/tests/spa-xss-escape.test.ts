@@ -7,7 +7,7 @@ const HOSTILE = '<img src=x onerror=alert(1)>';
 
 describe('leader names render inert', () => {
   it('student detail: a hostile leader name is escaped in Leader assignments', () => {
-    const f = loadFns(['esc', 'dncBanner', 'consentLine', 'fmtDay', '_sdBodyHtml', '_sdPhonesHtml'],
+    const f = loadFns(['esc', 'dncBanner', '_contactLineHtml', 'fmtDay', '_sdBodyHtml', '_sdPhonesHtml'],
       `const S = { user: { role: 'admin' } }; let _sdLeaders = []; // L5 T19: Remove reads the leader (IA-78)
        function svcPct() { return null; } function quadChip() { return ''; } function fmtPhone(p) { return p; }
        function fmtBday() { return ''; } function pBar() { return ''; } function L(k) { return k; }

@@ -15,7 +15,10 @@ import type {
   IImportRepository,
   IAuditRepository,
   IConnectionAuditRepository,
+  INoticeRepository,
 } from '../repositories/interfaces/entity-repositories';
+import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
+import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { Actor } from '../core/entities/user';
 import type { AdminAuditEntry } from '../core/entities/settings';
 import { generateId } from '../utils/id';
@@ -69,6 +72,9 @@ export function makeAdminService(
   imports: IImportRepository,
   audit: IAuditRepository,
   connectionAudits: IConnectionAuditRepository,
+  link: Pick<ILinkRepository, 'roster' | 'setMatches'>,
+  /** L5 IA-115: Full Reset also empties the new person tables (memory and Postgres alike) and their named feed rows. */
+  newPeople?: { repo: Pick<INewPersonRepository, 'findAll' | 'deleteAll'>; notices: Pick<INoticeRepository, 'deleteByRef'> },
 ): AdminService {
   // Wipe all attendance/connection data in FK-safe order (children before
   // parents). Each call is a single bulk DELETE, so this stays well within the
@@ -99,6 +105,15 @@ export function makeAdminService(
       const savedAudits = await connectionAudits.findAll();
       await Promise.all(savedAudits.map((a) => connectionAudits.delete(a.id)));
       await connectionAudits.deleteAllSources();
+      if (newPeople) {
+        for (const r of await newPeople.repo.findAll()) await newPeople.notices.deleteByRef(r.id, ['newp', 'newp_assign', 'newp_unfinished']);
+        await newPeople.repo.deleteAll();
+      }
+      // L6 AD-B1: every student is gone, so release each roster match (Create claims go by FK cascade; a re-import must not inherit an
+      // old studentId). A sticky DNC re-attaches by rule on the next push (fails closed), so nothing DNC-specific here.
+      const matched = (await link.roster()).filter((r) => r.studentId);
+      // ponytail: one UPDATE per matched row in one transaction; a bulk releaseAllMatches() if the roster grows past a few thousand
+      if (matched.length) await link.setMatches(matched.map((r) => ({ personId: r.personId, studentId: null, match: 'none' as const })));
       await writeAudit(audit, actor, 'reset', 'Full data reset — students, leaders, connections, services, lifegroup and connection audit data cleared');
       invalidateOverviewCache();
       invalidateTrendsCache();

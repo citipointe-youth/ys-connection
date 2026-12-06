@@ -54,16 +54,9 @@ describe('L5 T1 shared', () => {
     expect(hook).toContain('id="np-slot"');
     expect(home.indexOf("typeof window._npHomeDraw === 'function'")).toBeGreaterThan(home.indexOf('/*NEWP-HOOK*/'));
   });
-  it('Youth Setup row newPersonEarly sits right after New person', () => {
-    expect(html).toContain("const _SETUP_NP_EARLY = ['newPersonEarly', 'Grade and gender first', 'New person opens with grade and gender first, and leaders hear straight away.'];");
-    const draw = (mode: string, early?: string) => loadFns(['_setupElvantoModulesHtml', '_setupNpEarlyHtml', '_setupModuleMode', '_nyModeOf'],
-      `const _SETUP_SWITCHES = []; ${html.match(/^const _SETUP_NP_EARLY = .*$/m)![0]} function esc(s) { return String(s); } function helpTip() { return ''; }`)
-      ._setupElvantoModulesHtml({ newYouthForms: mode, checkin: 'off', lifegroupReport: 'off', flows: 'off', newPersonEarly: early });
-    const h = draw('on', 'on');
-    expect(h.indexOf('setup-newPersonEarly')).toBeGreaterThan(h.indexOf('setup-newYouthForms'));
-    expect(h.indexOf('setup-newPersonEarly')).toBeLessThan(h.indexOf('setup-checkin'));
-    expect(h).toMatch(/<option value="on" selected>/);
-    expect(draw('off', 'on')).toMatch(/id="setup-newPersonEarly" disabled/);
+  it('Youth Setup: newPersonEarly is a New person sub-switch with its need (S13; after L6 the card is switches)', () => {
+    expect(html).toMatch(/_SETUP_NEEDS = \{[^}]*newPersonEarly: \['newYouthForms'\]/);
+    expect(extractFn(html, '_setupElvantoModulesHtml')).toContain(`_setupSw('newPersonEarly'`);
   });
   it('CSS: door, banner, early-off; 56px coarse rows, 1px dividers from 600; only 600/1024/1366', () => {
     const css = (html.match(/\/\* L5 START[\s\S]*?\/\* L5 END \*\//) ?? [''])[0];

@@ -115,6 +115,8 @@ export interface LinkStatus {
   consoleLinkRev: number | null; appLinkRev: number;
   /** Y6c (admin/oversight only): false = DNC is not fully on yet (roster never pushed, or active students unmatched). */
   dncReady?: boolean;
+  /** L6 HC-Q6 (admin/oversight only): the next service start in the services mirror, for "Check-in opens Fri 6:00 pm". */
+  nextServiceAt?: string | null;
 }
 /** `isDefault`: the default service of its own day (spec §2.3; APP-43), so the report form needs no copy of the rule. */
 export interface ServiceView { serviceTimeId: string; serviceId: string; name: string; startsAt: string; ymd: string; isDefault: boolean }
@@ -220,7 +222,21 @@ export interface LinkService {
   /** Rev 19: the console's cached consent lists (admin only, the Consents hub: Public consent form or Intakes). live = the newest console is rev 19+. */
   consentSnapshot(actor: Actor): Promise<{ live: boolean; askedAt: string | null; kinds: Record<ConsentLookupKind, { total: number | null; takenAt: string; rows: unknown[] } | null> }>;
   consentSnapshotRefresh(actor: Actor): Promise<{ asked: boolean }>;
+  /** L6 CI-X3: tonight's sends to Elvanto in three groups (admin and oversight; quad oversight its quad's rows only). */
+  tonight(actor: Actor): Promise<TonightView>;
+  /** L6 AD-X4: active Elvanto leaders with no YS leader of the same name (admin only), at most 50. */
+  leadersMissing(actor: Actor): Promise<{ rows: MissingLeader[]; more: number }>;
 }
+
+export interface TonightRow { id: string; type: ActionType; status: Status; name: string | null; reason: string | null; createdAt: string }
+/** problems = refused, unclear, or still waiting (pending / claimed) after 15 minutes; at most 50, the rest counted in `more`. */
+export interface TonightGroup { n: number; problems: TonightRow[]; more: number }
+export interface TonightView { checkins: TonightGroup; reports: TonightGroup; flows: TonightGroup }
+export interface MissingLeader { personId: string; firstName: string; lastName: string; gender: string | null; grade: number | null }
+const TONIGHT_TYPES = { checkins: ['checkIn', 'checkOut', 'firstTimerCheckIn'], reports: ['submitReport', 'editReport'],
+  flows: ['completeStep', 'reassignStep', 'removeFromFlowStep'] } as const satisfies Record<string, readonly ActionType[]>;
+const TONIGHT_WAIT_MS = 15 * 60_000;
+const L6_CAP = 50;
 
 /** L7: checking = the console has not answered yet; saved / not-saved resolve the unclear row; unclear = it stays unclear. */
 export interface RecheckView { id: string; ref: string; state: 'checking' | 'saved' | 'not-saved' | 'unclear'; text: string }
@@ -1069,7 +1085,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // Y6c: the DNC state is for admin/oversight only, and only once a link screen is on (one roster read, in parallel).
       const mods = settings.ministryConfig.modules;
       const boss = isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
-      const [consoles, mirrors, roster0] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null]);
+      const [consoles, mirrors, roster0, services] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null,
+        boss ? d.link.services() : null]);
       // L1: quad oversight's DNC state counts its own quad's roster rows only.
       const roster = roster0 && !seesAll(actor) ? roster0.filter((r) => personVisible(actor, r, settings.ministryConfig.structure)) : roster0;
       const n = newest(consoles);
@@ -1084,7 +1101,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return [k, { takenAt: at, ageSeconds: at ? Math.round((t - Date.parse(at)) / 1000) : null }];
       })) as LinkStatus['mirrors'];
       return { console, mirrors: m, consoleLinkRev: n?.linkRev ?? null, appLinkRev: LINK_REV,
-        ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}) };
+        ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
+        ...(services ? { nextServiceAt: services.reduce<string | null>((a, s) => (Date.parse(s.startsAt) >= t && (!a || Date.parse(s.startsAt) < Date.parse(a)) ? s.startsAt : a), null) } : {}) };
     },
 
     async checkin(actor, serviceTimeId) {
@@ -1427,6 +1445,52 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       }
       await d.link.setFlowAssign({ ...b, assignedBy: await c.login() });
       return { ok: true };
+    },
+
+    async tonight(actor) {
+      if (!can(actor, 'link:admin') && actor.role !== 'oversight') throw new ForbiddenError('Only the admin and oversight can see Tonight.');
+      const c = context(actor, await gate(actor, 'any'));
+      const all = seesAll(actor);
+      // A quad oversight keeps a row only when its target (roster person, group, flow row) is in its quad.
+      const inScope = async (r: OutboxRow): Promise<boolean> => {
+        if (all) return true;
+        const p = r.payload as { personId?: string; groupId?: string; rowId?: string };
+        if (r.type === 'firstTimerCheckIn') return false; // no grade yet: admin and all-quad oversight only
+        if (r.type === 'submitReport' || r.type === 'editReport') {
+          const g = (await c.groups()).find((y) => y.groupId === p.groupId);
+          if (!g) return false;
+          return g.grade != null && g.gender ? canAccessStudent(actor, g.grade, g.gender, c.structure) : lifegroupNameVisible(actor, g.name, c.structure);
+        }
+        const x = r.type === 'checkIn' || r.type === 'checkOut' ? (await c.roster()).find((y) => y.personId === p.personId)
+          : (await c.flows()).find((y) => y.rowId === p.rowId);
+        return !!x && x.gender != null && canAccessStudent(actor, x.grade, x.gender, c.structure);
+      };
+      const group = async (types: readonly ActionType[]): Promise<TonightGroup> => {
+        const rows0 = (await d.link.listActions({ serviceDateFrom: c.today, serviceDateTo: c.today, types: [...types] }))
+          .filter((r) => r.status !== 'cancelled');
+        const rows: OutboxRow[] = [];
+        for (const r of rows0) if (await inScope(r)) rows.push(r);
+        const late = c.t.getTime() - TONIGHT_WAIT_MS;
+        const bad = rows.filter((r) => r.status === 'refused' || r.status === 'unclear'
+          || ((r.status === 'pending' || r.status === 'claimed') && Date.parse(r.createdAt) < late));
+        const problems: TonightRow[] = [];
+        for (const r of bad.slice(0, L6_CAP)) problems.push({ id: r.id, type: r.type, status: r.status, name: (await targetOf(c, r)).name,
+          reason: r.reason, createdAt: r.createdAt });
+        return { n: rows.length, problems, more: Math.max(0, bad.length - L6_CAP) };
+      };
+      const [checkins, reports, flows] = await Promise.all([group(TONIGHT_TYPES.checkins), group(TONIGHT_TYPES.reports), group(TONIGHT_TYPES.flows)]);
+      return { checkins, reports, flows };
+    },
+
+    async leadersMissing(actor) {
+      await gate(actor, 'admin');
+      const [roster, leaders] = await Promise.all([d.link.roster(), d.leaders.findAll()]);
+      // By folded name against every YS leader, active or not (an inactive one is not "missing", it is archived).
+      const have = new Set(leaders.map((l) => matchFold(l.fullName)));
+      const miss = roster.filter((r) => r.active && r.kind === 'leader' && !have.has(matchFold(`${r.firstName} ${r.lastName}`.trim())))
+        .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+      return { rows: miss.slice(0, L6_CAP).map((r) => ({ personId: r.personId, firstName: r.firstName, lastName: r.lastName,
+        gender: r.gender, grade: r.grade })), more: Math.max(0, miss.length - L6_CAP) };
     },
 
     async rosterForMatching(actor, q) {

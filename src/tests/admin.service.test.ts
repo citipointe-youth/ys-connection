@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { makeAdminService } from '../services/admin.service';
+import { InMemoryNewPersonRepository } from '../repositories/in-memory/new-person.repository';
+import { InMemoryNoticeRepository } from '../repositories/in-memory';
+import { feedNotice } from '../core/entities/notice';
 import {
   InMemoryUserRepository,
   InMemoryStudentRepository,
@@ -13,6 +16,7 @@ import {
   InMemoryImportRepository,
   InMemoryAuditRepository,
   InMemoryConnectionAuditRepository,
+  InMemoryLinkRepository,
 } from '../repositories/in-memory';
 import type { Actor } from '../core/entities/user';
 import { BadRequestError, ForbiddenError } from '../core/errors/app-error';
@@ -64,11 +68,14 @@ async function buildService() {
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   });
 
+  const newPeople = new InMemoryNewPersonRepository(), notices = new InMemoryNoticeRepository();
+  // Mirrors prod: link_created_students.student_id cascades on a student delete (0042).
+  const link = new InMemoryLinkRepository({ studentExists: async (id) => !!(await students.findById(id)) });
   const svc = makeAdminService(
     students, leaders, connections, serviceSessions, serviceAttendance,
-    lifegroups, lifegroupWeeks, lifegroupAttendance, imports, audit, connectionAudits,
+    lifegroups, lifegroupWeeks, lifegroupAttendance, imports, audit, connectionAudits, link, { repo: newPeople, notices },
   );
-  return { svc, students, connectionAudits };
+  return { svc, students, connectionAudits, link, newPeople, notices };
 }
 
 describe('Admin Service — wipe guard', () => {
@@ -95,6 +102,19 @@ describe('Admin Service — wipe guard', () => {
     expect((await connectionAudits.findAll()).length).toBe(1);
     await svc.reset(ADMIN, { force: true, confirmWipe: CONFIRM });
     expect((await connectionAudits.findAll()).length).toBe(0);
+  });
+
+  it('IA-115: Full Reset leaves no new_people rows and no new person feed rows', async () => {
+    const { svc, newPeople, notices } = await buildService();
+    const id = '00000000-0000-4000-8000-00000000000a', now = new Date();
+    await newPeople.upsert({ id, firstName: 'Avery', grade: 8, gender: 'f', nameKey: 'k', createdBy: 'u', createdAt: now.toISOString(), sentAt: now.toISOString(),
+      personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null });
+    await newPeople.saveLeader({ newPersonId: id, leaderId: 'L1', how: 'accept', byUser: 'u', byRole: 'quad', createdAt: now.toISOString(), letGoAt: null, connectedAt: null });
+    await notices.add(feedNotice({ kind: 'newp', key: id, ref: id, recipients: ['g79'], title: 'New person', body: 'Avery, Grade 8' }, now));
+    await svc.reset(ADMIN, { force: true, confirmWipe: CONFIRM });
+    expect(await newPeople.findAll()).toEqual([]);
+    expect(await newPeople.leadersOf([id])).toEqual([]);
+    expect(await notices.findSince('2000-01-01')).toEqual([]);
   });
 
   it('reset also wipes connection_audit_sources (spec 2026-10-22 §5.1)', async () => {
@@ -124,5 +144,29 @@ describe('Admin Service — wipe guard', () => {
   it('non-admin actor is still rejected regardless of force/confirmWipe', async () => {
     const { svc } = await buildService();
     await expect(svc.reset(OVERSIGHT, { force: true, confirmWipe: CONFIRM })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+// L6 T2 (AD-B1): a Full Reset deletes every student, so no roster row may still point at one.
+describe('Admin Service — Full Reset releases Elvanto matches', () => {
+  const person = (personId: string) => ({ personId, firstName: 'Sample', lastName: 'Dummyton', gender: 'female' as const, grade: 9, kind: 'student' as const });
+  it('Full Reset clears roster matches', async () => {
+    const { svc, link } = await buildService();
+    await link.addRoster([person('p1'), person('p2')]);
+    await link.setMatches([{ personId: 'p1', studentId: 's1', match: 'manual' }]);
+    await link.claimCreate('p1'); await link.settleCreate('p1', 's1');
+    expect(await link.claimCreate('p1')).toBe(false);
+    await svc.reset(ADMIN, { force: true, confirmWipe: CONFIRM });
+    const rows = await link.roster();
+    expect(rows.every((r) => r.studentId === null && r.match === 'none')).toBe(true);
+    expect(await link.claimCreate('p1')).toBe(true);
+  });
+  it('an empty roster calls setMatches zero times', async () => {
+    const { svc, link } = await buildService();
+    let n = 0;
+    const real = link.setMatches.bind(link);
+    link.setMatches = async (c) => { n++; return real(c); };
+    await svc.reset(ADMIN, { force: true, confirmWipe: CONFIRM });
+    expect(n).toBe(0);
   });
 });

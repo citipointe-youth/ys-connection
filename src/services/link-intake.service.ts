@@ -82,7 +82,7 @@ export async function checkIntakeItem(repo: ILinkIntakeRepository, type: ActionT
     return;
   }
   // L2 T17 (CH-X2): YS owns the Decline; a save on a declined row is refused (consentApprove targets a form, not a plan row).
-  if ((await repo.rows(mode, date)).some((r) => r.key === p.row && r.declined)) throw new BadRequestError('This one is declined. Undo the decline first.');
+  if ((await repo.rows(mode, date)).some((r) => r.key === p.row && r.declined)) throw new BadRequestError(DECLINED_REFUSAL);
   if (now.getTime() - Date.parse(d.takenAt!) > INTAKE_STALE_MS) throw new IntakeStale();
   if (type === 'consentChoice') { // rev 28: a button on one consent plan row; no step keys to check (the console plans the steps from the mark)
     if (!(await repo.rows(mode, date)).some((r) => r.key === p.row)) throw new BadRequestError('This family is not in the plan. Refresh.');
@@ -136,24 +136,33 @@ export interface IntakeServiceDeps {
   errorLog?: Pick<ErrorLogService, 'record'>;
 }
 
+/** The SPA matches this text to name the declined rows in a Save all refusal (pinned by l2-hub.spa.test.ts). */
+export const DECLINED_REFUSAL = 'This one is declined. Undo the decline first.';
+type Mark = { mode?: string; date?: string; row?: string; mark?: string };
+/** A live (not cancelled) Decline/Undo of the same row (mode, date, row) as x. */
+const sameRowMark = (x: Mark) => (a: Pick<OutboxRow, 'status' | 'payload'>) => {
+  const y = a.payload as Mark;
+  return a.status !== 'cancelled' && y.mode === x.mode && y.date === x.date && String(y.row) === String(x.row) && (y.mark === 'decline' || y.mark === 'undo');
+};
 /** L2 fix X2-2: an accepted Decline / Undo sets YS's flag at once (T17). When that mark ends refused (the console's answer, or the
  *  too-old sweep) and no newer mark of the row is live, the flag goes back, so YS and the console agree again. Idempotent. */
 export async function revertRefusedMarks(link: Pick<ILinkRepository, 'getAction' | 'listActions'>, intake: Pick<ILinkIntakeRepository, 'setDeclined'>, ids: string[]) {
-  type Mark = { mode?: string; date?: string; row?: string; mark?: string };
+  let all: OutboxRow[] | undefined; // read once, only when a refused mark needs it
   for (const id of ids) {
     const row = await link.getAction(id), x = (row?.payload ?? {}) as Mark;
     if (row?.type !== 'intakeMark' || row.status !== 'refused' || (x.mode !== 'intake' && x.mode !== 'consent') || (x.mark !== 'decline' && x.mark !== 'undo')) continue;
-    if (!(await newerMark(link, row))) await intake.setDeclined(x.mode, x.date!, String(x.row), x.mark === 'undo');
+    // IA-102 (X2-1's rule): this row's live Decline/Undo marks, newest first. The newest one not refused owns the flag; when
+    // every mark is refused, none reached the console, so the row goes back to before the oldest one (an Undo was on a declined row).
+    const marks = (all ??= await link.listActions({ types: ['intakeMark'] })).filter(sameRowMark(x));
+    if (marks[0] && marks[0].status !== 'refused') continue; // a live mark owns it
+    const m = marks.find((a) => a.status !== 'refused'), r = marks[marks.length - 1] ?? row;
+    await intake.setDeclined(x.mode, x.date!, String(x.row), m ? (m.payload as Mark).mark === 'decline' : (r.payload as Mark).mark === 'undo');
   }
 }
 /** L2 fix X2-2/X2-5: a Decline/Undo of the same row (mode, date) queued after this intakeMark and not cancelled. */
 export async function newerMark(link: Pick<ILinkRepository, 'listActions'>, row: Pick<OutboxRow, 'id' | 'payload'>) {
-  type Mark = { mode?: string; date?: string; row?: string; mark?: string };
-  const x = row.payload as Mark, marks = await link.listActions({ types: ['intakeMark'] }); // newest first
-  return marks.slice(0, Math.max(0, marks.findIndex((a) => a.id === row.id))).some((a) => {
-    const y = a.payload as Mark;
-    return a.status !== 'cancelled' && y.mode === x.mode && y.date === x.date && String(y.row) === String(x.row) && (y.mark === 'decline' || y.mark === 'undo');
-  });
+  const marks = await link.listActions({ types: ['intakeMark'] }); // newest first
+  return marks.slice(0, Math.max(0, marks.findIndex((a) => a.id === row.id))).some(sameRowMark(row.payload as Mark));
 }
 
 export function makeIntakeService(d: IntakeServiceDeps) {

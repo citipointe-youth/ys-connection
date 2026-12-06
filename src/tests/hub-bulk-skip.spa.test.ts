@@ -14,7 +14,7 @@ function env(dets: any[], o: { list?: any; kind?: string } = {}) {
   (globalThis as any).__e = { dets, toasts, modals, list: o.list ?? { takenAt: '2026-11-27T00:00:00Z', stale: false } };
   const F = loadFns(NAMES, `const __e = globalThis.__e; const I = { saBusy: false, hub: { lists: { ['consent|${DATE}']: __e.list, ['intake|${DATE}']: __e.list } }, resend: {} };
     const _ik = () => I, _ikSt = () => ({ consoleLinkRev: 28 }), _ikRev = () => 28, _ikOldConsole = () => 'old', _ikDraw = () => {}, _here = () => ({}), _still = () => true;
-    const _hubM = () => ({}), _hubWkM = (m) => m, HUB_DEFAULT = 'Stays Inactive after the save', _ikModuleOn = () => true;
+    const _hubM = () => ({}), _hubWkM = (m) => m, _ikModuleOn = () => true;
     const _ikHoldReason = (d) => ((d && d.holds) || []).length ? 'Sort the lines at the top first.' : '';
     const _hubBulkRows = () => __e.dets.map((d) => [${JSON.stringify(o.kind === 'text' ? 'intake' : 'consent')}, { date: '${DATE}', row: d.row }]);
     const API = { fresh: (u) => Promise.resolve(__e.dets.find((d) => u.includes(encodeURIComponent(d.row.key)))) };

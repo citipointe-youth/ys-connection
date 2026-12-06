@@ -53,25 +53,13 @@ describe('L1-1 Setup leader cards: same outer size, ~3.5 student rows', () => {
 });
 
 describe('L1-2 Accounts rows on a phone', () => {
-  it('under 600px a row is one line: name/username left, icons right, pill in the username row, text ellipsised', () => {
-    const m = HTML.match(/@media\(max-width:599\.98px\)\{\.rc\.rc-row\{([^}]*)\}([^\n]*)/);
-    expect(m).not.toBeNull();
-    expect(m![1]).toContain('display:grid');
-    expect(m![1]).toContain('grid-template-rows:auto auto');
-    expect(m![1]).toContain('grid-auto-flow:column');
-    expect(m![1]).toContain('margin-bottom:var(--s1)');
-    expect(m![2]).toContain('.rc-row>.rc-main,.rc-row>.rc-foot{display:contents}');
-    expect(m![2]).toContain('.rc-row .lk-nm,.rc-row .lk-d{grid-column:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}');
-    expect(m![2]).toContain('.rc-row .lk-nm{grid-row:1;');
-    expect(m![2]).toMatch(/\.rc-row \.lk-d\{grid-row:2;[^}]*padding-right:64px\}/);
-    // the pill shares the username row only, so it can never overlap the name line
-    expect(m![2]).toContain('.rc-row>.rc-foot>.chip{grid-column:1;grid-row:2;justify-self:end;');
-    expect(m![2]).toContain('.rc-row>.rc-foot>.btn{grid-row:1/span 2}');
+  it('L6 AD-Q1: the old .rc-row phone grid is gone; .acc-row wraps under the name and goes to a grid from 1024', () => {
+    expect(HTML).not.toContain('.rc.rc-row');
+    expect(HTML).toContain('@media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto}');
   });
-  it('the Preview gap is a class (the phone rule drops it), not an inline style', () => {
-    expect(HTML).toContain('class="btn btn-ghost btn-sm acct-pv" onclick="confirmEnterPreview(');
+  it('L6 AD-Q1: rows are .acc-row with labelled buttons (icons under 1024); no inline gap style', () => {
     expect(HTML).not.toContain('style="margin-right:16px" onclick="confirmEnterPreview(');
-    expect(HTML).toContain('.rc-icons>.acct-pv{margin-right:16px}');
+    expect(HTML).toContain('.acc-row .acc-lbl{display:none}');
   });
 });
 
@@ -110,7 +98,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
       [{ prayers: false, newYouthForms: 'on', checkin: 'off', lifegroupReport: 'off', flows: 'off' }, 'new-youth', 'nyOpen()'],
     ];
     for (const [modules, id] of cases) { // r22 U1 (operator): an oversight always gets More, holding the screen and Import
-      expect(ids(nav('oversight', modules).n.moreItems())).toEqual([id, 'import']);
+      expect(ids(nav('oversight', modules).n.moreItems())).toEqual(id === 'new-youth' ? [id, 'import'] : [id, 'import', 'tonight']); // L6 CI-X3
       expect(ids(nav('oversight', modules).n.bottomNavItems())).toContain('more');
     }
     for (const r of ['quad']) {
@@ -140,6 +128,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
 
 describe('L1-4 Setup leader search for Junior/Senior logins', () => {
   const mk = (role: string, lq = '') => loadFns(['renderConnectView'], `
+    function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } /* L6 T15 */ 
     let html = '';
     const _aS = { students: [], allocs: {}, gf: new Set(), df: new Set(), lq: ${JSON.stringify(lq)},
       leaders: [{ id: 'l1', fullName: 'Amy Test', grades: [8], gender: 'female' }, { id: 'l2', fullName: 'Ann Sample', grades: [9], gender: 'female' }] };

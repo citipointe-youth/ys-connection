@@ -23,7 +23,7 @@ function mk(role = 'admin') {
     function _moFill(h) { E.body = h; }
     function toast() {} function toastErr() {} function render() { E.calls.push('RENDER'); }
     function svcPct() { return 33; } function quadChip() { return ''; } function fmtBday() { return ''; } function pBar() { return ''; }
-    function fmtPhone(p) { return p; } function L(k) { return k; } function icS() { return ''; } function _prayersOn() { return false; } function consentLine() { return '<div>CONSENT</div>'; }
+    function fmtPhone(p) { return p; } function L(k) { return k; } function icS() { return ''; } function _prayersOn() { return false; } function _contactLineHtml() { return '<div>CONSENT</div>'; }
     function sdLeaderSearch() { E.calls.push('SEARCH'); } function _syncConnectThumb() {}
     function _stuFind(id) { return _sS.students.find((x) => x.id === id) || null; }
   `, [...FNS, 'E']);

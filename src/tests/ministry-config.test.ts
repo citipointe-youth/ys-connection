@@ -65,19 +65,19 @@ describe('modules.newYouthForms (off / admin / on)', () => {
     expect(MINISTRY_CONFIG_DEFAULTS.modules.newYouthForms).toBe('off');
     expect(MinistryConfigSchema.parse({}).modules.newYouthForms).toBe('off');
   });
-  it('accepts the three states and round-trips admin', () => {
+  it('accepts the three contract states; admin reads as on (L6 AD-?2 A)', () => {
     expect(parseMode('off')).toBe('off');
-    expect(parseMode('admin')).toBe('admin');
+    expect(parseMode('admin')).toBe('on');
     expect(parseMode('on')).toBe('on');
     const again = MinistryConfigSchema.parse(MinistryConfigSchema.parse({ modules: { newYouthForms: 'admin' } }));
-    expect(again.modules.newYouthForms).toBe('admin');
+    expect(again.modules.newYouthForms).toBe('on');
   });
-  it('D9: reads the legacy shadow as admin, forever', () => {
-    expect(parseMode('shadow')).toBe('admin');
+  it('D9: reads the legacy shadow as on (L6 AD-?2 A; was admin)', () => {
+    expect(parseMode('shadow')).toBe('on');
     const m = MinistryConfigSchema.parse({ modules: { newYouthForms: 'shadow', checkin: 'shadow', lifegroupReport: 'shadow', flows: 'shadow' } }).modules;
-    expect([m.newYouthForms, m.checkin, m.lifegroupReport, m.flows]).toEqual(['admin', 'admin', 'admin', 'admin']);
-    expect(MinistryConfigSchema.parse({ modules: { newYouthForms: 'shadow' } }).modules.flows).toBe('admin'); // inherited
-    expect(mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { checkin: 'shadow' } } as any).modules.checkin).toBe('admin');
+    expect([m.newYouthForms, m.checkin, m.lifegroupReport, m.flows]).toEqual(['on', 'on', 'on', 'on']);
+    expect(MinistryConfigSchema.parse({ modules: { newYouthForms: 'shadow' } }).modules.flows).toBe('on'); // inherited
+    expect(mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { checkin: 'shadow' } } as any).modules.checkin).toBe('on');
   });
   it('still reads the old boolean: true -> on, false -> off', () => {
     expect(parseMode(true)).toBe('on');
@@ -89,7 +89,7 @@ describe('modules.newYouthForms (off / admin / on)', () => {
   });
   it('a PATCH carrying the old boolean merges to the new state', () => {
     expect(mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { newYouthForms: true } } as any).modules.newYouthForms).toBe('on');
-    expect(mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { newYouthForms: 'admin' } }).modules.newYouthForms).toBe('admin');
+    expect(mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { newYouthForms: 'admin' } }).modules.newYouthForms).toBe('on'); // L6 AD-?2 A
   });
 });
 
@@ -97,16 +97,16 @@ describe('T10 link modules checkin / lifegroupReport / flows (off / admin / on)'
   const KEYS = ['checkin', 'lifegroupReport', 'flows'] as const;
   it('a stored config without them inherits newYouthForms (nothing changes on deploy)', () => {
     const m = MinistryConfigSchema.parse({ modules: { newYouthForms: 'admin' } }).modules;
-    for (const k of KEYS) expect(m[k], k).toBe('admin');
+    for (const k of KEYS) expect(m[k], k).toBe('on'); // L6 AD-?2 A
     const legacy = MinistryConfigSchema.parse({ modules: { newYouthForms: true } }).modules;
     for (const k of KEYS) expect(legacy[k], k).toBe('on');
     for (const k of KEYS) expect(MINISTRY_CONFIG_DEFAULTS.modules[k], k).toBe('off');
   });
   it('each key is independent once set, and survives a re-parse and a merge', () => {
     const m = MinistryConfigSchema.parse({ modules: { newYouthForms: 'off', checkin: 'on', lifegroupReport: 'admin' } }).modules;
-    expect([m.checkin, m.lifegroupReport, m.flows]).toEqual(['on', 'admin', 'off']);
+    expect([m.checkin, m.lifegroupReport, m.flows]).toEqual(['on', 'on', 'off']); // L6 AD-?2 A
     const again = MinistryConfigSchema.parse(MinistryConfigSchema.parse({ modules: m }));
-    expect(again.modules.lifegroupReport).toBe('admin');
+    expect(again.modules.lifegroupReport).toBe('on');
     const merged = mergeMinistryConfig(again, { modules: { newYouthForms: 'on' } });
     expect([merged.modules.newYouthForms, merged.modules.checkin, merged.modules.flows]).toEqual(['on', 'on', 'off']);
     expect(() => MinistryConfigSchema.parse({ modules: { flows: true } })).toThrow();
@@ -132,7 +132,7 @@ describe('logins and modules.prayers (October rework)', () => {
     expect(cfg.logins).toEqual({ simple: false });
     expect(cfg.modules.prayers).toBe(true);
     expect(cfg.modules.busMinistry).toBe(true);
-    expect(cfg.modules.newYouthForms).toBe('admin') // D9: legacy shadow reads as admin;
+    expect(cfg.modules.newYouthForms).toBe('on') // D9 + L6 AD-?2 A: legacy shadow reads as on;
   });
 
   it('mergeMinistryConfig strips the old retiredGradeIds/gradeRoleWasOn and roles.enabled.grade (L1 decision 9)', () => {

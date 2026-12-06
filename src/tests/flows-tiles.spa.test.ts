@@ -201,7 +201,7 @@ describe('Y5 Flow steps: Updated X ago · Reload (admin only)', () => {
 describe('Y2b Flow step kinds from config', () => {
   const E = f.S.settings.ministryConfig.elvanto;
   const BRIS = { peopleFlowPrefix: E.peopleFlowPrefix, consentFlowPrefix: E.consentFlowPrefix };
-  const BANNER = "This year's New People flow wasn't found, so step 0 can't be completed. In Admin > Youth Setup > Elvanto for this location, check the New People flow name. It must match the flow in Elvanto.";
+  const BANNER = "This year's New People flow wasn't found, so step 0 can't be completed. In Admin > Youth Setup > Advanced (set once) > Elvanto for this location, check the New People flow name. It must match the flow in Elvanto.";
   const named = (people: string, parent: string) => {
     L.flows = L.flows.map((r: any) => ({ ...r, flowName: r.flowId === 'F1' ? people : parent }));
     L.fSteps = L.fSteps.map((r: any) => ({ ...r, flowName: r.flowId === 'F1' ? people : parent }));

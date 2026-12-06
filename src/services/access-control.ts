@@ -182,6 +182,7 @@ export function canWithConfig(actor: Actor, action: Action, cfg: Pick<MinistryCo
 
 // The off / admin / on module mode (newYouthForms): 'on' = everyone, 'admin' = the
 // admin login only, 'off' = nobody. Used by New person and the link screens (T10).
+// L6 AD-?2 A: the schema reads a stored 'admin' as 'on', so the admin branch below is unreachable (kept for the contract type).
 export function modeAllows(actor: Actor, mode: NewYouthMode): boolean {
   return mode === 'on' || (mode === 'admin' && actor.role === 'admin');
 }

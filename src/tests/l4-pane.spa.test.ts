@@ -26,7 +26,7 @@ function mk(wide = true, opts: { modal?: boolean; fine?: boolean } = {}) {
     function _skel() { return '<div class="skel"></div>'; }
     function _stuFind(id) { return { id, firstName: 'Sample', lastName: 'Dummyton' }; }
     function svcPct() { return 33; } function quadChip() { return ''; } function fmtBday() { return ''; } function pBar() { return ''; }
-    function fmtPhone(p) { return p; } function L(k) { return k; } function icS() { return ''; } function icN() { return ''; } function _prayersOn() { return false; } function consentLine() { return ''; }
+    function fmtPhone(p) { return p; } function L(k) { return k; } function icS() { return ''; } function icN() { return ''; } function _prayersOn() { return false; } function _contactLineHtml() { return ''; }
     function _lifegroupsOn() { return true; } function _lgAbbr() { return 'LG'; } function _streamQual() { return ''; } function dncChip() { return ''; } function _isBirthdayInWeek() { return false; }
   `, [...FNS, 'E', '_sS']);
 }
