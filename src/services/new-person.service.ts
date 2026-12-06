@@ -6,7 +6,7 @@ import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { Leader } from '../core/entities/leader';
 import { NOTICE_QUADS, feedNotice } from '../core/entities/notice';
-import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
+import { BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError } from '../core/errors/app-error';
 import { gradeRange } from '../core/ministry-config';
 import { typedName } from '../core/validation/text';
 import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
@@ -17,6 +17,7 @@ import type { RateLimiter } from '../utils/rate-limiter';
 import type { AlertKindName, AlertRun } from './alert-run.service';
 import type { ErrorLogService } from './error-log.service';
 import type { Dnc } from './dnc';
+import { UUID_RE } from './new-youth.service';
 import { addDays, brisbaneHHMM, brisbaneToday, genderFits, matchFold, serviceDay } from './link-rules';
 import { quadLabelFor } from '../core/types/enums';
 import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, seesAll, type StructureScope } from './access-control';
@@ -84,8 +85,6 @@ const EarlySchema = z.object({
 });
 const LeaderBody = z.object({ leaderId: z.string().min(1).max(64) });
 const LinkBody = z.object({ personId: z.string().uuid() });
-/** A non-uuid :id never reaches Postgres (22P02 = 500); it is the same 404 as an unknown id. */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EARLY_LABELS: Record<string, string> = { requestId: 'details', firstName: 'first name', grade: 'grade', gender: 'gender' };
 
 export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
@@ -145,7 +144,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     const now = clock(), mc = await config(), structure = mc.structure as StructureScope;
     const on = canUseNewYouth(actor, mc.modules.newYouthForms);
     if (!on && !(juniorRead && actor.role === 'leader')) throw new ModuleDisabledError('New person');
-    if (!UUID_RE.test(id)) throw new NotFoundError();
+    if (!UUID_RE.test(id)) throw new NotFoundError(); // a non-uuid :id never reaches Postgres (22P02 = 500)
     const rec = await d.repo.findById(id);
     if (!rec || isExpired(rec, now, mc.structure.timeZone)) throw new NotFoundError();
     const rows = await d.repo.leadersOf([id]);
@@ -274,7 +273,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       assertCan(actor, 'intake:write');
       const mc = await config();
       if (!canUseNewYouth(actor, mc.modules.newYouthForms) || mc.modules.newPersonEarly !== 'on') throw new ModuleDisabledError('New person');
-      if (d.limiter.isBlocked(actor.id)) throw new AppError('RATE_LIMITED', 'Too many forms from this login. Try again in an hour.', 429);
+      if (d.limiter.isBlocked(actor.id)) throw new TooManyRequestsError('Too many forms from this login. Try again in an hour.');
       const p = EarlySchema.safeParse(body);
       if (!p.success) throw new BadRequestError(`Check the ${EARLY_LABELS[String(p.error.issues[0]?.path[0])] ?? 'details'}`);
       if (!gradeRange(mc.structure).includes(p.data.grade)) throw new BadRequestError('Check the grade');
