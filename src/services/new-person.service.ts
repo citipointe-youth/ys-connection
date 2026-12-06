@@ -13,7 +13,6 @@ import type { INewPersonRepository } from '../repositories/interfaces/new-person
 import type { IConnectionRepository, ILeaderRepository, INoticeRepository, IServiceSessionRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { LinkRosterRow } from '../core/link-types';
-import type { Student } from '../core/entities/student';
 import type { RateLimiter } from '../utils/rate-limiter';
 import type { AlertKindName, AlertRun } from './alert-run.service';
 import type { ErrorLogService } from './error-log.service';
@@ -57,9 +56,8 @@ export interface NewPersonService {
   letGo(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** 5.5: admin, all-quad oversight, or oversight of one of the record's quads; the leader must be assignable. */
   assign(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
-  /** 5.6: match pending records to roster people and students. `loaded` = the roster and students the caller already read
-   *  (then no read here); without it, reads only when something is pending. Never throws (NEWP_MATCH_FAILED). */
-  rematch(loaded?: MatchInput): Promise<void>;
+  /** 5.6: match pending records to roster people and students; reads only when something is pending. Never throws (NEWP_MATCH_FAILED). */
+  rematch(): Promise<void>;
   /** 7.2: the admin links a record to a roster person (link:admin); then the student step as 5.6. */
   link(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** newp-close: sent, unmatched, sent over 30 days ago: first name and name key go. Returns the count. */
@@ -77,7 +75,6 @@ export interface NewPersonService {
   /** 7.2: link:admin only; sent records with no student and a name still held, with roster candidates. */
   unmatched(actor: Actor): Promise<{ rows: UnmatchedRow[] }>;
 }
-export interface MatchInput { roster: LinkRosterRow[]; students: Pick<Student, 'id' | 'createdAt' | 'grade'>[] }
 
 const EarlySchema = z.object({
   requestId: z.string().uuid(),
@@ -240,11 +237,11 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       }
     }
   }
-  async function rematch(loaded?: MatchInput) {
+  async function rematch() {
     try {
       const pending = await d.repo.findPending();
       if (!pending.length) return;
-      const [roster, students] = loaded ? [loaded.roster, loaded.students] : await Promise.all([d.link.roster(), d.students.findAllWithGraduated()]);
+      const [roster, students] = await Promise.all([d.link.roster(), d.students.findAllWithGraduated()]);
       // review-L5 I-2: only an unmatched record holds its person; a matched one's person may come back (returning)
       const taken = new Set((await d.repo.findAll()).flatMap((r) => (r.personId && !r.studentId ? [r.personId] : [])));
       await applySteps(planMatches(pending, roster, students, taken, (await config()).structure), clock());
