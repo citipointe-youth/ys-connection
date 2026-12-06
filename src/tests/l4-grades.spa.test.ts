@@ -48,7 +48,11 @@ describe('L4 T3 shared grade pick', () => {
   });
   it('quad oversight scope (L1-SPA S4)', () => {
     expect(mk({ user: { id: 'o1', role: 'oversight', quad: 'g79' } }).f._gsScope()).toEqual([7, 8, 9]);
+    const qoBar = mk({ user: { id: 'o1', role: 'oversight', quad: 'g79' } }).f._gsBar('students'); // review-L4 #9: no grade 10-12 chip
+    expect(qoBar).toMatch(/>\s*9\s*</);
+    for (const g of [10, 11, 12]) expect(qoBar).not.toMatch(new RegExp(`>\\s*${g}\\s*<`));
     expect(mk({ user: { id: 'o1', role: 'oversight', quad: null } }).f._gsScope()).toEqual([7, 8, 9, 10, 11, 12]);
+    expect(mk({ user: { id: 'o1', role: 'oversight', quad: null } }).f._gsBar('students')).toMatch(/>\s*12\s*</); // control: the all-quad bar has it
     expect(mk({ user: { id: 'l1', role: 'leader' } }).f._gsScope()).toEqual([]);
     expect(mk({ user: { id: 'l1', role: 'leader' } }).f._gsBar('home')).toBe('');
   });

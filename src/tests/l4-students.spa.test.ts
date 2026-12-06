@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
+const AR_SEC_SRC = html.match(/^const AR_SEC = \[[\s\S]*?^\];/m)![0];
 const FNS = ['_stuView', '_stuSetView', '_stuShow', '_stuLeaderId', '_stuFilter', '_stuCount', '_stuSearchable', '_visStudents', '_stuEmptyHtml', '_stuResultsHtml', 'renderStudentView', 'studSearch', 'toggleSF',
   '_matchesQuery', '_vgStudents', '_hasAttended', 'attendQual', '_streamQual', 'studentRow', 'studentListHtml', '_sortedStudents', '_lgAbbr', 'dncChip', '_studentResultsHtml', '_stuGradHtml', '_seesAll', '_quadOf'];
 
@@ -38,13 +39,17 @@ function mk(opts: { user?: any; me?: string | null; view?: string | null; grades
     function requestAnimationFrame(fn) { fn(); }
     function _stuGradLoad() {} function renderStudents() { renderStudentView(); }
     const _STUD_SORT_KEYS = { name: s => (s.firstName + ' ' + s.lastName).toLowerCase() };
-    const AR_SEC = [['rising', 'Rising'], ['stable', 'Stable'], ['mixed', 'Mixed'], ['declining', 'Declining'], ['stopped', 'Stopped']];
+    ${AR_SEC_SRC}
     const _ROLE_SUFFIX_RE = /\\(\\s*(?:assistant\\s+)?leaders?\\s*\\)/i;
   `, [...FNS, '__res', '_sS']);
   return { f, E };
 }
 
 describe('L4 T7 Students screen', () => {
+  it('Health sections in D4 order, Stable folded (review-L4 #9: the real AR_SEC, not a copy)', () => {
+    expect(new Function(AR_SEC_SRC + '; return AR_SEC.map(([k]) => k);')()).toEqual(['stopped', 'declining', 'mixed', 'rising', 'stable']);
+    expect(html).toContain("<details class=\"stu-sec\"${k === 'stable' && !_sS.search ? '' : ' open'}>");
+  });
   it('defaults', () => {
     expect(mk({ user: { id: 'a', role: 'admin' } }).f._stuView()).toBe('health');
     expect(mk({ user: { id: 'o', role: 'oversight', quad: null } }).f._stuView()).toBe('health');
