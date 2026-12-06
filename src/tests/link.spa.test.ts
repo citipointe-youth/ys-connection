@@ -210,7 +210,7 @@ describe('A3 / X9 lines by action type', () => {
     expect(t({ status: 'refused', type: 'checkOut', reason: 'no-room' })).toBe('Checked in with no room, so there is nothing to check out.'); // T6 (2026-10-21)
     expect(t({ status: 'refused', type: 'checkIn', reason: 'no-room' })).toBe("No check-in room found for this person. Tap again in a few minutes, or check in on the kiosk.");
     expect(t({ status: 'sent', type: 'completeStep', reason: 'already' })).toBe("Done once already. If it's back on the list, tell the admin."); // L3 WD-X1: four states (a grade login)
-    expect(t({ status: 'sent', type: 'checkIn', reason: 'already' })).toBe('Saved'); // L3 WD-X1: four states
+    expect(t({ status: 'sent', type: 'checkIn', reason: 'already' })).toBe('Checked in'); // L5 CI-Q3: door words
   });
   it('S1: a shadow capability no longer raises a practice banner (practice mode is gone)', () => {
     const st = (caps: any) => ({ console: { lastSeenAt: '2026-10-16T06:12:00.000Z', online: true, inWindow: true, pollSeconds: 60,
@@ -759,12 +759,10 @@ describe('F1.3 door', () => {
     expect(f.indexOf('id="lk-list"')).toBeLessThan(f.indexOf('_lkOpenLeaders()'));
     expect(f.indexOf('id="lk-search"')).toBeLessThan(f.indexOf('id="lk-list"'));
   });
-  it('the New person button sits directly above the Checked in label, not at the bottom of the door', () => {
+  it('L5 CI-X1: New person is "+ First time here" above the search (l5-door.spa.test.ts), not in the list', () => {
     const list = extractFn(html, '_lkListHtml');
-    expect(list.indexOf('onclick="nyOpen()"')).toBeGreaterThan(-1);
-    expect(list.indexOf('onclick="nyOpen()"')).toBeLessThan(list.indexOf('Checked in ·'));
-    expect(list.indexOf('onclick="nyOpen()"')).toBeGreaterThan(list.indexOf('Type a name to check someone in.'));
-    expect(extractFn(html, '_lkPaintDoor')).not.toContain('nyOpen()');
+    expect(list).not.toContain('nyOpen()');
+    expect(extractFn(html, '_lkPaintDoor')).toContain('_lkFirstTimeBtn()');
     expect(html).not.toMatch(/Slow: Search Elvanto|_lkEs|id="lk-es"/); // the door's slow Elvanto search is gone
     expect(extractFn(html, '_lkPaintDoor')).not.toContain('lk-es');
   });
@@ -902,14 +900,14 @@ describe('F1.3 door', () => {
   it('a row whose newest action is mine shows Undo; others show Check in / Check out', () => {
     const h = setup();
     expect(strip(h.fns._lkRowHtml(people[2]))).toContain('Undo');
-    expect(strip(h.fns._lkRowHtml(people[2]))).toContain('Check out'); // B6: every checked-in row
+    expect(strip(h.fns._lkRowHtml(people[2]))).not.toContain('Check out'); // L5 CI-Q4: Check out once it lands
     expect(strip(h.fns._lkRowHtml(people[4]))).toContain('Check out');
     expect(strip(h.fns._lkRowHtml(people[0]))).toContain('Check in');
     h.fns._lkCheck(P(1), 'checkIn');
     const merged = h.fns._lkMerge(h.get().LINK.people[SVC.serviceTimeId].people, h.fns._lkQGet(), SVC.serviceTimeId);
     const row = strip(h.fns._lkRowHtml(merged[0]));
     expect(row).toContain('Undo');
-    expect(row).toContain('Sending…'); // door-retap.spa.test.ts: Waiting to send once settled
+    expect(row).toContain('Checking in…'); // L5 CI-Q3
   });
   it('B6 / T-30: Undo only while queued or pending; a sent check-in (mine) shows Check out only', () => {
     const h = setup();
@@ -919,7 +917,7 @@ describe('F1.3 door', () => {
     expect(row).toContain('Check out');
     const claimed = strip(h.fns._lkRowHtml({ ...people[2]!, action: { ...people[2]!.action, status: 'claimed' } }));
     expect(claimed).not.toContain('Undo');
-    expect(claimed).toContain('Check out');
+    expect(claimed).not.toContain('Check out'); // L5 CI-Q4: Check out once it lands
     h.fns._lkCheck(P(1), 'checkIn');
     const merged = h.fns._lkMerge(h.get().LINK.people[SVC.serviceTimeId].people, h.fns._lkQGet(), SVC.serviceTimeId);
     const q = strip(h.fns._lkRowHtml(merged[0]));
@@ -1128,7 +1126,7 @@ describe('F1.4 leader sheet', () => {
   });
   it('checked in = Done (no box); no personId = greyed Not linked (no box); the rest get a box', () => {
     const r = rowsOf(setup());
-    expect(r[1]).toContain('lk-done-ic'); expect(r[1]).not.toContain('lk-box'); expect(strip('<' + r[1])).toContain('Saved'); expect(r[1]).toContain('data-ic="check"');
+    expect(r[1]).toContain('lk-done-ic'); expect(r[1]).not.toContain('lk-box'); expect(strip('<' + r[1])).toContain('Checked in'); /* L5 CI-Q3 */ expect(r[1]).toContain('data-ic="check"');
     expect(r[3]).toContain(' dis"'); expect(r[3]).toContain('Not linked'); expect(r[3]).not.toContain('class="lk-box"');
     expect(r[0]).toContain('class="lk-box"'); expect(r[2]).toContain('class="lk-box"');
   });

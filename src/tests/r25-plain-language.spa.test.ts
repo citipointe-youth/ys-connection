@@ -21,8 +21,8 @@ describe('door status lines', () => {
   const rows: [any, string, string][] = [
     [{ status: 'pending', reason: null }, 'Waiting to send', 'Waiting to send'],
     [{ status: 'claimed', reason: null }, 'Sending…', 'Sending…'],
-    [{ status: 'sent', reason: null, resultAt: '2026-10-23T09:05:00Z', type: 'checkIn' }, 'Saved 7:05 pm', 'Saved 7:05 pm'],
-    [{ status: 'sent', reason: 'already', type: 'checkIn' }, 'Saved', 'Saved'],
+    [{ status: 'sent', reason: null, resultAt: '2026-10-23T09:05:00Z', type: 'checkIn' }, 'Checked in', 'Checked in'] /* L5 CI-Q3: no time on door rows */,
+    [{ status: 'sent', reason: 'already', type: 'checkIn' }, 'Checked in', 'Checked in'],
     [{ status: 'mirror', reason: null }, 'Checked in', 'Checked in'],
     [{ status: 'refused', reason: 'lease-lost' }, 'Not sure it saved. The admin is checking Elvanto.', "Still checking. Don't tap again. Tell the admin if it doesn't clear."],
     [{ status: 'refused', reason: 'no-room', type: 'checkIn' }, 'No check-in room found for this person. Tap again in a few minutes, or check in on the kiosk.', 'No check-in room found for this person. Tap again in a few minutes, or check in on the kiosk.'],
