@@ -1,6 +1,6 @@
 // L4 T10 (Y-?2 A, IP-X2, IP-?2, LT-X1, LT-?2): from 1024 a row tap fills the side pane; narrower, the sheet.
 import { describe, expect, it } from 'vitest';
-import { loadFns } from './helpers/extract-fn';
+import { loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const FNS = ['_stuWide', '_stuOpen', '_stuPaneSet', '_stuMark', '_stuPaneFill', '_stuPaneClose', '_stuKey', '_sdBodyHtml', '_sdPhonesHtml', 'dncBanner', 'esc', 'studentRow'];
 const STU = (id: string, dnc = false) => ({ id, firstName: 'Sample', lastName: 'Dummyton' + id, grade: 11, gender: 'female', mobile: '0400000001', dnc,
@@ -100,5 +100,17 @@ describe('L4 T10 two panes', () => {
     expect(f._sS.sel).toBe('s2');
     expect(f.E.pane.innerHTML).toContain("callSheet('s2')");
     expect(f.E.pane.innerHTML).not.toContain("callSheet('s1')");
+  });
+});
+describe('L4 Students layout CSS (review-L4 #1, #5)', () => {
+  const css = loadIndexHtml();
+  it('the page widens to the two-pane width from 1024 and 1366', () => {
+    expect(css).toContain('@media(min-width:1024px){.pg:has(.stu-two){max-width:1148px}}');
+    expect(css).toContain('@media(min-width:1366px){.pg:has(.stu-two){max-width:1304px}}');
+  });
+  it('the card clips instead of hiding overflow, so the sort strip can stick', () => {
+    const card = css.match(/\.stu-card\{[^}]*\}/)![0];
+    expect(card).toContain('overflow:clip');
+    expect(card).not.toContain('overflow:hidden');
   });
 });
