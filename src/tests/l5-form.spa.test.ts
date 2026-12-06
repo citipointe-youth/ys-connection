@@ -51,7 +51,7 @@ function harness(opts: { early?: boolean; fine?: boolean; post?: (p: string, b: 
     ['mobile', 'parentMobile', 'postcode', 'parentFirst', 'parentLast'], () => '00000000-0000-4000-8000-00000000000' + (++n),
     { del: (k: string) => cacheDel.push(k) }, () => ({ matches: !!opts.fine }));
   const fill = (v: Record<string, string>) => { for (const [k, x] of Object.entries(v)) els['ny-' + k].value = x; };
-  return { h, S, els, rest, posts, dels, sets, pages, toasts, cacheDel, fill, last: () => pages[pages.length - 1] ?? '' };
+  return { h, S, els, rest, posts, dels, sets, store, pages, toasts, cacheDel, fill, last: () => pages[pages.length - 1] ?? '' };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -190,13 +190,28 @@ describe('L5 T18 copy and layout', () => {
 });
 
 describe('L5 fixer (review-L5-T18-T22 B1, I2, I3, N1; marker)', () => {
-  it('B1: early on, a failed student send, Back to the form: the rest is live again (a fresh early row)', async () => {
+  it('B1: early on, a failed student send, Back to the form: the rest is live again (the same early row)', async () => {
     const t = harness({ early: true, post: (p) => Promise.resolve(p === '/intake/new-youth' ? { student: 'failed', parent: 'failed' } : { id: 'x' }) });
     t.fill(FULL); t.h._nyInput(); await tick();
+    const early = t.h.NY.reqId;
     await t.h.nySend({ preventDefault() {} });
-    expect(t.h.NY.reqId).toBeNull();
+    expect(t.h.NY.reqId).toBe(early); // carry (review-L5 re-check nit): kept, so Back reuses it and no row is left behind
     t.h.nyBack();
-    expect(t.h.NY.reqId).toBeTruthy();
+    expect(t.h.NY.reqId).toBe(early);
+    expect(t.posts.filter(([p]) => p === '/intake/new-people').length).toBe(1);
+    expect(t.dels).toEqual([]);
+  });
+  it('carry (review-L5 re-check nit): a stale marker or an old-shape one holding a name is removed on read', () => {
+    for (const v of [{ id: 'a', firstName: 'Avery', at: Date.now() }, { id: 'b', h: '1', at: Date.now() - 864e5 - 1000 }]) {
+      const t = harness(); t.store['ysc.nyReq.u1'] = JSON.stringify(v);
+      t.h.renderNewYouth();
+      expect(t.store['ysc.nyReq.u1']).toBeUndefined();
+      expect(t.last()).not.toContain("didn't finish");
+    }
+    const t = harness(); t.store['ysc.nyReq.u1'] = JSON.stringify({ id: 'c', h: '1', at: Date.now() });
+    t.h.renderNewYouth();
+    expect(t.store['ysc.nyReq.u1']).toBeDefined(); // a current marker stays and shows its card
+    expect(t.last()).toContain("didn't finish");
   });
   it('I3 + I2: an unknown outcome never discards its id; when the marker id wins, the new early row is discarded after the answer', async () => {
     let fail = true;
