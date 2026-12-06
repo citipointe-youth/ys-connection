@@ -93,3 +93,19 @@ describe('L5 fixer (review-L5-T18-T22 I1, I4, N2)', () => {
     expect(extractFn(html, '_sdBodyHtml')).not.toContain('_sdLeaders.find((l) => l.id === a.leaderId) || {}');
   });
 });
+
+describe('step-6 N-2, N-3', () => {
+  it('N-2: a bell row is drawn as a button only when tapping it opens something', () => {
+    const { _bellTarget } = loadFns(['_bellTarget'], '', ['_bellTarget']);
+    expect(_bellTarget({ kind: 'newp_nudge', ref: null })).toBe(true);
+    expect(_bellTarget({ kind: 'newp', ref: UUID })).toBe(true);
+    expect(_bellTarget({ kind: 'newp_assign', ref: UUID })).toBe(true);
+    expect(_bellTarget({ kind: 'newp_unfinished', ref: UUID })).toBe(false);
+    expect(_bellTarget({ kind: 'newp', ref: null })).toBe(false);
+  });
+  it('N-3: a stored admin or shadow mode reads as on, as the server does (L6)', () => {
+    const { _nyModeOf } = loadFns(['_nyModeOf'], '', ['_nyModeOf']);
+    for (const v of [true, 'on', 'admin', 'shadow']) expect(_nyModeOf(v), String(v)).toBe('on');
+    for (const v of [false, 'off', undefined, null]) expect(_nyModeOf(v), String(v)).toBe('off');
+  });
+});

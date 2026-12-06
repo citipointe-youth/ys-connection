@@ -2293,7 +2293,8 @@ async function _bellLoad() {
 // A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> _navRoute (student or list), notice -> none.
 function _bellTarget(n) {
   const k = n.kind || 'notice', ref = n.ref ? String(n.ref) : '';
-  if (k.startsWith('newp')) return typeof window._npFeedOpen === 'function'; // L5 defines it (window: no hard name before L5 merges)
+  if (k === 'newp_nudge') return true; // N-2: as _npFeedOpen: the nudge opens the stats; other newp rows need a ref
+  if (k.startsWith('newp')) return k !== 'newp_unfinished' && !!ref;
   return (k === 'dnc' || k === 'dnc_lift') && !!ref; // L2-SPA T-2: a comma list opens the DNC list; null ref (over 50) no tap
 }
 function _bellRowsHtml(rows) {
@@ -2308,7 +2309,7 @@ function _bellTap(i) {
   const n = _bell.shown[i];
   if (!n || !_bellTarget(n)) return;
   closeModal();
-  if ((n.kind || '').startsWith('newp')) window._npFeedOpen(n); // lane-seams (L5 plan): L5 opens the new-youth card from the row
+  if ((n.kind || '').startsWith('newp')) _npFeedOpen(n); // L5 opens the new-youth card from the row
   else _navRoute({ screen: n.kind === 'dnc' ? 'dnc' : 'dnclift', ids: String(n.ref).split(',').slice(0, 10) }); // L2-SPA T-2
 }
 function openBell() {
@@ -11216,13 +11217,13 @@ const NY_ALLERGIES = ["Anaphylaxis","Asthmatic","Dairy Intolerance","Egg Allergy
 const NY_CONDITIONS = ["ADHD","Autism/Aspergers","Diabetes Type 1","Epilepsy"];
 let NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false };
 // The module state: 'off' | 'admin' | 'on' (D9: legacy 'shadow' = 'admin', legacy boolean true = on; the server normalises both).
-function _nyModeOf(v) { return v === true || v === 'on' ? 'on' : v === 'admin' || v === 'shadow' ? 'admin' : 'off'; }
+function _nyModeOf(v) { return v === true || v === 'on' || v === 'admin' || v === 'shadow' ? 'on' : 'off'; } // N-3: as the server (L6), a stored admin/shadow is on
 function _nyMode() {
   const mc = (S.settings && S.settings.ministryConfig) || {};
   return _nyModeOf(mc.modules && mc.modules.newYouthForms);
 }
 // Admin only shows the screen to the admin login only.
-function _nyOn() { const m = _nyMode(); return m === 'on' || (m === 'admin' && !!S.user && S.user.role === 'admin'); }
+function _nyOn() { return _nyMode() === 'on'; }
 // New person is reached from the More menu only (moreItems); it has no Home tile.
 function _navSig() { return navItems().map(it => it.id + '|' + (it.action || '')).join(','); }
 // The host is the self-identified "I am" leader (ledger 22); a junior leader login uses its bound leader.
@@ -11791,7 +11792,7 @@ function _linkModeOf(feature) {
 function _linkOn(feature) {
   if (!feature) return ['checkin', 'lifegroupReport', 'flows'].some((f) => _linkOn(f));
   const m = _linkModeOf(feature);
-  return m === 'on' || (m === 'admin' && !!S.user && S.user.role === 'admin');
+  return m === 'on';
 }
 // The Elvanto link admin page: the admin login only, whatever the module switches say.
 function _linkAdminOn() { return !!S.user && S.user.role === 'admin'; }

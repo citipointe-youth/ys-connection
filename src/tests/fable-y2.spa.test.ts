@@ -380,7 +380,7 @@ describe('Y3-5 the dead newYouthForms fallback is gone from the SPA', () => {
     const env: Record<string, any> = { S: { settings: { ministryConfig: { modules } } } };
     return withStubs(['_setupModuleMode', '_linkModeOf', '_nyModeOf'], env);
   };
-  it.each([['off', 'off'], ['admin', 'admin'], ['on', 'on']])('each screen reads its own mode: %s -> %s', (mode, want) => {
+  it.each([['off', 'off'], ['admin', 'on'], ['on', 'on']])('each screen reads its own mode: %s -> %s', (mode, want) => {
     const f = run({ checkin: mode, lifegroupReport: 'off', flows: 'on', newYouthForms: 'admin' });
     expect(f._linkModeOf('checkin')).toBe(want);
     expect(f._setupModuleMode({ checkin: mode, newYouthForms: 'admin' }, 'checkin')).toBe(want);

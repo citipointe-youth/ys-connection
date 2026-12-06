@@ -144,7 +144,7 @@ describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
   };
   it('each screen reads its own mode (the server resolves all three; a missing key is off, no fallback)', () => {
     const { f } = load({ newYouthForms: 'admin' });
-    for (const k of ['checkin', 'lifegroupReport', 'flows']) expect(f._setupModuleMode({ newYouthForms: 'admin', checkin: 'admin', lifegroupReport: 'admin', flows: 'admin' }, k)).toBe('admin');
+    for (const k of ['checkin', 'lifegroupReport', 'flows']) expect(f._setupModuleMode({ newYouthForms: 'admin', checkin: 'admin', lifegroupReport: 'admin', flows: 'admin' }, k)).toBe('on'); // step-6 N-3: a stored admin reads as on
     expect(f._setupModuleMode({ newYouthForms: 'on', flows: 'off' }, 'flows')).toBe('off');
     expect(f._setupModuleMode({ newYouthForms: 'on' }, 'flows')).toBe('off');
     expect(f._setupModuleMode({}, 'checkin')).toBe('off');
