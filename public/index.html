@@ -3473,27 +3473,49 @@ function _myCustomSmsTemplate() {
   const me = leaders.find(l => l.id === id);
   return (me && me.smsTemplate) ? me.smsTemplate : null;
 }
-// Tap-to-call: show a Call / Message / Message Custom / Cancel action sheet
-// (iOS's native tel: confirmation can't be extended with a Message option, so
-// we build our own). `firstName` (when known) personalises the default
-// message and fills the "<first name>" placeholder in a custom template.
-function callPhone(raw, firstName, isParent) {
+// L4 T5 (RW-Q4, LT-Q3 amended): one number's row of three equal buttons: Call · Msg (default greeting) · Msg template.
+// A saved template is one press (Y-?8 A); none opens the template popup first, then the message. No Copy at any size.
+function _callRowHtml(raw, firstName, isParent) {
   const d = String(raw || '').replace(/[^\d+]/g, '');
-  if (!d) return;
-  const defaultMsg = isParent ? 'Hey, ' + (firstName || '') + "'s leader here, " : 'Hey ' + (firstName || '') + ' ';
-  const customTpl = _myCustomSmsTemplate();
-  const customBtn = customTpl
-    ? `<button class="btn btn-secondary" onclick="closeModal();window.location.href='${_smsHref(d, _fillSmsTemplate(customTpl, firstName))}'">Message Custom</button>`
-    : '';
-  modal(`
-    <div class="mo-title">${esc(fmtPhone(raw))}</div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
-      <button class="btn btn-primary" onclick="closeModal();window.location.href='tel:${d}'">Call</button>
-      <button class="btn btn-secondary" onclick="closeModal();window.location.href='${_smsHref(d, defaultMsg)}'">Message</button>
-      ${customBtn}
-      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-    </div>
-  `, null, { narrow: true }); // L3 LT-Q1: the 400 px dialog from 600
+  if (!d) return '';
+  const fn = String(firstName || '');
+  const def = isParent ? 'Hey, ' + fn + "'s leader here, " : 'Hey ' + fn + ' ';
+  const tpl = _myCustomSmsTemplate();
+  const a = (cls, href, label) => `<a class="btn ${cls}" href="${esc(href)}" onclick="closeModal()">${label}</a>`;
+  const tplBtn = tpl ? a('btn-secondary', _smsHref(d, _fillSmsTemplate(tpl, fn)), 'Msg template')
+    : `<button type="button" class="btn btn-secondary" onclick="_smsTplFirst('${d}')">Msg template</button>`;
+  _callNames[d] = fn; // the handler looks the name up by number (ids only in on*= handlers, SY-01)
+  return `<div class="call-row">${a('btn-primary', 'tel:' + d, 'Call')}${a('btn-secondary', _smsHref(d, def), 'Msg')}${tplBtn}</div>`;
+}
+const _callNames = {};
+// T6 draws the template popup; until then the old Follow Up template box on Home.
+function openSmsTemplate(then) { go('home'); }
+function _smsTplFirst(d) {
+  const fn = _callNames[d] || '';
+  openSmsTemplate(() => { const t = _myCustomSmsTemplate(); if (t) window.location.href = _smsHref(d, _fillSmsTemplate(t, fn)); });
+}
+// Tap-to-call from the other modules' phoneLink: the same row for one number (signature unchanged).
+function callPhone(raw, firstName, isParent) {
+  const row = _callRowHtml(raw, firstName, isParent);
+  if (!row) return;
+  modal(`<div class="mo-title">${esc(fmtPhone(raw))}</div>${row}`, null, { narrow: true }); // L3 LT-Q1: the 400 px dialog from 600
+}
+// L4 T5 (RW-?2 B): the student's call-or-message sheet: DNC banner first, then Mobile, then Parent, each with its row.
+// A login whose server stripped the numbers never gets here (studentRow draws no icon without a number).
+function _stuFind(id) {
+  const f = (l) => (Array.isArray(l) ? l : []).find(x => x && x.id === id);
+  return f(_sS.students) || f(_sS.mine) || f(Cache.getStale('/students')) || null;
+}
+function _callSheetHtml(s) {
+  const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim();
+  const fn = s.firstName;
+  const num = (label, raw, isParent) => raw ? `<div class="li-sub" style="margin-top:8px"><b>${label}</b> ${esc(fmtPhone(raw))}</div>${_callRowHtml(raw, fn, isParent)}` : '';
+  return `<div class="mo-title">${esc(nm)}</div>${dncBanner(s)}`
+    + num('Mobile', s.mobile, false) + num('Parent' + (s.parentName ? ' · ' + esc(s.parentName) : ''), s.parentPhone, true);
+}
+function callSheet(id) {
+  const s = _stuFind(id);
+  if (s && (s.mobile || s.parentPhone)) modal(_callSheetHtml(s), null, { narrow: true });
 }
 function phoneLink(raw, firstName, isParent) {
   if (!raw) return '';
@@ -3511,7 +3533,7 @@ function phoneLink(raw, firstName, isParent) {
 // numbers and see the same banner. s.dnc is the server's flag (false or missing = show nothing).
 function dncChip(s) { return s && s.dnc ? '<span class="chip c-dnc">DO NOT CONTACT</span>' : ''; }
 function dncBanner(s) {
-  return s && s.dnc ? `<div class="dnc-banner" role="alert">${icS('alert')}<div><b>DO NOT CONTACT</b>The family asked us not to contact this student. Don't call or text the student or their parent.</div></div>` : '';
+  return s && s.dnc ? `<div class="dnc-banner" role="alert">${icS('alert')}<div><b>Do not contact</b>The family asked us not to contact this student. Don't call or text the student or their parent.</div></div>` : '';
 }
 // Rev 28: the student sheet's one consent line, from GET /students/:id consentStatus (the roster's last word; no asOf = no roster row, show nothing).
 function consentLine(s) {
@@ -6709,8 +6731,6 @@ function _studentResultsHtml(vis) {
 
 // L4 T4: a row tap. T10 opens the side pane from 1024; until then the sheet.
 function _stuOpen(id) { showStudentDetail(id); }
-// The row's call icon (T5 draws the call-or-message sheet; until then the profile, which lists the numbers).
-function callSheet(id) { showStudentDetail(id); }
 
 function renderStudentView() {
   const { search, gf, df } = _sS;
