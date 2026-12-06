@@ -131,7 +131,7 @@ describe('L7 T1: car log, retention, lift asks (in-memory)', () => {
     runVehicleId: null, stopOrder: null, pinned: false, addedBy: 'x', addedAt: '2026-10-01T00:00:00.000Z', snapName: 'Sam Sample',
     snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null, droppedAt: null, droppedBy: null, notRiding: false,
     noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
-  const log: BusCarLog = { note: 'n', riderIds: ['x1'], warnings: [{ kind: 'alone', riderId: null, note: 'ok' }], savedAt: '2026-10-09T09:00:00.000Z' };
+  const log: BusCarLog = { note: 'n', riderIds: ['x1'], warnings: [{ kind: 'alone', riderId: null, note: 'ok' }], savedAt: '2026-10-09T09:00:00.000Z', savedBy: 'Tom' };
 
   it('saveRunVehicle after saveCarLog keeps the log even when passed nulls', async () => {
     const r = new InMemoryBusRepository(); await r.init();

@@ -1539,7 +1539,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         warnings = (await liveWarnings(ctx, c, run, vehicle)).map((w) => ({ ...w, note: notes.get(warnKey(w)) ?? null }));
         if (raw?.loggedAt && saved) {
           const now = stops.map((r) => r.id).sort().join(), then = [...saved.riderIds].sort().join();
-          log = { loggedAt: raw.loggedAt, loggedBy: raw.loggedBy, savedAt: saved.savedAt, note: saved.note, stale: now !== then };
+          log = { loggedAt: raw.loggedAt, loggedBy: raw.loggedBy, savedAt: saved.savedAt, savedBy: saved.savedBy, note: saved.note, stale: now !== then };
         }
       }
       return { vehicle, stops, churchAddress: c.busMinistry.churchAddress, churchPlaceId: c.busMinistry.churchPlaceId, ownCarDraft,
@@ -1560,8 +1560,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const warnings = (await liveWarnings(ctx, c, run, rv)).map((w) => ({ ...w, note: given.get(warnKey(w)) ?? null }));
       const riderIds = (await ridingOf(run.id)).filter((r) => r.runVehicleId === rv.id).map((r) => r.id);
       const raw = (await bus.listRunVehicles(run.id)).find((x) => x.id === rv.id)!;
-      await bus.saveCarLog(rv.id, { loggedAt: raw.loggedAt ?? nowIso(), loggedBy: raw.loggedAt ? raw.loggedBy : await whoLabel(ctx),
-        carLog: { note: v.note, riderIds, warnings, savedAt: nowIso() } });
+      const by = await whoLabel(ctx); // review T3 #1: savedBy names the last saver; loggedBy stays the first logger
+      await bus.saveCarLog(rv.id, { loggedAt: raw.loggedAt ?? nowIso(), loggedBy: raw.loggedAt ? raw.loggedBy : by,
+        carLog: { note: v.note, riderIds, warnings, savedAt: nowIso(), savedBy: by } });
       await touch(ctx, run);
       return svc.myCar(ctx);
     },

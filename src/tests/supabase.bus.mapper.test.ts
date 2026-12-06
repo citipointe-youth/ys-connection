@@ -89,7 +89,7 @@ describe('L7 0066: car log and dropped elsewhere are encrypted per row', () => {
   const riderRow = { id: 'x1', run_id: 'r1', student_id: 's1', guest_id: null, address_id: null, run_vehicle_id: null, stop_order: null,
     pinned: false, added_by: 'x', added_at: '2026-10-09T00:00:00Z', snap_name: 'Sam Sample', snap_grade: 9, snap_gender: 'male',
     snap_address: ' ', snap_place_id: null, dropped_at: null, dropped_by: null, not_riding: false, no_show: false, note: null, was_guest: false };
-  const log = { note: 'Mum met us', riderIds: ['x1'], warnings: [{ kind: 'alone', riderId: null, note: 'ok' }], savedAt: '2026-10-09T09:00:00.000Z' };
+  const log = { note: 'Mum met us', riderIds: ['x1'], warnings: [{ kind: 'alone', riderId: null, note: 'ok' }], savedAt: '2026-10-09T09:00:00.000Z', savedBy: 'Tom' };
 
   it('car_log round-trips under its own AAD; another row cannot read it; null stays null', () => {
     const ct = busCrypt.enc(JSON.stringify(log), 'bus_run_vehicles:car_log:rv1');

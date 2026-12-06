@@ -47,13 +47,16 @@ describe('saveCarLog', () => {
     const w = await world();
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-09T09:00:00.000Z'));
     const out = await w.svc.saveCarLog(w.me, { note: 'Quiet night' });
-    expect(out.log).toMatchObject({ loggedAt: '2026-10-09T09:00:00.000Z', loggedBy: 'Tom', savedAt: '2026-10-09T09:00:00.000Z', note: 'Quiet night', stale: false });
+    expect(out.log).toMatchObject({ loggedAt: '2026-10-09T09:00:00.000Z', loggedBy: 'Tom', savedAt: '2026-10-09T09:00:00.000Z', savedBy: 'Tom', note: 'Quiet night', stale: false });
     vi.setSystemTime(new Date('2026-10-09T09:05:00.000Z'));
     await w.svc.updateRunVehicle(w.admin, w.van, { leaderIds: ['L1', 'L4'] });
     await w.svc.saveCarLog(w.ctx('quad', 'L4'), { note: 'Second' });
     const raw = await rawOf(w, w.van);
     expect([raw.loggedAt, raw.loggedBy, raw.carLog!.savedAt, raw.carLog!.note])
       .toEqual(['2026-10-09T09:00:00.000Z', 'Tom', '2026-10-09T09:05:00.000Z', 'Second']);
+    // Review T3 #1: the later save names who made it, not the first logger.
+    expect(raw.carLog!.savedBy).toBe('Ben');
+    expect((await w.svc.myCar(w.ctx('quad', 'L4'))).log).toMatchObject({ loggedBy: 'Tom', savedBy: 'Ben' });
     expect(raw.carLog!.riderIds).toEqual([w.a.id]);
   });
   it('snapshots the live warnings with their notes; a note for a warning that no longer applies is dropped', async () => {
