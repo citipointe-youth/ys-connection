@@ -13082,6 +13082,8 @@ function _lkFirstName(n) {
   const s = String(n || ''), c = s.indexOf(','), a = c >= 0 ? s.slice(c + 1).trim() : '';
   return (a || (c >= 0 ? s.slice(0, c) : s)).trim().split(/\s+/)[0] || '';
 }
+// L5 CI-Q8: a flow header without the site prefix (the console's IxLogic.flowShort; the YS site is "<place> - Youth").
+function _lkFlowShort(n) { return String(n || '').replace(/^[^-]+ - Youth - /, ''); }
 // sms: link. iPhone joins the body with &, everything else with ? (the shared callPhone sheet cannot be a plain link).
 function _lkSmsHref(digits, body, ua) {
   const u = ua == null ? ((typeof navigator !== 'undefined' && navigator.userAgent) || '') : ua;
@@ -13328,7 +13330,7 @@ function _lkFlowsHtml() {
       <button type="button" class="btn btn-primary btn-sm" onclick="_lkBulkOpen()">${icS('check')} Complete ${n}</button>` : `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkSelClear()">Clear</button>`}
       ${hid ? `<p class="lk-hint" style="flex-basis:100%;margin:0">${hid} more ticked but hidden by the filter (not included).</p>` : ''}</div>` : '';
   }
-  return bar + top + '<div id="lk-fbody">' + body + _lkFlowGroups(shown, today, steps).map((f) => `<div class="lk-sec">${esc(f.flowName)}</div>` + f.steps.map((s) => {
+  return bar + top + '<div id="lk-fbody">' + body + _lkFlowGroups(shown, today, steps).map((f) => `<div class="lk-sec">${esc(_lkFlowShort(f.flowName))}</div>` + f.steps.map((s) => {
     const id = 'lks-' + String(f.flowId + '-' + s.stepId).replace(/[^\w-]/g, '');
     const open = !!(LINK.fOpen && LINK.fOpen[id]) && s.rows.length > 0;
     const tk = boss ? s.rows.filter(_lkTickable).map((r) => r.rowId) : [];
@@ -13447,13 +13449,19 @@ function _lkCatHtml(f) {
       <p class="lk-hint">Reason is set to Other.</p>
       <label class="fl" for="lk-in-cmt">Reason comments (required)</label><textarea id="lk-in-cmt" class="fi" rows="2" maxlength="200" oninput="if(LINK.fs)LINK.fs.inCmt=this.value">${esc(f.inCmt || '')}</textarea></div>` : '');
 }
+// L5 CI-Q9: a "Call or text" step gets Call beside Text. Only with a number L2's phone gate let through (href is '' without).
+function _lkCallText(r, href) {
+  const who = r.mobileIsParent ? 'Parent' : esc(_lkFirstName(r.name)), num = esc(fmtPhone(r.mobile));
+  if (!/\bcall\b/i.test(r.stepName || '')) return `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${who} · ${num}</a>`;
+  return `<p class="lk-sub">${who} · ${num}</p><div class="call-row lk-mb"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call</a><a class="btn btn-secondary" href="${esc(href)}">Text</a></div>`;
+}
 function _lkStepHtml() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
   if (!r) return '';
   const today = _lkToday(), href = _lkTextHref(r), q4 = (s) => `<div class="lk-alert warn">${icS('info')}<div>${esc(s)}</div></div>`; // Q4: the pick will not reach Elvanto
   if (f.rm) return _lkRemoveHtml(r);
   const text = r.dnc ? dncBanner(r) + (r.mobile ? `<p class="lk-sub">Number (admin only): ${esc(fmtPhone(r.mobile))}</p>` : '')
-    : href ? `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${r.mobileIsParent ? 'Parent' : esc(_lkFirstName(r.name))} · ${esc(fmtPhone(r.mobile))}</a>` : '<p class="lk-sub">No mobile number for this person.</p>';
+    : href ? _lkCallText(r, href) : '<p class="lk-sub">No mobile number for this person.</p>';
   const hub = _lkHubOwned(r) ? '<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkStepConsents()">Open in New youth &amp; consent ' + icS('chevr') + '</button>' : '';
   const why = _lkStepBlock(r), blocked = hub ? '' : r.dnc ? '<p class="lk-sub">Complete is off for this person: they can only be removed from the step.</p>'
     : why && _lkFlowFree(r) ? `<div class="lk-alert warn">${icS('info')}<div>${esc(why)}</div></div>` : '';
@@ -13693,7 +13701,8 @@ async function _lkFlowsReload() {
   LINK.fRel = 0; _lkRefreshView();
 }
 function _lkPaintFlows() {
-  setApp(shell(`${_lkPh('Flow steps')}${_lkFlowsStl()}<div id="lk-top">${_lkTop(_lkFlowTypes())}</div><div id="lk-flist">${_lkFlowsHtml()}</div>`));
+  // L5 Y-?6 B: one column, at most 720 wide, at every width.
+  setApp(shell(`<div style="max-width:720px;margin:0 auto">${_lkPh('Flow steps')}${_lkFlowsStl()}<div id="lk-top">${_lkTop(_lkFlowTypes())}</div><div id="lk-flist">${_lkFlowsHtml()}</div></div>`));
   _lkResultPoll(); // L5 CI-X2
 }
 function _lkFlowTypes() { return _lkBoss() ? LK_FLOW_TYPES : ['completeStep']; }
