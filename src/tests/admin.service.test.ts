@@ -170,3 +170,13 @@ describe('Admin Service — Full Reset releases Elvanto matches', () => {
     expect(n).toBe(0);
   });
 });
+
+describe('IA-115 order on Postgres', () => {
+  it('Full Reset clears new-people feed rows BEFORE wipeData (its students cascade empties new_people, so findAll after it finds nothing)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(require('node:path').join(__dirname, '..', 'services', 'admin.service.ts'), 'utf8');
+    const reset = src.slice(src.indexOf('async reset(actor, opts)'));
+    expect(reset.indexOf('newPeople.repo.deleteAll()')).toBeGreaterThan(-1);
+    expect(reset.indexOf('newPeople.repo.deleteAll()')).toBeLessThan(reset.indexOf('await wipeData({ includeLeaders: true })'));
+  });
+});
