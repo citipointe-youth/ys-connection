@@ -9,7 +9,8 @@ describe('L4 shared CSS', () => {
   it('has the block with every pinned grid', () => {
     expect(block).toContain('/* L4 START */');
     for (const g of ['minmax(0,1fr) 22px 44px 40px 40px', 'minmax(0,1fr) 40px 64px 64px 40px', 'minmax(0,1fr) 40px 64px 64px 64px 64px 40px',
-      'minmax(0,1fr) 440px', 'minmax(0,1fr) 420px', 'minmax(0,1fr) 96px 96px']) expect(block).toContain(g);
+      'minmax(0,1fr) 440px', 'minmax(0,1fr) 420px']) expect(block).toContain(g);
+    expect(block).not.toContain('.hero-stats'); // D6: the hero has no stat grid (review-L4 #8 dead CSS)
     expect(block).toContain('@container (min-width:700px)');
     expect(block).toContain('container-type:inline-size');
   });

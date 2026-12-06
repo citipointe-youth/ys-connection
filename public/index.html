@@ -90,7 +90,6 @@
 .hero th{color:var(--surface);opacity:1;font-weight:600}
 .hero .gs-seg button{background:transparent;color:var(--surface);border-color:var(--ink-3)}
 .hero .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);color:var(--accent);border-color:var(--accent-tint)}
-@media(min-width:600px){.hero-stats{display:grid;grid-template-columns:minmax(0,1fr) 96px 96px;gap:var(--s3);align-items:end}}
 .att-tbl{width:100%;border-collapse:collapse;font-size:var(--f-15);font-variant-numeric:tabular-nums}
 .att-tbl th{font-size:var(--f-12);color:var(--ink-2);font-weight:600;text-align:right;padding:var(--s1) var(--s2);border-bottom:1px solid var(--line)}
 .att-tbl th:first-child,.att-tbl td:first-child{text-align:left}
@@ -4415,12 +4414,6 @@ function _hAttTile(label, studs, avgWk, opts) {
   const drop = !!opts.dropId;
   const borderStyle = opts.borderColor ? `--qc:${opts.borderColor};` : '';   // L3 DS-Q9: the quad colour is the title dot, not a stripe
   const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-2);font-weight:800">›</span>` : '';
-  if (opts.bar) { // 13 Nov 2026 (quad Home): one full-width, compact bar: the label, then Seen and Weekly for the service and (when on) lifegroups
-    const num = (v, cap, bg) => `<div style="flex:1;text-align:center;background:${bg};border-radius:4px;padding:1px 2px;line-height:1.15"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${v}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${cap}</div></div>`;
-    return `<div class="qcard" style="padding:6px 10px;${borderStyle}"><div style="display:flex;align-items:center;gap:6px"><div class="qcard-title" style="width:64px;font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div>`
-      + num(svcUniq, L('service') + ' seen', 'var(--surface-2)') + num(avgWk, L('service') + ' wk', 'var(--surface-2)')
-      + (opts.hideLifegroupRow ? '' : num(grpUniq, L('smallGroupPlural') + ' seen', '#eef0fb') + num(grpAvg, L('smallGroupPlural') + ' wk', '#eef0fb')) + '</div></div>';
-  }
   const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
     + `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center${opts.hideLifegroupRow ? '' : ';margin-bottom:3px'}">
     <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('service')}</div>
@@ -6013,7 +6006,7 @@ function _prayersHtml(list) {
 
   // Same chip set Health uses: grade role gets none (already single-scoped),
   // quad gets its own 3 grades, oversight/admin get every configured grade +
-  // gender. See renderAtRisk() for the reference pattern.
+  // gender (the shared grade scope, _gsScope).
   const prGrades = _quadOf(u) ? quadGrades(u.quad) : _gradeList();
   const prGenders = _seesAll(u) ? ['male', 'female'] : [];
   const gChips = prGrades.map(g => `<button class="fc ${_prayerFilter.grade == g ? 'on' : ''}" onclick="setPrayerFilter('grade',${g})">${g}</button>`).join('');
@@ -6209,7 +6202,7 @@ const AR_SEC = [
 // ============================================================
 // STUDENTS
 // ============================================================
-let _sS = { students:[], leaderNames:new Set(), search:'', gf:new Set(), df:new Set(), sort:{key:'', dir:1}, grad:[], mine:[] };
+let _sS = { students:[], leaderNames:new Set(), search:'', df:new Set(), sort:{key:'', dir:1}, grad:[], mine:[] };
 // L4 T7 (HC-X1): one Students screen, views My connections / Health / All (per session, yap_stu_view; HC-?2 A defaults).
 function _stuView() {
   let v = null;
@@ -6477,8 +6470,8 @@ function renderStudentView() {
   setApp(shell(body)); // FL-B4: a chip or grade tap never moves focus to the search field
 }
 
-function toggleSF(type, val) {
-  const set = type === 'g' ? _sS.gf : _sS.df;
+function toggleSF(type, val) { // gender only ('d'); grades go through the shared _gsBar
+  const set = _sS.df;
   if (set.has(val)) set.delete(val); else set.add(val);
   renderStudentView();
 }
