@@ -5365,7 +5365,7 @@ async function doDelLeader(id, toLeaderId = null, changePw = false) {
         const recreated = await API.post('/leaders', { requestId: leader.id, fullName: leader.fullName, gender: leader.gender || null, grades: leader.grades || [], smsTemplate: leader.smsTemplate || null });
         for (const sid of moved) { try { await API.del(`/connections/${sid}/${toLeaderId}`); } catch {} }
         let lost = 0;
-        for (const sid of studentIds) { try { await API.post('/connections', { studentId: sid, leaderId: recreated.id }); } catch { lost++; } }
+        for (const sid of studentIds) { try { await API.post('/connections', { studentId: sid, leaderId: recreated.id }); } catch (e) { if (!(e && e.status === 409)) lost++; } } // step 7 AD-X2: 409 = still connected
         Cache.del('/leaders', '/connections', '/overview', '/at-risk');
         renderConnect();
         if (lost) toast(`Leader back, but ${lost} student${lost!==1?'s':''} could not be reconnected`, 5000);
