@@ -661,7 +661,8 @@ describe('Unlinked consent forms (L6)', () => {
 describe('consent hub Refresh (R3 2026-10-30)', () => {
   it('asks the console for every listed date of each mode, not only the newest', async () => {
     const e = makeEnv(); const I = e.fns._ik();
-    I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': {}, 'intake|2026-10-23': {}, 'intake|2026-10-30': {}, 'consent|2026-10-16': {}, 'consent|2026-11-06': {} } };
+    const o = { rows: [{ key: 'k', status: 'ready' }] }; // L2-SPA CH-Q4: only a list with an open row is asked
+    I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': o, 'intake|2026-10-23': o, 'intake|2026-10-30': o, 'consent|2026-10-16': o, 'consent|2026-11-06': o } };
     await e.fns._hubRefresh();
     const asks = e.calls.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
     expect(asks).toEqual(['consent|2026-10-16', 'consent|2026-11-06', 'intake|2026-10-09', 'intake|2026-10-23', 'intake|2026-10-30']);
