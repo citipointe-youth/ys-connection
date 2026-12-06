@@ -9,8 +9,8 @@
        "label": "Home"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "more",
@@ -18,7 +18,7 @@
       },
       {
        "id": "leaders",
-       "label": "Setup"
+       "label": "Connect"
       },
       {
        "id": "admin",
@@ -27,14 +27,6 @@
       {
        "id": "trends",
        "label": "Trends"
-      },
-      {
-       "id": "students",
-       "label": "Student Search"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
       },
       {
        "id": "import",
@@ -51,7 +43,7 @@
      ],
      "bottomNavItems": [
       "home",
-      "at-risk",
+      "students",
       "more",
       "leaders",
       "admin"
@@ -67,8 +59,6 @@
      ],
      "quickActionItems": [
       "trends",
-      "students",
-      "my-students",
       "import",
       "ca-week",
       "birthdays"
@@ -95,8 +85,6 @@
       "h:Check-in",
       "go('bus')",
       "h:busMinistry",
-      "go('students')",
-      "go('my-students')",
       "go('ca-week')",
       "go('birthdays')",
       "h:Connection by Grade",
@@ -300,8 +288,8 @@
        "label": "Home"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "more",
@@ -313,15 +301,7 @@
       },
       {
        "id": "leaders",
-       "label": "Setup"
-      },
-      {
-       "id": "students",
-       "label": "Student Search"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
+       "label": "Connect"
       },
       {
        "id": "import",
@@ -338,7 +318,7 @@
      ],
      "bottomNavItems": [
       "home",
-      "at-risk",
+      "students",
       "more",
       "trends",
       "leaders"
@@ -350,8 +330,6 @@
       "import"
      ],
      "quickActionItems": [
-      "students",
-      "my-students",
       "import",
       "ca-week",
       "birthdays"
@@ -376,8 +354,6 @@
       "td:smallGroupPlural",
       "go('bus')",
       "h:busMinistry",
-      "go('students')",
-      "go('my-students')",
       "go('ca-week')",
       "go('birthdays')",
       "h:Connection by Grade",
@@ -428,12 +404,8 @@
        "label": "Home"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "more",
@@ -441,15 +413,11 @@
       },
       {
        "id": "leaders",
-       "label": "Setup"
+       "label": "Connect"
       },
       {
        "id": "trends",
        "label": "Trends"
-      },
-      {
-       "id": "students",
-       "label": "Student Search"
       },
       {
        "id": "birthdays",
@@ -458,10 +426,10 @@
      ],
      "bottomNavItems": [
       "home",
-      "at-risk",
-      "my-students",
+      "students",
       "more",
-      "leaders"
+      "leaders",
+      "trends"
      ],
      "moreItems": [
       "prayers",
@@ -469,8 +437,6 @@
       "new-youth"
      ],
      "quickActionItems": [
-      "trends",
-      "students",
       "birthdays"
      ]
     },
@@ -496,7 +462,6 @@
       "_gsTap(9,'home')",
       "go('bus')",
       "h:busMinistry",
-      "go('students')",
       "go('birthdays')",
       "h:Connection by Grade",
       "h:Attendance by Grade",
@@ -527,12 +492,8 @@
        "label": "More"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "birthdays",
@@ -542,8 +503,7 @@
      "bottomNavItems": [
       "home",
       "more",
-      "at-risk",
-      "my-students",
+      "students",
       "birthdays"
      ],
      "moreItems": [
@@ -559,8 +519,7 @@
       "go('bus')",
       "h:busMinistry",
       "go('prayers')",
-      "go('at-risk')",
-      "go('my-students')",
+      "go('students')",
       "go('birthdays')",
       "#home-flows",
       "#home-followup"

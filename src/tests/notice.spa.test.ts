@@ -26,8 +26,9 @@ describe('notices SPA', () => {
     expect(env('grade', 'on').moreItems().map((m: any) => m.id)).not.toContain('notices');
     expect(env('admin', 'off')._noticeHomeHtml([note()])).toBe('');
   });
-  it('module on: admin, oversight and quad get the More entry', () => {
-    for (const r of ['admin', 'oversight', 'quad']) expect(env(r, 'on').moreItems().map((m: any) => m.id)).toContain('notices');
+  it('module on: admin and oversight get the More entry; quad reads the bell (L4 T8, HC-?7 D)', () => {
+    for (const r of ['admin', 'oversight']) expect(env(r, 'on').moreItems().map((m: any) => m.id)).toContain('notices');
+    expect(env('quad', 'on').moreItems().map((m: any) => m.id)).not.toContain('notices');
   });
   it('Home card shows only the last 24 hours and has no dismiss control', () => {
     const e = env('quad', 'on');

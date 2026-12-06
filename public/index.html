@@ -3843,7 +3843,7 @@ function _navClick(it) { return it.action || "go('" + it.id + "')"; }
 function moreItems() {
   const xs = _prayersOn() ? [{ id:'prayers', ic:'pray', label:'Prayers', open:"go('prayers')" }] : [];
   if (_busOn()) xs.push({ id:'bus', ic:'bus', label:L('busMinistry'), open:"go('bus')" });
-  if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight', 'quad'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
+  if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'idchecks', ic:'id', label:'ID Checks', mbl:'ID Checks', open:"go('idchecks')" });
   // nyOpen never wipes a send that is still in flight.
@@ -3897,26 +3897,22 @@ function _navItemsBase(u = S.user) {
   // CA defaults true (empty/absent config = current behaviour).
   const caOn = modules.connectionAudit !== false;
   const caItem = { id:'ca-week', ic:'link', label:'Connection Audit', mbl:'Connection Audit' }; /*CA-HOOK*/
-  // Leader (junior leader, §5.2): a slim, follow-up-focused nav — Home (lite) |
-  // Prayers | Health | My Connections | Birthdays (2026-10-11: Prayers and My Connections swapped). No Connect Setup / Trends / Import.
+  // Leader (junior leader, §5.2): Home (lite) | Prayers | Students | Birthdays (L4 T8: Health and My Connections are Students views).
   if (u.role === 'leader') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
   ];
   // Quad (Junior/Senior, 2026-10-14): the grade nav with My Connections where Trends was (Trends is the Home
   // hero pill). Student Search stays a quick action (grade logins have none).
   if (u.role === 'quad') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
+    { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
     // quick actions:
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
-    { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
   ];
   // Admin: Home | Health | Prayers | Setup | Admin (2026-07-23: Admin replaced
@@ -3925,13 +3921,11 @@ function _navItemsBase(u = S.user) {
   // see quickActionItems' filter below).
   if (u.role === 'admin') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
+    { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
     { id:'admin',      ic:'settings', label:'Admin',             mbl:'Admin' },
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
-    { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
     { id:'import',     ic:'upload',   label:'Import',            mbl:'Import' },
     ...(caOn ? [caItem] : []), /*CA-HOOK*/
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
@@ -3939,12 +3933,10 @@ function _navItemsBase(u = S.user) {
   // Oversight: same as admin minus admin tile
   return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
-    { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
-    { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
+    { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
     ...(_isQO(u) ? [] : [{ id:'import',     ic:'upload',   label:'Import',            mbl:'Import' }]),
     ...(caOn && !_isQO(u) ? [caItem] : []), /*CA-HOOK*/
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays', wide:true },
@@ -4004,10 +3996,10 @@ async function render() {
   _lkBoot(); /*LINK*/
   // Junior leaders can only reach their own slim set of pages (§5.2) — bounce any
   // other route home (defence-in-depth; the server also scopes/403s their data).
-  if (S.user.role === 'leader' && !['home','my-students','at-risk','prayers','birthdays','bus','new-youth'].includes(p) && p !== 'link-checkin') { go('home'); return; }
+  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin') { go('home'); return; }
   if (p === 'prayers' && !_prayersOn()) { go('home'); return; }
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
-  if (p === 'notices' && !_noticesOn()) { go('home'); return; }
+  if (p === 'notices' && (!_noticesOn() || !_noticeSender())) { go('home'); return; } // L4 T8 (HC-?7 D): the bell is a quad's way in
   if (p.indexOf('idcheck') === 0 && !_icOn()) { go('home'); return; }
   // VA-B7, IA-80: Import and the Connection Audit are admin and all-quad oversight only, by URL or Back too.
   if ((p === 'import' || String(p).indexOf('ca-') === 0) && !_canImport()) { go('home'); return; }
