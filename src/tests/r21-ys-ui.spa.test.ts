@@ -110,7 +110,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
       [{ prayers: false, newYouthForms: 'on', checkin: 'off', lifegroupReport: 'off', flows: 'off' }, 'new-youth', 'nyOpen()'],
     ];
     for (const [modules, id] of cases) { // r22 U1 (operator): an oversight always gets More, holding the screen and Import
-      expect(ids(nav('oversight', modules).n.moreItems())).toEqual([id, 'import']);
+      expect(ids(nav('oversight', modules).n.moreItems())).toEqual(id === 'new-youth' ? [id, 'import'] : [id, 'import', 'tonight']); // L6 CI-X3
       expect(ids(nav('oversight', modules).n.bottomNavItems())).toContain('more');
     }
     for (const r of ['quad']) {
