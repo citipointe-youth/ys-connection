@@ -243,26 +243,22 @@ describe('the page', () => {
   });
 });
 
-describe('Full Reset line', () => {
-  const KEPT = "ID-check history is kept. Leaders are deleted, so it moves to Archived leaders' history in More, ID Checks.";
-  const load = (idChecks: 'on' | 'off') => loadFns(['_wizStepCard', 'renderNewYearWizard'],
-    `const S = { settings: { ministryConfig: { modules: { connectionAudit: false, idChecks: '${idChecks}' } } }, user: { role: 'admin' } };
-     let _wiz = ${JSON.stringify({ step1Done: true, prayersExportDone: true, step2Done: true })};
-     function _prayersOn() { return true; } function _busOn() { return false; }
-     function esc(s) { return String(s); } function icS() { return ''; }`, ['renderNewYearWizard']);
-  it('with the module on the card text carries the kept line', () => {
-    expect(load('on').renderNewYearWizard()).toContain(KEPT);
+describe('Full Reset line (L6 AD-X1: doFullReset)', () => {
+  const KEPT = 'ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, ID Checks.';
+  const body = (idChecks: 'on' | 'off') => {
+    let b = '';
+    const g = new Function('__c', `const S = { settings: { ministryConfig: { modules: { idChecks: '${idChecks}' } } }, user: { role: 'admin' } };
+      function _busOn() { return false; } function _modOn(k) { return S.settings.ministryConfig.modules[k] !== 'off'; } var _fullResetGo = () => {};
+      var confirmType = (o) => __c(o); ${extractFn(HTML, 'doFullReset')} return doFullReset;`)((o: { body: string; word: string }) => { b = o.body; expect(o.word).toBe('RESET'); });
+    g();
+    return b;
+  };
+  it('with the module on the reset text carries the kept line', () => {
+    expect(body('on')).toContain(KEPT);
+    expect(body('on')).toContain('Permanently deletes all students');
   });
   it('with the module off there is no line', () => {
-    expect(load('off').renderNewYearWizard()).not.toContain('ID-check history');
-  });
-  it('the Full Reset onclick keeps the plain reset text, no apostrophe, and parses', () => {
-    const h = load('on').renderNewYearWizard();
-    const m = h.match(/<button class="btn btn-danger btn-full" onclick="(confirmType[^"]*)">Full Reset<\/button>/);
-    expect(m).toBeTruthy();
-    expect(m![1]).not.toContain('Archived leaders');
-    expect(m![1]).toContain('Permanently deletes all students');
-    expect(() => new Function('confirmType', 'wizStep3Confirmed', m![1])).not.toThrow();
+    expect(body('off')).not.toContain('ID-check history');
   });
 });
 
