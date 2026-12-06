@@ -4930,7 +4930,9 @@ async function renderHomeFollowup(fromCache) {
 let _smsTplThen = null;
 function openSmsTemplate(then) {
   _smsTplThen = typeof then === 'function' ? then : null;
-  modal(`<div class="mo-title">Message template</div>
+  // review-L4 #10: a template belongs to the "I am" leader, so say so before typing, not at Save
+  const noMe = getMyLeaderId() ? '' : '<p class="lk-sub" style="margin:0 0 8px">Pick your name on Home first.</p>';
+  modal(`<div class="mo-title">Message template</div>${noMe}
     <textarea class="fi" id="sms-tpl-ta" rows="4" style="width:100%;box-sizing:border-box;resize:vertical;font-size:16px" placeholder="${esc('Type the text you send most. <first name> becomes their name.')}">${esc(_myCustomSmsTemplate() || '')}</textarea>
     <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_smsTplSave(this)">Save</button></div>`, null, { narrow: true });
 }
