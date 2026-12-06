@@ -147,16 +147,8 @@
     ],
     "adminTabs": [
      {
-      "id": "link",
-      "label": "Elvanto link"
-     },
-     {
-      "id": "problems",
-      "label": "Problems"
-     },
-     {
-      "id": "import",
-      "label": "Import"
+      "id": "working",
+      "label": "Is it working?"
      },
      {
       "id": "accounts",
@@ -167,8 +159,8 @@
       "label": "Youth Setup"
      },
      {
-      "id": "newyear",
-      "label": "New Year"
+      "id": "startyear",
+      "label": "Start of year"
      }
     ],
     "youthSetup": [

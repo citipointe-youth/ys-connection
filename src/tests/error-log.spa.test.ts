@@ -28,9 +28,9 @@ const row = (over: Record<string, unknown> = {}) => ({ id: 'abc123', category: '
 
 describe('Error log tab', () => {
   const f = load();
-  it('the Error log is a section of the Problems tab; the old id still opens it', () => {
-    expect(html).toMatch(/const ADMIN_TABS = \[[^;]*\['problems','Problems'\]/);
-    expect(html).toMatch(/const ADMIN_TAB_HOME = \{[^}]*errors:'problems'/);
+  it('the Error log is a section of the Is it working? tab; the old id still opens it (L6 AD-X6)', () => {
+    expect(html).toMatch(/const ADMIN_TABS = \[[^;]*\['working','Is it working\?'\]/);
+    expect(html).toMatch(/const ADMIN_TAB_HOME = \{[^}]*errors:'working'/);
   });
   it('the old category filter, help table and Minimise are gone', () => {
     expect(html).not.toMatch(/const EL_CATS|const EL_HELP|function _elHelp|function elSetCat|>Minimise</);

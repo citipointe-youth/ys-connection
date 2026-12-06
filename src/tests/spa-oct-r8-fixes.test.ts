@@ -342,24 +342,23 @@ describe('T1 admin tabs: one shared list, pills on every width (2026-10-22: the 
   });
   it('the real ADMIN_TABS list is shipped, with no phone-only select CSS; renderAdminView uses the helper', () => {
     const src = loadIndexHtml();
-    expect(src).toMatch(/const ADMIN_TABS = \[\['link','Elvanto link'\],\['problems','Problems'\],\['import','Import'\],[^;]*\['newyear','New Year'\]\];/);
+    expect(src).toMatch(/const ADMIN_TABS = \[\['working','Is it working\?'\],[^;]*\['startyear','Start of year'\]\];/); // L6 AD-X6
     expect(src).not.toContain('admin-tabsel');
     expect(extractFn(src, 'renderAdminView')).toContain('_adminTabsHtml(_adminTab)');
   });
-  it('2026-10-14: the Elvanto link tab opens its own page with the same tab list; another tab from there goes back to Admin', async () => {
+  it('L6 AD-X6 (was 2026-10-14): the link page shows the tab list with Is it working? lit; an old link id opens that tab', async () => {
     const src = loadIndexHtml();
-    expect(extractFn(src, 'renderLinkAdmin')).toContain("_adminTabsHtml('link')");
+    expect(extractFn(src, 'renderLinkAdmin')).toContain("_adminTabsHtml('working')");
     const gone: string[] = [];
-    const S = { page: 'admin' };
-    const t = new Function('S', 'go', `let _adminTab = 'import', _adminScroll = null; const ADMIN_TAB_HOME = { errors: 'problems' };
+    const S = { page: 'link-admin' };
+    const t = new Function('S', 'go', `let _adminTab = 'working', _adminScroll = null; const ADMIN_TAB_HOME = { errors: 'working', link: 'working' };
 function _setupLeaveAsk() { return false; }
 ${extractFn(src, 'switchAdminTab')}
 return { sw: switchAdminTab, tab: () => _adminTab };`)(S, (p: string) => gone.push(p));
-    await t.sw('link');
-    expect(gone).toEqual(['link-admin']);
-    S.page = 'link-admin';
     await t.sw('errors');
-    expect(gone).toEqual(['link-admin', 'admin']);
-    expect(t.tab()).toBe('problems'); // 2026-10-22: the old Error log id opens Problems
+    expect(gone).toEqual(['admin']);
+    expect(t.tab()).toBe('working');
+    await t.sw('link');
+    expect(t.tab()).toBe('working');
   });
 });
