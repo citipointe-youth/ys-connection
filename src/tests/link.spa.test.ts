@@ -84,7 +84,7 @@ function makeEnv(e: Partial<Env> = {}) {
   const post = env.post ?? (() => Promise.resolve({ results: [] }));
   const answers: any[] = [];
   const fns = new Function('__ls', '__post', '__calls', '__answers',
-    `${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
+    `function _npTonightHtml() { return ""; } function _npUnmatchedLoad() {} /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
   )(ls, (p: string, b: any, ms?: number) => { calls.posts.push({ p, b, ms }); return post(p, b, ms); }, calls, answers);
   return { fns, calls, env, answers, get: () => fns.__get() as { S: any; LINK: any } };
 }

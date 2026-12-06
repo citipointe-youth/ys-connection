@@ -91,6 +91,7 @@ function harness(post: (path: string, body: any, ms?: number) => Promise<any>, h
     `var toastErr = toast; /* L3 Y12: error paths call toastErr */
     let NY = ${FRESH};
     ${SITE_TIME_SRC}
+    function _nyEarlyCheck() {} /* step-6: the L5 guard is gone */
     ${withPlain(FNS.map((n) => extractFn(html, n)).join('\n'))}
     return { nySend, nyOpen, nyReset, nyBack, nySibling, renderNewYouth, get NY() { return NY; }, set NY(v) { NY = v; } };`);
   const h = factory(S, { post }, (m: string, d?: number) => toasts.push([m, d]), doc, { setItem() {}, getItem: () => '' },
