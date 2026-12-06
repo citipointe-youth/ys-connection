@@ -33,6 +33,8 @@ describe('L3 status line', () => {
     expect(css).toMatch(/\.pill,\.chip,\.lk-tag,\.lk-nl,\.lk-od,\.lk-chip,\.badge\{[^}]*border-radius:var\(--r-sm\)/);
     expect(css).toMatch(/\.st::before\{[^}]*border-radius:50%/);
     expect(css).toMatch(/\.st-send::before\{animation:/);
+    // Step 7 CI-Q3: the landed (ok) state is a tick, not a dot.
+    expect(css).toMatch(/\.st-ok::before\{content:"\\2713";[^}]*background:none;border-radius:0/);
   });
   function pill(link: any, q: any[] = []) {
     (globalThis as any).__pl = { link, q };

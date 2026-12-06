@@ -869,6 +869,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .st{display:inline-flex;align-items:center;gap:6px;font-size:var(--f-13);color:var(--ink-2);background:none;border:0;padding:0;font-family:inherit;text-align:left}
 .st::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
 .st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}
+.st-ok::before{content:"\2713";width:auto;height:auto;background:none;border-radius:0;font-weight:700;line-height:1} /* step 7 CI-Q3: landed = tick */
 .st-send::before{animation:st-pulse 1s ease-in-out infinite alternate}
 @keyframes st-pulse{from{opacity:.3}to{opacity:1}}
 button.st{cursor:pointer;min-height:36px;font-weight:600}
