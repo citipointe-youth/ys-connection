@@ -1,6 +1,6 @@
 // L4 T4 (RW-X1, RW-Q1-Q5, RW-B1, RW-?3, RW-?4, LT-B2, LT-B3, LT-X2, IP-?4): one student row renderer.
 import { describe, expect, it } from 'vitest';
-import { loadFns } from './helpers/extract-fn';
+import { loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const FNS = ['studentRow', 'studentListHtml', '_studentResultsHtml', '_sortedStudents', 'sortStud', '_streamQual', '_lgAbbr', 'dncChip'];
 function mk(opts: { lgOn?: boolean; grades?: number[] | null; bday?: boolean } = {}) {
@@ -36,6 +36,8 @@ describe('L4 T4 studentRow', () => {
     expect(h).toMatch(/<button type="button" class="srow[^"]*"[^>]*onclick="_stuOpen\('s1'\)"/);
     expect(h).toContain('<button type="button" class="srow-ic" aria-label="Call or message Sample Dummyton" onclick="event.stopPropagation();callSheet(\'s1\')"');
     expect(h.indexOf('srow-ic')).toBeGreaterThan(h.indexOf('</button>')); // a sibling, never nested
+    expect(h).toContain('<svg data-ic="phoneMsg">'); // step 7 HC-?1: the ruled phone-with-message icon
+    expect(loadIndexHtml()).toMatch(/\n  phoneMsg: +'<g /);
     expect(f.studentRow(f.st({ mobile: null, parentPhone: null }), 'line')).not.toContain('srow-ic');
   });
   it('no DOB', () => {
@@ -93,4 +95,10 @@ describe('L4 T4 studentRow', () => {
     expect(h).toContain('&lt;b&gt;');
     expect(h).not.toContain('<b>');
   });
+});
+
+// Step 7 re-run (students-list 1366): the sort buttons' text-align:inherit (0,2,1) beat the right-align rule (0,2,0),
+// so Gr / Youth / LG sat 25-50 px left of their values. The right-align rule now names the buttons too.
+it('step 7: header sort labels right-align over their values', () => {
+  expect(loadIndexHtml()).toContain('.stu-hdr>*:not(:first-child),.stu-hdr>button[aria-sort]:not(:first-child){text-align:right}');
 });

@@ -119,7 +119,7 @@ describe('L3 sheet first, data second', () => {
     };
     (globalThis as any).__sl = G;
     const pre = 'var G = globalThis.__sl, modal = G.modal, document = G.document; var _skel = () => "<i>skel</i>"; var _here = () => ({ mo: document.querySelector("#modal-root .mo") }); var _stillSheet = (h) => !!h && !!h.mo && h.mo === document.querySelector("#modal-root .mo");';
-    return { G, f: loadFns(['_sheetLoad', '_sheetFill', '_moFill'], pre) };
+    return { G, f: loadFns(['_sheetLoad', '_sheetFill', '_moFill', 'esc'], pre) };
   }
   it('opens before the load resolves, then fills', async () => {
     const t = env();
@@ -136,6 +136,23 @@ describe('L3 sheet first, data second', () => {
     await t.f._sheetLoad('<h2>T</h2>', () => Promise.reject(new Error('x')));
     expect(t.G.body()).toContain("Couldn't load. Try again.");
     expect(t.G.body()).toContain('>Try again</button>');
+  });
+  it('step 7 (G1-20): a 403 out-of-scope refusal shows its message, with no Try again', async () => {
+    const t = env();
+    await t.f._sheetLoad('<h2>T</h2>', () => Promise.reject(Object.assign(new Error('This is not in your group.'), { status: 403 })));
+    expect(t.G.body()).toContain('This is not in your group.');
+    expect(t.G.body()).not.toContain('Try again');
+  });
+  it('step 7 re-check (G1-20): a sheet with opts.gone shows that line for a 403 or a 404, with no Try again', async () => {
+    for (const status of [403, 404]) {
+      const t = env();
+      await t.f._sheetLoad('<h2>T</h2>', () => Promise.reject(Object.assign(new Error('Not found'), { status })), { gone: 'Gone line' });
+      expect(t.G.body()).toContain('Gone line');
+      expect(t.G.body()).not.toContain('Try again');
+    }
+  });
+  it('step 7 re-check: the student sheet passes the gone line', () => {
+    expect(extractFn(html, 'showStudentDetail')).toContain("{ boxClass: two ? 'mo-two' : undefined, gone: \"This student isn't available to you.\" });");
   });
   it('a sheet closed meanwhile is not filled', async () => {
     const t = env();

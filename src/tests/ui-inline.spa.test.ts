@@ -20,7 +20,13 @@ describe('L3 inline styles', () => {
   });
   // The CA export deck CSS string is a separate document (OWNED); only style attributes count.
   it('no uppercase inline', () => expect(styles.filter((s) => /text-transform:uppercase/.test(s))).toEqual([]));
-  it('no 4px stripes inline', () => expect(script.match(/border-left:4px/g) ?? []).toEqual([]));
+  // Step 7 DS-Q3: no side stripe of any width, in CSS or inline. Kept: the selected student row's 3 px inset (a selection
+  // mark, the orchestrator's call) and the CA export deck's .obj (a separate document).
+  it('no side stripes of any width', () => {
+    const KEEP = [/^\.srow\[aria-current="true"\]/, /\.obj\{border-left/];
+    const hits = html.split('\n').filter((l) => /border-left:\d+px solid|inset \d+px 0 0/.test(l) && !KEEP.some((r) => r.test(l.trim())));
+    expect(hits).toEqual([]);
+  });
   it('font sizes on the scale', () => {
     const off = [...script.matchAll(/<(\w+)[^<>]*?style="([^"]*)"/g)].flatMap((m) => {
       const input = /^(input|textarea|select)$/i.test(m[1]!);

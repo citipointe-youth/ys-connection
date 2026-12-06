@@ -186,6 +186,7 @@ describe('L5 T18 copy and layout', () => {
   it('Y-?4 A: one column, max 680, every size', () => {
     const t = harness(); t.h.renderNewYouth();
     expect(t.last()).toContain('<form id="ny-form" style="max-width:680px;margin:0 auto"');
+    expect(t.last()).toContain('<div class="ph w-form"><h1>New person</h1></div>'); // step 7 re-run: the title lines up with the form at 1180+
   });
 });
 

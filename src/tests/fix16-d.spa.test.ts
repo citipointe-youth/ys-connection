@@ -111,7 +111,7 @@ describe('F-11 / F-12 / F-51 the no-link line', () => {
   it('F-12 / L5 RB-Q4: one console line by age, the same on every link screen and for every role', () => {
     for (const r of ['admin', 'leader']) {
       f.role(r);
-      expect(text(f._lkBanner(['checkIn', 'checkOut'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back.');
+      expect(text(f._lkBanner(['checkIn', 'checkOut'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back. Use the kiosk tonight.');
       expect(text(f._lkBanner(['submitReport'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back.');
       expect(f._lkBanner(['checkIn'], { console: null })).toBe(''); // never seen: the admin page covers it
     }
@@ -135,8 +135,14 @@ describe('F-13 the pill', () => {
     f.set({ flash: true, people: { S: { people: [{ mine: true, action: { status: 'pending' } }], leaders: [] } } });
     expect(f._lkPill()).toContain('Waiting to send'); // L3 WD-X1: four states
     expect(f._lkPill()).not.toContain('All saved');
-    f.set({ people: {}, gres: { G: { status: 'claimed' } } });
+    f.set({ people: {}, fres: { F: { status: 'claimed' } } });
     expect(f._lkPill()).toContain('Sending…'); // L3 WD-X1: four states
+    f.set({ fres: {} });
+  });
+  it('step 7 CI-Q7: a Lifegroup report waiting or sending draws no title-row pill (the card says it)', () => {
+    f.set({ people: {}, gres: { G: { status: 'pending' }, H: { status: 'claimed' } } });
+    expect(f._lkPill()).toBe('');
+    f.set({ gres: {} });
   });
   // L3 Y13 (WD-X3): the rows say Saved; the pill draws nothing once confirmed.
   it('once confirmed, no pill', () => {

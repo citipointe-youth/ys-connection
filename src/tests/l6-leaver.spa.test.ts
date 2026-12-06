@@ -73,6 +73,12 @@ describe('L6 leader leaving', () => {
     await st.undo();
     expect(st.calls.map((c: any[]) => c.slice(0, 2).join(' '))).not.toContain('DEL /connections/s2/L2');
   });
+  it('step 7 AD-X2: on Undo a 409 (still connected) counts as reconnected', async () => {
+    const f = mk({ dup: 's2' });
+    await f.doDelLeader('L1', null, false);
+    await f.__st().undo();
+    expect(f.__st().toasts.some((t: string) => /could not be reconnected/.test(t))).toBe(false);
+  });
   it('changePw opens the passwords sheet with only that login', async () => {
     const f = mk();
     await f.doDelLeader('L1', null, true);
