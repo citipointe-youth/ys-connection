@@ -20,7 +20,7 @@ import type { Dnc } from './dnc';
 import { addDays, brisbaneHHMM, brisbaneToday, genderFits, matchFold, serviceDay } from './link-rules';
 import { quadLabelFor } from '../core/types/enums';
 import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, seesAll, type StructureScope } from './access-control';
-import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, dncHoldsKey, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
+import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, dncHoldsKey, isLive, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -127,7 +127,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
    *  leader with a live row. Returns false when the record was sent or gone. */
   async function unfinish(rec: NewPerson, now: Date) {
     const { structure } = await config();
-    const live = (await d.repo.leadersOf([rec.id])).filter((x) => x.letGoAt === null);
+    const live = (await d.repo.leadersOf([rec.id])).filter(isLive);
     if (!(await d.repo.removeEarly(rec.id))) return false;
     await d.notices.deleteByRef(rec.id, ['newp', 'newp_assign']);
     for (const r of live) {
@@ -150,9 +150,10 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     if (!rec || isExpired(rec, now, mc.structure.timeZone)) throw new NotFoundError();
     const rows = await d.repo.leadersOf([id]);
     const quads = newPersonQuads(rec.grade, rec.gender, structure);
-    const myLive = !!actor.leaderId && rows.some((r) => r.leaderId === actor.leaderId && r.letGoAt === null);
+    const mine = actor.leaderId ? liveRow(rows, actor.leaderId) : undefined;
+    const myLive = !!mine;
     // 7.1: a junior leader with its own live assign row reads the card whatever the module says
-    const juniorOk = juniorRead && actor.role === 'leader' && rows.some((r) => r.leaderId === actor.leaderId && r.letGoAt === null && r.how === 'assign');
+    const juniorOk = juniorRead && actor.role === 'leader' && mine?.how === 'assign';
     if (!(on || juniorOk) || !canSeeNewPerson(actor, quads, myLive)) throw new NotFoundError();
     return { rec, rows, quads, now, structure };
   }
@@ -162,7 +163,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     return d.leaders.findById(p.data.leaderId);
   }
   async function cardOf(rec: NewPerson, quads: NoticeQuad[]): Promise<NewPersonCard> {
-    const live = (await d.repo.leadersOf([rec.id])).filter((r) => r.letGoAt === null).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const live = (await d.repo.leadersOf([rec.id])).filter(isLive).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const onWay = await Promise.all(live.map(async (r) => ({ leaderId: r.leaderId, name: (await d.leaders.findById(r.leaderId))?.fullName ?? '', how: r.how })));
     const held = await namesakeHeld(rec); // IA-116: no name, and the card says DNC
     const firstName = held ? '' : await firstNameOf(rec);
@@ -175,7 +176,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   function assertDoorLogin(actor: Actor, quads: NoticeQuad[]) {
     if (!cohortScoped(actor) || !can(actor, 'connection:write') || !quads.includes(actor.quad as NoticeQuad)) throw new ForbiddenError('Only the quad logins can do this');
   }
-  const liveRow = (rows: NewPersonLeader[], leaderId: string) => rows.find((r) => r.leaderId === leaderId && r.letGoAt === null);
+  const liveRow = (rows: NewPersonLeader[], leaderId: string) => rows.find((r) => r.leaderId === leaderId && isLive(r));
   /** The record's first name, or the student's once matched. */
   async function firstNameOf(rec: NewPerson): Promise<string> {
     return rec.studentId ? (await d.students.findById(rec.studentId))?.firstName ?? '' : rec.firstName ?? '';
@@ -391,7 +392,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const night = addDays(brisbaneToday(now, tz), -1);
       const recs = (await d.repo.findAll()).filter((r) => r.sentAt && !r.nudgedAt && serviceDay(new Date(r.createdAt), tz) === night);
       if (!recs.length) return 0;
-      const liveIds = new Set((await d.repo.leadersOf(recs.map((r) => r.id))).filter((r) => r.letGoAt === null).map((r) => r.newPersonId));
+      const liveIds = new Set((await d.repo.leadersOf(recs.map((r) => r.id))).filter(isLive).map((r) => r.newPersonId));
       const byQuad = new Map<NoticeQuad, NewPerson[]>();
       for (const r of recs) if (!liveIds.has(r.id)) for (const q of newPersonQuads(r.grade, r.gender, structure)) byQuad.set(q, [...(byQuad.get(q) ?? []), r]);
       const users = await d.users.findAll();
