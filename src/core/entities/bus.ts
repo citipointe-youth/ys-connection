@@ -44,6 +44,8 @@ export interface BusRunVehicle {
   // Who was on the car, copied whenever leaderIds is saved — survives a leader being deleted (Full Reset).
   leaderSnap: { id: ID; name: string; gender: BusGender }[];
   kind?: VehicleKind; // BUS-2: copied from the fleet vehicle per night
+  // L7 car log (0066): written only by saveCarLog, never by saveRunVehicle. loggedAt = first save; null = no log.
+  loggedAt: ISODateString | null; loggedBy: string | null; carLog: BusCarLog | null;
 }
 export interface BusRunRider {
   id: ID; runId: ID; studentId: ID | null; guestId: ID | null; addressId: ID | null;
@@ -53,7 +55,24 @@ export interface BusRunRider {
   droppedAt: ISODateString | null; droppedBy: string | null;
   // "Not riding" = soft-removed: the row stays for history but every tonight read ignores it.
   notRiding: boolean; noShow: boolean; note: string | null; wasGuest: boolean;
+  droppedElsewhere: string | null; // L7 G2-12: free text for that night (encrypted); no address row
 }
+export type BusWarningKind = 'alone' | 'female' | 'consent';
+export interface BusWarning { kind: BusWarningKind; riderId: ID | null }   // riderId only for 'consent'
+/** Stored encrypted in bus_run_vehicles.car_log. A snapshot of the car at the last save. */
+export interface BusCarLog {
+  note: string;                                   // G2-3 free text, '' allowed
+  riderIds: ID[];                                 // bus_run_riders ids on the car at save
+  warnings: (BusWarning & { note: string | null })[];   // the warnings that applied at save + their "log info"
+  savedAt: ISODateString;                         // last save (loggedAt on the row = first save)
+}
+export interface BusCarLogView {                  // one per running car that had riders, logged or not
+  runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[];
+  loggedAt: ISODateString | null; loggedBy: string | null; savedAt: ISODateString | null; note: string;
+  warnings: { kind: BusWarningKind; name: string | null; note: string | null }[];   // name = rider snapName for 'consent'
+}
+export interface BusMyLogsView { logs: (BusCarLogView & { trip: boolean;
+  riders: { name: string; grade: number | null; droppedAt: string | null; droppedElsewhere: string | null }[] })[] }
 export interface BusRunEdit { id: ID; runId: ID; at: ISODateString; by: string; detail: string }
 // Bus consent via the Elvanto public form (spec 2026-10-22). One row per child of a submission; the data blob is encrypted.
 export interface BusConsentData { grade: number | null; gender: BusGender | null; mobile: string; school: string;

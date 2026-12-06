@@ -3,7 +3,7 @@ import { toIso } from './client';
 import { isEncrypted, decryptField, maybeEncrypt, encryptField } from '../../utils/field-crypto';
 import type { IBusRepository } from '../interfaces/entity-repositories';
 import type { BusVehicle, BusLeaderPrefs, BusGuest, BusAddress, BusRun, BusRunVehicle, BusRunRider,
-  BusOwnCar, EndsAt, BusGender, BusConsentForm, BusConsentSubmit, BusUndoEntry, BusRunEdit } from '../../core/entities/bus';
+  BusOwnCar, EndsAt, BusGender, BusConsentForm, BusConsentSubmit, BusUndoEntry, BusRunEdit, BusCarLog } from '../../core/entities/bus';
 
 export const busCrypt = {
   enc: (v: string | null | undefined, aad: string): string | null => maybeEncrypt(v, aad),
@@ -69,9 +69,14 @@ export function toRunVehicle(r: Record<string, any>): BusRunVehicle {
     endsAt: r.ends_at as EndsAt,
     endsAddress: busCrypt.dec(r.ends_address, `bus_run_vehicles:ends_address:${r.id}`),
     endsPlaceId: busCrypt.dec(r.ends_place_id, `bus_run_vehicles:ends_place_id:${r.id}`),
-    colourIndex: r.colour_index, leaderSnap: r.leader_snap ?? [], locked: r.locked ?? false, kind: r.kind ?? 'car' };
+    colourIndex: r.colour_index, leaderSnap: r.leader_snap ?? [], locked: r.locked ?? false, kind: r.kind ?? 'car',
+    loggedAt: iso(r.logged_at), loggedBy: r.logged_by ?? null, carLog: carLogIn(r.car_log, r.id) };
 }
-function toRider(r: Record<string, any>): BusRunRider {
+const carLogIn = (v: unknown, id: string): BusCarLog | null => {
+  const t = busCrypt.dec(v, `bus_run_vehicles:car_log:${id}`);
+  return t == null ? null : (JSON.parse(t) as BusCarLog);
+}
+export function toRider(r: Record<string, any>): BusRunRider {
   return { id: r.id, runId: r.run_id, studentId: r.student_id ?? null, guestId: r.guest_id ?? null,
     addressId: r.address_id ?? null, runVehicleId: r.run_vehicle_id ?? null, stopOrder: r.stop_order ?? null,
     pinned: r.pinned, addedBy: r.added_by, addedAt: toIso(r.added_at),
@@ -81,7 +86,8 @@ function toRider(r: Record<string, any>): BusRunRider {
     snapPlaceId: busCrypt.dec(r.snap_place_id, `bus_run_riders:snap_place_id:${r.id}`),
     droppedAt: iso(r.dropped_at), droppedBy: r.dropped_by ?? null,
     notRiding: r.not_riding ?? false, noShow: r.no_show ?? false, wasGuest: r.was_guest ?? false,
-    note: busCrypt.dec(r.note, `bus_run_riders:note:${r.id}`) };
+    note: busCrypt.dec(r.note, `bus_run_riders:note:${r.id}`),
+    droppedElsewhere: busCrypt.dec(r.dropped_elsewhere, `bus_run_riders:dropped_elsewhere:${r.id}`) };
 }
 function toEdit(r: Record<string, any>): BusRunEdit {
   return { id: r.id, runId: r.run_id, at: toIso(r.at), by: r.by, detail: busCrypt.dec(r.detail, `bus_run_edits:detail:${r.id}`) ?? '' };
@@ -204,17 +210,19 @@ export class SupabaseBusRepository implements IBusRepository {
     const r = await this.sql`
       insert into bus_run_riders (id, run_id, student_id, guest_id, address_id, run_vehicle_id, stop_order, pinned, added_by, added_at,
         snap_name, snap_grade, snap_gender, snap_address, snap_place_id, dropped_at, dropped_by,
-        not_riding, no_show, note, was_guest)
+        not_riding, no_show, note, was_guest, dropped_elsewhere)
       values (${x.id}, ${x.runId}, ${x.studentId}, ${x.guestId}, ${x.addressId}, ${x.runVehicleId}, ${x.stopOrder}, ${x.pinned},
         ${x.addedBy}, ${x.addedAt}, ${busCrypt.enc(x.snapName, `bus_run_riders:snap_name:${x.id}`)}, ${x.snapGrade}, ${x.snapGender},
         ${encSnapAddress(x.snapAddress, x.id)}, ${busCrypt.enc(x.snapPlaceId, `bus_run_riders:snap_place_id:${x.id}`)},
-        ${x.droppedAt}, ${x.droppedBy}, ${x.notRiding}, ${x.noShow}, ${busCrypt.enc(x.note, `bus_run_riders:note:${x.id}`)}, ${x.wasGuest})
+        ${x.droppedAt}, ${x.droppedBy}, ${x.notRiding}, ${x.noShow}, ${busCrypt.enc(x.note, `bus_run_riders:note:${x.id}`)}, ${x.wasGuest},
+        ${busCrypt.enc(x.droppedElsewhere, `bus_run_riders:dropped_elsewhere:${x.id}`)})
       on conflict (id) do update set student_id = excluded.student_id, guest_id = excluded.guest_id, address_id = excluded.address_id,
         run_vehicle_id = excluded.run_vehicle_id, stop_order = excluded.stop_order, pinned = excluded.pinned,
         snap_name = excluded.snap_name, snap_grade = excluded.snap_grade, snap_gender = excluded.snap_gender,
         snap_address = excluded.snap_address, snap_place_id = excluded.snap_place_id,
         dropped_at = excluded.dropped_at, dropped_by = excluded.dropped_by,
-        not_riding = excluded.not_riding, no_show = excluded.no_show, note = excluded.note, was_guest = excluded.was_guest
+        not_riding = excluded.not_riding, no_show = excluded.no_show, note = excluded.note, was_guest = excluded.was_guest,
+        dropped_elsewhere = excluded.dropped_elsewhere
       returning *`;
     return toRider(r[0]!);
   }
@@ -288,5 +296,25 @@ export class SupabaseBusRepository implements IBusRepository {
   }
   async setPoolIds(id: string, ids: string[]) {
     await this.sql`update bus_runs set available_pool_leader_ids = ${this.j(ids)} where id = ${id}`;
+  }
+
+  async saveCarLog(id: string, v: { loggedAt: string; loggedBy: string | null; carLog: BusCarLog }) {
+    await this.sql`update bus_run_vehicles set logged_at = ${v.loggedAt}, logged_by = ${v.loggedBy},
+      car_log = ${busCrypt.enc(JSON.stringify(v.carLog), `bus_run_vehicles:car_log:${id}`)} where id = ${id}`;
+  }
+  async deleteRunsBefore(serviceDate: string) { // children cascade from bus_runs (0011, 0014, 0066)
+    return (await this.sql`delete from bus_runs where service_date < ${serviceDate} returning id`).length;
+  }
+  async listLiftAsks(runId: string) {
+    return (await this.sql`select student_id, needs_lift from bus_lift_asks where run_id = ${runId}`)
+      .map((r) => ({ studentId: r['student_id'] as string, needsLift: r['needs_lift'] as boolean }));
+  }
+  async insertLiftAskIfAbsent(runId: string, studentId: string) {
+    return (await this.sql`insert into bus_lift_asks (run_id, student_id) values (${runId}, ${studentId})
+      on conflict do nothing returning 1`).length === 1;
+  }
+  async setLiftNeeded(runId: string, studentId: string) {
+    await this.sql`insert into bus_lift_asks (run_id, student_id, needs_lift) values (${runId}, ${studentId}, true)
+      on conflict (run_id, student_id) do update set needs_lift = true`;
   }
 }

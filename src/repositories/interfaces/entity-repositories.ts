@@ -30,6 +30,7 @@ import type {
   BusConsentForm,
   BusConsentSubmit,
   BusUndoEntry,
+  BusCarLog,
 } from '../../core/entities/bus';
 
 export interface IUserRepository extends IRepository<User> {
@@ -226,6 +227,15 @@ export interface IBusRepository {
   setUndo(runId: string, snapshot: BusUndoEntry[] | null, untilIso: string | null): Promise<void>;
   /** Writes ONLY available_pool_leader_ids — must not clobber a live lock or other run fields. */
   setPoolIds(runId: string, ids: string[]): Promise<void>;
+  /** L7: writes ONLY logged_at / logged_by / car_log (saveRunVehicle never touches them). */
+  saveCarLog(runVehicleId: string, v: { loggedAt: string; loggedBy: string | null; carLog: BusCarLog }): Promise<void>;
+  /** L7 retention: deletes runs with serviceDate < cutoff and (cascade) their cars, riders, edits, lift asks. Returns the run count. */
+  deleteRunsBefore(serviceDate: string): Promise<number>;
+  listLiftAsks(runId: string): Promise<{ studentId: string; needsLift: boolean }[]>;
+  /** true when this call inserted the row (the one claim per student per night). */
+  insertLiftAskIfAbsent(runId: string, studentId: string): Promise<boolean>;
+  /** Upsert: the row ends with needsLift true whether or not an ask existed. */
+  setLiftNeeded(runId: string, studentId: string): Promise<void>;
 }
 
 
