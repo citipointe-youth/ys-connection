@@ -10,6 +10,7 @@ function env(o: { ua?: string; standalone?: boolean; push?: boolean; perm?: stri
   const calls = { perm: 0, finish: 0 };
   const prelude = `
     let _ntPushLast = null, _ntPushBusy = false;
+    const S = { user: { role: 'admin' } }; // L4 T12 (HC-Q4): not-set-up shows to the admin only
     const icS = () => '';
     const calls = ARGS.calls;
     const Notification = { permission: ARGS.perm, requestPermission: () => { calls.perm++; return Promise.resolve('granted'); } };

@@ -67,5 +67,6 @@ Attendance is split into the **current** and **previous** term everywhere; "this
 ### Trend qualifiers
 
 - Rising/declining fire only when a stream's attendance **rate** moved **≥ 20 percentage points** vs the previous term (raised from 5pts). Threshold lives in **both** the backend (`atrisk.service.ts`, `trends.service.ts` groupSummary) and the SPA (`isRising`, `_streamQual`, and the CA module rate trends) — keep them in sync.
+- **Declining / stopped need 3 dates (L4 BK-B3, BK-?3 A):** `streamDown` (`atrisk.service.ts`) and the SPA `_streamQual` only call a stream declining or stopped once the current term has `curT >= 3` dates, so week 1 and 2 of a term never flag anyone. Keep both in sync.
 
 - Leader search on Connect Setup (`#cs-lq`) is admin/oversight, and quad (Junior/Senior) since 2026-10-21; non-matches hidden, count unchanged, focus kept across repaints (`setup-leader-search.spa.test.ts`).

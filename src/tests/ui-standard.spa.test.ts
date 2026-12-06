@@ -46,7 +46,6 @@ describe('shared markup', () => {
     expect(html).not.toMatch(/\.btn-sm[^{}]*\{min-height:40px\}/);
     expect(html).not.toContain('position:absolute;bottom:8px;right:8px');
     expect(html).not.toContain('class="el-row');
-    expect(html).toContain('<div class="li rc ar-rc">');
     expect(html).toMatch(/\.pill,\.chip,\.lk-tag,\.lk-nl,\.lk-od,\.lk-chip,\.badge\{/);
     // Fix 2: Accounts rows are one line (name left, pill + icons right), no icon-only footer band
     expect(html).toContain('<div class="li rc rc-row${acctGenderClass}">');
@@ -58,8 +57,7 @@ describe('shared markup', () => {
     expect(html).toContain('.rc:not(:has(.lk-blk))>.rc-foot:has(>:only-child){flex:0 1 auto;margin-left:auto}');
     expect(html).toContain('.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)):not(:has(.lk-blk)){display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}');
     expect(html).toContain('.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)):not(:has(.lk-blk))>.rc-foot{grid-column:2;grid-row:2/span 6;align-self:end;margin:var(--s1) 0 0}');
-    // Health: the name is the whole-card button (same handler + aria); no Profile-only footer band
-    expect(html).toContain(`<button type="button" class="lk-nm rc-go" onclick="showStudentDetail('\${s.id}')" title="View profile" aria-label="View profile for`);
+    // L4 T7: Health is a Students view of studentRow rows (l4-rows.spa); no Profile-only footer band
     expect(html).not.toContain(`\${icS('id')} Profile</button></div>`);
     expect(html).toContain('.rc-icons>.chip{order:9}');
     expect(html).toContain('.admin-tabs{flex-wrap:wrap}');

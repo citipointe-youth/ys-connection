@@ -207,10 +207,10 @@ describe('Y1-8 saving a message template drops the cached follow-up', () => {
     const env = {
       API: { patch: () => Promise.resolve({}), get: () => Promise.resolve([]) },
       document: { getElementById: () => ({ value: ' hi ' }) },
-      toast: () => {},
+      toast: () => {}, getMyLeaderId: () => 'L1', // L4 T6: the template belongs to the device's I am
     };
     const fn = new Function(...Object.keys(env), `${REAL_CACHE}\nCache.set('/leaders', [1]); Cache.set('/connections/leader/L1/followup', { t: 1 }); Cache.set('/connections/leader/L2/followup', { t: 2 });\n${extractFn(html, '_saveSmsTemplate')}\nreturn { _saveSmsTemplate, Cache };`)(...Object.values(env));
-    await fn._saveSmsTemplate('L1');
+    await fn._saveSmsTemplate(' hi ');
     expect(fn.Cache.getStale('/connections/leader/L1/followup')).toBeNull();
     expect(fn.Cache.getStale('/connections/leader/L2/followup')).not.toBeNull(); // only this leader's
   });
@@ -228,39 +228,7 @@ function withStubs(name: string, env: Record<string, any>) {
 const later = () => { let go!: (v?: any) => void; const p = new Promise<any>((r) => { go = r; }); return { p, go }; };
 
 describe('Y1-9 a late student profile or import preview', () => {
-  const studentEnv = () => {
-    const modals: string[] = [], gate: Record<string, ReturnType<typeof later>> = {};
-    const st = { still: true };
-    const env: Record<string, any> = {
-      S: { user: { role: 'admin' } }, modals, st,
-      API: { get: (u: string) => { (gate[u] ||= later()); return gate[u]!.p; } },
-      modal: (h: string) => modals.push(h),
-      esc: (x: any) => String(x == null ? '' : x),
-      _here: () => ({}), _still: () => st.still,
-      toast: () => {},
-    };
-    return { env, gate, modals, st, fn: withStubs('showStudentDetail', env) };
-  };
-  const reply = (gate: any, id: string, first: string) => {
-    gate['/students/' + id].go({ id, firstName: first, lastName: 'Sample', svcAttended: 0, svcTotal: 0, grpAttended: 0, grpTotal: 0 });
-    gate['/connections/student/' + id].go([]);
-    gate['/leaders'].go([]);
-  };
-  it('showStudentDetail: replies in reverse order -> one sheet, for the second student', async () => {
-    const { fn, gate, modals } = studentEnv();
-    const a = fn('A'), b = fn('B');
-    reply(gate, 'B', 'Bee'); await b;
-    reply(gate, 'A', 'Aye'); await a;
-    expect(modals.length).toBe(1);
-    expect(modals[0]).toContain('Bee');
-  });
-  it('showStudentDetail: a page change during the await -> no sheet', async () => {
-    const { fn, gate, modals, st } = studentEnv();
-    const a = fn('A');
-    st.still = false;
-    reply(gate, 'A', 'Aye'); await a;
-    expect(modals.length).toBe(0);
-  });
+  // L4 T9: showStudentDetail opens its sheet first; a stale reply is dropped by _sheetFill (l4-profile.spa).
   const importEnv = () => {
     const modals: string[] = [], gates: Array<ReturnType<typeof later>> = [];
     const st = { still: true };
