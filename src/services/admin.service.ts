@@ -74,7 +74,7 @@ export function makeAdminService(
   connectionAudits: IConnectionAuditRepository,
   link: Pick<ILinkRepository, 'roster' | 'setMatches'>,
   /** L5 IA-115: Full Reset also empties the new person tables (memory and Postgres alike) and their named feed rows. */
-  newPeople?: { repo: Pick<INewPersonRepository, 'findAll' | 'deleteAll'>; notices: Pick<INoticeRepository, 'deleteByRef'> },
+  newPeople: { repo: Pick<INewPersonRepository, 'findAll' | 'deleteAll'>; notices: Pick<INoticeRepository, 'deleteByRef'> },
 ): AdminService {
   // Wipe all attendance/connection data in FK-safe order (children before
   // parents). Each call is a single bulk DELETE, so this stays well within the
@@ -97,10 +97,8 @@ export function makeAdminService(
       assertCan(actor, 'admin:manage');
       assertForceConfirmed(opts);
       // IA-115: before wipeData, whose `truncate students cascade` empties new_people on Postgres and would orphan the feed rows.
-      if (newPeople) {
-        for (const r of await newPeople.repo.findAll()) await newPeople.notices.deleteByRef(r.id, ['newp', 'newp_assign', 'newp_unfinished']);
-        await newPeople.repo.deleteAll();
-      }
+      for (const r of await newPeople.repo.findAll()) await newPeople.notices.deleteByRef(r.id, ['newp', 'newp_assign', 'newp_unfinished']);
+      await newPeople.repo.deleteAll();
       await wipeData({ includeLeaders: true });
       // Full Reset means NO student data left in the app at all: the Connection
       // Audit's server-stored snapshots (connection_audits) and the console's stored

@@ -84,7 +84,7 @@ function makeEnv(e: Partial<Env> = {}) {
   const post = env.post ?? (() => Promise.resolve({ results: [] }));
   const answers: any[] = [];
   const fns = new Function('__ls', '__post', '__calls', '__answers',
-    `${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
+    `function _npTonightHtml() { return ""; } function _npUnmatchedLoad() {} /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
   )(ls, (p: string, b: any, ms?: number) => { calls.posts.push({ p, b, ms }); return post(p, b, ms); }, calls, answers);
   return { fns, calls, env, answers, get: () => fns.__get() as { S: any; LINK: any } };
 }
@@ -99,18 +99,18 @@ describe('F1.1 switch and More entries', () => {
   it('_linkOn(): any link feature usable; a missing key inherits New person', () => {
     for (const role of ['admin', 'oversight', 'quad', 'grade', 'leader']) {
       expect(makeEnv({ role, mode: 'off' }).fns._linkOn()).toBe(false);
-      expect(makeEnv({ role, mode: 'admin' }).fns._linkOn()).toBe(role === 'admin');
+      expect(makeEnv({ role, mode: 'admin' }).fns._linkOn()).toBe(true); // step-6 N-3: a stored admin reads as on
       expect(makeEnv({ role, mode: 'on' }).fns._linkOn()).toBe(true);
       for (const f of ['checkin', 'lifegroupReport', 'flows']) expect(makeEnv({ role, mode: 'on' }).fns._linkOn(f), f).toBe(true);
     }
   });
-  it('_linkOn(feature): each feature has its own switch; admin is admin only', () => {
+  it('_linkOn(feature): each feature has its own switch; a stored admin is on', () => {
     const on = (role: string, modules: Record<string, string>, f?: string) => makeEnv({ role, mode: 'off', modules }).fns._linkOn(f);
     expect(on('grade', { checkin: 'on' }, 'checkin')).toBe(true);
     expect(on('grade', { checkin: 'on' }, 'flows')).toBe(false);
     expect(on('grade', { checkin: 'on' }, 'lifegroupReport')).toBe(false);
     expect(on('grade', { checkin: 'on' })).toBe(true); // any
-    expect(on('grade', { flows: 'admin' }, 'flows')).toBe(false);
+    expect(on('grade', { flows: 'admin' }, 'flows')).toBe(true);
     expect(on('admin', { flows: 'admin' }, 'flows')).toBe(true);
     expect(on('admin', { lifegroupReport: 'off', flows: 'on' }, 'lifegroupReport')).toBe(false);
     // an explicit off beats an inherited on
@@ -131,7 +131,7 @@ describe('F1.1 switch and More entries', () => {
     expect(ids('grade', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('leader', 'on')).toEqual(['link-checkin', 'link-groups']); // L5 CI-?4 B: a junior leader's Lifegroups
     expect(ids('admin', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
-    for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'admin')).toEqual([]);
+    expect(ids('grade', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']); // step-6 N-3
     for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'off')).toEqual([]);
     expect(ids('admin', 'off')).toEqual([]);
     // each entry by its own switch
@@ -144,15 +144,15 @@ describe('F1.1 switch and More entries', () => {
     for (const label of ["'New person'", "'Check-in'", "'Lifegroup report'", "'Flow steps'"]) expect(html).toContain(label);
     expect(html).toContain("checkin: 'off', lifegroupReport: 'off', flows: 'off'");
   });
-  it('D9: the admin-only state is "admin" ("Admin only"); a legacy "shadow" still reads as admin only', () => {
-    expect(html).not.toContain("'Admin only'"); // L6 AD-?2 A: Youth Setup is plain On/Off; a stored admin still reads admin-only here until the server maps it (T4)
+  it('D9 + step-6 N-3: Youth Setup is plain On/Off; a stored admin or legacy shadow reads as on, as the server', () => {
+    expect(html).not.toContain("'Admin only'");
     expect(html).not.toContain("'Shadow (admin only)'");
     for (const role of ['admin', 'oversight', 'grade']) {
-      expect(makeEnv({ role, mode: 'shadow' }).fns._linkOn(), role).toBe(role === 'admin');
-      expect(makeEnv({ role, mode: 'off', modules: { flows: 'shadow' } }).fns._linkOn('flows'), role).toBe(role === 'admin');
+      expect(makeEnv({ role, mode: 'shadow' }).fns._linkOn(), role).toBe(true);
+      expect(makeEnv({ role, mode: 'off', modules: { flows: 'shadow' } }).fns._linkOn('flows'), role).toBe(true);
     }
     const { _nyModeOf } = loadFns(['_nyModeOf']);
-    expect(['shadow', 'admin', 'on', true, 'off', false, undefined].map(_nyModeOf)).toEqual(['admin', 'admin', 'on', 'on', 'off', 'off', 'off']);
+    expect(['shadow', 'admin', 'on', true, 'off', false, undefined].map(_nyModeOf)).toEqual(['on', 'on', 'on', 'on', 'off', 'off', 'off']);
   });
   it('link pages are routed, and a junior leader may open the door screen only', () => {
     expect(html).toContain("else if (String(p).indexOf('link-') === 0) await renderLink(p);");
@@ -2461,7 +2461,7 @@ describe('T-17 / X14 outside the window a pending row says when it goes', () => 
 
 describe('T-46 UI minors', () => {
   it('APP-57/58/59: the retry pill, the tick rows and the Checked in summary are 40 px touch targets', () => {
-    expect(html).toMatch(/button\.st\{[^}]*min-height:44px/); // L3 Y21: the retry is a .st button
+    expect(html).toMatch(/button\.st\{[^}]*min-height:36px/); // L3 Y21: the retry is a .st button; 36 since the 6 Dec compact ruling
     expect(html).toMatch(/\.lk-chk\{[^}]*min-height:40px/);
     expect(html).toMatch(/\.lk-done summary\{[^}]*min-height:40px/);
   });

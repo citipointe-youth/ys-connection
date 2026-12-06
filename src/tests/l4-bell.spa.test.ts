@@ -31,7 +31,7 @@ function mk(o: { id?: string; role?: string; noticesOn?: boolean; me?: string | 
     async function _ntPushEnv() { E.calls.push('PUSHENV'); return {}; }
     var _ntPushLast = null;
     function _ntPushState() { return '${o.push ?? 'on'}'; }
-    var window = ${o.np ? '{ _npFeedOpen(r) { E.np.push(r); } }' : '{}'};
+    var window = {}; function _npFeedOpen(r) { E.np.push(r); }
     function _setS(u) { S.user = u; }
   `, [...FNS, 'E', '_bell', '_setS']);
 }
@@ -81,16 +81,12 @@ describe('L4 T12 bell', () => {
     expect(h).not.toContain('<b>Sample</b>');
     expect(h).not.toMatch(/onclick="[^"]*s9/); // a ref never sits inside a handler
   });
-  it('newp routes to _npFeedOpen when defined, else nothing', async () => {
+  it('newp routes to _npFeedOpen', async () => {
     const f = mk({ np: true });
     await f.openBell();
     const i = f.E.sheet.match(/onclick="_bellTap\((\d)\)">(?:(?!<\/button>)[\s\S])*New person/)![1];
     f._bellTap(Number(i));
     expect(f.E.np[0]).toMatchObject({ kind: 'newp', ref: 'r1' });
-    const g = mk();
-    await g.openBell();
-    expect(() => g._bellTap(Number(i))).not.toThrow();
-    expect(g.E.calls).not.toContain('CLOSE');
   });
   it('dnc row opens the student; a joined ref opens the lift list (L2-SPA T-2)', async () => {
     const f = mk();
@@ -152,7 +148,7 @@ describe('L4 T12 bell', () => {
     expect(f.E.opened).toEqual(['s9']);
   });
   it('sign-out clears bell rows, Students search/view/lists and call names (review-L4 #3)', () => {
-    expect(extractFn(SRC, 'doLogout')).toContain('_stuLogoutReset()');
+    expect(extractFn(SRC, '_viewDrop')).toContain('_stuLogoutReset()'); // step-6 I-1: both sign-out paths
     const ss: Record<string, string> = { yap_stu_view: 'health' };
     const f = loadFns(['_stuLogoutReset'], `
       var _bell = { rows: [{ id: 'a' }], shown: [{ id: 'a' }] };

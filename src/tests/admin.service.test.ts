@@ -107,7 +107,7 @@ describe('Admin Service — wipe guard', () => {
   it('IA-115: Full Reset leaves no new_people rows and no new person feed rows', async () => {
     const { svc, newPeople, notices } = await buildService();
     const id = '00000000-0000-4000-8000-00000000000a', now = new Date();
-    await newPeople.upsert({ id, firstName: 'Avery', grade: 8, gender: 'f', nameKey: 'k', createdBy: 'u', createdAt: now.toISOString(), sentAt: now.toISOString(),
+    await newPeople.upsert({ id, firstName: 'Avery', grade: 8, gender: 'female', nameKey: 'k', createdBy: 'u', createdAt: now.toISOString(), sentAt: now.toISOString(),
       personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null });
     await newPeople.saveLeader({ newPersonId: id, leaderId: 'L1', how: 'accept', byUser: 'u', byRole: 'quad', createdAt: now.toISOString(), letGoAt: null, connectedAt: null });
     await notices.add(feedNotice({ kind: 'newp', key: id, ref: id, recipients: ['g79'], title: 'New person', body: 'Avery, Grade 8' }, now));

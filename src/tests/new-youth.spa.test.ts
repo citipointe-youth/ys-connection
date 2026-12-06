@@ -91,6 +91,7 @@ function harness(post: (path: string, body: any, ms?: number) => Promise<any>, h
     `var toastErr = toast; /* L3 Y12: error paths call toastErr */
     let NY = ${FRESH};
     ${SITE_TIME_SRC}
+    function _nyEarlyCheck() {} /* step-6: the L5 guard is gone */
     ${withPlain(FNS.map((n) => extractFn(html, n)).join('\n'))}
     return { nySend, nyOpen, nyReset, nyBack, nySibling, renderNewYouth, get NY() { return NY; }, set NY(v) { NY = v; } };`);
   const h = factory(S, { post }, (m: string, d?: number) => toasts.push([m, d]), doc, { setItem() {}, getItem: () => '' },
@@ -183,7 +184,7 @@ describe('nySend failure paths', () => {
     const resultBranch = r.slice(r.indexOf('if (NY.result)'), r.indexOf('const k = NY.keep'));
     expect(resultBranch.indexOf('NY.error ?')).toBeGreaterThan(-1);
     expect(resultBranch.indexOf('NY.error ?')).toBeLessThan(resultBranch.indexOf('style="background:${colour}"')); // L3 DS-Q3: the tone is an 8 px dot, not a stripe
-    expect(extractFn(html, 'doLogout')).toContain('nyReset()');
+    expect(extractFn(html, '_sessionDrop')).toContain('nyReset()');
   });
 });
 
@@ -329,9 +330,8 @@ describe('_nyOn: who sees the New person screen', () => {
   it('on: everybody', () => {
     for (const r of ROLES) expect(nyOnFn(modeOf('on', r))()).toBe(true);
   });
-  it('admin: the admin login only', () => {
-    for (const r of ['leader', 'quad', 'oversight']) expect(nyOnFn(modeOf('admin', r))()).toBe(false);
-    expect(nyOnFn(modeOf('admin', 'admin'))()).toBe(true);
+  it('a stored admin reads as on (step-6 N-3, as the server since L6)', () => {
+    for (const r of ROLES) expect(nyOnFn(modeOf('admin', r))()).toBe(true);
   });
   it('a legacy boolean still works (true = on, false/missing = off)', () => {
     expect(nyOnFn(modeOf(true, 'quad'))()).toBe(true);
@@ -373,7 +373,7 @@ describe('bottom nav order', () => {
 describe('the More menu (in the Prayers slot)', () => {
   it('only Prayers available: the slot stays a plain Prayers tab', () => {
     for (const r of ROLES) {
-      for (const mode of ['off', 'admin']) {
+      for (const mode of ['off']) {
         if (r === 'admin') continue; // admin always has the Elvanto link entry: see the next test
         if (r === 'oversight') continue; // r22 U1 (operator): an oversight always gets More (Import); r22-u1-ui.spa.test.ts
         if (r === 'leader') continue; // Y5 (controller ruling): a junior leader always gets More (Change password); leader-friction.spa.test.ts
@@ -402,10 +402,8 @@ describe('the More menu (in the Prayers slot)', () => {
       expect(noLink(ids(n.moreItems()))).toEqual(['prayers', 'bus']);
     }
   });
-  it('admin: New person is in More for the admin only', () => {
-    expect(noLink(ids(navFns(modeOf('admin', 'admin')).moreItems()))).toEqual(['prayers', 'new-youth']);
-    expect(noLink(ids(navFns(modeOf('admin', 'admin', true)).moreItems()))).toEqual(['prayers', 'bus', 'new-youth']);
-    for (const r of ['leader', 'quad', 'oversight']) expect(noLink(ids(navFns(modeOf('admin', r, true)).moreItems())), r).toEqual(['prayers', 'bus']);
+  it('a stored admin: New person is in More for every role (step-6 N-3)', () => {
+    for (const r of ['admin', 'leader', 'quad', 'oversight']) expect(noLink(ids(navFns(modeOf('admin', r, true)).moreItems())), r).toEqual(['prayers', 'bus', 'new-youth']);
   });
   it('on: New person is in More for every role', () => {
     for (const r of ROLES) expect(noLink(ids(navFns(modeOf('on', r)).moreItems())), r).toEqual(['prayers', 'new-youth']);

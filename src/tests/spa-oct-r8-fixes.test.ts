@@ -252,8 +252,9 @@ describe('R8 SPA minors', () => {
   });
   it('doLogout and the auth-expired paths drop unsaved grade taps', () => {
     const src = loadIndexHtml();
-    expect(extractFn(src, 'doLogout')).toContain('_vgReset()');
-    expect(extractFn(src, '_handleAuthExpired').match(/_vgReset\(\)/g)?.length).toBe(2);
+    expect(extractFn(src, '_sessionDrop')).toContain('_vgReset()'); // step-6 I-1: both sign-out paths
+    expect(extractFn(src, '_handleAuthExpired')).toContain('_sessionDrop()');
+    expect(extractFn(src, '_handleAuthExpired')).toContain('_vgReset()'); // preview expiry
     expect(extractFn(src, '_handleAuthExpired')).toMatch(/setMyLeaderId\(null\)/);
   });
   it('the Prayers-off dialog offers Download CSV only when Prayers is saved on', () => {

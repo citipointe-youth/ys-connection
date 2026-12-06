@@ -113,7 +113,7 @@ describe('auth expiry handling', () => {
       const localStorage = { removeItem: k => calls.push('rm:' + k) };
       const toast = () => calls.push('toast');
       const go = p => calls.push('go:' + p);
-      const setMyLeaderId = () => {}; const _vgReset = () => {}; const _setupGenDrop = () => {}; const _lkSoftReset = () => {}; const _busLogoutReset = () => {};
+      const setMyLeaderId = () => {}; const _vgReset = () => {}; const _lkSoftReset = () => {}; const _sessionDrop = () => {}; const _viewDrop = () => {};
       const render = () => calls.push('render');
       const NAV = { stack: [] }; const navReset = () => {};
       function __state() { return { S, calls, stash: _previewStash }; }

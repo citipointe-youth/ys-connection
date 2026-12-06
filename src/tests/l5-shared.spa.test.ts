@@ -11,7 +11,7 @@ function route(params: any) {
   const f = loadFns(['_navRoute'], `
     var location = { search: '', pathname: '/' }; var history = { replaceState() {} };
     function go(p) { globalThis.__l5c.push('go:' + p); }
-    var window = { _npOpen(id) { globalThis.__l5c.push('open:' + id); }, _npStatsOpen() { globalThis.__l5c.push('stats'); } };
+    function _npOpen(id) { globalThis.__l5c.push('open:' + id); } function _npStatsOpen() { globalThis.__l5c.push('stats'); }
     function _bdayList() {} function _lgremOpen() {} function _cwOpen() {}
   `);
   return { r: f._navRoute(params), calls };
@@ -48,11 +48,11 @@ describe('L5 T1 shared', () => {
     const allow = r.slice(r.indexOf("S.user.role === 'leader' && !["), r.indexOf("go('home'); return; }", r.indexOf("S.user.role === 'leader' && ![")));
     expect(allow).toContain("'link-groups'");
   });
-  it('hero slot and the guarded _npHomeDraw call', () => {
+  it('hero slot and the _npHomeDraw call', () => {
     const home = extractFn(html, '_renderHomeInner');
     const hook = home.split('\n').find((l) => l.includes('/*NEWP-HOOK*/')) ?? '';
     expect(hook).toContain('id="np-slot"');
-    expect(home.indexOf("typeof window._npHomeDraw === 'function'")).toBeGreaterThan(home.indexOf('/*NEWP-HOOK*/'));
+    expect(home.indexOf('_npHomeDraw();')).toBeGreaterThan(home.indexOf('/*NEWP-HOOK*/'));
   });
   it('Youth Setup: newPersonEarly is a New person sub-switch with its need (S13; after L6 the card is switches)', () => {
     expect(html).toMatch(/_SETUP_NEEDS = \{[^}]*newPersonEarly: \['newYouthForms'\]/);
@@ -87,10 +87,25 @@ describe('L5 fixer (review-L5-T18-T22 I1, I4, N2)', () => {
   });
   it('I1: logout clears the Let go bar and the new-people state', () => {
     expect(extractFn(html, '_npReset')).toMatch(/clearTimeout\(_npBanDraw\.t\)[\s\S]*np-ban[\s\S]*NP = \{ sum: null, stats: null, ban: null \}/);
-    const out = html.slice(html.indexOf('nyReset(); /*NEW-YOUTH*/'), html.indexOf('nyReset(); /*NEW-YOUTH*/') + 120);
-    expect(out).toContain('_npReset');
+    expect(extractFn(html, '_viewDrop')).toContain('_npReset()'); // step-6 I-1: both sign-out paths
   });
   it('N2: Remove is hidden when the allocated leader is not in the list', () => {
     expect(extractFn(html, '_sdBodyHtml')).not.toContain('_sdLeaders.find((l) => l.id === a.leaderId) || {}');
+  });
+});
+
+describe('step-6 N-2, N-3', () => {
+  it('N-2: a bell row is drawn as a button only when tapping it opens something', () => {
+    const { _bellTarget } = loadFns(['_bellTarget'], '', ['_bellTarget']);
+    expect(_bellTarget({ kind: 'newp_nudge', ref: null })).toBe(true);
+    expect(_bellTarget({ kind: 'newp', ref: UUID })).toBe(true);
+    expect(_bellTarget({ kind: 'newp_assign', ref: UUID })).toBe(true);
+    expect(_bellTarget({ kind: 'newp_unfinished', ref: UUID })).toBe(false);
+    expect(_bellTarget({ kind: 'newp', ref: null })).toBe(false);
+  });
+  it('N-3: a stored admin or shadow mode reads as on, as the server does (L6)', () => {
+    const { _nyModeOf } = loadFns(['_nyModeOf'], '', ['_nyModeOf']);
+    for (const v of [true, 'on', 'admin', 'shadow']) expect(_nyModeOf(v), String(v)).toBe('on');
+    for (const v of [false, 'off', undefined, null]) expect(_nyModeOf(v), String(v)).toBe('off');
   });
 });

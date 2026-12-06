@@ -272,7 +272,7 @@ describe('Y1-10 logout clears Past rides, search hits, the map and drafts', () =
     expect(BUS.gen).toBe(4); // pin
     expect(polls).toBe(1);
   });
-  it('doLogout calls it', () => {
-    expect(extractFn(html, 'doLogout')).toContain('_busLogoutReset()');
+  it('doLogout calls it (through _sessionDrop, step-6 I-1)', () => {
+    expect(extractFn(html, '_viewDrop')).toContain('_busLogoutReset()');
   });
 });

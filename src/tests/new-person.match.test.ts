@@ -26,7 +26,7 @@ const QG79: Actor = { id: 'u-qg79', role: 'quad', displayName: 'Q', grade: null,
 const ADMIN: Actor = { id: 'u-admin', role: 'admin', displayName: 'A', grade: null, quad: null };
 const OALL: Actor = { id: 'u-oall', role: 'oversight', displayName: 'O', grade: null, quad: null };
 
-const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: R1, firstName: 'Avery', grade: 8, gender: 'f', nameKey: nameKeyHash('Avery', 'Sample'),
+const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: R1, firstName: 'Avery', grade: 8, gender: 'female', nameKey: nameKeyHash('Avery', 'Sample'),
   createdBy: QG79.id, createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null,
   returning: false, nudgedAt: null, ...o });
 const row = (o: Partial<LinkRosterRow> = {}): LinkRosterRow => ({ personId: P1, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8,
@@ -186,16 +186,12 @@ describe('L5 T7 rematch and hand-over', () => {
     expect((await h.connections.findByStudent(S1)).map((c) => [c.leaderId, c.assignedByRole]).sort()).toEqual([['L1', 'quad'], ['L2', 'oversight']]);
   });
 
-  it('rematch(loaded) makes no roster or student read; empty findPending makes no roster read', async () => {
+  it('empty findPending makes no roster or student read', async () => {
     const h = await setup();
     const roster = vi.spyOn(h.link, 'roster'), all = vi.spyOn(h.students, 'findAllWithGraduated');
     await h.svc.rematch();
     expect(roster).not.toHaveBeenCalled();
-    await h.repo.upsert(rec());
-    await h.svc.rematch({ roster: [row({ studentId: S1 })], students: [{ id: S1, createdAt: OLD, grade: 8 }] });
-    expect(roster).not.toHaveBeenCalled();
     expect(all).not.toHaveBeenCalled();
-    expect(await h.repo.findById(R1)).toMatchObject({ personId: P1, studentId: S1 });
   });
 
   it('rematch never throws: a failing read records a count-only code', async () => {
@@ -327,7 +323,7 @@ describe('L5 T7 fixer: DNC name, races, one failing step', () => {
 
 describe('L5 T7 callers', () => {
   const FIX = join(__dirname, 'fixtures/elvanto-link');
-  it('roster push calls rematch once, with the roster and students it already read when it read them', async () => {
+  it('roster push calls rematch once (it reads for itself)', async () => {
     const link = new InMemoryLinkRepository(), settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository();
     await settings.init();
     const rematch = vi.fn(async (_l?: unknown) => {});
@@ -335,10 +331,7 @@ describe('L5 T7 callers', () => {
     const body = JSON.parse(readFileSync(join(FIX, 'push-roster.json'), 'utf8'));
     await sync.push('roster', body);
     expect(rematch).toHaveBeenCalledTimes(1);
-    expect(rematch).toHaveBeenLastCalledWith(undefined); // no DOB: nothing re-read, rematch reads for itself
-    body.rows[0].dob = '2012-01-01'; body.takenAt = '2026-10-16T09:30:00.000Z';
-    await sync.push('roster', body);
-    expect(rematch).toHaveBeenLastCalledWith({ roster: expect.any(Array), students: expect.any(Array) });
+    expect(rematch).toHaveBeenLastCalledWith();
   });
 });
 

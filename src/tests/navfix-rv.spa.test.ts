@@ -147,6 +147,7 @@ function nyHarness(post: (path: string, body: any, ...rest: any[]) => Promise<an
   const factory = new Function('S', 'API', 'toast', 'document', 'localStorage', 'setApp', 'shell', 'esc', 'go', 'window', '_nyRead', 'NY_ALLERGIES', 'NY_CONDITIONS',
     'getMyLeaderId', '_lkMyName', '_lkIamPick', '_gradeList', 'NY_ERR_IDS', 'navigator',
     `let NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false };
+    function _nyEarlyCheck() {} /* step-6: the L5 guard is gone */
     ${fns(NY_FNS)}
     ${SITE_TIME_SRC}
     return { nySend, nyOpen, nyReset, nyBack, renderNewYouth, get NY() { return NY; }, set NY(v) { NY = v; } };`);

@@ -211,13 +211,13 @@ describe('S1.3 grade filter core', () => {
       const localStorage = { setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } };
       const store = globalThis.__store; let _previewStash = { token: 't', user: {} };
       const API = { setToken() {} }; const S = {}; const Cache = { clear() {} }; let _shellReady = true;
-      function go() {} function _vgReset() {} function _lkSoftReset() {} const NAV = { stack: [] };`, ['exitPreview']);
+      function go() {} function _vgReset() {} function _lkSoftReset() {} function _viewDrop() {} const NAV = { stack: [] };`, ['exitPreview']);
     f.exitPreview();
     expect(store.yap_leader_id).toBeUndefined();
   });
   it('doLogout drops unsaved taps (_vgReset) but never writes the saved view grades', () => {
     const body = extractFn(loadIndexHtml(), 'doLogout');
-    expect(body).toContain('_vgReset()');
+    expect(extractFn(loadIndexHtml(), '_sessionDrop')).toContain('_vgReset()');
     expect(body).not.toMatch(/view-grades|viewGrades/);
   });
 });

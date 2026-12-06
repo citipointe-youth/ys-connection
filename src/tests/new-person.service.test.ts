@@ -50,7 +50,7 @@ describe('L5 T5 onSent / notify', () => {
   it('onSent creates a sent record with name_key and one newp row', async () => {
     const { svc, repo, notices, alerts } = await setup();
     await svc.onSent(SENT);
-    expect(await repo.findById(ID)).toMatchObject({ sentAt: NOW.toISOString(), nameKey: nameKeyHash('Avery', 'Sample'), createdBy: QG79.id, grade: 8, gender: 'f' });
+    expect(await repo.findById(ID)).toMatchObject({ sentAt: NOW.toISOString(), nameKey: nameKeyHash('Avery', 'Sample'), createdBy: QG79.id, grade: 8, gender: 'female' }); // step-6 thermo #2: stored as the student enum
     const rows = await feed(notices, 'newp');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ key: ID, ref: ID, recipients: ['g79'], title: 'New person', body: 'Avery, Grade 8' });
@@ -305,7 +305,7 @@ describe('L5 T6 accept, let go, assign', () => {
 
 describe('L5 T8 housekeeping and nudge data', () => {
   const DAY = 86_400_000;
-  const rec = (id: string, o: Record<string, unknown> = {}) => ({ id, firstName: 'Avery', grade: 8, gender: 'f' as const, nameKey: 'k', createdBy: QG79.id,
+  const rec = (id: string, o: Record<string, unknown> = {}) => ({ id, firstName: 'Avery', grade: 8, gender: 'female' as const, nameKey: 'k', createdBy: QG79.id,
     createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
   const at = (ms: number) => new Date(NOW.getTime() + ms);
 
@@ -387,7 +387,7 @@ describe('L5 T8 housekeeping and nudge data', () => {
 });
 
 describe('L5 T10 reads', () => {
-  const rec = (id: string, o: Record<string, unknown> = {}) => ({ id, firstName: 'Avery', grade: 8, gender: 'f' as const, nameKey: 'k', createdBy: QG79.id,
+  const rec = (id: string, o: Record<string, unknown> = {}) => ({ id, firstName: 'Avery', grade: 8, gender: 'female' as const, nameKey: 'k', createdBy: QG79.id,
     createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
   const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const walk = (o: unknown, out: string[] = []): string[] => {
@@ -452,6 +452,15 @@ describe('L5 T10 reads', () => {
     await expect(h.svc.card(QG79, ID2)).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it('step-6 ponytail #1: stats reads the leader rows and leaders once, not per card', async () => {
+    const h = await setup();
+    for (let i = 0; i < 3; i++) await h.repo.upsert(rec(uid(1000 + i), { createdAt: new Date(NOW.getTime() - i * 60_000).toISOString() }));
+    await h.svc.accept(QG79, uid(1001), { leaderId: 'L1' });
+    const rows = vi.spyOn(h.repo, 'leadersOf');
+    const g = (await h.svc.stats(QG79)).quads;
+    expect(rows).toHaveBeenCalledTimes(1);
+    expect(g[0]!.people.find((p) => p.id === uid(1001))!.onWay).toEqual([{ leaderId: 'L1', name: 'Sam L1', how: 'accept' }]);
+  });
   it('stats: people newest first, max 100 per quad; a DNC student stays in people and counts', async () => {
     const h = await setup();
     for (let i = 0; i < 101; i++) await h.repo.upsert(rec(uid(1000 + i), { createdAt: new Date(NOW.getTime() - i * 60_000).toISOString() }));

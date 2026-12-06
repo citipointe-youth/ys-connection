@@ -1,5 +1,5 @@
 import type { SqlClient } from './client';
-import { toIso } from './client';
+import { isoOrNull, toIso } from './client';
 import type { IConnectionAuditRepository, AuditSummary } from '../interfaces/entity-repositories';
 import type { ConnectionAudit, AuditSnapshot, StoredAuditSource, AuditSource, AuditFailReason } from '../../core/entities/connection-audit';
 
@@ -14,7 +14,6 @@ function toConnectionAudit(row: Record<string, unknown>): ConnectionAudit {
   };
 }
 
-const isoOrNull = (v: unknown): string | null => (v == null ? null : toIso(v));
 function toSource(r: Record<string, unknown>): StoredAuditSource {
   return { year: r['year'] as number, source: r['source'] as AuditSource, headers: r['headers'] as string[], rows: r['rows'] as string[][],
     rowCount: r['row_count'] as number, takenAt: toIso(r['taken_at']), exportedAt: toIso(r['exported_at']), fedAt: isoOrNull(r['fed_at']),

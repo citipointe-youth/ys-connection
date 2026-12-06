@@ -25,6 +25,7 @@ import type {
   BusAddress,
   BusRun,
   BusRunVehicle,
+  BusRunVehicleWrite,
   BusRunRider,
   BusRunEdit,
   BusConsentForm,
@@ -198,7 +199,7 @@ export interface IBusRepository {
   insertRunIfAbsent(r: BusRun): Promise<{ run: BusRun; created: boolean }>;
   bumpRun(runId: string, by: string, atIso: string): Promise<BusRun>; // version+1, lastChange*
   listRunVehicles(runId: string): Promise<BusRunVehicle[]>;
-  saveRunVehicle(v: BusRunVehicle): Promise<BusRunVehicle>;
+  saveRunVehicle(v: BusRunVehicleWrite): Promise<BusRunVehicle>;
   deleteRunVehicle(id: string): Promise<void>;
   listRunRiders(runId: string): Promise<BusRunRider[]>;
   getRunRider(id: string): Promise<BusRunRider | null>;

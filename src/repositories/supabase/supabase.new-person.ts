@@ -1,11 +1,10 @@
 // L5 (G1): Supabase new person records (migration 0065; RLS on, the API is the superuser).
 import type { SqlClient } from './client';
-import { toIso } from './client';
+import { isoOrNull, toIso } from './client';
 import type { NewPerson, NewPersonLeader, NewPersonLeaderPatch, NewPersonPatch } from '../../core/entities/new-person';
 import type { INewPersonRepository } from '../interfaces/new-person.repository';
 
 type Row = Record<string, any>;
-const isoOrNull = (v: unknown) => (v == null ? null : toIso(v));
 const rec = (r: Row): NewPerson => ({
   id: r.id, firstName: r.first_name ?? null, grade: Number(r.grade), gender: r.gender ?? null, nameKey: r.name_key ?? null,
   createdBy: r.created_by, createdAt: toIso(r.created_at), sentAt: isoOrNull(r.sent_at), personId: r.person_id ?? null,

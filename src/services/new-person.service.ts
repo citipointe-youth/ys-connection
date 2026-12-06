@@ -6,22 +6,22 @@ import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { Leader } from '../core/entities/leader';
 import { NOTICE_QUADS, feedNotice } from '../core/entities/notice';
-import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
+import { BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError } from '../core/errors/app-error';
 import { gradeRange } from '../core/ministry-config';
 import { typedName } from '../core/validation/text';
 import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
 import type { IConnectionRepository, ILeaderRepository, INoticeRepository, IServiceSessionRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { LinkRosterRow } from '../core/link-types';
-import type { Student } from '../core/entities/student';
 import type { RateLimiter } from '../utils/rate-limiter';
 import type { AlertKindName, AlertRun } from './alert-run.service';
 import type { ErrorLogService } from './error-log.service';
 import type { Dnc } from './dnc';
+import { UUID_RE } from './new-youth.service';
 import { addDays, brisbaneHHMM, brisbaneToday, genderFits, matchFold, serviceDay } from './link-rules';
 import { quadLabelFor } from '../core/types/enums';
 import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, seesAll, type StructureScope } from './access-control';
-import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, dncHoldsKey, planMatches, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
+import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, longGender, dncHoldsKey, isLive, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -57,9 +57,8 @@ export interface NewPersonService {
   letGo(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** 5.5: admin, all-quad oversight, or oversight of one of the record's quads; the leader must be assignable. */
   assign(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
-  /** 5.6: match pending records to roster people and students. `loaded` = the roster and students the caller already read
-   *  (then no read here); without it, reads only when something is pending. Never throws (NEWP_MATCH_FAILED). */
-  rematch(loaded?: MatchInput): Promise<void>;
+  /** 5.6: match pending records to roster people and students; reads only when something is pending. Never throws (NEWP_MATCH_FAILED). */
+  rematch(): Promise<void>;
   /** 7.2: the admin links a record to a roster person (link:admin); then the student step as 5.6. */
   link(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** newp-close: sent, unmatched, sent over 30 days ago: first name and name key go. Returns the count. */
@@ -77,7 +76,6 @@ export interface NewPersonService {
   /** 7.2: link:admin only; sent records with no student and a name still held, with roster candidates. */
   unmatched(actor: Actor): Promise<{ rows: UnmatchedRow[] }>;
 }
-export interface MatchInput { roster: LinkRosterRow[]; students: Pick<Student, 'id' | 'createdAt' | 'grade'>[] }
 
 const EarlySchema = z.object({
   requestId: z.string().uuid(),
@@ -87,24 +85,16 @@ const EarlySchema = z.object({
 });
 const LeaderBody = z.object({ leaderId: z.string().min(1).max(64) });
 const LinkBody = z.object({ personId: z.string().uuid() });
-/** A non-uuid :id never reaches Postgres (22P02 = 500); it is the same 404 as an unknown id. */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EARLY_LABELS: Record<string, string> = { requestId: 'details', firstName: 'first name', grade: 'grade', gender: 'gender' };
 
 export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   const clock = d.now ?? (() => new Date());
   const config = async () => (await d.settings.getSettings()).ministryConfig;
-  /** A feed body: first name + grade, or the grade alone when no name may be shown (shownName). */
-  const who = async (rec: NewPerson, label: string) => { const n = await shownName(rec); return n ? `${n}, ${label} ${rec.grade}` : `${label} ${rec.grade}`; };
+  const nameReads: NameReads = { roster: () => d.dnc.roster(), dncIds: () => d.dnc.ids(), studentFirstName: async (id) => (await d.students.findById(id))?.firstName };
+  /** A feed body: first name + grade, or the grade alone when no name may be shown (shownNewPersonName, shared with the push). */
+  const who = async (rec: NewPerson, label: string) => newPersonBody(await shownNewPersonName(rec, nameReads), label, rec.grade);
   /** IA-116: an unmatched record whose name key a DNC roster row holds (the sticky inactive row too) shows no name anywhere. */
   const namesakeHeld = async (rec: NewPerson) => !rec.studentId && dncHoldsKey(await d.dnc.roster(), rec.nameKey);
-  /** The name a feed row may carry (repo rule): none for a DNC student or a DNC-held key, and (IA-114) none while early:
-   *  an early record has no surname, so no DNC check yet; the Send names it through refreshFeed. */
-  async function shownName(rec: NewPerson): Promise<string> {
-    if (!rec.sentAt || (await namesakeHeld(rec))) return '';
-    if (rec.studentId && (await d.dnc.ids()).has(rec.studentId)) return '';
-    return firstNameOf(rec);
-  }
   /** H2: a feed row follows the record (a later DNC match drops the name). */
   async function refreshFeed(rec: NewPerson) {
     const body = await who(rec, (await config()).structure.gradeLabel);
@@ -136,7 +126,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
    *  leader with a live row. Returns false when the record was sent or gone. */
   async function unfinish(rec: NewPerson, now: Date) {
     const { structure } = await config();
-    const live = (await d.repo.leadersOf([rec.id])).filter((x) => x.letGoAt === null);
+    const live = (await d.repo.leadersOf([rec.id])).filter(isLive);
     if (!(await d.repo.removeEarly(rec.id))) return false;
     await d.notices.deleteByRef(rec.id, ['newp', 'newp_assign']);
     for (const r of live) {
@@ -154,14 +144,15 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     const now = clock(), mc = await config(), structure = mc.structure as StructureScope;
     const on = canUseNewYouth(actor, mc.modules.newYouthForms);
     if (!on && !(juniorRead && actor.role === 'leader')) throw new ModuleDisabledError('New person');
-    if (!UUID_RE.test(id)) throw new NotFoundError();
+    if (!UUID_RE.test(id)) throw new NotFoundError(); // a non-uuid :id never reaches Postgres (22P02 = 500)
     const rec = await d.repo.findById(id);
     if (!rec || isExpired(rec, now, mc.structure.timeZone)) throw new NotFoundError();
     const rows = await d.repo.leadersOf([id]);
     const quads = newPersonQuads(rec.grade, rec.gender, structure);
-    const myLive = !!actor.leaderId && rows.some((r) => r.leaderId === actor.leaderId && r.letGoAt === null);
+    const mine = actor.leaderId ? liveRow(rows, actor.leaderId) : undefined;
+    const myLive = !!mine;
     // 7.1: a junior leader with its own live assign row reads the card whatever the module says
-    const juniorOk = juniorRead && actor.role === 'leader' && rows.some((r) => r.leaderId === actor.leaderId && r.letGoAt === null && r.how === 'assign');
+    const juniorOk = juniorRead && actor.role === 'leader' && mine?.how === 'assign';
     if (!(on || juniorOk) || !canSeeNewPerson(actor, quads, myLive)) throw new NotFoundError();
     return { rec, rows, quads, now, structure };
   }
@@ -170,9 +161,12 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     if (!p.success) throw new BadRequestError('Check the leader');
     return d.leaders.findById(p.data.leaderId);
   }
-  async function cardOf(rec: NewPerson, quads: NoticeQuad[]): Promise<NewPersonCard> {
-    const live = (await d.repo.leadersOf([rec.id])).filter((r) => r.letGoAt === null).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const onWay = await Promise.all(live.map(async (r) => ({ leaderId: r.leaderId, name: (await d.leaders.findById(r.leaderId))?.fullName ?? '', how: r.how })));
+  /** `pre` (stats, up to 400 cards): the leader rows and leader names already read, so no read per card. */
+  async function cardOf(rec: NewPerson, quads: NoticeQuad[], pre?: { rows: NewPersonLeader[]; names: Map<string, string> }): Promise<NewPersonCard> {
+    const live = (pre ? pre.rows.filter((r) => r.newPersonId === rec.id) : await d.repo.leadersOf([rec.id])).filter(isLive)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const nameOf = async (id: string) => (pre ? pre.names.get(id) : (await d.leaders.findById(id))?.fullName) ?? '';
+    const onWay = await Promise.all(live.map(async (r) => ({ leaderId: r.leaderId, name: await nameOf(r.leaderId), how: r.how })));
     const held = await namesakeHeld(rec); // IA-116: no name, and the card says DNC
     const firstName = held ? '' : await firstNameOf(rec);
     return { id: rec.id, firstName, grade: rec.grade, quads, state: rec.studentId ? 'matched' : rec.sentAt ? 'sent' : 'early',
@@ -184,7 +178,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   function assertDoorLogin(actor: Actor, quads: NoticeQuad[]) {
     if (!cohortScoped(actor) || !can(actor, 'connection:write') || !quads.includes(actor.quad as NoticeQuad)) throw new ForbiddenError('Only the quad logins can do this');
   }
-  const liveRow = (rows: NewPersonLeader[], leaderId: string) => rows.find((r) => r.leaderId === leaderId && r.letGoAt === null);
+  const liveRow = (rows: NewPersonLeader[], leaderId: string) => rows.find((r) => r.leaderId === leaderId && isLive(r));
   /** The record's first name, or the student's once matched. */
   async function firstNameOf(rec: NewPerson): Promise<string> {
     return rec.studentId ? (await d.students.findById(rec.studentId))?.firstName ?? '' : rec.firstName ?? '';
@@ -214,7 +208,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
    *  connection.assign asks; a row that does not is let go. A student with no grade is taken on the record's quads. */
   async function handOver(studentId: string, rows: NewPersonLeader[], now: Date) {
     const st = await d.students.findById(studentId), structure = (await config()).structure as StructureScope;
-    const quads = st?.grade != null ? newPersonQuads(st.grade, st.gender === 'female' ? 'f' : st.gender === 'male' ? 'm' : null, structure) : null;
+    const quads = st?.grade != null ? newPersonQuads(st.grade, st.gender === 'female' || st.gender === 'male' ? st.gender : null, structure) : null;
     for (const r of rows) {
       if (r.letGoAt !== null || r.connectedAt !== null) continue;
       if (quads) {
@@ -246,11 +240,11 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       }
     }
   }
-  async function rematch(loaded?: MatchInput) {
+  async function rematch() {
     try {
       const pending = await d.repo.findPending();
       if (!pending.length) return;
-      const [roster, students] = loaded ? [loaded.roster, loaded.students] : await Promise.all([d.link.roster(), d.students.findAllWithGraduated()]);
+      const [roster, students] = await Promise.all([d.link.roster(), d.students.findAllWithGraduated()]);
       // review-L5 I-2: only an unmatched record holds its person; a matched one's person may come back (returning)
       const taken = new Set((await d.repo.findAll()).flatMap((r) => (r.personId && !r.studentId ? [r.personId] : [])));
       await applySteps(planMatches(pending, roster, students, taken, (await config()).structure), clock());
@@ -265,7 +259,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         const now = clock();
         // H3: an early id made by another login is never overwritten; this Send gets its own record
         const old = await d.repo.findById(i.id), id = old && old.createdBy !== i.by ? randomUUID() : i.id;
-        const rec = fresh(id, now, { firstName: i.firstName, grade: i.grade, gender: i.gender, nameKey: nameKeyHash(i.firstName, i.lastName),
+        const rec = fresh(id, now, { firstName: i.firstName, grade: i.grade, gender: longGender(i.gender), nameKey: nameKeyHash(i.firstName, i.lastName),
           createdBy: i.by, sentAt: now.toISOString() });
         await d.repo.upsert(rec); // an early row keeps its created_at / created_by; a matched row is left alone
         await rematch(); // 5.1: a returning person matches in the same call, before the feed row and push (M1: a DNC match drops the name)
@@ -279,7 +273,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       assertCan(actor, 'intake:write');
       const mc = await config();
       if (!canUseNewYouth(actor, mc.modules.newYouthForms) || mc.modules.newPersonEarly !== 'on') throw new ModuleDisabledError('New person');
-      if (d.limiter.isBlocked(actor.id)) throw new AppError('RATE_LIMITED', 'Too many forms from this login. Try again in an hour.', 429);
+      if (d.limiter.isBlocked(actor.id)) throw new TooManyRequestsError('Too many forms from this login. Try again in an hour.');
       const p = EarlySchema.safeParse(body);
       if (!p.success) throw new BadRequestError(`Check the ${EARLY_LABELS[String(p.error.issues[0]?.path[0])] ?? 'details'}`);
       if (!gradeRange(mc.structure).includes(p.data.grade)) throw new BadRequestError('Check the grade');
@@ -287,7 +281,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const old = await d.repo.findById(b.requestId);
       if (old && old.createdBy !== actor.id) throw new NotFoundError(); // H3: only its own login writes an early record
       if (old && (old.sentAt || old.studentId)) return { id: old.id }; // the Send got there first: it owns the record
-      const rec = fresh(b.requestId, now, { firstName: b.firstName, grade: b.grade, gender: b.gender, createdBy: actor.id });
+      const rec = fresh(b.requestId, now, { firstName: b.firstName, grade: b.grade, gender: longGender(b.gender), createdBy: actor.id });
       await d.repo.upsert(rec);
       await notify(rec, now);
       return { id: rec.id };
@@ -400,7 +394,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const night = addDays(brisbaneToday(now, tz), -1);
       const recs = (await d.repo.findAll()).filter((r) => r.sentAt && !r.nudgedAt && serviceDay(new Date(r.createdAt), tz) === night);
       if (!recs.length) return 0;
-      const liveIds = new Set((await d.repo.leadersOf(recs.map((r) => r.id))).filter((r) => r.letGoAt === null).map((r) => r.newPersonId));
+      const liveIds = new Set((await d.repo.leadersOf(recs.map((r) => r.id))).filter(isLive).map((r) => r.newPersonId));
       const byQuad = new Map<NoticeQuad, NewPerson[]>();
       for (const r of recs) if (!liveIds.has(r.id)) for (const q of newPersonQuads(r.grade, r.gender, structure)) byQuad.set(q, [...(byQuad.get(q) ?? []), r]);
       const users = await d.users.findAll();
@@ -444,7 +438,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       if (!seesAll(actor) && !cohortScoped(actor)) throw new NotFoundError();
       const recs = (await d.repo.findAll()).filter((r) => !isExpired(r, now, tz));
       const rows = await d.repo.leadersOf(recs.map((r) => r.id));
-      const [flows, mark, start] = await Promise.all([d.link.flows(), marked(actor), termNow()]);
+      const [flows, mark, start, all] = await Promise.all([d.link.flows(), marked(actor), termNow(), d.leaders.findAll()]);
+      const pre = { rows, names: new Map(all.map((l) => [l.id, l.fullName])) };
       const out: NewPeopleStats = { quads: [] };
       for (const q of await statsFor(actor, recs, rows, now)) {
         // recs is newest first (findAll)
@@ -453,7 +448,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         const people = [];
         for (const r of mine) {
           const steps = r.personId ? flows.filter((f) => f.personId === r.personId).map((f) => ({ flowName: f.flowName, stepName: f.stepName })) : [];
-          people.push(mark({ ...(await cardOf(r, newPersonQuads(r.grade, r.gender, mc.structure))), flows: steps }, r.studentId));
+          people.push(mark({ ...(await cardOf(r, newPersonQuads(r.grade, r.gender, mc.structure), pre)), flows: steps }, r.studentId));
         }
         out.quads.push({ ...q, people });
       }
@@ -467,7 +462,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       if (!recs.length) return { rows: [] };
       const roster = (await d.link.roster()).filter((r) => r.active && r.kind === 'student');
       return { rows: recs.map((r) => ({ id: r.id, firstName: r.firstName!, grade: r.grade, gender: r.gender, sentAt: r.sentAt!,
-        candidates: roster.filter((x) => matchFold(x.firstName) === matchFold(r.firstName!) && genderFits(r.gender ? { m: 'male', f: 'female' }[r.gender] : null, x.gender))
+        candidates: roster.filter((x) => matchFold(x.firstName) === matchFold(r.firstName!) && genderFits(r.gender, x.gender))
           .slice(0, UNMATCHED_CANDIDATES_MAX).map((x) => ({ personId: x.personId, name: `${x.firstName} ${x.lastName}`.trim(), grade: x.grade })) })) };
     },
   };
