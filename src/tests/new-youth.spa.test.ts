@@ -69,13 +69,13 @@ describe('New youth SPA', () => {
     }
   });
   it('junior leaders may open the page', () => {
-    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'\]/); // L4 T8
+    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups']/); // L4 T8, L5 CI-?4 B
   });
 });
 
 // Runs the REAL nySend / nyOpen / renderNewYouth etc. from index.html against minimal stubs.
 const FRESH = '{ keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false }';
-const FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_nyDobMask', '_nyDobIso', '_nyDobShow', '_nyDobError', '_nyToday', '_nyDobProblem', '_nyHost', '_nyHostHtml', '_nyHostDraw', '_nyPickHost', '_nyMessage', '_nyErrorText', 'toAuMobile', 'tidyName', '_nyFieldMsgs', '_nyRaw', '_nyShowMsgs', 'nySend', 'nyReset', 'nyOpen', 'nyBack', 'nySibling', 'renderNewYouth'];
+const FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_nyEarlyOn', /* L5 T18 */ '_nyDobMask', '_nyDobIso', '_nyDobShow', '_nyDobError', '_nyToday', '_nyDobProblem', '_nyHost', '_nyHostHtml', '_nyHostDraw', '_nyPickHost', '_nyMessage', '_nyErrorText', 'toAuMobile', 'tidyName', '_nyFieldMsgs', '_nyRaw', '_nyShowMsgs', 'nySend', 'nyReset', 'nyOpen', 'nyBack', 'nySibling', 'renderNewYouth'];
 function harness(post: (path: string, body: any, ms?: number) => Promise<any>, hostName = 'H', picks: any[] = []) {
   const S: any = { user: { role: 'admin' }, page: 'new-youth', settings: { ministryConfig: { modules: { newYouthForms: 'on' } } } };
   const pages: string[] = [];
@@ -244,7 +244,10 @@ describe('leaving the screen mid-send (I2)', () => {
     const t = harness(async () => ({}));
     t.h.NY = fresh({ keep: { firstName: 'Old' }, sibling: true });
     t.h.nyOpen();
-    expect(t.h.NY.keep).toBeNull();
+    expect(t.h.NY.keep).toEqual({ firstName: 'Old' }); // L5 BK-Q5: a half-typed form is kept in memory on re-open
+    t.h.NY = fresh({ keep: { firstName: 'Old' }, result: { student: 'sent', parent: 'sent' }, seen: true });
+    t.h.nyOpen();
+    expect(t.h.NY.keep).toBeNull(); // a seen outcome starts fresh
     expect(t.S.page).toBe('new-youth');
     expect(extractFn(html, 'moreItems')).toContain("open:'nyOpen()'");
     expect(extractFn(html, 'moreItems')).not.toContain('nyReset');

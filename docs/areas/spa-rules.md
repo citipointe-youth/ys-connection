@@ -22,4 +22,5 @@
 - **Bulk cap:** every bulk path is capped at 50 (`Up to 50 at a time. Untick some first.`).
 - **External links:** `_isStandalone()` + `_extOpen(ev,url)` (`x-safari-https:` is undocumented, with fallback `target=_blank`; `ext-links.spa.test.ts`).
 - `API.post(p, b, t, quiet, keepalive)` (keepalive for small JSON bodies only).
+- **New person lives on Check-in** (L5 CI-X1): the door's "+ First time here" opens it; the More entry shows only while Check-in is off.
 - Never put docs under `public/`: Vercel serves it and ship.sh treats any `public/` change as an SPA change (SW bump).

@@ -72,7 +72,7 @@ const group = (g: Omit<LinkGroupRow, 'grade' | 'gender' | 'history'> & Partial<P
   ({ history: [], ...g, ...parseGroupName(g.name) });
 
 type Modes = Partial<Record<'newYouthForms' | 'checkin' | 'lifegroupReport' | 'flows', Mode>>;
-async function setup(mode: Mode | Modes = 'on', o: { console?: boolean; caps?: Partial<Capabilities>; limiter?: { isBlocked(k: string): boolean } } = {}): Promise<H> {
+async function setup(mode: Mode | Modes = 'on', o: { console?: boolean; caps?: Partial<Capabilities>; limiter?: { isBlocked(k: string): boolean }; newPeople?: { rematch(): Promise<void> } } = {}): Promise<H> {
   const modes = typeof mode === 'string' ? { newYouthForms: mode, checkin: mode, lifegroupReport: mode, flows: mode }
     : { newYouthForms: 'off', checkin: 'off', lifegroupReport: 'off', flows: 'off', ...mode };
   const clock = { now: NOW };
@@ -139,7 +139,7 @@ async function setup(mode: Mode | Modes = 'on', o: { console?: boolean; caps?: P
   if (o.console !== false) await registerConsole(link, CONSOLE, { ...CAPS, ...o.caps });
 
   const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions,
-    serviceAttendance: attendance, limiter: o.limiter ?? new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => clock.now });
+    serviceAttendance: attendance, limiter: o.limiter ?? new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => clock.now, newPeople: o.newPeople });
   return { svc, link, clock, sessions, attendance, leaders, students, settings, users };
 }
 
@@ -1945,5 +1945,22 @@ describe('LINK_REV 22: reassignStep (Reassign changes the leader in Elvanto too)
     await withAdmins(h, [P_CODY]);
     expect(await h.svc.assignFlow(ADMIN, { flowId: FLOW_A, personId: P_TOM, leaderId: L_CODY })).toEqual({ ok: true });
     expect((await h.link.listActions({ types: ['reassignStep'] })).length).toBe(0);
+  });
+});
+
+describe('L5 T7: createStudents and setMatch match new people', () => {
+  it('setMatch to a student calls rematch once; createStudents that makes one calls it once', async () => {
+    const rematch = vi.fn(async () => {});
+    const h = await setup('on', { newPeople: { rematch } });
+    await h.svc.setMatch(ADMIN, P_BEN, { studentId: S_BEN });
+    expect(rematch).toHaveBeenCalledTimes(1);
+    const P_NIA = u(120);
+    const now = await h.link.roster();
+    await h.link.replaceMirror('roster', [...now.filter((r) => r.active).map((r) => ({ personId: r.personId, firstName: r.firstName,
+      lastName: r.lastName, gender: r.gender, grade: r.grade, kind: r.kind })),
+      { personId: P_NIA, firstName: 'Nia', lastName: 'New', gender: 'female', grade: 8, kind: 'student' }],
+      { takenAt: '2026-10-16T09:30:00.000Z', consoleId: CONSOLE });
+    expect((await h.svc.createStudents(ADMIN, { personIds: [P_NIA] })).created).toBe(1);
+    expect(rematch).toHaveBeenCalledTimes(2);
   });
 });

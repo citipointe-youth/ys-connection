@@ -93,12 +93,12 @@ describe('F-11 / F-12 / F-51 the no-link line', () => {
     const LK_OFFLINE_MS = 15 * 60000;
     let S = { user: { role: 'admin' } };
     let LINK = { status: null };
-    function _lkSeen() { return '5:15 am'; }
+    function _lkSeen() { return '5:15 am'; } function _lkTime() { return '5:15 am'; } function _lkDay() { return 'Thu 3 Dec'; } function _siteDay() { return ''; }
     function icS() { return ''; }
     function esc(s) { return String(s); }
     function role(r) { S.user.role = r; }
     function setSt(st) { LINK.status = st; }`;
-  const f = loadFns(['_lkBoss', '_lkOfflineSince', '_lkBanner', '_lkOfflineHtml'], prelude, ['_lkBanner', '_lkOfflineHtml', 'role', 'setSt']);
+  const f = loadFns(['_lkBoss', '_lkOfflineSince', '_lkBanner', '_lkOfflineHtml', '_lkConsoleLine'], prelude, ['_lkBanner', '_lkOfflineHtml', 'role', 'setSt']);
   const old = new Date(Date.now() - 20 * 60000).toISOString();
   const st = (c: any) => ({ console: { lastSeenAt: old, capabilities: {}, consoles: 1, ...c } });
   const text = (h: string) => h.replace(/<[^>]+>/g, '');
@@ -108,16 +108,13 @@ describe('F-11 / F-12 / F-51 the no-link line', () => {
     f.setSt(st({ online: true }));
     expect(f._lkOfflineHtml()).toBe('');
   });
-  it('F-12: one plain line; the kiosk line only on Check-in', () => {
-    f.role('admin');
-    expect(text(f._lkBanner(['checkIn', 'checkOut'], st({ online: false })))).toBe('No link to Elvanto since 5:15 am. Your taps send later. Use the kiosk too.');
-    expect(text(f._lkBanner(['submitReport'], st({ online: false })))).toBe('No link to Elvanto since 5:15 am. Your taps send later.');
-    expect(text(f._lkBanner(['checkIn'], { console: null }))).toBe('No link to Elvanto yet. Your taps send later. Use the kiosk too.');
-  });
-  it('F-12: leaders get the pill only, except on the door', () => {
-    f.role('leader');
-    expect(f._lkBanner(['submitReport'], st({ online: false }))).toBe('');
-    expect(text(f._lkBanner(['checkIn'], st({ online: false })))).toBe("Taps are saved on this phone and will send shortly. Use the kiosk if it's urgent."); // plain pass 2026-10-25
+  it('F-12 / L5 RB-Q4: one console line by age, the same on every link screen and for every role', () => {
+    for (const r of ['admin', 'leader']) {
+      f.role(r);
+      expect(text(f._lkBanner(['checkIn', 'checkOut'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back.');
+      expect(text(f._lkBanner(['submitReport'], st({ online: false })))).toBe('Console offline since 5:15 am. Taps send when it is back.');
+      expect(f._lkBanner(['checkIn'], { console: null })).toBe(''); // never seen: the admin page covers it
+    }
   });
   it('F-51: the Home offline line is role=status, not alert', () => {
     f.role('admin');

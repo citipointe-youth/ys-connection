@@ -63,11 +63,11 @@ describe('Y2-2 Cancel report asks first', () => {
       lgDisplayName: (n: string) => n, _lkTint: () => '', _lkDay: (d: string) => d, _lkLastSeen: () => 0, _lkStatusTone: () => '', _lkStatusHtml: () => '', icS: () => '',
       ...extra,
     };
-    return { env, fns: withStubs(['_lkGroupHtml', '_lkReportCancel'], env) };
+    return { env, fns: withStubs(['_lkGroupHtml', '_lkReportCancel', '_lkReportBtn'], env) };
   };
   it('the button reads Cancel report', () => {
-    const { fns } = groupEnv();
-    expect(fns._lkGroupHtml({ groupId: 'g1', name: 'Grade 9 Girls', meets: 'Mon' })).toMatch(/onclick="_lkReportCancel\(\)">Cancel report<\/button>/);
+    const { fns, env } = groupEnv(); // L5 CI-Q7: the button lives on the one week card now
+    expect(fns._lkReportBtn(env.g, env.act)).toMatch(/onclick="_lkReportCancel\(\)">Cancel report<\/button>/);
   });
   it('asks with its own title; No sends nothing', async () => {
     const { fns, env } = groupEnv(); env.answer = false;
@@ -174,7 +174,7 @@ describe('Y2-3 search text selected', () => {
       _lkQGet: () => [], _lkQueuedIdx: () => -1, _lkUuid: () => 'u1', _lkPush: () => {}, _lkTapToast: () => {}, getMyLeaderId: () => 'L1', _lkRefreshView: () => {},
       document: { getElementById: (id: string) => (id === 'lk-search' ? box : null), activeElement: active === 'box' ? box : {} },
     };
-    const fns = withStubs(['_lkCheck', '_lkSelSearch'], env);
+    const fns = withStubs(['_lkCheck', '_lkDoorRefocus', '_lkFine'], env) /* L5 T13: _lkSelSearch became _lkDoorRefocus */;
     fns._lkCheck('p1', 'checkIn');
     return calls;
   };
@@ -183,7 +183,7 @@ describe('Y2-3 search text selected', () => {
   it('the box selects its whole value when it gets focus', () => {
     let shell = '';
     const env: Record<string, any> = { LINK: { services: [1], svc: 's1', q: { search: 'mia' } }, esc: (x: any) => String(x), _lkSvc: () => ({}), setApp: (h: string) => { shell = h; }, shell: (h: string) => h, _lkPh: () => '', _lkTop: () => '', _lkListHtml: () => '' };
-    withStubs(['_lkPaintDoor'], env)._lkPaintDoor();
+    withStubs(['_lkPaintDoor', '_lkSearchHtml'], env)._lkPaintDoor(); // L5 T13: the search is its own helper
     const m = /id="lk-search"[^>]*onfocus="([^"]+)"/.exec(shell);
     expect(m).not.toBeNull();
     const calls: any[][] = [], el: any = { value: 'mia', setSelectionRange: (...a: any[]) => calls.push(a) };

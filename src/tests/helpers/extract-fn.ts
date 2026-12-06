@@ -83,6 +83,13 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   if (/\b_lkCatStep\(/.test(body) && !names.includes('_lkCatStep')) body += '\n' + extractFn(src, '_lkCatStep');
   if (/\b_lkCatHtml\(/.test(body) && !names.includes('_lkCatHtml')) body += '\n' + extractFn(src, '_lkCatHtml');
   if (/\bLK_PCATS\b/.test(body) && !/\bLK_PCATS\s*=/.test(prelude)) prelude = src.match(/^const LK_PCATS = \[[\s\S]*?\]\];/m)![0] + '\n' + prelude;
+  // L5 T13: the door's width / pointer helpers and its split lists come along.
+  // Repeats so a brought helper's own helpers come too (_lkDoorRefocus -> _lkFine).
+  for (let k = 0; k < 2; k++) {
+    for (const n of ['_lkDoorRefocus', '_lkFine', '_lkDoorWide', '_lkDoneHtml', '_lkListPaint', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkConsoleLine', '_lkReportBtn', '_lkRfRestore', '_lkFlowShort', '_lkCallText']) {
+      if (new RegExp(`\\b${n}\\(`).test(body) && !names.includes(n) && !new RegExp(`(?:function|const|let|var)\\s+${n}\\b`).test(body + prelude)) body += '\n' + extractFn(src, n);
+    }
+  }
   // L2-SPA: studentRow draws the contact dot.
   if (/\b_contactDot\(/.test(body) && !names.includes('_contactDot') && !/function _contactDot\(/.test(prelude)) body += '\n' + extractFn(src, '_contactDot');
   // L2-SPA RB-?3 A: the admin Status card's unclear rows carry their age.

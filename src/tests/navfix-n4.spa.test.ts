@@ -57,7 +57,7 @@ describe('C-B2 Unsent retry: a re-render during the retry keeps the button busy'
 });
 
 // The real New person functions against small stubs (pattern from new-youth.spa.test.ts).
-const NY_FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_nyDobMask', '_nyDobIso', '_nyDobShow', '_nyDobError', '_nyToday', '_nyDobProblem', '_nyHost', '_nyHostHtml', '_nyHostDraw', '_nyPickHost', '_nyMessage', '_nyErrorText', 'toAuMobile', 'tidyName', '_nyFieldMsgs', '_nyRaw', '_nyShowMsgs', 'nySend', 'nyReset', 'nyOpen', 'nyBack', 'nySibling', 'renderNewYouth', '_nyReqDismiss'];
+const NY_FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_nyEarlyOn', /* L5 T18 */ '_nyDobMask', '_nyDobIso', '_nyDobShow', '_nyDobError', '_nyToday', '_nyDobProblem', '_nyHost', '_nyHostHtml', '_nyHostDraw', '_nyPickHost', '_nyMessage', '_nyErrorText', 'toAuMobile', 'tidyName', '_nyFieldMsgs', '_nyRaw', '_nyShowMsgs', 'nySend', 'nyReset', 'nyOpen', 'nyBack', 'nySibling', 'renderNewYouth', '_nyReqDismiss'];
 function nyHarness(post: (path: string, body: any, ...rest: any[]) => Promise<any>, store: Record<string, string> = {}, lsOverride?: any) {
   const S: any = { user: { id: 'u1', role: 'admin' }, page: 'new-youth', settings: { ministryConfig: { modules: { newYouthForms: 'on' } } } };
   const pages: string[] = [];
@@ -125,7 +125,7 @@ describe('C-B9/D3 New person request id + unsent marker', () => {
     await t.h.nySend({ preventDefault() {} });
     expect(seen.stored.id).toBe(seen.body.requestId);
     expect(seen.body.requestId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(seen.stored.first).toBe('Alex');
+    expect(seen.stored).not.toHaveProperty('first'); // L5: no name in storage
     expect(seen.stored).not.toHaveProperty('lastName');
     expect(seen.ms).toBe(45000);
     expect(seen.keep).toBe(true);
@@ -162,7 +162,7 @@ describe('C-B9/D3 New person request id + unsent marker', () => {
   it('the form page warns about an unfinished send on this phone, with Dismiss', () => {
     const t = nyHarness(async () => ({}), { [KEY]: JSON.stringify({ id: 'x', first: 'Alex', h: 'h', at: Date.now() }) });
     t.h.renderNewYouth();
-    expect(t.last()).toMatch(/A send for Alex at .+ didn't finish on this phone\. Check Elvanto before sending again\./);
+    expect(t.last()).toMatch(/A send at .+ didn't finish on this phone\. Check Elvanto before sending again\./);
     expect(t.last()).toContain('Dismiss');
     expect(extractFn(html, '_nyReqDismiss')).toContain('renderNewYouth');
   });
