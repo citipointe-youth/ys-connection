@@ -484,6 +484,7 @@
       "td:service wk",
       "td:smallGroup seen",
       "td:smallGroup wk",
+      "go('birthdays')",
       "h:Connection by grade"
      ],
      "flows": [],
