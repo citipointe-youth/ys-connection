@@ -15243,31 +15243,31 @@ function _hubNext(c) {
   return null;
 }
 function _hubFamilies(src) {
-  const fams = new Map(), byPerson = new Map(), loose = [], declined = [], lists = Object.entries((src && src.lists) || {});
+  const fams = new Map(), byPerson = new Map(), loose = [], declined = [], dp = new Set(), lists = Object.entries((src && src.lists) || {}); // dp: declined person ids (CH-B1)
   // Rev 24: a declined row leaves every list, count and Save all; it shows only under the Declined chip. I.decl = my taps the console has not pushed back yet.
   const dl = (typeof _ik === 'function' && _ik().decl) || {}, isDecl = (m, d, r) => { const v = dl[m + '|' + d + '|' + r.key]; return v !== undefined ? v : !!r.declined; };
   const fam = (k) => { if (!fams.has(k)) fams.set(k, { key: k, kids: [] }); return fams.get(k); };
   const add = (k, c) => { fam(k).kids.push(c); if (c.personId) byPerson.set(c.personId, c); };
   const of = (m) => lists.filter(([k, l]) => k.startsWith(m + '|') && l).sort(([a], [b]) => a.localeCompare(b)).map(([, l]) => l);
   for (const l of of('intake')) for (const r of l.rows || []) {
-    if (isDecl('intake', l.date, r)) { declined.push({ mode: 'intake', date: l.date, row: r }); continue; }
+    if (isDecl('intake', l.date, r)) { declined.push({ mode: 'intake', date: l.date, row: r }); if (r.personId) dp.add(r.personId); continue; }
     const was = r.personId && byPerson.get(r.personId);
     if (was) { was.intake = { date: l.date, row: r }; continue; } // a newer date wins
     add('f:' + (r.family || r.key), { name: _ikFormName(r.title), personId: r.personId || null, intake: { date: l.date, row: r }, consent: null, flow: null, mis: null });
   }
   for (const l of of('consent')) for (const r of l.rows || []) {
-    if (isDecl('consent', l.date, r)) { declined.push({ mode: 'consent', date: l.date, row: r }); continue; }
+    if (isDecl('consent', l.date, r)) { declined.push({ mode: 'consent', date: l.date, row: r }); dp.add(r.key); continue; }
     const c = byPerson.get(r.key);
     if (c) c.consent = { date: l.date, row: r };
     else add('p:' + r.key, { name: _ikFormName(r.title), personId: r.key, intake: null, consent: { date: l.date, row: r }, flow: null, mis: null });
   }
   for (const r of (src && src.flows) || []) {
-    if (!r.consentStep || !r.personId) continue;
+    if (!r.consentStep || !r.personId || dp.has(r.personId)) continue; // CH-B1: a declined person's step-0 row stays hidden too
     const c = byPerson.get(r.personId);
     if (c) c.flow = r;
     else add('p:' + r.personId, { name: _ikFormName(r.name), personId: r.personId, intake: null, consent: null, flow: r, mis: null });
   }
-  ((src && src.mis) || []).forEach((m, i) => { const c = m && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); });
+  ((src && src.mis) || []).forEach((m, i) => { if (m && dp.has(m.personId)) return; const c = m && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); });
   return { fams: [...fams.values()], loose, declined };
 }
 function _hubModel(src, now, cut, st, fixes) {
@@ -15338,7 +15338,10 @@ async function _hubLoad(quiet) {
     const lists = _intakeOn(I.head) ? Object.fromEntries(want.map((k) => [k, got[k] || (failed.includes(k) ? prev[k] : null)]).filter(([, l]) => l)) : {};
     I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now() };
     I.hubBack = 0;
-    for (const k of Object.keys(I.decl || {})) { const [m, d, key] = k.split('|'); if (m === 'form') continue; const rs = (I.hub.lists[m + '|' + d] || {}).rows, x = rs && rs.find((y) => y.key === key); if (!x || !!x.declined === I.decl[k]) delete I.decl[k]; } // the console's push now says it
+    // the console's push now says it; or (CH-B2) the server disagrees, nothing of mine is queued or in flight and my reply is over 5 s old
+    // (the server's 2.5 s hub cache can answer the read right after the tap from before it), so a refused Decline shows as not declined
+    const dAt = I.declAt = I.declAt || {}, mk = I.mk || {};
+    for (const k of Object.keys(I.decl || {})) { const [m, d, key] = k.split('|'); if (m === 'form') continue; const rs = (I.hub.lists[m + '|' + d] || {}).rows, x = rs && rs.find((y) => y.key === key); if (!x || !!x.declined === I.decl[k] || (!_ikQFind('intakeMark', key, d) && !mk[k] && Date.now() - (dAt[k] || 0) > 5000)) { delete I.decl[k]; delete dAt[k]; } }
     if (fl) { LINK.flows = fl.rows || []; LINK.fSteps = fl.steps || []; } // the step sheet (Remove, Mark consent) reads LINK.flows
     // Only the lists Refresh asked for count; an unreadable one (null) never holds it open, but one of them must be newer.
     // F5 (2026-11-21): the plan dates it asked for count too, and a non-live snapshot's lookups do not (they reload on their own).
@@ -15354,7 +15357,7 @@ async function _hubLoad(quiet) {
       const [m, , key] = k.split('|'), [sub, bi] = String(key).split(':'), x = m === 'form' && unr.find((y) => y.subId === sub);
       if (m !== 'form') continue;
       const b = bi !== undefined && x && (x.blocks || []).find((y) => String(y.i) === bi);
-      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) delete I.decl[k];
+      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) { delete I.decl[k]; if (I.declAt) delete I.declAt[k]; }
     }
   } catch (e) {
     if (_ik() === I && I.gen === gen) {
@@ -15574,6 +15577,7 @@ async function _hubMarkRow(mode, date, key, mark, type) {
   let say = ch ? 'Sent to the console. It does the Elvanto steps; refresh in a minute.' : mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
   try {
     const r = _ikOutcome(await _ikPost([item]), item.id);
+    if (!ch) (I.declAt = I.declAt || {})[k] = Date.now(); // CH-B2: _hubLoad keeps my mark 5 s past the reply (the hub cache)
     if (!(r && ['saved', 'replay', 'duplicate'].includes(r.outcome))) { undo(); say = (r && r.message) || 'Not saved. Try again.'; }
     else if (ch && r.outcome === 'duplicate') say = 'A choice for this family is already being saved. Wait for it, then try again.'; // the earlier one stays; this one was not queued
   } catch (e) {
@@ -15991,7 +15995,7 @@ async function _ikSaveAllGo() {
   // RV-I-m4: a row whose earlier save is still kept with the same payload goes again with that id (replay, never twice).
   const all = x.items.map((it) => { const p = it.payload || {}, was = _ikQFind(x.type, p.row, p.date); return { it, id: was && _ikSame(was.payload, p) ? was.id : _lkUuid() }; });
   let ok = 0;
-  const ids = [];
+  const ids = [], decl = []; // CH-X2: rows refused as declined (an old screen) get one plain toast, never the server sentence
   for (let i = 0; i < all.length; i += 20) { // S-3: 20 a call keeps each well inside the server's 20 s guard
     const part = all.slice(i, i + 20);
     let res;
@@ -16009,13 +16013,16 @@ async function _ikSaveAllGo() {
       if (r && (r.outcome === 'saved' || r.outcome === 'replay')) {
         ok++; ids.push(p.id);
         _ikLocal(p.it.key, { id: p.id, type: x.type, status: 'pending', reason: null, detail: null, steps: null, stop: null, createdAt: new Date().toISOString(), resultAt: null });
-      } else if (!(r && r.outcome === 'duplicate')) I.saErr[p.it.key] = (r && r.message) || 'Not saved. Try again.';
+      } else if (r && r.message === 'This one is declined. Undo the decline first.') // the server's words (checkIntakeItem)
+        decl.push(p.it.title);
+      else if (!(r && r.outcome === 'duplicate')) I.saErr[p.it.key] = (r && r.message) || 'Not saved. Try again.';
     }
   }
   if (_ik() !== I) return;
   // Fix round 24 Oct (Task 5): the hub shows "Saving X of N" until the batch has landed (one actions read takes 200 ids).
   if (ids.length && ids.length <= 200 && !I.key && S.page === 'link-intake') I.hubSend = { verb: x.type === 'intakeText' ? 'Sending' : 'Saving', ids, done: 0 };
-  toast(ok ? 'Saving ' + ok + '. The console works through them one at a time.' : 'Nothing was saved. See each row.');
+  toast(decl.length ? decl.slice(0, 3).join(', ') + (decl.length > 3 ? ' and ' + (decl.length - 3) + ' more are' : decl.length > 1 ? ' are' : ' is') + ' declined. Undo first.'
+    : ok ? 'Saving ' + ok + '. The console works through them one at a time.' : 'Nothing was saved. See each row.');
   _ikDraw(); if (I.key) _ikLoad(true); else _hubLoad(true);
 }
 
