@@ -190,3 +190,110 @@ describe('L5 T5 discard and expiry', () => {
     expect(await s.svc.expireEarly(new Date('2026-12-04T15:00:00Z'))).toBe(0);
   });
 });
+
+describe('L5 T6 accept, let go, assign', () => {
+  async function sent(mods: Record<string, unknown> = {}) {
+    const s = await setup(mods);
+    await s.svc.onSent(SENT); // g79 record
+    s.alerts.run.mockClear();
+    return s;
+  }
+  it('accept by two leaders: both live, card onWay oldest first', async () => {
+    const { svc, setNow } = await sent();
+    await svc.accept(QG79, ID, { leaderId: 'L1' });
+    setNow(new Date(NOW.getTime() + 60_000));
+    const card = await svc.accept(OG79, ID, { leaderId: 'L2' });
+    expect(card).toMatchObject({ id: ID, firstName: 'Avery', grade: 8, quads: ['g79'], state: 'sent', returning: false });
+    expect(card.onWay).toEqual([{ leaderId: 'L1', name: 'Sam L1', how: 'accept' }, { leaderId: 'L2', name: 'Sam L2', how: 'accept' }]);
+  });
+  it('no feed row and no alerts.run on accept', async () => {
+    const { svc, notices, alerts } = await sent();
+    const before = (await feed(notices)).length;
+    await svc.accept(QG79, ID, { leaderId: 'L1' });
+    expect(await feed(notices)).toHaveLength(before);
+    expect(alerts.run).not.toHaveBeenCalled();
+  });
+  it('accept by a quad login of another quad = 404; unknown id = 404', async () => {
+    const { svc } = await sent();
+    await expect(svc.accept(QB79, ID, { leaderId: 'LB' })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(svc.accept(QG79, ID2, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('accept with an out-of-scope or inactive leader = 403; admin cannot accept (403)', async () => {
+    const { svc } = await sent();
+    for (const l of ['LB', 'LS', 'LX', 'nope']) await expect(svc.accept(QG79, ID, { leaderId: l })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.accept(ADMIN, ID, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it('accept with no leader id = 400', async () => {
+    const { svc } = await sent();
+    await expect(svc.accept(QG79, ID, {})).rejects.toMatchObject({ statusCode: 400 });
+  });
+  it('accept on expired = 404', async () => {
+    const s = await setup();
+    await s.svc.early(QG79, { requestId: ID, firstName: 'Avery', grade: 8, gender: 'f' });
+    s.setNow(new Date('2026-12-04T14:00:00Z'));
+    await expect(s.svc.accept(QG79, ID, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('New person off = 404', async () => {
+    const off = await setup({ newYouthForms: 'off' });
+    await off.svc.onSent(SENT);
+    await expect(off.svc.accept(QG79, ID, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('let go sets let_go_at, writes nothing, re-notifies nobody', async () => {
+    const { svc, repo, notices, alerts } = await sent();
+    await svc.accept(QG79, ID, { leaderId: 'L1' });
+    const before = (await feed(notices)).length;
+    const card = await svc.letGo(QG79, ID, { leaderId: 'L1' });
+    expect(card.onWay).toEqual([]);
+    expect((await repo.leadersOf([ID]))[0]!.letGoAt).toBe(NOW.toISOString());
+    expect(await feed(notices)).toHaveLength(before);
+    expect(alerts.run).not.toHaveBeenCalled();
+    await expect(svc.letGo(QG79, ID, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 404 }); // no live row
+  });
+  it('accept after let go makes the row live again', async () => {
+    const { svc } = await sent();
+    await svc.accept(QG79, ID, { leaderId: 'L1' });
+    await svc.letGo(QG79, ID, { leaderId: 'L1' });
+    expect((await svc.accept(QG79, ID, { leaderId: 'L1' })).onWay).toHaveLength(1);
+  });
+  it('let go removes the connection only when connected_at is set; a pre-existing pair stays', async () => {
+    const { svc, repo, connections } = await sent();
+    await svc.accept(QG79, ID, { leaderId: 'L1' });
+    await svc.accept(QG79, ID, { leaderId: 'L2' });
+    await repo.patch(ID, { studentId: 'S1', matchedAt: NOW.toISOString() });
+    await repo.patchLeader(ID, 'L1', { connectedAt: NOW.toISOString() });
+    for (const l of ['L1', 'L2']) await connections.save({ id: `c-${l}`, studentId: 'S1', leaderId: l, assignedByRole: 'quad', createdAt: NOW.toISOString() });
+    await svc.letGo(QG79, ID, { leaderId: 'L1' });
+    await svc.letGo(QG79, ID, { leaderId: 'L2' });
+    expect(await connections.findByStudentAndLeader('S1', 'L1')).toBeNull();
+    expect(await connections.findByStudentAndLeader('S1', 'L2')).not.toBeNull();
+  });
+  it('assign: admin, all-quad oversight, own-quad oversight ok; other-quad oversight 404; quad login 403; junior leader 403', async () => {
+    const { svc } = await sent();
+    expect((await svc.assign(ADMIN, ID, { leaderId: 'L1' })).onWay).toEqual([{ leaderId: 'L1', name: 'Sam L1', how: 'assign' }]);
+    expect((await svc.assign(OALL, ID, { leaderId: 'L2' })).onWay).toHaveLength(2);
+    expect((await svc.assign(OG79, ID, { leaderId: 'L3' })).onWay).toHaveLength(3);
+    await expect(svc.assign(OB79, ID, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(svc.assign(QG79, ID, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.assign(JR, ID, { leaderId: 'L1' })).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it('assign a leader who fails assignable = 400', async () => {
+    const { svc } = await sent();
+    for (const l of ['LB', 'LS', 'LX', 'nope']) await expect(svc.assign(ADMIN, ID, { leaderId: l })).rejects.toMatchObject({ statusCode: 400 });
+  });
+  it('assign twice: one newp_assign row, pushed once per assign write', async () => {
+    const { svc, notices, alerts } = await sent();
+    await svc.assign(ADMIN, ID, { leaderId: 'L1' });
+    await svc.assign(ADMIN, ID, { leaderId: 'L1' });
+    const rows = await feed(notices, 'newp_assign');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ toLeaderId: 'L1', key: ID, ref: ID, title: 'New person for you', body: 'Avery, Grade 8' });
+    expect(alerts.run).toHaveBeenCalledTimes(1);
+    expect(alerts.run).toHaveBeenCalledWith(NOW, ['newp_assign']);
+  });
+  it('assign a leader who already accepted: no change, no feed row', async () => {
+    const { svc, notices } = await sent();
+    await svc.accept(QG79, ID, { leaderId: 'L1' });
+    expect((await svc.assign(ADMIN, ID, { leaderId: 'L1' })).onWay).toEqual([{ leaderId: 'L1', name: 'Sam L1', how: 'accept' }]);
+    expect(await feed(notices, 'newp_assign')).toHaveLength(0);
+  });
+});
