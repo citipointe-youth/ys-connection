@@ -143,7 +143,15 @@ export async function revertRefusedMarks(link: Pick<ILinkRepository, 'getAction'
   for (const id of ids) {
     const row = await link.getAction(id), x = (row?.payload ?? {}) as Mark;
     if (row?.type !== 'intakeMark' || row.status !== 'refused' || (x.mode !== 'intake' && x.mode !== 'consent') || (x.mark !== 'decline' && x.mark !== 'undo')) continue;
-    if (!(await newerMark(link, row))) await intake.setDeclined(x.mode, x.date!, String(x.row), x.mark === 'undo');
+    // IA-102 (X2-1's rule): this row's live Decline/Undo marks, newest first. The newest one not refused owns the flag; when
+    // every mark is refused, none reached the console, so the row goes back to before the oldest one (an Undo was on a declined row).
+    const marks = (await link.listActions({ types: ['intakeMark'] })).filter((a) => {
+      const y = a.payload as Mark;
+      return a.status !== 'cancelled' && y.mode === x.mode && y.date === x.date && String(y.row) === String(x.row) && (y.mark === 'decline' || y.mark === 'undo');
+    });
+    if (marks[0] && marks[0].status !== 'refused') continue; // a live mark owns it
+    const m = marks.find((a) => a.status !== 'refused'), r = marks[marks.length - 1] ?? row;
+    await intake.setDeclined(x.mode, x.date!, String(x.row), m ? (m.payload as Mark).mark === 'decline' : (r.payload as Mark).mark === 'undo');
   }
 }
 /** L2 fix X2-2/X2-5: a Decline/Undo of the same row (mode, date) queued after this intakeMark and not cancelled. */
