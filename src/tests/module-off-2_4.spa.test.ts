@@ -76,9 +76,9 @@ const spa = (role: string, patch: Record<string, unknown>, names: string[], extr
 describe('OFF-nav: Live Elvanto link off subtracts exactly the link ids (its sub-modules follow it)', () => {
   // liveLink owns the Admin tab; the link screens, New person, the intake page and Connection Audit go with it because
   // resolveModules turns them off.
-  const CASCADE = ['link-checkin', 'link-groups', 'link-flows', 'link-intake', 'new-youth'];
+  const CASCADE = ['link-checkin', 'link-groups', 'link-flows', 'link-intake', 'new-youth', 'tonight']; // L6 CI-X3: Tonight follows the link screens
   it('module-owners.json records the liveLink and consentsHub ids', () => {
-    expect((OWNERS as Record<string, string[]>).liveLink).toEqual(['link', 'link-admin']);
+    expect((OWNERS as Record<string, string[]>).liveLink).toEqual(['link', 'link-admin', 'tonight']); // L6 CI-X3
     expect((OWNERS as Record<string, string[]>).consentsHub).toEqual(['link-intake']);
   });
   for (const role of ROLES) {

@@ -393,10 +393,10 @@ describe('T10 link module keys through PATCH /settings (the settings file is a G
     const { service } = await makeService();
     await service.update(ADMIN, { ministryConfig: { elvanto: brisbaneElvanto(), modules: { newYouthForms: 'admin', checkin: 'on', lifegroupReport: 'off', flows: 'admin' } } });
     const file = JSON.parse(JSON.stringify((await service.get()).ministryConfig));
-    expect([file.modules.checkin, file.modules.lifegroupReport, file.modules.flows]).toEqual(['on', 'off', 'admin']);
+    expect([file.modules.checkin, file.modules.lifegroupReport, file.modules.flows]).toEqual(['on', 'off', 'on']); // L6 AD-?2 A
     const fresh = await makeService();
     await fresh.service.update(ADMIN, { ministryConfig: file });
-    expect((await fresh.service.get()).ministryConfig.modules).toMatchObject({ newYouthForms: 'admin', checkin: 'on', lifegroupReport: 'off', flows: 'admin' });
+    expect((await fresh.service.get()).ministryConfig.modules).toMatchObject({ newYouthForms: 'on', checkin: 'on', lifegroupReport: 'off', flows: 'on' }); // L6 AD-?2 A
     await expect(service.update(ADMIN, { ministryConfig: { modules: { flows: 'sometimes' } } })).rejects.toBeTruthy();
   });
 });
