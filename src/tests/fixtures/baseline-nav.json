@@ -926,6 +926,7 @@
   "exportGuides": "elvanto",
   "busMinistry": true,
   "newYouthForms": "on",
+  "newPersonEarly": "off",
   "prayers": true,
   "notices": "off",
   "birthdayAlerts": "off",
