@@ -85,7 +85,7 @@
 .stu-pane{background:var(--surface);border-radius:12px;box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:var(--s4);position:sticky;top:calc(var(--hdr-h,0px) + 12px);height:calc(100dvh - var(--hdr-h,0px) - 24px);overflow:auto}
 .stu-pane-empty{color:var(--ink-3);font-size:var(--f-15);padding:var(--s5) 0;text-align:center}
 .call-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:var(--s2) 0 var(--s4)}
-.call-row>.btn{min-height:44px;justify-content:center}
+.call-row>.btn{justify-content:center}
 .hero{background:var(--navy);color:var(--surface);border-radius:var(--r-lg);padding:var(--s4);margin-bottom:var(--s3)}
 .hero th{color:var(--surface);opacity:1;font-weight:600}
 .hero .gs-seg button{background:transparent;color:var(--surface);border-color:var(--ink-3)}
@@ -99,8 +99,7 @@
 .gs-seg{display:flex;flex-wrap:wrap;gap:4px;margin:var(--s2) 0}
 .gs-seg button{min-height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600}
-.gs-seg.view button{min-height:44px;flex:1}
-@media (pointer:coarse){.gs-seg button{min-height:44px}}
+.gs-seg.view button{flex:1}
 /* L4 END */
 :root{
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
@@ -1087,14 +1086,13 @@ button.rc-go{padding:0;text-align:left}
 .lk-svc .tbbar{margin-bottom:0;flex:1;min-width:0}
 /* L6 START */
 .adm-tabs{display:flex;gap:4px;margin-bottom:var(--s3)}
-.adm-tabs .tbbtn{flex:1 1 0;min-height:44px;padding:0 8px;white-space:nowrap}
+.adm-tabs .tbbtn{flex:1 1 0;padding:0 8px;white-space:nowrap}
 @media(max-width:599.98px){.adm-tabs{flex-wrap:wrap}.adm-tabs .tbbtn{flex:1 1 40%}}
 @media(min-width:600px){.adm-tabs{max-width:720px}}
 @media(min-width:1024px){.adm-tabs{max-width:1000px}}
 .acc-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);min-height:52px;padding:var(--s2) var(--s4);margin-bottom:var(--s2)}
 .acc-row>.acc-main{flex:1 1 140px;min-width:0}
 .acc-row>.acc-acts{display:flex;gap:var(--s1);margin-left:auto}
-.acc-row>.acc-acts .btn{min-height:44px}
 @media(pointer:fine){.acc-row>.acc-acts .btn{min-height:32px}}
 .acc-row .acc-lbl{display:none}
 @media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto}.acc-row .acc-lbl{display:inline}.acc-row .acc-ic{display:none}}
@@ -1109,7 +1107,7 @@ button.rc-go{padding:0;text-align:left}
 .soy-row input[type=checkbox]{width:22px;height:22px;flex:none}
 .tn-grp{border-top:1px solid var(--line);padding:var(--s2) 0}
 .tn-grp:first-child{border-top:0}
-.tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);min-height:44px;align-items:center;cursor:pointer;font-weight:600}
+.tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);align-items:center;cursor:pointer;font-weight:600}
 .tn-row{display:flex;gap:var(--s2);padding:var(--s1) 0 var(--s1) var(--s3);font-size:var(--f-13)}
 .tn-row>.lk-d{margin:0;color:var(--ink-3)}
 /* L6 END */
@@ -4886,7 +4884,7 @@ async function _renderHomeInner(stale, fromCache) {
     body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
       + `<div style="margin-top:var(--s3)">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
-      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px;min-height:44px" onclick="go('birthdays')">See all</button></div></div></div>`;
+      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px" onclick="go('birthdays')">See all</button></div></div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
     if (_cohorted() && vg.length) {
       body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
@@ -4905,7 +4903,7 @@ async function _renderHomeInner(stale, fromCache) {
     const qa = _homeTiles(u);
     if (qa.length) {
       body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
-      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start;min-height:44px${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
       body += '</div>';
     }
     // Admin/oversight: Connection by grade (girls left, boys right; only students seen this term or last count).
@@ -5085,7 +5083,7 @@ async function _saveSmsTemplate(text) {
   await API.get('/leaders').catch(() => {}); // _myCustomSmsTemplate() reads the cached /leaders synchronously
 }
 function _smsTplBtn() {
-  return `<button type="button" class="btn btn-ghost btn-sm" style="min-width:44px;min-height:44px" aria-label="Message template" title="Message template" onclick="openSmsTemplate()">${icS('msg')}</button>`;
+  return `<button type="button" class="btn btn-ghost btn-sm" aria-label="Message template" title="Message template" onclick="openSmsTemplate()">${icS('msg')}</button>`;
 }
 
 // The service day that ends the week containing an ISO date, formatted "D/M"
@@ -8416,7 +8414,7 @@ function _startYearHtml() {
   const rows = _soyRows(), ticks = _soyTicks(_siteDay(Date.now()).slice(0, 4)), done = rows.filter((r) => ticks.includes(r[0])).length;
   return `<div class="card"><div class="lk-sec" style="display:flex;justify-content:space-between"><span>Start of year</span><span class="lk-d">${done} of ${rows.length} done</span></div>
     <p class="lk-sub">Elvanto moves students up a grade and graduates Year 12s by itself. These are the human jobs.</p>
-    ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1;min-height:44px">
+    ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1">
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
     ${_busOn() ? '<p class="lk-sub">Bus consent resets on 1 January by itself.</p>' : ''}</div>`;
