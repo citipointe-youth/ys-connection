@@ -31,6 +31,8 @@ export function makeLinkController(deps: { link: LinkService; intake?: IntakeSer
     youth: (r: HttpRequest) => L.youth(actor(r), r.query),
     assignFlow: (r: HttpRequest) => L.assignFlow(actor(r), r.body),
     roster: (r: HttpRequest) => L.rosterForMatching(actor(r), r.query),
+    tonight: (r: HttpRequest) => L.tonight(actor(r)),
+    leadersMissing: (r: HttpRequest) => L.leadersMissing(actor(r)),
     setMatch: (r: HttpRequest) => L.setMatch(actor(r), r.params['personId']!, r.body),
     createStudents: (r: HttpRequest) => L.createStudents(actor(r), r.body),
     resolveUnclear: (r: HttpRequest) => L.resolveUnclear(actor(r), r.params['id']!, r.body), // CY-A1
