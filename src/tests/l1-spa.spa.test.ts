@@ -82,6 +82,7 @@ describe('T2 route guards', () => {
   it('renderImport and CA.render guard a direct call', () => {
     expect(extractFn(HTML, 'renderImport')).toMatch(/^async function renderImport\(\) \{\s*if \(!_canImport\(\)\) \{ go\('home'\); return; \}/);
     expect(HTML).toContain("if (!S.user || !_canImport()) { go('home'); return; }");
+    expect(HTML).not.toContain("['oversight','admin'].includes(S.user.role)");
   });
   function nav(u: any) {
     return new Function(`var S = { user: ${JSON.stringify(u)}, settings: { ministryConfig: { modules: {} } } }; var L = (k) => k;
@@ -377,6 +378,10 @@ describe('T8 accounts', () => {
     expect(src).toContain("esc(u.email) + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')");
     expect(extractFnRaw(HTML, '_laGroup')).not.toContain("'grade'");
     expect(extractFnRaw(HTML, '_loginActivityBodyHtml')).toContain('const rl = roleBadgeInner(u);');
+    expect(HTML).not.toContain('_acctSuggestedGrade');
+  });
+  it('T4 guard: the account functions hold no Grade login check now', () => {
+    expect(gradeHitsOutside([...HOME_VIEW, 'confirmSaveMinistrySetup'])).toEqual([]);
   });
 });
 
@@ -398,5 +403,9 @@ describe('T9 youth setup', () => {
     expect(confirm(true)).toContain('This renames the 4 Junior/Senior logins to Junior Girls, Junior Guys, Senior Girls and Senior Guys.');
     expect(confirm(false)).toContain('This turns Junior/Senior logins off. The 4 Junior/Senior logins keep their names.');
     expect(confirm(true) + confirm(false)).not.toMatch(/grade logins/i);
+  });
+  it('no server-owned grade login machinery left (decision 11), and no grade check anywhere outside the Home view', () => {
+    for (const w of ['_stripServerOwnedLogins', 'retiredGradeIds', 'gradeRoleWasOn', 'no grade logins']) expect(HTML).not.toContain(w);
+    expect(gradeHitsOutside(HOME_VIEW)).toEqual([]);
   });
 });
