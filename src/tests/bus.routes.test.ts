@@ -54,5 +54,6 @@ describe('L7 routes', () => {
       expect(r!.scope).toMatchObject({ by: 'ruling' });
     }
     expect(routes.some((x) => `${x.method} ${x.path}` === 'GET /bus/lift' && x.auth)).toBe(true);
+    expect(routes.some((x) => `${x.method} ${x.path}` === 'GET /bus/my-logs' && x.auth)).toBe(true); // L7 T7
   });
 });

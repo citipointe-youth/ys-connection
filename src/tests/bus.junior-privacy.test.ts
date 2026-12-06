@@ -214,3 +214,15 @@ describe('L7 3.5: the car log never leaves through shared views', () => {
     expect((await w.svc.getRun(w.admin)).vehicles.find((x) => x.id === w.rv)!.needsFemaleLeader).toBe(true);
   });
 });
+
+describe('L7 T7: a junior login reads only its own past car logs', () => {
+  it('as=L1 is ignored for a junior; a quad login picking L1 sees the car of L1 (L7-4, provisional)', async () => {
+    const w = await world();
+    await w.svc.moveRider(w.admin, w.a.id, { runVehicleId: w.rv });
+    await w.svc.saveCarLog(w.ctx('quad', 'L1'), { note: 'Quiet' });
+    expect((await w.svc.myLogs({ ...jr(WED), asLeaderId: 'L1' })).logs).toEqual([]);
+    expect((await w.svc.myLogs({ ...w.ctx('quad', 'L1'), localNow: WED })).logs.map((l) => l.note)).toEqual(['Quiet']);
+    await w.svc.updateRunVehicle(w.admin, w.rv, { leaderIds: ['L1', 'L3'] });
+    expect((await w.svc.myLogs({ ...jr(WED), asLeaderId: 'L1' })).logs.map((l) => l.note)).toEqual(['Quiet']); // now its own car too
+  });
+});
