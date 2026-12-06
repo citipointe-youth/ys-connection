@@ -1071,18 +1071,6 @@ button.rc-go{padding:0;text-align:left}
 .rc-foot{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--s2);margin-top:var(--s3)}
 .rc-foot>.lk-st,.rc-foot>.lk-d{flex:1 1 140px;margin:0}
 .rc-foot>.btn:not(:only-of-type){flex:1 1 140px}
-.rc-foot.rc-icons>.btn{flex:none} /* icon-only actions keep their own width */
-.rc-icons>.chip{order:9} /* status pill last: same spot on every Accounts row, with or without Preview */
-/* .rc-row: one-line row card (Admin Accounts): name+meta left, pill+icons right; icons wrap under the name only when too narrow */
-.rc.rc-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s3) var(--s4)}
-.rc-row>.rc-main{flex:1 1 140px;min-width:0}
-.rc-row>.rc-foot{flex:0 1 auto;margin-top:0;margin-left:auto}
-.rc-icons>.acct-pv{margin-right:16px}
-/* r21 L1: on a phone the pill + 5 icons did not fit beside the name, so the footer wrapped into its own 44px band (~124px a
-   row). Under 600px the row is a grid: name/username in column 1, each icon a 40px column (footer flattened by
-   display:contents, buttons span both text rows), the pill in the username row's right end (never the name row); both text
-   lines are one line with an ellipsis. ~58px a row, about twice as many per screen. */
-@media(max-width:599.98px){.rc.rc-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;grid-auto-columns:40px;grid-auto-flow:column;align-items:center;align-content:center;gap:0;padding:var(--s1) var(--s3);margin-bottom:var(--s1)}.rc-row>.rc-main,.rc-row>.rc-foot{display:contents}.rc-row .lk-nm,.rc-row .lk-d{grid-column:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc-row .lk-nm{grid-row:1;margin-right:var(--s2)}.rc-row .lk-d{grid-row:2;margin:2px var(--s2) 0 0;padding-right:64px}.rc-row>.rc-foot>.chip{grid-column:1;grid-row:2;justify-self:end;margin:2px var(--s2) 0 0}.rc-row>.rc-foot>.btn{grid-row:1/span 2}.rc-row>.rc-foot>.acct-pv{margin:0}}
 /* The footer's empty space falls through to the whole-card link; its own children keep their taps. */
 .rc-foot{pointer-events:none}.rc-foot>*{pointer-events:auto}
 .rc-go{color:inherit;text-decoration:none}
@@ -7706,6 +7694,24 @@ async function renderTonight() {
   setApp(shell(`<div class="ph"><div class="ph-title">Tonight</div></div><div id="tonight">${progBar('Loading')}</div>`));
   await _tonightLoad();
 }
+// L6 AD-Q1: one Accounts row: name, username, status, then Preview / Edit / Reset password (labels from 1024, icons below).
+function _accRowHtml(u) {
+  const g = _loginGender(u), gc = g === 'female' ? ' acct-girls' : g === 'male' ? ' acct-boys' : '';
+  const live = ['admin', 'oversight', 'quad', 'leader'].includes(u.role), nm = esc(u.displayName);
+  const btn = (click, ic, label, aria) => `<button class="btn btn-ghost btn-sm" onclick="${click}" aria-label="${aria}"><span class="acc-ic">${icS(ic)}</span><span class="acc-lbl">${label}</span></button>`;
+  const acts = !live ? '' : ((u.role === 'quad' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
+    + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
+  return `<div class="li acc-row${gc}"><div class="acc-main"><div class="lk-nm">${nm}</div></div>
+    <div class="lk-d">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div>
+    <div>${live ? statusChip(u.status) : '<span class="lk-d">Retired</span>'}</div><div class="acc-acts">${acts}</div></div>`;
+}
+// L6 AD-Q1: Deactivate / Activate and Delete sit at the foot of the Edit sheet; the protected Admin has neither.
+function _accDangerHtml(u) {
+  if (_isProtectedAdmin(u)) return '';
+  return `<div style="display:flex;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)">
+    <button class="btn btn-secondary btn-sm" onclick="toggleUserStatus('${u.id}','${u.status}')">${u.status === 'active' ? 'Deactivate' : 'Activate'}</button>
+    <button class="btn btn-secondary btn-sm" style="color:var(--bad)" onclick="confirmDelUser('${u.id}')">Delete</button></div>`;
+}
 function _adminTabsHtml(cur) {
   const b = typeof _attnBadges === 'function' ? _attnBadges(_attnMine()) : {}; // Y6b: the Home "Needs attention" counts
   cur = ADMIN_TAB_HOME[cur] || cur;
@@ -7764,32 +7770,12 @@ async function renderAdminView(settings, users, history) {
       if (role !== 'admin' && rolesEnabled[role] === false) continue;
       body += `<div class="role-group">
         <div class="role-group-header">${roleLabels[role] || role} (${group.length})</div>`;
-      for (const u of group) {
-        // The account named "Admin" is protected: it can always be edited (except
-        // renamed — see showEditUser), but never deactivated or deleted, regardless
-        // of how many other admin accounts exist.
-        const isProtectedAdmin = _isProtectedAdmin(u);
-        const lockTitle = isProtectedAdmin ? (u.status==='active'?`The "${esc(u.displayName)}" account can't be deactivated`:`The "${esc(u.displayName)}" account can't be activated`) : (u.status==='active'?'Deactivate':'Activate');
-        const delTitle = isProtectedAdmin ? `The "${esc(u.displayName)}" account can't be deleted` : `Delete ${esc(u.displayName)}`;
-        // Light gender-tinted background (girls/boys) on grade/quad rows — a
-        // scanning aid, purely cosmetic. _loginGender() already mirrors the
-        // backend's deriveActorGender() (explicit field first, email/quad
-        // fallback), so this reflects the account's real scope, not a guess.
-        const acctGender = _loginGender(u);
-        const acctGenderClass = acctGender === 'female' ? ' acct-girls' : acctGender === 'male' ? ' acct-boys' : '';
-        body += `<div class="li rc rc-row${acctGenderClass}">
-          <div class="rc-main"><div class="lk-nm">${esc(u.displayName)}</div><div class="lk-d">${esc(u.email) + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div></div>
-          <div class="rc-foot rc-icons">${statusChip(u.status)}
-            ${(u.role==='quad'||_isQO(u)) && u.status==='active' ? `<button class="btn btn-ghost btn-sm acct-pv" onclick="confirmEnterPreview('${u.id}')" title="Preview as ${esc(u.displayName)}" aria-label="Preview as ${esc(u.displayName)}">${icS('eye')}</button>` : ''}
-            <button class="btn btn-ghost btn-sm" onclick="showEditUser('${u.id}')" title="Edit account" aria-label="Edit ${esc(u.displayName)}">${icS('edit')}</button>
-            <button class="btn btn-ghost btn-sm" onclick="showSetPassword('${u.id}')" title="Reset password" aria-label="Reset password for ${esc(u.displayName)}">${icS('key')}</button>
-            <button class="btn btn-ghost btn-sm" ${isProtectedAdmin?'disabled':''} onclick="toggleUserStatus('${u.id}','${u.status}')" title="${lockTitle}" aria-label="${lockTitle}">${u.status==='active'?icS('lock'):icS('unlock')}</button>
-            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" ${isProtectedAdmin?'disabled':''} onclick="confirmDelUser('${u.id}')" title="${delTitle}" aria-label="${delTitle}">${icS('trash')}</button>
-          </div>
-        </div>`;
-      }
+      for (const u of group) body += _accRowHtml(u);
       body += '</div>';
     }
+    // L6 N8: a stored role that no longer signs in (e.g. a Grade login) shows as Retired, with nothing to press.
+    const retired = users.filter((u) => !roleOrder.includes(u.role));
+    if (retired.length) body += `<div class="role-group"><div class="role-group-header">Retired (${retired.length})</div>${retired.map(_accRowHtml).join('')}</div>`;
   }
 
   if (_adminTab === 'loginActivity') {
@@ -7841,6 +7827,7 @@ function _laOrder(users) {
   });
 }
 function _laFilterUsers(users, mode, nowMs) {
+  users = users.filter((u) => u.status === 'active' && u.role !== 'quad'); // L6 AD-Q6: shared Junior/Senior logins are not personal
   if (mode === 'never') return users.filter(u => _laLastMs(u) === -Infinity);
   if (mode === 'quiet') return users.filter(u => _laLastMs(u) < nowMs - 30 * 86400000);
   return users;
@@ -9368,7 +9355,7 @@ async function showEditUser(id) {
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitEditUser('${id}')">Save</button>
-    </div>`;
+    </div>${_accDangerHtml(u)}`;
   });
 }
 
