@@ -3322,7 +3322,7 @@ function _vgGrades() {
 // "I am" change and every login; chip taps afterwards behave as before. Never saved during a preview.
 function _vgSnap() {
   const id = getMyLeaderId();
-  if (!id || !_vgActive()) return;
+  if (!id || !_gsServer()) return; // T3 #2: only a quad login reads the server pick; quad oversight never PATCHes it
   _vgLocal[id] = null;
   if (!_previewStash) _vgSave(id);
 }
