@@ -2461,7 +2461,7 @@ describe('T-17 / X14 outside the window a pending row says when it goes', () => 
 
 describe('T-46 UI minors', () => {
   it('APP-57/58/59: the retry pill, the tick rows and the Checked in summary are 40 px touch targets', () => {
-    expect(html).toMatch(/button\.st\{[^}]*min-height:44px/); // L3 Y21: the retry is a .st button
+    expect(html).toMatch(/button\.st\{[^}]*min-height:36px/); // L3 Y21: the retry is a .st button; 36 since the 6 Dec compact ruling
     expect(html).toMatch(/\.lk-chk\{[^}]*min-height:40px/);
     expect(html).toMatch(/\.lk-done summary\{[^}]*min-height:40px/);
   });
