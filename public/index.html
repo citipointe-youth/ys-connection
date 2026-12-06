@@ -70,7 +70,7 @@
 .stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:inherit;cursor:pointer;height:28px}
 .stu-hdr button[aria-sort="ascending"],.stu-hdr button[aria-sort="descending"]{color:var(--ink);font-weight:700}
 .stu-hdr .s-prev{display:none}
-.stu-hdr>*:not(:first-child){text-align:right} /* step-6 screenshot #3: headers over the right-aligned .s-n values */
+.stu-hdr>*:not(:first-child),.stu-hdr>button[aria-sort]:not(:first-child){text-align:right} /* step-6 screenshot #3: headers over the right-aligned .s-n values */
 @media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 40px}.srow.two{grid-template-columns:minmax(0,1fr) 40px}}
 @container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 40px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
 .stu-two>.stu-pane{display:none}
