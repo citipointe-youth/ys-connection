@@ -13,7 +13,8 @@ function mk(role = 'admin') {
     var _sdStudent = null, _sdLeaders = [], _sdAssigned = new Set();
     var _sS = { students: [{ id: 's1', firstName: 'Sample', lastName: 'Dummyton' }], mine: [] };
     var API = { get: (p) => { E.calls.push(p); return new Promise((res) => E.pend.push({ p, res })); }, post: async () => ({}), del: async () => ({}) };
-    var Cache = { del() {}, getStale: () => null };
+    var Cache = { del(...ks) { for (const k of ks) E.calls.push('DEL:' + k); }, getStale: () => null };
+    function _stuSumPath() { return '/connections/leader/L1/summary'; } function renderStudents() { E.calls.push('LIST'); }
     function modal(h) { E.modal = h; E.open++; E.shown = { n: E.open }; }
     function _skel() { return '<div class="skel"></div>'; }
     function _here() { return { mo: E.shown }; }
@@ -76,5 +77,8 @@ describe('L4 T9 profile', () => {
     await p;
     expect(f.E.calls).not.toContain('RENDER');
     expect(f.E.body).toContain('Lee Codeman');
+    // review-L4 #6: the list repaints from a fresh summary
+    expect(f.E.calls).toContain('DEL:/connections/leader/L1/summary');
+    expect(f.E.calls.at(-1)).toBe('LIST');
   });
 });

@@ -9,7 +9,7 @@ const html = loadIndexHtml();
 describe('T4 "Who are you?" on quad login', () => {
   it('the prompt follows the Home paint, not doLogin (L4 T13, FL-?3 A; l4-iam.spa)', () => {
     expect(extractFn(html, 'doLogin')).not.toContain('setTimeout(_quadIamPrompt');
-    expect(extractFn(html, '_homeReady')).toContain('setTimeout(_quadIamPrompt, 400)');
+    expect(extractFn(html, '_homeReady')).toContain('_quadIamPrompt(); }, 400)');
   });
   it('the setup-admin path does not call it (admin is never a quad)', () => {
     expect(extractFn(html, 'submitCreateAdmin')).not.toContain('_quadIamPrompt');

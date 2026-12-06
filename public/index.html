@@ -4688,7 +4688,8 @@ function _homeReady() {
   const u = S.user;
   if (!u || _homeReadyFor === u) return;
   _homeReadyFor = u;
-  if (u.role === 'quad' && !getMyLeaderId()) setTimeout(_quadIamPrompt, 400);
+  // review-L4 #7: only if still on Home with no sheet open (a row, the bell or the call sheet is never replaced)
+  if (u.role === 'quad' && !getMyLeaderId()) setTimeout(() => { if (S.page === 'home' && !document.querySelector('#modal-root .mo')) _quadIamPrompt(); }, 400);
 }
 async function _renderHomeInner(stale, fromCache) {
   const u = S.user;
@@ -6533,6 +6534,8 @@ async function _sdRefresh(sid) {
   if (pb) { pb.innerHTML = _sdBodyHtml(_sdStudent, allocs, false, true, true); _sS.pane = document.getElementById('stu-pane').innerHTML; }
   else _moFill(_sdBodyHtml(_sdStudent, allocs, false, true));
   sdLeaderSearch(sid);
+  const sp = _stuSumPath(); if (sp) Cache.del(sp); // review-L4 #6: the list repaints too (My connections drops a removed student)
+  if (S.page === 'students') renderStudents();
 }
 async function assignSD(sid, lid) {
   try { await API.post('/connections', { studentId: sid, leaderId: lid }); }

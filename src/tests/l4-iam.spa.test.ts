@@ -7,7 +7,8 @@ function mk(role = 'quad', me: string | null = null) {
   (globalThis as any).__l4i = { prompts: 0, me };
   return loadFns(['_homeReady', '_quadIamPrompt'], `
     var E = globalThis.__l4i;
-    var S = { user: { id: 'u1', role: '${role}' } };
+    var S = { user: { id: 'u1', role: '${role}' }, page: 'home' };
+    var document = { querySelector: () => (E.sheet ? {} : null) };
     var _previewStash = null, _homeReadyFor = null;
     var localStorage = { getItem: () => null, setItem() {} };
     function getMyLeaderId() { return E.me; }
@@ -38,6 +39,18 @@ describe('L4 T13 Who are you', () => {
     f._homeReady();
     vi.advanceTimersByTime(400);
     expect(f.E.prompts).toBe(2);
+  });
+  it('no prompt if the user left Home or opened a sheet in the 400 ms (review-L4 #7)', () => {
+    const f = mk();
+    f._homeReady();
+    f.S.page = 'students';
+    vi.advanceTimersByTime(400);
+    expect(f.E.prompts).toBe(0);
+    const g = mk();
+    g._homeReady();
+    g.E.sheet = true;
+    vi.advanceTimersByTime(400);
+    expect(g.E.prompts).toBe(0);
   });
   it('no prompt when a pick is saved, or for other roles', () => {
     const f = mk('quad', 'L1');
