@@ -21,7 +21,7 @@ const leaders = [{ id: 'L1', active: true, gender: 'female', grades: [7, 8, 9] }
 /** One device per login; the quad device's "I am" is L1, a junior leader's its own leader. */
 const subOf = (userId: string, leaderId: string | null) => ({ id: `d-${userId}`, userId, endpoint: `https://push.example.com/${userId}`, p256dh: 'p', auth: 'a',
   createdAt: NOW.toISOString(), leaderId, bdayOn: true, lgremOn: true });
-const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: ID, firstName: 'Avery', grade: 8, gender: 'f', nameKey: 'k', createdBy: 'u-q',
+const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: ID, firstName: 'Avery', grade: 8, gender: 'female', nameKey: 'k', createdBy: 'u-q',
   createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
 
 async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; students?: Record<string, string>; dnc?: string[]; roster?: { firstName: string; lastName: string; consent: string }[] } = {}) {
@@ -61,7 +61,7 @@ describe('L5 T9 newp', () => {
     const m = await make();
     await m.repo.upsert(rec());
     await m.run.run(NOW, ['newp']);
-    await m.repo.upsert(rec({ gender: 'm' }));
+    await m.repo.upsert(rec({ gender: 'male' }));
     await m.run.run(NOW, ['newp']);
     expect(m.to()).toEqual(['u-og', 'u-q', 'u-qb']);
   });

@@ -21,7 +21,7 @@ import { UUID_RE } from './new-youth.service';
 import { addDays, brisbaneHHMM, brisbaneToday, genderFits, matchFold, serviceDay } from './link-rules';
 import { quadLabelFor } from '../core/types/enums';
 import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, seesAll, type StructureScope } from './access-control';
-import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, dncHoldsKey, isLive, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
+import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, longGender, dncHoldsKey, isLive, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -208,7 +208,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
    *  connection.assign asks; a row that does not is let go. A student with no grade is taken on the record's quads. */
   async function handOver(studentId: string, rows: NewPersonLeader[], now: Date) {
     const st = await d.students.findById(studentId), structure = (await config()).structure as StructureScope;
-    const quads = st?.grade != null ? newPersonQuads(st.grade, st.gender === 'female' ? 'f' : st.gender === 'male' ? 'm' : null, structure) : null;
+    const quads = st?.grade != null ? newPersonQuads(st.grade, st.gender === 'female' || st.gender === 'male' ? st.gender : null, structure) : null;
     for (const r of rows) {
       if (r.letGoAt !== null || r.connectedAt !== null) continue;
       if (quads) {
@@ -259,7 +259,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         const now = clock();
         // H3: an early id made by another login is never overwritten; this Send gets its own record
         const old = await d.repo.findById(i.id), id = old && old.createdBy !== i.by ? randomUUID() : i.id;
-        const rec = fresh(id, now, { firstName: i.firstName, grade: i.grade, gender: i.gender, nameKey: nameKeyHash(i.firstName, i.lastName),
+        const rec = fresh(id, now, { firstName: i.firstName, grade: i.grade, gender: longGender(i.gender), nameKey: nameKeyHash(i.firstName, i.lastName),
           createdBy: i.by, sentAt: now.toISOString() });
         await d.repo.upsert(rec); // an early row keeps its created_at / created_by; a matched row is left alone
         await rematch(); // 5.1: a returning person matches in the same call, before the feed row and push (M1: a DNC match drops the name)
@@ -281,7 +281,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const old = await d.repo.findById(b.requestId);
       if (old && old.createdBy !== actor.id) throw new NotFoundError(); // H3: only its own login writes an early record
       if (old && (old.sentAt || old.studentId)) return { id: old.id }; // the Send got there first: it owns the record
-      const rec = fresh(b.requestId, now, { firstName: b.firstName, grade: b.grade, gender: b.gender, createdBy: actor.id });
+      const rec = fresh(b.requestId, now, { firstName: b.firstName, grade: b.grade, gender: longGender(b.gender), createdBy: actor.id });
       await d.repo.upsert(rec);
       await notify(rec, now);
       return { id: rec.id };
@@ -462,7 +462,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       if (!recs.length) return { rows: [] };
       const roster = (await d.link.roster()).filter((r) => r.active && r.kind === 'student');
       return { rows: recs.map((r) => ({ id: r.id, firstName: r.firstName!, grade: r.grade, gender: r.gender, sentAt: r.sentAt!,
-        candidates: roster.filter((x) => matchFold(x.firstName) === matchFold(r.firstName!) && genderFits(r.gender ? { m: 'male', f: 'female' }[r.gender] : null, x.gender))
+        candidates: roster.filter((x) => matchFold(x.firstName) === matchFold(r.firstName!) && genderFits(r.gender, x.gender))
           .slice(0, UNMATCHED_CANDIDATES_MAX).map((x) => ({ personId: x.personId, name: `${x.firstName} ${x.lastName}`.trim(), grade: x.grade })) })) };
     },
   };

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { gradeBands, quadLabelFor } from '../core/types/enums';
 import type { NoticeQuad } from '../core/entities/notice';
-import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
+import type { NewPerson, NewPersonGender, NewPersonLeader } from '../core/entities/new-person';
 import type { Actor } from '../core/entities/user';
 import type { Leader } from '../core/entities/leader';
 import { cohortScoped, quadGenderOf, quadGradesOf, seesAll, type StructureScope } from './access-control';
@@ -30,15 +30,18 @@ export interface QuadStats { quad: NoticeQuad; label: string; lastWeek: number; 
 export interface NewPeopleSummary { quads: QuadStats[]; tonight: { n: number; names: string[] } }
 export interface NewPeopleStats { quads: (QuadStats & { people: (NewPersonCard & { flows: { flowName: string; stepName: string }[] })[] })[] }
 export interface UnmatchedRow {
-  id: string; firstName: string; grade: number; gender: 'm' | 'f' | null; sentAt: string;
+  id: string; firstName: string; grade: number; gender: NewPersonGender; sentAt: string;
   candidates: { personId: string; name: string; grade: number | null }[];
 }
 
-/** G1-1: the quads a record belongs to. 'm'/'f' = one quad; null = both quads of the bracket (b first); outside both bands = []. */
-export function newPersonQuads(grade: number, gender: 'm' | 'f' | null, structure?: StructureScope): NoticeQuad[] {
+/** The form's m/f (the HTTP edge) as the stored gender. */
+export const longGender = (g: 'm' | 'f' | null): NewPersonGender => (g === 'f' ? 'female' : g === 'm' ? 'male' : null);
+
+/** G1-1: the quads a record belongs to. A gender = one quad; null = both quads of the bracket (b first); outside both bands = []. */
+export function newPersonQuads(grade: number, gender: NewPersonGender, structure?: StructureScope): NoticeQuad[] {
   const { junior, senior } = gradeBands(structure);
   const pair: NoticeQuad[] = junior.includes(grade) ? ['b79', 'g79'] : senior.includes(grade) ? ['b1012', 'g1012'] : [];
-  return gender == null ? pair : pair.filter((q) => (gender === 'f') === q.startsWith('g'));
+  return gender == null ? pair : pair.filter((q) => (gender === 'female') === q.startsWith('g'));
 }
 
 /** G1-8: an early record (never sent) is dead from midnight site time after the day it was made. */
@@ -103,7 +106,6 @@ export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Da
 }
 
 export interface MatchStep { id: string; personId?: string; studentId?: string; returning?: boolean }
-const LONG_GENDER = { m: 'male', f: 'female' } as const;
 
 /**
  * L5-design 5.6 + IA-101. For each pending record (sent, no student): 1. find the person (when personId is null) among active
@@ -130,8 +132,7 @@ export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], stude
     const fits = (grade: number | null) => grade === null || newPersonQuads(grade, rec.gender, structure).some((q) => quads.includes(q));
     let personId = rec.personId;
     if (!personId && rec.nameKey) {
-      const want = rec.gender ? LONG_GENDER[rec.gender] : null;
-      const hits = roster.filter((r) => r.active && r.kind === 'student' && !taken.has(r.personId) && genderFits(want, r.gender)
+      const hits = roster.filter((r) => r.active && r.kind === 'student' && !taken.has(r.personId) && genderFits(rec.gender, r.gender)
         && fits(r.grade) && keyOf.get(r.personId) === rec.nameKey);
       const pick = hits.length === 1 ? hits : hits.filter((r) => r.grade === rec.grade);
       const dncHeld = pick.length === 1 && roster.some((r) => r.personId !== pick[0]!.personId && isDnc(r.consent) && keyOf.get(r.personId) === rec.nameKey);

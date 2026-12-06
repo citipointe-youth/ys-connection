@@ -17,7 +17,7 @@ create table if not exists new_people (
   id          uuid primary key,
   first_name  text,
   grade       int  not null,
-  gender      text check (gender in ('m','f')),
+  gender      text check (gender in ('male','female')),
   name_key    text,
   created_by  uuid not null,
   created_at  timestamptz not null default now(),
