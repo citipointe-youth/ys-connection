@@ -24,7 +24,7 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 | SPA | `public/index.html` (one inline script), `public/sw.js` | **read `docs/areas/spa-rules.md` before editing**; `spa-ui.md` |
 | Routes | `src/api/http/router.ts`, `express-adapter.ts`, `vercel.json` | `src/api/CLAUDE.md` |
 | RBAC / roles | `src/services/access-control.ts` | `src/services/CLAUDE.md`, `docs/areas/roles-terms.md` |
-| Config | `src/core/ministry-config.ts` (`ministryConfig`, `L(key)`, `modules.*`) | `docs/areas/setup-locations.md` |
+| Config | `src/core/ministry-config.ts` (`ministryConfig`, `L(key)`, `modules.*`; a stored module mode `admin` or `shadow` reads as ON, L6) | `docs/areas/setup-locations.md` |
 | Elvanto link | `link.service.ts`, `sync.service.ts`, `link-rules.ts`, `core/link-contract.ts` (`LINK_REV`), `supabase.link.ts`, SPA `/* ── LINK MODULE ── */` | `docs/areas/elvanto-link.md`, `link-contract-revs.md` |
 | Consent / flows / intake | `link-intake.service.ts`, `dnc.ts`, `supabase.link-consent.ts` | `docs/areas/consent-flows.md` |
 | New person | `new-youth.service.ts`, `elvanto-forms.ts`, `new-person.service.ts` + `new-person-rules.ts` (the G1 record, 0065), SPA `/* NEW-YOUTH */` (`_ny*`, `_np*`) | `docs/areas/new-person.md` |
@@ -46,13 +46,14 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 - Link contract (`LINK_REV` 29; capabilities are read tolerantly: unknown types dropped, missing = off, a console may omit types; push rows stay strict): bump `LINK_REV` in `core/link-contract.ts`; ship YS first, then the console; frozen fixtures in `src/tests/fixtures/elvanto-link/` (11.1 keeps byte copies). `MIN_CONSOLE_REV` (12) rises only once every console runs the new rev.
 - New writers ship live: no practice/shadow stage, no operator first-click lock (operator 2026-10-15). Claude still never writes to live Elvanto or the prod DB itself, never applies migrations with the Supabase MCP, and never tests destructive admin actions against prod (use `PERSISTENCE=memory`).
 
-**Migrations**: next free is `0067` (`0065` L5 new person, `0066` L7 bus car log; check `ls supabase/migrations/*.sql | tail -1`); 4-digit, additive only, never edit a shipped file, no `create index concurrently`, bump `LATEST_MIGRATION` in `src/core/schema-version.ts` (a test enforces it). 3-digit numbers in old docs are folded into `0001`.
+**Migrations**: next free is `0067` (round 2026-12: `0062` outbox `claimed_at`, `0063` notices feed, `0064` `dnc_since` + `phoneEdit`, `0065` L5 new person, `0066` L7 bus car log; check `ls supabase/migrations/*.sql | tail -1`); 4-digit, additive only, never edit a shipped file, no `create index concurrently`, bump `LATEST_MIGRATION` in `src/core/schema-version.ts` (a test enforces it). 3-digit numbers in old docs are folded into `0001`.
 
 **New top-level API route**: register in all three of `router.ts`, `vercel.json` `routes[]` regex, `public/sw.js` `API_RE` (`route-registration.test.ts` checks), then `curl` it after deploy for a JSON 401.
 
 **Security / privacy**
 - `esc()` every user-data interpolation in the SPA (incl. error messages); `spa-xss-guard.test.ts` is a ship gate. No raw-markup `innerHTML`.
 - `students.mobile` / `parent_phone` are AES-256-GCM encrypted; `FIELD_ENCRYPTION_KEY` must be in prod env before/with any deploy; never hand-copy ciphertext between rows.
+- Names (IA-114/116, provisional): an early new-person record's feed rows and push carry the grade only until it is matched or Sent and passes the DNC check; a new person whose name key a DNC roster row holds shows no first name on the card, Home, feed or push (`docs/areas/new-person.md`). The Health list leaves DNC students out; My connections and All still list them.
 - DNC: phones are `null` server-side unless `dnc.forActor` / `phonesFor` allow them (keep = L1's per-student `canSeeDncPhones`; contact state in `docs/areas/consent-flows.md`); any new student-shaped route goes through `dnc.forActor`; a DNC student never gets a push or feed name beyond the DNC notice.
 - No personal data in logs, error log, commits, fixtures or tests: ids only, fictional names only (Sample, Dummyton, Codeman).
 - `SESSION_SECRET` required in prod; CORS never `*` in prod. Commit with explicit paths, never `git add -A` (`supabase/.temp/`, `_design/`). Never `npm audit fix --force`.
