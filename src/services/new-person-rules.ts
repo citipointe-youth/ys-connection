@@ -8,6 +8,7 @@ import type { Leader } from '../core/entities/leader';
 import { cohortScoped, quadGenderOf, quadGradesOf, seesAll, type StructureScope } from './access-control';
 import { brisbaneToday, genderFits, nameKey, serviceDay, addDays } from './link-rules';
 import type { LinkRosterRow } from '../core/link-types';
+import { isDnc } from '../core/link-contract';
 import { computeTerms, saturdayOf } from './terms';
 
 export const NAME_KEEP_DAYS = 30;
@@ -112,31 +113,41 @@ const LONG_GENDER = { m: 'male', f: 'female' } as const;
  * another record; one = take it, more = keep those with the record's grade, one left = take it, else no step. 2. find the
  * student (when the person is known): the roster row's student, if it exists; returning = the student is older than the record.
  * `taken` = every record's personId; each step adds its person, so two records with one name key never share a person.
+ * A DNC roster row (inactive too) holding the name key, other than the single pick, blocks the person step (fail closed, as
+ * autoMatch Y5-S2). The student step band-checks the student's own grade too (a null-grade roster row says nothing).
  * ponytail: a new person with the same folded full name, gender and band as one existing roster student is taken as that
- * student (the risk autoMatch already accepts); a salted or admin-confirmed match if that ever bites.
+ * student (the risk autoMatch already accepts); a salted or admin-confirmed match if that ever bites. A wrong match has no
+ * undo (leaders are removed by hand in student detail); an admin unlink is the upgrade path.
  */
-export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], students: { id: string; createdAt: string }[],
+export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], students: { id: string; createdAt: string; grade: number | null }[],
   taken: Set<string>, structure?: StructureScope): MatchStep[] {
   const byPerson = new Map(roster.map((r) => [r.personId, r]));
   const studentById = new Map(students.map((s) => [s.id, s]));
+  const keyOf = new Map(roster.map((r) => [r.personId, nameKeyHash(r.firstName, r.lastName)]));
   const out: MatchStep[] = [];
   for (const rec of pending) {
     if (!rec.sentAt || rec.studentId) continue;
     const step: MatchStep = { id: rec.id };
+    const quads = newPersonQuads(rec.grade, rec.gender, structure);
+    const fits = (grade: number | null) => grade === null || newPersonQuads(grade, rec.gender, structure).some((q) => quads.includes(q));
     let personId = rec.personId;
     if (!personId && rec.nameKey) {
-      const quads = newPersonQuads(rec.grade, rec.gender, structure);
       const want = rec.gender ? LONG_GENDER[rec.gender] : null;
       const hits = roster.filter((r) => r.active && r.kind === 'student' && !taken.has(r.personId) && genderFits(want, r.gender)
-        && (r.grade === null || newPersonQuads(r.grade, rec.gender, structure).some((q) => quads.includes(q)))
-        && nameKeyHash(r.firstName, r.lastName) === rec.nameKey);
+        && fits(r.grade) && keyOf.get(r.personId) === rec.nameKey);
       const pick = hits.length === 1 ? hits : hits.filter((r) => r.grade === rec.grade);
-      if (pick.length === 1) { personId = step.personId = pick[0]!.personId; taken.add(personId); }
+      const dncHeld = pick.length === 1 && roster.some((r) => r.personId !== pick[0]!.personId && isDnc(r.consent) && keyOf.get(r.personId) === rec.nameKey);
+      if (pick.length === 1 && !dncHeld) { personId = step.personId = pick[0]!.personId; taken.add(personId); }
     }
     const sid = personId ? byPerson.get(personId)?.studentId : null;
     const student = sid ? studentById.get(sid) : undefined;
-    if (student) { step.studentId = student.id; step.returning = student.createdAt < rec.createdAt; }
+    if (student && fits(student.grade)) { step.studentId = student.id; step.returning = student.createdAt < rec.createdAt; }
     if (step.personId || step.studentId) out.push(step);
   }
   return out;
+}
+
+/** Repo rule (DNC): a roster row (inactive too) marked Do Not Contact holds this name key, so no feed row or push names it. */
+export function dncHoldsKey(roster: Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[], key: string | null): boolean {
+  return !!key && roster.some((r) => isDnc(r.consent) && nameKeyHash(r.firstName, r.lastName) === key);
 }

@@ -43,7 +43,7 @@ export class SupabaseNewPersonRepository implements INewPersonRepository {
     return (await this.sql`select * from new_people where created_at >= ${iso} order by created_at desc`).map((r) => rec(r as Row));
   }
   async findPending(): Promise<NewPerson[]> {
-    return (await this.sql`select * from new_people where sent_at is not null and student_id is null and (name_key is not null or person_id is not null)`)
+    return (await this.sql`select * from new_people where sent_at is not null and student_id is null and (name_key is not null or person_id is not null) order by created_at`)
       .map((r) => rec(r as Row));
   }
   async findAll(): Promise<NewPerson[]> {

@@ -8,13 +8,16 @@ import type { AlertCtx, AlertItem, AlertKind } from './alert-run.service';
 import type { Dnc } from './dnc';
 import { cohortScoped, isQuadOversight } from './access-control';
 import { addDays, brisbaneHHMM, brisbaneToday } from './link-rules';
-import { NUDGE_FROM, NUDGE_TO, isExpired, newPersonQuads } from './new-person-rules';
+import { NUDGE_FROM, NUDGE_TO, dncHoldsKey, isExpired, newPersonQuads } from './new-person-rules';
+import type { LinkRosterRow } from '../core/link-types';
 
 export interface NewPersonKindDeps {
   repo: INewPersonRepository;
   students: Pick<IStudentRepository, 'findById'>;
   /** A matched student who is Do Not Contact gets no name in a push (repo rule); the item is skipped. */
   dnc: Pick<Dnc, 'ids'>;
+  /** The roster (dnc.roster in the container): an unmatched record whose name key a DNC row holds gets no name either. */
+  roster(): Promise<Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[]>;
 }
 
 const DAY_MS = 86_400_000;
@@ -24,11 +27,12 @@ const labelOf = (ctx: AlertCtx) => (ctx.structure as { gradeLabel?: string }).gr
 export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
   /** S3: the record's first name, else (matched) the student's; null = skip the item and do not claim it (the next run retries). */
   async function nameOf(rec: NewPerson, dncIds: () => Promise<Set<string>>): Promise<string | null> {
-    if (rec.firstName) return rec.firstName;
+    if (rec.firstName) return dncHoldsKey(await roster(), rec.nameKey) ? null : rec.firstName;
     if (!rec.studentId || (await dncIds()).has(rec.studentId)) return null;
     return (await d.students.findById(rec.studentId))?.firstName || null;
   }
   const lazy = <T>(f: () => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= f()); };
+  const roster = () => d.roster(); // dnc.roster is cached 60 s
 
   const newp: AlertKind = {
     kind: 'newp',

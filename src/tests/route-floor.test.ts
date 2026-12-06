@@ -22,6 +22,7 @@ const OPEN = new Set<string>([
   'GET /batch', 'GET /students', 'GET /leaders', 'GET /connections', 'GET /connections/export', 'GET /at-risk',
   'GET /prayers', 'POST /prayers', 'GET /notices', 'POST /intake/new-youth', 'PUT /id-checks/entries/:id',
   // L5 T11: the door's own top (tonight's count, names it may see; quads empty for a junior leader), scoped in the service.
+  // Decided by L5-design 7.2 (summary.quads none for a junior leader): 200, not 404 (review-L5-T9-T11 ruling).
   'GET /intake/new-people',
   // Bus: bus:use is open to every Bus login by design (redacted for a junior leader; Car setup 2026-10-15).
   'GET /bus/run', 'GET /bus/run/cars', 'GET /bus/run/version', 'PATCH /bus/run/pool', 'DELETE /bus/run/own-car', 'POST /bus/run/my-car/stops',

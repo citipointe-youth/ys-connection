@@ -340,7 +340,7 @@ describe('L5 T8 housekeeping and nudge data', () => {
     const settings = new InMemorySettingsRepository(); await settings.init();
     const svc = makeNewPersonService({ repo, settings, leaders: new InMemoryLeaderRepository(), connections: new InMemoryConnectionRepository(),
       students: new InMemoryStudentRepository(), link: new InMemoryLinkRepository(), users: new InMemoryUserRepository(),
-      dnc: { contact: async () => ({ state: state.s }) as never, forActor: async () => ((o: object) => o) as never }, serviceSessions: { findValid: async () => [] }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
+      dnc: { contact: async () => ({ state: state.s }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set<string>() }, serviceSessions: { findValid: async () => [] }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
       errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
     const old = at(-401 * DAY).toISOString();
     await repo.upsert(rec(ID, { createdAt: old, studentId: 's1', returning: false }));

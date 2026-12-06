@@ -17,7 +17,7 @@ export class InMemoryNewPersonRepository implements INewPersonRepository {
   async findById(id: string): Promise<NewPerson | null> { const r = this.recs.get(id); return r ? { ...r } : null; }
   async findSince(iso: string): Promise<NewPerson[]> { return [...this.recs.values()].filter((r) => r.createdAt >= iso).sort(newest).map((r) => ({ ...r })); }
   async findPending(): Promise<NewPerson[]> {
-    return [...this.recs.values()].filter((r) => r.sentAt && !r.studentId && (r.nameKey || r.personId)).map((r) => ({ ...r }));
+    return [...this.recs.values()].filter((r) => r.sentAt && !r.studentId && (r.nameKey || r.personId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((r) => ({ ...r }));
   }
   async findAll(): Promise<NewPerson[]> { return [...this.recs.values()].sort(newest).map((r) => ({ ...r })); }
   async patch(id: string, fields: NewPersonPatch): Promise<void> {

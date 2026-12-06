@@ -4,6 +4,7 @@ import { InMemoryNoticePushRepository, InMemoryAlertSendRepository } from '../re
 import { InMemoryNewPersonRepository } from '../repositories/in-memory/new-person.repository';
 import { ALWAYS_RUN_KINDS, makeAlertRun } from '../services/alert-run.service';
 import { makeNewPersonKinds } from '../services/new-person-alerts';
+import { nameKeyHash } from '../services/new-person-rules';
 import { makeSyncController } from '../api/controllers/sync.controller';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
 import type { NewPerson } from '../core/entities/new-person';
@@ -23,7 +24,7 @@ const subOf = (userId: string, leaderId: string | null) => ({ id: `d-${userId}`,
 const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: ID, firstName: 'Avery', grade: 8, gender: 'f', nameKey: 'k', createdBy: 'u-q',
   createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
 
-async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; students?: Record<string, string>; dnc?: string[] } = {}) {
+async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; students?: Record<string, string>; dnc?: string[]; roster?: { firstName: string; lastName: string; consent: string }[] } = {}) {
   const subs = new InMemoryNoticePushRepository(), repo = new InMemoryNewPersonRepository();
   for (const u of users) await subs.save(subOf(u.id, u.id === 'u-q' ? 'L1' : (u as { leaderId?: string }).leaderId ?? null));
   const sent: { to: string; payload: Record<string, unknown> }[] = [];
@@ -33,7 +34,7 @@ async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; s
     claims: new InMemoryAlertSendRepository(), env: o.env ?? VAPID, errorLog: { record: async () => {} },
     sender: async (s, body) => { sent.push({ to: s.endpoint.split('/').pop()!, payload: JSON.parse(body as string) }); },
   }, makeNewPersonKinds({ repo, students: { findById: async (id) => (o.students?.[id] ? { firstName: o.students[id] } as never : null) },
-    dnc: { ids: async () => new Set(o.dnc ?? []) } }));
+    dnc: { ids: async () => new Set(o.dnc ?? []) }, roster: async () => (o.roster ?? []) as never }));
   const to = () => sent.map((s) => s.to).sort();
   return { run, repo, sent, to };
 }
@@ -105,6 +106,13 @@ describe('L5 T9 newp', () => {
   it('a matched Do Not Contact student gets no name by push', async () => {
     const m = await make({ students: { s1: 'Ava' }, dnc: ['s1'] });
     await m.repo.upsert(rec({ firstName: null, nameKey: null, studentId: 's1' }));
+    await m.run.run(NOW, ['newp']);
+    expect(m.sent).toHaveLength(0);
+  });
+
+  it('an unmatched record whose name key a DNC roster row holds (sticky inactive) is not pushed', async () => {
+    const m = await make({ roster: [{ firstName: 'Avery', lastName: 'Sample', consent: 'contact' }] });
+    await m.repo.upsert(rec({ nameKey: nameKeyHash('Avery', 'Sample') }));
     await m.run.run(NOW, ['newp']);
     expect(m.sent).toHaveLength(0);
   });
