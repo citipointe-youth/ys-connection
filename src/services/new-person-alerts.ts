@@ -21,15 +21,13 @@ export interface NewPersonKindDeps {
 }
 
 const DAY_MS = 86_400_000;
-/** The site's grade word (the run passes the whole structure; AlertCtx types only the scope part). */
-const labelOf = (ctx: AlertCtx) => (ctx.structure as { gradeLabel?: string }).gradeLabel ?? 'Grade';
 
 export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
   const reads: NameReads = { roster: () => d.roster(), dncIds: () => d.dnc.ids(), studentFirstName: async (id) => (await d.students.findById(id))?.firstName };
   /** S3: shownNewPersonName (one rule with the feed); null = skip the item and do not claim it (the next run retries).
    *  dnc.ids and dnc.roster are cached 60 s. */
   const nameOf = (rec: NewPerson) => shownNewPersonName(rec, reads);
-  const bodyOf = (name: string, ctx: AlertCtx, grade: number) => newPersonBody(name, labelOf(ctx), grade);
+  const bodyOf = (name: string, ctx: AlertCtx, grade: number) => newPersonBody(name, ctx.structure.gradeLabel, grade);
 
   const newp: AlertKind = {
     kind: 'newp',
