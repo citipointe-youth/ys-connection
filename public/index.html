@@ -7786,6 +7786,7 @@ async function renderAdminView(settings, users, history) {
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
     _usLoad(); _elLoad(); renderSystemCheck();
+    if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
   }
   const scrollEl = _adminScroll && document.getElementById(_adminScroll); // a Problems section, or a Youth Setup field (ID Checks start date)
   if (scrollEl) { const fld = scrollEl.tagName === 'INPUT'; scrollEl.scrollIntoView({ block: fld ? 'center' : 'start' }); if (fld) scrollEl.focus(); }
@@ -11852,6 +11853,7 @@ function _lkRefreshView() {
     if (gp && g) gp.innerHTML = _lkGroupHtml(g);
     const ast = document.getElementById('lk-adm-status');
     if (ast && S.page === 'link-admin') ast.innerHTML = _lkAdmStatusHtml();
+    if (document.getElementById('lk-status')) _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6: Admin > Is it working?
     const fl = document.getElementById('lk-flist');
     if (fl && S.page === 'link-flows') fl.innerHTML = _lkFlowsHtml();
     const fr = document.getElementById('lk-fref');
@@ -13740,8 +13742,16 @@ function _lkRevLine(st) {
   return typeof a === 'number' && typeof c === 'number' && c < a ? 'Console out of date (rev ' + c + ', app expects ' + a + '): update and restart the console' : '';
 }
 // Status: the console, each type's mode, mirror ages, today's counts by status, unclear rows named with the action.
+// L6 HC-Q6: "Fri 6:42 pm" at the location.
+function _lkDayTime(iso) { const t = Date.parse(iso); return isFinite(t) ? _DAY_NAMES[new Date(_siteDay(t) + 'T00:00:00Z').getUTCDay()].slice(0, 3) + ' ' + _lkTime(iso) : ''; }
+// L6 HC-Q6: the link status as one sentence. Seen in the last 10 minutes = taps go straight through.
+function _lkStatusLine(st, nowMs) {
+  const c = st && st.console;
+  if (!c || !c.lastSeenAt) return 'No console seen yet. Taps wait on each phone and send later.';
+  return `Console last seen ${_lkDayTime(c.lastSeenAt)}. ` + (nowMs - Date.parse(c.lastSeenAt) <= 600000 ? 'Taps send straight away.' : 'Taps wait on each phone and send when it is back.');
+}
 function _lkAdmStatusHtml() {
-  const st = LINK.status, c = st && st.console;
+  const st = LINK.status, c = st && st.console, adm = LINK.adm || {};
   if (!st) return '<div class="lk-sec">Status</div>' + (LINK.statusErr ? `<div class="card"><p>${esc(LINK.statusErr)}</p><button class="btn btn-secondary btn-sm" onclick="_lkStatusLoad()">Try again</button></div>` : progBar('Loading'));
   const kv = [['Console', !c || !c.lastSeenAt ? 'Not seen yet' : (c.online ? 'Online' : 'Offline') + ', last seen ' + _lkAt(c.lastSeenAt)],
     ['Consoles running', String((c && c.consoles) || 0)], ['Window', c && c.inWindow ? 'In the service window' : 'Outside the window']];
@@ -13749,18 +13759,20 @@ function _lkAdmStatusHtml() {
   // r22 A6: the same six mode rows as before; the longer log word list must not lengthen this card.
   ['checkIn', 'checkOut', 'firstTimerCheckIn', 'submitReport', 'editReport', 'completeStep'].filter((k) => k in caps).forEach((k) => kv.push([_lkEvents()[k], _lkWord('mode', caps[k])]));
   Object.keys(st.mirrors || {}).forEach((k) => { const m = st.mirrors[k]; kv.push([_lkWord('list', k), m && m.ageSeconds != null ? Math.round(m.ageSeconds / 60) + ' min old' : 'None yet']); });
-  const acts = LINK.adm.acts || [];
+  const acts = adm.acts || [];
   const counts = {};
   acts.forEach((a) => { counts[a.status] = (counts[a.status] || 0) + 1; });
-  const unclear = LINK.adm.unclear || acts.filter((a) => a.status === 'unclear'); // CY-A1: every unclear row, any date
+  const unclear = adm.unclear || acts.filter((a) => a.status === 'unclear'); // CY-A1: every unclear row, any date
   // B17: first-timers still not in Elvanto an hour after the tap (the console gives up at 24 h, X7).
   const waiting = acts.filter((a) => a.type === 'firstTimerCheckIn' && (a.status === 'pending' || a.status === 'claimed')
     && Date.now() - Date.parse(a.createdAt) > 36e5);
   const rev = _lkRevLine(st);
-  return `<div class="lk-sec">Status</div>${rev ? `<div class="lk-alert warn">${icS('info')}<div>${esc(rev)}</div></div>` : ''}${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
+  const opens = c && !c.inWindow && st.nextServiceAt ? `<p class="lk-sub">Check-in opens ${esc(_lkDayTime(st.nextServiceAt))}</p>` : '';
+  return `<div class="lk-sec">Status</div>${rev ? `<div class="lk-alert warn">${icS('info')}<div>${esc(rev)}</div></div>` : ''}<p>${esc(_lkStatusLine(st, Date.now()))}</p>${opens}
+    <details><summary>Details</summary>${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
     <p class="lk-sub">Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.</p>
-    <div class="lk-sec">Today</div>${LINK.adm.aErr ? `<p class="lk-sub">${esc(LINK.adm.aErr)}</p>` : !LINK.adm.acts ? progBar('Loading')
-      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}
+    <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
+      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}</details>
     ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')}<br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
       ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">Landed</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not landed</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
@@ -13908,6 +13920,7 @@ async function _lkAdmLoadActs() {
     LINK.adm.aErr = null;
   } catch (e) { LINK.adm.aErr = e.message || 'Could not load the actions.'; }
   _lkAdmDraw('lk-adm-status', _lkAdmStatusHtml());
+  _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6
 }
 async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }

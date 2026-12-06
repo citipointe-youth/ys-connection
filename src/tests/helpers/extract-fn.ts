@@ -40,6 +40,8 @@ export function countFn(source: string, name: string): number {
 export function loadFns(names: string[], prelude = '', returns: string[] = names): Record<string, any> {
   const src = loadIndexHtml();
   let body = names.map((n) => extractFn(src, n)).join('\n');
+  // L6 HC-Q6: the admin Status card brings its one-sentence line along (before the site-time check below reads the body).
+  if (/\b_lkStatusLine\(/.test(body) && !names.includes('_lkStatusLine')) body += '\n' + ['_lkStatusLine', '_lkDayTime', '_lkTime'].filter((n) => !names.includes(n) && !body.includes('function ' + n + '(') && !prelude.includes(n)).map((n) => extractFn(src, n)).join('\n');
   // Y3b: a function that reads the location's clock brings the site-time helpers along (and an empty S if the prelude has none).
   if (/\b(?:_site[A-Z]\w*|_tz|_tzCity|_consentCutoff|_cutoffWords)\(/.test(body) && !names.includes('_siteWall')) {
     body += '\n' + SITE_TIME_FNS.filter((n) => !names.includes(n)).map((n) => extractFn(src, n)).join('\n');
