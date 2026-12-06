@@ -3880,8 +3880,6 @@ function _navClick(it) { return it.action || "go('" + it.id + "')"; }
 // screen. Later: service check-in, lifegroup report. Each entry has its page id and its entry call.
 function moreItems() {
   const xs = _prayersOn() ? [{ id:'prayers', ic:'pray', label:'Prayers', open:"go('prayers')" }] : [];
-  // IA-105: quad and quad oversight have no Home tiles and Birthdays is past the bottom 5, so phones reach it here (inline _quadOf).
-  if (S.user && ['quad', 'oversight'].includes(S.user.role) && S.user.quad) xs.push({ id:'birthdays', ic:'cake', label:'Upcoming Birthdays', mbl:'Birthdays', open:"go('birthdays')" });
   if (_busOn()) xs.push({ id:'bus', ic:'bus', label:L('busMinistry'), open:"go('bus')" });
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
@@ -3917,7 +3915,7 @@ function _navSlots(u) {
     // r21 L1: any other single module (Notices, Check-in, Lifegroup report, Flow steps, Intake) is its own tab; it used to
     // fall through to New person, so a Check-in-only login could not reach Check-in.
     return { id:m.id, ic:m.ic, label:m.label, mbl:m.mbl }; // short one-word bottom-bar label (mbl is raw HTML: constants only)
-  }).filter((it, i, a) => !it || a.findIndex(x => x && x.id === it.id) === i); // IA-105: a lone Birthdays slot is not listed twice
+  });
 }
 function navItems() { return _navSlots().filter(Boolean); }
 function openMore() {
@@ -4748,7 +4746,9 @@ async function _renderHomeInner(stale, fromCache) {
     const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
     const bdays = _scopedWeeklyBirthdays(sc);
     body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
-      + `<div style="margin-top:var(--s3)">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}</div></div></div>`;
+      + `<div style="margin-top:var(--s3)">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
+      // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
+      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px;min-height:44px" onclick="go('birthdays')">See all</button></div></div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
     if (_cohorted() && vg.length) {
       body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';

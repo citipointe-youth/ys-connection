@@ -35,15 +35,24 @@ describe('L4 T8 nav', () => {
       expect(it2.mbl).toBe('Connect');
     }
   });
-  it('IA-105: every nav page is reachable on a phone (bottom 5 or More) for quad and quad oversight', () => {
+  it('IA-105: every nav page is reachable on a phone (bottom 5, More, or the Home Birthdays See all) for quad and quad oversight', () => {
+    // The quad Home branch (quad and quad oversight) puts a See all under its Birthdays card.
+    const home = extractFn(html, '_renderHomeInner');
+    const quadBranch = home.slice(home.indexOf('if (quad) {'), home.indexOf('Connection by grade'));
+    expect(quadBranch).toContain(`onclick="go('birthdays')">See all</button>`);
     for (const u of [ROLES[2]!, { id: 'qo', role: 'oversight', quad: 'g79' }]) {
       const f = nav(u);
       const phone = new Set<string>(f.navItems().slice(0, 5).map((i: any) => i.id));
       for (const m of f.moreItems()) phone.add(m.id);
+      phone.add('birthdays'); // the Home See all
       for (const i of f._navItemsBase(u)) expect(phone.has(i.id) || (i.id === 'prayers' && phone.has('more')), u.role + ':' + i.id).toBe(true);
-      expect(f.moreItems().map((m: any) => m.id)).toContain('birthdays');
+      expect(f.moreItems().map((m: any) => m.id)).not.toContain('birthdays');
     }
-    expect(nav(ROLES[0]).moreItems().map((m: any) => m.id)).not.toContain('birthdays'); // admin has its Home tile
+  });
+  it('a quad with only Prayers on gets its Prayers tab, not More (quad oversight: l1-spa T2)', () => {
+    const ids = nav(ROLES[2]).navItems().map((i: any) => i.id);
+    expect(ids).toContain('prayers');
+    expect(ids).not.toContain('more');
   });
   it('quad has no Notices in More', () => {
     expect(nav(ROLES[2]).moreItems().map((m: any) => m.id)).not.toContain('notices');
