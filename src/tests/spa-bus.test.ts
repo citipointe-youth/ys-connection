@@ -2250,7 +2250,7 @@ describe('L7 T10 car log card', () => {
     const f = card(mcOf()); const h = f._busCarLogHtml(f.__b().myCar);
     expect(h).toContain('Car log');
     expect(h).toContain('Save the car log before you drive off.');
-    expect(h).toContain('Who else was in the car, and anything to record.');
+    expect(h).toContain('<div class="card-sub" style="margin-bottom:var(--s3)">Who else was in the car, and anything to record.</div>'); // step 7 re-run: a gap above Save
     expect(h).toContain('maxlength="500"');
     expect(h).toContain('busSaveCarLog(this)');
     expect(h).not.toContain('al-warn');

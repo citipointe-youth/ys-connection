@@ -18720,7 +18720,7 @@ function _busCarLogHtml(mc) {
     ${warns}
     <label class="fl" for="bus-log-note">Notes</label>
     <textarea class="fi" id="bus-log-note" maxlength="500" oninput="busLogDraft(null, this.value)">${esc(d ? d.note : (log && log.note) || '')}</textarea>
-    <div class="card-sub">Who else was in the car, and anything to record.</div>
+    <div class="card-sub" style="margin-bottom:var(--s3)">Who else was in the car, and anything to record.</div>
     <button class="btn btn-primary btn-full" onclick="busSaveCarLog(this)">Save car log</button>
   </div>`;
 }
