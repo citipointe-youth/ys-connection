@@ -1113,6 +1113,22 @@ button.rc-go{padding:0;text-align:left}
 .tn-row{display:flex;gap:var(--s2);padding:var(--s1) 0 var(--s1) var(--s3);font-size:var(--f-13)}
 .tn-row>.lk-d{margin:0;color:var(--ink-3)}
 /* L6 END */
+/* L5 START (shared: door grid, keyboard door strip, new-person hero and Let go bar) */
+.lk-door{display:block}
+@media(min-width:600px) and (max-width:1023.98px){.lk-door{max-width:640px;margin:0 auto}}
+@media(min-width:1024px){.lk-door{display:grid;grid-template-columns:640px 288px;gap:24px;align-items:start}}
+.lk-door-side{position:sticky;top:calc(var(--hdr-h,0px) + 12px);overflow:auto;max-height:calc(100dvh - var(--hdr-h,0px) - var(--kb,0px) - 48px)}
+html.kb .lk-svc-strip{height:44px;min-height:44px;overflow:hidden;display:flex;align-items:center}
+html.kb .lk-svc-strip .lk-svc-title{display:none}
+@media(pointer:coarse){.lk-row{min-height:56px}}
+@media(min-width:600px){.lk-list>.lk-row{margin-bottom:0;border-radius:0;box-shadow:none}.lk-row+.lk-row{border-top:1px solid var(--line)}}
+.lk-hint-kb{font-size:var(--f-12);color:var(--ink-2)}
+.np-hero{margin-bottom:var(--s3)}
+.np-q{display:flex;align-items:center;gap:var(--s2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-ban{position:fixed;left:var(--s4);right:var(--s4);bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));z-index:250;display:flex;align-items:center;gap:var(--s3);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:var(--s2) var(--s3)}
+@media(min-width:1024px){.np-ban{bottom:calc(24px + var(--kb,0px));left:auto;right:24px;max-width:480px}}
+.ny-early-off{pointer-events:none;opacity:.45}
+/* L5 END */
 /* END LINK CSS */
 /* L3 IP-B4: hover only on devices that hover (a tap never leaves a stuck hover). Same order as before. */
 @media(hover:hover){
@@ -2574,6 +2590,7 @@ function _navRoute(params) {
   if (ok && (screen === 'dnc' || screen === 'dnclift') && p.ids) { if (p.ids.length === 1) _stuOpen(p.ids[0]); else _bdayList(p.ids, screen === 'dnc' ? 'Do not contact' : 'Do not contact lifted'); return true; }
   if (ok && screen === 'lgreport' && p.g && p.d) { _lgremOpen(p.g, p.d); return true; }
   if (ok && screen === 'consentweek' && p.mode && p.date) { _cwOpen(p.mode, p.date); return true; }
+  if (ok && screen === 'newp' && typeof window._npOpen === 'function') { if (p.id) window._npOpen(p.id); else window._npStatsOpen(); return true; } // L5 6.4 (window: as the bell's _npFeedOpen)
   go('notices');
   return ok && screen === 'notices';
 }
@@ -3231,6 +3248,7 @@ function _canImport(u = S.user) { return _seesAll(u); }
 // Mirrors leader.service.ts assertLeaderInQuadScope: quad oversight edits only its quad's leaders (IA-78, IA-96).
 function _leaderEditable(l, u = S.user) {
   if (!_isQO(u)) return true;
+  if (!l) return false; // L5 N2: a leader quad oversight cannot see is not its to edit
   const qg = quadGrades(u.quad), gs = (l && l.grades) || [];
   return (!gs.length || gs.some(g => qg.includes(g))) && (l.gender == null || l.gender === quadGender(u.quad));
 }
@@ -3917,11 +3935,13 @@ function moreItems() {
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'idchecks', ic:'id', label:'ID Checks', mbl:'ID Checks', open:"go('idchecks')" });
   // nyOpen never wipes a send that is still in flight.
-  if (_nyOn()) xs.push({ id:'new-youth', ic:'plus', label:'New person', open:'nyOpen()' });
+  // L5 CI-X1: with Check-in on, New person is reached from the door ("+ First time here"), not More.
+  if (_nyOn() && !_linkOn('checkin')) xs.push({ id:'new-youth', ic:'plus', label:'New person', open:'nyOpen()' });
   /*LINK*/ {
     const r = S.user && S.user.role;
     if (_linkOn('checkin')) xs.push({ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in', open:"go('link-checkin')" });
-    if (r !== 'leader' && _linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
+    // L5 CI-?4 B: a junior leader gets Lifegroups too; the server scopes its groups (none = an empty screen).
+    if (_linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
     if (r !== 'leader' && _linkOn('flows')) xs.push({ id:'link-flows', ic:'target', label:'Flow steps', mbl:'Flows', open:"go('link-flows')" });
     // T4: Intake, the admin login with module intakeAdmin On (a plain switch: no admin-only state, no inheriting New person).
     if (r === 'admin' && (((S.settings && S.settings.ministryConfig) || {}).modules || {}).intakeAdmin === 'on') xs.push({ id:'link-intake', ic:'id', label:'New youth & consent', mbl:'Intake', open:"go('link-intake')" });
@@ -4068,7 +4088,7 @@ async function render() {
   _lkBoot(); /*LINK*/
   // Junior leaders can only reach their own slim set of pages (§5.2) — bounce any
   // other route home (defence-in-depth; the server also scopes/403s their data).
-  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin') { go('home'); return; }
+  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin') { go('home'); return; }
   if (p === 'prayers' && !_prayersOn()) { go('home'); return; }
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
   if (p === 'notices' && (!_noticesOn() || !_noticeSender())) { go('home'); return; } // L4 T8 (HC-?7 D): the bell is a quad's way in
@@ -4383,7 +4403,7 @@ async function doLogout(asked) {
   _busLogoutReset();
   _stuLogoutReset();
   _previewStash = null;
-  nyReset(); /*NEW-YOUTH*/
+  nyReset(); /*NEW-YOUTH*/ if (typeof _npReset === 'function') _npReset(); // L5 I1 (seam: logout)
   _PE = null; // L2-SPA T4: a typed or in-flight phone edit never carries into the next login
   _icClearLocal();
   _setupGenDrop(); // review F1: an admin exists, so no setup value outlives a sign-out
@@ -4831,7 +4851,7 @@ async function _renderHomeInner(stale, fromCache) {
       + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
   }
   body += `</div>`;
-  /*NEWP-HOOK*/ body += _busNewPeopleCard();
+  /*NEWP-HOOK*/ body += '<div id="np-slot"></div>' + _busNewPeopleCard();
   body += _attnSlot(u);
   body += _homeCheckinTile();
   /*BUS-HOOK*/ body += _busHomeTile();
@@ -4941,6 +4961,7 @@ async function _renderHomeInner(stale, fromCache) {
   // Fill the follow-up container after the main paint (the div is now in the DOM).
   renderHomeFollowup(fromCache);
   _attnLoad();
+  if (typeof window._npHomeDraw === 'function') window._npHomeDraw(); // L5 S9: the new-people hero card fills #np-slot
   _homeReady();
 }
 
@@ -6812,7 +6833,7 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
   const assignedHtml = myAllocs.length
     ? myAllocs.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
         <span style="font-size:var(--f-13);font-weight:600">${esc(a.leaderName)}</span>
-        ${canEdit ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
+        ${canEdit && _leaderEditable(_sdLeaders.find((l) => l.id === a.leaderId)) ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
       </div>`).join('')
     : '<p style="color:var(--ink-3);font-size:var(--f-13);padding:8px 0">Not connected yet</p>';
   return `${dncBanner(s)}
@@ -9084,7 +9105,7 @@ const _SETUP_ELVANTO = [
 ];
 function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server always sends each screen's own mode (resolveModules); no fallback
 // L6 AD-X3: only to grey a switch whose need is off (the server's module tree decides, and says why when it refuses a save).
-const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
+const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], newPersonEarly: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
 function _setupNeed(md, k) {
   const words = { busMinistry: 'Bus', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report' };
   const v = (x) => (md[x] != null ? md[x] : MINISTRY_CONFIG_DEFAULTS_CLIENT.modules[x]);
@@ -9097,7 +9118,9 @@ function _setupSw(k, label, desc, on, swChange, need, sub) {
 }
 function _setupElvantoModulesHtml(md) {
   return _setupSw('liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app.', md.liveLink !== false, "_setupSet('modules.liveLink', this.checked)")
-    + _SETUP_ELVANTO.map(([k, label, desc]) => _setupSw(k, label, desc, _setupModuleMode(md, k) !== 'off', `_setupSetModule('${k}', this.checked)`, _setupNeed(md, k))).join('');
+    + _SETUP_ELVANTO.map(([k, label, desc]) => _setupSw(k, label, desc, _setupModuleMode(md, k) !== 'off', `_setupSetModule('${k}', this.checked)`, _setupNeed(md, k))
+      // L5 S13: Grade and gender first, an Off / On sub-switch of New person (the schema takes 'on' / 'off', never a boolean)
+      + (k === 'newYouthForms' ? _setupSw('newPersonEarly', 'Grade and gender first', 'New person opens with grade and gender first, and leaders hear straight away.', md.newPersonEarly === 'on', "_setupSet('modules.newPersonEarly', this.checked ? 'on' : 'off')", _setupNeed(md, 'newPersonEarly'), true) : '')).join('');
 }
 // 2026-10-14: per flow the console pushes, the steps Flow steps hides from leader logins and refuses to complete or assign.
 // 2026-10-27 (Option A): a list of step ids per flow. Mirrors stepHidden (link.service.ts): the flow's list, else the
@@ -9297,7 +9320,7 @@ function _dropLocationKeys(cfg) {
   if (cfg.modules && typeof cfg.modules === 'object') {
     const md = cfg.modules = { ...cfg.modules };
     for (const [k] of _SETUP_ELVANTO) delete md[k];
-    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; // R4a#1: New youth & consent too
+    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; delete md.newPersonEarly; // R4a#1: New youth & consent too
     delete md.liveLink; // modular setup: per location like Intakes (Digest email, Camp and Public consent form are carried)
   }
   return cfg;
@@ -11314,7 +11337,7 @@ function renderNewYouth() {
     NY.seen = true; // C-B5
     setApp(shell(`<div class="ph"><h1>New person</h1></div>
       ${NY.error ? `<div class="card"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
-      <div class="card"><span class="ny-dot" aria-hidden="true" style="background:${colour}"></span>${who ? `<p><strong>${esc(who)}</strong></p>` : ''}${m.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+      <div class="card"><span class="ny-dot" aria-hidden="true" style="background:${colour}"></span>${who ? `<p><strong>${esc(who)}</strong></p>` : ''}${m.lines.map((l) => `<p>${esc(l)}</p>`).join('')}${['sent', 'unconfirmed'].includes(NY.result.student) ? '<p class="lk-sub">On check-in once approved.</p>' : ''}</div>
       ${m.retryParent ? `<button class="btn btn-primary btn-full" id="ny-send" onclick="nySend(null, ['parent'])">Send the parent form again</button>` : ''}
       ${NY.result.student === 'failed' ? `<button class="btn btn-primary btn-full" onclick="nyBack()">Back to the form</button>` : ''}
       ${failed ? '' : `<button class="btn btn-secondary btn-full" onclick="nySibling()">Add a brother or sister (same parent)</button>`}
@@ -11325,7 +11348,9 @@ function renderNewYouth() {
   const val = (id, d) => esc(k[id] != null ? k[id] : (d || ''));
   const ro = NY.sibling ? 'readonly' : '';
   const input = (id, label, attrs) => `<div class="fg"><label class="fl" for="ny-${id}">${label}</label><input class="fi" id="ny-${id}" value="${val(id)}" ${attrs || ''} onblur="_nyBlur(this)" aria-describedby="ny-${id}-err"><div class="ny-err" id="ny-${id}-err" role="alert"></div></div>`;
-  const sel = (id, label, opts) => `<div class="fg"><label class="fl" for="ny-${id}">${label}</label><select class="fs" id="ny-${id}">${opts.map(([v, l]) => `<option value="${v}" ${k[id] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  const sel = (id, label, opts) => `<div class="fg"><label class="fl" for="ny-${id}">${label}</label><select class="fs" id="ny-${id}" aria-describedby="ny-${id}-err">${opts.map(([v, l]) => `<option value="${v}" ${k[id] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="ny-err" id="ny-${id}-err" role="alert"></div></div>`;
+  // L5 T18 G1-2: in early mode the rest of the form is greyed (and inert) until first name, gender and grade are in.
+  const rest = _nyEarlyOn() && !NY.reqId ? ' class="ny-rest ny-early-off" inert' : ' class="ny-rest"';
   const ticks = (name, list, chosen) => list.map((x) => `<label class="fg" style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="${name}" value="${esc(x)}" ${(chosen || []).includes(x) ? 'checked' : ''}> <span>${esc(x)}</span></label>`).join('');
   const addr = k.address || {};
   let pend = null; // C-B9/D3: a send on this phone that never got an answer (marker written by nySend)
@@ -11333,15 +11358,16 @@ function renderNewYouth() {
   if (!pend || !pend.id || !(Date.now() - pend.at < 864e5)) pend = null;
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph"><h1>New person</h1></div>
-    ${pend ? `<div class="card"><p>A send for ${esc(pend.first || 'someone')} at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
+    ${pend ? `<div class="card"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
     ${NY.sibling ? `<div class="card">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
-    <form id="ny-form" onsubmit="nySend(event)" novalidate autocomplete="off">
+    <form id="ny-form" style="max-width:680px;margin:0 auto" onsubmit="nySend(event)" oninput="_nyInput(event)" novalidate autocomplete="off">
     <div class="card lk-svc" id="ny-hostc">${_nyHostHtml()}</div>
     <div class="card"><div class="sh">Student</div>
-      ${input('firstName', 'First name', 'autocapitalize="words"')}${input('lastName', 'Last name', 'autocapitalize="words"')}
-      <div class="fg"><label class="fl" for="ny-dob">Date of birth</label><input class="fi" id="ny-dob" value="${esc(_nyDobShow(k.dob))}" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10" autocomplete="off" aria-describedby="ny-dob-err" oninput="_nyDobInput(this)"><div class="fl" id="ny-dob-err" role="alert" style="color:var(--bad)"></div></div>
+      ${input('firstName', 'First name', 'autocapitalize="words"')}
       ${sel('gender', 'Gender', [['', ''], ['f', 'Female'], ['m', 'Male']])}
       ${sel('grade', 'School grade', [['', ''], ..._gradeList().map(String).map((g) => [g, g])])}
+      <div${rest}>${input('lastName', 'Last name', 'autocapitalize="words"')}
+      <div class="fg"><label class="fl" for="ny-dob">Date of birth</label><input class="fi" id="ny-dob" value="${esc(k.dobText != null ? k.dobText : _nyDobShow(k.dob))}" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10" autocomplete="off" aria-describedby="ny-dob-err" oninput="_nyDobInput(this)"><div class="fl" id="ny-dob-err" role="alert" style="color:var(--bad)"></div></div>
       ${input('school', 'School')}${input('mobile', 'Mobile', 'type="tel" inputmode="tel"')}
       <details id="ny-addr"><summary>Address (optional)</summary>
         <div class="fg"><input class="fi" id="ny-street" placeholder="Street" value="${esc(addr.street || '')}"></div>
@@ -11352,17 +11378,18 @@ function renderNewYouth() {
       <details><summary>Medical (optional)</summary>
         ${ticks('ny-allergy', NY_ALLERGIES, k.allergies)}${ticks('ny-condition', NY_CONDITIONS, k.conditions)}
         <div class="fg"><label class="fl" for="ny-medicalNotes">Other allergies or instructions</label><textarea class="ft" id="ny-medicalNotes" rows="2">${val('medicalNotes')}</textarea></div>
-      </details>
+      </details></div>
     </div>
-    <div class="card"><div class="sh">Parent or guardian</div>
+    <div${rest}><div class="card"><div class="sh">Parent or guardian</div>
       ${input('parentFirst', 'First name', `autocapitalize="words" ${ro}`)}${input('parentLast', 'Last name', `autocapitalize="words" ${ro}`)}
       ${input('parentMobile', 'Mobile', `type="tel" inputmode="tel" ${ro}`)}
       ${sel('parentGender', 'Gender (optional)', [['', ''], ['f', 'Female'], ['m', 'Male']])}
       <p class="fl">The student has texted or called their parent to say where they are.</p>
     </div>
     ${NY.error ? `<div class="card" id="ny-err"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
-    <button class="btn btn-primary btn-full" id="ny-send" type="submit">Send</button>
+    <button class="btn btn-primary btn-full" id="ny-send" type="submit">Send</button></div>
     </form>`));
+  if (typeof _nyEarlyCheck === 'function') _nyEarlyCheck(); // L5 B1: a redraw with the three fields in (Back to the form after a failed send) makes a fresh early row
   // setApp keeps the scroll position, and a failed send leaves the host at the bottom: bring the card into view.
   const errEl = NY.error && document.getElementById('ny-err');
   if (errEl && errEl.scrollIntoView) errEl.scrollIntoView({ block: 'center' });
@@ -11384,10 +11411,10 @@ async function nySend(ev, send) {
   if (!send && !p.host) { _nyPickHost(() => nySend()); return; }
   const dobBad = send ? '' : _nyDobProblem((document.getElementById('ny-dob') || {}).value, _nyToday());
   if (dobBad) { toast(dobBad); return; }
-  const need = [['firstName', 'first name'], ['lastName', 'last name'],
-    ['dob', 'date of birth'], ['gender', 'gender'], ['grade', 'grade'], ['school', 'school'], ['mobile', 'student mobile'],
-    ['parentFirst', 'parent first name'], ['parentLast', 'parent last name'], ['parentMobile', 'parent mobile']].find(([f]) => !p[f]);
-  if (need) { toast('Add the ' + need[1]); return; }
+  const need = [['firstName', 'first name'], ['gender', 'gender'], ['grade', 'grade'], ['lastName', 'last name'], // L5 N1: form order
+    ['dob', 'date of birth'], ['school', 'school'], ['mobile', 'student mobile'],
+    ['parentFirst', 'parent first name'], ['parentLast', 'parent last name'], ['parentMobile', 'parent mobile']].filter(([f]) => !p[f]);
+  if (need.length) { if (!send) _nyMarkMissing(need); toast('Add the ' + need[0][1]); return; } // L5 T18 CI-Q5: every missing field marked
   if (!send) { const bad = Object.values(_nyFieldMsgs({ ...p, postcode: p.address ? p.address.postcode : '' }).block)[0]; if (bad) { _nyShowMsgs(); toast(bad); const f = document.querySelector('[aria-invalid="true"]'); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } return; } }
   // F-34: offline: nothing is sent and the form stays as typed.
   if (typeof navigator !== 'undefined' && navigator.onLine === false) { toast("You're offline. Nothing was sent.", 5000); return; }
@@ -11397,14 +11424,14 @@ async function nySend(ev, send) {
   mine.last = p;
   // C-B9/D3: one request id per send, kept on the phone BEFORE the POST and reused for the same person within 24 h,
   // so a resend after a lost reply or a closed app is answered by the server instead of posting the student again.
-  // Marker ysc.nyReq.<login id> = {id, first, h, at}: first name + an FNV-1a hash only, never the rest of the form.
+  // Marker ysc.nyReq.<login id> = {id, h, at}: an FNV-1a hash only, never a name or the rest of the form (no minor's name in storage).
   // Inline (not helpers) so the older test harnesses that load nySend alone still run; storage errors never block a send.
   const sendList = send || (mine.sibling ? ['student'] : ['student', 'parent']);
   const rk = 'ysc.nyReq.' + ((S.user && S.user.id) || ''), rs = [p.firstName, p.lastName, p.dob, p.parentMobile, sendList.join(',')].join('|');
   let rh = 0x811c9dc5; for (let i = 0; i < rs.length; i++) { rh ^= rs.charCodeAt(i); rh = Math.imul(rh, 0x01000193) >>> 0; }
   let old = null; try { old = JSON.parse(localStorage.getItem(rk) || 'null'); } catch (e) {}
   const req = old && old.id && old.h === rh.toString(16) && Date.now() - old.at < 864e5 ? old
-    : { id: (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)), first: p.firstName, h: rh.toString(16), at: Date.now() };
+    : { id: mine.reqId || ((globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16))), h: rh.toString(16), at: Date.now() };
   const rset = (v) => { try { if (v) localStorage.setItem(rk, JSON.stringify(v)); else localStorage.removeItem(rk); } catch (e) {} };
   rset(req);
   mine.sending = true; mine.error = null; mine.seen = false; // C-B5: this send's outcome has not been seen yet
@@ -11420,6 +11447,9 @@ async function nySend(ev, send) {
     if (!(result && result.repeat && [result.student, result.parent].includes('unconfirmed'))) rset(null);
     mine.sending = false; // before drawing: renderNewYouth shows a Sending page while it is set
     mine.result = result;
+    if (mine.reqId && mine.reqId !== req.id) API.del('/intake/new-people/' + mine.reqId).catch(() => {}); // L5 I2: the marker id won
+    mine.reqId = null; // L5 T18: the Send owns the record now (an early id is never discarded after it)
+    if (typeof Cache !== 'undefined') Cache.del('/intake/new-people'); // CI-X1: the door re-reads "New tonight"
     if (here()) renderNewYouth();
     else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Check Elvanto', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
   } catch (e) {
@@ -11453,11 +11483,226 @@ function nySibling() {
          sibling: true, sending: false, result: null, last: null, error: null, unknown: false };
   renderNewYouth();
 }
-function nyReset() { NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false }; }
+// L5 I3: never after a Send started (in flight or unknown: the DELETE could beat the keepalive send).
+function nyReset() { if (NY.reqId && !NY.result && !NY.unknown && !NY.sending) _nyEarlyDiscard(); NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false }; }
 // The More entry: start fresh, unless a send is still in flight or its outcome arrived off the page and was
 // never shown (C-B5: then go back to it; resetting would lose an "unknown" outcome and invite a duplicate).
-function nyOpen() { if (!NY.sending && !((NY.unknown || NY.result) && !NY.seen)) nyReset(); go('new-youth'); }
+// L5 BK-Q5: a half-typed form (no outcome yet) is kept in memory, never in storage.
+function nyOpen() { if (!NY.sending && (NY.unknown || NY.result) && NY.seen) nyReset(); go('new-youth'); }
+// L5 T18 G1-2 "Grade and gender first" (newPersonEarly, a child of New person in code: Open point 1).
+function _nyEarlyOn() { const mc = (S.settings && S.settings.ministryConfig) || {}; return _nyOn() && !!mc.modules && mc.modules.newPersonEarly === 'on'; }
+// CI-?1 note: the first name too, since it is in the leaders' notice. One POST per form (NY.reqId), never again on later edits.
+function _nyEarlyCheck() {
+  if (NY.reqId || NY.sending || !_nyEarlyOn()) return;
+  const g = (id) => ((document.getElementById('ny-' + id) || {}).value || '').trim();
+  const firstName = tidyName(g('firstName')), gender = g('gender'), grade = g('grade');
+  if (firstName && (gender === 'm' || gender === 'f') && grade) _nyEarlyFire({ firstName, grade: Number(grade), gender });
+}
+// Un-greys at once; a failed post still un-greys and keeps the id (the Send makes the record with it).
+function _nyEarlyFire(b) {
+  const id = NY.reqId = _lkUuid();
+  document.querySelectorAll('.ny-rest').forEach((el) => { el.classList.remove('ny-early-off'); el.inert = false; });
+  API.post('/intake/new-people', { requestId: id, ...b }, undefined, true).catch(() => {});
+}
+// Leaving the form unsent (nyReset: Back guard Discard, logout, the door's fresh start): fire and forget.
+function _nyEarlyDiscard() { const id = NY.reqId; NY.reqId = null; if (id) API.del('/intake/new-people/' + id).catch(() => {}); }
+// The form's oninput: clear a typed field's "Add the" mark, keep the half-typed form in memory (BK-Q5), early check.
+function _nyInput(ev) {
+  const t = ev && ev.target;
+  if (t && t.id !== 'ny-dob' && t.value && t.getAttribute && t.getAttribute('aria-invalid') === 'true') {
+    t.setAttribute('aria-invalid', 'false');
+    const out = document.getElementById(t.id + '-err'); if (out) out.textContent = '';
+  }
+  if (!NY.sending && !NY.result && !NY.unknown) NY.keep = { ..._nyRead(), dobText: (document.getElementById('ny-dob') || {}).value || '' };
+  _nyEarlyCheck();
+}
+// CI-Q5: mark every missing field, scroll to the first; focus it only on a fine pointer (LT-Q4; no keyboard pop on a phone).
+function _nyMarkMissing(miss) {
+  let first = null;
+  miss.forEach(([f, label]) => {
+    const el = document.getElementById('ny-' + f), out = document.getElementById('ny-' + f + '-err');
+    if (el) { el.setAttribute('aria-invalid', 'true'); first = first || el; }
+    if (out) out.textContent = 'Add the ' + label + '.';
+  });
+  if (!first) return;
+  if (first.scrollIntoView) first.scrollIntoView({ block: 'center' });
+  try { if (matchMedia('(pointer:fine)').matches) first.focus(); } catch (e) {}
+}
 function nyBack() { NY.keep = NY.last; NY.result = null; NY.error = null; NY.unknown = false; renderNewYouth(); }
+
+/* L5 T19-T21 (G1): new people. Hero card on Home (#np-slot), stats popup with Assign, "New tonight" on the door,
+   the card with Accept and the 3 min Let go bar, the admin link list. The server decides scope; these only draw. */
+const NP_BANNER_MS = 180000;
+let NP = { sum: null, stats: null, ban: null };
+// S9: Home calls this after its paint. Nothing without the slot (renderLeaderHome has none), with New person off,
+// on a failed read, or with no quads (a junior leader).
+async function _npHomeDraw() {
+  _npBanRestore();
+  if (!document.getElementById('np-slot') || !_nyOn()) return;
+  let sum = null;
+  try { sum = await API.get('/intake/new-people'); } catch (e) { return; }
+  NP.sum = sum;
+  const slot = document.getElementById('np-slot');
+  if (slot) slot.innerHTML = _npHomeCardHtml(sum);
+}
+// G1-6 / G1-14: one quad = last week + term (+ returning, not connected); several (admin, all-quad oversight) = one line each.
+function _npHomeCardHtml(sum) {
+  const qs = (sum && sum.quads) || [];
+  if (!qs.length) return '';
+  const more = (x) => [x.returning ? x.returning + ' returning' : '', x.notConnected ? x.notConnected + ' not connected' : ''].filter(Boolean).join(' · ');
+  const one = qs[0];
+  const body = qs.length === 1
+    ? `<div class="np-q"><span><strong>${esc(one.lastWeek)}</strong> last week · <strong>${esc(one.term)}</strong> this term</span></div>${more(one) ? `<p class="lk-sub">${esc(more(one))}</p>` : ''}`
+    : qs.map((x) => `<div class="np-q"><strong>${esc(x.label)}</strong><span>${esc(x.lastWeek)} last week · ${esc(x.term)} this term${more(x) ? ' · ' + esc(more(x)) : ''}</span></div>`).join('');
+  return `<div class="card np-hero" role="button" tabindex="0" onclick="_npStatsOpen()"><div class="sh">New people</div>${body}</div>`;
+}
+function _npStatsOpen() {
+  return _sheetLoad('<div class="mo-title">New people</div>', async () => { NP.stats = await API.get('/intake/new-people/stats'); return _npStatsHtml(NP.stats); });
+}
+// IA-116: the server may send no name (a DNC namesake): then the grade alone, never ", Grade 8".
+function _npWho(p) { return [p.firstName, _gradeWord() + ' ' + p.grade].filter(Boolean).map((x) => esc(x)).join(', '); }
+// Per person: first name + grade, Returning, who is connected (or Not connected), flow steps; Assign for oversight and admin.
+function _npStatsHtml(d) {
+  const can = _seesAll() || _isQO(), qs = (d && d.quads) || [];
+  const row = (p) => {
+    const who = (p.onWay || []).map((o) => esc(o.name)).join(', ') || 'Not connected';
+    const flows = (p.flows || []).map((f) => `<div class="lk-sub">${esc(_lkFlowShort(f.flowName))}: ${esc(f.stepName)}</div>`).join('');
+    return `<div class="lk-row" style="display:flex;align-items:center;gap:var(--s2)">
+      <div style="flex:1;cursor:pointer" role="button" tabindex="0" onclick="_npOpen('${esc(p.id)}')"><strong>${_npWho(p)}</strong>${dncChip(p) ? ' ' + dncChip(p) : ''}${p.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}
+        <div class="lk-sub">${who}</div>${flows}</div>
+      ${can ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_npAssignOpen('${esc(p.id)}')">Assign</button>` : ''}</div>`;
+  };
+  const out = qs.filter((x) => (x.people || []).length).map((x) => `<div class="sh">${esc(x.label)}</div>${x.people.map(row).join('')}`).join('');
+  return out || '<p class="lk-sub">No new people this term.</p>';
+}
+function _npFind(id) {
+  for (const x of ((NP.stats && NP.stats.quads) || [])) for (const p of (x.people || [])) if (p.id === id) return p;
+  return null;
+}
+// Mirror of new-person-rules.ts assignable: active, and fits one of the record's quads by gender and band.
+function _npAssignable(l, quads) {
+  return !!l && !!l.active && (quads || []).some((q) => l.gender === quadGender(q) && (l.grades || []).some((g) => quadGrades(q).includes(g)));
+}
+// Open point 9: the pick list filtered here (quad oversight: _leaderEditable); the server re-checks every assign.
+function _npAssignHtml(id, leaders, quads) {
+  const ok = (leaders || []).filter((l) => _npAssignable(l, quads) && _leaderEditable(l));
+  if (!ok.length) return '<p class="lk-sub">No leader fits this person.</p>';
+  return ok.map((l) => `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_npAssign(this,'${esc(id)}','${esc(l.id)}')">${esc(l.fullName)}</button>`).join('');
+}
+function _npAssignOpen(id) {
+  const p = _npFind(id);
+  if (!p) return;
+  return _sheetLoad(`<div class="mo-title">Assign ${_npWho(p)}</div>`, async () => _npAssignHtml(id, await API.get('/leaders?pick=1'), p.quads));
+}
+// DS-Q20: the Saved tick only from a confirmed reply. The leader hears by push (newp_assign).
+function _npAssign(btn, id, leaderId) {
+  return busy(btn, () => API.post('/intake/new-people/' + id + '/assign', { leaderId })).then(() => { Cache.del('/intake/new-people'); }, () => {});
+}
+// CI-?5 A: "New tonight · N" under Checked in; first names on tap; nothing at 0. Read with the door load and after a Send.
+function _npTonightInner(sum) {
+  const t = sum && sum.tonight;
+  if (!t || !t.n) return '';
+  return `<details class="lk-mb"><summary>New tonight · ${esc(t.n)}</summary><p class="lk-sub">${(t.names || []).filter(Boolean).map((n) => esc(n)).join(', ')}</p></details>`;
+}
+function _npTonightHtml() { return `<div id="np-tonight">${_npTonightInner(NP.sum)}</div>`; }
+async function _npSumLoad() {
+  if (!_nyOn()) return;
+  try { NP.sum = await API.get('/intake/new-people', { quiet: true }); } catch (e) { return; }
+  const el = document.getElementById('np-tonight');
+  if (el) el.innerHTML = _npTonightInner(NP.sum);
+}
+
+// G1-19: each phone clears its own notice when the card opens; no extra push.
+function _npClearPush(id) {
+  try { navigator.serviceWorker.ready.then((r) => r.getNotifications({ tag: 'newp-' + id })).then((ns) => ns.forEach((n) => n.close())).catch(() => {}); } catch (e) {}
+}
+// The card (push, bell, stats row). Uncached: who is on their way changes by the minute. 404 = gone (expired, unknown, out of scope).
+function _npOpen(id) {
+  _npClearPush(id); _npBanRestore();
+  return _sheetLoad('<div class="mo-title">New person</div>', async () => {
+    try { return _npCardHtml(await API.fresh('/intake/new-people/' + id)); }
+    catch (e) { if (e && e.status === 404) return '<p class="lk-sub">This person is no longer on the list.</p>'; throw e; }
+  });
+}
+// G1-4 / G1-15: the first "is on their way", the others "is also on their way". Accept for the record's quad logins
+// (quad, quad oversight: the server's door rule) while this device's leader holds no live row.
+function _npCardHtml(c) {
+  const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();
+  const lines = ow.map((o, i) => `<p>${esc(o.name)} is ${i ? 'also ' : ''}on their way</p>`).join('');
+  const can = !!q && (c.quads || []).includes(q) && !ow.some((o) => o.leaderId === me);
+  return `<p><strong>${_npWho(c)}</strong>${dncChip(c) ? ' ' + dncChip(c) : ''}${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
+    ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">Accept</button>` : ''}`;
+}
+// No "I am" yet: the picker first, then the accept carries on (the card is reopened, the picker replaced it).
+function _npAccept(btn, id) {
+  const leaderId = getMyLeaderId();
+  if (!leaderId) { _lkIamPick(() => _npAccept(null, id)); return; }
+  const go = () => API.post('/intake/new-people/' + id + '/accept', { leaderId });
+  return (btn ? busy(btn, go) : go()).then((c) => {
+    _npBanner(id, leaderId);
+    if (btn) _moFill(_npCardHtml(c)); else _npOpen(id);
+  }, (e) => { if (!btn) toastErr((e && e.message) || 'Could not accept. Try again.'); });
+}
+// L5-3: Let go only in the 3 min bar after Accept. Kept per login (ysc.npBan.<uid>): ids and a time, never a name.
+function _npBanKey() { return 'ysc.npBan.' + ((S.user && S.user.id) || ''); }
+function _npBanner(id, leaderId) {
+  NP.ban = { id, leaderId, until: Date.now() + NP_BANNER_MS };
+  try { localStorage.setItem(_npBanKey(), JSON.stringify(NP.ban)); } catch (e) {}
+  _npBanDraw();
+}
+function _npBanDraw() {
+  let el = document.getElementById('np-ban');
+  const b = NP.ban, left = b ? b.until - Date.now() : 0;
+  clearTimeout(_npBanDraw.t);
+  if (!b || left <= 0) {
+    if (el) el.remove();
+    NP.ban = null;
+    try { localStorage.removeItem(_npBanKey()); } catch (e) {}
+    return;
+  }
+  if (!el) { el = document.createElement('div'); el.id = 'np-ban'; el.className = 'np-ban'; document.body.appendChild(el); }
+  el.innerHTML = '<span style="flex:1">You are on your way.</span><button type="button" class="btn btn-secondary btn-sm" onclick="_npLetGo(this)">Let go</button>';
+  _npBanDraw.t = setTimeout(_npBanDraw, left);
+}
+// L5 I1: logout drops the bar and every new-people read, so the next login on this phone sees none of it.
+function _npReset() { clearTimeout(_npBanDraw.t); const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
+// A reload inside the 3 min: Home and the card bring the bar back (no boot hook: the shared area is frozen).
+function _npBanRestore() {
+  if (NP.ban) return;
+  let b = null;
+  try { b = JSON.parse(localStorage.getItem(_npBanKey()) || 'null'); } catch (e) {}
+  if (b && b.id && b.leaderId && b.until > Date.now()) { NP.ban = { id: b.id, leaderId: b.leaderId, until: b.until }; _npBanDraw(); }
+  else if (b) { try { localStorage.removeItem(_npBanKey()); } catch (e) {} }
+}
+function _npLetGo(btn) {
+  const b = NP.ban;
+  if (!b) return;
+  return busy(btn, () => API.post('/intake/new-people/' + b.id + '/let-go', { leaderId: b.leaderId })).then(() => { NP.ban = null; _npBanDraw(); }, () => {});
+}
+// The bell row (Open point 2) or a ref: a nudge opens the stats, "Form not finished" opens nothing, the rest the card.
+function _npFeedOpen(x) {
+  const row = x && typeof x === 'object' ? x : { ref: x };
+  if (row.kind === 'newp_nudge') return _npStatsOpen();
+  if (row.kind === 'newp_unfinished' || !row.ref) return;
+  return _npOpen(row.ref);
+}
+
+// G1-7 / L5 T21: the admin list under Matching. Sent records with no student and a name still held, with roster candidates.
+function _npUnmatchedHtml(rows) {
+  if (!rows || !rows.length) return '';
+  const yr = (g) => esc(_gradeWord()) + ' ' + esc(g);
+  return `<div class="card"><div class="lk-sec">Link this new person</div>${rows.map((r) => `<div class="lk-row">
+    <div><strong>${esc(r.firstName)}, ${yr(r.grade)}</strong> <span class="lk-sub">Sent ${esc(fmtDay(r.sentAt))}</span></div>
+    ${(r.candidates || []).length ? `<div class="lk-acts">${r.candidates.map((c) => `<button type="button" class="btn btn-secondary btn-sm" onclick="_npLink(this,'${esc(r.id)}','${esc(c.personId)}')">${esc(c.name)}${c.grade == null ? '' : ', ' + yr(c.grade)}</button>`).join('')}</div>` : '<p class="lk-sub">Waiting for Elvanto.</p>'}</div>`).join('')}</div>`;
+}
+async function _npUnmatchedLoad() {
+  let rows = [];
+  try { rows = ((await API.fresh('/intake/new-people/unmatched')) || {}).rows || []; } catch (e) {}
+  _lkAdmDraw('lk-adm-newp', _npUnmatchedHtml(rows));
+}
+function _npLink(btn, id, personId) {
+  return busy(btn, () => API.post('/intake/new-people/' + id + '/link', { personId })).then(() => _npUnmatchedLoad(), () => {});
+}
 
 /* ── LINK MODULE ── Elvanto link screens (spec 2026-10-12-elvanto-link-app-design.md §9.2, §11).
    Same switch as New person (modules.newYouthForms). A tap never waits for the network: it goes into a
@@ -11559,6 +11804,10 @@ function _lkStatusText(row, lastSeen) {
     'saved-before': ['Saved before but not showing in Elvanto. Check in Elvanto.', 'Saved before but not showing. Tell the admin.'],
   };
   const say = (x) => (Array.isArray(x) ? _lkSay(x[0], x[1]) : x);
+  // L5 CI-Q3: a door row has one word per state ("Checking in…", then "Checked in").
+  const door = row.type === 'checkIn' || row.type === 'checkOut', inT = row.type === 'checkIn';
+  if (door && ['queued', 'pending', 'claimed'].includes(row.status) && row.reason !== 'awaiting-approval') return inT ? 'Checking in…' : 'Checking out…';
+  if (door && row.status === 'sent') return inT ? 'Checked in' : 'Checked out';
   switch (row.status) {
     case 'queued': return 'Waiting to send';
     case 'mirror': return 'Checked in'; // made at the door in Elvanto (L5 CI-Q3 keeps the verb)
@@ -11588,7 +11837,7 @@ function _lkStatusHtml(row, lastSeen) {
   const t = _lkStatusText(row, lastSeen);
   if (!t) return '';
   const tone = _lkStatusTone(row), s = row.status;
-  return _stHtml(s === 'claimed' ? 'send' : tone === 'ok' || tone === 'bad' ? tone : 'wait', t, { at: s === 'sent' ? row.resultAt : undefined, offline: !!lastSeen && (s === 'queued' || s === 'pending') });
+  return _stHtml(s === 'claimed' ? 'send' : tone === 'ok' || tone === 'bad' ? tone : 'wait', t, { at: s === 'sent' && row.type !== 'checkIn' && row.type !== 'checkOut' ? row.resultAt : undefined, offline: !!lastSeen && (s === 'queued' || s === 'pending') });
 }
 function _lkStatusTone(row) {
   const s = row && row.status;
@@ -11620,15 +11869,9 @@ function _lkBanner(types, st) {
   if (st === undefined) st = LINK.status;
   if (!st) return '';
   const c = st.console || null, out = [];
-  // F-11/F-12: the console's own online flag decides; one plain line. Leaders get the pill only, except on
-  // Check-in, where the kiosk line matters to whoever is on the door.
-  const door = types.indexOf('checkIn') >= 0;
-  if ((!c || !c.online) && (_lkBoss() || door)) {
-    const off = _lkBoss() ? _lkOfflineSince(st, Date.now()) : '';
-    const at = c && c.lastSeenAt;
-    out.push([off ? 'bad' : 'warn', _lkSay((at ? 'No link to Elvanto since ' + _lkSeen(at) : 'No link to Elvanto yet') + '. Your taps send later.' + (door ? ' Use the kiosk too.' : ''),
-      "Taps are saved on this phone and will send shortly. Use the kiosk if it's urgent.")]);
-  }
+  // L5 RB-Q4 / RB-B7 / BK-B5: one console line by its age, for every role on the door, Lifegroups and Flows.
+  const off = _lkConsoleLine(c, Date.now());
+  if (off) out.push(off);
   if (S.user && S.user.role === 'admin' && c && c.consoles > 1) out.push(['warn', c.consoles + ' consoles are running']);
   // Y6c: Flow steps only (its types carry completeStep). The server sends dncReady to admin/oversight only; missing = say nothing.
   if (types.indexOf('completeStep') >= 0 && _lkBoss() && st.dncReady === false) out.push(['warn', _lkDncText()]);
@@ -11641,6 +11884,14 @@ function _lkOfflineSince(st, now) {
   const c = st && st.console, t = c && c.lastSeenAt ? Date.parse(c.lastSeenAt) : NaN;
   if (c && c.online) return ''; // F-11: the server's online flag (2 x poll + 60 s) wins over the 15-minute guess
   return isFinite(t) && now - t > LK_OFFLINE_MS ? c.lastSeenAt : '';
+}
+// L5 RB-Q4: the console's own online flag wins (F-11); offline under 15 min says nothing, up to 2 h gives the time, after
+// that the day and who acts. Never blames the phone. Returns [tone, text] or null.
+function _lkConsoleLine(c, now) {
+  const t = c && !c.online && c.lastSeenAt ? Date.parse(c.lastSeenAt) : NaN;
+  if (!isFinite(t) || now - t <= 15 * 60000) return null;
+  if (now - t <= 2 * 3600000) return ['warn', 'Console offline since ' + _lkTime(c.lastSeenAt) + '. Taps send when it is back.'];
+  return ['bad', 'Console offline since ' + _lkDay(_siteDay(t)) + '. ' + (S.user && S.user.role === 'admin' ? 'Check the console PC.' : 'Tell the admin.')];
 }
 function _lkDncText() { return "Do not contact isn't fully on yet. Finish Matching in Admin > Elvanto link."; }
 function _lkBoss() { const r = S.user && S.user.role; return r === 'admin' || r === 'oversight'; }
@@ -11849,6 +12100,11 @@ function _lkResults(items, results) {
       if (tt && r.outcome === 'refused') { if (LINK.toastT) clearTimeout(LINK.toastT); LINK.toast = null; LINK.toastT = null; _lkToastDraw(); }
       else if (tt && r.outcome === 'cancelled' && it.type === 'checkOut') tt.b4 = true;
       else if (tt && r.outcome === 'duplicate' && r.existingId && r.mine) tt.id = r.existingId;
+      else if (tt && r.outcome === 'duplicate') { // L5 BK-Q3: another phone (or the kiosk) got there first: no Undo for a row that is not ours
+        if (LINK.toastT) clearTimeout(LINK.toastT);
+        LINK.toast = null; LINK.toastT = null;
+        toast(it.type === 'checkOut' ? 'Already checked out' : 'Already checked in', 4000);
+      }
       if (r.outcome === 'refused') {
         if (svc && pid) LINK.refusals[svc + ':' + pid] = { id: it.id, type: it.type, status: 'refused', reason: r.reason || null, message: r.message || '' };
         // A refused check-out leaves the row "in", where the row line is not shown: say why (B4).
@@ -11897,6 +12153,8 @@ function _lkResults(items, results) {
   // A good batch with more left (none rate-limited, all answered) goes again in 300 ms: a 160-tap backlog drains in
   // about a second, not 15 s steps (B14 / APP-22).
   if (left.length) _lkSchedule(rate || unanswered ? 15000 : 300);
+  // CI-B5: a refusal straight back from the batch (it never enters the poll) reopens the form on the open group
+  if (S.page === 'link-groups' && LINK.gid && _lkRfRestore(LINK.gid)) _lkPaintGroups();
   _lkRefreshView();
 }
 // L3 DS-X5: one status line (spec 2.5 words). wait + offline adds " · console offline"; ok + at adds the time; bad + onclick is a button.
@@ -12064,7 +12322,7 @@ function _lkRefreshView() {
     if (ph) ph.innerHTML = _lkPill();
     if (top) top.innerHTML = (S.page === 'link-admin' ? _lkPill() : '') + _lkTop(S.page === 'link-checkin' ? LK_DOOR_TYPES : S.page === 'link-groups' ? LK_GROUP_TYPES : S.page === 'link-flows' ? _lkFlowTypes() : []);
     const list = document.getElementById('lk-list');
-    if (list && S.page === 'link-checkin') { list.innerHTML = _lkListHtml(); }
+    if (list && S.page === 'link-checkin') _lkListPaint();
     const gl = document.getElementById('lk-glist');
     if (gl && S.page === 'link-groups') gl.innerHTML = _lkGroupsHtml();
     const gp = document.getElementById('lk-gpage'), g = gp && _lkGroup();
@@ -12078,12 +12336,12 @@ function _lkRefreshView() {
     if (fr && S.page === 'link-flows') fr.outerHTML = _lkFlowsStl();
     const lq = document.getElementById('lk-lq'), foot = document.getElementById('lk-lq-foot');
     if (lq && foot) { lq.innerHTML = _lkLeadersHtml(); foot.innerHTML = _lkLeadersFoot(); }
-    if (S.page === 'link-checkin') _lkCiPoll(); // Plan F: every door repaint (re)arms the result poll
+    _lkResultPoll(); // Plan F / L5 CI-X2: every link repaint (re)arms the one result poll
   } catch (e) {}
 }
 function _lkTop(types) { return _lkBanner(types); }
 // Y2-1: the three link screens' title row; the pill is drawn in its host so a first tap never moves the list below.
-function _lkPh(title) { return `<div class="ph lk-ph"><h1>${esc(title)}</h1><span id="lk-st">${_lkPill()}</span></div>`; }
+function _lkPh(title, h1cls) { return `<div class="ph lk-ph"><h1${h1cls ? ' class="' + h1cls + '"' : ''}>${esc(title)}</h1><span id="lk-st">${_lkPill()}</span></div>`; }
 // ── Pages ──
 async function renderLink(p) {
   const role = S.user.role;
@@ -12153,46 +12411,72 @@ function _lkCiWaiting() {
   });
   return out;
 }
-// Plan F (#0): while my taps wait, ask for just those rows by id (5 s, 15 s once all are over 2 min old; a row drops out
-// after 10 min and the 60 s list reload covers it). Sent flips in place; refused/cancelled reloads the list (the server
-// decides the checked-in state). Stops when none wait, the page or service changes, the phone sleeps or the login swaps.
-// _lkRefreshView re-arms it, so a batch answer, a list load and a wake (status load) all start it.
-function _lkCiPoll() {
-  if (LINK.ciT || S.page !== 'link-checkin' || document.visibilityState === 'hidden') return;
-  const seen = LINK.ciSeen || (LINK.ciSeen = {}), now = Date.now(), wait = _lkCiWaiting();
+// L5 CI-X2 / CI-B4: this page's rows still waiting for the console, by action id, with where each answer lands: door
+// rows (_lkApply), Lifegroup reports and member adds (gres / mres), flow steps (fres).
+function _lkWaitMap() {
+  const out = {}, wait = (a) => !!a && !!a.id && (a.status === 'pending' || a.status === 'claimed');
+  if (S.page === 'link-checkin') { const w = _lkCiWaiting(); Object.keys(w).forEach((id) => { out[id] = { k: 'door', pid: w[id] }; }); }
+  if (S.page === 'link-groups') {
+    (LINK.groups || []).forEach((g) => { const a = (LINK.gres && LINK.gres[g.groupId]) || g.openAction; if (wait(a)) out[a.id] = { k: 'gres', key: g.groupId, a }; });
+    Object.keys(LINK.mres || {}).forEach((key) => { const a = LINK.mres[key]; if (wait(a)) out[a.id] = { k: 'mres', key, a }; });
+  }
+  if (S.page === 'link-flows') (LINK.flows || []).forEach((r) => { const a = (LINK.fres && LINK.fres[r.rowId]) || r.openAction; if (wait(a)) out[a.id] = { k: 'fres', key: r.rowId, a }; });
+  return out;
+}
+// Plan F (#0) / L5 CI-X2: one result poll for the door, Lifegroups and Flows. While my rows wait, ask for just those by id
+// (5 s, 15 s once all are over 2 min old; a row drops out after 10 min and the 60 s reload covers it). One timer: a page
+// change re-arms it for the new page. Stops when none wait, the page or service changes, the phone sleeps or the login
+// swaps. _lkRefreshView and the Lifegroups / Flows paints re-arm it. A door result that lands reloads the people (BK-Q2).
+function _lkResultPoll() {
+  const page = S.page;
+  if (LINK.ciT && LINK.ciPage === page) return;
+  if (LINK.ciT) { clearTimeout(LINK.ciT); LINK.ciT = null; }
+  if (['link-checkin', 'link-groups', 'link-flows'].indexOf(page) < 0 || document.visibilityState === 'hidden') return;
+  const seen = LINK.ciSeen || (LINK.ciSeen = {}), now = Date.now(), wait = _lkWaitMap();
   Object.keys(seen).forEach((id) => { if (!wait[id]) delete seen[id]; });
   Object.keys(wait).forEach((id) => { if (seen[id] == null) seen[id] = now; });
   const ids = Object.keys(wait).filter((id) => now - seen[id] < 600000).slice(-200); // the route takes at most 200
   if (!ids.length) return;
   const L = LINK, svc = LINK.svc;
+  LINK.ciPage = page;
   LINK.ciT = setTimeout(async () => {
     L.ciT = null;
-    if (LINK !== L || S.page !== 'link-checkin' || LINK.svc !== svc || document.visibilityState === 'hidden') return;
-    let reload = false;
+    if (LINK !== L || S.page !== page || (page === 'link-checkin' && LINK.svc !== svc) || document.visibilityState === 'hidden') return;
+    let landed = false;
     try {
       const rows = await API.fresh('/link/actions?ids=' + ids.map(encodeURIComponent).join(','), true);
-      if (LINK !== L || LINK.svc !== svc) return;
-      const w = _lkCiWaiting();
+      if (LINK !== L || (page === 'link-checkin' && LINK.svc !== svc)) return;
+      const w = _lkWaitMap();
       (Array.isArray(rows) ? rows : []).forEach((a) => {
-        const pid = w[a.id];
-        if (!pid || a.status === 'pending' || a.status === 'claimed') return;
-        if (a.status === 'refused' || a.status === 'cancelled') reload = true;
-        else _lkApply(svc, pid, { id: a.id, type: a.type, status: a.status, reason: a.reason || null, resultAt: a.resultAt || null }, true);
+        const x = w[a.id];
+        if (!x || a.status === 'pending' || a.status === 'claimed') return;
+        landed = true;
+        const fin = { status: a.status, reason: a.reason || null, resultAt: a.resultAt || null };
+        if (x.k === 'door') { if (a.status !== 'refused' && a.status !== 'cancelled') _lkApply(svc, x.pid, Object.assign({ id: a.id, type: a.type }, fin), true); }
+        else { if (!LINK[x.k]) LINK[x.k] = {}; LINK[x.k][x.key] = Object.assign({}, x.a, fin); }
+        if (x.k === 'gres' && a.status === 'sent' && LINK.sentAt && LINK.sentAt[x.key]) LINK.sentAt[x.key].savedAt = a.resultAt || new Date().toISOString();
+        if (x.k === 'gres' && a.status === 'sent' && LINK.rfKept) delete LINK.rfKept[x.key]; // a sent report's kept form (and note) goes
+        if (x.k === 'fres' && a.status === 'sent') (LINK.flowGone || (LINK.flowGone = {}))[x.key] = true; // F-05: hidden until the push drops it
       });
     } catch (e) {}
-    if (reload) await _lkLoadPeople(svc, true);
+    if (landed && page === 'link-checkin') await _lkLoadPeople(svc, true); // refused / cancelled: the server decides the state
+    if (landed && page === 'link-groups') { // L5 CI-Q7 / CI-B5: Saved brings the report (and Edit); refused opens the form again
+      if (LINK.gid && _lkRfRestore(LINK.gid)) { _lkPaintGroups(); return; }
+      await _lkLoadGroups(true);
+    }
     _lkRefreshView();
   }, ids.some((id) => now - seen[id] < 120000) ? 5000 : 15000);
 }
 // The door screen (mockup frame 1). Loads the pick list once, then one service's list once (60 s refresh).
 async function renderLinkCheckin() {
   _lkDayCheck();
+  _npSumLoad(); // L5 CI-?5: "New tonight" re-read with the door load
   if (!LINK.services) {
-    setApp(shell(`${_lkPh('Check-in')}<div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>`));
+    setApp(shell(`${_lkPh('Check-in')}<div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>${_lkFirstTimeBtn()}${_lkSearchHtml()}${progBar('Loading')}`)); // L5 FL-Q4
     try { _lkTakeServices(await API.fresh('/link/checkin')); LINK.loadErr = null; } catch (e) { LINK.loadErr = _lkSay(e.message || 'Could not load the services.', "Couldn't load. Try again."); }
     if (S.page !== 'link-checkin') return;
     if (!LINK.services) {
-      setApp(shell(`<div class="ph"><h1>Check-in</h1></div><div class="card"><p>${esc(LINK.loadErr)}</p>
+      setApp(shell(`<div class="ph"><h1>Check-in</h1></div>${_lkFirstTimeBtn()}<div class="card"><p>${esc(LINK.loadErr)}</p>
         <button class="btn btn-secondary btn-sm" onclick="renderLinkCheckin()">Try again</button></div>`));
       return;
     }
@@ -12208,23 +12492,58 @@ async function renderLinkCheckin() {
   if (cached) { const L = LINK, svc = LINK.svc; _lkLoadPeople(svc, true).then((ok) => { if (ok && LINK === L && LINK.svc === svc && S.page === 'link-checkin') _lkRefreshView(); }); }
   _lkRefreshView(); // fills an open leader sheet that was still loading (APP-56)
 }
+// L5 CI-X1 / CI-B1: New person lives on the door, above the search, whatever the service or console state.
+function _lkFirstTimeBtn() {
+  return _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-first" onclick="nyOpen()">+ First time here</button>` : '';
+}
 function _lkPaintDoor() {
   const s = _lkSvc();
   // T7: the search bar is the screen. Nothing is listed until someone types; the leaders button sits at the bottom.
-  setApp(shell(`${_lkPh('Check-in')}
-    <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
+  // L5 IP-Q1: html.kb shrinks the title row and the service card to one 44 px strip (the title hides).
+  // L5 IP-X3 / LT-Q2: from 1024 the door is two columns, "Checked in · N" on the right (#lk-side); below, one column.
+  setApp(shell(`<div class="lk-svc-strip">${_lkPh('Check-in', 'lk-svc-title')}
     ${s || (LINK.services || []).length ? `<div class="card lk-svc"><div class="lk-svc-t">${s ? esc(_lkSvcLabel(s)) : 'Pick a service'}${s ? _lkNotToday(s) : ''}</div>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button></div>` : ''}
+      <button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button></div>` : ''}</div>
+    <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
     ${_lkNoTonight()}
-    ${s ? `<div class="lk-sticky"><div class="sbar"><input class="lk-big" id="lk-search" type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(LINK.q.search)}" oninput="_lkSetSearch(this.value)" onfocus="this.setSelectionRange(0,this.value.length)"></div></div>
-      <div id="lk-list">${_lkListHtml()}</div>
-      ${!_lkCapOff('checkIn') ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}` : ''}`));
+    <div class="lk-door"><div>${_lkFirstTimeBtn()}
+    ${s ? `${_lkSearchHtml()}
+      <div id="lk-list" class="lk-list">${_lkListHtml()}</div>` : ''}</div>
+    <div class="lk-door-side" id="lk-side">${s && _lkDoorWide() ? _lkDoneHtml() : ''}
+      ${s && !_lkCapOff('checkIn') ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
+  _lkDoorRefocus(); // L5 LT-X3: a fine pointer types straight away
+}
+// L5 FL-Q4 / LT-X3: the door search, painted before the list. Fine pointer: Esc clears, / focuses, Enter does nothing (Y-?3 A).
+function _lkSearchHtml() {
+  return `<div class="lk-sticky"><div class="sbar"><input class="lk-big" id="lk-search" type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(LINK.q.search)}" oninput="_lkSetSearch(this.value)" onkeydown="_lkSearchKey(event)" onfocus="this.setSelectionRange(0,this.value.length)"></div>
+    ${_lkFine() ? '<p class="lk-hint">Type a name · Tab · Enter. Esc clears.</p>' : ''}</div>`;
+}
+function _lkFine() { try { return !!matchMedia('(pointer:fine)').matches; } catch (e) { return false; } }
+function _lkDoorWide() { try { return !!matchMedia('(min-width:1024px)').matches; } catch (e) { return false; } }
+function _lkSearchKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); e.target.value = ''; _lkSetSearch(''); }
+  else if (e.key === 'Enter') e.preventDefault(); // Y-?3 A: Tab reaches the first Check in
+}
+function _lkDoorKey(e) {
+  const tag = String((e.target && e.target.tagName) || '');
+  if (e.key !== '/' || S.page !== 'link-checkin' || /^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable) || e.ctrlKey || e.metaKey) return;
+  const mr = document.getElementById('modal-root');
+  if (mr && mr.children && mr.children.length) return; // a sheet is open: / stays with it
+  e.preventDefault(); _lkDoorRefocus();
+}
+try { document.addEventListener('keydown', _lkDoorKey); matchMedia('(min-width:1024px)').addEventListener('change', () => { if (S.page === 'link-checkin') _lkListPaint(); }); } catch (e) {}
+// One repaint of the door's lists: matches (+ Checked in below 1024) in #lk-list, Checked in in #lk-side from 1024.
+function _lkListPaint() {
+  const el = document.getElementById('lk-list'), side = document.getElementById('lk-side');
+  if (el) el.innerHTML = _lkListHtml();
+  if (side) { const d = side.querySelector('.lk-done'); const h = _lkDoorWide() ? _lkDoneHtml() : '';
+    if (d) d.outerHTML = h || ''; else if (h) side.insertAdjacentHTML('afterbegin', h); }
 }
 // APP-74: one repaint after an 80 ms pause in typing, not one per key.
 function _lkSetSearch(v) {
   LINK.q.search = v;
   if (LINK.searchT) clearTimeout(LINK.searchT);
-  LINK.searchT = setTimeout(() => { LINK.searchT = null; const el = document.getElementById('lk-list'); if (el) el.innerHTML = _lkListHtml(); }, 80);
+  LINK.searchT = setTimeout(() => { LINK.searchT = null; _lkListPaint(); }, 80);
 }
 // Search matches every typed word, in any order.
 function _lkFilter(list, q) {
@@ -12258,18 +12577,24 @@ function _lkLists() {
 function _lkListHtml() {
   const l = _lkLists();
   if (!l) return LINK.loadErr ? `<div class="card"><p>${esc(LINK.loadErr)}</p><button class="btn btn-secondary btn-sm" onclick="renderLinkCheckin()">Try again</button></div>` : progBar('Loading');
-  const typed = !!String(LINK.q.search || '').trim(), n = l.done.length;
+  const typed = !!String(LINK.q.search || '').trim();
+  const q = String(LINK.q.search || '').trim();
+  const add = typed && _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkNyFromDoor()">${icS('plus')} ${esc(`Add '${q}' as a new person`)}</button>` : '';
+  return `${l.due.map(_lkRowHtml).join('') || (typed ? '<p class="lk-hint">Nobody here by that name.</p>' + add : '<p class="lk-hint">Type a name to check someone in.</p>')}
+    ${_lkDoorWide() ? '' : _lkDoneHtml(l)}`;
+}
+// "Checked in · N" with the kiosk freshness and Show all (L5: its own block, so it can sit in the right column from 1024).
+function _lkDoneHtml(l) {
+  l = l || _lkLists();
+  if (!l) return '';
+  const n = l.done.length;
   const m = LINK.status && LINK.status.mirrors && LINK.status.mirrors.services, at = m && m.takenAt, hm = at ? _lkTime(at) : '';
   const sv = (LINK.services || []).find((x) => x.serviceTimeId === LINK.svc);
   const stale = !!hm && !!sv && sv.ymd === _lkSvcDay() && Date.now() - Date.parse(at) > 600000;
   const asOf = !hm || !_lkBoss() ? '' : stale ? `<span class="chip c-warn">${icS('alert')} ${esc('Kiosk check-ins as of ' + hm)}</span>` : `<span class="lk-asof">${esc('Kiosk check-ins as of ' + hm)}</span>`;
-  const q = String(LINK.q.search || '').trim();
-  const add = typed && _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkNyFromDoor()">${icS('plus')} ${esc(`Add '${q}' as a new person`)}</button>` : '';
-  return `${l.due.map(_lkRowHtml).join('') || (typed ? '<p class="lk-hint">Nobody here by that name.</p>' + add : '<p class="lk-hint">Type a name to check someone in.</p>')}
-    ${_nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="nyOpen()">${icS('plus')} New person (first time here)</button>` : ''}
-    <div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
-    <div id="lk-done-rows">${_lkDoneRowsHtml(l)}</div>
-    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}</div>`;
+  return `<div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
+    <div id="lk-done-rows" class="lk-list">${_lkDoneRowsHtml(l)}</div>
+    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${typeof _npTonightHtml === 'function' ? _npTonightHtml() : ''}</div>`; // L5 CI-?5, guarded as _nyLinkLoad
 }
 // r25: the door's no-results button. The typed name fills the New person form (first word = first name). Same C-B5
 // guard as nyOpen: a send in flight or an unseen outcome is shown first, never reset.
@@ -12282,8 +12607,7 @@ function _lkNyFromDoor() {
 function _lkDoneRowsHtml(l) { l = l || _lkLists(); return l ? (LINK.doneOpen ? l.done : l.done.slice(0, 3)).map(_lkRowHtml).join('') : ''; }
 function _lkDoneToggle(open) {
   LINK.doneOpen = !!open;
-  const el = document.getElementById('lk-list');
-  if (el) el.innerHTML = _lkListHtml();
+  _lkListPaint();
 }
 // One door row: a grade chip (neutral) or a Leader chip, the name, a status line and one button.
 function _lkRowHtml(p) {
@@ -12295,18 +12619,20 @@ function _lkRowHtml(p) {
   if (p.checkedIn) line = act && act.status !== 'cancelled' ? act : { status: 'mirror' };
   else if (act && ['queued', 'refused', 'unclear'].includes(act.status)) line = act;
   const sending = !!act && act.status === 'queued' && _lkSending(LINK.svc, p.personId);
-  const lineHtml = sending ? '<div class="lk-st wait">Sending…</div>' : line ? `<div class="lk-st ${_lkStatusTone(line)}">${_lkStatusHtml(line, _lkLastSeen())}</div>` : '';
+  const lineHtml = sending ? `<div class="lk-st wait">${_lkStatusHtml({ type: act.type, status: 'claimed' }, '')}</div>` : line ? `<div class="lk-st ${_lkStatusTone(line)}">${_lkStatusHtml(line, _lkLastSeen())}</div>` : '';
   // B6 / T-30: Undo only while the tap is still on this phone or the check-in is still pending (a cancel); every
   // checked-in row (not just queued) also offers Check out, which anyone on the door may do.
   const queued = !!act && act.status === 'queued';
   const undo = queued || (p.mine && p.checkedIn && !!act && act.type === 'checkIn' && act.status === 'pending');
   let btn = '';
-  if (undo) btn = `<button type="button" class="btn btn-secondary btn-sm"${sending ? ' aria-disabled="true" style="opacity:.45"' : ''} onclick="event.stopPropagation();if(!(LINK.doorHeld==='${pid}'&&Date.now()-(LINK.doorAt||0)<600))_lkUndo('${pid}')">Undo</button>`;
+  if (undo) btn = `<button type="button" class="btn btn-secondary btn-sm"${sending ? ' aria-disabled="true" style="opacity:.45"' : ''} onclick="event.stopPropagation();if(!(LINK.doorHeld==='${pid}'&&Date.now()-(LINK.doorAt||0)<700))_lkUndo('${pid}')">Undo</button>`;
   // RFIX: someone shown from the pushed check-in name alone (no roster row) can be checked out, never checked in.
   const canIn = !p.noRoster && !_lkCapOff('checkIn');
   // F-28: a past service is read-only for check-out (one stray tap must not check someone out of last week).
   const sv = (LINK.services || []).find((x) => x.serviceTimeId === LINK.svc), past = !!sv && sv.ymd < _lkSvcDay();
-  if (p.checkedIn && !queued) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
+  // L5 CI-Q4: Check out only once the check-in has landed (a waiting row has Undo or nothing).
+  const waiting = !!act && ['queued', 'pending', 'claimed'].includes(act.status);
+  if (p.checkedIn && !waiting) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
   else if (!p.checkedIn && !undo && canIn) btn = `<button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation();_lkCheck('${pid}','checkIn')">Check in</button>`;
   const tap = !p.checkedIn && !undo && canIn ? ` role="button" onclick="_lkCheck('${pid}','checkIn')"` : '';
   return `<div class="li lk-row"${tap}>${chip}<div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div>${lineHtml}</div>${btn}</div>`;
@@ -12316,11 +12642,11 @@ function _lkCheck(pid, type) {
   try {
     const svc = LINK.svc, s = _lkSvc();
     // F-02: a double tap must not undo, or tick the row that slid up. _lkLists keeps the tapped row in place for
-    // 600 ms (so the next row does not move under the finger), and a second tap on it (or its Undo) is ignored.
-    if (!svc || !s || (LINK.doorHeld === pid && Date.now() - (LINK.doorAt || 0) < 600) || _lkSending(svc, pid)) return;
+    // 700 ms (L5 BK-Q1; so the next row does not move under the finger), and a second tap on it (or its Undo) is ignored.
+    if (!svc || !s || (LINK.doorHeld === pid && Date.now() - (LINK.doorAt || 0) < 700) || _lkSending(svc, pid)) return;
     LINK.doorAt = Date.now(); LINK.doorHeld = pid;
     const at = LINK.doorAt; // r1: only this tap's own hold is cleared, never a later tap's
-    setTimeout(() => { if (LINK.doorAt === at) LINK.doorHeld = null; _lkRefreshView(); }, 620);
+    setTimeout(() => { if (LINK.doorAt === at) LINK.doorHeld = null; _lkRefreshView(); }, 720);
     delete LINK.refusals[svc + ':' + pid];
     const q = _lkQGet(), i = _lkQueuedIdx(q, svc, pid);
     if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) return;
@@ -12329,13 +12655,18 @@ function _lkCheck(pid, type) {
     const id = _lkUuid();
     _lkPush({ kind: 'action', id, type, payload, note: null, leaderId: getMyLeaderId() || null }, true);
     _lkTapToast(svc, pid, type, id);
-    _lkSelSearch();
+    _lkDoorRefocus();
   } catch (e) {}
 }
-// Y2-3: the typed name is selected after a tap, so the next key replaces it. Only while the box still has focus: never focused by code (no keyboard pop).
-function _lkSelSearch() {
-  const el = document.getElementById('lk-search');
-  if (el && document.activeElement === el) { try { el.setSelectionRange(0, el.value.length); } catch (e) {} }
+// Y2-3 / L5 FL-B5, LT-B5 (S14, L7 calls it too): after Check in, Undo and Check out the typed name is selected, so the
+// next key replaces it. Fine pointer: the box gets focus back. Coarse: only while it still has focus (no keyboard pop).
+function _lkDoorRefocus() {
+  try {
+    const el = document.getElementById('lk-search'), fine = _lkFine();
+    if (!el || (!fine && document.activeElement !== el)) return;
+    if (fine && document.activeElement !== el) el.focus();
+    el.setSelectionRange(0, el.value.length);
+  } catch (e) {}
 }
 // B10 / T-33: every check-in tap shows who was ticked for 5 s, with an Undo (a quick second tap on the next row is
 // easy to miss). The toast's Undo goes through _lkUndo, so a queued item is removed here. Impeccable review
@@ -12379,7 +12710,8 @@ function _lkToastUndo() {
 function _lkUndo(pid, fromToast) { // the toast's Undo is deliberate: it may queue an undo behind a tap on the wire
   try {
     if (!fromToast && _lkSending(LINK.svc, pid)) return;
-    LINK.doorHeld = null; // F-02: a deliberate Undo ends the 600 ms hold on that row
+    LINK.doorHeld = null; // F-02: a deliberate Undo ends the 700 ms hold on that row
+    _lkDoorRefocus();
     const svc = LINK.svc, q = _lkQGet(), i = _lkQueuedIdx(q, svc, pid);
     if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) return;
     if (i >= 0) { q.splice(i, 1); _lkQSet(q); _lkRefreshView(); return; }
@@ -12708,7 +13040,8 @@ function _lkReportHtml(g, r) {
   const edit = r.editable && !r.blocked && !_lkCapOff('editReport')
     ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkEditReport('${esc(r.reportId)}')">${icS('edit')} Edit</button>`
     : `<p class="lk-sub">${_lkSay('Edit this report in Elvanto.', 'Tell the admin.')}</p>`;
-  return `<div class="card"><div class="lk-sec">Report</div>
+  const sv = (LINK.sentAt || {})[g.groupId], saved = sv && sv.savedAt && sv.date === r.date; // L5 CI-Q7: the one card, now with Edit
+  return `<div class="card"><div class="lk-sec">${saved ? icS('check') + ' Saved ' + esc(_lkTime(sv.savedAt)) : 'Report'}</div>
     ${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}${here}<div class="lk-mt">${edit}</div></div>`;
 }
 // The week body: every report in the week (a same-day duplicate is flagged), else Submit for that week's meeting date.
@@ -12721,14 +13054,28 @@ function _lkWeekBodyHtml(g, w) {
       + (_lkCapOff('submitReport') ? '' : `<button type="button" class="btn btn-secondary btn-full" onclick="_lkAddReport('${esc(w.start)}')">${icS('plus')} Add report</button>`);
   }
   const a = _lkGroupAct(g), s = (LINK.sentAt || {})[g.groupId];
-  if (a && ['queued', 'pending', 'claimed'].includes(a.status) && (a.type === 'submitReport' || a.type === 'editReport')) {
-    const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId());
-    return `<div class="card lk-sentc"><div class="lk-svc-t">${icS('check')} Report sent</div><p class="lk-sub">Sent by ${esc((me && me.fullName) || 'you')}${s ? ' ' + esc(_lkTime(new Date(s.at).toISOString())) : ''}. It is on its way; Edit appears once it has landed.</p></div>`;
+  // L5 CI-Q7: one card. "Sent…" (with Undo / Cancel) until the poll answers, then "Saved" + time; Edit comes with the report.
+  if (a && ['queued', 'pending', 'claimed', 'sent'].includes(a.status) && (a.type === 'submitReport' || a.type === 'editReport')) {
+    const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId()), done = a.status === 'sent';
+    const at = done ? a.resultAt : s && new Date(s.at).toISOString();
+    return `<div class="card lk-sentc"><div class="lk-svc-t">${icS('check')} ${done ? 'Saved' : 'Sent…'}${at ? ' ' + esc(_lkTime(at)) : ''}</div><p class="lk-sub">By ${esc((me && me.fullName) || 'you')}.</p>${done ? '' : _lkReportBtn(g, a)}</div>`;
   }
   const d = _lkReportDateFor(g.meets, w, _lkToday());
   if (d.state === 'later') return '<div class="card"><p class="lk-sub">This group has not met yet this week.</p></div>';
   if (d.state === 'old') return '<div class="card"><p class="lk-sub">No report for this week. It is more than 8 weeks ago.</p></div>';
   return `<div class="card"><p class="lk-sub">No report for this week.</p>${_lkCapOff('submitReport') ? '' : `<button type="button" class="btn btn-primary btn-full" onclick="_lkNewReport('${esc(d.date)}')">${icS('plus')} Submit report</button>`}</div>`;
+}
+function _lkReportBtn(g, a) {
+  if (a.status === 'queued') return `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportUndo()">Undo</button>`;
+  return a.status === 'pending' && LINK.gres && LINK.gres[g.groupId] === a ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportCancel()">Cancel report</button>` : '';
+}
+// L5 CI-B5: a refused report opens again on its form with the ticks and note kept and the reason shown.
+function _lkRfRestore(gid) {
+  const a = LINK.gres && LINK.gres[gid], f = LINK.rfKept && LINK.rfKept[gid];
+  if (!f || !a || a.status !== 'refused' || LINK.gid !== gid || LINK.rf) return false;
+  delete LINK.rfKept[gid];
+  LINK.rf = Object.assign(f, { err: _lkStatusText(a) });
+  return true;
 }
 // Back and forward over the last 8 weeks (index 0 = this week).
 function _lkWeekGo(step) {
@@ -12738,10 +13085,8 @@ function _lkWeekGo(step) {
 }
 function _lkGroupHtml(g) {
   const a = _lkGroupAct(g);
-  let btn = '';
-  if (a && a.status === 'queued') btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportUndo()">Undo</button>`;
-  else if (a && a.status === 'pending' && LINK.gres && LINK.gres[g.groupId] === a) btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkReportCancel()">Cancel report</button>`;
-  const line = a ? `<div class="rc-foot"><div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div>${btn}</div>` : '';
+  // L5 CI-Q7: in flight or saved = the one week card; the header keeps refused / unclear only.
+  const line = a && !['queued', 'pending', 'claimed', 'sent'].includes(a.status) ? `<div class="rc-foot"><div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div></div>` : '';
   const k = Math.max(0, Math.min(7, LINK.gwk || 0)), w = _lkWeeks(_lkToday())[k];
   const when = k === 0 ? 'This week' : k === 1 ? 'Last week' : k + ' weeks ago';
   // GAP-4: one tap to the newest week that still needs a report (and that can be sent from here).
@@ -12772,7 +13117,7 @@ function _lkRfListHtml(g) {
     const on = !!f.ticks[r.personId], pid = esc(r.personId), rm = canRm && !r.leader;
     return `<div class="lk-rr${on ? ' on' : ''}${LINK.openRow === r.personId && rm ? ' open' : ''}" data-pid="${pid}">${rm ? `<button type="button" class="lk-del"${LINK.openRow === r.personId ? '' : ' tabindex="-1" aria-hidden="true"'} onclick="_lkRfRemove('${pid}')">Remove from group</button>` : ''}
       <div class="lk-ri" role="checkbox" aria-checked="${on}" tabindex="0" onclick="_lkRfTick('${pid}')" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();_lkRfTick('${pid}')}" ontouchstart="_lkSwS(event)" ontouchend="_lkSwE(event,this)">
-      <span class="lk-box${on ? ' on' : ''}">${on ? icS('tick') : ''}</span><span class="lk-nm">${esc(r.fl)}${r.state === 'adding' ? '<small class="lk-addn">Added · syncing to Elvanto</small>' : ''}</span>
+      <span class="lk-box${on ? ' on' : ''}">${on ? icS('tick') : ''}</span><span class="lk-nm">${esc(r.fl)}${r.state === 'adding' ? '<small class="lk-addn">Added</small>' + _lkStatusHtml(r.change, _lkLastSeen()) : ''}</span>
       ${r.leader ? '<span class="lk-chip lead">Leader</span>' : ''}${rm ? `<button type="button" class="lk-more" aria-label="More options for ${esc(r.fl)}" onclick="event.stopPropagation();_lkRfMore('${pid}')">${icS('kebab')}</button>` : ''}</div></div>`;
   }).join('') || `<p class="lk-sub lk-pad">${ok ? 'No members.' : progBar('Loading')}</p>`;
   return `<div class="lk-rl">${rows}</div>${canAdd ? `<button type="button" class="lk-addb" onclick="_lkMemPick('${esc(g.groupId)}')">${icS('plus')} Add student</button>` : ''}`;
@@ -12849,7 +13194,7 @@ function _lkFormHtml() {
     <div class="card"><div class="lk-sec">${f.didNotMeet ? 'Reason (optional)' : 'Notes'}</div>
       <textarea id="fl-note" class="fi" rows="${f.didNotMeet ? 2 : 4}" maxlength="1800" placeholder="${f.didNotMeet ? 'e.g. school camp' : 'Anything the team should know?'}" aria-label="${f.didNotMeet ? 'Reason' : 'Notes'}" oninput="_lkRfNote(this)">${esc(f.note)}</textarea>
       <div class="lk-d lk-right" id="lk-rf-n">${_lkNoteCount(String(f.note || '').length)}</div>
-      <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.rf.priv=this.checked"> Private?</label></div>
+      <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.rf.priv=this.checked"> Private?</label><p class="lk-d">Only staff see this note</p></div>
     ${f.err && !clash ? `<div class="lk-alert warn">${icS('info')}<div>${esc(f.err)}</div></div>` : ''}
     <div class="lk-bar"><div class="lk-bc" id="lk-rf-c">${_lkRfBarText()}</div><button type="button" class="btn btn-secondary" onclick="_lkRfBack()">Cancel</button>
       <button type="button" class="btn btn-primary" data-ce${clash ? ' disabled' : ''} onclick="_lkReportSend()">${edit ? 'Update' : 'Send'}</button></div></div>`;
@@ -12860,6 +13205,7 @@ function _lkPaintGroups() {
     : ''
       + (LINK.rf ? _lkFormHtml() : `<div id="lk-gpage">${_lkGroupHtml(g)}</div>`);
   setApp(shell(`${_lkPh('Lifegroup report')}<div id="lk-top">${_lkTop(LK_GROUP_TYPES)}</div>${body}`));
+  _lkResultPoll(); // L5 CI-X2
 }
 async function _lkLoadGroups(quiet) {
   try {
@@ -12895,6 +13241,7 @@ function _lkOpenGroup(id, quiet) {
   // Y5: a report kept at a sign-out opens again, unless this session already holds a draft for that date.
   const d = _lkDraftGet(S.user && S.user.id), key = d && id + '|' + d.rf.date;
   if (d && d.gid === id && !(LINK.rfd && LINK.rfd[key])) { (LINK.rfd || (LINK.rfd = {}))[key] = d.rf; _lkFormOpen('submit', d.rf.date); return; }
+  if (_lkRfRestore(id)) { _lkPaintGroups(); return; } // L5 CI-B5
   _lkPaintGroups();
   const g = _lkGroup(), a = g && _lkGroupAct(g), w = _lkWeeks(_lkToday())[0];
   if (quiet || !g || _lkCapOff('submitReport') || (a && ['queued', 'pending', 'claimed'].includes(a.status)) || _lkWeekReports(g, w).length) return;
@@ -13009,8 +13356,9 @@ function _lkReportSend() {
   if (LINK.gres) delete LINK.gres[g.groupId];
   if (LINK.rfd) delete LINK.rfd[g.groupId + '|' + f.date];
   _lkDraftDrop(S.user && S.user.id, g.groupId);
+  (LINK.rfKept || (LINK.rfKept = {}))[g.groupId] = f; // L5 CI-B5
   LINK.rf = null;
-  (LINK.sentAt || (LINK.sentAt = {}))[g.groupId] = { at: Date.now(), by: lid };
+  (LINK.sentAt || (LINK.sentAt = {}))[g.groupId] = { at: Date.now(), by: lid, date: payload.date };
   _lkPush({ kind: 'action', id: _lkUuid(), type: f.mode === 'edit' ? 'editReport' : 'submitReport', payload, note, leaderId: lid }, true);
   _lkPaintGroups();
 }
@@ -13212,6 +13560,8 @@ function _lkFirstName(n) {
   const s = String(n || ''), c = s.indexOf(','), a = c >= 0 ? s.slice(c + 1).trim() : '';
   return (a || (c >= 0 ? s.slice(0, c) : s)).trim().split(/\s+/)[0] || '';
 }
+// L5 CI-Q8: a flow header without the site prefix (the console's IxLogic.flowShort; the YS site is "<place> - Youth").
+function _lkFlowShort(n) { const s = String(n || ''), t = s.replace(/^[^-]+ - Youth - /, ''); return t || s; }
 // sms: link. iPhone joins the body with &, everything else with ? (the shared callPhone sheet cannot be a plain link).
 function _lkSmsHref(digits, body, ua) {
   const u = ua == null ? ((typeof navigator !== 'undefined' && navigator.userAgent) || '') : ua;
@@ -13458,7 +13808,7 @@ function _lkFlowsHtml() {
       <button type="button" class="btn btn-primary btn-sm" onclick="_lkBulkOpen()">${icS('check')} Complete ${n}</button>` : `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkSelClear()">Clear</button>`}
       ${hid ? `<p class="lk-hint" style="flex-basis:100%;margin:0">${hid} more ticked but hidden by the filter (not included).</p>` : ''}</div>` : '';
   }
-  return bar + top + '<div id="lk-fbody">' + body + _lkFlowGroups(shown, today, steps).map((f) => `<div class="lk-sec">${esc(f.flowName)}</div>` + f.steps.map((s) => {
+  return bar + top + '<div id="lk-fbody">' + body + _lkFlowGroups(shown, today, steps).map((f) => `<div class="lk-sec">${esc(_lkFlowShort(f.flowName))}</div>` + f.steps.map((s) => {
     const id = 'lks-' + String(f.flowId + '-' + s.stepId).replace(/[^\w-]/g, '');
     const open = !!(LINK.fOpen && LINK.fOpen[id]) && s.rows.length > 0;
     const tk = boss ? s.rows.filter(_lkTickable).map((r) => r.rowId) : [];
@@ -13577,13 +13927,20 @@ function _lkCatHtml(f) {
       <p class="lk-hint">Reason is set to Other.</p>
       <label class="fl" for="lk-in-cmt">Reason comments (required)</label><textarea id="lk-in-cmt" class="fi" rows="2" maxlength="200" oninput="if(LINK.fs)LINK.fs.inCmt=this.value">${esc(f.inCmt || '')}</textarea></div>` : '');
 }
+// L5 CI-Q9: a "Call or text" step gets Call beside Text. Only with a number L2's phone gate let through (href is '' without).
+// Own two-button row, not L4's _callRowHtml: that one calls closeModal on tap and would close this step sheet.
+function _lkCallText(r, href) {
+  const who = r.mobileIsParent ? 'Parent' : esc(_lkFirstName(r.name)), num = esc(fmtPhone(r.mobile));
+  if (!/\bcall\b/i.test(r.stepName || '')) return `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${who} · ${num}</a>`;
+  return `<p class="lk-sub">${who} · ${num}</p><div class="call-row lk-mb" style="grid-template-columns:1fr 1fr"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call</a><a class="btn btn-secondary" href="${esc(href)}">Text</a></div>`;
+}
 function _lkStepHtml() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
   if (!r) return '';
   const today = _lkToday(), href = _lkTextHref(r), q4 = (s) => `<div class="lk-alert warn">${icS('info')}<div>${esc(s)}</div></div>`; // Q4: the pick will not reach Elvanto
   if (f.rm) return _lkRemoveHtml(r);
   const text = r.dnc ? dncBanner(r) + (r.mobile ? `<p class="lk-sub">Number (admin only): ${esc(fmtPhone(r.mobile))}</p>` : '')
-    : href ? `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${r.mobileIsParent ? 'Parent' : esc(_lkFirstName(r.name))} · ${esc(fmtPhone(r.mobile))}</a>` : '<p class="lk-sub">No mobile number for this person.</p>';
+    : href ? _lkCallText(r, href) : '<p class="lk-sub">No mobile number for this person.</p>';
   const hub = _lkHubOwned(r) ? '<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkStepConsents()">Open in New youth &amp; consent ' + icS('chevr') + '</button>' : '';
   const why = _lkStepBlock(r), blocked = hub ? '' : r.dnc ? '<p class="lk-sub">Complete is off for this person: they can only be removed from the step.</p>'
     : why && _lkFlowFree(r) ? `<div class="lk-alert warn">${icS('info')}<div>${esc(why)}</div></div>` : '';
@@ -13823,7 +14180,9 @@ async function _lkFlowsReload() {
   LINK.fRel = 0; _lkRefreshView();
 }
 function _lkPaintFlows() {
-  setApp(shell(`${_lkPh('Flow steps')}${_lkFlowsStl()}<div id="lk-top">${_lkTop(_lkFlowTypes())}</div><div id="lk-flist">${_lkFlowsHtml()}</div>`));
+  // L5 Y-?6 B: one column, at most 720 wide, at every width.
+  setApp(shell(`<div style="max-width:720px;margin:0 auto">${_lkPh('Flow steps')}${_lkFlowsStl()}<div id="lk-top">${_lkTop(_lkFlowTypes())}</div><div id="lk-flist">${_lkFlowsHtml()}</div></div>`));
+  _lkResultPoll(); // L5 CI-X2
 }
 function _lkFlowTypes() { return _lkBoss() ? LK_FLOW_TYPES : ['completeStep']; }
 async function _lkLoadFlows(quiet) {
@@ -14064,7 +14423,7 @@ function _lkAdmLogHtml() {
 }
 function _lkAdminHtml() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
-  return `<div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div>
+  return `<div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div><div id="lk-adm-newp"></div>
     <details class="card lk-mem" id="lk-adm-log" ontoggle="if(this.open&&!LINK.adm.log&&!LINK.adm.lErr)_lkAdmLoadLog()"><summary class="lk-sec">Activity</summary>${_lkAdmLogHtml()}</details>`;
 }
 // L7 (LINK_REV 15): Check again on an unclear save. The console re-runs that save's own check in Elvanto (read only, never a
@@ -14149,6 +14508,7 @@ async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }
   catch (e) { LINK.adm.rErr = e.message || 'Could not load the roster.'; }
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+  if (typeof _npUnmatchedLoad === 'function') _npUnmatchedLoad(); // L5 G1-7 (guarded as _nyLinkLoad): the new people to link, under Matching
 }
 function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
 async function _lkAdmSet(personId, body) {

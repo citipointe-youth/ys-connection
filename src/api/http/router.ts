@@ -8,6 +8,7 @@ import { makePrayerController } from '../controllers/prayer.controller';
 import { makeNoticeController } from '../controllers/notice.controller';
 import { makeIdCheckController } from '../controllers/id-check.controller';
 import { makeNewYouthController } from '../controllers/new-youth.controller';
+import { makeNewPersonController } from '../controllers/new-person.controller';
 import { makeConnectionController } from '../controllers/connection.controller';
 import { makeFollowupController } from '../controllers/followup.controller';
 import { makeOverviewController } from '../controllers/overview.controller';
@@ -34,6 +35,7 @@ export function buildRoutes(services: Services): Route[] {
   const notice = makeNoticeController({ notice: services.notice });
   const idCheck = makeIdCheckController({ idCheck: services.idCheck });
   const newYouth = makeNewYouthController({ newYouth: services.newYouth });
+  const newPerson = makeNewPersonController({ newPeople: services.newPeople });
   const connection = makeConnectionController({ connection: services.connection });
   const followup = makeFollowupController({ followup: services.followup });
   const overview = makeOverviewController({ overview: services.overview });
@@ -95,6 +97,18 @@ export function buildRoutes(services: Services): Route[] {
 
     // ----- New youth forms (submits Citipointe's public Elvanto connect forms) -----
     { method: 'POST', path: '/intake/new-youth', auth: true, scope: ruling('CI-X1: the door, any grade and gender'), handler: (r) => newYouth.send(r) },
+
+    // ----- L5 new people (G1): literal paths before :id. The service holds every record to its quads (5.3-5.8). -----
+    { method: 'POST',   path: '/intake/new-people',            auth: true, scope: ruling('CI-X1: the door, any grade and gender'), handler: (r) => newPerson.early(r) },
+    { method: 'GET',    path: '/intake/new-people',            auth: true, handler: (r) => newPerson.summary(r) },
+    { method: 'GET',    path: '/intake/new-people/stats',      auth: true, handler: (r) => newPerson.stats(r) },
+    { method: 'GET',    path: '/intake/new-people/unmatched',  auth: true, handler: (r) => newPerson.unmatched(r) },
+    { method: 'GET',    path: '/intake/new-people/:id',        auth: true, handler: (r) => newPerson.card(r) },
+    { method: 'DELETE', path: '/intake/new-people/:id',        auth: true, scope: svc('the creating login, while early'), handler: (r) => newPerson.discard(r) },
+    { method: 'POST',   path: '/intake/new-people/:id/accept', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.accept(r) },
+    { method: 'POST',   path: '/intake/new-people/:id/let-go', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.letGo(r) },
+    { method: 'POST',   path: '/intake/new-people/:id/assign', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.assign(r) },
+    { method: 'POST',   path: '/intake/new-people/:id/link',   auth: true, scope: role('link:admin'), handler: (r) => newPerson.link(r) },
 
     // ----- Manifest (dynamic — public/manifest.json was removed so this wins) -----
     { method: 'GET', path: '/manifest.json', auth: false, handler: (r) => manifest.get(r) },

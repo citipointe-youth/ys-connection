@@ -106,6 +106,7 @@ describe('L6 _SETUP_NEEDS mirrors MODULE_TREE', () => {
       const needs = [...(n.parent ? [n.parent] : []), ...(n.needsLink ? ['liveLink'] : []), ...(n.requires ?? [])];
       if (needs.length) want[n.key] = needs;
     }
+    want.newPersonEarly = ['newYouthForms']; // L5 S13: a New person child in code only, outside MODULE_TREE (no console change)
     expect(objOf('_SETUP_NEEDS')).toEqual(want);
   });
 });

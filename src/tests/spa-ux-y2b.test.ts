@@ -157,6 +157,15 @@ describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
     expect(out).not.toContain('Admin only');
     expect(out.match(/id="setup-\w+" +checked/g)).toHaveLength(5);
     expect(f._setupElvantoModulesHtml({ liveLink: false })).not.toMatch(/id="setup-liveLink" +checked/);
+    // L5 S13: Grade and gender first is a sub-switch of New person, ticked only when stored 'on', greyed while New person is off
+    const early = f._setupElvantoModulesHtml({ newYouthForms: 'on', newPersonEarly: 'on' });
+    expect(early.indexOf('setup-newPersonEarly')).toBeGreaterThan(early.indexOf('setup-newYouthForms'));
+    expect(early.indexOf('setup-newPersonEarly')).toBeLessThan(early.indexOf('setup-checkin'));
+    expect(early).toMatch(/id="setup-newPersonEarly" +checked/);
+    expect(early).toContain(`this.checked ? 'on' : 'off'`);
+    const off = f._setupElvantoModulesHtml({ newYouthForms: 'off', newPersonEarly: 'on' });
+    expect(off).toMatch(/id="setup-newPersonEarly" +disabled/);
+    expect(off).toContain('Needs New person');
   });
   it('changing one writes all four, so the others do not move by inheritance', () => {
     const body = `${extractFn(html, '_setupSetModule')}\n${extractFn(html, '_setupModuleMode')}\n${extractFn(html, '_nyModeOf')}`;

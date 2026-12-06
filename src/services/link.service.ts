@@ -258,6 +258,8 @@ export interface LinkServiceDeps {
   /** L2 T19: the phone gate for a phoneEdit (design 1.2) and a junior leader's own students. Without them every phoneEdit is refused. */
   dnc?: Pick<Dnc, 'phonesFor'>;
   connections?: Pick<IConnectionRepository, 'findByLeader'>;
+  /** L5 (5.6): after createStudents and setMatch, match new people. Never throws. */
+  newPeople?: { rematch(): Promise<void> };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -1526,6 +1528,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         await d.link.setMatches([{ personId: id, studentId: s.id, match: 'manual' }]); // the same record a manual Match writes
         created++;
       }
+      if (created) await d.newPeople?.rematch();
       return { created, skipped };
     },
 
@@ -1571,6 +1574,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (change.studentId) { // r25: Elvanto's grade wins; then (operator 2026-10-14) its gender when name + grade agree
         const s = await d.students.findById(change.studentId);
         if (s) await saveRosterFixes(d.students, roster, [s], [change]);
+        await d.newPeople?.rematch();
       }
       return change;
     },

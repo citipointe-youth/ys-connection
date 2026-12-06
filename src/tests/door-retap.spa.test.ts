@@ -41,7 +41,7 @@ describe('door re-tap while the first tap is being sent', () => {
     f._lkCheck(P, 'checkIn');
     const id = f._lkQGet()[0].id;
     await vi.advanceTimersByTimeAsync(2000); // on the wire, the 600 ms hold is long over
-    expect(f.row()).toContain('Sending…');
+    expect(f.row()).toContain('Checking in…'); // L5 CI-Q3
     expect(f.row()).toContain('aria-disabled="true"');
     f._lkCheck(P, 'checkIn'); // the row
     f._lkUndo(P); // its Undo button
@@ -58,7 +58,7 @@ describe('door re-tap while the first tap is being sent', () => {
     vi.useFakeTimers();
     const f = setup(() => Promise.reject(new Error('offline')), false);
     f._lkCheck(P, 'checkIn');
-    expect(f.row()).toContain('Waiting to send'); // L3 WD-X1: four states
+    expect(f.row()).toContain('Checking in…'); // L5 CI-Q3 (was Waiting to send)
     expect(f.row()).not.toContain('aria-disabled');
     await vi.advanceTimersByTimeAsync(700);
     f._lkUndo(P);
@@ -69,7 +69,7 @@ describe('door re-tap while the first tap is being sent', () => {
     const f = setup(() => Promise.reject(new Error('dead wifi')));
     f._lkCheck(P, 'checkIn');
     await vi.advanceTimersByTimeAsync(700);
-    expect(f.row()).toContain('Waiting to send'); // L3 WD-X1: four states
+    expect(f.row()).toContain('Checking in…'); // L5 CI-Q3 (was Waiting to send)
     f._lkUndo(P);
     expect(f._lkQGet()).toEqual([]);
   });

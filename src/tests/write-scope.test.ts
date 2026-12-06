@@ -89,7 +89,7 @@ describe('every write route is classed', () => {
     for (const r of writes) if (r.scope && 'by' in r.scope) expect(r.scope.why.length, `${r.method} ${r.path}`).toBeGreaterThan(0);
     const key = (r: Route) => `${r.method} ${r.path}`;
     const ruling = writes.filter((r) => r.scope && 'by' in r.scope && r.scope.by === 'ruling').map(key).sort();
-    const expected = writes.map(key).filter((k) => k === 'POST /admin/errors/client' || k === 'POST /intake/new-youth'
+    const expected = writes.map(key).filter((k) => k === 'POST /admin/errors/client' || k === 'POST /intake/new-youth' || k === 'POST /intake/new-people' /* L5 */
       || (/^\w+ \/bus\//.test(k) && k !== 'POST /bus/google-check')).sort();
     expect(ruling).toEqual(expected);
     expect(ruling.length).toBeGreaterThan(20);
