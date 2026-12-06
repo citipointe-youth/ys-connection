@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { makeBusService, type BusCtx } from '../services/bus.service';
 import { InMemoryBusRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemorySettingsRepository, InMemoryConnectionRepository } from '../repositories/in-memory';
 import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig } from '../core/ministry-config';
@@ -1032,5 +1032,53 @@ describe('trip logging (BUS-1)', () => {
   it('Students-tab addRider still requires an address', async () => {
     const { svc, ctx } = await setup();
     await expect(svc.addRider(ctx('quad'), { studentId: 's1' })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+// L7 T8 (G2-9): runs and car logs are deleted after 3 years (housekeeping job busRetention).
+describe('L7 T8: purgeOldRuns', () => {
+  const T0 = '2026-01-01T00:00:00.000Z';
+  async function seeded() {
+    const s = await setup();
+    async function night(date: string) {
+      const { run } = await s.bus.insertRunIfAbsent({ id: `run-${date}`, serviceDate: date, version: 0, availablePoolLeaderIds: [], lockBy: null,
+        lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T0 });
+      await s.bus.saveRunVehicle({ id: `rv-${date}`, runId: run.id, vehicleId: null, ownerLeaderId: 'L1', name: 'Car', seats: 4, plate: null, running: true,
+        leaderIds: [], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false, leaderSnap: [], kind: 'car',
+        loggedAt: null, loggedBy: null, carLog: null });
+      await s.bus.saveCarLog(`rv-${date}`, { loggedAt: T0, loggedBy: 'Tom', carLog: { note: 'n', riderIds: [], warnings: [], savedAt: T0, savedBy: 'Tom' } });
+      await s.bus.saveRunRider({ id: `rr-${date}`, runId: run.id, studentId: 's1', guestId: null, addressId: null, runVehicleId: `rv-${date}`, stopOrder: 1,
+        pinned: false, addedBy: 'x', addedAt: T0, snapName: 'Casey Sample', snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null,
+        droppedAt: null, droppedBy: null, notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
+      await s.bus.insertRunEdit({ id: `e-${date}`, runId: run.id, at: T0, by: 'x', detail: 'd' });
+      await s.bus.insertLiftAskIfAbsent(run.id, 's1');
+      return run.id;
+    }
+    return { ...s, night };
+  }
+  // 00:30 Brisbane on Tue 9 Oct 2029 is 14:30 UTC on 8 Oct: the cutoff must use Brisbane's date (Review Focus 4).
+  const NOW = new Date('2029-10-08T14:30:00Z');
+
+  it('a run 3 years and a day old goes with its cars, logs, riders, edits and lift asks; exactly 3 years stays; twice = 0', async () => {
+    const s = await seeded();
+    const old = await s.night('2026-10-08'), edge = await s.night('2026-10-09');
+    expect(await s.svc.purgeOldRuns(NOW)).toBe(1);
+    expect((await s.bus.listRuns()).map((r) => r.serviceDate)).toEqual(['2026-10-09']);
+    expect((await s.bus.listRunVehiclesOf([old])).length + (await s.bus.listRunRidersOf([old])).length).toBe(0);
+    expect((await s.bus.listRunEdits([old])).length + (await s.bus.listLiftAsks(old)).length).toBe(0);
+    expect((await s.bus.listRunVehiclesOf([edge]))[0]!.carLog).toMatchObject({ note: 'n' });
+    expect((await s.bus.listRunEdits([edge])).length).toBe(1);
+    expect(await s.svc.purgeOldRuns(NOW)).toBe(0);
+  });
+  it('review N1: a cutoff that is malformed, today, or later than today minus 1095 days throws and deletes nothing', async () => {
+    const s = await seeded();
+    await s.night('2026-10-08');
+    const spy = vi.spyOn(s.bus, 'deleteRunsBefore');
+    for (const bad of ['2029-10-09', 'nope', '2026-10-11', '']) {
+      await expect(s.svc.purgeOldRuns(NOW, () => bad)).rejects.toThrow('Bad retention cutoff');
+    }
+    expect(spy).not.toHaveBeenCalled();
+    expect((await s.bus.listRuns()).length).toBe(1);
+    await expect(s.svc.purgeOldRuns(NOW, () => '2026-10-10')).resolves.toBe(1); // today minus 1095 days (2028 is a leap year) is allowed
   });
 });

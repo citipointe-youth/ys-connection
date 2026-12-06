@@ -344,7 +344,8 @@ export async function buildContainer(): Promise<Container> {
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
     jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },
-      makeDncFeedJob({ link, connections, students, users, notices })] });
+      makeDncFeedJob({ link, connections, students, users, notices }),
+      { name: 'busRetention', run: () => busSvc.purgeOldRuns(new Date()) }] }); // L7 G2-9: last; each job is isolated
   const reconcile = makeReconcileService({ link, students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions,
     serviceAttendance, imports, settings, errorLog, errorRows: errorLogRepo, runs: reconcileRuns,
     auditFeed: () => connectionAudit.checkFeed() });

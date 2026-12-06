@@ -11,6 +11,7 @@ import { buildRoutes } from '../api/http/router';
 import { createApp } from '../api/http/express-adapter';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
 import { feedNotice } from '../core/entities/notice';
+import { makeSyncController } from '../api/controllers/sync.controller';
 
 async function deps() {
   const link = new InMemoryLinkRepository(), settings = new InMemorySettingsRepository();
@@ -89,5 +90,32 @@ describe('POST /sync/alerts deletes notices older than 30 days (module off, VAPI
       server.close();
       if (saved === undefined) delete process.env['LINK_SYNC_TOKEN']; else process.env['LINK_SYNC_TOKEN'] = saved;
     }
+  });
+});
+
+// L7 T8 (G2-9): busRetention is the last housekeeping job; both alert triggers run it.
+describe('L7 T8: busRetention job', () => {
+  const T0 = '2020-01-01T00:00:00.000Z';
+  const oldRun = (c: Awaited<ReturnType<typeof buildContainer>>, id: string) => c.repos.bus.insertRunIfAbsent({ id, serviceDate: '2020-01-03', version: 0,
+    availablePoolLeaderIds: [], lockBy: null, lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T0 });
+  const BODY = { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' };
+
+  it('the console POST and the cron both remove a run older than 3 years', async () => {
+    const c = await buildContainer();
+    const ctl = makeSyncController({ sync: c.services.sync, reconcile: c.services.reconcile, nightSummary: c.services.nightSummary, alerts: c.services.alerts });
+    await oldRun(c, 'old-1');
+    await ctl.alerts({ body: BODY } as never);
+    expect((await c.repos.bus.listRuns()).some((r) => r.id === 'old-1')).toBe(false);
+    await oldRun(c, 'old-2');
+    await ctl.alertsCron();
+    expect((await c.repos.bus.listRuns()).some((r) => r.id === 'old-2')).toBe(false);
+  });
+  it('a throwing busRetention logs housekeep:busRetention, count only, and housekeeping still resolves', async () => {
+    const c = await buildContainer();
+    c.repos.bus.deleteRunsBefore = async () => { throw new Error('Sam Sample'); };
+    const record = vi.spyOn(c.services.errorLog, 'record');
+    await expect(c.services.sync.housekeep()).resolves.toBeUndefined();
+    expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:busRetention', count: 1 });
+    expect(JSON.stringify(record.mock.calls)).not.toContain('Sam');
   });
 });
