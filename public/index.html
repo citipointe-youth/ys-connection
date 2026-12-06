@@ -66,10 +66,11 @@
 .srow .s-prev{display:none}
 .srow-ic{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .srow-ic:active{background:var(--surface-2)}
-.stu-hdr{position:sticky;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
-.stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:left;cursor:pointer;height:28px}
+.stu-hdr{position:sticky;white-space:nowrap;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
+.stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:inherit;cursor:pointer;height:28px}
 .stu-hdr button[aria-sort="ascending"],.stu-hdr button[aria-sort="descending"]{color:var(--ink);font-weight:700}
 .stu-hdr .s-prev{display:none}
+.stu-hdr>*:not(:first-child){text-align:right} /* step-6 screenshot #3: headers over the right-aligned .s-n values */
 @media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 40px}.srow.two{grid-template-columns:minmax(0,1fr) 40px}}
 @container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 40px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
 .stu-two>.stu-pane{display:none}
@@ -6493,7 +6494,7 @@ function studentListHtml(list, mode, opts) {
     o.all = true;
     const key = _sS.sort.key || 'name', dir = _sS.sort.dir;
     const b = (k, label) => `<button type="button" aria-sort="${key === k ? (dir === 1 ? 'ascending' : 'descending') : 'none'}" onclick="sortStud('${k}')">${label}</button>`;
-    h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last</span><span class="s-prev">${lg ? 'Last' : ''}</span><span></span></div>`;
+    h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last ${esc(L('service'))}</span><span class="s-prev">${lg ? 'Last ' + esc(_lgAbbr()) : ''}</span><span></span></div>`;
   }
   if (o.selId == null && S.page === 'students') o.selId = _sS.sel; // L4 T10: the pane's student stays marked
   return h + list.map(s => studentRow(s, mode, Object.assign({}, o, { sel: o.selId != null && o.selId === s.id }))).join('') + '</div>';
