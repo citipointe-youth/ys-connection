@@ -205,7 +205,8 @@ describe('L7 3.5: the car log never leaves through shared views', () => {
     }
     const redacted = (await w.svc.getRun(jr())).riders.find((r) => r.id === w.a.id)!;
     expect(redacted.droppedElsewhere).toBeNull();
-    expect((await w.svc.setElsewhere(jr(), w.a.id, { note: 'secret place' })).droppedElsewhere).toBeNull();
+    await expect(w.svc.setElsewhere(jr(), w.a.id, { note: 'x' })).rejects.toMatchObject({ statusCode: 403 }); // fable #2: not its car
+    expect((await w.svc.setElsewhere(jr(FRI_7PM, null, 'L1'), w.a.id, { note: 'secret place' })).droppedElsewhere).toBeNull(); // its car: reply still redacted
     expect((await w.svc.getRun(w.admin)).riders.find((r) => r.id === w.a.id)!.droppedElsewhere).toBe('secret place');
   });
   it('needsFemaleLeader still flags a girl on a car with no female leader (now from carWarnings)', async () => {

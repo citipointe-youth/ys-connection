@@ -2238,7 +2238,7 @@ describe('VA-B1: Routes empty states', () => {
 
 // L7 T10 (G2-1/2/3/11/12, review S2, Review Focus 1/3): My car's Car log card and Dropped elsewhere.
 describe('L7 T10 car log card', () => {
-  const CL = ['_busCarLogHtml', '_busLogDraftOf', 'busLogDraft', 'esc', '_busFmtTime'];
+  const CL = ['_busCarLogHtml', '_busLogDraftOf', 'busLogDraft', '_busWarnText', 'esc', '_busFmtTime'];
   const mcOf = (over = '') => `{ vehicle: { id: 'rv1' }, stops: [{ id: 's1', name: 'Sample Dummyton' }, { id: 's2', name: '<img src=x onerror=alert(1)>' }],
     log: null, warnings: [], ${over} }`;
   const card = (mc: string, draft = 'null', me = 'L1') => loadFns(CL, `
@@ -2287,7 +2287,7 @@ describe('L7 T10 car log card', () => {
     const f = loadFns(CL, `const BUS = { myCar: ${mcOf(over)}, logDraft: null };
       function getMyLeaderId() { return 'L1'; } function icS() { return ''; } function _busToday() { return '2026-12-11'; } function __b() { return BUS; }`, ['_busCarLogHtml', 'busLogDraft', '__b']);
     f.busLogDraft(null, 'typed');
-    expect(f.__b().logDraft).toEqual({ as: 'L1', note: 'typed', warn: { 'consent:s1': 'rang mum' } });
+    expect(f.__b().logDraft).toEqual({ as: 'L1', note: 'typed', warn: { 'consent:s1': 'rang mum' }, base: '2026-12-11T09:30:00Z' });
     f.busLogDraft('alone:', '');
     const h = f._busCarLogHtml(f.__b().myCar);
     expect(h).toContain('>typed</textarea>');
@@ -2415,7 +2415,7 @@ describe('L7 T10 shared phone (Review Focus 1)', () => {
 // L7 T11 (G2-9, review S2): car logs in Past and "My past car logs" on My car.
 describe('L7 T11 Past car logs', () => {
   const T = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const past = (logs: string, rides?: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busFmtTime', 'esc'], `
+  const past = (logs: string, rides?: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
     let __m = ''; function modal(h) { __m = h; } function icS() { return '[!]'; } function _busCarColour() { return '#000'; }
     function _busNotLogged() { return 0; } function _busHDate(d) { return d; } function _busPastMapHtml() { return ''; } function fmtDay(d) { return d; }
     function _busGradeChip() { return ''; } function _busSuburb(a) { return a || ''; }
@@ -2603,5 +2603,86 @@ describe('L7 T12 busLiftYes', () => {
     const f = mk("[new Error('x')]"); await f.busLiftYes('p1', btn());
     expect(f.__s().toasts).toEqual(['Lift not saved. Add them in Bus.']);
     expect(f.__s().posts).toHaveLength(1);
+  });
+});
+
+// L7 fixer (review-L7-fable, review-L7): SPA side.
+describe('L7 fixer: car log save', () => {
+  const mk = (err: string) => loadFns(['busSaveCarLog', '_busLogDraftOf', '_busTripQs', '_busTripDate'], `
+    const BUS = { tripDate: '2026-12-08', myCar: { stops: [], log: { savedAt: 'T1', savedBy: 'Amy' }, warnings: [] }, logDraft: null };
+    let __sent = [], __work = null, __toasts = [], __refreshed = 0;
+    function getMyLeaderId() { return 'L1'; } function _busToday() { return '2026-12-11'; }
+    function busy(btn, work) { __work = Promise.resolve().then(work); return __work; }
+    async function _busSend(m, p, b, q) { __sent.push(b); throw ${err}; }
+    async function busRefresh() { __refreshed++; BUS.myCar = { stops: [], log: { savedAt: 'T2', savedBy: 'Ben' }, warnings: [] }; }
+    function toastErr(m) { __toasts.push(m); } function renderBus() {}
+    function __s() { return { BUS, sent: __sent, work: __work, toasts: __toasts, refreshed: __refreshed }; }`, ['busSaveCarLog', '__s']);
+  it('fable #3: sends the savedAt the draft was made from; a 409 shows their save, keeps the draft and rebases it', async () => {
+    const f = mk("Object.assign(new Error('Changed by Ben. Check and save again.'), { status: 409 })");
+    await f.busSaveCarLog({});
+    const s = f.__s();
+    expect(s.sent[0].base).toBe('T1');
+    await expect(s.work).rejects.toThrow('Changed by Ben. Check and save again.');
+    expect([s.refreshed, s.toasts]).toEqual([1, ['Changed by Ben. Check and save again.']]);
+    expect(s.BUS.logDraft).toMatchObject({ as: 'L1', base: 'T2' });
+  });
+  it('review-L7 #3: a refusal (4xx) shows the server reason; a 5xx or no reply says try again', async () => {
+    const f = mk("Object.assign(new Error('That bus night is finished'), { status: 400 })");
+    await f.busSaveCarLog({});
+    await expect(f.__s().work).rejects.toThrow('That bus night is finished');
+    const g = mk("Object.assign(new Error('boom'), { status: 502 })");
+    await g.busSaveCarLog({});
+    await expect(g.__s().work).rejects.toThrow('Car log not saved. Try again.');
+    expect(g.__s().refreshed).toBe(0);
+  });
+});
+
+describe('L7 fixer: shared phone and lift', () => {
+  it('fable #12: a session that ends (not the sign-in-again sheet) drops the Bus memory, preview expiry too', () => {
+    const fn = extractFn(loadIndexHtml(), '_handleAuthExpired');
+    expect(fn.match(/_busLogoutReset\(\)/g)).toHaveLength(2);
+    expect(fn.indexOf('_busLogoutReset()', fn.indexOf('if (typed)'))).toBeGreaterThan(fn.indexOf('if (typed)'));
+  });
+  it('review-L7 #6: a logout during the candidate fetch drops the reply', async () => {
+    const f = loadFns(['_busLiftAsk'], `
+      const BUS = { gen: 1, lift: { day: null, ids: null, wait: [] } }; const S = { page: 'link-checkin' };
+      const document = { querySelector: () => null };
+      function _busOn() { return true; } function _busToday() { return '2026-12-11'; } function _busQs() { return ''; }
+      function _busLiftBlocked() { return false; } function _busLiftSheet() {}
+      async function _busGet() { BUS.gen++; BUS.lift = { day: null, ids: null, wait: [] }; return { personIds: ['p1'] }; }
+      let __posts = 0; const API = { post: async () => { __posts++; return { ask: true }; } };
+      function __s() { return { BUS, posts: __posts }; }`, ['_busLiftAsk', '__s']);
+    await f._busLiftAsk('p1');
+    expect([f.__s().BUS.lift, f.__s().posts]).toEqual([{ day: null, ids: null, wait: [] }, 0]);
+  });
+});
+
+describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
+  const past = (logs: string, rides: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+    let __m = '', __col = []; function modal(h) { __m = h; } function icS() { return ''; } function _busCarColour(i) { __col.push(i); return '#000'; }
+    function _busNotLogged() { return 0; } function _busHDate(d) { return d; } function _busPastMapHtml() { return ''; } function fmtDay(d) { return d; }
+    function _busGradeChip() { return ''; } function _busSuburb(a) { return a || ''; }
+    const BUS = { hist: { canEdit: false, nights: [{ id: 'n1', date: '2026-12-04', trip: false, riders: 2, cars: 1, seats: 8, edits: [] }], rides: ${rides}, logs: ${logs} } };
+    function __m_() { return { m: __m, col: __col }; }`, ['busPastNight', '__m_']);
+  const ride = (id: string, name: string, car: string | null, over = '') => `{ runId: 'n1', riderId: '${id}', name: '${name}', runVehicleId: ${car ? `'${car}'` : 'null'}, car: ${car ? `'Van ${car}'` : 'null'}, carColour: 3, stop: 1, droppedAt: null ${over} }`;
+  const log = `{ runId: 'n1', date: '2026-12-04', runVehicleId: 'A', car: 'Van A', colour: 5, riderIds: ['x1', 'x2'], leaders: [], loggedAt: '2026-12-04T09:00:00Z', loggedBy: 'Amy',
+    savedAt: '2026-12-04T09:00:00Z', savedBy: 'Amy', note: '', warnings: [] }`;
+  it('a logged car lists its saved riders, marks one moved off and one put on since; a log-only car takes the log colour', () => {
+    const f = past(`[${log}]`, `[${ride('x1', 'Sample One', 'A')}, ${ride('x2', 'Sample Two', null)}, ${ride('x3', 'Sample Three', 'A')}]`);
+    f.busPastNight('n1'); const { m } = f.__m_();
+    const card = m.slice(m.indexOf('Van A'));
+    expect(card).toContain('Sample One'); expect(card).toContain('Sample Two'); expect(card).toContain('Sample Three');
+    expect(card.match(/Moved after the log/g)).toHaveLength(1);
+    expect(card.match(/Added after the log/g)).toHaveLength(1);
+    const g = past(`[${log.replace("runVehicleId: 'A', car: 'Van A'", "runVehicleId: 'B', car: 'Van B'")}]`, '[]');
+    g.busPastNight('n1'); expect(g.__m_().col).toEqual([5]);
+  });
+  it('My past car log sheet marks a rider moved or added after the log', () => {
+    const f = loadFns(['busMyLogSheet', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+      const BUS = { myLogs: { logs: [{ date: 'd', car: 'Van', loggedAt: null, warnings: [], riders: [{ name: 'A', grade: 9, since: 'moved' }, { name: 'B', grade: 9, since: 'added' }, { name: 'C', grade: 9, since: null }] }] } };
+      let __m = ''; function modal(h) { __m = h; } function fmtDay(d) { return d; } function icS() { return ''; } function __m_() { return __m; }`, ['busMyLogSheet', '__m_']);
+    f.busMyLogSheet(0);
+    expect(f.__m_()).toContain('Y9 · moved after the log');
+    expect(f.__m_()).toContain('Y9 · added after the log');
   });
 });

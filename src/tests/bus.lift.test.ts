@@ -103,6 +103,29 @@ describe('lift: yes', () => {
     await w.svc.lift(w.me, { personId: 'p1', lift: true });
     expect((await w.tonightRows('s1'))[0]!.runVehicleId).toBe(busRv.id);
   });
+  it('review-L7 #2: a "Bus drop off" address with that bus not running and no home address: placed bare', async () => {
+    const w = await world();
+    const v = await w.svc.saveVehicle(w.admin, { name: 'Charter', seats: 10, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Testville', endsPlaceId: 'fake:hall' });
+    const busRv = (await w.svc.getRun(w.admin)).vehicles.find((x) => x.vehicleId === v.id)!;
+    await w.svc.updateRunVehicle(w.admin, busRv.id, { running: false });
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    await w.bus.saveAddress({ id: 'a-bus', studentId: 's1', guestId: null, label: 'Bus drop off', address: '9 Hall St, Testville', placeId: 'fake:hall',
+      lastUsedAt: '2026-10-05T00:00:00.000Z', createdAt: '2026-10-05T00:00:00.000Z', vehicleId: v.id });
+    expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toEqual({ ok: true });
+    expect(await w.tonightRows('s1')).toMatchObject([{ runVehicleId: null, addressId: null, snapAddress: '' }]);
+  });
+  it('review-L7-T5 #2: a revived rider whose newest address is a running bus lands on the bus', async () => {
+    const w = await world();
+    const v = await w.svc.saveVehicle(w.admin, { name: 'Charter', seats: 10, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Testville', endsPlaceId: 'fake:hall' });
+    const busRv = (await w.svc.getRun(w.admin)).vehicles.find((x) => x.vehicleId === v.id)!;
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    const r = await w.rider('s1');
+    await w.svc.removeRider(w.admin, r.id);
+    await w.bus.saveAddress({ id: 'a-bus', studentId: 's1', guestId: null, label: 'Bus drop off', address: '9 Hall St, Testville', placeId: 'fake:hall',
+      lastUsedAt: '2099-01-01T00:00:00.000Z', createdAt: '2026-10-08T00:00:00.000Z', vehicleId: v.id }); // newer than the rider's home
+    await w.svc.lift(w.me, { personId: 'p1', lift: true });
+    expect(await w.tonightRows('s1')).toMatchObject([{ id: r.id, notRiding: false, runVehicleId: busRv.id }]);
+  });
   it('not a candidate: 400; lock held: 409; a junior leader login may say yes', async () => {
     const w = await world();
     await expect(w.svc.lift(w.me, { personId: 'p3', lift: true })).rejects.toMatchObject({ statusCode: 400, message: 'Not on the lift list' });

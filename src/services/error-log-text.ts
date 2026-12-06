@@ -97,6 +97,11 @@ export const TEXT: Record<string, Entry> = {
     'Add the TOTAL non-consent date field to the profile in Elvanto; moving them to New People does not help.'],
   'fix-no-field': ['fyi', ["A consent fix needs a field this Elvanto profile doesn't have", "{n} consent fixes need a field their Elvanto profiles don't have"],
     'Move them to New People in Elvanto (the console does this itself when the consent date field is missing), or add the field.'],
+  // L7 G2-9 / review-L7-T8: housekeeping, count only.
+  'bus-retention': ['fyi', ['Bus: 1 night older than 3 years was deleted', 'Bus: {n} nights older than 3 years were deleted'],
+    'Nothing to do. Bus nights and their car logs are kept 3 years.'],
+  'housekeep-skipped': ['later', ['A clean-up job ran out of time and waits for the next sync', '{n} clean-up jobs ran out of time and wait for the next sync'],
+    'Nothing to do if it clears next time. If it shows every day, tell whoever looks after the app.'],
   'not-landed': ['now', "{type} didn't save in Elvanto", 'Do it in Elvanto by hand; the leader was told to as well.'],
   'report-exists': ['fyi', 'A report for that date already existed', `${LEADER_TOLD} edit it.`],
   'report-not-found': ['fyi', 'A report edit found the report gone', `${LEADER_TOLD} reload.`],

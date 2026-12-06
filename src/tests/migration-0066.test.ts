@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { LATEST_MIGRATION } from '../core/schema-version';
+import { SupabaseBusRepository } from '../repositories/supabase/supabase.bus';
 
 const SQL = readFileSync(join(__dirname, '..', '..', 'supabase', 'migrations', '0066_bus_car_log.sql'), 'utf8');
 const count = (needle: string) => SQL.split(needle).length - 1;
@@ -27,6 +28,12 @@ describe('0066 text', () => {
   it('is additive and the latest or older', () => {
     expect(SQL).not.toMatch(/concurrently|drop table|drop column/i);
     expect(Number(LATEST_MIGRATION)).toBeGreaterThanOrEqual(66);
+  });
+  it('review-L7-T1 #1: the saveRunVehicle upsert never writes the car log columns (a Generate must not wipe a saved log)', () => {
+    const repo = readFileSync(join(__dirname, '..', 'repositories', 'supabase', 'supabase.bus.ts'), 'utf8');
+    const save = repo.slice(repo.indexOf('async saveRunVehicle('), repo.indexOf('async deleteRunVehicle('));
+    expect(save).toContain('insert into bus_run_vehicles');
+    expect(save).not.toMatch(/logged_at|logged_by|car_log/);
   });
 });
 
@@ -54,6 +61,11 @@ describe.skipIf(!URL || URL.includes(PROD_REF))('0066 on a real Postgres', () =>
         await tx`insert into bus_runs (id) values (${run})`;
         await tx`insert into bus_lift_asks (run_id, student_id) values (${run}, ${student})`;
         expect((await tx`insert into bus_lift_asks (run_id, student_id) values (${run}, ${student}) on conflict do nothing`).count).toBe(0);
+        // review-L7-T1 #2: the repo's own SQL: one claim wins, and a yes sets needs_lift with or without an ask row.
+        const repo = new SupabaseBusRepository(tx as never), s2 = randomUUID();
+        expect([await repo.insertLiftAskIfAbsent(run, s2), await repo.insertLiftAskIfAbsent(run, s2)]).toEqual([true, false]);
+        await repo.setLiftNeeded(run, s2); await repo.setLiftNeeded(run, randomUUID());
+        expect((await tx`select needs_lift from bus_lift_asks where run_id = ${run} and student_id <> ${student}`).map((r) => r['needs_lift'])).toEqual([true, true]);
         await tx`delete from bus_runs where id = ${run}`;
         expect((await tx`select 1 from bus_lift_asks`).length).toBe(0);
       });

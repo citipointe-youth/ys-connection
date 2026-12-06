@@ -68,12 +68,14 @@ export interface BusCarLog {
   savedBy: string;                                // who made the last save (loggedBy on the row = first logger)
 }
 export interface BusCarLogView {                  // one per running car that had riders, logged or not
-  runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[];
+  runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[]; colour: number;
+  riderIds: ID[];                                     // the riders it was saved with (fable #7); [] with no log
   loggedAt: ISODateString | null; loggedBy: string | null; savedAt: ISODateString | null; savedBy: string | null; note: string;
   warnings: { kind: BusWarningKind; name: string | null; note: string | null }[];   // name = rider snapName for 'consent'
 }
 export interface BusMyLogsView { logs: (BusCarLogView & { trip: boolean;
-  riders: { name: string; grade: number | null; droppedAt: string | null; droppedElsewhere: string | null }[] })[] }
+  riders: { name: string; grade: number | null; droppedAt: string | null; droppedElsewhere: string | null;
+    since: 'added' | 'moved' | null }[] })[] }   // fable #7: put on the car / moved off it after the log was saved
 export interface BusRunEdit { id: ID; runId: ID; at: ISODateString; by: string; detail: string }
 // Bus consent via the Elvanto public form (spec 2026-10-22). One row per child of a submission; the data blob is encrypted.
 export interface BusConsentData { grade: number | null; gender: BusGender | null; mobile: string; school: string;
