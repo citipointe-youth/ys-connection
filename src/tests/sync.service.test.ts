@@ -488,7 +488,7 @@ describe('UX batch 2026-10-12 (T1 linkRev, T2 grade 6, T4 flow fields, T6 prune,
     await settings.updateSettings({ ministryConfig: { ...cfg, modules: MinistryConfigSchema.parse({ modules: LIVE_MODULES }).modules } } as any);
     const reply = await svc.claim(claimReq);
     expect(reply.linkRev).toBe(29);
-    expect(reply.modules).toEqual({ checkin: 'admin', lifegroupReport: 'admin', flows: 'admin', newYouthForms: 'on', intakeAdmin: 'on', lifegroups: true, connectionAudit: true });
+    expect(reply.modules).toEqual({ checkin: 'on', lifegroupReport: 'on', flows: 'on', newYouthForms: 'on', /* L6 AD-?2 A: live admin reads as on */ intakeAdmin: 'on', lifegroups: true, connectionAudit: true });
     expect(validModules(ClaimResponse.parse(reply).modules)).toEqual(reply.modules);
   });
   it('T2: a roster push with a grade-6 student is applied', async () => {

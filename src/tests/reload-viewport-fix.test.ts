@@ -19,7 +19,7 @@ function run(opts: { standalone: boolean; navType: string | null }) {
     const document = { querySelector: () => __meta };
     const setTimeout = (fn) => { if (fn !== _vpCheck) __timers.push(fn); };
     const requestAnimationFrame = (fn) => { __frames.push(fn); };
-    const _vpSnap = () => {}, _vpCheck = () => {};
+    const _vpCheck = () => {}; // L6 HC-B3: _vpSnap gone
   `;
   const { _reloadViewportFix } = new Function('__meta', '__timers', '__frames',
     `${prelude}\n${extractFn(html, '_reloadViewportFix')}\nreturn { _reloadViewportFix };`,
@@ -71,7 +71,7 @@ function check(o: { standalone: boolean; inner: number; screen: number; top: num
   const frames: Array<() => void> = [];
   const h = { style: { minHeight: '' } };
   const { _vpCheck } = new Function('__s', '__f', '__h', `
-    const _vpSnap = () => ${o.top};
+    const _vpSafeTop = () => ${o.top}; // L6 HC-B3
     const navigator = { standalone: ${o.standalone} }, innerHeight = ${o.inner}, screen = { height: ${o.screen} };
     const document = { documentElement: __h };
     const window = { scrollTo: (x, y) => __s.push(y) };

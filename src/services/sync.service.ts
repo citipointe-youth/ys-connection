@@ -1,6 +1,7 @@
 // The console's side of the Elvanto link: /sync/claim, /sync/result, /sync/push/:kind
 // (spec docs/superpowers/specs/2026-10-12-elvanto-link-app-design.md §8.1; contract §3).
 // Called after the sync-token check. Never logs a body or a note: claimed notes are decrypted.
+import type { MatchInput } from './new-person.service';
 import type { z } from 'zod';
 import { CONSENT_LOOKUP_KINDS, CONSENT_TYPES, ClaimRequest, INTAKE_TYPES, LINK_CONTRACT_VERSION, LINK_REV, LeadersRequest, MIN_CONSOLE_REV, PUSH_KINDS, PUSH_SCHEMAS, ResultRequest, isDnc } from '../core/link-contract';
 import type { ClaimResponse, LeadersResponse, PushResponse } from '../core/link-contract';
@@ -75,6 +76,8 @@ export interface SyncDeps {
   jobs?: HousekeepJob[];
   /** L2 fix N2: a phoneEdit is re-checked against DNC when leased. Without it, no re-check. */
   dnc?: Pick<Dnc, 'contact'>;
+  /** L5 (5.6): after a roster push, match new people (with the roster and students already read here, when there are). */
+  newPeople?: { rematch(loaded?: MatchInput): Promise<void> };
 }
 
 /** Version first (from the raw body), then Zod. Issues carry path + message only, never a value. */
@@ -397,12 +400,15 @@ export function makeSyncService(d: SyncDeps) {
       const changes = await rematchRoster(d.link, d.students);
       // Rev 23: DOB follows Elvanto. Re-read roster AND students after rematchRoster's grade/gender saves, so saveMany never writes stale rows.
       const dobByPerson = new Map((req.rows as { personId: string; dob?: string }[]).flatMap((r) => (r.dob ? [[r.personId, r.dob] as [string, string]] : [])));
+      let loaded: MatchInput | undefined;
       if (dobByPerson.size) {
         const [roster, all] = await Promise.all([d.link.roster(), d.students.findAllWithGraduated()]);
+        loaded = { roster, students: all };
         const dob = dobFixes(roster, dobByPerson, all, now());
         if (dob.rows.length) await d.students.saveMany(dob.rows.map((s) => ({ ...s, updatedAt: at })));
         if (dob.held) await flag('push-dob-held', pk);
       }
+      await d.newPeople?.rematch(loaded); // L5: never throws; never on the door-search path (no new work at the door)
       return { applied: true, rows: res.rows, matched: {
         auto: changes.filter((c) => c.match === 'auto').length,
         ambiguous: changes.filter((c) => c.match === 'ambiguous').length,

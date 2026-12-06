@@ -1,0 +1,62 @@
+// L6 T15 (AD-Q10, AD-X4 SPA): the January leader-grades banner and the Elvanto leaders missing from YS.
+import { describe, expect, it } from 'vitest';
+import { loadFns } from './helpers/extract-fn';
+
+const JAN = Date.UTC(2027, 0, 15, 2), FEB = Date.UTC(2027, 1, 1, 2);
+function mk(role: string, store: Record<string, string> = {}) {
+  (globalThis as any).__l6store = store;
+  return loadFns(['_newYearBanner', '_nybClose', '_missingLeadersHtml', '_missingLeaderAdd', '_loadMissingLeaders'], `
+    var S = { user: { role: '${role}' }, settings: { ministryConfig: { structure: { timeZone: 'Australia/Brisbane' }, modules: { liveLink: true } } } };
+    var localStorage = { getItem: (k) => globalThis.__l6store[k] ?? null, setItem: (k, v) => { globalThis.__l6store[k] = v; } };
+    var esc = (s) => String(s); var _aS = { missing: null }; var __calls = [], __add = 0;
+    function _lkUuid() { return 'u1'; } function showAddLeader() { __add++; } function renderConnectView() {} function toast() {}
+    var Cache = { del() {} }; async function renderConnect() {}
+    var API = { get: async (p) => { __calls.push(['GET', p]); return { rows: [{ personId: 'p1', firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 9 }, { personId: 'p2', firstName: 'Kim', lastName: 'Sample', gender: 'female', grade: null }], more: 0 }; },
+      post: async (p, b) => { __calls.push(['POST', p, b]); return {}; } };
+    function __st() { return { calls: __calls, add: __add, aS: _aS }; }`,
+  ['_newYearBanner', '_nybClose', '_missingLeadersHtml', '_missingLeaderAdd', '_loadMissingLeaders', '__st']);
+}
+
+describe('L6 January banner', () => {
+  it('shows in January for admin and oversight, not in February, not for a leader, not after close', () => {
+    expect(mk('admin')._newYearBanner(JAN)).toContain("New year: check each leader's grades.");
+    expect(mk('oversight')._newYearBanner(JAN)).toContain('New year');
+    expect(mk('admin')._newYearBanner(FEB)).toBe('');
+    expect(mk('leader')._newYearBanner(JAN)).toBe('');
+    const store: Record<string, string> = {};
+    const f = mk('admin', store);
+    f._nybClose(2027);
+    expect(store['ysc.nyb.2027']).toBe('1');
+    expect(f._newYearBanner(JAN)).toBe('');
+  });
+});
+
+describe('L6 Elvanto leaders missing from YS', () => {
+  it('admin: the fold lists Jordan Codeman with Add; Add posts his names; no grade opens Add Leader', async () => {
+    const f = mk('admin');
+    await f._loadMissingLeaders();
+    const h = f._missingLeadersHtml();
+    expect(h).toContain('In Elvanto as a leader, not in YS (2)');
+    expect(h).toContain('Jordan Codeman');
+    expect(h).toContain('onclick="busy(this, () => _missingLeaderAdd(0))"');
+    expect(h).not.toContain('more</div>');
+    await f._missingLeaderAdd(0);
+    expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/leaders', { requestId: 'u1', fullName: 'Jordan Codeman', gender: 'male', grades: [9] }]);
+    expect(await f._missingLeaderAdd(1)).toBe(false); // opens Add Leader: no Saved tick
+    expect(f.__st().add).toBe(1);
+    f.__st().aS.missing.more = 3;
+    expect(f._missingLeadersHtml()).toContain('In Elvanto as a leader, not in YS (5)');
+    expect(f._missingLeadersHtml()).toContain('<div class="help-text">and 3 more</div>');
+  });
+  it('oversight: no fetch, no fold', async () => {
+    const f = mk('oversight');
+    await f._loadMissingLeaders();
+    expect(f.__st().calls).toEqual([]);
+    expect(f._missingLeadersHtml()).toBe('');
+  });
+});
+
+it('L6 T15: Connect draws the banner and the fold above the not-connected list', async () => {
+  const { extractFn, loadIndexHtml } = await import('./helpers/extract-fn');
+  expect(extractFn(loadIndexHtml(), 'renderConnectView')).toContain('${_newYearBanner(Date.now())}${_missingLeadersHtml()}\n    ${unallocDrop}');
+});

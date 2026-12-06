@@ -242,7 +242,7 @@ describe('T6 ticked leaders', () => {
     let out = '';
     new Function('cap', `var S = { user: ${JSON.stringify(u)}, settings: null }; ${BANDS} ${stubs}
       var _aS = { students: ${JSON.stringify(STUDENTS)}, leaders: ${JSON.stringify(LEADERS)}, allocs: { s1: ['B'] }, gf: new Set(), df: new Set() };
-      var setApp = cap; ${extractFn(HTML, 'renderConnectView')} renderConnectView();`)((h: string) => { out = h; });
+      var setApp = cap; var _cohortModel = () => 'grades-quads'; /* L6 T10 */ function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } /* L6 T15 */ ${extractFn(HTML, 'renderConnectView')} renderConnectView();`)((h: string) => { out = h; });
     return out;
   };
   it('quad oversight: in-quad and blank leaders editable, a ticked senior leader read-only (IA-78, IA-96)', () => {
@@ -374,8 +374,9 @@ describe('T8 accounts', () => {
   it('accounts list: no grade group, preview and group line for quad oversight', () => {
     const src = extractFnRaw(HTML, 'renderAdminView');
     expect(src).toContain("const roleOrder = ['admin','oversight','quad','leader'];");
-    expect(src).toContain("(u.role==='quad'||_isQO(u)) && u.status==='active'");
-    expect(src).toContain("esc(u.email) + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')");
+    const row = extractFnRaw(HTML, '_accRowHtml'); // L6 AD-Q1: the row is its own function
+    expect(row).toContain("(u.role === 'quad' || _isQO(u)) && u.status === 'active'");
+    expect(row).toContain("esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')");
     expect(extractFnRaw(HTML, '_laGroup')).not.toContain("'grade'");
     expect(extractFnRaw(HTML, '_loginActivityBodyHtml')).toContain('const rl = roleBadgeInner(u);');
     expect(HTML).not.toContain('_acctSuggestedGrade');

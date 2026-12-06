@@ -18,7 +18,7 @@ describe('feedNotice', () => {
     const n = row({ toLeaderId: L1, key: 'k1', ref: 's1' });
     expect(n).toMatchObject({ kind: 'dnc', toLeaderId: L1, toUserId: null, key: 'k1', ref: 's1', recipients: [],
       senderId: SYSTEM_SENDER, senderName: '', createdAt: NOW.toISOString() });
-    expect(FEED_KINDS).toEqual(['dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge']);
+    expect(FEED_KINDS).toEqual(['dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'newp_unfinished']); // L5 T2
   });
   it('joins a ref list with commas; more than 50 ids is a text-only row', () => {
     expect(row({ kind: 'dnc_lift', toUserId: U1, ref: ['a', 'b', 'c'] }).ref).toBe('a,b,c');

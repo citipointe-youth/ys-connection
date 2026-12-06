@@ -57,9 +57,9 @@ describe('L3 one status vocabulary', () => {
     [{ status: 'pending', reason: null }, 'Waiting to send'],
     [{ status: 'pending', reason: 'awaiting-approval' }, 'Waiting for the new-person form to be approved.'],
     [{ status: 'claimed' }, 'Sending…'],
-    [{ status: 'sent', type: 'checkIn' }, 'Saved'],
+    [{ status: 'sent', type: 'checkIn' }, 'Checked in'], // L5 CI-Q3
     [{ status: 'sent', type: 'removeFromFlowStep' }, 'Saved'],
-    [{ status: 'sent', type: 'checkIn', reason: 'already' }, 'Saved'],
+    [{ status: 'sent', type: 'checkIn', reason: 'already' }, 'Checked in'],
     [{ status: 'mirror' }, 'Checked in'],
   ];
   for (const role of ['admin', 'quad']) {

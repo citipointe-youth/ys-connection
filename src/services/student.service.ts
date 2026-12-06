@@ -96,6 +96,8 @@ export function makeStudentService(
   // L2 T20b: the T19 accept rules (matched active roster row, console rev 29 with phoneEdit on, the phone gate), so the SPA never
   // offers an edit the batch would refuse. open = per field the latest edit while pending/claimed, or refused/unclear/cancelled in 24 h.
   const OPEN_FINAL_MS = 24 * 3_600_000;
+  // The batch's `mine` rule (link.service.ts phoneEdit check) is already enforced by the only caller, getById: a leader gets
+  // NotFound for a student not connected to them, other roles for one outside studentRecordVisible. So no second check here.
   async function phoneEditOf(actor: Actor, s: Student): Promise<PhoneEditView> {
     const link = offRosterDeps?.link;
     const none: PhoneEditView = { allowed: false, elvantoId: null, open: {} };
@@ -188,7 +190,9 @@ export function makeStudentService(
       if (actor.role !== 'leader' && !studentRecordVisible(actor, s, structure)) throw new NotFoundError('Student not found');
 
       const mark = await gate.forActor(actor);
-      return { ...mark(s, s.id, scopeOf(s)), contactDetail: await gate.contact(s.id), phoneEdit: await phoneEditOf(actor, s) };
+      // Design 8.1: the DNC day and the by-name hint are admin and oversight detail only.
+      const cd = await gate.contact(s.id), contactDetail = actor.role === 'admin' || actor.role === 'oversight' ? cd : { ...cd, dncSince: null, byName: false };
+      return { ...mark(s, s.id, scopeOf(s)), contactDetail, phoneEdit: await phoneEditOf(actor, s) };
     },
 
     async create(actor, input) {

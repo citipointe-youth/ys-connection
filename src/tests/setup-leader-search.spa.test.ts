@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ'], `
-  let html = ''; const focused = [];
+    function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } /* L6 T15 */ 
+  let html = ''; const focused = []; const _cohortModel = () => 'grades-quads'; // L6 T10
   const _aS = { students: [], allocs: {}, gf: new Set(), df: new Set(), lq: ${JSON.stringify(lq)},
     leaders: [{ id: 'l1', fullName: 'Amy Test', grades: [8], gender: 'female' }, { id: 'l2', fullName: 'Ben Sample', grades: [9], gender: 'male' }] };
   const S = { user: { role: ${JSON.stringify(role)}, quad: 'g79' } };

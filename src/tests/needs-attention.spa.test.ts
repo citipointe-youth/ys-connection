@@ -208,8 +208,7 @@ describe('Y6b Admin tab badges use the same counts', () => {
     await f._attnLoad(true);
     expect(f._attnBadges(f.attn)).toEqual({ problems: 7, link: 3 }); // 2026-10-22 B1: one Problems badge
     const h = f._adminTabsHtml('import');
-    expect(h).toContain(`switchAdminTab('problems')">Problems <span class="pill warn">7</span>`);
-    expect(h).toContain(`switchAdminTab('link')">Elvanto link <span class="pill warn">3</span>`);
+    expect(h).toContain(`switchAdminTab('working')">Is it working? <span class="pill warn">10</span>`); // L6 AD-X6: Problems + link in one tab
     expect(h).toContain(`<button class="tbbtn " onclick="switchAdminTab('accounts')">Accounts</button>`);
   });
   it('healthy: no badge anywhere, the tab list is unchanged', async () => {

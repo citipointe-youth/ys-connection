@@ -11,7 +11,7 @@ const at = (ms: number) => ({ rows: [], total: 0, takenAt: new Date(ms).toISOStr
 
 async function load(o: { askAgo?: number; live?: boolean; kinds?: any; dateAt?: number | null; dates?: string[] }) {
   const ask = Date.now() - (o.askAgo ?? 30e3), now = Date.now();
-  const I: any = { gen: 0, hubAsk: ask, hubAskDates: o.dates ?? ['intake|' + D], lkPre: 1 };
+  const I: any = { gen: 0, hubAsk: ask, hubAskDates: o.dates ?? ['intake|' + D], lkPre: 1, hubRetry: true }; // L2-SPA R-2: the one re-ask has gone (l2-hub.spa.test.ts)
   const list = o.dateAt === null ? null : at(o.dateAt ?? now);
   const F = loadFns(['_hubLoad'], `${KINDS}
     const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({}); const LINK = {};
@@ -65,7 +65,8 @@ describe('Refresh waits for the console (F5)', () => {
 describe('Refresh asks then polls', () => {
   it('non-live snapshot keeps the ask open (polls) and records the asked dates', async () => {
     const posts: any[] = [];
-    const I: any = { hub: { lists: { ['intake|' + D]: {}, ['consent|' + D]: {} }, snap: { live: false } } };
+    const OPEN = { rows: [{ key: 'k', status: 'ready' }] }; // L2-SPA CH-Q4: only a list with an open row is asked
+    const I: any = { hub: { lists: { ['intake|' + D]: OPEN, ['consent|' + D]: OPEN }, snap: { live: false } } };
     (globalThis as any).__I = I; (globalThis as any).__posts = posts;
     const F = loadFns(['_hubRefresh'], `
       const _ik = () => globalThis.__I; const _ikDraw = () => {}; const _hubWk = () => 'all';

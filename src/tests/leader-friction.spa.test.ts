@@ -17,7 +17,7 @@ function store(broken = false) {
   } };
 }
 
-const DRAFT_FNS = ['_lkFresh', '_lkKey', '_lkBoot', '_lkClear', '_lkSoftReset', '_lkDraftKey', '_lkDraftGet', '_lkDraftDrop', '_lkOpenGroup',
+const DRAFT_FNS = ['_lkFresh', '_lkKey', '_lkBoot', '_lkClear', '_lkSoftReset', '_lkDraftKey', '_lkDraftGet', '_lkDraftDrop', '_lkOpenGroup', '_lkRfRestore',
   '_lkFormOpen', '_lkRfTick', '_lkRfBack', '_lkReportSend', '_lkAddDays'];
 function draftEnv(broken = false) {
   const { m, ls } = store(broken);
@@ -262,7 +262,7 @@ describe('Y5 leader wording', () => {
   // _lkBanner is checked by what it shows a leader (below): its admin-only line may name the consoles.
   const LEADER_FNS = ['renderLeaderHome', 'renderHome', 'renderStudentView', '_stuResultsHtml', 'renderPrayers', 'renderUpcomingBirthdays',
     'renderBus', 'renderNewYouth', 'renderConnect', 'renderConnectView', 'renderLink', 'renderLinkCheckin', 'renderLinkGroups', 'renderLinkFlows',
-    '_lkListHtml', '_lkDoneRowsHtml', '_lkRowHtml', '_lkPickHtml', '_lkLeadersHtml', '_lkIamListHtml', '_lkGroupsHtml', '_lkReportHtml',
+    '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkDoneRowsHtml', '_lkRowHtml', '_lkPickHtml', '_lkLeadersHtml', '_lkIamListHtml', '_lkGroupsHtml', '_lkReportHtml',
     '_lkWeekBodyHtml', '_lkGroupHtml', '_lkGroupAct', '_lkWeekReports', '_lkReportDateFor', '_lkWeeks', '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml',
     '_lkHomeFlowsHtml', '_lkStepHtml', '_lkRemoveHtml', '_lkOfflineHtml', '_lkStatusText', '_lkStatusHtml', 'showChangeOwnPassword',
     'renderMustChangePassword', 'openMore', 'moreItems'];
@@ -273,16 +273,19 @@ describe('Y5 leader wording', () => {
       expect(lits.filter((l) => /console/i.test(l)), n).toEqual([]);
     }
   });
-  it('rule: the link banner a leader sees never says "console"', () => {
+  // L5 RB-Q4 (round spec 5 Dec, every role): the one offline banner now reads "Console offline since ..." (_lkConsoleLine,
+  // kept out of LEADER_FNS above). It still never names Elvanto or blames the phone.
+  it('rule: the link banner a leader sees never says Elvanto or blames the phone', () => {
     const banner = (role: string) => new Function('role', `
       const S = { user: { role } }; const LINK = { status: null }; const icS = () => ''; const esc = (s) => s; const _lkSeen = (x) => x;
-      ${withPlain(['_lkBanner', '_lkBoss', '_lkOfflineSince'].map((n) => extractFn(HTML, n)).join('\n'))}
+      const _lkTime = () => '7:02 pm'; const _lkDay = () => 'Thu 3 Dec'; const _siteDay = () => '';
+      ${withPlain(['_lkBanner', '_lkBoss', '_lkOfflineSince', '_lkConsoleLine'].map((n) => extractFn(HTML, n)).join('\n'))}
       const LK_OFFLINE_MS = 9e5;
       return _lkBanner;`)(role);
     for (const r of ['grade', 'quad', 'leader']) {
       const st = { console: { online: false, lastSeenAt: '2026-10-20T01:00:00.000Z', consoles: 2 } };
-      expect(banner(r)(['checkIn'], st), r).not.toMatch(/console/i);
-      expect(banner(r)(['submitReport'], st), r).not.toMatch(/console/i);
+      expect(banner(r)(['checkIn'], st), r).toContain('Console offline since');
+      expect(banner(r)(['submitReport'], st), r).not.toMatch(/Elvanto|phone/i);
     }
   });
 });

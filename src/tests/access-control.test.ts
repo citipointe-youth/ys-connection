@@ -243,10 +243,10 @@ describe('T13 grade 6 is junior', () => {
   });
 });
 
-describe('D9: a stored legacy shadow gates as admin only', () => {
+describe('D9 / L6 AD-?2 A: a stored legacy shadow now reads as On', () => {
   const m = MinistryConfigSchema.parse({ modules: { newYouthForms: 'shadow', checkin: 'shadow' } }).modules;
   it.each(ALL_ROLES)('%s', (role) => {
-    expect(canUseNewYouth(actor(role), m.newYouthForms)).toBe(role === 'admin');
-    for (const f of [m.checkin, m.lifegroupReport, m.flows]) expect(modeAllows(actor(role), f)).toBe(role === 'admin');
+    expect(canUseNewYouth(actor(role), m.newYouthForms)).toBe(canUseNewYouth(actor(role), 'on'));
+    for (const f of [m.checkin, m.lifegroupReport, m.flows]) expect(modeAllows(actor(role), f)).toBe(true);
   });
 });

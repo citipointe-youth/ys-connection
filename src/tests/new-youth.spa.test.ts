@@ -69,13 +69,13 @@ describe('New youth SPA', () => {
     }
   });
   it('junior leaders may open the page', () => {
-    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'\]/); // L4 T8
+    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups']/); // L4 T8, L5 CI-?4 B
   });
 });
 
 // Runs the REAL nySend / nyOpen / renderNewYouth etc. from index.html against minimal stubs.
 const FRESH = '{ keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false }';
-const FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_nyDobMask', '_nyDobIso', '_nyDobShow', '_nyDobError', '_nyToday', '_nyDobProblem', '_nyHost', '_nyHostHtml', '_nyHostDraw', '_nyPickHost', '_nyMessage', '_nyErrorText', 'toAuMobile', 'tidyName', '_nyFieldMsgs', '_nyRaw', '_nyShowMsgs', 'nySend', 'nyReset', 'nyOpen', 'nyBack', 'nySibling', 'renderNewYouth'];
+const FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_nyEarlyOn', /* L5 T18 */ '_nyDobMask', '_nyDobIso', '_nyDobShow', '_nyDobError', '_nyToday', '_nyDobProblem', '_nyHost', '_nyHostHtml', '_nyHostDraw', '_nyPickHost', '_nyMessage', '_nyErrorText', 'toAuMobile', 'tidyName', '_nyFieldMsgs', '_nyRaw', '_nyShowMsgs', 'nySend', 'nyReset', 'nyOpen', 'nyBack', 'nySibling', 'renderNewYouth'];
 function harness(post: (path: string, body: any, ms?: number) => Promise<any>, hostName = 'H', picks: any[] = []) {
   const S: any = { user: { role: 'admin' }, page: 'new-youth', settings: { ministryConfig: { modules: { newYouthForms: 'on' } } } };
   const pages: string[] = [];
@@ -244,7 +244,10 @@ describe('leaving the screen mid-send (I2)', () => {
     const t = harness(async () => ({}));
     t.h.NY = fresh({ keep: { firstName: 'Old' }, sibling: true });
     t.h.nyOpen();
-    expect(t.h.NY.keep).toBeNull();
+    expect(t.h.NY.keep).toEqual({ firstName: 'Old' }); // L5 BK-Q5: a half-typed form is kept in memory on re-open
+    t.h.NY = fresh({ keep: { firstName: 'Old' }, result: { student: 'sent', parent: 'sent' }, seen: true });
+    t.h.nyOpen();
+    expect(t.h.NY.keep).toBeNull(); // a seen outcome starts fresh
     expect(t.S.page).toBe('new-youth');
     expect(extractFn(html, 'moreItems')).toContain("open:'nyOpen()'");
     expect(extractFn(html, 'moreItems')).not.toContain('nyReset');
@@ -456,11 +459,11 @@ describe('"New person" is the name the host sees', () => {
     expect(extractFn(html, 'moreItems')).toContain("label:'New person'");
     expect(extractFn(html, 'moreItems')).toContain("id:'new-youth', ic:'plus', label:'New person'"); // F-24(a): the intake entry may say New youth & consent
   });
-  it('Youth Setup shows an Off / Admin only / On select and no checkbox for it', () => {
-    // T10: four selects (New person, Check-in, Lifegroup report, Flow steps), written through _setupSetModule.
-    expect(html).toContain("onchange=\"_setupSetModule('${k}', this.value)\"");
+  it('Youth Setup shows an On/Off switch written through _setupSetModule', () => {
+    // L6 AD-?2 A: four switches (New person, Check-in, Lifegroup report, Flow steps), written through _setupSetModule.
+    expect(html).toContain("`_setupSetModule('${k}', this.checked)`");
     expect(html).not.toContain("_setupSet('modules.newYouthForms', this.checked)");
-    expect(html).toContain("['admin', 'Admin only']");
+    expect(html).not.toContain("['admin', 'Admin only']");
     expect(html).toMatch(/newYouthForms: 'off'/);
     expect(html).toMatch(/\['flows', 'Flow steps'/);
   });

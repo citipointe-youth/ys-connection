@@ -96,6 +96,8 @@ import { makeTrendsService, type TrendsService } from './services/trends.service
 import { makeLifegroupStatsService, type LifegroupStatsService } from './services/lifegroup-stats.service';
 import { makeConnectionAuditService, type ConnectionAuditService } from './services/connection-audit.service';
 import { makeNewYouthService, type NewYouthService } from './services/new-youth.service';
+import { makeNewPersonService, type NewPersonService } from './services/new-person.service';
+import { makeNewPersonKinds } from './services/new-person-alerts';
 import { makeBusService, type BusService } from './services/bus.service';
 import { ingestBusConsentForms } from './services/bus-consent';
 import { makeSetupService, type SetupService } from './services/setup.service';
@@ -105,6 +107,9 @@ import { makeIntakeService, type IntakeService } from './services/link-intake.se
 import { InMemoryLinkIntakeRepository } from './repositories/in-memory/link-intake.repository';
 import { SupabaseLinkIntakeRepository } from './repositories/supabase/supabase.link-intake';
 import type { ILinkIntakeRepository } from './repositories/interfaces/link-intake.repository';
+import { InMemoryNewPersonRepository } from './repositories/in-memory/new-person.repository';
+import { SupabaseNewPersonRepository } from './repositories/supabase/supabase.new-person';
+import type { INewPersonRepository } from './repositories/interfaces/new-person.repository';
 import { makeReconcileService, type ReconcileService } from './services/reconcile.service';
 import { InMemoryReconcileRunRepository } from './repositories/in-memory/reconcile-run.repository';
 import { SupabaseReconcileRunRepository } from './repositories/supabase/supabase.reconcile-run';
@@ -162,6 +167,7 @@ export interface Services {
   connectionAudit: ConnectionAuditService;
   bus: BusService;
   newYouth: NewYouthService;
+  newPeople: NewPersonService; // L5
   link: LinkService;
   sync: SyncService;
   /** T4 (X19): admin Intakes + Consents (GET /link/intake*, POST /link/intake/refresh). */
@@ -245,10 +251,11 @@ export async function buildContainer(): Promise<Container> {
   // Memory mode is dev/test only.
   const bus: IBusRepository = useSupabase ? new SupabaseBusRepository(sql) : new InMemoryBusRepository();
   // Elvanto link.
-  const link: ILinkRepository = useSupabase ? new SupabaseLinkRepository(sql) : new InMemoryLinkRepository();
+  const link: ILinkRepository = useSupabase ? new SupabaseLinkRepository(sql) : new InMemoryLinkRepository({ studentExists: async (id) => !!(await students.findById(id)) });
   const errorLogRepo: IErrorLogRepository = useSupabase ? new SupabaseErrorLogRepository(sql) : new InMemoryErrorLogRepository();
   const reconcileRuns: IReconcileRunRepository = useSupabase ? new SupabaseReconcileRunRepository(sql) : new InMemoryReconcileRunRepository();
   const intakeRepo: ILinkIntakeRepository = useSupabase ? new SupabaseLinkIntakeRepository(sql) : new InMemoryLinkIntakeRepository();
+  const newPeopleRepo: INewPersonRepository = useSupabase ? new SupabaseNewPersonRepository(sql) : new InMemoryNewPersonRepository(); // L5 (0065)
   // Memory has no FK: an entry whose leader is gone reads as archived (Postgres: ON DELETE SET NULL).
   const idChecks: IIdCheckRepository = useSupabase
     ? new SupabaseIdCheckRepository(sql)
@@ -285,12 +292,13 @@ export async function buildContainer(): Promise<Container> {
     users.init(), students.init(), leaders.init(), prayers.init(), notices.init(), noticePush.init(), connections.init(),
     serviceSessions.init(), serviceAttendance.init(),
     lifegroups.init(), lifegroupWeeks.init(), lifegroupAttendance.init(),
-    imports.init(), settings.init(), audit.init(), connectionAudits.init(), bus.init(), idChecks.init(),
+    imports.init(), settings.init(), audit.init(), connectionAudits.init(), bus.init(), idChecks.init(), newPeopleRepo.init(),
   ]);
 
   // ----- Services -----
   const auth = makeAuthService(users);
-  const dnc = makeDnc({ link, intake: intakeRepo, students, settings }); // R1/L2: one shared contact-state cache for every student read
+  const dnc = makeDnc({ link, intake: intakeRepo, students, settings, // L5 (S7): a matched new person reads waiting until a mark
+    newPeople: { waitingStudentIds: async () => new Set(await newPeopleRepo.matchedStudentIds()) } }); // R1/L2: one shared contact-state cache for every student read
   const student = makeStudentService(students, settings, connections, prayers, dnc,
     { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance });
   const leader = makeLeaderService(leaders, settings,
@@ -320,7 +328,7 @@ export async function buildContainer(): Promise<Container> {
     students, leaders, connections,
     serviceSessions, serviceAttendance,
     lifegroups, lifegroupWeeks, lifegroupAttendance,
-    imports, audit, connectionAudits,
+    imports, audit, connectionAudits, link, { repo: newPeopleRepo, notices }, // L5 IA-115
   );
   // Always live (owner 2026-10-12: the ELVANTO_FORMS_LIVE gate was removed; test sends are deleted in Elvanto).
   // Local dev and preview deployments send real forms too.
@@ -333,18 +341,27 @@ export async function buildContainer(): Promise<Container> {
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
-    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link })]);
+    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }),
+    ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc, roster: dnc.roster })]); // L5 T9
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
-  const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent });
+  // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.
+  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, users, dnc, serviceSessions, notices, alerts, errorLog,
+    limiter: new RateLimiter(60, 3_600_000) });
+  const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent, newPeople });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
-    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections });
+    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections, newPeople });
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog });
-  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, dnc, audit: connectionAudit,
+  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, dnc, audit: connectionAudit, newPeople,
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
     jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },
       makeDncFeedJob({ link, connections, students, users, notices }),
+      // L5 (5.9): each idempotent or self-guarded, so each runs on every trigger
+      // N4: the PII purges run before the roster-heavy rematch (one 10 s budget)
+      { name: 'newp-expire', run: () => newPeople.expireEarly(new Date()) }, { name: 'newp-close', run: () => newPeople.closeUnmatched(new Date()) },
+      { name: 'newp-purge', run: () => newPeople.purgeOld(new Date()) }, { name: 'newp-rematch', run: () => newPeople.rematch() },
+      { name: 'newp-nudge', run: () => newPeople.nudgeData(new Date()) },
       // L7 G2-9: last; each job is isolated. A purge leaves one count-only Error log line (review-L7-T8 #3).
       { name: 'busRetention', run: async () => { const n = await busSvc.purgeOldRuns(new Date());
         if (n) await errorLog.record({ category: 'server', code: 'bus-retention', route: 'housekeep:busRetention', count: n }); } }] });
@@ -391,6 +408,7 @@ export async function buildContainer(): Promise<Container> {
     importService, settings: settingsSvc, account, admin, connectionAudit,
     bus: busSvc,
     newYouth,
+    newPeople,
     link: linkSvc,
     sync,
     intake,

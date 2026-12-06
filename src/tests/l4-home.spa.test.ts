@@ -23,7 +23,7 @@ describe('L4 T11 calm Home', () => {
   it('slot under hero, then the attention line', () => {
     const i = HOME.indexOf('/*NEWP-HOOK*/');
     expect(HOME.indexOf('<div class="hero">')).toBeLessThan(i);
-    expect(HOME.slice(i, i + 60)).toContain('_busNewPeopleCard()');
+    expect(HOME.slice(i, i + 100)).toContain('_busNewPeopleCard()'); // L5 T1: the np-slot div sits first on this line
     expect(i).toBeLessThan(HOME.indexOf('_attnSlot('));
     expect(i).toBeLessThan(HOME.indexOf("const followup"));
     expect((SRC.match(/\/\*NEWP-HOOK\*\//g) || []).length).toBe(1);

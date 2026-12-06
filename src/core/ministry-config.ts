@@ -30,10 +30,10 @@ export type MinistryPreset = (typeof MINISTRY_PRESETS)[number];
 
 export type NewYouthMode = 'off' | 'admin' | 'on';
 
-// D9 (2026-10-19): the admin-only state was called 'shadow'. Stored configs, settings files and cached
-// phones still send it, so 'shadow' is read as 'admin' forever.
+// D9 (2026-10-19): the admin-only state was called 'shadow'. L6 (AD-?2 A, Thomas 5 Dec): modules are plain On/Off; the
+// contract enum keeps 'admin', but a stored 'admin' or 'shadow' (old config, settings file, cached phone) reads as 'on'.
 const MODE = z.enum(['off', 'admin', 'on']);
-const unShadow = (v: unknown) => (v === 'shadow' ? 'admin' : v);
+const unShadow = (v: unknown) => (v === 'shadow' || v === 'admin' ? 'on' : v);
 const moduleMode = z.preprocess(unShadow, MODE);
 // A real calendar day, YYYY-MM-DD (2026-02-30 and 2026-13-01 both fail).
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => { const t = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; },'must be a real date, YYYY-MM-DD');
@@ -60,6 +60,8 @@ const ModulesSchema = z.object({
   // 'off' = nobody, 'admin' = the admin login only, 'on' = every role. Off by default.
   // The old boolean is still read (true = on, false = off) so a config stored before this change parses.
   newYouthForms: z.preprocess((v) => (v === true ? 'on' : v === false ? 'off' : unShadow(v)), MODE).default('off'),
+  // L5 (G1-2): New person opens with grade and gender first and leaders hear at once. Needs New person (checked in the service).
+  newPersonEarly: z.enum(['off', 'on']).default('off'),
   // Prayers module (October rework). On by default; when off every prayer route answers 404 and the data is kept.
   prayers: z.boolean().default(true),
   // Notices (2026-10-15): admin/oversight messages to the four quad logins. Off by default; off = every /notices route answers 404.

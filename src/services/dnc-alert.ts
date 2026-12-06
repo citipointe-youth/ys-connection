@@ -69,7 +69,7 @@ export function makeDncKind(deps: DncDeps & { claims: Pick<IAlertSendRepository,
       }
       const items: AlertItem[] = [...mine].map(([leaderId, xs]) => ({
         key: `${xs[0]!.key}+${xs.length}`, leaderId, subs: ctx.subs.filter((s) => s.leaderId === leaderId),
-        payload: { title: DNC_TITLE, body: dncText(xs), tag: 'dnc', screen: 'student', ids: xs.map((x) => x.studentId) },
+        payload: { title: DNC_TITLE, body: dncText(xs), tag: 'dnc', screen: 'dnc', ids: xs.map((x) => x.studentId).slice(0, 10) }, // L2-SPA T-2: the SPA's _navRoute takes 1-10 ids
       }));
       return { skipped: null, items };
     },
@@ -83,7 +83,7 @@ export function makeDncLiftKind(deps: Pick<DncDeps, 'link'>): AlertKind {
       const p = ctx.admins.length ? await planDncLift(deps, ctx.now) : null;
       if (!p) return { skipped: null, items: [] };
       return { skipped: null, items: [{ key: p.key, leaderId: '', once: true, subs: ctx.admins,
-        payload: { title: DNC_TITLE, body: liftText(p.n), tag: 'dnc_lift', screen: 'student', ids: p.ids.slice(0, 50) } }] }; // the bulk cap
+        payload: { title: DNC_TITLE, body: liftText(p.n), tag: 'dnc_lift', screen: 'dnclift', ids: p.ids.slice(0, 10) } }] }; // L2-SPA T-2: the lift list; _navRoute takes 1-10 ids
     },
   };
 }

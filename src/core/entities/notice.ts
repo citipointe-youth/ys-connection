@@ -6,7 +6,7 @@ export const NOTICE_QUADS = ['b79', 'g79', 'b1012', 'g1012'] as const;
 export type NoticeQuad = (typeof NOTICE_QUADS)[number];
 
 // L1 (F-02, 0063): the in-app feed rides on notices. 'notice' = an admin notice; the rest are system rows.
-export const FEED_KINDS = ['dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge'] as const;
+export const FEED_KINDS = ['dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'newp_unfinished'] as const; // L5 T2: + newp_unfinished (0065)
 export type FeedKind = (typeof FEED_KINDS)[number];
 export type NoticeKind = 'notice' | FeedKind;
 export const SYSTEM_SENDER = 'system';

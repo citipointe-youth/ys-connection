@@ -7,7 +7,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkTellAdmin', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
   '_lkBanner', '_lkKey', '_lkQGet', '_lkQSet', '_lkUuid', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkSending', '_lkMerge', '_lkApply',
   '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_stHtml', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
-  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
+  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkConsoleLine', '_lkReportBtn', '_lkRfRestore', '_lkFlowShort', '_lkCallText', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
   '_lkSwitchGuard', '_lkSwitchLeader', '_lkIamPick', '_lkIamListHtml', '_lkIamFilter', '_lkLoadLeaders', '_lkIamUse', '_lkMyName', '_lkAddDays',
@@ -17,7 +17,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
-  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkAdmMatchHtml', '_lkAdmCreate', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
+  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkAdmCreate', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
   '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_lkYpAdd', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
@@ -129,7 +129,7 @@ describe('F1.1 switch and More entries', () => {
     expect(ids('oversight', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('quad', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('grade', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
-    expect(ids('leader', 'on')).toEqual(['link-checkin']);
+    expect(ids('leader', 'on')).toEqual(['link-checkin', 'link-groups']); // L5 CI-?4 B: a junior leader's Lifegroups
     expect(ids('admin', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'admin')).toEqual([]);
     for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'off')).toEqual([]);
@@ -137,15 +137,15 @@ describe('F1.1 switch and More entries', () => {
     // each entry by its own switch
     expect(ids('grade', 'off', { lifegroupReport: 'on' })).toEqual(['link-groups']);
     expect(ids('grade', 'off', { flows: 'on', checkin: 'on' })).toEqual(['link-checkin', 'link-flows']);
-    expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual([]);
+    expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual(['link-groups']); // L5 CI-?4 B (no Flow steps)
   });
-  it('Youth Setup shows four Off / Admin only / On selects with plain labels, and the draft keeps all four keys', () => {
-    expect(html).toContain("onchange=\"_setupSetModule('${k}', this.value)\"");
+  it('Youth Setup shows four On/Off switches with plain labels, and the draft keeps all four keys', () => { // L6 AD-?2 A
+    expect(html).toContain("`_setupSetModule('${k}', this.checked)`");
     for (const label of ["'New person'", "'Check-in'", "'Lifegroup report'", "'Flow steps'"]) expect(html).toContain(label);
     expect(html).toContain("checkin: 'off', lifegroupReport: 'off', flows: 'off'");
   });
   it('D9: the admin-only state is "admin" ("Admin only"); a legacy "shadow" still reads as admin only', () => {
-    expect(html).toContain("[['off', 'Off'], ['admin', 'Admin only'], ['on', 'On']]");
+    expect(html).not.toContain("'Admin only'"); // L6 AD-?2 A: Youth Setup is plain On/Off; a stored admin still reads admin-only here until the server maps it (T4)
     expect(html).not.toContain("'Shadow (admin only)'");
     for (const role of ['admin', 'oversight', 'grade']) {
       expect(makeEnv({ role, mode: 'shadow' }).fns._linkOn(), role).toBe(role === 'admin');
@@ -156,7 +156,7 @@ describe('F1.1 switch and More entries', () => {
   });
   it('link pages are routed, and a junior leader may open the door screen only', () => {
     expect(html).toContain("else if (String(p).indexOf('link-') === 0) await renderLink(p);");
-    expect(html).toContain("['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin'"); // L4 T8
+    expect(html).toContain("['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin'"); // L4 T8, L5 CI-?4 B
   });
 });
 
@@ -210,7 +210,7 @@ describe('A3 / X9 lines by action type', () => {
     expect(t({ status: 'refused', type: 'checkOut', reason: 'no-room' })).toBe('Checked in with no room, so there is nothing to check out.'); // T6 (2026-10-21)
     expect(t({ status: 'refused', type: 'checkIn', reason: 'no-room' })).toBe("No check-in room found for this person. Tap again in a few minutes, or check in on the kiosk.");
     expect(t({ status: 'sent', type: 'completeStep', reason: 'already' })).toBe("Done once already. If it's back on the list, tell the admin."); // L3 WD-X1: four states (a grade login)
-    expect(t({ status: 'sent', type: 'checkIn', reason: 'already' })).toBe('Saved'); // L3 WD-X1: four states
+    expect(t({ status: 'sent', type: 'checkIn', reason: 'already' })).toBe('Checked in'); // L5 CI-Q3: door words
   });
   it('S1: a shadow capability no longer raises a practice banner (practice mode is gone)', () => {
     const st = (caps: any) => ({ console: { lastSeenAt: '2026-10-16T06:12:00.000Z', online: true, inWindow: true, pollSeconds: 60,
@@ -226,13 +226,13 @@ describe('F1.1 _lkBanner', () => {
   it('offline shows the last-seen time', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-16T09:00:00.000Z'));
     try {
-      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('No link to Elvanto since 4:12 pm. Your taps send later. Use the kiosk too.'); // fix16 F-12 wording
+      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('Console offline since Fri 16 Oct. Check the console PC.'); // L5 RB-Q4: over 2 h, the day
     } finally { vi.useRealTimers(); }
   });
   it('T-17 / APP-52: a last-seen time on another day carries the day', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-19T00:00:00.000Z')); // Mon 10:00 Brisbane
     try {
-      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('No link to Elvanto since Fri 16 Oct, 4:12pm.'); // fix16 F-12 wording
+      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('Console offline since Fri 16 Oct. Check the console PC.'); // L5 RB-Q4
       const h = makeEnv();
       h.get().LINK.status = st({ online: false });
       expect(h.fns._lkLastSeen()).toBe('Fri 16 Oct, 4:12pm');
@@ -753,18 +753,16 @@ describe('F1.3 door', () => {
     expect(extractFn(html, '_lkFresh')).not.toContain("grade: 'all'");
   });
   it('T7: the door has a big search bar and no grade select; the leaders button comes after the list', () => {
-    const f = extractFn(html, '_lkPaintDoor');
+    const f = extractFn(html, '_lkPaintDoor').replace('${_lkSearchHtml()}', extractFn(html, '_lkSearchHtml')); // L5 T13: the search is its own helper
     expect(f).toContain('<div class="sbar"><input class="lk-big" id="lk-search"'); // UI standard D: the shared search bar
     expect(f).not.toContain('<select');
     expect(f.indexOf('id="lk-list"')).toBeLessThan(f.indexOf('_lkOpenLeaders()'));
     expect(f.indexOf('id="lk-search"')).toBeLessThan(f.indexOf('id="lk-list"'));
   });
-  it('the New person button sits directly above the Checked in label, not at the bottom of the door', () => {
+  it('L5 CI-X1: New person is "+ First time here" above the search (l5-door.spa.test.ts), not in the list', () => {
     const list = extractFn(html, '_lkListHtml');
-    expect(list.indexOf('onclick="nyOpen()"')).toBeGreaterThan(-1);
-    expect(list.indexOf('onclick="nyOpen()"')).toBeLessThan(list.indexOf('Checked in ·'));
-    expect(list.indexOf('onclick="nyOpen()"')).toBeGreaterThan(list.indexOf('Type a name to check someone in.'));
-    expect(extractFn(html, '_lkPaintDoor')).not.toContain('nyOpen()');
+    expect(list).not.toContain('nyOpen()');
+    expect(extractFn(html, '_lkPaintDoor')).toContain('_lkFirstTimeBtn()');
     expect(html).not.toMatch(/Slow: Search Elvanto|_lkEs|id="lk-es"/); // the door's slow Elvanto search is gone
     expect(extractFn(html, '_lkPaintDoor')).not.toContain('lk-es');
   });
@@ -902,14 +900,14 @@ describe('F1.3 door', () => {
   it('a row whose newest action is mine shows Undo; others show Check in / Check out', () => {
     const h = setup();
     expect(strip(h.fns._lkRowHtml(people[2]))).toContain('Undo');
-    expect(strip(h.fns._lkRowHtml(people[2]))).toContain('Check out'); // B6: every checked-in row
+    expect(strip(h.fns._lkRowHtml(people[2]))).not.toContain('Check out'); // L5 CI-Q4: Check out once it lands
     expect(strip(h.fns._lkRowHtml(people[4]))).toContain('Check out');
     expect(strip(h.fns._lkRowHtml(people[0]))).toContain('Check in');
     h.fns._lkCheck(P(1), 'checkIn');
     const merged = h.fns._lkMerge(h.get().LINK.people[SVC.serviceTimeId].people, h.fns._lkQGet(), SVC.serviceTimeId);
     const row = strip(h.fns._lkRowHtml(merged[0]));
     expect(row).toContain('Undo');
-    expect(row).toContain('Sending…'); // door-retap.spa.test.ts: Waiting to send once settled
+    expect(row).toContain('Checking in…'); // L5 CI-Q3
   });
   it('B6 / T-30: Undo only while queued or pending; a sent check-in (mine) shows Check out only', () => {
     const h = setup();
@@ -919,7 +917,7 @@ describe('F1.3 door', () => {
     expect(row).toContain('Check out');
     const claimed = strip(h.fns._lkRowHtml({ ...people[2]!, action: { ...people[2]!.action, status: 'claimed' } }));
     expect(claimed).not.toContain('Undo');
-    expect(claimed).toContain('Check out');
+    expect(claimed).not.toContain('Check out'); // L5 CI-Q4: Check out once it lands
     h.fns._lkCheck(P(1), 'checkIn');
     const merged = h.fns._lkMerge(h.get().LINK.people[SVC.serviceTimeId].people, h.fns._lkQGet(), SVC.serviceTimeId);
     const q = strip(h.fns._lkRowHtml(merged[0]));
@@ -1128,7 +1126,7 @@ describe('F1.4 leader sheet', () => {
   });
   it('checked in = Done (no box); no personId = greyed Not linked (no box); the rest get a box', () => {
     const r = rowsOf(setup());
-    expect(r[1]).toContain('lk-done-ic'); expect(r[1]).not.toContain('lk-box'); expect(strip('<' + r[1])).toContain('Saved'); expect(r[1]).toContain('data-ic="check"');
+    expect(r[1]).toContain('lk-done-ic'); expect(r[1]).not.toContain('lk-box'); expect(strip('<' + r[1])).toContain('Checked in'); /* L5 CI-Q3 */ expect(r[1]).toContain('data-ic="check"');
     expect(r[3]).toContain(' dis"'); expect(r[3]).toContain('Not linked'); expect(r[3]).not.toContain('class="lk-box"');
     expect(r[0]).toContain('class="lk-box"'); expect(r[2]).toContain('class="lk-box"');
   });
@@ -1451,7 +1449,7 @@ describe('F2 lifegroup report', () => {
     expect(q[0].payload).toEqual({ groupId: G(1), date: '2026-10-13', didNotMeet: false, attendees: [P(61)], guests: 99, notesPrivate: false, serviceTimeId: P(50) });
     expect(h.get().LINK.rf).toBeNull();
     expect(h.fns._lkGroupAct(h.get().LINK.groups[0]).status).toBe('queued');
-    expect(strip(h.fns._lkGroupHtml(h.get().LINK.groups[0]))).toContain('Waiting to send'); // L3 WD-X1: four states
+    expect(strip(h.fns._lkGroupHtml(h.get().LINK.groups[0]))).toContain('Sent…'); // L5 CI-Q7: one card
     h.fns._lkReportUndo();
     expect(h.fns._lkQGet()).toEqual([]);
     // a blank note is sent as null; "No service" as null
@@ -1550,7 +1548,8 @@ describe('F2 lifegroup report', () => {
     h.fns._lkYpAdd(P(64));
     expect(h.fns._lkQGet().at(-1)).toMatchObject({ type: 'addGroupMember', payload: { groupId: G(1), personId: P(64) } });
     expect(L.rf.ticks[P(64)]).toBe(true);
-    expect(h.fns._lkRfListHtml(L.groups[0])).toContain('Added · syncing to Elvanto');
+    expect(h.fns._lkRfListHtml(L.groups[0])).toContain('Added</small>'); // L5 WD-B3: then the four-state line
+    expect(h.fns._lkRfListHtml(L.groups[0])).not.toContain('syncing to Elvanto');
     expect(h.fns._lkRfBarText()).toContain('1 here');
   });
   it('the report form: First Last A-Z with leaders first, no pre-ticks, Private? unticked, Update on an edit', () => {
@@ -1702,7 +1701,7 @@ describe('F3 flow steps', () => {
     const sheet = h.calls.modals[0]!;
     expect(sheet).toContain('href="sms:0412345678');
     expect(sheet).toContain('body=Hey%20Sam%20');
-    expect(strip(sheet)).toContain('Text Sam · 0412 345 678');
+    expect(strip(sheet)).toContain('Sam · 0412 345 678CallText'); // L5 CI-Q9: a Call step gets Call beside Text
     expect(sheet).not.toContain('id="lk-assign"');
     expect(sheet).not.toContain('_lkReassign');
     expect(sheet).not.toContain('_lkAssign');
@@ -1724,7 +1723,7 @@ describe('F3 flow steps', () => {
     expect(strip(nob.calls.modals[0]!)).toContain('Assigned to: Nobody');
     const par = setup('L1', [row(1, { name: 'Sam Lee', mobile: '0412345678', mobileIsParent: true })]);
     par.fns._lkOpenStep(F(1));
-    expect(strip(par.calls.modals[0]!)).toContain('Text Parent · 0412 345 678');
+    expect(strip(par.calls.modals[0]!)).toContain('Parent · 0412 345 678CallText') // L5 CI-Q9;
     const none = setup('L1', [row(1, { personId: null })]);
     none.fns._lkOpenStep(F(1));
     expect(strip(none.calls.modals[0]!)).toContain("can't be assigned yet"); // plain pass: a grade login
@@ -2136,9 +2135,9 @@ describe('F3 flow steps', () => {
   });
   it('R8 console offline: red line on the flows banner for admin/oversight only', () => {
     const st = { console: { lastSeenAt: new Date(Date.now() - 20 * 60000).toISOString(), online: false, capabilities: {} } };
-    expect(strip(boss().fns._lkBanner(['completeStep'], st))).toContain('No link to Elvanto since'); // fix16 F-12 wording
-    expect(boss().fns._lkBanner(['completeStep'], st)).toContain('lk-alert bad');
-    expect(strip(setup().fns._lkBanner(['completeStep'], st))).not.toContain('No link to Elvanto'); // fix16 F-12: leaders get the pill only
+    expect(strip(boss().fns._lkBanner(['completeStep'], st))).toContain('Console offline since'); // L5 RB-Q4
+    expect(boss().fns._lkBanner(['completeStep'], st)).toContain('lk-alert warn'); // L5 RB-Q4: red only after 2 h
+    expect(strip(setup().fns._lkBanner(['completeStep'], st))).toContain('Console offline since'); // L5 RB-B7: leaders get it too
     const fresh = { console: { lastSeenAt: new Date(Date.now() - 5 * 60000).toISOString(), online: true, inWindow: true, capabilities: {} } };
     expect(strip(boss().fns._lkBanner(['completeStep'], fresh))).not.toContain('offline');
   });
@@ -2470,7 +2469,7 @@ describe('T-46 UI minors', () => {
     expect(html).toMatch(/\.lk-filters\.wrap\{flex-wrap:wrap\}/);
     expect(extractFn(html, '_lkAdmLogHtml')).toContain('<div class="lk-filters wrap"><input type="date"');
     expect(html).toMatch(/\.lk-sticky\{position:sticky;top:var\(--hdr-h,0px\)/);
-    expect(extractFn(html, '_lkPaintDoor')).toContain('<div class="lk-sticky">');
+    expect(extractFn(html, '_lkSearchHtml')).toContain('<div class="lk-sticky">'); // L5 T13: the search is its own helper
     expect(extractFn(html, '_positionNprog')).toContain("setProperty('--hdr-h'");
   });
   it('APP-63: the admin page words modes, statuses, lists and outcomes (no raw codes)', () => {
