@@ -1,5 +1,5 @@
 // L2-SPA: contact line, contact dot, DNC routing, No consent mark (Tasks 1, 2, 3, 5, 6).
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const STYLE = loadIndexHtml().match(/<style>([\s\S]*?)<\/style>/)![1];
@@ -175,5 +175,87 @@ describe('L2-SPA T5 DNC routing', () => {
     f._bell.shown = [{ id: 'n3', kind: 'dnc_lift', ref: null }];
     f._bellTap(0);
     expect(f.E.calls).toEqual([]);
+  });
+});
+
+// ---- Task 6: "No consent mark (n)" section and the hide switch (7, I-3) ----
+const AT = '2026-12-05T01:00:00.000Z';
+function nc(o: { role?: string; patch?: (p: string, b: any) => Promise<any> } = {}) {
+  (globalThis as any).__l2c = { patches: [] as any[], opened: [] as string[], errs: [] as any[], els: {} as Record<string, any>, renders: 0 };
+  return loadFns(['esc', 'icS', '_icJs', 'busy', '_ncMarkHtml', '_ncHideSave', '_ncMarkLoad'], `
+    var E = globalThis.__l2c; const IC = {};
+    var S = { user: { role: ${JSON.stringify(o.role ?? 'admin')} }, settings: null };
+    var _adminData = { settings: { updatedAt: '${AT}', ministryConfig: { hideUnmarkedPhones: false, elvanto: { baseUrl: 'https://x.elvanto.com.au' } } } };
+    var __patch = globalThis.__l2cPatch;
+    var API = { patch: (p, b) => { E.patches.push([p, JSON.parse(JSON.stringify(b))]); return __patch(p, b); }, get: async () => E.list || [] };
+    var Cache = { del() {} };
+    function renderAdmin() { E.renders++; }
+    var document = { getElementById: (id) => E.els[id] || null, createElement: () => ({ className: '', textContent: '', setAttribute() {} }) };
+  `, ['_ncMarkHtml', '_ncHideSave', '_ncMarkLoad', 'S', '_adminData', 'E']);
+}
+function btnEl() {
+  const b: any = { innerHTML: '', attrs: {}, after: [] as any[], setAttribute(k: string, v: string) { this.attrs[k] = v; }, removeAttribute(k: string) { delete this.attrs[k]; },
+    nextElementSibling: null, insertAdjacentElement(_w: string, el: any) { this.after.push(el); } };
+  return b;
+}
+const stu = (n: number, extra: any = {}) => ({ id: U(n), firstName: 'Sample', lastName: 'Codeman' + n, gender: 'female', grade: 9, contact: 'unmarked', elvantoId: U(100 + n), ...extra });
+
+describe('L2-SPA T6 No consent mark', () => {
+  beforeEach(() => { (globalThis as any).__l2cPatch = async (_p: string, b: any) => ({ updatedAt: '2026-12-05T02:00:00.000Z', ministryConfig: b.ministryConfig }); });
+  it('non-admin draws nothing', () => {
+    for (const role of ['oversight', 'quad', 'leader']) expect(nc({ role })._ncMarkHtml([stu(1)], nc()._adminData.settings)).toBe('');
+  });
+  it('n = 0 draws nothing', () => expect(nc()._ncMarkHtml([stu(1, { contact: 'ok' })], {})).toBe(''));
+  it('3 unmarked of 5 -> No consent mark (3), a collapsed details', () => {
+    const f = nc();
+    const h = f._ncMarkHtml([stu(1), stu(2), stu(3), stu(4, { contact: 'ok' }), stu(5, { contact: 'dnc' })], f._adminData.settings);
+    expect(h).toContain('No consent mark (3)');
+    expect(h).toMatch(/^<details/);
+    expect(h).not.toMatch(/<details[^>]* open/);
+    expect(h).toContain('Hide phones with no consent mark');
+  });
+  it('60 -> 50 tiles + and 10 more', () => {
+    const f = nc();
+    const h = f._ncMarkHtml(Array.from({ length: 60 }, (_, i) => stu(i + 1)), f._adminData.settings);
+    expect((h.match(/Open in YS/g) || []).length).toBe(50);
+    expect(h).toContain('and 10 more');
+  });
+  it('Open in Elvanto href built and escaped; omitted for a blank baseUrl or no elvantoId', () => {
+    const f = nc();
+    const h = f._ncMarkHtml([stu(1, { elvantoId: 'a&b' })], f._adminData.settings);
+    expect(h).toContain('href="https://x.elvanto.com.au/admin/people/person/?id=a%26b"');
+    expect(h).toContain('target="_blank" rel="noopener"');
+    expect(f._ncMarkHtml([stu(1)], { ministryConfig: { elvanto: { baseUrl: '' } } })).not.toContain('Open in Elvanto');
+    expect(f._ncMarkHtml([stu(1, { elvantoId: null })], f._adminData.settings)).not.toContain('Open in Elvanto');
+  });
+  it('no phone text on tiles even when the item carries them', () => {
+    const f = nc();
+    const h = f._ncMarkHtml([stu(1, { mobile: '0400000021', parentPhone: '0400000022', parentName: 'Pat Codeman' })], f._adminData.settings);
+    expect(h).not.toContain('0400000021'); expect(h).not.toContain('0400000022'); expect(h).not.toContain('Pat Codeman');
+    expect(h).toContain('Sample Codeman1');
+  });
+  it('switch save body deep-equals { ministryConfig: { hideUnmarkedPhones }, expectUpdatedAt }; reply stored; Saved tick', async () => {
+    const f = nc(), b = btnEl();
+    await f._ncHideSave(b, true);
+    expect(f.E.patches).toEqual([['/settings', { ministryConfig: { hideUnmarkedPhones: true }, expectUpdatedAt: AT }]]);
+    expect(f._adminData.settings.updatedAt).toBe('2026-12-05T02:00:00.000Z');
+    expect(f.S.settings.updatedAt).toBe('2026-12-05T02:00:00.000Z');
+    expect(b.innerHTML).toContain('Saved');
+  });
+  it('409 draws the server text and a Reload button; no Saved tick', async () => {
+    (globalThis as any).__l2cPatch = async () => { const e: any = new Error('Setup changed on another device. Reload.'); e.status = 409; throw e; };
+    const f = nc(), b = btnEl();
+    f.E.els['nc-hide-err'] = { innerHTML: '' };
+    await f._ncHideSave(b, true);
+    expect(b.innerHTML).not.toContain('Saved');
+    expect(b.after.map((x: any) => x.textContent).join()).toContain('Setup changed on another device. Reload.');
+    expect(f.E.els['nc-hide-err'].innerHTML).toContain('Reload');
+  });
+  it('_ncMarkLoad fills #nc-mark from /students (admin only)', async () => {
+    const f = nc();
+    f.E.list = [stu(1), stu(2)];
+    f.E.els['nc-mark'] = { innerHTML: '' };
+    await f._ncMarkLoad();
+    expect(f.E.els['nc-mark'].innerHTML).toContain('No consent mark (2)');
   });
 });

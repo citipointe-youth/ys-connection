@@ -4247,6 +4247,48 @@ async function renderSystemCheck() {
   const u = document.getElementById('unsent-list'); // UI diff review L3: the intake template has an #unsent-list too
   if (fix && log && log.parentNode === el.parentNode) el.parentNode.insertBefore(el, u && u.parentNode === el.parentNode ? u : log);
 }
+// L2-SPA T6 (L2-design 7, I-3): Is it working? > "No consent mark (n)": admin only, collapsed, hidden at 0. L6's #nc-mark hook
+// (/*NOCONSENT-HOOK*/) holds it; _ncMarkLoad() is called beside renderSystemCheck(). Tiles: name, gender, grade and two links,
+// never a phone or parent detail. The switch saves ministryConfig.hideUnmarkedPhones with L6's expectUpdatedAt.
+async function _ncMarkLoad() {
+  if (!document.getElementById('nc-mark') || !S.user || S.user.role !== 'admin') return;
+  let list = null;
+  try { list = await API.get('/students'); } catch (e) { return; }
+  const el = document.getElementById('nc-mark');
+  if (el) el.innerHTML = _ncMarkHtml(list, (_adminData && _adminData.settings) || S.settings || {});
+}
+function _ncMarkHtml(list, cfg) {
+  if (!S.user || S.user.role !== 'admin') return '';
+  const un = (list || []).filter((s) => s && s.contact === 'unmarked');
+  if (!un.length) return '';
+  const mc = (cfg && cfg.ministryConfig) || {}, base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
+  const elv = /^https:\/\//i.test(base) ? base : '';
+  const tile = (s) => {
+    const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim(), sub = [s.gender || '', s.grade == null ? '' : 'Gr ' + s.grade].filter(Boolean).join(' · ');
+    const go = elv && s.elvantoId ? `<a class="btn btn-secondary btn-sm" href="${esc(elv + '/admin/people/person/?id=' + encodeURIComponent(s.elvantoId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '';
+    return `<div class="pe-row" style="flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span style="flex:1;min-width:140px"><b>${esc(nm)}</b> <span class="lk-d">${esc(sub)}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_stuOpen(${_icJs(s.id)})">Open in YS</button>${go}</div>`;
+  };
+  const on = !!mc.hideUnmarkedPhones, n = un.length;
+  return `<details style="margin:0 0 var(--s3)"><summary class="lk-sec" style="min-height:44px;cursor:pointer">No consent mark (${n})</summary>`
+    + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
+    + un.slice(0, 50).map(tile).join('') + (n > 50 ? `<p class="lk-d">and ${n - 50} more</p>` : '') + '</details>';
+}
+// DS-Q20: busy() draws Saved only on a resolved PATCH; a refusal shows the server text (409: plus Reload) and puts the switch back.
+async function _ncHideSave(btn, on) {
+  const cur = (_adminData && _adminData.settings) || S.settings || {};
+  const err = document.getElementById('nc-hide-err'); if (err) err.innerHTML = '';
+  try {
+    await busy(btn, async () => {
+      const res = await API.patch('/settings', { ministryConfig: { hideUnmarkedPhones: on }, expectUpdatedAt: cur.updatedAt });
+      Cache.del('/settings');
+      S.settings = res;
+      if (_adminData) _adminData.settings = res;
+    });
+  } catch (e) {
+    const box = document.getElementById('nc-hide'); if (box) { box.checked = !on; box.parentNode.classList.toggle('on', !on); }
+    if (e && e.status === 409 && err) err.innerHTML = `<button type="button" class="btn btn-secondary btn-sm" onclick="Cache.del('/settings');renderAdmin()">Reload</button>`;
+  }
+}
 /* ── END SETUP MODULE ── */
 
 function renderLogin() {
