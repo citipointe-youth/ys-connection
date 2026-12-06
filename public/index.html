@@ -4278,7 +4278,7 @@ async function renderSystemCheck() {
 async function _ncMarkLoad() {
   if (!document.getElementById('nc-mark') || !S.user || S.user.role !== 'admin') return;
   let list = null;
-  try { list = await API.get('/students'); } catch (e) { return; }
+  try { list = await API.get('/students'); } catch { return; }
   const el = document.getElementById('nc-mark');
   if (el) el.innerHTML = _ncMarkHtml(list, (_adminData && _adminData.settings) || S.settings || {});
 }
@@ -15734,7 +15734,7 @@ async function _hubLoad(quiet) {
       const [m, , key] = k.split('|'), [sub, bi] = String(key).split(':'), x = m === 'form' && unr.find((y) => y.subId === sub);
       if (m !== 'form') continue;
       const b = bi !== undefined && x && (x.blocks || []).find((y) => String(y.i) === bi);
-      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) { delete I.decl[k]; if (I.declAt) delete I.declAt[k]; }
+      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) { delete I.decl[k]; delete dAt[k]; }
     }
   } catch (e) {
     if (_ik() === I && I.gen === gen) {
@@ -16163,7 +16163,7 @@ function _cwNext() {
 }
 function _hubPage() {
   const I = _ik(), st = _ikSt(), at = _hubCheckedAt(), L = (I.hub && I.hub.lists) || {};
-  const wk = [_hubNewest(L, 'consent'), _hubNewest(L, 'intake')].filter(Boolean)[0], wd = wk && wk.split('|'); // CH-Q3: the push's sheet, newest consent date first
+  const wk = _hubNewest(L, 'consent') || _hubNewest(L, 'intake'), wd = wk && wk.split('|'); // CH-Q3: the push's sheet, newest consent date first
   if (!I.hub) return I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="_hubLoad(false)">Try again</button>` : progBar('Loading');
   return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
     + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? (I.hubWeek && I.hubWeek.y > 1 ? 'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y : 'Updating…') + (I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
