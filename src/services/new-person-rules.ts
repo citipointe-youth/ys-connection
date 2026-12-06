@@ -6,7 +6,8 @@ import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
 import type { Actor } from '../core/entities/user';
 import type { Leader } from '../core/entities/leader';
 import { cohortScoped, quadGenderOf, quadGradesOf, seesAll, type StructureScope } from './access-control';
-import { brisbaneToday, nameKey, serviceDay, addDays } from './link-rules';
+import { brisbaneToday, genderFits, nameKey, serviceDay, addDays } from './link-rules';
+import type { LinkRosterRow } from '../core/link-types';
 import { computeTerms, saturdayOf } from './terms';
 
 export const NAME_KEEP_DAYS = 30;
@@ -91,4 +92,42 @@ export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Da
     }
   }
   return [...out.values()];
+}
+
+export interface MatchStep { id: string; personId?: string; studentId?: string; returning?: boolean }
+const LONG_GENDER = { m: 'male', f: 'female' } as const;
+
+/**
+ * L5-design 5.6 + IA-101. For each pending record (sent, no student): 1. find the person (when personId is null) among active
+ * student roster rows with the same name key, a fitting gender, a grade in the record's band (or no grade), not the person of
+ * another record; one = take it, more = keep those with the record's grade, one left = take it, else no step. 2. find the
+ * student (when the person is known): the roster row's student, if it exists; returning = the student is older than the record.
+ * `taken` = every record's personId; each step adds its person, so two records with one name key never share a person.
+ * ponytail: a new person with the same folded full name, gender and band as one existing roster student is taken as that
+ * student (the risk autoMatch already accepts); a salted or admin-confirmed match if that ever bites.
+ */
+export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], students: { id: string; createdAt: string }[],
+  taken: Set<string>, structure?: StructureScope): MatchStep[] {
+  const byPerson = new Map(roster.map((r) => [r.personId, r]));
+  const studentById = new Map(students.map((s) => [s.id, s]));
+  const out: MatchStep[] = [];
+  for (const rec of pending) {
+    if (!rec.sentAt || rec.studentId) continue;
+    const step: MatchStep = { id: rec.id };
+    let personId = rec.personId;
+    if (!personId && rec.nameKey) {
+      const quads = newPersonQuads(rec.grade, rec.gender, structure);
+      const want = rec.gender ? LONG_GENDER[rec.gender] : null;
+      const hits = roster.filter((r) => r.active && r.kind === 'student' && !taken.has(r.personId) && genderFits(want, r.gender)
+        && (r.grade === null || newPersonQuads(r.grade, rec.gender, structure).some((q) => quads.includes(q)))
+        && nameKeyHash(r.firstName, r.lastName) === rec.nameKey);
+      const pick = hits.length === 1 ? hits : hits.filter((r) => r.grade === rec.grade);
+      if (pick.length === 1) { personId = step.personId = pick[0]!.personId; taken.add(personId); }
+    }
+    const sid = personId ? byPerson.get(personId)?.studentId : null;
+    const student = sid ? studentById.get(sid) : undefined;
+    if (student) { step.studentId = student.id; step.returning = student.createdAt < rec.createdAt; }
+    if (step.personId || step.studentId) out.push(step);
+  }
+  return out;
 }
