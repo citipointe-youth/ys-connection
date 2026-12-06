@@ -190,7 +190,9 @@ export function makeStudentService(
       if (actor.role !== 'leader' && !studentRecordVisible(actor, s, structure)) throw new NotFoundError('Student not found');
 
       const mark = await gate.forActor(actor);
-      return { ...mark(s, s.id, scopeOf(s)), contactDetail: await gate.contact(s.id), phoneEdit: await phoneEditOf(actor, s) };
+      // Design 8.1: the DNC day and the by-name hint are admin and oversight detail only.
+      const cd = await gate.contact(s.id), contactDetail = actor.role === 'admin' || actor.role === 'oversight' ? cd : { ...cd, dncSince: null, byName: false };
+      return { ...mark(s, s.id, scopeOf(s)), contactDetail, phoneEdit: await phoneEditOf(actor, s) };
     },
 
     async create(actor, input) {

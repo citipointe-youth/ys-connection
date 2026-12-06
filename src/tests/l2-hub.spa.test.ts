@@ -2,6 +2,7 @@
 // Visitor on the no-parent flag, unclear age. Fictional names only.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
+import { DECLINED_REFUSAL } from '../services/link-intake.service';
 
 const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^const HUB_INACT = [\s\S]*?^};$/m)![0];
@@ -101,7 +102,8 @@ describe('L2-SPA T7 declines follow the server', () => {
   });
 
   // Review Focus 3: Save all started on a declined row.
-  const MSG = 'This one is declined. Undo the decline first.';
+  const MSG = DECLINED_REFUSAL;
+  it('merge review nit 6: the SPA matches the server refusal text exactly', () => expect(extractFn(HTML, '_ikSaveAllGo')).toContain(`r.message === '${DECLINED_REFUSAL}'`));
   const sa = (titles: string[]) => ({ sa: { type: 'intakeSave', items: titles.map((t, i) => ({ key: P(i + 1), title: t, payload: { date: '2026-11-20', row: P(i + 1) } })) } });
   const refuse = (items: any[]) => items.map((i) => ({ kind: 'action', id: i.id, outcome: 'refused', code: 'BAD_REQUEST', message: MSG }));
   it('a Save all refused as declined says "<name> is declined. Undo first."', async () => {
