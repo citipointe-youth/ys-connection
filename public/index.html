@@ -6796,7 +6796,7 @@ function _peCancel() { _PE = null; _peDraw(); }
 async function _peSend() {
   const P = _PE; if (!P || P.state !== 'edit') return;
   const inp = document.getElementById('pe-in'), v = inp ? inp.value : '';
-  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0491 570 006.'; _peDraw(); return; }
+  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0400 000 000.'; _peDraw(); return; }
   P.msg = '';
   if (navigator.onLine === false) { P.state = 'bad'; _peDraw(); return; }
   P.id = _lkUuid(); P.state = 'pending'; _peDraw();

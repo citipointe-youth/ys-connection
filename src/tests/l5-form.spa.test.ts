@@ -10,7 +10,7 @@ const FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_nyEarlyOn', '_nyEarlyCheck', '_n
   'nyBack', 'nySibling', 'renderNewYouth'];
 const FIELDS = ['firstName', 'lastName', 'dob', 'gender', 'grade', 'school', 'mobile', 'parentFirst', 'parentLast', 'parentMobile', 'parentGender',
   'street', 'suburb', 'state', 'postcode', 'medicalNotes'];
-const FULL: Record<string, string> = { firstName: 'Avery', lastName: 'Sample', dob: '03/04/2012', gender: 'f', grade: '8', school: 'S',
+const FULL: Record<string, string> = { firstName: 'Avery', lastName: 'Sample', dob: '01/01/2012', gender: 'f', grade: '8', school: 'S',
   mobile: '0412345678', parentFirst: 'Pat', parentLast: 'Sample', parentMobile: '0498765432' };
 
 function el(id: string) {
