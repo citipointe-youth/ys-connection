@@ -11683,6 +11683,8 @@ function _lkResults(items, results) {
   // A good batch with more left (none rate-limited, all answered) goes again in 300 ms: a 160-tap backlog drains in
   // about a second, not 15 s steps (B14 / APP-22).
   if (left.length) _lkSchedule(rate || unanswered ? 15000 : 300);
+  // CI-B5: a refusal straight back from the batch (it never enters the poll) reopens the form on the open group
+  if (S.page === 'link-groups' && LINK.gid && _lkRfRestore(LINK.gid)) _lkPaintGroups();
   _lkRefreshView();
 }
 // L3 DS-X5: one status line (spec 2.5 words). wait + offline adds " · console offline"; ok + at adds the time; bad + onclick is a button.
@@ -11982,6 +11984,8 @@ function _lkResultPoll() {
         if (x.k === 'door') { if (a.status !== 'refused' && a.status !== 'cancelled') _lkApply(svc, x.pid, Object.assign({ id: a.id, type: a.type }, fin), true); }
         else { if (!LINK[x.k]) LINK[x.k] = {}; LINK[x.k][x.key] = Object.assign({}, x.a, fin); }
         if (x.k === 'gres' && a.status === 'sent' && LINK.sentAt && LINK.sentAt[x.key]) LINK.sentAt[x.key].savedAt = a.resultAt || new Date().toISOString();
+        if (x.k === 'gres' && a.status === 'sent' && LINK.rfKept) delete LINK.rfKept[x.key]; // a sent report's kept form (and note) goes
+        if (x.k === 'fres' && a.status === 'sent') (LINK.flowGone || (LINK.flowGone = {}))[x.key] = true; // F-05: hidden until the push drops it
       });
     } catch (e) {}
     if (landed && page === 'link-checkin') await _lkLoadPeople(svc, true); // refused / cancelled: the server decides the state
@@ -12050,7 +12054,9 @@ function _lkSearchKey(e) {
 }
 function _lkDoorKey(e) {
   const tag = String((e.target && e.target.tagName) || '');
-  if (e.key !== '/' || S.page !== 'link-checkin' || /^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+  if (e.key !== '/' || S.page !== 'link-checkin' || /^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable) || e.ctrlKey || e.metaKey) return;
+  const mr = document.getElementById('modal-root');
+  if (mr && mr.children && mr.children.length) return; // a sheet is open: / stays with it
   e.preventDefault(); _lkDoorRefocus();
 }
 try { document.addEventListener('keydown', _lkDoorKey); matchMedia('(min-width:1024px)').addEventListener('change', () => { if (S.page === 'link-checkin') _lkListPaint(); }); } catch (e) {}
@@ -13083,7 +13089,7 @@ function _lkFirstName(n) {
   return (a || (c >= 0 ? s.slice(0, c) : s)).trim().split(/\s+/)[0] || '';
 }
 // L5 CI-Q8: a flow header without the site prefix (the console's IxLogic.flowShort; the YS site is "<place> - Youth").
-function _lkFlowShort(n) { return String(n || '').replace(/^[^-]+ - Youth - /, ''); }
+function _lkFlowShort(n) { const s = String(n || ''), t = s.replace(/^[^-]+ - Youth - /, ''); return t || s; }
 // sms: link. iPhone joins the body with &, everything else with ? (the shared callPhone sheet cannot be a plain link).
 function _lkSmsHref(digits, body, ua) {
   const u = ua == null ? ((typeof navigator !== 'undefined' && navigator.userAgent) || '') : ua;
@@ -13450,10 +13456,11 @@ function _lkCatHtml(f) {
       <label class="fl" for="lk-in-cmt">Reason comments (required)</label><textarea id="lk-in-cmt" class="fi" rows="2" maxlength="200" oninput="if(LINK.fs)LINK.fs.inCmt=this.value">${esc(f.inCmt || '')}</textarea></div>` : '');
 }
 // L5 CI-Q9: a "Call or text" step gets Call beside Text. Only with a number L2's phone gate let through (href is '' without).
+// Own two-button row, not L4's _callRowHtml: that one calls closeModal on tap and would close this step sheet.
 function _lkCallText(r, href) {
   const who = r.mobileIsParent ? 'Parent' : esc(_lkFirstName(r.name)), num = esc(fmtPhone(r.mobile));
   if (!/\bcall\b/i.test(r.stepName || '')) return `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${who} · ${num}</a>`;
-  return `<p class="lk-sub">${who} · ${num}</p><div class="call-row lk-mb"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call</a><a class="btn btn-secondary" href="${esc(href)}">Text</a></div>`;
+  return `<p class="lk-sub">${who} · ${num}</p><div class="call-row lk-mb" style="grid-template-columns:1fr 1fr"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call</a><a class="btn btn-secondary" href="${esc(href)}">Text</a></div>`;
 }
 function _lkStepHtml() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);

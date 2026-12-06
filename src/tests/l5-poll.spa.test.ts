@@ -50,6 +50,27 @@ describe('L5 T14 one result poll', () => {
     await c.timers[0].f();
     expect(L().fres.r1).toMatchObject({ id: id(3), status: 'refused', reason: 'step-moved' });
   });
+  it('fixer I-1: a flow step the poll answers sent stays hidden (flowGone) until the console push drops it', async () => {
+    const { f, c, L } = env('link-flows', { flows: [{ rowId: 'r1', openAction: { id: id(8), type: 'completeStep', status: 'pending' } }], fres: {} });
+    c.reply = [{ id: id(8), type: 'completeStep', status: 'sent', reason: null }];
+    f._lkResultPoll();
+    await c.timers[0].f();
+    expect(L().flowGone).toEqual({ r1: true });
+    expect(extractFn(HTML, '_lkLoadFlows')).toContain('LINK.flowGone');
+  });
+  it('fixer N-3: a report the poll answers sent drops its kept form', async () => {
+    const { f, c, L } = env('link-groups', { groups: [{ groupId: 'g1', openAction: { id: id(9), type: 'submitReport', status: 'pending' } }], gres: {}, rfKept: { g1: { note: 'x' } } });
+    c.reply = [{ id: id(9), type: 'submitReport', status: 'sent', reason: null }];
+    f._lkResultPoll();
+    await c.timers[0].f();
+    expect(L().rfKept).toEqual({});
+  });
+  it('fixer I-2: a refusal straight back from /link/batch reopens the form on the open group', () => {
+    expect(extractFn(HTML, '_lkResults')).toMatch(/S\.page === 'link-groups' && LINK\.gid && _lkRfRestore\(LINK\.gid\)\) _lkPaintGroups\(\)/);
+  });
+  it('fixer N-1: the step sheet Call / Text row is two columns', () => {
+    expect(HTML).toContain('<div class="call-row lk-mb" style="grid-template-columns:1fr 1fr">');
+  });
   it('one timer when switching pages', () => {
     const { f, c, L } = env('link-checkin', { people: { S1: { people: [{ personId: 'p1', mine: true, checkedIn: true, action: { id: id(4), type: 'checkIn', status: 'pending' } }], leaders: [] } },
       flows: [{ rowId: 'r1', openAction: { id: id(5), status: 'pending' } }] });

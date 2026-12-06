@@ -59,6 +59,14 @@ describe('L5 T13 keys (LT-X3, Y-?3)', () => {
     env.S.page = 'home';
     f._lkDoorKey({ key: '/', target: { tagName: 'BODY' }, preventDefault: () => prevented++ });
     expect(set).toEqual(['', 'refocus']);
+    // fixer N-5: an open sheet, contentEditable and Ctrl/Cmd+/ leave the key alone
+    env.S.page = 'link-checkin';
+    f._lkDoorKey({ key: '/', ctrlKey: true, target: { tagName: 'BODY' }, preventDefault: () => prevented++ });
+    f._lkDoorKey({ key: '/', target: { tagName: 'DIV', isContentEditable: true }, preventDefault: () => prevented++ });
+    const gid = env.document.getElementById;
+    env.document.getElementById = (id: string) => (id === 'modal-root' ? { children: [{}] } : gid(id));
+    f._lkDoorKey({ key: '/', target: { tagName: 'BUTTON' }, preventDefault: () => prevented++ });
+    expect(set).toEqual(['', 'refocus']);
   });
 });
 
