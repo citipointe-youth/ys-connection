@@ -4090,6 +4090,7 @@ async function render() {
   else if (p==='import') await renderImport();
   else if (p==='birthdays') await renderUpcomingBirthdays();
   else if (p==='admin') await renderAdmin();
+  else if (p==='tonight') await renderTonight(); // L6 CI-X3
   else await renderHome();
 }
 
@@ -7678,6 +7679,33 @@ const ADMIN_TABS = [['working','Is it working?'],['accounts','Accounts'],['youth
 // Old tab ids still open (Home links, error-log text, bookmarks): each lights the tab that holds it now. loginActivity and import stay sub-views.
 const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working', system:'working', link:'working', import:'working', newyear:'startyear', data:'startyear', loginActivity:'accounts' };
 let _adminScroll = null; // the Problems section an old id asked for; renderAdminView scrolls to it once
+// L6 CI-X3: Tonight = what went to Elvanto tonight, one row per kind; a kind with problems opens and names them.
+// t: GET /link/tonight (server-scoped); np: L5's GET /intake/new-people `tonight` ({ n, names }), null when off or absent.
+function _tonightHtml(t, np) {
+  const grp = (label, x) => {
+    const p = x.problems || [], rows = p.map((r) => `<div class="tn-row">${esc(r.name || 'Unknown person')} · ${esc(r.reason || 'Not landed yet')}</div>`).join('')
+      + (x.more > 0 ? `<div class="tn-row">and ${Number(x.more)} more</div>` : '');
+    return `<details class="tn-grp"${p.length ? ' open' : ''}><summary>${esc(label)} · ${Number(x.n)}<span>${p.length ? '' : 'All in'}</span></summary>${rows}</details>`;
+  };
+  const nyp = np ? `<details class="tn-grp"><summary>New people · ${Number(np.n)}</summary>${(np.names || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join('')}</details>` : '';
+  return grp('Check-ins', t.checkins) + nyp + grp('Reports', t.reports) + grp('Flow steps', t.flows);
+}
+async function _tonightLoad() {
+  const el = document.getElementById('tonight');
+  if (!el) return;
+  try {
+    // L5's new-people summary may be absent (404) or off: no New people row then.
+    const [t, np] = await Promise.all([API.fresh('/link/tonight', true), _nyOn() ? API.fresh('/intake/new-people', true).catch(() => null) : null]);
+    el.innerHTML = `<div class="card"><div class="lk-sec">Tonight</div>${_tonightHtml(t, np && np.tonight ? np.tonight : null)}</div>`;
+  } catch (e) {
+    el.innerHTML = `<div class="card"><p>Could not load Tonight. Try again.</p><button class="btn btn-secondary btn-sm" onclick="_tonightLoad()">Try again</button></div>`;
+  }
+}
+// The oversight page (More > Tonight); admin sees the same block in Admin > Is it working?.
+async function renderTonight() {
+  setApp(shell(`<div class="ph"><div class="ph-title">Tonight</div></div><div id="tonight">${progBar('Loading')}</div>`));
+  await _tonightLoad();
+}
 function _adminTabsHtml(cur) {
   const b = typeof _attnBadges === 'function' ? _attnBadges(_attnMine()) : {}; // Y6b: the Home "Needs attention" counts
   cur = ADMIN_TAB_HOME[cur] || cur;
@@ -7787,6 +7815,7 @@ async function renderAdminView(settings, users, history) {
   if (_adminTab === 'working') {
     _usLoad(); _elLoad(); renderSystemCheck();
     if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
+    if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
   }
   const scrollEl = _adminScroll && document.getElementById(_adminScroll); // a Problems section, or a Youth Setup field (ID Checks start date)
   if (scrollEl) { const fld = scrollEl.tagName === 'INPUT'; scrollEl.scrollIntoView({ block: fld ? 'center' : 'start' }); if (fld) scrollEl.focus(); }
