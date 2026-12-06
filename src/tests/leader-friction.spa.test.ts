@@ -262,7 +262,7 @@ describe('Y5 leader wording', () => {
   // _lkBanner is checked by what it shows a leader (below): its admin-only line may name the consoles.
   const LEADER_FNS = ['renderLeaderHome', 'renderHome', 'renderStudentView', '_stuResultsHtml', 'renderPrayers', 'renderUpcomingBirthdays',
     'renderBus', 'renderNewYouth', 'renderConnect', 'renderConnectView', 'renderLink', 'renderLinkCheckin', 'renderLinkGroups', 'renderLinkFlows',
-    '_lkListHtml', '_lkDoneRowsHtml', '_lkRowHtml', '_lkPickHtml', '_lkLeadersHtml', '_lkIamListHtml', '_lkGroupsHtml', '_lkReportHtml',
+    '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkDoneRowsHtml', '_lkRowHtml', '_lkPickHtml', '_lkLeadersHtml', '_lkIamListHtml', '_lkGroupsHtml', '_lkReportHtml',
     '_lkWeekBodyHtml', '_lkGroupHtml', '_lkGroupAct', '_lkWeekReports', '_lkReportDateFor', '_lkWeeks', '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml',
     '_lkHomeFlowsHtml', '_lkStepHtml', '_lkRemoveHtml', '_lkOfflineHtml', '_lkStatusText', '_lkStatusHtml', 'showChangeOwnPassword',
     'renderMustChangePassword', 'openMore', 'moreItems'];

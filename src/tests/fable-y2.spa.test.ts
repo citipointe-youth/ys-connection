@@ -174,7 +174,7 @@ describe('Y2-3 search text selected', () => {
       _lkQGet: () => [], _lkQueuedIdx: () => -1, _lkUuid: () => 'u1', _lkPush: () => {}, _lkTapToast: () => {}, getMyLeaderId: () => 'L1', _lkRefreshView: () => {},
       document: { getElementById: (id: string) => (id === 'lk-search' ? box : null), activeElement: active === 'box' ? box : {} },
     };
-    const fns = withStubs(['_lkCheck', '_lkSelSearch'], env);
+    const fns = withStubs(['_lkCheck', '_lkDoorRefocus', '_lkFine'], env) /* L5 T13: _lkSelSearch became _lkDoorRefocus */;
     fns._lkCheck('p1', 'checkIn');
     return calls;
   };
@@ -183,7 +183,7 @@ describe('Y2-3 search text selected', () => {
   it('the box selects its whole value when it gets focus', () => {
     let shell = '';
     const env: Record<string, any> = { LINK: { services: [1], svc: 's1', q: { search: 'mia' } }, esc: (x: any) => String(x), _lkSvc: () => ({}), setApp: (h: string) => { shell = h; }, shell: (h: string) => h, _lkPh: () => '', _lkTop: () => '', _lkListHtml: () => '' };
-    withStubs(['_lkPaintDoor'], env)._lkPaintDoor();
+    withStubs(['_lkPaintDoor', '_lkSearchHtml'], env)._lkPaintDoor(); // L5 T13: the search is its own helper
     const m = /id="lk-search"[^>]*onfocus="([^"]+)"/.exec(shell);
     expect(m).not.toBeNull();
     const calls: any[][] = [], el: any = { value: 'mia', setSelectionRange: (...a: any[]) => calls.push(a) };

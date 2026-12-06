@@ -69,6 +69,13 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   if (/\b_lkCatStep\(/.test(body) && !names.includes('_lkCatStep')) body += '\n' + extractFn(src, '_lkCatStep');
   if (/\b_lkCatHtml\(/.test(body) && !names.includes('_lkCatHtml')) body += '\n' + extractFn(src, '_lkCatHtml');
   if (/\bLK_PCATS\b/.test(body) && !/\bLK_PCATS\s*=/.test(prelude)) prelude = src.match(/^const LK_PCATS = \[[\s\S]*?\]\];/m)![0] + '\n' + prelude;
+  // L5 T13: the door's width / pointer helpers and its split lists come along.
+  // Repeats so a brought helper's own helpers come too (_lkDoorRefocus -> _lkFine).
+  for (let k = 0; k < 2; k++) {
+    for (const n of ['_lkDoorRefocus', '_lkFine', '_lkDoorWide', '_lkDoneHtml', '_lkListPaint', '_lkSearchHtml']) {
+      if (new RegExp(`\\b${n}\\(`).test(body) && !names.includes(n) && !new RegExp(`function ${n}\\(`).test(body + prelude)) body += '\n' + extractFn(src, n);
+    }
+  }
   // A door tap or row asks _lkSending (a stub prelude with no queue answers false).
   if (/\b_lkSending\(/.test(body) && !names.includes('_lkSending')) body += '\n' + extractFn(src, '_lkSending');
   // Plain-language pass (2026-10-25): a function that reads _lkSay / _lkSys / _lkPlainStatus brings them (and _lkBoss) along.
