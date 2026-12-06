@@ -7784,7 +7784,7 @@ async function renderAdminView(settings, users, history) {
   }
 
   if (_adminTab === 'startyear') {
-    body += renderNewYearWizard();
+    body += _startYearHtml();
   }
 
   // L6 AD-X6: Is it working? = the link status line, Tonight, then the three exception queues (each loader paints its own
@@ -7803,6 +7803,9 @@ async function renderAdminView(settings, users, history) {
     _usLoad(); _elLoad(); renderSystemCheck();
     if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
     if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
+  }
+  if (_adminTab === 'startyear' && _modOn('idChecks')) { // L6 AD-X1: leaders not on track (overdue, never, due soon)
+    API.get('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = String(((d && d.leaders) || []).filter((r) => r.status !== 'onTrack').length); }).catch(() => {});
   }
   const scrollEl = _adminScroll && document.getElementById(_adminScroll); // a Problems section, or a Youth Setup field (ID Checks start date)
   if (scrollEl) { const fld = scrollEl.tagName === 'INPUT'; scrollEl.scrollIntoView({ block: fld ? 'center' : 'start' }); if (fld) scrollEl.focus(); }
@@ -8120,175 +8123,49 @@ async function usDelete(id) {
   _usPaint();
 }
 
-// ── New Year Data Refresh wizard ──
-// A gated, in-order checklist through the existing pieces needed to roll the
-// platform into a new year: export the current allocations, back up every
-// saved Connection Audit year, wipe last year's data (including the Connection
-// Audit itself — Full Reset now leaves NO student data anywhere in the app),
-// re-import fresh attendance, restore allocations, then reload the Connection
-// Audit backup. Nothing here is a new capability except the audit backup/
-// restore pair — it's the existing Export/Reset/Import endpoints walked in the
-// one order that actually works, since Full Reset (step 3) deletes the leaders
-// that step 5's allocation import needs to match against, and re-importing the
-// lifegroup CSV (step 4) is what recreates them.
-// r22 L3: only Full Reset is gated (behind the three exports). Every other step is
-// always open, so a reload or a trip to Import mid-run never strands the admin.
-// State is deliberately in-memory only (session-based) — re-opening this tab
-// always starts a fresh run; there's no reliable way to know from the server
-// whether a past export was actually saved somewhere by the admin.
-let _wiz = { step1Done: false, prayersExportDone: false, prayersDeleteOk: false, step2Done: false, step3Done: false, step5Done: false, step6Done: false };
-function _wizReset() { _wiz = { step1Done: false, prayersExportDone: false, prayersDeleteOk: false, step2Done: false, step3Done: false, step5Done: false, step6Done: false }; }
-function renderWizard() { renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
-
-function _wizStepCard(n, title, desc, bodyHtml, done, locked) {
-  return `<div class="card" style="margin-bottom:10px${locked ? ';opacity:.5' : ''}">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-      <div style="width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:var(--f-12);font-weight:800;background:${done ? 'var(--ok)' : 'var(--surface-2)'};color:${done ? '#fff' : 'var(--ink-2)'}">${done ? '✓' : n}</div>
-      <div style="font-size:var(--f-13);font-weight:700">${esc(title)}</div>
-    </div>
-    <div class="help-text" style="margin-bottom:10px">${esc(desc)}</div>
-    ${locked ? '' : bodyHtml}
-  </div>`;
+// ── Start of year (L6 AD-X1, replaces the New Year wizard) ──
+// Elvanto moves students up and graduates Year 12s, so the year roll-over is a short list of human jobs. Ticks are this
+// browser's own note (localStorage, per year); pressing a row's button never ticks it. Full Reset lives in Youth Setup,
+// Danger zone (doFullReset).
+function _soyRows() {
+  return [['grades', "Check each leader's grades", 'Open leaders', "go('leaders')"],
+    ['left', 'Remove leaders who have left', 'Open leaders', "go('leaders')"],
+    _cohortModel() === 'grades-quads' ? ['pw', 'Change the four Junior/Senior passwords', 'Change', 'showQuadPasswords()'] : null,
+    _modOn('idChecks') ? ['ic', 'ID checks due this term: <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
 }
-
-function renderNewYearWizard() {
-  const caOn = !(S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules && S.settings.ministryConfig.modules.connectionAudit === false);
-  const skippedCard = `<div class="alert al-info">Skipped — Connection Audit is disabled for this deployment.</div>`;
-  const prayersOn = _prayersOn();
-  // Prayers off: they are still saved, and the Full Reset deletes them. The export is off too,
-  // so the admin either turns Prayers on to export, or ticks that they can go (T4).
-  const prayersSkippedCard = `<div class="alert al-warn" style="margin-bottom:8px">Prayers are switched off but still saved. Turn Prayers on and export them, or tick to confirm they can be deleted.</div>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${_wiz.prayersDeleteOk ? 'checked' : ''} onchange="_wiz.prayersDeleteOk=this.checked;renderWizard()"> <span>The saved prayers can be deleted</span></label>`;
-  const prayersSatisfied = prayersOn ? _wiz.prayersExportDone : !!_wiz.prayersDeleteOk;
-  // When CA is off, steps 2 and 6 (audit backup/restore) count as satisfied
-  // for gating purposes without any action — nothing to back up or restore.
-  const step2Satisfied = caOn ? _wiz.step2Done : true;
-  const step6Satisfied = caOn ? _wiz.step6Done : true;
-
-  let b = `<div class="card" style="margin-bottom:10px">
-    <div style="font-size:var(--f-13);color:var(--ink-2)">Do these in order. Full Reset unlocks after the three exports.</div>
-    <div style="font-size:var(--f-13);color:var(--ink-2);margin-top:6px">Bus consent forms count for one calendar year: every rider shows No consent from 1 January.</div>
-  </div>`;
-
-  b += _wizStepCard(1, 'Export Allocations',
-    "Downloads a CSV of every student–leader allocation (you'll re-import it in step 6).",
-    `<button class="btn btn-secondary btn-full" onclick="wizStep1()">Export Allocations</button>`,
-    _wiz.step1Done, false);
-
-  // A Full Reset (step 4) cascade-deletes prayers along with the students they're
-  // attached to, so they must be exported before it — same reasoning as allocations.
-  b += _wizStepCard(2, 'Export Prayers',
-    "Downloads a CSV of every prayer request (you'll re-import it in step 6, alongside allocations).",
-    prayersOn ? `<button class="btn btn-secondary btn-full" onclick="wizStepPrayersExport()">Export Prayers</button>` : prayersSkippedCard,
-    prayersSatisfied, false);
-
-  b += _wizStepCard(3, 'Export Connection Audit Data',
-    "Downloads a full backup of every saved Connection Audit year, so it survives the Full Reset in step 4. You'll re-load it in step 7, once the roster is rebuilt.",
-    caOn ? `<button class="btn btn-secondary btn-full" onclick="wizStep2()">Export Connection Audit Data</button>` : skippedCard,
-    step2Satisfied, false);
-
-  // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in a JS string in onclick).
-  const resetText = 'Permanently deletes all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved bus addresses for students, My car settings for leaders and flow assignments. Bus guests keep their addresses. Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms). Accounts are kept. This cannot be undone.';
-  b += _wizStepCard(4, 'Full Reset', resetText + (_modOn('idChecks') ? " ID-check history is kept. Leaders are deleted, so it moves to Archived leaders' history in More, ID Checks." : ''),
-    `<button class="btn btn-danger btn-full" onclick="confirmType({title:'Full Reset?',word:'RESET',danger:true,body:'${resetText}${_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : ''}',onConfirm:wizStep3Confirmed})">Full Reset</button>`,
-    _wiz.step3Done, !_wiz.step1Done || !step2Satisfied || !prayersSatisfied);
-
-  b += _wizStepCard(5, "Re-import this year's attendance",
-    'Go to the Import screen and upload the new Service and Group attendance exports. This also recreates any leader tagged "(leader)" in the group export — needed before step 6 can match allocations back on.',
-    '', false, false);
-
-  b += _wizStepCard(6, prayersOn ? 'Import Allocations & Prayers' : 'Import Allocations',
-    prayersOn ? "Re-import the allocations CSV from step 1 to restore every student–leader pairing, and the prayers CSV from step 2 to restore prayer history, onto the freshly imported roster."
-      : "Re-import the allocations CSV from step 1 to restore every student–leader pairing onto the freshly imported roster.",
-    `<label class="btn btn-secondary btn-full" style="cursor:pointer">Import Allocations
-      <input type="file" accept=".csv,.xlsx" style="display:none" onchange="wizHandleAllocationImportFile(this)">
-    </label>
-    <div id="alloc-import-status" style="margin-top:8px"></div>${prayersOn ? `
-    <label class="btn btn-secondary btn-full" style="cursor:pointer;margin-top:8px">Import Prayers
-      <input type="file" accept=".csv,.xlsx" style="display:none" onchange="handlePrayerImportFile(this)">
-    </label>
-    <div id="prayer-import-status" style="margin-top:8px"></div>` : ''}`,
-    _wiz.step5Done, false);
-
-  b += _wizStepCard(7, 'Re-import Connection Audit Data',
-    "Re-load the Connection Audit backup from step 3 so past years are available again for comparison.",
-    caOn ? `<label class="btn btn-secondary btn-full" style="cursor:pointer">Re-import Connection Audit Data
-      <input type="file" accept=".json" style="display:none" onchange="wizHandleAuditImportFile(this)">
-    </label>
-    <div id="audit-import-status" style="margin-top:8px"></div>` : skippedCard,
-    step6Satisfied, false);
-
-  return b;
+function _soyTicks(year) {
+  try { const v = JSON.parse(localStorage.getItem('ysc.soy.' + year) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
 }
-
-async function wizStep1() {
-  const exportOk = await exportAllocationsCSV();
-  if (!exportOk) return;
-  _wiz.step1Done = true;
-  renderWizard();
+function _soyTick(id, on) {
+  const y = _siteDay(Date.now()).slice(0, 4), t = _soyTicks(y).filter((x) => x !== id);
+  if (on) t.push(id);
+  try { localStorage.setItem('ysc.soy.' + y, JSON.stringify(t)); } catch {}
+  if (_adminData) renderAdminView(_adminData.settings, _adminData.users, _adminData.history);
 }
-
-async function wizStepPrayersExport() {
-  const exportOk = await exportPrayersCSV();
-  if (!exportOk) return;
-  _wiz.prayersExportDone = true;
-  renderWizard();
+function _startYearHtml() {
+  const rows = _soyRows(), ticks = _soyTicks(_siteDay(Date.now()).slice(0, 4)), done = rows.filter((r) => ticks.includes(r[0])).length;
+  return `<div class="card"><div class="lk-sec" style="display:flex;justify-content:space-between"><span>Start of year</span><span class="lk-d">${done} of ${rows.length} done</span></div>
+    <p class="lk-sub">Elvanto moves students up a grade and graduates Year 12s by itself. These are the human jobs.</p>
+    ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1;min-height:44px">
+      <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
+      <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
+    ${_busOn() ? '<p class="lk-sub">Bus consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
-
-async function wizStep2() {
-  try {
-    const audits = await API.get('/audits/export-all');
-    const payload = { exportedAt: new Date().toISOString(), audits };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `connection-audit-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-    URL.revokeObjectURL(url);
-    toast(`Exported ${audits.length} audit year${audits.length !== 1 ? 's' : ''}`);
-    _wiz.step2Done = true;
-    renderWizard();
-  } catch (e) { toast('Export failed: ' + e.message); }
+// r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
+function doFullReset() {
+  const t = 'Permanently deletes all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved bus addresses for students, My car settings for leaders and flow assignments. Bus guests keep their addresses. Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms). Accounts are kept. This cannot be undone.'
+    + (_modOn('idChecks') ? ' ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, ID Checks.' : '')
+    + (_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : '');
+  confirmType({title:'Full Reset?', word:'RESET', danger:true, body:t, onConfirm:_fullResetGo});
 }
-
-async function wizStep3Confirmed() {
+async function _fullResetGo() {
   try {
     await API.post('/admin/reset', { force: true, confirmWipe: CONFIRM_WIPE_STRING });
     Cache.clear();
     if (window.CA) CA.reset(); /*CA-HOOK*/
-    toast('✓ Full reset complete');
-    _wiz.step3Done = true;
-    renderWizard();
+    toast('Full reset complete');
+    switchAdminTab('youthsetup');
   } catch (e) { toastErr(e.message); }
-}
-
-function wizHandleAuditImportFile(input) {
-  const f = input.files[0];
-  if (!f) return;
-  const statusEl = document.getElementById('audit-import-status');
-  statusEl.innerHTML = `<div class="alert al-info"><div class="spin" style="margin-right:8px"></div>Reading backup…</div>`;
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    let audits;
-    try {
-      const parsed = JSON.parse(e.target.result);
-      audits = Array.isArray(parsed) ? parsed : parsed.audits;
-      if (!Array.isArray(audits)) throw new Error('Not a Connection Audit backup file');
-    } catch (err) { statusEl.innerHTML = `<div class="alert al-err">${esc((err && err.message) || 'Could not read this file')}</div>`; return; }
-    statusEl.innerHTML = `<div class="alert al-info">Found ${audits.length} audit year${audits.length !== 1 ? 's' : ''}. Importing…</div>`;
-    try {
-      const { imported } = await API.post('/audits/import-all', audits, 90000);
-      Cache.del('/audits');
-      statusEl.innerHTML = `<div class="alert al-ok">✓ Restored ${imported} audit year${imported !== 1 ? 's' : ''}</div>`;
-      _wiz.step6Done = true;
-      renderWizard();
-    } catch (err) { statusEl.innerHTML = `<div class="alert al-err">${esc(err.message)}</div>`; }
-  };
-  reader.readAsText(f);
-}
-
-function wizHandleAllocationImportFile(input) {
-  const f = input.files[0];
-  if (f) processAllocationImport(f, () => { _wiz.step5Done = true; renderWizard(); });
 }
 
 // ── Youth Setup (Admin tab) ──
