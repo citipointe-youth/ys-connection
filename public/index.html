@@ -11943,7 +11943,7 @@ function _lkBanner(types, st) {
   if (!st) return '';
   const c = st.console || null, out = [];
   // L5 RB-Q4 / RB-B7 / BK-B5: one console line by its age, for every role on the door, Lifegroups and Flows.
-  const off = _lkConsoleLine(c, Date.now());
+  const off = _lkConsoleLine(c, Date.now(), types.indexOf('checkIn') >= 0);
   if (off) out.push(off);
   if (S.user && S.user.role === 'admin' && c && c.consoles > 1) out.push(['warn', c.consoles + ' consoles are running']);
   // Y6c: Flow steps only (its types carry completeStep). The server sends dncReady to admin/oversight only; missing = say nothing.
@@ -11960,10 +11960,10 @@ function _lkOfflineSince(st, now) {
 }
 // L5 RB-Q4: the console's own online flag wins (F-11); offline under 15 min says nothing, up to 2 h gives the time, after
 // that the day and who acts. Never blames the phone. Returns [tone, text] or null.
-function _lkConsoleLine(c, now) {
+function _lkConsoleLine(c, now, door) { // step 7 RB-Q4: the door's line adds the ruled kiosk instruction
   const t = c && !c.online && c.lastSeenAt ? Date.parse(c.lastSeenAt) : NaN;
   if (!isFinite(t) || now - t <= 15 * 60000) return null;
-  if (now - t <= 2 * 3600000) return ['warn', 'Console offline since ' + _lkTime(c.lastSeenAt) + '. Taps send when it is back.'];
+  if (now - t <= 2 * 3600000) return ['warn', 'Console offline since ' + _lkTime(c.lastSeenAt) + '. Taps send when it is back.' + (door ? ' Use the kiosk tonight.' : '')];
   return ['bad', 'Console offline since ' + _lkDay(_siteDay(t)) + '. ' + (S.user && S.user.role === 'admin' ? 'Check the console PC.' : 'Tell the admin.')];
 }
 function _lkDncText() { return "Do not contact isn't fully on yet. Finish Matching in Admin > Elvanto link."; }
