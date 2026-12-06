@@ -17970,7 +17970,7 @@ async function busOpenAnalysis() {
   try { BUS.analysis = await _busGet('/bus/analysis'); }
   catch (e) { BUS.analysisErr = e.message || 'Could not work out routes'; }
   if (S.page === 'bus' && BUS.tab === 'analysis') renderBus();
-  if (BUS.analysis) _busLoadMap();
+  if (BUS.analysis && BUS.analysis.cars.length) _busLoadMap(); // VA-B1: no church or nobody placed: no map request
 }
 // <img> cannot send the bearer token and the CSP allows data: (not blob:), so fetch the bytes
 // and hand the image a data: URL. The Google key never reaches the browser.
@@ -18010,8 +18010,10 @@ function _busAnalysisHtml() {
   if (BUS.analysisErr) return `${back}<div class="alert al-warn">${icS('alert')} ${esc(BUS.analysisErr)}</div>`;
   const a = BUS.analysis;
   if (!a) return `${back}<div class="card-sub">Working out routes…</div>`;
+  if (a.setup === 'church') return `${back}<div class="alert al-warn">${S.user && S.user.role === 'admin' ? 'Set the church address in Bus settings' : 'Ask an admin to set the church address'}</div>`;
   const stale = a.version !== BUS.version
     ? `<div class="alert al-warn bus-lock">${icS('alert')} Routes have changed since this was worked out. <button class="btn btn-secondary btn-sm" onclick="busOpenAnalysis()">Refresh</button></div>` : '';
+  if (!a.cars.length) return `${back}${stale}<div class="card-sub">No routes yet. Place riders in Assign first.</div>`;
   const max = Math.max(1, ...a.cars.flatMap((c) => c.riders.map((r) => r.detourMin)));
   const cars = a.cars.map((c) => `<div class="card">
     <div class="card-title" style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span class="car-dot" style="background:${_busCarColour(c.colourIndex)}"></span>${esc(c.name)} · ${c.routeMin} min drive</div>
@@ -18028,7 +18030,7 @@ function _busAnalysisHtml() {
     <div>
       <div class="card-sub" style="margin-bottom:10px">Longest drive ${a.longestMin} min · total drive ${a.totalMin} min${a.unassigned ? ` · ${a.unassigned} unassigned` : ''}.
         Amber = a detour of ${a.detourMin}+ min or ${a.detourPct}%+ of the car's time.</div>
-      ${cars || '<div class="card-sub">No placed riders yet.</div>'}
+      ${cars}
       <div class="card"><div class="card-title">Try more cars</div>
         <div class="an-try"><label class="fl" for="an-seats" style="margin:0">Seats each</label>
           <input class="fi" id="an-seats" type="number" min="3" max="15" value="${esc(BUS.extraSeats || 8)}">

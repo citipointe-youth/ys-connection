@@ -2198,3 +2198,40 @@ describe('busExportHist Type column', () => {
     expect(sheets.Rides.slice(1).map((r: unknown[]) => [r[0], r[2]])).toEqual([['Trip', 'Jess Tran'], ['Bus night', 'Sam Lee']]);
   });
 });
+
+// L7 T9 (VA-B1): Routes with no church, or nobody placed, makes no failed request and says why.
+describe('VA-B1: Routes empty states', () => {
+  const prelude = (analysis: string, role = 'admin') => `
+    const BUS = { analysisErr: '', tab: 'analysis', version: 1, analysis: ${analysis}, mapUrl: null };
+    const S = { page: 'bus', user: { role: '${role}' } };
+    let mapCalls = 0, gets = [];
+    function esc(s) { return String(s).replace(/</g, '&lt;'); }
+    function icS(k) { return '[' + k + ']'; }
+    function renderBus() {}
+    function _busLoadMap() { mapCalls++; }
+    async function _busGet(p) { gets.push(p); return BUS._reply; }
+    function __state() { return { mapCalls, gets }; }
+  `;
+  const open = async (reply: string) => {
+    const f = loadFns(['busOpenAnalysis'], prelude('null') + `BUS._reply = ${reply};`, ['busOpenAnalysis', '__state']);
+    await f.busOpenAnalysis();
+    return f.__state();
+  };
+  it('busOpenAnalysis never loads the map for setup: church or for no cars', async () => {
+    expect((await open(`{ setup: 'church', cars: [] }`)).mapCalls).toBe(0);
+    expect((await open(`{ cars: [] }`)).mapCalls).toBe(0);
+    expect((await open(`{ cars: [{ riders: [] }] }`)).mapCalls).toBe(1);
+  });
+  it('setup: church shows the church line for admin / others and no Try button', () => {
+    const html = (role: string) => loadFns(['_busAnalysisHtml'], prelude(`{ setup: 'church', cars: [], version: 1 }`, role))._busAnalysisHtml();
+    expect(html('admin')).toContain('Set the church address in Bus settings');
+    expect(html('quad')).toContain('Ask an admin to set the church address');
+    for (const r of ['admin', 'quad']) { expect(html(r)).toContain('Back to Assign'); expect(html(r)).not.toContain('Try +1'); expect(html(r)).not.toContain('an-map'); }
+  });
+  it('no cars: "No routes yet. Place riders in Assign first." and no map or Try', () => {
+    const html = loadFns(['_busAnalysisHtml'], prelude(`{ cars: [], version: 1, longestMin: 0, totalMin: 0, unassigned: 2, detourMin: 10, detourPct: 20 }`))._busAnalysisHtml();
+    expect(html).toContain('No routes yet. Place riders in Assign first.');
+    expect(html).not.toContain('Try +1');
+    expect(html).not.toContain('an-map');
+  });
+});

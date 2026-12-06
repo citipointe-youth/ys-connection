@@ -180,6 +180,7 @@ export interface BusAnalysisView {
   detourMin: number; detourPct: number;
   cars: BusAnalysisCar[];
   unassigned: number; longestMin: number; totalMin: number;
+  setup?: 'church';                // VA-B1: no church set yet; cars is empty
 }
 export interface BusExtraCarsStop { name: string; suburb: string; arriveAt: string } // arriveAt = 'HH:mm' local
 export interface BusExtraCarsCar {

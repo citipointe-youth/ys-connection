@@ -1897,6 +1897,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const c = await gateAnalysisView(ctx);
       const b = c.busMinistry;
       const run = await ensureRun(ctx, c);
+      // VA-B1: no church yet is a "not set up" state, not a failed request; the SPA shows the church line.
+      if (!b.churchPlaceId) return { version: run.version, detourMin: b.detourMin, detourPct: b.detourPct, cars: [],
+        unassigned: (await ridingOf(run.id)).filter((r) => !r.runVehicleId).length, longestMin: 0, totalMin: 0, setup: 'church' };
       const signal = routingDeadline();
       const a = await analysisSolve(c, run, signal);
       // I5: one small matrix per car (its own distinct skip-leg origins/destinations), not
