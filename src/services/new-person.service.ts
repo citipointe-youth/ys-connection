@@ -421,7 +421,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       for (const r of tonight) {
         const mine = r.createdBy === actor.id || canSeeNewPerson(actor, newPersonQuads(r.grade, r.gender, mc.structure),
           !!actor.leaderId && rows.some((x) => x.newPersonId === r.id && x.leaderId === actor.leaderId && x.letGoAt === null));
-        const name = mine && !(await namesakeHeld(r)) ? await firstNameOf(r) : ''; // IA-116
+        const dncStudent = !!r.studentId && (await d.dnc.ids()).has(r.studentId); // THOMAS-CHECK 6 Dec: a matched DNC student is not named
+        const name = mine && !dncStudent && !(await namesakeHeld(r)) ? await firstNameOf(r) : ''; // IA-116
         if (name) names.push(name);
       }
       return { quads: await statsFor(actor, recs, rows, now), tonight: { n: tonight.length, names } };

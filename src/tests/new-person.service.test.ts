@@ -473,6 +473,7 @@ describe('L5 T10 reads', () => {
     expect(g.map((q) => q.quad)).toEqual(['g79']);
     expect(g[0]!.people).toHaveLength(100);
     expect(g[0]!.people[0]).toMatchObject({ id: ID, firstName: 'Ava', dnc: true });
+    expect((await h.svc.summary(QG79)).tonight.names).not.toContain('Ava'); // THOMAS-CHECK 6 Dec: a matched DNC student is not named in New tonight
     expect(g[0]!.people[1]!.id).toBe(uid(1000));
     expect(g[0]!.notConnected).toBe(102);
     expect((await h.svc.stats(ADMIN)).quads).toHaveLength(4);
