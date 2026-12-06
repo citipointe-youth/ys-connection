@@ -37,6 +37,7 @@ describe('F4 phone sweep: a scoped login never gets an out-of-scope or DNC phone
   // phone -> who it belongs to (grade, gender, dnc)
   const phones = new Map<string, { grade: number | null; gender: string | null; dnc: boolean; what: string }>();
 
+  const npId = (i: number) => `00000000-0000-4000-8000-${String(880000 + i).padStart(12, '0')}`; // L5 T11
   const get = async (path: string, tok: string) => {
     const r = await fetch(base + path, { headers: { authorization: `Bearer ${tok}` } });
     return { status: r.status, text: (await r.text()).replace(/[\s-]/g, '') };
@@ -62,6 +63,7 @@ describe('F4 phone sweep: a scoped login never gets an out-of-scope or DNC phone
       for (const id of r.path.includes(':year') ? ['2026'] : ids) out.add(r.path.replace(/:[A-Za-z]+/g, id));
     }
     for (const s of students) out.add(`/bus/consent/prefill?studentId=${s.id}`); // ultra #1: query-param student read
+    for (const i of students.keys()) out.add(`/intake/new-people/${npId(i)}`); // L5 T11
     // Every Bus route needs the device's local time (ctxOf 400s without it), so without `now` the sweep only saw refusals there.
     return [...out].map((p) => (p.startsWith('/bus') ? `${p}${p.includes('?') ? '&' : '?'}now=${NOW}` : p));
   }
@@ -95,6 +97,12 @@ describe('F4 phone sweep: a scoped login never gets an out-of-scope or DNC phone
       consent: consentOf(DNC_NAMES.includes(`${st.firstName} ${st.lastName}`)) }));
     await push('roster', roster((d) => (d ? 'all' : 'ok')), new Date(Date.now() - 60_000).toISOString());
     await push('roster', roster((d) => (d ? 'unknown' : 'ok')), new Date(Date.now() - 30_000).toISOString());
+    // L5 T11: one new person per student, matched to it (returning), so the new person card and stats GETs carry student-shaped rows.
+    for (const [i, st] of students.entries()) {
+      if (st.grade == null || !['male', 'female'].includes(String(st.gender))) continue;
+      await c.services.newPeople.onSent({ id: npId(i), firstName: st.firstName, lastName: st.lastName, grade: st.grade,
+        gender: st.gender === 'male' ? 'm' : 'f', by: 'sweep' });
+    }
 
     // Flow rows with their own phones, on the step a non-admin could see (hidden step set to none): an in-scope ok boy,
     // a DNC boy whose flow row reads unknown, a boy whose flow row itself says contact, an out-of-scope girl, and (ultra #2)

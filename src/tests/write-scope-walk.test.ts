@@ -71,8 +71,13 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'POST /link/admin/roster/:personId': at(`/link/admin/roster/${X}`), 'POST /link/admin/create-students': at('/link/admin/create-students'),
   'POST /link/admin/unclear/:id': at(`/link/admin/unclear/${X}`), 'POST /link/admin/unclear/:id/recheck': at(`/link/admin/unclear/${X}/recheck`),
   'POST /link/intake/refresh': at('/link/intake/refresh'), 'POST /link/consents/refresh': at('/link/consents/refresh'),
+  // L5: the record writes target a leader (the guard); the record's quad is the service's 404
+  'POST /intake/new-people/:id/accept': (i) => ({ path: `/intake/new-people/${X}/accept`, body: { leaderId: i.leader } }),
+  'POST /intake/new-people/:id/let-go': (i) => ({ path: `/intake/new-people/${X}/let-go`, body: { leaderId: i.leader } }),
+  'POST /intake/new-people/:id/assign': (i) => ({ path: `/intake/new-people/${X}/assign`, body: { leaderId: i.leader } }),
+  'POST /intake/new-people/:id/link': at(`/intake/new-people/${X}/link`), 'DELETE /intake/new-people/:id': at(`/intake/new-people/${X}`),
   // ----- ruling -----
-  'POST /intake/new-youth': at('/intake/new-youth'), 'POST /admin/errors/client': at('/admin/errors/client'),
+  'POST /intake/new-youth': at('/intake/new-youth'), 'POST /intake/new-people': at('/intake/new-people') /* L5 */, 'POST /admin/errors/client': at('/admin/errors/client'),
   'PATCH /bus/run/pool': at('/bus/run/pool'), 'POST /bus/run/own-car': at('/bus/run/own-car'), 'DELETE /bus/run/own-car': at('/bus/run/own-car'),
   'POST /bus/run/my-car/stops': at('/bus/run/my-car/stops'), 'POST /bus/run/my-car/optimise': at('/bus/run/my-car/optimise'),
   'DELETE /bus/past-riders': at('/bus/past-riders'), 'PATCH /bus/run/vehicles/:id': at(`/bus/run/vehicles/${X}`),

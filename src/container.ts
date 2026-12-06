@@ -96,7 +96,7 @@ import { makeTrendsService, type TrendsService } from './services/trends.service
 import { makeLifegroupStatsService, type LifegroupStatsService } from './services/lifegroup-stats.service';
 import { makeConnectionAuditService, type ConnectionAuditService } from './services/connection-audit.service';
 import { makeNewYouthService, type NewYouthService } from './services/new-youth.service';
-import { makeNewPersonService } from './services/new-person.service';
+import { makeNewPersonService, type NewPersonService } from './services/new-person.service';
 import { makeNewPersonKinds } from './services/new-person-alerts';
 import { makeBusService, type BusService } from './services/bus.service';
 import { ingestBusConsentForms } from './services/bus-consent';
@@ -167,6 +167,7 @@ export interface Services {
   connectionAudit: ConnectionAuditService;
   bus: BusService;
   newYouth: NewYouthService;
+  newPeople: NewPersonService; // L5
   link: LinkService;
   sync: SyncService;
   /** T4 (X19): admin Intakes + Consents (GET /link/intake*, POST /link/intake/refresh). */
@@ -403,6 +404,7 @@ export async function buildContainer(): Promise<Container> {
     importService, settings: settingsSvc, account, admin, connectionAudit,
     bus: busSvc,
     newYouth,
+    newPeople,
     link: linkSvc,
     sync,
     intake,
