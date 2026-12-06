@@ -26,7 +26,7 @@ const QG79: Actor = { id: 'u-qg79', role: 'quad', displayName: 'Q', grade: null,
 const ADMIN: Actor = { id: 'u-admin', role: 'admin', displayName: 'A', grade: null, quad: null };
 const OALL: Actor = { id: 'u-oall', role: 'oversight', displayName: 'O', grade: null, quad: null };
 
-const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: R1, firstName: 'Avery', grade: 8, gender: 'f', nameKey: nameKeyHash('Avery', 'Sample'),
+const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: R1, firstName: 'Avery', grade: 8, gender: 'female', nameKey: nameKeyHash('Avery', 'Sample'),
   createdBy: QG79.id, createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null,
   returning: false, nudgedAt: null, ...o });
 const row = (o: Partial<LinkRosterRow> = {}): LinkRosterRow => ({ personId: P1, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8,

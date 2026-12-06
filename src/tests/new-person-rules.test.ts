@@ -11,7 +11,7 @@ const actor = (o: Partial<Actor>): Actor => ({ id: 'u1', role: 'quad', displayNa
 const leader = (o: Partial<Leader> = {}): Leader => ({ id: 'L1', fullName: 'Dana Dummyton', gender: 'female', grades: [7, 8], active: true,
   createdByGrade: null, smsTemplate: null, createdAt: '', updatedAt: '', ...o }) as Leader;
 let n = 0;
-const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: 'r' + ++n, firstName: 'Avery', grade: 8, gender: 'f', nameKey: 'k', createdBy: 'u1',
+const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: 'r' + ++n, firstName: 'Avery', grade: 8, gender: 'female', nameKey: 'k', createdBy: 'u1',
   createdAt: '2026-11-27T09:00:00.000Z', sentAt: '2026-11-27T09:05:00.000Z', personId: null, studentId: null, matchedAt: null,
   returning: false, nudgedAt: null, ...o });
 const row = (r: NewPerson, o: Partial<NewPersonLeader> = {}): NewPersonLeader => ({ newPersonId: r.id, leaderId: 'L1', how: 'accept', byUser: 'u2',
@@ -19,10 +19,10 @@ const row = (r: NewPerson, o: Partial<NewPersonLeader> = {}): NewPersonLeader =>
 
 describe('newPersonQuads', () => {
   it('one quad by gender, both for null, none outside the bands', () => {
-    expect(newPersonQuads(8, 'f')).toEqual(['g79']);
-    expect(newPersonQuads(11, 'm')).toEqual(['b1012']);
+    expect(newPersonQuads(8, 'female')).toEqual(['g79']);
+    expect(newPersonQuads(11, 'male')).toEqual(['b1012']);
     expect(newPersonQuads(8, null)).toEqual(['b79', 'g79']);
-    expect(newPersonQuads(6, 'm', { gradeMin: 7 })).toEqual([]);
+    expect(newPersonQuads(6, 'male', { gradeMin: 7 })).toEqual([]);
     expect(computeQuad(8, '')).toBe('b79'); // unchanged
   });
 });
