@@ -515,15 +515,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const eligibility = eligibilityOf(leaderIds.map((id) => genderOf(byId.get(id)?.gender ?? null)));
       // Task 7 (owner): replaces the old "Only 1 girl" chip — flags a car holding >=1 girl
       // rider with no female leader. Hand placement (Move) doesn't enforce the hard rule, so
-      // this is purely informational for the run view. L7: the same rule as the car log's 'female' warning.
-      const girls = riders.filter((r) => r.runVehicleId === v.id && r.snapGender === 'female')
-        .map((r) => ({ id: r.id, gender: r.snapGender, consentOk: true }));
+      // this is purely informational for the run view. The same rule as carWarnings' 'female'.
+      const hasGirl = riders.some((r) => r.runVehicleId === v.id && r.snapGender === 'female');
       const { carLog: _log, loggedBy: _by, ...row } = v; // L7 3.5: the log's content stays off shared views
       return {
         ...row, leaderIds, capacity: capacityOf(v.seats, leaderIds.length), eligibility,
         // A finished night names who drove from the snapshot, so a since-deleted leader still shows.
         leaderNames: past ? leaderNamesOf(v, new Map(all.map((l) => [l.id, l.fullName]))) : leaderIds.map((id) => byId.get(id)!.fullName),
-        needsFemaleLeader: carWarnings({ adults: leaderIds.length, femaleAdult: eligibility.female, bus: isBus(v) }, girls).some((w) => w.kind === 'female'), // BUS-2: no gender rule on a bus
+        needsFemaleLeader: hasGirl && !eligibility.female && !isBus(v), // BUS-2: no gender rule on a bus
       };
     });
   }
