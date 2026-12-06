@@ -65,11 +65,6 @@ export function assignable(leader: Pick<Leader, 'active' | 'gender' | 'grades'>,
   return quads.some((q) => leader.gender === quadGenderOf(q) && leader.grades.some((g) => quadGradesOf(q, structure).includes(g)));
 }
 
-/** The service week a site date falls in: weeks start the day after the service day. */
-export function weekStart(ymd: string, svcDow: number): string {
-  return saturdayOf(ymd, svcDow);
-}
-
 const live = (r: NewPersonLeader) => r.letGoAt === null;
 
 /** The current term's first week (valid service dates, as aggregates.ts); null = no current term (every record counts). */
@@ -78,7 +73,7 @@ export function termStart(termDates: string[], termGapDays: number, svcDow: numb
 }
 /** A record is in the current term when its service week starts on or after the term's first week (the term runs to now). */
 export function inTermOf(r: Pick<NewPerson, 'createdAt'>, start: string | null, tz: string, svcDow: number): boolean {
-  return !start || weekStart(serviceDay(new Date(r.createdAt), tz), svcDow) >= start;
+  return !start || saturdayOf(serviceDay(new Date(r.createdAt), tz), svcDow) >= start;
 }
 
 /**
@@ -90,10 +85,10 @@ export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Da
   svcDow: number, structure?: StructureScope): QuadStats[] {
   const liveOf = new Set(rows.filter(live).map((r) => r.newPersonId));
   const start = termStart(termDates, termGapDays, svcDow);
-  const lastWeek = addDays(weekStart(serviceDay(now, tz), svcDow), -7);
+  const lastWeek = addDays(saturdayOf(serviceDay(now, tz), svcDow), -7);
   const out = new Map<NoticeQuad, QuadStats>();
   for (const r of records) {
-    const wk = weekStart(serviceDay(new Date(r.createdAt), tz), svcDow);
+    const wk = saturdayOf(serviceDay(new Date(r.createdAt), tz), svcDow);
     const inTerm = inTermOf(r, start, tz, svcDow), connected = liveOf.has(r.id);
     for (const q of newPersonQuads(r.grade, r.gender, structure)) {
       const s = out.get(q) ?? { quad: q, label: quadLabelFor(q), lastWeek: 0, term: 0, returning: 0, notConnected: 0 };

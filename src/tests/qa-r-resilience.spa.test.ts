@@ -229,7 +229,7 @@ describe('QA 24: session death under a form', () => {
   const kit = (typed: boolean) => loadFns(['_handleAuthExpired'], `
     var _authExpiring = false, _previewStash = null, S = { user: { id: 'u' } }, calls = [];
     const _swTyped = () => ${typed}, _reauthOpen = () => calls.push('reauth'), toast = () => calls.push('out');
-    const navReset = () => {}, API = { setToken() {} }, _vgReset = () => {}, _lkSoftReset = () => {}, _busLogoutReset = () => {}, render = () => {};
+    const navReset = () => {}, API = { setToken() {} }, _vgReset = () => {}, _setupGenDrop = () => {}, _lkSoftReset = () => {}, _busLogoutReset = () => {}, render = () => {};
     var setTimeout = () => {}; `, ['_handleAuthExpired', 'calls']);
   it('typed text: sign in again on top of it', () => {
     const k = kit(true); k._handleAuthExpired();
@@ -244,7 +244,7 @@ describe('QA 24: session death under a form', () => {
       var _authExpiring = false, _previewStash = null, S = { user: { id: 'u' }, page: 'admin' }, _adminTab = 'youthsetup';
       var _setupDraft = { a: 2 }, _setupServiceMinAttendance = 100, _setupTermGapDays = 14, _setupClean = '[{"a":1},100,14]';
       const _swTyped = () => _setupDirty(), _reauthOpen = () => {}, toast = () => {};
-      const navReset = () => {}, API = { setToken() {} }, _vgReset = () => {}, _lkSoftReset = () => {}, _busLogoutReset = () => {}, render = () => {};
+      const navReset = () => {}, API = { setToken() {} }, _vgReset = () => {}, _setupGenDrop = () => {}, _lkSoftReset = () => {}, _busLogoutReset = () => {}, render = () => {};
       var setTimeout = () => {}; const peek = () => ({ draft: _setupDraft, clean: _setupClean }); const toSetup = () => { S.page = 'admin'; };`,
       ['_handleAuthExpired', '_setupDirty', 'peek', 'toSetup']);
     k._handleAuthExpired(); // the session ends under the draft: the sheet opens and the draft stays

@@ -1,6 +1,6 @@
 // L5 T4: the pure new person rules.
 import { describe, it, expect } from 'vitest';
-import { newPersonQuads, isExpired, nameKeyHash, canSeeNewPerson, assignable, weekStart, quadStats } from '../services/new-person-rules';
+import { newPersonQuads, isExpired, nameKeyHash, canSeeNewPerson, assignable, quadStats } from '../services/new-person-rules';
 import { computeQuad } from '../core/types/enums';
 import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
 import type { Actor } from '../core/entities/user';
@@ -67,13 +67,6 @@ describe('canSeeNewPerson', () => {
     expect(canSeeNewPerson(actor({ role: 'oversight' }), ['b1012'], false)).toBe(true);
     expect(canSeeNewPerson(actor({ role: 'leader', leaderId: 'L1' }), ['g79'], false)).toBe(false);
     expect(canSeeNewPerson(actor({ role: 'leader', leaderId: 'L1' }), ['g79'], true)).toBe(true);
-  });
-});
-
-describe('weekStart', () => {
-  it('the day after the service day', () => {
-    expect(weekStart('2026-11-27', 5)).toBe('2026-11-21');
-    expect(weekStart('2026-11-28', 5)).toBe('2026-11-28');
   });
 });
 

@@ -4159,7 +4159,12 @@ function _setupGenSave() {
   if (!SETUP.status) return;
   try {
     if (!Object.keys(SETUP.generated).length || !SETUP.status.needsAdmin || S.user) sessionStorage.removeItem('ys.setup.generated');
-    else sessionStorage.setItem('ys.setup.generated', JSON.stringify({ at: Date.now(), v: SETUP.generated }));
+    else {
+      // the hour runs from the first store, not the last save (L9-SPA re-check)
+      const old = JSON.parse(sessionStorage.getItem('ys.setup.generated'));
+      const at = old && Date.now() - old.at < 3600e3 ? old.at : Date.now();
+      sessionStorage.setItem('ys.setup.generated', JSON.stringify({ at, v: SETUP.generated }));
+    }
   } catch (e) { /* blocked storage: values stay in memory */ }
 }
 function _setupGenDrop() { SETUP.generated = {}; try { sessionStorage.removeItem('ys.setup.generated'); } catch (e) {} }
@@ -4273,7 +4278,7 @@ async function renderSystemCheck() {
 async function _ncMarkLoad() {
   if (!document.getElementById('nc-mark') || !S.user || S.user.role !== 'admin') return;
   let list = null;
-  try { list = await API.get('/students'); } catch (e) { return; }
+  try { list = await API.get('/students'); } catch { return; }
   const el = document.getElementById('nc-mark');
   if (el) el.innerHTML = _ncMarkHtml(list, (_adminData && _adminData.settings) || S.settings || {});
 }
@@ -11393,8 +11398,12 @@ function renderNewYouth() {
   const ticks = (name, list, chosen) => list.map((x) => `<label class="fg" style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="${name}" value="${esc(x)}" ${(chosen || []).includes(x) ? 'checked' : ''}> <span>${esc(x)}</span></label>`).join('');
   const addr = k.address || {};
   let pend = null; // C-B9/D3: a send on this phone that never got an answer (marker written by nySend)
-  try { pend = JSON.parse(localStorage.getItem('ysc.nyReq.' + ((S.user && S.user.id) || '')) || 'null'); } catch (e) {}
-  if (!pend || !pend.id || !(Date.now() - pend.at < 864e5)) pend = null;
+  const pk = 'ysc.nyReq.' + ((S.user && S.user.id) || '');
+  try { pend = JSON.parse(localStorage.getItem(pk) || 'null'); } catch (e) {}
+  if (!pend || !pend.id || !(Date.now() - pend.at < 864e5) || pend.firstName != null) { // a stale or old-shape (named) marker is removed
+    if (pend) try { localStorage.removeItem(pk); } catch (e) {}
+    pend = null;
+  }
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph"><h1>New person</h1></div>
     ${pend ? `<div class="card"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
@@ -11487,7 +11496,9 @@ async function nySend(ev, send) {
     mine.sending = false; // before drawing: renderNewYouth shows a Sending page while it is set
     mine.result = result;
     if (mine.reqId && mine.reqId !== req.id) API.del('/intake/new-people/' + mine.reqId).catch(() => {}); // L5 I2: the marker id won
-    mine.reqId = null; // L5 T18: the Send owns the record now (an early id is never discarded after it)
+    // L5 T18: the Send owns the record now (an early id is never discarded after it). A failed student form keeps the id,
+    // so Back to the form reuses it instead of leaving that row behind (review-L5 re-check nit).
+    mine.reqId = result && result.student === 'failed' ? req.id : null;
     if (typeof Cache !== 'undefined') Cache.del('/intake/new-people'); // CI-X1: the door re-reads "New tonight"
     if (here()) renderNewYouth();
     else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Check Elvanto', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
@@ -15769,7 +15780,7 @@ async function _hubLoad(quiet) {
       const [m, , key] = k.split('|'), [sub, bi] = String(key).split(':'), x = m === 'form' && unr.find((y) => y.subId === sub);
       if (m !== 'form') continue;
       const b = bi !== undefined && x && (x.blocks || []).find((y) => String(y.i) === bi);
-      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) { delete I.decl[k]; if (I.declAt) delete I.declAt[k]; }
+      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) { delete I.decl[k]; delete dAt[k]; }
     }
   } catch (e) {
     if (_ik() === I && I.gen === gen) {
@@ -16198,7 +16209,7 @@ function _cwNext() {
 }
 function _hubPage() {
   const I = _ik(), st = _ikSt(), at = _hubCheckedAt(), L = (I.hub && I.hub.lists) || {};
-  const wk = [_hubNewest(L, 'consent'), _hubNewest(L, 'intake')].filter(Boolean)[0], wd = wk && wk.split('|'); // CH-Q3: the push's sheet, newest consent date first
+  const wk = _hubNewest(L, 'consent') || _hubNewest(L, 'intake'), wd = wk && wk.split('|'); // CH-Q3: the push's sheet, newest consent date first
   if (!I.hub) return I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="_hubLoad(false)">Try again</button>` : progBar('Loading');
   return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
     + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? (I.hubWeek && I.hubWeek.y > 1 ? 'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y : 'Updating…') + (I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
@@ -19186,6 +19197,7 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
   let typed = false; try { typed = !signOutAnyway && !!S.user && _swTyped(); } catch (e) {}
   if (typed) { _reauthOpen(); return; }
   _setupDraft = null; _setupClean = null; // unsaved Youth Setup must not reach the next login
+  _setupGenDrop(); // as doLogout: no setup value outlives a forced sign-out
   navReset();
   API.setToken(null);
   S.user = null;
