@@ -4066,8 +4066,9 @@ async function render() {
 }
 
 /* ── SETUP MODULE (first-run checklist) ── */
-// Generated values live ONLY in this in-memory object — never in browser storage, never sent to the server.
-const SETUP = { status: null, generated: {}, error: null, hint: null };
+// Generated values live in this object and, on the first-run screen only (before any admin exists), in this tab's
+// session storage ('ys.setup.generated') until their row is ok (SU-Q9). Never sent to the server.
+const SETUP = { status: null, generated: _setupGenLoad(), error: null, hint: null };
 function _genSetupCode() {
   // Alphabet inside the function so tests can extract it alone. Rejection sampling (31 x 8 = 248) avoids modulo bias.
   const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -4085,6 +4086,19 @@ function _genHex32() {
 function _genBase64Key() {
   const b = new Uint8Array(32); crypto.getRandomValues(b);
   return btoa(String.fromCharCode(...b));
+}
+function _setupGenLoad() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem('ys.setup.generated'));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch (e) { return {}; }
+}
+function _setupGenSave() {
+  // Stored only while no admin exists: the signed-in System check keeps values in memory (review S1).
+  try {
+    if (!Object.keys(SETUP.generated).length || !(SETUP.status && SETUP.status.needsAdmin)) sessionStorage.removeItem('ys.setup.generated');
+    else sessionStorage.setItem('ys.setup.generated', JSON.stringify(SETUP.generated));
+  } catch (e) { /* blocked storage: values stay in memory */ }
 }
 function _setupChecklistHtml(st, opts) {
   const row = (c) => {
@@ -4104,7 +4118,12 @@ function _setupChecklistHtml(st, opts) {
   return `<div class="card">${fixes.map(row).join('')}${rest.length ? `<details><summary style="cursor:pointer;padding:8px 0;font-weight:700">${fixes.length ? 'Show all checks' : 'Nothing to fix. Show all checks'}</summary>${rest.map(row).join('')}</details>` : ''}</div>`;
 }
 async function _loadSetupStatus() {
-  try { SETUP.status = await API.fresh('/setup/status'); SETUP.error = null; SETUP.hint = null; return 'ok'; }
+  try {
+    SETUP.status = await API.fresh('/setup/status'); SETUP.error = null; SETUP.hint = null;
+    for (const c of SETUP.status.checks || []) if (c.state === 'ok') delete SETUP.generated[c.id];
+    _setupGenSave();
+    return 'ok';
+  }
   catch (e) {
     // 401/403 = an admin exists: this is a normal set-up app, so the sign-in page is right.
     if (e.status === 401 || e.status === 403) { SETUP.status = null; SETUP.error = null; return 'login'; }
@@ -4146,7 +4165,7 @@ async function setupCheckAgain() { SETUP.status = null; SETUP.error = null; awai
 function setupGenerate(id) {
   const gen = { sessionSecret: _genHex32, encryptionKey: _genBase64Key, setupCode: _genSetupCode }[id];
   if (!gen) return;
-  SETUP.generated[id] = gen();
+  SETUP.generated[id] = gen(); _setupGenSave();
   const sys = document.getElementById('sys-check');
   if (sys && SETUP.status) sys.innerHTML = '<div class="lk-sec">System check</div>' + _setupChecklistHtml(SETUP.status, { generate: true, fold: true }) + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`;
   else renderSetup();
@@ -4161,7 +4180,7 @@ async function submitCreateAdmin() {
     const r = await API.post('/setup/admin', { code, displayName, password: pw1 });
     API.setToken(r.token); S.user = r.user;
     _offerSaveCredential('admin', pw1);
-    SETUP.generated = {}; SETUP.status = null;
+    SETUP.generated = {}; _setupGenSave(); SETUP.status = null;
     Cache.del('/settings');
     S.settings = await API.get('/settings').catch(() => S.settings);
     setTimeout(() => go('home'), 150);
