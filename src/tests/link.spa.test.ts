@@ -7,7 +7,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkTellAdmin', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
   '_lkBanner', '_lkKey', '_lkQGet', '_lkQSet', '_lkUuid', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkSending', '_lkMerge', '_lkApply',
   '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_stHtml', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
-  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkConsoleLine', '_lkReportBtn', '_lkRfRestore', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
+  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkConsoleLine', '_lkReportBtn', '_lkRfRestore', '_lkFlowShort', '_lkCallText', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
   '_lkSwitchGuard', '_lkSwitchLeader', '_lkIamPick', '_lkIamListHtml', '_lkIamFilter', '_lkLoadLeaders', '_lkIamUse', '_lkMyName', '_lkAddDays',
@@ -1701,7 +1701,7 @@ describe('F3 flow steps', () => {
     const sheet = h.calls.modals[0]!;
     expect(sheet).toContain('href="sms:0412345678');
     expect(sheet).toContain('body=Hey%20Sam%20');
-    expect(strip(sheet)).toContain('Text Sam · 0412 345 678');
+    expect(strip(sheet)).toContain('Sam · 0412 345 678CallText'); // L5 CI-Q9: a Call step gets Call beside Text
     expect(sheet).not.toContain('id="lk-assign"');
     expect(sheet).not.toContain('_lkReassign');
     expect(sheet).not.toContain('_lkAssign');
@@ -1723,7 +1723,7 @@ describe('F3 flow steps', () => {
     expect(strip(nob.calls.modals[0]!)).toContain('Assigned to: Nobody');
     const par = setup('L1', [row(1, { name: 'Sam Lee', mobile: '0412345678', mobileIsParent: true })]);
     par.fns._lkOpenStep(F(1));
-    expect(strip(par.calls.modals[0]!)).toContain('Text Parent · 0412 345 678');
+    expect(strip(par.calls.modals[0]!)).toContain('Parent · 0412 345 678CallText') // L5 CI-Q9;
     const none = setup('L1', [row(1, { personId: null })]);
     none.fns._lkOpenStep(F(1));
     expect(strip(none.calls.modals[0]!)).toContain("can't be assigned yet"); // plain pass: a grade login

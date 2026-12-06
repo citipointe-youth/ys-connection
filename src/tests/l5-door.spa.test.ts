@@ -120,9 +120,9 @@ describe('L5 T12 taps (BK-Q1, BK-Q3)', () => {
     f._lkCheck(P, 'checkIn');
     await vi.advanceTimersByTimeAsync(2000);
     const t = (globalThis as any).__toasts as any[][];
-    expect(t[0][1].action.label).toBe('Undo');
-    expect(t[t.length - 1][0]).toBe('Already checked in');
-    expect(JSON.stringify(t[t.length - 1][1] || {})).not.toContain('Undo');
+    expect(t[0]![1].action.label).toBe('Undo');
+    expect(t[t.length - 1]![0]).toBe('Already checked in');
+    expect(JSON.stringify(t[t.length - 1]![1] || {})).not.toContain('Undo');
   });
   it('_lkCheck source calls _lkTapToast once', () => {
     expect(extractFn(html, '_lkCheck').match(/_lkTapToast\(/g)!.length).toBe(1);
