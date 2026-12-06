@@ -148,3 +148,20 @@ export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], stude
 export function dncHoldsKey(roster: Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[], key: string | null): boolean {
   return !!key && roster.some((r) => isDnc(r.consent) && nameKeyHash(r.firstName, r.lastName) === key);
 }
+
+export interface NameReads {
+  roster(): Promise<Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[]>;
+  dncIds(): Promise<Set<string>>;
+  studentFirstName(id: string): Promise<string | null | undefined>;
+}
+/** The one rule for the name a feed row or push may carry (step-6 thermo #1). '' = not yet: an early record has no
+ *  surname, so no DNC check (IA-114). null = no name: a DNC-held name key (IA-116), a DNC student (repo rule) or no
+ *  name at all; a push skips the item, a feed row shows the grade only. A matched record shows the student's name. */
+export async function shownNewPersonName(rec: NewPerson, r: NameReads): Promise<string | null> {
+  if (!rec.sentAt) return '';
+  if (rec.nameKey && dncHoldsKey(await r.roster(), rec.nameKey)) return null;
+  if (rec.studentId && (await r.dncIds()).has(rec.studentId)) return null;
+  return (rec.studentId ? await r.studentFirstName(rec.studentId) : rec.firstName) || null;
+}
+/** A feed or push body: first name + grade, or the grade alone. */
+export const newPersonBody = (name: string | null, label: string, grade: number) => (name ? `${name}, ` : '') + `${label} ${grade}`;
