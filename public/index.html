@@ -7637,7 +7637,7 @@ function parseCSV(csv) {
 // ============================================================
 // ADMIN
 // ============================================================
-let _adminTab = 'import';
+let _adminTab = 'working';
 
 const ADMIN_PATHS = ['/settings', '/accounts/users', '/import/history'];
 let _adminRevalidating = false;
@@ -7673,15 +7673,16 @@ async function renderAdmin() {
   renderAdminView(settings, users, history);
 }
 
-// 2026-10-22 (RV1 B1): 6 tabs, pills on every width (they wrap to 2 rows on a phone); add new admin tabs here only.
-const ADMIN_TABS = [['link','Elvanto link'],['problems','Problems'],['import','Import'],['accounts','Accounts'],['youthsetup','Youth Setup'],['newyear','New Year']];
-// Old tab ids still open (Home links, error-log text): each lights the tab that holds it now. loginActivity stays a sub-view.
-const ADMIN_TAB_HOME = { errors:'problems', unsent:'problems', system:'problems', loginActivity:'accounts', data:'newyear' };
+// L6 AD-X6: four tabs; add new admin tabs here only.
+const ADMIN_TABS = [['working','Is it working?'],['accounts','Accounts'],['youthsetup','Youth Setup'],['startyear','Start of year']];
+// Old tab ids still open (Home links, error-log text, bookmarks): each lights the tab that holds it now. loginActivity and import stay sub-views.
+const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working', system:'working', link:'working', import:'working', newyear:'startyear', data:'startyear', loginActivity:'accounts' };
 let _adminScroll = null; // the Problems section an old id asked for; renderAdminView scrolls to it once
 function _adminTabsHtml(cur) {
   const b = typeof _attnBadges === 'function' ? _attnBadges(_attnMine()) : {}; // Y6b: the Home "Needs attention" counts
   cur = ADMIN_TAB_HOME[cur] || cur;
-  return `<div class="tbbar admin-tabs">${ADMIN_TABS.filter(([id]) => id !== 'link' || _modOn('liveLink')).map(([id, label]) => `<button class="tbbtn ${cur === id ? 'on' : ''}" onclick="switchAdminTab('${id}')">${esc(label)}${b[id] ? ` <span class="pill warn">${Number(b[id])}</span>` : ''}</button>`).join('')}</div>`;
+  b.working = (b.problems || 0) + (b.link || 0); // L6: the link page and Problems both live in Is it working?
+  return `<div class="tbbar admin-tabs adm-tabs">${ADMIN_TABS.map(([id, label]) => `<button class="tbbtn ${cur === id ? 'on' : ''}" onclick="switchAdminTab('${id}')">${esc(label)}${b[id] ? ` <span class="pill warn">${Number(b[id])}</span>` : ''}</button>`).join('')}</div>`;
 }
 async function renderAdminView(settings, users, history) {
   history = history || _adminData.history || [];
@@ -7767,16 +7768,23 @@ async function renderAdminView(settings, users, history) {
     body += _loginActivityBodyHtml(users);
   }
 
-  if (_adminTab === 'newyear') {
+  if (_adminTab === 'startyear') {
     body += renderNewYearWizard();
   }
 
-  // 2026-10-22 (RV1 B1): Problems stacks the three exception queues. Each loader paints its own heading, or nothing.
-  if (_adminTab === 'problems') body += '<div id="unsent-list"></div><div id="err-log">' + progBar('Loading') + '</div><div id="sys-check"></div>';
+  // L6 AD-X6: Is it working? = the link status line, Tonight, then the three exception queues (each loader paints its own
+  // heading, or nothing), then the ways to the link page and Import.
+  if (_adminTab === 'working') {
+    const row = (click, label) => `<button class="btn btn-secondary btn-full" style="justify-content:space-between;text-align:left;margin-top:10px" onclick="${click}"><span>${label}</span><span aria-hidden="true">›</span></button>`;
+    body += '<div id="lk-status"></div><div id="tonight"></div><div id="nc-mark"></div>' /*NOCONSENT-HOOK*/
+      + '<div id="unsent-list"></div><div id="err-log">' + progBar('Loading') + '</div><div id="sys-check"></div>'
+      + (_modOn('liveLink') ? row("go('link-admin')", 'Elvanto link: matching and activity') : '')
+      + (_canImport(S.user) ? row("switchAdminTab('import')", 'Import a file') : '');
+  }
 
   setApp(shell(body));
   if (_adminTab === 'import') _offLoad();
-  if (_adminTab === 'problems') {
+  if (_adminTab === 'working') {
     _usLoad(); _elLoad(); renderSystemCheck();
   }
   const scrollEl = _adminScroll && document.getElementById(_adminScroll); // a Problems section, or a Youth Setup field (ID Checks start date)
@@ -9151,11 +9159,10 @@ let _adminData = { settings: {}, users: [], history: [] };
 
 async function switchAdminTab(tab, scrollTo) {
   if (_setupLeaveAsk(() => switchAdminTab(tab, scrollTo))) return; // QA 27
-  // 2026-10-14: Elvanto link is its own page (link-admin), reached from this tab list; any other tab from there goes back to Admin.
-  if (tab === 'link') { go('link-admin'); return; }
+  // L6: the Elvanto link page (link-admin) is reached from a row in Is it working?; an old 'link' id opens that tab.
   // 2026-10-22 (RV1 B1): an old id opens the tab that holds it (errors/unsent/system also scroll to their section).
   _adminScroll = scrollTo || { errors:'err-log', unsent:'unsent-list', system:'sys-check' }[tab] || null;
-  _adminTab = tab === 'loginActivity' ? tab : ADMIN_TAB_HOME[tab] || tab;
+  _adminTab = tab === 'loginActivity' || tab === 'import' ? tab : ADMIN_TAB_HOME[tab] || tab;
   if (S.page !== 'admin') { go('admin'); return; }
   // Re-entering Youth Setup always starts from the server's current state, not
   // whatever was left over from an earlier visit this session.
@@ -13960,7 +13967,7 @@ async function _lkAdmLoadLog() {
 async function renderLinkAdmin() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
   LINK.adm.lErr = null; // Y1: LINK.adm survives navigation; Activity opens collapsed, and a failed load is retried on the next open
-  setApp(shell(`<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('settings')} Admin</div></div>${_adminTabsHtml('link')}<div id="lk-top">${_lkPill()}${_lkTop([])}</div>${_lkAdminHtml()}`));
+  setApp(shell(`<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('settings')} Admin</div></div>${_adminTabsHtml('working')}<div id="lk-top">${_lkPill()}${_lkTop([])}</div>${_lkAdminHtml()}`));
   _lkAdmLoadActs(); _lkAdmLoadRoster();
   _attnLoad();
 }

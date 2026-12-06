@@ -87,12 +87,12 @@ describe('OFF-nav: Live Elvanto link off subtracts exactly the link ids (its sub
       const present = new Set(Object.values(base).flat());
       // Connection Audit needs Flows, so its ca-* nav ids go too.
       const owned = ['link', ...CASCADE, ...[...present].filter((i) => i.startsWith('ca-'))].filter((i) => present.has(i));
-      if (role === 'admin') expect(owned).toContain('link');
+      if (role === 'admin') expect(owned).toContain('link-checkin'); // L6 AD-X6: no link Admin tab; the link page is a row in Is it working?
       expectSubtraction(base, navWithModules(role, LINK_OFF), owned);
     });
   }
-  it('bus-only (HUB1) leaves the Elvanto link tab in place', () => {
-    expect(navWithModules('admin', BUS_ONLY).adminTabs).toContain('link');
+  it('bus-only (HUB1) leaves the four Admin tabs in place (L6 AD-X6)', () => {
+    expect(navWithModules('admin', BUS_ONLY).adminTabs).toEqual(['working', 'accounts', 'youthsetup', 'startyear']);
   });
 });
 
