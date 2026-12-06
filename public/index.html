@@ -4760,7 +4760,7 @@ async function _renderHomeInner(stale, fromCache) {
     const qa = _homeTiles(u);
     if (qa.length) {
       body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
-      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start;min-height:44px${x.wide ? ';grid-column:1/-1' : ''}${x.id === 'at-risk' && stats.atRiskTotal > 0 ? ';border-color:var(--bad);color:var(--bad)' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start;min-height:44px${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
       body += '</div>';
     }
     // Admin/oversight: Connection by grade (girls left, boys right; only students seen this term or last count).
