@@ -10987,7 +10987,7 @@ async function _busLiftAsk(pid) {
     if (BUS.lift.day !== day) {
       const ids = (await _busGet('/bus/lift')).personIds;
       if (gen !== BUS.gen) return; // review-L7 #6: a logout during the fetch; the list belonged to the last login
-      BUS.lift = { day, ids: new Set(ids), wait: [] };
+      if (BUS.lift.day !== day) BUS.lift = { day, ids: new Set(ids), wait: [] }; // review-T14 I-1: a tap during the same fetch set it
     }
     const lift = BUS.lift;
     if (pid && lift.ids.delete(pid)) lift.wait.push(pid);
@@ -10998,7 +10998,7 @@ async function _busLiftAsk(pid) {
     let ask;
     try { ask = (await API.post('/bus/lift?' + _busQs(), { personId: next, claim: BUS.liftTab })).ask; lift.tries = 0; } catch (e) {
       // ponytail: 5 tries 2 s apart cover a blip, not a long outage (then no popup, as G2-8); an HTTP 4xx is an answer
-      if (lift === BUS.lift && !(e && e.status < 500) && (lift.tries = (lift.tries || 0) + 1) < 5) { lift.wait.unshift(next); _busLiftLater(); } else lift.tries = 0;
+      if (lift === BUS.lift && !(e && e.status < 500) && (lift.tries = (lift.tries || 0) + 1) < 5) { lift.wait.unshift(next); _busLiftLater(); } else { lift.tries = 0; if (lift === BUS.lift && lift.wait.length) _busLiftLater(); } // I-2
       return;
     }
     if (!ask || lift !== BUS.lift) return;
