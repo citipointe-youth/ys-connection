@@ -88,7 +88,7 @@ describe('S1.2 Youth Setup', () => {
 
 describe('S1.3 grade filter core', () => {
   // The real _simpleLoginsOn and quadGrades are loaded too (not copies).
-  const VG = ['_simpleLoginsOn', '_structure', 'gradeBands', '_juniorMin', 'quadGrades', '_quadOf', '_seesAll', '_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades', '_gsSet', '_gsMineGrades', '_gsMine', '_gsTap', '_gsBar', '_vgActive', '_vgLeader', '_vgGrades', '_vgSet', '_vgToggle', '_vgAll', '_vgMine', '_vgSave', '_vgReset', '_vgBar'];
+  const VG = ['_simpleLoginsOn', '_structure', 'gradeBands', '_juniorMin', 'quadGrades', '_quadOf', '_seesAll', '_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades', '_gsSet', '_gsMineGrades', '_gsMine', '_gsTap', '_gsBar', '_vgActive', '_vgLeader', '_vgGrades', '_vgSet', '_vgToggle', '_vgAll', '_vgMine', '_vgSave', '_vgReset', '_vgBar', '_vgSnap'];
   const prelude = (opts: { me?: string | null; role?: string; leaders?: any[]; preview?: boolean; simple?: boolean }) => `
     ${QL}
     const S = { page: 'at-risk', user: { role: ${JSON.stringify(opts.role ?? 'quad')}, quad: 'b79' }, settings: { ministryConfig: { logins: { simple: ${opts.simple ?? true} }, structure: {} } } };
@@ -143,6 +143,20 @@ describe('S1.3 grade filter core', () => {
       await vi.advanceTimersByTimeAsync(600);
       expect(f.__p()[1]).toEqual(['/leaders/L1/view-grades', { grades: null }]);
       expect(f._vgGrades()).toEqual([8]);
+    } finally { vi.useRealTimers(); }
+  });
+  it('I am change: quad resets its server pick, quad oversight sends no PATCH (review-L4-T3 #2/#4)', async () => {
+    vi.useFakeTimers();
+    try {
+      const q = load({ me: 'L1', leaders: [{ id: 'L1', grades: [8], viewGrades: [7] }] });
+      q._vgSnap();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(q.__p()).toEqual([['/leaders/L1/view-grades', { grades: null }]]);
+      const o = load({ me: 'L1', role: 'oversight', leaders: [{ id: 'L1', grades: [8], viewGrades: [7] }] });
+      o._vgSnap();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(o.__p()).toEqual([]);
+      expect(o._vgGrades()).toBeNull(); // the device pick (none saved), not the server's
     } finally { vi.useRealTimers(); }
   });
   it('unticking the last chip does nothing', async () => {
