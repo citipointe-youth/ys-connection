@@ -65,6 +65,15 @@ The style block and these helpers are frozen for screen lanes; a shared change i
 
 **Shared display helpers** (defined near `quadChip`): `termRow(...)` renders "This term … · Last term …" (student search, My Students, at-risk); `isRising(s)` / `_hasAttended(s)` / `attendQual(s)` classify students; `fmtPhone`/`callPhone`/`phoneLink` format numbers (space after the 4th & 7th digit) and tap-to-call. **`callPhone` (2026-07-03)** shows a Call / Message / Cancel action sheet via the shared `modal()` — iOS's native `tel:` confirmation can't be extended with a "Message" option, so this replaced the old bare `confirm()` call prompt.
 
+### Contact state on screen (L2-SPA, round 2026-12)
+
+- **Contact line** (`_contactLineHtml`, profile, from `contactDetail`): ok / assumed / waiting (consent week until a day, or new person) / unmarked ("No consent mark yet. Ask the admin."), plus " · as of <day>" and "(may be out of date)" when `stale`. DNC draws no line (`dncBanner` shows); admin/oversight get "since <day>" and "Matched by name" (admin: a link to Matching). CSS `ct-line`.
+- **Contact dot** (`_contactDot`, `ct-dot` + `ct-ok|wait|none|dnc`): before the name in every `studentRow` (Search, My connections, Health); nothing for a missing state.
+- **Phone edit** (`_peOpen`/`_peSend`/`_pePoll`/`_peReRead`, T-1): Edit beside each number (never when `s.dnc`, also on an empty number) opens an inline input row (`pe-row`); an AU mobile only. Posted straight to `/link/batch` online only (never a persisted queue or storage); polled every 3 s up to 3 min (a 403 ends it as Not sent); any final status re-reads the profile. While one edit is pending or claimed, Edit does nothing. A failed post shows the server message, or "Check your connection." when there is no reply. `_PE` is memory only, cleared in `doLogout`.
+- **No consent mark (n)** (`_ncMarkLoad`/`_ncMarkHtml`/`_ncHideSave`, I-3): admin, Is it working? tab (`#nc-mark`), collapsed, hidden at 0: name, gender, grade, Open in Elvanto; no phone. The switch saves `ministryConfig.hideUnmarkedPhones` with `expectUpdatedAt`.
+- **DNC taps** (`_navRoute`, T-2): `screen=dnc|dnclift` with `ids` (1-10) opens the student, or a titled list (`_bdayList(ids, title)`).
+- Hub changes (Decline, Refresh, sending, Visitor, unclear age): `consent-flows.md`.
+
 ### Icon system
 
 All icons are inline SVG via the `IC` path registry. Helper functions:

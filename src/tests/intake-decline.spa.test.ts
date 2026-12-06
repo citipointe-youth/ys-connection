@@ -116,7 +116,8 @@ describe('Waiting grey', () => {
 describe('Refresh asks only the week on screen', () => {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
   const ago = (n: number) => new Date(Date.parse(today + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
-  const lists = () => ({ ['intake|' + today]: {}, ['consent|' + today]: {}, ['intake|' + ago(14)]: {}, ['intake|' + ago(28)]: {} });
+  const o = { rows: [row()] }; // L2-SPA CH-Q4: only a list with an open row is asked
+  const lists = () => ({ ['intake|' + today]: o, ['consent|' + today]: o, ['intake|' + ago(14)]: o, ['intake|' + ago(28)]: o });
   const asks = (c: any) => c.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
   it('Current week: only the dates of that week, and a single week shows no count', async () => {
     const { F, calls, I } = env({ hub: { lists: lists(), snap: { live: true } }, hubWk: 'cur' });
