@@ -1587,7 +1587,7 @@ function progBar(stage, done, total) {
 }
 function esc(s) {
   return String(s == null ? '' : s)
-    .replace(/[‎‏‪-‮⁦-⁩]/g, '') // BK-B6: bidi controls cannot flip a name; ZWJ/ZWNJ stay
+    .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '') // BK-B6: bidi controls cannot flip a name; ZWJ/ZWNJ stay
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
@@ -2190,7 +2190,7 @@ function _noticesHtml(list) {
   if (_noticeSender()) {
     h += `<div class="card"><div class="fg"><label class="fl" for="nt-title">Title</label><input class="fi" id="nt-title" maxlength="120" autocomplete="off"></div>
       <div class="fg"><label class="fl" for="nt-body">Message</label><textarea class="ft" id="nt-body" rows="4" maxlength="1000"></textarea></div>
-      <div class="fg"><label class="fl">Send to</label>${NOTICE_QUADS.filter(q => !_isQO() || q[0] === S.user.quad).map(q => `<label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer"><input type="checkbox" class="nt-q" value="${q[0]}"${_isQO() ? ' checked disabled' : ''}> <span>${esc(q[1])}</span></label>`).join('')}<div class="help-text">Only the groups you tick see this notice. Admin and oversight see every notice.</div></div>
+      <div class="fg"><label class="fl">Send to</label>${NOTICE_QUADS.filter(q => !_isQO() || q[0] === S.user.quad).map(q => `<label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer"><input type="checkbox" class="nt-q" value="${q[0]}"${_isQO() ? ' checked disabled' : ''}> <span>${esc(q[1])}</span></label>`).join('')}<div class="help-text">${_isQO() ? 'Sent to your group.' : 'Only the groups you tick see this notice. Admin and oversight see every notice.'}</div></div>
       <button type="button" class="btn btn-primary btn-full" id="nt-send" onclick="submitNotice()">Send notice</button></div>`;
   }
   list = _adminNotices(list);
@@ -7065,22 +7065,21 @@ async function renderTrends() {
       body += `<div class="card"><div style="color:var(--ink-3);font-size:var(--f-13)">${L('smallGroup')} stats unavailable.</div></div>`;
     } else {
       const oc = lgStats.overall.current, op = lgStats.overall.previous;
-      { // the ministry-wide overview (the grade-login layout left with the Grade role, L1)
-        body += `<div class="sh">Overview</div><div class="card">`;
-        body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:8px">Individuals attending a lifegroup · this term</div>`;
-        body += statCard([oc.uniqueAttenders, oc.avgPerWeek], ['Seen','Weekly'],
-          op.weeksRan>0 ? ['prev: '+op.uniqueAttenders, 'prev: '+op.avgPerWeek] : null);
-        body += `<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">${oc.weeksRan} week${oc.weeksRan===1?'':'s'} ran this term${op.weeksRan>0?' · '+op.weeksRan+' previous':''}</div>`;
-        // Weekly lifegroup attendance chart (current term) — bar = individuals that week
-        const wk = (lgStats.overall.weekly || []).filter(w => w.attended != null);
-        if (wk.length) {
-          const peakW = Math.max(1, ...wk.map(w => w.attended));
-          const wkSess = wk.map(w => ({ date: w.weekStart, lbl: _fridayLabel(w.weekStart), pct: Math.round(w.attended / peakW * 100), att: w.attended, tot: w.attended }));
-          body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin:12px 0 4px">Weekly attendance</div>`;
-          body += colChart(wkSess, 56);
-        }
-        body += '</div>';
+      // the ministry-wide overview (the grade-login layout left with the Grade role, L1)
+      body += `<div class="sh">Overview</div><div class="card">`;
+      body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:8px">Individuals attending a lifegroup · this term</div>`;
+      body += statCard([oc.uniqueAttenders, oc.avgPerWeek], ['Seen','Weekly'],
+        op.weeksRan>0 ? ['prev: '+op.uniqueAttenders, 'prev: '+op.avgPerWeek] : null);
+      body += `<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">${oc.weeksRan} week${oc.weeksRan===1?'':'s'} ran this term${op.weeksRan>0?' · '+op.weeksRan+' previous':''}</div>`;
+      // Weekly lifegroup attendance chart (current term) — bar = individuals that week
+      const wk = (lgStats.overall.weekly || []).filter(w => w.attended != null);
+      if (wk.length) {
+        const peakW = Math.max(1, ...wk.map(w => w.attended));
+        const wkSess = wk.map(w => ({ date: w.weekStart, lbl: _fridayLabel(w.weekStart), pct: Math.round(w.attended / peakW * 100), att: w.attended, tot: w.attended }));
+        body += `<div style="font-size:var(--f-12);color:var(--ink-2);margin:12px 0 4px">Weekly attendance</div>`;
+        body += colChart(wkSess, 56);
       }
+      body += '</div>';
 
       if (_quadOf(u)) {
         body += `<div class="sh">By Grade</div><div class="card">`;
@@ -9365,7 +9364,7 @@ async function showAddUser() {
     </div>
     <div id="u-quad-f" class="fg" style="display:none">
       <label class="fl" for="u-quad" id="u-quad-l">Group</label>
-      <select class="fs" id="u-quad" onchange="suggestEmail()">
+      <select class="fs" id="u-quad" onchange="toggleUserRoleFields();suggestEmail()">
         <option value="" selected>All groups</option>${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}">${esc(quadLabel(q))}</option>`).join('')}
       </select>
     </div>
@@ -9404,13 +9403,13 @@ function _accLeaderOptions(selectedId) {
 
 function toggleUserRoleFields() {
   const role = document.getElementById('u-role')?.value;
-  const rd = document.getElementById('u-role-desc'); if (rd) rd.textContent = _roleDesc(role);
   // G1-20: the group select shows for quad and oversight; "All groups" (value '') only for oversight, so a quad login
   // always has a group (hiding the option does not change the value: move off '' by hand).
   const q = document.getElementById('u-quad-f'); if (q) q.style.display = role==='quad' || role==='oversight' ? 'block' : 'none';
-  const all = document.querySelector('#u-quad option[value=""]'); if (all) all.hidden = role !== 'oversight';
+  const all = document.querySelector('#u-quad option[value=""]'); if (all) all.hidden = all.disabled = role !== 'oversight'; // iOS ignores hidden in its picker
   const qs = document.getElementById('u-quad');
   if (qs && role === 'quad' && !qs.value) { const first = [...(qs.options || [])].find(o => o.value); if (first) qs.value = first.value; }
+  const rd = document.getElementById('u-role-desc'); if (rd) rd.textContent = _roleDesc(role, { role, quad: qs ? qs.value : null });
   const ql = document.getElementById('u-quad-l'); if (ql) ql.textContent = role === 'oversight' ? 'Group (leave on All groups for the whole ministry)' : 'Group';
   const ld = document.getElementById('u-leader-f'); if (ld) ld.style.display = role==='leader'?'block':'none';
 }
@@ -9465,7 +9464,7 @@ async function showEditUser(id) {
     </div>
     <div id="u-quad-f" class="fg" style="${u.role!=='quad'&&u.role!=='oversight'?'display:none':''}">
       <label class="fl" for="u-quad" id="u-quad-l">${u.role==='oversight'?'Group (leave on All groups for the whole ministry)':'Group'}</label>
-      <select class="fs" id="u-quad"><option value=""${u.role!=='oversight'?' hidden':''}${!u.quad?' selected':''}>All groups</option>${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}" ${q===u.quad?'selected':''}>${esc(quadLabel(q))}</option>`).join('')}</select>
+      <select class="fs" id="u-quad" onchange="toggleUserRoleFields()"><option value=""${u.role!=='oversight'?' hidden disabled':''}${!u.quad?' selected':''}>All groups</option>${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}" ${q===u.quad?'selected':''}>${esc(quadLabel(q))}</option>`).join('')}</select>
     </div>
     <div id="u-leader-f" class="fg" style="${u.role!=='leader'?'display:none':''}">
       <label class="fl" for="u-leader">${esc(_roleLabel('leader'))} — linked leader ${helpTip('A junior-leader login sees only the students connected to this leader record.')}</label>
