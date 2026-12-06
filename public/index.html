@@ -1135,6 +1135,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .np-hero{margin-bottom:var(--s3)}
 .np-q{display:flex;align-items:center;gap:var(--s2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-ban{position:fixed;left:var(--s4);right:var(--s4);bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));z-index:250;display:flex;align-items:center;gap:var(--s3);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:var(--s2) var(--s3)}
+@media(max-width:1023.98px){.np-ban{max-width:648px;margin-inline:auto}} /* step 7 re-run: the Let go bar matches the 680 column at 820 */
 @media(min-width:1024px){.np-ban{bottom:calc(24px + var(--kb,0px));left:auto;right:24px;max-width:480px}}
 .ny-early-off{pointer-events:none;opacity:.45}
 /* L5 END */
@@ -4752,7 +4753,7 @@ function _attnHtml(a) {
   const seen = _attnSeen(), L = _attnLines(a).filter((l) => !(l[2] && Number(seen[l[2]]) >= l[3]));
   if (!L.length) return '';
   return `<div class="card" style="padding:10px 12px;margin-bottom:10px"><div style="font-weight:700;display:flex;align-items:center;gap:6px;margin-bottom:4px">${icS('info')} Needs attention</div>`
-    + L.map(([t, on, key, n]) => `<div class="row">` + (on ? `<div role="button" tabindex="0" onclick="${key === 'needsYou' ? '_ikOpenNeed();' : ''}${on}" style="flex:1;padding:5px 0;cursor:pointer;color:var(--accent-press)">${esc(t)} ›</div>` : `<div style="flex:1;padding:5px 0">${esc(t)}</div>`)
+    + L.map(([t, on, key, n]) => `<div class="row" style="gap:8px;padding:2px 0">` + (on ? `<div role="button" tabindex="0" onclick="${key === 'needsYou' ? '_ikOpenNeed();' : ''}${on}" style="flex:1;padding:5px 0;cursor:pointer;color:var(--accent-press)">${esc(t)} ›</div>` : `<div style="flex:1;padding:5px 0">${esc(t)}</div>`)
       + (key ? `<button type="button" class="btn btn-secondary" style="padding:2px 8px;font-size:var(--f-12)" onclick="_attnDismiss('${key}',${Number(n)})">Dismiss</button>` : '') + '</div>').join('') + '</div>';
 }
 function _attnBadges(a) { return a ? { problems: a.errors + a.unsent + a.fix.length, link: a.unclear + a.waiting } : {}; }

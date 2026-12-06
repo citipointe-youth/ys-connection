@@ -350,3 +350,7 @@ describe('step 7 G1-4 Let go redraws the open card', () => {
     expect(t.calls.homes).toBe(1);
   });
 });
+
+it('step 7 re-run: under 1024 the Let go bar is no wider than the 680 column (648 inside its gutters)', () => {
+  expect(html).toContain('@media(max-width:1023.98px){.np-ban{max-width:648px;margin-inline:auto}}');
+});
