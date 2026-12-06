@@ -65,7 +65,8 @@ export function assignable(leader: Pick<Leader, 'active' | 'gender' | 'grades'>,
   return quads.some((q) => leader.gender === quadGenderOf(q) && leader.grades.some((g) => quadGradesOf(q, structure).includes(g)));
 }
 
-const live = (r: NewPersonLeader) => r.letGoAt === null;
+/** A leader row not let go. */
+export const isLive = (r: NewPersonLeader) => r.letGoAt === null;
 
 /** The current term's first week (valid service dates, as aggregates.ts); null = no current term (every record counts). */
 export function termStart(termDates: string[], termGapDays: number, svcDow: number): string | null {
@@ -83,7 +84,7 @@ export function inTermOf(r: Pick<NewPerson, 'createdAt'>, start: string | null, 
  */
 export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Date, tz: string, termDates: string[], termGapDays: number,
   svcDow: number, structure?: StructureScope): QuadStats[] {
-  const liveOf = new Set(rows.filter(live).map((r) => r.newPersonId));
+  const liveOf = new Set(rows.filter(isLive).map((r) => r.newPersonId));
   const start = termStart(termDates, termGapDays, svcDow);
   const lastWeek = addDays(saturdayOf(serviceDay(now, tz), svcDow), -7);
   const out = new Map<NoticeQuad, QuadStats>();
