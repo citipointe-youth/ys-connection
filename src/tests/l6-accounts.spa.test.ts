@@ -46,6 +46,11 @@ describe('L6 Accounts', () => {
     expect(f._laFilterUsers(us, 'never', Date.now()).map((u: { id: string }) => u.id)).toEqual(['a']);
     expect(f._laFilterUsers(us, 'quiet', Date.now()).map((u: { id: string }) => u.id)).toEqual(['a']);
   });
+  it('step 7 AD-Q6: the "N of M" header counts the personal list; no shared-accounts sentence', () => {
+    const b = extractFn(HTML, '_loginActivityBodyHtml');
+    expect(b).toContain("${never} of ${_laFilterUsers(users, 'all', now).length} accounts never logged in");
+    expect(b).not.toContain('accounts are shared');
+  });
   it('the edit sheet still posts quad for oversight and refuses a quad login with no group', () => {
     const s = extractFn(HTML, 'submitEditUser');
     expect(s).toContain("role==='quad' || role==='oversight' ? (document.getElementById('u-quad')?.value || null) : null");

@@ -8197,9 +8197,9 @@ function _loginActivityBodyHtml(users) {
     ? groups.map(g => `<div class="sh" style="margin:14px 0 6px">${esc(g.label)} (${g.users.length})</div>${g.users.map(row).join('')}`).join('')
     : `<div class="help-text">${_laMode === 'all' ? 'No accounts yet.' : 'No accounts match this filter.'}</div>`;
   return `<div class="card" style="margin-bottom:10px">
-      <div style="font-size:var(--f-13);font-weight:600;margin-bottom:8px">${never} of ${users.length} accounts never logged in · ${quiet} quiet for 30+ days</div>
+      <div style="font-size:var(--f-13);font-weight:600;margin-bottom:8px">${never} of ${_laFilterUsers(users, 'all', now).length} accounts never logged in · ${quiet} quiet for 30+ days</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${chip('all', 'All')}${chip('never', 'Never logged in')}${chip('quiet', 'Quiet 30+ days')}</div>
-      <div class="help-text" style="margin-top:8px">Grade and Junior/Senior accounts are shared, so several devices is normal. A device is a browser or phone; clearing site data counts as a new one. Times are ${esc(_tzCity())} time.</div>
+      <div class="help-text" style="margin-top:8px">A device is a browser or phone; clearing site data counts as a new one. Times are ${esc(_tzCity())} time.</div>
     </div>${list}`;
 }
 
