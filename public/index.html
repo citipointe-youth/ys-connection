@@ -8034,7 +8034,7 @@ async function renderAdminView(settings, users, history) {
   setApp(shell(body));
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
-    _usLoad(); _elLoad(); renderSystemCheck();
+    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad(); // L2-SPA T6: #nc-mark
     if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
     if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
   }

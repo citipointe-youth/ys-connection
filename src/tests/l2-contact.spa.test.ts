@@ -257,5 +257,8 @@ describe('L2-SPA T6 No consent mark', () => {
     f.E.els['nc-mark'] = { innerHTML: '' };
     await f._ncMarkLoad();
     expect(f.E.els['nc-mark'].innerHTML).toContain('No consent mark (2)');
+  });  it('the Working tab render calls _ncMarkLoad beside renderSystemCheck', () => {
+    const v = extractFn(loadIndexHtml(), 'renderAdminView');
+    expect(v).toMatch(/renderSystemCheck\(\);\s*_ncMarkLoad\(\);/);
   });
 });
