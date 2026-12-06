@@ -9,14 +9,14 @@ const ROWS = [
   { id: 'n2', kind: 'dnc', ref: 's9', title: 'Do not contact: <b>Sample</b>', body: 'The family asked us not to contact them.', createdAt: '2026-12-03T00:00:00Z' },
   { id: 'n3', kind: 'newp', ref: 'r1', title: 'New person', body: 'Dummyton family', createdAt: '2026-12-02T00:00:00Z' },
 ];
-function mk(o: { role?: string; noticesOn?: boolean; me?: string | null; np?: boolean; push?: string } = {}) {
+function mk(o: { id?: string; role?: string; noticesOn?: boolean; me?: string | null; np?: boolean; push?: string } = {}) {
   const store: Record<string, string> = {};
   (globalThis as any).__l4b = { calls: [] as any[], store, bell: { outerHTML: '' }, rows: ROWS, sheet: '', np: [] as any[], opened: [] as string[] };
   return loadFns(FNS, `
-    var E = globalThis.__l4b; var _bell = { rows: [] };
-    var S = { user: { id: 'u1', role: '${o.role ?? 'quad'}' } };
+    var E = globalThis.__l4b; var _bell = { rows: [], shown: [] };
+    var S = { user: { id: '${o.id ?? 'u1'}', role: '${o.role ?? 'quad'}' } };
     var localStorage = { getItem: (k) => (k in E.store ? E.store[k] : null), setItem: (k, v) => { E.store[k] = String(v); } };
-    var API = { get: async (p, opts) => { E.calls.push([p, opts]); return E.rows; } };
+    var API = { get: async (p, opts) => { E.calls.push([p, opts]); if (E.fail) throw new Error('x'); if (E.gate) await E.gate; return E.rows; } };
     var document = { getElementById: (id) => (id === 'hdr-bell' ? E.bell : null) };
     function getMyLeaderId() { return ${o.me === undefined ? "'L1'" : JSON.stringify(o.me)}; }
     function _noticesOn() { return ${o.noticesOn ?? false}; }
@@ -27,11 +27,12 @@ function mk(o: { role?: string; noticesOn?: boolean; me?: string | null; np?: bo
     function closeModal() { E.calls.push('CLOSE'); }
     function _stuOpen(id) { E.opened.push(id); }
     function go(p) { E.calls.push('GO:' + p); }
-    async function _ntPushEnv() { return {}; }
+    async function _ntPushEnv() { E.calls.push('PUSHENV'); return {}; }
     var _ntPushLast = null;
     function _ntPushState() { return '${o.push ?? 'on'}'; }
     var window = ${o.np ? '{ _npFeedOpen(r) { E.np.push(r); } }' : '{}'};
-  `, [...FNS, 'E']);
+    function _setS(u) { S.user = u; }
+  `, [...FNS, 'E', '_bell', '_setS']);
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -62,11 +63,11 @@ describe('L4 T12 bell', () => {
     expect(f._bellBtn()).not.toContain('bell-dot');
     expect(f.E.bell.outerHTML).not.toContain('bell-dot');
     // another login on this device still sees its dot
-    const g = mk();
+    const g = mk({ id: 'u2' });
     g.E.store['ys-bell-seen.u1'] = '2026-12-03T00:00:00Z';
-    g.E.store.x = '1';
     await g._bellLoad();
-    expect(g._bellBtn()).not.toContain('bell-dot');
+    expect(g._bellBtn()).toContain('bell-dot');
+    expect(g._bellBtn()).toContain('aria-label="Notices, new"');
   });
   it('rows newest first, everything escaped', async () => {
     const f = mk();
@@ -100,13 +101,17 @@ describe('L4 T12 bell', () => {
     f._bellTap(0);
     expect(f.E.opened).toEqual(['s9']);
   });
-  it('Turn on push only when off; Write a notice only for senders with the module on', async () => {
-    const off = mk({ push: 'off' });
+  it('Turn on alerts only when off (IA-104); no push call with the module off; Write a notice only for senders with the module on', async () => {
+    const off = mk({ push: 'off', noticesOn: true });
     await off.openBell();
-    expect(off.E.sheet).toContain('Turn on push');
-    const on = mk({ push: 'on' });
+    expect(off.E.sheet).toContain('Turn on alerts');
+    const on = mk({ push: 'on', noticesOn: true });
     await on.openBell();
-    expect(on.E.sheet).not.toContain('Turn on push');
+    expect(on.E.sheet).not.toContain('Turn on alerts');
+    const modOff = mk({ push: 'off', noticesOn: false });
+    await modOff.openBell();
+    expect(modOff.E.calls).not.toContain('PUSHENV');
+    expect(modOff.E.sheet).not.toContain('Turn on alerts');
     const adm = mk({ role: 'admin', noticesOn: true });
     await adm.openBell();
     expect(adm.E.sheet).toContain('Write a notice');
@@ -116,6 +121,55 @@ describe('L4 T12 bell', () => {
     const admOff = mk({ role: 'admin', noticesOn: false });
     await admOff.openBell();
     expect(admOff.E.sheet).not.toContain('Write a notice');
+  });
+  it('failed load shows Couldn\'t load (null), not old rows', async () => {
+    const f = mk();
+    await f._bellLoad();
+    f.E.fail = true;
+    await f.openBell();
+    expect(f.E.sheet).toMatch(/null$/); // the loader returned null: the real _sheetFill draws "Couldn't load"
+    expect(f.E.sheet).not.toContain('Camp');
+    expect(f._bell.rows).toEqual([]);
+    expect(f._bellBtn()).not.toContain('bell-dot');
+  });
+  it('a reply that lands after the login changed is dropped', async () => {
+    const f = mk();
+    let open: () => void = () => {};
+    f.E.gate = new Promise<void>((r) => { open = r; });
+    const p = f._bellLoad();
+    f._setS(null);
+    open();
+    expect(await p).toBe(false);
+    expect(f._bell.rows).toEqual([]);
+  });
+  it('a tap opens the drawn row even after a background reload re-sorts', async () => {
+    const f = mk();
+    await f.openBell(); // drawn: s9 (dnc) first
+    f.E.rows = [{ id: 'z', kind: 'dnc', ref: 's7', title: 'newer', body: 'b', createdAt: '2026-12-09T00:00:00Z' }, ...ROWS];
+    await f._bellLoad();
+    f._bellTap(0);
+    expect(f.E.opened).toEqual(['s9']);
+  });
+  it('sign-out clears bell rows, Students search/view/lists and call names (review-L4 #3)', () => {
+    expect(extractFn(SRC, 'doLogout')).toContain('_stuLogoutReset()');
+    const ss: Record<string, string> = { yap_stu_view: 'health' };
+    const f = loadFns(['_stuLogoutReset'], `
+      var _bell = { rows: [{ id: 'a' }], shown: [{ id: 'a' }] };
+      var _sS = { students: [{ id: 's' }], mine: [{ id: 's' }], search: 'Sam', sel: 's', pane: '<div>x</div>' };
+      var _sdStudent = { id: 's' };
+      var _callNames = { '0400000000': 'Sam' };
+      var sessionStorage = { removeItem: (k) => { delete globalThis.__l4ss[k]; } };
+      function _get() { return { _bell, _sS, _sdStudent, _callNames }; }
+    `, ['_stuLogoutReset', '_get']);
+    (globalThis as any).__l4ss = ss;
+    f._stuLogoutReset();
+    const g = f._get();
+    expect(g._bell.rows).toEqual([]);
+    expect(g._bell.shown).toEqual([]);
+    expect(g._sS).toMatchObject({ students: [], mine: [], search: '', sel: null, pane: null });
+    expect(g._sdStudent).toBeNull();
+    expect(g._callNames).toEqual({});
+    expect(ss).toEqual({});
   });
   it('not-set-up hidden for quad', () => {
     const f = loadFns(['_ntPushCardHtml', '_ntAlertsCopy', 'esc'], `var S = { user: { role: 'quad' } }; function icS() { return ''; } function getMyLeaderId() { return null; }`);
