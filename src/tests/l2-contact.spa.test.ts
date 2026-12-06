@@ -94,3 +94,86 @@ describe('L2-SPA T3 contact dot', () => {
     expect(dotF().studentRow({ ...ROW, contact: 'waiting' }, 'reason')).toContain('ct-dot ct-wait');
   });
 });
+
+// ---- Task 5: DNC notice taps and pushes open the right list (T-2) ----
+const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+function nav(list: any[] = []) {
+  (globalThis as any).__l2n = { calls: [] as any[], list };
+  return loadFns(['esc', '_navRoute', '_bdayList', '_bellTarget', '_bellTap'], `
+    var E = globalThis.__l2n; var _bell = { rows: [], shown: [] };
+    var location = { search: '', pathname: '/' }; var history = { replaceState() {} };
+    var API = { get: async () => E.list };
+    function _stuOpen(id) { E.calls.push(['stu', id]); }
+    function _lgremOpen() { E.calls.push(['lgrem']); } function _cwOpen() { E.calls.push(['cw']); }
+    function go(p) { E.calls.push(['go', p]); }
+    function toast(t) { E.calls.push(['toast', t]); } function toastErr(t) { E.calls.push(['toastErr', t]); }
+    function showStudentDetail(id) { E.calls.push(['detail', id]); }
+    function modal(h) { E.calls.push(['modal', h]); } function closeModal() { E.calls.push(['close']); }
+    var window = {};
+  `, ['_navRoute', '_bdayList', '_bellTarget', '_bellTap', '_bell', 'E']);
+}
+const flushT5 = () => new Promise((r) => setTimeout(r, 0));
+const kid = (n: number) => ({ id: U(n), firstName: 'Sample', lastName: 'Dummyton' + n });
+
+describe('L2-SPA T5 DNC routing', () => {
+  it('dnclift with 3 ids opens a "Do not contact lifted" list', async () => {
+    const f = nav([kid(1), kid(2), kid(3)]);
+    expect(f._navRoute({ screen: 'dnclift', ids: [U(1), U(2), U(3)] })).toBe(true);
+    await flushT5();
+    const m = f.E.calls.find((c: any[]) => c[0] === 'modal');
+    expect(m[1]).toContain('Do not contact lifted');
+    expect(m[1]).not.toContain('Birthdays today');
+  });
+  it('dnc with 2 ids opens a "Do not contact" list', async () => {
+    const f = nav([kid(1), kid(2)]);
+    f._navRoute({ screen: 'dnc', ids: `${U(1)},${U(2)}` });
+    await flushT5();
+    expect(f.E.calls.find((c: any[]) => c[0] === 'modal')[1]).toContain('<div class="mo-title">Do not contact</div>');
+  });
+  it('1 id opens the student', () => {
+    const f = nav();
+    f._navRoute({ screen: 'dnc', ids: [U(4)] });
+    expect(f.E.calls).toEqual([['stu', U(4)]]);
+  });
+  it('11 ids are rejected as today (notices)', () => {
+    const f = nav();
+    expect(f._navRoute({ screen: 'dnclift', ids: Array.from({ length: 11 }, (_, i) => U(i + 1)) })).toBe(false);
+    expect(f.E.calls).toEqual([['go', 'notices']]);
+  });
+  it('none visible -> "These students aren\'t on this login." for a DNC title', async () => {
+    const f = nav([]);
+    await f._bdayList([U(1), U(2)], 'Do not contact');
+    expect(f.E.calls).toEqual([['toast', "These students aren't on this login."]]);
+  });
+  it("screen:'student' (birthday push, old DNC push) still titles Birthdays today", async () => {
+    const f = nav([kid(1), kid(2)]);
+    f._navRoute({ screen: 'student', ids: [U(1), U(2)] });
+    await flushT5();
+    expect(f.E.calls.find((c: any[]) => c[0] === 'modal')[1]).toContain('Birthdays today');
+    const g = nav([]);
+    await g._bdayList([U(1)]);
+    expect(g.E.calls).toEqual([['toast', "Today's birthdays aren't on this login."]]);
+  });
+  it('bell dnc_lift row with ref a,b routes to the lift list', async () => {
+    const f = nav([kid(1), kid(2)]);
+    f._bell.shown = [{ id: 'n1', kind: 'dnc_lift', ref: `${U(1)},${U(2)}` }];
+    expect(f._bellTarget(f._bell.shown[0])).toBe(true);
+    f._bellTap(0);
+    await flushT5();
+    expect(f.E.calls[0]).toEqual(['close']);
+    expect(f.E.calls.find((c: any[]) => c[0] === 'modal')[1]).toContain('Do not contact lifted');
+  });
+  it('bell dnc row with one id opens the student', () => {
+    const f = nav();
+    f._bell.shown = [{ id: 'n2', kind: 'dnc', ref: U(9) }];
+    f._bellTap(0);
+    expect(f.E.calls).toEqual([['close'], ['stu', U(9)]]);
+  });
+  it('bell dnc_lift row with ref null has no tap (never String(null))', () => {
+    const f = nav();
+    expect(f._bellTarget({ kind: 'dnc_lift', ref: null })).toBe(false);
+    f._bell.shown = [{ id: 'n3', kind: 'dnc_lift', ref: null }];
+    f._bellTap(0);
+    expect(f.E.calls).toEqual([]);
+  });
+});
