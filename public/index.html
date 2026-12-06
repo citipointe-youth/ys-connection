@@ -11697,7 +11697,7 @@ function _npCardHtml(c) {
   const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();
   const lines = ow.map((o, i) => `<p>${esc(o.name)} is ${i ? 'also ' : ''}on their way</p>`).join('');
   const can = !!q && (c.quads || []).includes(q) && !ow.some((o) => o.leaderId === me);
-  return `<p><strong>${_npWho(c)}</strong>${dncChip(c) ? ' ' + dncChip(c) : ''}${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
+  return `<p data-np="${esc(c.id)}"><strong>${_npWho(c)}</strong>${dncChip(c) ? ' ' + dncChip(c) : ''}${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
     ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">Accept</button>` : ''}`;
 }
 // No "I am" yet: the picker first, then the accept carries on (the card is reopened, the picker replaced it).
@@ -11707,6 +11707,7 @@ function _npAccept(btn, id) {
   const go = () => API.post('/intake/new-people/' + id + '/accept', { leaderId });
   return (btn ? busy(btn, go) : go()).then((c) => {
     _npBanner(id, leaderId);
+    Cache.del('/intake/new-people'); _npHomeDraw(); // step 7: Home's card is not stale after Accept
     if (btn) _moFill(_npCardHtml(c)); else _npOpen(id);
   }, (e) => { if (!btn) toastErr((e && e.message) || 'Could not accept. Try again.'); });
 }
@@ -11744,7 +11745,12 @@ function _npBanRestore() {
 function _npLetGo(btn) {
   const b = NP.ban;
   if (!b) return;
-  return busy(btn, () => API.post('/intake/new-people/' + b.id + '/let-go', { leaderId: b.leaderId })).then(() => { NP.ban = null; _npBanDraw(); }, () => {});
+  return busy(btn, () => API.post('/intake/new-people/' + b.id + '/let-go', { leaderId: b.leaderId })).then((c) => {
+    NP.ban = null; _npBanDraw();
+    // Step 7 G1-4: the open card for this record redraws from the answer (no stale "is on their way"); Home re-reads.
+    if (c && document.querySelector('#modal-root [data-np="' + b.id + '"]')) _moFill(_npCardHtml(c));
+    Cache.del('/intake/new-people'); _npHomeDraw();
+  }, () => {});
 }
 // The bell row (Open point 2) or a ref: a nudge opens the stats, "Form not finished" opens nothing, the rest the card.
 function _npFeedOpen(x) {

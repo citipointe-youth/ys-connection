@@ -173,21 +173,23 @@ function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?
   const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
   const body: any[] = [];
   const mk = () => ({ id: '', className: '', innerHTML: '', remove() { const i = body.indexOf(this); if (i >= 0) body.splice(i, 1); } });
-  const doc = { getElementById: (id: string) => body.find((e) => e.id === id) ?? null, createElement: mk, body: { appendChild: (e: any) => body.push(e) } };
-  const calls: any = { gets: [] as string[], posts: [] as Array<[string, any]>, sheets: [] as string[], fills: [] as string[], picks: 0, stats: 0, tags: [] as string[], closed: 0 };
+  const calls: any = { gets: [] as string[], posts: [] as Array<[string, any]>, sheets: [] as string[], fills: [] as string[], picks: 0, stats: 0, tags: [] as string[], closed: 0, dels: [] as string[], homes: 0, sheetHtml: '' };
+  const doc = { getElementById: (id: string) => body.find((e) => e.id === id) ?? null, createElement: mk, body: { appendChild: (e: any) => body.push(e) },
+    querySelector: (s: string) => { const m = /data-np="([^"]+)"/.exec(s); return m && calls.sheetHtml.includes(`data-np="${m[1]}"`) ? {} : null; } };
   const API = { fresh: (p: string) => { calls.gets.push(p); return o.get ? o.get(p) : Promise.resolve(null); },
     post: (p: string, b: any) => { calls.posts.push([p, b]); return o.post ? o.post(p, b) : Promise.resolve({ id: 'p1', firstName: 'Avery', grade: 8, quads: ['g79'], onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }); } };
   const nav = { serviceWorker: { ready: Promise.resolve({ getNotifications: (f: any) => { calls.tags.push(f.tag); return Promise.resolve([{ close: () => calls.closed++ }]); } }) } };
   const sheetLoad = async (head: string, load: () => Promise<string>) => { let x: string | null = null; try { x = await load(); } catch { x = null; } calls.sheets.push(head + (x ?? 'FAILED')); };
   const ref: any = { me: o.me === undefined ? 'L1' : o.me };
-  const f = new Function('S', 'API', 'document', 'localStorage', 'navigator', '_sheetLoad', '_moFill', 'busy', 'getMyLeaderId', '_lkIamPick', '_npStatsOpen', 'esc', 'toastErr',
+  const f = new Function('S', 'API', 'document', 'localStorage', 'navigator', '_sheetLoad', '_moFill', 'busy', 'getMyLeaderId', '_lkIamPick', '_npStatsOpen', 'esc', 'toastErr', 'Cache', '_npHomeDraw',
     `const NP_BANNER_MS = 180000; let NP = { sum: null, stats: null, ban: null };
     function _gradeWord() { return 'Grade'; }
     ${['_quadOf'].map((n) => extractFn(html, n)).join('\n')}
     ${FNS20.map((n) => extractFn(html, n)).join('\n')}
     return { ${FNS20.join(', ')}, get NP() { return NP; }, set NP(v) { NP = v; } };`);
   const h = f(S, API, doc, ls, nav, sheetLoad, (x: string) => calls.fills.push(x), (_b: any, w: () => Promise<any>) => w(), () => ref.me,
-    (then: () => void) => { calls.picks++; ref.me = 'L1'; then(); }, () => { calls.stats++; }, (s: any) => String(s ?? '').replace(/</g, '&lt;'), () => {});
+    (then: () => void) => { calls.picks++; ref.me = 'L1'; then(); }, () => { calls.stats++; }, (s: any) => String(s ?? '').replace(/</g, '&lt;'), () => {},
+    { del: (k: string) => calls.dels.push(k) }, () => { calls.homes++; });
   return { h, S, store, body, calls, ref };
 }
 const card = (x: any = {}) => ({ id: 'p1', firstName: 'Avery', grade: 8, quads: ['g79'], state: 'sent', returning: false, createdAt: '', onWay: [], ...x });
@@ -317,5 +319,34 @@ describe('L5 T21 admin link list', () => {
   it('loaded with the matching section, drawn under it', () => {
     expect(extractFn(html, '_lkAdmLoadRoster')).toContain('_npUnmatchedLoad()');
     expect(extractFn(html, '_lkAdminHtml')).toContain('<div id="lk-adm-newp"></div>');
+  });
+});
+
+// Step 7 G1-4: after Let go the open card redraws (no stale "is on their way"), and the summary and Home re-read.
+describe('step 7 G1-4 Let go redraws the open card', () => {
+  const store = () => new Map([['ysc.npBan.u1', JSON.stringify({ id: 'p1', leaderId: 'L1', until: Date.now() + 60000 })]]);
+  it('the sheet showing that record is refilled from the let-go answer; the cache drops and Home redraws', async () => {
+    const t = h20({ store: store(), post: async () => card({ onWay: [] }) });
+    t.calls.sheetHtml = t.h._npCardHtml(card({ onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }));
+    expect(t.calls.sheetHtml).toContain('data-np="p1"');
+    t.h._npBanRestore();
+    await t.h._npLetGo({});
+    expect(t.calls.fills).toHaveLength(1);
+    expect(t.calls.fills[0]).not.toContain('on their way');
+    expect(t.calls.dels).toContain('/intake/new-people');
+    expect(t.calls.homes).toBe(1);
+  });
+  it('no sheet for that record: nothing is filled', async () => {
+    const t = h20({ store: store(), post: async () => card({ id: 'p1' }) });
+    t.calls.sheetHtml = t.h._npCardHtml(card({ id: 'p9' }));
+    t.h._npBanRestore();
+    await t.h._npLetGo({});
+    expect(t.calls.fills).toHaveLength(0);
+  });
+  it('Accept also drops the cached summary and redraws Home', async () => {
+    const t = h20();
+    await t.h._npAccept({}, 'p1');
+    expect(t.calls.dels).toContain('/intake/new-people');
+    expect(t.calls.homes).toBe(1);
   });
 });
