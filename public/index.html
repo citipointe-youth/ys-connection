@@ -2591,7 +2591,7 @@ function _navRoute(params) {
   if (ok && (screen === 'dnc' || screen === 'dnclift') && p.ids) { if (p.ids.length === 1) _stuOpen(p.ids[0]); else _bdayList(p.ids, screen === 'dnc' ? 'Do not contact' : 'Do not contact lifted'); return true; }
   if (ok && screen === 'lgreport' && p.g && p.d) { _lgremOpen(p.g, p.d); return true; }
   if (ok && screen === 'consentweek' && p.mode && p.date) { _cwOpen(p.mode, p.date); return true; }
-  if (ok && screen === 'newp' && typeof window._npOpen === 'function') { if (p.id) window._npOpen(p.id); else window._npStatsOpen(); return true; } // L5 6.4 (window: as the bell's _npFeedOpen)
+  if (ok && screen === 'newp') { if (p.id) _npOpen(p.id); else _npStatsOpen(); return true; } // L5 6.4
   go('notices');
   return ok && screen === 'notices';
 }
@@ -4974,7 +4974,7 @@ async function _renderHomeInner(stale, fromCache) {
   // Fill the follow-up container after the main paint (the div is now in the DOM).
   renderHomeFollowup(fromCache);
   _attnLoad();
-  if (typeof window._npHomeDraw === 'function') window._npHomeDraw(); // L5 S9: the new-people hero card fills #np-slot
+  _npHomeDraw(); // L5 S9: the new-people hero card fills #np-slot
   _homeReady();
 }
 
@@ -11447,7 +11447,7 @@ function renderNewYouth() {
     ${NY.error ? `<div class="card" id="ny-err"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
     <button class="btn btn-primary btn-full" id="ny-send" type="submit">Send</button></div>
     </form>`));
-  if (typeof _nyEarlyCheck === 'function') _nyEarlyCheck(); // L5 B1: a redraw with the three fields in (Back to the form after a failed send) makes a fresh early row
+  _nyEarlyCheck(); // L5 B1: a redraw with the three fields in (Back to the form after a failed send) makes a fresh early row
   // setApp keeps the scroll position, and a failed send leaves the host at the bottom: bring the card into view.
   const errEl = NY.error && document.getElementById('ny-err');
   if (errEl && errEl.scrollIntoView) errEl.scrollIntoView({ block: 'center' });
@@ -12654,7 +12654,7 @@ function _lkDoneHtml(l) {
   const asOf = !hm || !_lkBoss() ? '' : stale ? `<span class="chip c-warn">${icS('alert')} ${esc('Kiosk check-ins as of ' + hm)}</span>` : `<span class="lk-asof">${esc('Kiosk check-ins as of ' + hm)}</span>`;
   return `<div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
     <div id="lk-done-rows" class="lk-list">${_lkDoneRowsHtml(l)}</div>
-    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${typeof _npTonightHtml === 'function' ? _npTonightHtml() : ''}</div>`; // L5 CI-?5, guarded as _nyLinkLoad
+    ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${_npTonightHtml()}</div>`; // L5 CI-?5
 }
 // r25: the door's no-results button. The typed name fills the New person form (first word = first name). Same C-B5
 // guard as nyOpen: a send in flight or an unseen outcome is shown first, never reset.
@@ -14569,7 +14569,7 @@ async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }
   catch (e) { LINK.adm.rErr = e.message || 'Could not load the roster.'; }
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
-  if (typeof _npUnmatchedLoad === 'function') _npUnmatchedLoad(); // L5 G1-7 (guarded as _nyLinkLoad): the new people to link, under Matching
+  _npUnmatchedLoad(); // L5 G1-7: the new people to link, under Matching
 }
 function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
 async function _lkAdmSet(personId, body) {

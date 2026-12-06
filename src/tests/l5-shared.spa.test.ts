@@ -11,7 +11,7 @@ function route(params: any) {
   const f = loadFns(['_navRoute'], `
     var location = { search: '', pathname: '/' }; var history = { replaceState() {} };
     function go(p) { globalThis.__l5c.push('go:' + p); }
-    var window = { _npOpen(id) { globalThis.__l5c.push('open:' + id); }, _npStatsOpen() { globalThis.__l5c.push('stats'); } };
+    function _npOpen(id) { globalThis.__l5c.push('open:' + id); } function _npStatsOpen() { globalThis.__l5c.push('stats'); }
     function _bdayList() {} function _lgremOpen() {} function _cwOpen() {}
   `);
   return { r: f._navRoute(params), calls };
@@ -48,11 +48,11 @@ describe('L5 T1 shared', () => {
     const allow = r.slice(r.indexOf("S.user.role === 'leader' && !["), r.indexOf("go('home'); return; }", r.indexOf("S.user.role === 'leader' && ![")));
     expect(allow).toContain("'link-groups'");
   });
-  it('hero slot and the guarded _npHomeDraw call', () => {
+  it('hero slot and the _npHomeDraw call', () => {
     const home = extractFn(html, '_renderHomeInner');
     const hook = home.split('\n').find((l) => l.includes('/*NEWP-HOOK*/')) ?? '';
     expect(hook).toContain('id="np-slot"');
-    expect(home.indexOf("typeof window._npHomeDraw === 'function'")).toBeGreaterThan(home.indexOf('/*NEWP-HOOK*/'));
+    expect(home.indexOf('_npHomeDraw();')).toBeGreaterThan(home.indexOf('/*NEWP-HOOK*/'));
   });
   it('Youth Setup: newPersonEarly is a New person sub-switch with its need (S13; after L6 the card is switches)', () => {
     expect(html).toMatch(/_SETUP_NEEDS = \{[^}]*newPersonEarly: \['newYouthForms'\]/);
