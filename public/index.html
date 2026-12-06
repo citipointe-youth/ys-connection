@@ -5072,6 +5072,44 @@ async function submitAddLeader(btn) {
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; } });
 }
 
+// L6 AD-Q10: in January (location time) admin and oversight get one closable reminder to check leader grades.
+function _newYearBanner(nowMs) {
+  const r = S.user && S.user.role;
+  if (r !== 'admin' && r !== 'oversight') return '';
+  const d = _siteDay(nowMs), y = d.slice(0, 4);
+  if (d.slice(5, 7) !== '01') return '';
+  try { if (localStorage.getItem('ysc.nyb.' + y)) return ''; } catch {}
+  return `<div class="alert" id="nyb" style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="flex:1">New year: check each leader's grades.</span><button type="button" class="btn btn-ghost btn-sm" aria-label="Close" onclick="_nybClose(${Number(y)})">Close</button></div>`;
+}
+function _nybClose(y) {
+  try { localStorage.setItem('ysc.nyb.' + y, '1'); } catch {}
+  const el = globalThis.document && document.getElementById('nyb'); if (el) el.remove();
+}
+// L6 AD-X4: admin, Live Elvanto link on: Elvanto leaders with no YS leader of the same name (server caps 50).
+async function _loadMissingLeaders() {
+  if (!S.user || S.user.role !== 'admin' || !_modOn('liveLink')) { _aS.missing = null; return; }
+  try { _aS.missing = await API.get('/link/admin/leaders-missing'); } catch { _aS.missing = null; }
+}
+function _missingLeadersHtml() {
+  const m = _aS.missing, rows = (m && m.rows) || [];
+  if (!rows.length) return '';
+  const n = rows.length + (m.more || 0);
+  return `<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
+    ${rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)"><span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_missingLeaderAdd(${i})">Add</button></div>`).join('')}</details>`;
+}
+async function _missingLeaderAdd(i) {
+  const r = ((_aS.missing && _aS.missing.rows) || [])[i];
+  if (!r) return;
+  if (!r.grade) { showAddLeader(); const el = globalThis.document && document.getElementById('ln'); if (el) el.value = r.firstName + ' ' + r.lastName; return; }
+  try {
+    await API.post('/leaders', { requestId: _lkUuid(), fullName: r.firstName + ' ' + r.lastName, gender: r.gender || null, grades: [r.grade] });
+    Cache.del('/leaders', '/connections', '/overview');
+    toast('Leader added');
+    await _loadMissingLeaders();
+    await renderConnect();
+  } catch (e) { toastErr(e.message); }
+}
+
 // SY-01: the leader open in Edit leader. confirmDelLeader reads the name from here, never through onclick.
 let _editLeader = null;
 async function showEditLeader(id) {
@@ -5239,6 +5277,7 @@ async function renderConnect() {
     if (S.page !== _pg) return;
   }
   renderConnectView();
+  if (_aS.missing === undefined) { _aS.missing = null; _loadMissingLeaders().then(() => { if (S.page === _pg && _aS.missing) renderConnectView(); }); } // L6 AD-X4: once per page load
 }
 
 async function loadConnectData(G) {
@@ -5358,6 +5397,7 @@ function renderConnectView() {
       <div class="stat"><div class="stat-v" style="color:var(--ok)">${connectedCount}</div><div class="stat-l">Connected</div></div>
       <div class="stat"><div class="stat-v" style="color:var(--warn)">${Math.max(0, totalStudents - connectedCount)}</div><div class="stat-l">Pending</div></div>
     </div>
+    ${_newYearBanner(Date.now())}${_missingLeadersHtml()}
     ${unallocDrop}
     ${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders" placeholder="Search leaders…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
     ${vgOn ? _vgBar() : gChips ? `<div class="filter-row" role="group" aria-label="Filter by grade">
