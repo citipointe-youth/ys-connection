@@ -11286,6 +11286,7 @@ let NP = { sum: null, stats: null, ban: null };
 // S9: Home calls this after its paint. Nothing without the slot (renderLeaderHome has none), with New person off,
 // on a failed read, or with no quads (a junior leader).
 async function _npHomeDraw() {
+  _npBanRestore();
   if (!document.getElementById('np-slot') || !_nyOn()) return;
   let sum = null;
   try { sum = await API.get('/intake/new-people'); } catch (e) { return; }
@@ -11356,6 +11357,79 @@ async function _npSumLoad() {
   try { NP.sum = await API.get('/intake/new-people', { quiet: true }); } catch (e) { return; }
   const el = document.getElementById('np-tonight');
   if (el) el.innerHTML = _npTonightInner(NP.sum);
+}
+
+// G1-19: each phone clears its own notice when the card opens; no extra push.
+function _npClearPush(id) {
+  try { navigator.serviceWorker.ready.then((r) => r.getNotifications({ tag: 'newp-' + id })).then((ns) => ns.forEach((n) => n.close())).catch(() => {}); } catch (e) {}
+}
+// The card (push, bell, stats row). Uncached: who is on their way changes by the minute. 404 = gone (expired, unknown, out of scope).
+function _npOpen(id) {
+  _npClearPush(id); _npBanRestore();
+  return _sheetLoad('<div class="mo-title">New person</div>', async () => {
+    try { return _npCardHtml(await API.fresh('/intake/new-people/' + id)); }
+    catch (e) { if (e && e.status === 404) return '<p class="lk-sub">This person is no longer on the list.</p>'; throw e; }
+  });
+}
+// G1-4 / G1-15: the first "is on their way", the others "is also on their way". Accept for the record's quad logins
+// (quad, quad oversight: the server's door rule) while this device's leader holds no live row.
+function _npCardHtml(c) {
+  const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();
+  const lines = ow.map((o, i) => `<p>${esc(o.name)} is ${i ? 'also ' : ''}on their way</p>`).join('');
+  const can = !!q && (c.quads || []).includes(q) && !ow.some((o) => o.leaderId === me);
+  return `<p><strong>${esc(c.firstName)}, ${esc(_gradeWord())} ${esc(c.grade)}</strong>${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
+    ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">Accept</button>` : ''}`;
+}
+// No "I am" yet: the picker first, then the accept carries on (the card is reopened, the picker replaced it).
+function _npAccept(btn, id) {
+  const leaderId = getMyLeaderId();
+  if (!leaderId) { _lkIamPick(() => _npAccept(null, id)); return; }
+  const go = () => API.post('/intake/new-people/' + id + '/accept', { leaderId });
+  return (btn ? busy(btn, go) : go()).then((c) => {
+    _npBanner(id, leaderId);
+    if (btn) _moFill(_npCardHtml(c)); else _npOpen(id);
+  }, (e) => { if (!btn) toastErr((e && e.message) || 'Could not accept. Try again.'); });
+}
+// L5-3: Let go only in the 3 min bar after Accept. Kept per login (ysc.npBan.<uid>): ids and a time, never a name.
+function _npBanKey() { return 'ysc.npBan.' + ((S.user && S.user.id) || ''); }
+function _npBanner(id, leaderId) {
+  NP.ban = { id, leaderId, until: Date.now() + NP_BANNER_MS };
+  try { localStorage.setItem(_npBanKey(), JSON.stringify(NP.ban)); } catch (e) {}
+  _npBanDraw();
+}
+function _npBanDraw() {
+  let el = document.getElementById('np-ban');
+  const b = NP.ban, left = b ? b.until - Date.now() : 0;
+  clearTimeout(_npBanDraw.t);
+  if (!b || left <= 0) {
+    if (el) el.remove();
+    NP.ban = null;
+    try { localStorage.removeItem(_npBanKey()); } catch (e) {}
+    return;
+  }
+  if (!el) { el = document.createElement('div'); el.id = 'np-ban'; el.className = 'np-ban'; document.body.appendChild(el); }
+  el.innerHTML = '<span style="flex:1">You are on your way.</span><button type="button" class="btn btn-secondary btn-sm" onclick="_npLetGo(this)">Let go</button>';
+  _npBanDraw.t = setTimeout(_npBanDraw, left);
+}
+// A reload inside the 3 min: Home and the card bring the bar back (no boot hook: the shared area is frozen).
+function _npBanRestore() {
+  if (NP.ban) return;
+  let b = null;
+  try { b = JSON.parse(localStorage.getItem(_npBanKey()) || 'null'); } catch (e) {}
+  if (b && b.id && b.leaderId && b.until > Date.now()) { NP.ban = { id: b.id, leaderId: b.leaderId, until: b.until }; _npBanDraw(); }
+  else if (b) { try { localStorage.removeItem(_npBanKey()); } catch (e) {} }
+}
+function _npLetGo(btn) {
+  const b = NP.ban;
+  if (!b) return;
+  return busy(btn, () => API.post('/intake/new-people/' + b.id + '/let-go', { leaderId: b.leaderId })).then(() => { NP.ban = null; _npBanDraw(); }, () => {});
+}
+// The bell row (Open point 2) or a ref: a nudge opens the stats, "Form not finished" opens nothing, the rest the card.
+function _npFeedOpen(x) {
+  const row = x && typeof x === 'object' ? x : { ref: x };
+  if (row.kind === 'newp_nudge') return _npStatsOpen();
+  if (row.kind === 'newp_unfinished' || !row.ref) return;
+  return _npOpen(row.ref);
 }
 
 /* ── LINK MODULE ── Elvanto link screens (spec 2026-10-12-elvanto-link-app-design.md §9.2, §11).
