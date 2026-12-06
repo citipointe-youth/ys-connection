@@ -48,6 +48,7 @@ export function makeBusController(deps: { bus: BusService }) {
     removeRider: async (r: HttpRequest) => { await b.removeRider(ctxOf(r), p(r, 'id')); return { ok: true }; },
     moveRider: (r: HttpRequest) => b.moveRider(ctxOf(r), p(r, 'id'), r.body),
     setDropped: (r: HttpRequest) => b.setDropped(ctxOf(r), p(r, 'id'), r.body),
+    setElsewhere: (r: HttpRequest) => b.setElsewhere(ctxOf(r), p(r, 'id'), r.body),
     consentStatus: (r: HttpRequest) => b.consentStatus(ctxOf(r)),
     consentSubmit: (r: HttpRequest) => b.consentSubmit(ctxOf(r), r.body),
     consentCheck: (r: HttpRequest) => b.consentCheck(ctxOf(r)),

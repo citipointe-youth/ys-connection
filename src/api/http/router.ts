@@ -235,6 +235,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'DELETE', path: '/bus/riders/:id',           auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.removeRider(r) },
     { method: 'POST',   path: '/bus/riders/:id/move',      auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.moveRider(r) },
     { method: 'POST',   path: '/bus/riders/:id/dropped',   auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.setDropped(r) },
+    { method: 'POST',   path: '/bus/riders/:id/elsewhere', auth: true, scope: ruling('G2-7: any Bus login, any car (operator 15 Oct, the setDropped rule)'), handler: (r) => busCtl.setElsewhere(r) },
     { method: 'GET',    path: '/bus/consent/status',       auth: true, handler: (r) => busCtl.consentStatus(r) },
     { method: 'POST',   path: '/bus/consent/check',        auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.consentCheck(r) },
     { method: 'GET',    path: '/bus/consent/forms',        auth: true, handler: (r) => busCtl.consentForms(r) },

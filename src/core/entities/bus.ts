@@ -92,7 +92,8 @@ export interface BusConsentDetails { formId: ID; submittedAt: ISODateString; sou
 
 // ---- view types returned by BusService ----
 export interface BusEligibility { female: boolean; male: boolean; unknown: boolean }
-export interface BusRunVehicleView extends BusRunVehicle {
+// L7 3.5: carLog / loggedBy never leave through the shared car views (loggedAt does: a timestamp, no content).
+export interface BusRunVehicleView extends Omit<BusRunVehicle, 'carLog' | 'loggedBy'> {
   capacity: number; eligibility: BusEligibility; leaderNames: string[];
   // Task 7 (owner): true when this car holds >=1 girl rider but has no female leader among its
   // leaderIds — replaces the old "Only 1 girl" chip (that rule is gone; this is its hand-placement
@@ -106,6 +107,7 @@ export interface BusRiderView {
   // Bus consent (spec 2026-10-22 R7): details only for a non-redacted login; differs only for coordinators.
   consent: BusConsentView;
   droppedAt: string | null; droppedBy: string | null;
+  droppedElsewhere: string | null; // L7 G2-12; null for a redacted ("My car only") login
   /** Review E11: on a bus with no home address saved — turning the bus off leaves them with no address. */
   noHome?: boolean;
 }
