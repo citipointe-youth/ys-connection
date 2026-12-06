@@ -1898,15 +1898,15 @@ function _stillSheet(h) { return !!h && !!h.mo && h.mo === document.querySelecto
 async function _sheetLoad(head, load, opts) {
   const o = opts || {};
   modal(head + `<div class="mo-body">${_skel()}</div>`, o.onClose, o);
-  return _sheetFill(_here(), load);
+  return _sheetFill(_here(), load, o.gone);
 }
-async function _sheetFill(h, load) {
+async function _sheetFill(h, load, gone) {
   let html = null;
-  // Step 7 (G1-20): an out-of-scope refusal (403) says so; a retry would never succeed, so no Try again.
-  try { html = await load(); } catch (e) { if (e && e.status === 403) html = `<p class="lk-sub">${esc(e.message || 'This is not in your group.')}</p>`; }
+  // Step 7 (G1-20): an out-of-scope refusal (403, or a 404 that hides whether it exists) says so; a retry would never succeed, so no Try again.
+  try { html = await load(); } catch (e) { const st = e && e.status; if (gone && (st === 403 || st === 404)) html = `<p class="lk-sub">${esc(gone)}</p>`; else if (st === 403) html = `<p class="lk-sub">${esc(e.message || 'This is not in your group.')}</p>`; }
   if (!_stillSheet(h)) return;
   if (html == null) {
-    _sheetLoad.retry = () => { _moFill(_skel()); _sheetFill(h, load); };
+    _sheetLoad.retry = () => { _moFill(_skel()); _sheetFill(h, load, gone); };
     html = `<p class="lk-sub">Couldn't load. Try again.</p><button type="button" class="btn btn-secondary" onclick="_sheetLoad.retry()">Try again</button>`;
   }
   _moFill(html);
@@ -6619,7 +6619,7 @@ async function _stuPaneFill(id) {
   const head = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:var(--s3)"><div class="mo-title" style="flex:1;margin:0">${esc(nm)}</div><button type="button" aria-label="Close" onclick="_stuPaneClose()" style="width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--ink-2);cursor:pointer;display:flex;align-items:center;justify-content:center">${icN('xmark')}</button></div>`;
   _stuPaneSet(head + `<div class="stu-pane-body">${_skel()}</div>`);
   let r = null, no = null;
-  try { r = await Promise.all([API.get(`/students/${id}`), API.get(`/connections/student/${id}`), API.get('/leaders').catch(() => [])]); } catch (e) { if (e && e.status === 403) no = e.message || 'This is not in your group.'; }
+  try { r = await Promise.all([API.get(`/students/${id}`), API.get(`/connections/student/${id}`), API.get('/leaders').catch(() => [])]); } catch (e) { if (e && (e.status === 403 || e.status === 404)) no = "This student isn't available to you."; }
   if (seq !== _stuPaneFill.n) return;
   if (no) { _stuPaneSet(head + `<div class="stu-pane-body"><p class="lk-sub">${esc(no)}</p></div>`); return; } // step 7 (G1-20)
   if (!r) { _stuPaneSet(head + `<div class="stu-pane-body"><p class="lk-sub">Couldn't load. Try again.</p><button type="button" class="btn btn-secondary" onclick="_stuPaneFill('${esc(id)}')">Try again</button></div>`); return; }
@@ -6920,7 +6920,7 @@ function showStudentDetail(id, opts) {
     ]);
     _sdStudent = s; _sdLeaders = allLeaders; _sdAssigned = new Set(myAllocs.map(a => a.leaderId));
     return _sdBodyHtml(s, myAllocs, two);
-  }, two ? { boxClass: 'mo-two' } : undefined);
+  }, { boxClass: two ? 'mo-two' : undefined, gone: "This student isn't available to you." }); // G1-20: the server answers 404 so it never says the student exists
 }
 
 // ============================================================
