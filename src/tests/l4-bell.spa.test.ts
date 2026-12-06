@@ -152,7 +152,7 @@ describe('L4 T12 bell', () => {
     expect(f.E.opened).toEqual(['s9']);
   });
   it('sign-out clears bell rows, Students search/view/lists and call names (review-L4 #3)', () => {
-    expect(extractFn(SRC, 'doLogout')).toContain('_stuLogoutReset()');
+    expect(extractFn(SRC, '_viewDrop')).toContain('_stuLogoutReset()'); // step-6 I-1: both sign-out paths
     const ss: Record<string, string> = { yap_stu_view: 'health' };
     const f = loadFns(['_stuLogoutReset'], `
       var _bell = { rows: [{ id: 'a' }], shown: [{ id: 'a' }] };

@@ -2721,8 +2721,10 @@ describe('L7 fixer: car log save', () => {
 describe('L7 fixer: shared phone and lift', () => {
   it('fable #12: a session that ends (not the sign-in-again sheet) drops the Bus memory, preview expiry too', () => {
     const fn = extractFn(loadIndexHtml(), '_handleAuthExpired');
-    expect(fn.match(/_busLogoutReset\(\)/g)).toHaveLength(2);
-    expect(fn.indexOf('_busLogoutReset()', fn.indexOf('if (typed)'))).toBeGreaterThan(fn.indexOf('if (typed)'));
+    const at = fn.indexOf('if (typed)'); // step-6 I-1: preview expiry -> _viewDrop, sign-out -> _sessionDrop -> _viewDrop
+    expect(fn.slice(0, at)).toContain('_viewDrop()');
+    expect(fn.slice(at)).toContain('_sessionDrop()');
+    expect(extractFn(loadIndexHtml(), '_viewDrop')).toContain('_busLogoutReset()');
   });
   it('review-L7 #6: a logout during the candidate fetch drops the reply', async () => {
     const f = loadFns(['_busLiftAsk'], `

@@ -182,7 +182,7 @@ function __b() { return BUS; }`;
     expect(calls).not.toContain('/bus/run/cars');
   });
   it('doLogout clears BUS.cars', () => {
-    expect(extractFn(loadIndexHtml(), 'doLogout')).toContain('_busLogoutReset()');
+    expect(extractFn(loadIndexHtml(), '_viewDrop')).toContain('_busLogoutReset()');
     expect(extractFn(loadIndexHtml(), '_busLogoutReset')).toMatch(/BUS\.cars = null/);
   });
   it('the cars view code never touches phones, streets or addresses', () => {

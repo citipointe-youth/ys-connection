@@ -4405,15 +4405,10 @@ async function doLogout(asked) {
   _stuLeader = null; _trTab = 'svc';
   _bdayFilter = { grade: null, gender: null };
   _prayerFilter = { grade: null, gender: null };
-  _busLogoutReset();
-  _stuLogoutReset();
   _previewStash = null;
-  nyReset(); /*NEW-YOUTH*/ if (typeof _npReset === 'function') _npReset(); // L5 I1 (seam: logout)
-  _PE = null; // L2-SPA T4: a typed or in-flight phone edit never carries into the next login
+  _sessionDrop();
   _icClearLocal();
-  _setupGenDrop(); // review F1: an admin exists, so no setup value outlives a sign-out
   const t = _logoutLostText(ik, ic); if (t) toast(t, 6000); // IA-2: one toast for both
-  _vgReset(); // unsaved grade taps never fire after logout or carry into the next login
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
   try {
     sessionStorage.removeItem('yap_ar_filter'); sessionStorage.removeItem('yap_prayer_filter'); sessionStorage.removeItem('yap_connect_filters');
@@ -4423,6 +4418,18 @@ async function doLogout(asked) {
   } finally { _logoutBusy = false; }
 }
 
+// Step-6 I-1: one drop for both sign-out paths (doLogout, the forced sign-out). A lane adds its per-login reset HERE,
+// never to one path. Not here: the unsent ID checks and link queue (doLogout sends then clears them; expiry keeps them).
+function _sessionDrop() {
+  _viewDrop();
+  nyReset(); /*NEW-YOUTH*/
+  _setupGenDrop(); // review F1: no setup value outlives a sign-out
+  _vgReset(); // unsaved grade taps never fire after logout or carry into the next login
+  _lkSoftReset(); // F-50c: drop the in-memory link lists; each login's tap queue stays under its own key
+}
+// N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
+// the new-person bar (L5 I1) and a typed or in-flight phone edit (L2-SPA T4).
+function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
@@ -9734,6 +9741,7 @@ async function enterPreview(id) {
     API.setToken(res.token);
     S.user = res.user;
     _lkSoftReset(); /*LINK: the previewed login never sees or sends the admin's queue (B13) */
+    _viewDrop(); // N-1: the preview draws only what that login sees
     Cache.clear();
     _shellReady = false;
     go('home'); NAV.stack = []; // S3: back never returns to the admin's screens
@@ -9745,6 +9753,7 @@ function exitPreview() {
   API.setToken(_previewStash.token);
   S.user = _previewStash.user;
   _lkSoftReset(); /*LINK (B13) */
+  _viewDrop(); // N-1: the preview's lists and drafts stay behind
   _previewStash = null;
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
   setMyLeaderId(null); _vgReset(); // preview-only taps are dropped, never saved
@@ -19183,7 +19192,7 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
     API.setToken(_previewStash.token);
     S.user = _previewStash.user;
     _lkSoftReset(); /*LINK (B13) */
-    _busLogoutReset(); // fable #12: the preview's Bus draft and logs stay behind
+    _viewDrop(); // fable #12, N-1: the preview's Bus draft, lists and drafts stay behind
     _previewStash = null;
     try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
     setMyLeaderId(null); _vgReset(); // as exitPreview: the preview's "I am" pick and taps stay behind
@@ -19197,15 +19206,12 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
   let typed = false; try { typed = !signOutAnyway && !!S.user && _swTyped(); } catch (e) {}
   if (typed) { _reauthOpen(); return; }
   _setupDraft = null; _setupClean = null; // unsaved Youth Setup must not reach the next login
-  _setupGenDrop(); // as doLogout: no setup value outlives a forced sign-out
   navReset();
   API.setToken(null);
   S.user = null;
   S.page = 'home';
   _shellReady = false;
-  _vgReset();
-  _lkSoftReset(); // F-50c: drop the in-memory link lists; the tap queue stays under its own key for retry
-  _busLogoutReset(); // fable #12: as logout; the next login on this phone gets no car log draft or past logs
+  _sessionDrop(); // I-1: as doLogout
   try { if (document.getElementById('modal-root').innerHTML) closeModal(); } catch (e) {} // QA 24: never a sheet floating over the sign-in screen
   toast('Signed out. Please log in again.');
   render();
