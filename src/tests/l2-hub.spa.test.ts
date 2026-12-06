@@ -8,22 +8,24 @@ const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
   '_hubRows', '_hubM', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs',
-  '_hubDeclBtn', '_hubDeclAsk', '_hubDeclAlsoGo', '_hubDeclForm', '_hubPersonRows', '_hubDeclAll', '_hubUndoAll', '_hubMarkRow', '_hubSaveTag', '_hubLoad', '_ikSaveAllGo', '_ikClDecl'];
+  '_hubDeclBtn', '_hubDeclAsk', '_hubDeclAlsoGo', '_hubDeclForm', '_hubPersonRows', '_hubDeclAll', '_hubUndoAll', '_hubMarkRow', '_hubSaveTag', '_hubLoad', '_ikSaveAllGo', '_ikClDecl',
+  '_lkCanRemove', '_lkMemOff', '_lkHubOwned'];
 const RET = ['_hubFamilies', '_hubModel', '_hubM', '_hubFamRow', '_hubDeclAsk', '_hubDeclAlsoGo', '_hubDeclAll', '_hubUndoAll', '_hubMarkRow', '_hubLoad', '_ikSaveAllGo', '_hubChoicesFor', '_ik'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (o: any = {}) => ({ key: P(1), status: 'ready', title: 'Sample Dummyton', reason: '', outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, ...o });
 const CUT = (y: string) => Date.parse(y + 'T06:30:00+10:00');
 
-type Opt = { post?: (items: any[]) => any; fresh?: (p: string) => any; queued?: (t: string, r: string, d: string) => any; pre?: string; names?: string[]; ret?: string[] };
+type Opt = { post?: (items: any[]) => any; fresh?: (p: string) => any; queued?: (t: string, r: string, d: string) => any; pre?: string; names?: string[]; ret?: string[]; role?: string; link?: any };
 function env(I: any, o: Opt = {}) {
   const calls = { posts: [] as any[], toasts: [] as string[], modals: [] as string[], draws: 0 };
-  (globalThis as any).__d = { calls, post: o.post, fresh: o.fresh, queued: o.queued };
+  (globalThis as any).__d = { calls, post: o.post, fresh: o.fresh, queued: o.queued, role: o.role || 'admin', link: o.link || { status: { console: {} } } };
   const F = loadFns([...NAMES, ...(o.names || [])], `${STAGES}
     const __d = globalThis.__d; const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({});
-    var S = { page: 'link-intake', user: { id: 'u1', role: 'admin' } }; var LINK = { status: { console: {} } };
+    var S = { page: 'link-intake', user: { id: 'u1', role: __d.role } }; var LINK = __d.link;
     const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const _lk = {}; const _ikLk = (k) => (_lk[k] = _lk[k] || { kind: k, st: 'idle', res: null }); const _ikLkBusy = () => false;
     const _lkSeen = (x) => x; const _lkDay = (x) => x; const icS = () => ''; const _ikFormRowEnd = () => ''; const _ikClRow = () => ''; const _ikMisRow = () => '';
     const _usRows = []; const _ikLkGo = () => {}; const _ikDraw = () => { __d.calls.draws++; }; const _ikSchedule = () => {}; const _usLoad = () => Promise.resolve();
+    const _lkFlowFree = () => true; const _ikModuleOn = () => true; const _lkFirstStep = () => null;
     const _intakeOn = () => true; const _ikFixRestore = () => {}; const _hubSnapApply = () => true; const _ikLkWarm = () => {}; const _lkTime = (x) => x; const _hubTitle = () => 'Consents';
     const IK_LK_KINDS = ['unlinked', 'mismatches', 'forms']; const _hubSendPoll = () => Promise.resolve();
     const toast = (m) => __d.calls.toasts.push(m); const modal = (h) => __d.calls.modals.push(h); const closeModal = () => {};
@@ -112,5 +114,63 @@ describe('L2-SPA T7 declines follow the server', () => {
     const { F, calls } = env(sa(['Ann Codeman', 'Bo Codeman', 'Cy Codeman', 'Di Codeman', 'Ed Codeman']), { post: refuse });
     await F._ikSaveAllGo();
     expect(calls.toasts.at(-1)).toBe('Ann Codeman, Bo Codeman, Cy Codeman and 2 more are declined. Undo first.');
+  });
+});
+
+// ---- Task 8: Decline asks about New People step 0 (CH-?1 C) ----
+describe('L2-SPA T8 Decline can leave step 0', () => {
+  const D = '2026-11-20', flow = { rowId: P(11), flowId: P(12), stepId: P(13), personId: P(1), consentStep: true, name: 'Dummyton, Sample' };
+  const I8 = (withFlow = true) => ({ hub: { lists: { ['intake|' + D]: { date: D, rows: [row()] } }, flows: withFlow ? [flow] : [] }, hubQ: '', fixes: {} });
+  const items = (c: any) => c.posts.filter((x: any) => x.p === '/link/batch').flatMap((x: any) => x.items);
+  const ask = (o: Opt = {}, withFlow = true) => { const e = env(I8(withFlow), o); e.F._hubDeclAsk('intake', D, P(1), 'Sample Dummyton', 0, 0); return e; };
+
+  it('no c.flow and no form -> no confirm (today\'s path), one intakeMark', async () => {
+    const { calls } = ask({}, false);
+    await Promise.resolve();
+    expect(calls.modals).toHaveLength(0);
+    expect(items(calls).map((i: any) => i.type)).toEqual(['intakeMark']);
+  });
+  it('a flow the login can remove -> the confirm has the unchecked step-0 box', () => {
+    const { calls } = ask();
+    expect(calls.modals).toHaveLength(1);
+    expect(calls.modals[0]).toContain('Also take them off New People step 0?');
+    expect(calls.modals[0]).toMatch(/<label class="pe-row"><input type="checkbox" id="hub-s0"(?! checked)/);
+  });
+  it('checked -> one /link/batch post with intakeMark + removeFromFlowStep from the flow row', async () => {
+    const { F, calls, I } = ask();
+    I.declAlso.s0 = true;
+    await F._hubDeclAlsoGo();
+    const b = calls.posts.filter((x: any) => x.p === '/link/batch');
+    expect(b).toHaveLength(1);
+    expect(b[0].items.map((i: any) => i.type)).toEqual(['intakeMark', 'removeFromFlowStep']);
+    expect(b[0].items[1]).toMatchObject({ kind: 'action', payload: { rowId: P(11), flowId: P(12), stepId: P(13), personId: P(1) }, note: null, leaderId: null });
+  });
+  it('unchecked -> no removeFromFlowStep', async () => {
+    const { F, calls } = ask();
+    await F._hubDeclAlsoGo();
+    expect(items(calls).map((i: any) => i.type)).toEqual(['intakeMark']);
+  });
+  it('Undo posts only the intakeMark undo', async () => {
+    const { F, calls, I } = ask();
+    I.declAlso.s0 = true;
+    await F._hubDeclAlsoGo();
+    calls.posts.length = 0;
+    await F._hubUndoAll('intake', D, P(1));
+    expect(items(calls).map((i: any) => [i.type, i.payload.mark])).toEqual([['intakeMark', 'undo']]);
+  });
+  it('console without removeFromFlowStep -> no box (and no confirm with no form)', () => {
+    const { calls } = ask({ link: { status: { console: { lastSeenAt: '2026-11-20T00:00:00Z', capabilities: {} } } } });
+    expect(calls.modals).toHaveLength(0);
+  });
+  it('a non-boss login -> no box', () => {
+    const { calls } = ask({ role: 'quad' });
+    expect(calls.modals).toHaveLength(0);
+  });
+  it('the remove refused in the reply -> "Declined. Not taken off step 0: <message>"; the Decline stands', async () => {
+    const { F, calls, I } = ask({ post: (its: any[]) => its.map((i) => ({ kind: 'action', id: i.id, ...(i.type === 'removeFromFlowStep' ? { outcome: 'refused', message: 'Step <changed>.' } : { outcome: 'saved' }) })) });
+    I.declAlso.s0 = true;
+    await F._hubDeclAlsoGo();
+    expect(calls.toasts.at(-1)).toBe('Declined. Not taken off step 0: Step <changed>.');
+    expect(I.decl[`intake|${D}|${P(1)}`]).toBe(true);
   });
 });
