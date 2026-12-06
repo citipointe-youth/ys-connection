@@ -8,6 +8,7 @@ export type SqlClient = ReturnType<typeof postgres>;
 // driver normally returns a Date for timestamptz, but a null/string/number (or a
 // row mangled by a transient pooler hiccup) used to blow up `(x as Date).toISOString()`
 // with a TypeError -> 500. For a real Date this is identical to the old cast.
+export const isoOrNull = (v: unknown): string | null => (v == null ? null : toIso(v));
 export function toIso(v: unknown): string {
   if (v instanceof Date) return v.toISOString();
   if (typeof v === 'string') return v;
