@@ -23,7 +23,7 @@ const OPEN = new Set<string>([
   'GET /prayers', 'POST /prayers', 'GET /notices', 'POST /intake/new-youth', 'PUT /id-checks/entries/:id',
   // Bus: bus:use is open to every Bus login by design (redacted for a junior leader; Car setup 2026-10-15).
   'GET /bus/run', 'GET /bus/run/cars', 'GET /bus/run/version', 'PATCH /bus/run/pool', 'DELETE /bus/run/own-car', 'POST /bus/run/my-car/stops',
-  'GET /bus/search', 'GET /bus/my-car', 'POST /bus/riders/:id/dropped', 'POST /bus/riders/:id/elsewhere', 'GET /bus/consent/status', 'POST /bus/consent-form',
+  'GET /bus/search', 'GET /bus/my-car', 'POST /bus/riders/:id/dropped', 'POST /bus/riders/:id/elsewhere', 'POST /bus/my-car/log', 'GET /bus/consent/status', 'POST /bus/consent-form',
   'POST /bus/vehicles', 'PATCH /bus/vehicles/:id', 'GET /bus/places/autocomplete', 'GET /bus/places/details',
   // L1 T10 (G1-10): a junior leader turns push on for its own assignments (newp_assign only; leaderId forced to its own).
   'GET /notices/push', 'POST /notices/push', 'POST /notices/push/off',

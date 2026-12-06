@@ -151,6 +151,9 @@ export interface MyCarView {
   churchPlaceId: string;
   ownCarDraft: { car: BusOwnCar | null; riderIds: ID[] } | null;
   onCarLeaders: { id: ID; name: string }[]; // Task 10 — same list as BusRunView, for a picker rendered from myCar()
+  // L7 car log: own car only. stale = riders on the car now differ from the saved snapshot.
+  log: { loggedAt: string; loggedBy: string | null; savedAt: string; note: string; stale: boolean } | null;
+  warnings: (BusWarning & { note: string | null })[];   // live, with notes prefilled from the saved log
 }
 export interface PendingGuestView {
   id: ID; name: string; grade: number | null; phone: string | null; createdAt: string;

@@ -47,7 +47,7 @@ describe('L7 routes', () => {
   it('registers the L7 writes with a ruling scope', async () => {
     const { services } = await buildContainer();
     const routes = buildRoutes(services);
-    for (const k of ['POST /bus/riders/:id/elsewhere']) {
+    for (const k of ['POST /bus/riders/:id/elsewhere', 'POST /bus/my-car/log']) {
       const r = routes.find((x) => `${x.method} ${x.path}` === k);
       expect(r, k).toBeTruthy();
       expect(r!.auth).toBe(true);
