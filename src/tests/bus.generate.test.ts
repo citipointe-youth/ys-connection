@@ -4,6 +4,8 @@ import { FakeRoutingProvider } from '../services/routing/fake-routing-provider';
 import { RoutingError } from '../services/routing/routing-provider';
 import { optimizeToursBody, autocompleteBody } from '../services/routing/google-requests';
 import { mergeMinistryConfig } from '../core/ministry-config';
+import { generateId } from '../utils/id';
+import { HISTORY_WEIGHT_MIN } from '../services/bus-plan';
 
 const future = (ms: number) => new Date(Date.now() + ms).toISOString();
 
@@ -650,5 +652,61 @@ describe('Bus Lock (I11)', () => {
     const a = await f.car('Van', 8, ['L1', 'L2']); await f.rider('s1');
     await lock(f, a);
     await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 400, message: 'Every car is locked. Untick Lock on a car to Generate' });
+  });
+});
+
+// L7 T6 (G2-4): Generate prefers the fleet car a rider last rode in (a soft cost, place ids and numbers only to Google).
+describe('L7 T6: last fleet car ridden', () => {
+  const LAST_FRI = '2026-10-02', T = '2026-01-01T00:00:00.000Z';
+  async function world() {
+    const rec = recordingRouting();
+    const f = await busFixture({ routing: rec.provider });
+    const a = await f.car('Van A', 8, ['L1', 'L2']); const b = await f.car('Van B', 8, ['L3', 'L4']); // both mixed: no gender cost
+    const fleetOf = async (rvId: string) => (await f.svc.getRun(f.admin)).vehicles.find((v) => v.id === rvId)!.vehicleId!;
+    /** Last Friday: student `sid` rode in a past run vehicle built from fleet vehicle `vehicleId` (null = own car), `kind` car/bus. */
+    async function lastWeek(sid: string, vehicleId: string | null, kind: 'car' | 'bus' = 'car') {
+      const { run } = await f.bus.insertRunIfAbsent({ id: generateId(), serviceDate: LAST_FRI, version: 0, availablePoolLeaderIds: [], lockBy: null,
+        lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T });
+      const rv = await f.bus.saveRunVehicle({ id: generateId(), runId: run.id, vehicleId, ownerLeaderId: vehicleId ? null : 'L1', name: 'Old', seats: 8,
+        plate: null, running: true, leaderIds: ['L1'], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false,
+        leaderSnap: [], kind, loggedAt: null, loggedBy: null, carLog: null });
+      await f.bus.saveRunRider({ id: generateId(), runId: run.id, studentId: sid, guestId: null, addressId: null, runVehicleId: rv.id, stopOrder: 1,
+        pinned: false, addedBy: 'x', addedAt: T, snapName: 'Casey Sample', snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null,
+        droppedAt: null, droppedBy: null, notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
+    }
+    /** The costs Google got for the stop at fake:<sid>, as { carIndex: cost }. */
+    const costsFor = (sid: string) => {
+      const p = rec.calls.solve[rec.calls.solve.length - 1]!;
+      const st = p.stops.find((x) => x.point.placeId === `fake:${sid}`)!;
+      return Object.fromEntries(st.costs.map((c) => [c.vehicle, c.cost]));
+    };
+    return { ...f, rec, a, b, fleetOf, lastWeek, costsFor };
+  }
+  it('rode fleet car V last Friday: every other car costs HISTORY_WEIGHT_MIN', async () => {
+    const w = await world();
+    await w.lastWeek('s2', await w.fleetOf(w.b));
+    await w.rider('s2'); await w.rider('s3');
+    await w.svc.generate(w.admin, { mode: 'all' });
+    expect(w.costsFor('s2')).toEqual({ 0: HISTORY_WEIGHT_MIN }); // A is car 0, B (preferred) is car 1
+    expect(w.costsFor('s3')).toEqual({});
+  });
+  it('last ride in an own car or the bus: no preference', async () => {
+    const w = await world();
+    await w.lastWeek('s2', null);
+    await w.lastWeek('s3', await w.fleetOf(w.b), 'bus');
+    await w.rider('s2'); await w.rider('s3');
+    await w.svc.generate(w.admin, { mode: 'all' });
+    expect([w.costsFor('s2'), w.costsFor('s3')]).toEqual([{}, {}]);
+  });
+  it('V not running or locked tonight: no preference', async () => {
+    const w = await world();
+    await w.lastWeek('s2', await w.fleetOf(w.b));
+    await w.rider('s2');
+    await w.svc.updateRunVehicle(w.admin, w.b, { locked: true });
+    await w.svc.generate(w.admin, { mode: 'all' });
+    expect(w.costsFor('s2')).toEqual({});
+    await w.svc.updateRunVehicle(w.admin, w.b, { locked: false, running: false });
+    await w.svc.generate(w.admin, { mode: 'all' });
+    expect(w.costsFor('s2')).toEqual({});
   });
 });

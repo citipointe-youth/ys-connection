@@ -818,7 +818,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   /** Builds the fleet solve for Generate / Fit in (and R3's "Try +N cars"). Reads only. */
   async function prepareFleet(c: MinistryConfig, run: BusRun, mode: 'all' | 'fit'): Promise<FleetPrep> {
     const b = c.busMinistry;
-    const [rvs, riders, all] = await Promise.all([bus.listRunVehicles(run.id), ridingOf(run.id), leaders.findAll()]);
+    const [rvs, riders, all, recent] = await Promise.all([bus.listRunVehicles(run.id), ridingOf(run.id), leaders.findAll(), recentRides(run)]);
     const genderBy = new Map(all.map((l) => [l.id, genderOf(l.gender)]));
     const known = (ids: string[]) => ids.filter((id) => genderBy.has(id));
     // I11: a locked car is left out of the solve like an own car — its riders, stop order and leaders stay as they are.
@@ -852,8 +852,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         eligibility: eligibilityOf(ids.map((id) => genderBy.get(id) ?? null)),
         endPlaceId: endPlaceOf(v.endsAt, v.endsPlaceId, b.churchPlaceId) };
     });
+    // L7 G2-4: prefer tonight's car built from the fleet car last ridden; own cars, buses and locked cars are not in `cars`.
+    const preferOf = (r: BusRunRider) => { const v = recent.get(riderKey(r))?.fleetVehicleId; return v ? cars.find((x) => x.vehicleId === v)?.id ?? null : null; };
     const { problem, stopRiderIds } = buildFleetProblem(mode, fleetCars,
-      solvable.map((r) => ({ id: r.id, placeId: r.snapPlaceId!, gender: r.snapGender, grade: r.snapGrade, runVehicleId: r.runVehicleId, pinned: r.pinned || !!r.droppedAt })), // already dropped off: never changes car
+      solvable.map((r) => ({ id: r.id, placeId: r.snapPlaceId!, gender: r.snapGender, grade: r.snapGrade, runVehicleId: r.runVehicleId,
+        pinned: r.pinned || !!r.droppedAt, preferCarId: preferOf(r) })), // already dropped off: never changes car
       b.churchPlaceId, leaveIso(run.serviceDate, b.leaveTime), b);
     return { problem, stopRiderIds, cars, filled, riders, untouched, rvs };
   }
