@@ -38,11 +38,15 @@ describe('L6 Elvanto leaders missing from YS', () => {
     const h = f._missingLeadersHtml();
     expect(h).toContain('In Elvanto as a leader, not in YS (2)');
     expect(h).toContain('Jordan Codeman');
-    expect(h).toContain('onclick="_missingLeaderAdd(0)"');
+    expect(h).toContain('onclick="busy(this, () => _missingLeaderAdd(0))"');
+    expect(h).not.toContain('more</div>');
     await f._missingLeaderAdd(0);
     expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/leaders', { requestId: 'u1', fullName: 'Jordan Codeman', gender: 'male', grades: [9] }]);
-    await f._missingLeaderAdd(1);
+    expect(await f._missingLeaderAdd(1)).toBe(false); // opens Add Leader: no Saved tick
     expect(f.__st().add).toBe(1);
+    f.__st().aS.missing.more = 3;
+    expect(f._missingLeadersHtml()).toContain('In Elvanto as a leader, not in YS (5)');
+    expect(f._missingLeadersHtml()).toContain('<div class="help-text">and 3 more</div>');
   });
   it('oversight: no fetch, no fold', async () => {
     const f = mk('oversight');

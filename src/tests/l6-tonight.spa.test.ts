@@ -5,7 +5,7 @@ import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 const HTML = loadIndexHtml();
 const f = loadFns(['_tonightHtml'], `var esc = (s) => String(s).replace(/</g, '&lt;');`);
 const g = (n = 0, problems: unknown[] = [], more = 0) => ({ n, problems, more });
-const view = (over: Record<string, unknown> = {}) => ({ today: '2026-12-04', checkins: g(5), reports: g(2), flows: g(1), ...over });
+const view = (over: Record<string, unknown> = {}) => ({ checkins: g(5), reports: g(2), flows: g(1), ...over });
 const row = (name: string | null, reason: string | null = 'No reply') => ({ id: 'a', type: 'checkIn', status: 'unclear', name, reason, createdAt: '' });
 
 describe('L6 Tonight', () => {

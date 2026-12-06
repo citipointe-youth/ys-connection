@@ -65,7 +65,8 @@ async function buildService() {
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   });
 
-  const link = new InMemoryLinkRepository();
+  // Mirrors prod: link_created_students.student_id cascades on a student delete (0042).
+  const link = new InMemoryLinkRepository({ studentExists: async (id) => !!(await students.findById(id)) });
   const svc = makeAdminService(
     students, leaders, connections, serviceSessions, serviceAttendance,
     lifegroups, lifegroupWeeks, lifegroupAttendance, imports, audit, connectionAudits, link,
@@ -137,13 +138,11 @@ describe('Admin Service — Full Reset releases Elvanto matches', () => {
     await link.addRoster([person('p1'), person('p2')]);
     await link.setMatches([{ personId: 'p1', studentId: 's1', match: 'manual' }]);
     await link.claimCreate('p1'); await link.settleCreate('p1', 's1');
-    const settled: [string, string | null][] = [];
-    const real = link.settleCreate.bind(link);
-    link.settleCreate = async (p, s) => { settled.push([p, s]); return real(p, s); };
+    expect(await link.claimCreate('p1')).toBe(false);
     await svc.reset(ADMIN, { force: true, confirmWipe: CONFIRM });
     const rows = await link.roster();
     expect(rows.every((r) => r.studentId === null && r.match === 'none')).toBe(true);
-    expect(settled).toEqual([['p1', null]]);
+    expect(await link.claimCreate('p1')).toBe(true);
   });
   it('an empty roster calls setMatches zero times', async () => {
     const { svc, link } = await buildService();

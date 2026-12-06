@@ -5095,19 +5095,19 @@ function _missingLeadersHtml() {
   if (!rows.length) return '';
   const n = rows.length + (m.more || 0);
   return `<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
-    ${rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)"><span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_missingLeaderAdd(${i})">Add</button></div>`).join('')}</details>`;
+    ${rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)"><span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button></div>`).join('')}
+    ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}</details>`;
 }
 async function _missingLeaderAdd(i) {
   const r = ((_aS.missing && _aS.missing.rows) || [])[i];
-  if (!r) return;
-  if (!r.grade) { showAddLeader(); const el = globalThis.document && document.getElementById('ln'); if (el) el.value = r.firstName + ' ' + r.lastName; return; }
-  try {
-    await API.post('/leaders', { requestId: _lkUuid(), fullName: r.firstName + ' ' + r.lastName, gender: r.gender || null, grades: [r.grade] });
-    Cache.del('/leaders', '/connections', '/overview');
-    toast('Leader added');
-    await _loadMissingLeaders();
-    await renderConnect();
-  } catch (e) { toastErr(e.message); }
+  if (!r) return false;
+  if (!r.grade) { showAddLeader(); const el = globalThis.document && document.getElementById('ln'); if (el) el.value = r.firstName + ' ' + r.lastName; return false; }
+  // Runs inside busy() (no double tap); an error rethrows so busy shows it by the button.
+  await API.post('/leaders', { requestId: _lkUuid(), fullName: r.firstName + ' ' + r.lastName, gender: r.gender || null, grades: [r.grade] });
+  Cache.del('/leaders', '/connections', '/overview');
+  toast('Leader added');
+  await _loadMissingLeaders();
+  await renderConnect();
 }
 
 // SY-01: the leader open in Edit leader. confirmDelLeader reads the name from here, never through onclick.
@@ -5187,7 +5187,8 @@ function confirmDelLeader(id) {
   const n = Object.values(_aS.allocs || {}).filter((ids) => (ids || []).includes(id)).length;
   const g = _genderPolicy() !== 'off', gr = l.grades || [];
   const to = (_aS.leaders || []).filter((x) => x.id !== id && x.active !== false && (!g || !l.gender || x.gender === l.gender) && (x.grades || []).some((y) => gr.includes(y)));
-  const q = _leaverQuad(l), ql = q ? esc(quadLabel(q)) : '';
+  // A quad login cannot list or change shared passwords (403 on /accounts/users), so only admin/oversight get the tick.
+  const q = S.user && (S.user.role === 'admin' || S.user.role === 'oversight') ? _leaverQuad(l) : null, ql = q ? esc(quadLabel(q)) : '';
   const lr = S.settings && S.settings.ministryConfig && S.settings.ministryConfig.roles && S.settings.ministryConfig.roles.enabled && S.settings.ministryConfig.roles.enabled.leader;
   modal(`<div class="mo-title">${esc(l.fullName)} has left</div>
     ${n ? `<div class="fg"><label class="fl" for="lv-to">Their ${n} student${n !== 1 ? 's' : ''}</label>
@@ -5221,12 +5222,13 @@ async function doDelLeader(id, toLeaderId = null, changePw = false) {
   studentIds = Object.entries(_aS.allocs || {}).filter(([, ids]) => (ids || []).includes(id)).map(([sid]) => sid);
   try {
     await API.del(`/leaders/${id}`);
-    const moved = [];
-    if (toLeaderId) for (const sid of studentIds.slice(0, 50)) { try { await API.post('/connections', { studentId: sid, leaderId: toLeaderId }); moved.push(sid); } catch {} }
+    // moved = connections this hand-over made (Undo deletes them); done also counts a 409 (already with that leader).
+    const moved = []; let done = 0;
+    if (toLeaderId) for (const sid of studentIds.slice(0, 50)) { try { await API.post('/connections', { studentId: sid, leaderId: toLeaderId }); moved.push(sid); done++; } catch (e) { if (e && e.status === 409) done++; } }
     Cache.del('/leaders', '/connections', '/overview', '/at-risk');
     closeModal();
     renderConnect();
-    if (toLeaderId && moved.length < studentIds.length) toast(`${studentIds.length - moved.length} student${studentIds.length - moved.length !== 1 ? 's' : ''} could not be handed over`, 5000);
+    if (toLeaderId && done < studentIds.length) toast(`${studentIds.length - done} student${studentIds.length - done !== 1 ? 's' : ''} could not be handed over`, 5000);
     const q = changePw ? _leaverQuad(leader) : null;
     if (q) showQuadPasswords([q]);
     showUndoToast(`Removed ${leader ? leader.fullName : 'leader'}`, async () => {
@@ -7706,6 +7708,8 @@ function _revalidateAdmin() {
 }
 async function renderAdmin() {
   if (S.user?.role !== 'admin') { go('home'); return; }
+  // L6 N4: a clean Youth Setup draft reseeds from fresh settings (and its updatedAt), so a save made elsewhere is no false 409.
+  if (!_setupDirty()) { _setupDraft = null; _setupClean = null; }
   const _pg = S.page;
   const allFresh = ADMIN_PATHS.every(p => Cache.get(p) !== null);
   const haveStale = ADMIN_PATHS.every(p => Cache.getStale(p) !== null);
@@ -8762,9 +8766,9 @@ function _youthSetupBody(settings, users) {
     <div class="fg"><label class="fl" for="fl-short-name">Short name ${helpTip('The label under the icon when installed on a phone\'s home screen — keep it short so it isn\'t cut off.')}</label>
       <input id="fl-short-name" class="fi" value="${esc(bv('shortName'))}" onchange="_setupSet('branding.shortName', this.value)"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${[['accent','Accent','_setupSetAccent(this.value)'],['navy','Navy',"_setupSet('branding.navy', this.value)"]].map(([k,lab,ch])=>
+      ${[['accent','Accent','_setupSetAccent(this.value)'],['navy','Navy',"_setupSet('branding.navy', this.value)"]].map(([k,lab,colourChange])=>
         `<div class="fg" style="flex:1;min-width:120px"><label class="fl">${lab}</label>
-          <input type="color" value="${esc(bv(k))}" style="width:100%;height:38px;padding:2px;border-radius:8px;border:1px solid var(--line)" onchange="${ch}"></div>`).join('')}
+          <input type="color" value="${esc(bv(k))}" style="width:100%;height:38px;padding:2px;border-radius:8px;border:1px solid var(--line)" onchange="${colourChange}"></div>`).join('')}
     </div>
     <div class="fg"><label class="fl">Logo ${helpTip('Choose how your logo appears: the app\'s default mark, or a photo you upload and crop.')}</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -8913,7 +8917,7 @@ const _SETUP_ELVANTO = [
 ];
 function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server always sends each screen's own mode (resolveModules); no fallback
 // L6 AD-X3: only to grey a switch whose need is off (the server's module tree decides, and says why when it refuses a save).
-const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'] };
+const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
 function _setupNeed(md, k) {
   const words = { busMinistry: 'Bus', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report' };
   const v = (x) => (md[x] != null ? md[x] : MINISTRY_CONFIG_DEFAULTS_CLIENT.modules[x]);
@@ -8921,8 +8925,8 @@ function _setupNeed(md, k) {
   return miss ? `Needs ${words[miss]}. Turn ${words[miss]} on first.` : '';
 }
 // One module switch with its one-line description (or, when greyed, what it needs) under it. sub = indented under its parent.
-function _setupSw(k, label, desc, on, change, need, sub) {
-  return `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:${need ? 'default' : 'pointer'}${sub ? ';margin-left:28px' : ''}"><input type="checkbox" style="margin-top:3px" id="setup-${k}" ${!need && on ? 'checked' : ''} ${need ? 'disabled' : ''} onchange="${change}"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(need || desc)}</span></span></label>`;
+function _setupSw(k, label, desc, on, swChange, need, sub) {
+  return `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:${need ? 'default' : 'pointer'}${sub ? ';margin-left:28px' : ''}"><input type="checkbox" style="margin-top:3px" id="setup-${k}" ${!need && on ? 'checked' : ''} ${need ? 'disabled' : ''} onchange="${swChange}"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(need || desc)}</span></span></label>`;
 }
 function _setupElvantoModulesHtml(md) {
   return _setupSw('liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app.', md.liveLink !== false, "_setupSet('modules.liveLink', this.checked)")

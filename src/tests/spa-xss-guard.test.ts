@@ -153,8 +153,8 @@ const HANDLER_ALLOW = new Set([
   // L3 Y21: _stHtml's retry onclick is a fixed call from its caller
   'esc(o.onclick)',
   // Fable Y2: a fixed call chosen by the line's own key, and an index into d.kept (a number); no data in either
-  // L6 T12: _setupSw's change and the Branding colour's ch are fixed calls written at each call site (no data)
-  'change', 'ch',
+  // L6 T12: _setupSw's swChange and the Branding colour's colourChange are fixed calls written at each call site (no data)
+  'swChange', 'colourChange',
   "key === 'needsYou' ? '_ikOpenNeed();' : ''", "fi < 0 ? `_ikUnkeepAt(${ii})` : `_ikUnkeep(${fi},${ii})`",
 ]);
 const safeHandlerValue = (e: string, concat: boolean) => /^(_icJs|Number)\(/.test(e) || /^esc\(JSON\.stringify\(/.test(e) || HANDLER_ALLOW.has(e)

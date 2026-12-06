@@ -1,6 +1,7 @@
 // L6 T12 (AD-X3, AD-Q7, AD-Q8, AD-B6, AD-?2 A, AD-?4 A): Youth Setup trimmed to Modules, Service, Advanced, Danger zone.
 import { describe, expect, it } from 'vitest';
 import { MinistryConfigSchema } from '../core/ministry-config';
+import { MODULE_TREE } from '../core/module-tree';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
@@ -95,4 +96,16 @@ describe('L6 Youth Setup writes', () => {
 
 it('L6 T12: the Youth Setup source has no three-state select', () => {
   expect(extractFn(HTML, '_setupElvantoModulesHtml')).not.toContain("'Admin only'");
+});
+
+// YS CLAUDE.md "keep client mirrors in sync": _SETUP_NEEDS is the client copy of MODULE_TREE's needs.
+describe('L6 _SETUP_NEEDS mirrors MODULE_TREE', () => {
+  it('parent + needsLink (liveLink) + requires, for every node that needs something', () => {
+    const want: Record<string, string[]> = {};
+    for (const n of MODULE_TREE) {
+      const needs = [...(n.parent ? [n.parent] : []), ...(n.needsLink ? ['liveLink'] : []), ...(n.requires ?? [])];
+      if (needs.length) want[n.key] = needs;
+    }
+    expect(objOf('_SETUP_NEEDS')).toEqual(want);
+  });
 });
