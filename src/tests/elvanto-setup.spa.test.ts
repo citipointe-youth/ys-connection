@@ -211,7 +211,7 @@ describe('the card copy', () => {
     for (const s of ['Student form link', 'Parent form link', 'Location to tick', 'New People flow name starts with',
       'Parent Consent flow name starts with', 'State for new addresses (e.g. QLD)', 'Check forms',
       'New person sends these two Elvanto forms. Paste each form\'s public link.']) expect(body).toContain(s);
-    expect(extractFn(src, '_youthSetupBody')).toContain("_setupCard('elvanto', 'Elvanto for this location', _setupElvCardHtml(cfg))");
+    expect(extractFn(src, '_youthSetupBody')).toMatch(/<div id="setup-elvanto">.*Elvanto for this location<\/div>\s*\$\{_setupElvCardHtml\(cfg\)\}/); // L6 AD-X3: a section of Advanced
   });
   it('help text no longer names Brisbane forms or flows', () => {
     expect(src).not.toContain('Brisbane - Youth - Decision Form');

@@ -139,13 +139,13 @@ describe('F1.1 switch and More entries', () => {
     expect(ids('grade', 'off', { flows: 'on', checkin: 'on' })).toEqual(['link-checkin', 'link-flows']);
     expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual([]);
   });
-  it('Youth Setup shows four Off / Admin only / On selects with plain labels, and the draft keeps all four keys', () => {
-    expect(html).toContain("onchange=\"_setupSetModule('${k}', this.value)\"");
+  it('Youth Setup shows four On/Off switches with plain labels, and the draft keeps all four keys', () => { // L6 AD-?2 A
+    expect(html).toContain("`_setupSetModule('${k}', this.checked)`");
     for (const label of ["'New person'", "'Check-in'", "'Lifegroup report'", "'Flow steps'"]) expect(html).toContain(label);
     expect(html).toContain("checkin: 'off', lifegroupReport: 'off', flows: 'off'");
   });
   it('D9: the admin-only state is "admin" ("Admin only"); a legacy "shadow" still reads as admin only', () => {
-    expect(html).toContain("[['off', 'Off'], ['admin', 'Admin only'], ['on', 'On']]");
+    expect(html).not.toContain("'Admin only'"); // L6 AD-?2 A: Youth Setup is plain On/Off; a stored admin still reads admin-only here until the server maps it (T4)
     expect(html).not.toContain("'Shadow (admin only)'");
     for (const role of ['admin', 'oversight', 'grade']) {
       expect(makeEnv({ role, mode: 'shadow' }).fns._linkOn(), role).toBe(role === 'admin');
