@@ -100,7 +100,7 @@
 .gs-seg{display:flex;flex-wrap:wrap;gap:4px;margin:var(--s2) 0}
 .gs-seg button{min-height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600}
-.gs-seg.view button{flex:1}
+.gs-seg.view button{min-height:36px;flex:1}
 /* L4 END */
 :root{
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
@@ -235,13 +235,13 @@ body.toast-on .pg{padding-bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b) +
 /* Buttons */
 /* UI standard (C): two looks for actions, primary (one per card) and secondary; both at least 44px tall.
    .btn-ghost is for icon-only buttons; a worded action is primary or secondary. */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;min-height:44px;border-radius:var(--r-sm);font-size:14px;font-weight:600;cursor:pointer;transition:transform var(--t-release) var(--ease-out);border:none;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 16px;min-height:36px;border-radius:var(--r-sm);font-size:14px;font-weight:600;cursor:pointer;transition:transform var(--t-release) var(--ease-out);border:none;white-space:nowrap}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 a.btn{text-decoration:none}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-secondary{background:var(--surface-2);color:var(--ink)}
 .btn-danger{background:var(--bad);color:#fff}
-.btn-sm{padding:7px 12px;min-height:44px;font-size:13px;border-radius:6px}
+.btn-sm{padding:4px 10px;min-height:30px;font-size:13px;border-radius:6px}
 .btn-ghost{background:transparent;color:var(--ink-2);padding:6px 8px}
 .btn-ghost:disabled{opacity:.35;cursor:not-allowed}
 .btn-full{width:100%}
@@ -619,7 +619,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 }
 @media(pointer:fine){.fc,.tbbtn,.btn-icon{min-height:32px;min-width:32px}}
 @media(pointer:coarse){
-  .fc,.tbbtn,.btn-icon,.btn-sm,details>summary{min-height:44px} /* L3 IP-B4: 44 on touch */
   .btn-sm,.btn-icon{min-width:44px}
   .filter-row{gap:4px}
   .filter-row .fc{padding-inline:5px}
@@ -867,7 +866,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}
 .st-send::before{animation:st-pulse 1s ease-in-out infinite alternate}
 @keyframes st-pulse{from{opacity:.3}to{opacity:1}}
-button.st{cursor:pointer;min-height:44px;font-weight:600}
+button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-ph{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}.lk-ph h1{flex:none;max-width:100%;white-space:nowrap}.lk-ph .st{margin:0;flex:0 1 auto;min-width:0;text-align:center;line-height:1.25}
 .lk-alert{padding:10px 12px;border-radius:var(--r-sm);font-size:13px;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
 .lk-alert.practice{background:var(--surface-2);color:#334155}
