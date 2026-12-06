@@ -79,6 +79,16 @@ describe('L4 T7 Students screen', () => {
     expect(health.E.html).not.toContain('Neve');
     expect(health.E.html).not.toContain('Stopped');
   });
+  it('step 7 T-2: Health drops DNC students; All still lists them', () => {
+    const students = [st({ id: 'a', firstName: 'Abe', svcAttended: 1 }), st({ id: 'd', firstName: 'Dot', svcAttended: 1, dnc: true })];
+    const health = mk({ view: 'health', students });
+    health.f.renderStudentView();
+    expect(health.E.html).toContain('Abe');
+    expect(health.E.html).not.toContain('Dot');
+    const all = mk({ view: 'all', students });
+    all.f.renderStudentView();
+    expect(all.E.html).toContain('Dot');
+  });
   it('empty names grade', () => {
     const { f, E } = mk({ view: 'all', grades: [12], search: 'eve', students: [st({ id: 'e', firstName: 'Eve', grade: 11 })] });
     f.renderStudentView();
