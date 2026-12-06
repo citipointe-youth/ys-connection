@@ -13,6 +13,7 @@ import {
   InMemoryImportRepository,
   InMemoryAuditRepository,
   InMemoryConnectionAuditRepository,
+  InMemoryLinkRepository,
 } from '../repositories/in-memory';
 import type { Actor } from '../core/entities/user';
 import { BadRequestError, ForbiddenError } from '../core/errors/app-error';
@@ -64,11 +65,12 @@ async function buildService() {
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   });
 
+  const link = new InMemoryLinkRepository();
   const svc = makeAdminService(
     students, leaders, connections, serviceSessions, serviceAttendance,
-    lifegroups, lifegroupWeeks, lifegroupAttendance, imports, audit, connectionAudits,
+    lifegroups, lifegroupWeeks, lifegroupAttendance, imports, audit, connectionAudits, link,
   );
-  return { svc, students, connectionAudits };
+  return { svc, students, connectionAudits, link };
 }
 
 describe('Admin Service — wipe guard', () => {
@@ -124,5 +126,31 @@ describe('Admin Service — wipe guard', () => {
   it('non-admin actor is still rejected regardless of force/confirmWipe', async () => {
     const { svc } = await buildService();
     await expect(svc.reset(OVERSIGHT, { force: true, confirmWipe: CONFIRM })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+// L6 T2 (AD-B1): a Full Reset deletes every student, so no roster row may still point at one.
+describe('Admin Service — Full Reset releases Elvanto matches', () => {
+  const person = (personId: string) => ({ personId, firstName: 'Sample', lastName: 'Dummyton', gender: 'female' as const, grade: 9, kind: 'student' as const });
+  it('Full Reset clears roster matches', async () => {
+    const { svc, link } = await buildService();
+    await link.addRoster([person('p1'), person('p2')]);
+    await link.setMatches([{ personId: 'p1', studentId: 's1', match: 'manual' }]);
+    await link.claimCreate('p1'); await link.settleCreate('p1', 's1');
+    const settled: [string, string | null][] = [];
+    const real = link.settleCreate.bind(link);
+    link.settleCreate = async (p, s) => { settled.push([p, s]); return real(p, s); };
+    await svc.reset(ADMIN, { force: true, confirmWipe: CONFIRM });
+    const rows = await link.roster();
+    expect(rows.every((r) => r.studentId === null && r.match === 'none')).toBe(true);
+    expect(settled).toEqual([['p1', null]]);
+  });
+  it('an empty roster calls setMatches zero times', async () => {
+    const { svc, link } = await buildService();
+    let n = 0;
+    const real = link.setMatches.bind(link);
+    link.setMatches = async (c) => { n++; return real(c); };
+    await svc.reset(ADMIN, { force: true, confirmWipe: CONFIRM });
+    expect(n).toBe(0);
   });
 });
