@@ -11861,7 +11861,7 @@ function _lkRefreshView() {
     if (fr && S.page === 'link-flows') fr.outerHTML = _lkFlowsStl();
     const lq = document.getElementById('lk-lq'), foot = document.getElementById('lk-lq-foot');
     if (lq && foot) { lq.innerHTML = _lkLeadersHtml(); foot.innerHTML = _lkLeadersFoot(); }
-    if (S.page === 'link-checkin') _lkCiPoll(); // Plan F: every door repaint (re)arms the result poll
+    _lkResultPoll(); // Plan F / L5 CI-X2: every link repaint (re)arms the one result poll
   } catch (e) {}
 }
 function _lkTop(types) { return _lkBanner(types); }
@@ -11936,34 +11936,52 @@ function _lkCiWaiting() {
   });
   return out;
 }
-// Plan F (#0): while my taps wait, ask for just those rows by id (5 s, 15 s once all are over 2 min old; a row drops out
-// after 10 min and the 60 s list reload covers it). Sent flips in place; refused/cancelled reloads the list (the server
-// decides the checked-in state). Stops when none wait, the page or service changes, the phone sleeps or the login swaps.
-// _lkRefreshView re-arms it, so a batch answer, a list load and a wake (status load) all start it.
-function _lkCiPoll() {
-  if (LINK.ciT || S.page !== 'link-checkin' || document.visibilityState === 'hidden') return;
-  const seen = LINK.ciSeen || (LINK.ciSeen = {}), now = Date.now(), wait = _lkCiWaiting();
+// L5 CI-X2 / CI-B4: this page's rows still waiting for the console, by action id, with where each answer lands: door
+// rows (_lkApply), Lifegroup reports and member adds (gres / mres), flow steps (fres).
+function _lkWaitMap() {
+  const out = {}, wait = (a) => !!a && !!a.id && (a.status === 'pending' || a.status === 'claimed');
+  if (S.page === 'link-checkin') { const w = _lkCiWaiting(); Object.keys(w).forEach((id) => { out[id] = { k: 'door', pid: w[id] }; }); }
+  if (S.page === 'link-groups') {
+    (LINK.groups || []).forEach((g) => { const a = (LINK.gres && LINK.gres[g.groupId]) || g.openAction; if (wait(a)) out[a.id] = { k: 'gres', key: g.groupId, a }; });
+    Object.keys(LINK.mres || {}).forEach((key) => { const a = LINK.mres[key]; if (wait(a)) out[a.id] = { k: 'mres', key, a }; });
+  }
+  if (S.page === 'link-flows') (LINK.flows || []).forEach((r) => { const a = (LINK.fres && LINK.fres[r.rowId]) || r.openAction; if (wait(a)) out[a.id] = { k: 'fres', key: r.rowId, a }; });
+  return out;
+}
+// Plan F (#0) / L5 CI-X2: one result poll for the door, Lifegroups and Flows. While my rows wait, ask for just those by id
+// (5 s, 15 s once all are over 2 min old; a row drops out after 10 min and the 60 s reload covers it). One timer: a page
+// change re-arms it for the new page. Stops when none wait, the page or service changes, the phone sleeps or the login
+// swaps. _lkRefreshView and the Lifegroups / Flows paints re-arm it. A door result that lands reloads the people (BK-Q2).
+function _lkResultPoll() {
+  const page = S.page;
+  if (LINK.ciT && LINK.ciPage === page) return;
+  if (LINK.ciT) { clearTimeout(LINK.ciT); LINK.ciT = null; }
+  if (['link-checkin', 'link-groups', 'link-flows'].indexOf(page) < 0 || document.visibilityState === 'hidden') return;
+  const seen = LINK.ciSeen || (LINK.ciSeen = {}), now = Date.now(), wait = _lkWaitMap();
   Object.keys(seen).forEach((id) => { if (!wait[id]) delete seen[id]; });
   Object.keys(wait).forEach((id) => { if (seen[id] == null) seen[id] = now; });
   const ids = Object.keys(wait).filter((id) => now - seen[id] < 600000).slice(-200); // the route takes at most 200
   if (!ids.length) return;
   const L = LINK, svc = LINK.svc;
+  LINK.ciPage = page;
   LINK.ciT = setTimeout(async () => {
     L.ciT = null;
-    if (LINK !== L || S.page !== 'link-checkin' || LINK.svc !== svc || document.visibilityState === 'hidden') return;
-    let reload = false;
+    if (LINK !== L || S.page !== page || (page === 'link-checkin' && LINK.svc !== svc) || document.visibilityState === 'hidden') return;
+    let landed = false;
     try {
       const rows = await API.fresh('/link/actions?ids=' + ids.map(encodeURIComponent).join(','), true);
-      if (LINK !== L || LINK.svc !== svc) return;
-      const w = _lkCiWaiting();
+      if (LINK !== L || (page === 'link-checkin' && LINK.svc !== svc)) return;
+      const w = _lkWaitMap();
       (Array.isArray(rows) ? rows : []).forEach((a) => {
-        const pid = w[a.id];
-        if (!pid || a.status === 'pending' || a.status === 'claimed') return;
-        if (a.status === 'refused' || a.status === 'cancelled') reload = true;
-        else _lkApply(svc, pid, { id: a.id, type: a.type, status: a.status, reason: a.reason || null, resultAt: a.resultAt || null }, true);
+        const x = w[a.id];
+        if (!x || a.status === 'pending' || a.status === 'claimed') return;
+        landed = true;
+        const fin = { status: a.status, reason: a.reason || null, resultAt: a.resultAt || null };
+        if (x.k === 'door') { if (a.status !== 'refused' && a.status !== 'cancelled') _lkApply(svc, x.pid, Object.assign({ id: a.id, type: a.type }, fin), true); }
+        else { if (!LINK[x.k]) LINK[x.k] = {}; LINK[x.k][x.key] = Object.assign({}, x.a, fin); }
       });
     } catch (e) {}
-    if (reload) await _lkLoadPeople(svc, true);
+    if (landed && page === 'link-checkin') await _lkLoadPeople(svc, true); // refused / cancelled: the server decides the state
     _lkRefreshView();
   }, ids.some((id) => now - seen[id] < 120000) ? 5000 : 15000);
 }
@@ -12689,6 +12707,7 @@ function _lkPaintGroups() {
     : ''
       + (LINK.rf ? _lkFormHtml() : `<div id="lk-gpage">${_lkGroupHtml(g)}</div>`);
   setApp(shell(`${_lkPh('Lifegroup report')}<div id="lk-top">${_lkTop(LK_GROUP_TYPES)}</div>${body}`));
+  _lkResultPoll(); // L5 CI-X2
 }
 async function _lkLoadGroups(quiet) {
   try {
@@ -13653,6 +13672,7 @@ async function _lkFlowsReload() {
 }
 function _lkPaintFlows() {
   setApp(shell(`${_lkPh('Flow steps')}${_lkFlowsStl()}<div id="lk-top">${_lkTop(_lkFlowTypes())}</div><div id="lk-flist">${_lkFlowsHtml()}</div>`));
+  _lkResultPoll(); // L5 CI-X2
 }
 function _lkFlowTypes() { return _lkBoss() ? LK_FLOW_TYPES : ['completeStep']; }
 async function _lkLoadFlows(quiet) {
