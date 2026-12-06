@@ -33,10 +33,12 @@ const SettingsPatchSchema = z.object({
   // Modular setup: a save that turns Intakes off (itself, or through New person form / Live Elvanto link) runs onIntakeOff,
   // which deletes the waiting intake rows, so it needs this flag (the SPA sends it once the admin confirms).
   confirmIntakeOff: z.boolean().optional(),
+  // L6 BK-?2 A: the updatedAt the client's draft was read at; a save after another device's save is refused (409).
+  expectUpdatedAt: z.string().max(40).optional(),
 });
 
 const LOGIN_STYLE_MSG = 'Pick a Login style in Youth Setup: Junior/Senior, or Oversight and leaders.';
-const CHANGED_MSG = 'Someone else changed this. Reload Youth Setup.';
+const CHANGED_MSG = 'Setup changed on another device. Reload.'; // L6: one message for both stale checks
 export const INTAKE_OFF_MSG = 'Turning Intakes off deletes waiting intake rows.';
 
 // P11: Check forms runs on the Youth Setup draft (not yet saved), validated by the same allow-list fields before any fetch.
@@ -116,6 +118,11 @@ export function makeSettingsService(
     async update(actor, input) {
       assertCan(actor, 'admin:manage');
       const patch = SettingsPatchSchema.parse(input);
+      if (patch.expectUpdatedAt !== undefined) {
+        // ponytail: read-then-write in one process; a SQL "where updated_at = $1" if two writers ever race inside one request
+        const at = (await repo.getSettings()).updatedAt;
+        if (Date.parse(at) !== Date.parse(patch.expectUpdatedAt)) throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
+      }
 
       const ministryConfigPatch = patch.ministryConfig as Record<string, unknown> | undefined;
       if (ministryConfigPatch) {
@@ -148,7 +155,7 @@ export function makeSettingsService(
         }
       }
 
-      const { ministryConfig: _omit, expect: base, confirmIntakeOff, ...scalarPatch } = patch;
+      const { ministryConfig: _omit, expect: base, confirmIntakeOff, expectUpdatedAt: _at, ...scalarPatch } = patch;
       const update: Partial<AppSettings> = { ...scalarPatch };
 
       // Roles newly turned OFF by this save (compared against the pre-save config) —
@@ -219,13 +226,14 @@ export function makeSettingsService(
         rolesJustDisabled = OPTIONAL_ROLES.filter((r) => before?.[r] !== false && after[r] === false);
       }
 
-      if (Object.keys(patch).length > 0) {
+      const auditKeys = Object.keys(patch).filter((k) => k !== 'expectUpdatedAt');
+      if (auditKeys.length > 0) {
         await audit.save({
           id: generateId(),
           action: 'settings-update',
           performedBy: actor.displayName,
           performedAt: new Date().toISOString(),
-          detail: `Settings updated: ${Object.keys(patch).join(', ')}`,
+          detail: `Settings updated: ${auditKeys.join(', ')}`,
         });
       }
 
