@@ -7,7 +7,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkTellAdmin', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
   '_lkBanner', '_lkKey', '_lkQGet', '_lkQSet', '_lkUuid', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkSending', '_lkMerge', '_lkApply',
   '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_stHtml', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
-  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
+  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkConsoleLine', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
   '_lkSwitchGuard', '_lkSwitchLeader', '_lkIamPick', '_lkIamListHtml', '_lkIamFilter', '_lkLoadLeaders', '_lkIamUse', '_lkMyName', '_lkAddDays',
@@ -226,13 +226,13 @@ describe('F1.1 _lkBanner', () => {
   it('offline shows the last-seen time', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-16T09:00:00.000Z'));
     try {
-      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('No link to Elvanto since 4:12 pm. Your taps send later. Use the kiosk too.'); // fix16 F-12 wording
+      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('Console offline since Fri 16 Oct. Check the console PC.'); // L5 RB-Q4: over 2 h, the day
     } finally { vi.useRealTimers(); }
   });
   it('T-17 / APP-52: a last-seen time on another day carries the day', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-19T00:00:00.000Z')); // Mon 10:00 Brisbane
     try {
-      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('No link to Elvanto since Fri 16 Oct, 4:12pm.'); // fix16 F-12 wording
+      expect(strip(makeEnv({ role: 'admin' }).fns._lkBanner(['checkIn'], st({ online: false })))).toContain('Console offline since Fri 16 Oct. Check the console PC.'); // L5 RB-Q4
       const h = makeEnv();
       h.get().LINK.status = st({ online: false });
       expect(h.fns._lkLastSeen()).toBe('Fri 16 Oct, 4:12pm');
@@ -1548,7 +1548,8 @@ describe('F2 lifegroup report', () => {
     h.fns._lkYpAdd(P(64));
     expect(h.fns._lkQGet().at(-1)).toMatchObject({ type: 'addGroupMember', payload: { groupId: G(1), personId: P(64) } });
     expect(L.rf.ticks[P(64)]).toBe(true);
-    expect(h.fns._lkRfListHtml(L.groups[0])).toContain('Added · syncing to Elvanto');
+    expect(h.fns._lkRfListHtml(L.groups[0])).toContain('Added</small>'); // L5 WD-B3: then the four-state line
+    expect(h.fns._lkRfListHtml(L.groups[0])).not.toContain('syncing to Elvanto');
     expect(h.fns._lkRfBarText()).toContain('1 here');
   });
   it('the report form: First Last A-Z with leaders first, no pre-ticks, Private? unticked, Update on an edit', () => {
@@ -2134,9 +2135,9 @@ describe('F3 flow steps', () => {
   });
   it('R8 console offline: red line on the flows banner for admin/oversight only', () => {
     const st = { console: { lastSeenAt: new Date(Date.now() - 20 * 60000).toISOString(), online: false, capabilities: {} } };
-    expect(strip(boss().fns._lkBanner(['completeStep'], st))).toContain('No link to Elvanto since'); // fix16 F-12 wording
-    expect(boss().fns._lkBanner(['completeStep'], st)).toContain('lk-alert bad');
-    expect(strip(setup().fns._lkBanner(['completeStep'], st))).not.toContain('No link to Elvanto'); // fix16 F-12: leaders get the pill only
+    expect(strip(boss().fns._lkBanner(['completeStep'], st))).toContain('Console offline since'); // L5 RB-Q4
+    expect(boss().fns._lkBanner(['completeStep'], st)).toContain('lk-alert warn'); // L5 RB-Q4: red only after 2 h
+    expect(strip(setup().fns._lkBanner(['completeStep'], st))).toContain('Console offline since'); // L5 RB-B7: leaders get it too
     const fresh = { console: { lastSeenAt: new Date(Date.now() - 5 * 60000).toISOString(), online: true, inWindow: true, capabilities: {} } };
     expect(strip(boss().fns._lkBanner(['completeStep'], fresh))).not.toContain('offline');
   });

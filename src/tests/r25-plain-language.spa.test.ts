@@ -9,7 +9,7 @@ const PRE = `var S = { user: { role: 'grade' } };
   const LK_OFFLINE_MS = 15 * 60000; let Q = [];
   function _lkQGet() { return Q; } function setQ(q) { Q = q; }
   function esc(s) { return String(s); } function icS() { return ''; }
-  function _lkTime() { return '7:05 pm'; } function _lkSeen() { return '7:02 pm'; } function _lkOutsideWindow() { return false; }`;
+  function _lkDay() { return 'Fri 23 Oct'; } function _lkTime() { return '7:05 pm'; } function _lkSeen() { return '7:02 pm'; } function _lkOutsideWindow() { return false; }`;
 const f = loadFns(['_lkStatusText', '_lkTellAdmin', '_lkStatusHtml', '_lkStatusTone', '_lkBanner', '_lkOfflineSince', '_lkPill', '_stHtml', '_plainErr', '_lkStepBlock'],
   PRE + '\nfunction _lkPeopleFlowFound() { return true; } function _lkConsentWait() { return false; }',
   ['_lkStatusHtml', '_lkTellAdmin', '_lkBanner', '_lkPill', '_plainErr', '_lkStepBlock', 'role', 'setQ', 'LINK']);
@@ -48,11 +48,11 @@ describe('door banner', () => {
   const st = { console: { online: false, lastSeenAt: '2026-10-23T09:02:00Z' } };
   it('non-boss: plain, no Elvanto', () => {
     as('grade');
-    expect(f._lkBanner(['checkIn'], st).replace(/<[^>]+>/g, '')).toBe("Taps are saved on this phone and will send shortly. Use the kiosk if it's urgent.");
+    expect(f._lkBanner(['checkIn'], st).replace(/<[^>]+>/g, '')).toBe('Console offline since Fri 23 Oct. Tell the admin.'); // L5 RB-Q4
   });
   it('boss: the original line', () => {
     as('admin');
-    expect(f._lkBanner(['checkIn'], st).replace(/<[^>]+>/g, '')).toContain('No link to Elvanto since 7:02 pm. Your taps send later. Use the kiosk too.');
+    expect(f._lkBanner(['checkIn'], st).replace(/<[^>]+>/g, '')).toContain('Console offline since Fri 23 Oct. Check the console PC.'); // L5 RB-Q4
   });
 });
 
