@@ -96,6 +96,7 @@ import { makeTrendsService, type TrendsService } from './services/trends.service
 import { makeLifegroupStatsService, type LifegroupStatsService } from './services/lifegroup-stats.service';
 import { makeConnectionAuditService, type ConnectionAuditService } from './services/connection-audit.service';
 import { makeNewYouthService, type NewYouthService } from './services/new-youth.service';
+import { makeNewPersonService } from './services/new-person.service';
 import { makeBusService, type BusService } from './services/bus.service';
 import { ingestBusConsentForms } from './services/bus-consent';
 import { makeSetupService, type SetupService } from './services/setup.service';
@@ -340,7 +341,10 @@ export async function buildContainer(): Promise<Container> {
     makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link })]);
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
-  const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent });
+  // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.
+  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, notices, alerts, errorLog,
+    limiter: new RateLimiter(60, 3_600_000) });
+  const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent, newPeople });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
     limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections });
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog });

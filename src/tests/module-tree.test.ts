@@ -10,7 +10,7 @@ import type { Actor } from '../core/entities/user';
 import LIVE_MODULES from './fixtures/live-modules.json';
 
 const NEW_KEYS = { liveLink: true, digest: true, camp: true, busConsentForm: true };
-const ID_CHECKS_OFF = { idChecks: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off' }; // new Off / On modules (ID Checks 2026-10-30, leader alerts 2026-11-06), off by default
+const ID_CHECKS_OFF = { idChecks: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off', newPersonEarly: 'off' /* L5 */ }; // new Off / On modules (ID Checks 2026-10-30, leader alerts 2026-11-06), off by default
 const LIVE = { ...LIVE_MODULES, ...NEW_KEYS, ...ID_CHECKS_OFF } as any; // live, as it reads after the migration
 const ALL_ON = { ...LIVE, notices: 'on', checkin: 'on', lifegroupReport: 'on', flows: 'on' };
 const mods = (m: Record<string, unknown>) => MinistryConfigSchema.parse({ modules: m }).modules;

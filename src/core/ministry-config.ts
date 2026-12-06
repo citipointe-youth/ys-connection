@@ -60,6 +60,8 @@ const ModulesSchema = z.object({
   // 'off' = nobody, 'admin' = the admin login only, 'on' = every role. Off by default.
   // The old boolean is still read (true = on, false = off) so a config stored before this change parses.
   newYouthForms: z.preprocess((v) => (v === true ? 'on' : v === false ? 'off' : unShadow(v)), MODE).default('off'),
+  // L5 (G1-2): New person opens with grade and gender first and leaders hear at once. Needs New person (checked in the service).
+  newPersonEarly: z.enum(['off', 'on']).default('off'),
   // Prayers module (October rework). On by default; when off every prayer route answers 404 and the data is kept.
   prayers: z.boolean().default(true),
   // Notices (2026-10-15): admin/oversight messages to the four quad logins. Off by default; off = every /notices route answers 404.
