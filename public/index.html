@@ -949,8 +949,9 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-right{text-align:right;margin-top:4px}
 .lk-chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:4px 0 14px;cursor:pointer;min-height:40px}
 .lk-chk input{width:20px;height:20px;flex:none}
-.lk-hlg{margin-bottom:var(--s2);border-left:5px solid var(--accent)}.lk-hlg.done{border-left-color:var(--ok);background:var(--ok-bg)}
-.lk-sentc{border-left:5px solid var(--ok);background:var(--ok-bg)}
+/* step 7 DS-Q3: no side stripes; a due report is an 8 px dot before the name, a sent one the ok tint */
+.lk-hlg{margin-bottom:var(--s2)}.lk-hlg .lk-nm::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:middle}.lk-hlg.done{background:var(--ok-bg)}.lk-hlg.done .lk-nm::before{background:var(--ok)}
+.lk-sentc{background:var(--ok-bg)}
 .lk-rh{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s3)}
 .lk-rg{font-family:var(--font-display);font-weight:700;font-size:var(--f-17);min-width:0}
 .lk-wkc{display:flex;align-items:center;gap:var(--s1);flex:none}
@@ -984,7 +985,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .dnc-banner{display:flex;gap:10px;align-items:flex-start;background:#b91c1c;color:#fff;border-radius:var(--r-sm);padding:12px 14px;margin:0 0 12px;font-size:13px;line-height:1.4}
 .dnc-banner b{display:block;font-size:17px;font-weight:800;letter-spacing:.05em}.dnc-banner svg{flex:none;margin-top:3px}
 .lk-alert.bad{background:var(--bad-bg);color:#991b1b}
-.lk-row.lk-dnc{background:var(--bad-bg);box-shadow:inset 4px 0 0 var(--bad)}
+.lk-row.lk-dnc{background:var(--bad-bg)}
 /* L2-SPA: contact line + dot (profile, rows) and the phone-edit row */
 .ct-line{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);margin:0 0 8px}.ct-line svg{flex:none;width:16px;height:16px}
 .ct-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
@@ -1030,7 +1031,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .ik-num{font-variant-numeric:tabular-nums}
 .ik-cmp tr.ik-diff td{background:#fef3c7}
 .ik-dflag{display:block;color:#b45309;font-weight:700}
-.ik-cmp td.ik-flag{border-left:3px solid #b45309}
+.ik-cmp td.ik-flag{background:var(--warn-bg)}
 .ik-cmp a{display:block;color:var(--accent);padding:4px 0}
 .ik-dot{width:6px;height:6px;border-radius:50%;background:var(--ink-2);display:inline-block;flex:none;margin:0 4px 2px}
 .ik-line{font-size:12px;color:var(--ink-2);margin:2px 0 4px;flex-basis:100%}
@@ -8815,7 +8816,7 @@ let _setupBaseAt = null; // settings.updatedAt the draft was read at (BK-B2)
 function _setupErrHtml() {
   const e = _setupErr;
   if (!e) return '';
-  const box = (inner) => `<div class="alert" role="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">${inner}</div>`;
+  const box = (inner) => `<div class="alert" role="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad)">${inner}</div>`;
   if (e.code === 'SETTINGS_CHANGED') return box(`Setup changed on another device. Reload. <button type="button" class="btn btn-secondary btn-sm" onclick="_setupReload()">Reload</button>`);
   // VA-B3: a save that needs the Elvanto forms first offers the way there.
   const elv = /Fill in Elvanto for this location/.test(e.message) ? ` <button type="button" class="btn btn-secondary btn-sm" onclick="_setupGoElvanto()">Go to Elvanto forms</button>` : '';
@@ -9057,7 +9058,7 @@ function confirmSaveMinistrySetup() {
       const coords = (saved.busMinistry && saved.busMinistry.coordinatorLeaderIds) || [];
       const busOn = !!(draft.modules && draft.modules.busMinistry);
       risky += `<div class="alert al-warn" style="margin-bottom:10px">This renames the 4 Junior/Senior logins to Junior Girls, Junior Guys, Senior Girls and Senior Guys.${busOn ? ' Junior/Senior logins stop coordinating Bus.' : ''}</div>`;
-      if (busOn && !coords.length) risky += `<div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">No Bus coordinators are set. Only admin and oversight can run Bus.</div>`;
+      if (busOn && !coords.length) risky += `<div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad)">No Bus coordinators are set. Only admin and oversight can run Bus.</div>`;
     } else {
       risky += `<div class="alert al-warn" style="margin-bottom:10px">This turns Junior/Senior logins off. The 4 Junior/Senior logins keep their names.</div>`;
     }
@@ -9066,7 +9067,7 @@ function confirmSaveMinistrySetup() {
     const on = !(draft.modules && draft.modules.prayers === false);
     risky += `<div class="alert al-warn" style="margin-bottom:10px">This turns Prayers ${on ? 'on' : 'off'} for everyone.</div>`;
   }
-  const red = (t) => `<div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">${t}</div>`;
+  const red = (t) => `<div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad)">${t}</div>`;
   const offs = diff.filter((k) => k.startsWith('roles.')).map((k) => {
     const r = k.slice(6), n = (_adminData.users || []).filter((u) => u.role === r && u.status === 'active').length;
     return n ? `${n} ${r === 'quad' ? 'Junior/Senior' : r[0].toUpperCase() + r.slice(1)} login${n === 1 ? '' : 's'}` : '';
@@ -9084,7 +9085,7 @@ function confirmSaveMinistrySetup() {
 // Modular setup: the server refuses a save that turns Intakes off (it deletes the waiting intake rows) without confirmIntakeOff.
 function _setupIntakeOffConfirm() {
   modal(`<div class="mo-title">Turn Intakes off?</div>
-    <div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad);border-left:3px solid var(--bad)">Turning Intakes off deletes waiting intake rows.</div>
+    <div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad)">Turning Intakes off deletes waiting intake rows.</div>
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="closeModal();saveMinistrySetup(true)">Turn off and save</button>
@@ -10433,7 +10434,7 @@ function funnelHtml(){
   const worst=Object.entries(qc).sort((a,b)=>b[1]-a[1])[0];
   let b='';
   b+='<div class="card"><div class="ca-ct">This term&#39;s conversion '+helpTip('Stages run Interacted, '+L('service')+', Regular, '+L('smallGroup')+', then Student team. Each bar shows how many people reached that stage this term.')+'</div><div style="font-size:var(--f-12);color:var(--ca-muted);margin-bottom:10px">'+R[0].lb+' → '+R[4].lb+'</div>'+f+'</div>';
-  b+='<div class="card" style="background:var(--bad-bg);border-left:3px solid var(--ca-rose)"><div style="font-size:var(--f-12);font-weight:800;color:var(--bad)">Biggest leak</div><div style="font-size:var(--f-13);margin-top:3px">'+R[leak].lb+' → '+R[leak+1].lb+' loses <b>'+lost+' people</b>.'+(worst?' Largest cluster: '+quadLabel(worst[0])+' ('+worst[1]+').':'')+'</div></div>';
+  b+='<div class="card" style="background:var(--bad-bg)"><div style="font-size:var(--f-12);font-weight:800;color:var(--bad)">Biggest leak</div><div style="font-size:var(--f-13);margin-top:3px">'+R[leak].lb+' → '+R[leak+1].lb+' loses <b>'+lost+' people</b>.'+(worst?' Largest cluster: '+quadLabel(worst[0])+' ('+worst[1]+').':'')+'</div></div>';
   if(!QF)b+='<button class="btn btn-secondary btn-full" onclick="CA.fquad()">'+(FQ?'Hide group funnels ▴':'View funnel per group ▾')+'</button>';
   if(FQ&&!QF){
     for(const q of Object.keys(QUAD_LABELS)){
