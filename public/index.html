@@ -3396,8 +3396,6 @@ function _gsBar(where) {
 // The other screens (Connect, Birthdays, Prayers, Trends) draw the same control.
 function _vgBar() { return _vgActive() ? _gsBar('students') : ''; }
 
-// The login Home is drawn as: the quad itself (All), or a grade-N login of the quad's gender.
-function _homeViewUser(u, g) { return g == null ? u : { ...u, role: 'grade', grade: g, grades: [g], gender: quadGender(u.quad) }; }
 
 // ── UNDO SYSTEM ──
 const _undo = { pending: null };
@@ -3927,7 +3925,7 @@ function bottomNavItems() { return _navSlots().slice(0, 5).filter(Boolean); }
 function quickActionItems(u) { return _navSlots(u).slice(5).filter(Boolean); }
 // Home tiles: the quick actions minus Trends (a hero pill for grade/admin/quad) and Import (r22 U1: a weekly job; the
 // sidebar link, the route and Admin > Import stay, and the console's Friday import clicks that sidebar link).
-function _homeTiles(u) { return quickActionItems(u).filter(x => !(['grade', 'admin', 'quad'].includes(u.role) && x.id === 'trends') && x.id !== 'import'); }
+function _homeTiles(u) { return _quadOf(u) ? [] : quickActionItems(u).filter(x => !(u.role === 'admin' && x.id === 'trends') && x.id !== 'import'); }
 
 // shell() is kept for compatibility — the persistent shell is set up by _initShell().
 // All setApp(shell(x)) calls now just update <main id="page-main"> with x.
@@ -4314,13 +4312,6 @@ function _hGradeSvcAvg(studs) {
   return Math.round(studs.reduce((a, s) => a + s.svcAttended, 0) / svcTot);
 }
 function _hQuadAvg(trends, q) { const x = ((trends && trends.byQuad) || []).find(y => y.quad === q); return x ? Math.round(x.averageAttendance) : 0; }
-function _hScopeSvcAvg(trends, u) {
-  if (!trends) return 0;
-  // Multi-grade grade login: sum the per-grade averages across its grades.
-  if (u.role === 'grade') return userGrades(u).reduce((a, g) => a + _hGradeAvg(trends, g), 0);
-  if (_quadOf(u)) return _hQuadAvg(trends, u.quad);
-  return trends.ministry ? Math.round(trends.ministry.averageAttendance) : 0;
-}
 // Merge per-grade session series (trends.byGrade) across a set of grades into a
 // single series (sum attendance per session date). For a single-grade login this
 // returns exactly that grade's series unchanged. Used by a multi-grade grade
@@ -4593,263 +4584,194 @@ function _attnPaint() {
   const t = document.querySelector('.admin-tabs');
   if (t) t.outerHTML = _adminTabsHtml(S.page === 'link-admin' ? 'link' : _adminTab);
 }
+// L4 T11 (HC-X2, DS-X2): Home's numbers for the shared grade pick (gs: null = the whole scope; one or more grades =
+// sc filtered to them, weekly averages summed from the per-grade figures).
+function _homeNums(sc, trends, lgStats, gs, u) {
+  const lgG = g => ((lgStats && lgStats.byGrade) || []).find(x => x.grade === g);
+  const lgSum = k => gs.reduce((a, g) => { const x = lgG(g); return a + (x && x[k] ? x[k].avgPerWeek : 0); }, 0);
+  const lgScope = gs ? { current: { avgPerWeek: lgSum('current') }, previous: { avgPerWeek: lgSum('previous') } } : (lgStats && lgStats.overall);
+  const svcAvg = !trends ? 0 : gs ? gs.reduce((a, g) => a + _hGradeAvg(trends, g), 0)
+    : _quadOf(u) ? _hQuadAvg(trends, _quadOf(u)) : trends.ministry ? Math.round(trends.ministry.averageAttendance) : 0;
+  const grpEnr = sc.filter(s => s.grpTotal > 0), grpWeeks = grpEnr.length ? Math.max(0, ...grpEnr.map(s => s.grpTotal)) : 0;
+  const grpAtt = sc.reduce((a, s) => a + s.grpAttended, 0);
+  // weekly comes from /lifegroups/stats (same source as Trends); the per-student calc is the fallback when stats are absent.
+  const grpAvgWk = lgScope ? lgScope.current.avgPerWeek : (grpWeeks > 0 ? Math.round(grpAtt / grpWeeks) : 0);
+  const pSvcTot = sc.reduce((a, s) => a + s.prevSvcTotal, 0), pGrpTot = sc.reduce((a, s) => a + s.prevGrpTotal, 0);
+  const runOf = k => { const r = sc.filter(s => s[k] > 0); return r.length ? Math.max(...r.map(s => s[k])) : 0; };
+  const pSvcRun = runOf('prevSvcTotal'), pGrpRun = runOf('prevGrpTotal');
+  const pSvcAtt = sc.reduce((a, s) => a + s.prevSvcAttended, 0), pGrpAtt = sc.reduce((a, s) => a + s.prevGrpAttended, 0);
+  return {
+    svcUniq: sc.filter(s => s.svcAttended > 0).length, svcAvg, grpUniq: sc.filter(s => s.grpAttended > 0).length, grpAvgWk,
+    pSvcTot, pGrpTot, pSvcUniq: sc.filter(s => s.prevSvcAttended > 0).length, pSvcAvg: pSvcRun > 0 ? Math.round(pSvcAtt / pSvcRun) : 0,
+    pGrpUniq: sc.filter(s => s.prevGrpAttended > 0).length, pGrpAvg: lgScope ? lgScope.previous.avgPerWeek : (pGrpRun > 0 ? Math.round(pGrpAtt / pGrpRun) : 0),
+  };
+}
+// DS-Q11 / HC-?6 C: the quad's Attendance by grade as one table, one header row, bare numbers.
+function _homeAttTbl(sc, trends, lgStats, grades, lgOn) {
+  const lgG = g => ((lgStats && lgStats.byGrade) || []).find(x => x.grade === g);
+  let h = `<div class="sh">Attendance by grade</div><div class="card" style="padding:8px 12px"><table class="att-tbl"><thead><tr><th scope="col">${esc(_gradeWord())}</th><th scope="col">${esc(L('service'))} seen</th><th scope="col">${esc(L('service'))} wk</th>`
+    + (lgOn ? `<th scope="col">${esc(_lgAbbr())} seen</th><th scope="col">${esc(_lgAbbr())} wk</th>` : '') + '</tr></thead><tbody>';
+  for (const g of grades) {
+    const st = sc.filter(s => s.grade === g), x = lgG(g);
+    h += `<tr><td>${g}</td><td>${st.filter(s => s.svcAttended > 0).length}</td><td>${_hGradeAvg(trends, g)}</td>`
+      + (lgOn ? `<td>${st.filter(s => s.grpAttended > 0).length}</td><td>${x ? x.current.avgPerWeek : 0}</td>` : '') + '</tr>';
+  }
+  return h + '</tbody></table></div>';
+}
+// L4 T13 fills this in (the "Who are you?" prompt waits for Home's numbers).
+function _homeReady() {}
 async function _renderHomeInner(stale, fromCache) {
-  const qu = S.user; // the login; `u` below is who Home is drawn for
+  const u = S.user;
   const _pg = S.page;
   const lifegroupsOn = !(S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules && S.settings.ministryConfig.modules.lifegroups === false);
   // Stale mode reads straight from the last-known cache (Promise.resolve, no network)
   // so the page paints instantly; renderHome handles the background refresh.
   const G = stale ? (p) => Promise.resolve(Cache.getStale(p)) : (p) => API.get(p);
-  const needConns = _seesAll(qu);
-  let stats, trends, sc = [], lgStats = null, conns = [], notices = [];
+  const wide = _seesAll(u), quad = _quadOf(u);
+  let stats, trends, sc = [], lgStats = null, conns = [];
   try {
-    [stats, trends, sc, lgStats, conns, notices] = await Promise.all([
+    [stats, trends, sc, lgStats, conns] = await Promise.all([
       G('/overview').catch(() => null),
       G('/trends').catch(() => null),
       G('/students').catch(() => []),
       G('/lifegroups/stats').catch(() => null),
-      needConns ? G('/connections').catch(() => []) : Promise.resolve([]),
-      _noticesOn() ? G('/notices').catch(() => []) : Promise.resolve([]),
+      wide ? G('/connections').catch(() => []) : Promise.resolve([]),
     ]);
   } catch {}
   if (S.page !== _pg) return; // navigated away while awaiting — don't overwrite the new page
   sc = sc || [];
-  // Junior/Senior Home buttons: a picked grade draws the grade-N login's Home from the quad's data.
-  const _hg = (gs => gs && gs.length === 1 ? gs[0] : null)(_quadOf(qu) ? _gsGrades() : null); // L4 T3 (T11 rewrites Home)
-  const u = _homeViewUser(qu, _hg);
-  if (_hg != null) {
-    sc = sc.filter(s => s.grade === _hg);
-    const g = stats && (stats.byGrade || []).find(x => x.grade === _hg);
-    if (g) stats = { ...stats, ministryTotal: g.totalStudents, unconnectedTotal: g.totalStudents - g.connectedStudents };
-  }
-  // Bug list item 1: birthdays-this-week must be grade/quad-scoped, not tied
-  // to whichever leader identity is self-selected in Follow Up, and must not
-  // show at all for oversight/admin. See _homeBirthdaysCtx's doc comment.
-  // Junior/Senior logins: the shared grade filter narrows "Birthdays this week" and the
-  // quad's "Attendance by Grade" tiles only (hero totals stay whole-bracket).
-  _homeBirthdaysCtx = (u.role === 'grade' || !!_quadOf(qu)) ? _scopedWeeklyBirthdays(sc) : null;
+  // L4 T11: the shared grade pick (one or more grades) narrows every Home number; null = the whole scope.
+  const gs = _gsGrades();
+  if (gs) sc = sc.filter(s => gs.includes(s.grade));
+  // Birthdays this week: the quad's own card, from its (grade-picked) /students; admin/oversight never get one.
+  _homeBirthdaysCtx = null;
   const _connSet = new Set((conns || []).map(a => a.studentId));
-  const _lgGrade = g => (lgStats && lgStats.byGrade || []).find(x => x.grade === g);
-  const _lgScope = _hg != null ? _lgGrade(_hg) : (lgStats && lgStats.overall);
+  const n = _homeNums(sc, trends, lgStats, gs, u);
 
-  // ── Hero card: welcome + attendance summary (current + previous term) ──
-  const svcUniq = sc.filter(s => s.svcAttended > 0).length;
-  const svcAvg = _hScopeSvcAvg(trends, u);
-  const grpEnr = sc.filter(s => s.grpTotal > 0);
-  const grpUniq = sc.filter(s => s.grpAttended > 0).length;
-  const grpWeeks = grpEnr.length ? Math.max(0, ...grpEnr.map(s => s.grpTotal)) : 0;
-  const grpAtt = sc.reduce((a, s) => a + s.grpAttended, 0);
-  // weekly comes from /lifegroups/stats (same source as Trends) so Home and Trends
-  // agree: it divides total visits by VALID SERVICE FRIDAYS this term, not by the
-  // max weeks any one group ran. Fall back to the per-student calc when stats absent.
-  const grpAvgWk = _lgScope ? _lgScope.current.avgPerWeek : (grpWeeks > 0 ? Math.round(grpAtt / grpWeeks) : 0);
-
-  let body = _noticeHomeHtml(notices) + _attnSlot(qu) + `<div style="background:linear-gradient(150deg,var(--navy),#26276b);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px">`;
-  const heroTitle = u.role === 'grade' ? (gradeBadgeLabel(u) + _gsfx(_loginGender(qu))) : u.displayName;
-  body += `<div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-family:var(--font-display);font-size:var(--f-17);font-weight:700;letter-spacing:-.01em;line-height:1.1;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(heroTitle)}</div></div>`;
-  body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
-  body += `<thead><tr>
-    <th style="font-size:var(--f-12);font-weight:700;opacity:.55;text-align:left;padding-bottom:4px">This term</th>
-    <th style="font-size:var(--f-12);font-weight:700;text-align:center;padding-bottom:4px">Seen</th>
-    <th style="font-size:var(--f-12);font-weight:700;text-align:center;padding-bottom:4px">Weekly</th>
-  </tr></thead><tbody>`;
-  body += `<tr style="background:rgba(255,255,255,.1)">
-    <td style="font-size:var(--f-13);font-weight:700;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td>
-    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcUniq}</span></td>
-    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcAvg}</span></td>
-  </tr>`;
-  if (lifegroupsOn) body += `<tr style="background:rgba(255,255,255,.05)">
-    <td style="font-size:var(--f-13);font-weight:700;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td>
-    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${grpUniq}</span></td>
-    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${grpAvgWk}</span></td>
-  </tr>`;
-  body += `</tbody></table>`;
-
-  // Previous-term summary
-  const pSvcAtt = sc.reduce((a, s) => a + s.prevSvcAttended, 0), pSvcTot = sc.reduce((a, s) => a + s.prevSvcTotal, 0);
-  const pGrpAtt = sc.reduce((a, s) => a + s.prevGrpAttended, 0), pGrpTot = sc.reduce((a, s) => a + s.prevGrpTotal, 0);
-  const havePrev = pSvcTot > 0 || pGrpTot > 0;
-  // A Trends shortcut sits in the hero banner opposite the Prev term toggle for
-  // every role. For grade it replaces the quick-action grid entry (see below);
-  // for quad/oversight/admin, Trends is already its own bottom-nav tab, so this
-  // is just a convenience shortcut alongside it.
-  const trendsPill = `<button onclick="go('trends')" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:var(--f-12);font-weight:700;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px">${icS('chart')} Trends</button>`;
-  if (havePrev) {
-    const pSvcUniq = sc.filter(s => s.prevSvcAttended > 0).length;
-    const pSvcRun = sc.filter(s => s.prevSvcTotal > 0).length ? Math.max(...sc.filter(s => s.prevSvcTotal > 0).map(s => s.prevSvcTotal)) : 0;
-    const pSvcAvg = pSvcRun > 0 ? Math.round(pSvcAtt / pSvcRun) : 0;
-    const pGrpEnr = sc.filter(s => s.prevGrpTotal > 0);
-    const pGrpUniq = sc.filter(s => s.prevGrpAttended > 0).length;
-    const pGrpRun = pGrpEnr.length ? Math.max(...pGrpEnr.map(s => s.prevGrpTotal)) : 0;
-    const pGrpAvg = _lgScope ? _lgScope.previous.avgPerWeek : (pGrpRun > 0 ? Math.round(pGrpAtt / pGrpRun) : 0);
-    const prevBtn = `<button onclick="_toggleHomePrev()" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:var(--f-12);font-weight:700;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px"><span id="home-prev-chev" style="display:inline-block;transition:transform .15s">›</span> Prev term</button>`;
-    body += trendsPill ? `<div style="display:flex;align-items:center;justify-content:space-between">${prevBtn}${trendsPill}</div>` : prevBtn;
-    body += `<div id="home-prev-body" style="display:none">`;
-    body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
-    body += `<thead><tr>
-      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:left;padding-bottom:3px">Prev term</th>
-      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Seen</th>
-      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Weekly</th>
-    </tr></thead><tbody>`;
-    if (pSvcTot > 0) body += `<tr style="background:rgba(255,255,255,.06)"><td style="font-size:var(--f-12);font-weight:700;opacity:.5;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${pSvcUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${pSvcAvg}</span></td></tr>`;
-    if (lifegroupsOn && pGrpTot > 0) body += `<tr style="background:rgba(255,255,255,.03)"><td style="font-size:var(--f-12);font-weight:700;opacity:.45;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpAvg}</span></td></tr>`;
-    body += `</tbody></table>`;
-    body += `</div>`;
-  } else if (trendsPill) {
-    // No prev-term data to compare yet — Trends still gets its own row, right-aligned.
-    body += `<div style="display:flex;justify-content:flex-end">${trendsPill}</div>`;
+  // ── Hero (always first; flat navy, DS-Q8): name, the grade control (HC-X2), this term, Prev term, Trends ──
+  const big = v => `<span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700">${v}</span>`;
+  const row = (lbl, a, b) => `<tr><td style="font-size:var(--f-13);font-weight:700;padding:4px 0;white-space:nowrap">${lbl}</td><td style="text-align:center">${a}</td><td style="text-align:center">${b}</td></tr>`;
+  const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
+  // IP-Q6: the stat columns stop growing at 420 px (D6).
+  let body = `<div class="hero"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-family:var(--font-display);font-size:var(--f-17);font-weight:700;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(u.displayName)}</div>`
+    + `<button type="button" class="btn-icon" aria-label="Trends" title="Trends" onclick="go('trends')">${icS('chart')}</button></div>`;
+  body += _gsBar('home');
+  body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
+    + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
+  if (n.pSvcTot > 0 || n.pGrpTot > 0) {
+    body += `<button type="button" onclick="_toggleHomePrev()" style="margin-top:6px;background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px"><span id="home-prev-chev" style="display:inline-block">›</span> Prev term</button>`;
+    body += `<div id="home-prev-body" style="display:none"><table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('Prev term')}<tbody>`
+      + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
   }
   body += `</div>`;
-  if (_quadOf(qu)) body += _gsBar('home');
+  /*NEWP-HOOK*/ body += _busNewPeopleCard();
+  body += _attnSlot(u);
   body += _homeCheckinTile();
   /*BUS-HOOK*/ body += _busHomeTile();
-  /*BUS-HOOK*/ body += _busNewPeopleCard();
 
-  if (stats) {
-    if (u.role === 'admin' && stats.ministryTotal === 0) {
-      body += `<div class="first-run">
-        <h3 style="display:flex;align-items:center;gap:8px">${icN('target')} Welcome — let's get started</h3>
-        <div class="first-run-step"><div class="first-run-num">1</div><div><strong>Import attendance data</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Upload a CSV via <a onclick="go('import')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Import</a></span></div></div>
-        <div class="first-run-step"><div class="first-run-num">2</div><div><strong>Add grade leaders</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Add them via <a onclick="go('leaders')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Leaders</a></span></div></div>
-        <div class="first-run-step"><div class="first-run-num">3</div><div><strong>Connect students</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Assign students to leaders using the search picker</span></div></div>
-      </div>`;
-    }
-    // ── Quick action tiles ABOVE the breakdown ──
-    // Grade: Trends now lives in the hero banner (opposite Prev term), so drop it
-    // here — leaving just Birthdays, which then gets the full-width single column.
-    const qa = _homeTiles(qu);
-    if (qa.length) {
-      body += `<div class="qa-grid" style="display:grid;grid-template-columns:${u.role === 'grade' ? '1fr' : 'repeat(2,minmax(0,1fr))'};gap:6px;margin-bottom:10px">`;
-      for (const x of qa) {
-        const warn = x.id === 'at-risk' && stats.atRiskTotal > 0;
-        const wide = x.wide ? ';grid-column:1/-1' : '';
-        body += `<button class="btn btn-secondary" style="justify-content:flex-start;padding-top:7px;padding-bottom:7px;min-height:40px${wide}${warn ? ';border-color:var(--bad);color:var(--bad)' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+  if (stats && u.role === 'admin' && stats.ministryTotal === 0) {
+    body += `<div class="first-run">
+      <h3 style="display:flex;align-items:center;gap:8px">${icN('target')} Welcome — let's get started</h3>
+      <div class="first-run-step"><div class="first-run-num">1</div><div><strong>Import attendance data</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Upload a CSV via <a onclick="go('import')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Import</a></span></div></div>
+      <div class="first-run-step"><div class="first-run-num">2</div><div><strong>Add grade leaders</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Add them via <a onclick="go('leaders')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Leaders</a></span></div></div>
+      <div class="first-run-step"><div class="first-run-num">3</div><div><strong>Connect students</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Assign students to leaders using the search picker</span></div></div>
+    </div>`;
+  }
+  const followup = '<div id="home-flows"></div><div id="home-followup"></div>';
+  const connTip = helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.');
+  if (quad) {
+    // HC-X2: Follow Up comes up; from 1024 it sits left of Attendance by grade and Birthdays (Y-?5 B).
+    const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
+    const bdays = _scopedWeeklyBirthdays(sc);
+    body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
+      + `<div style="margin-top:var(--s3)">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}</div></div></div>`;
+    const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
+    if (_cohorted() && vg.length) {
+      body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
+      for (const g of vg) {
+        const pct = Math.round(g.connectedStudents / g.totalStudents * 100);
+        body += `<div style="display:flex;align-items:center;gap:12px;padding:3px 0;border-bottom:1px solid var(--line)">
+          <div style="width:60px;font-size:var(--f-13);font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(u))}</div>
+          <div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div></div>
+          <div style="font-size:var(--f-12);color:var(--ink-2);width:90px;text-align:right">${g.connectedStudents}/${g.totalStudents} (${pct}%)</div>
+        </div>`;
       }
       body += '</div>';
     }
-
-    // ── Weekly follow-up (Recommendation 3) — filled in asynchronously below ──
-    // Grade logins get it near the top; admin/oversight/quad get it at the BOTTOM
-    // of the home page (appended just before setApp).
-    if (u.role === 'grade') body += '<div id="home-flows"></div><div id="home-followup"></div>';
-
-    {
-      // Connection Summary for grade logins now lives on Connect Setup (Rec 4a).
-      // Connection by Grade bars — rendered FIRST (above Attendance/Lifegroups),
-      // so leaders see the connection gap before the raw attendance numbers.
-      // Hidden entirely under cohortModel 'none' (no grade cohorting — §6b).
-      if (_cohorted() && _seesAll(u)) {
-        // Oversight/admin: each grade row split into girls (left) and boys (right).
-        const grades = _gradeList().filter(gr => sc.some(s => s.grade === gr));
-        if (grades.length) {
-          const half = (all) => {
-            // Same rule as the help tip and Connect Setup: only students who attended this
-            // term or last count (was counting everyone — Gr 12 boys showed 57/66 vs 55/55).
-            const list = all.filter(_hasAttended);
-            const tot = list.length, con = list.filter(s => _connSet.has(s.id)).length;
-            const pct = tot ? Math.round(con / tot * 100) : 0;
-            return `<div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div>
-              <div style="font-size:var(--f-12);color:var(--ink-2);text-align:right">${con}/${tot} (${pct}%)</div></div>`;
-          };
-          body += '<div class="sh">Connection by Grade ' + helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.') + '</div><div class="card" style="padding:12px">';
-          body += `<div style="display:flex;align-items:center;gap:12px;padding-bottom:4px;font-size:var(--f-12);font-weight:800;color:var(--ink-3)">
-            <div style="width:54px"></div><div style="flex:1;text-align:center">♀ Girls</div><div style="flex:1;text-align:center">♂ Boys</div></div>`;
-          for (const gr of grades) {
-            const girls = sc.filter(s => s.grade === gr && s.gender === 'female');
-            const boys = sc.filter(s => s.grade === gr && s.gender === 'male');
-            body += `<div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)">
-              <div style="width:54px;font-size:var(--f-13);font-weight:700">Gr ${gr}</div>
-              ${half(girls)}${half(boys)}
-            </div>`;
-          }
-          body += '</div>';
-        }
-      } else if (_quadOf(u) && stats.byGrade) {
-        const vg = stats.byGrade.filter(g => g.totalStudents > 0);
-        if (vg.length) {
-          body += '<div class="sh">Connection by Grade ' + helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.') + '</div><div class="card" style="padding:8px 12px">';
-          for (const g of vg) {
-            const pct = g.totalStudents > 0 ? Math.round(g.connectedStudents / g.totalStudents * 100) : 0;
-            body += `<div style="display:flex;align-items:center;gap:12px;padding:3px 0;border-bottom:1px solid var(--line)">
-              <div style="width:60px;font-size:var(--f-13);font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(qu))}</div>
-              <div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div></div>
-              <div style="font-size:var(--f-12);color:var(--ink-2);width:90px;text-align:right">${g.connectedStudents}/${g.totalStudents} (${pct}%)</div>
-            </div>`;
-          }
-          body += '</div>';
-        }
+  } else if (stats && wide) {
+    // Admin/oversight keep their quick tiles (HC-X2 takes them off the quad Home only).
+    const qa = _homeTiles(u);
+    if (qa.length) {
+      body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
+      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start;min-height:44px${x.wide ? ';grid-column:1/-1' : ''}${x.id === 'at-risk' && stats.atRiskTotal > 0 ? ';border-color:var(--bad);color:var(--bad)' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+      body += '</div>';
+    }
+    // Admin/oversight: Connection by grade (girls left, boys right; only students seen this term or last count).
+    const grades = _gradeList().filter(gr => sc.some(s => s.grade === gr));
+    if (_cohorted() && grades.length) {
+      const half = (all) => {
+        const list = all.filter(_hasAttended);
+        const tot = list.length, con = list.filter(s => _connSet.has(s.id)).length;
+        const pct = tot ? Math.round(con / tot * 100) : 0;
+        return `<div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div>
+          <div style="font-size:var(--f-12);color:var(--ink-2);text-align:right">${con}/${tot} (${pct}%)</div></div>`;
+      };
+      body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:12px">';
+      body += `<div style="display:flex;align-items:center;gap:12px;padding-bottom:4px;font-size:var(--f-12);font-weight:800;color:var(--ink-3)">
+        <div style="width:54px"></div><div style="flex:1;text-align:center">♀ Girls</div><div style="flex:1;text-align:center">♂ Boys</div></div>`;
+      for (const gr of grades) {
+        body += `<div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)">
+          <div style="width:54px;font-size:var(--f-13);font-weight:700">Gr ${gr}</div>
+          ${half(sc.filter(s => s.grade === gr && s.gender === 'female'))}${half(sc.filter(s => s.grade === gr && s.gender === 'male'))}
+        </div>`;
       }
-
-      // Oversight/Admin: Youth By Quad — tap to expand per-grade rows. Youth-only
-      // (no Lifegroups row/columns): the separate "Lifegroups by Quad" section
-      // below already covers that, so showing it here too was redundant.
-      if (_seesAll(u)) {
-        const vq = (stats.byQuad || []).filter(q => q.totalStudents > 0);
-        if (vq.length) {
-          body += '<div class="sh">' + L('service') + ' By Group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
-          for (const q of vq) {
-            const qStud = sc.filter(s => s.quad === q.quad);
-            // Gendered per-grade rows, rendered up-front (hidden until expanded).
-            let gradeRows = '';
-            for (const gr of _hQuadGrades(q.quad)) {
-              const gradeStuds = qStud.filter(s => s.grade === gr);
-              gradeRows += _hGradeMini(_gradeWord() + ' ' + gr + _gsfx(quadGender(q.quad)), gradeStuds, _hGradeSvcAvg(gradeStuds));
-            }
-            const qBorder = quadGender(q.quad) === 'female' ? 'var(--girl)' : null;
-            body += _hAttTile(quadLabel(q.quad), qStud, _hQuadAvg(trends, q.quad), { dropId: 'hq-' + q.quad, gradeRows, hideLifegroupRow: true, borderColor: qBorder });
-          }
-          body += '</div>';
+      body += '</div>';
+    }
+    // Youth by group: tap a group for its per-grade rows (youth only; lifegroups have their own section below).
+    const vq = (stats.byQuad || []).filter(q => q.totalStudents > 0);
+    if (vq.length) {
+      body += '<div class="sh">' + L('service') + ' by group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
+      for (const q of vq) {
+        const qStud = sc.filter(s => s.quad === q.quad);
+        let gradeRows = '';
+        for (const gr of _hQuadGrades(q.quad)) {
+          const gradeStuds = qStud.filter(s => s.grade === gr);
+          gradeRows += _hGradeMini(_gradeWord() + ' ' + gr + _gsfx(quadGender(q.quad)), gradeStuds, _hGradeSvcAvg(gradeStuds));
         }
+        body += _hAttTile(quadLabel(q.quad), qStud, _hQuadAvg(trends, q.quad), { dropId: 'hq-' + q.quad, gradeRows, hideLifegroupRow: true, borderColor: quadGender(q.quad) === 'female' ? 'var(--girl)' : null });
       }
-      // Quad: Attendance by Grade tiles (their bracket) — each tile doubles as a
-      // dropdown onto that grade's named-lifegroup breakdown (formerly a separate
-      // "Lifegroups by Grade" section below; folded in here so quad only has to
-      // tap one tile instead of scrolling to a second section for the same grade).
-      if (_quadOf(u)) {
-        // 13 Nov 2026: no dropdown: one compact full-width bar per grade with the four numbers.
-        body += '<div class="sh">Attendance by Grade</div><div style="display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:12px">';
-        for (const gr of _hQuadGrades(u.quad)) {
-          const gLg = lifegroupsOn ? _lgGrade(gr) : null;
-          const attOpts = { grpAvgWk: gLg ? gLg.current.avgPerWeek : 0, hideLifegroupRow: !lifegroupsOn, bar: true };
-          body += _hAttTile(_gradeWord() + ' ' + gr + _gsfx(_loginGender(qu)), sc.filter(s => s.grade === gr), _hGradeAvg(trends, gr), attOpts);
+      body += '</div>';
+    }
+    if (lifegroupsOn && lgStats) {
+      const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
+      if (quads.length) {
+        body += '<div class="sh">' + L('smallGroupPlural') + ' by group</div><div style="margin-bottom:16px">';
+        for (const q of quads) {
+          const qid = 'hlq-' + q.quad;
+          body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;padding:11px">
+            <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
+              <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
+              <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(quadLabel(q.quad))}</div>
+              <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
+            </div><div class="drop-body">`;
+          for (const gr of _hQuadGrades(q.quad)) {
+            const g = (q.grades || []).find(x => x.grade === gr);
+            if (g) body += _lgGradeBlock(g, false, _gsfx(quadGender(q.quad)), 'hlqg-' + q.quad + '-' + gr);
+          }
+          body += '</div></div>';
         }
         body += '</div>';
       }
-      // ── Lifegroup Attendance (current term only on Home) ──
-      // average = individuals attending a lifegroup each week the scope ran.
-      // Quad no longer gets a separate "Lifegroups by Grade" section here — that
-      // content now lives inside each Attendance-by-Grade tile's dropdown above.
-      if (lifegroupsOn && lgStats && _seesAll(u)) {
-        const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
-        if (quads.length) {
-          body += '<div class="sh">' + L('smallGroupPlural') + ' by Group</div><div style="margin-bottom:16px">';
-          for (const q of quads) {
-            const qid = 'hlq-' + q.quad;
-            body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;padding:11px">
-              <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
-                <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
-                <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(quadLabel(q.quad))}</div>
-                <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
-              </div><div class="drop-body">`;
-            for (const gr of _hQuadGrades(q.quad)) {
-              const g = (q.grades || []).find(x => x.grade === gr);
-              if (g) body += _lgGradeBlock(g, false, _gsfx(quadGender(q.quad)), 'hlqg-' + q.quad + '-' + gr);
-            }
-            body += '</div></div>';
-          }
-          body += '</div>';
-        }
-      }
     }
   }
-
-  // Admin/oversight/quad: follow-up sits at the bottom of the home page.
-  if (u.role !== 'grade') body += '<div id="home-flows"></div><div id="home-followup"></div>';
+  // HC-?8 A: admin/oversight keep Follow Up at the bottom.
+  if (!quad) body += followup;
 
   setApp(shell(body));
   // Fill the follow-up container after the main paint (the div is now in the DOM).
   renderHomeFollowup(fromCache);
   _attnLoad();
+  _homeReady();
 }
 
 // Junior-leader home (§5.2): no ministry stats — just a greeting, quick actions,
@@ -4915,7 +4837,7 @@ async function renderHomeFollowup(fromCache) {
   // serviceDayOfWeek (§5, phase 6b) drives both the word and _fridayLabel()'s date math.
   const svcTitle = 'Not Seen Last ' + _serviceDayName() + (data.latestSvcDate ? ` (${_fridayLabel(data.latestSvcDate)})` : '');
   const grpTitle = 'Not At A ' + L('smallGroup') + ' Last Week' + (data.latestGrpDate ? ` (ending ${_fridayLabel(data.latestGrpDate)})` : '');
-  let h = `<div class="sh" style="display:flex;align-items:center;justify-content:space-between;font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span>${changeBtn}</div>`;
+  let h = `<div class="sh" style="display:flex;align-items:center;justify-content:space-between;font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span><span style="display:flex;align-items:center;gap:4px">${changeBtn}${_smsTplBtn()}</span></div>`;
   // _homeBirthdaysCtx: null suppresses the card (admin/oversight); an array is
   // the grade/quad-scoped list; undefined falls back to the leader-scoped
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
@@ -6790,7 +6712,7 @@ async function renderTrends() {
 
   let body = `<div class="ph"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
     <div><div class="ph-title">Attendance Trends</div><div class="ph-sub">${L('service')} &amp; ${L('smallGroup').toLowerCase()} overview</div></div>
-    ${canExport?'<button class="btn btn-secondary btn-sm" onclick="exportTrendsCSV()">Export CSV</button>':''}
+    ${canExport?'<button class="btn btn-secondary btn-sm" onclick="exportTrendsCSV(this)">Export CSV</button>':''}
   </div></div>`;
 
   // Tab bar — the Lifegroups tab only exists when modules.lifegroups is on.
@@ -6947,8 +6869,9 @@ async function renderTrends() {
   setApp(shell(body));
 }
 
-async function exportTrendsCSV() {
-  try {
+// VA-R3: the button shows Exported once writeFile returns (the confirmed result), or the error line under it.
+function exportTrendsCSV(btn) {
+  return busy(btn, async () => {
     const students = await API.get('/students');
     const lgOn = _lifegroupsOn();
     const header = [_gradeWord(),'Students','Seen Svc','Avg Svc Sess'];
@@ -6973,8 +6896,7 @@ async function exportTrendsCSV() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Trends');
     XLSX.writeFile(wb, `trends-${new Date().toISOString().slice(0, 10)}.xlsx`);
-    toast('Exported');
-  } catch(e) { toast('Export failed: '+e.message); }
+  }, { label: 'Exporting…', done: 'Exported' }).catch(() => {});
 }
 
 // ============================================================
