@@ -42,11 +42,12 @@ const SEVERITY_ORDER: AtRiskStatus[] = ['stopped', 'declining'];
 
 // Per-stream qualifier vs the previous term — mirrors the SPA's `_streamQual`.
 // A stream is "down" if its rate dropped >=20 percentage points OR it stopped
-// (>=3 sessions this term with zero attendance).
+// (>=3 sessions this term with zero attendance). BK-?3 A: declining also needs curT >= 3
+// (no week-1 noise); keep in sync with the SPA's `_streamQual`.
 function streamDown(curA: number, curT: number, prevA: number, prevT: number): boolean {
   if (curT < 1) return false;
   if (curT >= 3 && curA === 0) return true; // stopped this stream
-  if (prevT >= 1 && curA / curT - prevA / prevT <= -0.20) return true; // declining
+  if (curT >= 3 && prevT >= 1 && curA / curT - prevA / prevT <= -0.20) return true; // declining (BK-?3: 3+ dates)
   return false;
 }
 

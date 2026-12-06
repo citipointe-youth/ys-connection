@@ -3520,7 +3520,7 @@ function _hasAttended(s) {
 }
 // ── Dynamic per-stream qualifier (this term vs last term) ──
 // 'rising'  = rate up >=20pts vs last term
-// 'declining' = rate down >=20pts vs last term
+// 'declining' = rate down >=20pts vs last term, only with 3+ current-term dates (BK-?3 A; in sync with streamDown)
 // 'stopped' = attended 0 this term (>=3 sessions/weeks to judge)
 // 'steady'/'none' = no qualifier.
 function _streamQual(curA, curT, prevA, prevT) {
@@ -3529,7 +3529,7 @@ function _streamQual(curA, curT, prevA, prevT) {
   if (prevT >= 1) {
     const d = curA / curT - prevA / prevT;
     if (d >= 0.20) return 'rising';
-    if (d <= -0.20) return 'declining';
+    if (d <= -0.20 && curT >= 3) return 'declining'; // BK-?3 A: 3+ current-term dates; in sync with streamDown
   }
   return 'steady';
 }
