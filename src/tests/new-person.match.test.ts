@@ -35,7 +35,7 @@ const row = (o: Partial<LinkRosterRow> = {}): LinkRosterRow => ({ personId: P1, 
 describe('L5 T7 planMatches', () => {
   it('one candidate: the person, then its student', () => {
     expect(planMatches([rec()], [row()], [], new Set())).toEqual([{ id: R1, personId: P1 }]);
-    expect(planMatches([rec()], [row({ studentId: S1 })], [{ id: S1, createdAt: LATER }], new Set()))
+    expect(planMatches([rec()], [row({ studentId: S1 })], [{ id: S1, createdAt: LATER, grade: 8 }], new Set()))
       .toEqual([{ id: R1, personId: P1, studentId: S1, returning: false }]);
   });
   it('two same-name: the grade breaks the tie', () => {
@@ -66,16 +66,41 @@ describe('L5 T7 planMatches', () => {
   });
   it('a record with no name key and no person makes no step; a found person needs no key', () => {
     expect(planMatches([rec({ nameKey: null, firstName: null })], [row()], [], new Set())).toEqual([]);
-    expect(planMatches([rec({ nameKey: null, firstName: null, personId: P1 })], [row({ studentId: S1 })], [{ id: S1, createdAt: OLD }], new Set()))
+    expect(planMatches([rec({ nameKey: null, firstName: null, personId: P1 })], [row({ studentId: S1 })], [{ id: S1, createdAt: OLD, grade: 8 }], new Set()))
       .toEqual([{ id: R1, studentId: S1, returning: true }]);
   });
   it('returning by createdAt: an older student is returning, a newer one is not', () => {
     const r = rec({ personId: P1 });
-    expect(planMatches([r], [row({ studentId: S1 })], [{ id: S1, createdAt: OLD }], new Set())[0]!.returning).toBe(true);
-    expect(planMatches([r], [row({ studentId: S1 })], [{ id: S1, createdAt: LATER }], new Set())[0]!.returning).toBe(false);
+    expect(planMatches([r], [row({ studentId: S1 })], [{ id: S1, createdAt: OLD, grade: 8 }], new Set())[0]!.returning).toBe(true);
+    expect(planMatches([r], [row({ studentId: S1 })], [{ id: S1, createdAt: LATER, grade: 8 }], new Set())[0]!.returning).toBe(false);
   });
   it('a roster student id with no student yet = no student step', () => {
     expect(planMatches([rec({ personId: P1 })], [row({ studentId: S1 })], [], new Set())).toEqual([]);
+  });
+  // Fixer (review-L5-T7 1): the student's own grade is band-checked when the roster row has none.
+  it('IA-101: a null-grade roster row whose student is Yr 11, Yr 8 record = person step only', () => {
+    expect(planMatches([rec()], [row({ grade: null, studentId: S1 })], [{ id: S1, createdAt: OLD, grade: 11 }], new Set()))
+      .toEqual([{ id: R1, personId: P1 }]);
+    expect(planMatches([rec()], [row({ grade: null, studentId: S1 })], [{ id: S1, createdAt: OLD, grade: null }], new Set()))
+      .toEqual([{ id: R1, personId: P1, studentId: S1, returning: true }]);
+  });
+  // Fixer (review-L5-T7 2): a DNC roster row (inactive too) holding the name key blocks the match (fail closed, as autoMatch).
+  it('an inactive DNC namesake: no step; an active namesake while a DNC row holds the key: no step', () => {
+    expect(planMatches([rec()], [row({ active: false, consent: 'contact' })], [], new Set())).toEqual([]);
+    expect(planMatches([rec()], [row(), row({ personId: P2, active: false, consent: 'all' })], [], new Set())).toEqual([]);
+  });
+  it('the single pick being DNC itself still matches (T9 then drops the name)', () => {
+    expect(planMatches([rec()], [row({ consent: 'contact' })], [], new Set())).toEqual([{ id: R1, personId: P1 }]);
+  });
+  it('a gender-null record matches any roster gender in its band', () => {
+    expect(planMatches([rec({ gender: null })], [row({ gender: 'male' })], [], new Set())).toEqual([{ id: R1, personId: P1 }]);
+  });
+  it('a null-grade row plus a same-grade row: the graded one wins the tie', () => {
+    expect(planMatches([rec()], [row({ grade: null }), row({ personId: P2 })], [], new Set())).toEqual([{ id: R1, personId: P2 }]);
+  });
+  it('accepted ceiling (pinned): a brand-new child with the same folded name, gender and band is taken as the existing student', () => {
+    expect(planMatches([rec()], [row({ studentId: S1 })], [{ id: S1, createdAt: OLD, grade: 8 }], new Set()))
+      .toEqual([{ id: R1, personId: P1, studentId: S1, returning: true }]);
   });
 });
 
@@ -96,14 +121,15 @@ async function setup() {
   const connections = new InMemoryConnectionRepository(), students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository({ now: () => NOW });
   for (const l of [leader('L1'), leader('L2'), leader('L3')]) await leaders.save(l);
   const errorLog = { record: vi.fn(async () => {}) };
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, users: new InMemoryUserRepository(), dnc: { contact: async () => ({ state: 'unmarked' }) as never, forActor: async () => ((o: object) => o) as never }, serviceSessions: { findValid: async () => [] }, notices, alerts: { run: async () => ({}) as never }, errorLog,
+  const dncIds = new Set<string>();
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, users: new InMemoryUserRepository(), dnc: { contact: async () => ({ state: 'unmarked' }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set(dncIds) }, serviceSessions: { findValid: async () => [] }, notices, alerts: { run: async () => ({}) as never }, errorLog,
     limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
   /** A roster row for Avery Sample (grade 8, female), matched to student `sid` when given. */
-  const seed = async (sid?: string, createdAt = OLD) => {
-    await link.replaceMirror('roster', [{ personId: P1, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student' }], push([]) as never);
+  const seed = async (sid?: string, createdAt = OLD, o: Record<string, unknown> = {}) => {
+    await link.replaceMirror('roster', [{ personId: P1, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student', ...o }] as never, push([]) as never);
     if (sid) { await students.save(student(sid, 'Avery', createdAt) as never); await link.setMatches([{ personId: P1, studentId: sid, match: 'auto' }]); }
   };
-  return { svc, repo, connections, students, link, errorLog, seed };
+  return { svc, repo, connections, students, link, errorLog, seed, notices, dncIds };
 }
 const SENT = { id: R1, firstName: 'Avery', lastName: 'Sample', grade: 8, gender: 'f' as const, by: QG79.id };
 const lrow = (leaderId: string, o: Record<string, unknown> = {}) => ({ newPersonId: R1, leaderId, how: 'accept' as const, byUser: QG79.id,
@@ -166,7 +192,7 @@ describe('L5 T7 rematch and hand-over', () => {
     await h.svc.rematch();
     expect(roster).not.toHaveBeenCalled();
     await h.repo.upsert(rec());
-    await h.svc.rematch({ roster: [row({ studentId: S1 })], students: [{ id: S1, createdAt: OLD }] });
+    await h.svc.rematch({ roster: [row({ studentId: S1 })], students: [{ id: S1, createdAt: OLD, grade: 8 }] });
     expect(roster).not.toHaveBeenCalled();
     expect(all).not.toHaveBeenCalled();
     expect(await h.repo.findById(R1)).toMatchObject({ personId: P1, studentId: S1 });
@@ -186,7 +212,7 @@ describe('L5 T7 rematch and hand-over', () => {
     await h.repo.upsert(rec({ nameKey: nameKeyHash('Avery', 'Other') })); // no automatic match
     await h.repo.upsert(rec({ id: R2, nameKey: null, firstName: null, personId: P2 }));
     await expect(h.svc.link(QG79, R1, { personId: P1 })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(h.svc.link(ADMIN, R1, { personId: P2 })).rejects.toMatchObject({ statusCode: expect.any(Number) });
+    await expect(h.svc.link(ADMIN, R1, { personId: P2 })).rejects.toMatchObject({ statusCode: 400 }); // P2 is not on the roster
     const card = await h.svc.link(ADMIN, R1, { personId: P1 });
     expect(card).toMatchObject({ state: 'matched', firstName: 'Avery' });
     expect(await h.repo.findById(R1)).toMatchObject({ personId: P1, studentId: S1, nameKey: null });
@@ -201,14 +227,117 @@ describe('L5 T7 rematch and hand-over', () => {
   });
 });
 
+describe('L5 T7 fixer: DNC name, races, one failing step', () => {
+  const newpBody = async (h: Awaited<ReturnType<typeof setup>>) => (await h.notices.findSince('2000-01-01')).filter((n) => n.kind === 'newp').map((n) => n.body);
+
+  it('M1: Send for a DNC roster student: matched first, the feed body has no first name', async () => {
+    const h = await setup();
+    await h.seed(S1, OLD, { consent: 'contact' });
+    h.dncIds.add(S1);
+    await h.svc.onSent(SENT);
+    expect(await h.repo.findById(R1)).toMatchObject({ studentId: S1, firstName: null });
+    expect(await newpBody(h)).toEqual(['Grade 8']);
+  });
+
+  it('M1: an inactive (sticky) DNC namesake: no match and no name in the feed row', async () => {
+    const h = await setup();
+    await h.seed(undefined, OLD, { consent: 'all' });
+    await h.link.replaceMirror('roster', [], { ...push([]), takenAt: LATER } as never); // gone from Elvanto: the DNC row stays, inactive
+    expect((await h.link.roster())[0]).toMatchObject({ active: false, consent: 'all' });
+    await h.svc.onSent(SENT);
+    expect(await h.repo.findById(R1)).toMatchObject({ personId: null, studentId: null });
+    expect(await newpBody(h)).toEqual(['Grade 8']);
+  });
+
+  it('a plain Send still carries the first name', async () => {
+    const h = await setup();
+    await h.seed();
+    await h.svc.onSent(SENT);
+    expect(await newpBody(h)).toEqual(['Avery, Grade 8']);
+  });
+
+  it('race: an accept between the hand-over read and the matched patch is still connected', async () => {
+    const h = await setup();
+    await h.seed();
+    await h.svc.onSent(SENT);
+    await h.students.save(student(S1, 'Avery', LATER) as never);
+    await h.link.setMatches([{ personId: P1, studentId: S1, match: 'manual' }]);
+    const patch = h.repo.patch.bind(h.repo);
+    vi.spyOn(h.repo, 'patch').mockImplementation(async (id, f) => {
+      if (f.studentId) await h.svc.accept(QG79, R1, { leaderId: 'L1' }); // the record still reads unmatched here
+      return patch(id, f);
+    });
+    await h.svc.rematch();
+    expect((await h.connections.findByStudent(S1)).map((c) => c.leaderId)).toEqual(['L1']);
+  });
+
+  it('race: a let go between the hand-over read and its save leaves no connection', async () => {
+    const h = await setup();
+    await h.seed();
+    await h.svc.onSent(SENT);
+    await h.svc.accept(QG79, R1, { leaderId: 'L1' });
+    await h.students.save(student(S1, 'Avery', LATER) as never);
+    await h.link.setMatches([{ personId: P1, studentId: S1, match: 'manual' }]);
+    const save = h.connections.save.bind(h.connections);
+    let once = false;
+    vi.spyOn(h.connections, 'save').mockImplementation(async (c) => {
+      if (!once) { once = true; await h.svc.letGo(QG79, R1, { leaderId: 'L1' }); }
+      return save(c);
+    });
+    await h.svc.rematch();
+    expect(await h.repo.findById(R1)).toMatchObject({ studentId: S1 });
+    expect(await h.connections.findByStudent(S1)).toEqual([]);
+  });
+
+  it('a let go after the match removes the hand-over pair (fresh read)', async () => {
+    const h = await setup();
+    await h.seed(S1);
+    await h.svc.onSent(SENT);
+    await h.svc.accept(QG79, R1, { leaderId: 'L1' });
+    expect(await h.connections.findByStudent(S1)).toHaveLength(1);
+    await h.svc.letGo(QG79, R1, { leaderId: 'L1' });
+    expect(await h.connections.findByStudent(S1)).toEqual([]);
+  });
+
+  it('one failing step does not stop the later ones', async () => {
+    const h = await setup();
+    await h.link.replaceMirror('roster', [
+      { personId: P1, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student' },
+      { personId: P2, firstName: 'Blake', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student' }] as never, push([]) as never);
+    await h.students.save(student(S1, 'Avery', OLD) as never);
+    await h.students.save(student(S2, 'Blake', OLD) as never);
+    await h.link.setMatches([{ personId: P1, studentId: S1, match: 'auto' }, { personId: P2, studentId: S2, match: 'auto' }]);
+    await h.repo.upsert(rec());
+    await h.repo.upsert(rec({ id: R2, firstName: 'Blake', nameKey: nameKeyHash('Blake', 'Sample') }));
+    const patch = h.repo.patch.bind(h.repo);
+    vi.spyOn(h.repo, 'patch').mockImplementation(async (id, f) => { if (id === R1) throw new Error('fk'); return patch(id, f); });
+    await h.svc.rematch();
+    expect(await h.repo.findById(R2)).toMatchObject({ studentId: S2 });
+    expect(h.errorLog.record).toHaveBeenCalledWith({ category: 'server', code: 'NEWP_MATCH_FAILED', route: 'new-people', count: 1 });
+  });
+
+  it('a non-uuid id is a 404 with no repo read (Supabase would 500)', async () => {
+    const h = await setup();
+    const find = vi.spyOn(h.repo, 'findById');
+    await expect(h.svc.card(QG79, 'abc')).rejects.toMatchObject({ statusCode: 404 });
+    await expect(h.svc.discard(QG79, 'abc')).rejects.toMatchObject({ statusCode: 404 });
+    expect(find).not.toHaveBeenCalled();
+  });
+});
+
 describe('L5 T7 callers', () => {
   const FIX = join(__dirname, 'fixtures/elvanto-link');
   it('roster push calls rematch once, with the roster and students it already read when it read them', async () => {
     const link = new InMemoryLinkRepository(), settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository();
     await settings.init();
-    const rematch = vi.fn(async () => {});
+    const rematch = vi.fn(async (_l?: unknown) => {});
     const sync = makeSyncService({ link, settings, students, users: new InMemoryUserRepository(), newPeople: { rematch } });
-    await sync.push('roster', JSON.parse(readFileSync(join(FIX, 'push-roster.json'), 'utf8')));
+    const body = JSON.parse(readFileSync(join(FIX, 'push-roster.json'), 'utf8'));
+    await sync.push('roster', body);
     expect(rematch).toHaveBeenCalledTimes(1);
+    expect(rematch).toHaveBeenLastCalledWith(undefined); // no DOB: nothing re-read, rematch reads for itself
+    body.rows[0].dob = '2012-01-01'; body.takenAt = '2026-10-16T09:30:00.000Z';
+    await sync.push('roster', body);
+    expect(rematch).toHaveBeenLastCalledWith({ roster: expect.any(Array), students: expect.any(Array) });
   });
 });

@@ -342,7 +342,7 @@ export async function buildContainer(): Promise<Container> {
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
     makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }),
-    ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc })]); // L5 T9
+    ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc, roster: dnc.roster })]); // L5 T9
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.

@@ -108,5 +108,6 @@ describe('L5 T11 new people routes', () => {
     } finally { spies.forEach((s) => s.mockRestore()); }
     await modules({ newYouthForms: 'off' });
     for (const p of ['', '/stats', `/${R}`]) expect((await call('GET', `/intake/new-people${p}`, 'juniorguys')).status).toBe(404);
+    expect((await call('GET', '/intake/new-people/unmatched', 'admin')).status).toBe(404); // fixer: module gate (T9-T11 3)
   });
 });
