@@ -4,6 +4,7 @@ import { RoutingError } from '../services/routing/routing-provider';
 import { optimizeToursBody, parseOptimizeTours, autocompleteBody, parseAutocomplete, routeMatrixBody, parseRouteMatrix,
   staticMapUrl, markerLabel, computeRoutesBody, parseComputeRoutes, ROUTE_MAX_INTERMEDIATES, SKIP_PENALTY, type ResolvedPlaces } from '../services/routing/google-requests';
 import { encodePolyline, decodePolyline, thinPolyline } from '../services/routing/polyline';
+import { buildFleetProblem, HISTORY_WEIGHT_MIN } from '../services/bus-plan';
 
 const problem: SolveProblem = {
   startIso: '2026-10-09T21:00:00.000Z', targetRouteMin: 45, polylines: true,
@@ -59,6 +60,18 @@ describe('optimizeToursBody', () => {
   it('only ever uses allow-listed keys', () => {
     const bad = keysOf(body).filter((k) => !ALLOWED_KEYS.has(k));
     expect(bad).toEqual([]);
+  });
+  it('L7 T6: a last-car preference adds no key and sends no rider id or name, only one more cost number', () => {
+    const elig = { female: true, male: true, unknown: true };
+    const { problem: p } = buildFleetProblem('all', [{ id: 'rvA', capacity: 4, eligibility: elig, endPlaceId: null },
+      { id: 'rvB', capacity: 4, eligibility: elig, endPlaceId: null }],
+      [{ id: 'rider-x1', placeId: 'P_x', gender: 'male', grade: 9, runVehicleId: null, pinned: false, preferCarId: 'rvB' }],
+      'P_church', '2026-10-09T21:00:00.000Z', { targetRouteMin: 45, genderWeightMin: 120 });
+    const sent = optimizeToursBody(p);
+    expect(keysOf(sent).filter((k) => !ALLOWED_KEYS.has(k))).toEqual([]);
+    expect(Object.keys(sent).sort()).toEqual(Object.keys(body).sort());
+    expect(JSON.stringify(sent)).not.toMatch(/rider-x1|rvA|rvB|Casey|Sample/);
+    expect(sent.model.shipments[0]).toMatchObject({ costsPerVehicle: [HISTORY_WEIGHT_MIN], costsPerVehicleIndices: [0] });
   });
   // Task 4 (owner): a Google-rejected placeId is resent as a lat/lng waypoint — only the
   // substituted stop/vehicle changes; everything else keeps sending a plain placeId.

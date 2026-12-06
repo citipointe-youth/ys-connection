@@ -52,7 +52,12 @@ export function endPlaceOf(endsAt: EndsAt, endsPlaceId: string | null, churchPla
 export function leaveIso(serviceDate: string, leaveTime: string): string { return `${serviceDate}T${leaveTime}:00.000Z`; }
 
 export interface FleetCar { id: string; capacity: number; eligibility: BusEligibility; endPlaceId: string | null }
-export interface FleetRider { id: string; placeId: string; gender: BusGender; grade: number | null; runVehicleId: string | null; pinned: boolean }
+export interface FleetRider { id: string; placeId: string; gender: BusGender; grade: number | null; runVehicleId: string | null; pinned: boolean;
+  preferCarId?: string | null } // L7 G2-4: tonight's run vehicle built from the fleet car they last rode in
+
+/** L7 G2-4: minutes added for every car but the one a rider last rode in (gender default is 120).
+ *  ponytail: a constant; look at it again after two bus nights; make it a Bus setting if tuning is asked for. */
+export const HISTORY_WEIGHT_MIN = 10;
 
 /** 'all' = everyone except pinned is free; 'fit' = already-placed riders are fixed to their car. */
 export function buildFleetProblem(mode: 'all' | 'fit', cars: FleetCar[], riders: FleetRider[], churchPlaceId: string, startIso: string,
@@ -69,7 +74,8 @@ export function buildFleetProblem(mode: 'all' | 'fit', cars: FleetCar[], riders:
     const fixed = own !== undefined && (r.pinned || mode === 'fit');
     const allowedVehicles = fixed ? [own] : r.gender === 'female' ? femaleCars : null;
     return { point: { placeId: r.placeId }, allowedVehicles, optional: true,
-      costs: cars.map((c, k) => ({ vehicle: k, cost: riderCost(r, c.eligibility, w) })).filter((c) => c.cost > 0) };
+      costs: cars.map((c, k) => ({ vehicle: k, cost: riderCost(r, c.eligibility, w) + (r.preferCarId && r.preferCarId !== c.id ? HISTORY_WEIGHT_MIN : 0) }))
+        .filter((c) => c.cost > 0) };
   });
   return {
     problem: { startIso, targetRouteMin: w.targetRouteMin, polylines: false, stops,
