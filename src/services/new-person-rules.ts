@@ -69,6 +69,15 @@ export function weekStart(ymd: string, svcDow: number): string {
 
 const live = (r: NewPersonLeader) => r.letGoAt === null;
 
+/** The current term's first week (valid service dates, as aggregates.ts); null = no current term (every record counts). */
+export function termStart(termDates: string[], termGapDays: number, svcDow: number): string | null {
+  return computeTerms(termDates.map((d) => saturdayOf(d, svcDow)), termGapDays).current?.startDate ?? null;
+}
+/** A record is in the current term when its service week starts on or after the term's first week (the term runs to now). */
+export function inTermOf(r: Pick<NewPerson, 'createdAt'>, start: string | null, tz: string, svcDow: number): boolean {
+  return !start || weekStart(serviceDay(new Date(r.createdAt), tz), svcDow) >= start;
+}
+
 /**
  * L5-design 8.1, one entry per quad present in the records. A record counts in each of its quads. Dates are service days
  * (site time, a 00:30 check-in counts to the night before). termDates = the valid service session dates; the current term
@@ -77,12 +86,12 @@ const live = (r: NewPersonLeader) => r.letGoAt === null;
 export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Date, tz: string, termDates: string[], termGapDays: number,
   svcDow: number, structure?: StructureScope): QuadStats[] {
   const liveOf = new Set(rows.filter(live).map((r) => r.newPersonId));
-  const cur = computeTerms(termDates.map((d) => saturdayOf(d, svcDow)), termGapDays).current;
+  const start = termStart(termDates, termGapDays, svcDow);
   const lastWeek = addDays(weekStart(serviceDay(now, tz), svcDow), -7);
   const out = new Map<NoticeQuad, QuadStats>();
   for (const r of records) {
     const wk = weekStart(serviceDay(new Date(r.createdAt), tz), svcDow);
-    const inTerm = !cur || wk >= cur.startDate, connected = liveOf.has(r.id);
+    const inTerm = inTermOf(r, start, tz, svcDow), connected = liveOf.has(r.id);
     for (const q of newPersonQuads(r.grade, r.gender, structure)) {
       const s = out.get(q) ?? { quad: q, label: quadLabelFor(q), lastWeek: 0, term: 0, returning: 0, notConnected: 0 };
       out.set(q, s);

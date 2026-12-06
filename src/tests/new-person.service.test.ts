@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { makeNewPersonService } from '../services/new-person.service';
 import { nameKeyHash } from '../services/new-person-rules';
 import { InMemoryNewPersonRepository } from '../repositories/in-memory/new-person.repository';
-import { InMemoryConnectionRepository, InMemoryLeaderRepository, InMemoryNoticeRepository, InMemorySettingsRepository, InMemoryStudentRepository, InMemoryUserRepository } from '../repositories/in-memory';
+import { InMemoryConnectionRepository, InMemoryLeaderRepository, InMemoryNoticeRepository, InMemorySettingsRepository, InMemoryStudentRepository, InMemoryUserRepository, InMemoryServiceSessionRepository } from '../repositories/in-memory';
 import { makeDnc } from '../services/dnc';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
@@ -36,10 +36,11 @@ async function setup(mods: Record<string, unknown> = {}, o: { limiter?: RateLimi
   const errorLog = { record: vi.fn(async () => {}) };
   let t = NOW;
   const students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository(), users = new InMemoryUserRepository();
+  const sessions = new InMemoryServiceSessionRepository();
   const dnc = makeDnc({ link, students, settings, newPeople: { waitingStudentIds: async () => new Set(await repo.matchedStudentIds()) } });
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users, dnc,
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users, dnc, serviceSessions: sessions,
     limiter: o.limiter ?? new RateLimiter(60, 3_600_000), now: o.now ?? (() => t) });
-  return { svc, repo, notices, alerts, errorLog, connections, students, link, users, dnc, setNow: (d: Date) => { t = d; } };
+  return { svc, repo, notices, alerts, errorLog, connections, students, link, users, dnc, sessions, setNow: (d: Date) => { t = d; } };
 }
 const feed = async (n: InMemoryNoticeRepository, kind?: string) => (await n.findSince('2000-01-01')).filter((x) => !kind || x.kind === kind);
 
@@ -339,7 +340,7 @@ describe('L5 T8 housekeeping and nudge data', () => {
     const settings = new InMemorySettingsRepository(); await settings.init();
     const svc = makeNewPersonService({ repo, settings, leaders: new InMemoryLeaderRepository(), connections: new InMemoryConnectionRepository(),
       students: new InMemoryStudentRepository(), link: new InMemoryLinkRepository(), users: new InMemoryUserRepository(),
-      dnc: { contact: async () => ({ state: state.s }) as never }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
+      dnc: { contact: async () => ({ state: state.s }) as never, forActor: async () => ((o: object) => o) as never }, serviceSessions: { findValid: async () => [] }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
       errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
     const old = at(-401 * DAY).toISOString();
     await repo.upsert(rec(ID, { createdAt: old, studentId: 's1', returning: false }));
@@ -382,5 +383,120 @@ describe('L5 T8 housekeeping and nudge data', () => {
     expect((await h.dnc.contact('s-new')).state).toBe('waiting');
     expect((await h.dnc.contact('s-back')).state).toBe('unmarked');
     expect((await h.dnc.contact('s-other')).state).toBe('unmarked');
+  });
+});
+
+describe('L5 T10 reads', () => {
+  const rec = (id: string, o: Record<string, unknown> = {}) => ({ id, firstName: 'Avery', grade: 8, gender: 'f' as const, nameKey: 'k', createdBy: QG79.id,
+    createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
+  const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const walk = (o: unknown, out: string[] = []): string[] => {
+    if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { out.push(k); walk(v, out); }
+    return out;
+  };
+
+  it('summary: quad login one quad; admin four; junior leader none', async () => {
+    const h = await setup();
+    await h.svc.onSent(SENT);
+    expect((await h.svc.summary(QG79)).quads.map((q) => q.quad)).toEqual(['g79']);
+    expect((await h.svc.summary(OG79)).quads.map((q) => q.quad)).toEqual(['g79']);
+    expect((await h.svc.summary(ADMIN)).quads.map((q) => q.quad)).toEqual(['b79', 'g79', 'b1012', 'g1012']);
+    expect((await h.svc.summary(OALL)).quads).toHaveLength(4);
+    expect((await h.svc.summary(JR)).quads).toEqual([]);
+    expect((await h.svc.summary(QG79)).quads[0]).toMatchObject({ notConnected: 1, term: 0 });
+  });
+
+  it('summary: New person off = 404', async () => {
+    const h = await setup({ newYouthForms: 'off' });
+    await expect(h.svc.summary(QG79)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('tonight counts early records; names only visible or own', async () => {
+    const h = await setup();
+    await h.svc.early(QB79, { requestId: ID, firstName: 'Avery', grade: 8, gender: 'f' }); // g79 record, made by the b79 login
+    await h.svc.onSent({ ...SENT, id: ID2, firstName: 'Dana', by: QG79.id });
+    await h.repo.upsert(rec('00000000-0000-4000-8000-00000000000c', { createdAt: '2026-11-27T09:00:00Z', firstName: 'Old' })); // last week
+    const t = (await h.svc.summary(QG79)).tonight;
+    expect({ ...t, names: t.names.sort() }).toEqual({ n: 2, names: ['Avery', 'Dana'] });
+    expect((await h.svc.summary(QB79)).tonight).toEqual({ n: 2, names: ['Avery'] });
+    expect((await h.svc.summary(JR)).tonight).toEqual({ n: 2, names: [] });
+  });
+
+  it('card: firstName from the student once matched; no key matches /phone|mobile|dob|address/ in any shape', async () => {
+    const h = await setup();
+    await h.students.save({ id: 's1', firstName: 'Ava', lastName: 'Sample', gender: 'female', grade: 8, mobile: '0400000000', parentPhone: '0400000001',
+      dateOfBirth: '2012-01-01', createdAt: NOW.toISOString() } as never);
+    await h.repo.upsert(rec(ID, { firstName: null, nameKey: null, studentId: 's1' }));
+    const card = await h.svc.card(QG79, ID);
+    expect(card).toMatchObject({ firstName: 'Ava', state: 'matched' });
+    const keys = [...walk(card), ...walk(await h.svc.stats(QG79)), ...walk(await h.svc.summary(QG79)), ...walk(await h.svc.unmatched(ADMIN))];
+    expect(keys.filter((k) => /phone|mobile|dob|address/i.test(k))).toEqual([]);
+    expect(JSON.stringify(await h.svc.stats(QG79))).not.toContain('0400');
+  });
+
+  it('card: a junior leader reads only a record its leader was assigned (live), even with New person off for it', async () => {
+    const h = await setup({ newYouthForms: 'admin' });
+    await h.repo.upsert(rec(ID));
+    await expect(h.svc.card(JR, ID)).rejects.toMatchObject({ statusCode: 404 });
+    await h.svc.assign(ADMIN, ID, { leaderId: 'L1' });
+    expect(await h.svc.card(JR, ID)).toMatchObject({ id: ID, onWay: [{ leaderId: 'L1', how: 'assign' }] });
+    await expect(h.svc.card(QG79, ID)).rejects.toMatchObject({ statusCode: 404 }); // module 'admin': the quad login is off
+  });
+
+  it('card: another quad, unknown and expired all answer 404', async () => {
+    const h = await setup();
+    await h.repo.upsert(rec(ID));
+    await h.repo.upsert(rec(ID2, { sentAt: null, createdAt: '2026-12-03T09:00:00Z' }));
+    await expect(h.svc.card(QB79, ID)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(h.svc.card(QG79, uid(99))).rejects.toMatchObject({ statusCode: 404 });
+    await expect(h.svc.card(QG79, ID2)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('stats: people newest first, max 100 per quad; a DNC student stays in people and counts', async () => {
+    const h = await setup();
+    for (let i = 0; i < 101; i++) await h.repo.upsert(rec(uid(1000 + i), { createdAt: new Date(NOW.getTime() - i * 60_000).toISOString() }));
+    await h.students.save({ id: 's1', firstName: 'Ava', lastName: 'Sample', gender: 'female', grade: 8, createdAt: NOW.toISOString() } as never);
+    await h.repo.upsert(rec(ID, { createdAt: new Date(NOW.getTime() + 60_000).toISOString(), studentId: 's1', firstName: null, nameKey: null }));
+    await h.link.replaceMirror('roster', [{ personId: uid(500), firstName: 'Ava', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student', consent: 'contact' }],
+      { takenAt: NOW.toISOString(), consoleId: uid(601) } as never);
+    await h.link.setMatches([{ personId: uid(500), studentId: 's1', match: 'manual' }]);
+    const g = (await h.svc.stats(QG79)).quads;
+    expect(g.map((q) => q.quad)).toEqual(['g79']);
+    expect(g[0]!.people).toHaveLength(100);
+    expect(g[0]!.people[0]).toMatchObject({ id: ID, firstName: 'Ava', dnc: true });
+    expect(g[0]!.people[1]!.id).toBe(uid(1000));
+    expect(g[0]!.notConnected).toBe(102);
+    expect((await h.svc.stats(ADMIN)).quads).toHaveLength(4);
+    await expect(h.svc.stats(JR)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('stats flows: the mirror rows with the record\'s personId (flowName, stepName); empty before the person is found', async () => {
+    const h = await setup();
+    await h.repo.upsert(rec(ID, { personId: uid(500) }));
+    await h.repo.upsert(rec(ID2));
+    await h.link.replaceMirror('flows', [
+      { rowId: uid(700), flowId: uid(710), flowName: 'New People 2026', stepId: uid(720), stepName: 'Welcome call', stepOrder: 1, personId: uid(500), name: 'Avery Sample', due: null, assignedTo: '' },
+      { rowId: uid(701), flowId: uid(710), flowName: 'New People 2026', stepId: uid(721), stepName: 'Coffee', stepOrder: 2, personId: uid(501), name: 'Dana Dummyton', due: null, assignedTo: '' },
+    ], { takenAt: NOW.toISOString(), consoleId: uid(601) } as never);
+    const people = (await h.svc.stats(QG79)).quads[0]!.people;
+    expect(people.find((p) => p.id === ID)!.flows).toEqual([{ flowName: 'New People 2026', stepName: 'Welcome call' }]);
+    expect(people.find((p) => p.id === ID2)!.flows).toEqual([]);
+  });
+
+  it('unmatched: link:admin only; candidates same matchFold first name, fitting gender, max 10', async () => {
+    const h = await setup();
+    await h.repo.upsert(rec(ID));
+    await h.repo.upsert(rec(ID2, { firstName: null, nameKey: null })); // closed at 30 days: no name, not listed
+    const roster = [
+      ...Array.from({ length: 12 }, (_, i) => ({ personId: uid(800 + i), firstName: i % 2 ? 'avery' : "A'very", lastName: `Sample${i}`, gender: 'female', grade: 8, kind: 'student' })),
+      { personId: uid(850), firstName: 'Avery', lastName: 'Codeman', gender: 'male', grade: 8, kind: 'student' },
+      { personId: uid(851), firstName: 'Dana', lastName: 'Codeman', gender: 'female', grade: 8, kind: 'student' },
+    ];
+    await h.link.replaceMirror('roster', roster, { takenAt: NOW.toISOString(), consoleId: uid(601) } as never);
+    await expect(h.svc.unmatched(OALL)).rejects.toMatchObject({ statusCode: 403 });
+    const { rows } = await h.svc.unmatched(ADMIN);
+    expect(rows.map((r) => r.id)).toEqual([ID]);
+    expect(rows[0]!.candidates).toHaveLength(10);
+    expect(rows[0]!.candidates.every((c) => !c.name.includes('Codeman'))).toBe(true);
   });
 });

@@ -345,7 +345,7 @@ export async function buildContainer(): Promise<Container> {
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.
-  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, users, dnc, notices, alerts, errorLog,
+  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, users, dnc, serviceSessions, notices, alerts, errorLog,
     limiter: new RateLimiter(60, 3_600_000) });
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent, newPeople });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
