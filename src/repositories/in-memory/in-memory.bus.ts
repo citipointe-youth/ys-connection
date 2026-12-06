@@ -1,5 +1,5 @@
 import type { IBusRepository } from '../interfaces/entity-repositories';
-import type { BusVehicle, BusLeaderPrefs, BusGuest, BusAddress, BusRun, BusRunVehicle, BusRunRider, BusConsentForm, BusConsentSubmit, BusUndoEntry, BusRunEdit, BusCarLog } from '../../core/entities/bus';
+import type { BusVehicle, BusLeaderPrefs, BusGuest, BusAddress, BusRun, BusRunVehicle, BusRunVehicleWrite, BusRunRider, BusConsentForm, BusConsentSubmit, BusUndoEntry, BusRunEdit, BusCarLog } from '../../core/entities/bus';
 
 const c = <T>(v: T): T => structuredClone(v);
 
@@ -69,7 +69,7 @@ export class InMemoryBusRepository implements IBusRepository {
   }
 
   async listRunVehicles(runId: string) { return [...this.runVehicles.values()].filter((v) => v.runId === runId).sort((a, b) => a.colourIndex - b.colourIndex).map(c); }
-  async saveRunVehicle(v: BusRunVehicle) { // as the Supabase upsert: never writes the car log columns
+  async saveRunVehicle(v: BusRunVehicleWrite) { // as the Supabase upsert: never writes the car log columns
     const old = this.runVehicles.get(v.id);
     const row = { ...c(v), loggedAt: old?.loggedAt ?? null, loggedBy: old?.loggedBy ?? null, carLog: old?.carLog ? c(old.carLog) : null };
     this.runVehicles.set(v.id, row); return c(row);

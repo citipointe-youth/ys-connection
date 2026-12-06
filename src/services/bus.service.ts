@@ -18,7 +18,7 @@ import type { Actor } from '../core/entities/user';
 import { makeDnc, type Dnc } from './dnc';
 import { createLogger } from '../utils/logger';
 import type { MinistryConfig } from '../core/ministry-config';
-import type { BusRun, BusRunRider, BusRunVehicle, BusRunVehicleView, BusRiderView, BusSearchHit, BusGender, BusConsentForm,
+import type { BusRun, BusRunRider, BusRunVehicle, BusRunVehicleWrite, BusRunVehicleView, BusRiderView, BusSearchHit, BusGender, BusConsentForm,
   BusLeaderView, BusAddress, BusRunView, MyCarView, PendingGuestView, BusOwnCar, BusVehicle, BusGenerateResult,
   BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind, BusWarning, BusCarLogView, BusMyLogsView } from '../core/entities/bus';
 
@@ -137,7 +137,6 @@ const NO_BUS_NO_HOME = 'Add a home address first: tap their name on Students'; /
 const latestHome = (owned: BusAddress[]) => owned.filter((a) => !a.vehicleId).sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))[0];
 /** BUS-2: a charter bus (one drop-off, never solved, no gender rule). Absent kind = car. */
 const isBus = (v: { kind?: VehicleKind }) => v.kind === 'bus';
-const NO_LOG = { loggedAt: null, loggedBy: null, carLog: null }; // a new run vehicle literal; the repo never overwrites a saved log
 const EndsFields = { endsAt: z.enum(['church', 'last_drop', 'address']), endsAddress: z.string().max(200).nullable().default(null), endsPlaceId: z.string().max(300).nullable().default(null) };
 const SaveVehicle = z.object({ id: z.string().optional(), requestId: z.string().uuid().optional(), name: z.string().trim().min(1).max(40), plate: z.string().max(12).nullable().default(null),
   seats: z.number().int().min(1).max(60), prefGrades: z.array(z.number().int()).default([]), ...EndsFields,
@@ -352,7 +351,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
 
   /** Saves a run car and refreshes its leaderSnap (leaders that no longer exist keep their old snapshot entry). */
-  async function saveRV(v: Omit<BusRunVehicle, 'leaderSnap'> & { leaderSnap?: BusRunVehicle['leaderSnap'] }, pool?: { id: string; fullName: string; gender: string | null }[]): Promise<BusRunVehicle> {
+  async function saveRV(v: Omit<BusRunVehicleWrite, 'leaderSnap'> & { leaderSnap?: BusRunVehicle['leaderSnap'] }, pool?: { id: string; fullName: string; gender: string | null }[]): Promise<BusRunVehicle> {
     const live = new Map((pool ?? await leaders.findAll()).map((l) => [l.id, l]));
     const old = new Map((v.leaderSnap ?? []).map((l) => [l.id, l]));
     const leaderSnap = v.leaderIds.flatMap((id) => {
@@ -405,7 +404,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await saveRV({
         id: generateId(), runId: run.id, vehicleId: v.id, ownerLeaderId: null, name: v.name, seats: v.seats, plate: v.plate,
         running: before ? before.running : true, leaderIds,
-        endsAt: v.endsAt, endsAddress: v.endsAddress, endsPlaceId: v.endsPlaceId, colourIndex: i, locked: false, kind: v.kind ?? 'car', ...NO_LOG,
+        endsAt: v.endsAt, endsAddress: v.endsAddress, endsPlaceId: v.endsPlaceId, colourIndex: i, locked: false, kind: v.kind ?? 'car',
       }, activeList);
     }
     return run;
@@ -1167,7 +1166,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
           ...(isBus(saved) ? { endsAt: saved.endsAt, endsAddress: saved.endsAddress, endsPlaceId: saved.endsPlaceId } : {}) });
         else if (!saved.archived) await saveRV({ id: generateId(), runId: run.id, vehicleId: saved.id, ownerLeaderId: null,
           name: saved.name, seats: saved.seats, plate: saved.plate, running: true, leaderIds: [], endsAt: saved.endsAt,
-          endsAddress: saved.endsAddress, endsPlaceId: saved.endsPlaceId, colourIndex: rvs.length, locked: false, kind: saved.kind, ...NO_LOG });
+          endsAddress: saved.endsAddress, endsPlaceId: saved.endsPlaceId, colourIndex: rvs.length, locked: false, kind: saved.kind });
         await syncBusRiders(run);
         await touch(ctx, run);
       }
@@ -1291,7 +1290,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const rv = await saveRV({ id: prior?.id ?? generateId(), runId: run.id, vehicleId: null, ownerLeaderId: me,
         name: v.car.name, seats: v.car.seats, plate: v.car.plate, running: true, leaderIds: [me],
         endsAt: v.car.endsAt, endsAddress: v.car.endsAddress, endsPlaceId: v.car.endsPlaceId,
-        colourIndex: prior?.colourIndex ?? rvs.length, leaderSnap: prior?.leaderSnap, locked: prior?.locked ?? false, ...NO_LOG });
+        colourIndex: prior?.colourIndex ?? rvs.length, leaderSnap: prior?.leaderSnap, locked: prior?.locked ?? false });
       for (const r of riders.filter((r) => r.runVehicleId === rv.id && !riderIds.includes(r.id)))
         await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
       for (const [i, id] of riderIds.entries()) {
