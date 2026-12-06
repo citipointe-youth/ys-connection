@@ -27,7 +27,7 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 | Config | `src/core/ministry-config.ts` (`ministryConfig`, `L(key)`, `modules.*`) | `docs/areas/setup-locations.md` |
 | Elvanto link | `link.service.ts`, `sync.service.ts`, `link-rules.ts`, `core/link-contract.ts` (`LINK_REV`), `supabase.link.ts`, SPA `/* ── LINK MODULE ── */` | `docs/areas/elvanto-link.md`, `link-contract-revs.md` |
 | Consent / flows / intake | `link-intake.service.ts`, `dnc.ts`, `supabase.link-consent.ts` | `docs/areas/consent-flows.md` |
-| New person | `new-youth.service.ts`, `elvanto-forms.ts`, SPA `/* NEW-YOUTH */` | `docs/areas/new-person.md` |
+| New person | `new-youth.service.ts`, `elvanto-forms.ts`, `new-person.service.ts` + `new-person-rules.ts` (the G1 record, 0065), SPA `/* NEW-YOUTH */` (`_ny*`, `_np*`) | `docs/areas/new-person.md` |
 | Bus | `bus.service.ts`, `bus-logic.ts`, `bus-plan.ts`, `services/routing/`, `supabase.bus.ts`, SPA `/* ── BUS MODULE ── */` | `docs/areas/bus.md` |
 | Connection Audit / import | `connection-audit.service.ts`, `audit-*.ts`, `import.service.ts`, `aggregates.ts`, `terms.ts`, SPA `/* ── CA MODULE … ── */` | `docs/areas/connection-audit-import.md` |
 | Error log / reconcile | `error-log.service.ts`, `error-log-text.ts`, `reconcile.service.ts` | `docs/areas/error-log-reconcile.md` |
