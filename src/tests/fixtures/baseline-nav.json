@@ -874,6 +874,7 @@
   "POST /bus/guests/:id/link",
   "POST /bus/riders",
   "POST /bus/riders/:id/dropped",
+  "POST /bus/riders/:id/elsewhere",
   "POST /bus/riders/:id/move",
   "POST /bus/run/generate",
   "POST /bus/run/my-car/optimise",

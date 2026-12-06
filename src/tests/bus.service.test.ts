@@ -29,7 +29,7 @@ describe('run lifecycle', () => {
     await bus.saveVehicle({ id: 'v1', name: 'Big Bus', plate: null, seats: 12, prefGrades: [], endsAt: 'church', endsAddress: null, endsPlaceId: null, sort: 0, archived: false, createdAt: now, updatedAt: now });
     const first = await svc.getRun(ctx('admin', null, '2026-10-02T19:00'));
     const rv = first.vehicles[0]!;
-    await bus.saveRunVehicle({ ...rv, leaderIds: ['L1'], endsAt: 'last_drop' });
+    await bus.saveRunVehicle({ ...rv, leaderIds: ['L1'], endsAt: 'last_drop', loggedBy: null, carLog: null });
     const next = await svc.getRun(ctx('admin', null, FRI_7PM));
     expect(next.vehicles[0]!.leaderIds).toEqual(['L1']);
     expect(next.vehicles[0]!.endsAt).toBe('church');

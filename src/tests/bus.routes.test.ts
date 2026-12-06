@@ -42,3 +42,16 @@ describe('timeouts', () => {
     expect(UNTIMED_ROUTES.has('POST /bus/run/generate')).toBe(true);
   });
 });
+
+describe('L7 routes', () => {
+  it('registers the L7 writes with a ruling scope', async () => {
+    const { services } = await buildContainer();
+    const routes = buildRoutes(services);
+    for (const k of ['POST /bus/riders/:id/elsewhere']) {
+      const r = routes.find((x) => `${x.method} ${x.path}` === k);
+      expect(r, k).toBeTruthy();
+      expect(r!.auth).toBe(true);
+      expect(r!.scope).toMatchObject({ by: 'ruling' });
+    }
+  });
+});

@@ -3,7 +3,7 @@ import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
 import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
-import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
+import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
@@ -56,6 +56,8 @@ export interface BusService {
   removeOwnCar(ctx: BusCtx, ownerLeaderId?: string | null): Promise<void>;
   moveRider(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView & { reordered: boolean }>;
   setDropped(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView>;
+  /** L7 G2-12: free text "dropped elsewhere" for that night; no address row, snapAddress unchanged. */
+  setElsewhere(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView>;
   myCar(ctx: BusCtx): Promise<MyCarView>;
   pendingGuests(ctx: BusCtx): Promise<PendingGuestView[]>;
   linkGuest(ctx: BusCtx, guestId: string, input: unknown): Promise<void>;
@@ -159,6 +161,7 @@ const MoveIn = z.object({ runVehicleId: z.string().nullable().optional(), unpin:
 const MyCarStopsIn = z.object({ riderIds: z.array(z.string()), removeIds: z.array(z.string()) });
 const LinkIn = z.object({ studentId: z.string().min(1) });
 const DroppedIn = z.object({ dropped: z.boolean(), at: z.string().datetime().optional() });
+const ElsewhereIn = z.object({ note: z.string().trim().max(200).nullable() });
 // Past-night correction (oversight/admin): every field optional; only what actually changes is logged.
 const EditPastIn = z.object({
   runVehicleId: z.string().min(1).nullable().optional(), droppedAt: z.string().datetime().nullable().optional(),
@@ -299,7 +302,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned,
       name: r.name, grade: r.grade, gender: r.gender, address: suburbOnly(r.address), placeId: null,
       consent: { year: r.consent.year, current: r.consent.current },
-      droppedAt: r.droppedAt, droppedBy: r.droppedBy } as BusRiderView;
+      droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: null } as BusRiderView; // L7: free text may hold an address
   }
   /** F4 (review 2026-10-16): a driver's end address is their home. A "My car only" leader gets it blanked
    *  on every car but its own (grade/quad logins keep it: Car setup is open to them). */
@@ -479,7 +482,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       stopOrder: r.stopOrder, pinned: r.pinned, name: r.snapName, grade: r.snapGrade, gender: r.snapGender,
       address: r.snapAddress, placeId: r.snapPlaceId,
       consent: cv ? cv(r, r) : { year: 0, current: false },
-      droppedAt: r.droppedAt, droppedBy: r.droppedBy };
+      droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: r.droppedElsewhere };
   }
 
   /** `ridersIn`: the caller's own ridingOf(runId) read, so one request reads the riders once. */
@@ -494,13 +497,15 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const eligibility = eligibilityOf(leaderIds.map((id) => genderOf(byId.get(id)?.gender ?? null)));
       // Task 7 (owner): replaces the old "Only 1 girl" chip — flags a car holding >=1 girl
       // rider with no female leader. Hand placement (Move) doesn't enforce the hard rule, so
-      // this is purely informational for the run view.
-      const hasGirl = riders.some((r) => r.runVehicleId === v.id && r.snapGender === 'female');
+      // this is purely informational for the run view. L7: the same rule as the car log's 'female' warning.
+      const girls = riders.filter((r) => r.runVehicleId === v.id && r.snapGender === 'female')
+        .map((r) => ({ id: r.id, gender: r.snapGender, consentOk: true }));
+      const { carLog: _log, loggedBy: _by, ...row } = v; // L7 3.5: the log's content stays off shared views
       return {
-        ...v, leaderIds, capacity: capacityOf(v.seats, leaderIds.length), eligibility,
+        ...row, leaderIds, capacity: capacityOf(v.seats, leaderIds.length), eligibility,
         // A finished night names who drove from the snapshot, so a since-deleted leader still shows.
         leaderNames: past ? leaderNamesOf(v, new Map(all.map((l) => [l.id, l.fullName]))) : leaderIds.map((id) => byId.get(id)!.fullName),
-        needsFemaleLeader: hasGirl && !eligibility.female && !isBus(v), // BUS-2: no gender rule on a bus
+        needsFemaleLeader: carWarnings({ adults: leaderIds.length, femaleAdult: eligibility.female, bus: isBus(v) }, girls).some((w) => w.kind === 'female'), // BUS-2: no gender rule on a bus
       };
     });
   }
@@ -611,7 +616,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     if (!seat) throw new BadRequestError(NO_BUS_NO_HOME);
     // Re-adding someone who was taken off tonight revives their "not riding" row (unique per run+person).
     const revive = async (r: BusRunRider) => (r.notRiding
-      ? { ...OFF_CAR, notRiding: false, noShow: false, droppedAt: null, droppedBy: null, addedBy: await whoLabel(ctx), addedAt: nowIso() } : {});
+      ? { ...OFF_CAR, notRiding: false, noShow: false, droppedAt: null, droppedBy: null, droppedElsewhere: null, addedBy: await whoLabel(ctx), addedAt: nowIso() } : {});
     const patch = { studentId: v.studentId ?? null, guestId: v.guestId ?? null,
       snapName: name, snapGrade: grade, snapGender: gender,
       ...(addr ? { addressId: addr.id, ...seat } : {}) };
@@ -1431,6 +1436,18 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // 2026-10-15 (operator): any Bus login can mark a drop-off on any car.
       const saved = await bus.saveRunRider({ ...r, droppedAt: v.dropped ? (v.at ?? nowIso()) : null,
         droppedBy: v.dropped ? await whoLabel(ctx) : null });
+      await touch(ctx, run);
+      const view = riderView(saved, await consentCtx(ctx, c, saved.runId));
+      return isRedactedLeader(ctx, c) ? redactRider(view) : view;
+    },
+    async setElsewhere(ctx, riderId, input) {
+      const c = await gate(ctx, 'bus:use');
+      const v = parseIn(ElsewhereIn, input);
+      const run = await tripRunIfAny(ctx, c);
+      const r = await bus.getRunRider(riderId);
+      if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Rider not found');
+      // As setDropped (operator 15 Oct): any Bus login, any car. No address row, snapAddress and Dropped off unchanged (G2-12).
+      const saved = await bus.saveRunRider({ ...r, droppedElsewhere: v.note || null });
       await touch(ctx, run);
       const view = riderView(saved, await consentCtx(ctx, c, saved.runId));
       return isRedactedLeader(ctx, c) ? redactRider(view) : view;
