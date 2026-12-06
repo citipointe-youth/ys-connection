@@ -329,6 +329,10 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 
 /* Section headers */
 .sh{font-size:var(--f-12);font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0;margin:var(--s5) 0 var(--s2);padding-bottom:4px;border-bottom:1px solid var(--line)}
+.card>.sh:first-child{margin-top:0}
+/* step-6 impeccable #7: one small chevron for folds, not the browser triangle */
+.fold>summary{list-style:none;cursor:pointer;font-size:var(--f-13);font-weight:600;color:var(--ink-2)}.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::before{content:"\203A";display:inline-block;margin-right:6px;transition:transform .2s}.fold[open]>summary::before{transform:rotate(90deg)} /* step-6 impeccable #6: no blank strip above a card's first heading */
 
 /* Empty state */
 .empty{text-align:center;padding:48px 24px;color:var(--ink-2)}
@@ -409,7 +413,8 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .al-err{background:var(--bad-bg);color:#991b1b}
 .al-ok{background:var(--ok-bg);color:#065f46}
 .al-info{background:var(--accent-tint);color:var(--accent-press)}
-.al-warn{background:var(--warn-bg);color:#92400e}
+.al-warn{background:var(--warn-bg);color:#92400e;flex-wrap:wrap}
+.al-warn>textarea.fi{flex:1 1 100%;min-height:36px} /* step-6 impeccable #9: the car-log note on its own full-width line */
 
 /* Login */
 .login-pg{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--navy)}
@@ -1062,6 +1067,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-bn{display:flex;align-items:center;gap:var(--s2);font-size:14px;font-weight:600}
 button.rc-go{padding:0;text-align:left}
 .rc-top{display:flex;align-items:flex-start;gap:var(--s2)}
+.rc-top>.lk-d{white-space:nowrap;flex:none} /* step-6 impeccable #3 */
 .rc-top>.lk-nm{flex:1 1 auto;min-width:0}
 .rc-top>.lk-tag,.rc-top>.chip,.rc-top>.ic-s{flex:none;margin-top:2px}
 .ar-rc{padding:var(--s3);margin:0}
@@ -3634,7 +3640,7 @@ function _contactLineHtml(s) {
   if (c.state === 'dnc') {
     if (r !== 'admin' && r !== 'oversight') return '';
     const nm = 'Matched by name: link them in Matching';
-    return (c.dncSince ? `<div class="ct-line">${esc('since ' + day(c.dncSince))}</div>` : '')
+    return (c.dncSince ? `<div class="ct-line">${esc('Do not contact since ' + day(c.dncSince))}</div>` : '')
       + (c.byName ? `<div class="ct-line">${r === 'admin' ? `<a href="#" onclick="go('link-admin');return false">${nm}</a>` : nm}</div>` : '');
   }
   const t = { ok: ['tick', 'OK to contact'], assumed: ['tick', 'OK to contact · assumed (no parent reply)'],
@@ -5215,7 +5221,7 @@ function _missingLeadersHtml() {
   const m = _aS.missing, rows = (m && m.rows) || [];
   if (!rows.length) return '';
   const n = rows.length + (m.more || 0);
-  return `<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
+  return `<details class="card fold" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
     ${rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)"><span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button></div>`).join('')}
     ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}</details>`;
 }
@@ -6772,7 +6778,7 @@ function _peWords(st) { return st === 'pending' ? ['wait', 'Waiting to send'] : 
 function _peValid(v) { return /^(?:\+?61|0)?4\d{8}$/.test(String(v || '').replace(/[\s-]/g, '')); } // mirrors link-rules.ts auMobile
 function _peSlotHtml(s, f) {
   const P = _PE && _PE.sid === s.id && _PE.field === f ? _PE : null, msg = P && P.msg ? `<div class="btn-err" role="alert">${esc(P.msg)}</div>` : '';
-  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
+  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" placeholder="${f === 'mobile' ? 'Mobile number' : 'Parent number'}" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
   const st = P ? P.state : ((s.phoneEdit && s.phoneEdit.open && s.phoneEdit.open[f]) || {}).status;
   if (!st) return '';
   const w = _peWords(st);
@@ -6882,9 +6888,9 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
     <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div></div>` : ''}
     ${two ? '</div></div>' : ''}
 
-    <div style="display:flex;gap:8px;margin-top:4px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
       ${_prayersOn() ? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal('${s.id}')">${icS('plus')} Prayer</button>` : ''}
-      ${inPane ? '<button class="btn btn-secondary btn-sm" onclick="_stuPaneClose()">Close</button>' : '<button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>'}
+      ${inPane ? '<button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="_stuPaneClose()">Close</button>' : '<button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="closeModal()">Close</button>'}
     </div>`;
 }
 
@@ -11428,13 +11434,13 @@ function renderNewYouth() {
       <div${rest}>${input('lastName', 'Last name', 'autocapitalize="words"')}
       <div class="fg"><label class="fl" for="ny-dob">Date of birth</label><input class="fi" id="ny-dob" value="${esc(k.dobText != null ? k.dobText : _nyDobShow(k.dob))}" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10" autocomplete="off" aria-describedby="ny-dob-err" oninput="_nyDobInput(this)"><div class="fl" id="ny-dob-err" role="alert" style="color:var(--bad)"></div></div>
       ${input('school', 'School')}${input('mobile', 'Mobile', 'type="tel" inputmode="tel"')}
-      <details id="ny-addr"><summary>Address (optional)</summary>
+      <details class="fold" id="ny-addr"><summary>Address (optional)</summary>
         <div class="fg"><input class="fi" id="ny-street" placeholder="Street" value="${esc(addr.street || '')}"></div>
         <div class="fg"><input class="fi" id="ny-suburb" placeholder="Suburb" value="${esc(addr.suburb || '')}"></div>
         <div class="fg"><input class="fi" id="ny-state" placeholder="State" value="${esc(addr.state || ((S.settings && S.settings.ministryConfig && S.settings.ministryConfig.elvanto) || {}).state || '')}"></div>
         <div class="fg"><input class="fi" id="ny-postcode" placeholder="Postcode" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="${esc(addr.postcode || '')}" aria-describedby="ny-postcode-err" onblur="_nyBlur(this)"><div class="fl" id="ny-postcode-err" role="alert" style="color:var(--bad)"></div></div>
       </details>
-      <details><summary>Medical (optional)</summary>
+      <details class="fold"><summary>Medical (optional)</summary>
         ${ticks('ny-allergy', NY_ALLERGIES, k.allergies)}${ticks('ny-condition', NY_CONDITIONS, k.conditions)}
         <div class="fg"><label class="fl" for="ny-medicalNotes">Other allergies or instructions</label><textarea class="ft" id="ny-medicalNotes" rows="2">${val('medicalNotes')}</textarea></div>
       </details></div>
@@ -16225,7 +16231,7 @@ function _hubPage() {
   return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
     + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? (I.hubWeek && I.hubWeek.y > 1 ? 'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y : 'Updating…') + (I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
     + `<div class="tbbar" role="group" aria-label="Show">${[['cur', 'Current week'], ['last', 'Last week'], ['all', 'All']].map(([k, l]) => `<button type="button" class="tbbtn ${_hubWk() === k ? 'on' : ''}" aria-pressed="${_hubWk() === k}" onclick="_hubSetWk('${k}')">${esc(l)}</button>`).join('')}</div>`
-    + (wd ? `<div class="strip"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">This week</button></div>` : '')
+    + (wd ? `<div style="margin-bottom:var(--s3)"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">Open this week's sheet</button></div>` : '')
     + _ikBanner(st, null) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '')
     + `<div id="hub-res">${_hubBodyHtml()}</div>` + (_ikModuleOn() ? _ikConsentHelp() : ''); // the help is the intake consent rules
 }
@@ -18672,10 +18678,11 @@ function _busCarLogHtml(mc) {
   const status = log ? `Saved ${_busFmtTime(log.savedAt)} by ${log.savedBy || log.loggedBy || ''}` : 'Save the car log before you drive off.';
   const warns = (mc.warnings || []).map((w) => {
     const k = w.kind + ':' + (w.riderId || ''), note = d && k in d.warn ? d.warn[k] : w.note;
-    const text = w.kind === 'consent' ? `No bus consent ${_busToday().slice(0, 4)}: ${names.get(w.riderId) || ''}` : _busWarnText(w.kind);
+    const nm = names.get(w.riderId), yr = _busToday().slice(0, 4);
+    const text = w.kind === 'consent' ? (nm ? `${nm}: no bus consent ${yr}` : `No bus consent ${yr}`) : _busWarnText(w.kind);
     return `<div class="alert al-warn">${icS('alert')} ${esc(text)}${note == null
       ? ` <button type="button" class="btn btn-ghost btn-sm" onclick="busLogDraft('${k}', ''); renderBus()">Log info</button>`
-      : `<textarea class="fi" maxlength="300" placeholder="What was done about it" aria-label="What was done about it" oninput="busLogDraft('${k}', this.value)">${esc(note)}</textarea>`}</div>`;
+      : `<textarea class="fi" rows="1" maxlength="300" placeholder="What was done about it" aria-label="What was done about it" oninput="busLogDraft('${k}', this.value)">${esc(note)}</textarea>`}</div>`;
   }).join('');
   return `<div class="card">
     <div class="card-title">Car log</div>
