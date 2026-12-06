@@ -1,0 +1,94 @@
+// L5 (G1): pure rules for the new person record. No I/O; every function is a unit-test seam (L5-design 4).
+import { createHash } from 'node:crypto';
+import { gradeBands, quadLabelFor } from '../core/types/enums';
+import type { NoticeQuad } from '../core/entities/notice';
+import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
+import type { Actor } from '../core/entities/user';
+import type { Leader } from '../core/entities/leader';
+import { cohortScoped, quadGenderOf, quadGradesOf, seesAll, type StructureScope } from './access-control';
+import { brisbaneToday, nameKey, serviceDay, addDays } from './link-rules';
+import { computeTerms, saturdayOf } from './terms';
+
+export const NAME_KEEP_DAYS = 30;
+export const RECORD_KEEP_DAYS = 400;
+export const NUDGE_FROM = '08:00';
+export const NUDGE_TO = '11:59';
+export const STATS_PEOPLE_MAX = 100;
+export const UNMATCHED_CANDIDATES_MAX = 10;
+export const NEWP_PUSH_WAIT_MS = 2000;
+
+export interface NewPersonCard {
+  id: string; firstName: string; grade: number; quads: NoticeQuad[];
+  state: 'early' | 'sent' | 'matched'; returning: boolean; createdAt: string;
+  onWay: { leaderId: string; name: string; how: 'accept' | 'assign' }[]; // live rows, oldest first
+}
+export interface QuadStats { quad: NoticeQuad; label: string; lastWeek: number; term: number; returning: number; notConnected: number }
+export interface NewPeopleSummary { quads: QuadStats[]; tonight: { n: number; names: string[] } }
+export interface NewPeopleStats { quads: (QuadStats & { people: (NewPersonCard & { flows: { flowName: string; stepName: string }[] })[] })[] }
+export interface UnmatchedRow {
+  id: string; firstName: string; grade: number; gender: 'm' | 'f' | null; sentAt: string;
+  candidates: { personId: string; name: string; grade: number | null }[];
+}
+
+/** G1-1: the quads a record belongs to. 'm'/'f' = one quad; null = both quads of the bracket (b first); outside both bands = []. */
+export function newPersonQuads(grade: number, gender: 'm' | 'f' | null, structure?: StructureScope): NoticeQuad[] {
+  const { junior, senior } = gradeBands(structure);
+  const pair: NoticeQuad[] = junior.includes(grade) ? ['b79', 'g79'] : senior.includes(grade) ? ['b1012', 'g1012'] : [];
+  return gender == null ? pair : pair.filter((q) => (gender === 'f') === q.startsWith('g'));
+}
+
+/** G1-8: an early record (never sent) is dead from midnight site time after the day it was made. */
+export function isExpired(rec: Pick<NewPerson, 'sentAt' | 'createdAt'>, now: Date, tz: string): boolean {
+  return rec.sentAt === null && brisbaneToday(new Date(rec.createdAt), tz) < brisbaneToday(now, tz);
+}
+
+/** L5-1: sha256 hex of the folded first + last name (equality match only). */
+export function nameKeyHash(first: string, last: string): string {
+  return createHash('sha256').update(nameKey(first, last)).digest('hex');
+}
+
+/** L5-design 7.1. myLive = the actor's leaderId holds a live row on the record. */
+export function canSeeNewPerson(actor: Actor, quads: readonly NoticeQuad[], myLive: boolean): boolean {
+  if (seesAll(actor)) return true;
+  if (cohortScoped(actor)) return !!actor.quad && quads.includes(actor.quad as NoticeQuad);
+  if (actor.role === 'leader') return myLive;
+  return false;
+}
+
+/** Active, and for one of the record's quads: gender fits and the leader's grades meet the quad's bracket ([] fails). */
+export function assignable(leader: Pick<Leader, 'active' | 'gender' | 'grades'>, quads: readonly NoticeQuad[], structure?: StructureScope): boolean {
+  if (!leader.active) return false;
+  return quads.some((q) => leader.gender === quadGenderOf(q) && leader.grades.some((g) => quadGradesOf(q, structure).includes(g)));
+}
+
+/** The service week a site date falls in: weeks start the day after the service day. */
+export function weekStart(ymd: string, svcDow: number): string {
+  return saturdayOf(ymd, svcDow);
+}
+
+const live = (r: NewPersonLeader) => r.letGoAt === null;
+
+/**
+ * L5-design 8.1, one entry per quad present in the records. A record counts in each of its quads. Dates are service days
+ * (site time, a 00:30 check-in counts to the night before). termDates = the valid service session dates; the current term
+ * runs from its first week to now. No current term: every record counts.
+ */
+export function quadStats(records: NewPerson[], rows: NewPersonLeader[], now: Date, tz: string, termDates: string[], termGapDays: number,
+  svcDow: number, structure?: StructureScope): QuadStats[] {
+  const liveOf = new Set(rows.filter(live).map((r) => r.newPersonId));
+  const cur = computeTerms(termDates.map((d) => saturdayOf(d, svcDow)), termGapDays).current;
+  const lastWeek = addDays(weekStart(serviceDay(now, tz), svcDow), -7);
+  const out = new Map<NoticeQuad, QuadStats>();
+  for (const r of records) {
+    const wk = weekStart(serviceDay(new Date(r.createdAt), tz), svcDow);
+    const inTerm = !cur || wk >= cur.startDate, connected = liveOf.has(r.id);
+    for (const q of newPersonQuads(r.grade, r.gender, structure)) {
+      const s = out.get(q) ?? { quad: q, label: quadLabelFor(q), lastWeek: 0, term: 0, returning: 0, notConnected: 0 };
+      out.set(q, s);
+      if (connected && wk === lastWeek) s.lastWeek++;
+      if (connected && inTerm) { s.term++; if (r.returning) s.returning++; }
+      if (!connected && inTerm && r.sentAt) s.notConnected++;
+    }
+  }
+  return [...out.values()];
+}
