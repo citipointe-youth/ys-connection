@@ -3534,7 +3534,8 @@ function _callRowHtml(raw, firstName, isParent) {
   const fn = String(firstName || '');
   const def = isParent ? 'Hey, ' + fn + "'s leader here, " : 'Hey ' + fn + ' ';
   const tpl = _myCustomSmsTemplate();
-  const a = (cls, href, label) => `<a class="btn ${cls}" href="${esc(href)}" onclick="closeModal()">${label}</a>`;
+  // setTimeout: with Reduce Motion closeModal empties the root at once, and a detached <a> never follows its href (T5 #1).
+  const a = (cls, href, label) => `<a class="btn ${cls}" href="${esc(href)}" onclick="setTimeout(closeModal)">${label}</a>`;
   const tplBtn = tpl ? a('btn-secondary', _smsHref(d, _fillSmsTemplate(tpl, fn)), 'Msg template')
     : `<button type="button" class="btn btn-secondary" onclick="_smsTplFirst('${d}')">Msg template</button>`;
   _callNames[d] = fn; // the handler looks the name up by number (ids only in on*= handlers, SY-01)

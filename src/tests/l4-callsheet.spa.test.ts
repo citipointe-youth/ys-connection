@@ -38,6 +38,26 @@ describe('L4 T5 call sheet', () => {
     f.callSheet('s1');
     expect(f.__m.html).toContain('call-row');
   });
+  it('links never close the sheet synchronously (Reduce Motion would detach the <a> before it navigates, T5 #1)', () => {
+    const h = mk('Hi <first name>')._callSheetHtml(S1);
+    const links = h.match(/<a [^>]*>/g) || [];
+    expect(links.length).toBeGreaterThan(0);
+    for (const l of links) expect(l).toContain('onclick="setTimeout(closeModal)"');
+  });
+  it('T5 nit 6: no numbers -> no sheet; quote/amp in name keeps the href; DNC via callSheet keeps its buttons', () => {
+    const f = mk();
+    f._sS.students.push({ ...S1, id: 's2', mobile: null, parentPhone: null });
+    f.callSheet('s2');
+    expect(f.__m.html).toBe('');
+    const h = mk('Hi <first name> & "co"')._callSheetHtml({ ...S1, firstName: "O'Dummy" });
+    const m = h.match(/href="(sms:[^"]*)"[^>]*>Msg template</);
+    expect(decodeURIComponent(m![1].replace(/&amp;/g, '&'))).toContain(`Hi O'Dummy & "co"`);
+    const g = mk();
+    g._sS.students.push({ ...S1, dnc: true });
+    g.callSheet('s1');
+    expect(g.__m.html).toContain('Do not contact');
+    expect((g.__m.html.match(/class="call-row"/g) || []).length).toBe(2);
+  });
   it('dnc warning first', () => {
     const h = mk()._callSheetHtml({ ...S1, dnc: true });
     expect(h).toContain('Do not contact');
