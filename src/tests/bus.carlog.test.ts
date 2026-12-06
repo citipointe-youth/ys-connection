@@ -251,7 +251,7 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
     await w.svc.setElsewhere(jr('L1'), w.a.id, { note: 'Corner shop' });
     const run = (await w.svc.getRun(w.admin)).run;
     const edits = await w.bus.listRunEdits([run.id]);
-    expect(edits.map((e) => [e.by, e.detail])).toEqual([['Tom', 'Jess Tran: dropped elsewhere set']]);
+    expect(edits.map((e) => [e.by, e.detail])).toEqual([['Tom', 'Jess Tranfake: dropped elsewhere set']]);
     expect(JSON.stringify(edits)).not.toContain('Corner shop');
   });
   it('fable #3: a save made from an older log is refused (409) and the newer log stays', async () => {

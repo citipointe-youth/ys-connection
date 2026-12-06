@@ -591,9 +591,9 @@ describe('operator 2026-10-23: _busRosterHtml sorts tonight riders by first name
      function _busSuburb(a) { return a; } function _busWhere(r) { return r.address; } function _busChipRow() { return ''; } function _busConsentChip() { return ''; } function _busConsentHintHtml() { return ''; } function _busConsentStatusHtml() { return ''; } function _busPinChip() { return ''; } function _busCarColour() { return '#000'; }
      function _busHitsHtml() { return ''; } function _busPastHtml() { return ''; } function _busGradeChip() { return ''; }`;
     const riders = [
-      { id: 'a', name: 'Zed Ng', gender: 'male', grade: 7 }, { id: 'b', name: 'amy Lee', gender: 'female', grade: 11 },
-      { id: 'c', name: 'Amy Kim', gender: 'male', grade: null }, { id: 'd', name: 'Cat Ode', gender: 'female', grade: 8 },
-      { id: 'e', name: 'Al Tran', gender: null, grade: 7 }, { id: 'f', name: 'ben Hall', gender: 'male', grade: 7 }];
+      { id: 'a', name: 'Zed Ng', gender: 'male', grade: 7 }, { id: 'b', name: 'amy Leefake', gender: 'female', grade: 11 },
+      { id: 'c', name: 'Amy Kimfake', gender: 'male', grade: null }, { id: 'd', name: 'Cat Odefake', gender: 'female', grade: 8 },
+      { id: 'e', name: 'Al Tranfake', gender: null, grade: 7 }, { id: 'f', name: 'ben Hall', gender: 'male', grade: 7 }];
     const prelude = `${stubs}
       const BUS = { search: '', generating: false, view: { run: { readOnly: false, lockBy: null, lockUntil: null }, riders: ${JSON.stringify(riders)}, vehicles: [] } };`;
     const { _busRosterHtml } = loadFns(['_busRosterHtml', '_busLockedBy'], prelude + "function _gradeWord() { return 'Grade'; }", ['_busRosterHtml']);
@@ -873,7 +873,7 @@ describe('_busLoadMap times out and handles an expired session (2026-10-06)', ()
 
 describe('Past riders (Tonight tab)', () => {
   const stubs = `function esc(s) { return String(s); }\nfunction icS(k) { return k; }`;
-  const past = [{ studentId: 's1', guestId: null, addressId: 'a1', name: 'Jess Tran', grade: 9, suburb: 'Carina' }];
+  const past = [{ studentId: 's1', guestId: null, addressId: 'a1', name: 'Jess Tranfake', grade: 9, suburb: 'Carina' }];
   it('renders collapsed by default with a count, and nothing when locked or empty', () => {
     const load = (pastRiders: unknown[], open = false) => loadFns(['_busPastHtml', '_busGradeChip', '_busChipRow', '_busConsentChip', '_busConsentHintHtml', '_busPickupChip'],
       `${stubs}\nconst BUS = { view: { pastRiders: ${JSON.stringify(pastRiders)} }, pastOpen: ${open} };`)._busPastHtml;
@@ -923,7 +923,7 @@ const BUS = { view: { pastRiders: ${JSON.stringify(pastRiders)} }, pastOpen: tru
   });
   it('operator 2026-10-23: a consent-only past rider gets the consent form row pre-selected, and Add posts consentFormId', async () => {
     const sent: unknown[] = [];
-    const cp = [{ studentId: 's3', guestId: null, addressId: null, name: 'Riley Kim', grade: 10, suburb: 'Brisbane City',
+    const cp = [{ studentId: 's3', guestId: null, addressId: null, name: 'Riley Kimfake', grade: 10, suburb: 'Brisbane City',
       consent: { year: 2026, current: true, details: { formId: 'f9', address: { line1: '1 Test St', city: 'Brisbane City' } } } }];
     const { busAddPast, busSavePast, __html } = loadFns(['busAddPast', 'busSavePast', '_busAddressPicker', '_busConsentPickerRow', '_busAddrLabel'],
       `const BUS = { view: { pastRiders: ${JSON.stringify(cp)}, vehicles: [] }, ac: {} };
@@ -1130,7 +1130,7 @@ describe('busRemoveOwnCarFor names the car owner in ?owner= (Task 11, 2026-10-15
 describe('busSaveNewPerson: phone is optional, validated by digit count when present (Task 12)', () => {
   const mk = (phone: string) => {
     const fields: Record<string, { value: string }> = {
-      'np-first': { value: 'Jess' }, 'np-last': { value: 'Tran' }, 'np-grade': { value: '9' }, 'np-phone': { value: phone },
+      'np-first': { value: 'Jess' }, 'np-last': { value: 'Tranfake' }, 'np-grade': { value: '9' }, 'np-phone': { value: phone },
     };
     const prelude = `
       const BUS = { search: '' };
@@ -1140,7 +1140,7 @@ describe('busSaveNewPerson: phone is optional, validated by digit count when pre
       function _busReadAddress() { return { addressId: 'a1' }; } function _busOverMsg() { return ''; }
       function _busQs() { return ''; }
       let __posted = null, __sent = [];
-      const API = { post: async (url, body) => { __posted = body; return { id: 'g1', name: 'Jess Tran' }; } };
+      const API = { post: async (url, body) => { __posted = body; return { id: 'g1', name: 'Jess Tranfake' }; } };
       async function _busSend(m, p, b) { __sent.push([m, p, b]); }
       function closeModal() {}
       function toast(m) { globalThis.__toast = m; }
@@ -1154,7 +1154,7 @@ describe('busSaveNewPerson: phone is optional, validated by digit count when pre
     await busSaveNewPerson();
     expect(__state().posted.phone).toBeNull();
     expect(__state().sent).toHaveLength(1);
-    expect(__state().toastMsg).toBe('Jess Tran added'); // I10: the server's tidied name
+    expect(__state().toastMsg).toBe('Jess Tranfake added'); // I10: the server's tidied name
   });
   it('rejects a phone with fewer than 8 digits', async () => {
     const { busSaveNewPerson, __state } = mk('1234');
@@ -1176,7 +1176,7 @@ describe('_busNewPeopleCard shows "same phone" for a byPhone suggestion (Task 14
   const mk = (byPhone: boolean) => {
     const prelude = `
       const BUS = { view: { pendingNewPeople: 1 }, pending: [{ id: 'p1', name: 'New Kid', grade: 9, phone: '0412345678',
-        createdAt: '2026-10-01T00:00:00.000Z', suggestions: [{ name: 'Jess Tran', grade: 9, studentId: 's1', byPhone: ${byPhone} }] }] };
+        createdAt: '2026-10-01T00:00:00.000Z', suggestions: [{ name: 'Jess Tranfake', grade: 9, studentId: 's1', byPhone: ${byPhone} }] }] };
       function esc(s) { return String(s); }
       function icS(k) { return ''; }
       function L(k) { return k; }
@@ -1184,10 +1184,10 @@ describe('_busNewPeopleCard shows "same phone" for a byPhone suggestion (Task 14
     return loadFns(['_busNewPeopleCard', 'fmtDay'], prelude)._busNewPeopleCard();
   };
   it('adds "— same phone" when the match is by phone', () => {
-    expect(mk(true)).toContain('Is this Jess Tran (Y9) — same phone?');
+    expect(mk(true)).toContain('Is this Jess Tranfake (Y9) — same phone?');
   });
   it('omits it for a plain name/grade match', () => {
-    expect(mk(false)).toContain('Is this Jess Tran (Y9)?');
+    expect(mk(false)).toContain('Is this Jess Tranfake (Y9)?');
     expect(mk(false)).not.toContain('same phone');
   });
 });
@@ -1697,7 +1697,7 @@ describe('R19-L3 poll follows the trip date', () => {
 });
 
 describe('BUS-1 Log a trip sheet (address optional, 4 taps)', () => {
-  const pickPrelude = (addresses: string) => `const BUS = { ocHits: [{ kind: 'student', id: 's1', name: 'Jess Tran', addresses: ${addresses} }],
+  const pickPrelude = (addresses: string) => `const BUS = { ocHits: [{ kind: 'student', id: 's1', name: 'Jess Tranfake', addresses: ${addresses} }],
     ocDraft: { car: null, riderIds: [], newRiders: [] }, ocSearch: 'je' };
     let __sheet = 0; function busOwnCarSheet() { __sheet++; } function _busOcSyncDraft() {} function modal() { throw new Error('no modal'); }
     function _busAddrLabel(a) { return a.label; } function __s() { return { d: BUS.ocDraft, sheet: __sheet, q: BUS.ocSearch }; }`;
@@ -1827,7 +1827,7 @@ describe('BUS-1 Log a trip sheet (address optional, 4 taps)', () => {
     expect(f.__d().newRiders[0]).toMatchObject({ newAddress: { address: '9 C St' }, addrLabel: '9 C St' });
   });
   // A saved trip on the Trip logging tab (R19-U11 / U14 harness).
-  const tripView = (rv: string, stops = "[{ id: 's1', name: 'Jess Tran', address: '', grade: 9 }]", extra = '') => loadFns(['_busMyCarHtml', '_busTripDate', '_busLocalNow', '_busSuburb'], `
+  const tripView = (rv: string, stops = "[{ id: 's1', name: 'Jess Tranfake', address: '', grade: 9 }]", extra = '') => loadFns(['_busMyCarHtml', '_busTripDate', '_busLocalNow', '_busSuburb'], `
     const BUS = { tripDate: '2026-10-14', view: { leaders: [{ id: 'L1', name: 'Amy' }] },
       myCar: { churchAddress: '', vehicle: ${rv}, stops: ${stops} } };
     const S = { user: { role: 'quad', quad: 'b79' } };
@@ -2191,11 +2191,11 @@ describe('busExportHist Type column', () => {
       const _ensureXlsx = async () => {}; const toast = () => {}; const _busLocalNow = () => '2026-10-18T10:00';
       const BUS = { histPeople: [], histTrip: new Set(['r1']), hist: {
         nights: [{ id: 'r1', date: '2026-10-14', trip: true, leaders: [] }, { id: 'r2', date: '2026-10-16', trip: false, leaders: [] }],
-        rides: [{ runId: 'r1', date: '2026-10-14', name: 'Jess Tran', leaders: [] }, { runId: 'r2', date: '2026-10-16', name: 'Sam Lee', leaders: [] }] } };`;
+        rides: [{ runId: 'r1', date: '2026-10-14', name: 'Jess Tranfake', leaders: [] }, { runId: 'r2', date: '2026-10-16', name: 'Sam Leefake', leaders: [] }] } };`;
     const { busExportHist, sheets } = loadFns(['busExportHist', '_busByRun', '_busNotLogged', '_busFmtTime'], prelude, ['busExportHist', 'sheets']);
     await busExportHist();
     expect(sheets.Nights.slice(1).map((r: unknown[]) => [r[0], r[1]])).toEqual([['Trip', '2026-10-14'], ['Bus night', '2026-10-16']]);
-    expect(sheets.Rides.slice(1).map((r: unknown[]) => [r[0], r[2]])).toEqual([['Trip', 'Jess Tran'], ['Bus night', 'Sam Lee']]);
+    expect(sheets.Rides.slice(1).map((r: unknown[]) => [r[0], r[2]])).toEqual([['Trip', 'Jess Tranfake'], ['Bus night', 'Sam Leefake']]);
   });
 });
 

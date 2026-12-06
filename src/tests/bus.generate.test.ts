@@ -38,14 +38,14 @@ describe('generate', () => {
     await f.svc.generate(f.admin, { mode: 'all' });
     let v = await f.svc.getRun(f.admin);
     const byName = (n: string) => v.riders.find((r) => r.name === n)!;
-    expect(byName('Jess Tran')).toMatchObject({ runVehicleId: b, pinned: true });
-    const samCar = byName('Sam Ode').runVehicleId;
+    expect(byName('Jess Tranfake')).toMatchObject({ runVehicleId: b, pinned: true });
+    const samCar = byName('Sam Odefake').runVehicleId;
     expect(samCar).not.toBeNull();
     await f.rider('s3');
     await f.svc.generate(f.admin, { mode: 'fit' });
     v = await f.svc.getRun(f.admin);
-    expect(byName('Sam Ode').runVehicleId).toBe(samCar);
-    expect(byName('Riley Kim').runVehicleId).not.toBeNull();
+    expect(byName('Sam Odefake').runVehicleId).toBe(samCar);
+    expect(byName('Riley Kimfake').runVehicleId).not.toBeNull();
   });
 
   // Prod 2026-10-06: riders moved to Unassigned by hand were silently skipped, so Generate "worked" but placed no one.
@@ -124,10 +124,10 @@ describe('generate', () => {
     await f.svc.autocomplete(f.admin, '24 Wynnum Rd', 'sess-12345678');
     const sent = JSON.stringify([...rec.calls.solve.map((p) => optimizeToursBody(p)),
       ...rec.calls.autocomplete.map((c) => autocompleteBody(c.input, c.session))]);
-    // Deviation from the brief: a plain substring check on 'Tran' false-positives against
+    // Deviation from the brief: a plain substring check on 'Tranfake' false-positives against
     // optimizeToursBody's own "populateTransitionPolylines" key (Task 1 code, unrelated to the
     // rider's surname) — bound the match so it can't land inside an unrelated identifier.
-    for (const pii of ['Jess', 'Tran', 'Sam', 'Ode', '0412345678', '0499888777', 'Tom', 'Sarah', 'Van'])
+    for (const pii of ['Jess', 'Tranfake', 'Sam', 'Odefake', '0412345678', '0499888777', 'Tom', 'Sarah', 'Van'])
       expect(sent).not.toMatch(new RegExp(`(?<![A-Za-z0-9])${pii}(?![a-z])`));
     expect(sent).not.toMatch(/"(grade|gender|name|phone|mobile)"/i);
   });
@@ -219,7 +219,7 @@ describe('generate', () => {
       await f.car('Van', 8, ['L1', 'L2']);
       await f.rider('s1');
       await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 422, code: 'ROUTING_BAD_ADDRESS',
-        message: "Google can't locate Jess Tran's address — re-pick it from the suggestions (Fix address)." });
+        message: "Google can't locate Jess Tranfake's address — re-pick it from the suggestions (Fix address)." });
     });
     it('names the car whose end address Google could not locate', async () => {
       const f = await busFixture({ routing: stubRouting({ solve: async () => {
@@ -266,7 +266,7 @@ describe('generate', () => {
     // count as placed.
     const res = await f.svc.generate(f.admin, { mode: 'all' });
     expect(res).toMatchObject({ placed: 1, unassigned: 0 });
-    expect((await f.svc.getRun(f.admin)).riders.map((r) => r.name)).toEqual(['Sam Ode']);
+    expect((await f.svc.getRun(f.admin)).riders.map((r) => r.name)).toEqual(['Sam Odefake']);
   });
 
   it('needs a church pin and a running car; grade logins cannot generate', async () => {
@@ -622,7 +622,7 @@ describe('Bus Lock (I11)', () => {
     await f.svc.generate(f.admin, { mode: 'fit' });
     const v = await f.svc.getRun(f.admin);
     expect(v.riders.filter((r) => r.runVehicleId === a).map((r) => [r.id, r.stopOrder])).toEqual(before);
-    expect(v.riders.filter((r) => ['Riley Kim', 'Mia Lee'].includes(r.name)).every((r) => r.runVehicleId === b)).toBe(true);
+    expect(v.riders.filter((r) => ['Riley Kimfake', 'Mia Leefake'].includes(r.name)).every((r) => r.runVehicleId === b)).toBe(true);
   });
   it("Generate all leaves a locked car's unpinned riders in place", async () => {
     const rec = recordingRouting();

@@ -40,7 +40,7 @@ describe('roster', () => {
   it('grade login can add; leader login cannot', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '24 Wynnum Rd, Carina QLD 4152, Australia' , placeId: 'fake:24-wynnum-rd-carina-qld-' } });
-    expect(r.name).toBe('Jess Tran');
+    expect(r.name).toBe('Jess Tranfake');
     await expect(svc.addRider(ctx('leader'), { studentId: 's2', newAddress: { address: '1 A St, Bulimba' , placeId: 'fake:1-a-st-bulimba' } })).rejects.toMatchObject({ statusCode: 403 });
   });
   it('adding the same student twice updates instead of duplicating', async () => {
@@ -55,7 +55,7 @@ describe('roster', () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina' , placeId: 'fake:1-a-st-carina' } });
     const hits = await svc.search(ctx('quad'), 'tran');
-    expect(hits[0]).toMatchObject({ kind: 'student', id: 's1', name: 'Jess Tran', grade: 9, gender: 'female' });
+    expect(hits[0]).toMatchObject({ kind: 'student', id: 's1', name: 'Jess Tranfake', grade: 9, gender: 'female' });
     expect(hits[0]!.addresses[0]!.label).toBe('Home');
     expect(Object.keys(hits[0]!)).not.toContain('mobile');
   });
@@ -95,7 +95,7 @@ describe('roster', () => {
     await Promise.all([bus.init(), students.init(), leaders.init(), settings.init()]);
     await settings.updateSettings({ ministryConfig: mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS,
       { modules: { busMinistry: true } }) });
-    await students.save(student('s1', 'Jess', 'Tran', 9, 'female'));
+    await students.save(student('s1', 'Jess', 'Tranfake', 9, 'female'));
     const svc = makeBusService(bus, students, leaders, settings);
     const asGrade: BusCtx = { actor: actor('quad'), asLeaderId: null, localNow: FRI_7PM };
     const asAdmin: BusCtx = { actor: actor('admin'), asLeaderId: null, localNow: FRI_7PM };
@@ -169,7 +169,7 @@ describe('my car', () => {
     await t.svc.moveRider(t.ctx('admin'), t.b.id, { runVehicleId: t.rvId });
     await t.students.delete('s2');
     const mine = await t.svc.myCar(t.ctx('quad', 'L1'));
-    expect(mine.stops.map((s) => [s.name, s.mobile])).toEqual([['Jess Tran', '0412345678'], ['Sam Ode', null]]);
+    expect(mine.stops.map((s) => [s.name, s.mobile])).toEqual([['Jess Tranfake', '0412345678'], ['Sam Odefake', null]]);
     const notMine = await t.svc.myCar(t.ctx('quad', 'L2'));
     expect(notMine.vehicle).toBeNull();
   });
@@ -272,11 +272,11 @@ describe('own-car newRiders (junior leader, bus:use only, 2026-10-07)', () => {
 describe('guest linking', () => {
   it('exactly one name match links and moves addresses; ambiguous ones become suggestions', async () => {
     const t = await setup();
-    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Riley', lastName: 'Kim', grade: 10, gender: 'male', phone: '0400000000' });
+    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Riley', lastName: 'Kimfake', grade: 10, gender: 'male', phone: '0400000000' });
     await t.svc.addRider(t.ctx('quad'), { guestId: g.id, newAddress: { label: 'Home', address: '3 C St, Wynnum' , placeId: 'fake:3-c-st-wynnum' } });
-    const g2 = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Jessi', lastName: 'Tran', grade: 9, gender: 'female', phone: '0400000001' });
-    await t.students.save(student('s4', 'Jessica', 'Tran', 9, 'female'));
-    expect((await t.svc.linkGuestsAfterImport()).linked).toBe(1);   // Riley Kim ↔ s3
+    const g2 = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Jessi', lastName: 'Tranfake', grade: 9, gender: 'female', phone: '0400000001' });
+    await t.students.save(student('s4', 'Jessica', 'Tranfake', 9, 'female'));
+    expect((await t.svc.linkGuestsAfterImport()).linked).toBe(1);   // Riley Kimfake ↔ s3
     expect((await t.bus.listAddresses({ studentId: 's3' }))[0]!.label).toBe('Home');
     const pending = await t.svc.pendingGuests(t.ctx('oversight'));
     expect(pending.map((p) => p.id)).toEqual([g2.id]);
@@ -286,23 +286,23 @@ describe('guest linking', () => {
   // Task 2 (owner): "New people from Bus Ministry" must also suggest a student whose OWN mobile
   // or parent phone matches the guest's phone — not just a last-name/first-name-prefix match.
   it('Task 2: matches by phone (mobile), even with no name overlap at all', async () => {
-    const t = await setup(); // s1 'Jess Tran' seeded with mobile '0412345678'
+    const t = await setup(); // s1 'Jess Tranfake' seeded with mobile '0412345678'
     const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Random', lastName: 'Walker', grade: 9, gender: 'female', phone: '+61 412 345 678' });
     const pending = await t.svc.pendingGuests(t.ctx('oversight'));
-    expect(pending.find((p) => p.id === g.id)!.suggestions).toEqual([{ studentId: 's1', name: 'Jess Tran', grade: 9, byPhone: true }]);
+    expect(pending.find((p) => p.id === g.id)!.suggestions).toEqual([{ studentId: 's1', name: 'Jess Tranfake', grade: 9, byPhone: true }]);
   });
   it('Task 2: matches by parent phone too, leading 0/61 normalised the same way', async () => {
     const t = await setup();
     await t.students.save({ ...(await t.students.findById('s2'))!, parentPhone: '0433222111' });
     const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Random', lastName: 'Other', grade: 8, gender: 'male', phone: '61433222111' });
     const pending = await t.svc.pendingGuests(t.ctx('oversight'));
-    expect(pending.find((p) => p.id === g.id)!.suggestions).toEqual([{ studentId: 's2', name: 'Sam Ode', grade: 8, byPhone: true }]);
+    expect(pending.find((p) => p.id === g.id)!.suggestions).toEqual([{ studentId: 's2', name: 'Sam Odefake', grade: 8, byPhone: true }]);
   });
   it('Task 2: a student matching both by phone and by name is listed once, flagged byPhone', async () => {
     const t = await setup();
-    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Jess', lastName: 'Tran', grade: 9, gender: 'female', phone: '0412345678' });
+    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Jess', lastName: 'Tranfake', grade: 9, gender: 'female', phone: '0412345678' });
     const pending = await t.svc.pendingGuests(t.ctx('oversight'));
-    expect(pending.find((p) => p.id === g.id)!.suggestions).toEqual([{ studentId: 's1', name: 'Jess Tran', grade: 9, byPhone: true }]);
+    expect(pending.find((p) => p.id === g.id)!.suggestions).toEqual([{ studentId: 's1', name: 'Jess Tranfake', grade: 9, byPhone: true }]);
   });
 });
 
@@ -341,11 +341,11 @@ describe('createGuest input validation (C2)', () => {
     const { svc, bus, ctx } = await setup();
     const g1 = await svc.createGuest(ctx('quad'), { firstName: 'Noor', lastName: 'Ali', grade: 8, gender: 'female', phone: '' });
     expect((await bus.getGuest(g1.id))!.phone).toBeNull();
-    const g2 = await svc.createGuest(ctx('quad'), { firstName: 'Sam', lastName: 'Lee', grade: 8, gender: 'male' });
+    const g2 = await svc.createGuest(ctx('quad'), { firstName: 'Sam', lastName: 'Leefake', grade: 8, gender: 'male' });
     expect((await bus.getGuest(g2.id))!.phone).toBeNull();
     await expect(svc.createGuest(ctx('quad'), { firstName: 'Joy', lastName: 'Park', grade: 8, gender: 'female', phone: '12345' }))
       .rejects.toMatchObject({ statusCode: 400, message: 'Check the phone number' });
-    const g3 = await svc.createGuest(ctx('quad'), { firstName: 'Lee', lastName: 'Park', grade: 8, gender: 'male', phone: '+61 412 345 678' });
+    const g3 = await svc.createGuest(ctx('quad'), { firstName: 'Leefake', lastName: 'Park', grade: 8, gender: 'male', phone: '+61 412 345 678' });
     expect((await bus.getGuest(g3.id))!.phone).toBe('+61 412 345 678');
   });
 });
@@ -422,9 +422,9 @@ describe('history excludes tonight and any future run (M5)', () => {
 describe('linking a walk-in deletes the guest row (I3)', () => {
   it('linkGuestsAfterImport removes the linked guest so its phone number does not linger', async () => {
     const t = await setup();
-    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Riley', lastName: 'Kim', grade: 10, gender: 'male', phone: '0400000000' });
+    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Riley', lastName: 'Kimfake', grade: 10, gender: 'male', phone: '0400000000' });
     await t.svc.addRider(t.ctx('quad'), { guestId: g.id, newAddress: { address: '3 C St, Wynnum' , placeId: 'fake:3-c-st-wynnum' } });
-    expect((await t.svc.linkGuestsAfterImport()).linked).toBe(1); // Riley Kim <-> s3
+    expect((await t.svc.linkGuestsAfterImport()).linked).toBe(1); // Riley Kimfake <-> s3
     expect(await t.bus.getGuest(g.id)).toBeNull();
   });
 });
@@ -433,7 +433,7 @@ describe('linking into a run where the student already has a rider (I4)', () => 
   it('drops the duplicate walk-in row instead of a raw unique-constraint error', async () => {
     const t = await setup();
     const real = await t.svc.addRider(t.ctx('quad'), { studentId: 's3', newAddress: { address: '3 C St, Wynnum' , placeId: 'fake:3-c-st-wynnum' } });
-    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Riley', lastName: 'Kim', grade: 10, gender: 'male', phone: '0400000000' });
+    const g = await t.svc.createGuest(t.ctx('quad'), { firstName: 'Riley', lastName: 'Kimfake', grade: 10, gender: 'male', phone: '0400000000' });
     await t.svc.addRider(t.ctx('quad'), { guestId: g.id, newAddress: { label: 'Home', address: '9 D St, Wynnum' , placeId: 'fake:9-d-st-wynnum' } });
     expect((await t.svc.getRun(t.ctx('admin'))).riders).toHaveLength(2);
     expect((await t.svc.linkGuestsAfterImport()).linked).toBe(1);
@@ -457,14 +457,14 @@ describe('linking into a run where the student already has a rider (I4)', () => 
     await Promise.all([bus.init(), students.init(), leaders.init(), settings.init()]);
     await settings.updateSettings({ ministryConfig: mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS,
       { modules: { busMinistry: true } }) });
-    await students.save(student('s1', 'Jess', 'Tran', 9, 'female'));
-    await students.save(student('s2', 'Sam', 'Ode', 8, 'male'));
+    await students.save(student('s1', 'Jess', 'Tranfake', 9, 'female'));
+    await students.save(student('s2', 'Sam', 'Odefake', 8, 'male'));
     const svc = makeBusService(bus, students, leaders, settings);
     const now = '2026-01-01T00:00:00.000Z';
     const mkGuest = (id: string, first: string, last: string, grade: number, gender: 'male' | 'female', phone: string): BusGuest =>
       ({ id, firstName: first, lastName: last, grade, gender, phone, linkedStudentId: null, dismissed: false, createdAt: now, lastRiddenAt: null });
-    await bus.saveGuest(mkGuest('bad', 'Jess', 'Tran', 9, 'female', '0400000000'));
-    await bus.saveGuest(mkGuest('good', 'Sam', 'Ode', 8, 'male', '0400000001'));
+    await bus.saveGuest(mkGuest('bad', 'Jess', 'Tranfake', 9, 'female', '0400000000'));
+    await bus.saveGuest(mkGuest('good', 'Sam', 'Odefake', 8, 'male', '0400000001'));
     const result = await svc.linkGuestsAfterImport();
     expect(result.linked).toBe(1); // 'good' linked despite 'bad' failing
     expect(await bus.getGuest('good')).toBeNull();
@@ -627,7 +627,7 @@ describe('Task 5: removing a rider fully deletes an orphaned guest', () => {
   });
   it('a linked guest (now a real student rider) is never deleted by removeRider', async () => {
     const { svc, bus, ctx } = await setup();
-    const g = await svc.createGuest(ctx('quad'), { firstName: 'Riley', lastName: 'Kim', grade: 10, gender: 'male', phone: '0400000000' });
+    const g = await svc.createGuest(ctx('quad'), { firstName: 'Riley', lastName: 'Kimfake', grade: 10, gender: 'male', phone: '0400000000' });
     const r = await svc.addRider(ctx('quad'), { guestId: g.id, newAddress: { address: '3 C St, Wynnum', placeId: 'fake:3-c-st' } });
     await svc.linkGuestsAfterImport(); // links g -> s3, deletes the guest row via the existing linking path (I3)
     expect(await bus.getGuest(g.id)).toBeNull(); // already gone from linking, not from removeRider

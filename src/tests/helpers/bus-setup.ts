@@ -30,9 +30,9 @@ export async function setup(opts: { moduleOn?: boolean; routing?: RoutingProvide
     modules: { busMinistry: opts.moduleOn ?? true, busConsentForm: opts.moduleOn ?? true },
   });
   await settings.updateSettings({ ministryConfig: cfg });
-  await students.save(student('s1', 'Jess', 'Tran', 9, 'female', '0412345678'));
-  await students.save(student('s2', 'Sam', 'Ode', 8, 'male'));
-  await students.save(student('s3', 'Riley', 'Kim', 10, 'male'));
+  await students.save(student('s1', 'Jess', 'Tranfake', 9, 'female', '0412345678'));
+  await students.save(student('s2', 'Sam', 'Odefake', 8, 'male'));
+  await students.save(student('s3', 'Riley', 'Kimfake', 10, 'male'));
   await leaders.save(leader('L1', 'Tom', 'male'));
   await leaders.save(leader('L2', 'Sarah', 'female'));
   // SY-04: a junior leader's own car takes only its connected students — s1 is Tom's (L1).

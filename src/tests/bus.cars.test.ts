@@ -98,7 +98,7 @@ describe('carsView contents', () => {
     const car = v.cars.find((c) => c.name === 'Big Bus')!;
     expect(car.leaderNames).toEqual(['Tom', 'Sarah']);
     expect(car.stops.map((s) => s.stop)).toEqual([1, 2, 3]);
-    expect(car.stops.map((s) => s.name)).toEqual(['Riley Kim', 'Jess Tran', 'Sam Ode']);
+    expect(car.stops.map((s) => s.name)).toEqual(['Riley Kimfake', 'Jess Tranfake', 'Sam Odefake']);
     expect(car.stops.map((s) => s.grade)).toEqual([10, 9, 8]);
     expect(car.stops.map((s) => s.dropped)).toEqual([false, true, false]);
     expect(car.stops.map((s) => s.suburb)).toEqual(['', 'Carina', '']);
@@ -109,7 +109,7 @@ describe('carsView contents', () => {
     const r = (await w.bus.getRunRider(w.ids['s3']!))!;
     await w.bus.saveRunRider({ ...r, stopOrder: null });
     const car = (await w.svc.carsView(roleCtx('admin'))).cars.find((c) => c.name === 'Big Bus')!;
-    expect(car.stops.map((s) => s.name)).toEqual(['Jess Tran', 'Sam Ode', 'Riley Kim']);
+    expect(car.stops.map((s) => s.name)).toEqual(['Jess Tranfake', 'Sam Odefake', 'Riley Kimfake']);
     expect(car.stops.map((s) => s.stop)).toEqual([1, 2, null]);
   });
   it('reads the run riders once per request (T6)', async () => {
