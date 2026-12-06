@@ -16520,7 +16520,7 @@ async function renderBus() {
   const date = (BUS.tab === 'mycar' ? 'Trip day: ' : '') + fmtDay(_busHeadDate(v)); // My car logs a trip for any day (default today), the other tabs show the bus night
   const tripOther = BUS.tab === 'mycar' && v.run.serviceDate !== _busTripDate(); // R19-U14 S9: it is the bus night's
   const last = v.run.lastChangeBy && !tripOther ? `Last change: ${esc(v.run.lastChangeBy)} · ${new Date(v.run.lastChangeAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
-  const body = { roster: _busRosterHtml, cars: _busCarsHtml, routes: _busRoutesHtml, mycar: () => _busMyCarHtml() + _busAllCarsSection(), analysis: _busAnalysisHtml, past: _busHistHtml, forms: _busFormsHtml }[BUS.tab]();
+  const body = { roster: _busRosterHtml, cars: _busCarsHtml, routes: _busRoutesHtml, mycar: () => _busMyCarHtml() + _busAllCarsSection() + _busMyLogsSection(), analysis: _busAnalysisHtml, past: _busHistHtml, forms: _busFormsHtml }[BUS.tab]();
   // .ph/.ph-title/.ph-sub are the app's existing page-header pattern (see Connect Setup,
   // Prayers, Trends, etc.) — used here instead of inventing a parallel one.
   setApp(`<div class="pg bus-pg">
@@ -16548,6 +16548,48 @@ function busCarsToggle(open) {
   if (open === !!BUS.carsOpen) return;
   BUS.carsOpen = open;
   if (open) busCarsRefresh();
+}
+// L7 G2-9: a driver's own past car logs, fetched on first open. Review S2: BUS.myLogs carries the "I am" it was
+// fetched for; a list left by another leader (an "I am" switch made outside Bus) counts as not fetched.
+// ponytail: no paging (about 150 nights per driver inside the 3-year retention); page it if that grows.
+function _busMyLogsSection() {
+  const me = getMyLeaderId(), m = BUS.myLogs && BUS.myLogs.as === me ? BUS.myLogs : null;
+  let inner = '';
+  if (BUS.myLogsOpen) {
+    if (!m) { _busMyLogsLoad(); inner = progBar('Loading'); }
+    else if (m.err) inner = `<button type="button" class="btn btn-secondary btn-full" onclick="BUS.myLogs = null; _busMyLogsLoad()">Couldn't load your car logs. Tap to retry.</button>`;
+    else if (!m.logs) inner = progBar('Loading');
+    else if (!m.logs.length) inner = '<div class="card-sub">No past car logs.</div>';
+    else inner = m.logs.map((g, i) => `<div class="li clickable" onclick="busMyLogSheet(${i})"><div class="li-body">
+      <div class="li-title">${esc(`${fmtDay(g.date)} · ${g.car} · ${g.riders.length} rider${g.riders.length === 1 ? '' : 's'}`)}</div>
+      ${g.loggedAt ? '' : '<div class="li-sub">No car log</div>'}</div>${icS('chevr')}</div>`).join('');
+  }
+  return `<details class="card bus-allcars"${BUS.myLogsOpen ? ' open' : ''} ontoggle="busMyLogsToggle(this.open)">
+    <summary class="bus-allsum"><span class="card-title">My past car logs</span><span class="drop-chev">${icS('chevr')}</span></summary>${inner}</details>`;
+}
+function busMyLogsToggle(open) {
+  if (open === !!BUS.myLogsOpen) return;
+  BUS.myLogsOpen = open;
+  if (open) _busMyLogsLoad();
+}
+async function _busMyLogsLoad() {
+  const me = getMyLeaderId();
+  if (BUS.myLogs && BUS.myLogs.as === me) return; // fetched, or in flight
+  BUS.myLogs = { as: me, logs: null };
+  let logs = null;
+  try { logs = (await _busGet('/bus/my-logs')).logs; } catch (e) { logs = null; }
+  if (!BUS.myLogs || BUS.myLogs.as !== me) return; // logout or another "I am" meanwhile
+  BUS.myLogs = logs ? { as: me, logs } : { as: me, logs: null, err: true };
+  renderBus();
+}
+function busMyLogSheet(i) {
+  const g = BUS.myLogs && BUS.myLogs.logs && BUS.myLogs.logs[i]; if (!g) return;
+  const riders = g.riders.map((r) => `<div class="li"><div class="li-body"><div class="li-title">${esc(r.name)}</div>
+    <div class="li-sub">${esc([r.grade ? `Y${r.grade}` : '', r.droppedAt ? `dropped ${_busFmtTime(r.droppedAt)}` : '', r.droppedElsewhere ? `Dropped elsewhere: ${r.droppedElsewhere}` : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('');
+  modal(`<div class="mo-title">${esc(`${fmtDay(g.date)} · ${g.car}`)}</div>
+    ${_busLogLines(g)}
+    ${riders || '<div class="card-sub">No riders.</div>'}
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
 }
 // All cars (read-only): car, leaders, stop order, rider name, grade and suburb only.
 function _busAllCarsHtml() {
@@ -18245,7 +18287,19 @@ function _busRideRow(r, canEdit, num, trip) {
   return `<div class="route-row${canEdit ? ' clickable' : ''}"${canEdit ? ` onclick="busPastEdit('${esc(r.runId)}','${esc(r.riderId)}')"` : ''}>
     ${num ? `<div class="stop-num">${num}</div>` : ''}
     <div class="route-main"><div class="route-name">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}${r.kind === 'guest' ? ' <span class="chip c-neutral">Guest</span>' : ''}${r.noShow ? ' <span class="chip c-neutral">No-show</span>' : ''}</div>
-      <div class="route-sub">${esc(r.suburb || _busSuburb(r.address))}${flags} ${warn}${r.note ? ` · ${esc(r.note)}` : ''}</div></div></div>`;
+      <div class="route-sub">${esc(r.suburb || _busSuburb(r.address))}${flags} ${warn}${r.note ? ` · ${esc(r.note)}` : ''}</div>
+      ${r.droppedElsewhere ? `<div class="route-sub">${esc('Dropped elsewhere: ' + r.droppedElsewhere)}</div>` : ''}</div></div>`;
+}
+// L7 G2-9: a car's saved log as plain lines (Past and My past car logs). Time and name = the first save; a later
+// save over a minute on adds "changed {time}" (and who, when it was someone else).
+function _busLogLines(g) {
+  if (!g.loggedAt) return '<div class="card-sub">No car log</div>';
+  const later = g.savedAt && new Date(g.savedAt) - new Date(g.loggedAt) > 60000
+    ? ` · changed ${_busFmtTime(g.savedAt)}${g.savedBy && g.savedBy !== g.loggedBy ? ` by ${g.savedBy}` : ''}` : '';
+  const text = { alone: 'One leader alone with one rider', female: 'No female adult in the car', consent: `No bus consent ${String(g.date).slice(0, 4)}` };
+  return `<div class="card-sub">${esc(`Car log saved ${_busFmtTime(g.loggedAt)} by ${g.loggedBy || ''}${later}`)}</div>
+    ${g.note ? `<div class="card-sub">${esc(g.note)}</div>` : ''}
+    ${(g.warnings || []).map((w) => `<div class="card-sub">${icS('alert')} ${esc(text[w.kind] + (w.name ? ': ' + w.name : '') + (w.note ? ' · ' + w.note : ''))}</div>`).join('')}`;
 }
 // Past night route map: fetched on demand, kept in BUS.pastMaps (data URL, like _busLoadMap; the
 // server never stores coordinates). Patches #busPastMap in place so the open sheet keeps its scroll.
@@ -18278,12 +18332,15 @@ function busPastNight(id) {
   const live = rs.filter((r) => !r.notRiding);
   const cars = [];
   for (const r of live) if (r.runVehicleId && !cars.some((c) => c.id === r.runVehicleId)) cars.push({ id: r.runVehicleId, name: r.car, colour: r.carColour, leaders: r.leaders || [] });
+  const logs = (h.logs || []).filter((g) => g.runId === id); // L7: a logged car shows even if its riders were all taken off
+  for (const g of logs) if (!cars.some((c) => c.id === g.runVehicleId)) cars.push({ id: g.runVehicleId, name: g.car, colour: 0, leaders: g.leaders || [] });
   cars.sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const nl = n.trip ? 0 : _busNotLogged(rs);
   const carHtml = cars.map((c) => {
     const rows = live.filter((r) => r.runVehicleId === c.id).sort((a, b) => (a.stop ?? 99) - (b.stop ?? 99));
     return `<div class="card"><div class="card-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="car-dot" style="background:${_busCarColour(c.colour)}"></span>${esc(c.name)} · ${rows.length}
       ${c.leaders.map((l) => `<span class="chip c-neutral">${esc(l)}</span>`).join('')}</div>
+      ${logs.length ? _busLogLines(logs.find((g) => g.runVehicleId === c.id) || {}) : ''}
       <div style="margin-top:8px">${rows.map((r, i) => _busRideRow(r, h.canEdit, i + 1, n.trip)).join('')}</div></div>`;
   }).join('');
   const un = live.filter((r) => !r.runVehicleId);
@@ -18369,14 +18426,14 @@ async function busExportHist() {
     const tripIds = BUS.histTrip || new Set(); // BUS-1 (set by busLoadHist, R19-S3)
     const nights = [['Type', 'Date', 'Riders', 'Cars', 'Dropped', 'Not logged', 'Unassigned', 'Not riding', 'No-show', 'Leaders']]
       .concat(h.nights.map((n) => [n.trip ? 'Trip' : 'Bus night', n.date, n.riders, n.cars, n.dropped, _busNotLogged(byRun[n.id] || []), n.unassigned, n.notRiding, n.noShow, (n.leaders || []).join(', ')]));
-    const rides = [['Type', 'Date', 'Name', 'Grade', 'Student/Guest', 'Car', 'Leaders', 'Stop', 'Address', 'Dropped at', 'Dropped by', 'No-show', 'Not riding', 'Note']]
+    const rides = [['Type', 'Date', 'Name', 'Grade', 'Student/Guest', 'Car', 'Leaders', 'Stop', 'Address', 'Dropped at', 'Dropped by', 'No-show', 'Not riding', 'Note', 'Dropped elsewhere']]
       .concat(h.rides.map((r) => [tripIds.has(r.runId) ? 'Trip' : 'Bus night', r.date, r.name, r.grade ?? '', r.kind === 'guest' ? 'Guest' : 'Student', r.car || '', (r.leaders || []).join(', '), r.stop ?? '', r.address || '',
-        r.droppedAt ? _busFmtTime(r.droppedAt) : '', r.droppedBy || '', yn(r.noShow), yn(r.notRiding), r.note || '']));
+        r.droppedAt ? _busFmtTime(r.droppedAt) : '', r.droppedBy || '', yn(r.noShow), yn(r.notRiding), r.note || '', r.droppedElsewhere || '']));
     const people = [['Name', 'Rides', 'First ride', 'Last ride', 'Regular']]
       .concat((BUS.histPeople || []).map((p) => [p.name, p.rides, p.first, p.last, yn(p.regular)]));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet(nights, [10, 12, 8, 6, 9, 10, 11, 10, 9, 30]), 'Nights');
-    XLSX.utils.book_append_sheet(wb, sheet(rides, [10, 12, 22, 7, 13, 12, 24, 6, 40, 11, 16, 9, 10, 30]), 'Rides');
+    XLSX.utils.book_append_sheet(wb, sheet(rides, [10, 12, 22, 7, 13, 12, 24, 6, 40, 11, 16, 9, 10, 30, 30]), 'Rides');
     XLSX.utils.book_append_sheet(wb, sheet(people, [22, 7, 12, 12, 9]), 'People');
     XLSX.writeFile(wb, `bus-history-${_busLocalNow().slice(0, 10)}.xlsx`);
     toast(`Exported ${h.rides.length} rides`);
