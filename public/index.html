@@ -3501,7 +3501,7 @@ function callPhone(raw, firstName, isParent) {
 // A login whose server stripped the numbers never gets here (studentRow draws no icon without a number).
 function _stuFind(id) {
   const f = (l) => (Array.isArray(l) ? l : []).find(x => x && x.id === id);
-  return f(_sS.students) || f(_sS.mine) || f(Cache.getStale('/students')) || null;
+  return f(_sS.students) || f(_sS.mine) || f(Cache.getStale('/students')) || f([_sdStudent]) || null; // L4 T9: the open profile
 }
 function _callSheetHtml(s) {
   const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim();
@@ -3594,25 +3594,6 @@ function _qualChip(label, q, iconClass) {
   if (!st) return '';
   const icon = iconClass ? `<svg class="${iconClass}" viewBox="0 0 24 24">${IC[st[2]]||''}</svg>` : icS(st[2]);
   return `<span class="chip" style="background:${st[0]};color:${st[1]};display:inline-flex;align-items:center;gap:3px">${icon} ${esc(label)}</span>`;
-}
-// Dynamic status chip(s) for the search / at-risk screens (replaces the at-risk
-// chip). '' when steady.
-function qualChips(s) {
-  const { svcQ, grpQ, category } = attendQual(s);
-  if (category === 'stopped') return _qualChip('Stopped both', 'stopped');
-  let h = '';
-  if (svcQ === 'rising' || svcQ === 'declining' || svcQ === 'stopped') h += _qualChip(_qualWord(svcQ) + ' service', svcQ);
-  if (grpQ === 'rising' || grpQ === 'declining' || grpQ === 'stopped') h += (h ? ' ' : '') + _qualChip(_qualWord(grpQ) + ' group', grpQ);
-  return h;
-}
-// "This term / last term" attendance line for service or groups.
-function termRow(label, curA, curT, prevA, prevT, noDanger) {
-  const cp = curT > 0 ? Math.round(curA / curT * 100) : null;
-  const pp = prevT > 0 ? Math.round(prevA / prevT * 100) : null;
-  return `<div style="margin-top:6px">
-    <div style="font-size:var(--f-12);color:var(--ink-3);font-weight:700">${label}</div>
-    <div style="font-size:var(--f-12)">This term: <b style="color:${cp!==null&&cp<50&&!noDanger?'var(--bad)':'var(--ink)'}">${curT>0?curA+'/'+curT+' ('+cp+'%)':'—'}</b>${prevT>0?` · <span style="color:var(--ink-3)">Last term: ${prevA}/${prevT} (${pp}%)</span>`:''}</div>
-  </div>`;
 }
 function statusChip(status) {
   return status === 'active'
@@ -6503,53 +6484,55 @@ function sdLeaderSearch(sid) {
     <span style="color:var(--accent);font-size:var(--f-17);font-weight:700">+</span></button>`).join('');
   _syncConnectThumb(el);
 }
+// L4 T9: after a change, refetch this student's leaders and repaint the open profile only (no render(), no re-open).
+async function _sdRefresh(sid) {
+  Cache.del('/connections', '/overview', '/at-risk');
+  const allocs = await API.get(`/connections/student/${sid}`).catch(() => null);
+  if (!allocs || !_sdStudent || _sdStudent.id !== sid) return;
+  _sdAssigned = new Set(allocs.map(a => a.leaderId));
+  _moFill(_sdBodyHtml(_sdStudent, allocs, false, true));
+  sdLeaderSearch(sid);
+}
 async function assignSD(sid, lid) {
   try { await API.post('/connections', { studentId: sid, leaderId: lid }); }
   catch (e) { toastErr(e.message || 'Could not assign'); return; }
-  Cache.del('/connections', '/overview', '/at-risk');
-  toast('Connected'); render(); showStudentDetail(sid);
+  toast('Connected'); await _sdRefresh(sid);
 }
 async function unassignSD(sid, lid) {
   try { await API.del(`/connections/${sid}/${lid}`); }
   catch (e) { toastErr(e.message || 'Could not remove'); return; }
-  Cache.del('/connections', '/overview', '/at-risk');
-  toast('Disconnected'); render(); showStudentDetail(sid);
+  toast('Disconnected'); await _sdRefresh(sid);
 }
-
-// T5 (2026-10-13): opts.two = the 2-column layout (attendance | leaders + phones) used from the lifegroup members list.
-async function showStudentDetail(id, opts) {
-  const two = !!(opts && opts.two);
-  const h = _here(), n = (showStudentDetail.n = (showStudentDetail.n || 0) + 1); // Y1-9: only the latest call on this screen opens its sheet
-  let s, myAllocs, allLeaders = [];
-  try {
-    [s, myAllocs, allLeaders] = await Promise.all([
-      API.get(`/students/${id}`),
-      API.get(`/connections/student/${id}`),
-      API.get('/leaders').catch(() => []),
-    ]);
-  } catch { toastErr('Failed to load'); return; }
-  if (n !== showStudentDetail.n || !_still(h)) return;
-  _sdStudent = s; _sdLeaders = allLeaders; _sdAssigned = new Set(myAllocs.map(a => a.leaderId));
+// HC-Q1: the numbers sit under the chips; each opens the call-or-message sheet (both numbers, DNC first).
+function _sdPhonesHtml(s) {
+  const row = (lbl, raw) => raw ? `<button type="button" class="btn btn-secondary btn-sm" onclick="callSheet('${s.id}')"><span style="color:var(--ink-2);font-weight:600">${lbl}</span> ${esc(fmtPhone(raw))}</button>` : '';
+  const h = row('Mobile', s.mobile) + row('Parent', s.parentPhone);
+  return h ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${h}</div>` : '';
+}
+function _sdChange(sid) {
+  const el = document.getElementById('sd-chg'); if (!el) return;
+  el.hidden = false;
+  sdLeaderSearch(sid);
+}
+// The profile body (FL-B2: built after the sheet is open). IA-78: Change leaders and Remove only for the roles that can edit.
+function _sdBodyHtml(s, myAllocs, two, chgOpen) {
   const canEdit = ['quad', 'oversight', 'admin'].includes(S.user.role);
   const pct = svcPct(s);
   const grpPct = s.grpTotal > 0 ? Math.round(s.grpAttended / s.grpTotal * 100) : null;
-
   const assignedHtml = myAllocs.length
     ? myAllocs.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
         <span style="font-size:var(--f-13);font-weight:600">${esc(a.leaderName)}</span>
         ${canEdit ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
       </div>`).join('')
     : '<p style="color:var(--ink-3);font-size:var(--f-13);padding:8px 0">Not connected yet</p>';
-
-  modal(`
-    <div class="mo-title">${esc(s.firstName)} ${esc(s.lastName)}</div>
-    ${dncBanner(s)}
+  return `${dncBanner(s)}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
-      ${quadChip(s.quad)} ${qualChips(s)}
+      ${quadChip(s.quad)}
       <span class="chip c-neutral">Gr ${s.grade||'—'}</span>
-      <span class="chip c-neutral">${s.gender}</span>
+      <span class="chip c-neutral">${esc(s.gender || '')}</span>
       ${fmtBday(s.dateOfBirth) ? `<span class="chip c-neutral">Born ${fmtBday(s.dateOfBirth)}</span>` : ''}
     </div>
+    ${_sdPhonesHtml(s)}
     ${consentLine(s)}
 
     ${two ? '<div class="sd-two"><div>' : ''}<div class="sh">Attendance</div>
@@ -6570,23 +6553,35 @@ async function showStudentDetail(id, opts) {
       </div>
     </div>
 
-    ${two ? '</div><div>' : ''}<div class="sh">Leader Assignments</div>
+    ${two ? '</div><div>' : ''}<div class="sh">Leader assignments</div>
     <div style="margin-bottom:${canEdit?'8px':'14px'}">${assignedHtml}</div>
-    ${canEdit ? `<input id="sd-lq" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;font-size:var(--f-13)">
-    <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div>` : ''}
-
-    ${s.mobile||s.parentPhone?`
-    <div style="margin-bottom:14px;display:flex;flex-direction:column;gap:6px">
-      ${s.mobile?`<div style="font-size:var(--f-13)"><span style="color:var(--ink-2);font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}</div>`:''}
-      ${s.parentPhone?`<div style="font-size:var(--f-13)"><span style="color:var(--ink-2);font-weight:600">Parent:</span> ${phoneLink(s.parentPhone, s.firstName, true)}</div>`:''}
-    </div>`:''}
+    ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_sdChange('${s.id}')">Change leaders</button>
+    <div id="sd-chg"${chgOpen ? '' : ' hidden'}><input id="sd-lq" aria-label="Search a leader to assign" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:8px 0 6px;font-size:var(--f-13)">
+    <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div></div>` : ''}
     ${two ? '</div></div>' : ''}
 
     <div style="display:flex;gap:8px;margin-top:4px">
       ${_prayersOn() ? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal('${s.id}')">${icS('plus')} Prayer</button>` : ''}
       <button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>
-    </div>`, null, two ? { boxClass: 'mo-two' } : undefined);
-  if (canEdit) sdLeaderSearch(id);
+    </div>`;
+}
+
+// T5 (2026-10-13): opts.two = the 2-column layout (attendance | leaders + phones) used from the lifegroup members list.
+// L4 T9 (FL-B2, IA-14): the sheet opens at once with a skeleton; the 3 reads fill it. A later call opens its own sheet,
+// so an older reply finds its sheet gone and is dropped (_sheetFill).
+function showStudentDetail(id, opts) {
+  const two = !!(opts && opts.two);
+  const c = _stuFind(id);
+  const title = c ? `${esc(c.firstName)} ${esc(c.lastName)}` : 'Student';
+  return _sheetLoad(`<div class="mo-title">${title}</div>`, async () => {
+    const [s, myAllocs, allLeaders] = await Promise.all([
+      API.get(`/students/${id}`),
+      API.get(`/connections/student/${id}`),
+      API.get('/leaders').catch(() => []),
+    ]);
+    _sdStudent = s; _sdLeaders = allLeaders; _sdAssigned = new Set(myAllocs.map(a => a.leaderId));
+    return _sdBodyHtml(s, myAllocs, two);
+  }, two ? { boxClass: 'mo-two' } : undefined);
 }
 
 // ============================================================
