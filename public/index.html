@@ -11359,8 +11359,12 @@ function renderNewYouth() {
   const ticks = (name, list, chosen) => list.map((x) => `<label class="fg" style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="${name}" value="${esc(x)}" ${(chosen || []).includes(x) ? 'checked' : ''}> <span>${esc(x)}</span></label>`).join('');
   const addr = k.address || {};
   let pend = null; // C-B9/D3: a send on this phone that never got an answer (marker written by nySend)
-  try { pend = JSON.parse(localStorage.getItem('ysc.nyReq.' + ((S.user && S.user.id) || '')) || 'null'); } catch (e) {}
-  if (!pend || !pend.id || !(Date.now() - pend.at < 864e5)) pend = null;
+  const pk = 'ysc.nyReq.' + ((S.user && S.user.id) || '');
+  try { pend = JSON.parse(localStorage.getItem(pk) || 'null'); } catch (e) {}
+  if (!pend || !pend.id || !(Date.now() - pend.at < 864e5) || pend.firstName != null) { // a stale or old-shape (named) marker is removed
+    if (pend) try { localStorage.removeItem(pk); } catch (e) {}
+    pend = null;
+  }
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph"><h1>New person</h1></div>
     ${pend ? `<div class="card"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
@@ -11453,7 +11457,9 @@ async function nySend(ev, send) {
     mine.sending = false; // before drawing: renderNewYouth shows a Sending page while it is set
     mine.result = result;
     if (mine.reqId && mine.reqId !== req.id) API.del('/intake/new-people/' + mine.reqId).catch(() => {}); // L5 I2: the marker id won
-    mine.reqId = null; // L5 T18: the Send owns the record now (an early id is never discarded after it)
+    // L5 T18: the Send owns the record now (an early id is never discarded after it). A failed student form keeps the id,
+    // so Back to the form reuses it instead of leaving that row behind (review-L5 re-check nit).
+    mine.reqId = result && result.student === 'failed' ? req.id : null;
     if (typeof Cache !== 'undefined') Cache.del('/intake/new-people'); // CI-X1: the door re-reads "New tonight"
     if (here()) renderNewYouth();
     else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Check Elvanto', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
