@@ -11848,7 +11848,7 @@ function _lkRefreshView() {
     if (ph) ph.innerHTML = _lkPill();
     if (top) top.innerHTML = (S.page === 'link-admin' ? _lkPill() : '') + _lkTop(S.page === 'link-checkin' ? LK_DOOR_TYPES : S.page === 'link-groups' ? LK_GROUP_TYPES : S.page === 'link-flows' ? _lkFlowTypes() : []);
     const list = document.getElementById('lk-list');
-    if (list && S.page === 'link-checkin') { list.innerHTML = _lkListHtml(); }
+    if (list && S.page === 'link-checkin') _lkListPaint();
     const gl = document.getElementById('lk-glist');
     if (gl && S.page === 'link-groups') gl.innerHTML = _lkGroupsHtml();
     const gp = document.getElementById('lk-gpage'), g = gp && _lkGroup();
@@ -11866,7 +11866,7 @@ function _lkRefreshView() {
 }
 function _lkTop(types) { return _lkBanner(types); }
 // Y2-1: the three link screens' title row; the pill is drawn in its host so a first tap never moves the list below.
-function _lkPh(title) { return `<div class="ph lk-ph"><h1>${esc(title)}</h1><span id="lk-st">${_lkPill()}</span></div>`; }
+function _lkPh(title, h1cls) { return `<div class="ph lk-ph"><h1${h1cls ? ' class="' + h1cls + '"' : ''}>${esc(title)}</h1><span id="lk-st">${_lkPill()}</span></div>`; }
 // ── Pages ──
 async function renderLink(p) {
   const role = S.user.role;
@@ -11971,7 +11971,7 @@ function _lkCiPoll() {
 async function renderLinkCheckin() {
   _lkDayCheck();
   if (!LINK.services) {
-    setApp(shell(`${_lkPh('Check-in')}<div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>${_lkFirstTimeBtn()}`));
+    setApp(shell(`${_lkPh('Check-in')}<div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>${_lkFirstTimeBtn()}${_lkSearchHtml()}${progBar('Loading')}`)); // L5 FL-Q4
     try { _lkTakeServices(await API.fresh('/link/checkin')); LINK.loadErr = null; } catch (e) { LINK.loadErr = _lkSay(e.message || 'Could not load the services.', "Couldn't load. Try again."); }
     if (S.page !== 'link-checkin') return;
     if (!LINK.services) {
@@ -11998,21 +11998,49 @@ function _lkFirstTimeBtn() {
 function _lkPaintDoor() {
   const s = _lkSvc();
   // T7: the search bar is the screen. Nothing is listed until someone types; the leaders button sits at the bottom.
-  setApp(shell(`${_lkPh('Check-in')}
-    <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
-    ${_lkFirstTimeBtn()}
+  // L5 IP-Q1: html.kb shrinks the title row and the service card to one 44 px strip (the title hides).
+  // L5 IP-X3 / LT-Q2: from 1024 the door is two columns, "Checked in · N" on the right (#lk-side); below, one column.
+  setApp(shell(`<div class="lk-svc-strip">${_lkPh('Check-in', 'lk-svc-title')}
     ${s || (LINK.services || []).length ? `<div class="card lk-svc"><div class="lk-svc-t">${s ? esc(_lkSvcLabel(s)) : 'Pick a service'}${s ? _lkNotToday(s) : ''}</div>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button></div>` : ''}
+      <button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button></div>` : ''}</div>
+    <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
     ${_lkNoTonight()}
-    ${s ? `<div class="lk-sticky"><div class="sbar"><input class="lk-big" id="lk-search" type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(LINK.q.search)}" oninput="_lkSetSearch(this.value)" onfocus="this.setSelectionRange(0,this.value.length)"></div></div>
-      <div id="lk-list">${_lkListHtml()}</div>
-      ${!_lkCapOff('checkIn') ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}` : ''}`));
+    <div class="lk-door"><div>${_lkFirstTimeBtn()}
+    ${s ? `${_lkSearchHtml()}
+      <div id="lk-list" class="lk-list">${_lkListHtml()}</div>` : ''}</div>
+    <div class="lk-door-side" id="lk-side">${s && _lkDoorWide() ? _lkDoneHtml() : ''}
+      ${s && !_lkCapOff('checkIn') ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
+  _lkDoorRefocus(); // L5 LT-X3: a fine pointer types straight away
+}
+// L5 FL-Q4 / LT-X3: the door search, painted before the list. Fine pointer: Esc clears, / focuses, Enter does nothing (Y-?3 A).
+function _lkSearchHtml() {
+  return `<div class="lk-sticky"><div class="sbar"><input class="lk-big" id="lk-search" type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(LINK.q.search)}" oninput="_lkSetSearch(this.value)" onkeydown="_lkSearchKey(event)" onfocus="this.setSelectionRange(0,this.value.length)"></div>
+    ${_lkFine() ? '<p class="lk-hint">Type a name · Tab · Enter. Esc clears.</p>' : ''}</div>`;
+}
+function _lkFine() { try { return !!matchMedia('(pointer:fine)').matches; } catch (e) { return false; } }
+function _lkDoorWide() { try { return !!matchMedia('(min-width:1024px)').matches; } catch (e) { return false; } }
+function _lkSearchKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); e.target.value = ''; _lkSetSearch(''); }
+  else if (e.key === 'Enter') e.preventDefault(); // Y-?3 A: Tab reaches the first Check in
+}
+function _lkDoorKey(e) {
+  const tag = String((e.target && e.target.tagName) || '');
+  if (e.key !== '/' || S.page !== 'link-checkin' || /^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+  e.preventDefault(); _lkDoorRefocus();
+}
+try { document.addEventListener('keydown', _lkDoorKey); matchMedia('(min-width:1024px)').addEventListener('change', () => { if (S.page === 'link-checkin') _lkListPaint(); }); } catch (e) {}
+// One repaint of the door's lists: matches (+ Checked in below 1024) in #lk-list, Checked in in #lk-side from 1024.
+function _lkListPaint() {
+  const el = document.getElementById('lk-list'), side = document.getElementById('lk-side');
+  if (el) el.innerHTML = _lkListHtml();
+  if (side) { const d = side.querySelector('.lk-done'); const h = _lkDoorWide() ? _lkDoneHtml() : '';
+    if (d) d.outerHTML = h || ''; else if (h) side.insertAdjacentHTML('afterbegin', h); }
 }
 // APP-74: one repaint after an 80 ms pause in typing, not one per key.
 function _lkSetSearch(v) {
   LINK.q.search = v;
   if (LINK.searchT) clearTimeout(LINK.searchT);
-  LINK.searchT = setTimeout(() => { LINK.searchT = null; const el = document.getElementById('lk-list'); if (el) el.innerHTML = _lkListHtml(); }, 80);
+  LINK.searchT = setTimeout(() => { LINK.searchT = null; _lkListPaint(); }, 80);
 }
 // Search matches every typed word, in any order.
 function _lkFilter(list, q) {
@@ -12046,16 +12074,23 @@ function _lkLists() {
 function _lkListHtml() {
   const l = _lkLists();
   if (!l) return LINK.loadErr ? `<div class="card"><p>${esc(LINK.loadErr)}</p><button class="btn btn-secondary btn-sm" onclick="renderLinkCheckin()">Try again</button></div>` : progBar('Loading');
-  const typed = !!String(LINK.q.search || '').trim(), n = l.done.length;
+  const typed = !!String(LINK.q.search || '').trim();
+  const q = String(LINK.q.search || '').trim();
+  const add = typed && _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkNyFromDoor()">${icS('plus')} ${esc(`Add '${q}' as a new person`)}</button>` : '';
+  return `${l.due.map(_lkRowHtml).join('') || (typed ? '<p class="lk-hint">Nobody here by that name.</p>' + add : '<p class="lk-hint">Type a name to check someone in.</p>')}
+    ${_lkDoorWide() ? '' : _lkDoneHtml(l)}`;
+}
+// "Checked in · N" with the kiosk freshness and Show all (L5: its own block, so it can sit in the right column from 1024).
+function _lkDoneHtml(l) {
+  l = l || _lkLists();
+  if (!l) return '';
+  const n = l.done.length;
   const m = LINK.status && LINK.status.mirrors && LINK.status.mirrors.services, at = m && m.takenAt, hm = at ? _lkTime(at) : '';
   const sv = (LINK.services || []).find((x) => x.serviceTimeId === LINK.svc);
   const stale = !!hm && !!sv && sv.ymd === _lkSvcDay() && Date.now() - Date.parse(at) > 600000;
   const asOf = !hm || !_lkBoss() ? '' : stale ? `<span class="chip c-warn">${icS('alert')} ${esc('Kiosk check-ins as of ' + hm)}</span>` : `<span class="lk-asof">${esc('Kiosk check-ins as of ' + hm)}</span>`;
-  const q = String(LINK.q.search || '').trim();
-  const add = typed && _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkNyFromDoor()">${icS('plus')} ${esc(`Add '${q}' as a new person`)}</button>` : '';
-  return `${l.due.map(_lkRowHtml).join('') || (typed ? '<p class="lk-hint">Nobody here by that name.</p>' + add : '<p class="lk-hint">Type a name to check someone in.</p>')}
-    <div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
-    <div id="lk-done-rows">${_lkDoneRowsHtml(l)}</div>
+  return `<div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
+    <div id="lk-done-rows" class="lk-list">${_lkDoneRowsHtml(l)}</div>
     ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}</div>`;
 }
 // r25: the door's no-results button. The typed name fills the New person form (first word = first name). Same C-B5
@@ -12069,8 +12104,7 @@ function _lkNyFromDoor() {
 function _lkDoneRowsHtml(l) { l = l || _lkLists(); return l ? (LINK.doneOpen ? l.done : l.done.slice(0, 3)).map(_lkRowHtml).join('') : ''; }
 function _lkDoneToggle(open) {
   LINK.doneOpen = !!open;
-  const el = document.getElementById('lk-list');
-  if (el) el.innerHTML = _lkListHtml();
+  _lkListPaint();
 }
 // One door row: a grade chip (neutral) or a Leader chip, the name, a status line and one button.
 function _lkRowHtml(p) {
@@ -12118,13 +12152,18 @@ function _lkCheck(pid, type) {
     const id = _lkUuid();
     _lkPush({ kind: 'action', id, type, payload, note: null, leaderId: getMyLeaderId() || null }, true);
     _lkTapToast(svc, pid, type, id);
-    _lkSelSearch();
+    _lkDoorRefocus();
   } catch (e) {}
 }
-// Y2-3: the typed name is selected after a tap, so the next key replaces it. Only while the box still has focus: never focused by code (no keyboard pop).
-function _lkSelSearch() {
-  const el = document.getElementById('lk-search');
-  if (el && document.activeElement === el) { try { el.setSelectionRange(0, el.value.length); } catch (e) {} }
+// Y2-3 / L5 FL-B5, LT-B5 (S14, L7 calls it too): after Check in, Undo and Check out the typed name is selected, so the
+// next key replaces it. Fine pointer: the box gets focus back. Coarse: only while it still has focus (no keyboard pop).
+function _lkDoorRefocus() {
+  try {
+    const el = document.getElementById('lk-search'), fine = _lkFine();
+    if (!el || (!fine && document.activeElement !== el)) return;
+    if (fine && document.activeElement !== el) el.focus();
+    el.setSelectionRange(0, el.value.length);
+  } catch (e) {}
 }
 // B10 / T-33: every check-in tap shows who was ticked for 5 s, with an Undo (a quick second tap on the next row is
 // easy to miss). The toast's Undo goes through _lkUndo, so a queued item is removed here. Impeccable review
@@ -12169,6 +12208,7 @@ function _lkUndo(pid, fromToast) { // the toast's Undo is deliberate: it may que
   try {
     if (!fromToast && _lkSending(LINK.svc, pid)) return;
     LINK.doorHeld = null; // F-02: a deliberate Undo ends the 700 ms hold on that row
+    _lkDoorRefocus();
     const svc = LINK.svc, q = _lkQGet(), i = _lkQueuedIdx(q, svc, pid);
     if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) return;
     if (i >= 0) { q.splice(i, 1); _lkQSet(q); _lkRefreshView(); return; }

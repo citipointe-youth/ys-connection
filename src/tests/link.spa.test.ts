@@ -7,7 +7,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkTellAdmin', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
   '_lkBanner', '_lkKey', '_lkQGet', '_lkQSet', '_lkUuid', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkSending', '_lkMerge', '_lkApply',
   '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_stHtml', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
-  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
+  '_lkRefreshView', '_lkTop', '_lkPh', '_lkSvc', '_lkFilter', '_lkLists', '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkDoneRowsHtml', '_lkDoneToggle', '_lkSetSearch', '_lkRowHtml', '_lkCheck', '_lkUndo',
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
   '_lkSwitchGuard', '_lkSwitchLeader', '_lkIamPick', '_lkIamListHtml', '_lkIamFilter', '_lkLoadLeaders', '_lkIamUse', '_lkMyName', '_lkAddDays',
@@ -753,7 +753,7 @@ describe('F1.3 door', () => {
     expect(extractFn(html, '_lkFresh')).not.toContain("grade: 'all'");
   });
   it('T7: the door has a big search bar and no grade select; the leaders button comes after the list', () => {
-    const f = extractFn(html, '_lkPaintDoor');
+    const f = extractFn(html, '_lkPaintDoor').replace('${_lkSearchHtml()}', extractFn(html, '_lkSearchHtml')); // L5 T13: the search is its own helper
     expect(f).toContain('<div class="sbar"><input class="lk-big" id="lk-search"'); // UI standard D: the shared search bar
     expect(f).not.toContain('<select');
     expect(f.indexOf('id="lk-list"')).toBeLessThan(f.indexOf('_lkOpenLeaders()'));
@@ -2468,7 +2468,7 @@ describe('T-46 UI minors', () => {
     expect(html).toMatch(/\.lk-filters\.wrap\{flex-wrap:wrap\}/);
     expect(extractFn(html, '_lkAdmLogHtml')).toContain('<div class="lk-filters wrap"><input type="date"');
     expect(html).toMatch(/\.lk-sticky\{position:sticky;top:var\(--hdr-h,0px\)/);
-    expect(extractFn(html, '_lkPaintDoor')).toContain('<div class="lk-sticky">');
+    expect(extractFn(html, '_lkSearchHtml')).toContain('<div class="lk-sticky">'); // L5 T13: the search is its own helper
     expect(extractFn(html, '_positionNprog')).toContain("setProperty('--hdr-h'");
   });
   it('APP-63: the admin page words modes, statuses, lists and outcomes (no raw codes)', () => {
