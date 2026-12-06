@@ -87,8 +87,7 @@ describe('L5 fixer (review-L5-T18-T22 I1, I4, N2)', () => {
   });
   it('I1: logout clears the Let go bar and the new-people state', () => {
     expect(extractFn(html, '_npReset')).toMatch(/clearTimeout\(_npBanDraw\.t\)[\s\S]*np-ban[\s\S]*NP = \{ sum: null, stats: null, ban: null \}/);
-    const out = html.slice(html.indexOf('nyReset(); /*NEW-YOUTH*/'), html.indexOf('nyReset(); /*NEW-YOUTH*/') + 120);
-    expect(out).toContain('_npReset');
+    expect(extractFn(html, '_viewDrop')).toContain('_npReset()'); // step-6 I-1: both sign-out paths
   });
   it('N2: Remove is hidden when the allocated leader is not in the list', () => {
     expect(extractFn(html, '_sdBodyHtml')).not.toContain('_sdLeaders.find((l) => l.id === a.leaderId) || {}');

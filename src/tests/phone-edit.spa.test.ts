@@ -217,7 +217,7 @@ describe('L2-SPA T4 storage and logout (Review Focus 1)', () => {
     expect(store['ysc.lkq.u1']).not.toContain('phoneEdit'); expect(store['ysc.ikq.u1']).not.toContain('phoneEdit');
     expect(JSON.stringify(h.f.getPE())).not.toMatch(/0400 ?000 ?019/);
   });
-  it('doLogout clears _PE beside nyReset()', () => {
-    expect(extractFn(loadIndexHtml(), 'doLogout')).toMatch(/_PE = null;[^\n]*\n?\s*nyReset\(\)|nyReset\(\);[^\n]*\n\s*_PE = null;/);
+  it('sign-out clears _PE (step-6 I-1: in the drop both paths share)', () => {
+    expect(extractFn(loadIndexHtml(), '_viewDrop')).toContain('_PE = null');
   });
 });
