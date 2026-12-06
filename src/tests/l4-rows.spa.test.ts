@@ -96,3 +96,9 @@ describe('L4 T4 studentRow', () => {
     expect(h).not.toContain('<b>');
   });
 });
+
+// Step 7 re-run (students-list 1366): the sort buttons' text-align:inherit (0,2,1) beat the right-align rule (0,2,0),
+// so Gr / Youth / LG sat 25-50 px left of their values. The right-align rule now names the buttons too.
+it('step 7: header sort labels right-align over their values', () => {
+  expect(loadIndexHtml()).toContain('.stu-hdr>*:not(:first-child),.stu-hdr>button[aria-sort]:not(:first-child){text-align:right}');
+});
