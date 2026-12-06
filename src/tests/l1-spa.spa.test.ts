@@ -101,12 +101,13 @@ describe('T2 route guards', () => {
   it('_navSlots keeps More for quad oversight only with 2+ modules', () => {
     expect(nav(QO_B).slots).toContain('more'); // prayers + bus
     const one = new Function(`var S = { user: ${JSON.stringify(QO_B)}, settings: null }; var L = (k) => k;
-      var _prayersOn = () => true, _busOn = () => false, _nyOn = () => false, _linkOn = () => false;
+      var _prayersOn = () => false, _busOn = () => false, _nyOn = () => false, _linkOn = () => false;
       ${PRED}
       ${['moreItems', '_navSlots', '_navItemsBase'].map((n) => extractFn(HTML, n)).join('\n')}
       return _navSlots().filter(Boolean).map(x => x.id);`)();
+    // IA-105: Upcoming Birthdays is quad oversight's one More item when Prayers is off, so it is a plain tab, listed once
     expect(one).not.toContain('more');
-    expect(one).toContain('prayers');
+    expect(one.filter((id: string) => id === 'birthdays')).toEqual(['birthdays']);
   });
   it('_prefetch asks import history only when _canImport()', () => {
     expect(extractFn(HTML, '_prefetch')).toMatch(/canImport = _canImport\(\)/);

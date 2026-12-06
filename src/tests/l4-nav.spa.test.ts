@@ -35,6 +35,16 @@ describe('L4 T8 nav', () => {
       expect(it2.mbl).toBe('Connect');
     }
   });
+  it('IA-105: every nav page is reachable on a phone (bottom 5 or More) for quad and quad oversight', () => {
+    for (const u of [ROLES[2], { id: 'qo', role: 'oversight', quad: 'g79' }]) {
+      const f = nav(u);
+      const phone = new Set<string>(f.navItems().slice(0, 5).map((i: any) => i.id));
+      for (const m of f.moreItems()) phone.add(m.id);
+      for (const i of f._navItemsBase(u)) expect(phone.has(i.id) || (i.id === 'prayers' && phone.has('more')), u.role + ':' + i.id).toBe(true);
+      expect(f.moreItems().map((m: any) => m.id)).toContain('birthdays');
+    }
+    expect(nav(ROLES[0]).moreItems().map((m: any) => m.id)).not.toContain('birthdays'); // admin has its Home tile
+  });
   it('quad has no Notices in More', () => {
     expect(nav(ROLES[2]).moreItems().map((m: any) => m.id)).not.toContain('notices');
     expect(nav(ROLES[0]).moreItems().map((m: any) => m.id)).toContain('notices');
