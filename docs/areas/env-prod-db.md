@@ -16,8 +16,8 @@ VAPID_PUBLIC_KEY=<base64url>            # Notice alerts (web push). Any of the t
 VAPID_PRIVATE_KEY=<base64url>           #   ("Alerts aren't set up yet"). Make a pair: npx web-push generate-vapid-keys
 VAPID_SUBJECT=<mailto: or https: URL>   #   Contact sent to the push services, e.g. https://ys-connection.vercel.app
 CRON_SECRET=<32+ chars>                 # Vercel cron catch-up GET /sync/alerts (Bearer). Unset or shorter = that GET answers 503 CRON_OFF, nothing runs.
-                                        #   NOT SET in prod and no vercel.json cron exists (2026-11-07): the console's 15-min POST /sync/alerts is the only scheduler.
-                                        #   Follow-up: set it (Vercel sends it as the Bearer when a cron entry exists), then add a crons entry.
+                                        #   The `vercel.json` cron entry exists since round 2026-12 (daily 23:00 UTC = 09:00 Brisbane, L8 T23) but fires only once this is set (Vercel sends it as the Bearer).
+                                        #   Until Thomas sets it in Vercel (before Ship B) the console's 15-min POST /sync/alerts is the only scheduler.
 
 # Required whenever PERSISTENCE=supabase — read directly from process.env by
 # src/utils/field-crypto.ts, NOT via src/config/env.ts. Encrypts students.mobile and
