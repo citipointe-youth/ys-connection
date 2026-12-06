@@ -2274,11 +2274,11 @@ async function _bellLoad() {
   _bellPaint();
   return true;
 }
-// A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> the student (one id only), notice -> none.
+// A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> _navRoute (student or list), notice -> none.
 function _bellTarget(n) {
   const k = n.kind || 'notice', ref = n.ref ? String(n.ref) : '';
   if (k.startsWith('newp')) return typeof window._npFeedOpen === 'function'; // L5 defines it (window: no hard name before L5 merges)
-  return (k === 'dnc' || k === 'dnc_lift') && !!ref && !ref.includes(',');
+  return (k === 'dnc' || k === 'dnc_lift') && !!ref; // L2-SPA T-2: a comma list opens the DNC list; null ref (over 50) no tap
 }
 function _bellRowsHtml(rows) {
   if (!rows.length) return '<p class="lk-sub">No notices.</p>';
@@ -2293,7 +2293,7 @@ function _bellTap(i) {
   if (!n || !_bellTarget(n)) return;
   closeModal();
   if ((n.kind || '').startsWith('newp')) window._npFeedOpen(n); // lane-seams (L5 plan): L5 opens the new-youth card from the row
-  else _stuOpen(String(n.ref));
+  else _navRoute({ screen: n.kind === 'dnc' ? 'dnc' : 'dnclift', ids: String(n.ref).split(',').slice(0, 10) }); // L2-SPA T-2
 }
 function openBell() {
   return _sheetLoad('<div class="mo-title">Notices</div>', async () => {
@@ -2570,6 +2570,8 @@ function _navRoute(params) {
     || (k === 'mode' ? v === 'intake' || v === 'consent' : k === 'ids' ? v.length >= 1 && v.length <= 10 && v.every((x) => UUID.test(String(x)))
       : k === 'date' || k === 'd' ? /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(v)) : UUID.test(String(v))));
   if (ok && screen === 'student' && p.ids) { _bdayList(p.ids); return true; }
+  // L2-SPA T-2: a DNC / DNC-lift notice or push: one student opens it, several open a titled list.
+  if (ok && (screen === 'dnc' || screen === 'dnclift') && p.ids) { if (p.ids.length === 1) _stuOpen(p.ids[0]); else _bdayList(p.ids, screen === 'dnc' ? 'Do not contact' : 'Do not contact lifted'); return true; }
   if (ok && screen === 'lgreport' && p.g && p.d) { _lgremOpen(p.g, p.d); return true; }
   if (ok && screen === 'consentweek' && p.mode && p.date) { _cwOpen(p.mode, p.date); return true; }
   go('notices');
@@ -2577,14 +2579,14 @@ function _navRoute(params) {
 }
 // B9: one birthday student opens their detail; several open a "Birthdays today" list. Only students this login can open are
 // offered: its own /students list has the same scoping as GET /students/:id (R4). None left = a toast.
-async function _bdayList(ids) {
+async function _bdayList(ids, title = 'Birthdays today') { // L2-SPA T-2: DNC lists reuse it with their own title
   let list;
   try { list = await API.get('/students'); } catch { toastErr("Couldn't load students. Try again."); return; }
   const by = new Map((list || []).map((s) => [s.id, s]));
   const kids = ids.map((id) => by.get(id)).filter(Boolean);
-  if (!kids.length) { toast("Today's birthdays aren't on this login."); return; }
+  if (!kids.length) { toast(title === 'Birthdays today' ? "Today's birthdays aren't on this login." : "These students aren't on this login."); return; }
   if (kids.length === 1) { showStudentDetail(kids[0].id); return; }
-  modal(`<div class="mo-title">Birthdays today</div><div style="display:flex;flex-direction:column;gap:8px">${kids.map((s) =>
+  modal(`<div class="mo-title">${esc(title)}</div><div style="display:flex;flex-direction:column;gap:8px">${kids.map((s) =>
     `<button type="button" class="btn btn-secondary" onclick="closeModal();showStudentDetail('${s.id}')">${esc(s.firstName)} ${esc(s.lastName)}</button>`).join('')}</div>`);
 }
 // L8: a lifegroup reminder opens that group's new report for the meeting date d, or just the group page when d's week

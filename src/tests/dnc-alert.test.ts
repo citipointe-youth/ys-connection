@@ -74,13 +74,21 @@ describe('L2 T24 dnc and dnc_lift push kinds', () => {
     await m.run.run(NOW, ['dnc']);
     expect(m.sent.map((s) => s.to).sort()).toEqual(['dA', 'dB']);
     const a = m.sent.find((s) => s.to === 'dA')!.body;
-    expect(a).toMatchObject({ title: 'Do not contact', tag: 'dnc', body: 'Do not contact: Sam (Yr 9), Tom (Yr 8). Please stop texting or calling.', screen: 'student' });
+    expect(a).toMatchObject({ title: 'Do not contact', tag: 'dnc', body: 'Do not contact: Sam (Yr 9), Tom (Yr 8). Please stop texting or calling.', screen: 'dnc', ids: [sid(1), sid(2)] }); // L2-SPA T-2: was screen 'student'
     await m.run.run(NOW, ['dnc']);
     expect(m.sent.length).toBe(2);
     rows = [row(1, 'all', ago(0.5)), row(2, 'contact', ago(2))];
     await m.run.run(NOW, ['dnc']);
     expect(m.sent.slice(2).map((s) => [s.to, s.body.body])).toEqual(expect.arrayContaining([['dA', 'Do not contact: Sam (Yr 9). Please stop texting or calling.']]));
     expect(m.sent.length).toBe(4);
+  });
+  it('L2-SPA T-2: a lift push opens the lift list (screen dnclift), ids capped at the route 10-id limit', async () => {
+    const m = await make(() => Array.from({ length: 12 }, (_, i) => row(i + 1, 'ok', ago(1))));
+    await m.run.run(NOW, ['dnc_lift']);
+    const b = m.sent[0]!.body;
+    expect(b.screen).toBe('dnclift');
+    expect(b.ids).toHaveLength(10);
+    expect(b.body).toContain('12 students');
   });
   it('a lift sends one count push to admin, once', async () => {
     const m = await make(() => [row(1, 'ok', ago(1)), row(2, 'ok', ago(2))]);
