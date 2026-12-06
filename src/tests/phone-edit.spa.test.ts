@@ -65,6 +65,7 @@ describe('L2-SPA T4 phone edit: the control', () => {
     const h = harness(); openWith(h, '');
     const html = h.T.els['pe-st-mobile'].innerHTML;
     expect(html).toMatch(/type="tel"/); expect(html).toMatch(/inputmode="tel"/); expect(html).toMatch(/autocomplete="off"/);
+    expect(html).not.toContain('min-height:44px'); // 6 Dec: compact UI, no 44 px
   });
 });
 
@@ -107,6 +108,39 @@ describe('L2-SPA T4 send', () => {
     expect(html).toContain('Not sent. Tap to retry.');
     expect(html).toContain('Bad &lt;img src=x&gt;');
     expect(html).not.toContain('<img');
+  });
+  it('review I2: a 403 shows its message; a timeout (no status) says Check your connection.', async () => {
+    const h = harness({ post: async () => { const e: any = new Error('Not allowed <b>'); e.status = 403; throw e; } });
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Not allowed &lt;b&gt;');
+    const h2 = harness({ post: async () => { throw new Error('Request timed out'); } });
+    openWith(h2, '0400000013');
+    await h2.f._peSend();
+    expect(h2.T.els['pe-st-mobile'].innerHTML).toContain('Check your connection.');
+  });
+  it('review I1: Edit on either field while an edit is pending or claimed keeps _PE', async () => {
+    const h = harness({ acts: Array.from({ length: 5 }, () => [{ id: 'act-1', status: 'claimed' }]) });
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    const P = h.f.getPE();
+    expect(P.state).toBe('pending');
+    h.f._peOpen('parentPhone'); h.f._peOpen('mobile');
+    expect(h.f.getPE()).toBe(P);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(P.state).toBe('claimed');
+    h.f._peOpen('parentPhone');
+    expect(h.f.getPE()).toBe(P);
+  });
+  it('review nit 3: a 403 from /link/actions ends the poll as Not sent and re-reads', async () => {
+    const h = harness();
+    h.T.acts = { shift: () => { const e: any = new Error('Forbidden'); e.status = 403; throw e; } };
+    openWith(h, '0400000013');
+    await h.f._peSend();
+    await vi.advanceTimersByTimeAsync(3000 * 3);
+    expect(h.T.fresh).toHaveLength(1);
+    expect(h.T.els['pe-st-mobile'].innerHTML).toContain('Not sent. Tap to retry.');
+    expect(h.T.opened).toEqual(['s1']);
   });
   it('a refused item -> Not sent, server text escaped', async () => {
     const h = harness({ post: async (_p, b) => ({ results: [{ id: b.items[0].id, kind: 'action', outcome: 'refused', message: 'No <b>' }] }) });

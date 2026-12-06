@@ -96,6 +96,8 @@ export function makeStudentService(
   // L2 T20b: the T19 accept rules (matched active roster row, console rev 29 with phoneEdit on, the phone gate), so the SPA never
   // offers an edit the batch would refuse. open = per field the latest edit while pending/claimed, or refused/unclear/cancelled in 24 h.
   const OPEN_FINAL_MS = 24 * 3_600_000;
+  // The batch's `mine` rule (link.service.ts phoneEdit check) is already enforced by the only caller, getById: a leader gets
+  // NotFound for a student not connected to them, other roles for one outside studentRecordVisible. So no second check here.
   async function phoneEditOf(actor: Actor, s: Student): Promise<PhoneEditView> {
     const link = offRosterDeps?.link;
     const none: PhoneEditView = { allowed: false, elvantoId: null, open: {} };
