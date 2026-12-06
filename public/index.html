@@ -3901,6 +3901,8 @@ const IC = {
   bus:      '<rect x="2" y="6" width="20" height="11" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/><line x1="7" y1="6" x2="7" y2="11"/><line x1="17" y1="6" x2="17" y2="11"/><circle cx="7" cy="19" r="1.8"/><circle cx="17" cy="19" r="1.8"/>',
   msg:      '<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>',
   phone:    '<path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>',
+  // Step 7 HC-?1: the ruled call-or-message glyph (a smaller handset with a message bubble), for the student row icon.
+  phoneMsg: '<g transform="translate(0 4) scale(.8)"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></g><path d="M14 2h7.5a1 1 0 011 1v5a1 1 0 01-1 1H17l-3 2.5V3a1 1 0 011-1z"/>',
   pin:      '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>',
   map:      '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>',
   route:    '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h5a4 4 0 004-4V9a4 4 0 00-4-4H8"/>',
@@ -6485,7 +6487,7 @@ function studentRow(s, mode, opts) {
     cls = 'srow two' + wrap;
     inner = `<span class="s-nm">${nm}<span class="s-sub">${esc(sub)}</span></span><span></span>`;
   }
-  const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phone')}</button>` : '';
+  const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phoneMsg')}</button>` : '';
   return `<div class="srow-w"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
 }
 // One .stu-card. The All list ('line') starts with the sort strip (LT-B3); Gr hides when one grade is picked, LG
