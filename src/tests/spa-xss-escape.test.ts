@@ -6,22 +6,14 @@ import { loadFns } from './helpers/extract-fn';
 const HOSTILE = '<img src=x onerror=alert(1)>';
 
 describe('leader names render inert', () => {
-  it('student detail: a hostile leader name is escaped in Leader Assignments', async () => {
-    const f = loadFns(['esc', 'dncBanner', 'consentLine', 'fmtDay', 'showStudentDetail'],
-      `let _sdStudent, _sdLeaders, _sdAssigned; let html = '';
-       const S = { user: { role: 'admin' } };
-       const API = { get: async (p) => p.startsWith('/students/') ? { id: 's1', firstName: 'Jess', lastName: 'Tran', grade: 9, gender: 'female', grpTotal: 0 }
-         : p.startsWith('/connections/student/') ? [{ leaderId: 'L1', leaderName: ${JSON.stringify(HOSTILE)} }] : [] };
-       function modal(h) { html = h; } function toast() {} function _here() { return {}; } function _still() { return true; }
-       function svcPct() { return null; } function quadChip() { return ''; } function qualChips() { return ''; }
+  it('student detail: a hostile leader name is escaped in Leader assignments', () => {
+    const f = loadFns(['esc', 'dncBanner', 'consentLine', 'fmtDay', '_sdBodyHtml', '_sdPhonesHtml'],
+      `const S = { user: { role: 'admin' } };
+       function svcPct() { return null; } function quadChip() { return ''; } function fmtPhone(p) { return p; }
        function fmtBday() { return ''; } function pBar() { return ''; } function L(k) { return k; }
-       function phoneLink() { return ''; } function termRow() { return ''; } function icS() { return ''; } function icN() { return ''; }
-       function helpTip() { return ''; } function _syncConnectThumb() {} function sdLeaderSearch() {} function _prayersOn() { return false; }
-       const document = { getElementById: () => null };
-       function __h() { return html; }`,
-      ['showStudentDetail', '__h']);
-    await f.showStudentDetail('s1');
-    const html = f.__h();
+       function icS() { return ''; } function icN() { return ''; } function helpTip() { return ''; } function _prayersOn() { return false; }`,
+      ['_sdBodyHtml']);
+    const html = f._sdBodyHtml({ id: 's1', firstName: 'Jess', lastName: 'Tran', grade: 9, gender: 'female', grpTotal: 0 }, [{ leaderId: 'L1', leaderName: HOSTILE }]); // L4 T9
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).not.toContain(HOSTILE);
   });
