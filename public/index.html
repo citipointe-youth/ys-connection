@@ -4803,16 +4803,17 @@ async function _renderHomeInner(stale, fromCache) {
       body += '<div class="sh">' + L('service') + ' by group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
       for (const q of vq) {
         const qStud = sc.filter(s => s.quad === q.quad);
+        if (gs && !qStud.length) continue; // review-L4 #4: a grade pick shows only the groups that hold it
         let gradeRows = '';
-        for (const gr of _hQuadGrades(q.quad)) {
+        for (const gr of _hQuadGrades(q.quad).filter(g => !gs || gs.includes(g))) {
           const gradeStuds = qStud.filter(s => s.grade === gr);
           gradeRows += _hGradeMini(_gradeWord() + ' ' + gr + _gsfx(quadGender(q.quad)), gradeStuds, _hGradeSvcAvg(gradeStuds));
         }
-        body += _hAttTile(quadLabel(q.quad), qStud, _hQuadAvg(trends, q.quad), { dropId: 'hq-' + q.quad, gradeRows, hideLifegroupRow: true, borderColor: quadGender(q.quad) === 'female' ? 'var(--girl)' : null });
+        body += _hAttTile(quadLabel(q.quad), qStud, gs ? _hGradeSvcAvg(qStud) : _hQuadAvg(trends, q.quad), { dropId: 'hq-' + q.quad, gradeRows, hideLifegroupRow: true, borderColor: quadGender(q.quad) === 'female' ? 'var(--girl)' : null });
       }
       body += '</div>';
     }
-    if (lifegroupsOn && lgStats) {
+    if (lifegroupsOn && lgStats && !gs) { // review-L4 #4: byQuad is whole-group, so it hides while a grade is picked
       const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
       if (quads.length) {
         body += '<div class="sh">' + L('smallGroupPlural') + ' by group</div><div style="margin-bottom:16px">';

@@ -43,6 +43,14 @@ describe('L4 T11 calm Home', () => {
     expect(tail).toContain('if (!quad) body += followup;');
     expect(HOME.indexOf('if (!quad) body += followup;')).toBeGreaterThan(HOME.indexOf('by group</div>'));
   });
+  it('admin, grade 10 picked: group tile weekly comes from the grade-10 students; whole-group lifegroups hide (review-L4 #4)', () => {
+    const grp = HOME.slice(HOME.indexOf("' by group</div><div style=\"display:grid"), HOME.indexOf('// HC-?8 A'));
+    expect(grp).toContain('if (gs && !qStud.length) continue;');
+    expect(grp).toContain('gs ? _hGradeSvcAvg(qStud) : _hQuadAvg(trends, q.quad)');
+    expect(grp).toContain('if (lifegroupsOn && lgStats && !gs)');
+    const f = loadFns(['_hGradeSvcAvg'], '');
+    expect(f._hGradeSvcAvg([ST(10, 2), ST(10, 4)])).toBe(2); // 6 visits over 4 weeks: grade-10 weekly, not the quad's 21
+  });
   it('grade 11 picked sums byGrade 11 only', () => {
     const f = nums();
     const n = f._homeNums([ST(11, 2)], TRENDS, LG, [11], { role: 'quad', quad: 'senior-girls' });
