@@ -1895,7 +1895,8 @@ describe('BUS-1 Past + export mark trips', () => {
   it('review E2: a trip row never says "not logged"; with no bus nights the 0/0/0/0 stats are hidden', () => {
     const pre2 = prelude.replace('function _busNotLogged() { return 0; }', 'function _busNotLogged() { return 2; }');
     const html = loadFns(['_busHistHtml'], pre2, ['_busHistHtml'])._busHistHtml();
-    expect(html.match(/not logged/g)).toHaveLength(1); // the Fri bus night only
+    expect(html.match(/drop-offs not ticked/g)).toHaveLength(1); // the Fri bus night only (step 7: not "not logged" beside Car log saved)
+    expect(html).not.toContain('not logged');
     const onlyTrips = pre2.replace("{ id: 'f', date: '2026-10-09', trip: false, riders: 4, cars: 2 }", '');
     expect(loadFns(['_busHistHtml'], onlyTrips, ['_busHistHtml'])._busHistHtml()).not.toContain('STAT:');
   });
