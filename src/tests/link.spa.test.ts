@@ -36,7 +36,7 @@ const LK_DOOR_TYPES_SRC = ['LK_DOOR_TYPES', 'LK_MEM_TYPES', 'LK_GROUP_TYPES', 'L
 
 interface Env { storage: Map<string, string>; failStorage?: boolean; quota?: boolean; post?: (path: string, body: any, ms?: number) => Promise<any>;
   fresh?: (path: string) => Promise<any>;
-  role?: string; mode?: string; modules?: Record<string, string>; leaderId?: string | null; }
+  role?: string; quad?: string; mode?: string; modules?: Record<string, string>; leaderId?: string | null; }
 
 function makeEnv(e: Partial<Env> = {}) {
   const env: Env = { storage: e.storage ?? new Map(), ...e } as Env;
@@ -52,7 +52,7 @@ function makeEnv(e: Partial<Env> = {}) {
   const prelude = `
     const _LK_RC = {}; // L7
     const navPush = () => {};
-    const S = { user: { id: 'u1', role: ${JSON.stringify(env.role ?? 'grade')} }, page: 'home',
+    const S = { user: { id: 'u1', role: ${JSON.stringify(env.role ?? 'grade')}, quad: ${JSON.stringify(env.quad ?? null)} }, page: 'home',
       settings: { ministryConfig: { modules: Object.assign({ newYouthForms: ${JSON.stringify(env.mode ?? 'on')}, checkin: ${JSON.stringify(env.mode ?? 'on')}, lifegroupReport: ${JSON.stringify(env.mode ?? 'on')}, flows: ${JSON.stringify(env.mode ?? 'on')} }, ${JSON.stringify(env.modules ?? {})}) } } }; // the server resolves all three screens from the New person mode (Y3-5): the SPA no longer falls back
     let LINK = _lkFresh();
     ${LK_DOOR_TYPES_SRC}

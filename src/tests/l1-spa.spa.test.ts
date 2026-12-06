@@ -142,7 +142,7 @@ describe('T3 badge', () => {
 const GRADE_RE = /(?:role|\br)\s*[!=]==?\s*'grade'|'grade'\s*\]\.includes|\['grade',\s*'(?:quad|oversight|admin|leader)'/g;
 function gradeHitsOutside(allow: string[]): string[] {
   const src = loadIndexHtml();
-  const ranges = allow.map((n) => { const body = extractFnRaw(src, n); const a = src.indexOf(body); return [a, a + body.length]; });
+  const ranges = allow.map((n) => { const body = extractFnRaw(src, n); const a = src.indexOf(body); return [a, a + body.length] as const; });
   const out: string[] = [];
   for (const m of src.matchAll(GRADE_RE)) {
     if (ranges.some(([a, b]) => m.index! >= a && m.index! < b)) continue;
@@ -221,7 +221,7 @@ describe('T5 scope', () => {
   it('no admin/oversight role-list scope check is left outside the power checks', () => {
     const POWERS = ['_noticeSender', '_icOn', 'moreItems'];
     const src = loadIndexHtml();
-    const ranges = POWERS.map((n) => { const b = extractFnRaw(src, n); const a = src.indexOf(b); return [a, a + b.length]; });
+    const ranges = POWERS.map((n) => { const b = extractFnRaw(src, n); const a = src.indexOf(b); return [a, a + b.length] as const; });
     const hits = [...src.matchAll(/\[\s*'(?:admin|oversight)',\s*'(?:admin|oversight)'\s*\]\.includes\(/g)]
       .filter((m) => !ranges.some(([a, b]) => m.index! >= a && m.index! < b))
       .map((m) => 'line ' + src.slice(0, m.index).split('\n').length);
