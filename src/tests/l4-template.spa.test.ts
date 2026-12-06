@@ -10,7 +10,7 @@ function load(patch: () => Promise<any>) {
     function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
     function icS(k) { return '<svg data-ic="' + k + '"></svg>'; } function icN(k) { return icS(k); }
     function modal(h) { __m.html = h; } function closeModal() { __m.closed++; }
-    function getMyLeaderId() { return 'L1'; } function _myCustomSmsTemplate() { return 'Hi <first name>'; }
+    function getMyLeaderId() { return __m.me === undefined ? 'L1' : __m.me; } function _myCustomSmsTemplate() { return 'Hi <first name>'; }
     var API = { patch: () => __m.patch(), get: async () => [] };
     var Cache = { del() {} };
     var __ta = { value: ' Hey <first name> ' };
@@ -62,5 +62,16 @@ describe('L4 T6 template popup', () => {
     expect(extractFn(html, 'renderHomeFollowup')).not.toContain('_smsTemplateBoxHtml');
     expect(html).not.toContain('ms-tpl-drop');
     expect(html).not.toContain('function _smsTemplateBoxHtml');
+  });
+});
+describe('L4 template popup without an I am (review-L4 #10)', () => {
+  it('says to pick a name before the textarea; nothing when an I am is set', () => {
+    const f = load(async () => ({}));
+    f.openSmsTemplate();
+    expect(f.__m.html).not.toContain('Pick your name on Home first.');
+    f.__m.me = null;
+    f.openSmsTemplate();
+    expect(f.__m.html.indexOf('Pick your name on Home first.')).toBeGreaterThan(-1);
+    expect(f.__m.html.indexOf('Pick your name on Home first.')).toBeLessThan(f.__m.html.indexOf('<textarea'));
   });
 });
