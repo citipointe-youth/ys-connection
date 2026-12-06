@@ -11,7 +11,9 @@ import LIVE_MODULES from './fixtures/live-modules.json';
 
 const NEW_KEYS = { liveLink: true, digest: true, camp: true, busConsentForm: true };
 const ID_CHECKS_OFF = { idChecks: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off' }; // new Off / On modules (ID Checks 2026-10-30, leader alerts 2026-11-06), off by default
-const LIVE = { ...LIVE_MODULES, ...NEW_KEYS, ...ID_CHECKS_OFF } as any; // live, as it reads after the migration
+// L6 AD-?2 A: a stored Admin only screen reads as On.
+const LIVE_ON = Object.fromEntries(Object.entries(LIVE_MODULES).map(([k, v]) => [k, v === 'admin' ? 'on' : v]));
+const LIVE = { ...LIVE_ON, ...NEW_KEYS, ...ID_CHECKS_OFF } as any; // live, as it reads after the migration
 const ALL_ON = { ...LIVE, notices: 'on', checkin: 'on', lifegroupReport: 'on', flows: 'on' };
 const mods = (m: Record<string, unknown>) => MinistryConfigSchema.parse({ modules: m }).modules;
 const RAW = MinistryConfigSchema.shape.modules.removeDefault().innerType(); // the schema before resolveModules
@@ -30,8 +32,8 @@ describe('MC1: defaults', () => {
 
 describe('MC2: one case per resolver rule', () => {
   it('1: missing link screens follow newYouthForms (legacy boolean too)', () => {
-    expect(mods({ newYouthForms: 'admin' })).toMatchObject({ checkin: 'admin', lifegroupReport: 'admin', flows: 'admin' });
-    expect(mods({ newYouthForms: true, flows: 'admin' })).toMatchObject({ newYouthForms: 'on', checkin: 'on', flows: 'admin' });
+    expect(mods({ newYouthForms: 'admin' })).toMatchObject({ checkin: 'on', lifegroupReport: 'on', flows: 'on' }); // L6 AD-?2 A
+    expect(mods({ newYouthForms: true, flows: 'off' })).toMatchObject({ newYouthForms: 'on', checkin: 'on', flows: 'off' });
   });
   it('2: Live Elvanto link off turns the link screens, New person and Public consent form off', () => {
     expect(mods({ ...LIVE, liveLink: false, flows: 'on' })).toMatchObject({ checkin: 'off', lifegroupReport: 'off', flows: 'off',
@@ -159,7 +161,7 @@ describe('MC6: the write check', () => {
   it('both in one save is fine', async () => {
     const { repo, svc } = await live();
     await svc.update(ADMIN, { ministryConfig: { modules: { flows: 'off', connectionAudit: false } } });
-    expect((await repo.getSettings()).ministryConfig.modules).toMatchObject({ flows: 'off', connectionAudit: false, checkin: 'admin' });
+    expect((await repo.getSettings()).ministryConfig.modules).toMatchObject({ flows: 'off', connectionAudit: false, checkin: 'on' }); // L6 AD-?2 A
   });
   it('a save that does not touch modules is never refused', async () => {
     const { svc } = await live();

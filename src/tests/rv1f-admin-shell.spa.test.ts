@@ -45,12 +45,12 @@ describe('B1: 6 Admin tabs, pills on every width, old ids as aliases', () => {
   const TABS = HTML.match(/^const ADMIN_TABS = .*$/m)![0];
   const HOME = HTML.match(/^const ADMIN_TAB_HOME = .*$/m)![0];
   const esc = 'function esc(s) { return String(s); }';
-  it('the tab list is the operator ruling, in this order', () => {
-    expect(TABS).toBe("const ADMIN_TABS = [['link','Elvanto link'],['problems','Problems'],['import','Import'],['accounts','Accounts'],['youthsetup','Youth Setup'],['newyear','New Year']];");
+  it('the tab list is the operator ruling, in this order', () => { // L6 AD-X6
+    expect(TABS).toBe("const ADMIN_TABS = [['working','Is it working?'],['accounts','Accounts'],['youthsetup','Youth Setup'],['startyear','Start of year']];");
   });
   it('an old id lights the pill of the tab that holds it; no <select>', () => {
     const f = loadFns(['_adminTabsHtml', '_modOn'], `var S = {};\n${TABS}\n${HOME}\n${esc}`);
-    for (const [old, home] of [['errors', 'problems'], ['unsent', 'problems'], ['system', 'problems'], ['loginActivity', 'accounts'], ['data', 'newyear']]) {
+    for (const [old, home] of [['errors', 'working'], ['unsent', 'working'], ['system', 'working'], ['loginActivity', 'accounts'], ['data', 'startyear']]) { // L6 AD-X6
       const h = f._adminTabsHtml(old);
       expect(h, old).toContain(`tbbtn on" onclick="switchAdminTab('${home}')"`);
       expect(h.match(/tbbtn on/g), old).toHaveLength(1);
@@ -61,7 +61,7 @@ describe('B1: 6 Admin tabs, pills on every width, old ids as aliases', () => {
   });
   function sw(page = 'admin') {
     const log: string[] = [];
-    const t = new Function('log', `${TABS}\n${HOME}\nconst S = { page: '${page}' }; let _adminTab = 'import', _adminScroll = null, _adminData = null;
+    const t = new Function('log', `${TABS}\n${HOME}\nconst S = { page: '${page}' }; let _adminTab = 'working', _adminScroll = null, _adminData = null;
       let _setupFlowSteps, _setupDraft, _setupServiceMinAttendance, _setupTermGapDays, _setupOpen;
       const go = (p) => log.push('go:' + p); const API = { get: async (p) => (p === '/accounts/users' ? [] : {}) };
       async function renderAdminView() { log.push('render:' + _adminTab + ':' + _adminScroll); }
@@ -71,8 +71,8 @@ describe('B1: 6 Admin tabs, pills on every width, old ids as aliases', () => {
     return { ...t, log };
   }
   it('errors, unsent and system open Problems and ask for their section; data opens New Year; loginActivity stays a sub-view', async () => {
-    for (const [id, tab, sec] of [['errors', 'problems', 'err-log'], ['unsent', 'problems', 'unsent-list'], ['system', 'problems', 'sys-check'],
-      ['data', 'newyear', null], ['loginActivity', 'loginActivity', null], ['accounts', 'accounts', null]] as [string, string, string | null][]) {
+    for (const [id, tab, sec] of [['errors', 'working', 'err-log'], ['unsent', 'working', 'unsent-list'], ['system', 'working', 'sys-check'], // L6 AD-X6
+      ['data', 'startyear', null], ['loginActivity', 'loginActivity', null], ['accounts', 'accounts', null]] as [string, string, string | null][]) {
       const t = sw();
       await t.sw(id);
       expect(t.log, id).toEqual([`render:${tab}:${sec}`]);
@@ -82,7 +82,7 @@ describe('B1: 6 Admin tabs, pills on every width, old ids as aliases', () => {
     const t = sw('home');
     await t.sw('unsent');
     expect(t.log).toEqual(['go:admin']);
-    expect(t.st()).toEqual(['problems', 'unsent-list']);
+    expect(t.st()).toEqual(['working', 'unsent-list']); // L6 AD-X6
   });
   it('Problems stacks Unsent, Error log and System check and calls the three loaders', () => {
     const v = extractFn(HTML, 'renderAdminView');

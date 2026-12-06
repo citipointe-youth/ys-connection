@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadIndexHtml, extractFn } from './helpers/extract-fn';
+import { loadIndexHtml, extractFn, loadFns } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const FNS = ['esc', 'getMyLeaderId', 'setMyLeaderId', '_iamNewLogin', '_noticesOn', '_ntPushSub', '_ntPushPost', '_pushLeaderSync', '_pushLoginMoved',
@@ -138,7 +138,7 @@ describe('alerts: card switches and copy', () => {
 });
 
 describe('alerts: Settings parent off (I1)', () => {
-  const patch = new Function(['_setupPatch', '_setupBaseOf', '_setupModuleMode', '_nyModeOf'].map((n) => extractFn(HTML, n)).join('\n') + '\nreturn _setupPatch;')();
+  const patch = loadFns(['_setupPatch', '_setupBaseOf', '_setupModuleMode', '_nyModeOf'])._setupPatch; // L6 AD-X3: brings _setupNeed
   it('turning Notices off also saves both alert modules off', () => {
     const p = patch({ modules: { notices: 'off', birthdayAlerts: 'on', lifegroupReminders: 'on', lifegroupReport: 'on' } });
     expect(p.ministryConfig.modules).toMatchObject({ notices: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off' });
