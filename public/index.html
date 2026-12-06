@@ -11432,6 +11432,23 @@ function _npFeedOpen(x) {
   return _npOpen(row.ref);
 }
 
+// G1-7 / L5 T21: the admin list under Matching. Sent records with no student and a name still held, with roster candidates.
+function _npUnmatchedHtml(rows) {
+  if (!rows || !rows.length) return '';
+  const yr = (g) => esc(_gradeWord()) + ' ' + esc(g);
+  return `<div class="card"><div class="lk-sec">Link this new person</div>${rows.map((r) => `<div class="lk-row">
+    <div><strong>${esc(r.firstName)}, ${yr(r.grade)}</strong> <span class="lk-sub">Sent ${esc(fmtDay(r.sentAt))}</span></div>
+    ${(r.candidates || []).length ? `<div class="lk-acts">${r.candidates.map((c) => `<button type="button" class="btn btn-secondary btn-sm" onclick="_npLink(this,'${esc(r.id)}','${esc(c.personId)}')">${esc(c.name)}${c.grade == null ? '' : ', ' + yr(c.grade)}</button>`).join('')}</div>` : '<p class="lk-sub">Waiting for Elvanto.</p>'}</div>`).join('')}</div>`;
+}
+async function _npUnmatchedLoad() {
+  let rows = [];
+  try { rows = ((await API.fresh('/intake/new-people/unmatched')) || {}).rows || []; } catch (e) {}
+  _lkAdmDraw('lk-adm-newp', _npUnmatchedHtml(rows));
+}
+function _npLink(btn, id, personId) {
+  return busy(btn, () => API.post('/intake/new-people/' + id + '/link', { personId })).then(() => _npUnmatchedLoad(), () => {});
+}
+
 /* ── LINK MODULE ── Elvanto link screens (spec 2026-10-12-elvanto-link-app-design.md §9.2, §11).
    Same switch as New person (modules.newYouthForms). A tap never waits for the network: it goes into a
    per-login queue in localStorage and is sent in batches to POST /link/batch. The door list is kept in memory
@@ -14135,7 +14152,7 @@ function _lkAdmLogHtml() {
 }
 function _lkAdminHtml() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
-  return `<div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div>
+  return `<div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div><div id="lk-adm-newp"></div>
     <details class="card lk-mem" id="lk-adm-log" ontoggle="if(this.open&&!LINK.adm.log&&!LINK.adm.lErr)_lkAdmLoadLog()"><summary class="lk-sec">Activity</summary>${_lkAdmLogHtml()}</details>`;
 }
 // L7 (LINK_REV 15): Check again on an unclear save. The console re-runs that save's own check in Elvanto (read only, never a
@@ -14219,6 +14236,7 @@ async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }
   catch (e) { LINK.adm.rErr = e.message || 'Could not load the roster.'; }
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+  if (typeof _npUnmatchedLoad === 'function') _npUnmatchedLoad(); // L5 G1-7 (guarded as _nyLinkLoad): the new people to link, under Matching
 }
 function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
 async function _lkAdmSet(personId, body) {
