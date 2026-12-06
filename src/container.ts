@@ -342,13 +342,13 @@ export async function buildContainer(): Promise<Container> {
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.
-  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, notices, alerts, errorLog,
+  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, notices, alerts, errorLog,
     limiter: new RateLimiter(60, 3_600_000) });
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent, newPeople });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
-    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections });
+    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections, newPeople });
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog });
-  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, dnc, audit: connectionAudit,
+  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, dnc, audit: connectionAudit, newPeople,
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
     jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },

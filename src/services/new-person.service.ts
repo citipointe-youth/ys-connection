@@ -1,20 +1,24 @@
 // L5 (G1): the new person record's lifecycle (L5-design 5). Feed rows are written whatever the Notices module says (decided 8).
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Actor } from '../core/entities/user';
 import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { Leader } from '../core/entities/leader';
 import { feedNotice } from '../core/entities/notice';
-import { AppError, BadRequestError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
+import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 import { gradeRange } from '../core/ministry-config';
 import { typedName } from '../core/validation/text';
 import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
-import type { IConnectionRepository, ILeaderRepository, INoticeRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
+import type { IConnectionRepository, ILeaderRepository, INoticeRepository, ISettingsRepository, IStudentRepository } from '../repositories/interfaces/entity-repositories';
+import type { ILinkRepository } from '../repositories/interfaces/link.repository';
+import type { LinkRosterRow } from '../core/link-types';
+import type { Student } from '../core/entities/student';
 import type { RateLimiter } from '../utils/rate-limiter';
 import type { AlertKindName, AlertRun } from './alert-run.service';
 import type { ErrorLogService } from './error-log.service';
 import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, type StructureScope } from './access-control';
-import { NEWP_PUSH_WAIT_MS, assignable, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, type NewPersonCard } from './new-person-rules';
+import { NEWP_PUSH_WAIT_MS, assignable, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, planMatches, type MatchStep, type NewPersonCard } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -24,6 +28,8 @@ export interface NewPersonDeps {
   settings: ISettingsRepository;
   leaders: ILeaderRepository;
   connections: IConnectionRepository;
+  students: Pick<IStudentRepository, 'findById' | 'findAllWithGraduated'>;
+  link: Pick<ILinkRepository, 'roster' | 'flows'>;
   notices: Pick<INoticeRepository, 'add' | 'updateByRef' | 'deleteByRef'>;
   alerts: Pick<AlertRun, 'run'>;
   errorLog: Pick<ErrorLogService, 'record'>;
@@ -44,7 +50,13 @@ export interface NewPersonService {
   letGo(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** 5.5: admin, all-quad oversight, or oversight of one of the record's quads; the leader must be assignable. */
   assign(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
+  /** 5.6: match pending records to roster people and students. `loaded` = the roster and students the caller already read
+   *  (then no read here); without it, reads only when something is pending. Never throws (NEWP_MATCH_FAILED). */
+  rematch(loaded?: MatchInput): Promise<void>;
+  /** 7.2: the admin links a record to a roster person (link:admin); then the student step as 5.6. */
+  link(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
 }
+export interface MatchInput { roster: LinkRosterRow[]; students: Pick<Student, 'id' | 'createdAt'>[] }
 
 const EarlySchema = z.object({
   requestId: z.string().uuid(),
@@ -53,6 +65,7 @@ const EarlySchema = z.object({
   gender: z.enum(['m', 'f']),
 });
 const LeaderBody = z.object({ leaderId: z.string().min(1).max(64) });
+const LinkBody = z.object({ personId: z.string().uuid() });
 const EARLY_LABELS: Record<string, string> = { requestId: 'details', firstName: 'first name', grade: 'grade', gender: 'gender' };
 
 export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
@@ -113,7 +126,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   async function cardOf(rec: NewPerson, quads: NoticeQuad[]): Promise<NewPersonCard> {
     const live = (await d.repo.leadersOf([rec.id])).filter((r) => r.letGoAt === null).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const onWay = await Promise.all(live.map(async (r) => ({ leaderId: r.leaderId, name: (await d.leaders.findById(r.leaderId))?.fullName ?? '', how: r.how })));
-    return { id: rec.id, firstName: rec.firstName ?? '', grade: rec.grade, quads, state: rec.studentId ? 'matched' : rec.sentAt ? 'sent' : 'early',
+    const firstName = rec.studentId ? (await d.students.findById(rec.studentId))?.firstName ?? '' : rec.firstName ?? '';
+    return { id: rec.id, firstName, grade: rec.grade, quads, state: rec.studentId ? 'matched' : rec.sentAt ? 'sent' : 'early',
       returning: rec.returning, createdAt: rec.createdAt, onWay };
   }
   /** 5.3/5.4 who: a quad login or quad oversight whose quad is one of the record's (the logins that got the notice). */
@@ -121,6 +135,37 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     if (!cohortScoped(actor) || !can(actor, 'connection:write') || !quads.includes(actor.quad as NoticeQuad)) throw new ForbiddenError('Only the quad logins can do this');
   }
   const liveRow = (rows: NewPersonLeader[], leaderId: string) => rows.find((r) => r.leaderId === leaderId && r.letGoAt === null);
+
+  /** 5.7: a connection per live row not yet handed over; a pair that already exists is left alone (connectedAt stays null).
+   *  Connections are written before the record is patched as matched, so a crash re-runs it. No scope check (done at accept/assign). */
+  async function handOver(studentId: string, rows: NewPersonLeader[], now: Date) {
+    for (const r of rows) {
+      if (r.letGoAt !== null || r.connectedAt !== null) continue;
+      if (await d.connections.findByStudentAndLeader(studentId, r.leaderId)) continue;
+      await d.connections.save({ id: randomUUID(), studentId, leaderId: r.leaderId, assignedByRole: r.byRole, createdAt: now.toISOString() });
+      await d.repo.patchLeader(r.newPersonId, r.leaderId, { connectedAt: now.toISOString() });
+    }
+  }
+  /** Applies match steps: the person id, then for a student step the hand-over and the matched patch (name and key go). */
+  async function applySteps(steps: MatchStep[], now: Date) {
+    for (const st of steps) {
+      if (st.personId) await d.repo.patch(st.id, { personId: st.personId });
+      if (!st.studentId) continue;
+      await handOver(st.studentId, await d.repo.leadersOf([st.id]), now);
+      await d.repo.patch(st.id, { studentId: st.studentId, matchedAt: now.toISOString(), returning: !!st.returning, firstName: null, nameKey: null });
+    }
+  }
+  async function rematch(loaded?: MatchInput) {
+    try {
+      const pending = await d.repo.findPending();
+      if (!pending.length) return;
+      const [roster, students] = loaded ? [loaded.roster, loaded.students] : await Promise.all([d.link.roster(), d.students.findAllWithGraduated()]);
+      const taken = new Set((await d.repo.findAll()).flatMap((r) => (r.personId ? [r.personId] : [])));
+      await applySteps(planMatches(pending, roster, students, taken, (await config()).structure), clock());
+    } catch {
+      await d.errorLog.record({ category: 'server', code: 'NEWP_MATCH_FAILED', route: 'new-people', count: 1 }).catch(() => {});
+    }
+  }
 
   return {
     async onSent(i) {
@@ -132,7 +177,9 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         await notify(rec, now);
       } catch {
         await d.errorLog.record({ category: 'server', code: 'NEWP_RECORD_FAILED', route: 'new-youth', count: 1 }).catch(() => {});
+        return;
       }
+      await rematch(); // 5.1: a returning person matches in the same call
     },
 
     async early(actor, body) {
@@ -173,8 +220,10 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const leader = await leaderOf(body);
       if (!leader?.active || !leaderInScope(actor, leader, structure)) throw new ForbiddenError('This leader is not one of yours');
       if (!liveRow(rows, leader.id)) {
-        await d.repo.saveLeader({ newPersonId: id, leaderId: leader.id, how: 'accept', byUser: actor.id, byRole: actor.role,
-          createdAt: now.toISOString(), letGoAt: null, connectedAt: null });
+        const row: NewPersonLeader = { newPersonId: id, leaderId: leader.id, how: 'accept', byUser: actor.id, byRole: actor.role,
+          createdAt: now.toISOString(), letGoAt: null, connectedAt: null };
+        await d.repo.saveLeader(row);
+        if (rec.studentId) await handOver(rec.studentId, [row], now); // 5.3: a matched record connects this one row
       }
       return cardOf(rec, quads); // G1-15: no feed row, no push
     },
@@ -197,12 +246,32 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const leader = await leaderOf(body);
       if (!leader || !assignable(leader, quads, structure)) throw new BadRequestError('Pick a leader of this quad');
       if (liveRow(rows, leader.id)) return cardOf(rec, quads);
-      await d.repo.saveLeader({ newPersonId: id, leaderId: leader.id, how: 'assign', byUser: actor.id, byRole: actor.role,
-        createdAt: now.toISOString(), letGoAt: null, connectedAt: null });
+      const row: NewPersonLeader = { newPersonId: id, leaderId: leader.id, how: 'assign', byUser: actor.id, byRole: actor.role,
+        createdAt: now.toISOString(), letGoAt: null, connectedAt: null };
+      await d.repo.saveLeader(row);
+      if (rec.studentId) await handOver(rec.studentId, [row], now); // 5.5
       const { gradeLabel } = (await config()).structure;
       await d.notices.add(feedNotice({ kind: 'newp_assign', toLeaderId: leader.id, key: id, ref: id, title: 'New person for you', body: who(rec, gradeLabel) }, now));
       await push(now, 'newp_assign');
       return cardOf(rec, quads);
+    },
+
+    rematch,
+
+    async link(actor, id, body) {
+      assertCan(actor, 'link:admin');
+      const { rec, quads, now, structure } = await load(actor, id);
+      const p = LinkBody.safeParse(body);
+      if (!p.success) throw new BadRequestError('Check the person');
+      if (!rec.sentAt || rec.studentId) throw new ConflictError('This person cannot be linked now.');
+      const [roster, students, all] = await Promise.all([d.link.roster(), d.students.findAllWithGraduated(), d.repo.findAll()]);
+      const row = roster.find((r) => r.personId === p.data.personId);
+      if (!row?.active || row.kind !== 'student') throw new BadRequestError('Pick a youth from the roster');
+      if (all.some((r) => r.id !== id && r.personId === row.personId)) throw new ConflictError('This person is linked to another new person.');
+      await d.repo.patch(id, { personId: row.personId });
+      await applySteps(planMatches([{ ...rec, personId: row.personId }], roster, students, new Set(), structure), now);
+      const after = await d.repo.findById(id);
+      return cardOf(after ?? rec, quads);
     },
   };
 }

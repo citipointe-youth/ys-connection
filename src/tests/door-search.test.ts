@@ -1,5 +1,5 @@
 // Rev 20 (2026-10-25): the door's "Slow: Search Elvanto" (type doorSearch + push kind doorSearch). Server side.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { makeLinkService } from '../services/link.service';
 import { makeSyncService } from '../services/sync.service';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
@@ -25,7 +25,7 @@ const CAPS: Capabilities = { checkIn: 'live', checkOut: 'live', submitReport: 'l
 let idn = 9500;
 const nid = () => u(++idn);
 
-async function setup(o: { caps?: Partial<Capabilities>; checkin?: 'on' | 'off' | 'admin' } = {}) {
+async function setup(o: { caps?: Partial<Capabilities>; checkin?: 'on' | 'off' | 'admin'; newPeople?: { rematch(): Promise<void> } } = {}) {
   const now = () => NOW;
   const link = new InMemoryLinkRepository({ now });
   const settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository(), leaders = new InMemoryLeaderRepository();
@@ -47,7 +47,7 @@ async function setup(o: { caps?: Partial<Capabilities>; checkin?: 'on' | 'off' |
   await claim(0);
   const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
     limiter: { isBlocked: () => false }, now });
-  const sync = makeSyncService({ link, settings, students, users, now });
+  const sync = makeSyncService({ link, settings, students, users, now, newPeople: o.newPeople });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const one = async (who: Actor, item: unknown): Promise<any> =>
     (await svc.batch(who, { device: { id: 'd', label: 'p' }, sentAt: NOW.toISOString(), items: [item] })).results[0]!;
@@ -104,6 +104,14 @@ describe("rev 20 door search: the console's answer", () => {
       .toEqual([['Sam Sample', 9, 'female'], ['Samuel Sample', null, 'male']]);
     expect((await h.link.roster()).find((r) => r.personId === P_SAM)).toMatchObject({ kind: 'student', active: true });
     expect((await h.one(GRADE, checkIn(P_SAM))).outcome).toBe('saved');
+  });
+  it('L5 T7: a door search push does not call the new person rematch (no new work at the door)', async () => {
+    const rematch = vi.fn(async () => {});
+    const h = await setup({ newPeople: { rematch } });
+    const s = search('Sam');
+    await h.one(GRADE, s); await h.claim(20);
+    expect(await h.sync.push('doorSearch', pushBody(s.id, [SAM]))).toEqual({ applied: true, rows: 1 });
+    expect(rematch).not.toHaveBeenCalled();
   });
   it('the push never deactivates anyone already on the roster', async () => {
     const h = await setup();

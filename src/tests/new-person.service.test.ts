@@ -3,7 +3,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { makeNewPersonService } from '../services/new-person.service';
 import { nameKeyHash } from '../services/new-person-rules';
 import { InMemoryNewPersonRepository } from '../repositories/in-memory/new-person.repository';
-import { InMemoryConnectionRepository, InMemoryLeaderRepository, InMemoryNoticeRepository, InMemorySettingsRepository } from '../repositories/in-memory';
+import { InMemoryConnectionRepository, InMemoryLeaderRepository, InMemoryNoticeRepository, InMemorySettingsRepository, InMemoryStudentRepository } from '../repositories/in-memory';
+import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import { RateLimiter } from '../utils/rate-limiter';
 import type { Actor } from '../core/entities/user';
@@ -33,7 +34,8 @@ async function setup(mods: Record<string, unknown> = {}, o: { limiter?: RateLimi
   const alerts = { run: vi.fn(async () => ({})) };
   const errorLog = { record: vi.fn(async () => {}) };
   let t = NOW;
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog,
+  const students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository();
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link,
     limiter: o.limiter ?? new RateLimiter(60, 3_600_000), now: o.now ?? (() => t) });
   return { svc, repo, notices, alerts, errorLog, connections, setNow: (d: Date) => { t = d; } };
 }

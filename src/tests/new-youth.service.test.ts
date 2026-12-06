@@ -518,7 +518,8 @@ describe('L5 T5: the new person hook (opts.newPeople.onSent)', () => {
       modules: { ...(await settings.getSettings()).ministryConfig.modules, newPersonEarly: 'on' } } } as any);
     const np = makeNewPersonService({ repo: new InMemoryNewPersonRepository(), settings, leaders: new InMemoryLeaderRepository(),
       connections: new InMemoryConnectionRepository(), notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) },
-      errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000) });
+      errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000),
+      students: { findById: async () => null, findAllWithGraduated: async () => [] }, link: { roster: async () => [], flows: async () => [] } }); // L5 T7
     for (let i = 0; i < 60; i++) await np.early(GRADE, { requestId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, firstName: 'Avery', grade: 8, gender: 'f' });
     const svc = makeNewYouthService(settings, { fetchFn: fakeFetch().fetchFn, live: true, newPeople: np });
     expect(await svc.send(GRADE, INPUT)).toMatchObject({ student: 'sent' });
