@@ -439,5 +439,10 @@ describe('L1-SPA T10 (review S3): an account PATCH cannot make a Junior/Senior l
     const ok = await svc.update(admin, ov.id, { role: 'quad', quad: 'g79' } as never);
     expect(ok.role).toBe('quad');
     expect(ok.quad).toBe('g79');
+    // an existing quad login PATCHed with quad null alone (role comes from the stored row) is refused
+    await expect(svc.update(admin, ov.id, { quad: null } as never)).rejects.toThrow('A Junior/Senior login needs a group');
+    // an oversight edit with a group keeps it server-side, and a later rename does not drop it
+    expect((await svc.update(admin, ov.id, { role: 'oversight', quad: 'b79' } as never)).quad).toBe('b79');
+    expect((await svc.update(admin, ov.id, { displayName: 'Renamed' } as never)).quad).toBe('b79');
   });
 });
