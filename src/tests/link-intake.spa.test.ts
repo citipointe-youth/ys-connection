@@ -462,6 +462,8 @@ describe('Form Approve & Consent review (spec 2026-10-14)', () => {
     expect(t).toContain('No parent form matched.');
     expect(t).toContain('No parent form yet. Save adds the student to Elvanto now; the parent is added when their form comes in.');
     expect(t).not.toContain('Before this family can be saved');
+    expect(h).toMatch(/class="lk-st wait">No parent form yet/); // step-6 impeccable #2: waiting is not an alarm
+    expect(t).not.toContain('Fix in Elvanto');
   });
   it('the verdict is asked as a sentence, in the console wording, with no codes', () => {
     const d = DETAIL({ status: 'needs-you', holds: [{ role: 'student', text: 'Same person?' }],

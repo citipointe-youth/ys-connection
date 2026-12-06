@@ -15418,7 +15418,7 @@ function _ikFamilyPage() {
 function _ikHead(det, st, d) {
   const row = det.row || {}, nx = d ? _ikNext(det, d) : '';
   return `<div class="card"><div class="lk-svc-t">${esc(row.title)}</div>` + (nx ? `<div class="lk-d">${esc(nx)}</div>` : '')
-    + (d ? _ikHoldLines(d) : []).map((t) => `<div class="lk-st bad">${esc(t)}</div>`).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
+    + (d ? _ikHoldLines(d) : []).map((t) => `<div class="lk-st ${t.includes('No parent form yet') ? 'wait' : 'bad'}">${esc(t)}</div>`).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
 }
 // Consent automation R3b (rev 25): "Check and save again" for a step the console saved before and Elvanto doesn't show now. Only
 // the writers that are safe to repeat; the console re-reads Elvanto first and sends once only if it is still missing. Same list as
