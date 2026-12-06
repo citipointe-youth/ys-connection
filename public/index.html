@@ -1760,7 +1760,6 @@ function _egTe(e) { if (_egTouchX == null) return; const dx = e.changedTouches[0
 
 function go(page) {
   if (page !== S.page && _setupLeaveAsk(() => go(page))) return; // QA 27
-  if (page === 'at-risk' && S.page !== 'at-risk') _arNameFilter = '';
   if (page !== S.page) navPush();
   _navLanding(page);
   S.page = page;
@@ -2057,8 +2056,8 @@ let _lastRenderedPage = null;
 // "Nothing flagged" / "No students" being drawn from a load that failed: no answer (or 5xx) and nothing last-known.
 function _pageNeeds(p) {
   if (p === 'home') return S.user && S.user.role === 'leader' ? [] : HOME_PATHS().filter(x => x !== '/lifegroups/stats'); // Home has its own fallback for that one
-  if (p === 'my-students') return MYSTUDENTS_PATHS.concat(_msLeader ? [`/connections/leader/${_msLeader}/summary`] : []);
-  return { leaders: CONNECT_PATHS, 'at-risk': ATRISK_PATHS, prayers: PRAYER_PATHS, notices: ['/notices'], students: STUDENTS_PATHS, trends: TREND_PATHS, import: IMPORT_PATHS, birthdays: BIRTHDAYS_PATHS, admin: ADMIN_PATHS }[p] || [];
+  if (p === 'students') { const sp = _stuView() === 'mine' ? _stuSumPath() : null; return STUDENTS_PATHS.concat(sp ? [sp] : []); } // L4 T7
+  return { leaders: CONNECT_PATHS, prayers: PRAYER_PATHS, notices: ['/notices'], students: STUDENTS_PATHS, trends: TREND_PATHS, import: IMPORT_PATHS, birthdays: BIRTHDAYS_PATHS, admin: ADMIN_PATHS }[p] || [];
 }
 function _loadFailedNow() { return _pageNeeds(S.page).some(p => Cache.failed.has(p) && Cache.getStale(p) === null); }
 // L3 RB-B8: a page painted from an old copy says so, once, at the top.
@@ -3606,20 +3605,6 @@ function qualChips(s) {
   if (grpQ === 'rising' || grpQ === 'declining' || grpQ === 'stopped') h += (h ? ' ' : '') + _qualChip(_qualWord(grpQ) + ' group', grpQ);
   return h;
 }
-// Health screen's own tile chips: rising/declining drop the qualifier
-// word entirely (the chip's arrow icon + colour already carry that meaning) and
-// keep just the stream name; stopped keeps its word since there's no arrow for it.
-function _arQualChips(s) {
-  const { svcQ, grpQ, category } = attendQual(s);
-  if (category === 'stopped') return _qualChip('Stopped both', 'stopped');
-  let h = '';
-  if (svcQ === 'stopped') h += _qualChip('No youths', svcQ);
-  else if (svcQ === 'rising' || svcQ === 'declining') h += _qualChip(L('service'), svcQ, 'ic-xs');
-  if (grpQ === 'stopped') h += (h ? ' ' : '') + _qualChip('No ' + L('smallGroup').toLowerCase(), grpQ);
-  else if (grpQ === 'rising' || grpQ === 'declining') h += (h ? ' ' : '') + _qualChip(L('smallGroup'), grpQ, 'ic-xs');
-  return h;
-}
-
 // "This term / last term" attendance line for service or groups.
 function termRow(label, curA, curT, prevA, prevT, noDanger) {
   const cp = curT > 0 ? Math.round(curA / curT * 100) : null;
@@ -3628,12 +3613,6 @@ function termRow(label, curA, curT, prevA, prevT, noDanger) {
     <div style="font-size:var(--f-12);color:var(--ink-3);font-weight:700">${label}</div>
     <div style="font-size:var(--f-12)">This term: <b style="color:${cp!==null&&cp<50&&!noDanger?'var(--bad)':'var(--ink)'}">${curT>0?curA+'/'+curT+' ('+cp+'%)':'—'}</b>${prevT>0?` · <span style="color:var(--ink-3)">Last term: ${prevA}/${prevT} (${pp}%)</span>`:''}</div>
   </div>`;
-}
-function riskChip(s) {
-  if (!s || s === 'regular') return '';
-  const m = { stopped:['Stopped','risk-stopped'], declining:['Declining','risk-declining'] };
-  const [l, c] = m[s] || [s, 'c-neutral'];
-  return `<span class="chip ${c}">${l}</span>`;
 }
 function statusChip(status) {
   return status === 'active'
@@ -4039,10 +4018,9 @@ async function render() {
   else if (String(p).indexOf('link-') === 0) await renderLink(p); /*LINK*/
   else if (p==='leaders') await renderConnect();
   else if (p==='allocate') go('leaders'); // legacy route — merged into leaders
-  else if (p==='my-students') await renderMyStudents();
+  else if (p==='my-students' || p==='at-risk') { try { sessionStorage.setItem('yap_stu_view', p === 'at-risk' ? 'health' : 'mine'); } catch {} go('students'); } // L4: old routes
   else if (p==='quad-view') go('leaders'); // merged into leaders
   else if (p==='my-quad') go('leaders');   // merged into leaders
-  else if (p==='at-risk') await renderAtRisk();
   else if (p==='prayers') await renderPrayers();
   else if (p==='notices') await renderNotices();
   else if (p==='idchecks') await renderIdChecks();
@@ -4266,8 +4244,7 @@ async function doLogout(asked) {
   try { await API.post('/auth/logout', { token: API.token }); } catch {}
   navReset();
   API.setToken(null); S.user = null; S.page = 'home';
-  _msLeader = null; _trTab = 'svc';
-  _arFilter = { grade: null, gender: null };
+  _stuLeader = null; _trTab = 'svc';
   _bdayFilter = { grade: null, gender: null };
   _prayerFilter = { grade: null, gender: null };
   _busLogoutReset();
@@ -5718,17 +5695,7 @@ async function removeConnectWithUndo(studentId, leaderId) {
 }
 
 // ============================================================
-// MY STUDENTS (leader self-view — replaces Connect in bottom nav)
-// ============================================================
-let _msLeader = null;
-let _lvF = { year: new Set(), gender: new Set() }; // My Students filters (narrow the leader dropdown)
-function tLvF(type, val) {
-  const set = type === 'year' ? _lvF.year : _lvF.gender;
-  const v = type === 'year' ? Number(val) : val;
-  if (val == null) set.clear(); // r22 U1: the All chip
-  else set.has(v) ? set.delete(v) : set.add(v);
-  renderMyStudents();
-}
+// BIRTHDAYS (kept from the old My Students section)
 // Next on/after-`today` occurrence of a birthday (month+day; birth year ignored).
 // Returns a Date at local midnight, or null for missing/invalid input. A Feb-29
 // birthday in a non-leap year rolls to Mar 1 (JS Date normalisation) — acceptable.
@@ -5868,147 +5835,8 @@ function fmtBday(iso) {
   return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : String(iso);
 }
 
-// "I am" changes go through _lkSwitchLeader (LINK MODULE): it warns first when link actions are unsent.
-async function _msNotYou() { if (await _lkSwitchLeader(null)) { _msLeader = null; renderMyStudents(); } }
-async function _msPickLeader(v) { if (await _lkSwitchLeader(v || null)) _msLeader = v; renderMyStudents(); }
-const MYSTUDENTS_PATHS = ['/leaders?pick=1', '/students']; // F-01: the I am picker lists only this login's own leaders
-let _myStudentsRevalidating = false;
-// Y2-9: the picked leader's summary and the prayers are read (and revalidated) with the two lists above.
-function _msPaths() {
-  const l = _msLeader || getMyLeaderId();
-  return l ? [`/connections/leader/${l}/summary`].concat(_prayersOn() ? ['/prayers'] : []) : [];
-}
-function _revalidateMyStudents() {
-  if (_myStudentsRevalidating) return;
-  _myStudentsRevalidating = true;
-  API.batch(MYSTUDENTS_PATHS.concat(_msPaths()))
-    .then(() => { if (S.page === 'my-students') return renderMyStudents(); })
-    .catch(() => {})
-    .finally(() => { _myStudentsRevalidating = false; });
-}
-async function renderMyStudents() {
-  const _pg = S.page;
-  const allFresh = MYSTUDENTS_PATHS.every(p => Cache.get(p) !== null);
-  const haveStale = MYSTUDENTS_PATHS.every(p => Cache.getStale(p) !== null);
-  let leaders, allStudents;
-  if (allFresh || haveStale) {
-    leaders = Cache.getStale('/leaders?pick=1') || [];
-    allStudents = Cache.getStale('/students') || [];
-    if (!allFresh) _revalidateMyStudents();
-  } else {
-    setApp(shell(_skel('My students')));
-    [leaders, allStudents] = await Promise.all([
-      API.get('/leaders?pick=1').catch(() => []),
-      API.get('/students').catch(() => []),
-    ]);
-    if (S.page !== _pg) return;
-  }
-  const bdayOf = {};
-  for (const s of allStudents) bdayOf[s.id] = s.dateOfBirth;
-
-  // r22 U1 (RV2 C): the nav word and Health's header; the "Select a leader" sub only until a leader is picked.
-  const _msHead = (sub) => `<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('users')} My Connections</div>${sub ? '<div class="ph-sub">Select a leader to view their students</div>' : ''}</div>`;
-
-  if (!leaders.length) {
-    setApp(shell(_msHead(true) + `<div class="empty">${icEmpty('users')}<div class="empty-title">No leaders yet</div><div class="empty-sub">Add leaders first</div></div>`));
-    return;
-  }
-
-  // Grade + gender filters that narrow the leader dropdown, as Health's .fc chips — scoped to the
-  // login: grade → none; quad → its year bracket (no gender); oversight/admin → all years + gender.
-  const mu = S.user;
-  const myYears = _quadOf(mu) ? quadGrades(mu.quad)
-    : _seesAll(mu) ? _gradeList() : [];
-  const showG = _seesAll(mu);
-  const _fc = (on, click, lbl) => `<button class="fc ${on ? 'on' : ''}" aria-pressed="${on}" onclick="${click}">${lbl}</button>`;
-  const _fl = (w) => `<span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${w}</span>`;
-  let filters = '';
-  if (myYears.length) filters += `<div class="filter-row">${_fl('Grade:')}${myYears.map(g => _fc(_lvF.year.has(g), `tLvF('year','${g}')`, g)).join('')}${_fc(!_lvF.year.size, "tLvF('year',null)", 'All')}</div>`;
-  if (showG) filters += `<div class="filter-row">${_fl('Gender:')}${['female', 'male'].map(v => _fc(_lvF.gender.has(v), `tLvF('gender','${v}')`, v.charAt(0).toUpperCase() + v.slice(1))).join('')}${_fc(!_lvF.gender.size, "tLvF('gender',null)", 'All')}</div>`;
-
-  let visLeaders = leaders;
-  if (_lvF.year.size) visLeaders = visLeaders.filter(l => (l.grades || []).length === 0 || l.grades.some(g => _lvF.year.has(g)));
-  if (_lvF.gender.size) visLeaders = visLeaders.filter(l => _lvF.gender.has(l.gender));
-  // Default to the per-device leader identity (Recommendation 2) when nothing is
-  // selected yet, so a returning leader lands straight on their own students.
-  if (!_msLeader) { const mine = getMyLeaderId(); if (mine && leaders.some(l => l.id === mine)) _msLeader = mine; }
-  if (_msLeader && !visLeaders.some(l => l.id === _msLeader)) _msLeader = null;
-
-  let body = _msHead(!_msLeader) + filters;
-  const opts = visLeaders.map(l => `<option value="${l.id}" ${_msLeader === l.id ? 'selected' : ''}>${esc(l.fullName)} (Gr ${l.grades?.join(', ') || 'All'} · ${l.gender || 'any gender'})</option>`).join('');
-  const msNotYouBtn = _msLeader && !(S.user && S.user.role === 'leader') ? `<button class="btn btn-secondary btn-sm" onclick="_msNotYou()">Not you?</button>` : '';
-  body += `<div class="fg"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><label class="fl" style="margin-bottom:0">Who are you?</label>${msNotYouBtn}</div><select class="fs" onchange="_msPickLeader(this.value)"><option value="">— Choose a leader —</option>${opts}</select></div>`;
-
-  // The list part, from a summary and the prayers; paints the whole page (the header and picker above are in `body`).
-  const _base = body;
-  const _msFill = (summary, prayers) => {
-    body = _base;
-    const students =(summary?.students || []).slice().sort((a, b) => (a.fullName || '').localeCompare(b.fullName || ''));
-    const prayersByStudent = {};
-    for (const p of prayers || []) {
-      if (!p.student) continue;
-      (prayersByStudent[p.student.id] ||= []).push(p);
-    }
-
-    body += `<div class="sh">Students (${students.length})</div>`;
-    if (!students.length) {
-      body += '<div style="color:var(--ink-3);font-size:var(--f-13);padding:12px 0">No students connected yet.</div>';
-    } else {
-      // Health's row card (_arSectionsHtml): the name opens the profile; both phones stay (leaders call parents).
-      let cards = '';
-      for (const s of students) {
-        // Prefer the birthday carried on the summary row; fall back to the scoped /students lookup.
-        const bd = fmtBday(s.dateOfBirth ?? bdayOf[s.id]);
-        // Not-archived prayers, newest first, capped at 3 so one student doesn't push the rest down.
-        const sp = (prayersByStudent[s.id] || []).filter(p => p.status !== 'archived');
-        const spShown = sp.slice(0, 3);
-        const spMore = sp.length - spShown.length;
-        const prayerSummary = sp.length
-          ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px">
-              ${spShown.map(p => `<div style="display:flex;align-items:center;gap:5px;font-size:var(--f-12);color:var(--ink-2);white-space:nowrap;overflow:hidden">
-                <span style="display:inline-flex;flex-shrink:0;color:${p.status === 'answered' ? 'var(--ok)' : 'var(--accent)'}"><span class="ic-xs ic-png-mask" aria-hidden="true"></span></span>
-                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.text)}</span>
-              </div>`).join('')}
-              ${spMore > 0 ? `<div style="font-size:var(--f-12);color:var(--ink-3);padding-left:11px">+${spMore} more</div>` : ''}
-            </div>` : '';
-        const pills = dncChip(s) + riskChip(s.atRiskStatus);
-        const phones = (s.mobile ? `<span style="font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}` : '')
-          + (s.mobile && s.parentPhone ? ' · ' : '')
-          + (s.parentPhone ? `<span style="font-weight:600">Parent:</span> ${phoneLink(s.parentPhone, s.firstName, true)}` : '');
-        const pray = _prayersOn() ? `<button class="btn btn-ghost btn-sm" onclick="openPrayerModal('${s.id}')" title="Add prayer for ${esc(s.fullName)}" aria-label="Add prayer for ${esc(s.fullName)}">${icS('pray')}</button>` : '';
-        cards += `<div class="li rc ar-rc">
-          <div class="rc-top"><button type="button" class="lk-nm rc-go" onclick="showStudentDetail('${s.id}')" title="View profile" aria-label="View profile for ${esc(s.fullName)}">${esc(s.fullName)}</button>${pills ? `<span class="rc-pills">${pills}</span>` : ''}${icS('chevr')}</div>
-          <div class="li-sub">Gr ${s.grade || '—'} · ${s.gender}${bd ? ' · ' + bd : ''}</div>
-          ${termRow(L('service'), s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal)}
-          ${(s.grpTotal>0||s.prevGrpTotal>0)?termRow(L('smallGroup'), s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal):''}
-          ${prayerSummary}
-          ${(phones || pray) ? `<div class="rc-foot">${phones ? `<div class="lk-d">${phones}</div>` : ''}${pray}</div>` : ''}
-        </div>`;
-      }
-      body += `<div class="ar-grid">${cards}</div>`;
-    }
-
-    setApp(shell(body));
-  };
-  if (!_msLeader) { setApp(shell(body)); return; }
-  // Y2-9: the last-known summary and prayers paint at once and revalidate; with nothing cached the header and picker paint first.
-  // Prayers are best-effort (r22 U1): a failed fetch just means no prayer lines.
-  const sumPath = `/connections/leader/${_msLeader}/summary`, needP = _prayersOn();
-  const lp = [sumPath].concat(needP ? ['/prayers'] : []);
-  if (lp.every((p) => Cache.get(p) !== null) || lp.every((p) => Cache.getStale(p) !== null)) {
-    _msFill(Cache.getStale(sumPath), needP ? Cache.getStale('/prayers') || [] : []);
-    if (!lp.every((p) => Cache.get(p) !== null)) _revalidateMyStudents();
-    return;
-  }
-  setApp(shell(body));
-  const [summary, prayers] = await Promise.all([
-    API.get(sumPath).catch(() => null),
-    needP ? API.get('/prayers').catch(() => []) : [],
-  ]);
-  if (S.page !== _pg) return;
-  _msFill(summary, prayers);
-}
-
+// MY CONNECTIONS export (the screen itself is the Students screen's My connections view, L4 T7)
+// ============================================================
 // Builds one row per leader (name/grade/gender only) followed by that leader's
 // connected students (own grade/gender, not the leader's), via the vendored SheetJS
 // writer — reuses _ensureXlsx()/XLSX, the same lazy-loaded build used to read Excel
@@ -6051,20 +5879,7 @@ async function exportConnectCSV() {
 // ============================================================
 // AT RISK
 // ============================================================
-let _arFilter = { grade:null, gender:null };
-let _arNameFilter = '';
-let _arScoped = [];
 let _trTab = 'svc';
-
-function saveArFilter() {
-  try { sessionStorage.setItem('yap_ar_filter', JSON.stringify(_arFilter)); } catch {}
-}
-function restoreArFilter() {
-  try {
-    const raw = sessionStorage.getItem('yap_ar_filter');
-    if (raw) { const f = JSON.parse(raw); _arFilter.grade = f.grade||null; _arFilter.gender = f.gender||null; }
-  } catch {}
-}
 
 // Same single-select grade/gender filter pattern as Health's _arFilter, applied
 // to the Prayers screen (item 3/4, 2026-07-23).
@@ -6100,68 +5915,6 @@ function _prayerPassesFilter(p) {
   if (gr && Array.isArray(p.createdByGrades) && !p.createdByGrades.includes(gr)) return false;
   if (ge && p.createdByGender && p.createdByGender !== ge) return false;
   return true;
-}
-
-const ATRISK_PATHS = ['/students'];
-let _atRiskRevalidating = false;
-function _revalidateAtRisk() {
-  if (_atRiskRevalidating) return;
-  _atRiskRevalidating = true;
-  API.batch(ATRISK_PATHS)
-    .then(() => { if (S.page === 'at-risk') return renderAtRisk(); })
-    .catch(() => {})
-    .finally(() => { _atRiskRevalidating = false; });
-}
-async function renderAtRisk() {
-  const _pg = S.page;
-  const allFresh = ATRISK_PATHS.every(p => Cache.get(p) !== null);
-  const haveStale = ATRISK_PATHS.every(p => Cache.getStale(p) !== null);
-  let allStu = [];
-  if (allFresh || haveStale) {
-    allStu = Cache.getStale('/students') || [];
-    if (!allFresh) _revalidateAtRisk();
-  } else {
-    setApp(shell(_skel('At risk')));
-    try { allStu = await API.get('/students'); } catch {}
-    if (S.page !== _pg) return;
-  }
-  const u = S.user;
-
-  // The /students list is role-scoped (grade/gender) server-side; apply the page's
-  // grade/gender filters on top, then categorise by the dynamic qualifier.
-  let scoped = (allStu || []).slice();
-  const vgOn = _vgActive(); // Junior/Senior logins: the shared grade filter replaces the grade chips
-  if (vgOn) scoped = _vgStudents(scoped, _vgGrades());
-  else if (_arFilter.grade) scoped = scoped.filter(s => s.grade == _arFilter.grade);
-  if (_arFilter.gender) scoped = scoped.filter(s => s.gender === _arFilter.gender);
-  // Exclude youth who never attended a service or group in the current OR previous
-  // term — they aren't "at risk", they've simply never engaged.
-  scoped = scoped.filter(_hasAttended);
-
-  _arScoped = scoped;
-
-  const arGrades = _quadOf(u)
-    ? quadGrades(u.quad) : _gradeList();
-  const arGenders = _seesAll(u) ? ['male','female'] : [];
-  const gChips = arGrades.map(g => `<button class="fc ${_arFilter.grade==g?'on':''}" onclick="setArFilter('grade',${g})">${g}</button>`).join('');
-  const dChips = arGenders.map(g => `<button class="fc ${_arFilter.gender===g?'on':''}" onclick="setArFilter('gender','${g}')">${g.charAt(0).toUpperCase()+g.slice(1)}</button>`).join('');
-
-  let body = `
-    <div class="ph">
-      <div class="ph-title" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-        <span style="display:flex;align-items:center;gap:7px">${icN('heart')} Health ${helpTip(`Worked out automatically from attendance — nothing to set yourself. Rising / Declining: ${L('service')} or ${L('smallGroup')} attendance has changed a lot since last term. Mixed: up in one, down in the other. Stopped: hasn't been to ${L('service')} or ${L('smallGroup')} this term. Stable: no big change.`)}</span>
-      </div>
-    </div>
-    <div class="sbar"><span class="si">${icS('search')}</span><input id="ar-name-filter" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Find student" placeholder="Find student…" value="${_arNameFilter.replace(/"/g,'&quot;')}" oninput="setArNameFilter(this.value)"></div>`;
-  if (vgOn) body += _vgBar();
-  else if (arGrades.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}<button class="fc ${!_arFilter.grade?'on':''}" onclick="setArFilter('grade',null)">All</button></div>`;
-  if (arGenders.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}<button class="fc ${!_arFilter.gender?'on':''}" onclick="setArFilter('gender',null)">All</button></div>`;
-  body += `<div id="ar-results">${_arSectionsHtml(scoped, u)}</div>`;
-  setApp(shell(body));
-  if (_arNameFilter) requestAnimationFrame(() => {
-    const el = document.getElementById('ar-name-filter');
-    if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch {} }
-  });
 }
 
 // ============================================================
@@ -6475,102 +6228,34 @@ async function _markPrayerOpen(id) {
 }
 
 // Sections: Rising / Mixed (one stream up, one down) / Declining / Stopped (neither this term).
+// L4 T7: the Health view's sections (attendQual categories, HC-?4 A), worst first; Stable folded.
 const AR_SEC = [
-  ['rising', 'Rising', '#065f46', 'arru'],
-  ['stable', 'Stable', '#475569', 'check'],
-  ['mixed', 'Mixed', '#92400e', 'arrr'],
-  ['declining', 'Declining', '#991b1b', 'arrd'],
-  ['stopped', 'Stopped', '#991b1b', 'alert'],
+  ['stopped', 'Stopped'],
+  ['declining', 'Declining'],
+  ['mixed', 'Mixed'],
+  ['rising', 'Rising'],
+  ['stable', 'Stable'],
 ];
-
-// Renders the categorised section cards for the given (grade/gender-filtered) student
-// list, applying the current name filter on top. Split out from renderAtRisk so a
-// keystroke in the name filter can patch just this markup, not the whole page — that
-// keeps focus/caret in the input (see studSearch for the same pattern on Student Search).
-function _arSectionsHtml(scoped, u) {
-  const term = _arNameFilter.trim().toLowerCase();
-  let filtered = scoped;
-  if (term) {
-    filtered = scoped.filter(s => {
-      const fn = (s.firstName||'').toLowerCase();
-      const ln = (s.lastName||'').toLowerCase();
-      return fn.includes(term) || ln.includes(term) || `${fn} ${ln}`.trim().includes(term);
-    });
-  }
-
-  const sections = { rising:[], mixed:[], declining:[], stopped:[], stable:[] };
-  for (const s of filtered) { const cat = attendQual(s).category; if (sections[cat]) sections[cat].push(s); }
-  for (const k of Object.keys(sections)) sections[k].sort((a,b)=>(a.firstName||'').localeCompare(b.firstName||''));
-
-  let body = '';
-  let any = false;
-  for (const [key, label, col, ic] of AR_SEC) {
-    const items = sections[key];
-    if (!items.length) continue;
-    any = true;
-    const open = !!term;
-    let cards = '';
-    for (const s of items) {
-      const _arPhone = s.mobile || s.parentPhone;
-      const _arPills = quadChip(s.quad) + dncChip(s);
-      cards += `
-        <div class="li rc ar-rc">
-          <div class="rc-top"><button type="button" class="lk-nm rc-go" onclick="showStudentDetail('${s.id}')" title="View profile" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">${esc(s.firstName)} ${esc(s.lastName)}</button>${_arPills ? `<span class="rc-pills">${_arPills}</span>` : ''}${icS('chevr')}</div>
-          <div class="li-sub" style="margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span>Gr ${s.grade||'—'} · ${s.gender}</span>
-            ${_arQualChips(s)}
-          </div>
-          ${termRow(L('service'), s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal, true)}
-          ${(s.grpTotal>0||s.prevGrpTotal>0)?termRow(L('smallGroup'), s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal, true):''}
-          ${_arPhone ? `<div class="rc-foot"><div class="lk-d">${!s.mobile && s.parentPhone ? '<span style="font-weight:600">Parent: </span>' : ''}${phoneLink(_arPhone, s.firstName, !s.mobile && !!s.parentPhone)}</div></div>` : ''}
-        </div>`;
-    }
-    body += `<div class="card" style="margin-bottom:12px">
-      <div onclick="toggleArSection('${key}')" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:12px 16px;user-select:none">
-        <span id="ar-chev-${key}" style="display:inline-flex;color:var(--ink-2)">${icS(open?'chevd':'chevr')}</span>
-        <strong style="color:${col};display:inline-flex;align-items:center;gap:4px">${icS(ic)} ${label}</strong>
-        <span class="badge" style="margin-left:auto">${items.length}</span>
-      </div>
-      <div id="ar-body-${key}" class="ar-body" style="display:${open?'':'none'}">
-        <div class="ar-grid">${cards}</div>
-      </div>
-    </div>`;
-  }
-  if (!any) {
-    body = term
-      ? `<div class="empty">${icEmpty('xmark')}<div class="empty-title">No students match "${esc(_arNameFilter.trim())}"</div><div class="empty-sub">Try a different name, or clear the search</div></div>`
-      : `<div class="empty">${icEmpty('check')}<div class="empty-title">Nothing flagged</div><div class="empty-sub">Attendance looks healthy this term</div></div>`;
-  }
-  return body;
-}
-
-function toggleArSection(status) {
-  const body = document.getElementById('ar-body-' + status);
-  const chev = document.getElementById('ar-chev-' + status);
-  if (!body || !chev) return;
-  const open = body.style.display !== 'none';
-  body.style.display = open ? 'none' : '';
-  chev.innerHTML = open ? icS('chevr') : icS('chevd');
-}
-
-function setArFilter(key, val) {
-  _arFilter[key] = val;
-  saveArFilter();
-  renderAtRisk();
-}
-
-// On keystroke, patch ONLY the results container — the input element stays in the
-// DOM so focus/caret position is preserved (same pattern as studSearch).
-function setArNameFilter(v) {
-  _arNameFilter = v;
-  const res = document.getElementById('ar-results');
-  if (res) res.innerHTML = _arSectionsHtml(_arScoped, S.user);
-}
 
 // ============================================================
 // STUDENTS
 // ============================================================
-let _sS = { students:[], leaderNames:new Set(), search:'', gf:new Set(), df:new Set(), sort:{key:'', dir:1}, grad:[] };
+let _sS = { students:[], leaderNames:new Set(), search:'', gf:new Set(), df:new Set(), sort:{key:'', dir:1}, grad:[], mine:[] };
+// L4 T7 (HC-X1): one Students screen, views My connections / Health / All (per session, yap_stu_view; HC-?2 A defaults).
+function _stuView() {
+  let v = null;
+  try { v = sessionStorage.getItem('yap_stu_view'); } catch {}
+  if (v === 'mine' || v === 'health' || v === 'all') return v;
+  const r = S.user && S.user.role;
+  if (r === 'admin' || r === 'oversight') return 'health';
+  return getMyLeaderId() ? 'mine' : 'all';
+}
+function _stuSetView(v) { try { sessionStorage.setItem('yap_stu_view', v); } catch {} renderStudents(); }
+// HC-B1: the leader My connections shows. "Showing" changes only this, never the device "I am" (Follow Up, push, check-in author).
+let _stuLeader = null;
+function _stuLeaderId() { return _stuLeader || getMyLeaderId(); }
+function _stuShow(id) { _stuLeader = id || null; renderStudents(); }
+function _stuSumPath() { const l = _stuLeaderId(); return l ? `/connections/leader/${encodeURIComponent(l)}/summary` : null; }
 // L4 T4 (LT-B3): the All list's header strip sorts by Name, Gr, Youth or LG (this-term rate). Default name A-Z.
 const _STUD_SORT_KEYS = {
   name: s => `${s.firstName} ${s.lastName}`.trim().toLowerCase(),
@@ -6646,34 +6331,33 @@ let _studentsRevalidating = false;
 function _revalidateStudents() {
   if (_studentsRevalidating) return;
   _studentsRevalidating = true;
-  API.batch(STUDENTS_PATHS)
+  const sp = _stuView() === 'mine' ? _stuSumPath() : null;
+  API.batch(STUDENTS_PATHS.concat(sp ? [sp] : []))
     .then(() => { if (S.page === 'students') return renderStudents(); })
     .catch(() => {})
     .finally(() => { _studentsRevalidating = false; });
 }
+// Leaders are fetched with students so a person who both leads and appears in the service export is hidden from the
+// lists. My connections also reads the shown leader's summary (painted from cache, else after the header).
 async function renderStudents() {
   const _pg = S.page;
-  // Leaders are fetched alongside students so they can be hidden from the search
-  // (a person who both leads and appears in the service export shows up as a
-  // student row otherwise). Both paths now gate the spinner (previously only
-  // /students did, even though /leaders was fetched too).
-  const allFresh = STUDENTS_PATHS.every(p => Cache.get(p) !== null);
-  const haveStale = STUDENTS_PATHS.every(p => Cache.getStale(p) !== null);
-  let students, leaders;
+  const sp = _stuView() === 'mine' ? _stuSumPath() : null;
+  const need = STUDENTS_PATHS.concat(sp ? [sp] : []);
+  const allFresh = need.every(p => Cache.get(p) !== null);
+  const haveStale = need.every(p => Cache.getStale(p) !== null);
   if (allFresh || haveStale) {
-    students = Cache.getStale('/students') || [];
-    leaders = Cache.getStale('/leaders') || [];
     if (!allFresh) _revalidateStudents();
   } else {
-    setApp(shell(_skel('Students')));
-    [students, leaders] = await Promise.all([
-      API.get('/students').catch(() => []),
-      API.get('/leaders').catch(() => []),
-    ]);
+    if (!_sS.students.length) setApp(shell(_skel('Students')));
+    await Promise.all(need.map(p => API.get(p).catch(() => null)));
     if (S.page !== _pg) return;
   }
-  _sS.students = students || [];
-  _sS.leaderNames = new Set((leaders || []).map(l => (l.fullName || '').trim().toLowerCase()).filter(Boolean));
+  const students = Cache.getStale('/students') || [], leaders = Cache.getStale('/leaders') || [];
+  _sS.students = students;
+  _sS.leaderNames = new Set(leaders.map(l => (l.fullName || '').trim().toLowerCase()).filter(Boolean));
+  const sum = sp ? Cache.getStale(sp) : null;
+  // The summary row has fullName + firstName only; studentRow wants lastName.
+  _sS.mine = ((sum && sum.students) || []).map(r => Object.assign({}, r, { lastName: r.lastName != null ? r.lastName : String(r.fullName || '').slice(String(r.firstName || '').length).trim() }));
   renderStudentView();
   if (S.user && S.user.role === 'admin') _stuGradLoad();
 }
@@ -6710,19 +6394,21 @@ function _matchesQuery(name, q) {
   const n = String(name || '').toLowerCase();
   return tokens.every(t => n.includes(t));
 }
-function _visStudents() {
-  const { students, leaderNames, search, gf, df } = _sS;
-  let vis = students.filter(s => {
-    const full = `${s.firstName} ${s.lastName}`.trim();
-    if (_ROLE_SUFFIX_RE.test(full)) return false;
-    return !leaderNames.has(full.toLowerCase());
-  });
-  if (_vgActive()) vis = _vgStudents(vis, _vgGrades()); // Junior/Senior logins: the shared grade filter
-  else if (gf.size) vis = vis.filter(s => gf.has(s.grade));
+// Grade (the shared pick), gender chips and the name search, on any list.
+function _stuFilter(list) {
+  const { search, df } = _sS;
+  let vis = _vgStudents(list, _gsGrades());
   if (df.size) vis = vis.filter(s => df.has(s.gender));
   if (search) vis = vis.filter(s => _matchesQuery(`${s.firstName} ${s.lastName}`, search));
   return vis;
 }
+function _stuSearchable() {
+  return _sS.students.filter(s => {
+    const full = `${s.firstName} ${s.lastName}`.trim();
+    return !_ROLE_SUFFIX_RE.test(full) && !_sS.leaderNames.has(full.toLowerCase());
+  });
+}
+function _visStudents() { return _stuFilter(_stuSearchable()).filter(_hasAttended); }
 
 // Just the results list (one .stu-card, L4 T4) — re-rendered on every
 // keystroke WITHOUT rebuilding the search input, so the cursor never jumps.
@@ -6734,38 +6420,60 @@ function _studentResultsHtml(vis) {
 // L4 T4: a row tap. T10 opens the side pane from 1024; until then the sheet.
 function _stuOpen(id) { showStudentDetail(id); }
 
+// DS-B4: an empty search caused by the grade pick names the grades and offers them all (Open point 7: sets All).
+function _stuEmptyHtml(pool) {
+  const q = _sS.search.trim(), gs = _gsGrades();
+  if (q && gs && pool.some(s => _matchesQuery(`${s.firstName} ${s.lastName}`, q))) {
+    return `<div class="empty"><div class="empty-title">No one called "${esc(q)}" in Gr ${gs.join(', ')}.</div><button type="button" class="btn btn-secondary btn-sm" onclick="_gsSet(null)">Search all grades</button></div>`;
+  }
+  return `<div class="empty">${icEmpty('id')}<div class="empty-title">No students found</div></div>`;
+}
+// The current view's results (rows only; the header and search field stay put).
+function _stuResultsHtml() {
+  const v = _stuView();
+  if (v === 'mine') {
+    if (!_stuLeaderId()) return '<div class="empty"><div class="empty-title">Pick a leader to see their students.</div></div>';
+    const list = _stuFilter(_sS.mine).slice().sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
+    return list.length ? studentListHtml(list, 'two') : (_sS.mine.length ? _stuEmptyHtml(_sS.mine) : '<div class="empty"><div class="empty-title">No students connected yet.</div></div>');
+  }
+  const pool = _stuSearchable();
+  if (v === 'health') {
+    const vis = _stuFilter(pool).filter(_hasAttended);
+    if (!vis.length) return _sS.search ? _stuEmptyHtml(pool) : `<div class="empty">${icEmpty('check')}<div class="empty-title">Nothing flagged</div></div>`;
+    const sec = {};
+    for (const s of vis) (sec[attendQual(s).category] ||= []).push(s);
+    return AR_SEC.filter(([k]) => sec[k]).map(([k, label]) => {
+      const items = sec[k].sort((a, b) => (a.firstName || '').localeCompare(b.firstName || ''));
+      return `<details class="stu-sec"${k === 'stable' && !_sS.search ? '' : ' open'}><summary class="sh">${esc(label)} (${items.length})</summary>${studentListHtml(items, 'reason')}</details>`;
+    }).join('');
+  }
+  // All: the attended list, then the never-came fold (HC-?5 B, RW-Q6): searchable, out of the count, never "Stopped" (HC-B2).
+  const vis = _stuFilter(pool), seen = vis.filter(_hasAttended), never = vis.filter(s => !_hasAttended(s));
+  let h = seen.length ? _studentResultsHtml(seen) : _stuEmptyHtml(pool);
+  if (never.length) h += `<details class="card" id="stu-notseen"><summary>Not seen this term or last (${never.length})</summary>${studentListHtml(never, 'line', { hideLg: false })}</details>`;
+  return h;
+}
+function _stuCount() { return _stuView() === 'all' ? `${_visStudents().length} of ${_stuSearchable().filter(_hasAttended).length}` : ''; }
 function renderStudentView() {
-  const { search, gf, df } = _sS;
-  const totalSearchable = _sS.students.filter(s => !_sS.leaderNames.has(`${s.firstName} ${s.lastName}`.trim().toLowerCase())).length;
-  const vis = _visStudents();
-
-  const u = S.user;
-  const ssGrades = _quadOf(u)
-    ? quadGrades(u.quad)
-    : _gradeList();
-  const ssGenders = _seesAll(u) ? ['male','female'] : [];
-  const gChips = ssGrades.map(g => `<button class="fc ${gf.has(g)?'on':''}" onclick="toggleSF('g',${g})">${g}</button>`).join('');
-  const dChips = ssGenders.map(g => `<button class="fc ${df.has(g)?'on':''}" onclick="toggleSF('d','${g}')">${g.charAt(0).toUpperCase()+g.slice(1)}</button>`).join('');
-
-  let body = `
-    <div class="ph"><div class="ph-title">Student Search</div><div class="ph-sub"><span id="stu-count">${vis.length} of ${totalSearchable}</span></div></div>
-    <div class="sbar"><input id="stu-search" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search students by name" placeholder="Search by name…" value="${search.replace(/"/g,'&quot;')}" oninput="studSearch(this.value)"></div>`;
-  if (_vgActive()) body += _vgBar();
-  else if (ssGrades.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}</div>`;
-  if (ssGenders.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}</div>`;
-  body += `<div id="stu-results">${_studentResultsHtml(vis)}</div>`;
+  const u = S.user, v = _stuView();
+  const seg = (k, label) => `<button type="button" aria-pressed="${v === k}" onclick="_stuSetView('${k}')">${label}</button>`;
+  let body = `<div class="ph" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ph-title">Students</div>${_gsBar('students')}<span style="margin-left:auto">${_smsTplBtn()}</span></div>
+    <div class="gs-seg view" role="group" aria-label="View">${seg('mine', 'My connections')}${seg('health', 'Health')}${seg('all', 'All')}</div>`;
+  if (v === 'mine' && u.role !== 'leader') {
+    const leaders = Cache.getStale('/leaders') || [], cur = _stuLeaderId();
+    body += `<div class="fg"><label class="fl" for="stu-showing">Showing</label><select class="fs" id="stu-showing" onchange="_stuShow(this.value)"><option value="">Pick a leader</option>${leaders.map(l => `<option value="${esc(l.id)}"${l.id === cur ? ' selected' : ''}>${esc(l.fullName)}</option>`).join('')}</select></div>`;
+  }
+  body += `<div class="sbar"><input id="stu-search" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search students by name" placeholder="Search by name…" value="${esc(_sS.search)}" oninput="studSearch(this.value)"></div>`;
+  // Scope (L1-SPA S4): gender chips only for a login that sees every quad; a quad or quad oversight login is one gender.
+  if (_seesAll(u)) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${['female', 'male'].map(g => `<button type="button" class="fc ${_sS.df.has(g) ? 'on' : ''}" aria-pressed="${_sS.df.has(g)}" onclick="toggleSF('d','${g}')">${g === 'female' ? 'Female' : 'Male'}</button>`).join('')}</div>`;
+  body += `<div class="ph-sub" id="stu-count">${_stuCount()}</div><div id="stu-results">${_stuResultsHtml()}</div>`;
   if (u.role === 'admin') body += `<div id="stu-grad">${_stuGradHtml(_sS.grad)}</div>`;
-
-  setApp(shell(body));
-  if (search) requestAnimationFrame(() => {
-    const el = document.getElementById('stu-search');
-    if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch {} }
-  });
+  setApp(shell(body)); // FL-B4: a chip or grade tap never moves focus to the search field
 }
 
 function toggleSF(type, val) {
-  if (type==='g') { if (_sS.gf.has(val)) _sS.gf.delete(val); else _sS.gf.add(val); }
-  else { if (_sS.df.has(val)) _sS.df.delete(val); else _sS.df.add(val); }
+  const set = type === 'g' ? _sS.gf : _sS.df;
+  if (set.has(val)) set.delete(val); else set.add(val);
   renderStudentView();
 }
 
@@ -6773,14 +6481,10 @@ function toggleSF(type, val) {
 // in the DOM so the caret position is preserved.
 function studSearch(v) {
   _sS.search = v;
-  const vis = _visStudents();
   const res = document.getElementById('stu-results');
-  if (res) res.innerHTML = _studentResultsHtml(vis);
+  if (res) res.innerHTML = _stuResultsHtml();
   const cnt = document.getElementById('stu-count');
-  if (cnt) {
-    const total = _sS.students.filter(s => !_sS.leaderNames.has(`${s.firstName} ${s.lastName}`.trim().toLowerCase())).length;
-    cnt.textContent = `${vis.length} of ${total}`;
-  }
+  if (cnt) cnt.textContent = _stuCount();
 }
 
 // Student-detail leader assignment (aligned to demo showSD/assignSD/unassignSD)
@@ -18700,7 +18404,6 @@ async function boot() {
     } catch (err) { if (_isAuthExpired(err)) API.setToken(null); else meDown = true; }
   }
   restoreConnectFilters();
-  restoreArFilter();
   restorePrayerFilter();
   if (meDown) { S.settings = _settingsFallback(); _bootOffline(); return; } // QA 23
   // GET /settings is public (auth:false) so the login screen can be themed

@@ -7,10 +7,7 @@ const html = loadIndexHtml();
 describe('F-01 SPA pickers', () => {
   it('Home "Choose your name" and My Connections pickers fetch /leaders?pick=1', () => {
     expect(extractFn(html, 'renderHomeFollowup')).toContain("G('/leaders?pick=1')");
-    const ms = extractFn(html, 'renderMyStudents');
-    expect(ms).toContain("API.get('/leaders?pick=1')");
-    expect(ms).not.toMatch(/['"]\/leaders['"]/);
-    expect(html).toContain("const MYSTUDENTS_PATHS = ['/leaders?pick=1', '/students'];");
+    // L4 T7: My Connections is a Students view; its "Showing" list never sets the I am (HC-B1), so it has no pick list.
   });
 
   it('Bus screens never use the pick list', () => {

@@ -260,7 +260,7 @@ describe('Y5 leader wording', () => {
   // Check-in, Lifegroup report, Flow steps, the "I am" picker, the password screens, the More menu). No string literal in
   // them says "console" (reason-code object keys such as 'console-cannot-read' are never shown, so they are skipped).
   // _lkBanner is checked by what it shows a leader (below): its admin-only line may name the consoles.
-  const LEADER_FNS = ['renderLeaderHome', 'renderHome', 'renderMyStudents', 'renderAtRisk', 'renderPrayers', 'renderUpcomingBirthdays',
+  const LEADER_FNS = ['renderLeaderHome', 'renderHome', 'renderStudentView', '_stuResultsHtml', 'renderPrayers', 'renderUpcomingBirthdays',
     'renderBus', 'renderNewYouth', 'renderConnect', 'renderConnectView', 'renderLink', 'renderLinkCheckin', 'renderLinkGroups', 'renderLinkFlows',
     '_lkListHtml', '_lkDoneRowsHtml', '_lkRowHtml', '_lkPickHtml', '_lkLeadersHtml', '_lkIamListHtml', '_lkGroupsHtml', '_lkReportHtml',
     '_lkWeekBodyHtml', '_lkGroupHtml', '_lkGroupAct', '_lkWeekReports', '_lkReportDateFor', '_lkWeeks', '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml',
