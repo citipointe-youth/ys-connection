@@ -16,6 +16,7 @@ function mk(opts: { user?: any; me?: string | null; view?: string | null; grades
   const f = loadFns(FNS, `
     var __E = globalThis.__l4s;
     var S = { page: 'students', user: ${JSON.stringify(opts.user ?? { id: 'a1', role: 'admin' })} };
+    var _lastRenderedPage = 'students'; // L4 T10: renderStudentView keeps the pane across repaints of Students
     var _sS = { students: __E.students, leaderNames: new Set(), search: ${JSON.stringify(opts.search ?? '')}, gf: new Set(), df: new Set(), sort: { key: '', dir: 1 }, grad: [], mine: [] };
     var _stuLeader = null;
     var sessionStorage = { getItem: (k) => (k in __E.session ? __E.session[k] : null), setItem: (k, v) => { __E.session[k] = v; } };
