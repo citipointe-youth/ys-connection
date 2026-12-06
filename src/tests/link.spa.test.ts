@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadIndexHtml, extractFn, loadFns, SITE_TIME_SRC, withPlain } from './helpers/extract-fn';
 
-const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '_linkOn', '_linkAdminOn', 'moreItems', 'setMyLeaderId', '_vgSnap', '_vgActive',
+const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '_linkOn', '_linkAdminOn', 'moreItems', 'setMyLeaderId', '_vgSnap', '_vgActive', '_gsServer',
   '_lkFresh', '_lkTime', '_lkDay', 'fmtDay', '_lkSvcLabel', '_lkStatusText', '_lkTellAdmin', '_lkStatusTone', '_lkCap', '_lkCapOff', '_lkLastSeen', '_lkSeen', '_lkOutsideWindow',
   '_lkBanner', '_lkKey', '_lkQGet', '_lkQSet', '_lkUuid', '_lkPush', '_lkSchedule', '_lkTakeBack', '_lkQueuedIdx', '_lkSending', '_lkMerge', '_lkApply',
   '_lkBoot', '_lkDrain', '_lkActions', '_lkFlush', '_lkSwitchedOff', '_lkFailed', '_lkRetry', '_lkResults', '_lkPill', '_stHtml', '_lkLogoutGuard', '_lkClear', '_lkSoftReset', '_lkOnPage',
@@ -156,7 +156,7 @@ describe('F1.1 switch and More entries', () => {
   });
   it('link pages are routed, and a junior leader may open the door screen only', () => {
     expect(html).toContain("else if (String(p).indexOf('link-') === 0) await renderLink(p);");
-    expect(html).toContain("['home','my-students','at-risk','prayers','birthdays','bus','new-youth'].includes(p) && p !== 'link-checkin'");
+    expect(html).toContain("['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin'"); // L4 T8
   });
 });
 
@@ -1252,12 +1252,11 @@ describe('F1 fix: "I am" switch guard (ledger 18)', () => {
     expect(html).toContain('onclick="_lkSwitchGuard(null).then((ok) => { if (ok) _busIdentityChanged(null); })"');
     expect(html).toContain(`onchange="_lkSwitchGuard(this.value || null).then((ok) => { if (ok) _busIdentityChanged(this.value); else this.value = getMyLeaderId() || ''; })"`);
     expect(extractFn(html, 'setMyLeaderId')).not.toMatch(/async|await/);
-    for (const fn of ['_homeNotYou', 'chooseHomeLeader', '_msNotYou', '_msPickLeader', '_lkIamUse']) {
+    for (const fn of ['_homeNotYou', 'chooseHomeLeader', '_lkIamUse']) { // L4 T7: My Connections' Showing never sets the I am
       expect(extractFn(html, fn)).toContain('_lkSwitchLeader(');
     }
     expect(html).toContain('onclick="_homeNotYou()">Not you?</button>');
-    expect(html).toContain('onclick="_msNotYou()">Not you?</button>');
-    expect(html).toContain('onchange="_msPickLeader(this.value)"');
+    expect(extractFn(html, '_stuShow')).not.toContain('setMyLeaderId');
   });
 });
 
@@ -2073,7 +2072,7 @@ describe('F3 flow steps', () => {
     const h = boss([row(1, { dnc: true, consent: 'contact', mobile: '0412345678' })]);
     h.fns._lkOpenStep(F(1));
     const sheet = h.calls.modals[0]!;
-    expect(sheet).toContain('DO NOT CONTACT');
+    expect(sheet).toContain('Do not contact'); // L4 T5 (RW-?2 B): the banner reads in sentence case
     expect(sheet).not.toContain('sms:');
     expect(sheet).not.toContain('_lkStepSend');
     expect(sheet).toContain('0412 345 678');

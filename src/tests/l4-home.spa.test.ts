@@ -1,0 +1,115 @@
+// L4 T11 (HC-X2, DS-X2, DS-Q8, DS-Q11, HC-?6 C, HC-?8 A, IP-Q6, Y-?5 B, VA-R3): calm Home.
+import { describe, expect, it } from 'vitest';
+import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
+
+const SRC = loadIndexHtml();
+const HOME = extractFn(SRC, '_renderHomeInner');
+const ST = (grade: number, svc: number) => ({ grade, svcAttended: svc, svcTotal: 4, grpAttended: 0, grpTotal: 0, prevSvcAttended: 0, prevSvcTotal: 0, prevGrpAttended: 0, prevGrpTotal: 0 });
+const TRENDS = { byGrade: [{ grade: 10, averageAttendance: 5 }, { grade: 11, averageAttendance: 7 }, { grade: 12, averageAttendance: 9 }], byQuad: [{ quad: 'senior-girls', averageAttendance: 21 }], ministry: { averageAttendance: 40 } };
+const LG = { overall: { current: { avgPerWeek: 30 }, previous: { avgPerWeek: 20 } }, byGrade: [
+  { grade: 10, current: { avgPerWeek: 1 }, previous: { avgPerWeek: 2 } }, { grade: 11, current: { avgPerWeek: 3 }, previous: { avgPerWeek: 4 } }] };
+function nums() {
+  return loadFns(['_homeNums', '_hGradeAvg', '_hQuadAvg'], `function _quadOf(u) { return u.quad || null; }`);
+}
+
+describe('L4 T11 calm Home', () => {
+  it('flat hero, Trends icon-only, grade control inside the hero', () => {
+    expect(HOME).not.toContain('linear-gradient(150deg');
+    expect(HOME).toContain('<div class="hero">');
+    expect(HOME).toMatch(/aria-label="Trends"[^>]*>\$\{icS\('chart'\)\}<\/button>/);
+    const hero = HOME.slice(HOME.indexOf('<div class="hero">'), HOME.indexOf('/*NEWP-HOOK*/'));
+    expect(hero).toContain("_gsBar('home')");
+  });
+  it('slot under hero, then the attention line', () => {
+    const i = HOME.indexOf('/*NEWP-HOOK*/');
+    expect(HOME.indexOf('<div class="hero">')).toBeLessThan(i);
+    expect(HOME.slice(i, i + 60)).toContain('_busNewPeopleCard()');
+    expect(i).toBeLessThan(HOME.indexOf('_attnSlot('));
+    expect(i).toBeLessThan(HOME.indexOf("const followup"));
+    expect((SRC.match(/\/\*NEWP-HOOK\*\//g) || []).length).toBe(1);
+  });
+  it('no notices on Home', () => {
+    expect(HOME).not.toContain('_noticeHomeHtml');
+    expect(HOME).not.toContain("'/notices'");
+  });
+  it('quad order: Follow Up, then the Attendance table, then Birthdays, in .home-grid', () => {
+    const q = HOME.slice(HOME.indexOf('if (quad) {'), HOME.indexOf('} else if (stats && wide)'));
+    expect(q).toContain('class="home-grid"');
+    expect(q.indexOf('${followup}')).toBeLessThan(q.indexOf('_homeAttTbl('));
+    expect(q.indexOf('_homeAttTbl(')).toBeLessThan(q.indexOf("'Birthdays this week'"));
+  });
+  it('admin Follow Up last', () => {
+    const tail = HOME.slice(HOME.lastIndexOf('// HC-?8 A'));
+    expect(tail).toContain('if (!quad) body += followup;');
+    expect(HOME.indexOf('if (!quad) body += followup;')).toBeGreaterThan(HOME.indexOf('by group</div>'));
+  });
+  it('admin, grade 10 picked: group tile weekly comes from the grade-10 students; whole-group lifegroups hide (review-L4 #4)', () => {
+    const grp = HOME.slice(HOME.indexOf("' by group</div><div style=\"display:grid"), HOME.indexOf('// HC-?8 A'));
+    expect(grp).toContain('if (gs && !qStud.length) continue;');
+    expect(grp).toContain('gs ? _hGradeSvcAvg(qStud) : _hQuadAvg(trends, q.quad)');
+    expect(grp).toContain('if (lifegroupsOn && lgStats && !gs)');
+    const f = loadFns(['_hGradeSvcAvg'], '');
+    expect(f._hGradeSvcAvg([ST(10, 2), ST(10, 4)])).toBe(2); // 6 visits over 4 weeks: grade-10 weekly, not the quad's 21
+  });
+  it('grade 11 picked sums byGrade 11 only', () => {
+    const f = nums();
+    const n = f._homeNums([ST(11, 2)], TRENDS, LG, [11], { role: 'quad', quad: 'senior-girls' });
+    expect(n.svcAvg).toBe(7);
+    expect(n.grpAvgWk).toBe(3);
+    expect(n.pGrpAvg).toBe(4);
+    expect(n.svcUniq).toBe(1);
+  });
+  it('two grades picked sum both (T3 review #1: Home honours a multi-grade pick)', () => {
+    const f = nums();
+    const n = f._homeNums([ST(10, 1), ST(11, 2)], TRENDS, LG, [10, 11], { role: 'quad', quad: 'senior-girls' });
+    expect(n.svcAvg).toBe(12);
+    expect(n.grpAvgWk).toBe(4);
+    expect(n.svcUniq).toBe(2);
+    expect(f._homeNums([], TRENDS, LG, null, { role: 'quad', quad: 'senior-girls' }).svcAvg).toBe(21);
+    expect(f._homeNums([], TRENDS, LG, null, { role: 'admin' }).svcAvg).toBe(40);
+    // Home filters its students by every picked grade, not by one.
+    expect(HOME).toMatch(/const gs = _gsGrades\(\);\s*if \(gs\) sc = sc\.filter\(s => gs\.includes\(s\.grade\)\)/);
+    expect(HOME).not.toMatch(/gs\.length === 1/);
+  });
+  it('one header row table, bare numbers', () => {
+    const f = loadFns(['_homeAttTbl', '_hGradeAvg', 'esc'], `function _gradeWord() { return 'Grade'; } function L(k) { return k === 'service' ? 'Youth' : k; } function _lgAbbr() { return 'LG'; }`);
+    const h = f._homeAttTbl([ST(11, 2), ST(11, 0), ST(12, 1)], TRENDS, LG, [11, 12], true);
+    expect((h.match(/<thead>/g) || []).length).toBe(1);
+    expect((h.match(/<tr>/g) || []).length).toBe(3);
+    expect(h).toContain('<tr><td>11</td><td>1</td><td>7</td><td>0</td><td>3</td></tr>');
+    expect(h).toContain('class="att-tbl"');
+    expect(f._homeAttTbl([], TRENDS, LG, [11], false)).not.toContain('LG seen');
+  });
+  it('no quick tiles for quad; Follow Up header has the template button', () => {
+    const f = loadFns(['_homeTiles'], `function _quadOf(u) { return u.quad || null; } function quickActionItems() { return [{ id: 'prayers' }, { id: 'trends' }, { id: 'import' }]; }`);
+    expect(f._homeTiles({ role: 'quad', quad: 'senior-girls' })).toEqual([]);
+    expect(f._homeTiles({ role: 'oversight' }).map((x: any) => x.id)).toEqual(['prayers', 'trends']);
+    expect(f._homeTiles({ role: 'admin' }).map((x: any) => x.id)).toEqual(['prayers']);
+    expect(extractFn(SRC, 'renderHomeFollowup')).toContain('${changeBtn}${_smsTplBtn()}');
+  });
+  it('export shows Exported tick', async () => {
+    (globalThis as any).__l4x = { wrote: 0, busy: null as any };
+    const f = loadFns(['exportTrendsCSV'], `
+      var E = globalThis.__l4x;
+      var API = { get: async () => [{ grade: 11, svcAttended: 1, grpTotal: 0, grpAttended: 0 }] };
+      function _lifegroupsOn() { return false; } function _gradeWord() { return 'Grade'; } function _gradeList() { return [11]; } function L(k) { return k; }
+      async function _ensureXlsx() {}
+      var XLSX = { utils: { aoa_to_sheet: () => ({}), book_new: () => ({}), book_append_sheet() {} }, writeFile() { E.wrote++; } };
+      function busy(btn, work, o) { E.busy = o; return Promise.resolve().then(work); }
+      function toast() { E.toast = true; }
+    `);
+    await f.exportTrendsCSV({});
+    expect((globalThis as any).__l4x.wrote).toBe(1);
+    expect((globalThis as any).__l4x.busy.done).toBe('Exported');
+    expect(SRC).toContain('onclick="exportTrendsCSV(this)"');
+  });
+  it('homeReady called once after paint', () => {
+    expect((HOME.match(/_homeReady\(\)/g) || []).length).toBe(1);
+    expect(HOME.indexOf('_homeReady()')).toBeGreaterThan(HOME.indexOf('setApp(shell(body))'));
+    expect(HOME).not.toContain('_skel(');
+  });
+  it('no grade-role branches or _homeViewUser left in Home', () => {
+    expect(SRC).not.toContain('_homeViewUser');
+    expect(HOME).not.toMatch(/role === 'grade'/);
+  });
+});

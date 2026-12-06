@@ -118,3 +118,11 @@ describe('computeStatus — dynamic, threshold-free', () => {
     expect(computeStatus(7, 8, 5, 6, 7, 8, 5, 6)).toBe('regular');
   });
 });
+
+// L4 T2 (BK-B3, BK-?3 A): "declining" needs 3 current-term dates; week 1 of a regular who missed is not noise.
+describe('declining waits for 3 current-term dates', () => {
+  it('week 1 miss stays regular; 3 dates with a drop is declining', () => {
+    expect(computeStatus(0, 1, 0, 0, 9, 10, 0, 0)).toBe('regular');
+    expect(computeStatus(1, 3, 0, 0, 9, 10, 0, 0)).toBe('declining');
+  });
+});

@@ -68,9 +68,7 @@ function _setupSet(p, v) { globalThis.__k.push('set ' + p + '=' + v); } function
   it('the Modules card has the toggle; My Connections and the profile hide prayer controls', () => {
     const html = loadIndexHtml();
     expect(html).toContain('_setupPrayersToggle(this)');
-    expect(html).toContain("needP ? API.get('/prayers').catch(() => []) : []");
-    expect(html).toContain('needP = _prayersOn()'); // r22 U1: My Connections fetches it beside the summary
-    expect(html).toContain("const pray = _prayersOn() ? `<button class=\"btn btn-ghost btn-sm\" onclick=\"openPrayerModal");
+    // L4 T7: My Connections is a Students view of plain rows; prayers live on the profile.
     expect(html).toMatch(/\$\{_prayersOn\(\) \? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal/);
   });
   it('New Year Refresh counts Prayers as done and skipped when off', () => {

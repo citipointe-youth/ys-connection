@@ -9,8 +9,8 @@
        "label": "Home"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "more",
@@ -18,7 +18,7 @@
       },
       {
        "id": "leaders",
-       "label": "Setup"
+       "label": "Connect"
       },
       {
        "id": "admin",
@@ -27,14 +27,6 @@
       {
        "id": "trends",
        "label": "Trends"
-      },
-      {
-       "id": "students",
-       "label": "Student Search"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
       },
       {
        "id": "import",
@@ -51,7 +43,7 @@
      ],
      "bottomNavItems": [
       "home",
-      "at-risk",
+      "students",
       "more",
       "leaders",
       "admin"
@@ -67,8 +59,6 @@
      ],
      "quickActionItems": [
       "trends",
-      "students",
-      "my-students",
       "import",
       "ca-week",
       "birthdays"
@@ -76,7 +66,14 @@
     },
     "home": {
      "body": [
-      "#home-attn",
+      "go('trends')",
+      "_gsSet(null)",
+      "_gsTap(7,'home')",
+      "_gsTap(8,'home')",
+      "_gsTap(9,'home')",
+      "_gsTap(10,'home')",
+      "_gsTap(11,'home')",
+      "_gsTap(12,'home')",
       "td:This term",
       "td:Seen",
       "td:Weekly",
@@ -84,28 +81,26 @@
       "td:smallGroupPlural",
       "_toggleHomePrev()",
       "#home-prev-chev",
-      "go('trends')",
       "#home-prev-body",
       "td:Prev term",
       "td:Seen",
       "td:Weekly",
       "td:service",
       "td:smallGroupPlural",
+      "#home-attn",
       "go('link-checkin')",
       "h:Check-in",
       "go('bus')",
       "h:busMinistry",
-      "go('students')",
-      "go('my-students')",
       "go('ca-week')",
       "go('birthdays')",
-      "h:Connection by Grade",
-      "h:service By Group",
+      "h:Connection by grade",
+      "h:service by group",
       "#hq-g79",
       "_drop('hq-g79')",
       "#hq-b1012",
       "_drop('hq-b1012')",
-      "h:smallGroupPlural by Group",
+      "h:smallGroupPlural by group",
       "#hlq-g79",
       "_drop('hlq-g79')",
       "#hlqg-g79-8",
@@ -300,8 +295,8 @@
        "label": "Home"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "more",
@@ -313,15 +308,7 @@
       },
       {
        "id": "leaders",
-       "label": "Setup"
-      },
-      {
-       "id": "students",
-       "label": "Student Search"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
+       "label": "Connect"
       },
       {
        "id": "import",
@@ -338,7 +325,7 @@
      ],
      "bottomNavItems": [
       "home",
-      "at-risk",
+      "students",
       "more",
       "trends",
       "leaders"
@@ -350,8 +337,6 @@
       "import"
      ],
      "quickActionItems": [
-      "students",
-      "my-students",
       "import",
       "ca-week",
       "birthdays"
@@ -359,7 +344,14 @@
     },
     "home": {
      "body": [
-      "#home-attn",
+      "go('trends')",
+      "_gsSet(null)",
+      "_gsTap(7,'home')",
+      "_gsTap(8,'home')",
+      "_gsTap(9,'home')",
+      "_gsTap(10,'home')",
+      "_gsTap(11,'home')",
+      "_gsTap(12,'home')",
       "td:This term",
       "td:Seen",
       "td:Weekly",
@@ -367,26 +359,24 @@
       "td:smallGroupPlural",
       "_toggleHomePrev()",
       "#home-prev-chev",
-      "go('trends')",
       "#home-prev-body",
       "td:Prev term",
       "td:Seen",
       "td:Weekly",
       "td:service",
       "td:smallGroupPlural",
+      "#home-attn",
       "go('bus')",
       "h:busMinistry",
-      "go('students')",
-      "go('my-students')",
       "go('ca-week')",
       "go('birthdays')",
-      "h:Connection by Grade",
-      "h:service By Group",
+      "h:Connection by grade",
+      "h:service by group",
       "#hq-g79",
       "_drop('hq-g79')",
       "#hq-b1012",
       "_drop('hq-b1012')",
-      "h:smallGroupPlural by Group",
+      "h:smallGroupPlural by group",
       "#hlq-g79",
       "_drop('hlq-g79')",
       "#hlqg-g79-8",
@@ -428,12 +418,8 @@
        "label": "Home"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "more",
@@ -441,15 +427,11 @@
       },
       {
        "id": "leaders",
-       "label": "Setup"
+       "label": "Connect"
       },
       {
        "id": "trends",
        "label": "Trends"
-      },
-      {
-       "id": "students",
-       "label": "Student Search"
       },
       {
        "id": "birthdays",
@@ -458,10 +440,10 @@
      ],
      "bottomNavItems": [
       "home",
-      "at-risk",
-      "my-students",
+      "students",
       "more",
-      "leaders"
+      "leaders",
+      "trends"
      ],
      "moreItems": [
       "prayers",
@@ -469,13 +451,16 @@
       "new-youth"
      ],
      "quickActionItems": [
-      "trends",
-      "students",
       "birthdays"
      ]
     },
     "home": {
      "body": [
+      "go('trends')",
+      "_gsSet(null)",
+      "_gsTap(7,'home')",
+      "_gsTap(8,'home')",
+      "_gsTap(9,'home')",
       "td:This term",
       "td:Seen",
       "td:Weekly",
@@ -483,25 +468,24 @@
       "td:smallGroupPlural",
       "_toggleHomePrev()",
       "#home-prev-chev",
-      "go('trends')",
       "#home-prev-body",
       "td:Prev term",
       "td:Seen",
       "td:Weekly",
       "td:service",
       "td:smallGroupPlural",
-      "_setHomeGrade(null)",
-      "_setHomeGrade(7)",
-      "_setHomeGrade(8)",
-      "_setHomeGrade(9)",
       "go('bus')",
       "h:busMinistry",
-      "go('students')",
-      "go('birthdays')",
-      "h:Connection by Grade",
-      "h:Attendance by Grade",
       "#home-flows",
-      "#home-followup"
+      "#home-followup",
+      "h:Attendance by grade",
+      "td:Grade",
+      "td:service seen",
+      "td:service wk",
+      "td:smallGroup seen",
+      "td:smallGroup wk",
+      "go('birthdays')",
+      "h:Connection by grade"
      ],
      "flows": [],
      "attn": null
@@ -527,12 +511,8 @@
        "label": "More"
       },
       {
-       "id": "at-risk",
-       "label": "Health"
-      },
-      {
-       "id": "my-students",
-       "label": "My Connections"
+       "id": "students",
+       "label": "Students"
       },
       {
        "id": "birthdays",
@@ -542,8 +522,7 @@
      "bottomNavItems": [
       "home",
       "more",
-      "at-risk",
-      "my-students",
+      "students",
       "birthdays"
      ],
      "moreItems": [
@@ -559,8 +538,7 @@
       "go('bus')",
       "h:busMinistry",
       "go('prayers')",
-      "go('at-risk')",
-      "go('my-students')",
+      "go('students')",
       "go('birthdays')",
       "#home-flows",
       "#home-followup"

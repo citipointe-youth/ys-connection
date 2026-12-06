@@ -186,7 +186,6 @@ describe('CSS fixes', () => {
     expect(css).toMatch(/\.dnc-banner\{[^}]*background:#b91c1c/);
     expect(css).toMatch(/\.bot-nav>button\{[^}]*flex:1;[^}]*color:var\(--ink-2\)/); // L3 DS-X1 + LT-B1: --ink-2; the items are buttons
     // The "My / Connections" second line carries an inline 7.5px (bottomNavItems, lane C): only !important beats it.
-    expect(html).toContain('<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">'); // L3 DS-B9: no 7.5px
     expect(css).toContain('.bot-nav .ni-lbl>span{font-size:11px!important;opacity:1!important;text-transform:none;letter-spacing:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}');
   });
   // L3 DS-Q16: the edge is the --field token (1 px); the font stays 16 px.

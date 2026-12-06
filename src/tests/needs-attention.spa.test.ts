@@ -196,7 +196,7 @@ describe('Y6b Home "Needs attention"', () => {
   });
   it('Home draws the slot for admin and oversight and loads it after the paint', () => {
     const src = extractFn(HTML, '_renderHomeInner');
-    expect(src).toContain('_attnSlot(qu)');
+    expect(src).toContain('_attnSlot(u)'); // L4 T11: Home draws for the real login (u)
     expect(src).toContain('_attnLoad()');
   });
 });

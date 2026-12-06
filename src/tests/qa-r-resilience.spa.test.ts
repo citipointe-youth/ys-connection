@@ -107,15 +107,17 @@ describe('QA 22: a failed load is not an empty list', () => {
 
   it('a screen is blocked only for the paths it needs', () => {
     const { _loadFailedNow } = loadFns(['_pageNeeds', '_loadFailedNow'], `
-      var S = { page: 'at-risk', user: { role: 'quad' } }, _msLeader = null;
-      const ATRISK_PATHS = ['/students'], CONNECT_PATHS = [], PRAYER_PATHS = [], STUDENTS_PATHS = [], TREND_PATHS = [], IMPORT_PATHS = [], BIRTHDAYS_PATHS = [], ADMIN_PATHS = [], MYSTUDENTS_PATHS = [];
+      var S = { page: 'students', user: { role: 'quad' } };
+      function _stuView() { return 'all'; } function _stuSumPath() { return null; }
+      const CONNECT_PATHS = [], PRAYER_PATHS = [], STUDENTS_PATHS = ['/students'], TREND_PATHS = [], IMPORT_PATHS = [], BIRTHDAYS_PATHS = [], ADMIN_PATHS = [];
       const HOME_PATHS = () => ['/overview', '/lifegroups/stats'];
       var known = null;
       const Cache = { failed: new Set(['/students', '/lifegroups/stats']), getStale: () => known };`);
     expect(_loadFailedNow()).toBe(true);
     const { _loadFailedNow: home } = loadFns(['_pageNeeds', '_loadFailedNow'], `
-      var S = { page: 'home', user: { role: 'quad' } }, _msLeader = null;
-      const ATRISK_PATHS = [], CONNECT_PATHS = [], PRAYER_PATHS = [], STUDENTS_PATHS = [], TREND_PATHS = [], IMPORT_PATHS = [], BIRTHDAYS_PATHS = [], ADMIN_PATHS = [], MYSTUDENTS_PATHS = [];
+      var S = { page: 'home', user: { role: 'quad' } };
+      function _stuView() { return 'all'; } function _stuSumPath() { return null; }
+      const CONNECT_PATHS = [], PRAYER_PATHS = [], STUDENTS_PATHS = [], TREND_PATHS = [], IMPORT_PATHS = [], BIRTHDAYS_PATHS = [], ADMIN_PATHS = [];
       const HOME_PATHS = () => ['/overview', '/lifegroups/stats'];
       const Cache = { failed: new Set(['/lifegroups/stats']), getStale: () => null };`);
     expect(home()).toBe(false); // Home has its own fallback for lifegroup stats

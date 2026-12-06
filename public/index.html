@@ -48,6 +48,60 @@
 --delay-spinner:300ms;--min-spinner:400ms;--delay-bar:150ms;
 }
 /* ui-tokens END */
+/* L4 START */
+/* L4: Students list rows, two panes, call sheet, calm Home hero, bell dot, grade picker. The only L4 CSS (spa-ui.md). */
+.stu-card{container-type:inline-size;background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);overflow:clip;margin-bottom:var(--s3)} /* clip, not hidden: hidden makes the card a scroll box and the sticky .stu-hdr never sticks */
+.stu-card>.srow-w+.srow-w{border-top:1px solid var(--line)}
+.srow-w{position:relative}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
+.srow:active{background:var(--surface-2)}
+.srow[aria-current="true"]{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
+.srow.two{grid-template-columns:minmax(0,1fr) 40px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
+.srow.wrap{white-space:normal;min-height:60px}
+.srow .s-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.srow.wrap .s-nm{overflow-wrap:anywhere}
+.srow .s-sub{display:block;font-size:var(--f-13);color:var(--ink-2);font-weight:400;white-space:normal}
+.srow .s-n{font-size:var(--f-13);color:var(--ink-2);text-align:right;font-variant-numeric:tabular-nums}
+.srow .s-n.low{color:var(--bad);font-weight:700}
+.srow .s-prev{display:none}
+.srow-ic{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.srow-ic:active{background:var(--surface-2)}
+.stu-hdr{position:sticky;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
+.stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:left;cursor:pointer;height:28px}
+.stu-hdr button[aria-sort="ascending"],.stu-hdr button[aria-sort="descending"]{color:var(--ink);font-weight:700}
+.stu-hdr .s-prev{display:none}
+@media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 40px}.srow.two{grid-template-columns:minmax(0,1fr) 40px}}
+@container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 40px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
+.stu-two>.stu-pane{display:none}
+@media(min-width:1024px){
+  .stu-two{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:24px;max-width:1100px;align-items:start}
+  .stu-two>.stu-pane{display:block}
+  .home-grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:24px;align-items:start}
+}
+@media(min-width:1366px){.stu-two{max-width:1240px}}
+/* review-L4 #1: the page widens for the two panes only (content 1100/1240 + the .pg padding), so the list gets its width */
+@media(min-width:1024px){.pg:has(.stu-two){max-width:1148px}}
+@media(min-width:1366px){.pg:has(.stu-two){max-width:1304px}}
+.stu-pane{background:var(--surface);border-radius:12px;box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:var(--s4);position:sticky;top:calc(var(--hdr-h,0px) + 12px);height:calc(100dvh - var(--hdr-h,0px) - 24px);overflow:auto}
+.stu-pane-empty{color:var(--ink-3);font-size:var(--f-15);padding:var(--s5) 0;text-align:center}
+.call-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:var(--s2) 0 var(--s4)}
+.call-row>.btn{min-height:44px;justify-content:center}
+.hero{background:var(--navy);color:var(--surface);border-radius:var(--r-lg);padding:var(--s4);margin-bottom:var(--s3)}
+.hero th{color:var(--surface);opacity:1;font-weight:600}
+.hero .gs-seg button{background:transparent;color:var(--surface);border-color:var(--ink-3)}
+.hero .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);color:var(--accent);border-color:var(--accent-tint)}
+.att-tbl{width:100%;border-collapse:collapse;font-size:var(--f-15);font-variant-numeric:tabular-nums}
+.att-tbl th{font-size:var(--f-12);color:var(--ink-2);font-weight:600;text-align:right;padding:var(--s1) var(--s2);border-bottom:1px solid var(--line)}
+.att-tbl th:first-child,.att-tbl td:first-child{text-align:left}
+.att-tbl td{text-align:right;padding:var(--s2);border-bottom:1px solid var(--line)}
+.btn-icon{position:relative}
+.bell-dot{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--bad);pointer-events:none}
+.gs-seg{display:flex;flex-wrap:wrap;gap:4px;margin:var(--s2) 0}
+.gs-seg button{min-height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
+.gs-seg button[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600}
+.gs-seg.view button{min-height:44px;flex:1}
+@media (pointer:coarse){.gs-seg button{min-height:44px}}
+/* L4 END */
 :root{
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
   --font-display:'Space Grotesk','Segoe UI',var(--font);
@@ -1708,7 +1762,6 @@ function _egTe(e) { if (_egTouchX == null) return; const dx = e.changedTouches[0
 
 function go(page) {
   if (page !== S.page && _setupLeaveAsk(() => go(page))) return; // QA 27
-  if (page === 'at-risk' && S.page !== 'at-risk') _arNameFilter = '';
   if (page !== S.page) navPush();
   _navLanding(page);
   S.page = page;
@@ -2005,8 +2058,8 @@ let _lastRenderedPage = null;
 // "Nothing flagged" / "No students" being drawn from a load that failed: no answer (or 5xx) and nothing last-known.
 function _pageNeeds(p) {
   if (p === 'home') return S.user && S.user.role === 'leader' ? [] : HOME_PATHS().filter(x => x !== '/lifegroups/stats'); // Home has its own fallback for that one
-  if (p === 'my-students') return MYSTUDENTS_PATHS.concat(_msLeader ? [`/connections/leader/${_msLeader}/summary`] : []);
-  return { leaders: CONNECT_PATHS, 'at-risk': ATRISK_PATHS, prayers: PRAYER_PATHS, notices: ['/notices'], students: STUDENTS_PATHS, trends: TREND_PATHS, import: IMPORT_PATHS, birthdays: BIRTHDAYS_PATHS, admin: ADMIN_PATHS }[p] || [];
+  if (p === 'students') { const sp = _stuView() === 'mine' ? _stuSumPath() : null; return STUDENTS_PATHS.concat(sp ? [sp] : []); } // L4 T7
+  return { leaders: CONNECT_PATHS, prayers: PRAYER_PATHS, notices: ['/notices'], students: STUDENTS_PATHS, trends: TREND_PATHS, import: IMPORT_PATHS, birthdays: BIRTHDAYS_PATHS, admin: ADMIN_PATHS }[p] || [];
 }
 function _loadFailedNow() { return _pageNeeds(S.page).some(p => Cache.failed.has(p) && Cache.getStale(p) === null); }
 // L3 RB-B8: a page painted from an old copy says so, once, at the top.
@@ -2076,6 +2129,7 @@ function _initShell() {
       <div class="hdr-top">
         <div class="hdr-brand" id="hdr-brand"><span id="hdr-brand-ic">${_hdrBrandHtml()}</span><div class="hdr-tt"><h1>${esc(appName())}</h1>${roleBadge(u)}</div></div>
         <div class="hdr-meta">
+          ${_bellBtn()}
           <button type="button" class="btn-icon" onclick="doLogout()" title="Sign out" aria-label="Sign out">${icN('logout')}</button>
         </div>
       </div>
@@ -2086,6 +2140,7 @@ function _initShell() {
   _shellReady = true;
   _positionNprog();
   _prefetch();
+  _bellLoad(); // L4 T12: the bell's own quiet read, with the prefetch
 }
 
 function _prefetch() {
@@ -2176,13 +2231,66 @@ function _noticeCardHtml(n, showTo) {
     ${showTo && _noticeCanDelete(n) ? `<button type="button" class="btn btn-ghost btn-sm" aria-label="Delete notice" onclick="deleteNotice('${esc(n.id)}')">${icS('trash')}</button>` : ''}
   </div></div>`;
 }
-// Home: notices sent in the last 24 hours, not dismissable.
-function _noticeHomeHtml(list) {
-  if (!_noticesOn()) return '';
-  const cut = Date.now() - 86400000;
-  const xs = _adminNotices(list).filter(n => new Date(n.createdAt).getTime() >= cut);
-  if (!xs.length) return '';
-  return `<div style="margin-bottom:10px"><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:6px">${icS('bell')} Notices</div>${xs.map(n => _noticeCardHtml(n, false)).join('')}</div>`;
+// L4 T12 (HC-?7 D, spec 2.4, IA-17, IA-66): the header bell, for every role. GET /notices answers with the module off
+// too (system rows only), scoped by this device's "I am". Unread is per device: ys-bell-seen.<loginId> = the newest
+// createdAt seen (like ys-attn-dismissed). No poll: _prefetch and the signal-back hook reload it.
+const _bell = { rows: [], shown: [] }; // shown = the list the open sheet drew (taps index into it, not into a reload)
+function _bellKey() { return 'ys-bell-seen.' + ((S.user && S.user.id) || ''); }
+function _bellUnread() {
+  let seen = '';
+  try { seen = localStorage.getItem(_bellKey()) || ''; } catch {}
+  return _bell.rows.some(n => String(n.createdAt || '') > seen);
+}
+function _bellBtn() {
+  const unread = _bellUnread();
+  return `<button type="button" class="btn-icon" id="hdr-bell" aria-label="${unread ? 'Notices, new' : 'Notices'}" title="Notices" onclick="openBell()">${icN('bell')}${unread ? '<span class="bell-dot"></span>' : ''}</button>`;
+}
+function _bellPaint() { const b = document.getElementById('hdr-bell'); if (b) b.outerHTML = _bellBtn(); }
+// true when loaded. A failure empties the rows (never an earlier read's, or an earlier login's); a reply that lands
+// after the login changed is dropped.
+async function _bellLoad() {
+  const me = getMyLeaderId(), u = S.user;
+  let rows = null;
+  try { rows = await API.get('/notices' + (me ? '?leaderId=' + encodeURIComponent(me) : ''), { quiet: true }); } catch { if (S.user === u) { _bell.rows = []; _bellPaint(); } return false; }
+  if (S.user !== u) return false;
+  _bell.rows = (Array.isArray(rows) ? rows : []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  _bellPaint();
+  return true;
+}
+// A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> the student (one id only), notice -> none.
+function _bellTarget(n) {
+  const k = n.kind || 'notice', ref = n.ref ? String(n.ref) : '';
+  if (k.startsWith('newp')) return typeof window._npFeedOpen === 'function'; // L5 defines it (window: no hard name before L5 merges)
+  return (k === 'dnc' || k === 'dnc_lift') && !!ref && !ref.includes(',');
+}
+function _bellRowsHtml(rows) {
+  if (!rows.length) return '<p class="lk-sub">No notices.</p>';
+  return rows.map((n, i) => {
+    const inner = `<div style="font-weight:700;font-size:var(--f-13);overflow-wrap:anywhere">${esc(n.title)}</div><div style="font-size:var(--f-13);color:var(--ink-2);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.body)}</div><div style="font-size:var(--f-12);color:var(--ink-3);margin-top:4px">${esc(_relTime(n.createdAt))}</div>`;
+    const st = 'display:block;width:100%;text-align:left;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit';
+    return _bellTarget(n) ? `<button type="button" style="${st};cursor:pointer" onclick="_bellTap(${i})">${inner}</button>` : `<div style="${st}">${inner}</div>`;
+  }).join('');
+}
+function _bellTap(i) {
+  const n = _bell.shown[i];
+  if (!n || !_bellTarget(n)) return;
+  closeModal();
+  if ((n.kind || '').startsWith('newp')) window._npFeedOpen(n); // lane-seams (L5 plan): L5 opens the new-youth card from the row
+  else _stuOpen(String(n.ref));
+}
+function openBell() {
+  return _sheetLoad('<div class="mo-title">Notices</div>', async () => {
+    if (!(await _bellLoad())) return null; // _sheetFill shows "Couldn't load"
+    _bell.shown = _bell.rows;
+    const newest = _bell.rows[0];
+    if (newest) { try { localStorage.setItem(_bellKey(), String(newest.createdAt || '')); } catch {} }
+    _bellPaint();
+    let st = null;
+    if (_noticesOn()) { try { _ntPushLast = await _ntPushEnv(); st = _ntPushState(_ntPushLast); } catch {} } // module off: no key, so no button and no call
+    const acts = (st === 'off' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();noticePushOn()">Turn on alerts</button>' : '')
+      + (_noticeSender() && _noticesOn() ? `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();go('notices')">Write a notice</button>` : '');
+    return _bellRowsHtml(_bell.shown) + (acts ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:var(--s3)">${acts}</div>` : '');
+  });
 }
 function _noticesHtml(list) {
   let h = `<div class="ph"><div class="ph-title">Notices</div><div class="ph-sub">Last 30 days</div></div>`;
@@ -2265,6 +2373,7 @@ function _ntAlertsCopy(m) {
   return 'Get phone alerts for ' + (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' : '') + xs[xs.length - 1] + '.';
 }
 function _ntPushCardHtml(st, cfg) {
+  if (st === 'not-set-up' && !(S.user && S.user.role === 'admin')) return ''; // HC-Q4: only the admin can fix it
   const m = (cfg && cfg.modules) || {}, pf = (cfg && cfg.prefs) || {};
   const msg = {
     on: 'Alerts are on for this phone.',
@@ -3201,7 +3310,7 @@ function _vgLeader(id) {
 function _vgGrades() {
   if (!_vgActive()) return null;
   const id = getMyLeaderId();
-  if (!id) return null;
+  if (!id || S.user.role !== 'quad') return _gsLocal(); // L4 T3: no "I am" or quad oversight = the per-device pick (_gsGrades)
   const bracket = quadGrades(S.user.quad);
   const l = _vgLeader(id);
   // R5: /leaders not loaded yet -> no filter until it is (then repaint), never the whole bracket by default.
@@ -3215,7 +3324,7 @@ function _vgGrades() {
 // "I am" change and every login; chip taps afterwards behave as before. Never saved during a preview.
 function _vgSnap() {
   const id = getMyLeaderId();
-  if (!id || !_vgActive()) return;
+  if (!id || !_gsServer()) return; // T3 #2: only a quad login reads the server pick; quad oversight never PATCHes it
   _vgLocal[id] = null;
   if (!_previewStash) _vgSave(id);
 }
@@ -3288,50 +3397,63 @@ function _vgToggle(g) {
 }
 function _vgAll() { if (_vgActive()) _vgSet(quadGrades(S.user.quad)); }
 function _vgMine() { _vgSet(null); }
-// The shared chip row: "Grades: [7] [8] [9] · All · My grades". Quad logins are one
-// gender, so there are no gender chips.
-function _vgBar() {
-  if (!_vgActive()) return '';
-  const bracket = quadGrades(S.user.quad);
-  // Screens without /leaders in hand (Health, Prayers) fetch it once, then repaint.
-  if (getMyLeaderId() && Cache.getStale('/leaders') == null) API.get('/leaders').then(() => _vgRepaint(), () => {});
-  const cur = _vgGrades();
-  const word = esc(_gradeWord()) + 's:';
-  if (!cur) {
-    const chips = bracket.map(g => `<button class="fc" style="opacity:.55" disabled>${g}</button>`).join('');
-    const where = S.page === 'home' ? 'below' : 'on Home';
-    return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${word}</span>${chips}</div>
-      <div class="help-text" style="margin:-4px 0 8px">Answer "Who are you?" ${where} to use your grades</div>`;
-  }
-  const all = bracket.every(g => cur.includes(g));
-  const chips = bracket.map(g => `<button class="fc ${cur.includes(g) ? 'on' : ''}" aria-pressed="${cur.includes(g)}" title="${esc(_gradeWord())} ${g}" onclick="_vgToggle(${g})">${g}</button>`).join('');
-  return `<div class="filter-row vg-bar" role="group" aria-label="Filter by grade"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${word}</span>${chips}<span style="color:var(--ink-3)">·</span><button class="fc ${all ? 'on' : ''}" aria-pressed="${all}" onclick="_vgAll()">All</button><button class="fc" onclick="_vgMine()">My grades</button></div>`;
+// L4 T3 (HC-X3, DS-Q5, IP-Q7): ONE grade pick shared by Home, Students and the other screens.
+// null = All. A quad login with an "I am" keeps the server-saved view grades (_vgGrades, R5 reset kept); everyone
+// else keeps a per-device pick (localStorage yap_grades.<loginId>, filtered to the login's scope). An account
+// preview keeps its picks in memory only (_gsMem) and never saves.
+const _gsMem = {};
+function _gsServer() { return !!(S.user && S.user.role === 'quad' && getMyLeaderId()); }
+function _gsScope() { const q = _quadOf(S.user); return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
+function _gsKey() { return 'yap_grades.' + ((S.user && S.user.id) || ''); }
+// A pick inside the scope; an empty or whole-scope pick is All (null).
+function _gsNorm(grades) {
+  const scope = _gsScope();
+  const pick = Array.isArray(grades) ? scope.filter(g => grades.includes(g)) : [];
+  return pick.length && pick.length < scope.length ? pick : null;
 }
-
-// ── HOME GRADE BUTTONS (Junior/Senior logins, 2026-10-14) ──
-// All = the quad Home; a grade = that grade login's Home (same renderer, _homeViewUser). Per device
-// (localStorage, per login). Nothing saved: the "I am" filter's grade when it is exactly one, else All.
-function _homeGradeKey() { return 'yap_home_grade.' + ((S.user && S.user.id) || ''); }
-function _homeGrade() {
-  if (!_quadOf(S.user)) return null;
-  const bracket = quadGrades(S.user.quad);
+function _gsLocal() {
+  const k = _gsKey();
+  if (_previewStash && Object.prototype.hasOwnProperty.call(_gsMem, k)) return _gsMem[k];
   let saved = null;
-  try { saved = localStorage.getItem(_homeGradeKey()); } catch {}
-  if (saved === 'all') return null;
-  if (saved != null && bracket.includes(Number(saved))) return Number(saved);
-  const vg = _vgGrades();
-  return vg && vg.length === 1 ? vg[0] : null;
+  try { saved = JSON.parse(localStorage.getItem(k) || 'null'); } catch { saved = null; }
+  return _gsNorm(saved);
 }
-function _setHomeGrade(g) {
-  try { localStorage.setItem(_homeGradeKey(), g == null ? 'all' : String(g)); } catch {}
-  _renderHomeInner(true, true);
+function _gsGrades() { return _gsServer() ? _gsNorm(_vgGrades()) : _gsLocal(); }
+function _gsSet(grades) {
+  const g = _gsNorm(grades);
+  if (_gsServer()) return _vgSet(g || _gsScope().slice()); // _vgSet repaints; a preview never saves there either
+  if (_previewStash) _gsMem[_gsKey()] = g;
+  else { try { localStorage.setItem(_gsKey(), JSON.stringify(g)); } catch {} }
+  _vgRepaint();
 }
-function _homeGradeBar(cur) {
-  const b = (g, label) => `<button class="fc ${cur === g ? 'on' : ''}" aria-pressed="${cur === g}" onclick="_setHomeGrade(${g})">${label}</button>`;
-  return `<div class="filter-row" role="group" aria-label="Show Home for">${b(null, 'All')}${quadGrades(S.user.quad).map(g => b(g, g)).join('')}</div>`;
+// The "I am" leader's own grades inside the scope ([] = no My grades button).
+function _gsMineGrades() {
+  const id = getMyLeaderId(), l = id ? _vgLeader(id) : null;
+  return l && Array.isArray(l.grades) ? _gsScope().filter(g => l.grades.includes(g)) : [];
 }
-// The login Home is drawn as: the quad itself (All), or a grade-N login of the quad's gender.
-function _homeViewUser(u, g) { return g == null ? u : { ...u, role: 'grade', grade: g, grades: [g], gender: quadGender(u.quad) }; }
+function _gsMine() { return _gsServer() ? _vgMine() : _gsSet(_gsMineGrades()); }
+// Home picks one grade (a tap selects only it); Students toggles.
+function _gsTap(g, where) {
+  if (where === 'home') return _gsSet([g]);
+  const cur = _gsGrades() || [];
+  _gsSet(cur.includes(g) ? cur.filter(x => x !== g) : cur.concat([g]));
+}
+// The segmented control "All · <grades> · My grades" (aria-pressed = selected).
+function _gsBar(where) {
+  const scope = _gsScope();
+  if (scope.length < 2) return '';
+  // Screens without /leaders in hand fetch it once, then repaint (the server pick and My grades read it).
+  if (getMyLeaderId() && Cache.getStale('/leaders') == null) API.get('/leaders').then(() => _vgRepaint(), () => {});
+  const cur = _gsGrades(), mine = _gsMineGrades(), w = where === 'home' ? 'home' : 'students';
+  const same = (a, b) => !!a && a.length === b.length && a.every(x => b.includes(x));
+  const b = (on, label, click, title) => `<button type="button" aria-pressed="${on}" onclick="${click}"${title ? ` title="${title}"` : ''}>${label}</button>`;
+  return `<div class="gs-seg" role="group" aria-label="Filter by grade">${b(!cur, 'All', '_gsSet(null)')}`
+    + scope.map(g => b(!!cur && cur.includes(g), g, `_gsTap(${g},'${w}')`, esc(_gradeWord()) + ' ' + g)).join('')
+    + (mine.length ? b(same(cur, mine) || (!cur && mine.length === scope.length), 'My grades', '_gsMine()') : '') + '</div>';
+}
+// The other screens (Connect, Birthdays, Prayers, Trends) draw the same control.
+function _vgBar() { return _vgActive() ? _gsBar('students') : ''; }
+
 
 // ── UNDO SYSTEM ──
 const _undo = { pending: null };
@@ -3406,27 +3528,48 @@ function _myCustomSmsTemplate() {
   const me = leaders.find(l => l.id === id);
   return (me && me.smsTemplate) ? me.smsTemplate : null;
 }
-// Tap-to-call: show a Call / Message / Message Custom / Cancel action sheet
-// (iOS's native tel: confirmation can't be extended with a Message option, so
-// we build our own). `firstName` (when known) personalises the default
-// message and fills the "<first name>" placeholder in a custom template.
-function callPhone(raw, firstName, isParent) {
+// L4 T5 (RW-Q4, LT-Q3 amended): one number's row of three equal buttons: Call · Msg (default greeting) · Msg template.
+// A saved template is one press (Y-?8 A); none opens the template popup first, then the message. No Copy at any size.
+function _callRowHtml(raw, firstName, isParent) {
   const d = String(raw || '').replace(/[^\d+]/g, '');
-  if (!d) return;
-  const defaultMsg = isParent ? 'Hey, ' + (firstName || '') + "'s leader here, " : 'Hey ' + (firstName || '') + ' ';
-  const customTpl = _myCustomSmsTemplate();
-  const customBtn = customTpl
-    ? `<button class="btn btn-secondary" onclick="closeModal();window.location.href='${_smsHref(d, _fillSmsTemplate(customTpl, firstName))}'">Message Custom</button>`
-    : '';
-  modal(`
-    <div class="mo-title">${esc(fmtPhone(raw))}</div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
-      <button class="btn btn-primary" onclick="closeModal();window.location.href='tel:${d}'">Call</button>
-      <button class="btn btn-secondary" onclick="closeModal();window.location.href='${_smsHref(d, defaultMsg)}'">Message</button>
-      ${customBtn}
-      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-    </div>
-  `, null, { narrow: true }); // L3 LT-Q1: the 400 px dialog from 600
+  if (!d) return '';
+  const fn = String(firstName || '');
+  const def = isParent ? 'Hey, ' + fn + "'s leader here, " : 'Hey ' + fn + ' ';
+  const tpl = _myCustomSmsTemplate();
+  // setTimeout: with Reduce Motion closeModal empties the root at once, and a detached <a> never follows its href (T5 #1).
+  const a = (cls, href, label) => `<a class="btn ${cls}" href="${esc(href)}" onclick="setTimeout(closeModal)">${label}</a>`;
+  const tplBtn = tpl ? a('btn-secondary', _smsHref(d, _fillSmsTemplate(tpl, fn)), 'Msg template')
+    : `<button type="button" class="btn btn-secondary" onclick="_smsTplFirst('${d}')">Msg template</button>`;
+  _callNames[d] = fn; // the handler looks the name up by number (ids only in on*= handlers, SY-01)
+  return `<div class="call-row">${a('btn-primary', 'tel:' + d, 'Call')}${a('btn-secondary', _smsHref(d, def), 'Msg')}${tplBtn}</div>`;
+}
+const _callNames = {};
+function _smsTplFirst(d) {
+  const fn = _callNames[d] || '';
+  openSmsTemplate(() => { const t = _myCustomSmsTemplate(); if (t) window.location.href = _smsHref(d, _fillSmsTemplate(t, fn)); });
+}
+// Tap-to-call from the other modules' phoneLink: the same row for one number (signature unchanged).
+function callPhone(raw, firstName, isParent) {
+  const row = _callRowHtml(raw, firstName, isParent);
+  if (!row) return;
+  modal(`<div class="mo-title">${esc(fmtPhone(raw))}</div>${row}`, null, { narrow: true }); // L3 LT-Q1: the 400 px dialog from 600
+}
+// L4 T5 (RW-?2 B): the student's call-or-message sheet: DNC banner first, then Mobile, then Parent, each with its row.
+// A login whose server stripped the numbers never gets here (studentRow draws no icon without a number).
+function _stuFind(id) {
+  const f = (l) => (Array.isArray(l) ? l : []).find(x => x && x.id === id);
+  return f(_sS.students) || f(_sS.mine) || f(Cache.getStale('/students')) || f([_sdStudent]) || null; // L4 T9: the open profile
+}
+function _callSheetHtml(s) {
+  const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim();
+  const fn = s.firstName;
+  const num = (label, raw, isParent) => raw ? `<div class="li-sub" style="margin-top:8px"><b>${label}</b> ${esc(fmtPhone(raw))}</div>${_callRowHtml(raw, fn, isParent)}` : '';
+  return `<div class="mo-title">${esc(nm)}</div>${dncBanner(s)}`
+    + num('Mobile', s.mobile, false) + num('Parent' + (s.parentName ? ' · ' + esc(s.parentName) : ''), s.parentPhone, true);
+}
+function callSheet(id) {
+  const s = _stuFind(id);
+  if (s && (s.mobile || s.parentPhone)) modal(_callSheetHtml(s), null, { narrow: true });
 }
 function phoneLink(raw, firstName, isParent) {
   if (!raw) return '';
@@ -3444,7 +3587,7 @@ function phoneLink(raw, firstName, isParent) {
 // numbers and see the same banner. s.dnc is the server's flag (false or missing = show nothing).
 function dncChip(s) { return s && s.dnc ? '<span class="chip c-dnc">DO NOT CONTACT</span>' : ''; }
 function dncBanner(s) {
-  return s && s.dnc ? `<div class="dnc-banner" role="alert">${icS('alert')}<div><b>DO NOT CONTACT</b>The family asked us not to contact this student. Don't call or text the student or their parent.</div></div>` : '';
+  return s && s.dnc ? `<div class="dnc-banner" role="alert">${icS('alert')}<div><b>Do not contact</b>The family asked us not to contact this student. Don't call or text the student or their parent.</div></div>` : '';
 }
 // Rev 28: the student sheet's one consent line, from GET /students/:id consentStatus (the roster's last word; no asOf = no roster row, show nothing).
 function consentLine(s) {
@@ -3468,7 +3611,7 @@ function _hasAttended(s) {
 }
 // ── Dynamic per-stream qualifier (this term vs last term) ──
 // 'rising'  = rate up >=20pts vs last term
-// 'declining' = rate down >=20pts vs last term
+// 'declining' = rate down >=20pts vs last term, only with 3+ current-term dates (BK-?3 A; in sync with streamDown)
 // 'stopped' = attended 0 this term (>=3 sessions/weeks to judge)
 // 'steady'/'none' = no qualifier.
 function _streamQual(curA, curT, prevA, prevT) {
@@ -3477,7 +3620,7 @@ function _streamQual(curA, curT, prevA, prevT) {
   if (prevT >= 1) {
     const d = curA / curT - prevA / prevT;
     if (d >= 0.20) return 'rising';
-    if (d <= -0.20) return 'declining';
+    if (d <= -0.20 && curT >= 3) return 'declining'; // BK-?3 A: 3+ current-term dates; in sync with streamDown
   }
   return 'steady';
 }
@@ -3508,45 +3651,6 @@ function _qualChip(label, q, iconClass) {
   if (!st) return '';
   const icon = iconClass ? `<svg class="${iconClass}" viewBox="0 0 24 24">${IC[st[2]]||''}</svg>` : icS(st[2]);
   return `<span class="chip" style="background:${st[0]};color:${st[1]};display:inline-flex;align-items:center;gap:3px">${icon} ${esc(label)}</span>`;
-}
-// Dynamic status chip(s) for the search / at-risk screens (replaces the at-risk
-// chip). '' when steady.
-function qualChips(s) {
-  const { svcQ, grpQ, category } = attendQual(s);
-  if (category === 'stopped') return _qualChip('Stopped both', 'stopped');
-  let h = '';
-  if (svcQ === 'rising' || svcQ === 'declining' || svcQ === 'stopped') h += _qualChip(_qualWord(svcQ) + ' service', svcQ);
-  if (grpQ === 'rising' || grpQ === 'declining' || grpQ === 'stopped') h += (h ? ' ' : '') + _qualChip(_qualWord(grpQ) + ' group', grpQ);
-  return h;
-}
-// Health screen's own tile chips: rising/declining drop the qualifier
-// word entirely (the chip's arrow icon + colour already carry that meaning) and
-// keep just the stream name; stopped keeps its word since there's no arrow for it.
-function _arQualChips(s) {
-  const { svcQ, grpQ, category } = attendQual(s);
-  if (category === 'stopped') return _qualChip('Stopped both', 'stopped');
-  let h = '';
-  if (svcQ === 'stopped') h += _qualChip('No youths', svcQ);
-  else if (svcQ === 'rising' || svcQ === 'declining') h += _qualChip(L('service'), svcQ, 'ic-xs');
-  if (grpQ === 'stopped') h += (h ? ' ' : '') + _qualChip('No ' + L('smallGroup').toLowerCase(), grpQ);
-  else if (grpQ === 'rising' || grpQ === 'declining') h += (h ? ' ' : '') + _qualChip(L('smallGroup'), grpQ, 'ic-xs');
-  return h;
-}
-
-// "This term / last term" attendance line for service or groups.
-function termRow(label, curA, curT, prevA, prevT, noDanger) {
-  const cp = curT > 0 ? Math.round(curA / curT * 100) : null;
-  const pp = prevT > 0 ? Math.round(prevA / prevT * 100) : null;
-  return `<div style="margin-top:6px">
-    <div style="font-size:var(--f-12);color:var(--ink-3);font-weight:700">${label}</div>
-    <div style="font-size:var(--f-12)">This term: <b style="color:${cp!==null&&cp<50&&!noDanger?'var(--bad)':'var(--ink)'}">${curT>0?curA+'/'+curT+' ('+cp+'%)':'—'}</b>${prevT>0?` · <span style="color:var(--ink-3)">Last term: ${prevA}/${prevT} (${pp}%)</span>`:''}</div>
-  </div>`;
-}
-function riskChip(s) {
-  if (!s || s === 'regular') return '';
-  const m = { stopped:['Stopped','risk-stopped'], declining:['Declining','risk-declining'] };
-  const [l, c] = m[s] || [s, 'c-neutral'];
-  return `<span class="chip ${c}">${l}</span>`;
 }
 function statusChip(status) {
   return status === 'active'
@@ -3739,6 +3843,7 @@ const IC = {
   /*BUS-HOOK*/ // ── Bus Ministry icons — copied verbatim from _design/bus-ministry-mockup.html's IC object ──
   search:   '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   bus:      '<rect x="2" y="6" width="20" height="11" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/><line x1="7" y1="6" x2="7" y2="11"/><line x1="17" y1="6" x2="17" y2="11"/><circle cx="7" cy="19" r="1.8"/><circle cx="17" cy="19" r="1.8"/>',
+  msg:      '<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>',
   phone:    '<path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>',
   pin:      '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>',
   map:      '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>',
@@ -3776,7 +3881,7 @@ function _navClick(it) { return it.action || "go('" + it.id + "')"; }
 function moreItems() {
   const xs = _prayersOn() ? [{ id:'prayers', ic:'pray', label:'Prayers', open:"go('prayers')" }] : [];
   if (_busOn()) xs.push({ id:'bus', ic:'bus', label:L('busMinistry'), open:"go('bus')" });
-  if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight', 'quad'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
+  if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'idchecks', ic:'id', label:'ID Checks', mbl:'ID Checks', open:"go('idchecks')" });
   // nyOpen never wipes a send that is still in flight.
@@ -3830,26 +3935,22 @@ function _navItemsBase(u = S.user) {
   // CA defaults true (empty/absent config = current behaviour).
   const caOn = modules.connectionAudit !== false;
   const caItem = { id:'ca-week', ic:'link', label:'Connection Audit', mbl:'Connection Audit' }; /*CA-HOOK*/
-  // Leader (junior leader, §5.2): a slim, follow-up-focused nav — Home (lite) |
-  // Prayers | Health | My Connections | Birthdays (2026-10-11: Prayers and My Connections swapped). No Connect Setup / Trends / Import.
+  // Leader (junior leader, §5.2): Home (lite) | Prayers | Students | Birthdays (L4 T8: Health and My Connections are Students views).
   if (u.role === 'leader') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
   ];
   // Quad (Junior/Senior, 2026-10-14): the grade nav with My Connections where Trends was (Trends is the Home
   // hero pill). Student Search stays a quick action (grade logins have none).
   if (u.role === 'quad') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
+    { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
     // quick actions:
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
-    { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
   ];
   // Admin: Home | Health | Prayers | Setup | Admin (2026-07-23: Admin replaced
@@ -3858,13 +3959,11 @@ function _navItemsBase(u = S.user) {
   // see quickActionItems' filter below).
   if (u.role === 'admin') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
+    { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
     { id:'admin',      ic:'settings', label:'Admin',             mbl:'Admin' },
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
-    { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
     { id:'import',     ic:'upload',   label:'Import',            mbl:'Import' },
     ...(caOn ? [caItem] : []), /*CA-HOOK*/
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
@@ -3872,12 +3971,10 @@ function _navItemsBase(u = S.user) {
   // Oversight: same as admin minus admin tile
   return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'at-risk',    ic:'heart',    label:'Health',            mbl:'Health' },
+    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
     { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
     { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
-    { id:'leaders',    ic:'arrr',     label:'Setup',              mbl:'Setup' },
-    { id:'students',   ic:'id',       label:'Student Search',    mbl:'Student Search' },
-    { id:'my-students',ic:'users',    label:'My Connections',    mbl:'<span class="ni-lbl"><span>My</span><span style="opacity:.75;font-size:var(--f-12)">Connections</span></span>' },
+    { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
     ...(_isQO(u) ? [] : [{ id:'import',     ic:'upload',   label:'Import',            mbl:'Import' }]),
     ...(caOn && !_isQO(u) ? [caItem] : []), /*CA-HOOK*/
     { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays', wide:true },
@@ -3887,7 +3984,7 @@ function bottomNavItems() { return _navSlots().slice(0, 5).filter(Boolean); }
 function quickActionItems(u) { return _navSlots(u).slice(5).filter(Boolean); }
 // Home tiles: the quick actions minus Trends (a hero pill for grade/admin/quad) and Import (r22 U1: a weekly job; the
 // sidebar link, the route and Admin > Import stay, and the console's Friday import clicks that sidebar link).
-function _homeTiles(u) { return quickActionItems(u).filter(x => !(['grade', 'admin', 'quad'].includes(u.role) && x.id === 'trends') && x.id !== 'import'); }
+function _homeTiles(u) { return _quadOf(u) ? [] : quickActionItems(u).filter(x => !(u.role === 'admin' && x.id === 'trends') && x.id !== 'import'); }
 
 // shell() is kept for compatibility — the persistent shell is set up by _initShell().
 // All setApp(shell(x)) calls now just update <main id="page-main"> with x.
@@ -3937,10 +4034,10 @@ async function render() {
   _lkBoot(); /*LINK*/
   // Junior leaders can only reach their own slim set of pages (§5.2) — bounce any
   // other route home (defence-in-depth; the server also scopes/403s their data).
-  if (S.user.role === 'leader' && !['home','my-students','at-risk','prayers','birthdays','bus','new-youth'].includes(p) && p !== 'link-checkin') { go('home'); return; }
+  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin') { go('home'); return; }
   if (p === 'prayers' && !_prayersOn()) { go('home'); return; }
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
-  if (p === 'notices' && !_noticesOn()) { go('home'); return; }
+  if (p === 'notices' && (!_noticesOn() || !_noticeSender())) { go('home'); return; } // L4 T8 (HC-?7 D): the bell is a quad's way in
   if (p.indexOf('idcheck') === 0 && !_icOn()) { go('home'); return; }
   // VA-B7, IA-80: Import and the Connection Audit are admin and all-quad oversight only, by URL or Back too.
   if ((p === 'import' || String(p).indexOf('ca-') === 0) && !_canImport()) { go('home'); return; }
@@ -3951,10 +4048,9 @@ async function render() {
   else if (String(p).indexOf('link-') === 0) await renderLink(p); /*LINK*/
   else if (p==='leaders') await renderConnect();
   else if (p==='allocate') go('leaders'); // legacy route — merged into leaders
-  else if (p==='my-students') await renderMyStudents();
+  else if (p==='my-students' || p==='at-risk') { try { sessionStorage.setItem('yap_stu_view', p === 'at-risk' ? 'health' : 'mine'); } catch {} go('students'); } // L4: old routes
   else if (p==='quad-view') go('leaders'); // merged into leaders
   else if (p==='my-quad') go('leaders');   // merged into leaders
-  else if (p==='at-risk') await renderAtRisk();
   else if (p==='prayers') await renderPrayers();
   else if (p==='notices') await renderNotices();
   else if (p==='idchecks') await renderIdChecks();
@@ -4154,7 +4250,7 @@ async function doLogin() {
     // imperceptible either way; harmless no-op for browsers that already
     // handled saving via the Credential Management call above.
     setTimeout(() => go('home'), 150);
-    setTimeout(_quadIamPrompt, 500); // T4: quad logins pick "I am" once; no-op for other roles or a saved pick
+    // L4 T13: "Who are you?" now waits for Home's numbers (_homeReady), not a fixed timer.
     setTimeout(_quadAlertsPrompt, 1500);
   } catch (e) { errEl.innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
 }
@@ -4178,11 +4274,11 @@ async function doLogout(asked) {
   try { await API.post('/auth/logout', { token: API.token }); } catch {}
   navReset();
   API.setToken(null); S.user = null; S.page = 'home';
-  _msLeader = null; _trTab = 'svc';
-  _arFilter = { grade: null, gender: null };
+  _stuLeader = null; _trTab = 'svc';
   _bdayFilter = { grade: null, gender: null };
   _prayerFilter = { grade: null, gender: null };
   _busLogoutReset();
+  _stuLogoutReset();
   _previewStash = null;
   nyReset(); /*NEW-YOUTH*/
   _icClearLocal();
@@ -4276,13 +4372,6 @@ function _hGradeSvcAvg(studs) {
   return Math.round(studs.reduce((a, s) => a + s.svcAttended, 0) / svcTot);
 }
 function _hQuadAvg(trends, q) { const x = ((trends && trends.byQuad) || []).find(y => y.quad === q); return x ? Math.round(x.averageAttendance) : 0; }
-function _hScopeSvcAvg(trends, u) {
-  if (!trends) return 0;
-  // Multi-grade grade login: sum the per-grade averages across its grades.
-  if (u.role === 'grade') return userGrades(u).reduce((a, g) => a + _hGradeAvg(trends, g), 0);
-  if (_quadOf(u)) return _hQuadAvg(trends, u.quad);
-  return trends.ministry ? Math.round(trends.ministry.averageAttendance) : 0;
-}
 // Merge per-grade session series (trends.byGrade) across a set of grades into a
 // single series (sum attendance per session date). For a single-grade login this
 // returns exactly that grade's series unchanged. Used by a multi-grade grade
@@ -4323,12 +4412,6 @@ function _hAttTile(label, studs, avgWk, opts) {
   const drop = !!opts.dropId;
   const borderStyle = opts.borderColor ? `--qc:${opts.borderColor};` : '';   // L3 DS-Q9: the quad colour is the title dot, not a stripe
   const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-2);font-weight:800">›</span>` : '';
-  if (opts.bar) { // 13 Nov 2026 (quad Home): one full-width, compact bar: the label, then Seen and Weekly for the service and (when on) lifegroups
-    const num = (v, cap, bg) => `<div style="flex:1;text-align:center;background:${bg};border-radius:4px;padding:1px 2px;line-height:1.15"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${v}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${cap}</div></div>`;
-    return `<div class="qcard" style="padding:6px 10px;${borderStyle}"><div style="display:flex;align-items:center;gap:6px"><div class="qcard-title" style="width:64px;font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div>`
-      + num(svcUniq, L('service') + ' seen', 'var(--surface-2)') + num(avgWk, L('service') + ' wk', 'var(--surface-2)')
-      + (opts.hideLifegroupRow ? '' : num(grpUniq, L('smallGroupPlural') + ' seen', '#eef0fb') + num(grpAvg, L('smallGroupPlural') + ' wk', '#eef0fb')) + '</div></div>';
-  }
   const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
     + `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center${opts.hideLifegroupRow ? '' : ';margin-bottom:3px'}">
     <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('service')}</div>
@@ -4555,263 +4638,205 @@ function _attnPaint() {
   const t = document.querySelector('.admin-tabs');
   if (t) t.outerHTML = _adminTabsHtml(S.page === 'link-admin' ? 'link' : _adminTab);
 }
+// L4 T11 (HC-X2, DS-X2): Home's numbers for the shared grade pick (gs: null = the whole scope; one or more grades =
+// sc filtered to them, weekly averages summed from the per-grade figures).
+function _homeNums(sc, trends, lgStats, gs, u) {
+  const lgG = g => ((lgStats && lgStats.byGrade) || []).find(x => x.grade === g);
+  const lgSum = k => gs.reduce((a, g) => { const x = lgG(g); return a + (x && x[k] ? x[k].avgPerWeek : 0); }, 0);
+  const lgScope = gs ? { current: { avgPerWeek: lgSum('current') }, previous: { avgPerWeek: lgSum('previous') } } : (lgStats && lgStats.overall);
+  const svcAvg = !trends ? 0 : gs ? gs.reduce((a, g) => a + _hGradeAvg(trends, g), 0)
+    : _quadOf(u) ? _hQuadAvg(trends, _quadOf(u)) : trends.ministry ? Math.round(trends.ministry.averageAttendance) : 0;
+  const grpEnr = sc.filter(s => s.grpTotal > 0), grpWeeks = grpEnr.length ? Math.max(0, ...grpEnr.map(s => s.grpTotal)) : 0;
+  const grpAtt = sc.reduce((a, s) => a + s.grpAttended, 0);
+  // weekly comes from /lifegroups/stats (same source as Trends); the per-student calc is the fallback when stats are absent.
+  const grpAvgWk = lgScope ? lgScope.current.avgPerWeek : (grpWeeks > 0 ? Math.round(grpAtt / grpWeeks) : 0);
+  const pSvcTot = sc.reduce((a, s) => a + s.prevSvcTotal, 0), pGrpTot = sc.reduce((a, s) => a + s.prevGrpTotal, 0);
+  const runOf = k => { const r = sc.filter(s => s[k] > 0); return r.length ? Math.max(...r.map(s => s[k])) : 0; };
+  const pSvcRun = runOf('prevSvcTotal'), pGrpRun = runOf('prevGrpTotal');
+  const pSvcAtt = sc.reduce((a, s) => a + s.prevSvcAttended, 0), pGrpAtt = sc.reduce((a, s) => a + s.prevGrpAttended, 0);
+  return {
+    svcUniq: sc.filter(s => s.svcAttended > 0).length, svcAvg, grpUniq: sc.filter(s => s.grpAttended > 0).length, grpAvgWk,
+    pSvcTot, pGrpTot, pSvcUniq: sc.filter(s => s.prevSvcAttended > 0).length, pSvcAvg: pSvcRun > 0 ? Math.round(pSvcAtt / pSvcRun) : 0,
+    pGrpUniq: sc.filter(s => s.prevGrpAttended > 0).length, pGrpAvg: lgScope ? lgScope.previous.avgPerWeek : (pGrpRun > 0 ? Math.round(pGrpAtt / pGrpRun) : 0),
+  };
+}
+// DS-Q11 / HC-?6 C: the quad's Attendance by grade as one table, one header row, bare numbers.
+function _homeAttTbl(sc, trends, lgStats, grades, lgOn) {
+  const lgG = g => ((lgStats && lgStats.byGrade) || []).find(x => x.grade === g);
+  let h = `<div class="sh">Attendance by grade</div><div class="card" style="padding:8px 12px"><table class="att-tbl"><thead><tr><th scope="col">${esc(_gradeWord())}</th><th scope="col">${esc(L('service'))} seen</th><th scope="col">${esc(L('service'))} wk</th>`
+    + (lgOn ? `<th scope="col">${esc(_lgAbbr())} seen</th><th scope="col">${esc(_lgAbbr())} wk</th>` : '') + '</tr></thead><tbody>';
+  for (const g of grades) {
+    const st = sc.filter(s => s.grade === g), x = lgG(g);
+    h += `<tr><td>${g}</td><td>${st.filter(s => s.svcAttended > 0).length}</td><td>${_hGradeAvg(trends, g)}</td>`
+      + (lgOn ? `<td>${st.filter(s => s.grpAttended > 0).length}</td><td>${x ? x.current.avgPerWeek : 0}</td>` : '') + '</tr>';
+  }
+  return h + '</tbody></table></div>';
+}
+// L4 T13 (FL-?3 A, FL-B6): Home calls this after its numbers paint (fresh or stale, never the skeleton). Once per login,
+// a quad with no "I am" on this device gets "Who are you?" 400 ms later (the pick is kept in yap_leader_id, VA-Q1).
+let _homeReadyFor = null;
+function _homeReady() {
+  const u = S.user;
+  if (!u || _homeReadyFor === u) return;
+  _homeReadyFor = u;
+  // review-L4 #7: only if still on Home with no sheet open (a row, the bell or the call sheet is never replaced)
+  if (u.role === 'quad' && !getMyLeaderId()) setTimeout(() => { if (S.page === 'home' && !document.querySelector('#modal-root .mo')) _quadIamPrompt(); }, 400);
+}
 async function _renderHomeInner(stale, fromCache) {
-  const qu = S.user; // the login; `u` below is who Home is drawn for
+  const u = S.user;
   const _pg = S.page;
   const lifegroupsOn = !(S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules && S.settings.ministryConfig.modules.lifegroups === false);
   // Stale mode reads straight from the last-known cache (Promise.resolve, no network)
   // so the page paints instantly; renderHome handles the background refresh.
   const G = stale ? (p) => Promise.resolve(Cache.getStale(p)) : (p) => API.get(p);
-  const needConns = _seesAll(qu);
-  let stats, trends, sc = [], lgStats = null, conns = [], notices = [];
+  const wide = _seesAll(u), quad = _quadOf(u);
+  let stats, trends, sc = [], lgStats = null, conns = [];
   try {
-    [stats, trends, sc, lgStats, conns, notices] = await Promise.all([
+    [stats, trends, sc, lgStats, conns] = await Promise.all([
       G('/overview').catch(() => null),
       G('/trends').catch(() => null),
       G('/students').catch(() => []),
       G('/lifegroups/stats').catch(() => null),
-      needConns ? G('/connections').catch(() => []) : Promise.resolve([]),
-      _noticesOn() ? G('/notices').catch(() => []) : Promise.resolve([]),
+      wide ? G('/connections').catch(() => []) : Promise.resolve([]),
     ]);
   } catch {}
   if (S.page !== _pg) return; // navigated away while awaiting — don't overwrite the new page
   sc = sc || [];
-  // Junior/Senior Home buttons: a picked grade draws the grade-N login's Home from the quad's data.
-  const _hg = _homeGrade();
-  const u = _homeViewUser(qu, _hg);
-  if (_hg != null) {
-    sc = sc.filter(s => s.grade === _hg);
-    const g = stats && (stats.byGrade || []).find(x => x.grade === _hg);
-    if (g) stats = { ...stats, ministryTotal: g.totalStudents, unconnectedTotal: g.totalStudents - g.connectedStudents };
-  }
-  // Bug list item 1: birthdays-this-week must be grade/quad-scoped, not tied
-  // to whichever leader identity is self-selected in Follow Up, and must not
-  // show at all for oversight/admin. See _homeBirthdaysCtx's doc comment.
-  // Junior/Senior logins: the shared grade filter narrows "Birthdays this week" and the
-  // quad's "Attendance by Grade" tiles only (hero totals stay whole-bracket).
-  _homeBirthdaysCtx = (u.role === 'grade' || !!_quadOf(qu)) ? _scopedWeeklyBirthdays(sc) : null;
+  // L4 T11: the shared grade pick (one or more grades) narrows every Home number; null = the whole scope.
+  const gs = _gsGrades();
+  if (gs) sc = sc.filter(s => gs.includes(s.grade));
+  // Birthdays this week: the quad's own card, from its (grade-picked) /students; admin/oversight never get one.
+  _homeBirthdaysCtx = null;
   const _connSet = new Set((conns || []).map(a => a.studentId));
-  const _lgGrade = g => (lgStats && lgStats.byGrade || []).find(x => x.grade === g);
-  const _lgScope = _hg != null ? _lgGrade(_hg) : (lgStats && lgStats.overall);
+  const n = _homeNums(sc, trends, lgStats, gs, u);
 
-  // ── Hero card: welcome + attendance summary (current + previous term) ──
-  const svcUniq = sc.filter(s => s.svcAttended > 0).length;
-  const svcAvg = _hScopeSvcAvg(trends, u);
-  const grpEnr = sc.filter(s => s.grpTotal > 0);
-  const grpUniq = sc.filter(s => s.grpAttended > 0).length;
-  const grpWeeks = grpEnr.length ? Math.max(0, ...grpEnr.map(s => s.grpTotal)) : 0;
-  const grpAtt = sc.reduce((a, s) => a + s.grpAttended, 0);
-  // weekly comes from /lifegroups/stats (same source as Trends) so Home and Trends
-  // agree: it divides total visits by VALID SERVICE FRIDAYS this term, not by the
-  // max weeks any one group ran. Fall back to the per-student calc when stats absent.
-  const grpAvgWk = _lgScope ? _lgScope.current.avgPerWeek : (grpWeeks > 0 ? Math.round(grpAtt / grpWeeks) : 0);
-
-  let body = _noticeHomeHtml(notices) + _attnSlot(qu) + `<div style="background:linear-gradient(150deg,var(--navy),#26276b);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px">`;
-  const heroTitle = u.role === 'grade' ? (gradeBadgeLabel(u) + _gsfx(_loginGender(qu))) : u.displayName;
-  body += `<div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-family:var(--font-display);font-size:var(--f-17);font-weight:700;letter-spacing:-.01em;line-height:1.1;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(heroTitle)}</div></div>`;
-  body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
-  body += `<thead><tr>
-    <th style="font-size:var(--f-12);font-weight:700;opacity:.55;text-align:left;padding-bottom:4px">This term</th>
-    <th style="font-size:var(--f-12);font-weight:700;text-align:center;padding-bottom:4px">Seen</th>
-    <th style="font-size:var(--f-12);font-weight:700;text-align:center;padding-bottom:4px">Weekly</th>
-  </tr></thead><tbody>`;
-  body += `<tr style="background:rgba(255,255,255,.1)">
-    <td style="font-size:var(--f-13);font-weight:700;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td>
-    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcUniq}</span></td>
-    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${svcAvg}</span></td>
-  </tr>`;
-  if (lifegroupsOn) body += `<tr style="background:rgba(255,255,255,.05)">
-    <td style="font-size:var(--f-13);font-weight:700;padding:5px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td>
-    <td style="text-align:center;padding:5px 4px"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${grpUniq}</span></td>
-    <td style="text-align:center;padding:5px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700;letter-spacing:-.01em">${grpAvgWk}</span></td>
-  </tr>`;
-  body += `</tbody></table>`;
-
-  // Previous-term summary
-  const pSvcAtt = sc.reduce((a, s) => a + s.prevSvcAttended, 0), pSvcTot = sc.reduce((a, s) => a + s.prevSvcTotal, 0);
-  const pGrpAtt = sc.reduce((a, s) => a + s.prevGrpAttended, 0), pGrpTot = sc.reduce((a, s) => a + s.prevGrpTotal, 0);
-  const havePrev = pSvcTot > 0 || pGrpTot > 0;
-  // A Trends shortcut sits in the hero banner opposite the Prev term toggle for
-  // every role. For grade it replaces the quick-action grid entry (see below);
-  // for quad/oversight/admin, Trends is already its own bottom-nav tab, so this
-  // is just a convenience shortcut alongside it.
-  const trendsPill = `<button onclick="go('trends')" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:var(--f-12);font-weight:700;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px">${icS('chart')} Trends</button>`;
-  if (havePrev) {
-    const pSvcUniq = sc.filter(s => s.prevSvcAttended > 0).length;
-    const pSvcRun = sc.filter(s => s.prevSvcTotal > 0).length ? Math.max(...sc.filter(s => s.prevSvcTotal > 0).map(s => s.prevSvcTotal)) : 0;
-    const pSvcAvg = pSvcRun > 0 ? Math.round(pSvcAtt / pSvcRun) : 0;
-    const pGrpEnr = sc.filter(s => s.prevGrpTotal > 0);
-    const pGrpUniq = sc.filter(s => s.prevGrpAttended > 0).length;
-    const pGrpRun = pGrpEnr.length ? Math.max(...pGrpEnr.map(s => s.prevGrpTotal)) : 0;
-    const pGrpAvg = _lgScope ? _lgScope.previous.avgPerWeek : (pGrpRun > 0 ? Math.round(pGrpAtt / pGrpRun) : 0);
-    const prevBtn = `<button onclick="_toggleHomePrev()" style="margin-top:6px;background:rgba(255,255,255,.1);border:none;color:#fff;opacity:.75;font-size:var(--f-12);font-weight:700;border-radius:6px;padding:4px 9px;cursor:pointer;display:flex;align-items:center;gap:5px"><span id="home-prev-chev" style="display:inline-block;transition:transform .15s">›</span> Prev term</button>`;
-    body += trendsPill ? `<div style="display:flex;align-items:center;justify-content:space-between">${prevBtn}${trendsPill}</div>` : prevBtn;
-    body += `<div id="home-prev-body" style="display:none">`;
-    body += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup>`;
-    body += `<thead><tr>
-      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:left;padding-bottom:3px">Prev term</th>
-      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Seen</th>
-      <th style="font-size:var(--f-12);font-weight:700;opacity:.4;text-align:center;padding-bottom:3px">Weekly</th>
-    </tr></thead><tbody>`;
-    if (pSvcTot > 0) body += `<tr style="background:rgba(255,255,255,.06)"><td style="font-size:var(--f-12);font-weight:700;opacity:.5;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('service')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${pSvcUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${pSvcAvg}</span></td></tr>`;
-    if (lifegroupsOn && pGrpTot > 0) body += `<tr style="background:rgba(255,255,255,.03)"><td style="font-size:var(--f-12);font-weight:700;opacity:.45;padding:3px 6px;border-radius:6px 0 0 6px;white-space:nowrap">${L('smallGroupPlural')}</td><td style="text-align:center;padding:3px 4px"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpUniq}</span></td><td style="text-align:center;padding:3px 4px;border-radius:0 6px 6px 0"><span style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;opacity:.52">${pGrpAvg}</span></td></tr>`;
-    body += `</tbody></table>`;
-    body += `</div>`;
-  } else if (trendsPill) {
-    // No prev-term data to compare yet — Trends still gets its own row, right-aligned.
-    body += `<div style="display:flex;justify-content:flex-end">${trendsPill}</div>`;
+  // ── Hero (always first; flat navy, DS-Q8): name, the grade control (HC-X2), this term, Prev term, Trends ──
+  const big = v => `<span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700">${v}</span>`;
+  const row = (lbl, a, b) => `<tr><td style="font-size:var(--f-13);font-weight:700;padding:4px 0;white-space:nowrap">${lbl}</td><td style="text-align:center">${a}</td><td style="text-align:center">${b}</td></tr>`;
+  const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
+  // IP-Q6: the stat columns stop growing at 420 px (D6).
+  let body = `<div class="hero"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-family:var(--font-display);font-size:var(--f-17);font-weight:700;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(u.displayName)}</div>`
+    + `<button type="button" class="btn-icon" aria-label="Trends" title="Trends" onclick="go('trends')">${icS('chart')}</button></div>`;
+  body += _gsBar('home');
+  body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
+    + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
+  if (n.pSvcTot > 0 || n.pGrpTot > 0) {
+    body += `<button type="button" onclick="_toggleHomePrev()" style="margin-top:6px;background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px"><span id="home-prev-chev" style="display:inline-block">›</span> Prev term</button>`;
+    body += `<div id="home-prev-body" style="display:none"><table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('Prev term')}<tbody>`
+      + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
   }
   body += `</div>`;
-  if (_quadOf(qu)) body += _homeGradeBar(_hg);
+  /*NEWP-HOOK*/ body += _busNewPeopleCard();
+  body += _attnSlot(u);
   body += _homeCheckinTile();
   /*BUS-HOOK*/ body += _busHomeTile();
-  /*BUS-HOOK*/ body += _busNewPeopleCard();
 
-  if (stats) {
-    if (u.role === 'admin' && stats.ministryTotal === 0) {
-      body += `<div class="first-run">
-        <h3 style="display:flex;align-items:center;gap:8px">${icN('target')} Welcome — let's get started</h3>
-        <div class="first-run-step"><div class="first-run-num">1</div><div><strong>Import attendance data</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Upload a CSV via <a onclick="go('import')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Import</a></span></div></div>
-        <div class="first-run-step"><div class="first-run-num">2</div><div><strong>Add grade leaders</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Add them via <a onclick="go('leaders')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Leaders</a></span></div></div>
-        <div class="first-run-step"><div class="first-run-num">3</div><div><strong>Connect students</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Assign students to leaders using the search picker</span></div></div>
-      </div>`;
-    }
-    // ── Quick action tiles ABOVE the breakdown ──
-    // Grade: Trends now lives in the hero banner (opposite Prev term), so drop it
-    // here — leaving just Birthdays, which then gets the full-width single column.
-    const qa = _homeTiles(qu);
-    if (qa.length) {
-      body += `<div class="qa-grid" style="display:grid;grid-template-columns:${u.role === 'grade' ? '1fr' : 'repeat(2,minmax(0,1fr))'};gap:6px;margin-bottom:10px">`;
-      for (const x of qa) {
-        const warn = x.id === 'at-risk' && stats.atRiskTotal > 0;
-        const wide = x.wide ? ';grid-column:1/-1' : '';
-        body += `<button class="btn btn-secondary" style="justify-content:flex-start;padding-top:7px;padding-bottom:7px;min-height:40px${wide}${warn ? ';border-color:var(--bad);color:var(--bad)' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+  if (stats && u.role === 'admin' && stats.ministryTotal === 0) {
+    body += `<div class="first-run">
+      <h3 style="display:flex;align-items:center;gap:8px">${icN('target')} Welcome — let's get started</h3>
+      <div class="first-run-step"><div class="first-run-num">1</div><div><strong>Import attendance data</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Upload a CSV via <a onclick="go('import')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Import</a></span></div></div>
+      <div class="first-run-step"><div class="first-run-num">2</div><div><strong>Add grade leaders</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Add them via <a onclick="go('leaders')" style="color:var(--accent-press);cursor:pointer;text-decoration:underline">Leaders</a></span></div></div>
+      <div class="first-run-step"><div class="first-run-num">3</div><div><strong>Connect students</strong><br><span style="font-size:var(--f-13);color:var(--ink-2)">Assign students to leaders using the search picker</span></div></div>
+    </div>`;
+  }
+  const followup = '<div id="home-flows"></div><div id="home-followup"></div>';
+  const connTip = helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.');
+  if (quad) {
+    // HC-X2: Follow Up comes up; from 1024 it sits left of Attendance by grade and Birthdays (Y-?5 B).
+    const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
+    const bdays = _scopedWeeklyBirthdays(sc);
+    body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
+      + `<div style="margin-top:var(--s3)">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
+      // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
+      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px;min-height:44px" onclick="go('birthdays')">See all</button></div></div></div>`;
+    const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
+    if (_cohorted() && vg.length) {
+      body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
+      for (const g of vg) {
+        const pct = Math.round(g.connectedStudents / g.totalStudents * 100);
+        body += `<div style="display:flex;align-items:center;gap:12px;padding:3px 0;border-bottom:1px solid var(--line)">
+          <div style="width:60px;font-size:var(--f-13);font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(u))}</div>
+          <div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div></div>
+          <div style="font-size:var(--f-12);color:var(--ink-2);width:90px;text-align:right">${g.connectedStudents}/${g.totalStudents} (${pct}%)</div>
+        </div>`;
       }
       body += '</div>';
     }
-
-    // ── Weekly follow-up (Recommendation 3) — filled in asynchronously below ──
-    // Grade logins get it near the top; admin/oversight/quad get it at the BOTTOM
-    // of the home page (appended just before setApp).
-    if (u.role === 'grade') body += '<div id="home-flows"></div><div id="home-followup"></div>';
-
-    {
-      // Connection Summary for grade logins now lives on Connect Setup (Rec 4a).
-      // Connection by Grade bars — rendered FIRST (above Attendance/Lifegroups),
-      // so leaders see the connection gap before the raw attendance numbers.
-      // Hidden entirely under cohortModel 'none' (no grade cohorting — §6b).
-      if (_cohorted() && _seesAll(u)) {
-        // Oversight/admin: each grade row split into girls (left) and boys (right).
-        const grades = _gradeList().filter(gr => sc.some(s => s.grade === gr));
-        if (grades.length) {
-          const half = (all) => {
-            // Same rule as the help tip and Connect Setup: only students who attended this
-            // term or last count (was counting everyone — Gr 12 boys showed 57/66 vs 55/55).
-            const list = all.filter(_hasAttended);
-            const tot = list.length, con = list.filter(s => _connSet.has(s.id)).length;
-            const pct = tot ? Math.round(con / tot * 100) : 0;
-            return `<div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div>
-              <div style="font-size:var(--f-12);color:var(--ink-2);text-align:right">${con}/${tot} (${pct}%)</div></div>`;
-          };
-          body += '<div class="sh">Connection by Grade ' + helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.') + '</div><div class="card" style="padding:12px">';
-          body += `<div style="display:flex;align-items:center;gap:12px;padding-bottom:4px;font-size:var(--f-12);font-weight:800;color:var(--ink-3)">
-            <div style="width:54px"></div><div style="flex:1;text-align:center">♀ Girls</div><div style="flex:1;text-align:center">♂ Boys</div></div>`;
-          for (const gr of grades) {
-            const girls = sc.filter(s => s.grade === gr && s.gender === 'female');
-            const boys = sc.filter(s => s.grade === gr && s.gender === 'male');
-            body += `<div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)">
-              <div style="width:54px;font-size:var(--f-13);font-weight:700">Gr ${gr}</div>
-              ${half(girls)}${half(boys)}
-            </div>`;
-          }
-          body += '</div>';
-        }
-      } else if (_quadOf(u) && stats.byGrade) {
-        const vg = stats.byGrade.filter(g => g.totalStudents > 0);
-        if (vg.length) {
-          body += '<div class="sh">Connection by Grade ' + helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.') + '</div><div class="card" style="padding:8px 12px">';
-          for (const g of vg) {
-            const pct = g.totalStudents > 0 ? Math.round(g.connectedStudents / g.totalStudents * 100) : 0;
-            body += `<div style="display:flex;align-items:center;gap:12px;padding:3px 0;border-bottom:1px solid var(--line)">
-              <div style="width:60px;font-size:var(--f-13);font-weight:700">Gr ${g.grade}${_gsfx(_loginGender(qu))}</div>
-              <div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div></div>
-              <div style="font-size:var(--f-12);color:var(--ink-2);width:90px;text-align:right">${g.connectedStudents}/${g.totalStudents} (${pct}%)</div>
-            </div>`;
-          }
-          body += '</div>';
-        }
+  } else if (stats && wide) {
+    // Admin/oversight keep their quick tiles (HC-X2 takes them off the quad Home only).
+    const qa = _homeTiles(u);
+    if (qa.length) {
+      body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
+      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start;min-height:44px${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+      body += '</div>';
+    }
+    // Admin/oversight: Connection by grade (girls left, boys right; only students seen this term or last count).
+    const grades = _gradeList().filter(gr => sc.some(s => s.grade === gr));
+    if (_cohorted() && grades.length) {
+      const half = (all) => {
+        const list = all.filter(_hasAttended);
+        const tot = list.length, con = list.filter(s => _connSet.has(s.id)).length;
+        const pct = tot ? Math.round(con / tot * 100) : 0;
+        return `<div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div>
+          <div style="font-size:var(--f-12);color:var(--ink-2);text-align:right">${con}/${tot} (${pct}%)</div></div>`;
+      };
+      body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:12px">';
+      body += `<div style="display:flex;align-items:center;gap:12px;padding-bottom:4px;font-size:var(--f-12);font-weight:800;color:var(--ink-3)">
+        <div style="width:54px"></div><div style="flex:1;text-align:center">♀ Girls</div><div style="flex:1;text-align:center">♂ Boys</div></div>`;
+      for (const gr of grades) {
+        body += `<div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)">
+          <div style="width:54px;font-size:var(--f-13);font-weight:700">Gr ${gr}</div>
+          ${half(sc.filter(s => s.grade === gr && s.gender === 'female'))}${half(sc.filter(s => s.grade === gr && s.gender === 'male'))}
+        </div>`;
       }
-
-      // Oversight/Admin: Youth By Quad — tap to expand per-grade rows. Youth-only
-      // (no Lifegroups row/columns): the separate "Lifegroups by Quad" section
-      // below already covers that, so showing it here too was redundant.
-      if (_seesAll(u)) {
-        const vq = (stats.byQuad || []).filter(q => q.totalStudents > 0);
-        if (vq.length) {
-          body += '<div class="sh">' + L('service') + ' By Group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
-          for (const q of vq) {
-            const qStud = sc.filter(s => s.quad === q.quad);
-            // Gendered per-grade rows, rendered up-front (hidden until expanded).
-            let gradeRows = '';
-            for (const gr of _hQuadGrades(q.quad)) {
-              const gradeStuds = qStud.filter(s => s.grade === gr);
-              gradeRows += _hGradeMini(_gradeWord() + ' ' + gr + _gsfx(quadGender(q.quad)), gradeStuds, _hGradeSvcAvg(gradeStuds));
-            }
-            const qBorder = quadGender(q.quad) === 'female' ? 'var(--girl)' : null;
-            body += _hAttTile(quadLabel(q.quad), qStud, _hQuadAvg(trends, q.quad), { dropId: 'hq-' + q.quad, gradeRows, hideLifegroupRow: true, borderColor: qBorder });
-          }
-          body += '</div>';
+      body += '</div>';
+    }
+    // Youth by group: tap a group for its per-grade rows (youth only; lifegroups have their own section below).
+    const vq = (stats.byQuad || []).filter(q => q.totalStudents > 0);
+    if (vq.length) {
+      body += '<div class="sh">' + L('service') + ' by group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
+      for (const q of vq) {
+        const qStud = sc.filter(s => s.quad === q.quad);
+        if (gs && !qStud.length) continue; // review-L4 #4: a grade pick shows only the groups that hold it
+        let gradeRows = '';
+        for (const gr of _hQuadGrades(q.quad).filter(g => !gs || gs.includes(g))) {
+          const gradeStuds = qStud.filter(s => s.grade === gr);
+          gradeRows += _hGradeMini(_gradeWord() + ' ' + gr + _gsfx(quadGender(q.quad)), gradeStuds, _hGradeSvcAvg(gradeStuds));
         }
+        body += _hAttTile(quadLabel(q.quad), qStud, gs ? _hGradeSvcAvg(qStud) : _hQuadAvg(trends, q.quad), { dropId: 'hq-' + q.quad, gradeRows, hideLifegroupRow: true, borderColor: quadGender(q.quad) === 'female' ? 'var(--girl)' : null });
       }
-      // Quad: Attendance by Grade tiles (their bracket) — each tile doubles as a
-      // dropdown onto that grade's named-lifegroup breakdown (formerly a separate
-      // "Lifegroups by Grade" section below; folded in here so quad only has to
-      // tap one tile instead of scrolling to a second section for the same grade).
-      if (_quadOf(u)) {
-        // 13 Nov 2026: no dropdown: one compact full-width bar per grade with the four numbers.
-        body += '<div class="sh">Attendance by Grade</div><div style="display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:12px">';
-        for (const gr of _hQuadGrades(u.quad)) {
-          const gLg = lifegroupsOn ? _lgGrade(gr) : null;
-          const attOpts = { grpAvgWk: gLg ? gLg.current.avgPerWeek : 0, hideLifegroupRow: !lifegroupsOn, bar: true };
-          body += _hAttTile(_gradeWord() + ' ' + gr + _gsfx(_loginGender(qu)), sc.filter(s => s.grade === gr), _hGradeAvg(trends, gr), attOpts);
+      body += '</div>';
+    }
+    if (lifegroupsOn && lgStats && !gs) { // review-L4 #4: byQuad is whole-group, so it hides while a grade is picked
+      const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
+      if (quads.length) {
+        body += '<div class="sh">' + L('smallGroupPlural') + ' by group</div><div style="margin-bottom:16px">';
+        for (const q of quads) {
+          const qid = 'hlq-' + q.quad;
+          body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;padding:11px">
+            <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
+              <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
+              <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(quadLabel(q.quad))}</div>
+              <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
+            </div><div class="drop-body">`;
+          for (const gr of _hQuadGrades(q.quad)) {
+            const g = (q.grades || []).find(x => x.grade === gr);
+            if (g) body += _lgGradeBlock(g, false, _gsfx(quadGender(q.quad)), 'hlqg-' + q.quad + '-' + gr);
+          }
+          body += '</div></div>';
         }
         body += '</div>';
       }
-      // ── Lifegroup Attendance (current term only on Home) ──
-      // average = individuals attending a lifegroup each week the scope ran.
-      // Quad no longer gets a separate "Lifegroups by Grade" section here — that
-      // content now lives inside each Attendance-by-Grade tile's dropdown above.
-      if (lifegroupsOn && lgStats && _seesAll(u)) {
-        const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
-        if (quads.length) {
-          body += '<div class="sh">' + L('smallGroupPlural') + ' by Group</div><div style="margin-bottom:16px">';
-          for (const q of quads) {
-            const qid = 'hlq-' + q.quad;
-            body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;padding:11px">
-              <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
-                <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
-                <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(quadLabel(q.quad))}</div>
-                <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
-              </div><div class="drop-body">`;
-            for (const gr of _hQuadGrades(q.quad)) {
-              const g = (q.grades || []).find(x => x.grade === gr);
-              if (g) body += _lgGradeBlock(g, false, _gsfx(quadGender(q.quad)), 'hlqg-' + q.quad + '-' + gr);
-            }
-            body += '</div></div>';
-          }
-          body += '</div>';
-        }
-      }
     }
   }
-
-  // Admin/oversight/quad: follow-up sits at the bottom of the home page.
-  if (u.role !== 'grade') body += '<div id="home-flows"></div><div id="home-followup"></div>';
+  // HC-?8 A: admin/oversight keep Follow Up at the bottom.
+  if (!quad) body += followup;
 
   setApp(shell(body));
   // Fill the follow-up container after the main paint (the div is now in the DOM).
   renderHomeFollowup(fromCache);
   _attnLoad();
+  _homeReady();
 }
 
 // Junior-leader home (§5.2): no ministry stats — just a greeting, quick actions,
@@ -4877,7 +4902,7 @@ async function renderHomeFollowup(fromCache) {
   // serviceDayOfWeek (§5, phase 6b) drives both the word and _fridayLabel()'s date math.
   const svcTitle = 'Not Seen Last ' + _serviceDayName() + (data.latestSvcDate ? ` (${_fridayLabel(data.latestSvcDate)})` : '');
   const grpTitle = 'Not At A ' + L('smallGroup') + ' Last Week' + (data.latestGrpDate ? ` (ending ${_fridayLabel(data.latestGrpDate)})` : '');
-  let h = `<div class="sh" style="display:flex;align-items:center;justify-content:space-between;font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span>${changeBtn}</div>`;
+  let h = `<div class="sh" style="display:flex;align-items:center;justify-content:space-between;font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span><span style="display:flex;align-items:center;gap:4px">${changeBtn}${_smsTplBtn()}</span></div>`;
   // _homeBirthdaysCtx: null suppresses the card (admin/oversight); an array is
   // the grade/quad-scoped list; undefined falls back to the leader-scoped
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
@@ -4887,30 +4912,41 @@ async function renderHomeFollowup(fromCache) {
   }
   h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet', 'svc');
   h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Everyone was seen' : 'No lifegroup data yet', 'grp');
-  h += _smsTemplateBoxHtml(data.leader.id, data.leader.smsTemplate, 'fu-sms-tpl');
   host.innerHTML = h;
 }
 
 // Shared "Custom Message Template" editor card — used on Home's Follow Up
 // section and at the top of My Students once a leader is selected, so a
 // leader doesn't have to go back to Home just to edit their template.
-function _smsTemplateBoxHtml(leaderId, smsTemplate, elId) {
-  return `<div class="card" style="padding:12px;margin-bottom:10px">
-    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:5px">Custom Message Template ${helpTip('Adds a "Message Custom" option next to Call and Message on the tap-to-call sheet for any student’s number. Use <first name> anywhere you want their first name inserted.')}</div>
-    <textarea class="fi" id="${elId}" rows="2" style="width:100%;box-sizing:border-box;resize:vertical" placeholder="e.g. Hey <first name>, so good to see you this week!">${esc(smsTemplate || '')}</textarea>
-    <button class="btn btn-secondary btn-sm" style="margin-top:6px" onclick="_saveSmsTemplate('${leaderId}','${elId}')">Save</button>
-  </div>`;
+// L4 T6 (Y-?8 A, DS-Q20): THE message template popup (Students header, Follow Up header, the call sheet's Msg template).
+// The template belongs to the device's "I am" leader. Save draws Saved only from a confirmed PATCH (busy + a rejecting save).
+let _smsTplThen = null;
+function openSmsTemplate(then) {
+  _smsTplThen = typeof then === 'function' ? then : null;
+  // review-L4 #10: a template belongs to the "I am" leader, so say so before typing, not at Save
+  const noMe = getMyLeaderId() ? '' : '<p class="lk-sub" style="margin:0 0 8px">Pick your name on Home first.</p>';
+  modal(`<div class="mo-title">Message template</div>${noMe}
+    <textarea class="fi" id="sms-tpl-ta" rows="4" style="width:100%;box-sizing:border-box;resize:vertical;font-size:16px" placeholder="${esc('Type the text you send most. <first name> becomes their name.')}">${esc(_myCustomSmsTemplate() || '')}</textarea>
+    <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_smsTplSave(this)">Save</button></div>`, null, { narrow: true });
 }
-
-async function _saveSmsTemplate(leaderId, elId) {
-  const el = document.getElementById(elId || 'fu-sms-tpl');
-  const val = el ? el.value.trim() : '';
-  try {
-    await API.patch(`/leaders/${leaderId}/sms-template`, { smsTemplate: val || null });
-    Cache.del('/leaders', '/connections/leader/' + leaderId); // Y1-8: Home refills its box from the cached follow-up too
-    await API.get('/leaders'); // refetch now so _myCustomSmsTemplate()'s synchronous Cache.getStale read sees the new template immediately, not just after the next natural /leaders fetch
-    toast('✓ Template saved');
-  } catch (e) { toastErr(e.message); }
+async function _smsTplSave(btn) {
+  const el = document.getElementById('sms-tpl-ta');
+  await busy(btn, () => _saveSmsTemplate(el ? el.value : ''));
+  const then = _smsTplThen; _smsTplThen = null;
+  closeModal();
+  if (then) then();
+}
+// Returns the PATCH promise and rethrows, so busy draws Saved or the error line.
+async function _saveSmsTemplate(text) {
+  const leaderId = getMyLeaderId();
+  if (!leaderId) throw new Error('Pick your name in "Who are you?" first.');
+  const val = String(text || '').trim();
+  await API.patch(`/leaders/${encodeURIComponent(leaderId)}/sms-template`, { smsTemplate: val || null });
+  Cache.del('/leaders', '/connections/leader/' + leaderId);
+  await API.get('/leaders').catch(() => {}); // _myCustomSmsTemplate() reads the cached /leaders synchronously
+}
+function _smsTplBtn() {
+  return `<button type="button" class="btn btn-ghost btn-sm" style="min-width:44px;min-height:44px" aria-label="Message template" title="Message template" onclick="openSmsTemplate()">${icS('msg')}</button>`;
 }
 
 // The service day that ends the week containing an ISO date, formatted "D/M"
@@ -5621,17 +5657,7 @@ async function removeConnectWithUndo(studentId, leaderId) {
 }
 
 // ============================================================
-// MY STUDENTS (leader self-view — replaces Connect in bottom nav)
-// ============================================================
-let _msLeader = null;
-let _lvF = { year: new Set(), gender: new Set() }; // My Students filters (narrow the leader dropdown)
-function tLvF(type, val) {
-  const set = type === 'year' ? _lvF.year : _lvF.gender;
-  const v = type === 'year' ? Number(val) : val;
-  if (val == null) set.clear(); // r22 U1: the All chip
-  else set.has(v) ? set.delete(v) : set.add(v);
-  renderMyStudents();
-}
+// BIRTHDAYS (kept from the old My Students section)
 // Next on/after-`today` occurrence of a birthday (month+day; birth year ignored).
 // Returns a Date at local midnight, or null for missing/invalid input. A Feb-29
 // birthday in a non-leap year rolls to Mar 1 (JS Date normalisation) — acceptable.
@@ -5771,153 +5797,8 @@ function fmtBday(iso) {
   return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : String(iso);
 }
 
-// "I am" changes go through _lkSwitchLeader (LINK MODULE): it warns first when link actions are unsent.
-async function _msNotYou() { if (await _lkSwitchLeader(null)) { _msLeader = null; renderMyStudents(); } }
-async function _msPickLeader(v) { if (await _lkSwitchLeader(v || null)) _msLeader = v; renderMyStudents(); }
-const MYSTUDENTS_PATHS = ['/leaders?pick=1', '/students']; // F-01: the I am picker lists only this login's own leaders
-let _myStudentsRevalidating = false;
-// Y2-9: the picked leader's summary and the prayers are read (and revalidated) with the two lists above.
-function _msPaths() {
-  const l = _msLeader || getMyLeaderId();
-  return l ? [`/connections/leader/${l}/summary`].concat(_prayersOn() ? ['/prayers'] : []) : [];
-}
-function _revalidateMyStudents() {
-  if (_myStudentsRevalidating) return;
-  _myStudentsRevalidating = true;
-  API.batch(MYSTUDENTS_PATHS.concat(_msPaths()))
-    .then(() => { if (S.page === 'my-students') return renderMyStudents(); })
-    .catch(() => {})
-    .finally(() => { _myStudentsRevalidating = false; });
-}
-async function renderMyStudents() {
-  const _pg = S.page;
-  const allFresh = MYSTUDENTS_PATHS.every(p => Cache.get(p) !== null);
-  const haveStale = MYSTUDENTS_PATHS.every(p => Cache.getStale(p) !== null);
-  let leaders, allStudents;
-  if (allFresh || haveStale) {
-    leaders = Cache.getStale('/leaders?pick=1') || [];
-    allStudents = Cache.getStale('/students') || [];
-    if (!allFresh) _revalidateMyStudents();
-  } else {
-    setApp(shell(_skel('My students')));
-    [leaders, allStudents] = await Promise.all([
-      API.get('/leaders?pick=1').catch(() => []),
-      API.get('/students').catch(() => []),
-    ]);
-    if (S.page !== _pg) return;
-  }
-  const bdayOf = {};
-  for (const s of allStudents) bdayOf[s.id] = s.dateOfBirth;
-
-  // r22 U1 (RV2 C): the nav word and Health's header; the "Select a leader" sub only until a leader is picked.
-  const _msHead = (sub) => `<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('users')} My Connections</div>${sub ? '<div class="ph-sub">Select a leader to view their students</div>' : ''}</div>`;
-
-  if (!leaders.length) {
-    setApp(shell(_msHead(true) + `<div class="empty">${icEmpty('users')}<div class="empty-title">No leaders yet</div><div class="empty-sub">Add leaders first</div></div>`));
-    return;
-  }
-
-  // Grade + gender filters that narrow the leader dropdown, as Health's .fc chips — scoped to the
-  // login: grade → none; quad → its year bracket (no gender); oversight/admin → all years + gender.
-  const mu = S.user;
-  const myYears = _quadOf(mu) ? quadGrades(mu.quad)
-    : _seesAll(mu) ? _gradeList() : [];
-  const showG = _seesAll(mu);
-  const _fc = (on, click, lbl) => `<button class="fc ${on ? 'on' : ''}" aria-pressed="${on}" onclick="${click}">${lbl}</button>`;
-  const _fl = (w) => `<span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${w}</span>`;
-  let filters = '';
-  if (myYears.length) filters += `<div class="filter-row">${_fl('Grade:')}${myYears.map(g => _fc(_lvF.year.has(g), `tLvF('year','${g}')`, g)).join('')}${_fc(!_lvF.year.size, "tLvF('year',null)", 'All')}</div>`;
-  if (showG) filters += `<div class="filter-row">${_fl('Gender:')}${['female', 'male'].map(v => _fc(_lvF.gender.has(v), `tLvF('gender','${v}')`, v.charAt(0).toUpperCase() + v.slice(1))).join('')}${_fc(!_lvF.gender.size, "tLvF('gender',null)", 'All')}</div>`;
-
-  let visLeaders = leaders;
-  if (_lvF.year.size) visLeaders = visLeaders.filter(l => (l.grades || []).length === 0 || l.grades.some(g => _lvF.year.has(g)));
-  if (_lvF.gender.size) visLeaders = visLeaders.filter(l => _lvF.gender.has(l.gender));
-  // Default to the per-device leader identity (Recommendation 2) when nothing is
-  // selected yet, so a returning leader lands straight on their own students.
-  if (!_msLeader) { const mine = getMyLeaderId(); if (mine && leaders.some(l => l.id === mine)) _msLeader = mine; }
-  if (_msLeader && !visLeaders.some(l => l.id === _msLeader)) _msLeader = null;
-
-  let body = _msHead(!_msLeader) + filters;
-  const opts = visLeaders.map(l => `<option value="${l.id}" ${_msLeader === l.id ? 'selected' : ''}>${esc(l.fullName)} (Gr ${l.grades?.join(', ') || 'All'} · ${l.gender || 'any gender'})</option>`).join('');
-  const msNotYouBtn = _msLeader && !(S.user && S.user.role === 'leader') ? `<button class="btn btn-secondary btn-sm" onclick="_msNotYou()">Not you?</button>` : '';
-  body += `<div class="fg"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><label class="fl" style="margin-bottom:0">Who are you?</label>${msNotYouBtn}</div><select class="fs" onchange="_msPickLeader(this.value)"><option value="">— Choose a leader —</option>${opts}</select></div>`;
-
-  // The list part, from a summary and the prayers; paints the whole page (the header and picker above are in `body`).
-  const _base = body;
-  const _msFill = (summary, prayers) => {
-    body = _base;
-    const students =(summary?.students || []).slice().sort((a, b) => (a.fullName || '').localeCompare(b.fullName || ''));
-    const prayersByStudent = {};
-    for (const p of prayers || []) {
-      if (!p.student) continue;
-      (prayersByStudent[p.student.id] ||= []).push(p);
-    }
-
-    body += `<div class="sh">Students (${students.length})</div>`;
-    if (!students.length) {
-      body += '<div style="color:var(--ink-3);font-size:var(--f-13);padding:12px 0">No students connected yet.</div>';
-    } else {
-      // Health's row card (_arSectionsHtml): the name opens the profile; both phones stay (leaders call parents).
-      let cards = '';
-      for (const s of students) {
-        // Prefer the birthday carried on the summary row; fall back to the scoped /students lookup.
-        const bd = fmtBday(s.dateOfBirth ?? bdayOf[s.id]);
-        // Not-archived prayers, newest first, capped at 3 so one student doesn't push the rest down.
-        const sp = (prayersByStudent[s.id] || []).filter(p => p.status !== 'archived');
-        const spShown = sp.slice(0, 3);
-        const spMore = sp.length - spShown.length;
-        const prayerSummary = sp.length
-          ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px">
-              ${spShown.map(p => `<div style="display:flex;align-items:center;gap:5px;font-size:var(--f-12);color:var(--ink-2);white-space:nowrap;overflow:hidden">
-                <span style="display:inline-flex;flex-shrink:0;color:${p.status === 'answered' ? 'var(--ok)' : 'var(--accent)'}"><span class="ic-xs ic-png-mask" aria-hidden="true"></span></span>
-                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.text)}</span>
-              </div>`).join('')}
-              ${spMore > 0 ? `<div style="font-size:var(--f-12);color:var(--ink-3);padding-left:11px">+${spMore} more</div>` : ''}
-            </div>` : '';
-        const pills = dncChip(s) + riskChip(s.atRiskStatus);
-        const phones = (s.mobile ? `<span style="font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}` : '')
-          + (s.mobile && s.parentPhone ? ' · ' : '')
-          + (s.parentPhone ? `<span style="font-weight:600">Parent:</span> ${phoneLink(s.parentPhone, s.firstName, true)}` : '');
-        const pray = _prayersOn() ? `<button class="btn btn-ghost btn-sm" onclick="openPrayerModal('${s.id}')" title="Add prayer for ${esc(s.fullName)}" aria-label="Add prayer for ${esc(s.fullName)}">${icS('pray')}</button>` : '';
-        cards += `<div class="li rc ar-rc">
-          <div class="rc-top"><button type="button" class="lk-nm rc-go" onclick="showStudentDetail('${s.id}')" title="View profile" aria-label="View profile for ${esc(s.fullName)}">${esc(s.fullName)}</button>${pills ? `<span class="rc-pills">${pills}</span>` : ''}${icS('chevr')}</div>
-          <div class="li-sub">Gr ${s.grade || '—'} · ${s.gender}${bd ? ' · ' + bd : ''}</div>
-          ${termRow(L('service'), s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal)}
-          ${(s.grpTotal>0||s.prevGrpTotal>0)?termRow(L('smallGroup'), s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal):''}
-          ${prayerSummary}
-          ${(phones || pray) ? `<div class="rc-foot">${phones ? `<div class="lk-d">${phones}</div>` : ''}${pray}</div>` : ''}
-        </div>`;
-      }
-      body += `<div class="ar-grid">${cards}</div>`;
-    }
-
-    // The same message editor as Home's Follow Up, below the list and collapsed (r22 U1), so a leader reaches students first.
-    const msLeaderObj = visLeaders.find(l => l.id === _msLeader);
-    if (msLeaderObj) body += `<div class="drop" id="ms-tpl-drop" style="margin-top:12px">
-      <button type="button" class="drop-head btn btn-ghost btn-sm" onclick="_drop('ms-tpl-drop')"><span class="drop-chev">›</span> Message template</button>
-      <div class="drop-body" style="margin-top:6px">${_smsTemplateBoxHtml(msLeaderObj.id, msLeaderObj.smsTemplate, 'ms-sms-tpl')}</div>
-    </div>`;
-    setApp(shell(body));
-  };
-  if (!_msLeader) { setApp(shell(body)); return; }
-  // Y2-9: the last-known summary and prayers paint at once and revalidate; with nothing cached the header and picker paint first.
-  // Prayers are best-effort (r22 U1): a failed fetch just means no prayer lines.
-  const sumPath = `/connections/leader/${_msLeader}/summary`, needP = _prayersOn();
-  const lp = [sumPath].concat(needP ? ['/prayers'] : []);
-  if (lp.every((p) => Cache.get(p) !== null) || lp.every((p) => Cache.getStale(p) !== null)) {
-    _msFill(Cache.getStale(sumPath), needP ? Cache.getStale('/prayers') || [] : []);
-    if (!lp.every((p) => Cache.get(p) !== null)) _revalidateMyStudents();
-    return;
-  }
-  setApp(shell(body));
-  const [summary, prayers] = await Promise.all([
-    API.get(sumPath).catch(() => null),
-    needP ? API.get('/prayers').catch(() => []) : [],
-  ]);
-  if (S.page !== _pg) return;
-  _msFill(summary, prayers);
-}
-
+// MY CONNECTIONS export (the screen itself is the Students screen's My connections view, L4 T7)
+// ============================================================
 // Builds one row per leader (name/grade/gender only) followed by that leader's
 // connected students (own grade/gender, not the leader's), via the vendored SheetJS
 // writer — reuses _ensureXlsx()/XLSX, the same lazy-loaded build used to read Excel
@@ -5960,20 +5841,7 @@ async function exportConnectCSV() {
 // ============================================================
 // AT RISK
 // ============================================================
-let _arFilter = { grade:null, gender:null };
-let _arNameFilter = '';
-let _arScoped = [];
 let _trTab = 'svc';
-
-function saveArFilter() {
-  try { sessionStorage.setItem('yap_ar_filter', JSON.stringify(_arFilter)); } catch {}
-}
-function restoreArFilter() {
-  try {
-    const raw = sessionStorage.getItem('yap_ar_filter');
-    if (raw) { const f = JSON.parse(raw); _arFilter.grade = f.grade||null; _arFilter.gender = f.gender||null; }
-  } catch {}
-}
 
 // Same single-select grade/gender filter pattern as Health's _arFilter, applied
 // to the Prayers screen (item 3/4, 2026-07-23).
@@ -6009,68 +5877,6 @@ function _prayerPassesFilter(p) {
   if (gr && Array.isArray(p.createdByGrades) && !p.createdByGrades.includes(gr)) return false;
   if (ge && p.createdByGender && p.createdByGender !== ge) return false;
   return true;
-}
-
-const ATRISK_PATHS = ['/students'];
-let _atRiskRevalidating = false;
-function _revalidateAtRisk() {
-  if (_atRiskRevalidating) return;
-  _atRiskRevalidating = true;
-  API.batch(ATRISK_PATHS)
-    .then(() => { if (S.page === 'at-risk') return renderAtRisk(); })
-    .catch(() => {})
-    .finally(() => { _atRiskRevalidating = false; });
-}
-async function renderAtRisk() {
-  const _pg = S.page;
-  const allFresh = ATRISK_PATHS.every(p => Cache.get(p) !== null);
-  const haveStale = ATRISK_PATHS.every(p => Cache.getStale(p) !== null);
-  let allStu = [];
-  if (allFresh || haveStale) {
-    allStu = Cache.getStale('/students') || [];
-    if (!allFresh) _revalidateAtRisk();
-  } else {
-    setApp(shell(_skel('At risk')));
-    try { allStu = await API.get('/students'); } catch {}
-    if (S.page !== _pg) return;
-  }
-  const u = S.user;
-
-  // The /students list is role-scoped (grade/gender) server-side; apply the page's
-  // grade/gender filters on top, then categorise by the dynamic qualifier.
-  let scoped = (allStu || []).slice();
-  const vgOn = _vgActive(); // Junior/Senior logins: the shared grade filter replaces the grade chips
-  if (vgOn) scoped = _vgStudents(scoped, _vgGrades());
-  else if (_arFilter.grade) scoped = scoped.filter(s => s.grade == _arFilter.grade);
-  if (_arFilter.gender) scoped = scoped.filter(s => s.gender === _arFilter.gender);
-  // Exclude youth who never attended a service or group in the current OR previous
-  // term — they aren't "at risk", they've simply never engaged.
-  scoped = scoped.filter(_hasAttended);
-
-  _arScoped = scoped;
-
-  const arGrades = _quadOf(u)
-    ? quadGrades(u.quad) : _gradeList();
-  const arGenders = _seesAll(u) ? ['male','female'] : [];
-  const gChips = arGrades.map(g => `<button class="fc ${_arFilter.grade==g?'on':''}" onclick="setArFilter('grade',${g})">${g}</button>`).join('');
-  const dChips = arGenders.map(g => `<button class="fc ${_arFilter.gender===g?'on':''}" onclick="setArFilter('gender','${g}')">${g.charAt(0).toUpperCase()+g.slice(1)}</button>`).join('');
-
-  let body = `
-    <div class="ph">
-      <div class="ph-title" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-        <span style="display:flex;align-items:center;gap:7px">${icN('heart')} Health ${helpTip(`Worked out automatically from attendance — nothing to set yourself. Rising / Declining: ${L('service')} or ${L('smallGroup')} attendance has changed a lot since last term. Mixed: up in one, down in the other. Stopped: hasn't been to ${L('service')} or ${L('smallGroup')} this term. Stable: no big change.`)}</span>
-      </div>
-    </div>
-    <div class="sbar"><span class="si">${icS('search')}</span><input id="ar-name-filter" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Find student" placeholder="Find student…" value="${_arNameFilter.replace(/"/g,'&quot;')}" oninput="setArNameFilter(this.value)"></div>`;
-  if (vgOn) body += _vgBar();
-  else if (arGrades.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}<button class="fc ${!_arFilter.grade?'on':''}" onclick="setArFilter('grade',null)">All</button></div>`;
-  if (arGenders.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}<button class="fc ${!_arFilter.gender?'on':''}" onclick="setArFilter('gender',null)">All</button></div>`;
-  body += `<div id="ar-results">${_arSectionsHtml(scoped, u)}</div>`;
-  setApp(shell(body));
-  if (_arNameFilter) requestAnimationFrame(() => {
-    const el = document.getElementById('ar-name-filter');
-    if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch {} }
-  });
 }
 
 // ============================================================
@@ -6200,7 +6006,7 @@ function _prayersHtml(list) {
 
   // Same chip set Health uses: grade role gets none (already single-scoped),
   // quad gets its own 3 grades, oversight/admin get every configured grade +
-  // gender. See renderAtRisk() for the reference pattern.
+  // gender (the shared grade scope, _gsScope).
   const prGrades = _quadOf(u) ? quadGrades(u.quad) : _gradeList();
   const prGenders = _seesAll(u) ? ['male', 'female'] : [];
   const gChips = prGrades.map(g => `<button class="fc ${_prayerFilter.grade == g ? 'on' : ''}" onclick="setPrayerFilter('grade',${g})">${g}</button>`).join('');
@@ -6384,127 +6190,103 @@ async function _markPrayerOpen(id) {
 }
 
 // Sections: Rising / Mixed (one stream up, one down) / Declining / Stopped (neither this term).
+// L4 T7: the Health view's sections (attendQual categories, HC-?4 A), worst first; Stable folded.
 const AR_SEC = [
-  ['rising', 'Rising', '#065f46', 'arru'],
-  ['stable', 'Stable', '#475569', 'check'],
-  ['mixed', 'Mixed', '#92400e', 'arrr'],
-  ['declining', 'Declining', '#991b1b', 'arrd'],
-  ['stopped', 'Stopped', '#991b1b', 'alert'],
+  ['stopped', 'Stopped'],
+  ['declining', 'Declining'],
+  ['mixed', 'Mixed'],
+  ['rising', 'Rising'],
+  ['stable', 'Stable'],
 ];
-
-// Renders the categorised section cards for the given (grade/gender-filtered) student
-// list, applying the current name filter on top. Split out from renderAtRisk so a
-// keystroke in the name filter can patch just this markup, not the whole page — that
-// keeps focus/caret in the input (see studSearch for the same pattern on Student Search).
-function _arSectionsHtml(scoped, u) {
-  const term = _arNameFilter.trim().toLowerCase();
-  let filtered = scoped;
-  if (term) {
-    filtered = scoped.filter(s => {
-      const fn = (s.firstName||'').toLowerCase();
-      const ln = (s.lastName||'').toLowerCase();
-      return fn.includes(term) || ln.includes(term) || `${fn} ${ln}`.trim().includes(term);
-    });
-  }
-
-  const sections = { rising:[], mixed:[], declining:[], stopped:[], stable:[] };
-  for (const s of filtered) { const cat = attendQual(s).category; if (sections[cat]) sections[cat].push(s); }
-  for (const k of Object.keys(sections)) sections[k].sort((a,b)=>(a.firstName||'').localeCompare(b.firstName||''));
-
-  let body = '';
-  let any = false;
-  for (const [key, label, col, ic] of AR_SEC) {
-    const items = sections[key];
-    if (!items.length) continue;
-    any = true;
-    const open = !!term;
-    let cards = '';
-    for (const s of items) {
-      const _arPhone = s.mobile || s.parentPhone;
-      const _arPills = quadChip(s.quad) + dncChip(s);
-      cards += `
-        <div class="li rc ar-rc">
-          <div class="rc-top"><button type="button" class="lk-nm rc-go" onclick="showStudentDetail('${s.id}')" title="View profile" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">${esc(s.firstName)} ${esc(s.lastName)}</button>${_arPills ? `<span class="rc-pills">${_arPills}</span>` : ''}${icS('chevr')}</div>
-          <div class="li-sub" style="margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span>Gr ${s.grade||'—'} · ${s.gender}</span>
-            ${_arQualChips(s)}
-          </div>
-          ${termRow(L('service'), s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal, true)}
-          ${(s.grpTotal>0||s.prevGrpTotal>0)?termRow(L('smallGroup'), s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal, true):''}
-          ${_arPhone ? `<div class="rc-foot"><div class="lk-d">${!s.mobile && s.parentPhone ? '<span style="font-weight:600">Parent: </span>' : ''}${phoneLink(_arPhone, s.firstName, !s.mobile && !!s.parentPhone)}</div></div>` : ''}
-        </div>`;
-    }
-    body += `<div class="card" style="margin-bottom:12px">
-      <div onclick="toggleArSection('${key}')" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:12px 16px;user-select:none">
-        <span id="ar-chev-${key}" style="display:inline-flex;color:var(--ink-2)">${icS(open?'chevd':'chevr')}</span>
-        <strong style="color:${col};display:inline-flex;align-items:center;gap:4px">${icS(ic)} ${label}</strong>
-        <span class="badge" style="margin-left:auto">${items.length}</span>
-      </div>
-      <div id="ar-body-${key}" class="ar-body" style="display:${open?'':'none'}">
-        <div class="ar-grid">${cards}</div>
-      </div>
-    </div>`;
-  }
-  if (!any) {
-    body = term
-      ? `<div class="empty">${icEmpty('xmark')}<div class="empty-title">No students match "${esc(_arNameFilter.trim())}"</div><div class="empty-sub">Try a different name, or clear the search</div></div>`
-      : `<div class="empty">${icEmpty('check')}<div class="empty-title">Nothing flagged</div><div class="empty-sub">Attendance looks healthy this term</div></div>`;
-  }
-  return body;
-}
-
-function toggleArSection(status) {
-  const body = document.getElementById('ar-body-' + status);
-  const chev = document.getElementById('ar-chev-' + status);
-  if (!body || !chev) return;
-  const open = body.style.display !== 'none';
-  body.style.display = open ? 'none' : '';
-  chev.innerHTML = open ? icS('chevr') : icS('chevd');
-}
-
-function setArFilter(key, val) {
-  _arFilter[key] = val;
-  saveArFilter();
-  renderAtRisk();
-}
-
-// On keystroke, patch ONLY the results container — the input element stays in the
-// DOM so focus/caret position is preserved (same pattern as studSearch).
-function setArNameFilter(v) {
-  _arNameFilter = v;
-  const res = document.getElementById('ar-results');
-  if (res) res.innerHTML = _arSectionsHtml(_arScoped, S.user);
-}
 
 // ============================================================
 // STUDENTS
 // ============================================================
-let _sS = { students:[], leaderNames:new Set(), search:'', gf:new Set(), df:new Set(), sort:{key:'', dir:1}, grad:[] };
-// Sort keys for the desktop Student Search table. Youth/Lifegroup sort by
-// this-term % only (last-term is a comparison, not sorted on); Status sorts
-// worst-first (stopped/declining ahead of stable/rising) so a click surfaces
-// students needing attention.
-const _STUD_STATUS_ORDER = { stopped:0, declining:1, mixed:2, stable:3, rising:4 };
+let _sS = { students:[], leaderNames:new Set(), search:'', df:new Set(), sort:{key:'', dir:1}, grad:[], mine:[] };
+// L4 T7 (HC-X1): one Students screen, views My connections / Health / All (per session, yap_stu_view; HC-?2 A defaults).
+function _stuView() {
+  let v = null;
+  try { v = sessionStorage.getItem('yap_stu_view'); } catch {}
+  if (v === 'mine' || v === 'health' || v === 'all') return v;
+  const r = S.user && S.user.role;
+  if (r === 'admin' || r === 'oversight') return 'health';
+  return getMyLeaderId() ? 'mine' : 'all';
+}
+function _stuSetView(v) { try { sessionStorage.setItem('yap_stu_view', v); } catch {} renderStudents(); }
+// HC-B1: the leader My connections shows. "Showing" changes only this, never the device "I am" (Follow Up, push, check-in author).
+let _stuLeader = null;
+function _stuLeaderId() { return _stuLeader || getMyLeaderId(); }
+function _stuShow(id) { _stuLeader = id || null; renderStudents(); }
+function _stuSumPath() { const l = _stuLeaderId(); return l ? `/connections/leader/${encodeURIComponent(l)}/summary` : null; }
+// L4 T4 (LT-B3): the All list's header strip sorts by Name, Gr, Youth or LG (this-term rate). Default name A-Z.
 const _STUD_SORT_KEYS = {
   name: s => `${s.firstName} ${s.lastName}`.trim().toLowerCase(),
   gr: s => s.grade == null ? -1 : s.grade,
-  gender: s => (s.gender || '').toLowerCase(),
-  dob: s => s.dateOfBirth || '',
   youth: s => s.svcTotal > 0 ? s.svcAttended / s.svcTotal : -1,
   lifegroup: s => s.grpTotal > 0 ? s.grpAttended / s.grpTotal : -1,
-  status: s => { const c = _STUD_STATUS_ORDER[attendQual(s).category]; return c == null ? 3 : c; },
 };
 function _sortedStudents(vis) {
-  const { key, dir } = _sS.sort;
+  const key = _sS.sort.key || 'name', dir = _sS.sort.dir;
   const f = _STUD_SORT_KEYS[key];
   if (!f) return vis;
   return vis.slice().sort((a, b) => { const av = f(a), bv = f(b); return av < bv ? -dir : av > bv ? dir : 0; });
 }
-function _sortArrow(key) { return _sS.sort.key === key ? (_sS.sort.dir === 1 ? ' ▲' : ' ▼') : ''; }
 function sortStud(key) {
-  _sS.sort = { key, dir: _sS.sort.key === key ? -_sS.sort.dir : 1 };
+  _sS.sort = { key, dir: (_sS.sort.key || 'name') === key ? -_sS.sort.dir : 1 };
   const res = document.getElementById('stu-results');
   if (res) res.innerHTML = _studentResultsHtml(_visStudents());
+}
+// "LG" for the default Lifegroup label; a renamed small group keeps its own word.
+function _lgAbbr() { const w = L('smallGroup'); return /^life ?group$/i.test(w) ? 'LG' : w; }
+// L4 T4 (RW-X1): THE student row. mode 'line' (All: Name · Gr · Youth · LG · icon), 'two' (name, then
+// "Youth 3/10 · LG 1/6"), 'reason' (Health: "Youth 3/10, was 8/10 · LG 1/6, was 5/6"). No DOB (RW-B1), a cake in the
+// birthday week (RW-?4), the DNC chip on every mode (LT-B2), an arrow instead of status chips (RW-Q5). The call icon
+// is a sibling button (never nested), drawn only when the server sent a number.
+function studentRow(s, mode, opts) {
+  const o = opts || {}, lg = !o.hideLg && _lifegroupsOn(), id = esc(s.id);
+  const name = `${s.firstName || ''} ${s.lastName || ''}`.trim();
+  const svc = L('service'), lgW = _lgAbbr();
+  const trend = (a, t, pa, pt) => { const q = _streamQual(a, t, pa, pt); return q === 'declining' || q === 'stopped' ? 'down' : q === 'rising' ? 'up' : ''; };
+  const sTr = trend(s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal), gTr = trend(s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal);
+  const frac = (a, t) => t > 0 ? `${a}/${t}` : '-';
+  const cell = (a, t, tr, extra) => `<span class="s-n${t > 0 && a / t < 0.5 ? ' low' : ''}${extra || ''}">${frac(a, t)}${tr ? icS(tr === 'down' ? 'arrd' : 'arru') : ''}</span>`;
+  const sr = (w, a, t, tr) => t > 0 ? `${w} ${a} of ${t}${tr ? ', ' + tr : ''}` : `${w} none`;
+  const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
+  const nm = `${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
+  const wrap = name.length > 22 ? ' wrap' : '';
+  let inner, cls;
+  if (mode === 'line') {
+    cls = 'srow' + (o.all ? ' all' : '') + wrap;
+    inner = `<span class="s-nm">${nm}</span><span class="s-n">${o.hideGr || s.grade == null ? '' : esc(s.grade)}</span>`
+      + cell(s.svcAttended, s.svcTotal, sTr) + (lg ? cell(s.grpAttended, s.grpTotal, gTr) : '<span></span>')
+      + cell(s.prevSvcAttended, s.prevSvcTotal, '', ' s-prev') + (lg ? cell(s.prevGrpAttended, s.prevGrpTotal, '', ' s-prev') : '<span class="s-prev"></span>')
+      + '<span></span>';
+  } else {
+    const was = mode === 'reason';
+    const part = (w, a, t, pa, pt) => `${w} ${frac(a, t)}${was ? `, was ${frac(pa, pt)}` : ''}`;
+    const sub = part(svc, s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal) + (lg ? ' · ' + part(lgW, s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal) : '');
+    cls = 'srow two' + wrap;
+    inner = `<span class="s-nm">${nm}<span class="s-sub">${esc(sub)}</span></span><span></span>`;
+  }
+  const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phone')}</button>` : '';
+  return `<div class="srow-w"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
+}
+// One .stu-card. The All list ('line') starts with the sort strip (LT-B3); Gr hides when one grade is picked, LG
+// when lifegroups are off (RW-Q3); last-term columns from a 700 px card (.all).
+function studentListHtml(list, mode, opts) {
+  const o = Object.assign({}, opts || {});
+  const gs = _gsGrades();
+  if (o.hideGr == null) o.hideGr = !!(gs && gs.length === 1);
+  const lg = !o.hideLg && _lifegroupsOn();
+  let h = '<div class="stu-card">';
+  if (mode === 'line') {
+    o.all = true;
+    const key = _sS.sort.key || 'name', dir = _sS.sort.dir;
+    const b = (k, label) => `<button type="button" aria-sort="${key === k ? (dir === 1 ? 'ascending' : 'descending') : 'none'}" onclick="sortStud('${k}')">${label}</button>`;
+    h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last</span><span class="s-prev">${lg ? 'Last' : ''}</span><span></span></div>`;
+  }
+  if (o.selId == null && S.page === 'students') o.selId = _sS.sel; // L4 T10: the pane's student stays marked
+  return h + list.map(s => studentRow(s, mode, Object.assign({}, o, { sel: o.selId != null && o.selId === s.id }))).join('') + '</div>';
 }
 
 const STUDENTS_PATHS = ['/students', '/leaders'];
@@ -6512,34 +6294,33 @@ let _studentsRevalidating = false;
 function _revalidateStudents() {
   if (_studentsRevalidating) return;
   _studentsRevalidating = true;
-  API.batch(STUDENTS_PATHS)
+  const sp = _stuView() === 'mine' ? _stuSumPath() : null;
+  API.batch(STUDENTS_PATHS.concat(sp ? [sp] : []))
     .then(() => { if (S.page === 'students') return renderStudents(); })
     .catch(() => {})
     .finally(() => { _studentsRevalidating = false; });
 }
+// Leaders are fetched with students so a person who both leads and appears in the service export is hidden from the
+// lists. My connections also reads the shown leader's summary (painted from cache, else after the header).
 async function renderStudents() {
   const _pg = S.page;
-  // Leaders are fetched alongside students so they can be hidden from the search
-  // (a person who both leads and appears in the service export shows up as a
-  // student row otherwise). Both paths now gate the spinner (previously only
-  // /students did, even though /leaders was fetched too).
-  const allFresh = STUDENTS_PATHS.every(p => Cache.get(p) !== null);
-  const haveStale = STUDENTS_PATHS.every(p => Cache.getStale(p) !== null);
-  let students, leaders;
+  const sp = _stuView() === 'mine' ? _stuSumPath() : null;
+  const need = STUDENTS_PATHS.concat(sp ? [sp] : []);
+  const allFresh = need.every(p => Cache.get(p) !== null);
+  const haveStale = need.every(p => Cache.getStale(p) !== null);
   if (allFresh || haveStale) {
-    students = Cache.getStale('/students') || [];
-    leaders = Cache.getStale('/leaders') || [];
     if (!allFresh) _revalidateStudents();
   } else {
-    setApp(shell(_skel('Students')));
-    [students, leaders] = await Promise.all([
-      API.get('/students').catch(() => []),
-      API.get('/leaders').catch(() => []),
-    ]);
+    if (!_sS.students.length) setApp(shell(_skel('Students')));
+    await Promise.all(need.map(p => API.get(p).catch(() => null)));
     if (S.page !== _pg) return;
   }
-  _sS.students = students || [];
-  _sS.leaderNames = new Set((leaders || []).map(l => (l.fullName || '').trim().toLowerCase()).filter(Boolean));
+  const students = Cache.getStale('/students') || [], leaders = Cache.getStale('/leaders') || [];
+  _sS.students = students;
+  _sS.leaderNames = new Set(leaders.map(l => (l.fullName || '').trim().toLowerCase()).filter(Boolean));
+  const sum = sp ? Cache.getStale(sp) : null;
+  // The summary row has fullName + firstName only; studentRow wants lastName.
+  _sS.mine = ((sum && sum.students) || []).map(r => Object.assign({}, r, { lastName: r.lastName != null ? r.lastName : String(r.fullName || '').slice(String(r.firstName || '').length).trim() }));
   renderStudentView();
   if (S.user && S.user.role === 'admin') _stuGradLoad();
 }
@@ -6576,95 +6357,122 @@ function _matchesQuery(name, q) {
   const n = String(name || '').toLowerCase();
   return tokens.every(t => n.includes(t));
 }
-function _visStudents() {
-  const { students, leaderNames, search, gf, df } = _sS;
-  let vis = students.filter(s => {
-    const full = `${s.firstName} ${s.lastName}`.trim();
-    if (_ROLE_SUFFIX_RE.test(full)) return false;
-    return !leaderNames.has(full.toLowerCase());
-  });
-  if (_vgActive()) vis = _vgStudents(vis, _vgGrades()); // Junior/Senior logins: the shared grade filter
-  else if (gf.size) vis = vis.filter(s => gf.has(s.grade));
+// Grade (the shared pick), gender chips and the name search, on any list.
+function _stuFilter(list) {
+  const { search, df } = _sS;
+  let vis = _vgStudents(list, _gsGrades());
   if (df.size) vis = vis.filter(s => df.has(s.gender));
   if (search) vis = vis.filter(s => _matchesQuery(`${s.firstName} ${s.lastName}`, search));
   return vis;
 }
+function _stuSearchable() {
+  return _sS.students.filter(s => {
+    const full = `${s.firstName} ${s.lastName}`.trim();
+    return !_ROLE_SUFFIX_RE.test(full) && !_sS.leaderNames.has(full.toLowerCase());
+  });
+}
+function _visStudents() { return _stuFilter(_stuSearchable()).filter(_hasAttended); }
 
-// Just the results list (mobile cards + desktop table) — re-rendered on every
+// Just the results list (one .stu-card, L4 T4) — re-rendered on every
 // keystroke WITHOUT rebuilding the search input, so the cursor never jumps.
 function _studentResultsHtml(vis) {
   if (!vis.length) return `<div class="empty">${icEmpty('id')}<div class="empty-title">No students found</div></div>`;
-  const sorted = _sortedStudents(vis);
-  let h = '<div class="mob">';
-  for (const s of sorted) {
-    const pct = svcPct(s);
-    h += `<div class="li" onclick="showStudentDetail('${s.id}')" style="cursor:pointer">
-      <div class="li-body">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span class="li-title">${esc(s.firstName)} ${esc(s.lastName)}</span>
-          ${dncChip(s)}${qualChips(s)}
-        </div>
-        <div class="li-sub">Gr ${s.grade||'—'} · ${s.gender}${fmtBday(s.dateOfBirth) ? ' · ' + fmtBday(s.dateOfBirth) : ''}</div>
-        ${termRow(L('service'), s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal)}
-        ${(s.grpTotal>0||s.prevGrpTotal>0)?termRow(L('smallGroup'), s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal):''}
-      </div>
-      <div class="li-right" style="color:var(--ink-3)">›</div>
-    </div>`;
+  return studentListHtml(_sortedStudents(vis), 'line');
+}
+
+// L4 T10 (Y-?2 A, IP-X2, LT-X1): from 1024 a row tap fills the side pane (same body as the sheet); narrower, the sheet.
+function _stuWide() { return S.page === 'students' && !!window.matchMedia && matchMedia('(min-width:1024px)').matches; }
+function _stuOpen(id) { if (_stuWide()) _stuPaneFill(id); else showStudentDetail(id); }
+function _stuPaneSet(h) { _sS.pane = h; const el = document.getElementById('stu-pane'); if (el) el.innerHTML = h; }
+function _stuMark() { document.querySelectorAll('#stu-results .srow[data-sid]').forEach(b => { if (b.dataset.sid === _sS.sel) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
+// Another row swaps the content with no motion; an older reply (another row picked since) is dropped.
+async function _stuPaneFill(id) {
+  const seq = _stuPaneFill.n = (_stuPaneFill.n || 0) + 1;
+  _sS.sel = id; _stuMark();
+  const c = _stuFind(id), nm = c ? `${c.firstName || ''} ${c.lastName || ''}`.trim() : 'Student';
+  const head = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:var(--s3)"><div class="mo-title" style="flex:1;margin:0">${esc(nm)}</div><button type="button" aria-label="Close" onclick="_stuPaneClose()" style="width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--ink-2);cursor:pointer;display:flex;align-items:center;justify-content:center">${icN('xmark')}</button></div>`;
+  _stuPaneSet(head + `<div class="stu-pane-body">${_skel()}</div>`);
+  let r = null;
+  try { r = await Promise.all([API.get(`/students/${id}`), API.get(`/connections/student/${id}`), API.get('/leaders').catch(() => [])]); } catch (e) {}
+  if (seq !== _stuPaneFill.n) return;
+  if (!r) { _stuPaneSet(head + `<div class="stu-pane-body"><p class="lk-sub">Couldn't load. Try again.</p><button type="button" class="btn btn-secondary" onclick="_stuPaneFill('${esc(id)}')">Try again</button></div>`); return; }
+  const [s, allocs, leaders] = r;
+  _sdStudent = s; _sdLeaders = leaders; _sdAssigned = new Set(allocs.map(a => a.leaderId));
+  _stuPaneSet(head + `<div class="stu-pane-body">${_sdBodyHtml(s, allocs, false, false, true)}</div>`);
+}
+function _stuPaneClose() { _stuPaneFill.n = (_stuPaneFill.n || 0) + 1; _sS.sel = null; _stuMark(); _stuPaneSet('<div class="stu-pane-empty">Pick a student to see them here.</div>'); }
+// Fine pointers: Up/Down move the selection and fill the pane; Esc clears it. One listener; S.page checks keep it to Students.
+function _stuKey(e) {
+  if (!_stuWide() || document.querySelector('#modal-root .mo')) return;
+  const t = e.target, typing = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '');
+  if (e.key === 'Escape') { if (_sS.sel && !typing) _stuPaneClose(); return; }
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || typing || !matchMedia('(pointer:fine)').matches) return;
+  const rows = [...document.querySelectorAll('#stu-results .srow[data-sid]')], ids = rows.map(b => b.dataset.sid);
+  if (!ids.length) return;
+  const i = ids.indexOf(_sS.sel), j = e.key === 'ArrowDown' ? Math.min(ids.length - 1, i + 1) : Math.max(0, i - 1);
+  e.preventDefault();
+  _stuPaneFill(ids[j]);
+  if (rows[j].focus) rows[j].focus();
+}
+document.addEventListener('keydown', _stuKey);
+
+// DS-B4: an empty search caused by the grade pick names the grades and offers them all (Open point 7: sets All).
+function _stuEmptyHtml(pool) {
+  const q = _sS.search.trim(), gs = _gsGrades();
+  if (q && gs && pool.some(s => _matchesQuery(`${s.firstName} ${s.lastName}`, q))) {
+    return `<div class="empty"><div class="empty-title">No one called "${esc(q)}" in Gr ${gs.join(', ')}.</div><button type="button" class="btn btn-secondary btn-sm" onclick="_gsSet(null)">Search all grades</button></div>`;
   }
-  h += '</div>';
-  const sh = (key, label) => `<th onclick="sortStud('${key}')" style="cursor:pointer;user-select:none;white-space:nowrap">${label}${_sortArrow(key)}</th>`;
-  h += `<div class="desk" style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="dt"><thead><tr>${sh('name','Name')}${sh('gr','Gr')}${sh('gender','Gender')}${sh('dob','DOB')}${sh('youth',L('service')+' (this / last)')}${sh('lifegroup',L('smallGroup')+' (this / last)')}${sh('status','Status')}<th></th></tr></thead><tbody>`;
-  for (const s of sorted) {
-    const pct = svcPct(s);
-    const psvc = s.prevSvcTotal > 0 ? Math.round(s.prevSvcAttended / s.prevSvcTotal * 100) + '%' : '—';
-    const gp = s.grpTotal > 0 ? Math.round(s.grpAttended / s.grpTotal * 100) + '%' : '—';
-    const pgp = s.prevGrpTotal > 0 ? Math.round(s.prevGrpAttended / s.prevGrpTotal * 100) + '%' : '—';
-    h += `<tr>
-      <td><strong>${esc(s.firstName)} ${esc(s.lastName)}</strong></td>
-      <td>${s.grade||'—'}</td><td>${s.gender}</td>
-      <td>${fmtBday(s.dateOfBirth) || '—'}</td>
-      <td>${pct!==null?pct+'%':'—'} <span style="color:var(--ink-3)">/ ${psvc}</span></td>
-      <td>${gp} <span style="color:var(--ink-3)">/ ${pgp}</span></td>
-      <td>${qualChips(s) || '<span style="color:var(--ink-3)">—</span>'}</td>
-      <td><button class="btn btn-secondary btn-sm" onclick="showStudentDetail('${s.id}')">View →</button></td>
-    </tr>`;
+  return `<div class="empty">${icEmpty('id')}<div class="empty-title">No students found</div></div>`;
+}
+// The current view's results (rows only; the header and search field stay put).
+function _stuResultsHtml() {
+  const v = _stuView();
+  if (v === 'mine') {
+    if (!_stuLeaderId()) return '<div class="empty"><div class="empty-title">Pick a leader to see their students.</div></div>';
+    const list = _stuFilter(_sS.mine).slice().sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
+    return list.length ? studentListHtml(list, 'two') : (_sS.mine.length ? _stuEmptyHtml(_sS.mine) : '<div class="empty"><div class="empty-title">No students connected yet.</div></div>');
   }
-  h += '</tbody></table></div>';
+  const pool = _stuSearchable();
+  if (v === 'health') {
+    const vis = _stuFilter(pool).filter(_hasAttended);
+    if (!vis.length) return _sS.search ? _stuEmptyHtml(pool) : `<div class="empty">${icEmpty('check')}<div class="empty-title">Nothing flagged</div></div>`;
+    const sec = {};
+    for (const s of vis) (sec[attendQual(s).category] ||= []).push(s);
+    return AR_SEC.filter(([k]) => sec[k]).map(([k, label]) => {
+      const items = sec[k].sort((a, b) => (a.firstName || '').localeCompare(b.firstName || ''));
+      return `<details class="stu-sec"${k === 'stable' && !_sS.search ? '' : ' open'}><summary class="sh">${esc(label)} (${items.length})</summary>${studentListHtml(items, 'reason')}</details>`;
+    }).join('');
+  }
+  // All: the attended list, then the never-came fold (HC-?5 B, RW-Q6): searchable, out of the count, never "Stopped" (HC-B2).
+  const vis = _stuFilter(pool), seen = vis.filter(_hasAttended), never = vis.filter(s => !_hasAttended(s));
+  let h = seen.length ? _studentResultsHtml(seen) : _stuEmptyHtml(pool);
+  if (never.length) h += `<details class="card" id="stu-notseen"><summary>Not seen this term or last (${never.length})</summary>${studentListHtml(never, 'line', { hideLg: false })}</details>`;
   return h;
 }
-
+function _stuCount() { return _stuView() === 'all' ? `${_visStudents().length} of ${_stuSearchable().filter(_hasAttended).length}` : ''; }
 function renderStudentView() {
-  const { search, gf, df } = _sS;
-  const totalSearchable = _sS.students.filter(s => !_sS.leaderNames.has(`${s.firstName} ${s.lastName}`.trim().toLowerCase())).length;
-  const vis = _visStudents();
-
-  const u = S.user;
-  const ssGrades = _quadOf(u)
-    ? quadGrades(u.quad)
-    : _gradeList();
-  const ssGenders = _seesAll(u) ? ['male','female'] : [];
-  const gChips = ssGrades.map(g => `<button class="fc ${gf.has(g)?'on':''}" onclick="toggleSF('g',${g})">${g}</button>`).join('');
-  const dChips = ssGenders.map(g => `<button class="fc ${df.has(g)?'on':''}" onclick="toggleSF('d','${g}')">${g.charAt(0).toUpperCase()+g.slice(1)}</button>`).join('');
-
-  let body = `
-    <div class="ph"><div class="ph-title">Student Search</div><div class="ph-sub"><span id="stu-count">${vis.length} of ${totalSearchable}</span></div></div>
-    <div class="sbar"><input id="stu-search" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search students by name" placeholder="Search by name…" value="${search.replace(/"/g,'&quot;')}" oninput="studSearch(this.value)"></div>`;
-  if (_vgActive()) body += _vgBar();
-  else if (ssGrades.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}</div>`;
-  if (ssGenders.length) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}</div>`;
-  body += `<div id="stu-results">${_studentResultsHtml(vis)}</div>`;
+  const u = S.user, v = _stuView();
+  const seg = (k, label) => `<button type="button" aria-pressed="${v === k}" onclick="_stuSetView('${k}')">${label}</button>`;
+  let body = `<div class="ph" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ph-title">Students</div>${_gsBar('students')}<span style="margin-left:auto">${_smsTplBtn()}</span></div>
+    <div class="gs-seg view" role="group" aria-label="View">${seg('mine', 'My connections')}${seg('health', 'Health')}${seg('all', 'All')}</div>`;
+  if (v === 'mine' && u.role !== 'leader') {
+    const leaders = Cache.getStale('/leaders') || [], cur = _stuLeaderId();
+    body += `<div class="fg"><label class="fl" for="stu-showing">Showing</label><select class="fs" id="stu-showing" onchange="_stuShow(this.value)"><option value="">Pick a leader</option>${leaders.map(l => `<option value="${esc(l.id)}"${l.id === cur ? ' selected' : ''}>${esc(l.fullName)}</option>`).join('')}</select></div>`;
+  }
+  body += `<div class="sbar"><input id="stu-search" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search students by name" placeholder="Search by name…" value="${esc(_sS.search)}" oninput="studSearch(this.value)"></div>`;
+  // Scope (L1-SPA S4): gender chips only for a login that sees every quad; a quad or quad oversight login is one gender.
+  if (_seesAll(u)) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${['female', 'male'].map(g => `<button type="button" class="fc ${_sS.df.has(g) ? 'on' : ''}" aria-pressed="${_sS.df.has(g)}" onclick="toggleSF('d','${g}')">${g === 'female' ? 'Female' : 'Male'}</button>`).join('')}</div>`;
+  body += `<div class="ph-sub" id="stu-count">${_stuCount()}</div><div id="stu-results">${_stuResultsHtml()}</div>`;
   if (u.role === 'admin') body += `<div id="stu-grad">${_stuGradHtml(_sS.grad)}</div>`;
-
-  setApp(shell(body));
-  if (search) requestAnimationFrame(() => {
-    const el = document.getElementById('stu-search');
-    if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch {} }
-  });
+  // L4 T10: list and pane side by side from 1024 (.stu-two); the pane keeps its student across repaints of this page.
+  if (_lastRenderedPage !== 'students') { _sS.sel = null; _sS.pane = null; }
+  body = `<div class="stu-two"><div style="min-width:0">${body}</div><div class="stu-pane" id="stu-pane">${_sS.pane || '<div class="stu-pane-empty">Pick a student to see them here.</div>'}</div></div>`;
+  setApp(shell(body)); // FL-B4: a chip or grade tap never moves focus to the search field
 }
 
-function toggleSF(type, val) {
-  if (type==='g') { if (_sS.gf.has(val)) _sS.gf.delete(val); else _sS.gf.add(val); }
-  else { if (_sS.df.has(val)) _sS.df.delete(val); else _sS.df.add(val); }
+function toggleSF(type, val) { // gender only ('d'); grades go through the shared _gsBar
+  const set = _sS.df;
+  if (set.has(val)) set.delete(val); else set.add(val);
   renderStudentView();
 }
 
@@ -6672,18 +6480,23 @@ function toggleSF(type, val) {
 // in the DOM so the caret position is preserved.
 function studSearch(v) {
   _sS.search = v;
-  const vis = _visStudents();
   const res = document.getElementById('stu-results');
-  if (res) res.innerHTML = _studentResultsHtml(vis);
+  if (res) res.innerHTML = _stuResultsHtml();
   const cnt = document.getElementById('stu-count');
-  if (cnt) {
-    const total = _sS.students.filter(s => !_sS.leaderNames.has(`${s.firstName} ${s.lastName}`.trim().toLowerCase())).length;
-    cnt.textContent = `${vis.length} of ${total}`;
-  }
+  if (cnt) cnt.textContent = _stuCount();
 }
 
 // Student-detail leader assignment (aligned to demo showSD/assignSD/unassignSD)
 let _sdStudent = null, _sdLeaders = [], _sdAssigned = new Set();
+// L4 fix (review-L4 #3, T12 #1, T5 nits 2-3): sign-out leaves no bell rows, student lists, search text or view choice
+// for the next login on this device.
+function _stuLogoutReset() {
+  _bell.rows = []; _bell.shown = [];
+  _sS.students = []; _sS.mine = []; _sS.search = ''; _sS.sel = _sS.pane = null;
+  _sdStudent = null;
+  for (const k in _callNames) delete _callNames[k];
+  try { sessionStorage.removeItem('yap_stu_view'); } catch {}
+}
 function sdEligibleLeaders() {
   const s = _sdStudent; if (!s) return [];
   return _sdLeaders.filter(l => !_sdAssigned.has(l.id)
@@ -6706,53 +6519,59 @@ function sdLeaderSearch(sid) {
     <span style="color:var(--accent);font-size:var(--f-17);font-weight:700">+</span></button>`).join('');
   _syncConnectThumb(el);
 }
+// L4 T9: after a change, refetch this student's leaders and repaint the open profile only (no render(), no re-open).
+async function _sdRefresh(sid) {
+  Cache.del('/connections', '/overview', '/at-risk');
+  const allocs = await API.get(`/connections/student/${sid}`).catch(() => null);
+  if (!allocs || !_sdStudent || _sdStudent.id !== sid) return;
+  _sdAssigned = new Set(allocs.map(a => a.leaderId));
+  const pb = !document.querySelector('#modal-root .mo') && _sS.sel === sid && document.querySelector('#stu-pane .stu-pane-body');
+  if (pb) { pb.innerHTML = _sdBodyHtml(_sdStudent, allocs, false, true, true); _sS.pane = document.getElementById('stu-pane').innerHTML; }
+  else _moFill(_sdBodyHtml(_sdStudent, allocs, false, true));
+  sdLeaderSearch(sid);
+  const sp = _stuSumPath(); if (sp) Cache.del(sp); // review-L4 #6: the list repaints too (My connections drops a removed student)
+  if (S.page === 'students') renderStudents();
+}
 async function assignSD(sid, lid) {
   try { await API.post('/connections', { studentId: sid, leaderId: lid }); }
   catch (e) { toastErr(e.message || 'Could not assign'); return; }
-  Cache.del('/connections', '/overview', '/at-risk');
-  toast('Connected'); render(); showStudentDetail(sid);
+  toast('Connected'); await _sdRefresh(sid);
 }
 async function unassignSD(sid, lid) {
   try { await API.del(`/connections/${sid}/${lid}`); }
   catch (e) { toastErr(e.message || 'Could not remove'); return; }
-  Cache.del('/connections', '/overview', '/at-risk');
-  toast('Disconnected'); render(); showStudentDetail(sid);
+  toast('Disconnected'); await _sdRefresh(sid);
 }
-
-// T5 (2026-10-13): opts.two = the 2-column layout (attendance | leaders + phones) used from the lifegroup members list.
-async function showStudentDetail(id, opts) {
-  const two = !!(opts && opts.two);
-  const h = _here(), n = (showStudentDetail.n = (showStudentDetail.n || 0) + 1); // Y1-9: only the latest call on this screen opens its sheet
-  let s, myAllocs, allLeaders = [];
-  try {
-    [s, myAllocs, allLeaders] = await Promise.all([
-      API.get(`/students/${id}`),
-      API.get(`/connections/student/${id}`),
-      API.get('/leaders').catch(() => []),
-    ]);
-  } catch { toastErr('Failed to load'); return; }
-  if (n !== showStudentDetail.n || !_still(h)) return;
-  _sdStudent = s; _sdLeaders = allLeaders; _sdAssigned = new Set(myAllocs.map(a => a.leaderId));
+// HC-Q1: the numbers sit under the chips; each opens the call-or-message sheet (both numbers, DNC first).
+function _sdPhonesHtml(s) {
+  const row = (lbl, raw) => raw ? `<button type="button" class="btn btn-secondary btn-sm" onclick="callSheet('${s.id}')"><span style="color:var(--ink-2);font-weight:600">${lbl}</span> ${esc(fmtPhone(raw))}</button>` : '';
+  const h = row('Mobile', s.mobile) + row('Parent', s.parentPhone);
+  return h ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${h}</div>` : '';
+}
+function _sdChange(sid) {
+  const el = document.getElementById('sd-chg'); if (!el) return;
+  el.hidden = false;
+  sdLeaderSearch(sid);
+}
+// The profile body (FL-B2: built after the sheet is open). IA-78: Change leaders and Remove only for the roles that can edit.
+function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
   const canEdit = ['quad', 'oversight', 'admin'].includes(S.user.role);
   const pct = svcPct(s);
   const grpPct = s.grpTotal > 0 ? Math.round(s.grpAttended / s.grpTotal * 100) : null;
-
   const assignedHtml = myAllocs.length
     ? myAllocs.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
         <span style="font-size:var(--f-13);font-weight:600">${esc(a.leaderName)}</span>
         ${canEdit ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
       </div>`).join('')
     : '<p style="color:var(--ink-3);font-size:var(--f-13);padding:8px 0">Not connected yet</p>';
-
-  modal(`
-    <div class="mo-title">${esc(s.firstName)} ${esc(s.lastName)}</div>
-    ${dncBanner(s)}
+  return `${dncBanner(s)}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
-      ${quadChip(s.quad)} ${qualChips(s)}
+      ${quadChip(s.quad)}
       <span class="chip c-neutral">Gr ${s.grade||'—'}</span>
-      <span class="chip c-neutral">${s.gender}</span>
+      <span class="chip c-neutral">${esc(s.gender || '')}</span>
       ${fmtBday(s.dateOfBirth) ? `<span class="chip c-neutral">Born ${fmtBday(s.dateOfBirth)}</span>` : ''}
     </div>
+    ${_sdPhonesHtml(s)}
     ${consentLine(s)}
 
     ${two ? '<div class="sd-two"><div>' : ''}<div class="sh">Attendance</div>
@@ -6773,23 +6592,35 @@ async function showStudentDetail(id, opts) {
       </div>
     </div>
 
-    ${two ? '</div><div>' : ''}<div class="sh">Leader Assignments</div>
+    ${two ? '</div><div>' : ''}<div class="sh">Leader assignments</div>
     <div style="margin-bottom:${canEdit?'8px':'14px'}">${assignedHtml}</div>
-    ${canEdit ? `<input id="sd-lq" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;font-size:var(--f-13)">
-    <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div>` : ''}
-
-    ${s.mobile||s.parentPhone?`
-    <div style="margin-bottom:14px;display:flex;flex-direction:column;gap:6px">
-      ${s.mobile?`<div style="font-size:var(--f-13)"><span style="color:var(--ink-2);font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}</div>`:''}
-      ${s.parentPhone?`<div style="font-size:var(--f-13)"><span style="color:var(--ink-2);font-weight:600">Parent:</span> ${phoneLink(s.parentPhone, s.firstName, true)}</div>`:''}
-    </div>`:''}
+    ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_sdChange('${s.id}')">Change leaders</button>
+    <div id="sd-chg"${chgOpen ? '' : ' hidden'}><input id="sd-lq" aria-label="Search a leader to assign" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:8px 0 6px;font-size:var(--f-13)">
+    <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div></div>` : ''}
     ${two ? '</div></div>' : ''}
 
     <div style="display:flex;gap:8px;margin-top:4px">
       ${_prayersOn() ? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal('${s.id}')">${icS('plus')} Prayer</button>` : ''}
-      <button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>
-    </div>`, null, two ? { boxClass: 'mo-two' } : undefined);
-  if (canEdit) sdLeaderSearch(id);
+      ${inPane ? '<button class="btn btn-secondary btn-sm" onclick="_stuPaneClose()">Close</button>' : '<button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>'}
+    </div>`;
+}
+
+// T5 (2026-10-13): opts.two = the 2-column layout (attendance | leaders + phones) used from the lifegroup members list.
+// L4 T9 (FL-B2, IA-14): the sheet opens at once with a skeleton; the 3 reads fill it. A later call opens its own sheet,
+// so an older reply finds its sheet gone and is dropped (_sheetFill).
+function showStudentDetail(id, opts) {
+  const two = !!(opts && opts.two);
+  const c = _stuFind(id);
+  const title = c ? `${esc(c.firstName)} ${esc(c.lastName)}` : 'Student';
+  return _sheetLoad(`<div class="mo-title">${title}</div>`, async () => {
+    const [s, myAllocs, allLeaders] = await Promise.all([
+      API.get(`/students/${id}`),
+      API.get(`/connections/student/${id}`),
+      API.get('/leaders').catch(() => []),
+    ]);
+    _sdStudent = s; _sdLeaders = allLeaders; _sdAssigned = new Set(myAllocs.map(a => a.leaderId));
+    return _sdBodyHtml(s, myAllocs, two);
+  }, two ? { boxClass: 'mo-two' } : undefined);
 }
 
 // ============================================================
@@ -6959,7 +6790,7 @@ async function renderTrends() {
 
   let body = `<div class="ph"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
     <div><div class="ph-title">Attendance Trends</div><div class="ph-sub">${L('service')} &amp; ${L('smallGroup').toLowerCase()} overview</div></div>
-    ${canExport?'<button class="btn btn-secondary btn-sm" onclick="exportTrendsCSV()">Export CSV</button>':''}
+    ${canExport?'<button class="btn btn-secondary btn-sm" onclick="exportTrendsCSV(this)">Export CSV</button>':''}
   </div></div>`;
 
   // Tab bar — the Lifegroups tab only exists when modules.lifegroups is on.
@@ -7116,8 +6947,9 @@ async function renderTrends() {
   setApp(shell(body));
 }
 
-async function exportTrendsCSV() {
-  try {
+// VA-R3: the button shows Exported once writeFile returns (the confirmed result), or the error line under it.
+function exportTrendsCSV(btn) {
+  return busy(btn, async () => {
     const students = await API.get('/students');
     const lgOn = _lifegroupsOn();
     const header = [_gradeWord(),'Students','Seen Svc','Avg Svc Sess'];
@@ -7142,8 +6974,7 @@ async function exportTrendsCSV() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Trends');
     XLSX.writeFile(wb, `trends-${new Date().toISOString().slice(0, 10)}.xlsx`);
-    toast('Exported');
-  } catch(e) { toast('Export failed: '+e.message); }
+  }, { label: 'Exporting…', done: 'Exported' }).catch(() => {});
 }
 
 // ============================================================
@@ -12466,7 +12297,7 @@ function _lkIamPick(then) {
   const body = (ls) => {
     const n = (ls || []).filter((l) => l && l.active !== false).length;
     // APP-65: a name filter above 12 leaders; Cancel sticks to the bottom of the sheet.
-    return `<p class="lk-sub">Pick your name. Home and My Connections then show your own students. Cancel to do it later.${_lkSay(' Elvanto shows it on the report.', '')}</p>
+    return `<p class="lk-sub">Pick your name to see your students.${_lkSay(' Elvanto shows it on the report.', '')}</p>
       ${n > 12 ? '<input class="fi lk-mb" placeholder="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_lkIamFilter(this.value)">' : ''}
       <div id="lk-iam-list">${_lkIamListHtml('', ls)}</div>
       <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Cancel</button></div>`;
@@ -18578,6 +18409,7 @@ function _onSignalBack() {
   if (document.visibilityState === 'hidden') return;
   if (_bootWaiting) { _bootRetry(); return; }
   _settingsRetry();
+  if (S.user && _shellReady) _bellLoad(); // L4 T12: the bell reloads on return (no poll)
   if (document.getElementById('load-failed')) render(); // QA 22
 }
 window.addEventListener('online', _onSignalBack);
@@ -18599,7 +18431,6 @@ async function boot() {
     } catch (err) { if (_isAuthExpired(err)) API.setToken(null); else meDown = true; }
   }
   restoreConnectFilters();
-  restoreArFilter();
   restorePrayerFilter();
   if (meDown) { S.settings = _settingsFallback(); _bootOffline(); return; } // QA 23
   // GET /settings is public (auth:false) so the login screen can be themed
@@ -18613,8 +18444,7 @@ async function boot() {
   let nav = null;
   try { const q = new URLSearchParams(location.search); if (S.user && q.has('nav')) nav = q; } catch {}
   render();
-  if (typeof _quadIamPrompt === 'function') _quadIamPrompt();
-  if (nav) _navRoute(nav);
+  if (nav) _navRoute(nav); // L4 T13: "Who are you?" comes from Home's paint (_homeReady), not here
   if (S.user) _pushLeaderSync(); // once per boot: a pick changed while offline (or before alerts carried it) reaches the server
 }
 

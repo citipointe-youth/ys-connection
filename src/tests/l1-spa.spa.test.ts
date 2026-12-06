@@ -150,7 +150,7 @@ function gradeHitsOutside(allow: string[]): string[] {
   }
   return out;
 }
-const HOME_VIEW = ['_homeViewUser', '_hScopeSvcAvg', '_renderHomeInner', '_homeTiles'];
+const HOME_VIEW = ['_renderHomeInner', '_homeTiles', '_homeNums']; // L4 T11 (HC-X2): _homeViewUser and _hScopeSvcAvg are gone
 
 describe('T4 no grade login', () => {
   it('no Grade login branch outside the Home grade view', () => {
@@ -185,10 +185,12 @@ describe('T5 scope', () => {
   it('the grade filter and Home grade buttons work for quad oversight', () => {
     const vg = new Function(`${env(QO_G)} ${extractFn(HTML, '_vgActive')} return _vgActive();`)();
     expect(vg).toBe(true);
+    // L4 T3: the shared grade pick (per device for quad oversight), scoped to its quad.
     const hg = new Function(`${env({ ...QO_G, id: 'u1' })} ${extractFn(HTML, 'quadGrades')}
-      var localStorage = { getItem: () => '8' }; var _vgGrades = () => null; function _homeGradeKey() { return 'k'; }
-      ${extractFn(HTML, '_homeGrade')} return _homeGrade();`)();
-    expect(hg).toBe(8);
+      var localStorage = { getItem: () => '[8]' }; var _previewStash = null; var _gsMem = {}; function getMyLeaderId() { return 'L1'; }
+      function _gradeList() { return [7, 8, 9, 10, 11, 12]; } function _vgGrades() { return null; }
+      ${['_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades'].map((n) => extractFn(HTML, n)).join(';')} return _gsGrades();`)();
+    expect(hg).toEqual([8]);
   });
   const prayers = (u: any, vgOn: boolean) => new Function(`${env(u)}
     var _prayerCache = [], _prayerFilter = {}, _vgActive = () => ${vgOn}, _vgBar = () => 'VGBAR', _vgPrayers = (l) => l, _vgGrades = () => null;
@@ -204,19 +206,17 @@ describe('T5 scope', () => {
     expect(prayers(OV, false)).toContain("setPrayerFilter('gender'");
   });
   it('Health and Students chip sets follow _quadOf/_seesAll', () => {
-    for (const fn of ['renderAtRisk', 'renderStudentView']) {
-      const src = extractFnRaw(HTML, fn);
-      expect(src, fn).toMatch(/_quadOf\(u\)/);
-      expect(src, fn).toMatch(/_seesAll\(u\) \? \['male', ?'female'\]/);
-    }
+    // L4 T7: Health is a view of renderStudentView; grades come from the shared pick (_gsScope uses _quadOf).
+    expect(extractFnRaw(HTML, 'renderStudentView')).toMatch(/if \(_seesAll\(u\)\) body \+= `<div class="filter-row">/);
   });
   it('quad single-grade Home survives: the real login feeds the hero gender, tiles and birthdays (review S1)', () => {
+    // L4 T11 (HC-X2): Home is always drawn for the real login (no fake grade user); the grade pick only filters.
     const src = extractFnRaw(HTML, '_renderHomeInner');
-    expect(src).toContain('_loginGender(qu)');
-    expect(src).toContain('_homeTiles(qu)');
-    expect(src).toContain('_quadOf(qu)');
-    expect(src).not.toContain('_loginGender(u)');
-    expect(src).not.toContain('_homeTiles(u)');
+    expect(src).toContain('const u = S.user;');
+    expect(src).toContain('_loginGender(u)');
+    expect(src).toContain('_homeTiles(u)');
+    expect(src).toContain('_quadOf(u)');
+    expect(src).not.toContain('_homeViewUser');
   });
   it('no admin/oversight role-list scope check is left outside the power checks', () => {
     const POWERS = ['_noticeSender', '_icOn', 'moreItems'];
