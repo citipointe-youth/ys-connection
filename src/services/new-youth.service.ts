@@ -117,7 +117,7 @@ const RETRY_STALE_MS = 10 * 60 * 1000; // RV-S-m4: an admin retry runs well unde
 const UA = 'Mozilla/5.0 (compatible; YS-Connection)';
 export const UNSENT_KEEP_DAYS = 14;
 const unsentAad = (id: string) => `newperson_unsent.payload:${id}`;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function makeNewYouthService(
   settingsRepo: ISettingsRepository,
