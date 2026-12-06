@@ -21,6 +21,8 @@ export interface InMemoryLinkOptions {
   /** Decrypts a stored note at claim time. Default identity; a test can throw to make a note unreadable. */
   decrypt?: (note: string, id: string) => string;
   now?: () => Date;
+  /** Mirrors prod's FK cascade (0042): a claim settled on a student that no longer exists is gone. */
+  studentExists?: (id: string) => Promise<boolean>;
 }
 
 export class InMemoryLinkRepository implements ILinkRepository {
@@ -39,10 +41,12 @@ export class InMemoryLinkRepository implements ILinkRepository {
   private created = new Map<string, { studentId: string | null; at: number }>(); // F1: link_created_students
   private decrypt: (note: string, id: string) => string;
   private clock: () => Date;
+  private studentExists?: (id: string) => Promise<boolean>;
 
   constructor(opts: InMemoryLinkOptions = {}) {
     this.decrypt = opts.decrypt ?? ((n) => n);
     this.clock = opts.now ?? (() => new Date());
+    this.studentExists = opts.studentExists;
   }
 
   private nowMs() { return this.clock().getTime(); }
@@ -193,6 +197,9 @@ export class InMemoryLinkRepository implements ILinkRepository {
 
   /** Per item, in order: applyOutcome on the stored row, then write it. No await between read and write, so no guard needed. */
   async claimCreate(personId: string): Promise<boolean> {
+    const c0 = this.created.get(personId);
+    if (c0?.studentId && this.studentExists && !(await this.studentExists(c0.studentId)) && this.created.get(personId) === c0) this.created.delete(personId);
+    // From here no await between read and write (two claims must not both win).
     const c = this.created.get(personId), now = this.nowMs();
     if (c && (c.studentId || now - c.at <= 5 * 60_000)) return false; // F1 review: a student-less claim is stuck 5 minutes at most
     this.created.set(personId, { studentId: null, at: now });

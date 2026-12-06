@@ -277,6 +277,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/link/status',             auth: true, handler: (r) => linkCtl.status(r) },
     { method: 'GET',    path: '/link/checkin',            auth: true, handler: (r) => linkCtl.checkin(r) },
     { method: 'GET',    path: '/link/actions',            auth: true, handler: (r) => linkCtl.listActions(r) },
+    { method: 'GET',    path: '/link/tonight',            auth: true, scope: svc('admin and oversight; quad oversight by canAccessStudent'), handler: (r) => linkCtl.tonight(r) }, // L6 CI-X3
     { method: 'POST',   path: '/link/batch',              auth: true, scope: svc('per item in link.service (groupVisible, flowRowVisible, leaderInScope)'), handler: (r) => linkCtl.batch(r) },
     { method: 'GET',    path: '/link/lifegroups',         auth: true, handler: (r) => linkCtl.lifegroups(r) },
     { method: 'GET',    path: '/link/lifegroups/:groupId/members', auth: true, handler: (r) => linkCtl.groupMembers(r) }, // T5/T6
@@ -284,6 +285,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/link/flows',              auth: true, handler: (r) => linkCtl.flows(r) },
     { method: 'POST',   path: '/link/flows/assign',       auth: true, scope: svc('flowRowVisible + target leader leaderInScope'), handler: (r) => linkCtl.assignFlow(r) }, // T6
     { method: 'GET',    path: '/link/admin/roster',       auth: true, handler: (r) => linkCtl.roster(r) },
+    { method: 'GET',    path: '/link/admin/leaders-missing', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.leadersMissing(r) }, // L6 AD-X4
     { method: 'POST',   path: '/link/admin/roster/:personId', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.setMatch(r) },
     { method: 'POST',   path: '/link/admin/create-students', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.createStudents(r) },
     { method: 'POST',   path: '/link/admin/unclear/:id', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.resolveUnclear(r) }, // CY-A1

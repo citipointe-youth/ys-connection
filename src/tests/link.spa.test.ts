@@ -17,7 +17,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
-  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkAdmMatchHtml', '_lkAdmCreate', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
+  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkAdmCreate', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
   '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_lkYpAdd', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
@@ -139,13 +139,13 @@ describe('F1.1 switch and More entries', () => {
     expect(ids('grade', 'off', { flows: 'on', checkin: 'on' })).toEqual(['link-checkin', 'link-flows']);
     expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual(['link-groups']); // L5 CI-?4 B (no Flow steps)
   });
-  it('Youth Setup shows four Off / Admin only / On selects with plain labels, and the draft keeps all four keys', () => {
-    expect(html).toContain("onchange=\"_setupSetModule('${k}', this.value)\"");
+  it('Youth Setup shows four On/Off switches with plain labels, and the draft keeps all four keys', () => { // L6 AD-?2 A
+    expect(html).toContain("`_setupSetModule('${k}', this.checked)`");
     for (const label of ["'New person'", "'Check-in'", "'Lifegroup report'", "'Flow steps'"]) expect(html).toContain(label);
     expect(html).toContain("checkin: 'off', lifegroupReport: 'off', flows: 'off'");
   });
   it('D9: the admin-only state is "admin" ("Admin only"); a legacy "shadow" still reads as admin only', () => {
-    expect(html).toContain("[['off', 'Off'], ['admin', 'Admin only'], ['on', 'On']]");
+    expect(html).not.toContain("'Admin only'"); // L6 AD-?2 A: Youth Setup is plain On/Off; a stored admin still reads admin-only here until the server maps it (T4)
     expect(html).not.toContain("'Shadow (admin only)'");
     for (const role of ['admin', 'oversight', 'grade']) {
       expect(makeEnv({ role, mode: 'shadow' }).fns._linkOn(), role).toBe(role === 'admin');

@@ -147,16 +147,8 @@
     ],
     "adminTabs": [
      {
-      "id": "link",
-      "label": "Elvanto link"
-     },
-     {
-      "id": "problems",
-      "label": "Problems"
-     },
-     {
-      "id": "import",
-      "label": "Import"
+      "id": "working",
+      "label": "Is it working?"
      },
      {
       "id": "accounts",
@@ -167,71 +159,26 @@
       "label": "Youth Setup"
      },
      {
-      "id": "newyear",
-      "label": "New Year"
+      "id": "startyear",
+      "label": "Start of year"
      }
     ],
     "youthSetup": [
-     "#su-structure",
-     "_setupToggle('structure')",
-     "h:Structure & Roles",
-     "#fl-login-style",
-     "_setupSetLoginStyle(this.value)",
-     "_setupSetGrade()",
-     "#fl-gender-policy",
-     "_setupSet('structure.genderPolicy', this.value)",
-     "h:Roles",
-     "_setupSet('roles.enabled.oversight', this.checked)",
-     "_setupSet('roles.enabled.leader', this.checked)",
-     "h:Service and attendance",
-     "#fl-service-day",
-     "_setupSetNum('structure.serviceDayOfWeek', this.value)",
-     "#fl-time-zone",
-     "_setupSet('structure.timeZone', this.value.trim()",
-     "#setup-tz",
-     "#fl-consent-closes-at",
-     "_setupSet('structure.consentCutoff', this.value)",
-     "#fl-min-attendance-for-a-valid-service",
-     "_setupSetMinAtt(this.value)",
-     "#fl-term-gap-days",
-     "_setupSetTermGap(this.value)",
-     "#su-branding",
-     "_setupToggle('branding')",
-     "h:Branding",
-     "#fl-ministry-name",
-     "_setupSet('branding.ministryName', this.value)",
-     "#fl-app-name",
-     "_setupSet('branding.appName', this.value)",
-     "#fl-short-name",
-     "_setupSet('branding.shortName', this.value)",
-     "_setupSet('branding.accent', this.value)",
-     "_setupSet('branding.accentDark', this.value)",
-     "_setupSet('branding.accentLight', this.value)",
-     "_setupSet('branding.navy', this.value)",
-     "_setupSetLogoMode('default')",
-     "_setupSetLogoMode('image')",
-     "#su-terminology",
-     "_setupToggle('terminology')",
-     "h:Terminology",
-     "#fl-small-group-singular",
-     "_setupSetSmallGroup(this.value)",
-     "#fl-service-main-gathering",
-     "_setupSet('labels.service', this.value)",
-     "#fl-service-night-wording",
-     "_setupSet('labels.serviceNight', this.value)",
-     "#fl-grade-word",
-     "_setupSet('structure.gradeLabel', this.value)",
-     "#fl-group-name-prefixes-to-strip",
-     "_setupSetList('labels.groupNameStrip', this.value)",
-     "#fl-bus-ministry",
-     "_setupSet('labels.busMinistry', this.value)",
+     "#setup-save",
+     "confirmSaveMinistrySetup()",
      "#su-modules",
      "_setupToggle('modules')",
-     "h:Modules & Import",
+     "h:Modules",
+     "#setup-connectionAudit",
      "_setupSet('modules.connectionAudit', this.checked)",
+     "#setup-lifegroups",
      "_setupSet('modules.lifegroups', this.checked)",
+     "#setup-prayers",
      "_setupPrayersToggle(this)",
+     "#setup-busMinistry",
      "_setupSet('modules.busMinistry', this.checked)",
+     "#setup-busConsentForm",
+     "_setupSet('modules.busConsentForm', this.checked)",
      "#setup-notices",
      "_setupSet('modules.notices', this.checked ? 'on' : 'off')",
      "#setup-birthdayAlerts",
@@ -242,25 +189,72 @@
      "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')",
      "#setup-liveLink",
      "_setupSet('modules.liveLink', this.checked)",
-     "#setup-busConsentForm",
-     "_setupSet('modules.busConsentForm', this.checked)",
+     "#setup-newYouthForms",
+     "_setupSetModule('newYouthForms', this.checked)",
+     "#setup-newPersonEarly",
+     "_setupSet('modules.newPersonEarly', this.checked ? 'on' : 'off')",
+     "#setup-checkin",
+     "_setupSetModule('checkin', this.checked)",
+     "#setup-lifegroupReport",
+     "_setupSetModule('lifegroupReport', this.checked)",
+     "#setup-flows",
+     "_setupSetModule('flows', this.checked)",
+     "_setupFlowStepToggle('f1', 's1', this.checked)",
+     "#setup-intakeAdmin",
+     "_setupSet('modules.intakeAdmin', this.checked ? 'on' : 'off')",
      "#setup-digest",
      "_setupSet('modules.digest', this.checked)",
      "#setup-camp",
      "_setupSet('modules.camp', this.checked)",
-     "#setup-newYouthForms",
-     "_setupSetModule('newYouthForms', this.value)",
-     "#setup-checkin",
-     "_setupSetModule('checkin', this.value)",
-     "#setup-lifegroupReport",
-     "_setupSetModule('lifegroupReport', this.value)",
-     "#setup-flows",
-     "_setupSetModule('flows', this.value)",
-     "_setupFlowStepToggle('f1', 's1', this.checked)",
-     "#setup-intakeAdmin",
-     "_setupSet('modules.intakeAdmin', this.value)",
-     "#su-elvanto",
-     "_setupToggle('elvanto')",
+     "#su-service",
+     "_setupToggle('service')",
+     "h:Service",
+     "#fl-service-day",
+     "_setupSetNum('structure.serviceDayOfWeek', this.value)",
+     "#fl-consent-closes-at",
+     "_setupSet('structure.consentCutoff', this.value)",
+     "#su-advanced",
+     "_setupToggle('advanced')",
+     "h:Advanced (set once)",
+     "#fl-login-style",
+     "_setupSetLoginStyle(this.value)",
+     "_setupSetGrade()",
+     "#fl-gender-policy",
+     "_setupSet('structure.genderPolicy', this.value)",
+     "h:Roles",
+     "_setupSet('roles.enabled.oversight', this.checked)",
+     "_setupSet('roles.enabled.leader', this.checked)",
+     "h:Time zone and attendance",
+     "#fl-time-zone",
+     "_setupSet('structure.timeZone', this.value.trim()",
+     "#setup-tz",
+     "#fl-min-attendance-for-a-valid-service",
+     "_setupSetMinAtt(this.value)",
+     "#fl-term-gap-days",
+     "_setupSetTermGap(this.value)",
+     "h:Branding",
+     "#fl-ministry-name",
+     "_setupSet('branding.ministryName', this.value)",
+     "#fl-app-name",
+     "_setupSet('branding.appName', this.value)",
+     "#fl-short-name",
+     "_setupSet('branding.shortName', this.value)",
+     "_setupSetAccent(this.value)",
+     "_setupSet('branding.navy', this.value)",
+     "_setupSetLogoMode('default')",
+     "_setupSetLogoMode('image')",
+     "h:Terminology",
+     "#fl-small-group-singular",
+     "_setupSetSmallGroup(this.value)",
+     "#fl-service-main-gathering",
+     "_setupSet('labels.service', this.value)",
+     "#fl-grade-word",
+     "_setupSet('structure.gradeLabel', this.value)",
+     "#fl-group-name-prefixes-to-strip",
+     "_setupSetList('labels.groupNameStrip', this.value)",
+     "#fl-bus-ministry",
+     "_setupSet('labels.busMinistry', this.value)",
+     "#setup-elvanto",
      "h:Elvanto for this location",
      "#setup-elv-student",
      "_setupElvLink('student', this.value)",
@@ -279,12 +273,13 @@
      "#setup-elv-state",
      "_setupSet('elvanto.state', this.value.trim()",
      "_setupElvCheck()",
-     "#su-share",
-     "_setupToggle('share')",
      "h:Use this setup at another location",
      "exportSettingsFile()",
      "loadSettingsFile(this)",
-     "confirmSaveMinistrySetup()"
+     "#su-danger",
+     "_setupToggle('danger')",
+     "h:Danger zone",
+     "doFullReset()"
     ]
    },
    "oversight": {
@@ -333,8 +328,11 @@
      "moreItems": [
       "prayers",
       "bus",
-      "new-youth",
-      "import"
+      "link-checkin",
+      "link-groups",
+      "link-flows",
+      "import",
+      "tonight"
      ],
      "quickActionItems": [
       "import",
@@ -367,6 +365,8 @@
       "td:smallGroupPlural",
       "#np-slot",
       "#home-attn",
+      "go('link-checkin')",
+      "h:Check-in",
       "go('bus')",
       "h:busMinistry",
       "go('ca-week')",
@@ -385,7 +385,9 @@
       "#home-flows",
       "#home-followup"
      ],
-     "flows": [],
+     "flows": [
+      "#home-flows-card"
+     ],
      "attn": {
       "slot": true,
       "lines": [
@@ -398,7 +400,11 @@
        "switchAdminTab('system')",
        "go('link-intake')"
       ],
-      "reads": []
+      "reads": [
+       "/link/actions?serviceDate=",
+       "/link/actions?status=",
+       "/link/status"
+      ]
      }
     },
     "bus": [
@@ -449,7 +455,9 @@
      "moreItems": [
       "prayers",
       "bus",
-      "new-youth"
+      "link-checkin",
+      "link-groups",
+      "link-flows"
      ],
      "quickActionItems": [
       "birthdays"
@@ -476,6 +484,8 @@
       "td:service",
       "td:smallGroupPlural",
       "#np-slot",
+      "go('link-checkin')",
+      "h:Check-in",
       "go('bus')",
       "h:busMinistry",
       "#home-flows",
@@ -489,7 +499,9 @@
       "go('birthdays')",
       "h:Connection by grade"
      ],
-     "flows": [],
+     "flows": [
+      "#home-flows-card"
+     ],
      "attn": null
     },
     "bus": [
@@ -530,13 +542,16 @@
      "moreItems": [
       "prayers",
       "bus",
-      "new-youth"
+      "link-checkin",
+      "link-groups"
      ],
      "quickActionItems": []
     },
     "home": {
      "body": [
       "h:Name ·",
+      "go('link-checkin')",
+      "h:Check-in",
       "go('bus')",
       "h:busMinistry",
       "go('prayers')",
@@ -545,7 +560,9 @@
       "#home-flows",
       "#home-followup"
      ],
-     "flows": [],
+     "flows": [
+      "#home-flows-card"
+     ],
      "attn": null
     },
     "bus": [
@@ -812,6 +829,7 @@
   "GET /leaders/:id",
   "GET /lifegroups/stats",
   "GET /link/actions",
+  "GET /link/admin/leaders-missing",
   "GET /link/admin/log",
   "GET /link/admin/recheck/:id",
   "GET /link/admin/roster",
@@ -825,6 +843,7 @@
   "GET /link/lifegroups",
   "GET /link/lifegroups/:groupId/members",
   "GET /link/status",
+  "GET /link/tonight",
   "GET /link/youth",
   "GET /manifest.json",
   "GET /notices",
@@ -942,9 +961,9 @@
   "birthdayAlerts": "off",
   "lifegroupReminders": "off",
   "idChecks": "off",
-  "checkin": "admin",
-  "lifegroupReport": "admin",
-  "flows": "admin",
+  "checkin": "on",
+  "lifegroupReport": "on",
+  "flows": "on",
   "intakeAdmin": "on",
   "flowHiddenStep": {},
   "liveLink": true,

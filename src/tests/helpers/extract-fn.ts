@@ -40,6 +40,8 @@ export function countFn(source: string, name: string): number {
 export function loadFns(names: string[], prelude = '', returns: string[] = names): Record<string, any> {
   const src = loadIndexHtml();
   let body = names.map((n) => extractFn(src, n)).join('\n');
+  // L6 HC-Q6: the admin Status card brings its one-sentence line along (before the site-time check below reads the body).
+  if (/\b_lkStatusLine\(/.test(body) && !names.includes('_lkStatusLine')) body += '\n' + ['_lkStatusLine', '_lkDayTime', '_lkTime'].filter((n) => !names.includes(n) && !body.includes('function ' + n + '(') && !prelude.includes(n)).map((n) => extractFn(src, n)).join('\n');
   // Y3b: a function that reads the location's clock brings the site-time helpers along (and an empty S if the prelude has none).
   if (/\b(?:_site[A-Z]\w*|_tz|_tzCity|_consentCutoff|_cutoffWords)\(/.test(body) && !names.includes('_siteWall')) {
     body += '\n' + SITE_TIME_FNS.filter((n) => !names.includes(n)).map((n) => extractFn(src, n)).join('\n');
@@ -53,6 +55,18 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   }
   // Y4: the settings-file functions bring _dropLocationKeys and the Elvanto module list along.
   if (/\b_dropLocationKeys\(/.test(body) && !names.includes('_dropLocationKeys')) body += '\n' + extractFn(src, '_dropLocationKeys');
+  // L6 T13: the Save bar's error lines and the save's state come along with the body or the save.
+  if (/\b_setupErrHtml\(/.test(body) && !body.includes('function _setupErrHtml(')) body += '\n' + ['_setupErrHtml', '_setupErrLines'].filter((n) => !body.includes('function ' + n + '(')).map((n) => extractFn(src, n)).join('\n');
+  for (const v of ['_setupErr', '_setupBaseAt']) if (new RegExp('\\b' + v + '\\b').test(body) && !new RegExp('\\b(?:var|let|const) ' + v + '\\b|, *' + v + ' *=').test(prelude)) prelude = `var ${v} = null;\n` + prelude;
+  // L6 AD-X3: a Youth Setup row brings its switch (and the real esc when the harness has none).
+  if (/\b_setupSw\(/.test(body) && !body.includes('function _setupSw(')) {
+    body += '\n' + extractFn(src, '_setupSw');
+    if (!/\bfunction esc\(|\b(?:var|let|const) esc\b/.test(body + prelude)) body += '\n' + extractFn(src, 'esc');
+  }
+  // L6 AD-X3: a function that greys a switch brings _setupNeed, its table and the defaults it falls back to.
+  if (/\b_setupNeed\(/.test(body) && !names.includes('_setupNeed') && !body.includes('function _setupNeed(')) body += '\n' + extractFn(src, '_setupNeed');
+  if (/\b_setupNeed\(/.test(body) && !/\b_SETUP_NEEDS\s*=/.test(prelude)) prelude = src.match(/^const _SETUP_NEEDS = \{[^\n]*\};/m)![0] + '\n' + prelude;
+  if (/\b_setupNeed\(/.test(body) && !/\bMINISTRY_CONFIG_DEFAULTS_CLIENT\s*=/.test(prelude)) prelude = src.match(/^const MINISTRY_CONFIG_DEFAULTS_CLIENT = \{[\s\S]*?^\};/m)![0] + '\n' + prelude;
   if (/\b_SETUP_ELVANTO\b/.test(body) && !/\b_SETUP_ELVANTO\s*=/.test(prelude)) prelude = src.match(/^const _SETUP_ELVANTO = \[[\s\S]*?^\];/m)![0] + '\n' + prelude;
   // L7: a renderer with a Check again line brings _lkRcHtml and its state along.
   if (/\b_lkRcHtml\(/.test(body) && !names.includes('_lkRcHtml')) body += '\n' + extractFn(src, '_lkRcHtml');
@@ -76,6 +90,10 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
       if (new RegExp(`\\b${n}\\(`).test(body) && !names.includes(n) && !new RegExp(`(?:function|const|let|var)\\s+${n}\\b`).test(body + prelude)) body += '\n' + extractFn(src, n);
     }
   }
+  // L2-SPA: studentRow draws the contact dot.
+  if (/\b_contactDot\(/.test(body) && !names.includes('_contactDot') && !/function _contactDot\(/.test(prelude)) body += '\n' + extractFn(src, '_contactDot');
+  // L2-SPA RB-?3 A: the admin Status card's unclear rows carry their age.
+  if (/\b_lkAge\(/.test(body) && !names.includes('_lkAge')) body += '\n' + extractFn(src, '_lkAge');
   // A door tap or row asks _lkSending (a stub prelude with no queue answers false).
   if (/\b_lkSending\(/.test(body) && !names.includes('_lkSending')) body += '\n' + extractFn(src, '_lkSending');
   // Plain-language pass (2026-10-25): a function that reads _lkSay / _lkSys / _lkPlainStatus brings them (and _lkBoss) along.

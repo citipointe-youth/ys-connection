@@ -17,7 +17,7 @@
   "flows": ["link-flows"],
   "checkin": ["link-checkin"],
   "lifegroupReport": ["link-groups"],
-  "liveLink": ["link", "link-admin"],
+  "liveLink": ["link", "link-admin", "tonight"],
   "consentsHub": ["link-intake"],
-  "core": ["home", "at-risk", "my-students", "birthdays", "students", "trends", "leaders", "admin", "import", "more", "problems", "accounts", "youthsetup", "newyear"]
+  "core": ["home", "at-risk", "my-students", "birthdays", "students", "trends", "leaders", "admin", "import", "more", "working", "accounts", "youthsetup", "startyear"]
 }

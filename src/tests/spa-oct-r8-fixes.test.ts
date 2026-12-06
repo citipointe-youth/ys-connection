@@ -36,13 +36,14 @@ describe('T1 Youth Setup sends a risky switch only when it changed, with expect'
        const Cache = { del() {} }; let _adminData = { users: [], history: [] };
        const bodies = [];
        const API = { patch: async (p, b) => { bodies.push(b); return { ministryConfig: { logins: { simple: true } }, renamedQuads: 4 }; }, get: async () => ({}) };
-       async function renderAdminView() {}
-       function __b() { return bodies; } function __d() { return [_setupDraft, _setupBase]; }`,
+       async function renderAdminView() {} function _setupRerender() {} function _setupState() { return ""; }
+       function __b() { return bodies; } function __d() { return [_setupDraft, _setupBase, _setupErr]; }`,
       ['saveMinistrySetup', '__b', '__d']);
     await g.saveMinistrySetup();
     expect(g.__b()[0].ministryConfig).toEqual({ logins: { simple: true }, branding: { accent: '#0f0' } });
     expect(g.__b()[0].expect).toEqual({ simple: false });
-    const [draft, base] = g.__d();
+    const [draft, base, err] = g.__d();
+    expect(err).toBeNull(); // L6 T13: a refused save is kept for the bar
     expect(draft).toEqual({ logins: { simple: true } });
     expect(base).toEqual({ simple: true, prayers: true });
   });
@@ -65,68 +66,7 @@ describe('T3/T13 Youth Setup: Grade 6 never locks anything (2026-10-27: Login st
   });
 });
 
-describe('T4 New Year Refresh with Prayers off', () => {
-  const load = (o: { prayersOn: boolean; caOn: boolean; wiz: any }) => loadFns(['_wizStepCard', 'renderNewYearWizard'],
-    `const S = { settings: { ministryConfig: { modules: { connectionAudit: ${o.caOn} } } } };
-     let _wiz = ${JSON.stringify(o.wiz)};
-     function _prayersOn() { return ${o.prayersOn}; } function _busOn() { return false; }
-     function esc(s) { return String(s); } function icS() { return ''; }`, ['renderNewYearWizard']);
-  const WIZ = { step1Done: true, prayersExportDone: false, prayersDeleteOk: false, step2Done: true };
-
-  it('shows an amber warning, not "Skipped"', () => {
-    const h = load({ prayersOn: false, caOn: true, wiz: WIZ }).renderNewYearWizard();
-    expect(h).toContain('Prayers are switched off but still saved. Turn Prayers on and export them, or tick to confirm they can be deleted.');
-    expect(h).toContain('al-warn');
-    expect(h).not.toContain('Skipped — Prayers');
-  });
-  it('Full Reset stays locked until the tick, even with Connection Audit off', () => {
-    for (const caOn of [true, false]) {
-      expect(load({ prayersOn: false, caOn, wiz: WIZ }).renderNewYearWizard()).not.toContain('wizStep3Confirmed');
-      expect(load({ prayersOn: false, caOn, wiz: { ...WIZ, prayersDeleteOk: true } }).renderNewYearWizard()).toContain('wizStep3Confirmed');
-    }
-  });
-  it('Prayers on: unchanged, the export unlocks it', () => {
-    expect(load({ prayersOn: true, caOn: false, wiz: WIZ }).renderNewYearWizard()).not.toContain('wizStep3Confirmed');
-    expect(load({ prayersOn: true, caOn: false, wiz: { ...WIZ, prayersExportDone: true } }).renderNewYearWizard()).toContain('wizStep3Confirmed');
-  });
-  // r22 L3 (A3): only Full Reset is gated. A fresh run (a reload, or back from Import) never strands the admin.
-  it('a fresh run: every step but Full Reset is open; there is no "I\'ve re-imported" tick', () => {
-    const h = load({ prayersOn: true, caOn: true, wiz: {} }).renderNewYearWizard();
-    for (const fn of ['wizStep1()', 'wizStepPrayersExport()', 'wizStep2()', 'wizHandleAllocationImportFile', 'handlePrayerImportFile', 'wizHandleAuditImportFile']) expect(h).toContain(fn);
-    expect(h).not.toContain('wizStep3Confirmed');
-    expect(h).not.toContain('wizStep4Ack');
-    expect(loadIndexHtml()).not.toMatch(/function wizStep4Ack|step4Ack/);
-  });
-  it('Full Reset still needs all three exports, step 1 included', () => {
-    const done = { step1Done: true, prayersExportDone: true, step2Done: true };
-    expect(load({ prayersOn: true, caOn: true, wiz: done }).renderNewYearWizard()).toContain('wizStep3Confirmed');
-    for (const k of Object.keys(done)) {
-      expect(load({ prayersOn: true, caOn: true, wiz: { ...done, [k]: false } }).renderNewYearWizard()).not.toContain('wizStep3Confirmed');
-    }
-  });
-  it('(A2) the allocation import ticks step 6 (step5Done)', () => {
-    const f = loadFns(['wizHandleAllocationImportFile'], `let _wiz = {}; function renderWizard() {}
-      function processAllocationImport(f, cb) { cb(); }`, ['wizHandleAllocationImportFile', 'get _wiz() { return _wiz; }']);
-    f.wizHandleAllocationImportFile({ files: [{}] });
-    expect(f._wiz).toEqual({ step5Done: true });
-  });
-  it('(A4) the reset text lists everything it deletes; Connection Audit naming; plain intro', () => {
-    const h = load({ prayersOn: true, caOn: true, wiz: { step1Done: true, prayersExportDone: true, step2Done: true } }).renderNewYearWizard();
-    const list = 'all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved bus addresses for students, My car settings for leaders and flow assignments. Bus guests keep their addresses. Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms).';
-    expect(h.split(list).length - 1).toBe(2); // the card and the type-RESET confirm
-    expect(h).toContain("word:'RESET'");
-    expect(h).not.toContain('Configuration Audit');
-    expect(h).toContain('Export Connection Audit Data');
-    expect(h).toContain('Re-import Connection Audit Data');
-    expect(h).toContain('Do these in order. Full Reset unlocks after the three exports.');
-    expect(h).toContain('Import Allocations & Prayers');
-  });
-  it('(A4) Prayers off: step 6 is "Import Allocations" only', () => {
-    const h = load({ prayersOn: false, caOn: true, wiz: {} }).renderNewYearWizard();
-    expect(h).not.toContain('Import Allocations & Prayers');
-    expect(h).not.toContain('prayers CSV');
-  });
-});
+// L6 AD-X1: T4 New Year Refresh tests removed with the wizard (Start of year: l6-start-year.spa.test.ts).
 
 describe('T5/T6/T7 All cars fetches its own list, only while the section is open', () => {
   const PRE = (opts: { fail?: boolean; tab?: string; open?: boolean }) => `
@@ -325,7 +265,7 @@ describe('R8 SPA minors', () => {
     };
     expect(run(true)).toContain('exportPrayersCSV()');
     expect(run(false)).not.toContain('exportPrayersCSV()');
-    expect(run(true)).toContain('Press Save Youth Setup to apply');
+    expect(run(true)).toContain('Press Save to apply') // L6 VA-B4: the one Save;
   });
 });
 
@@ -342,24 +282,23 @@ describe('T1 admin tabs: one shared list, pills on every width (2026-10-22: the 
   });
   it('the real ADMIN_TABS list is shipped, with no phone-only select CSS; renderAdminView uses the helper', () => {
     const src = loadIndexHtml();
-    expect(src).toMatch(/const ADMIN_TABS = \[\['link','Elvanto link'\],\['problems','Problems'\],\['import','Import'\],[^;]*\['newyear','New Year'\]\];/);
+    expect(src).toMatch(/const ADMIN_TABS = \[\['working','Is it working\?'\],[^;]*\['startyear','Start of year'\]\];/); // L6 AD-X6
     expect(src).not.toContain('admin-tabsel');
     expect(extractFn(src, 'renderAdminView')).toContain('_adminTabsHtml(_adminTab)');
   });
-  it('2026-10-14: the Elvanto link tab opens its own page with the same tab list; another tab from there goes back to Admin', async () => {
+  it('L6 AD-X6 (was 2026-10-14): the link page shows the tab list with Is it working? lit; an old link id opens that tab', async () => {
     const src = loadIndexHtml();
-    expect(extractFn(src, 'renderLinkAdmin')).toContain("_adminTabsHtml('link')");
+    expect(extractFn(src, 'renderLinkAdmin')).toContain("_adminTabsHtml('working')");
     const gone: string[] = [];
-    const S = { page: 'admin' };
-    const t = new Function('S', 'go', `let _adminTab = 'import', _adminScroll = null; const ADMIN_TAB_HOME = { errors: 'problems' };
+    const S = { page: 'link-admin' };
+    const t = new Function('S', 'go', `let _adminTab = 'working', _adminScroll = null; const ADMIN_TAB_HOME = { errors: 'working', link: 'working' };
 function _setupLeaveAsk() { return false; }
 ${extractFn(src, 'switchAdminTab')}
 return { sw: switchAdminTab, tab: () => _adminTab };`)(S, (p: string) => gone.push(p));
-    await t.sw('link');
-    expect(gone).toEqual(['link-admin']);
-    S.page = 'link-admin';
     await t.sw('errors');
-    expect(gone).toEqual(['link-admin', 'admin']);
-    expect(t.tab()).toBe('problems'); // 2026-10-22: the old Error log id opens Problems
+    expect(gone).toEqual(['admin']);
+    expect(t.tab()).toBe('working');
+    await t.sw('link');
+    expect(t.tab()).toBe('working');
   });
 });

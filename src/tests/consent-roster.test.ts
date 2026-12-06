@@ -118,6 +118,19 @@ describe('GET /students/:id carries contactDetail (no consentStatus)', () => {
     expect(got.contact).toBe('ok');
     expect('consentStatus' in got).toBe(false);
   });
+  it('merge review I-3: a leader gets no dncSince or byName; admin and oversight do', async () => {
+    const students = new InMemoryStudentRepository(); await students.save(stu);
+    const link = new InMemoryLinkRepository();
+    await link.replaceMirror('roster', [{ personId: 'p1', firstName: 'Test', lastName: 'Student', gender: 'female', grade: 9, kind: 'student',
+      consent: 'all', consentOn: null }], { takenAt: '2026-12-03T08:00:00.000Z', consoleId: 'c1' });
+    await link.setMatches([{ personId: 'p1', studentId: 'sX01', match: 'manual' }]);
+    const conn = { findByLeader: async () => [{ studentId: 'sX01' }] } as any;
+    const svc = makeStudentService(students, undefined, conn, undefined, makeDnc({ link, students }));
+    const leader = { ...admin, id: 'u-l', role: 'leader', leaderId: 'L1' } as Actor;
+    expect((await svc.get(admin, 'sX01')).contactDetail).toMatchObject({ state: 'dnc', dncSince: expect.any(String) });
+    expect((await svc.get({ ...admin, role: 'oversight' } as Actor, 'sX01')).contactDetail.dncSince).toEqual(expect.any(String));
+    expect((await svc.get(leader, 'sX01')).contactDetail).toMatchObject({ state: 'dnc', dncSince: null, byName: false });
+  });
   it('a student with no roster row reads unmarked', async () => {
     const students = new InMemoryStudentRepository(); await students.save(stu);
     const svc = makeStudentService(students, undefined, undefined, undefined, makeDnc({ link: new InMemoryLinkRepository(), students }));
