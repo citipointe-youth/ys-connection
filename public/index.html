@@ -4088,18 +4088,25 @@ function _genBase64Key() {
   return btoa(String.fromCharCode(...b));
 }
 function _setupGenLoad() {
+  // { at, v }: dropped after one hour, because browsers restore sessionStorage on reopen or crash (review F2).
   try {
-    const v = JSON.parse(sessionStorage.getItem('ys.setup.generated'));
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    const s = JSON.parse(sessionStorage.getItem('ys.setup.generated'));
+    if (!s || !(Date.now() - s.at < 3600e3) || !s.v || typeof s.v !== 'object') { sessionStorage.removeItem('ys.setup.generated'); return {}; }
+    const out = {};
+    for (const k of ['sessionSecret', 'encryptionKey', 'setupCode']) if (typeof s.v[k] === 'string') out[k] = s.v[k];
+    return out;
   } catch (e) { return {}; }
 }
 function _setupGenSave() {
-  // Stored only while no admin exists: the signed-in System check keeps values in memory (review S1).
+  // Stored only while no admin exists and nobody is signed in: the System check keeps values in memory (review S1, F3).
+  // Status unknown (Check again in flight): storage is left as it is (F4).
+  if (!SETUP.status) return;
   try {
-    if (!Object.keys(SETUP.generated).length || !(SETUP.status && SETUP.status.needsAdmin)) sessionStorage.removeItem('ys.setup.generated');
-    else sessionStorage.setItem('ys.setup.generated', JSON.stringify(SETUP.generated));
+    if (!Object.keys(SETUP.generated).length || !SETUP.status.needsAdmin || S.user) sessionStorage.removeItem('ys.setup.generated');
+    else sessionStorage.setItem('ys.setup.generated', JSON.stringify({ at: Date.now(), v: SETUP.generated }));
   } catch (e) { /* blocked storage: values stay in memory */ }
 }
+function _setupGenDrop() { SETUP.generated = {}; try { sessionStorage.removeItem('ys.setup.generated'); } catch (e) {} }
 function _setupChecklistHtml(st, opts) {
   const row = (c) => {
     const icon = c.state === 'ok' ? icS('check') : c.state === 'optional' ? icS('info') : icS('alert');
@@ -4126,7 +4133,7 @@ async function _loadSetupStatus() {
   }
   catch (e) {
     // 401/403 = an admin exists: this is a normal set-up app, so the sign-in page is right.
-    if (e.status === 401 || e.status === 403) { SETUP.status = null; SETUP.error = null; return 'login'; }
+    if (e.status === 401 || e.status === 403) { SETUP.status = null; SETUP.error = null; _setupGenDrop(); return 'login'; }
     SETUP.status = null; SETUP.error = e.message || 'The app cannot start.'; SETUP.hint = e.hint || null; return 'error';
   }
 }
@@ -4180,12 +4187,12 @@ async function submitCreateAdmin() {
     const r = await API.post('/setup/admin', { code, displayName, password: pw1 });
     API.setToken(r.token); S.user = r.user;
     _offerSaveCredential('admin', pw1);
-    SETUP.generated = {}; _setupGenSave(); SETUP.status = null;
+    _setupGenDrop(); SETUP.status = null;
     Cache.del('/settings');
     S.settings = await API.get('/settings').catch(() => S.settings);
     setTimeout(() => go('home'), 150);
   } catch (e) {
-    if (e.status === 409) { toastErr(e.message); SETUP.status = null; S.page = 'home'; renderLogin(); return; }
+    if (e.status === 409) { toastErr(e.message); _setupGenDrop(); SETUP.status = null; S.page = 'home'; renderLogin(); return; }
     toastErr(e.message);
   }
 }
@@ -4301,6 +4308,7 @@ async function doLogout(asked) {
   _previewStash = null;
   nyReset(); /*NEW-YOUTH*/
   _icClearLocal();
+  _setupGenDrop(); // review F1: an admin exists, so no setup value outlives a sign-out
   const t = _logoutLostText(ik, ic); if (t) toast(t, 6000); // IA-2: one toast for both
   _vgReset(); // unsaved grade taps never fire after logout or carry into the next login
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
@@ -18458,6 +18466,7 @@ async function boot() {
   // QA 23: only a server that answered with an error can mean an unfinished install. No answer = sign-in, with the kept settings.
   try { S.settings = await API.get('/settings'); } catch (e) { S.settings = _settingsFallback(); settingsFailed = !!e.status; }
   if (!S.user && (settingsFailed || (S.settings && S.settings.needsAdmin))) S.page = 'setup';
+  if (!settingsFailed && S.settings && S.settings.needsAdmin === false) _setupGenDrop(); // review F1: an admin exists
   if (S.settings && S.settings.ministryConfig) applyTheme(S.settings.ministryConfig);
   // Tapped alert, cold start (sw.js openWindow('/?nav=<screen>&...')): routed after the first render (_navRoute clears the URL).
   let nav = null;
