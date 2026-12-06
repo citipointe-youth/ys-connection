@@ -115,6 +115,8 @@ export interface LinkStatus {
   consoleLinkRev: number | null; appLinkRev: number;
   /** Y6c (admin/oversight only): false = DNC is not fully on yet (roster never pushed, or active students unmatched). */
   dncReady?: boolean;
+  /** L6 HC-Q6 (admin/oversight only): the next service start in the services mirror, for "Check-in opens Fri 6:00 pm". */
+  nextServiceAt?: string | null;
 }
 /** `isDefault`: the default service of its own day (spec §2.3; APP-43), so the report form needs no copy of the rule. */
 export interface ServiceView { serviceTimeId: string; serviceId: string; name: string; startsAt: string; ymd: string; isDefault: boolean }
@@ -1081,7 +1083,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // Y6c: the DNC state is for admin/oversight only, and only once a link screen is on (one roster read, in parallel).
       const mods = settings.ministryConfig.modules;
       const boss = isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
-      const [consoles, mirrors, roster0] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null]);
+      const [consoles, mirrors, roster0, services] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null,
+        boss ? d.link.services() : null]);
       // L1: quad oversight's DNC state counts its own quad's roster rows only.
       const roster = roster0 && !seesAll(actor) ? roster0.filter((r) => personVisible(actor, r, settings.ministryConfig.structure)) : roster0;
       const n = newest(consoles);
@@ -1096,7 +1099,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return [k, { takenAt: at, ageSeconds: at ? Math.round((t - Date.parse(at)) / 1000) : null }];
       })) as LinkStatus['mirrors'];
       return { console, mirrors: m, consoleLinkRev: n?.linkRev ?? null, appLinkRev: LINK_REV,
-        ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}) };
+        ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
+        ...(services ? { nextServiceAt: services.map((s) => s.startsAt).filter((s) => Date.parse(s) >= t).sort()[0] ?? null } : {}) };
     },
 
     async checkin(actor, serviceTimeId) {

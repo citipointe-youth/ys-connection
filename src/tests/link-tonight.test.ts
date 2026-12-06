@@ -101,3 +101,14 @@ describe('GET /link/admin/leaders-missing', () => {
     await expect(h.svc.leadersMissing(who('oversight'))).rejects.toMatchObject({ statusCode: 403 });
   });
 });
+
+describe('L6 T7 (HC-Q6): status.nextServiceAt for admin', () => {
+  it('the earliest service start from now on; leaders do not get it', async () => {
+    const h = await setup();
+    const row = (id: number, startsAt: string) => ({ serviceTimeId: u(id), serviceId: u(id + 50), name: 'Youth', startsAt, ymd: startsAt.slice(0, 10) });
+    await h.link.replaceMirror('services', [row(301, '2026-12-04T08:00:00.000Z'), row(303, '2026-12-18T08:00:00.000Z'), row(302, '2026-12-11T08:00:00.000Z')] as never,
+      { takenAt: '2026-12-04T08:00:00.000Z', consoleId: u(601) });
+    expect((await h.svc.status(who('admin'))).nextServiceAt).toBe('2026-12-11T08:00:00.000Z');
+    expect((await h.svc.status(who('quad', 'g79'))).nextServiceAt).toBeUndefined();
+  });
+});
