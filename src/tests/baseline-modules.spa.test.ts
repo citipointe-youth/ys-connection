@@ -95,7 +95,7 @@ const REPLIES: Record<string, any> = {
   '/connections': [], '/notices': [],
 };
 const HOME_FNS = ['_renderHomeInner', 'renderLeaderHome', '_homeTiles', '_homeCheckinTile', '_attnSlot', '_attnMine', '_attnHtml', '_attnLines',
-  '_busHomeTile', '_busNewPeopleCard', '_noticesOn', '_noticeHomeHtml', '_gsBar', '_gsMineGrades', '_gsScope', '_vgLeader', '_hAttTile', '_lgGradeBlock', 'quadGrades', 'quadGender',
+  '_busHomeTile', '_busNewPeopleCard', '_noticesOn', '_gsBar', '_gsMineGrades', '_gsScope', '_vgLeader', '_hAttTile', '_lgGradeBlock', 'quadGrades', 'quadGender',
   'quadLabel', '_hQuadGrades', '_gsfx', '_loginGender', '_scopedWeeklyBirthdays', '_isBirthdayInWeek', '_hQuadAvg', '_hGradeAvg', '_hGradeSvcAvg',
   '_hGradeMini', '_homeNums', '_homeAttTbl', '_homeReady', '_followupListHtml', '_lgAbbr', '_cohorted', // L4 T11 (HC-X2): Home helpers
   'HOME_PATHS', '_lkBoss', '_lkHomeFlows', '_lkHomeDraw', '_attnLoad', '_attnCounts', '_ikModuleOn', ...NAV_FNS];

@@ -2127,6 +2127,7 @@ function _initShell() {
       <div class="hdr-top">
         <div class="hdr-brand" id="hdr-brand"><span id="hdr-brand-ic">${_hdrBrandHtml()}</span><div class="hdr-tt"><h1>${esc(appName())}</h1>${roleBadge(u)}</div></div>
         <div class="hdr-meta">
+          ${_bellBtn()}
           <button type="button" class="btn-icon" onclick="doLogout()" title="Sign out" aria-label="Sign out">${icN('logout')}</button>
         </div>
       </div>
@@ -2137,6 +2138,7 @@ function _initShell() {
   _shellReady = true;
   _positionNprog();
   _prefetch();
+  _bellLoad(); // L4 T12: the bell's own quiet read, with the prefetch
 }
 
 function _prefetch() {
@@ -2227,13 +2229,60 @@ function _noticeCardHtml(n, showTo) {
     ${showTo && _noticeCanDelete(n) ? `<button type="button" class="btn btn-ghost btn-sm" aria-label="Delete notice" onclick="deleteNotice('${esc(n.id)}')">${icS('trash')}</button>` : ''}
   </div></div>`;
 }
-// Home: notices sent in the last 24 hours, not dismissable.
-function _noticeHomeHtml(list) {
-  if (!_noticesOn()) return '';
-  const cut = Date.now() - 86400000;
-  const xs = _adminNotices(list).filter(n => new Date(n.createdAt).getTime() >= cut);
-  if (!xs.length) return '';
-  return `<div style="margin-bottom:10px"><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:6px">${icS('bell')} Notices</div>${xs.map(n => _noticeCardHtml(n, false)).join('')}</div>`;
+// L4 T12 (HC-?7 D, spec 2.4, IA-17, IA-66): the header bell, for every role. GET /notices answers with the module off
+// too (system rows only), scoped by this device's "I am". Unread is per device: ys-bell-seen.<loginId> = the newest
+// createdAt seen (like ys-attn-dismissed). No poll: _prefetch and the signal-back hook reload it.
+const _bell = { rows: [] };
+function _bellKey() { return 'ys-bell-seen.' + ((S.user && S.user.id) || ''); }
+function _bellUnread() {
+  let seen = '';
+  try { seen = localStorage.getItem(_bellKey()) || ''; } catch {}
+  return _bell.rows.some(n => String(n.createdAt || '') > seen);
+}
+function _bellBtn() {
+  return `<button type="button" class="btn-icon" id="hdr-bell" aria-label="Notices" title="Notices" onclick="openBell()">${icN('bell')}${_bellUnread() ? '<span class="bell-dot"></span>' : ''}</button>`;
+}
+function _bellPaint() { const b = document.getElementById('hdr-bell'); if (b) b.outerHTML = _bellBtn(); }
+async function _bellLoad() {
+  const me = getMyLeaderId();
+  let rows = null;
+  try { rows = await API.get('/notices' + (me ? '?leaderId=' + encodeURIComponent(me) : ''), { quiet: true }); } catch { return; }
+  _bell.rows = (Array.isArray(rows) ? rows : []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  _bellPaint();
+}
+// A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> the student (one id only), notice -> none.
+function _bellTarget(n) {
+  const k = n.kind || 'notice', ref = n.ref ? String(n.ref) : '';
+  if (k.startsWith('newp')) return typeof window._npFeedOpen === 'function'; // L5 defines it (window: no hard name before L5 merges)
+  return (k === 'dnc' || k === 'dnc_lift') && !!ref && !ref.includes(',');
+}
+function _bellRowsHtml(rows) {
+  if (!rows.length) return '<p class="lk-sub">No notices.</p>';
+  return rows.map((n, i) => {
+    const inner = `<div style="font-weight:700;font-size:var(--f-13);overflow-wrap:anywhere">${esc(n.title)}</div><div style="font-size:var(--f-13);color:var(--ink-2);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.body)}</div><div style="font-size:var(--f-12);color:var(--ink-3);margin-top:4px">${esc(_relTime(n.createdAt))}</div>`;
+    const st = 'display:block;width:100%;text-align:left;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit';
+    return _bellTarget(n) ? `<button type="button" style="${st};cursor:pointer" onclick="_bellTap(${i})">${inner}</button>` : `<div style="${st}">${inner}</div>`;
+  }).join('');
+}
+function _bellTap(i) {
+  const n = _bell.rows[i];
+  if (!n || !_bellTarget(n)) return;
+  closeModal();
+  if ((n.kind || '').startsWith('newp')) window._npFeedOpen(n); // lane-seams (L5 plan): L5 opens the new-youth card from the row
+  else _stuOpen(String(n.ref));
+}
+function openBell() {
+  return _sheetLoad('<div class="mo-title">Notices</div>', async () => {
+    await _bellLoad();
+    const newest = _bell.rows[0];
+    if (newest) { try { localStorage.setItem(_bellKey(), String(newest.createdAt || '')); } catch {} }
+    _bellPaint();
+    let st = null;
+    try { _ntPushLast = await _ntPushEnv(); st = _ntPushState(_ntPushLast); } catch {}
+    const acts = (st === 'off' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();noticePushOn()">Turn on push</button>' : '')
+      + (_noticeSender() && _noticesOn() ? `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();go('notices')">Write a notice</button>` : '');
+    return _bellRowsHtml(_bell.rows) + (acts ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:var(--s3)">${acts}</div>` : '');
+  });
 }
 function _noticesHtml(list) {
   let h = `<div class="ph"><div class="ph-title">Notices</div><div class="ph-sub">Last 30 days</div></div>`;
@@ -2316,6 +2365,7 @@ function _ntAlertsCopy(m) {
   return 'Get phone alerts for ' + (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' : '') + xs[xs.length - 1] + '.';
 }
 function _ntPushCardHtml(st, cfg) {
+  if (st === 'not-set-up' && !(S.user && S.user.role === 'admin')) return ''; // HC-Q4: only the admin can fix it
   const m = (cfg && cfg.modules) || {}, pf = (cfg && cfg.prefs) || {};
   const msg = {
     on: 'Alerts are on for this phone.',
@@ -18331,6 +18381,7 @@ function _onSignalBack() {
   if (document.visibilityState === 'hidden') return;
   if (_bootWaiting) { _bootRetry(); return; }
   _settingsRetry();
+  if (S.user && _shellReady) _bellLoad(); // L4 T12: the bell reloads on return (no poll)
   if (document.getElementById('load-failed')) render(); // QA 22
 }
 window.addEventListener('online', _onSignalBack);
