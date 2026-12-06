@@ -50,7 +50,7 @@
 /* ui-tokens END */
 /* L4 START */
 /* L4: Students list rows, two panes, call sheet, calm Home hero, bell dot, grade picker. The only L4 CSS (spa-ui.md). */
-.stu-card{container-type:inline-size;background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);overflow:hidden;margin-bottom:var(--s3)}
+.stu-card{container-type:inline-size;background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);overflow:clip;margin-bottom:var(--s3)} /* clip, not hidden: hidden makes the card a scroll box and the sticky .stu-hdr never sticks */
 .stu-card>.srow-w+.srow-w{border-top:1px solid var(--line)}
 .srow-w{position:relative}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
@@ -79,6 +79,9 @@
   .home-grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:24px;align-items:start}
 }
 @media(min-width:1366px){.stu-two{max-width:1240px}}
+/* review-L4 #1: the page widens for the two panes only (content 1100/1240 + the .pg padding), so the list gets its width */
+@media(min-width:1024px){.pg:has(.stu-two){max-width:1148px}}
+@media(min-width:1366px){.pg:has(.stu-two){max-width:1304px}}
 .stu-pane{background:var(--surface);border-radius:12px;box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:var(--s4);position:sticky;top:calc(var(--hdr-h,0px) + 12px);height:calc(100dvh - var(--hdr-h,0px) - 24px);overflow:auto}
 .stu-pane-empty{color:var(--ink-3);font-size:var(--f-15);padding:var(--s5) 0;text-align:center}
 .call-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:var(--s2) 0 var(--s4)}
