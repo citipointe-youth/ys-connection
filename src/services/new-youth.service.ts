@@ -11,6 +11,7 @@ import { assertCan, canUseNewYouth } from './access-control';
 import { gradeRange, type ElvantoConfig } from '../core/ministry-config';
 import * as EF from './elvanto-forms';
 import type { ErrorLogService } from './error-log.service';
+import type { NewPersonSent } from './new-person.service';
 
 export interface NewYouthResult {
   student: EF.Outcome;
@@ -121,7 +122,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function makeNewYouthService(
   settingsRepo: ISettingsRepository,
   // Live POSTs are an explicit opt-in: `live` omitted or false is a dry run (GETs and the shape check only).
-  opts: { fetchFn?: typeof fetch; live?: boolean; errorLog?: Pick<ErrorLogService, 'record'>; unsent?: IUnsentRepository } = {},
+  opts: { fetchFn?: typeof fetch; live?: boolean; errorLog?: Pick<ErrorLogService, 'record'>; unsent?: IUnsentRepository;
+    newPeople?: { onSent(input: NewPersonSent): Promise<void> } } = {},
 ): NewYouthService {
   const fetchFn = opts.fetchFn ?? fetch;
   const live = opts.live === true;
@@ -209,6 +211,12 @@ export function makeNewYouthService(
     try { await opts.unsent!.finishRequest(id, result); } catch { await reqFailed(); }
   }
 
+  // L5 (G1-2, 5.1): the new person record. Never on an admin resend; never fails the Send.
+  async function tellNewPeople(actor: Actor, d: { firstName: string; lastName: string; grade: string; gender: 'm' | 'f' }, reqId?: string) {
+    try { await opts.newPeople?.onSent({ id: reqId ?? randomUUID(), firstName: d.firstName, lastName: d.lastName, grade: Number(d.grade), gender: d.gender, by: actor.id }); }
+    catch { /* onSent records its own failure */ }
+  }
+
   async function run(actor: Actor, input: unknown, retryId?: string, reqId?: string): Promise<NewYouthResult> {
       assertCan(actor, 'intake:write');
       const settings = await settingsRepo.getSettings();
@@ -269,6 +277,7 @@ export function makeNewYouthService(
         if (live && e instanceof AppError && e.statusCode === 502
           && await keep(retryId, e.code === 'ELVANTO_FORM_CHANGED' ? 'form-changed' : 'unreachable', { ...(input as object), send: data.send })
           && !retryId) {
+          await tellNewPeople(actor, data, reqId); // L5 decided 7: a kept send still makes the record
           throw new AppError(e.code, e.code === 'ELVANTO_FORM_CHANGED'
             ? 'The Elvanto form has changed, so nothing was sent. Saved for the admin to resend.'
             : "Couldn't reach Elvanto, so nothing was sent. Saved for the admin to resend.", 502);
@@ -296,6 +305,7 @@ export function makeNewYouthService(
       // RV-S-M1: free the id only when nothing can have landed; a partial send answers its stored result on repeat.
       if ([student, parent].some((o) => o === 'sent' || o === 'unconfirmed')) { recent.set(key, { at: now, result }); await finish(held, result); }
       else { recent.delete(key); await finish(held, null); } // a clear rejection: let the fixed retry through
+      if (!retryId && ([student, parent].some((o) => o === 'sent' || o === 'unconfirmed') || result.queued)) await tellNewPeople(actor, data, reqId);
       return result;
   }
 

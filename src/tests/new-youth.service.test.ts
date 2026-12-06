@@ -417,3 +417,110 @@ describe('sendBusConsent', () => {
     }
   });
 });
+
+describe('L5 T5: the new person hook (opts.newPeople.onSent)', () => {
+  const RID = '00000000-0000-4000-8000-0000000000aa';
+  const UUIDISH = expect.stringMatching(/^[0-9a-f-]{36}$/);
+  const hook = () => ({ onSent: vi.fn(async (_i: unknown) => {}) });
+  async function withKey<T>(fn: () => Promise<T>): Promise<T> {
+    const { randomBytes } = await import('node:crypto');
+    const old = [process.env.FIELD_ENCRYPTION_KEY, process.env.FIELD_ENCRYPTION_KEY_ID];
+    process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+    process.env.FIELD_ENCRYPTION_KEY_ID = 't1';
+    try { return await fn(); } finally {
+      for (const [k, v] of [['FIELD_ENCRYPTION_KEY', old[0]], ['FIELD_ENCRYPTION_KEY_ID', old[1]]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
+  }
+
+  it('posted: called once with the request id, names, grade, gender and the login', async () => {
+    const h = hook();
+    const svc = makeNewYouthService(await settingsWith('on'), { fetchFn: fakeFetch().fetchFn, live: true, newPeople: h });
+    await svc.send(LEADER, { ...INPUT, requestId: RID });
+    expect(h.onSent).toHaveBeenCalledTimes(1);
+    expect(h.onSent.mock.calls[0]![0]).toEqual({ id: RID, firstName: 'Alex', lastName: 'Test', grade: 8, gender: 'f', by: LEADER.id });
+  });
+
+  it('no request id: a fresh uuid', async () => {
+    const h = hook();
+    const svc = makeNewYouthService(await settingsWith('on'), { fetchFn: fakeFetch().fetchFn, live: true, newPeople: h });
+    await svc.send(LEADER, INPUT);
+    expect(h.onSent.mock.calls[0]![0]).toMatchObject({ id: UUIDISH });
+  });
+
+  it('unconfirmed (queued or not): called', async () => {
+    const h = hook();
+    const f = fakeFetch((url) => { if (url.includes(BRIS.studentFormId)) throw Object.assign(new Error('t'), { name: 'TimeoutError' }); return new Response('<p>OK-TEST</p>'); });
+    const svc = makeNewYouthService(await settingsWith('on'), { fetchFn: f.fetchFn, live: true, newPeople: h });
+    await svc.send(LEADER, INPUT);
+    expect(h.onSent).toHaveBeenCalledTimes(1);
+  });
+
+  it('kept 502 path: called; the admin resend is not', async () => {
+    await withKey(async () => {
+      const { InMemoryUnsentRepository } = await import('../repositories/in-memory');
+      const unsent = new InMemoryUnsentRepository();
+      const h = hook();
+      let down = true;
+      const ok = fakeFetch();
+      const fetchFn = (async (u: string, i?: RequestInit) => { if (down) throw new Error('down'); return ok.fetchFn(u, i); }) as unknown as typeof fetch;
+      const svc = makeNewYouthService(await settingsWith('on'), { fetchFn, live: true, unsent, newPeople: h });
+      await expect(svc.send(LEADER, INPUT)).rejects.toMatchObject({ statusCode: 502 });
+      expect(h.onSent).toHaveBeenCalledTimes(1);
+      down = false;
+      const rows = (await svc.unsentList(ADMIN)).rows;
+      await svc.unsentRetry(ADMIN, rows[0]!.id, {});
+      expect(h.onSent).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('not on a 502 that was not kept (no unsent repo)', async () => {
+    const h = hook();
+    const fn = vi.fn(async () => { throw new Error('down'); }) as unknown as typeof fetch;
+    const svc = makeNewYouthService(await settingsWith('on'), { fetchFn: fn, live: true, newPeople: h });
+    await expect(svc.send(LEADER, INPUT)).rejects.toMatchObject({ statusCode: 502 });
+    expect(h.onSent).not.toHaveBeenCalled();
+  });
+
+  it('not on dry run, repeat, validation error, or a double rejection with no unsent repo', async () => {
+    const h = hook();
+    const dry = makeNewYouthService(await settingsWith('on'), { fetchFn: fakeFetch().fetchFn, newPeople: h });
+    await dry.send(LEADER, INPUT);
+    const svc = makeNewYouthService(await settingsWith('on'), { fetchFn: fakeFetch().fetchFn, live: true, newPeople: h });
+    await svc.send(LEADER, INPUT);
+    expect((await svc.send(LEADER, INPUT)).repeat).toBe(true);
+    await expect(svc.send(LEADER, { ...INPUT, parentMobile: '12345' })).rejects.toMatchObject({ statusCode: 400 });
+    const rej = makeNewYouthService(await settingsWith('on'), { fetchFn: fakeFetch(() => new Response(studentHtml, { status: 200 })).fetchFn, live: true, newPeople: h });
+    expect(await rej.send(LEADER, { ...INPUT, firstName: 'Other' })).toMatchObject({ student: 'failed', parent: 'skipped' });
+    expect(h.onSent).toHaveBeenCalledTimes(1); // only the one live post
+  });
+
+  it('not on a rate-limit refusal', async () => {
+    const h = hook();
+    const svc = makeNewYouthService(await settingsWith('on'), { fetchFn: fakeFetch().fetchFn, live: true, newPeople: h });
+    for (let i = 0; i < 60; i++) await svc.send(LEADER, { ...INPUT, firstName: `Kid${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}` });
+    await expect(svc.send(LEADER, { ...INPUT, firstName: 'Last' })).rejects.toMatchObject({ statusCode: 429 });
+    expect(h.onSent).toHaveBeenCalledTimes(60);
+  });
+
+  it('a throwing hook does not fail the Send', async () => {
+    const h = { onSent: vi.fn(async () => { throw new Error('boom'); }) };
+    const svc = makeNewYouthService(await settingsWith('on'), { fetchFn: fakeFetch().fetchFn, live: true, newPeople: h });
+    expect(await svc.send(LEADER, INPUT)).toMatchObject({ student: 'sent', parent: 'sent' });
+  });
+
+  it('60 early posts do not block a Send (separate limiters)', async () => {
+    const { makeNewPersonService } = await import('../services/new-person.service');
+    const { InMemoryNewPersonRepository } = await import('../repositories/in-memory/new-person.repository');
+    const { InMemoryNoticeRepository, InMemoryLeaderRepository, InMemoryConnectionRepository } = await import('../repositories/in-memory');
+    const { RateLimiter } = await import('../utils/rate-limiter');
+    const settings = await settingsWith('on');
+    await settings.updateSettings({ ministryConfig: { ...(await settings.getSettings()).ministryConfig,
+      modules: { ...(await settings.getSettings()).ministryConfig.modules, newPersonEarly: 'on' } } } as any);
+    const np = makeNewPersonService({ repo: new InMemoryNewPersonRepository(), settings, leaders: new InMemoryLeaderRepository(),
+      connections: new InMemoryConnectionRepository(), notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) },
+      errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000) });
+    for (let i = 0; i < 60; i++) await np.early(GRADE, { requestId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, firstName: 'Avery', grade: 8, gender: 'f' });
+    const svc = makeNewYouthService(settings, { fetchFn: fakeFetch().fetchFn, live: true, newPeople: np });
+    expect(await svc.send(GRADE, INPUT)).toMatchObject({ student: 'sent' });
+  });
+});
