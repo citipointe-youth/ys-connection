@@ -9,7 +9,7 @@ describe('L2-SPA T1 shared CSS', () => {
     for (const c of ['ct-line', 'ct-dot', 'ct-ok', 'ct-wait', 'ct-none', 'ct-dnc', 'pe-row']) {
       expect(STYLE, c).toMatch(new RegExp(`\\.${c}\\b[^{]*\\{`));
     }
-    expect(STYLE).toMatch(/\.pe-row\{[^}]*min-height:44px/);
+    expect(STYLE).not.toMatch(/\.pe-row\{[^}]*min-height:44px/); // 6 Dec: compact UI, no 44 px
   });
 });
 

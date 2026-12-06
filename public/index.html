@@ -984,7 +984,7 @@ button.st{cursor:pointer;min-height:44px;font-weight:600}
 .ct-line{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);margin:0 0 8px}.ct-line svg{flex:none;width:16px;height:16px}
 .ct-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
 .ct-ok{background:var(--ok)}.ct-wait{background:var(--warn)}.ct-none{background:var(--ink-3)}.ct-dnc{background:var(--bad)}
-.pe-row{display:flex;align-items:center;gap:8px;min-height:44px}
+.pe-row{display:flex;align-items:center;gap:8px}
 .lk-tick{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}.lk-tick-sp{width:22px;flex:none}
 .lk-selall{font-size:13px;margin:2px 0 8px;min-height:36px;color:var(--ink-2)}
 .lk-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px}.lk-bulk>span{flex:1;font-weight:700;font-size:14px}
@@ -6740,7 +6740,7 @@ function _peWords(st) { return st === 'pending' ? ['wait', 'Waiting to send'] : 
 function _peValid(v) { return /^(?:\+?61|0)?4\d{8}$/.test(String(v || '').replace(/[\s-]/g, '')); } // mirrors link-rules.ts auMobile
 function _peSlotHtml(s, f) {
   const P = _PE && _PE.sid === s.id && _PE.field === f ? _PE : null, msg = P && P.msg ? `<div class="btn-err" role="alert">${esc(P.msg)}</div>` : '';
-  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" style="flex:1;min-width:0;min-height:44px" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
+  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
   const st = P ? P.state : ((s.phoneEdit && s.phoneEdit.open && s.phoneEdit.open[f]) || {}).status;
   if (!st) return '';
   const w = _peWords(st);
@@ -6753,6 +6753,7 @@ function _peDraw() {
 function _peOpen(field) {
   const s = _sdStudent, pe = s && s.phoneEdit;
   if (!pe || !pe.allowed || !pe.elvantoId) return;
+  if (_PE && (_PE.state === 'pending' || _PE.state === 'claimed')) return; // review I1: one edit in flight keeps its feedback
   _PE = { sid: s.id, eid: pe.elvantoId, field, id: null, state: 'edit', msg: '' }; // a retry starts empty: the number is retyped
   _peDraw();
   const i = document.getElementById('pe-in'); if (i) i.focus();
@@ -6770,7 +6771,7 @@ async function _peSend() {
     const r = await API.post('/link/batch', { sentAt: new Date().toISOString(), items: [{ kind: 'action', id: P.id, type: 'phoneEdit', payload: { personId: P.eid, field: P.field }, note: v, leaderId: null }] }, 25000, true);
     res = ((r && r.results) || []).find((x) => x && x.id === P.id) || null;
   } catch (e) {
-    if (_PE === P) { P.state = 'bad'; P.msg = e && e.status === 400 ? e.message || '' : ''; _peDraw(); }
+    if (_PE === P) { P.state = 'bad'; P.msg = e && e.status ? e.message || '' : 'Check your connection.'; _peDraw(); }
     return;
   }
   if (_PE !== P) return;
@@ -6784,7 +6785,8 @@ async function _pePoll(P) {
     await new Promise((ok) => setTimeout(ok, 3000));
     if (!S.user || _PE !== P) return;
     let a = null;
-    try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(P.id), true)) || [])[0] || null; } catch (e) { a = null; }
+    try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(P.id), true)) || [])[0] || null; }
+    catch (e) { if (e && e.status === 403 && _PE === P) { P.state = 'bad'; _peDraw(); _peReRead(P); return; } a = null; } // gate turned off
     if (!S.user || _PE !== P || !a) continue;
     if (a.status === 'pending' || a.status === 'claimed') { P.state = a.status; _peDraw(); continue; }
     P.state = a.status === 'sent' ? 'sent' : 'bad'; _peDraw();
