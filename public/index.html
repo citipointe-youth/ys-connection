@@ -5196,7 +5196,7 @@ async function submitAddLeader(btn) {
   return _once(btn, async () => { try {
     await API.post('/leaders', { fullName:name, gender, grades, requestId: _reqId(btn, [name, gender, grades]) });
     Cache.del('/leaders', '/connections', '/overview');
-    closeModal(); toast(_aS.gf.size || _aS.df.size || (_aS.lq && !name.toLowerCase().includes(_aS.lq)) ? 'Leader added. A filter may hide them: clear the filter or search to see them.' : 'Leader added'); await renderConnect();
+    closeModal(); toast(_aS.gf.size || _aS.df.size || (_aS.lq && !name.toLowerCase().includes(_aS.lq)) ? 'Leader added. A filter may hide them: clear the filter or search to see them.' : 'Leader added'); await _loadMissingLeaders(); await renderConnect(); // step 7 AD-X4: the fold count is fresh
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; } });
 }
 
@@ -5229,7 +5229,7 @@ function _missingLeadersHtml() {
 async function _missingLeaderAdd(i) {
   const r = ((_aS.missing && _aS.missing.rows) || [])[i];
   if (!r) return false;
-  if (!r.grade) { showAddLeader(); const el = globalThis.document && document.getElementById('ln'); if (el) el.value = r.firstName + ' ' + r.lastName; return false; }
+  if (!r.grade) { showAddLeader(); const el = globalThis.document && document.getElementById('ln'); if (el) el.value = r.firstName + ' ' + r.lastName; const g = globalThis.document && document.getElementById('lg'); if (g) g.value = r.gender || ''; return false; } // step 7 AD-X4: gender too
   // Runs inside busy() (no double tap); an error rethrows so busy shows it by the button.
   await API.post('/leaders', { requestId: _lkUuid(), fullName: r.firstName + ' ' + r.lastName, gender: r.gender || null, grades: [r.grade] });
   Cache.del('/leaders', '/connections', '/overview');
@@ -5513,7 +5513,7 @@ function renderConnectView() {
     <div class="ph">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div class="ph-title">Connect Setup ${helpTip('Search and connect are limited to your grade and gender. You can add students from other grades, but only ones matching your gender.')}</div>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
           ${canEdit?`<button class="btn btn-primary btn-sm" onclick="showAddLeader()">+ Add Leader</button>`:''}
           <button class="btn btn-secondary btn-sm" onclick="exportConnectCSV()" aria-label="Export connections to Excel">Export Excel</button>
           ${S.user.role !== 'quad' ? `<button class="btn btn-secondary btn-sm" onclick="showChangeOwnPassword()" aria-label="Change your password">Change Password</button>` : ''}

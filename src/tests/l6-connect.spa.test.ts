@@ -60,3 +60,23 @@ it('L6 T15: Connect draws the banner and the fold above the not-connected list',
   const { extractFn, loadIndexHtml } = await import('./helpers/extract-fn');
   expect(extractFn(loadIndexHtml(), 'renderConnectView')).toContain('${_newYearBanner(Date.now())}${_missingLeadersHtml()}\n    ${unallocDrop}');
 });
+
+// Step 7 AD-X4 / AD-?5: Add Leader from the fold prefills gender; a hand Add re-reads the fold; the header row wraps at 390.
+describe('step 7 AD-X4 and AD-?5', () => {
+  it('no grade: Add Leader opens with the name and the gender filled in', async () => {
+    const els: Record<string, any> = { ln: { value: '' }, lg: { value: '' } };
+    (globalThis as any).document = { getElementById: (id: string) => els[id] ?? null };
+    try {
+      const f = mk('admin'); await f._loadMissingLeaders();
+      expect(await f._missingLeaderAdd(1)).toBe(false);
+      expect(els.ln.value).toBe('Kim Sample');
+      expect(els.lg.value).toBe('female');
+    } finally { delete (globalThis as any).document; }
+  });
+  it('submitAddLeader re-reads the missing list before it redraws, and the Connect header buttons wrap', async () => {
+    const { extractFn, loadIndexHtml } = await import('./helpers/extract-fn');
+    const html = loadIndexHtml();
+    expect(extractFn(html, 'submitAddLeader')).toMatch(/await _loadMissingLeaders\(\);\s*await renderConnect\(\)/);
+    expect(extractFn(html, 'renderConnectView')).toContain('<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">\n          ${canEdit?');
+  });
+});
