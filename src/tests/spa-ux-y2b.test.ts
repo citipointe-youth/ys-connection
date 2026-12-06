@@ -134,9 +134,8 @@ describe('T13 grade 6 is a junior year when the ministry has it', () => {
 
 describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
   const load = (modules: any) => {
-    const f = loadFns(['_setupModuleMode', '_setupSetModule', '_setupElvantoModulesHtml', '_nyModeOf'],
+    const f = loadFns(['_setupModuleMode', '_setupSetModule', '_setupElvantoModulesHtml', '_nyModeOf', '_setupSw'],
       `const _SETUP_ELVANTO = ${html.match(/const _SETUP_ELVANTO = (\[[\s\S]*?\n\]);/)![1]};
-       const _SETUP_SWITCHES = ${html.match(/const _SETUP_SWITCHES = (\[[\s\S]*?\n\]);/)![1]};
        let _setupDraft = { modules: ${JSON.stringify(modules)} };
        function _setupRerender() {}
        function helpTip(t) { return '<tip>' + t + '</tip>'; }
@@ -150,17 +149,23 @@ describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
     expect(f._setupModuleMode({ newYouthForms: 'on' }, 'flows')).toBe('off');
     expect(f._setupModuleMode({}, 'checkin')).toBe('off');
   });
-  it('shows four selects with plain labels, admin marked Admin only', () => {
+  it('shows Live Elvanto link and four plain switches; a stored admin reads ticked (L6 AD-?2 A)', () => {
     const { f } = load({});
-    const out = f._setupElvantoModulesHtml({ newYouthForms: 'admin' });
-    for (const label of ['New person', 'Check-in', 'Lifegroup report', 'Flow steps']) expect(out).toContain(label);
-    expect(out.match(/<select/g)).toHaveLength(4);
-    expect(out.match(/selected/g)).toHaveLength(4); // each shows the inherited admin
-    expect(out).toContain('Admin only');
-    // Modular setup: the four switchboard keys are checkboxes, on unless stored false.
-    for (const label of ['Live Elvanto link', 'Public consent form', 'Digest email', 'Camp']) expect(out).toContain(label);
-    expect(out.match(/type="checkbox" id="setup-\w+" checked/g)).toHaveLength(4);
-    expect(f._setupElvantoModulesHtml({ camp: false })).not.toMatch(/id="setup-camp" checked/);
+    const out = f._setupElvantoModulesHtml({ newYouthForms: 'admin', checkin: 'admin', lifegroupReport: 'on', flows: 'admin' });
+    for (const label of ['Live Elvanto link', 'New person', 'Check-in', 'Lifegroup report', 'Flow steps']) expect(out).toContain(label);
+    expect(out).not.toContain('<select');
+    expect(out).not.toContain('Admin only');
+    expect(out.match(/id="setup-\w+" +checked/g)).toHaveLength(5);
+    expect(f._setupElvantoModulesHtml({ liveLink: false })).not.toMatch(/id="setup-liveLink" +checked/);
+    // L5 S13: Grade and gender first is a sub-switch of New person, ticked only when stored 'on', greyed while New person is off
+    const early = f._setupElvantoModulesHtml({ newYouthForms: 'on', newPersonEarly: 'on' });
+    expect(early.indexOf('setup-newPersonEarly')).toBeGreaterThan(early.indexOf('setup-newYouthForms'));
+    expect(early.indexOf('setup-newPersonEarly')).toBeLessThan(early.indexOf('setup-checkin'));
+    expect(early).toMatch(/id="setup-newPersonEarly" +checked/);
+    expect(early).toContain(`this.checked ? 'on' : 'off'`);
+    const off = f._setupElvantoModulesHtml({ newYouthForms: 'off', newPersonEarly: 'on' });
+    expect(off).toMatch(/id="setup-newPersonEarly" +disabled/);
+    expect(off).toContain('Needs New person');
   });
   it('changing one writes all four, so the others do not move by inheritance', () => {
     const body = `${extractFn(html, '_setupSetModule')}\n${extractFn(html, '_setupModuleMode')}\n${extractFn(html, '_nyModeOf')}`;
@@ -169,8 +174,9 @@ describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
       let _setupDraft = { modules: ${JSON.stringify(md)} }; function _setupRerender() {}
       ${body}
       _setupSetModule(${JSON.stringify(key)}, ${JSON.stringify(val)}); return _setupDraft.modules;`)();
-    expect(run({ newYouthForms: 'admin', checkin: 'admin', lifegroupReport: 'admin', flows: 'admin' }, 'newYouthForms', 'on')).toMatchObject({ newYouthForms: 'on', checkin: 'admin', lifegroupReport: 'admin', flows: 'admin' });
-    expect(run({ newYouthForms: 'on', checkin: 'on', lifegroupReport: 'on', flows: 'on' }, 'flows', 'off')).toMatchObject({ newYouthForms: 'on', checkin: 'on', lifegroupReport: 'on', flows: 'off' });
+    // L6 AD-?2 A: the switch passes true/false and every screen is written on/off (a stored admin becomes on).
+    expect(run({ newYouthForms: 'admin', checkin: 'admin', lifegroupReport: 'off', flows: 'admin' }, 'newYouthForms', true as any)).toEqual({ newYouthForms: 'on', checkin: 'on', lifegroupReport: 'off', flows: 'on' });
+    expect(run({ newYouthForms: 'on', checkin: 'on', lifegroupReport: 'on', flows: 'on' }, 'flows', false as any)).toEqual({ newYouthForms: 'on', checkin: 'on', lifegroupReport: 'on', flows: 'off' });
   });
   // Y4 (SPEC Y4) supersedes T10 here: the settings file never carries the four Elvanto switches (settings-file.spa.test.ts).
   it('the settings file download leaves the four values out', () => {

@@ -49,7 +49,7 @@ describe('JS3: stored rows still parse; one preset', () => {
 
 describe('JS4 (2026-10-27): Youth Setup draws no Start-from row and no layout button; Login style reads the live state', () => {
   const HTML = loadIndexHtml();
-  const fnsOf = ['_youthSetupBody', '_setupCard', '_loginStyleOf', '_setupNoticesHtml'];
+  const fnsOf = ['_youthSetupBody', '_setupCard', '_loginStyleOf', '_setupNoticesHtml', '_setupSw']; // L6 AD-X3
   function body(users: unknown[], over: object = {}) {
     const cfg = MinistryConfigSchema.parse({ modules: LIVE_MODULES, logins: { simple: true }, ...over });
     const f = loadFns(fnsOf, `

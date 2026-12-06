@@ -33,10 +33,12 @@ const SettingsPatchSchema = z.object({
   // Modular setup: a save that turns Intakes off (itself, or through New person form / Live Elvanto link) runs onIntakeOff,
   // which deletes the waiting intake rows, so it needs this flag (the SPA sends it once the admin confirms).
   confirmIntakeOff: z.boolean().optional(),
+  // L6 BK-?2 A: the updatedAt the client's draft was read at; a save after another device's save is refused (409).
+  expectUpdatedAt: z.string().max(40).optional(),
 });
 
 const LOGIN_STYLE_MSG = 'Pick a Login style in Youth Setup: Junior/Senior, or Oversight and leaders.';
-const CHANGED_MSG = 'Someone else changed this. Reload Youth Setup.';
+const CHANGED_MSG = 'Setup changed on another device. Reload.'; // L6: one message for both stale checks
 export const INTAKE_OFF_MSG = 'Turning Intakes off deletes waiting intake rows.';
 
 // P11: Check forms runs on the Youth Setup draft (not yet saved), validated by the same allow-list fields before any fetch.
@@ -115,9 +117,15 @@ export function makeSettingsService(
 
     async update(actor, input) {
       assertCan(actor, 'admin:manage');
-      const patch = SettingsPatchSchema.parse(input);
-
+      const { expectUpdatedAt, ...patch } = SettingsPatchSchema.parse(input);
       const ministryConfigPatch = patch.ministryConfig as Record<string, unknown> | undefined;
+      // One read serves the expectUpdatedAt check and the ministryConfig merge below.
+      const current = expectUpdatedAt !== undefined || ministryConfigPatch !== undefined ? await repo.getSettings() : null;
+      // ponytail: read-then-write in one process; a SQL "where updated_at = $1" if two writers ever race inside one request
+      if (expectUpdatedAt !== undefined && Date.parse(current!.updatedAt) !== Date.parse(expectUpdatedAt)) {
+        throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
+      }
+
       if (ministryConfigPatch) {
         const branding = ministryConfigPatch['branding'] as Record<string, unknown> | undefined;
         // logoImage is a client-baked data URI (crop tool output) — no server-side
@@ -163,8 +171,7 @@ export function makeSettingsService(
       let intakeOff = false;
 
       if (ministryConfigPatch !== undefined) {
-        const current = await repo.getSettings();
-        const cur = current.ministryConfig;
+        const cur = current!.ministryConfig;
         if ((base?.simple !== undefined && base.simple !== cur.logins.simple)
           || (base?.prayers !== undefined && base.prayers !== cur.modules.prayers)) {
           throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
@@ -219,13 +226,14 @@ export function makeSettingsService(
         rolesJustDisabled = OPTIONAL_ROLES.filter((r) => before?.[r] !== false && after[r] === false);
       }
 
-      if (Object.keys(patch).length > 0) {
+      const auditKeys = Object.keys(patch);
+      if (auditKeys.length > 0) {
         await audit.save({
           id: generateId(),
           action: 'settings-update',
           performedBy: actor.displayName,
           performedAt: new Date().toISOString(),
-          detail: `Settings updated: ${Object.keys(patch).join(', ')}`,
+          detail: `Settings updated: ${auditKeys.join(', ')}`,
         });
       }
 

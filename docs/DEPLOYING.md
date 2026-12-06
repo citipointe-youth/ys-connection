@@ -142,7 +142,7 @@ Expected result: the page "Set up the app" shows a list of checks.
 
 [Screenshot: 10 app-setup-checklist — the checklist with fake values]
 
-WARNING: The app shows each generated value only until you reload the page. Copy each value to your password manager and to Vercel. If the app already has data, do not replace `FIELD_ENCRYPTION_KEY`.
+WARNING: The app keeps each generated value in this browser tab for a maximum of one hour. Do not rely on it. Copy each value to your password manager and to Vercel now. If the app already has data, do not replace `FIELD_ENCRYPTION_KEY`.
 
 If you pasted the console's setup block in step 3, these rows show as done. Skip steps 2 to 6.
 

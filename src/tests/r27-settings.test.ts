@@ -89,8 +89,8 @@ describe('Login style: one control for Junior/Senior or Oversight and leaders', 
     expect(f._applyLoginStyle(JSON.parse(JSON.stringify(BRISBANE)), 'junior-senior')).toEqual({ ...BRISBANE });
   });
   it('Notices is a checkbox, offered only for Junior/Senior', () => {
-    expect(f._setupNoticesHtml({ notices: 'on' }, 'junior-senior')).toMatch(/type="checkbox" id="setup-notices" checked/);
-    expect(f._setupNoticesHtml({}, 'junior-senior')).toMatch(/id="setup-notices"  onchange/);
+    expect(f._setupNoticesHtml({ notices: 'on' }, 'junior-senior')).toMatch(/type="checkbox"[^>]* id="setup-notices" checked/); // L6 AD-X3: a switch row
+    expect(f._setupNoticesHtml({}, 'junior-senior')).toMatch(/id="setup-notices" +onchange/);
     expect(f._setupNoticesHtml({ notices: 'on' }, 'oversight-leaders')).toBe('');
   });
   it('the old controls are gone from Youth Setup', () => {

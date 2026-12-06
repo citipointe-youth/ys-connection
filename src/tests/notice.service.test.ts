@@ -91,3 +91,18 @@ describe('container wires notices, default off', () => {
     await expect(services.notice.send(A('admin'), { title: 't', body: 'b', recipients: ['b79'] })).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
   });
 });
+
+describe('L5 T11 S3: new person feed rows', () => {
+  it('newp rows: hidden from admin and all-quad oversight, shown to the quad and its quad oversight, listed with Notices off', async () => {
+    const { feedNotice } = await import('../core/entities/notice');
+    const { repo, svc } = make('off');
+    await repo.save(feedNotice({ kind: 'newp', key: 'r1', ref: '00000000-0000-4000-8000-00000000000a', recipients: ['g79'], title: 'New person', body: 'Avery, Grade 8' }, NOW));
+    await repo.save(feedNotice({ kind: 'newp_nudge', toUserId: 'oversight-g79', key: 'g79:2026-10-14', title: 'New people not connected', body: '1 from last night.' }, NOW));
+    const kinds = async (a: Actor) => (await svc.list(a)).map((n) => n.kind).sort();
+    expect(await kinds(A('quad', 'g79'))).toEqual(['newp']);
+    expect(await kinds(A('oversight', 'g79'))).toEqual(['newp', 'newp_nudge']);
+    expect(await kinds(A('quad', 'b79'))).toEqual([]);
+    expect(await kinds(A('admin'))).toEqual([]);
+    expect(await kinds(A('oversight'))).toEqual([]);
+  });
+});

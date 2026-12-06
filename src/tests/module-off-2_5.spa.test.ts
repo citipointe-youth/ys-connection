@@ -40,7 +40,10 @@ describe('2.5 OFF-nav', () => {
         const base = navWithModules(role, NAV_ON);
         const owned = [PAGE[k]].filter((i) => Object.values(base).flat().includes(i));
         if (role === 'admin') admin = owned.length === 1;
-        expectSubtraction(base, navWithModules(role, { ...NAV_ON, [k]: 'off' }), owned);
+        // L5 CI-X1: Check-in off brings New person back into More (with it on, New person is on the door).
+        const gone = navWithModules(role, { ...NAV_ON, [k]: 'off' });
+        if (k === 'checkin') for (const s of Object.keys(gone) as (keyof typeof gone)[]) gone[s] = gone[s].filter((i) => base[s].includes(i) || i !== 'new-youth');
+        expectSubtraction(base, gone, owned);
         if (!owned.length) expect(navWithModules(role, { ...NAV_ON, [k]: 'off' })).toEqual(base); // e.g. a junior leader has no Flow steps
       }
       expect(admin, 'the admin login had the owned page, so the test proves something').toBe(true);

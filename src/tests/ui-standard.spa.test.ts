@@ -47,9 +47,9 @@ describe('shared markup', () => {
     expect(html).not.toContain('position:absolute;bottom:8px;right:8px');
     expect(html).not.toContain('class="el-row');
     expect(html).toMatch(/\.pill,\.chip,\.lk-tag,\.lk-nl,\.lk-od,\.lk-chip,\.badge\{/);
-    // Fix 2: Accounts rows are one line (name left, pill + icons right), no icon-only footer band
-    expect(html).toContain('<div class="li rc rc-row${acctGenderClass}">');
-    expect(html).toMatch(/\.rc\.rc-row\{display:flex;flex-wrap:wrap;align-items:center/);
+    // Fix 2, L6 AD-Q1: Accounts rows are one line (.acc-row: name, username, status, actions)
+    expect(html).toContain('<div class="li acc-row${gc}">');
+    expect(html).toMatch(/\.acc-row\{display:flex;flex-wrap:wrap;align-items:center/);
   });
   it('fix19 deadspace: a lone card action shares the last meta row; Health cards open on tap; Admin tabs wrap', () => {
     expect(html).toMatch(/\.rc\{display:flex;flex-wrap:wrap;[^}]*padding:var\(--s3\) var\(--s4\)/);
@@ -59,7 +59,7 @@ describe('shared markup', () => {
     expect(html).toContain('.rc:has(>.rc-foot>:only-child):not(:has(.ik-mis)):not(:has(.lk-blk))>.rc-foot{grid-column:2;grid-row:2/span 6;align-self:end;margin:var(--s1) 0 0}');
     // L4 T7: Health is a Students view of studentRow rows (l4-rows.spa); no Profile-only footer band
     expect(html).not.toContain(`\${icS('id')} Profile</button></div>`);
-    expect(html).toContain('.rc-icons>.chip{order:9}');
+    expect(html).not.toContain('.rc-icons>'); // L6 AD-Q1: Accounts rows are .acc-row now
     expect(html).toContain('.admin-tabs{flex-wrap:wrap}');
   });
 });

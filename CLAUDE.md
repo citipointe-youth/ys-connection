@@ -27,7 +27,7 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 | Config | `src/core/ministry-config.ts` (`ministryConfig`, `L(key)`, `modules.*`) | `docs/areas/setup-locations.md` |
 | Elvanto link | `link.service.ts`, `sync.service.ts`, `link-rules.ts`, `core/link-contract.ts` (`LINK_REV`), `supabase.link.ts`, SPA `/* ── LINK MODULE ── */` | `docs/areas/elvanto-link.md`, `link-contract-revs.md` |
 | Consent / flows / intake | `link-intake.service.ts`, `dnc.ts`, `supabase.link-consent.ts` | `docs/areas/consent-flows.md` |
-| New person | `new-youth.service.ts`, `elvanto-forms.ts`, SPA `/* NEW-YOUTH */` | `docs/areas/new-person.md` |
+| New person | `new-youth.service.ts`, `elvanto-forms.ts`, `new-person.service.ts` + `new-person-rules.ts` (the G1 record, 0065), SPA `/* NEW-YOUTH */` (`_ny*`, `_np*`) | `docs/areas/new-person.md` |
 | Bus | `bus.service.ts`, `bus-logic.ts`, `bus-plan.ts`, `services/routing/`, `supabase.bus.ts`, SPA `/* ── BUS MODULE ── */` | `docs/areas/bus.md` |
 | Connection Audit / import | `connection-audit.service.ts`, `audit-*.ts`, `import.service.ts`, `aggregates.ts`, `terms.ts`, SPA `/* ── CA MODULE … ── */` | `docs/areas/connection-audit-import.md` |
 | Error log / reconcile | `error-log.service.ts`, `error-log-text.ts`, `reconcile.service.ts` | `docs/areas/error-log-reconcile.md` |
@@ -46,7 +46,7 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 - Link contract (`LINK_REV` 29; capabilities are read tolerantly: unknown types dropped, missing = off, a console may omit types; push rows stay strict): bump `LINK_REV` in `core/link-contract.ts`; ship YS first, then the console; frozen fixtures in `src/tests/fixtures/elvanto-link/` (11.1 keeps byte copies). `MIN_CONSOLE_REV` (12) rises only once every console runs the new rev.
 - New writers ship live: no practice/shadow stage, no operator first-click lock (operator 2026-10-15). Claude still never writes to live Elvanto or the prod DB itself, never applies migrations with the Supabase MCP, and never tests destructive admin actions against prod (use `PERSISTENCE=memory`).
 
-**Migrations**: next is `0065` (check `ls supabase/migrations/*.sql | tail -1`); 4-digit, additive only, never edit a shipped file, no `create index concurrently`, bump `LATEST_MIGRATION` in `src/core/schema-version.ts` (a test enforces it). 3-digit numbers in old docs are folded into `0001`.
+**Migrations**: next free is `0067` (`0065` L5 new person, `0066` L7 bus car log; check `ls supabase/migrations/*.sql | tail -1`); 4-digit, additive only, never edit a shipped file, no `create index concurrently`, bump `LATEST_MIGRATION` in `src/core/schema-version.ts` (a test enforces it). 3-digit numbers in old docs are folded into `0001`.
 
 **New top-level API route**: register in all three of `router.ts`, `vercel.json` `routes[]` regex, `public/sw.js` `API_RE` (`route-registration.test.ts` checks), then `curl` it after deploy for a JSON 401.
 

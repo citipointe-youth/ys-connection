@@ -52,12 +52,12 @@ describe('route guard and dispatch', () => {
 describe('Youth Setup', () => {
   const body = (idChecks: 'on' | 'off', extra = {}) => {
     const cfg = MinistryConfigSchema.parse({ modules: { idChecks }, ...extra });
-    const fns = ['esc', '_youthSetupBody', '_setupCard', '_setupElvantoModulesHtml', '_setupFlowHiddenHtml', '_setupIntakeHtml', '_setupModuleMode', '_nyModeOf', '_setupElvCardHtml', '_loginStyleOf', '_setupNoticesHtml', '_modOn'];
+    const fns = ['esc', '_youthSetupBody', '_setupCard', '_setupElvantoModulesHtml', '_setupFlowHiddenHtml', '_setupIntakeHtml', '_setupModuleMode', '_nyModeOf', '_setupElvCardHtml', '_loginStyleOf', '_setupNoticesHtml', '_modOn', '_setupSw', '_setupNeed']; // L6 AD-X3: switch rows
     const constOf = (name: string) => { const i = HTML.indexOf('\nconst ' + name + ' = ') + name.length + 10; return new Function('return ' + HTML.slice(i, HTML.indexOf('];', i) + 1))(); };
     // Anything the card calls that is not listed is an inert stub (same approach as baseline-modules.spa.test.ts).
     const env: Record<string, any> = {
       S: { user: { role: 'admin' }, settings: {} }, _setupDraft: cfg, _ensureSetupDraft: () => {}, _setupOpen: {}, _setupFlowSteps: [], MINISTRY_CONFIG_DEFAULTS_CLIENT: cfg,
-      _SETUP_ELVANTO: constOf('_SETUP_ELVANTO'), _SETUP_SWITCHES: constOf('_SETUP_SWITCHES'), _DAY_NAMES: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      _SETUP_ELVANTO: constOf('_SETUP_ELVANTO'), _SETUP_NEEDS: {}, _DAY_NAMES: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       _logoModeOverride: null, _setupElv: null, helpTip: () => '', userGrades: () => [], _serviceDayName: () => 'Friday',
     };
     const stub: any = () => '';

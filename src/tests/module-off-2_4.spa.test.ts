@@ -76,9 +76,9 @@ const spa = (role: string, patch: Record<string, unknown>, names: string[], extr
 describe('OFF-nav: Live Elvanto link off subtracts exactly the link ids (its sub-modules follow it)', () => {
   // liveLink owns the Admin tab; the link screens, New person, the intake page and Connection Audit go with it because
   // resolveModules turns them off.
-  const CASCADE = ['link-checkin', 'link-groups', 'link-flows', 'link-intake', 'new-youth'];
+  const CASCADE = ['link-checkin', 'link-groups', 'link-flows', 'link-intake', 'new-youth', 'tonight']; // L6 CI-X3: Tonight follows the link screens
   it('module-owners.json records the liveLink and consentsHub ids', () => {
-    expect((OWNERS as Record<string, string[]>).liveLink).toEqual(['link', 'link-admin']);
+    expect((OWNERS as Record<string, string[]>).liveLink).toEqual(['link', 'link-admin', 'tonight']); // L6 CI-X3
     expect((OWNERS as Record<string, string[]>).consentsHub).toEqual(['link-intake']);
   });
   for (const role of ROLES) {
@@ -87,12 +87,12 @@ describe('OFF-nav: Live Elvanto link off subtracts exactly the link ids (its sub
       const present = new Set(Object.values(base).flat());
       // Connection Audit needs Flows, so its ca-* nav ids go too.
       const owned = ['link', ...CASCADE, ...[...present].filter((i) => i.startsWith('ca-'))].filter((i) => present.has(i));
-      if (role === 'admin') expect(owned).toContain('link');
+      if (role === 'admin') expect(owned).toContain('link-checkin'); // L6 AD-X6: no link Admin tab; the link page is a row in Is it working?
       expectSubtraction(base, navWithModules(role, LINK_OFF), owned);
     });
   }
-  it('bus-only (HUB1) leaves the Elvanto link tab in place', () => {
-    expect(navWithModules('admin', BUS_ONLY).adminTabs).toContain('link');
+  it('bus-only (HUB1) leaves the four Admin tabs in place (L6 AD-X6)', () => {
+    expect(navWithModules('admin', BUS_ONLY).adminTabs).toEqual(['working', 'accounts', 'youthsetup', 'startyear']);
   });
 });
 

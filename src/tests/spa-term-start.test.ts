@@ -16,7 +16,7 @@ describe('Login Activity helpers', () => {
   const fns = loadFns([
     '_laLastMs', '_laOrder', '_laFilterUsers', '_laLoginsLast30', '_laFmtBrisbane', '_laRelTime', '_laGroup',
   ]);
-  const u = (name: string, hist?: any, role = 'grade') => ({ displayName: name, role, loginHistory: hist });
+  const u = (name: string, hist?: any, role = 'leader') => ({ displayName: name, role, status: 'active', loginHistory: hist }); // L6 AD-Q6: personal logins only
 
   it('formats Brisbane time with year', () => {
     expect(fns._laFmtBrisbane('2026-10-02T05:05:00Z')).toBe('2 Oct 2026, 3:05 pm');
