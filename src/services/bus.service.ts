@@ -133,6 +133,8 @@ const NewGuest = z.object({
 const BUS_NEEDS_DROP = 'A bus needs its drop-off address';
 const BUS_NOT_RUNNING = "That bus isn't running tonight";
 const NO_BUS_NO_HOME = 'Add a home address first: tap their name on Students'; // simplicity: one message for "no bus, no home"
+/** Step-6 thermo #8: lift tells "no bus, no home" apart by type, never by the message text. */
+class NoBusNoHomeError extends BadRequestError {}
 /** BUS-2: a person's most recently used home (non-bus) address. */
 const latestHome = (owned: BusAddress[]) => owned.filter((a) => !a.vehicleId).sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))[0];
 /** BUS-2: a charter bus (one drop-off, never solved, no gender rule). Absent kind = car. */
@@ -670,7 +672,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const addr = v.addressId || v.newAddress || v.busRunVehicleId ? await resolveAddress(owner, v, run) : null;
     const existing = (await bus.listRunRiders(run.id)).find((r) => (v.studentId ? r.studentId === v.studentId : r.guestId === v.guestId));
     const seat = addr ? busPatch(existing ?? { runVehicleId: null }, addr, await bus.listRunVehicles(run.id), await bus.listAddresses(owner)) : {}; // BUS-2
-    if (!seat) throw new BadRequestError(NO_BUS_NO_HOME);
+    if (!seat) throw new NoBusNoHomeError(NO_BUS_NO_HOME);
     // Re-adding someone who was taken off tonight revives their "not riding" row (unique per run+person).
     const revive = async (r: BusRunRider) => (r.notRiding
       ? { ...OFF_CAR, notRiding: false, noShow: false, droppedAt: null, droppedBy: null, droppedElsewhere: null, addedBy: await whoLabel(ctx), addedAt: nowIso() } : {});
@@ -1090,7 +1092,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const owner = r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! };
       const addr = await resolveAddress(owner, await consentWhere(v, owner), run);
       const seat = busPatch(r, addr, await bus.listRunVehicles(run.id), await bus.listAddresses(owner)); // BUS-2
-      if (!seat) throw new BadRequestError(NO_BUS_NO_HOME);
+      if (!seat) throw new NoBusNoHomeError(NO_BUS_NO_HOME);
       const saved = await bus.saveRunRider({ ...r, addressId: addr.id, ...seat });
       const rv = saved.runVehicleId ? (await bus.listRunVehicles(run.id)).find((x) => x.id === saved.runVehicleId && x.running) : undefined;
       if (rv) await reorderCar(c, run, rv); // a new address can change the best stop order
@@ -1622,7 +1624,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const addressId = (await bus.listAddresses({ studentId }))[0]?.id; // newest lastUsedAt first; none = placed bare (Fix address)
       try { await placeRider(ctx, run, { studentId, ...(addressId ? { addressId } : {}) }); } catch (e) {
         // Design 5.2 (review-L7 #2): a bus row with that bus off and no home address = placed bare, not refused.
-        if (!(e instanceof BadRequestError) || e.message !== NO_BUS_NO_HOME) throw e;
+        if (!(e instanceof NoBusNoHomeError)) throw e;
         await placeRider(ctx, run, { studentId });
       }
       await bus.setLiftNeeded(run.id, studentId);
