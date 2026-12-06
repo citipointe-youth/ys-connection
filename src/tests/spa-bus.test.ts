@@ -2269,7 +2269,7 @@ describe('L7 T10 car log card', () => {
     expect(h.match(/class="alert al-warn"/g)).toHaveLength(3);
     expect(h).toContain('One leader alone with one rider');
     expect(h).toContain('No female adult in the car');
-    expect(h).toContain('No bus consent 2026: &lt;img src=x onerror=alert(1)&gt;');
+    expect(h).toContain('&lt;img src=x onerror=alert(1)&gt;: no bus consent 2026');
     expect(h).not.toContain('<img');
     expect(h.match(/Log info/g)).toHaveLength(3);
     expect(h).not.toContain('maxlength="300"');
