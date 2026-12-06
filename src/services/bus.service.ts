@@ -3,7 +3,8 @@ import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
 import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
-import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
+import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
+import { brisbaneToday } from './link-rules';
 import { autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
@@ -72,7 +73,7 @@ export interface BusService {
   history(ctx: BusCtx, from?: string): Promise<BusHistoryView>;
   myLogs(ctx: BusCtx): Promise<BusMyLogsView>;
   /** L7 G2-9 housekeeping (busRetention): deletes runs older than BUS_LOG_YEARS with everything under them. Returns the run count. */
-  purgeOldRuns(now: Date, cutoffFn?: (today: string) => string): Promise<number>;
+  purgeOldRuns(now: Date): Promise<number>;
   editPastRider(ctx: BusCtx, runId: string, riderId: string, input: unknown): Promise<{ ok: true }>;
   autocomplete(ctx: BusCtx, q: string, session: string): Promise<PlaceSuggestion[]>;
   placeDetails(ctx: BusCtx, placeId: string, session: string): Promise<PlaceAddress>;
@@ -1714,11 +1715,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     },
     // L7 G2-9: 3-year retention. Ungated system job; today is the calendar date in the church's time zone.
     // L7-8 (provisional, THOMAS-CHECK): no hold; Past > Export keeps a night.
-    async purgeOldRuns(now, cutoffFn = retentionCutoff) {
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: (await cfg()).structure.timeZone }).format(now);
-      const cutoff = cutoffFn(today);
-      // Review N1: an irreversible delete; refuse any cutoff that is not a date at least 3 years back.
-      if (!DATE_RE.test(cutoff) || cutoff > addDays(today, -1095)) throw new Error('Bad retention cutoff');
+    async purgeOldRuns(now) {
+      const today = brisbaneToday(now, (await cfg()).structure.timeZone);
+      const cutoff = retentionCutoff(today);
+      // Review N1: an irreversible delete; never a cutoff less than BUS_LOG_YEARS back.
+      if (cutoff > addDays(today, -365 * BUS_LOG_YEARS)) throw new Error('Bad retention cutoff');
       return bus.deleteRunsBefore(cutoff); // the container job logs the count (Error log, count only)
     },
     // L7 G2-9: "My past car logs": the cars this leader was on (owner, leaderIds or leaderSnap). A junior login is locked

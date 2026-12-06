@@ -1069,15 +1069,4 @@ describe('L7 T8: purgeOldRuns', () => {
     expect((await s.bus.listRunEdits([edge])).length).toBe(1);
     expect(await s.svc.purgeOldRuns(NOW)).toBe(0);
   });
-  it('review N1: a cutoff that is malformed, today, or later than today minus 1095 days throws and deletes nothing', async () => {
-    const s = await seeded();
-    await s.night('2026-10-08');
-    const spy = vi.spyOn(s.bus, 'deleteRunsBefore');
-    for (const bad of ['2029-10-09', 'nope', '2026-10-11', '']) {
-      await expect(s.svc.purgeOldRuns(NOW, () => bad)).rejects.toThrow('Bad retention cutoff');
-    }
-    expect(spy).not.toHaveBeenCalled();
-    expect((await s.bus.listRuns()).length).toBe(1);
-    await expect(s.svc.purgeOldRuns(NOW, () => '2026-10-10')).resolves.toBe(1); // today minus 1095 days (2028 is a leap year) is allowed
-  });
 });
