@@ -2073,7 +2073,7 @@ describe('F3 flow steps', () => {
     const h = boss([row(1, { dnc: true, consent: 'contact', mobile: '0412345678' })]);
     h.fns._lkOpenStep(F(1));
     const sheet = h.calls.modals[0]!;
-    expect(sheet).toContain('DO NOT CONTACT');
+    expect(sheet).toContain('Do not contact'); // L4 T5 (RW-?2 B): the banner reads in sentence case
     expect(sheet).not.toContain('sms:');
     expect(sheet).not.toContain('_lkStepSend');
     expect(sheet).toContain('0412 345 678');
