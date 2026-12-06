@@ -320,7 +320,7 @@ export async function buildContainer(): Promise<Container> {
     students, leaders, connections,
     serviceSessions, serviceAttendance,
     lifegroups, lifegroupWeeks, lifegroupAttendance,
-    imports, audit, connectionAudits,
+    imports, audit, connectionAudits, link,
   );
   // Always live (owner 2026-10-12: the ELVANTO_FORMS_LIVE gate was removed; test sends are deleted in Elvanto).
   // Local dev and preview deployments send real forms too.

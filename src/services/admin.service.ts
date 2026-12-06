@@ -16,6 +16,7 @@ import type {
   IAuditRepository,
   IConnectionAuditRepository,
 } from '../repositories/interfaces/entity-repositories';
+import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { Actor } from '../core/entities/user';
 import type { AdminAuditEntry } from '../core/entities/settings';
 import { generateId } from '../utils/id';
@@ -69,6 +70,7 @@ export function makeAdminService(
   imports: IImportRepository,
   audit: IAuditRepository,
   connectionAudits: IConnectionAuditRepository,
+  link: Pick<ILinkRepository, 'roster' | 'setMatches' | 'settleCreate'>,
 ): AdminService {
   // Wipe all attendance/connection data in FK-safe order (children before
   // parents). Each call is a single bulk DELETE, so this stays well within the
@@ -99,6 +101,11 @@ export function makeAdminService(
       const savedAudits = await connectionAudits.findAll();
       await Promise.all(savedAudits.map((a) => connectionAudits.delete(a.id)));
       await connectionAudits.deleteAllSources();
+      // L6 AD-B1: every student is gone, so release each roster match and Create claim (a re-import must not inherit an
+      // old studentId). A sticky DNC re-attaches by rule on the next push (fails closed), so nothing DNC-specific here.
+      const matched = (await link.roster()).filter((r) => r.studentId);
+      if (matched.length) await link.setMatches(matched.map((r) => ({ personId: r.personId, studentId: null, match: 'none' as const })));
+      for (const r of matched) await link.settleCreate(r.personId, null);
       await writeAudit(audit, actor, 'reset', 'Full data reset — students, leaders, connections, services, lifegroup and connection audit data cleared');
       invalidateOverviewCache();
       invalidateTrendsCache();
