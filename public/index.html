@@ -4269,7 +4269,7 @@ function _ncMarkHtml(list, cfg) {
     return `<div class="pe-row" style="flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span style="flex:1;min-width:140px"><b>${esc(nm)}</b> <span class="lk-d">${esc(sub)}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_stuOpen(${_icJs(s.id)})">Open in YS</button>${go}</div>`;
   };
   const on = !!mc.hideUnmarkedPhones, n = un.length;
-  return `<details style="margin:0 0 var(--s3)"><summary class="lk-sec" style="min-height:44px;cursor:pointer">No consent mark (${n})</summary>`
+  return `<details style="margin:0 0 var(--s3)"><summary class="lk-sec" style="cursor:pointer">No consent mark (${n})</summary>`
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
     + un.slice(0, 50).map(tile).join('') + (n > 50 ? `<p class="lk-d">and ${n - 50} more</p>` : '') + '</details>';
 }
@@ -6762,7 +6762,7 @@ function _peCancel() { _PE = null; _peDraw(); }
 async function _peSend() {
   const P = _PE; if (!P || P.state !== 'edit') return;
   const inp = document.getElementById('pe-in'), v = inp ? inp.value : '';
-  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0412 345 678.'; _peDraw(); return; }
+  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0491 570 006.'; _peDraw(); return; }
   P.msg = '';
   if (navigator.onLine === false) { P.state = 'bad'; _peDraw(); return; }
   P.id = _lkUuid(); P.state = 'pending'; _peDraw();
@@ -15258,9 +15258,10 @@ function _hubFamilies(src) {
   const of = (m) => lists.filter(([k, l]) => k.startsWith(m + '|') && l).sort(([a], [b]) => a.localeCompare(b)).map(([, l]) => l);
   for (const l of of('intake')) for (const r of l.rows || []) {
     if (isDecl('intake', l.date, r)) { declined.push({ mode: 'intake', date: l.date, row: r }); if (r.personId) dp.add(r.personId); continue; }
-    const was = r.personId && byPerson.get(r.personId);
+    const pk = r.personId || 'k:' + r.key, was = byPerson.get(pk); // LT-B7: a row with no person yet, held over two dates, is one kid
     if (was) { was.intake = { date: l.date, row: r }; continue; } // a newer date wins
-    add('f:' + (r.family || r.key), { name: _ikFormName(r.title), personId: r.personId || null, intake: { date: l.date, row: r }, consent: null, flow: null, mis: null });
+    const c = { name: _ikFormName(r.title), personId: r.personId || null, intake: { date: l.date, row: r }, consent: null, flow: null, mis: null };
+    add('f:' + (r.family || r.key), c); byPerson.set(pk, c);
   }
   for (const l of of('consent')) for (const r of l.rows || []) {
     if (isDecl('consent', l.date, r)) { declined.push({ mode: 'consent', date: l.date, row: r }); dp.add(r.key); continue; }
@@ -15269,12 +15270,12 @@ function _hubFamilies(src) {
     else add('p:' + r.key, { name: _ikFormName(r.title), personId: r.key, intake: null, consent: { date: l.date, row: r }, flow: null, mis: null });
   }
   for (const r of (src && src.flows) || []) {
-    if (!r.consentStep || !r.personId || dp.has(r.personId)) continue; // CH-B1: a declined person's step-0 row stays hidden too
+    if (!r.consentStep || !r.personId || (dp.has(r.personId) && !byPerson.has(r.personId))) continue; // CH-B1: a declined person's step-0 row stays hidden too
     const c = byPerson.get(r.personId);
     if (c) c.flow = r;
     else add('p:' + r.personId, { name: _ikFormName(r.name), personId: r.personId, intake: null, consent: null, flow: r, mis: null });
   }
-  ((src && src.mis) || []).forEach((m, i) => { if (m && dp.has(m.personId)) return; const c = m && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); });
+  ((src && src.mis) || []).forEach((m, i) => { if (m && dp.has(m.personId) && !byPerson.has(m.personId)) return; const c = m && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); });
   return { fams: [...fams.values()], loose, declined };
 }
 function _hubModel(src, now, cut, st, fixes) {
@@ -15286,7 +15287,7 @@ function _hubModel(src, now, cut, st, fixes) {
       const fri = _hubFriday(c);
       c.reasons = _hubReasons(c, st, fixes).map((r) => r[0] === 'hold' && r[1].startsWith('Parent texted late (') && fri && now < cut(fri) ? ['waiting', r[1]] : r);
     }
-    f.title = _ikAnd([...new Map(f.kids.map((c) => [c.personId || (c.intake && c.intake.row.key) || c.name, c.name])).values()]); // LT-B7: a row held over two dates is one name
+    f.title = _ikAnd(f.kids.map((c) => c.name));
     f.stage = f.kids.map((c) => c.stage).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
     // a Done child's old hold is history; a refused or unclear save still needs a look
     f.needs = f.kids.some((c) => c.reasons.some((r) => r[0] !== 'waiting' && (c.stage !== 'done' || r[0] === 'refused' || r[0] === 'unclear')));
@@ -15520,7 +15521,7 @@ function _hubDeclBtn(c, many, fi, ci) {
   const left = !!c.consent && !!c.consent.row && c.consent.row.outcome === HUB_LEFT_VISITOR; // S6: a Decline here would replace the Leave-inactive mark and leave them in Visitors
   const mode = t === c.intake ? 'intake' : 'consent';
   const dec = !t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready') || left || _hubChoicePending(c) ? '' // no Decline against a choice the console is working on
-    : `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')},${Number(fi)},${Number(ci)})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button>`;
+    : `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button>`;
   const ch = _hubChoiceBtns(c, many, fi, ci);
   return dec || ch ? `<div class="hub-acts">${ch}${dec}</div>` : ''; // Decline goes last, same secondary look; 3 Dec: compact (hub-acts)
 }
@@ -15541,8 +15542,9 @@ function _hubDeclForm(name) {
 }
 // CH-?1 C: a card on New People step 0 that this login could Remove (the step sheet's own rule) also gets an unchecked
 // "take them off step 0" box; ticked, the first mark carries a removeFromFlowStep. The card is re-read at tap time.
-function _hubDeclAsk(mode, date, key, name, fi, ci) {
-  const f = mode === 'form' ? null : _hubDeclForm(name), fam = fi == null ? null : _hubM().fams[fi], c = fam && fam.kids[ci || 0];
+function _hubDeclAsk(mode, date, key, name) { // the card by its row, not by index: a 5 s poll can re-sort the families
+  const f = mode === 'form' ? null : _hubDeclForm(name);
+  const c = mode === 'form' ? null : _hubM().fams.flatMap((x) => x.kids).find((k) => { const t = mode === 'consent' ? k.consent : k.intake; return t && t.date === date && t.row.key === key; });
   const flow = c && c.flow && _lkCanRemove(c.flow) ? c.flow : null;
   if (!f && !flow) return _hubDeclAll(mode, date, key);
   _ik().declAlso = { mode, date, key, sub: f ? f.subId : null, day: f ? f.submitted : null, flow, s0: false };
@@ -15564,9 +15566,9 @@ async function _hubDeclAlsoGo() {
 // 3 Dec fix: a Decline is for the student, not one list row. The hub card joins a student's intake row and consent row (often on
 // different dates); marking one left the other as its own card in Ready / Needs action (and in Save all). So it marks every row of
 // that person on screen: intake rows by personId, consent rows by key (= the person), any date; open rows only (a done row is history).
-// Undo clears the person's declined rows together. A row with no person yet (or a form) is the only one marked.
+// Undo clears the person's declined rows together. An intake row with no person yet marks its key on every date; a form only itself.
 function _hubPersonRows(mode, date, key, declined) {
-  const L = (_ik().hub || {}).lists || {}, dl = _ik().decl || {}, pidOf = (m, r) => (m === 'consent' ? r.key : r.personId) || null;
+  const L = (_ik().hub || {}).lists || {}, dl = _ik().decl || {}, pidOf = (m, r) => m === 'consent' ? r.key : r.personId || 'k:' + r.key; // LT-B7: a row with no person = its key on every date
   const me = ((L[mode + '|' + date] || {}).rows || []).find((r) => r.key === key), pid = me && pidOf(mode, me), out = [[mode, date, key]];
   if (!pid) return out;
   for (const [k, l] of Object.entries(L)) {

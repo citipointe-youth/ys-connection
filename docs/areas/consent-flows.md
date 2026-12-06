@@ -52,4 +52,4 @@ Spec: 11.1 `docs/superpowers/specs/2026-11-21-consent-automation-design.md`.
 - **Sending (CH-Q5, CH-B5, CH-B6, CH-Q6):** a choice says "Sent. This card updates by itself."; Save all says "Saving n."; the auto-refresh holds while a mark or a choice is in flight; "Still saving" (stale) = not all done and the console not seen for 10 min (`_ikSt().console.lastSeenAt`; unknown = stale).
 - **Visitor (CH-?2 B, CH-Q9):** a held row whose reason is `Inactive: no parent in the consent flow` (`HUB_NO_PARENT`) offers Visitor only; `HUB_DEFAULT` and the old Leave-inactive default line are gone.
 - **Unclear age (RB-?3 A):** the admin Status card's unclear rows show their age (`_lkAge`: today, n days, n weeks).
-- **LT-B7:** a person-less intake row with the same key on two dates joins one family; its title now names it once (the family still lists both rows).
+- **LT-B7:** a person-less intake row with the same key on two dates is one kid (keyed `k:<row key>`, the newer date wins), and its Decline or Undo marks every date of that key. The Decline step-0 box finds its card by (mode, date, row key), not by list index.
