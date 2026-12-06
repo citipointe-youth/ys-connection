@@ -213,5 +213,8 @@ describe('G2-9 deletes: a logged car keeps its riders', () => {
     expect((await w.bus.getRunRider(gr.id))!.snapName).toBe('Casey Sample');
     const { rvs } = await runRows(w);
     expect(rvs.find((v) => v.id === w.van)!.carLog).toMatchObject({ note: 'Kept', riderIds: expect.arrayContaining([gr.id]) });
+    // T7: Past still names the purged guest in the car log's consent warning.
+    const h = await w.svc.history({ ...w.admin, localNow: WED });
+    expect(h.logs.find((l) => l.runVehicleId === w.van)!.warnings).toContainEqual({ kind: 'consent', name: 'Casey Sample', note: null });
   });
 });

@@ -69,7 +69,7 @@ export interface BusCarLog {
 }
 export interface BusCarLogView {                  // one per running car that had riders, logged or not
   runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[];
-  loggedAt: ISODateString | null; loggedBy: string | null; savedAt: ISODateString | null; note: string;
+  loggedAt: ISODateString | null; loggedBy: string | null; savedAt: ISODateString | null; savedBy: string | null; note: string;
   warnings: { kind: BusWarningKind; name: string | null; note: string | null }[];   // name = rider snapName for 'consent'
 }
 export interface BusMyLogsView { logs: (BusCarLogView & { trip: boolean;
@@ -204,5 +204,6 @@ export interface BusHistoryRide {
   name: string; grade: number | null; gender: BusGender; car: string | null; carColour: number | null; runVehicleId: ID | null;
   leaders: string[]; stop: number | null; address: string; suburb: string;
   droppedAt: string | null; droppedBy: string | null; addedBy: string; notRiding: boolean; noShow: boolean; note: string | null;
+  droppedElsewhere: string | null; // L7 G2-12
 }
-export interface BusHistoryView { canEdit: boolean; nights: BusHistoryNight[]; rides: BusHistoryRide[] }
+export interface BusHistoryView { canEdit: boolean; nights: BusHistoryNight[]; rides: BusHistoryRide[]; logs: BusCarLogView[] } // L7 G2-9

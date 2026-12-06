@@ -20,7 +20,7 @@ import { createLogger } from '../utils/logger';
 import type { MinistryConfig } from '../core/ministry-config';
 import type { BusRun, BusRunRider, BusRunVehicle, BusRunVehicleView, BusRiderView, BusSearchHit, BusGender, BusConsentForm,
   BusLeaderView, BusAddress, BusRunView, MyCarView, PendingGuestView, BusOwnCar, BusVehicle, BusGenerateResult,
-  BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind, BusWarning } from '../core/entities/bus';
+  BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind, BusWarning, BusCarLogView, BusMyLogsView } from '../core/entities/bus';
 
 // tripDate (BUS-1): optional ?date= for the own-car / my-car endpoints (Trip logging); see tripRunIfAny.
 export interface BusCtx { actor: Actor; asLeaderId: string | null; localNow: string; tripDate?: string | null }
@@ -70,6 +70,7 @@ export interface BusService {
   dismissGuest(ctx: BusCtx, guestId: string): Promise<void>;
   linkGuestsAfterImport(): Promise<{ linked: number }>;
   history(ctx: BusCtx, from?: string): Promise<BusHistoryView>;
+  myLogs(ctx: BusCtx): Promise<BusMyLogsView>;
   editPastRider(ctx: BusCtx, runId: string, riderId: string, input: unknown): Promise<{ ok: true }>;
   autocomplete(ctx: BusCtx, q: string, session: string): Promise<PlaceSuggestion[]>;
   placeDetails(ctx: BusCtx, placeId: string, session: string): Promise<PlaceAddress>;
@@ -615,6 +616,15 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       riders.map((r) => ({ id: r.id, gender: r.snapGender, consentOk: !c.modules.busConsentForm || cv(r).current })));
   }
   const warnKey = (w: BusWarning) => `${w.kind}:${w.riderId ?? ''}`;
+  /** L7 G2-9: a past car's log for Past / My past car logs. `rows` = that run's rider rows (names for consent warnings). */
+  function carLogView(run: BusRun, v: BusRunVehicle, rows: BusRunRider[], live: Map<string, string>): BusCarLogView {
+    const l = v.carLog, nameOf = new Map(rows.map((r) => [r.id, r.snapName]));
+    return { runId: run.id, date: run.serviceDate, runVehicleId: v.id, car: isBus(v) ? `${v.name} (bus)` : v.name, leaders: leaderNamesOf(v, live),
+      loggedAt: v.loggedAt, loggedBy: v.loggedBy, savedAt: l?.savedAt ?? null, savedBy: l?.savedBy ?? null, note: l?.note ?? '',
+      warnings: (l?.warnings ?? []).map((w) => ({ kind: w.kind, name: w.riderId ? nameOf.get(w.riderId) ?? null : null, note: w.note })) };
+  }
+  /** A running car shows a log line when it carried riders or has a saved log. */
+  const hasLogLine = (v: BusRunVehicle, riding: BusRunRider[]) => v.running && (!!v.loggedAt || riding.some((r) => r.runVehicleId === v.id));
 
   /** L7: each person's latest ride in the RECENT_RIDE_DAYS before this run (that night itself excluded). */
   async function recentRides(run: BusRun): Promise<Map<string, { date: string; fleetVehicleId: string | null }>> {
@@ -1649,7 +1659,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         if (!cur || d < cur) firstRide.set(k, d);
       }
       const live = new Map(allLeaders.map((l) => [l.id, l.fullName]));
-      const nights: BusHistoryNight[] = [], rides: BusHistoryRide[] = [];
+      const nights: BusHistoryNight[] = [], rides: BusHistoryRide[] = [], logs: BusCarLogView[] = [];
       for (const run of windowRuns) {
         const rows = allRows.filter((r) => r.runId === run.id);
         if (!rows.length) continue;
@@ -1663,6 +1673,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
           leaders: [...new Set(running.flatMap((v) => leaderNamesOf(v, live)))], guests: riding.filter((r) => r.guestId).length,
           firstTime: riding.filter((r) => firstRide.get(riderKey(r)) === run.serviceDate).length,
           ...(canEdit ? { edits: edits.filter((e) => e.runId === run.id).map((e) => ({ at: e.at, by: e.by, detail: e.detail })) } : {}) });
+        // L7-3 (provisional, THOMAS-CHECK): every oversight login, quad oversight included, sees every car log.
+        for (const v of running) if (hasLogLine(v, riding)) logs.push(carLogView(run, v, rows, live));
         for (const r of [...rows].sort((a, b) => (carById.get(a.runVehicleId ?? '')?.colourIndex ?? 99) - (carById.get(b.runVehicleId ?? '')?.colourIndex ?? 99)
           || (a.stopOrder ?? 999) - (b.stopOrder ?? 999) || a.snapName.localeCompare(b.snapName))) {
           const car = r.runVehicleId ? carById.get(r.runVehicleId) ?? null : null;
@@ -1670,10 +1682,34 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
             kind: r.guestId ? 'guest' : 'student', name: r.snapName, grade: r.snapGrade, gender: r.snapGender,
             car: car ? (isBus(car) ? `${car.name} (bus)` : car.name) : null, carColour: car?.colourIndex ?? null, runVehicleId: car?.id ?? null, leaders: car ? leaderNamesOf(car, live) : [],
             stop: r.stopOrder, address: r.snapAddress, suburb: suburbOf(r.snapAddress), droppedAt: r.droppedAt, droppedBy: r.droppedBy,
-            addedBy: r.addedBy, notRiding: r.notRiding, noShow: r.noShow, note: r.note });
+            addedBy: r.addedBy, notRiding: r.notRiding, noShow: r.noShow, note: r.note, droppedElsewhere: r.droppedElsewhere });
         }
       }
-      return { canEdit, nights, rides };
+      return { canEdit, nights, rides, logs };
+    },
+    // L7 G2-9: "My past car logs": the cars this leader was on (owner, leaderIds or leaderSnap). A junior login is locked
+    // to itself by selfLeaderId; other logins use "I am" (L7-4, provisional, THOMAS-CHECK).
+    async myLogs(ctx) {
+      const c = await gate(ctx, 'bus:use');
+      const me = selfLeaderId(ctx);
+      if (!me) return { logs: [] };
+      const today = currentRunDate(ctx.localNow, c.structure.serviceDayOfWeek);
+      const past = (await bus.listRuns()).filter((r) => r.serviceDate < today);
+      // ponytail: no paging; a driver has about 150 nights inside the 3-year retention. Page if that ever grows.
+      const mine = (await bus.listRunVehiclesOf(past.map((r) => r.id))).filter((v) => v.running
+        && (v.ownerLeaderId === me || v.leaderIds.includes(me) || v.leaderSnap.some((x) => x.id === me)));
+      const [rows, allLeaders] = await Promise.all([bus.listRunRidersOf([...new Set(mine.map((v) => v.runId))]), leaders.findAll()]);
+      const live = new Map(allLeaders.map((l) => [l.id, l.fullName]));
+      const runOf = new Map(past.map((r) => [r.id, r]));
+      const logs: BusMyLogsView['logs'] = [];
+      for (const v of mine) {
+        const run = runOf.get(v.runId)!, runRows = rows.filter((r) => r.runId === run.id);
+        const riding = runRows.filter((r) => !r.notRiding && r.runVehicleId === v.id).sort((a, b) => (a.stopOrder ?? 999) - (b.stopOrder ?? 999));
+        if (!hasLogLine(v, riding)) continue;
+        logs.push({ ...carLogView(run, v, runRows, live), trip: !isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek),
+          riders: riding.map((r) => ({ name: r.snapName, grade: r.snapGrade, droppedAt: r.droppedAt, droppedElsewhere: r.droppedElsewhere })) });
+      }
+      return { logs: logs.sort((a, b) => b.date.localeCompare(a.date)) };
     },
     // Oversight/admin correction of a finished night: no routing, no lock; every change is logged.
     async editPastRider(ctx, runId, riderId, input) {

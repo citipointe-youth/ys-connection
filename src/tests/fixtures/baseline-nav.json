@@ -783,6 +783,7 @@
   "GET /bus/history/:runId/map",
   "GET /bus/lift",
   "GET /bus/my-car",
+  "GET /bus/my-logs",
   "GET /bus/places/autocomplete",
   "GET /bus/places/details",
   "GET /bus/riders/:id/addresses",
