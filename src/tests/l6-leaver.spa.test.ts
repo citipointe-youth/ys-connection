@@ -9,20 +9,20 @@ const LEADERS = [
   { id: 'L4', fullName: 'Alex Sample', gender: 'male', grades: [7], active: true },
   { id: 'L5', fullName: 'Jo Dummyton', gender: 'male', grades: [10], active: false },
 ];
-function mk(o: { allocs?: Record<string, string[]>; cohort?: string; ic?: boolean } = {}) {
+function mk(o: { allocs?: Record<string, string[]>; cohort?: string; ic?: boolean; role?: string; dup?: string } = {}) {
   const allocs = o.allocs ?? { s1: ['L1'], s2: ['L1'], s3: ['L2'] };
   return loadFns(['confirmDelLeader', 'doDelLeader', '_leaverQuad', 'gradeBands', 'quadLabel'], `
     var _aS = { leaders: ${JSON.stringify(LEADERS)}, allocs: ${JSON.stringify(allocs)} }; var _editLeader = null;
-    var S = { settings: { ministryConfig: { structure: { genderPolicy: 'strict', gradeMin: 7, gradeMax: 12 }, roles: { enabled: {} }, modules: { idChecks: ${o.ic ?? true} } } } };
+    var S = { user: { role: '${o.role ?? 'admin'}' }, settings: { ministryConfig: { structure: { genderPolicy: 'strict', gradeMin: 7, gradeMax: 12 }, roles: { enabled: {} }, modules: { idChecks: ${o.ic ?? true} } } } };
     function _structure() { return S.settings.ministryConfig.structure; } function _genderPolicy() { return 'strict'; }
     function _cohortModel() { return '${o.cohort ?? 'grades-quads'}'; }
     const QUAD_LABELS = { g79:'Junior Girls', b79:'Junior Guys', g1012:'Senior Girls', b1012:'Senior Guys' }; const SIMPLE_QUAD_LABELS = QUAD_LABELS;
     var esc = (s) => String(s); var __m = '', __calls = [], __undo = null, __pw = null;
-    function modal(h) { __m = h; } function closeModal() {} function renderConnect() {} function toast() {} function toastErr(t) { __calls.push(['ERR', t]); }
+    function modal(h) { __m = h; } function closeModal() {} function renderConnect() {} var __toasts = []; function toast(t) { __toasts.push(t); } function toastErr(t) { __calls.push(['ERR', t]); }
     var Cache = { del() {} }; function showUndoToast(_m, fn) { __undo = fn; } function showQuadPasswords(ids) { __pw = ids; }
     var API = { get: async (p) => (${JSON.stringify(LEADERS[0])}), del: async (p) => { __calls.push(['DEL', p]); },
-      post: async (p, b) => { __calls.push(['POST', p, b]); return p === '/leaders' ? { id: 'L1b' } : {}; } };
-    function __st() { return { m: __m, calls: __calls, undo: __undo, pw: __pw }; }`, ['confirmDelLeader', 'doDelLeader', '__st']);
+      post: async (p, b) => { if (b && b.studentId === '${o.dup ?? ''}') { const e = new Error('already'); e.status = 409; throw e; } __calls.push(['POST', p, b]); return p === '/leaders' ? { id: 'L1b' } : {}; } };
+    function __st() { return { m: __m, calls: __calls, undo: __undo, pw: __pw, toasts: __toasts }; }`, ['confirmDelLeader', 'doDelLeader', '__st']);
 }
 
 describe('L6 leader leaving', () => {
@@ -48,6 +48,11 @@ describe('L6 leader leaving', () => {
     expect(h).not.toContain('password');
     expect(h).not.toContain('ID-check history');
   });
+  it('a quad login gets no password tick (it cannot list or change shared passwords)', () => {
+    const f = mk({ role: 'quad' });
+    f.confirmDelLeader('L1');
+    expect(f.__st().m).not.toContain('lv-pw');
+  });
   it('Remove with Give to Robin moves the students after the DELETE; Undo puts them back', async () => {
     const f = mk();
     await f.doDelLeader('L1', 'L2', false);
@@ -58,6 +63,15 @@ describe('L6 leader leaving', () => {
     await st.undo();
     expect(st.calls.map((c: any[]) => c.slice(0, 2).join(' '))).toEqual(['POST /leaders', 'DEL /connections/s1/L2', 'DEL /connections/s2/L2', 'POST /connections', 'POST /connections']);
     expect(st.calls[3][2]).toEqual({ studentId: 's1', leaderId: 'L1b' });
+  });
+  it('a student already with the new leader (409) counts as handed over, and Undo leaves that connection', async () => {
+    const f = mk({ dup: 's2' });
+    await f.doDelLeader('L1', 'L2', false);
+    const st = f.__st();
+    expect(st.toasts.some((t: string) => /could not be handed over/.test(t))).toBe(false);
+    st.calls.length = 0;
+    await st.undo();
+    expect(st.calls.map((c: any[]) => c.slice(0, 2).join(' '))).not.toContain('DEL /connections/s2/L2');
   });
   it('changePw opens the passwords sheet with only that login', async () => {
     const f = mk();

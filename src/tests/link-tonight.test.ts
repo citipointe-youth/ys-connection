@@ -47,7 +47,6 @@ describe('GET /link/tonight', () => {
     await h.add(SAMPLE, 'unclear', 'No reply');
     await h.add(CASEY, 'sent');
     const t = await h.svc.tonight(who('admin'));
-    expect(t.today).toBe(TODAY);
     expect(t.checkins.n).toBe(2);
     expect(t.checkins.problems.map((r) => r.name)).toEqual(['Sample Dummyton']);
     expect(t.checkins.problems[0]!.reason).toBe('No reply');

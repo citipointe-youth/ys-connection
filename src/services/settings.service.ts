@@ -117,14 +117,15 @@ export function makeSettingsService(
 
     async update(actor, input) {
       assertCan(actor, 'admin:manage');
-      const patch = SettingsPatchSchema.parse(input);
-      if (patch.expectUpdatedAt !== undefined) {
-        // ponytail: read-then-write in one process; a SQL "where updated_at = $1" if two writers ever race inside one request
-        const at = (await repo.getSettings()).updatedAt;
-        if (Date.parse(at) !== Date.parse(patch.expectUpdatedAt)) throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
+      const { expectUpdatedAt, ...patch } = SettingsPatchSchema.parse(input);
+      const ministryConfigPatch = patch.ministryConfig as Record<string, unknown> | undefined;
+      // One read serves the expectUpdatedAt check and the ministryConfig merge below.
+      const current = expectUpdatedAt !== undefined || ministryConfigPatch !== undefined ? await repo.getSettings() : null;
+      // ponytail: read-then-write in one process; a SQL "where updated_at = $1" if two writers ever race inside one request
+      if (expectUpdatedAt !== undefined && Date.parse(current!.updatedAt) !== Date.parse(expectUpdatedAt)) {
+        throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
       }
 
-      const ministryConfigPatch = patch.ministryConfig as Record<string, unknown> | undefined;
       if (ministryConfigPatch) {
         const branding = ministryConfigPatch['branding'] as Record<string, unknown> | undefined;
         // logoImage is a client-baked data URI (crop tool output) — no server-side
@@ -155,7 +156,7 @@ export function makeSettingsService(
         }
       }
 
-      const { ministryConfig: _omit, expect: base, confirmIntakeOff, expectUpdatedAt: _at, ...scalarPatch } = patch;
+      const { ministryConfig: _omit, expect: base, confirmIntakeOff, ...scalarPatch } = patch;
       const update: Partial<AppSettings> = { ...scalarPatch };
 
       // Roles newly turned OFF by this save (compared against the pre-save config) —
@@ -170,8 +171,7 @@ export function makeSettingsService(
       let intakeOff = false;
 
       if (ministryConfigPatch !== undefined) {
-        const current = await repo.getSettings();
-        const cur = current.ministryConfig;
+        const cur = current!.ministryConfig;
         if ((base?.simple !== undefined && base.simple !== cur.logins.simple)
           || (base?.prayers !== undefined && base.prayers !== cur.modules.prayers)) {
           throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
@@ -226,7 +226,7 @@ export function makeSettingsService(
         rolesJustDisabled = OPTIONAL_ROLES.filter((r) => before?.[r] !== false && after[r] === false);
       }
 
-      const auditKeys = Object.keys(patch).filter((k) => k !== 'expectUpdatedAt');
+      const auditKeys = Object.keys(patch);
       if (auditKeys.length > 0) {
         await audit.save({
           id: generateId(),

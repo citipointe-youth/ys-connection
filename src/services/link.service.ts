@@ -231,7 +231,7 @@ export interface LinkService {
 export interface TonightRow { id: string; type: ActionType; status: Status; name: string | null; reason: string | null; createdAt: string }
 /** problems = refused, unclear, or still waiting (pending / claimed) after 15 minutes; at most 50, the rest counted in `more`. */
 export interface TonightGroup { n: number; problems: TonightRow[]; more: number }
-export interface TonightView { today: string; checkins: TonightGroup; reports: TonightGroup; flows: TonightGroup }
+export interface TonightView { checkins: TonightGroup; reports: TonightGroup; flows: TonightGroup }
 export interface MissingLeader { personId: string; firstName: string; lastName: string; gender: string | null; grade: number | null }
 const TONIGHT_TYPES = { checkins: ['checkIn', 'checkOut', 'firstTimerCheckIn'], reports: ['submitReport', 'editReport'],
   flows: ['completeStep', 'reassignStep', 'removeFromFlowStep'] } as const satisfies Record<string, readonly ActionType[]>;
@@ -1100,7 +1100,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       })) as LinkStatus['mirrors'];
       return { console, mirrors: m, consoleLinkRev: n?.linkRev ?? null, appLinkRev: LINK_REV,
         ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
-        ...(services ? { nextServiceAt: services.map((s) => s.startsAt).filter((s) => Date.parse(s) >= t).sort()[0] ?? null } : {}) };
+        ...(services ? { nextServiceAt: services.reduce<string | null>((a, s) => (Date.parse(s.startsAt) >= t && (!a || Date.parse(s.startsAt) < Date.parse(a)) ? s.startsAt : a), null) } : {}) };
     },
 
     async checkin(actor, serviceTimeId) {
@@ -1476,8 +1476,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           reason: r.reason, createdAt: r.createdAt });
         return { n: rows.length, problems, more: Math.max(0, bad.length - L6_CAP) };
       };
-      return { today: c.today, checkins: await group(TONIGHT_TYPES.checkins), reports: await group(TONIGHT_TYPES.reports),
-        flows: await group(TONIGHT_TYPES.flows) };
+      const [checkins, reports, flows] = await Promise.all([group(TONIGHT_TYPES.checkins), group(TONIGHT_TYPES.reports), group(TONIGHT_TYPES.flows)]);
+      return { checkins, reports, flows };
     },
 
     async leadersMissing(actor) {

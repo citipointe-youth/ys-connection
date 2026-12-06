@@ -70,7 +70,7 @@ export function makeAdminService(
   imports: IImportRepository,
   audit: IAuditRepository,
   connectionAudits: IConnectionAuditRepository,
-  link: Pick<ILinkRepository, 'roster' | 'setMatches' | 'settleCreate'>,
+  link: Pick<ILinkRepository, 'roster' | 'setMatches'>,
 ): AdminService {
   // Wipe all attendance/connection data in FK-safe order (children before
   // parents). Each call is a single bulk DELETE, so this stays well within the
@@ -101,11 +101,11 @@ export function makeAdminService(
       const savedAudits = await connectionAudits.findAll();
       await Promise.all(savedAudits.map((a) => connectionAudits.delete(a.id)));
       await connectionAudits.deleteAllSources();
-      // L6 AD-B1: every student is gone, so release each roster match and Create claim (a re-import must not inherit an
+      // L6 AD-B1: every student is gone, so release each roster match (Create claims go by FK cascade; a re-import must not inherit an
       // old studentId). A sticky DNC re-attaches by rule on the next push (fails closed), so nothing DNC-specific here.
       const matched = (await link.roster()).filter((r) => r.studentId);
+      // ponytail: one UPDATE per matched row in one transaction; a bulk releaseAllMatches() if the roster grows past a few thousand
       if (matched.length) await link.setMatches(matched.map((r) => ({ personId: r.personId, studentId: null, match: 'none' as const })));
-      for (const r of matched) await link.settleCreate(r.personId, null);
       await writeAudit(audit, actor, 'reset', 'Full data reset — students, leaders, connections, services, lifegroup and connection audit data cleared');
       invalidateOverviewCache();
       invalidateTrendsCache();
