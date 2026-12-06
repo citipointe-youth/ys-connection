@@ -48,6 +48,58 @@
 --delay-spinner:300ms;--min-spinner:400ms;--delay-bar:150ms;
 }
 /* ui-tokens END */
+/* L4 START */
+/* L4: Students list rows, two panes, call sheet, calm Home hero, bell dot, grade picker. The only L4 CSS (spa-ui.md). */
+.stu-card{container-type:inline-size;background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);overflow:hidden;margin-bottom:var(--s3)}
+.stu-card>.srow-w+.srow-w{border-top:1px solid var(--line)}
+.srow-w{position:relative}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
+.srow:active{background:var(--surface-2)}
+.srow[aria-current="true"]{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
+.srow.two{grid-template-columns:minmax(0,1fr) 40px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
+.srow.wrap{white-space:normal;min-height:60px}
+.srow .s-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.srow.wrap .s-nm{overflow-wrap:anywhere}
+.srow .s-sub{display:block;font-size:var(--f-13);color:var(--ink-2);font-weight:400;white-space:normal}
+.srow .s-n{font-size:var(--f-13);color:var(--ink-2);text-align:right;font-variant-numeric:tabular-nums}
+.srow .s-n.low{color:var(--bad);font-weight:700}
+.srow .s-prev{display:none}
+.srow-ic{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.srow-ic:active{background:var(--surface-2)}
+.stu-hdr{position:sticky;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
+.stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:left;cursor:pointer;height:28px}
+.stu-hdr button[aria-sort="ascending"],.stu-hdr button[aria-sort="descending"]{color:var(--ink);font-weight:700}
+.stu-hdr .s-prev{display:none}
+@media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 40px}.srow.two{grid-template-columns:minmax(0,1fr) 40px}}
+@container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 40px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
+.stu-two>.stu-pane{display:none}
+@media(min-width:1024px){
+  .stu-two{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:24px;max-width:1100px;align-items:start}
+  .stu-two>.stu-pane{display:block}
+  .home-grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:24px;align-items:start}
+}
+@media(min-width:1366px){.stu-two{max-width:1240px}}
+.stu-pane{background:var(--surface);border-radius:12px;box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:var(--s4);position:sticky;top:calc(var(--hdr-h,0px) + 12px);height:calc(100dvh - var(--hdr-h,0px) - 24px);overflow:auto}
+.stu-pane-empty{color:var(--ink-3);font-size:var(--f-15);padding:var(--s5) 0;text-align:center}
+.call-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:var(--s2) 0 var(--s4)}
+.call-row>.btn{min-height:44px;justify-content:center}
+.hero{background:var(--navy);color:var(--surface);border-radius:var(--r-lg);padding:var(--s4);margin-bottom:var(--s3)}
+.hero th{color:var(--surface);opacity:1;font-weight:600}
+.hero .gs-seg button{background:transparent;color:var(--surface);border-color:var(--ink-3)}
+.hero .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);color:var(--accent);border-color:var(--accent-tint)}
+@media(min-width:600px){.hero-stats{display:grid;grid-template-columns:minmax(0,1fr) 96px 96px;gap:var(--s3);align-items:end}}
+.att-tbl{width:100%;border-collapse:collapse;font-size:var(--f-15);font-variant-numeric:tabular-nums}
+.att-tbl th{font-size:var(--f-12);color:var(--ink-2);font-weight:600;text-align:right;padding:var(--s1) var(--s2);border-bottom:1px solid var(--line)}
+.att-tbl th:first-child,.att-tbl td:first-child{text-align:left}
+.att-tbl td{text-align:right;padding:var(--s2);border-bottom:1px solid var(--line)}
+.btn-icon{position:relative}
+.bell-dot{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--bad);pointer-events:none}
+.gs-seg{display:flex;flex-wrap:wrap;gap:4px;margin:var(--s2) 0}
+.gs-seg button{min-height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
+.gs-seg button[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600}
+.gs-seg.view button{min-height:44px;flex:1}
+@media (pointer:coarse){.gs-seg button{min-height:44px}}
+/* L4 END */
 :root{
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
   --font-display:'Space Grotesk','Segoe UI',var(--font);
