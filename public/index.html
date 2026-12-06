@@ -5204,7 +5204,7 @@ async function submitAddLeader(btn) {
   if (!name) { errEl.innerHTML='<div class="alert al-err">Name is required</div>'; return; }
   return _once(btn, async () => { try {
     await API.post('/leaders', { fullName:name, gender, grades, requestId: _reqId(btn, [name, gender, grades]) });
-    Cache.del('/leaders', '/connections', '/overview');
+    Cache.del('/leaders', '/connections', '/overview', '/link/admin/leaders-missing');
     closeModal(); toast(_aS.gf.size || _aS.df.size || (_aS.lq && !name.toLowerCase().includes(_aS.lq)) ? 'Leader added. A filter may hide them: clear the filter or search to see them.' : 'Leader added'); await _loadMissingLeaders(); await renderConnect(); // step 7 AD-X4: the fold count is fresh
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; } });
 }

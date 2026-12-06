@@ -78,6 +78,7 @@ describe('step 7 AD-X4 and AD-?5', () => {
     const { extractFn, loadIndexHtml } = await import('./helpers/extract-fn');
     const html = loadIndexHtml();
     expect(extractFn(html, 'submitAddLeader')).toMatch(/await _loadMissingLeaders\(\);\s*await renderConnect\(\)/);
+    expect(extractFn(html, 'submitAddLeader')).toContain("Cache.del('/leaders', '/connections', '/overview', '/link/admin/leaders-missing');"); // re-check: the 30 s cache kept the old fold count
     expect(extractFn(html, 'renderConnectView')).toContain('<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">\n          ${canEdit?');
   });
 });
