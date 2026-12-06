@@ -66,6 +66,8 @@ describe('housekeep: named jobs', () => {
     expect(ran).toEqual(['second']);
     expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:hang', count: 1 });
     expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-failed', route: 'housekeep:hang2', count: 1 });
+    // L7 fixer (review-L7-T8 #1): a job left out by the budget is not silent; count only, the first one skipped names the route.
+    expect(record).toHaveBeenCalledWith({ category: 'server', code: 'housekeep-skipped', route: 'housekeep:late', count: 1 });
   });
 });
 
@@ -109,6 +111,15 @@ describe('L7 T8: busRetention job', () => {
     await oldRun(c, 'old-2');
     await ctl.alertsCron();
     expect((await c.repos.bus.listRuns()).some((r) => r.id === 'old-2')).toBe(false);
+  });
+  it('review-L7-T8 #3: a purge leaves one count-only Error log line (bus-retention), none when nothing went', async () => {
+    const c = await buildContainer();
+    const record = vi.spyOn(c.services.errorLog, 'record');
+    await c.services.sync.housekeep();
+    expect(record.mock.calls.some(([r]) => r.code === 'bus-retention')).toBe(false);
+    await oldRun(c, 'old-3');
+    await c.services.sync.housekeep();
+    expect(record).toHaveBeenCalledWith({ category: 'server', code: 'bus-retention', route: 'housekeep:busRetention', count: 1 });
   });
   it('a throwing busRetention logs housekeep:busRetention, count only, and housekeeping still resolves', async () => {
     const c = await buildContainer();

@@ -1,6 +1,8 @@
 // L7 (round 2026-12): the car log (T-5, G2-1/3/11), dropped elsewhere (G2-12) and the closed deletes (G2-9).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { busFixture, FRI_7PM } from './helpers/bus-fixtures';
+import type { BusCtx } from '../services/bus.service';
+import type { Actor } from '../core/entities/user';
 
 const WED = '2026-10-14T19:00'; // last bus night = Fri 2026-10-09
 afterEach(() => { vi.useRealTimers(); });
@@ -216,5 +218,88 @@ describe('G2-9 deletes: a logged car keeps its riders', () => {
     // T7: Past still names the purged guest in the car log's consent warning.
     const h = await w.svc.history({ ...w.admin, localNow: WED });
     expect(h.logs.find((l) => l.runVehicleId === w.van)!.warnings).toContainEqual({ kind: 'consent', name: 'Casey Sample', note: null });
+  });
+});
+
+// L7 fixer (review-L7-fable, review-L7-T3): integrity of the drop-off note and the car log.
+describe('L7 fixer: dropped elsewhere and car log integrity', () => {
+  const jr = (leaderId: string, over: Partial<BusCtx> = {}): BusCtx => ({
+    actor: { id: 'u-jr', role: 'leader', displayName: 'JR', grade: null, quad: null, leaderId } as unknown as Actor,
+    asLeaderId: null, localNow: FRI_7PM, ...over });
+  const rawOf = async (w: Awaited<ReturnType<typeof world>>, id: string) =>
+    (await w.bus.listRunVehiclesOf((await w.bus.listRuns()).map((r) => r.id))).find((v) => v.id === id)!;
+
+  it('fable #1: a finished bus night refuses a dropped elsewhere change; the note stays', async () => {
+    const w = await world();
+    await w.svc.setElsewhere(w.me, w.a.id, { note: 'Park' });
+    const late = { ...w.me, localNow: WED, tripDate: '2026-10-09' };
+    await expect(w.svc.setElsewhere(late, w.a.id, { note: null })).rejects.toMatchObject({ statusCode: 400, message: 'That bus night is finished' });
+    expect((await w.bus.getRunRider(w.a.id))!.droppedElsewhere).toBe('Park');
+  });
+  it('fable #2: a junior login writes only on its own car, and each write leaves an edit row naming who', async () => {
+    const w = await world();
+    await expect(w.svc.setElsewhere(jr('L1'), w.b.id, { note: null })).rejects.toMatchObject({ statusCode: 403 }); // b is on L2's car
+    await w.svc.setElsewhere(jr('L1'), w.a.id, { note: 'Corner shop' });
+    const run = (await w.svc.getRun(w.admin)).run;
+    const edits = await w.bus.listRunEdits([run.id]);
+    expect(edits.map((e) => [e.by, e.detail])).toEqual([['Tom', 'Jess Tran: dropped elsewhere set']]);
+    expect(JSON.stringify(edits)).not.toContain('Corner shop');
+  });
+  it('fable #3: a save made from an older log is refused (409) and the newer log stays', async () => {
+    const w = await world();
+    await w.svc.updateRunVehicle(w.admin, w.van, { leaderIds: ['L1', 'L4'] });
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-09T09:00:00.000Z'));
+    const first = (await w.svc.saveCarLog(w.me, { note: 'A', base: null })).log!;
+    vi.setSystemTime(new Date('2026-10-09T09:05:00.000Z'));
+    await w.svc.saveCarLog(w.ctx('quad', 'L4'), { note: 'B', base: first.savedAt });
+    await expect(w.svc.saveCarLog(w.me, { note: 'A again', base: first.savedAt })).rejects.toMatchObject({ statusCode: 409, message: 'Changed by Ben. Check and save again.' });
+    expect((await rawOf(w, w.van)).carLog!.note).toBe('B');
+    await expect(w.svc.saveCarLog(w.me, { note: 'first', base: null })).rejects.toMatchObject({ statusCode: 409 }); // a log exists now
+    expect((await w.svc.saveCarLog(w.me, { note: 'No base' })).log!.note).toBe('No base'); // an older phone sends none: saved as before
+  });
+  it('review T3 #2: a junior login cannot reach another leader\'s log through as', async () => {
+    const w = await world();
+    await w.svc.saveCarLog(w.me, { note: 'L1 log' });
+    const spoof = { ...jr('L3'), asLeaderId: 'L1' };
+    await expect(w.svc.saveCarLog(spoof, { note: 'x' })).rejects.toMatchObject({ statusCode: 404, message: 'No car to log' });
+    const mc = await w.svc.myCar(spoof);
+    expect([mc.log, mc.warnings]).toEqual([null, []]);
+    expect((await rawOf(w, w.van)).carLog!.note).toBe('L1 log');
+  });
+  it('review T3 #4: car log limits give 400 and leave the stored log alone', async () => {
+    const w = await world();
+    await w.svc.saveCarLog(w.me, { note: 'Kept' });
+    for (const bad of [{ note: 'x'.repeat(501) }, { warnings: Array.from({ length: 31 }, () => ({ kind: 'alone', note: '' })) },
+      { warnings: [{ kind: 'alone', note: 'x'.repeat(301) }] }, { warnings: [{ kind: 'x', note: '' }] }])
+      await expect(w.svc.saveCarLog(w.me, bad)).rejects.toMatchObject({ statusCode: 400 });
+    expect((await rawOf(w, w.van)).carLog!.note).toBe('Kept');
+  });
+  it('review T3 #5: a junior\'s own My car still shows the dropped elsewhere note', async () => {
+    const w = await world();
+    await w.svc.setElsewhere(w.me, w.a.id, { note: 'Park' });
+    expect((await w.svc.myCar(jr('L1'))).stops.find((s) => s.id === w.a.id)!.droppedElsewhere).toBe('Park');
+  });
+  it('fable #8: a guest in a saved log, later moved to Unassigned, is not hard-deleted', async () => {
+    const w = await world();
+    const g = await w.svc.createGuest(w.admin, { firstName: 'Casey', lastName: 'Dummyton', grade: 9, gender: 'male', phone: null });
+    const r = await w.svc.addRider(w.admin, { guestId: g.id, newAddress: { label: 'Home', address: '5 Sample St, Testville', placeId: 'fake:g5' } });
+    await w.svc.moveRider(w.admin, r.id, { runVehicleId: w.van });
+    await w.svc.saveCarLog(w.me, {});
+    await w.svc.moveRider(w.admin, r.id, { runVehicleId: null });
+    await w.svc.removeRider(w.admin, r.id);
+    expect((await w.bus.getRunRider(r.id))!.notRiding).toBe(true);
+    expect(await w.bus.getGuest(g.id)).not.toBeNull();
+  });
+  it('fable #8: linkGuest keeps the guest row that is in a saved log when both rows are on cars', async () => {
+    const w = await world();
+    const g = await w.svc.createGuest(w.admin, { firstName: 'Casey', lastName: 'Codeman', grade: 10, gender: 'male', phone: null });
+    const gr = await w.svc.addRider(w.admin, { guestId: g.id, newAddress: { label: 'Home', address: '6 Sample St, Testville', placeId: 'fake:g6' } });
+    await w.svc.moveRider(w.admin, gr.id, { runVehicleId: w.van });
+    await w.svc.saveCarLog(w.me, {});
+    const sr = await w.rider('s3');
+    await w.svc.moveRider(w.admin, sr.id, { runVehicleId: w.ute });
+    await w.svc.linkGuest(w.admin, g.id, { studentId: 's3' });
+    expect(await w.bus.getRunRider(sr.id)).toBeNull();
+    expect(await w.bus.getRunRider(gr.id)).toMatchObject({ studentId: 's3', guestId: null });
   });
 });

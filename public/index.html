@@ -10704,8 +10704,12 @@ function _busLiftBlocked() { return !!document.querySelector('#modal-root .mo') 
 async function _busLiftAsk(pid) {
   try {
     if (!_busOn()) return;
-    const day = _busToday();
-    if (BUS.lift.day !== day) BUS.lift = { day, ids: new Set((await _busGet('/bus/lift')).personIds), wait: [] };
+    const day = _busToday(), gen = BUS.gen;
+    if (BUS.lift.day !== day) {
+      const ids = (await _busGet('/bus/lift')).personIds;
+      if (gen !== BUS.gen) return; // review-L7 #6: a logout during the fetch; the list belonged to the last login
+      BUS.lift = { day, ids: new Set(ids), wait: [] };
+    }
     if (BUS.lift.ids.delete(pid)) BUS.lift.wait.push(pid);
     if (!BUS.lift.wait.length || _busLiftBlocked()) return;
     const next = BUS.lift.wait.shift();
@@ -16602,7 +16606,8 @@ async function _busMyLogsLoad() {
 function busMyLogSheet(i) {
   const g = BUS.myLogs && BUS.myLogs.logs && BUS.myLogs.logs[i]; if (!g) return;
   const riders = g.riders.map((r) => `<div class="li"><div class="li-body"><div class="li-title">${esc(r.name)}</div>
-    <div class="li-sub">${esc([r.grade ? `Y${r.grade}` : '', r.droppedAt ? `dropped ${_busFmtTime(r.droppedAt)}` : '', r.droppedElsewhere ? `Dropped elsewhere: ${r.droppedElsewhere}` : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('');
+    <div class="li-sub">${esc([r.grade ? `Y${r.grade}` : '', r.droppedAt ? `dropped ${_busFmtTime(r.droppedAt)}` : '', r.droppedElsewhere ? `Dropped elsewhere: ${r.droppedElsewhere}` : '',
+      r.since ? r.since + ' after the log' : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('');
   modal(`<div class="mo-title">${esc(`${fmtDay(g.date)} · ${g.car}`)}</div>
     ${_busLogLines(g)}
     ${riders || '<div class="card-sub">No riders.</div>'}
@@ -17962,7 +17967,7 @@ function _busLogDraftOf(mc, make) {
   if (!BUS.logDraft && make && mc) {
     const warn = {};
     for (const w of mc.warnings || []) if (w.note != null) warn[w.kind + ':' + (w.riderId || '')] = w.note;
-    BUS.logDraft = { as: me, note: (mc.log && mc.log.note) || '', warn };
+    BUS.logDraft = { as: me, note: (mc.log && mc.log.note) || '', warn, base: (mc.log && mc.log.savedAt) || null }; // fable #3: the log it was made from
   }
   return BUS.logDraft;
 }
@@ -17977,7 +17982,7 @@ function _busCarLogHtml(mc) {
   const status = log ? `Saved ${_busFmtTime(log.savedAt)} by ${log.savedBy || log.loggedBy || ''}` : 'Save the car log before you drive off.';
   const warns = (mc.warnings || []).map((w) => {
     const k = w.kind + ':' + (w.riderId || ''), note = d && k in d.warn ? d.warn[k] : w.note;
-    const text = w.kind === 'consent' ? `No bus consent ${_busToday().slice(0, 4)}: ${names.get(w.riderId) || ''}` : { alone: 'One leader alone with one rider', female: 'No female adult in the car' }[w.kind];
+    const text = w.kind === 'consent' ? `No bus consent ${_busToday().slice(0, 4)}: ${names.get(w.riderId) || ''}` : _busWarnText(w.kind);
     return `<div class="alert al-warn">${icS('alert')} ${esc(text)}${note == null
       ? ` <button type="button" class="btn btn-ghost btn-sm" onclick="busLogDraft('${k}', ''); renderBus()">Log info</button>`
       : `<textarea class="fi" maxlength="300" placeholder="What was done about it" aria-label="What was done about it" oninput="busLogDraft('${k}', this.value)">${esc(note)}</textarea>`}</div>`;
@@ -17993,15 +17998,20 @@ function _busCarLogHtml(mc) {
     <button class="btn btn-primary btn-full" onclick="busSaveCarLog(this)">Save car log</button>
   </div>`;
 }
+function _busWarnText(kind) { return { alone: 'One leader alone with one rider', female: 'No female adult in the car' }[kind]; }
 // DS-Q20: the Saved tick comes from busy() on a confirmed reply; then the card's "Saved {time} by {name}" line is the
 // confirmation (no toast, WD-X3/F-25). A failure keeps the draft and busy shows the line under the button.
 async function busSaveCarLog(btn) {
   const mc = BUS.myCar, d = _busLogDraftOf(mc, true); if (!d) return;
-  const body = { note: d.note, warnings: (mc.warnings || []).map((w) => ({ kind: w.kind, riderId: w.riderId, note: d.warn[w.kind + ':' + (w.riderId || '')] || '' })) };
+  const body = { note: d.note, base: d.base, warnings: (mc.warnings || []).map((w) => ({ kind: w.kind, riderId: w.riderId, note: d.warn[w.kind + ':' + (w.riderId || '')] || '' })) };
   try {
-    const res = await busy(btn, () => _busSend('POST', '/bus/my-car/log', body, _busTripQs()).catch(() => { throw new Error('Car log not saved. Try again.'); }));
+    // review-L7 #3: a refusal (4xx) says why; only a 5xx or no reply is worth another try.
+    const res = await busy(btn, () => _busSend('POST', '/bus/my-car/log', body, _busTripQs()).catch((e) => { throw e && e.status >= 400 && e.status < 500 ? e : new Error('Car log not saved. Try again.'); }));
     BUS.myCar = res; BUS.logDraft = null; renderBus();
-  } catch (e) { /* busy drew the error line */ }
+  } catch (e) {
+    // Fable #3: someone else saved first. Show their save, keep this draft and base it on theirs; the toast outlives the repaint.
+    if (e && e.status === 409) { await busRefresh(); d.base = (BUS.myCar && BUS.myCar.log && BUS.myCar.log.savedAt) || null; toastErr(e.message); }
+  }
 }
 // G2-12: where a rider was dropped tonight; their saved address and the Maps links do not change.
 function busElsewhereSheet(id) {
@@ -18318,12 +18328,13 @@ function _busHistHtml() {
       <button class="tbbtn ${sub === 'people' ? 'on' : ''}" onclick="BUS.histSub='people';renderBus()">People</button></div>
     ${list}`;
 }
-function _busRideRow(r, canEdit, num, trip) {
+// Fable #7: since = 'added' / 'moved' when the rider was put on or taken off this car after its log was saved.
+function _busRideRow(r, canEdit, num, trip, since) {
   const flags = `${r.droppedAt ? ` · dropped ${esc(_busFmtTime(r.droppedAt))}` : ''}`;
   const warn = !trip && !r.notRiding && !r.noShow && r.runVehicleId && !r.droppedAt ? `<span class="chip c-warn">${icS('alert')} not logged</span>` : '';
   return `<div class="route-row${canEdit ? ' clickable' : ''}"${canEdit ? ` onclick="busPastEdit('${esc(r.runId)}','${esc(r.riderId)}')"` : ''}>
     ${num ? `<div class="stop-num">${num}</div>` : ''}
-    <div class="route-main"><div class="route-name">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}${r.kind === 'guest' ? ' <span class="chip c-neutral">Guest</span>' : ''}${r.noShow ? ' <span class="chip c-neutral">No-show</span>' : ''}</div>
+    <div class="route-main"><div class="route-name">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}${r.kind === 'guest' ? ' <span class="chip c-neutral">Guest</span>' : ''}${r.noShow ? ' <span class="chip c-neutral">No-show</span>' : ''}${since ? ` <span class="chip c-neutral">${since === 'added' ? 'Added' : 'Moved'} after the log</span>` : ''}</div>
       <div class="route-sub">${esc(r.suburb || _busSuburb(r.address))}${flags} ${warn}${r.note ? ` · ${esc(r.note)}` : ''}</div>
       ${r.droppedElsewhere ? `<div class="route-sub">${esc('Dropped elsewhere: ' + r.droppedElsewhere)}</div>` : ''}</div></div>`;
 }
@@ -18333,10 +18344,10 @@ function _busLogLines(g) {
   if (!g.loggedAt) return '<div class="card-sub">No car log</div>';
   const later = g.savedAt && new Date(g.savedAt) - new Date(g.loggedAt) > 60000
     ? ` · changed ${_busFmtTime(g.savedAt)}${g.savedBy && g.savedBy !== g.loggedBy ? ` by ${g.savedBy}` : ''}` : '';
-  const text = { alone: 'One leader alone with one rider', female: 'No female adult in the car', consent: `No bus consent ${String(g.date).slice(0, 4)}` };
+  const text = (k) => k === 'consent' ? `No bus consent ${String(g.date).slice(0, 4)}` : _busWarnText(k);
   return `<div class="card-sub">${esc(`Car log saved ${_busFmtTime(g.loggedAt)} by ${g.loggedBy || ''}${later}`)}</div>
     ${g.note ? `<div class="card-sub">${esc(g.note)}</div>` : ''}
-    ${(g.warnings || []).map((w) => `<div class="card-sub">${icS('alert')} ${esc(text[w.kind] + (w.name ? ': ' + w.name : '') + (w.note ? ' · ' + w.note : ''))}</div>`).join('')}`;
+    ${(g.warnings || []).map((w) => `<div class="card-sub">${icS('alert')} ${esc(text(w.kind) + (w.name ? ': ' + w.name : '') + (w.note ? ' · ' + w.note : ''))}</div>`).join('')}`;
 }
 // Past night route map: fetched on demand, kept in BUS.pastMaps (data URL, like _busLoadMap; the
 // server never stores coordinates). Patches #busPastMap in place so the open sheet keeps its scroll.
@@ -18370,15 +18381,19 @@ function busPastNight(id) {
   const cars = [];
   for (const r of live) if (r.runVehicleId && !cars.some((c) => c.id === r.runVehicleId)) cars.push({ id: r.runVehicleId, name: r.car, colour: r.carColour, leaders: r.leaders || [] });
   const logs = (h.logs || []).filter((g) => g.runId === id); // L7: a logged car shows even if its riders were all taken off
-  for (const g of logs) if (!cars.some((c) => c.id === g.runVehicleId)) cars.push({ id: g.runVehicleId, name: g.car, colour: 0, leaders: g.leaders || [] });
+  for (const g of logs) if (!cars.some((c) => c.id === g.runVehicleId)) cars.push({ id: g.runVehicleId, name: g.car, colour: g.colour ?? 0, leaders: g.leaders || [] });
   cars.sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const nl = n.trip ? 0 : _busNotLogged(rs);
   const carHtml = cars.map((c) => {
-    const rows = live.filter((r) => r.runVehicleId === c.id).sort((a, b) => (a.stop ?? 99) - (b.stop ?? 99));
+    // Fable #7: a logged car lists the riders it was saved with, plus anyone put on it since.
+    const g = logs.find((x) => x.runVehicleId === c.id), snap = g && g.loggedAt ? new Set(g.riderIds || []) : null;
+    const on = (r) => !r.notRiding && r.runVehicleId === c.id;
+    const since = (r) => !snap ? null : !snap.has(r.riderId) ? 'added' : on(r) ? null : 'moved';
+    const rows = rs.filter((r) => on(r) || (snap && snap.has(r.riderId))).sort((a, b) => (a.stop ?? 99) - (b.stop ?? 99));
     return `<div class="card"><div class="card-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="car-dot" style="background:${_busCarColour(c.colour)}"></span>${esc(c.name)} · ${rows.length}
       ${c.leaders.map((l) => `<span class="chip c-neutral">${esc(l)}</span>`).join('')}</div>
-      ${logs.length ? _busLogLines(logs.find((g) => g.runVehicleId === c.id) || {}) : ''}
-      <div style="margin-top:8px">${rows.map((r, i) => _busRideRow(r, h.canEdit, i + 1, n.trip)).join('')}</div></div>`;
+      ${logs.length ? _busLogLines(g || {}) : ''}
+      <div style="margin-top:8px">${rows.map((r, i) => _busRideRow(r, h.canEdit, i + 1, n.trip, since(r))).join('')}</div></div>`;
   }).join('');
   const un = live.filter((r) => !r.runVehicleId);
   const nr = rs.filter((r) => r.notRiding);
@@ -18488,6 +18503,7 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
     API.setToken(_previewStash.token);
     S.user = _previewStash.user;
     _lkSoftReset(); /*LINK (B13) */
+    _busLogoutReset(); // fable #12: the preview's Bus draft and logs stay behind
     _previewStash = null;
     try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
     setMyLeaderId(null); _vgReset(); // as exitPreview: the preview's "I am" pick and taps stay behind
@@ -18508,6 +18524,7 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
   _shellReady = false;
   _vgReset();
   _lkSoftReset(); // F-50c: drop the in-memory link lists; the tap queue stays under its own key for retry
+  _busLogoutReset(); // fable #12: as logout; the next login on this phone gets no car log draft or past logs
   try { if (document.getElementById('modal-root').innerHTML) closeModal(); } catch (e) {} // QA 24: never a sheet floating over the sign-in screen
   toast('Signed out. Please log in again.');
   render();
