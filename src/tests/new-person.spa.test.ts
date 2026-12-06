@@ -276,3 +276,46 @@ describe('L5 T20 feed open', () => {
     expect(t.calls.gets).toEqual(['/intake/new-people/p1', '/intake/new-people/p2']);
   });
 });
+
+// ── T21: admin "Link this new person" (G1-7) ──
+describe('L5 T21 admin link list', () => {
+  const F = ['_npUnmatchedHtml', '_npUnmatchedLoad', '_npLink'];
+  function h21(get: () => Promise<any>) {
+    const drawn: Array<[string, string]> = [], posts: Array<[string, any]> = [];
+    const f = new Function('API', 'busy', '_lkAdmDraw', 'esc',
+      `function _gradeWord() { return 'Grade'; } function fmtDay(d) { return String(d).slice(0, 10); }
+      ${F.map((n) => extractFn(html, n)).join('\n')} return { ${F.join(', ')} };`);
+    const h = f({ fresh: () => get(), post: (p: string, b: any) => { posts.push([p, b]); return Promise.resolve({}); } }, (_b: any, w: () => Promise<any>) => w(),
+      (id: string, x: string) => drawn.push([id, x]), (s: any) => String(s ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+    return { h, drawn, posts };
+  }
+  const row = (x: any = {}) => ({ id: 'n1', firstName: 'Avery', grade: 8, gender: 'f', sentAt: '2026-12-04T09:00:00Z', candidates: [], ...x });
+  it('rows with candidates (name, grade), escaped', () => {
+    const o = h21(async () => null).h._npUnmatchedHtml([row({ firstName: '<b>Ann', candidates: [{ personId: 'e1', name: '<i>Ann Sample', grade: 8 }, { personId: 'e2', name: 'Ann Dummyton', grade: null }] })]);
+    expect(o).toContain('Link this new person');
+    expect(o).toContain('&lt;b&gt;Ann, Grade 8');
+    expect(o).toContain('&lt;i&gt;Ann Sample, Grade 8');
+    expect(o).toContain(`_npLink(this,'n1','e1')`);
+    expect(o).toContain('Ann Dummyton</button>');
+    expect(o).toContain('2026-12-04');
+    expect(o).not.toContain('<b>Ann');
+  });
+  it('no candidates: "Waiting for Elvanto." and nothing to tap; no rows: nothing', () => {
+    const t = h21(async () => null);
+    const o = t.h._npUnmatchedHtml([row()]);
+    expect(o).toContain('Waiting for Elvanto.');
+    expect(o).not.toContain('_npLink');
+    expect(t.h._npUnmatchedHtml([])).toBe('');
+  });
+  it('a candidate tap posts link with the personId through busy and reloads the block', async () => {
+    const t = h21(async () => ({ rows: [] }));
+    expect(extractFn(html, '_npLink')).toContain('busy(btn, () => API.post(');
+    await t.h._npLink({}, 'n1', 'e1');
+    expect(t.posts).toEqual([['/intake/new-people/n1/link', { personId: 'e1' }]]);
+    expect(t.drawn).toEqual([['lk-adm-newp', '']]);
+  });
+  it('loaded with the matching section, drawn under it', () => {
+    expect(extractFn(html, '_lkAdmLoadRoster')).toContain('_npUnmatchedLoad()');
+    expect(extractFn(html, '_lkAdminHtml')).toContain('<div id="lk-adm-newp"></div>');
+  });
+});
