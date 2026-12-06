@@ -452,6 +452,15 @@ describe('L5 T10 reads', () => {
     await expect(h.svc.card(QG79, ID2)).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it('step-6 ponytail #1: stats reads the leader rows and leaders once, not per card', async () => {
+    const h = await setup();
+    for (let i = 0; i < 3; i++) await h.repo.upsert(rec(uid(1000 + i), { createdAt: new Date(NOW.getTime() - i * 60_000).toISOString() }));
+    await h.svc.accept(QG79, uid(1001), { leaderId: 'L1' });
+    const rows = vi.spyOn(h.repo, 'leadersOf');
+    const g = (await h.svc.stats(QG79)).quads;
+    expect(rows).toHaveBeenCalledTimes(1);
+    expect(g[0]!.people.find((p) => p.id === uid(1001))!.onWay).toEqual([{ leaderId: 'L1', name: 'Sam L1', how: 'accept' }]);
+  });
   it('stats: people newest first, max 100 per quad; a DNC student stays in people and counts', async () => {
     const h = await setup();
     for (let i = 0; i < 101; i++) await h.repo.upsert(rec(uid(1000 + i), { createdAt: new Date(NOW.getTime() - i * 60_000).toISOString() }));
