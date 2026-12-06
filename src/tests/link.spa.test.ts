@@ -99,18 +99,18 @@ describe('F1.1 switch and More entries', () => {
   it('_linkOn(): any link feature usable; a missing key inherits New person', () => {
     for (const role of ['admin', 'oversight', 'quad', 'grade', 'leader']) {
       expect(makeEnv({ role, mode: 'off' }).fns._linkOn()).toBe(false);
-      expect(makeEnv({ role, mode: 'admin' }).fns._linkOn()).toBe(role === 'admin');
+      expect(makeEnv({ role, mode: 'admin' }).fns._linkOn()).toBe(true); // step-6 N-3: a stored admin reads as on
       expect(makeEnv({ role, mode: 'on' }).fns._linkOn()).toBe(true);
       for (const f of ['checkin', 'lifegroupReport', 'flows']) expect(makeEnv({ role, mode: 'on' }).fns._linkOn(f), f).toBe(true);
     }
   });
-  it('_linkOn(feature): each feature has its own switch; admin is admin only', () => {
+  it('_linkOn(feature): each feature has its own switch; a stored admin is on', () => {
     const on = (role: string, modules: Record<string, string>, f?: string) => makeEnv({ role, mode: 'off', modules }).fns._linkOn(f);
     expect(on('grade', { checkin: 'on' }, 'checkin')).toBe(true);
     expect(on('grade', { checkin: 'on' }, 'flows')).toBe(false);
     expect(on('grade', { checkin: 'on' }, 'lifegroupReport')).toBe(false);
     expect(on('grade', { checkin: 'on' })).toBe(true); // any
-    expect(on('grade', { flows: 'admin' }, 'flows')).toBe(false);
+    expect(on('grade', { flows: 'admin' }, 'flows')).toBe(true);
     expect(on('admin', { flows: 'admin' }, 'flows')).toBe(true);
     expect(on('admin', { lifegroupReport: 'off', flows: 'on' }, 'lifegroupReport')).toBe(false);
     // an explicit off beats an inherited on
@@ -131,7 +131,7 @@ describe('F1.1 switch and More entries', () => {
     expect(ids('grade', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('leader', 'on')).toEqual(['link-checkin', 'link-groups']); // L5 CI-?4 B: a junior leader's Lifegroups
     expect(ids('admin', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
-    for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'admin')).toEqual([]);
+    expect(ids('grade', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']); // step-6 N-3
     for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'off')).toEqual([]);
     expect(ids('admin', 'off')).toEqual([]);
     // each entry by its own switch
@@ -144,15 +144,15 @@ describe('F1.1 switch and More entries', () => {
     for (const label of ["'New person'", "'Check-in'", "'Lifegroup report'", "'Flow steps'"]) expect(html).toContain(label);
     expect(html).toContain("checkin: 'off', lifegroupReport: 'off', flows: 'off'");
   });
-  it('D9: the admin-only state is "admin" ("Admin only"); a legacy "shadow" still reads as admin only', () => {
-    expect(html).not.toContain("'Admin only'"); // L6 AD-?2 A: Youth Setup is plain On/Off; a stored admin still reads admin-only here until the server maps it (T4)
+  it('D9 + step-6 N-3: Youth Setup is plain On/Off; a stored admin or legacy shadow reads as on, as the server', () => {
+    expect(html).not.toContain("'Admin only'");
     expect(html).not.toContain("'Shadow (admin only)'");
     for (const role of ['admin', 'oversight', 'grade']) {
-      expect(makeEnv({ role, mode: 'shadow' }).fns._linkOn(), role).toBe(role === 'admin');
-      expect(makeEnv({ role, mode: 'off', modules: { flows: 'shadow' } }).fns._linkOn('flows'), role).toBe(role === 'admin');
+      expect(makeEnv({ role, mode: 'shadow' }).fns._linkOn(), role).toBe(true);
+      expect(makeEnv({ role, mode: 'off', modules: { flows: 'shadow' } }).fns._linkOn('flows'), role).toBe(true);
     }
     const { _nyModeOf } = loadFns(['_nyModeOf']);
-    expect(['shadow', 'admin', 'on', true, 'off', false, undefined].map(_nyModeOf)).toEqual(['admin', 'admin', 'on', 'on', 'off', 'off', 'off']);
+    expect(['shadow', 'admin', 'on', true, 'off', false, undefined].map(_nyModeOf)).toEqual(['on', 'on', 'on', 'on', 'off', 'off', 'off']);
   });
   it('link pages are routed, and a junior leader may open the door screen only', () => {
     expect(html).toContain("else if (String(p).indexOf('link-') === 0) await renderLink(p);");
