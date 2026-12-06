@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 import { BUS_CAR_COLOURS } from '../services/bus-logic';
 
@@ -2507,5 +2507,101 @@ describe('L7 T11 My past car logs', () => {
   });
   it('the mycar body adds the section after All cars', () => {
     expect(loadIndexHtml()).toContain('mycar: () => _busMyCarHtml() + _busAllCarsSection() + _busMyLogsSection()');
+  });
+});
+
+// L7 T12 (G2-5, G2-10, G2-8, F-20): the door's "Lift home tonight?" popup. No caller until Task 14.
+describe('L7 T12 lift popup', () => {
+  const mk = (o: { on?: boolean; ids?: string[]; ask?: boolean; getFail?: boolean; postFail?: boolean } = {}) => loadFns(['_busLiftAsk', '_busLiftBlocked', '_busLiftSheet', 'esc'], `
+    const BUS = { lift: { day: null, ids: null, wait: [] } };
+    const S = { page: 'link-checkin' }; let __day = '2026-12-11', __open = false, __gets = [], __posts = [], __sheets = [];
+    const LINK = { svc: 'v1', people: { v1: { people: [{ personId: 'p1', name: 'Sample <i>' }] } } };
+    const document = { querySelector: (q) => (q === '#modal-root .mo' && __open ? {} : null) };
+    function _busOn() { return ${o.on !== false}; } function _busToday() { return __day; } function _busQs() { return 'now=N'; }
+    async function _busGet(p) { __gets.push(p); if (${!!o.getFail}) throw new Error('x'); return { personIds: ${JSON.stringify(o.ids || ['p1', 'p2'])} }; }
+    const API = { post: async (u, b) => { __posts.push([u, b]); if (${!!o.postFail}) throw new Error('x'); return { ask: ${o.ask !== false} }; } };
+    function modal(h) { __sheets.push(h); } function closeModal() {} function toast() {}
+    function __s() { return { BUS, gets: __gets, posts: __posts, sheets: __sheets }; }
+    function __set(k, v) { if (k === 'open') __open = v; if (k === 'day') __day = v; if (k === 'page') S.page = v; }`, ['_busLiftAsk', '_busLiftSheet', '__s', '__set']);
+  it('module off: no request', async () => {
+    const f = mk({ on: false }); await f._busLiftAsk('p1');
+    expect([f.__s().gets, f.__s().posts]).toEqual([[], []]);
+  });
+  it('a candidate: one GET for the night, one claim POST via API.post + _busQs, the sheet on { ask: true }', async () => {
+    const f = mk(); await f._busLiftAsk('p1'); await f._busLiftAsk('p9');
+    const s = f.__s();
+    expect(s.gets).toEqual(['/bus/lift']);
+    expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1' }]]);
+    expect(s.sheets).toHaveLength(1);
+  });
+  it('{ ask: false }: no sheet; a non-candidate: no POST', async () => {
+    const f = mk({ ask: false }); await f._busLiftAsk('p1');
+    expect(f.__s().sheets).toEqual([]);
+    const g = mk(); await g._busLiftAsk('zz');
+    expect(g.__s().posts).toEqual([]);
+  });
+  it('a failing GET or POST: no throw, no sheet, no retry', async () => {
+    const f = mk({ getFail: true }); await expect(f._busLiftAsk('p1')).resolves.toBeUndefined();
+    expect([f.__s().gets.length, f.__s().posts.length, f.__s().sheets.length]).toEqual([1, 0, 0]);
+    const g = mk({ postFail: true }); await g._busLiftAsk('p1'); await g._busLiftAsk('p9');
+    expect([g.__s().posts.length, g.__s().sheets.length]).toEqual([1, 0]);
+  });
+  it('F-20: a sheet open or away from the door: no POST, the id waits; the next clear tap claims the waiting id once', async () => {
+    const f = mk();
+    f.__set('open', true); await f._busLiftAsk('p1');
+    expect(f.__s().posts).toEqual([]); expect(f.__s().BUS.lift.wait).toEqual(['p1']);
+    f.__set('open', false); f.__set('page', 'home'); await f._busLiftAsk('p9');
+    expect(f.__s().posts).toEqual([]);
+    f.__set('page', 'link-checkin'); await f._busLiftAsk('p9');
+    expect(f.__s().posts).toEqual([['/bus/lift?now=N', { personId: 'p1' }]]);
+    await f._busLiftAsk('p9');
+    expect(f.__s().posts).toHaveLength(1);
+  });
+  it('a new day refetches and empties the wait list', async () => {
+    const f = mk(); f.__set('open', true); await f._busLiftAsk('p1');
+    f.__set('day', '2026-12-18'); await f._busLiftAsk('p9');
+    expect(f.__s().gets).toHaveLength(2);
+    expect(f.__s().BUS.lift.wait).toEqual([]);
+  });
+  it('the sheet: title, the escaped name from the door row, Needs a lift and No', () => {
+    const f = mk(); f._busLiftSheet('p1'); const h = f.__s().sheets[0];
+    expect(h).toContain('Lift home tonight?');
+    expect(h).toContain('Sample &lt;i&gt; has had a lift in the last 8 weeks.');
+    expect(h).toContain(`busLiftYes('p1', this)`);
+    expect(h).toContain('>Needs a lift<'); expect(h).toContain('>No<');
+  });
+});
+
+describe('L7 T12 busLiftYes', () => {
+  const mk = (replies: string) => loadFns(['busLiftYes'], `
+    const replies = ${replies}; let __posts = [], __toasts = [], __closed = 0, __busy = 0;
+    function _busQs() { return 'now=N'; }
+    const API = { post: async (u, b) => { __posts.push([u, b]); const r = replies.shift(); if (r instanceof Error) throw r; return r; } };
+    function busy(btn, work) { __busy++; btn.b = true; return Promise.resolve().then(work).finally(() => { btn.b = false; }); }
+    function closeModal() { __closed++; } function toast(m) { __toasts.push(m); }
+    function __s() { return { posts: __posts, toasts: __toasts, closed: __closed, busy: __busy }; }`, ['busLiftYes', '__s']);
+  const btn = () => ({ b: false, getAttribute(k: string) { return k === 'aria-busy' && this.b ? 'true' : null; } });
+  it('success: one POST with lift: true inside busy, close, toast; a double tap sends one POST', async () => {
+    const f = mk('[{ ok: true }]'); const b = btn();
+    const p = f.busLiftYes('p1', b); f.busLiftYes('p1', b); await p;
+    const s = f.__s();
+    expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1', lift: true }]]);
+    expect([s.busy, s.closed, s.toasts]).toEqual([1, 1, ["Added to tonight's bus list"]]);
+  });
+  it('a 409 then success: one retry after 5 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = mk("[Object.assign(new Error('busy'), { status: 409 }), { ok: true }]");
+      const p = f.busLiftYes('p1', btn());
+      await vi.advanceTimersByTimeAsync(4900); expect(f.__s().posts).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(200); await p;
+      expect(f.__s().posts).toHaveLength(2);
+      expect(f.__s().toasts).toEqual(["Added to tonight's bus list"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it('a failure: "Lift not saved. Add them in Bus."', async () => {
+    const f = mk("[new Error('x')]"); await f.busLiftYes('p1', btn());
+    expect(f.__s().toasts).toEqual(['Lift not saved. Add them in Bus.']);
+    expect(f.__s().posts).toHaveLength(1);
   });
 });

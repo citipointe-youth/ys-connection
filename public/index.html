@@ -10695,6 +10695,23 @@ function _busTripQs() { return 'date=' + _busTripDate(); }
 // rel19: the header names the day being viewed: the trip's day on Trip logging, else the bus night.
 function _busHeadDate(v) { return BUS.tab === 'mycar' ? _busTripDate() : v.run.serviceDate; }
 function busSetTripDate(v) { BUS.tripDate = v || null; BUS.myCar = null; BUS.ocDraft = null; BUS.logDraft = null; busRefresh(); renderBus(); }
+// L7 G2-10: the door's "Lift home tonight?" popup. F-20: never drawn over an open sheet, never away from the door.
+function _busLiftBlocked() { return !!document.querySelector('#modal-root .mo') || S.page !== 'link-checkin'; }
+// Called by the door's check-in hook; never throws, never blocks the door. The candidate list is fetched once per
+// night (it only shrinks). A tapped candidate waits in BUS.lift.wait (memory only, not a queued write, G2-8) until the
+// screen is clear; then one claim per tap, oldest first. A failed fetch or claim means no popup and no retry.
+// API.post, not _busSend: no Bus re-read per door tap (L7 open point 3).
+async function _busLiftAsk(pid) {
+  try {
+    if (!_busOn()) return;
+    const day = _busToday();
+    if (BUS.lift.day !== day) BUS.lift = { day, ids: new Set((await _busGet('/bus/lift')).personIds), wait: [] };
+    if (BUS.lift.ids.delete(pid)) BUS.lift.wait.push(pid);
+    if (!BUS.lift.wait.length || _busLiftBlocked()) return;
+    const next = BUS.lift.wait.shift();
+    if ((await API.post('/bus/lift?' + _busQs(), { personId: next })).ask) _busLiftSheet(next);
+  } catch (e) { /* no popup */ }
+}
 // BUS-2: a rider on a bus shows "Bus drop off" instead of a suburb.
 function _busWhere(r) { const v = BUS.view && (BUS.view.vehicles || []).find((x) => x.id === r.runVehicleId); return v && v.kind === 'bus' ? 'Bus drop off' : _busSuburb(r.address || ''); }
 function _busSuburb(address) {
@@ -17998,6 +18015,26 @@ function busElsewhereSheet(id) {
 async function busSaveElsewhere(id, btn) {
   const note = document.getElementById('bus-elsewhere').value.trim() || null; // empty clears it
   try { await busy(btn, () => _busSend('POST', '/bus/riders/' + id + '/elsewhere', { note }, _busTripQs())); closeModal(); } catch (e) { /* busy drew the error line */ }
+}
+// L7 G2-10: the bus API sends no name; it comes from the door's own row.
+function _busLiftSheet(personId) {
+  const d = (LINK.people && LINK.people[LINK.svc]) || {};
+  const p = (d.people || []).find((x) => x.personId === personId);
+  modal(`<div class="mo-title">Lift home tonight?</div>
+    <div class="card-sub">${esc(`${(p && p.name) || 'They'} has had a lift in the last 8 weeks.`)}</div>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">No</button>
+      <button class="btn btn-primary" onclick="busLiftYes('${personId}', this)">Needs a lift</button></div>`);
+}
+// One 5 s retry on a 409 (a Generate is running), nothing queued (G2-8). busy() holds a double tap to one POST.
+async function busLiftYes(personId, btn) {
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  const send = () => API.post('/bus/lift?' + _busQs(), { personId, lift: true });
+  let ok = true;
+  try {
+    await busy(btn, () => send().catch((e) => (e && e.status === 409 ? new Promise((r) => setTimeout(r, 5000)).then(send) : Promise.reject(e))));
+  } catch (e) { ok = false; }
+  closeModal();
+  toast(ok ? "Added to tonight's bus list" : 'Lift not saved. Add them in Bus.');
 }
 
 // Task A (owner, 2026-10-08): "Edit my car" — reorder (↑/↓) or remove (two-tap) stops on the car
