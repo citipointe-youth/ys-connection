@@ -105,6 +105,9 @@ import { makeIntakeService, type IntakeService } from './services/link-intake.se
 import { InMemoryLinkIntakeRepository } from './repositories/in-memory/link-intake.repository';
 import { SupabaseLinkIntakeRepository } from './repositories/supabase/supabase.link-intake';
 import type { ILinkIntakeRepository } from './repositories/interfaces/link-intake.repository';
+import { InMemoryNewPersonRepository } from './repositories/in-memory/new-person.repository';
+import { SupabaseNewPersonRepository } from './repositories/supabase/supabase.new-person';
+import type { INewPersonRepository } from './repositories/interfaces/new-person.repository';
 import { makeReconcileService, type ReconcileService } from './services/reconcile.service';
 import { InMemoryReconcileRunRepository } from './repositories/in-memory/reconcile-run.repository';
 import { SupabaseReconcileRunRepository } from './repositories/supabase/supabase.reconcile-run';
@@ -249,6 +252,7 @@ export async function buildContainer(): Promise<Container> {
   const errorLogRepo: IErrorLogRepository = useSupabase ? new SupabaseErrorLogRepository(sql) : new InMemoryErrorLogRepository();
   const reconcileRuns: IReconcileRunRepository = useSupabase ? new SupabaseReconcileRunRepository(sql) : new InMemoryReconcileRunRepository();
   const intakeRepo: ILinkIntakeRepository = useSupabase ? new SupabaseLinkIntakeRepository(sql) : new InMemoryLinkIntakeRepository();
+  const newPeopleRepo: INewPersonRepository = useSupabase ? new SupabaseNewPersonRepository(sql) : new InMemoryNewPersonRepository(); // L5 (0065)
   // Memory has no FK: an entry whose leader is gone reads as archived (Postgres: ON DELETE SET NULL).
   const idChecks: IIdCheckRepository = useSupabase
     ? new SupabaseIdCheckRepository(sql)
@@ -285,7 +289,7 @@ export async function buildContainer(): Promise<Container> {
     users.init(), students.init(), leaders.init(), prayers.init(), notices.init(), noticePush.init(), connections.init(),
     serviceSessions.init(), serviceAttendance.init(),
     lifegroups.init(), lifegroupWeeks.init(), lifegroupAttendance.init(),
-    imports.init(), settings.init(), audit.init(), connectionAudits.init(), bus.init(), idChecks.init(),
+    imports.init(), settings.init(), audit.init(), connectionAudits.init(), bus.init(), idChecks.init(), newPeopleRepo.init(),
   ]);
 
   // ----- Services -----
