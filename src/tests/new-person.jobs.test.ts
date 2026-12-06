@@ -16,7 +16,7 @@ describe('L5 T8 housekeeping jobs', () => {
   it('the five jobs follow L1\'s jobs in order', async () => {
     await buildContainer();
     expect(((seen.deps as SyncDeps).jobs ?? []).map((j) => j.name))
-      .toEqual(['notices', 'dncFeed', 'newp-expire', 'newp-close', 'newp-purge', 'newp-rematch', 'newp-nudge']);
+      .toEqual(['notices', 'dncFeed', 'newp-expire', 'newp-close', 'newp-purge', 'newp-rematch', 'newp-nudge', 'busRetention']); // L7 merge: busRetention stays last
   });
 
   it('a throwing newp-expire does not stop newp-rematch', async () => {

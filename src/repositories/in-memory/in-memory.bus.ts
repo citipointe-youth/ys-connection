@@ -1,5 +1,5 @@
 import type { IBusRepository } from '../interfaces/entity-repositories';
-import type { BusVehicle, BusLeaderPrefs, BusGuest, BusAddress, BusRun, BusRunVehicle, BusRunRider, BusConsentForm, BusConsentSubmit, BusUndoEntry, BusRunEdit } from '../../core/entities/bus';
+import type { BusVehicle, BusLeaderPrefs, BusGuest, BusAddress, BusRun, BusRunVehicle, BusRunRider, BusConsentForm, BusConsentSubmit, BusUndoEntry, BusRunEdit, BusCarLog } from '../../core/entities/bus';
 
 const c = <T>(v: T): T => structuredClone(v);
 
@@ -14,6 +14,7 @@ export class InMemoryBusRepository implements IBusRepository {
   private forms = new Map<string, BusConsentForm>();
   private submits = new Map<string, BusConsentSubmit>();
   private edits = new Map<string, BusRunEdit>();
+  private liftAsks = new Map<string, { runId: string; studentId: string; needsLift: boolean; claim: string | null }>(); // key runId:studentId
 
   async init(): Promise<void> {}
 
@@ -68,7 +69,11 @@ export class InMemoryBusRepository implements IBusRepository {
   }
 
   async listRunVehicles(runId: string) { return [...this.runVehicles.values()].filter((v) => v.runId === runId).sort((a, b) => a.colourIndex - b.colourIndex).map(c); }
-  async saveRunVehicle(v: BusRunVehicle) { this.runVehicles.set(v.id, c(v)); return c(v); }
+  async saveRunVehicle(v: BusRunVehicle) { // as the Supabase upsert: never writes the car log columns
+    const old = this.runVehicles.get(v.id);
+    const row = { ...c(v), loggedAt: old?.loggedAt ?? null, loggedBy: old?.loggedBy ?? null, carLog: old?.carLog ? c(old.carLog) : null };
+    this.runVehicles.set(v.id, row); return c(row);
+  }
   async deleteRunVehicle(id: string) {
     this.runVehicles.delete(id);
     for (const r of this.riders.values()) if (r.runVehicleId === id) { r.runVehicleId = null; r.stopOrder = null; }
@@ -122,4 +127,26 @@ export class InMemoryBusRepository implements IBusRepository {
     const r = this.runs.get(id); if (r) { r.undoSnapshot = snap ? c(snap) : null; r.undoUntil = until; }
   }
   async setPoolIds(id: string, ids: string[]) { const r = this.runs.get(id); if (r) r.availablePoolLeaderIds = [...ids]; }
+
+  async saveCarLog(id: string, v: { loggedAt: string; loggedBy: string | null; carLog: BusCarLog }) {
+    const rv = this.runVehicles.get(id); if (rv) { rv.loggedAt = v.loggedAt; rv.loggedBy = v.loggedBy; rv.carLog = c(v.carLog); }
+  }
+  async deleteRunsBefore(serviceDate: string) {
+    const gone = new Set([...this.runs.values()].filter((r) => r.serviceDate < serviceDate).map((r) => r.id));
+    for (const m of [this.runs, this.runVehicles, this.riders, this.edits, this.liftAsks] as Map<string, { id?: string; runId?: string }>[])
+      for (const [k, x] of m) if (gone.has(x.runId ?? x.id!)) m.delete(k);
+    return gone.size;
+  }
+  async listLiftAsks(runId: string) {
+    return [...this.liftAsks.values()].filter((a) => a.runId === runId).map((a) => ({ studentId: a.studentId, needsLift: a.needsLift }));
+  }
+  async insertLiftAskIfAbsent(runId: string, studentId: string, claim: string | null = null) {
+    const k = `${runId}:${studentId}`, a = this.liftAsks.get(k);
+    if (a) return !!claim && a.claim === claim && !a.needsLift;
+    this.liftAsks.set(k, { runId, studentId, needsLift: false, claim }); return true;
+  }
+  async setLiftNeeded(runId: string, studentId: string) {
+    const k = `${runId}:${studentId}`;
+    this.liftAsks.set(k, { runId, studentId, needsLift: true, claim: this.liftAsks.get(k)?.claim ?? null });
+  }
 }

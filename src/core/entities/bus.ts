@@ -44,6 +44,8 @@ export interface BusRunVehicle {
   // Who was on the car, copied whenever leaderIds is saved — survives a leader being deleted (Full Reset).
   leaderSnap: { id: ID; name: string; gender: BusGender }[];
   kind?: VehicleKind; // BUS-2: copied from the fleet vehicle per night
+  // L7 car log (0066): written only by saveCarLog, never by saveRunVehicle. loggedAt = first save; null = no log.
+  loggedAt: ISODateString | null; loggedBy: string | null; carLog: BusCarLog | null;
 }
 export interface BusRunRider {
   id: ID; runId: ID; studentId: ID | null; guestId: ID | null; addressId: ID | null;
@@ -53,7 +55,27 @@ export interface BusRunRider {
   droppedAt: ISODateString | null; droppedBy: string | null;
   // "Not riding" = soft-removed: the row stays for history but every tonight read ignores it.
   notRiding: boolean; noShow: boolean; note: string | null; wasGuest: boolean;
+  droppedElsewhere: string | null; // L7 G2-12: free text for that night (encrypted); no address row
 }
+export type BusWarningKind = 'alone' | 'female' | 'consent';
+export interface BusWarning { kind: BusWarningKind; riderId: ID | null }   // riderId only for 'consent'
+/** Stored encrypted in bus_run_vehicles.car_log. A snapshot of the car at the last save. */
+export interface BusCarLog {
+  note: string;                                   // G2-3 free text, '' allowed
+  riderIds: ID[];                                 // bus_run_riders ids on the car at save
+  warnings: (BusWarning & { note: string | null })[];   // the warnings that applied at save + their "log info"
+  savedAt: ISODateString;                         // last save (loggedAt on the row = first save)
+  savedBy: string;                                // who made the last save (loggedBy on the row = first logger)
+}
+export interface BusCarLogView {                  // one per running car that had riders, logged or not
+  runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[]; colour: number;
+  riderIds: ID[];                                     // the riders it was saved with (fable #7); [] with no log
+  loggedAt: ISODateString | null; loggedBy: string | null; savedAt: ISODateString | null; savedBy: string | null; note: string;
+  warnings: { kind: BusWarningKind; name: string | null; note: string | null }[];   // name = rider snapName for 'consent'
+}
+export interface BusMyLogsView { logs: (BusCarLogView & { trip: boolean;
+  riders: { name: string; grade: number | null; droppedAt: string | null; droppedElsewhere: string | null;
+    since: 'added' | 'moved' | null }[] })[] }   // fable #7: put on the car / moved off it after the log was saved
 export interface BusRunEdit { id: ID; runId: ID; at: ISODateString; by: string; detail: string }
 // Bus consent via the Elvanto public form (spec 2026-10-22). One row per child of a submission; the data blob is encrypted.
 export interface BusConsentData { grade: number | null; gender: BusGender | null; mobile: string; school: string;
@@ -73,7 +95,8 @@ export interface BusConsentDetails { formId: ID; submittedAt: ISODateString; sou
 
 // ---- view types returned by BusService ----
 export interface BusEligibility { female: boolean; male: boolean; unknown: boolean }
-export interface BusRunVehicleView extends BusRunVehicle {
+// L7 3.5: carLog / loggedBy never leave through the shared car views (loggedAt does: a timestamp, no content).
+export interface BusRunVehicleView extends Omit<BusRunVehicle, 'carLog' | 'loggedBy'> {
   capacity: number; eligibility: BusEligibility; leaderNames: string[];
   // Task 7 (owner): true when this car holds >=1 girl rider but has no female leader among its
   // leaderIds — replaces the old "Only 1 girl" chip (that rule is gone; this is its hand-placement
@@ -87,6 +110,7 @@ export interface BusRiderView {
   // Bus consent (spec 2026-10-22 R7): details only for a non-redacted login; differs only for coordinators.
   consent: BusConsentView;
   droppedAt: string | null; droppedBy: string | null;
+  droppedElsewhere: string | null; // L7 G2-12; null for a redacted ("My car only") login
   /** Review E11: on a bus with no home address saved — turning the bus off leaves them with no address. */
   noHome?: boolean;
 }
@@ -130,6 +154,9 @@ export interface MyCarView {
   churchPlaceId: string;
   ownCarDraft: { car: BusOwnCar | null; riderIds: ID[] } | null;
   onCarLeaders: { id: ID; name: string }[]; // Task 10 — same list as BusRunView, for a picker rendered from myCar()
+  // L7 car log: own car only. stale = riders on the car now differ from the saved snapshot.
+  log: { loggedAt: string; loggedBy: string | null; savedAt: string; savedBy: string | null; note: string; stale: boolean } | null;
+  warnings: (BusWarning & { note: string | null })[];   // live, with notes prefilled from the saved log
 }
 export interface PendingGuestView {
   id: ID; name: string; grade: number | null; phone: string | null; createdAt: string;
@@ -155,6 +182,7 @@ export interface BusAnalysisView {
   detourMin: number; detourPct: number;
   cars: BusAnalysisCar[];
   unassigned: number; longestMin: number; totalMin: number;
+  setup?: 'church';                // VA-B1: no church set yet; cars is empty
 }
 export interface BusExtraCarsStop { name: string; suburb: string; arriveAt: string } // arriveAt = 'HH:mm' local
 export interface BusExtraCarsCar {
@@ -179,5 +207,6 @@ export interface BusHistoryRide {
   name: string; grade: number | null; gender: BusGender; car: string | null; carColour: number | null; runVehicleId: ID | null;
   leaders: string[]; stop: number | null; address: string; suburb: string;
   droppedAt: string | null; droppedBy: string | null; addedBy: string; notRiding: boolean; noShow: boolean; note: string | null;
+  droppedElsewhere: string | null; // L7 G2-12
 }
-export interface BusHistoryView { canEdit: boolean; nights: BusHistoryNight[]; rides: BusHistoryRide[] }
+export interface BusHistoryView { canEdit: boolean; nights: BusHistoryNight[]; rides: BusHistoryRide[]; logs: BusCarLogView[] } // L7 G2-9

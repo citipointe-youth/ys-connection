@@ -84,6 +84,8 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'POST /bus/riders': at('/bus/riders'), 'PATCH /bus/riders/:id': at(`/bus/riders/${X}`),
   'DELETE /bus/riders/:id/addresses/:addressId': at(`/bus/riders/${X}/addresses/${X}`), 'DELETE /bus/riders/:id': at(`/bus/riders/${X}`),
   'POST /bus/riders/:id/move': at(`/bus/riders/${X}/move`), 'POST /bus/riders/:id/dropped': at(`/bus/riders/${X}/dropped`),
+  'POST /bus/riders/:id/elsewhere': at(`/bus/riders/${X}/elsewhere`), 'POST /bus/my-car/log': at('/bus/my-car/log'),
+  'POST /bus/lift': at('/bus/lift', { personId: 'x' }),
   'POST /bus/consent/check': at('/bus/consent/check'), 'POST /bus/consent-form': at('/bus/consent-form'),
   'POST /bus/guests': at('/bus/guests'), 'POST /bus/guests/:id/link': at(`/bus/guests/${X}/link`), 'POST /bus/guests/:id/dismiss': at(`/bus/guests/${X}/dismiss`),
   'POST /bus/vehicles': at('/bus/vehicles'), 'PATCH /bus/vehicles/:id': at(`/bus/vehicles/${X}`),

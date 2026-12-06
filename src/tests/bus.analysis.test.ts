@@ -198,3 +198,18 @@ describe('route analysis', () => {
     await expect(f.svc.analysis(f.admin)).rejects.toMatchObject({ statusCode: 502, code: 'ROUTING_FAILED' });
   });
 });
+
+// L7 T9 (VA-B1): Routes with no church set is an expected "not set up yet" state, not a failed request.
+describe('VA-B1: analysis with no church', () => {
+  it('answers 200 with setup: church and an empty shape; routing is never called', async () => {
+    const rec = recordingRouting();
+    const f = await busFixture({ churchPlaceId: '', routing: rec.provider });
+    const van = await f.car('Van', 8, ['L1', 'L2']);
+    const jess = await f.rider('s1');
+    await f.svc.moveRider(f.admin, jess.id, { runVehicleId: van });
+    const a = await f.svc.analysis(f.admin);
+    expect(a).toMatchObject({ setup: 'church', cars: [], longestMin: 0, totalMin: 0, unassigned: 0, detourMin: 10, detourPct: 20 });
+    expect(typeof a.version).toBe('number');
+    expect(rec.calls.solve.length + rec.calls.matrix).toBe(0);
+  });
+});

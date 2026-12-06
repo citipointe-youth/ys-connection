@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { autoFillPool, riderCost, endPlaceOf, leaveIso, buildFleetProblem, buildSingleProblem, placementsFrom, skipPairs, detours, type FleetCar } from '../services/bus-plan';
+import { autoFillPool, riderCost, endPlaceOf, leaveIso, buildFleetProblem, buildSingleProblem, placementsFrom, skipPairs, detours, HISTORY_WEIGHT_MIN, type FleetCar } from '../services/bus-plan';
+import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 
 const W = { targetRouteMin: 45, genderWeightMin: 120, prefWeightMin: 10 };
 const mixed = { female: true, male: true, unknown: false };
@@ -101,6 +102,23 @@ describe('fleet problem', () => {
       const allBoysCars: FleetCar[] = [{ id: 'A', capacity: 5, eligibility: boysOnly, endPlaceId: 'C' }];
       const { problem } = buildFleetProblem('all', allBoysCars, [r('1', { gender: 'female', runVehicleId: 'A', pinned: true })], 'C', '2026-10-09T21:00:00.000Z', W);
       expect(problem.stops[0]!.allowedVehicles).toEqual([0]);
+    });
+  });
+  describe('L7 T6 (G2-4): last fleet car ridden', () => {
+    const three: FleetCar[] = [...cars, { id: 'D', capacity: 4, eligibility: mixed, endPlaceId: null }];
+    it('every car except the preferred one costs HISTORY_WEIGHT_MIN more, on top of any gender cost', () => {
+      const { problem } = buildFleetProblem('all', three, [r('1', { preferCarId: 'B' })], 'C', '2026-10-09T21:00:00.000Z', W);
+      expect(problem.stops[0]!.costs).toEqual([{ vehicle: 0, cost: 120 + HISTORY_WEIGHT_MIN }, { vehicle: 2, cost: HISTORY_WEIGHT_MIN }]);
+    });
+    it('no preference: costs unchanged; a girl\'s allowedVehicles never change', () => {
+      const plain = buildFleetProblem('all', three, [r('1')], 'C', '2026-10-09T21:00:00.000Z', W).problem.stops[0]!;
+      const pref = buildFleetProblem('all', three, [r('1', { preferCarId: 'A' })], 'C', '2026-10-09T21:00:00.000Z', W).problem.stops[0]!;
+      expect(plain.costs).toEqual([{ vehicle: 0, cost: 120 }]);
+      expect(pref.allowedVehicles).toEqual(plain.allowedVehicles);
+      expect(buildFleetProblem('all', three, [r('1', { preferCarId: null })], 'C', '2026-10-09T21:00:00.000Z', W).problem.stops[0]!.costs).toEqual(plain.costs);
+    });
+    it('is far smaller than the gender weight', () => {
+      expect(HISTORY_WEIGHT_MIN).toBeLessThan(MINISTRY_CONFIG_DEFAULTS.busMinistry.genderWeightMin);
     });
   });
   it('single-car problem must place every stop', () => {

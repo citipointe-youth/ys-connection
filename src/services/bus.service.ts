@@ -3,7 +3,7 @@ import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
 import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
-import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
+import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
@@ -20,7 +20,7 @@ import { createLogger } from '../utils/logger';
 import type { MinistryConfig } from '../core/ministry-config';
 import type { BusRun, BusRunRider, BusRunVehicle, BusRunVehicleView, BusRiderView, BusSearchHit, BusGender, BusConsentForm,
   BusLeaderView, BusAddress, BusRunView, MyCarView, PendingGuestView, BusOwnCar, BusVehicle, BusGenerateResult,
-  BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind } from '../core/entities/bus';
+  BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind, BusWarning, BusCarLogView, BusMyLogsView } from '../core/entities/bus';
 
 // tripDate (BUS-1): optional ?date= for the own-car / my-car endpoints (Trip logging); see tripRunIfAny.
 export interface BusCtx { actor: Actor; asLeaderId: string | null; localNow: string; tripDate?: string | null }
@@ -56,12 +56,23 @@ export interface BusService {
   removeOwnCar(ctx: BusCtx, ownerLeaderId?: string | null): Promise<void>;
   moveRider(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView & { reordered: boolean }>;
   setDropped(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView>;
+  /** L7 G2-12: free text "dropped elsewhere" for that night; no address row, snapAddress unchanged. */
+  setElsewhere(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView>;
   myCar(ctx: BusCtx): Promise<MyCarView>;
+  /** L7 T-5: the driver's car log for their car tonight (or ?date= trip); a finished bus night is refused. */
+  saveCarLog(ctx: BusCtx, input: unknown): Promise<MyCarView>;
+  /** L7 G2-5/G2-10: door ids of tonight's recent riders not yet riding or asked. Ids only. Empty off a bus night. */
+  liftCandidates(ctx: BusCtx): Promise<{ personIds: string[] }>;
+  /** Claim (no `lift`): `ask` true for exactly one caller per student per night. Yes (`lift: true`): tonight's Unassigned. */
+  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true }>;
   pendingGuests(ctx: BusCtx): Promise<PendingGuestView[]>;
   linkGuest(ctx: BusCtx, guestId: string, input: unknown): Promise<void>;
   dismissGuest(ctx: BusCtx, guestId: string): Promise<void>;
   linkGuestsAfterImport(): Promise<{ linked: number }>;
   history(ctx: BusCtx, from?: string): Promise<BusHistoryView>;
+  myLogs(ctx: BusCtx): Promise<BusMyLogsView>;
+  /** L7 G2-9 housekeeping (busRetention): deletes runs older than BUS_LOG_YEARS with everything under them. Returns the run count. */
+  purgeOldRuns(now: Date, cutoffFn?: (today: string) => string): Promise<number>;
   editPastRider(ctx: BusCtx, runId: string, riderId: string, input: unknown): Promise<{ ok: true }>;
   autocomplete(ctx: BusCtx, q: string, session: string): Promise<PlaceSuggestion[]>;
   placeDetails(ctx: BusCtx, placeId: string, session: string): Promise<PlaceAddress>;
@@ -87,7 +98,7 @@ export interface BusConsentStatus { year: number; lastChecked: string; lastNew: 
 /** F4 (pre-flight): structural, so this lane needs no NewYouthService type; Task 10 wires the real one. */
 export type BusConsentSender = { sendBusConsent(actor: Actor, input: unknown): Promise<{ result: 'sent' | 'failed' | 'unconfirmed' | 'skipped';
   dropoff: string | null; queued?: boolean; repeat?: boolean }> };
-export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles'>; newYouth?: BusConsentSender }
+export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles' | 'roster'>; newYouth?: BusConsentSender }
 type ConsentFn = (who: { studentId: string | null; guestId: string | null }, at?: Pick<BusRunRider, 'snapAddress' | 'runVehicleId'>) => BusConsentView;
 
 /** BUS-2: one mapper for the three saved-address lists. A bus row (vehicleId) reads as "Bus drop off" — never a street. */
@@ -126,6 +137,7 @@ const NO_BUS_NO_HOME = 'Add a home address first: tap their name on Students'; /
 const latestHome = (owned: BusAddress[]) => owned.filter((a) => !a.vehicleId).sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))[0];
 /** BUS-2: a charter bus (one drop-off, never solved, no gender rule). Absent kind = car. */
 const isBus = (v: { kind?: VehicleKind }) => v.kind === 'bus';
+const NO_LOG = { loggedAt: null, loggedBy: null, carLog: null }; // a new run vehicle literal; the repo never overwrites a saved log
 const EndsFields = { endsAt: z.enum(['church', 'last_drop', 'address']), endsAddress: z.string().max(200).nullable().default(null), endsPlaceId: z.string().max(300).nullable().default(null) };
 const SaveVehicle = z.object({ id: z.string().optional(), requestId: z.string().uuid().optional(), name: z.string().trim().min(1).max(40), plate: z.string().max(12).nullable().default(null),
   seats: z.number().int().min(1).max(60), prefGrades: z.array(z.number().int()).default([]), ...EndsFields,
@@ -158,6 +170,14 @@ const MoveIn = z.object({ runVehicleId: z.string().nullable().optional(), unpin:
 const MyCarStopsIn = z.object({ riderIds: z.array(z.string()), removeIds: z.array(z.string()) });
 const LinkIn = z.object({ studentId: z.string().min(1) });
 const DroppedIn = z.object({ dropped: z.boolean(), at: z.string().datetime().optional() });
+const ElsewhereIn = z.object({ note: z.string().trim().max(200).nullable() });
+const LiftIn = z.object({ personId: z.string().min(1).max(40), lift: z.literal(true).optional(), claim: z.string().min(8).max(64).optional() });
+const CarLogIn = z.object({
+  note: z.string().trim().max(500).default(''),
+  warnings: z.array(z.object({ kind: z.enum(['alone', 'female', 'consent']), riderId: z.string().nullable().default(null),
+    note: z.string().trim().max(300) })).max(30).default([]),
+  base: z.string().max(40).nullable().optional(), // fable #3: savedAt the draft was made from (null = no log yet); absent = not checked
+});
 // Past-night correction (oversight/admin): every field optional; only what actually changes is logged.
 const EditPastIn = z.object({
   runVehicleId: z.string().min(1).nullable().optional(), droppedAt: z.string().datetime().nullable().optional(),
@@ -298,7 +318,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned,
       name: r.name, grade: r.grade, gender: r.gender, address: suburbOnly(r.address), placeId: null,
       consent: { year: r.consent.year, current: r.consent.current },
-      droppedAt: r.droppedAt, droppedBy: r.droppedBy } as BusRiderView;
+      droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: null } as BusRiderView; // L7: free text may hold an address
   }
   /** F4 (review 2026-10-16): a driver's end address is their home. A "My car only" leader gets it blanked
    *  on every car but its own (grade/quad logins keep it: Car setup is open to them). */
@@ -385,7 +405,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await saveRV({
         id: generateId(), runId: run.id, vehicleId: v.id, ownerLeaderId: null, name: v.name, seats: v.seats, plate: v.plate,
         running: before ? before.running : true, leaderIds,
-        endsAt: v.endsAt, endsAddress: v.endsAddress, endsPlaceId: v.endsPlaceId, colourIndex: i, locked: false, kind: v.kind ?? 'car',
+        endsAt: v.endsAt, endsAddress: v.endsAddress, endsPlaceId: v.endsPlaceId, colourIndex: i, locked: false, kind: v.kind ?? 'car', ...NO_LOG,
       }, activeList);
     }
     return run;
@@ -478,7 +498,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       stopOrder: r.stopOrder, pinned: r.pinned, name: r.snapName, grade: r.snapGrade, gender: r.snapGender,
       address: r.snapAddress, placeId: r.snapPlaceId,
       consent: cv ? cv(r, r) : { year: 0, current: false },
-      droppedAt: r.droppedAt, droppedBy: r.droppedBy };
+      droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: r.droppedElsewhere };
   }
 
   /** `ridersIn`: the caller's own ridingOf(runId) read, so one request reads the riders once. */
@@ -493,13 +513,15 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const eligibility = eligibilityOf(leaderIds.map((id) => genderOf(byId.get(id)?.gender ?? null)));
       // Task 7 (owner): replaces the old "Only 1 girl" chip — flags a car holding >=1 girl
       // rider with no female leader. Hand placement (Move) doesn't enforce the hard rule, so
-      // this is purely informational for the run view.
-      const hasGirl = riders.some((r) => r.runVehicleId === v.id && r.snapGender === 'female');
+      // this is purely informational for the run view. L7: the same rule as the car log's 'female' warning.
+      const girls = riders.filter((r) => r.runVehicleId === v.id && r.snapGender === 'female')
+        .map((r) => ({ id: r.id, gender: r.snapGender, consentOk: true }));
+      const { carLog: _log, loggedBy: _by, ...row } = v; // L7 3.5: the log's content stays off shared views
       return {
-        ...v, leaderIds, capacity: capacityOf(v.seats, leaderIds.length), eligibility,
+        ...row, leaderIds, capacity: capacityOf(v.seats, leaderIds.length), eligibility,
         // A finished night names who drove from the snapshot, so a since-deleted leader still shows.
         leaderNames: past ? leaderNamesOf(v, new Map(all.map((l) => [l.id, l.fullName]))) : leaderIds.map((id) => byId.get(id)!.fullName),
-        needsFemaleLeader: hasGirl && !eligibility.female && !isBus(v), // BUS-2: no gender rule on a bus
+        needsFemaleLeader: carWarnings({ adults: leaderIds.length, femaleAdult: eligibility.female, bus: isBus(v) }, girls).some((w) => w.kind === 'female'), // BUS-2: no gender rule on a bus
       };
     });
   }
@@ -586,6 +608,48 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
 
   // Create-or-update a rider row for a student/guest on `run`, exactly as the Students-tab
+  /** L7 G2-11: the car's warnings now. Riders = everyone on this car (dropped or not), in stop order. */
+  async function liveWarnings(ctx: BusCtx, c: MinistryConfig, run: BusRun, rv: BusRunVehicleView): Promise<BusWarning[]> {
+    const adults = new Set(rv.leaderIds);
+    if (rv.ownerLeaderId && await leaders.findById(rv.ownerLeaderId)) adults.add(rv.ownerLeaderId);
+    const riders = (await ridingOf(run.id)).filter((r) => r.runVehicleId === rv.id)
+      .sort((a, b) => (a.stopOrder ?? 999) - (b.stopOrder ?? 999));
+    const cv = await consentCtx(ctx, c, run.id);
+    return carWarnings({ adults: adults.size, femaleAdult: rv.eligibility.female, bus: isBus(rv) },
+      riders.map((r) => ({ id: r.id, gender: r.snapGender, consentOk: !c.modules.busConsentForm || cv(r).current })));
+  }
+  const warnKey = (w: BusWarning) => `${w.kind}:${w.riderId ?? ''}`;
+  /** L7 G2-9: a past car's log for Past / My past car logs. `rows` = that run's rider rows (names for consent warnings). */
+  function carLogView(run: BusRun, v: BusRunVehicle, rows: BusRunRider[], live: Map<string, string>): BusCarLogView {
+    const l = v.carLog, nameOf = new Map(rows.map((r) => [r.id, r.snapName]));
+    return { runId: run.id, date: run.serviceDate, runVehicleId: v.id, car: isBus(v) ? `${v.name} (bus)` : v.name, leaders: leaderNamesOf(v, live),
+      colour: v.colourIndex, riderIds: l?.riderIds ?? [],
+      loggedAt: v.loggedAt, loggedBy: v.loggedBy, savedAt: l?.savedAt ?? null, savedBy: l?.savedBy ?? null, note: l?.note ?? '',
+      warnings: (l?.warnings ?? []).map((w) => ({ kind: w.kind, name: w.riderId ? nameOf.get(w.riderId) ?? null : null, note: w.note })) };
+  }
+  /** Fable #8: a rider row named by a saved car log (snapshot), or on a logged car now. */
+  const inLog = (r: BusRunRider, rvs: BusRunVehicle[]) => rvs.some((v) => !!v.carLog?.riderIds.includes(r.id) || (!!v.loggedAt && v.id === r.runVehicleId));
+  /** A car shows a log line when it has a saved log (even turned off later: review-L7 #1), or is running and carried riders. */
+  const hasLogLine = (v: BusRunVehicle, riding: BusRunRider[]) => !!v.loggedAt || (v.running && riding.some((r) => r.runVehicleId === v.id));
+
+  /** L7: each person's latest ride in the RECENT_RIDE_DAYS before this run (that night itself excluded). */
+  async function recentRides(run: BusRun): Promise<Map<string, { date: string; fleetVehicleId: string | null }>> {
+    const from = addDays(run.serviceDate, -RECENT_RIDE_DAYS);
+    const runs = (await bus.listRuns()).filter((r) => r.serviceDate >= from && r.serviceDate < run.serviceDate);
+    const ids = runs.map((r) => r.id);
+    const [riders, vehicles] = await Promise.all([bus.listRunRidersOf(ids), bus.listRunVehiclesOf(ids)]);
+    return latestRides(runs, riders, vehicles);
+  }
+  /** L7 lift popup: tonight's run and who may be asked. null off a bus night or with no door link (checked before ensureRun). */
+  async function liftNight(ctx: BusCtx, c: MinistryConfig) {
+    if (!ext.link || !isServiceDay(localDay(ctx.localNow), c.structure.serviceDayOfWeek)) return null;
+    const run = await ensureRun(ctx, c);
+    const [recent, tonight, roster] = await Promise.all([recentRides(run), bus.listRunRiders(run.id), ext.link.roster()]);
+    const riding = new Set(tonight.filter((r) => !r.notRiding && r.studentId).map((r) => r.studentId!));
+    return { run, tonight, roster: roster.filter((r) => r.active && r.studentId),
+      isCandidate: (studentId: string) => recent.has(`s:${studentId}`) && !riding.has(studentId) };
+  }
+
   // "add a rider" flow does (resolveAddress + the race-safe upsert) — shared by addRider and
   // own-car's newRiders so a junior leader's own-car search adds someone the same way bus:roster
   // does. Caller already gated/locked/parsed; this is pure write logic, no touch() (caller's job).
@@ -610,22 +674,24 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     if (!seat) throw new BadRequestError(NO_BUS_NO_HOME);
     // Re-adding someone who was taken off tonight revives their "not riding" row (unique per run+person).
     const revive = async (r: BusRunRider) => (r.notRiding
-      ? { ...OFF_CAR, notRiding: false, noShow: false, droppedAt: null, droppedBy: null, addedBy: await whoLabel(ctx), addedAt: nowIso() } : {});
+      ? { ...OFF_CAR, notRiding: false, noShow: false, droppedAt: null, droppedBy: null, droppedElsewhere: null, addedBy: await whoLabel(ctx), addedAt: nowIso() } : {});
     const patch = { studentId: v.studentId ?? null, guestId: v.guestId ?? null,
       snapName: name, snapGrade: grade, snapGender: gender,
       ...(addr ? { addressId: addr.id, ...seat } : {}) };
-    if (existing) return bus.saveRunRider({ ...existing, ...patch, ...(await revive(existing)) });
+    // T5 #2: revive before the seat, so a revived rider keeps the bus seat busPatch gave them.
+    if (existing) return bus.saveRunRider({ ...existing, ...(await revive(existing)), ...patch });
     try {
       return await bus.saveRunRider({ id: generateId(), runId: run.id, runVehicleId: null, stopOrder: null,
         pinned: false, addedBy: await whoLabel(ctx), addedAt: nowIso(), droppedAt: null, droppedBy: null,
-        notRiding: false, noShow: false, note: null, wasGuest: false, addressId: null, snapAddress: '', snapPlaceId: null, ...patch });
+        notRiding: false, noShow: false, note: null, wasGuest: false, addressId: null, snapAddress: '', snapPlaceId: null,
+        droppedElsewhere: null, ...patch });
     } catch (err) {
       // Two leaders adding the same student/guest at once — see addRider's original comment
       // (same race, same fix): re-read and merge onto the winner's row.
       if ((err as { code?: string }).code !== '23505') throw err;
       const again = (await bus.listRunRiders(run.id)).find((r) => (v.studentId ? r.studentId === v.studentId : r.guestId === v.guestId));
       if (!again) throw err;
-      return bus.saveRunRider({ ...again, ...patch, ...(await revive(again)) });
+      return bus.saveRunRider({ ...again, ...(await revive(again)), ...patch });
     }
   }
 
@@ -724,8 +790,13 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     for (const run of await bus.listRuns()) {
       const runRiders = await bus.listRunRiders(run.id);
       const existing = runRiders.find((r) => r.studentId === studentId);
+      const rvs = existing ? await bus.listRunVehicles(run.id) : [];
       for (const r of runRiders.filter((r) => r.guestId === guestId)) {
-        if (existing) await bus.deleteRunRider(r.id);
+        // L7 G2-9: the row in a car log stays; else the row on a car.
+        const logged = !!existing && inLog(r, rvs), other = !!existing && inLog(existing, rvs);
+        const keepGuestRow = !!existing && (logged !== other ? logged : !!r.runVehicleId && !existing.runVehicleId);
+        if (keepGuestRow) await bus.deleteRunRider(existing.id);
+        if (existing && !keepGuestRow) await bus.deleteRunRider(r.id);
         else await bus.saveRunRider({ ...r, studentId, guestId: null, wasGuest: true });
       }
     }
@@ -766,7 +837,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   /** Builds the fleet solve for Generate / Fit in (and R3's "Try +N cars"). Reads only. */
   async function prepareFleet(c: MinistryConfig, run: BusRun, mode: 'all' | 'fit'): Promise<FleetPrep> {
     const b = c.busMinistry;
-    const [rvs, riders, all] = await Promise.all([bus.listRunVehicles(run.id), ridingOf(run.id), leaders.findAll()]);
+    const [rvs, riders, all, recent] = await Promise.all([bus.listRunVehicles(run.id), ridingOf(run.id), leaders.findAll(), recentRides(run)]);
     const genderBy = new Map(all.map((l) => [l.id, genderOf(l.gender)]));
     const known = (ids: string[]) => ids.filter((id) => genderBy.has(id));
     // I11: a locked car is left out of the solve like an own car — its riders, stop order and leaders stay as they are.
@@ -800,8 +871,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         eligibility: eligibilityOf(ids.map((id) => genderBy.get(id) ?? null)),
         endPlaceId: endPlaceOf(v.endsAt, v.endsPlaceId, b.churchPlaceId) };
     });
+    // L7 G2-4: prefer tonight's car built from the fleet car last ridden; own cars, buses and locked cars are not in `cars`.
+    const preferOf = (r: BusRunRider) => { const v = recent.get(riderKey(r))?.fleetVehicleId; return v ? cars.find((x) => x.vehicleId === v)?.id ?? null : null; };
     const { problem, stopRiderIds } = buildFleetProblem(mode, fleetCars,
-      solvable.map((r) => ({ id: r.id, placeId: r.snapPlaceId!, gender: r.snapGender, grade: r.snapGrade, runVehicleId: r.runVehicleId, pinned: r.pinned || !!r.droppedAt })), // already dropped off: never changes car
+      solvable.map((r) => ({ id: r.id, placeId: r.snapPlaceId!, gender: r.snapGender, grade: r.snapGrade, runVehicleId: r.runVehicleId,
+        pinned: r.pinned || !!r.droppedAt, preferCarId: preferOf(r) })), // already dropped off: never changes car
       b.churchPlaceId, leaveIso(run.serviceDate, b.leaveTime), b);
     return { problem, stopRiderIds, cars, filled, riders, untouched, rvs };
   }
@@ -1035,7 +1109,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // mistaken entry: fully delete the row, the guest and their saved addresses so "Pending new
       // people" drops accordingly. Anyone else is kept as a "not riding" row (history), never deleted.
       let mistaken = false;
-      if (r.guestId) {
+      if (r.guestId && !inLog(r, await bus.listRunVehicles(run.id))) { // L7 G2-9: a rider in a car log is never hard-deleted
         const g = await bus.getGuest(r.guestId);
         if (g && !g.linkedStudentId) {
           const rows = await bus.listRunRidersOf((await bus.listRuns()).map((x) => x.id));
@@ -1079,18 +1153,21 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         const rvs = await bus.listRunVehicles(run.id);
         const rv = rvs.find((x) => x.vehicleId === saved.id);
         if (rv && saved.archived) {
-          // M2: unassign the car's riders explicitly rather than relying on the DB's FK
-          // ON DELETE SET NULL on run_vehicle_id alone — that only nulls run_vehicle_id,
-          // leaving stop_order/pinned stale (same pattern removeOwnCar already uses).
-          for (const r of (await bus.listRunRiders(run.id)).filter((x) => x.runVehicleId === rv.id))
-            await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
-          await bus.deleteRunVehicle(rv.id);
+          // L7 G2-9: a logged car stays on tonight's run with its riders; the archive takes effect from next week's run.
+          if (!rv.loggedAt) {
+            // M2: unassign the car's riders explicitly rather than relying on the DB's FK
+            // ON DELETE SET NULL on run_vehicle_id alone — that only nulls run_vehicle_id,
+            // leaving stop_order/pinned stale (same pattern removeOwnCar already uses).
+            for (const r of (await bus.listRunRiders(run.id)).filter((x) => x.runVehicleId === rv.id))
+              await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
+            await bus.deleteRunVehicle(rv.id);
+          }
         }
         else if (rv) await saveRV({ ...rv, name: saved.name, seats: saved.seats, plate: saved.plate, kind: saved.kind,
           ...(isBus(saved) ? { endsAt: saved.endsAt, endsAddress: saved.endsAddress, endsPlaceId: saved.endsPlaceId } : {}) });
         else if (!saved.archived) await saveRV({ id: generateId(), runId: run.id, vehicleId: saved.id, ownerLeaderId: null,
           name: saved.name, seats: saved.seats, plate: saved.plate, running: true, leaderIds: [], endsAt: saved.endsAt,
-          endsAddress: saved.endsAddress, endsPlaceId: saved.endsPlaceId, colourIndex: rvs.length, locked: false, kind: saved.kind });
+          endsAddress: saved.endsAddress, endsPlaceId: saved.endsPlaceId, colourIndex: rvs.length, locked: false, kind: saved.kind, ...NO_LOG });
         await syncBusRiders(run);
         await touch(ctx, run);
       }
@@ -1214,7 +1291,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const rv = await saveRV({ id: prior?.id ?? generateId(), runId: run.id, vehicleId: null, ownerLeaderId: me,
         name: v.car.name, seats: v.car.seats, plate: v.car.plate, running: true, leaderIds: [me],
         endsAt: v.car.endsAt, endsAddress: v.car.endsAddress, endsPlaceId: v.car.endsPlaceId,
-        colourIndex: prior?.colourIndex ?? rvs.length, leaderSnap: prior?.leaderSnap, locked: prior?.locked ?? false });
+        colourIndex: prior?.colourIndex ?? rvs.length, leaderSnap: prior?.leaderSnap, locked: prior?.locked ?? false, ...NO_LOG });
       for (const r of riders.filter((r) => r.runVehicleId === rv.id && !riderIds.includes(r.id)))
         await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
       for (const [i, id] of riderIds.entries()) {
@@ -1238,6 +1315,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is working off this run's current roster
       const rv = (await bus.listRunVehicles(run.id)).find((x) => x.ownerLeaderId === me);
       if (!rv) return;
+      // L7 G2-9 (L7-5): a car with a saved log is a safeguarding record; riders still come off through Edit stops.
+      if (rv.loggedAt) throw new BadRequestError('This trip has a saved car log, so it stays on record.');
       // rel19: on a non-bus night (a dated trip) there's no Assign to pick them up, so the trip's riders go with it.
       const trip = !isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek);
       for (const r of (await bus.listRunRiders(run.id)).filter((r) => r.runVehicleId === rv.id))
@@ -1433,12 +1512,32 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const view = riderView(saved, await consentCtx(ctx, c, saved.runId));
       return isRedactedLeader(ctx, c) ? redactRider(view) : view;
     },
+    async setElsewhere(ctx, riderId, input) {
+      const c = await gate(ctx, 'bus:use');
+      const v = parseIn(ElsewhereIn, input);
+      const run = await tripRunIfAny(ctx, c);
+      const r = await bus.getRunRider(riderId);
+      if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Rider not found');
+      // Fable #1: a finished bus night is closed, as saveCarLog (review S1).
+      if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That bus night is finished');
+      // Fable #2 (IA-proposed): a coordinator any car; anyone else (a junior login) only a rider on their own car.
+      if (!allowed(ctx, c, 'bus:coordinate')) {
+        const me = selfLeaderId(ctx), rv = (await bus.listRunVehicles(run.id)).find((x) => x.id === r.runVehicleId);
+        if (!me || !rv || !(rv.ownerLeaderId === me || rv.leaderIds.includes(me))) throw new ForbiddenError('Only a leader on this car can change that');
+      }
+      // No address row, snapAddress and Dropped off unchanged (G2-12). The edit row names who; never the text (it may hold an address).
+      const saved = await bus.saveRunRider({ ...r, droppedElsewhere: v.note || null });
+      await bus.insertRunEdit({ id: generateId(), runId: run.id, at: nowIso(), by: await whoLabel(ctx), detail: `${r.snapName}: dropped elsewhere ${saved.droppedElsewhere ? 'set' : 'cleared'}` });
+      await touch(ctx, run);
+      const view = riderView(saved, await consentCtx(ctx, c, saved.runId));
+      return isRedactedLeader(ctx, c) ? redactRider(view) : view;
+    },
     async myCar(ctx) {
       const c = await gate(ctx, 'bus:use');
       const me = selfLeaderId(ctx);
       const run = await tripRunIfAny(ctx, c); // browsing a date never creates its run
       if (!run) return { vehicle: null, stops: [], churchAddress: c.busMinistry.churchAddress, churchPlaceId: c.busMinistry.churchPlaceId,
-        ownCarDraft: me ? { car: (await bus.getLeaderPrefs(me))?.ownCar ?? null, riderIds: [] } : null, onCarLeaders: [] };
+        ownCarDraft: me ? { car: (await bus.getLeaderPrefs(me))?.ownCar ?? null, riderIds: [] } : null, onCarLeaders: [], log: null, warnings: [] };
       const views = await vehicleViews(run.id);
       const vehicle = me ? views.find((v) => v.running && (v.ownerLeaderId === me || v.leaderIds.includes(me))) ?? null : null;
       const stops: MyCarView['stops'] = [];
@@ -1462,8 +1561,72 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
           riderIds: tonight.filter((r) => !r.runVehicleId && p?.lastOwnRiderKeys.includes(riderKey(r))
             && (!mine || (!!r.studentId && mine.has(r.studentId)))).map((r) => r.id) }; // review B
       }
+      let log: MyCarView['log'] = null, warnings: MyCarView['warnings'] = [];
+      if (vehicle) { // vehicleViews strips the log (3.5): read the raw row for the driver's own car
+        const raw = (await bus.listRunVehicles(run.id)).find((x) => x.id === vehicle.id);
+        const saved = raw?.carLog ?? null;
+        const notes = new Map((saved?.warnings ?? []).map((w) => [warnKey(w), w.note]));
+        warnings = (await liveWarnings(ctx, c, run, vehicle)).map((w) => ({ ...w, note: notes.get(warnKey(w)) ?? null }));
+        if (raw?.loggedAt && saved) {
+          const now = stops.map((r) => r.id).sort().join(), then = [...saved.riderIds].sort().join();
+          log = { loggedAt: raw.loggedAt, loggedBy: raw.loggedBy, savedAt: saved.savedAt, savedBy: saved.savedBy, note: saved.note, stale: now !== then };
+        }
+      }
       return { vehicle, stops, churchAddress: c.busMinistry.churchAddress, churchPlaceId: c.busMinistry.churchPlaceId, ownCarDraft,
-        onCarLeaders: await onCarLeaderList(run.id) };
+        onCarLeaders: await onCarLeaderList(run.id), log, warnings };
+    },
+    async saveCarLog(ctx, input) {
+      const c = await gate(ctx, 'bus:use');
+      const me = selfLeaderId(ctx);
+      if (!me) throw new BadRequestError('Choose who you are first');
+      const run = await tripRunIfAny(ctx, c);
+      if (!run) throw new NotFoundError('No car to log');
+      // Review S1: a finished bus night is closed to the car log; a dated trip stays writable inside tripRunIfAny's window.
+      if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That bus night is finished');
+      const rv = (await vehicleViews(run.id)).find((v) => v.running && (v.ownerLeaderId === me || v.leaderIds.includes(me)));
+      if (!rv) throw new NotFoundError('No car to log');
+      const v = parseIn(CarLogIn, input);
+      const given = new Map(v.warnings.map((w) => [warnKey(w), w.note || null]));
+      const warnings = (await liveWarnings(ctx, c, run, rv)).map((w) => ({ ...w, note: given.get(warnKey(w)) ?? null }));
+      const riderIds = (await ridingOf(run.id)).filter((r) => r.runVehicleId === rv.id).map((r) => r.id);
+      const raw = (await bus.listRunVehicles(run.id)).find((x) => x.id === rv.id)!;
+      if (v.base !== undefined && v.base !== (raw.carLog?.savedAt ?? null)) throw new ConflictError(`Changed by ${raw.carLog?.savedBy ?? 'someone else'}. Check and save again.`);
+      const by = await whoLabel(ctx); // review T3 #1: savedBy names the last saver; loggedBy stays the first logger
+      await bus.saveCarLog(rv.id, { loggedAt: raw.loggedAt ?? nowIso(), loggedBy: raw.loggedAt ? raw.loggedBy : by,
+        carLog: { note: v.note, riderIds, warnings, savedAt: nowIso(), savedBy: by } });
+      await touch(ctx, run);
+      return svc.myCar(ctx);
+    },
+    async liftCandidates(ctx) {
+      const c = await gate(ctx, 'bus:use');
+      const night = await liftNight(ctx, c);
+      if (!night) return { personIds: [] };
+      const asked = new Set((await bus.listLiftAsks(night.run.id)).map((a) => a.studentId));
+      return { personIds: night.roster.filter((r) => night.isCandidate(r.studentId!) && !asked.has(r.studentId!)).map((r) => r.personId) };
+    },
+    async lift(ctx, input) {
+      // G2-10 (L7-9): bus:use on purpose (the door may be a junior login); narrow write, nothing about the student comes back.
+      const c = await gate(ctx, 'bus:use');
+      const v = parseIn(LiftIn, input);
+      const night = await liftNight(ctx, c);
+      const studentId = night?.roster.find((r) => r.personId === v.personId)?.studentId ?? null;
+      const notListed = () => { if (v.lift) throw new BadRequestError('Not on the lift list'); return { ask: false }; };
+      if (!night || !studentId) return notListed();
+      const { run } = night;
+      if (!v.lift) return night.isCandidate(studentId) ? { ask: await bus.insertLiftAskIfAbsent(run.id, studentId, v.claim ?? null) } : { ask: false };
+      // Review S4: already riding tonight (an earlier yes, or a coordinator placed them) -> done, the row is not touched.
+      if (night.tonight.some((r) => r.studentId === studentId && !r.notRiding)) return { ok: true as const };
+      if (!night.isCandidate(studentId)) return notListed();
+      if (lockActive(run)) throw lockConflict(run);
+      const addressId = (await bus.listAddresses({ studentId }))[0]?.id; // newest lastUsedAt first; none = placed bare (Fix address)
+      try { await placeRider(ctx, run, { studentId, ...(addressId ? { addressId } : {}) }); } catch (e) {
+        // Design 5.2 (review-L7 #2): a bus row with that bus off and no home address = placed bare, not refused.
+        if (!(e instanceof BadRequestError) || e.message !== NO_BUS_NO_HOME) throw e;
+        await placeRider(ctx, run, { studentId });
+      }
+      await bus.setLiftNeeded(run.id, studentId);
+      await touch(ctx, run);
+      return { ok: true as const };
     },
     async pendingGuests(ctx) {
       await gate(ctx, 'bus:analysis');
@@ -1518,7 +1681,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         if (!cur || d < cur) firstRide.set(k, d);
       }
       const live = new Map(allLeaders.map((l) => [l.id, l.fullName]));
-      const nights: BusHistoryNight[] = [], rides: BusHistoryRide[] = [];
+      const nights: BusHistoryNight[] = [], rides: BusHistoryRide[] = [], logs: BusCarLogView[] = [];
       for (const run of windowRuns) {
         const rows = allRows.filter((r) => r.runId === run.id);
         if (!rows.length) continue;
@@ -1532,6 +1695,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
           leaders: [...new Set(running.flatMap((v) => leaderNamesOf(v, live)))], guests: riding.filter((r) => r.guestId).length,
           firstTime: riding.filter((r) => firstRide.get(riderKey(r)) === run.serviceDate).length,
           ...(canEdit ? { edits: edits.filter((e) => e.runId === run.id).map((e) => ({ at: e.at, by: e.by, detail: e.detail })) } : {}) });
+        // L7-3 (provisional, THOMAS-CHECK): every oversight login, quad oversight included, sees every car log.
+        for (const v of cars) if (hasLogLine(v, riding)) logs.push(carLogView(run, v, rows, live));
         for (const r of [...rows].sort((a, b) => (carById.get(a.runVehicleId ?? '')?.colourIndex ?? 99) - (carById.get(b.runVehicleId ?? '')?.colourIndex ?? 99)
           || (a.stopOrder ?? 999) - (b.stopOrder ?? 999) || a.snapName.localeCompare(b.snapName))) {
           const car = r.runVehicleId ? carById.get(r.runVehicleId) ?? null : null;
@@ -1539,10 +1704,48 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
             kind: r.guestId ? 'guest' : 'student', name: r.snapName, grade: r.snapGrade, gender: r.snapGender,
             car: car ? (isBus(car) ? `${car.name} (bus)` : car.name) : null, carColour: car?.colourIndex ?? null, runVehicleId: car?.id ?? null, leaders: car ? leaderNamesOf(car, live) : [],
             stop: r.stopOrder, address: r.snapAddress, suburb: suburbOf(r.snapAddress), droppedAt: r.droppedAt, droppedBy: r.droppedBy,
-            addedBy: r.addedBy, notRiding: r.notRiding, noShow: r.noShow, note: r.note });
+            addedBy: r.addedBy, notRiding: r.notRiding, noShow: r.noShow, note: r.note, droppedElsewhere: r.droppedElsewhere });
         }
       }
-      return { canEdit, nights, rides };
+      return { canEdit, nights, rides, logs };
+    },
+    // L7 G2-9: 3-year retention. Ungated system job; today is the calendar date in the church's time zone.
+    // L7-8 (provisional, THOMAS-CHECK): no hold; Past > Export keeps a night.
+    async purgeOldRuns(now, cutoffFn = retentionCutoff) {
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: (await cfg()).structure.timeZone }).format(now);
+      const cutoff = cutoffFn(today);
+      // Review N1: an irreversible delete; refuse any cutoff that is not a date at least 3 years back.
+      if (!DATE_RE.test(cutoff) || cutoff > addDays(today, -1095)) throw new Error('Bad retention cutoff');
+      return bus.deleteRunsBefore(cutoff); // the container job logs the count (Error log, count only)
+    },
+    // L7 G2-9: "My past car logs": the cars this leader was on (owner, leaderIds or leaderSnap). A junior login is locked
+    // to itself by selfLeaderId; other logins use "I am" (L7-4, provisional, THOMAS-CHECK).
+    async myLogs(ctx) {
+      const c = await gate(ctx, 'bus:use');
+      const me = selfLeaderId(ctx);
+      if (!me) return { logs: [] };
+      const today = localDay(ctx.localNow); // review-L7 #4: before today (a trip today, or logged ahead, is still on My car)
+      const past = (await bus.listRuns()).filter((r) => r.serviceDate < today);
+      // ponytail: no paging; a driver has about 150 nights inside the 3-year retention. Page if that ever grows.
+      const mine = (await bus.listRunVehiclesOf(past.map((r) => r.id))).filter((v) => (v.running || v.loggedAt)
+        && (v.ownerLeaderId === me || v.leaderIds.includes(me) || v.leaderSnap.some((x) => x.id === me)));
+      const [rows, allLeaders] = await Promise.all([bus.listRunRidersOf([...new Set(mine.map((v) => v.runId))]), leaders.findAll()]);
+      const live = new Map(allLeaders.map((l) => [l.id, l.fullName]));
+      const runOf = new Map(past.map((r) => [r.id, r]));
+      const logs: BusMyLogsView['logs'] = [];
+      for (const v of mine) {
+        const run = runOf.get(v.runId)!, runRows = rows.filter((r) => r.runId === run.id);
+        const byStop = (a: BusRunRider, b: BusRunRider) => (a.stopOrder ?? 999) - (b.stopOrder ?? 999);
+        const riding = runRows.filter((r) => !r.notRiding && r.runVehicleId === v.id).sort(byStop);
+        if (!hasLogLine(v, riding)) continue;
+        // Fable #7: a saved log lists the riders it was saved with; a rider moved off or put on since is marked.
+        const snap = v.carLog ? new Set(v.carLog.riderIds) : null;
+        const list = snap ? [...runRows.filter((r) => snap.has(r.id)).sort(byStop), ...riding.filter((r) => !snap.has(r.id))] : riding;
+        logs.push({ ...carLogView(run, v, runRows, live), trip: !isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek),
+          riders: list.map((r) => ({ name: r.snapName, grade: r.snapGrade, droppedAt: r.droppedAt, droppedElsewhere: r.droppedElsewhere,
+            since: !snap ? null : !snap.has(r.id) ? 'added' as const : riding.includes(r) ? null : 'moved' as const })) });
+      }
+      return { logs: logs.sort((a, b) => b.date.localeCompare(a.date)) };
     },
     // Oversight/admin correction of a finished night: no routing, no lock; every change is logged.
     async editPastRider(ctx, runId, riderId, input) {
@@ -1717,6 +1920,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const c = await gateAnalysisView(ctx);
       const b = c.busMinistry;
       const run = await ensureRun(ctx, c);
+      // VA-B1: no church yet is a "not set up" state, not a failed request; the SPA shows the church line.
+      if (!b.churchPlaceId) return { version: run.version, detourMin: b.detourMin, detourPct: b.detourPct, cars: [],
+        unassigned: (await ridingOf(run.id)).filter((r) => !r.runVehicleId).length, longestMin: 0, totalMin: 0, setup: 'church' };
       const signal = routingDeadline();
       const a = await analysisSolve(c, run, signal);
       // I5: one small matrix per car (its own distinct skip-leg origins/destinations), not

@@ -187,3 +187,43 @@ describe("a junior's save cannot blank a stored end address", () => {
     await expect(w.svc.updateRunVehicle(jr(), w.rv.id, { running: false })).resolves.toBeTruthy();
   });
 });
+
+describe('L7 3.5: the car log never leaves through shared views', () => {
+  it('getRun / carsView hold no carLog or loggedBy for any role (loggedAt stays); a redacted rider has no droppedElsewhere', async () => {
+    const w = await world();
+    await w.svc.moveRider(w.admin, w.a.id, { runVehicleId: w.rv });
+    await w.bus.saveCarLog(w.rv, { loggedAt: '2026-10-09T09:00:00.000Z', loggedBy: 'Tom',
+      carLog: { note: 'secret note', riderIds: [w.a.id], warnings: [], savedAt: '2026-10-09T09:00:00.000Z', savedBy: 'Tom' } });
+    await w.svc.setElsewhere(w.ctx('quad', 'L1'), w.a.id, { note: 'secret place' });
+    for (const c of [w.admin, w.ctx('quad', 'L1'), w.ctx('oversight'), jr()]) {
+      const run = await w.svc.getRun(c);
+      const v = run.vehicles.find((x) => x.id === w.rv)!;
+      expect(Object.keys(v)).not.toContain('carLog');
+      expect(Object.keys(v)).not.toContain('loggedBy');
+      expect(v.loggedAt).toBe('2026-10-09T09:00:00.000Z');
+      expect(JSON.stringify(await w.svc.carsView(c))).not.toContain('secret');
+    }
+    const redacted = (await w.svc.getRun(jr())).riders.find((r) => r.id === w.a.id)!;
+    expect(redacted.droppedElsewhere).toBeNull();
+    await expect(w.svc.setElsewhere(jr(), w.a.id, { note: 'x' })).rejects.toMatchObject({ statusCode: 403 }); // fable #2: not its car
+    expect((await w.svc.setElsewhere(jr(FRI_7PM, null, 'L1'), w.a.id, { note: 'secret place' })).droppedElsewhere).toBeNull(); // its car: reply still redacted
+    expect((await w.svc.getRun(w.admin)).riders.find((r) => r.id === w.a.id)!.droppedElsewhere).toBe('secret place');
+  });
+  it('needsFemaleLeader still flags a girl on a car with no female leader (now from carWarnings)', async () => {
+    const w = await world();
+    await w.svc.moveRider(w.admin, w.a.id, { runVehicleId: w.rv }); // s1 is female, leader L1 is male
+    expect((await w.svc.getRun(w.admin)).vehicles.find((x) => x.id === w.rv)!.needsFemaleLeader).toBe(true);
+  });
+});
+
+describe('L7 T7: a junior login reads only its own past car logs', () => {
+  it('as=L1 is ignored for a junior; a quad login picking L1 sees the car of L1 (L7-4, provisional)', async () => {
+    const w = await world();
+    await w.svc.moveRider(w.admin, w.a.id, { runVehicleId: w.rv });
+    await w.svc.saveCarLog(w.ctx('quad', 'L1'), { note: 'Quiet' });
+    expect((await w.svc.myLogs({ ...jr(WED), asLeaderId: 'L1' })).logs).toEqual([]);
+    expect((await w.svc.myLogs({ ...w.ctx('quad', 'L1'), localNow: WED })).logs.map((l) => l.note)).toEqual(['Quiet']);
+    await w.svc.updateRunVehicle(w.admin, w.rv, { leaderIds: ['L1', 'L3'] });
+    expect((await w.svc.myLogs({ ...jr(WED), asLeaderId: 'L1' })).logs.map((l) => l.note)).toEqual(['Quiet']); // now its own car too
+  });
+});

@@ -33,5 +33,5 @@ describe('migration 0065 (new people)', () => {
   it('no PII columns', () => {
     for (const t of ['new_people', 'new_person_leaders']) expect(tableBody(t).replace(/--.*$/gm, '')).not.toMatch(/phone|mobile|dob|birth|address|school|medical|parent/i);
   });
-  it('LATEST_MIGRATION is 0065', () => expect(LATEST_MIGRATION).toBe('0065'));
+  it('LATEST_MIGRATION is 0065 or later', () => expect(Number(LATEST_MIGRATION)).toBeGreaterThanOrEqual(65)); // L7 rebase: 0066 follows it
 });

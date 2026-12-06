@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 import { BUS_CAR_COLOURS } from '../services/bus-logic';
 
@@ -1208,7 +1208,7 @@ describe('_busMyCarHtml church dead-end message depends on who can fix it (Task 
       function _busSuburb(a) { return a; } function _busWhere(r) { return r.address; }
       function _busChipRow() { return ''; } function _busConsentChip() { return ''; } function _busConsentHintHtml() { return ''; } function _busConsentStatusHtml() { return ''; }
       function _busPinnedIcon() { return ''; }
-      function _busFmtTime() { return ''; }
+      function _busFmtTime() { return ''; } function _busCarLogHtml() { return ''; }
     `;
     return loadFns(['_busMyCarHtml', 'progBar', ...TRIP], prelude)._busMyCarHtml();
   };
@@ -1833,7 +1833,7 @@ describe('BUS-1 Log a trip sheet (address optional, 4 taps)', () => {
     const S = { user: { role: 'quad', quad: 'b79' } };
     function getMyLeaderId() { return 'L1'; } function esc(s) { return String(s == null ? '' : s); } function icS() { return ''; }
     function _busToday() { return '2026-10-14'; } function dncChip() { return ''; } function _busWhere() { return ''; }
-    function _busChipRow() { return ''; } function _busConsentChip() { return ''; } function _busConsentHintHtml() { return ''; } function _busConsentStatusHtml() { return ''; } function _busPinChip() { return ''; } function _busPinnedIcon() { return ''; } function _lkSwitchGuard() {} ${extra}`)._busMyCarHtml();
+    function _busChipRow() { return ''; } function _busConsentChip() { return ''; } function _busConsentHintHtml() { return ''; } function _busConsentStatusHtml() { return ''; } function _busPinChip() { return ''; } function _busPinnedIcon() { return ''; } function _lkSwitchGuard() {} function _busCarLogHtml() { return ''; } ${extra}`)._busMyCarHtml();
   it('R19-U11: the trip card carries a meta line (seats, where it ends)', () => {
     const own = "{ id: 'rv', name: \"Amy's car\", seats: 5, plate: null, ownerLeaderId: 'L1', leaderIds: ['L1'], leaderNames: ['Amy'], endsAt: 'last_drop', endsAddress: null }";
     expect(tripView(own)).toContain('5 seats · Ends at last drop');
@@ -2196,5 +2196,574 @@ describe('busExportHist Type column', () => {
     await busExportHist();
     expect(sheets.Nights.slice(1).map((r: unknown[]) => [r[0], r[1]])).toEqual([['Trip', '2026-10-14'], ['Bus night', '2026-10-16']]);
     expect(sheets.Rides.slice(1).map((r: unknown[]) => [r[0], r[2]])).toEqual([['Trip', 'Jess Tran'], ['Bus night', 'Sam Lee']]);
+  });
+});
+
+// L7 T9 (VA-B1): Routes with no church, or nobody placed, makes no failed request and says why.
+describe('VA-B1: Routes empty states', () => {
+  const prelude = (analysis: string, role = 'admin') => `
+    const BUS = { analysisErr: '', tab: 'analysis', version: 1, analysis: ${analysis}, mapUrl: null };
+    const S = { page: 'bus', user: { role: '${role}' } };
+    let mapCalls = 0, gets = [];
+    function esc(s) { return String(s).replace(/</g, '&lt;'); }
+    function icS(k) { return '[' + k + ']'; }
+    function renderBus() {}
+    function _busLoadMap() { mapCalls++; }
+    async function _busGet(p) { gets.push(p); return BUS._reply; }
+    function __state() { return { mapCalls, gets }; }
+  `;
+  const open = async (reply: string) => {
+    const f = loadFns(['busOpenAnalysis'], prelude('null') + `BUS._reply = ${reply};`, ['busOpenAnalysis', '__state']);
+    await f.busOpenAnalysis();
+    return f.__state();
+  };
+  it('busOpenAnalysis never loads the map for setup: church or for no cars', async () => {
+    expect((await open(`{ setup: 'church', cars: [] }`)).mapCalls).toBe(0);
+    expect((await open(`{ cars: [] }`)).mapCalls).toBe(0);
+    expect((await open(`{ cars: [{ riders: [] }] }`)).mapCalls).toBe(1);
+  });
+  it('setup: church shows the church line for admin / others and no Try button', () => {
+    const html = (role: string) => loadFns(['_busAnalysisHtml'], prelude(`{ setup: 'church', cars: [], version: 1 }`, role))._busAnalysisHtml();
+    expect(html('admin')).toContain('Set the church address in Bus settings');
+    expect(html('quad')).toContain('Ask an admin to set the church address');
+    for (const r of ['admin', 'quad']) { expect(html(r)).toContain('Back to Assign'); expect(html(r)).not.toContain('Try +1'); expect(html(r)).not.toContain('an-map'); }
+  });
+  it('no cars: "No routes yet. Place riders in Assign first." and no map or Try', () => {
+    const html = loadFns(['_busAnalysisHtml'], prelude(`{ cars: [], version: 1, longestMin: 0, totalMin: 0, unassigned: 2, detourMin: 10, detourPct: 20 }`))._busAnalysisHtml();
+    expect(html).toContain('No routes yet. Place riders in Assign first.');
+    expect(html).not.toContain('Try +1');
+    expect(html).not.toContain('an-map');
+  });
+});
+
+// L7 T10 (G2-1/2/3/11/12, review S2, Review Focus 1/3): My car's Car log card and Dropped elsewhere.
+describe('L7 T10 car log card', () => {
+  const CL = ['_busCarLogHtml', '_busLogDraftOf', 'busLogDraft', '_busWarnText', 'esc', '_busFmtTime'];
+  const mcOf = (over = '') => `{ vehicle: { id: 'rv1' }, stops: [{ id: 's1', name: 'Sample Dummyton' }, { id: 's2', name: '<img src=x onerror=alert(1)>' }],
+    log: null, warnings: [], ${over} }`;
+  const card = (mc: string, draft = 'null', me = 'L1') => loadFns(CL, `
+    const BUS = { myCar: ${mc}, logDraft: ${draft} };
+    function getMyLeaderId() { return '${me}'; } function icS() { return '[!]'; } function _busToday() { return '2026-12-11'; }
+    function __b() { return BUS; }`, ['_busCarLogHtml', '__b']);
+  it('no log: the before-you-drive line, Notes field and Save car log', () => {
+    const f = card(mcOf()); const h = f._busCarLogHtml(f.__b().myCar);
+    expect(h).toContain('Car log');
+    expect(h).toContain('Save the car log before you drive off.');
+    expect(h).toContain('Who else was in the car, and anything to record.');
+    expect(h).toContain('maxlength="500"');
+    expect(h).toContain('busSaveCarLog(this)');
+    expect(h).not.toContain('al-warn');
+  });
+  it('saved: "Saved {time} by {savedBy}" (not loggedBy); stale adds the save-again alert', () => {
+    const log = "log: { loggedAt: '2026-12-11T09:00:00Z', loggedBy: 'First Codeman', savedAt: '2026-12-11T09:30:00Z', savedBy: 'Last Codeman', note: 'n', stale: false },";
+    const f = card(mcOf(log)); const mc = f.__b().myCar; const h = f._busCarLogHtml(mc);
+    expect(h).toContain('Saved ' + new Date('2026-12-11T09:30:00Z').toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' by Last Codeman');
+    expect(h).not.toContain('First Codeman');
+    expect(h).not.toContain('Riders changed');
+    mc.log.stale = true;
+    expect(f._busCarLogHtml(mc)).toContain('Riders changed since the car log was saved. Save it again.');
+  });
+  it('one al-warn per warning with the design 4.3 texts; consent names the rider (escaped) with the year', () => {
+    const w = "warnings: [{ kind: 'alone', riderId: null, note: null }, { kind: 'female', riderId: null, note: null }, { kind: 'consent', riderId: 's2', note: null }],";
+    const f = card(mcOf(w)); const h = f._busCarLogHtml(f.__b().myCar);
+    expect(h.match(/class="alert al-warn"/g)).toHaveLength(3);
+    expect(h).toContain('One leader alone with one rider');
+    expect(h).toContain('No female adult in the car');
+    expect(h).toContain('No bus consent 2026: &lt;img src=x onerror=alert(1)&gt;');
+    expect(h).not.toContain('<img');
+    expect(h.match(/Log info/g)).toHaveLength(3);
+    expect(h).not.toContain('maxlength="300"');
+  });
+  it('a saved warning note opens its field; notes are escaped', () => {
+    const over = "log: { loggedAt: 'x', loggedBy: 'a', savedAt: '2026-12-11T09:30:00Z', savedBy: 'a', note: '<img onerror=1>', stale: false }, warnings: [{ kind: 'alone', riderId: null, note: '<b>x' }],";
+    const f = card(mcOf(over)); const h = f._busCarLogHtml(f.__b().myCar);
+    expect(h).toContain('maxlength="300"');
+    expect(h).toContain('&lt;b&gt;x</textarea>');
+    expect(h).toContain('&lt;img onerror=1&gt;</textarea>');
+    expect(h).not.toContain('Log info');
+  });
+  it('the draft wins over mc.log; busLogDraft tags the draft with the "I am" and seeds it from the saved log', () => {
+    const over = "log: { loggedAt: 'x', loggedBy: 'a', savedAt: '2026-12-11T09:30:00Z', savedBy: 'a', note: 'saved note', stale: false }, warnings: [{ kind: 'consent', riderId: 's1', note: 'rang mum' }],";
+    const f = loadFns(CL, `const BUS = { myCar: ${mcOf(over)}, logDraft: null };
+      function getMyLeaderId() { return 'L1'; } function icS() { return ''; } function _busToday() { return '2026-12-11'; } function __b() { return BUS; }`, ['_busCarLogHtml', 'busLogDraft', '__b']);
+    f.busLogDraft(null, 'typed');
+    expect(f.__b().logDraft).toEqual({ as: 'L1', note: 'typed', warn: { 'consent:s1': 'rang mum' }, base: '2026-12-11T09:30:00Z' });
+    f.busLogDraft('alone:', '');
+    const h = f._busCarLogHtml(f.__b().myCar);
+    expect(h).toContain('>typed</textarea>');
+    expect(h).not.toContain('saved note');
+    expect(h).toContain('rang mum');
+  });
+  it('review S2: a draft typed under another "I am" is not shown and is dropped', () => {
+    const over = "log: { loggedAt: 'x', loggedBy: 'a', savedAt: '2026-12-11T09:30:00Z', savedBy: 'a', note: 'saved note', stale: false },";
+    const f = card(mcOf(over), "{ as: 'L1', note: 'old driver draft', warn: {} }", 'L2');
+    const h = f._busCarLogHtml(f.__b().myCar);
+    expect(h).toContain('saved note');
+    expect(h).not.toContain('old driver draft');
+    expect(f.__b().logDraft).toBeNull();
+  });
+});
+
+describe('L7 T10 busSaveCarLog (DS-Q20, F-25, Review Focus 3)', () => {
+  const mk = (fail: boolean) => loadFns(['busSaveCarLog', '_busLogDraftOf', '_busTripQs', '_busTripDate'], `
+    const BUS = { tripDate: '2026-12-08', myCar: { vehicle: { id: 'rv1' }, stops: [], log: null, warnings: [{ kind: 'alone', riderId: null, note: null }, { kind: 'consent', riderId: 's1', note: 'saved' }] },
+      logDraft: { as: 'L1', note: 'hello', warn: { 'alone:': 'rang' } } };
+    let __sent = [], __busy = 0, __work = null, __toast = 0, __rendered = 0;
+    function getMyLeaderId() { return 'L1'; } function _busToday() { return '2026-12-11'; }
+    function busy(btn, work) { __busy++; __work = Promise.resolve().then(work); return __work; }
+    async function _busSend(m, p, b, q) { __sent.push([m, p, b, q]); if (${fail}) throw new Error('net'); return { saved: true }; }
+    function toast() { __toast++; } function renderBus() { __rendered++; }
+    function __s() { return { BUS, sent: __sent, busy: __busy, work: __work, toast: __toast, rendered: __rendered }; }`, ['busSaveCarLog', '__s']);
+  it('posts the draft through busy with the trip date; success stores the reply, clears the draft, repaints, no toast', async () => {
+    const f = mk(false);
+    await f.busSaveCarLog({});
+    const s = f.__s();
+    expect(s.busy).toBe(1);
+    expect(s.sent).toEqual([['POST', '/bus/my-car/log', { note: 'hello', warnings: [{ kind: 'alone', riderId: null, note: 'rang' }, { kind: 'consent', riderId: 's1', note: '' }] }, 'date=2026-12-08']]);
+    expect(s.BUS.myCar).toEqual({ saved: true });
+    expect(s.BUS.logDraft).toBeNull();
+    expect(s.rendered).toBe(1);
+    expect(s.toast).toBe(0);
+  });
+  it('a failed send rejects with "Car log not saved. Try again." and keeps the draft; no toast, no repaint', async () => {
+    const f = mk(true);
+    await f.busSaveCarLog({});
+    const s = f.__s();
+    await expect(s.work).rejects.toThrow('Car log not saved. Try again.');
+    expect(s.BUS.logDraft).toEqual({ as: 'L1', note: 'hello', warn: { 'alone:': 'rang' } });
+    expect([s.toast, s.rendered]).toEqual([0, 0]);
+  });
+});
+
+describe('L7 T10 My car vehicle branch, Car setup, Dropped elsewhere', () => {
+  const page = (rv: string, stops = "[{ id: 's1', name: 'Sample Dummyton', address: '', grade: 9, droppedElsewhere: null }]") => loadFns(['_busMyCarHtml', '_busTripDate', '_busLocalNow', '_busSuburb'], `
+    const BUS = { tripDate: '2026-10-14', view: { leaders: [{ id: 'L1', name: 'Amy' }] },
+      myCar: { churchAddress: '', vehicle: ${rv}, stops: ${stops}, log: null, warnings: [] } };
+    const S = { user: { role: 'quad', quad: 'b79' } };
+    function getMyLeaderId() { return 'L1'; } function esc(s) { return String(s == null ? '' : s).replace(/</g, '&lt;'); } function icS() { return ''; }
+    function _busToday() { return '2026-10-14'; } function dncChip() { return ''; } function _busWhere() { return ''; }
+    function _busChipRow() { return ''; } function _busPinChip() { return ''; } function _busPinnedIcon() { return ''; } function _lkSwitchGuard() {}
+    function _busCarLogHtml() { return '<!--CARLOG-->'; }`)._busMyCarHtml();
+  const own = (over = '') => `{ id: 'rv', name: 'Car', seats: 5, plate: null, ownerLeaderId: 'L1', leaderIds: ['L1'], leaderNames: ['Amy'], endsAt: 'church', endsAddress: null, needsFemaleLeader: true, loggedAt: null ${over} }`;
+  it('the Car log card sits before "Remove this trip"; no female-leader chip on My car', () => {
+    const h = page(own());
+    expect(h).toContain('<!--CARLOG-->');
+    expect(h.indexOf('<!--CARLOG-->')).toBeLessThan(h.indexOf('Remove this trip'));
+    expect(h).not.toContain('No female leader');
+  });
+  it('a logged car has no "Remove this trip"', () => {
+    expect(page(own(", loggedAt: '2026-10-14T09:00:00Z'"))).not.toContain('Remove this trip');
+  });
+  it('each stop has "Dropped elsewhere" and shows the saved note (escaped)', () => {
+    const h = page(own(), "[{ id: 's1', name: 'A', address: '', droppedElsewhere: null }, { id: 's2', name: 'B', address: '', droppedElsewhere: 'Nan <b>' }]");
+    expect(h).toContain(`busElsewhereSheet('s1')`);
+    expect(h).toContain(`busElsewhereSheet('s2')`);
+    expect(h).toContain('Dropped elsewhere: Nan &lt;b>');
+    expect(h.match(/Dropped elsewhere:/g)).toHaveLength(1);
+  });
+  it('Car setup: a logged own car has no remove button', () => {
+    const v = (loggedAt: string | null) => ({ run: { readOnly: false, lockBy: null, lockUntil: null }, leaders: [], availablePoolLeaderIds: [], fleet: [], riders: [], canCoordinate: true,
+      vehicles: [{ id: 'rv9', vehicleId: null, ownerLeaderId: 'L2', name: 'Own', kind: 'car', running: true, seats: 4, capacity: 3, leaderIds: ['L2'], leaderNames: ['Bo'], loggedAt }] });
+    const cars = (x: any) => loadFns(['_busCarsHtml', '_busBusChips', '_busLockedBy', '_busSuburb'], `
+      const BUS = { generating: false, view: ${JSON.stringify(x)} }; function esc(s) { return String(s); } function icS() { return ''; } function getMyLeaderId() { return null; }`, ['_busCarsHtml'])._busCarsHtml();
+    expect(cars(v(null))).toContain(`busConfirmRemoveOwnCarFor('rv9')`);
+    expect(cars(v('2026-10-14T09:00:00Z'))).not.toContain('busConfirmRemoveOwnCarFor');
+  });
+  it('busElsewhereSheet: titled modal with the hint; busSaveElsewhere posts through busy with the trip date', async () => {
+    const f = loadFns(['busElsewhereSheet', 'busSaveElsewhere', '_busTripQs', '_busTripDate'], `
+      const BUS = { tripDate: '2026-12-08', myCar: { stops: [{ id: 's1', name: 'Sample <i>', droppedElsewhere: 'Nan' }] } };
+      let __m = '', __sent = [], __busy = 0, __closed = 0, __val = '  ';
+      function esc(s) { return String(s == null ? '' : s).replace(/</g, '&lt;'); } function _busToday() { return '2026-12-11'; }
+      function modal(h) { __m = h; } function closeModal() { __closed++; }
+      const document = { getElementById: () => ({ value: __val }) };
+      function busy(btn, work) { __busy++; return Promise.resolve().then(work); }
+      async function _busSend(m, p, b, q) { __sent.push([m, p, b, q]); return {}; }
+      function __s() { return { m: __m, sent: __sent, busy: __busy, closed: __closed }; }`, ['busElsewhereSheet', 'busSaveElsewhere', '__s']);
+    f.busElsewhereSheet('s1');
+    const m = f.__s().m;
+    expect(m).toContain('Dropped elsewhere: Sample &lt;i>');
+    expect(m).toContain('Where they were dropped tonight. Their saved address does not change.');
+    expect(m).toContain('maxlength="200"');
+    expect(m).toContain('>Nan</textarea>');
+    await f.busSaveElsewhere('s1', {});
+    expect(f.__s().sent).toEqual([['POST', '/bus/riders/s1/elsewhere', { note: null }, 'date=2026-12-08']]);
+    expect([f.__s().busy, f.__s().closed]).toEqual([1, 1]);
+  });
+});
+
+describe('L7 T10 shared phone (Review Focus 1)', () => {
+  it('_busIdentityChanged, busSetTripDate and _busLogoutReset drop the draft; identity + logout drop my logs; logout drops lift', () => {
+    const f = loadFns(['_busIdentityChanged', 'busSetTripDate', '_busLogoutReset'], `
+      const BUS = {}; function setMyLeaderId() {} function busRefresh() {} function renderBus() {} function _busStopPoll() {}
+      const fill = () => Object.assign(BUS, { logDraft: { as: 'L1' }, myLogs: { as: 'L1', logs: [] }, myLogsOpen: true, lift: { day: 'd', ids: new Set(['p']), wait: ['p'] } });
+      function __b() { return BUS; }`, ['_busIdentityChanged', 'busSetTripDate', '_busLogoutReset', '__b']);
+    const B = f.__b();
+    const fill = () => Object.assign(B, { logDraft: { as: 'L1' }, myLogs: { as: 'L1', logs: [] }, myLogsOpen: true, lift: { day: 'd', ids: new Set(['p']), wait: ['p'] } });
+    fill(); f._busIdentityChanged('L2');
+    expect([B.logDraft, B.myLogs, B.myLogsOpen]).toEqual([null, null, false]);
+    fill(); f.busSetTripDate('2026-12-08');
+    expect(B.logDraft).toBeNull();
+    fill(); f._busLogoutReset();
+    expect([B.logDraft, B.myLogs, B.myLogsOpen, B.lift]).toEqual([null, null, false, { day: null, ids: null, wait: [] }]);
+  });
+  it('the BUS state starts with the L7 fields', () => {
+    const html = loadIndexHtml();
+    const bus = html.slice(html.indexOf('const BUS = {'), html.indexOf('tripDate: null }'));
+    expect(bus).toContain('logDraft: null, myLogs: null, myLogsOpen: false, lift: { day: null, ids: null, wait: [] }');
+  });
+});
+// L7 T11 (G2-9, review S2): car logs in Past and "My past car logs" on My car.
+describe('L7 T11 Past car logs', () => {
+  const T = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const past = (logs: string, rides?: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+    let __m = ''; function modal(h) { __m = h; } function icS() { return '[!]'; } function _busCarColour() { return '#000'; }
+    function _busNotLogged() { return 0; } function _busHDate(d) { return d; } function _busPastMapHtml() { return ''; } function fmtDay(d) { return d; }
+    function _busGradeChip() { return ''; } function _busSuburb(a) { return a || ''; }
+    const BUS = { hist: { canEdit: false, nights: [{ id: 'n1', date: '2026-12-04', trip: false, riders: 1, cars: 2, seats: 8, edits: [] }],
+      rides: ${rides || "[{ runId: 'n1', riderId: 'x1', name: 'Sample Dummyton', runVehicleId: 'A', car: 'Van A', stop: 1, droppedAt: null, droppedElsewhere: 'At <b>Nan' }]"},
+      logs: ${logs} } };
+    function __m_() { return __m; }`, ['busPastNight', '_busRideRow', '__m_']);
+  const logA = (over = '') => `{ runId: 'n1', date: '2026-12-04', runVehicleId: 'A', car: 'Van A', leaders: [], loggedAt: '2026-12-04T09:00:00Z', loggedBy: 'Amy <i>',
+    savedAt: '2026-12-04T09:00:30Z', savedBy: 'Amy <i>', note: 'Note <img>', warnings: [{ kind: 'consent', name: 'Sample Dummyton', note: 'rang <b>' }, { kind: 'alone', name: null, note: null }] ${over} }`;
+  it('a logged car: saved line, notes, warnings with notes, all escaped; no "changed" within a minute', () => {
+    const f = past(`[${logA()}]`); f.busPastNight('n1'); const m = f.__m_();
+    expect(m).toContain(`Car log saved ${T('2026-12-04T09:00:00Z')} by Amy &lt;i&gt;`);
+    expect(m).not.toContain('changed');
+    expect(m).toContain('Note &lt;img&gt;');
+    expect(m).toContain('No bus consent 2026: Sample Dummyton · rang &lt;b&gt;');
+    expect(m).toContain('One leader alone with one rider');
+    expect(m).not.toContain('<img'); expect(m).not.toContain('<i>');
+  });
+  it('"changed {time} by {savedBy}" when saved again over a minute later by someone else', () => {
+    const f = past(`[${logA(", savedAt: '2026-12-04T09:20:00Z', savedBy: 'Bo'")}]`); f.busPastNight('n1');
+    expect(f.__m_()).toContain(`changed ${T('2026-12-04T09:20:00Z')} by Bo`);
+  });
+  it('an unlogged car says "No car log"; a logged car with no riders left still shows', () => {
+    const f = past(`[{ runId: 'n1', date: '2026-12-04', runVehicleId: 'A', car: 'Van A', leaders: [], loggedAt: null, loggedBy: null, savedAt: null, savedBy: null, note: '', warnings: [] },
+      ${logA(", runVehicleId: 'B', car: 'Van B'")}]`); f.busPastNight('n1'); const m = f.__m_();
+    expect(m).toContain('No car log');
+    expect(m).toContain('Van B');
+  });
+  it('_busRideRow shows "Dropped elsewhere: {note}" escaped', () => {
+    const f = past('[]'); f.busPastNight('n1');
+    expect(f.__m_()).toContain('Dropped elsewhere: At &lt;b&gt;Nan');
+  });
+  it('the export rides sheet has a "Dropped elsewhere" column', async () => {
+    const { busExportHist, sheets } = loadFns(['busExportHist', '_busByRun', '_busNotLogged', '_busFmtTime'], `
+      const sheets = {};
+      const XLSX = { utils: { aoa_to_sheet: (aoa) => ({ aoa, '!ref': 'A1:A1' }), decode_range: () => ({ s: { c: 0 }, e: { c: -1 } }),
+        encode_cell: () => 'A1', book_new: () => ({}), book_append_sheet: (wb, ws, name) => { sheets[name] = ws.aoa; } }, writeFile: () => {} };
+      const _ensureXlsx = async () => {}; const toast = () => {}; const _busLocalNow = () => '2026-10-18T10:00';
+      const BUS = { histPeople: [], histTrip: new Set(), hist: { nights: [{ id: 'r2', date: '2026-10-16', leaders: [] }],
+        rides: [{ runId: 'r2', date: '2026-10-16', name: 'Sam Codeman', leaders: [], droppedElsewhere: 'At Nan' }] } };`, ['busExportHist', 'sheets']);
+    await busExportHist();
+    const head = sheets.Rides[0] as string[], i = head.indexOf('Dropped elsewhere');
+    expect(i).toBeGreaterThan(-1);
+    expect(sheets.Rides[1][i]).toBe('At Nan');
+  });
+});
+
+describe('L7 T11 My past car logs', () => {
+  const mk = (myLogs: string, open: boolean, me = 'L1') => loadFns(['_busMyLogsSection', 'busMyLogsToggle', '_busMyLogsLoad', 'busMyLogSheet', '_busLogLines', '_busFmtTime', 'esc'], `
+    const BUS = { myLogs: ${myLogs}, myLogsOpen: ${open} };
+    let __gets = [], __m = '', __r = 0;
+    function getMyLeaderId() { return '${me}'; } function icS() { return ''; } function progBar() { return '<!--loading-->'; } function fmtDay(d) { return d; }
+    async function _busGet(p) { __gets.push(p); return { logs: [{ runId: 'n1', date: '2026-12-04', runVehicleId: 'A', car: 'Van A', leaders: [], loggedAt: null, loggedBy: null,
+      savedAt: null, savedBy: null, note: '', warnings: [], trip: false, riders: [{ name: 'Sample <i>', grade: 9, droppedAt: null, droppedElsewhere: 'Nan' }] }] }; }
+    function renderBus() { __r++; } function modal(h) { __m = h; }
+    function __s() { return { BUS, gets: __gets, m: __m, r: __r }; }`, ['_busMyLogsSection', 'busMyLogsToggle', 'busMyLogSheet', '__s']);
+  it('closed: one collapsed details "My past car logs" and no fetch', () => {
+    const f = mk('null', false); const h = f._busMyLogsSection();
+    expect(h.match(/<details class="card bus-allcars"/g)).toHaveLength(1);
+    expect(h).toContain('My past car logs');
+    expect(h).not.toContain(' open');
+    expect(f.__s().gets).toEqual([]);
+  });
+  it('opening fetches once, tagged with the "I am"; rows show date, car, riders and "No car log"; the sheet is read-only', async () => {
+    const f = mk('null', false);
+    f.busMyLogsToggle(true); f.busMyLogsToggle(true);
+    await new Promise((r) => setTimeout(r, 0));
+    const s = f.__s();
+    expect(s.gets).toEqual(['/bus/my-logs']);
+    expect(s.BUS.myLogs.as).toBe('L1');
+    expect(s.BUS.myLogs.logs).toHaveLength(1);
+    const h = f._busMyLogsSection();
+    expect(h).toContain('2026-12-04 · Van A · 1 rider');
+    expect(h).toContain('No car log');
+    expect(h).toContain('busMyLogSheet(0)');
+    f.busMyLogSheet(0); const m = f.__s().m;
+    expect(m).toContain('Sample &lt;i&gt;');
+    expect(m).toContain('Dropped elsewhere: Nan');
+    expect(m).not.toMatch(/<input|<textarea/);
+  });
+  it('empty: "No past car logs."', () => {
+    expect(mk("{ as: 'L1', logs: [] }", true)._busMyLogsSection()).toContain('No past car logs.');
+  });
+  it('review S2: logs tagged with another "I am" are not shown and are fetched again exactly once', () => {
+    const f = mk("{ as: 'L1', logs: [{ date: 'OLD', car: 'Old car', riders: [], loggedAt: null, warnings: [] }] }", true, 'L2');
+    const h = f._busMyLogsSection(); f._busMyLogsSection();
+    expect(h).not.toContain('Old car');
+    expect(f.__s().gets).toEqual(['/bus/my-logs']);
+  });
+  it('the mycar body adds the section after All cars', () => {
+    expect(loadIndexHtml()).toContain('mycar: () => _busMyCarHtml() + _busAllCarsSection() + _busMyLogsSection()');
+  });
+});
+
+// L7 T12 (G2-5, G2-10, G2-8, F-20): the door's "Lift home tonight?" popup. No caller until Task 14.
+describe('L7 T12 lift popup', () => {
+  const mk = (o: { on?: boolean; ids?: string[]; ask?: boolean; getFail?: boolean; postFail?: boolean; postErr?: string } = {}) => loadFns(['_busLiftAsk', '_busLiftLater', '_busLiftBlocked', '_busLiftSheet', 'esc'], `
+    const BUS = { gen: 1, lift: { day: null, ids: null, wait: [] } }; let __timers = [], __fails = ${o.postFail ? 99 : 0};
+    function setTimeout(f) { __timers.push(f); return __timers.length; } function _lkUuid() { return 'tab-0001-uuid'; } function _lkDoorRefocus() {}
+    const S = { page: 'link-checkin' }; let __day = '2026-12-11', __open = false, __gets = [], __posts = [], __sheets = [];
+    const LINK = { svc: 'v1', people: { v1: { people: [{ personId: 'p1', name: 'Sample <i>' }] } } };
+    const document = { querySelector: (q) => (q === '#modal-root .mo' && __open ? {} : null) };
+    function _busOn() { return ${o.on !== false}; } function _busToday() { return __day; } function _busQs() { return 'now=N'; }
+    async function _busGet(p) { __gets.push(p); if (${!!o.getFail}) throw new Error('x'); return { personIds: ${JSON.stringify(o.ids || ['p1', 'p2'])} }; }
+    const API = { post: async (u, b) => { __posts.push([u, b]); if (__fails > 0) { __fails--; throw ${o.postErr || "new Error('x')"}; } return { ask: ${o.ask !== false} }; } };
+    let __onClose = []; function modal(h, onClose) { __sheets.push(h); __onClose.push(onClose); } function closeModal() {} function toast() {}
+    function __s() { return { BUS, gets: __gets, posts: __posts, sheets: __sheets, timers: __timers, onClose: __onClose }; }
+    async function __tick() { const t = __timers; __timers = []; for (const f of t) await f(); }
+    function __set(k, v) { if (k === 'open') __open = v; if (k === 'day') __day = v; if (k === 'page') S.page = v; if (k === 'fails') __fails = v; }`, ['_busLiftAsk', '_busLiftSheet', '__s', '__set', '__tick']);
+  it('module off: no request', async () => {
+    const f = mk({ on: false }); await f._busLiftAsk('p1');
+    expect([f.__s().gets, f.__s().posts]).toEqual([[], []]);
+  });
+  it('a candidate: one GET for the night, one claim POST via API.post + _busQs, the sheet on { ask: true }', async () => {
+    const f = mk(); await f._busLiftAsk('p1'); await f._busLiftAsk('p9');
+    const s = f.__s();
+    expect(s.gets).toEqual(['/bus/lift']);
+    expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1', claim: 'tab-0001-uuid' }]]);
+    expect(s.sheets).toHaveLength(1);
+  });
+  it('{ ask: false }: no sheet; a non-candidate: no POST', async () => {
+    const f = mk({ ask: false }); await f._busLiftAsk('p1');
+    expect(f.__s().sheets).toEqual([]);
+    const g = mk(); await g._busLiftAsk('zz');
+    expect(g.__s().posts).toEqual([]);
+  });
+  it('a failing GET: no throw, no sheet, no retry', async () => {
+    const f = mk({ getFail: true }); await expect(f._busLiftAsk('p1')).resolves.toBeUndefined();
+    expect([f.__s().gets.length, f.__s().posts.length, f.__s().sheets.length, f.__s().timers.length]).toEqual([1, 0, 0, 0]);
+  });
+  it('T14 fable #5a/#5b: a claim that fails or loses its reply is tried again with the same claim, then the sheet', async () => {
+    const f = mk({ postFail: true }); f.__set('fails', 2);
+    await f._busLiftAsk('p1');
+    expect([f.__s().sheets.length, f.__s().BUS.lift.wait]).toEqual([0, ['p1']]);
+    await f.__tick(); await f.__tick();
+    const s = f.__s();
+    expect(s.posts.map((x: any) => x[1])).toEqual(Array(3).fill({ personId: 'p1', claim: 'tab-0001-uuid' }));
+    expect([s.sheets.length, s.BUS.lift.wait, s.timers.length]).toEqual([1, [], 0]);
+  });
+  it('T14: a failing claim is given up after 5 tries; an HTTP 4xx answer is not tried again', async () => {
+    const f = mk({ postFail: true });
+    await f._busLiftAsk('p1'); for (let i = 0; i < 8; i++) await f.__tick();
+    expect([f.__s().posts.length, f.__s().sheets.length, f.__s().BUS.lift.wait, f.__s().timers.length]).toEqual([5, 0, [], 0]);
+    const g = mk({ postFail: true, postErr: "Object.assign(new Error('no'), { status: 403 })" });
+    await g._busLiftAsk('p1');
+    expect([g.__s().posts.length, g.__s().BUS.lift.wait, g.__s().timers.length]).toEqual([1, [], 0]);
+  });
+  it('T14: a sheet opened during the claim round trip: the id waits (same claim) and is shown when the screen is clear', async () => {
+    const f = mk(); await f._busLiftAsk('zz'); // the night's list is loaded, so the next call goes straight to the claim
+    const p = f._busLiftAsk('p1'); f.__set('open', true); await p;
+    expect([f.__s().sheets.length, f.__s().BUS.lift.wait]).toEqual([0, ['p1']]);
+    await f.__tick(); expect(f.__s().sheets.length).toBe(0); // still open: waits again
+    f.__set('open', false); await f.__tick();
+    expect([f.__s().posts.length, f.__s().sheets.length, f.__s().BUS.lift.wait]).toEqual([2, 1, []]);
+  });
+  it('T14 fable #6: an id queued behind a sheet is asked when the sheet closes, with no further tap', async () => {
+    const f = mk(); f.__set('open', true); await f._busLiftAsk('p1'); await f._busLiftAsk('p2');
+    expect(f.__s().timers.length).toBe(1); // one timer, not one per tap
+    f.__set('open', false); await f.__tick();
+    expect(f.__s().sheets.length).toBe(1);
+    expect(f.__s().timers.length).toBe(1); // p2 still waits behind the lift sheet itself
+    f.__set('open', true); await f.__tick(); f.__set('open', false); await f.__tick();
+    expect([f.__s().posts.map((x: any) => x[1].personId), f.__s().sheets.length]).toEqual([['p1', 'p2'], 2]);
+  });
+  it('review-T14 I-1: two check-ins during the first fetch of the night: both asked, in order', async () => {
+    const f = mk(); const a = f._busLiftAsk('p1'), b = f._busLiftAsk('p2'); await a; await b;
+    expect(f.__s().gets).toHaveLength(2);
+    await f.__tick();
+    expect([f.__s().posts.map((x: any) => x[1].personId), f.__s().sheets.length]).toEqual([['p1', 'p2'], 2]);
+  });
+  it('review-T14 I-2: after a claim is given up, the ids behind it are still asked', async () => {
+    const f = mk({ postFail: true }); f.__set('fails', 5);
+    f.__set('open', true); await f._busLiftAsk('p1'); await f._busLiftAsk('p2'); f.__set('open', false);
+    for (let i = 0; i < 6; i++) await f.__tick();
+    const s = f.__s();
+    expect([s.posts.filter((x: any) => x[1].personId === 'p1').length, s.posts.filter((x: any) => x[1].personId === 'p2').length, s.sheets.length]).toEqual([5, 1, 1]);
+  });
+  it('T14: a logout empties the wait list, so a pending timer sends nothing', async () => {
+    const f = mk(); f.__set('open', true); await f._busLiftAsk('p1');
+    f.__s().BUS.lift = { day: null, ids: null, wait: [] }; f.__set('open', false); await f.__tick();
+    expect([f.__s().gets.length, f.__s().posts.length]).toEqual([1, 0]);
+  });
+  it('T14: the sheet refocuses the door search after closeModal (setTimeout(_lkDoorRefocus, 0) from onClose)', () => {
+    expect(extractFn(loadIndexHtml(), '_busLiftSheet')).toContain('() => setTimeout(_lkDoorRefocus, 0)');
+    const f = mk(); f._busLiftSheet('p1'); f.__s().onClose[0]();
+    expect(f.__s().timers.length).toBe(1);
+  });
+  it('F-20: a sheet open or away from the door: no POST, the id waits; the next clear tap claims the waiting id once', async () => {
+    const f = mk();
+    f.__set('open', true); await f._busLiftAsk('p1');
+    expect(f.__s().posts).toEqual([]); expect(f.__s().BUS.lift.wait).toEqual(['p1']);
+    f.__set('open', false); f.__set('page', 'home'); await f._busLiftAsk('p9');
+    expect(f.__s().posts).toEqual([]);
+    f.__set('page', 'link-checkin'); await f._busLiftAsk('p9');
+    expect(f.__s().posts).toEqual([['/bus/lift?now=N', { personId: 'p1', claim: 'tab-0001-uuid' }]]);
+    await f._busLiftAsk('p9');
+    expect(f.__s().posts).toHaveLength(1);
+  });
+  it('a new day refetches and empties the wait list', async () => {
+    const f = mk(); f.__set('open', true); await f._busLiftAsk('p1');
+    f.__set('day', '2026-12-18'); await f._busLiftAsk('p9');
+    expect(f.__s().gets).toHaveLength(2);
+    expect(f.__s().BUS.lift.wait).toEqual([]);
+  });
+  it('the sheet: title, the escaped name from the door row, Needs a lift and No', () => {
+    const f = mk(); f._busLiftSheet('p1'); const h = f.__s().sheets[0];
+    expect(h).toContain('Lift home tonight?');
+    expect(h).toContain('Sample &lt;i&gt; has had a lift in the last 8 weeks.');
+    expect(h).toContain(`busLiftYes('p1', this)`);
+    expect(h).toContain('>Needs a lift<'); expect(h).toContain('>No<');
+  });
+});
+
+// L7 T14 (G2-10): the one door hook line, in L5's single accepted-tap place.
+describe('L7 T14 door hook', () => {
+  const html = loadIndexHtml();
+  it('exactly one _busLiftAsk( outside the bus module: /*BUS-HOOK*/, checkIn only, in _lkCheck after _lkTapToast(', () => {
+    // the bus parts: BUS MODULE up to LINK MODULE (nested inside it), and END LINK MODULE up to END BUS MODULE
+    const a = html.indexOf('/* ── BUS MODULE ── */'), b = html.indexOf('/* ── END BUS MODULE ── */');
+    const la = html.indexOf('/* ── LINK MODULE ──'), lb = html.indexOf('/* ── END LINK MODULE ── */');
+    expect(a < la && la < lb && lb < b).toBe(true);
+    const outside = html.slice(0, a) + html.slice(la, lb) + html.slice(b);
+    const lines = outside.split('\n').filter((l) => l.includes('_busLiftAsk('));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('/*BUS-HOOK*/');
+    expect(lines[0]).toContain("type === 'checkIn'");
+    const fn = extractFn(html, '_lkCheck');
+    expect(fn).toContain(lines[0]!.trim());
+    expect(fn.indexOf('_busLiftAsk(')).toBeGreaterThan(fn.indexOf('_lkTapToast('));
+    for (const n of ['_lkLeadersSubmit', '_lkUndo', '_lkToastUndo', '_lkTakeBack']) expect(extractFn(html, n)).not.toContain('_busLiftAsk(');
+  });
+  it('L5 kept the page id link-checkin and _lkDoorRefocus', () => {
+    expect(html).toContain("'link-checkin'");
+    expect(extractFn(html, '_lkDoorRefocus')).toContain('lk-search');
+  });
+});
+
+describe('L7 T12 busLiftYes', () => {
+  const mk = (replies: string) => loadFns(['busLiftYes'], `
+    const replies = ${replies}; let __posts = [], __toasts = [], __closed = 0, __busy = 0;
+    function _busQs() { return 'now=N'; }
+    const API = { post: async (u, b) => { __posts.push([u, b]); const r = replies.shift(); if (r instanceof Error) throw r; return r; } };
+    function busy(btn, work) { __busy++; btn.b = true; return Promise.resolve().then(work).finally(() => { btn.b = false; }); }
+    function closeModal() { __closed++; } function toast(m) { __toasts.push(m); }
+    function __s() { return { posts: __posts, toasts: __toasts, closed: __closed, busy: __busy }; }`, ['busLiftYes', '__s']);
+  const btn = () => ({ b: false, getAttribute(k: string) { return k === 'aria-busy' && this.b ? 'true' : null; } });
+  it('success: one POST with lift: true inside busy, close, toast; a double tap sends one POST', async () => {
+    const f = mk('[{ ok: true }]'); const b = btn();
+    const p = f.busLiftYes('p1', b); f.busLiftYes('p1', b); await p;
+    const s = f.__s();
+    expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1', lift: true }]]);
+    expect([s.busy, s.closed, s.toasts]).toEqual([1, 1, ["Added to tonight's bus list"]]);
+  });
+  it('a 409 then success: one retry after 5 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = mk("[Object.assign(new Error('busy'), { status: 409 }), { ok: true }]");
+      const p = f.busLiftYes('p1', btn());
+      await vi.advanceTimersByTimeAsync(4900); expect(f.__s().posts).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(200); await p;
+      expect(f.__s().posts).toHaveLength(2);
+      expect(f.__s().toasts).toEqual(["Added to tonight's bus list"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it('a failure: "Lift not saved. Add them in Bus."', async () => {
+    const f = mk("[new Error('x')]"); await f.busLiftYes('p1', btn());
+    expect(f.__s().toasts).toEqual(['Lift not saved. Add them in Bus.']);
+    expect(f.__s().posts).toHaveLength(1);
+  });
+});
+
+// L7 fixer (review-L7-fable, review-L7): SPA side.
+describe('L7 fixer: car log save', () => {
+  const mk = (err: string) => loadFns(['busSaveCarLog', '_busLogDraftOf', '_busTripQs', '_busTripDate'], `
+    const BUS = { tripDate: '2026-12-08', myCar: { stops: [], log: { savedAt: 'T1', savedBy: 'Amy' }, warnings: [] }, logDraft: null };
+    let __sent = [], __work = null, __toasts = [], __refreshed = 0;
+    function getMyLeaderId() { return 'L1'; } function _busToday() { return '2026-12-11'; }
+    function busy(btn, work) { __work = Promise.resolve().then(work); return __work; }
+    async function _busSend(m, p, b, q) { __sent.push(b); throw ${err}; }
+    async function busRefresh() { __refreshed++; BUS.myCar = { stops: [], log: { savedAt: 'T2', savedBy: 'Ben' }, warnings: [] }; }
+    function toastErr(m) { __toasts.push(m); } function renderBus() {}
+    function __s() { return { BUS, sent: __sent, work: __work, toasts: __toasts, refreshed: __refreshed }; }`, ['busSaveCarLog', '__s']);
+  it('fable #3: sends the savedAt the draft was made from; a 409 shows their save, keeps the draft and rebases it', async () => {
+    const f = mk("Object.assign(new Error('Changed by Ben. Check and save again.'), { status: 409 })");
+    await f.busSaveCarLog({});
+    const s = f.__s();
+    expect(s.sent[0].base).toBe('T1');
+    await expect(s.work).rejects.toThrow('Changed by Ben. Check and save again.');
+    expect([s.refreshed, s.toasts]).toEqual([1, ['Changed by Ben. Check and save again.']]);
+    expect(s.BUS.logDraft).toMatchObject({ as: 'L1', base: 'T2' });
+  });
+  it('review-L7 #3: a refusal (4xx) shows the server reason; a 5xx or no reply says try again', async () => {
+    const f = mk("Object.assign(new Error('That bus night is finished'), { status: 400 })");
+    await f.busSaveCarLog({});
+    await expect(f.__s().work).rejects.toThrow('That bus night is finished');
+    const g = mk("Object.assign(new Error('boom'), { status: 502 })");
+    await g.busSaveCarLog({});
+    await expect(g.__s().work).rejects.toThrow('Car log not saved. Try again.');
+    expect(g.__s().refreshed).toBe(0);
+  });
+});
+
+describe('L7 fixer: shared phone and lift', () => {
+  it('fable #12: a session that ends (not the sign-in-again sheet) drops the Bus memory, preview expiry too', () => {
+    const fn = extractFn(loadIndexHtml(), '_handleAuthExpired');
+    expect(fn.match(/_busLogoutReset\(\)/g)).toHaveLength(2);
+    expect(fn.indexOf('_busLogoutReset()', fn.indexOf('if (typed)'))).toBeGreaterThan(fn.indexOf('if (typed)'));
+  });
+  it('review-L7 #6: a logout during the candidate fetch drops the reply', async () => {
+    const f = loadFns(['_busLiftAsk'], `
+      const BUS = { gen: 1, lift: { day: null, ids: null, wait: [] } }; const S = { page: 'link-checkin' };
+      const document = { querySelector: () => null };
+      function _busOn() { return true; } function _busToday() { return '2026-12-11'; } function _busQs() { return ''; }
+      function _busLiftBlocked() { return false; } function _busLiftSheet() {}
+      async function _busGet() { BUS.gen++; BUS.lift = { day: null, ids: null, wait: [] }; return { personIds: ['p1'] }; }
+      let __posts = 0; const API = { post: async () => { __posts++; return { ask: true }; } };
+      function __s() { return { BUS, posts: __posts }; }`, ['_busLiftAsk', '__s']);
+    await f._busLiftAsk('p1');
+    expect([f.__s().BUS.lift, f.__s().posts]).toEqual([{ day: null, ids: null, wait: [] }, 0]);
+  });
+});
+
+describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
+  const past = (logs: string, rides: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+    let __m = '', __col = []; function modal(h) { __m = h; } function icS() { return ''; } function _busCarColour(i) { __col.push(i); return '#000'; }
+    function _busNotLogged() { return 0; } function _busHDate(d) { return d; } function _busPastMapHtml() { return ''; } function fmtDay(d) { return d; }
+    function _busGradeChip() { return ''; } function _busSuburb(a) { return a || ''; }
+    const BUS = { hist: { canEdit: false, nights: [{ id: 'n1', date: '2026-12-04', trip: false, riders: 2, cars: 1, seats: 8, edits: [] }], rides: ${rides}, logs: ${logs} } };
+    function __m_() { return { m: __m, col: __col }; }`, ['busPastNight', '__m_']);
+  const ride = (id: string, name: string, car: string | null, over = '') => `{ runId: 'n1', riderId: '${id}', name: '${name}', runVehicleId: ${car ? `'${car}'` : 'null'}, car: ${car ? `'Van ${car}'` : 'null'}, carColour: 3, stop: 1, droppedAt: null ${over} }`;
+  const log = `{ runId: 'n1', date: '2026-12-04', runVehicleId: 'A', car: 'Van A', colour: 5, riderIds: ['x1', 'x2'], leaders: [], loggedAt: '2026-12-04T09:00:00Z', loggedBy: 'Amy',
+    savedAt: '2026-12-04T09:00:00Z', savedBy: 'Amy', note: '', warnings: [] }`;
+  it('a logged car lists its saved riders, marks one moved off and one put on since; a log-only car takes the log colour', () => {
+    const f = past(`[${log}]`, `[${ride('x1', 'Sample One', 'A')}, ${ride('x2', 'Sample Two', null)}, ${ride('x3', 'Sample Three', 'A')}]`);
+    f.busPastNight('n1'); const { m } = f.__m_();
+    const card = m.slice(m.indexOf('Van A'));
+    expect(card).toContain('Sample One'); expect(card).toContain('Sample Two'); expect(card).toContain('Sample Three');
+    expect(card.match(/Moved after the log/g)).toHaveLength(1);
+    expect(card.match(/Added after the log/g)).toHaveLength(1);
+    const g = past(`[${log.replace("runVehicleId: 'A', car: 'Van A'", "runVehicleId: 'B', car: 'Van B'")}]`, '[]');
+    g.busPastNight('n1'); expect(g.__m_().col).toEqual([5]);
+  });
+  it('My past car log sheet marks a rider moved or added after the log', () => {
+    const f = loadFns(['busMyLogSheet', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+      const BUS = { myLogs: { logs: [{ date: 'd', car: 'Van', loggedAt: null, warnings: [], riders: [{ name: 'A', grade: 9, since: 'moved' }, { name: 'B', grade: 9, since: 'added' }, { name: 'C', grade: 9, since: null }] }] } };
+      let __m = ''; function modal(h) { __m = h; } function fmtDay(d) { return d; } function icS() { return ''; } function __m_() { return __m; }`, ['busMyLogSheet', '__m_']);
+    f.busMyLogSheet(0);
+    expect(f.__m_()).toContain('Y9 · moved after the log');
+    expect(f.__m_()).toContain('Y9 · added after the log');
   });
 });
