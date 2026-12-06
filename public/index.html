@@ -6370,6 +6370,11 @@ function _lgAbbr() { const w = L('smallGroup'); return /^life ?group$/i.test(w) 
 // "Youth 3/10 · LG 1/6"), 'reason' (Health: "Youth 3/10, was 8/10 · LG 1/6, was 5/6"). No DOB (RW-B1), a cake in the
 // birthday week (RW-?4), the DNC chip on every mode (LT-B2), an arrow instead of status chips (RW-Q5). The call icon
 // is a sibling button (never nested), drawn only when the server sent a number.
+// L2-SPA (8.1): the contact dot before a row's name, from the list item's contact ('' when missing or unknown).
+function _contactDot(c) {
+  const t = { ok: ['ok', 'OK to contact'], assumed: ['ok', 'OK to contact'], waiting: ['wait', 'Consent week'], unmarked: ['none', 'No consent mark'], dnc: ['dnc', 'Do not contact'] }[c];
+  return t ? `<span class="ct-dot ct-${t[0]}" role="img" aria-label="${t[1]}"></span>` : '';
+}
 function studentRow(s, mode, opts) {
   const o = opts || {}, lg = !o.hideLg && _lifegroupsOn(), id = esc(s.id);
   const name = `${s.firstName || ''} ${s.lastName || ''}`.trim();
@@ -6380,7 +6385,7 @@ function studentRow(s, mode, opts) {
   const cell = (a, t, tr, extra) => `<span class="s-n${t > 0 && a / t < 0.5 ? ' low' : ''}${extra || ''}">${frac(a, t)}${tr ? icS(tr === 'down' ? 'arrd' : 'arru') : ''}</span>`;
   const sr = (w, a, t, tr) => t > 0 ? `${w} ${a} of ${t}${tr ? ', ' + tr : ''}` : `${w} none`;
   const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
-  const nm = `${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
+  const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
   const wrap = name.length > 22 ? ' wrap' : '';
   let inner, cls;
   if (mode === 'line') {

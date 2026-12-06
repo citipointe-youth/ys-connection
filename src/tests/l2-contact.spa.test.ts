@@ -62,3 +62,35 @@ describe('L2-SPA T2 contact line', () => {
     expect(loadIndexHtml()).not.toMatch(/function consentLine\(/);
   });
 });
+
+// ---- Task 3: contact dot on Search and My connections rows (8.1) ----
+const ROW_PRE = `var S = { user: { role: 'leader' } }; const IC = {};
+  function L(k) { return k; } function _lifegroupsOn() { return true; } function _lgAbbr() { return 'LG'; }
+  function _streamQual() { return ''; } function _isBirthdayInWeek() { return false; }`;
+const dotF = () => loadFns(['esc', 'icS', 'dncChip', '_contactDot', 'studentRow'], ROW_PRE, ['_contactDot', 'studentRow']);
+const ROW = { id: 's1', firstName: 'Sample', lastName: 'Dummyton', svcAttended: 1, svcTotal: 2, prevSvcAttended: 0, prevSvcTotal: 0, grpAttended: 0, grpTotal: 0, prevGrpAttended: 0, prevGrpTotal: 0 };
+
+describe('L2-SPA T3 contact dot', () => {
+  it('each value -> its tone class and aria-label', () => {
+    const { _contactDot } = dotF();
+    const want: Record<string, [string, string]> = { ok: ['ct-ok', 'OK to contact'], assumed: ['ct-ok', 'OK to contact'],
+      waiting: ['ct-wait', 'Consent week'], unmarked: ['ct-none', 'No consent mark'], dnc: ['ct-dnc', 'Do not contact'] };
+    for (const [v, [cls, label]] of Object.entries(want)) {
+      expect(_contactDot(v)).toBe(`<span class="ct-dot ${cls}" role="img" aria-label="${label}"></span>`);
+    }
+  });
+  it('missing or unknown -> nothing', () => {
+    const { _contactDot } = dotF();
+    expect(_contactDot(undefined)).toBe('');
+    expect(_contactDot('later')).toBe('');
+  });
+  it('a dnc row (Search, line mode) holds L4 chip and the dot, dot before the name', () => {
+    const h = dotF().studentRow({ ...ROW, dnc: true, contact: 'dnc' }, 'line');
+    expect(h).toContain('DO NOT CONTACT');
+    expect(h).toContain('ct-dot ct-dnc');
+    expect(h).toMatch(/ct-dnc[^>]*><\/span>Sample Dummyton/);
+  });
+  it('a My connections row (two-line mode) holds the dot', () => {
+    expect(dotF().studentRow({ ...ROW, contact: 'waiting' }, 'reason')).toContain('ct-dot ct-wait');
+  });
+});
