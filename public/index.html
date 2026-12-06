@@ -1092,6 +1092,34 @@ button.rc-go{padding:0;text-align:left}
 .strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);background:var(--accent-tint);border-radius:var(--r-sm);padding:var(--s3);margin-bottom:var(--s3)}
 .strip>.lk-d{flex:1 1 160px;color:var(--accent-press)}
 .lk-svc .tbbar{margin-bottom:0;flex:1;min-width:0}
+/* L6 START */
+.adm-tabs{display:flex;gap:4px;margin-bottom:var(--s3)}
+.adm-tabs .tbbtn{flex:1 1 0;min-height:44px;padding:0 8px;white-space:nowrap}
+@media(max-width:599.98px){.adm-tabs{flex-wrap:wrap}.adm-tabs .tbbtn{flex:1 1 40%}}
+@media(min-width:600px){.adm-tabs{max-width:720px}}
+@media(min-width:1024px){.adm-tabs{max-width:1000px}}
+.acc-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);min-height:52px;padding:var(--s2) var(--s4);margin-bottom:var(--s2)}
+.acc-row>.acc-main{flex:1 1 140px;min-width:0}
+.acc-row>.acc-acts{display:flex;gap:var(--s1);margin-left:auto}
+.acc-row>.acc-acts .btn{min-height:44px}
+@media(pointer:fine){.acc-row>.acc-acts .btn{min-height:32px}}
+.acc-row .acc-lbl{display:none}
+@media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto}.acc-row .acc-lbl{display:inline}.acc-row .acc-ic{display:none}}
+.setup-form{max-width:680px}
+.setup-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:var(--s3);min-height:44px;padding:var(--s2) var(--s3);margin-bottom:var(--s3);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);visibility:hidden}
+.setup-bar.dirty{visibility:visible}
+.setup-bar>.lk-d{flex:1;margin:0}
+.setup-errs{margin:0 0 var(--s3);padding-left:20px;color:var(--bad)}
+.soy-row{display:flex;align-items:center;gap:var(--s3);min-height:52px;padding:var(--s2) 0;border-top:1px solid var(--line)}
+.soy-row:first-child{border-top:0}
+.soy-row>label{flex:1;display:flex;align-items:center;gap:var(--s2);min-width:0}
+.soy-row input[type=checkbox]{width:22px;height:22px;flex:none}
+.tn-grp{border-top:1px solid var(--line);padding:var(--s2) 0}
+.tn-grp:first-child{border-top:0}
+.tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);min-height:44px;align-items:center;cursor:pointer;font-weight:600}
+.tn-row{display:flex;gap:var(--s2);padding:var(--s1) 0 var(--s1) var(--s3);font-size:var(--f-13)}
+.tn-row>.lk-d{margin:0;color:var(--ink-3)}
+/* L6 END */
 /* END LINK CSS */
 /* L3 IP-B4: hover only on devices that hover (a tap never leaves a stuck hover). Same order as before. */
 @media(hover:hover){
@@ -1211,7 +1239,7 @@ document.addEventListener('focusout', e => {
 // viewport-meta change forces fresh geometry: drop viewport-fit=cover and restore it two frames
 // later (tophatch/swift-pwa#285). Installed app only, every open (was: reloads only).
 function _reloadViewportFix() {
-  _vpSnap('open'); setTimeout(_vpCheck, 1000);
+  setTimeout(_vpCheck, 1000);
   if (!navigator.standalone) return;
   const meta = document.querySelector('meta[name="viewport"]');
   if (!meta) return;
@@ -1222,32 +1250,28 @@ function _reloadViewportFix() {
   }, 150);
 }
 window.addEventListener('pageshow', (e) => { if (e.persisted) _reloadViewportFix(); }); // back from the page cache: no boot()
-// Admin > System prints these: what the phone reported at open and 1 s later (after the fix above).
-// ponytail: diagnostic only; delete once the gap is understood.
-globalThis._vp = [];
-function _vpSnap(label) {
+// L6 HC-B3: the Admin > System "Screen:" readout is gone; only the safe-area read the heal below needs is left.
+function _vpSafeTop() {
   try {
     const d = document.createElement('div');
-    d.style.cssText = 'position:absolute;visibility:hidden;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)';
+    d.style.cssText = 'position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)';
     document.body.appendChild(d);
-    const cs = getComputedStyle(d), nav = performance.getEntriesByType('navigation')[0];
-    globalThis._vp.push(`${label}: ${nav ? nav.type : '?'} screen ${screen.height} inner ${innerHeight} vv ${window.visualViewport ? Math.round(visualViewport.height) : '?'} doc ${document.documentElement.clientHeight} dvh ${Math.round(parseFloat(cs.height))} safe ${parseFloat(cs.paddingTop)}/${parseFloat(cs.paddingBottom)}`);
+    const t = parseFloat(getComputedStyle(d).paddingTop) || 0;
     d.remove();
-    return parseFloat(cs.paddingTop) || 0;
+    return t;
   } catch (e) { return 0; }
 }
 // 24 Nov readout from a gap open: inner 812 on an 874 screen (the status band is NOT part of the page)
 // yet safe-area-inset-top 62 (WebKit thinks it is): the page draws under the opaque band and ends 62pt
 // short. The same numbers after a touch read safe-top 0. A touch heals it, so imitate one: a 1px scroll.
 function _vpCheck() {
-  const t = _vpSnap('1s');
+  const t = _vpSafeTop();
   if (!navigator.standalone || !t || innerHeight + t > screen.height + 1) return;
   const h = document.documentElement;
   h.style.minHeight = 'calc(100dvh + 2px)'; // the sign-in page cannot scroll otherwise
   window.scrollTo(0, 1);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     window.scrollTo(0, 0); h.style.minHeight = '';
-    setTimeout(() => _vpSnap('nudged'), 500);
   }));
 }
 
@@ -2094,7 +2118,7 @@ function setApp(h) {
 function _updateNavActive() {
   const cur = S.page;
   document.querySelectorAll('[data-nav-page]').forEach(el => {
-    const on = el.dataset.navPage === cur || (cur === 'link-admin' && el.dataset.navPage === 'admin') || (el.dataset.navPage === 'more' && moreItems().some(m => m.id === cur));
+    const on = el.dataset.navPage === cur || ((cur === 'link-admin' || (cur === 'tonight' && S.user && S.user.role === 'admin')) && el.dataset.navPage === 'admin') || (el.dataset.navPage === 'more' && moreItems().some(m => m.id === cur));
     el.classList.toggle('on', on);
     if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); // L3 IP-X1
   });
@@ -3249,7 +3273,7 @@ function showScopeInfo() {
   if (!u) return;
   modal(`<div class="mo-title">${esc(roleBadgeInner(u))} login</div>
     <p class="lk-sub">${esc(_roleDesc(u.role, u))}</p>
-    <p class="lk-sub">Prayers follow the same limits. Notices reach only the groups they are sent to.${S.user.role === 'admin' ? '' : ' If you cannot see something you need, ask your admin.'}</p>
+    <p class="lk-sub">${_prayersOn() ? 'Prayers follow the same limits. ' : ''}Notices reach only the groups they are sent to.${S.user.role === 'admin' ? '' : ' If you cannot see something you need, ask your admin.'}</p>
     <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button></div>`);
 }
 function roleBadgeInner(u) {
@@ -3829,6 +3853,7 @@ const IC = {
   arru:     '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
   arrd:     '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
   arrr:     '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  clock:    '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
   arrl:     '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
   xmark:    '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   bell:     '<path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>',
@@ -3895,6 +3920,8 @@ function moreItems() {
     if (r === 'admin' && (((S.settings && S.settings.ministryConfig) || {}).modules || {}).intakeAdmin === 'on') xs.push({ id:'link-intake', ic:'id', label:'New youth & consent', mbl:'Intake', open:"go('link-intake')" });
     // r22 U1 (operator): Import left Home, so an oversight (no Admin tab) always has it in More (_navSlots keeps More for an oversight).
     if (r === 'oversight' && _canImport()) xs.push({ id:'import', ic:'upload', label:'Import', open:"go('import')" });
+    // L6 CI-X3: oversight has no Admin page, so Tonight (what went to Elvanto tonight) is a More page; admin sees it in Is it working?
+    if (r === 'oversight' && (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'))) xs.push({ id:'tonight', ic:'clock', label:'Tonight', open:"go('tonight')" });
   }
   return xs;
 }
@@ -4039,6 +4066,7 @@ async function render() {
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
   if (p === 'notices' && (!_noticesOn() || !_noticeSender())) { go('home'); return; } // L4 T8 (HC-?7 D): the bell is a quad's way in
   if (p.indexOf('idcheck') === 0 && !_icOn()) { go('home'); return; }
+  if (p === 'tonight' && S.user.role !== 'admin' && S.user.role !== 'oversight') { go('home'); return; } // L6 CI-X3 (the server scopes the rows)
   // VA-B7, IA-80: Import and the Connection Audit are admin and all-quad oversight only, by URL or Back too.
   if ((p === 'import' || String(p).indexOf('ca-') === 0) && !_canImport()) { go('home'); return; }
   if (p && p.indexOf('ca-') === 0 && window.CA) { await CA.render(p); return; } /*CA-HOOK*/
@@ -4178,8 +4206,7 @@ async function renderSystemCheck() {
   // A 401/403 leaves status and error both null (r22 A7): never pass null to the checklist.
   el.innerHTML = '<div class="lk-sec">System check</div>' + (SETUP.status ? _setupChecklistHtml(SETUP.status, { generate: true, fold: true })
     : `<div class="alert al-warn">${esc(SETUP.error || 'Could not load. Try again.')}</div>`)
-    + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`
-    + `<p style="font-size:var(--f-12);color:var(--ink-3);word-break:break-all;margin-top:10px">Screen: ${esc((globalThis._vp || []).join(' | '))}</p>`;
+    + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`;
   // Impeccable review 2026-10-24 quick win: on Problems, System check goes first while it has something to fix,
   // so "No errors in the log" never sits above six fix rows.
   const fix = !!SETUP.status && (SETUP.status.checks || []).some((c) => c.state === 'fix'), log = document.getElementById('err-log');
