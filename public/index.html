@@ -4241,7 +4241,7 @@ async function doLogin() {
     // imperceptible either way; harmless no-op for browsers that already
     // handled saving via the Credential Management call above.
     setTimeout(() => go('home'), 150);
-    setTimeout(_quadIamPrompt, 500); // T4: quad logins pick "I am" once; no-op for other roles or a saved pick
+    // L4 T13: "Who are you?" now waits for Home's numbers (_homeReady), not a fixed timer.
     setTimeout(_quadAlertsPrompt, 1500);
   } catch (e) { errEl.innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
 }
@@ -4668,8 +4668,15 @@ function _homeAttTbl(sc, trends, lgStats, grades, lgOn) {
   }
   return h + '</tbody></table></div>';
 }
-// L4 T13 fills this in (the "Who are you?" prompt waits for Home's numbers).
-function _homeReady() {}
+// L4 T13 (FL-?3 A, FL-B6): Home calls this after its numbers paint (fresh or stale, never the skeleton). Once per login,
+// a quad with no "I am" on this device gets "Who are you?" 400 ms later (the pick is kept in yap_leader_id, VA-Q1).
+let _homeReadyFor = null;
+function _homeReady() {
+  const u = S.user;
+  if (!u || _homeReadyFor === u) return;
+  _homeReadyFor = u;
+  if (u.role === 'quad' && !getMyLeaderId()) setTimeout(_quadIamPrompt, 400);
+}
 async function _renderHomeInner(stale, fromCache) {
   const u = S.user;
   const _pg = S.page;
@@ -12269,7 +12276,7 @@ function _lkIamPick(then) {
   const body = (ls) => {
     const n = (ls || []).filter((l) => l && l.active !== false).length;
     // APP-65: a name filter above 12 leaders; Cancel sticks to the bottom of the sheet.
-    return `<p class="lk-sub">Pick your name. Home and My Connections then show your own students. Cancel to do it later.${_lkSay(' Elvanto shows it on the report.', '')}</p>
+    return `<p class="lk-sub">Pick your name to see your students.${_lkSay(' Elvanto shows it on the report.', '')}</p>
       ${n > 12 ? '<input class="fi lk-mb" placeholder="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_lkIamFilter(this.value)">' : ''}
       <div id="lk-iam-list">${_lkIamListHtml('', ls)}</div>
       <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Cancel</button></div>`;
@@ -18416,8 +18423,7 @@ async function boot() {
   let nav = null;
   try { const q = new URLSearchParams(location.search); if (S.user && q.has('nav')) nav = q; } catch {}
   render();
-  if (typeof _quadIamPrompt === 'function') _quadIamPrompt();
-  if (nav) _navRoute(nav);
+  if (nav) _navRoute(nav); // L4 T13: "Who are you?" comes from Home's paint (_homeReady), not here
   if (S.user) _pushLeaderSync(); // once per boot: a pick changed while offline (or before alerts carried it) reaches the server
 }
 
