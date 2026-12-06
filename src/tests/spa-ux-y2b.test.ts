@@ -134,8 +134,9 @@ describe('T13 grade 6 is a junior year when the ministry has it', () => {
 
 describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
   const load = (modules: any) => {
-    const f = loadFns(['_setupModuleMode', '_setupSetModule', '_setupElvantoModulesHtml', '_nyModeOf'],
-      `const _SETUP_ELVANTO = ${html.match(/const _SETUP_ELVANTO = (\[[\s\S]*?\n\]);/)![1]};
+    const f = loadFns(['_setupModuleMode', '_setupSetModule', '_setupElvantoModulesHtml', '_nyModeOf', '_setupNpEarlyHtml'], // L5 S13
+      `${html.match(/^const _SETUP_NP_EARLY = .*$/m)![0]}
+       const _SETUP_ELVANTO = ${html.match(/const _SETUP_ELVANTO = (\[[\s\S]*?\n\]);/)![1]};
        const _SETUP_SWITCHES = ${html.match(/const _SETUP_SWITCHES = (\[[\s\S]*?\n\]);/)![1]};
        let _setupDraft = { modules: ${JSON.stringify(modules)} };
        function _setupRerender() {}
@@ -154,8 +155,8 @@ describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
     const { f } = load({});
     const out = f._setupElvantoModulesHtml({ newYouthForms: 'admin' });
     for (const label of ['New person', 'Check-in', 'Lifegroup report', 'Flow steps']) expect(out).toContain(label);
-    expect(out.match(/<select/g)).toHaveLength(4);
-    expect(out.match(/selected/g)).toHaveLength(4); // each shows the inherited admin
+    expect(out.match(/<select/g)).toHaveLength(5); // L5 S13: + Grade and gender first (Off / On) under New person
+    expect(out.match(/selected/g)).toHaveLength(5); // each shows the inherited admin (Grade and gender first: Off)
     expect(out).toContain('Admin only');
     // Modular setup: the four switchboard keys are checkboxes, on unless stored false.
     for (const label of ['Live Elvanto link', 'Public consent form', 'Digest email', 'Camp']) expect(out).toContain(label);

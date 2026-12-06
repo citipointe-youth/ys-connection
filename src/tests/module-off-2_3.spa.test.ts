@@ -32,8 +32,8 @@ const CA_DEPENDENT = 'ca-week';
 describe('OFF-nav', () => {
   it('New person off: every role loses New person (the admin also Intakes), nothing else but the Connection Audit entry that needs it', () => {
     expect(OWNERS.newYouthForms).toEqual(['new-youth']);
-    for (const role of ROLES) {
-      const b = navWithModules(role), o = navWithModules(role, { newYouthForms: 'off' });
+    for (const role of ROLES) { // L5 CI-X1: with Check-in on, New person is on the door, not More, so Check-in is off here
+      const b = navWithModules(role, { checkin: 'off' }), o = navWithModules(role, { checkin: 'off', newYouthForms: 'off' });
       const caGone = b.nav.includes(CA_DEPENDENT);                        // admin and oversight only
       expectSubtraction(b, o, ['new-youth', ...(role === 'admin' ? ['link-intake'] : []), ...(caGone ? [CA_DEPENDENT] : [])]);
     }
@@ -47,7 +47,7 @@ describe('OFF-nav', () => {
   });
   it('New person Admin only: a non-admin login loses it, the admin keeps it', () => {
     expect(navWithModules('admin', { newYouthForms: 'admin' })).toEqual(navWithModules('admin'));
-    expectSubtraction(navWithModules('oversight'), navWithModules('oversight', { newYouthForms: 'admin' }), ['new-youth']);
+    expectSubtraction(navWithModules('oversight'), navWithModules('oversight', { newYouthForms: 'admin' }), ['new-youth']); // (Check-in is admin only live)
   });
 });
 
