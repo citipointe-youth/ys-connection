@@ -456,11 +456,11 @@ describe('"New person" is the name the host sees', () => {
     expect(extractFn(html, 'moreItems')).toContain("label:'New person'");
     expect(extractFn(html, 'moreItems')).toContain("id:'new-youth', ic:'plus', label:'New person'"); // F-24(a): the intake entry may say New youth & consent
   });
-  it('Youth Setup shows an Off / Admin only / On select and no checkbox for it', () => {
-    // T10: four selects (New person, Check-in, Lifegroup report, Flow steps), written through _setupSetModule.
-    expect(html).toContain("onchange=\"_setupSetModule('${k}', this.value)\"");
+  it('Youth Setup shows an On/Off switch written through _setupSetModule', () => {
+    // L6 AD-?2 A: four switches (New person, Check-in, Lifegroup report, Flow steps), written through _setupSetModule.
+    expect(html).toContain("`_setupSetModule('${k}', this.checked)`");
     expect(html).not.toContain("_setupSet('modules.newYouthForms', this.checked)");
-    expect(html).toContain("['admin', 'Admin only']");
+    expect(html).not.toContain("['admin', 'Admin only']");
     expect(html).toMatch(/newYouthForms: 'off'/);
     expect(html).toMatch(/\['flows', 'Flow steps'/);
   });

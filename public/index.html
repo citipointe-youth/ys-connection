@@ -1580,7 +1580,7 @@ function _exportGuidesOn() {
   return !modules || modules.exportGuides !== 'hidden';
 }
 // modules.lifegroups: on by default; false hides small-group tracking/wording
-// ministry-wide (Setup > Modules & Import).
+// ministry-wide (Setup > Modules).
 function _lifegroupsOn() {
   const modules = S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules;
   return !(modules && modules.lifegroups === false);
@@ -8196,7 +8196,8 @@ let _logoModeOverride = null;
 // Which collapsible cards are expanded — keyed by card id, persists across the
 // full-body re-renders every field edit triggers (renderAdminView), so editing
 // a field inside an open card doesn't collapse it back.
-let _setupOpen = {};
+const _SETUP_OPEN_DEFAULT = { modules: true, service: true };
+let _setupOpen = { ..._SETUP_OPEN_DEFAULT };
 function _setupToggle(id) { _setupOpen[id] = !_setupOpen[id]; _setupRerender(); }
 function _setupRerender() { renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
 // headerActionHtml (optional) renders in the same row as the title, right-
@@ -8466,9 +8467,9 @@ function _setupPatch(draft, base) {
   else delete mc.logins;
   if (now.prayers !== b.prayers) { mc.modules = { ...(mc.modules || {}), prayers: now.prayers }; expect.prayers = b.prayers; }
   else if (mc.modules) { delete mc.modules.prayers; if (!Object.keys(mc.modules).length) delete mc.modules; }
-  // I1: an alert switch follows its parent off (it shows greyed and unticked), so turning Notices or Lifegroup report off saves.
+  // I1 / L6 AD-X3: a switch follows what it needs off (it shows greyed and unticked), so turning that off saves.
   const md = mc.modules;
-  if (md) for (const [k, ok] of [['birthdayAlerts', md.notices === 'on'], ['lifegroupReminders', md.notices === 'on' && _setupModuleMode(md, 'lifegroupReport') !== 'off']]) if (!ok && md[k] === 'on') md[k] = 'off';
+  if (md) for (const k of Object.keys(_SETUP_NEEDS)) if (_setupNeed(md, k) && (md[k] === true || md[k] === 'on' || md[k] === 'admin')) md[k] = md[k] === true ? false : 'off';
   return Object.keys(expect).length ? { ministryConfig: mc, expect } : { ministryConfig: mc };
 }
 function _ensureSetupDraft(settings) {
@@ -8540,11 +8541,9 @@ function _setupNoticesHtml(md, style) {
   if (style !== 'junior-senior') return '';
   md = md || {};
   // Leader alerts (2026-11-06): two more switches under Notices, greyed with a reason while what they need is off (the server resolves them off too).
-  const lgr = md.lifegroupReport, lgrOn = lgr === 'on' || lgr === 'admin' || lgr === true;
-  const alertSwitch = (k, label, tip, why) => `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:${why ? 'default' : 'pointer'}"><input type="checkbox" id="setup-${k}" ${!why && md[k] === 'on' ? 'checked' : ''} ${why ? 'disabled' : ''} onchange="_setupSet('modules.${k}', this.checked ? 'on' : 'off')"> <span>${label} ${helpTip(tip)}${why ? `<span class="help-text" style="display:block;margin:0">${why}</span>` : ''}</span></label>`;
-  return `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="setup-notices" ${md.notices === 'on' ? 'checked' : ''} onchange="_setupSet('modules.notices', this.checked ? 'on' : 'off')"> <span>Notices ${helpTip("Admin and oversight send a message to the four Junior/Senior logins (Junior or Senior, Guys or Girls). Shows under More and on Home for 24 hours. Off by default. Notices already sent are kept.")}</span></label>`
-    + alertSwitch('birthdayAlerts', 'Birthday alerts', "A phone alert at 8 am when a student a leader is connected to has a birthday. Each leader picks it on their phone under More, Notices. Off by default.", md.notices === 'on' ? '' : 'Needs Notices. Turn Notices on first.')
-    + alertSwitch('lifegroupReminders', 'Lifegroup report reminders', "A phone alert to a lifegroup's leaders 2 hours after it meets, when its report isn't in yet. Off by default.", md.notices !== 'on' ? 'Needs Notices. Turn Notices on first.' : lgrOn ? '' : 'Needs Lifegroup report. Turn Lifegroup report on first (Elvanto for this location below).');
+  return _setupSw('notices', 'Notices', 'Admin and oversight send a message to the four Junior/Senior logins.', md.notices === 'on', "_setupSet('modules.notices', this.checked ? 'on' : 'off')")
+    + _setupSw('birthdayAlerts', 'Birthday alerts', 'A phone alert at 8 am on a connected student birthday.', md.birthdayAlerts === 'on', "_setupSet('modules.birthdayAlerts', this.checked ? 'on' : 'off')", _setupNeed(md, 'birthdayAlerts'), true)
+    + _setupSw('lifegroupReminders', 'Lifegroup report reminders', 'A phone alert 2 hours after a lifegroup meets, when its report is not in.', md.lifegroupReminders === 'on', "_setupSet('modules.lifegroupReminders', this.checked ? 'on' : 'off')", _setupNeed(md, 'lifegroupReminders'), true);
 }
 function _youthSetupBody(settings, users) {
   _ensureSetupDraft(settings);
@@ -8595,7 +8594,32 @@ function _youthSetupBody(settings, users) {
 
   // 2026-10-27: Login style replaces the cohort model, the Grade/Quad toggles, Junior/Senior logins, the presets row and
   // the account-layout button. The stored fields stay; _applyLoginStyle writes them.
-  let b = (_setupDirty() ? `<div style="position:sticky;top:var(--hdr-h,0);z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-tint);border-radius:10px;padding:8px 12px;margin-bottom:10px"><b style="font-size:var(--f-13)">Unsaved changes</b><button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` : '') + _setupCard('structure', 'Structure & Roles', `
+  let b = (_setupDirty() ? `<div style="position:sticky;top:var(--hdr-h,0);z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-tint);border-radius:10px;padding:8px 12px;margin-bottom:10px"><b style="font-size:var(--f-13)">Unsaved changes</b><button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` : '') + _setupCard('modules', 'Modules', `
+    ${_setupSw('connectionAudit', 'Connection Audit', 'A yearly report of how students move from first contact to committed.', mv('connectionAudit'), "_setupSet('modules.connectionAudit', this.checked)", _setupNeed(md, 'connectionAudit'))}
+    ${_setupSw('lifegroups', lv('smallGroupPlural'), 'Small-group attendance and stats.', mv('lifegroups'), "_setupSet('modules.lifegroups', this.checked)")}
+    ${_setupSw('prayers', 'Prayers', 'Prayer requests for students, or general ones. Saved prayers are kept when off.', mv('prayers') !== false, '_setupPrayersToggle(this)')}
+    ${_setupSw('busMinistry', lv('busMinistry'), 'Plan drop-home car runs after the service.', mv('busMinistry'), "_setupSet('modules.busMinistry', this.checked)")}
+    ${_setupSw('busConsentForm', 'Public consent form', 'Parents fill in the bus consent form on Elvanto.', mv('busConsentForm') !== false, "_setupSet('modules.busConsentForm', this.checked)", _setupNeed(md, 'busConsentForm'), true)}
+    ${_setupNoticesHtml(md, style)}
+    ${_setupSw('idchecks', 'ID Checks', "A record of each leader's ID check, with a reminder when the next one is due.", mv('idChecks') === 'on', "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')")}
+    ${mv('idChecks') === 'on' ? `<div class="fg"><label class="fl" for="setup-idchecks-start">First check cycle starts</label><input type="date" class="fi" id="setup-idchecks-start" value="${esc(String((cfg.idChecks || {}).cycleStart || ''))}" onchange="_setupSet('idChecks.cycleStart', this.value)"></div>
+    <div class="fg"><label class="fl" for="setup-idchecks-months">Months between checks</label><input type="number" class="fi" id="setup-idchecks-months" min="1" max="12" value="${esc(String((cfg.idChecks || {}).intervalMonths || 6))}" onchange="_setupSet('idChecks.intervalMonths', Math.min(12, Math.max(1, parseInt(this.value, 10) || 6)))"></div>` : ''}
+    ${_setupElvantoModulesHtml(md)}
+    ${_setupFlowHiddenHtml(md)}
+    ${_setupIntakeHtml(md)}
+    ${_setupSw('digest', 'Digest email', 'The weekly summary email the console sends.', mv('digest') !== false, "_setupSet('modules.digest', this.checked)")}
+    ${_setupSw('camp', 'Camp', 'The camp import and camp Messenger jobs in the console.', mv('camp') !== false, "_setupSet('modules.camp', this.checked)")}`);
+
+  b += _setupCard('service', 'Service', `
+    <div class="fg"><label class="fl" for="fl-service-day">Service day ${helpTip('The night your main service runs, e.g. Friday. The app uses it to work out terms and the Home screen\'s "Not Seen Last…" reminders.')}</label>
+      <select id="fl-service-day" class="fs" onchange="_setupSetNum('structure.serviceDayOfWeek', this.value)">${dayOpts}</select></div>
+    <div class="fg"><label class="fl" for="fl-consent-closes-at">Consent closes at ${helpTip('The time on the service day when parents can no longer reply to the consent text, e.g. 09:00.')}</label>
+      <input id="fl-consent-closes-at" class="fi" type="time" value="${esc(st.consentCutoff != null ? st.consentCutoff : dst.consentCutoff)}" onchange="_setupSet('structure.consentCutoff', this.value)"></div>
+    `);
+
+  // AD-X3 / AD-?4 A: everything set once (and the copy to another location) folds into one closed card.
+  b += _setupCard('advanced', 'Advanced (set once)', `
+    <div class="help-text" style="margin-bottom:8px">Names, colours, words, Elvanto forms, time zone, attendance rules, copy to another location</div>
     <div class="fg"><label class="fl" for="fl-login-style">Login style ${helpTip(loginStyleTip)}</label>
       <select id="fl-login-style" class="fs" onchange="_setupSetLoginStyle(this.value)">
         ${[['junior-senior', 'Junior/Senior'], ['oversight-leaders', 'Oversight and leaders']].map(([v, l]) => `<option value="${v}" ${style === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -8609,14 +8633,10 @@ function _youthSetupBody(settings, users) {
     <div class="help-text" style="margin-bottom:8px">Admin is always on. Turning a role off switches off its logins when you save.</div>
     ${adminRoleRow}
     ${roleToggleRows}
-    <div class="sh" style="margin:16px 0 8px">Service and attendance</div>
-    <div class="fg"><label class="fl" for="fl-service-day">Service day ${helpTip('The night your main service runs, e.g. Friday. The app uses it to work out terms and the Home screen\'s "Not Seen Last…" reminders.')}</label>
-      <select id="fl-service-day" class="fs" onchange="_setupSetNum('structure.serviceDayOfWeek', this.value)">${dayOpts}</select></div>
+    <div class="sh" style="margin:16px 0 8px">Time zone and attendance</div>
     <div class="fg"><label class="fl" for="fl-time-zone">Time zone ${helpTip('Where this location is, e.g. Australia/Brisbane. Every date and time in the app uses it.')}</label>
       <input id="fl-time-zone" class="fi" list="setup-tz" value="${esc(st.timeZone != null ? st.timeZone : dst.timeZone)}" onchange="_setupSet('structure.timeZone', this.value.trim())">
       <datalist id="setup-tz">${['Australia/Adelaide', 'Australia/Brisbane', 'Australia/Darwin', 'Australia/Hobart', 'Australia/Melbourne', 'Australia/Perth', 'Australia/Sydney'].map((z) => `<option value="${z}">`).join('')}</datalist></div>
-    <div class="fg"><label class="fl" for="fl-consent-closes-at">Consent closes at ${helpTip('The time on the service day when parents can no longer reply to the consent text, e.g. 09:00.')}</label>
-      <input id="fl-consent-closes-at" class="fi" type="time" value="${esc(st.consentCutoff != null ? st.consentCutoff : dst.consentCutoff)}" onchange="_setupSet('structure.consentCutoff', this.value)"></div>
     <div class="form-row">
       <div class="fg"><label class="fl" for="fl-min-attendance-for-a-valid-service">Min attendance for a valid service ${helpTip('A ' + esc(_serviceDayName()) + ' with fewer people than this is treated as a holiday or break, and left out of averages and attendance rates.')}</label>
         <input id="fl-min-attendance-for-a-valid-service" class="fi" type="number" min="0" max="2000" value="${_setupServiceMinAttendance}" onchange="_setupSetMinAtt(this.value)">
@@ -8624,9 +8644,7 @@ function _youthSetupBody(settings, users) {
       <div class="fg"><label class="fl" for="fl-term-gap-days">Term Gap (days) ${helpTip('If this many days pass with no services, the app treats it as the start of a new term (e.g. over the school holidays).')}</label>
         <input id="fl-term-gap-days" class="fi" type="number" min="1" max="90" value="${_setupTermGapDays}" onchange="_setupSetTermGap(this.value)">
       </div>
-    </div>`);
-
-  b += _setupCard('branding', 'Branding', `
+    </div>    <div class="sh" style="margin:16px 0 8px">Branding</div>
     <div class="fg"><label class="fl" for="fl-ministry-name">Ministry name ${helpTip('Shown under the app name on the login screen.')}</label>
       <input id="fl-ministry-name" class="fi" value="${esc(bv('ministryName'))}" onchange="_setupSet('branding.ministryName', this.value)"></div>
     <div class="fg"><label class="fl" for="fl-app-name">App name ${helpTip('The name shown at the top of the app, in the browser tab, and when installed on a phone\'s home screen.')}</label>
@@ -8634,9 +8652,9 @@ function _youthSetupBody(settings, users) {
     <div class="fg"><label class="fl" for="fl-short-name">Short name ${helpTip('The label under the icon when installed on a phone\'s home screen — keep it short so it isn\'t cut off.')}</label>
       <input id="fl-short-name" class="fi" value="${esc(bv('shortName'))}" onchange="_setupSet('branding.shortName', this.value)"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${[['accent','Accent'],['accentDark','Accent dark'],['accentLight','Accent light'],['navy','Navy']].map(([k,lab])=>
+      ${[['accent','Accent','_setupSetAccent(this.value)'],['navy','Navy',"_setupSet('branding.navy', this.value)"]].map(([k,lab,ch])=>
         `<div class="fg" style="flex:1;min-width:120px"><label class="fl">${lab}</label>
-          <input type="color" value="${esc(bv(k))}" style="width:100%;height:38px;padding:2px;border-radius:8px;border:1px solid var(--line)" onchange="_setupSet('branding.${k}', this.value)"></div>`).join('')}
+          <input type="color" value="${esc(bv(k))}" style="width:100%;height:38px;padding:2px;border-radius:8px;border:1px solid var(--line)" onchange="${ch}"></div>`).join('')}
     </div>
     <div class="fg"><label class="fl">Logo ${helpTip('Choose how your logo appears: the app\'s default mark, or a photo you upload and crop.')}</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -8659,42 +8677,28 @@ function _youthSetupBody(settings, users) {
           <div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('appName'))}</div>
           <div style="font-size:var(--f-12);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bv('ministryName'))}</div>
         </div>
-      </div></div>`);
-
-  b += _setupCard('terminology', 'Terminology', `
+      </div></div>    <div class="sh" style="margin:16px 0 8px">Terminology</div>
     <div class="help-text" style="margin-bottom:8px">Rename the words the app uses to match your ministry.</div>
     <div class="fg"><label class="fl" for="fl-small-group-singular">Small group (singular) ${helpTip('The word for your small groups, e.g. "Lifegroup". The plural is worked out automatically. Used throughout the app: Home, Trends, My Connections, Health, and every export that mentions small groups.')}</label><input id="fl-small-group-singular" class="fi" value="${esc(lv('smallGroup'))}" onchange="_setupSetSmallGroup(this.value)"></div>
     <div class="fg"><label class="fl" for="fl-service-main-gathering">Service / main gathering ${helpTip('The name for your main weekly gathering, e.g. "Youth". Used throughout the app: Home, Trends, Health, Student Search, exports, and the Connection Audit reports.')}</label><input id="fl-service-main-gathering" class="fi" value="${esc(lv('service'))}" onchange="_setupSet('labels.service', this.value)"></div>
-    <div class="fg"><label class="fl" for="fl-service-night-wording">Service night wording ${helpTip('What your main service is called in Elvanto, e.g. "Friday Nights". Shown in the app\'s step-by-step Elvanto export instructions so they match what you\'ll actually see there.')}</label><input id="fl-service-night-wording" class="fi" value="${esc(lv('serviceNight'))}" onchange="_setupSet('labels.serviceNight', this.value)"></div>
     <div class="fg"><label class="fl" for="fl-grade-word">Grade word ${helpTip('Swaps the word "Grade" for "Year" everywhere a grade number is shown, e.g. logins, student lists, and search.')}</label>
       <select id="fl-grade-word" class="fs" onchange="_setupSet('structure.gradeLabel', this.value)">
         ${['Grade','Year'].map(w=>`<option ${gLabel===w?'selected':''}>${w}</option>`).join('')}
       </select></div>
     <div class="fg"><label class="fl" for="fl-group-name-prefixes-to-strip">Group-name prefixes to strip ${helpTip('Text removed from the start of small-group names when shown in the app, one per line, e.g. "Brisbane - YS - ". Used on the Connection Audit lifegroup tab and its slide deck.')}</label>
       <textarea id="fl-group-name-prefixes-to-strip" class="fi" rows="2" onchange="_setupSetList('labels.groupNameStrip', this.value)">${esc((lv('groupNameStrip') || []).join('\n'))}</textarea></div>
-    <div class="fg"><label class="fl" for="fl-bus-ministry">Bus Ministry ${helpTip('The name shown for the Bus Ministry module, e.g. on the Home tile and its screens.')}</label><input id="fl-bus-ministry" class="fi" value="${esc(lv('busMinistry'))}" onchange="_setupSet('labels.busMinistry', this.value)"></div>`);
-
-  b += _setupCard('modules', 'Modules & Import', `
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('connectionAudit')?'checked':''} onchange="_setupSet('modules.connectionAudit', this.checked)"> <span>Connection Audit ${helpTip('A yearly report (Data tab) showing how students move from first contact to committed. Needs extra uploads — a New Person form, a Decision form, and Student Team attendance — on top of normal attendance. Turn off if your ministry doesn\'t run those forms.')}</span></label>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('lifegroups')?'checked':''} onchange="_setupSet('modules.lifegroups', this.checked)"> <span>${esc(lv('smallGroupPlural'))} ${helpTip('Small-group attendance tracking and stats. Turn off for ministries with no small groups.')}</span></label>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('prayers')!==false?'checked':''} onchange="_setupPrayersToggle(this)"> <span>Prayers ${helpTip("Prayer requests for students, or general ones. Turn off to hide Prayers from every login. Prayers already saved are kept.")}</span></label>
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${mv('busMinistry')?'checked':''} onchange="_setupSet('modules.busMinistry', this.checked)"> <span>${esc(lv('busMinistry'))} ${helpTip("Plan drop-home car runs after your service. Off by default.")}</span></label>
-    ${_setupNoticesHtml(md, style)}
-    <label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="setup-idchecks" ${mv('idChecks') === 'on' ? 'checked' : ''} onchange="_setupSet('modules.idChecks', this.checked ? 'on' : 'off')"> <span>ID Checks ${helpTip("Oversight and admin keep a record of each leader's ID check, with a reminder when the next one is due. Only logins ticked per leader can open a record. Off by default.")}</span></label>
-    ${mv('idChecks') === 'on' ? `<div class="fg"><label class="fl" for="setup-idchecks-start">First check cycle starts</label><input type="date" class="fi" id="setup-idchecks-start" value="${esc(String((cfg.idChecks || {}).cycleStart || ''))}" onchange="_setupSet('idChecks.cycleStart', this.value)"></div>
-    <div class="fg"><label class="fl" for="setup-idchecks-months">Months between checks</label><input type="number" class="fi" id="setup-idchecks-months" min="1" max="12" value="${esc(String((cfg.idChecks || {}).intervalMonths || 6))}" onchange="_setupSet('idChecks.intervalMonths', Math.min(12, Math.max(1, parseInt(this.value, 10) || 6)))"></div>` : ''}
-    ${_setupElvantoModulesHtml(md)}
-    ${_setupFlowHiddenHtml(md)}
-    ${_setupIntakeHtml(md)}`);
-
-  b += _setupCard('elvanto', 'Elvanto for this location', _setupElvCardHtml(cfg));
-
-  b += _setupCard('share', 'Use this setup at another location', `
-    <div class="help-text" style="margin-bottom:8px">To copy these settings to another location, select <b>Download settings file</b>. At the new location, select <b>Load settings file</b>. Then select <b>Save Youth Setup</b>.</div>
+    <div class="fg"><label class="fl" for="fl-bus-ministry">Bus Ministry ${helpTip('The name shown for the Bus Ministry module, e.g. on the Home tile and its screens.')}</label><input id="fl-bus-ministry" class="fi" value="${esc(lv('busMinistry'))}" onchange="_setupSet('labels.busMinistry', this.value)"></div>    <div id="setup-elvanto">    <div class="sh" style="margin:16px 0 8px">Elvanto for this location</div>
+    ${_setupElvCardHtml(cfg)}</div>
+    <div class="sh" style="margin:16px 0 8px">Use this setup at another location</div>
+    <div class="help-text" style="margin-bottom:8px">To copy these settings to another location, select <b>Download settings file</b>. At the new location, select <b>Load settings file</b>. Then select <b>Save</b>.</div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" style="flex:1" onclick="exportSettingsFile()">Download settings file</button>
       <label class="btn btn-secondary" style="flex:1;text-align:center">Load settings file<input type="file" accept=".json,application/json" hidden onchange="loadSettingsFile(this)"></label>
     </div>`);
+
+  b += _setupCard('danger', 'Danger zone', `
+    <div class="help-text" style="margin-bottom:8px">Full Reset deletes every student, leader and record. Use it only when setting up a new location.</div>
+    <button type="button" class="btn btn-danger" onclick="doFullReset()">Full Reset</button>`);
 
   b += `<button class="btn btn-primary btn-full" style="margin-top:4px" onclick="confirmSaveMinistrySetup()">Save Youth Setup</button>`;
   return b;
@@ -8790,8 +8794,8 @@ function _setupPrayersToggle(el) {
       <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
     </div>`);
 }
-// Elvanto features (T10): four switches, each Off / Admin only / On. A key that is not stored yet follows
-// New person, like the server. A change writes all four, so changing one never moves the others by inheritance.
+// Elvanto features: four plain On/Off switches (AD-?2 A: a stored 'admin' reads as On). A key that is not stored yet
+// follows New person, like the server. A change writes all four, so changing one never moves the others by inheritance.
 const _SETUP_ELVANTO = [
   ['newYouthForms', 'New person', 'Adds a new student and parent to Elvanto from the app.'],
   ['checkin', 'Check-in', 'Check students and leaders in to the service from the app.'],
@@ -8799,17 +8803,21 @@ const _SETUP_ELVANTO = [
   ['flows', 'Flow steps', 'See and complete the Elvanto flow steps for students.'],
 ];
 function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server always sends each screen's own mode (resolveModules); no fallback
-// Modular setup: the switchboard keys (default on). The server refuses a save that leaves a module on without what it needs.
-const _SETUP_SWITCHES = [
-  ['liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app. Flows, Lifegroups, Check-in, New person and the Public consent form need it.'],
-  ['busConsentForm', 'Public consent form', 'Parents fill in the bus consent form on Elvanto. Needs Bus and Live Elvanto link.'],
-  ['digest', 'Digest email', 'The weekly summary email the console sends.'],
-  ['camp', 'Camp', 'The camp import and camp Messenger jobs in the console.'],
-];
+// L6 AD-X3: only to grey a switch whose need is off (the server's module tree decides, and says why when it refuses a save).
+const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'] };
+function _setupNeed(md, k) {
+  const words = { busMinistry: 'Bus', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report' };
+  const v = (x) => (md[x] != null ? md[x] : MINISTRY_CONFIG_DEFAULTS_CLIENT.modules[x]);
+  const miss = (_SETUP_NEEDS[k] || []).find((x) => !(v(x) === true || v(x) === 'on' || v(x) === 'admin') || _setupNeed(md, x));
+  return miss ? `Needs ${words[miss]}. Turn ${words[miss]} on first.` : '';
+}
+// One module switch with its one-line description (or, when greyed, what it needs) under it. sub = indented under its parent.
+function _setupSw(k, label, desc, on, change, need, sub) {
+  return `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:${need ? 'default' : 'pointer'}${sub ? ';margin-left:28px' : ''}"><input type="checkbox" style="margin-top:3px" id="setup-${k}" ${!need && on ? 'checked' : ''} ${need ? 'disabled' : ''} onchange="${change}"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(need || desc)}</span></span></label>`;
+}
 function _setupElvantoModulesHtml(md) {
-  return _SETUP_SWITCHES.map(([k, label, tip]) => `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="setup-${k}" ${md[k] !== false ? 'checked' : ''} onchange="_setupSet('modules.${k}', this.checked)"> <span>${esc(label)} ${helpTip(tip)}</span></label>`).join('')
-    + _SETUP_ELVANTO.map(([k, label, tip]) => `<div class="fg"><label class="fl" for="setup-${k}">${esc(label)} ${helpTip(tip + ' Admin only shows it to the admin login only.')}</label>
-      <select class="fs" id="setup-${k}" onchange="_setupSetModule('${k}', this.value)">${[['off', 'Off'], ['admin', 'Admin only'], ['on', 'On']].map(([v, l]) => `<option value="${v}" ${_setupModuleMode(md, k) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
+  return _setupSw('liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app.', md.liveLink !== false, "_setupSet('modules.liveLink', this.checked)")
+    + _SETUP_ELVANTO.map(([k, label, desc]) => _setupSw(k, label, desc, _setupModuleMode(md, k) !== 'off', `_setupSetModule('${k}', this.checked)`, _setupNeed(md, k))).join('');
 }
 // 2026-10-14: per flow the console pushes, the steps Flow steps hides from leader logins and refuses to complete or assign.
 // 2026-10-27 (Option A): a list of step ids per flow. Mirrors stepHidden (link.service.ts): the flow's list, else the
@@ -8844,18 +8852,23 @@ function _setupFlowHiddenHtml(md) {
 }
 // T4: Intake (Elvanto) is a plain Off / On switch (R3), the admin login only; it does not follow New person.
 function _setupIntakeHtml(md) {
-  const needs = _setupModuleMode(md, 'newYouthForms') === 'off'; // greyed out with a reason, not hidden (the server resolves it off too)
-  const v = !needs && md && md.intakeAdmin === 'on' ? 'on' : 'off';
-  return `<div class="fg"><label class="fl" for="setup-intakeAdmin">New youth & consent (Elvanto) ${helpTip("New youth intakes and parent consents from the console's plan, for the admin login only. Off deletes the stored plans.")}</label>
-      ${needs ? '<div class="help-text" style="margin-bottom:4px">Needs New person. Turn New person on first.</div>' : ''}
-      <select class="fs" id="setup-intakeAdmin" ${needs ? 'disabled' : ''} onchange="_setupSet('modules.intakeAdmin', this.value)">${[['off', 'Off'], ['on', 'On']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  return _setupSw('intakeAdmin', 'New youth & consent', "New youth intakes and parent consents from the console's plan, for the admin login. Off deletes the stored plans.", md && md.intakeAdmin === 'on', "_setupSet('modules.intakeAdmin', this.checked ? 'on' : 'off')", _setupNeed(md || {}, 'intakeAdmin'));
 }
-function _setupSetModule(key, val) {
+function _setupSetModule(key, on) {
   if (!_setupDraft) _setupDraft = {};
   const md = _setupDraft.modules || (_setupDraft.modules = {});
-  const eff = {};
-  for (const [k] of _SETUP_ELVANTO) eff[k] = _setupModuleMode(md, k);
-  Object.assign(md, eff, { [key]: val });
+  for (const [k] of _SETUP_ELVANTO) md[k] = _setupModuleMode(md, k) === 'off' ? 'off' : 'on';
+  md[key] = on ? 'on' : 'off';
+  _setupRerender();
+}
+// AD-Q8: Accent dark and light are worked out from Accent (the stored keys stay for old settings files and the schema).
+function _shade(hex, t) {
+  const n = parseInt(String(hex).slice(1), 16), to = t < 0 ? 0 : 255, a = Math.abs(t);
+  return '#' + [16, 8, 0].map((sh) => { const c = (n >> sh) & 255; return Math.round(c + (to - c) * a).toString(16).padStart(2, '0'); }).join('');
+}
+function _setupSetAccent(v) {
+  if (!_setupDraft) _setupDraft = {};
+  _setupDraft.branding = { ...(_setupDraft.branding || {}), accent: v, accentDark: _shade(v, -0.18), accentLight: _shade(v, 0.85) };
   _setupRerender();
 }
 // Y1d: Elvanto for this location (admin). A pasted form link splits into the allow-listed address + form id, or
@@ -9061,7 +9074,7 @@ async function switchAdminTab(tab, scrollTo) {
   if (S.page !== 'admin') { go('admin'); return; }
   // Re-entering Youth Setup always starts from the server's current state, not
   // whatever was left over from an earlier visit this session.
-  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupOpen = {}; }
+  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupOpen = { ..._SETUP_OPEN_DEFAULT }; }
   const [settings, users, history] = await Promise.all([
     API.get('/settings').catch(() => ({})),
     API.get('/accounts/users').catch(() => []),
@@ -13050,7 +13063,7 @@ function _lkStepBlock(r) {
   // (CONSENT_FLOW_UNKNOWN, link.service isStepZero), so the row is not tickable and the sheet says why instead of Complete.
   if (r && /^(step\s*)?0\b/i.test(String(r.stepName || '').trim()) && !_lkPeopleFlowFound()) {
     return "This year's New People flow wasn't found, so step 0 can't be completed." + (S.user && S.user.role === 'admin'
-      ? ' In Admin > Youth Setup > Elvanto for this location, check the New People flow name.' : ' Ask the admin.');
+      ? ' In Admin > Youth Setup > Advanced (set once) > Elvanto for this location, check the New People flow name.' : ' Ask the admin.');
   }
   if (r && r.consentStep && r.consent !== 'ok' && !r.notReceivedOk) {
     return _lkConsentWait(r) ? 'Waiting for the consent reply. Complete opens after ' + _lkDay(r.consentFriday) + ' ' + _cutoffWords() + '.' : _lkSay('Do the consent check first (New youth & consent).', 'Tell the admin.');
@@ -13153,7 +13166,7 @@ function _lkFlowsHtml() {
   LINK.fstep = {};
   let top = '';
   if (S.user && S.user.role === 'admin') { // Y2b: none = every step-0 Complete is refused (CONSENT_FLOW_UNKNOWN), so the admin is told why
-    if (!_lkPeopleFlowFound()) top += `<div class="lk-alert warn">${icS('info')}<div>${esc("This year's New People flow wasn't found, so step 0 can't be completed. In Admin > Youth Setup > Elvanto for this location, check the New People flow name. It must match the flow in Elvanto.")}</div></div>`;
+    if (!_lkPeopleFlowFound()) top += `<div class="lk-alert warn">${icS('info')}<div>${esc("This year's New People flow wasn't found, so step 0 can't be completed. In Admin > Youth Setup > Advanced (set once) > Elvanto for this location, check the New People flow name. It must match the flow in Elvanto.")}</div></div>`;
   }
   let body = '';
   if (boss) {

@@ -55,6 +55,15 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
   }
   // Y4: the settings-file functions bring _dropLocationKeys and the Elvanto module list along.
   if (/\b_dropLocationKeys\(/.test(body) && !names.includes('_dropLocationKeys')) body += '\n' + extractFn(src, '_dropLocationKeys');
+  // L6 AD-X3: a Youth Setup row brings its switch (and the real esc when the harness has none).
+  if (/\b_setupSw\(/.test(body) && !body.includes('function _setupSw(')) {
+    body += '\n' + extractFn(src, '_setupSw');
+    if (!/\bfunction esc\(|\b(?:var|let|const) esc\b/.test(body + prelude)) body += '\n' + extractFn(src, 'esc');
+  }
+  // L6 AD-X3: a function that greys a switch brings _setupNeed, its table and the defaults it falls back to.
+  if (/\b_setupNeed\(/.test(body) && !names.includes('_setupNeed') && !body.includes('function _setupNeed(')) body += '\n' + extractFn(src, '_setupNeed');
+  if (/\b_setupNeed\(/.test(body) && !/\b_SETUP_NEEDS\s*=/.test(prelude)) prelude = src.match(/^const _SETUP_NEEDS = \{[^\n]*\};/m)![0] + '\n' + prelude;
+  if (/\b_setupNeed\(/.test(body) && !/\bMINISTRY_CONFIG_DEFAULTS_CLIENT\s*=/.test(prelude)) prelude = src.match(/^const MINISTRY_CONFIG_DEFAULTS_CLIENT = \{[\s\S]*?^\};/m)![0] + '\n' + prelude;
   if (/\b_SETUP_ELVANTO\b/.test(body) && !/\b_SETUP_ELVANTO\s*=/.test(prelude)) prelude = src.match(/^const _SETUP_ELVANTO = \[[\s\S]*?^\];/m)![0] + '\n' + prelude;
   // L7: a renderer with a Check again line brings _lkRcHtml and its state along.
   if (/\b_lkRcHtml\(/.test(body) && !names.includes('_lkRcHtml')) body += '\n' + extractFn(src, '_lkRcHtml');

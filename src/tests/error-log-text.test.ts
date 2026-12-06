@@ -127,17 +127,19 @@ describe('error-log-text', () => {
     const adminTabs = [...grab(/const ADMIN_TABS = (.*);/.exec(html)![1]!, /\['\w+','([^']+)'\]/g), ...problemSecs];
     const more = grab(extractFn(html, 'moreItems'), /label:'([^']+)'/g);
     const cards = grab(html, /_setupCard\('\w+', '([^']+)'/g);
+    // L6 AD-X3: the set-once sections sit under Advanced (set once)
+    const advSecs = grab(extractFn(html, '_youthSetupBody'), /<div class="sh" style="margin:16px 0 8px">([^<$]+)<\/div>/g);
     const linkStatus = extractFn(html, '_lkAdmStatusHtml');
     const linkSecs = grab(linkStatus + extractFn(html, '_lkAdmMatchHtml'), /lk-sec">([^<$]+)/g);
     const PATHS = [...adminTabs.map((t) => `Admin > ${t}`), ...linkSecs.map((t) => `Admin > Elvanto link > ${t}`),
-      ...cards.map((t) => `Admin > Youth Setup > ${t}`), ...more.map((t) => `More > ${t}`)].sort((a, b) => b.length - a.length);
+      ...cards.map((t) => `Admin > Youth Setup > ${t}`), ...advSecs.map((t) => `Admin > Youth Setup > Advanced (set once) > ${t}`), ...more.map((t) => `More > ${t}`)].sort((a, b) => b.length - a.length);
 
     it('the label arrays are the SPA nav: Admin and More are nav slots; Youth Setup and Elvanto link are Admin tabs', () => {
       expect(nav).toEqual(expect.arrayContaining(['Admin', 'More']));
       expect(adminTabs).toEqual(expect.arrayContaining(['Youth Setup', 'Elvanto link', 'Is it working?'])); // L6 AD-X6
       expect(html).toContain("const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working', system:'working', link:'working',");
       for (const p of ['More > New youth & consent', 'Admin > Elvanto link > Matching', 'Admin > Unsent new people',
-        'Admin > Youth Setup > Elvanto for this location']) {
+        'Admin > Youth Setup > Advanced (set once) > Elvanto for this location']) {
         expect(PATHS, p).toContain(p);
         expect(lines.some((l) => l.includes(p)), p).toBe(true);
       }
@@ -165,7 +167,7 @@ describe('error-log-text', () => {
     });
 
     it('ELVANTO_FORM_CHANGED and UNCLEAR_FIX read as in SPEC Y6', () => {
-      expect(TEXT.ELVANTO_FORM_CHANGED![2]).toBe('Run Check forms in Admin > Youth Setup > Elvanto for this location, then resend from Admin > Unsent new people.');
+      expect(TEXT.ELVANTO_FORM_CHANGED![2]).toBe('Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from Admin > Unsent new people.');
       expect(extractFn(html, '_setupElvCardHtml')).toContain("s.busy ? 'Checking…' : 'Check forms'");
       const fix = textFor('link', 'unclear', 'checkIn', null, 1, true).line2;
       expect(fix).toBe('Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap Landed or Not landed there.'); // L7 (2026-10-21)
