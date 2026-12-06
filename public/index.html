@@ -6280,7 +6280,7 @@ function studentRow(s, mode, opts) {
     inner = `<span class="s-nm">${nm}<span class="s-sub">${esc(sub)}</span></span><span></span>`;
   }
   const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phone')}</button>` : '';
-  return `<div class="srow-w"><button type="button" class="${cls}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
+  return `<div class="srow-w"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
 }
 // One .stu-card. The All list ('line') starts with the sort strip (LT-B3); Gr hides when one grade is picked, LG
 // when lifegroups are off (RW-Q3); last-term columns from a 700 px card (.all).
@@ -6296,6 +6296,7 @@ function studentListHtml(list, mode, opts) {
     const b = (k, label) => `<button type="button" aria-sort="${key === k ? (dir === 1 ? 'ascending' : 'descending') : 'none'}" onclick="sortStud('${k}')">${label}</button>`;
     h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last</span><span class="s-prev">${lg ? 'Last' : ''}</span><span></span></div>`;
   }
+  if (o.selId == null && S.page === 'students') o.selId = _sS.sel; // L4 T10: the pane's student stays marked
   return h + list.map(s => studentRow(s, mode, Object.assign({}, o, { sel: o.selId != null && o.selId === s.id }))).join('') + '</div>';
 }
 
@@ -6390,8 +6391,41 @@ function _studentResultsHtml(vis) {
   return studentListHtml(_sortedStudents(vis), 'line');
 }
 
-// L4 T4: a row tap. T10 opens the side pane from 1024; until then the sheet.
-function _stuOpen(id) { showStudentDetail(id); }
+// L4 T10 (Y-?2 A, IP-X2, LT-X1): from 1024 a row tap fills the side pane (same body as the sheet); narrower, the sheet.
+function _stuWide() { return S.page === 'students' && !!window.matchMedia && matchMedia('(min-width:1024px)').matches; }
+function _stuOpen(id) { if (_stuWide()) _stuPaneFill(id); else showStudentDetail(id); }
+function _stuPaneSet(h) { _sS.pane = h; const el = document.getElementById('stu-pane'); if (el) el.innerHTML = h; }
+function _stuMark() { document.querySelectorAll('#stu-results .srow[data-sid]').forEach(b => { if (b.dataset.sid === _sS.sel) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
+// Another row swaps the content with no motion; an older reply (another row picked since) is dropped.
+async function _stuPaneFill(id) {
+  const seq = _stuPaneFill.n = (_stuPaneFill.n || 0) + 1;
+  _sS.sel = id; _stuMark();
+  const c = _stuFind(id), nm = c ? `${c.firstName || ''} ${c.lastName || ''}`.trim() : 'Student';
+  const head = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:var(--s3)"><div class="mo-title" style="flex:1;margin:0">${esc(nm)}</div><button type="button" aria-label="Close" onclick="_stuPaneClose()" style="width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--ink-2);cursor:pointer;display:flex;align-items:center;justify-content:center">${icN('xmark')}</button></div>`;
+  _stuPaneSet(head + `<div class="stu-pane-body">${_skel()}</div>`);
+  let r = null;
+  try { r = await Promise.all([API.get(`/students/${id}`), API.get(`/connections/student/${id}`), API.get('/leaders').catch(() => [])]); } catch (e) {}
+  if (seq !== _stuPaneFill.n) return;
+  if (!r) { _stuPaneSet(head + `<div class="stu-pane-body"><p class="lk-sub">Couldn't load. Try again.</p><button type="button" class="btn btn-secondary" onclick="_stuPaneFill('${esc(id)}')">Try again</button></div>`); return; }
+  const [s, allocs, leaders] = r;
+  _sdStudent = s; _sdLeaders = leaders; _sdAssigned = new Set(allocs.map(a => a.leaderId));
+  _stuPaneSet(head + `<div class="stu-pane-body">${_sdBodyHtml(s, allocs, false, false, true)}</div>`);
+}
+function _stuPaneClose() { _stuPaneFill.n = (_stuPaneFill.n || 0) + 1; _sS.sel = null; _stuMark(); _stuPaneSet('<div class="stu-pane-empty">Pick a student to see them here.</div>'); }
+// Fine pointers: Up/Down move the selection and fill the pane; Esc clears it. One listener; S.page checks keep it to Students.
+function _stuKey(e) {
+  if (!_stuWide() || document.querySelector('#modal-root .mo')) return;
+  const t = e.target, typing = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '');
+  if (e.key === 'Escape') { if (_sS.sel && !typing) _stuPaneClose(); return; }
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || typing || !matchMedia('(pointer:fine)').matches) return;
+  const rows = [...document.querySelectorAll('#stu-results .srow[data-sid]')], ids = rows.map(b => b.dataset.sid);
+  if (!ids.length) return;
+  const i = ids.indexOf(_sS.sel), j = e.key === 'ArrowDown' ? Math.min(ids.length - 1, i + 1) : Math.max(0, i - 1);
+  e.preventDefault();
+  _stuPaneFill(ids[j]);
+  if (rows[j].focus) rows[j].focus();
+}
+document.addEventListener('keydown', _stuKey);
 
 // DS-B4: an empty search caused by the grade pick names the grades and offers them all (Open point 7: sets All).
 function _stuEmptyHtml(pool) {
@@ -6441,6 +6475,9 @@ function renderStudentView() {
   if (_seesAll(u)) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${['female', 'male'].map(g => `<button type="button" class="fc ${_sS.df.has(g) ? 'on' : ''}" aria-pressed="${_sS.df.has(g)}" onclick="toggleSF('d','${g}')">${g === 'female' ? 'Female' : 'Male'}</button>`).join('')}</div>`;
   body += `<div class="ph-sub" id="stu-count">${_stuCount()}</div><div id="stu-results">${_stuResultsHtml()}</div>`;
   if (u.role === 'admin') body += `<div id="stu-grad">${_stuGradHtml(_sS.grad)}</div>`;
+  // L4 T10: list and pane side by side from 1024 (.stu-two); the pane keeps its student across repaints of this page.
+  if (_lastRenderedPage !== 'students') { _sS.sel = null; _sS.pane = null; }
+  body = `<div class="stu-two"><div style="min-width:0">${body}</div><div class="stu-pane" id="stu-pane">${_sS.pane || '<div class="stu-pane-empty">Pick a student to see them here.</div>'}</div></div>`;
   setApp(shell(body)); // FL-B4: a chip or grade tap never moves focus to the search field
 }
 
@@ -6490,7 +6527,9 @@ async function _sdRefresh(sid) {
   const allocs = await API.get(`/connections/student/${sid}`).catch(() => null);
   if (!allocs || !_sdStudent || _sdStudent.id !== sid) return;
   _sdAssigned = new Set(allocs.map(a => a.leaderId));
-  _moFill(_sdBodyHtml(_sdStudent, allocs, false, true));
+  const pb = !document.querySelector('#modal-root .mo') && _sS.sel === sid && document.querySelector('#stu-pane .stu-pane-body');
+  if (pb) { pb.innerHTML = _sdBodyHtml(_sdStudent, allocs, false, true, true); _sS.pane = document.getElementById('stu-pane').innerHTML; }
+  else _moFill(_sdBodyHtml(_sdStudent, allocs, false, true));
   sdLeaderSearch(sid);
 }
 async function assignSD(sid, lid) {
@@ -6515,7 +6554,7 @@ function _sdChange(sid) {
   sdLeaderSearch(sid);
 }
 // The profile body (FL-B2: built after the sheet is open). IA-78: Change leaders and Remove only for the roles that can edit.
-function _sdBodyHtml(s, myAllocs, two, chgOpen) {
+function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
   const canEdit = ['quad', 'oversight', 'admin'].includes(S.user.role);
   const pct = svcPct(s);
   const grpPct = s.grpTotal > 0 ? Math.round(s.grpAttended / s.grpTotal * 100) : null;
@@ -6562,7 +6601,7 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen) {
 
     <div style="display:flex;gap:8px;margin-top:4px">
       ${_prayersOn() ? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal('${s.id}')">${icS('plus')} Prayer</button>` : ''}
-      <button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>
+      ${inPane ? '<button class="btn btn-secondary btn-sm" onclick="_stuPaneClose()">Close</button>' : '<button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>'}
     </div>`;
 }
 
