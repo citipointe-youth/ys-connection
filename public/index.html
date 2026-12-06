@@ -1083,6 +1083,9 @@ button.rc-go{padding:0;text-align:left}
 .rc-foot{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--s2);margin-top:var(--s3)}
 .rc-foot>.lk-st,.rc-foot>.lk-d{flex:1 1 140px;margin:0}
 .rc-foot>.btn:not(:only-of-type){flex:1 1 140px}
+/* step 7 Y-?6 B: an unlinked form's per-child buttons stay compact; from 1024 a hub card's actions sit in the right column */
+.lk-blk .rc-foot>.btn{flex:0 0 auto}
+@media(min-width:1024px){#hub-res .rc:has(>.hub-acts){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s3);align-items:end}#hub-res .rc:has(>.hub-acts)>*{grid-column:1}#hub-res .rc:has(>.hub-acts)>.rc-top{grid-column:1/-1}#hub-res .rc>.hub-acts{grid-column:2;flex-wrap:nowrap;justify-content:flex-end;margin-top:var(--s1)}}
 /* The footer's empty space falls through to the whole-card link; its own children keep their taps. */
 .rc-foot{pointer-events:none}.rc-foot>*{pointer-events:auto}
 .rc-go{color:inherit;text-decoration:none}
