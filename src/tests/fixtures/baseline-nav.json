@@ -334,7 +334,11 @@
       "prayers",
       "bus",
       "new-youth",
-      "import"
+      "link-checkin",
+      "link-groups",
+      "link-flows",
+      "import",
+      "tonight"
      ],
      "quickActionItems": [
       "import",
@@ -366,6 +370,8 @@
       "td:service",
       "td:smallGroupPlural",
       "#home-attn",
+      "go('link-checkin')",
+      "h:Check-in",
       "go('bus')",
       "h:busMinistry",
       "go('ca-week')",
@@ -384,7 +390,9 @@
       "#home-flows",
       "#home-followup"
      ],
-     "flows": [],
+     "flows": [
+      "#home-flows-card"
+     ],
      "attn": {
       "slot": true,
       "lines": [
@@ -397,7 +405,11 @@
        "switchAdminTab('system')",
        "go('link-intake')"
       ],
-      "reads": []
+      "reads": [
+       "/link/actions?serviceDate=",
+       "/link/actions?status=",
+       "/link/status"
+      ]
      }
     },
     "bus": [
@@ -448,7 +460,10 @@
      "moreItems": [
       "prayers",
       "bus",
-      "new-youth"
+      "new-youth",
+      "link-checkin",
+      "link-groups",
+      "link-flows"
      ],
      "quickActionItems": [
       "birthdays"
@@ -474,6 +489,8 @@
       "td:Weekly",
       "td:service",
       "td:smallGroupPlural",
+      "go('link-checkin')",
+      "h:Check-in",
       "go('bus')",
       "h:busMinistry",
       "#home-flows",
@@ -487,7 +504,9 @@
       "go('birthdays')",
       "h:Connection by grade"
      ],
-     "flows": [],
+     "flows": [
+      "#home-flows-card"
+     ],
      "attn": null
     },
     "bus": [
@@ -528,13 +547,16 @@
      "moreItems": [
       "prayers",
       "bus",
-      "new-youth"
+      "new-youth",
+      "link-checkin"
      ],
      "quickActionItems": []
     },
     "home": {
      "body": [
       "h:Name ·",
+      "go('link-checkin')",
+      "h:Check-in",
       "go('bus')",
       "h:busMinistry",
       "go('prayers')",
@@ -543,7 +565,9 @@
       "#home-flows",
       "#home-followup"
      ],
-     "flows": [],
+     "flows": [
+      "#home-flows-card"
+     ],
      "attn": null
     },
     "bus": [
@@ -929,9 +953,9 @@
   "birthdayAlerts": "off",
   "lifegroupReminders": "off",
   "idChecks": "off",
-  "checkin": "admin",
-  "lifegroupReport": "admin",
-  "flows": "admin",
+  "checkin": "on",
+  "lifegroupReport": "on",
+  "flows": "on",
   "intakeAdmin": "on",
   "flowHiddenStep": {},
   "liveLink": true,

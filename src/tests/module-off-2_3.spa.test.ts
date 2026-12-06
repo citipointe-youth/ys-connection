@@ -45,9 +45,9 @@ describe('OFF-nav', () => {
       else expect(navWithModules(role, { intakeAdmin: 'off' })).toEqual(navWithModules(role));
     }
   });
-  it('New person Admin only: a non-admin login loses it, the admin keeps it', () => {
+  it('New person stored Admin only reads as On (L6 AD-?2 A): every login keeps it', () => {
     expect(navWithModules('admin', { newYouthForms: 'admin' })).toEqual(navWithModules('admin'));
-    expectSubtraction(navWithModules('oversight'), navWithModules('oversight', { newYouthForms: 'admin' }), ['new-youth']);
+    expect(navWithModules('oversight', { newYouthForms: 'admin' })).toEqual(navWithModules('oversight'));
   });
 });
 

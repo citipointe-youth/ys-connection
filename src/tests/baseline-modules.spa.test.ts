@@ -210,6 +210,7 @@ describe('modular-setup baseline (live all-on)', () => {
   it('BL2 route table', () => expect(now.BL2).toEqual(golden().BL2));
   it('BL3 modules parsed from the live states', () => {
     expect(now.BL3).toEqual(golden().BL3);
-    expect(now.BL3).toMatchObject(LIVE_MODULES); // the parse changes no live value
+    // L6 AD-?2 A: the parse changes no live value except a stored Admin only screen, which reads as On.
+    expect(now.BL3).toMatchObject(Object.fromEntries(Object.entries(LIVE_MODULES).map(([k, v]) => [k, v === 'admin' ? 'on' : v])));
   });
 });
