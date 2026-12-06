@@ -132,3 +132,10 @@ describe('Login style on the server', () => {
     await expect(service.update(ADMIN, { ministryConfig: { structure: { cohortModel: 'none' } } })).rejects.toThrow(MSG);
   });
 });
+
+// Step 7 re-run (youthsetup-modules): a step row reads like the other module switches: the name, then the hint on its own line.
+it('step 7: flow-step rows use the module switch layout', () => {
+  const fn = extractFn(loadIndexHtml(), '_setupFlowHiddenHtml');
+  expect(fn).toContain('<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin-left:28px"><input type="checkbox" style="margin-top:3px"');
+  expect(fn).toContain(`<span>\${esc(x.stepName)}<span class="help-text" style="display:block;margin:0">Leaders can't see or tick this</span></span>`);
+});
