@@ -79,6 +79,15 @@ describe('saveCarLog', () => {
     expect(mc.log!.stale).toBe(true);
     expect(mc.warnings.map((x) => x.kind)).toEqual(['female', 'consent', 'consent']); // two riders: no longer alone; still no female adult
   });
+  it('step-6: saveCarLog and myCar read the run vehicles once each for the view and the raw row', async () => {
+    const w = await world();
+    const spy = vi.spyOn(w.bus, 'listRunVehicles');
+    await w.svc.myCar(w.me);
+    const mine = spy.mock.calls.length;
+    spy.mockClear();
+    await w.svc.saveCarLog(w.me, { note: 'n' });
+    expect(spy).toHaveBeenCalledTimes(mine + 2); // mine + 3 before the view and the raw row shared one read
+  });
   it('not on any car: 404; no "I am": 400', async () => {
     const w = await world();
     await expect(w.svc.saveCarLog(w.ctx('quad', 'L3'), {})).rejects.toMatchObject({ statusCode: 404, message: 'No car to log' });
