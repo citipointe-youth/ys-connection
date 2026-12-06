@@ -162,9 +162,12 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     if (!p.success) throw new BadRequestError('Check the leader');
     return d.leaders.findById(p.data.leaderId);
   }
-  async function cardOf(rec: NewPerson, quads: NoticeQuad[]): Promise<NewPersonCard> {
-    const live = (await d.repo.leadersOf([rec.id])).filter(isLive).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const onWay = await Promise.all(live.map(async (r) => ({ leaderId: r.leaderId, name: (await d.leaders.findById(r.leaderId))?.fullName ?? '', how: r.how })));
+  /** `pre` (stats, up to 400 cards): the leader rows and leader names already read, so no read per card. */
+  async function cardOf(rec: NewPerson, quads: NoticeQuad[], pre?: { rows: NewPersonLeader[]; names: Map<string, string> }): Promise<NewPersonCard> {
+    const live = (pre ? pre.rows.filter((r) => r.newPersonId === rec.id) : await d.repo.leadersOf([rec.id])).filter(isLive)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const nameOf = async (id: string) => (pre ? pre.names.get(id) : (await d.leaders.findById(id))?.fullName) ?? '';
+    const onWay = await Promise.all(live.map(async (r) => ({ leaderId: r.leaderId, name: await nameOf(r.leaderId), how: r.how })));
     const held = await namesakeHeld(rec); // IA-116: no name, and the card says DNC
     const firstName = held ? '' : await firstNameOf(rec);
     return { id: rec.id, firstName, grade: rec.grade, quads, state: rec.studentId ? 'matched' : rec.sentAt ? 'sent' : 'early',
@@ -436,7 +439,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       if (!seesAll(actor) && !cohortScoped(actor)) throw new NotFoundError();
       const recs = (await d.repo.findAll()).filter((r) => !isExpired(r, now, tz));
       const rows = await d.repo.leadersOf(recs.map((r) => r.id));
-      const [flows, mark, start] = await Promise.all([d.link.flows(), marked(actor), termNow()]);
+      const [flows, mark, start, all] = await Promise.all([d.link.flows(), marked(actor), termNow(), d.leaders.findAll()]);
+      const pre = { rows, names: new Map(all.map((l) => [l.id, l.fullName])) };
       const out: NewPeopleStats = { quads: [] };
       for (const q of await statsFor(actor, recs, rows, now)) {
         // recs is newest first (findAll)
@@ -445,7 +449,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         const people = [];
         for (const r of mine) {
           const steps = r.personId ? flows.filter((f) => f.personId === r.personId).map((f) => ({ flowName: f.flowName, stepName: f.stepName })) : [];
-          people.push(mark({ ...(await cardOf(r, newPersonQuads(r.grade, r.gender, mc.structure))), flows: steps }, r.studentId));
+          people.push(mark({ ...(await cardOf(r, newPersonQuads(r.grade, r.gender, mc.structure), pre)), flows: steps }, r.studentId));
         }
         out.quads.push({ ...q, people });
       }
