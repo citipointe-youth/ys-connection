@@ -4095,7 +4095,7 @@ function _setupChecklistHtml(st, opts) {
           : `<button class="btn btn-secondary btn-sm" onclick="setupGenerate('${esc(c.id)}')">Generate</button>`)
       : '';
     const fix = c.fix ? `<div class="help-text">${esc(c.fix).replace(/\n/g, '<br>')}</div>` : '';
-    const link = c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener">Open GOOGLE-SETUP.md</a>` : '';
+    const link = c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.linkLabel || 'Setup guide')}</a>` : '';
     return `<div class="li setup-row setup-${esc(c.state)}"><div style="flex:1"><div><b>${icon} ${esc(c.label)}</b></div>${fix}${gen}${link}</div></div>`;
   };
   if (!opts.fold) return `<div class="card">${st.checks.map(row).join('')}</div>`;

@@ -41,3 +41,26 @@ describe('no secret ever goes to storage', () => {
     expect(block).not.toMatch(/localStorage|sessionStorage/);
   });
 });
+
+describe('SU-Q8 link words', () => {
+  const { _setupChecklistHtml } = loadFns(['esc', '_setupChecklistHtml'], 'const SETUP = { generated: {} }; function icS(k) { return ""; }', ['_setupChecklistHtml']);
+  const st = (row: any) => ({ checks: [row] });
+  const base = { id: 'google', label: 'Google: not set up', state: 'optional', link: 'https://example.org/g' };
+  it("link text is the row's linkLabel", () => {
+    const html = _setupChecklistHtml(st({ ...base, linkLabel: 'Bus maps setup guide (optional, 30 min)' }), {});
+    expect(html).toContain('>Bus maps setup guide (optional, 30 min)</a>');
+    expect(html).not.toContain('GOOGLE-SETUP.md');
+  });
+  it('no linkLabel falls back to Setup guide', () => {
+    expect(_setupChecklistHtml(st(base), {})).toContain('>Setup guide</a>');
+  });
+  it('linkLabel is escaped', () => {
+    const html = _setupChecklistHtml(st({ ...base, linkLabel: '<b>x</b>' }), {});
+    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(html).not.toContain('<b>x</b>');
+  });
+  it('no link, no anchor', () => {
+    const { link, ...noLink } = base;
+    expect(_setupChecklistHtml(st(noLink), {})).not.toContain('<a ');
+  });
+});
