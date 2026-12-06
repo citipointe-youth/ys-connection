@@ -3248,6 +3248,7 @@ function _canImport(u = S.user) { return _seesAll(u); }
 // Mirrors leader.service.ts assertLeaderInQuadScope: quad oversight edits only its quad's leaders (IA-78, IA-96).
 function _leaderEditable(l, u = S.user) {
   if (!_isQO(u)) return true;
+  if (!l) return false; // L5 N2: a leader quad oversight cannot see is not its to edit
   const qg = quadGrades(u.quad), gs = (l && l.grades) || [];
   return (!gs.length || gs.some(g => qg.includes(g))) && (l.gender == null || l.gender === quadGender(u.quad));
 }
@@ -4402,7 +4403,7 @@ async function doLogout(asked) {
   _busLogoutReset();
   _stuLogoutReset();
   _previewStash = null;
-  nyReset(); /*NEW-YOUTH*/
+  nyReset(); /*NEW-YOUTH*/ if (typeof _npReset === 'function') _npReset(); // L5 I1 (seam: logout)
   _PE = null; // L2-SPA T4: a typed or in-flight phone edit never carries into the next login
   _icClearLocal();
   _setupGenDrop(); // review F1: an admin exists, so no setup value outlives a sign-out
@@ -6832,7 +6833,7 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
   const assignedHtml = myAllocs.length
     ? myAllocs.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
         <span style="font-size:var(--f-13);font-weight:600">${esc(a.leaderName)}</span>
-        ${canEdit && _leaderEditable(_sdLeaders.find((l) => l.id === a.leaderId) || {}) ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
+        ${canEdit && _leaderEditable(_sdLeaders.find((l) => l.id === a.leaderId)) ? `<button class="btn btn-secondary btn-sm" style="padding:3px 10px;color:var(--bad)" onclick="unassignSD('${s.id}','${a.leaderId}')">Remove</button>` : '<span class="chip c-accent">assigned</span>'}
       </div>`).join('')
     : '<p style="color:var(--ink-3);font-size:var(--f-13);padding:8px 0">Not connected yet</p>';
   return `${dncBanner(s)}
@@ -11357,7 +11358,7 @@ function renderNewYouth() {
   if (!pend || !pend.id || !(Date.now() - pend.at < 864e5)) pend = null;
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph"><h1>New person</h1></div>
-    ${pend ? `<div class="card"><p>A send for ${esc(pend.first || 'someone')} at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
+    ${pend ? `<div class="card"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
     ${NY.sibling ? `<div class="card">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
     <form id="ny-form" style="max-width:680px;margin:0 auto" onsubmit="nySend(event)" oninput="_nyInput(event)" novalidate autocomplete="off">
     <div class="card lk-svc" id="ny-hostc">${_nyHostHtml()}</div>
@@ -11388,6 +11389,7 @@ function renderNewYouth() {
     ${NY.error ? `<div class="card" id="ny-err"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
     <button class="btn btn-primary btn-full" id="ny-send" type="submit">Send</button></div>
     </form>`));
+  if (typeof _nyEarlyCheck === 'function') _nyEarlyCheck(); // L5 B1: a redraw with the three fields in (Back to the form after a failed send) makes a fresh early row
   // setApp keeps the scroll position, and a failed send leaves the host at the bottom: bring the card into view.
   const errEl = NY.error && document.getElementById('ny-err');
   if (errEl && errEl.scrollIntoView) errEl.scrollIntoView({ block: 'center' });
@@ -11409,8 +11411,8 @@ async function nySend(ev, send) {
   if (!send && !p.host) { _nyPickHost(() => nySend()); return; }
   const dobBad = send ? '' : _nyDobProblem((document.getElementById('ny-dob') || {}).value, _nyToday());
   if (dobBad) { toast(dobBad); return; }
-  const need = [['firstName', 'first name'], ['lastName', 'last name'],
-    ['dob', 'date of birth'], ['gender', 'gender'], ['grade', 'grade'], ['school', 'school'], ['mobile', 'student mobile'],
+  const need = [['firstName', 'first name'], ['gender', 'gender'], ['grade', 'grade'], ['lastName', 'last name'], // L5 N1: form order
+    ['dob', 'date of birth'], ['school', 'school'], ['mobile', 'student mobile'],
     ['parentFirst', 'parent first name'], ['parentLast', 'parent last name'], ['parentMobile', 'parent mobile']].filter(([f]) => !p[f]);
   if (need.length) { if (!send) _nyMarkMissing(need); toast('Add the ' + need[0][1]); return; } // L5 T18 CI-Q5: every missing field marked
   if (!send) { const bad = Object.values(_nyFieldMsgs({ ...p, postcode: p.address ? p.address.postcode : '' }).block)[0]; if (bad) { _nyShowMsgs(); toast(bad); const f = document.querySelector('[aria-invalid="true"]'); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } return; } }
@@ -11422,14 +11424,14 @@ async function nySend(ev, send) {
   mine.last = p;
   // C-B9/D3: one request id per send, kept on the phone BEFORE the POST and reused for the same person within 24 h,
   // so a resend after a lost reply or a closed app is answered by the server instead of posting the student again.
-  // Marker ysc.nyReq.<login id> = {id, first, h, at}: first name + an FNV-1a hash only, never the rest of the form.
+  // Marker ysc.nyReq.<login id> = {id, h, at}: an FNV-1a hash only, never a name or the rest of the form (no minor's name in storage).
   // Inline (not helpers) so the older test harnesses that load nySend alone still run; storage errors never block a send.
   const sendList = send || (mine.sibling ? ['student'] : ['student', 'parent']);
   const rk = 'ysc.nyReq.' + ((S.user && S.user.id) || ''), rs = [p.firstName, p.lastName, p.dob, p.parentMobile, sendList.join(',')].join('|');
   let rh = 0x811c9dc5; for (let i = 0; i < rs.length; i++) { rh ^= rs.charCodeAt(i); rh = Math.imul(rh, 0x01000193) >>> 0; }
   let old = null; try { old = JSON.parse(localStorage.getItem(rk) || 'null'); } catch (e) {}
   const req = old && old.id && old.h === rh.toString(16) && Date.now() - old.at < 864e5 ? old
-    : { id: mine.reqId || ((globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16))), first: p.firstName, h: rh.toString(16), at: Date.now() };
+    : { id: mine.reqId || ((globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16))), h: rh.toString(16), at: Date.now() };
   const rset = (v) => { try { if (v) localStorage.setItem(rk, JSON.stringify(v)); else localStorage.removeItem(rk); } catch (e) {} };
   rset(req);
   mine.sending = true; mine.error = null; mine.seen = false; // C-B5: this send's outcome has not been seen yet
@@ -11445,6 +11447,7 @@ async function nySend(ev, send) {
     if (!(result && result.repeat && [result.student, result.parent].includes('unconfirmed'))) rset(null);
     mine.sending = false; // before drawing: renderNewYouth shows a Sending page while it is set
     mine.result = result;
+    if (mine.reqId && mine.reqId !== req.id) API.del('/intake/new-people/' + mine.reqId).catch(() => {}); // L5 I2: the marker id won
     mine.reqId = null; // L5 T18: the Send owns the record now (an early id is never discarded after it)
     if (typeof Cache !== 'undefined') Cache.del('/intake/new-people'); // CI-X1: the door re-reads "New tonight"
     if (here()) renderNewYouth();
@@ -11480,7 +11483,8 @@ function nySibling() {
          sibling: true, sending: false, result: null, last: null, error: null, unknown: false };
   renderNewYouth();
 }
-function nyReset() { if (NY.reqId && !NY.result) _nyEarlyDiscard(); NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false }; }
+// L5 I3: never after a Send started (in flight or unknown: the DELETE could beat the keepalive send).
+function nyReset() { if (NY.reqId && !NY.result && !NY.unknown && !NY.sending) _nyEarlyDiscard(); NY = { keep: null, sibling: false, sending: false, result: null, last: null, error: null, unknown: false }; }
 // The More entry: start fresh, unless a send is still in flight or its outcome arrived off the page and was
 // never shown (C-B5: then go back to it; resetting would lose an "unknown" outcome and invite a duplicate).
 // L5 BK-Q5: a half-typed form (no outcome yet) is kept in memory, never in storage.
@@ -11555,6 +11559,8 @@ function _npHomeCardHtml(sum) {
 function _npStatsOpen() {
   return _sheetLoad('<div class="mo-title">New people</div>', async () => { NP.stats = await API.get('/intake/new-people/stats'); return _npStatsHtml(NP.stats); });
 }
+// IA-116: the server may send no name (a DNC namesake): then the grade alone, never ", Grade 8".
+function _npWho(p) { return [p.firstName, _gradeWord() + ' ' + p.grade].filter(Boolean).map((x) => esc(x)).join(', '); }
 // Per person: first name + grade, Returning, who is connected (or Not connected), flow steps; Assign for oversight and admin.
 function _npStatsHtml(d) {
   const can = _seesAll() || _isQO(), qs = (d && d.quads) || [];
@@ -11562,7 +11568,7 @@ function _npStatsHtml(d) {
     const who = (p.onWay || []).map((o) => esc(o.name)).join(', ') || 'Not connected';
     const flows = (p.flows || []).map((f) => `<div class="lk-sub">${esc(_lkFlowShort(f.flowName))}: ${esc(f.stepName)}</div>`).join('');
     return `<div class="lk-row" style="display:flex;align-items:center;gap:var(--s2)">
-      <div style="flex:1;cursor:pointer" role="button" tabindex="0" onclick="_npOpen('${esc(p.id)}')"><strong>${esc(p.firstName)}, ${esc(_gradeWord())} ${esc(p.grade)}</strong>${p.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}
+      <div style="flex:1;cursor:pointer" role="button" tabindex="0" onclick="_npOpen('${esc(p.id)}')"><strong>${_npWho(p)}</strong>${dncChip(p) ? ' ' + dncChip(p) : ''}${p.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}
         <div class="lk-sub">${who}</div>${flows}</div>
       ${can ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_npAssignOpen('${esc(p.id)}')">Assign</button>` : ''}</div>`;
   };
@@ -11586,7 +11592,7 @@ function _npAssignHtml(id, leaders, quads) {
 function _npAssignOpen(id) {
   const p = _npFind(id);
   if (!p) return;
-  return _sheetLoad(`<div class="mo-title">Assign ${esc(p.firstName)}</div>`, async () => _npAssignHtml(id, await API.get('/leaders?pick=1'), p.quads));
+  return _sheetLoad(`<div class="mo-title">Assign ${_npWho(p)}</div>`, async () => _npAssignHtml(id, await API.get('/leaders?pick=1'), p.quads));
 }
 // DS-Q20: the Saved tick only from a confirmed reply. The leader hears by push (newp_assign).
 function _npAssign(btn, id, leaderId) {
@@ -11596,7 +11602,7 @@ function _npAssign(btn, id, leaderId) {
 function _npTonightInner(sum) {
   const t = sum && sum.tonight;
   if (!t || !t.n) return '';
-  return `<details class="lk-mb"><summary>New tonight · ${esc(t.n)}</summary><p class="lk-sub">${(t.names || []).map((n) => esc(n)).join(', ')}</p></details>`;
+  return `<details class="lk-mb"><summary>New tonight · ${esc(t.n)}</summary><p class="lk-sub">${(t.names || []).filter(Boolean).map((n) => esc(n)).join(', ')}</p></details>`;
 }
 function _npTonightHtml() { return `<div id="np-tonight">${_npTonightInner(NP.sum)}</div>`; }
 async function _npSumLoad() {
@@ -11624,7 +11630,7 @@ function _npCardHtml(c) {
   const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();
   const lines = ow.map((o, i) => `<p>${esc(o.name)} is ${i ? 'also ' : ''}on their way</p>`).join('');
   const can = !!q && (c.quads || []).includes(q) && !ow.some((o) => o.leaderId === me);
-  return `<p><strong>${esc(c.firstName)}, ${esc(_gradeWord())} ${esc(c.grade)}</strong>${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
+  return `<p><strong>${_npWho(c)}</strong>${dncChip(c) ? ' ' + dncChip(c) : ''}${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
     ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">Accept</button>` : ''}`;
 }
 // No "I am" yet: the picker first, then the accept carries on (the card is reopened, the picker replaced it).
@@ -11658,6 +11664,8 @@ function _npBanDraw() {
   el.innerHTML = '<span style="flex:1">You are on your way.</span><button type="button" class="btn btn-secondary btn-sm" onclick="_npLetGo(this)">Let go</button>';
   _npBanDraw.t = setTimeout(_npBanDraw, left);
 }
+// L5 I1: logout drops the bar and every new-people read, so the next login on this phone sees none of it.
+function _npReset() { clearTimeout(_npBanDraw.t); const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
 // A reload inside the 3 min: Home and the card bring the bar back (no boot hook: the shared area is frozen).
 function _npBanRestore() {
   if (NP.ban) return;

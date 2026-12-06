@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { extractFn, loadIndexHtml } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
-const FNS = ['_npHomeDraw', '_npBanRestore', '_npBanKey', '_npBanDraw', '_npHomeCardHtml', '_npStatsOpen', '_npStatsHtml', '_npAssignable', '_npAssignHtml', '_npAssignOpen', '_npAssign',
+const FNS = ['_npWho', 'dncChip', '_npHomeDraw', '_npBanRestore', '_npBanKey', '_npBanDraw', '_npHomeCardHtml', '_npStatsOpen', '_npStatsHtml', '_npAssignable', '_npAssignHtml', '_npAssignOpen', '_npAssign',
   '_npSumLoad', '_npTonightHtml', '_npTonightInner', '_npFind'];
 
 function harness(o: { get?: (p: string) => Promise<any>; role?: string; quad?: string | null; nyOn?: boolean } = {}) {
@@ -166,7 +166,7 @@ describe('L5 T19 lane-seams: student detail Remove', () => {
 });
 
 // ── T20: card, Accept, Let go bar, push clear, feed open ──
-const FNS20 = ['_npOpen', '_npCardHtml', '_npAccept', '_npBanKey', '_npBanner', '_npBanDraw', '_npBanRestore', '_npLetGo', '_npClearPush', '_npFeedOpen'];
+const FNS20 = ['_npWho', 'dncChip', '_npOpen', '_npCardHtml', '_npAccept', '_npBanKey', '_npBanner', '_npBanDraw', '_npBanRestore', '_npLetGo', '_npClearPush', '_npFeedOpen'];
 function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?: Map<string, string>; get?: (p: string) => Promise<any>; post?: (p: string, b: any) => Promise<any> } = {}) {
   const S: any = { user: { id: o.uid ?? 'u1', role: 'quad', quad: o.quad === undefined ? 'g79' : o.quad } };
   const store = o.store ?? new Map<string, string>();

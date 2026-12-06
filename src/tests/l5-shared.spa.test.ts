@@ -69,3 +69,28 @@ describe('L5 T1 shared', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
   });
 });
+
+describe('L5 fixer (review-L5-T18-T22 I1, I4, N2)', () => {
+  const pre = `const S = { user: {} }; function esc(s) { return String(s); } function _gradeWord() { return 'Grade'; } function _quadOf() { return null; }
+    function getMyLeaderId() { return null; } function dncChip(s) { return s && s.dnc ? '<DNC>' : ''; } function _seesAll() { return false; }
+    function _isQO() { return false; } function _lkFlowShort(x) { return x; }`;
+  it('I4: no name = the grade alone, the DNC chip on the card and stats rows; empty names drop out of New tonight', () => {
+    const f = loadFns(['_npWho', '_npCardHtml', '_npStatsHtml', '_npTonightInner'], pre);
+    const card = f._npCardHtml({ id: 'x', firstName: '', grade: 8, quads: [], onWay: [], dnc: true });
+    expect(card).toContain('<strong>Grade 8</strong>');
+    expect(card).toContain('<DNC>');
+    expect(f._npCardHtml({ id: 'x', firstName: 'Avery', grade: 8, quads: [], onWay: [] })).toContain('<strong>Avery, Grade 8</strong>');
+    const stats = f._npStatsHtml({ quads: [{ label: 'Q', people: [{ id: 'x', firstName: '', grade: 9, dnc: true }] }] });
+    expect(stats).toContain('<strong>Grade 9</strong>');
+    expect(stats).toContain('<DNC>');
+    expect(f._npTonightInner({ tonight: { n: 3, names: ['', 'Sam', ''] } })).toContain('<p class="lk-sub">Sam</p>');
+  });
+  it('I1: logout clears the Let go bar and the new-people state', () => {
+    expect(extractFn(html, '_npReset')).toMatch(/clearTimeout\(_npBanDraw\.t\)[\s\S]*np-ban[\s\S]*NP = \{ sum: null, stats: null, ban: null \}/);
+    const out = html.slice(html.indexOf('nyReset(); /*NEW-YOUTH*/'), html.indexOf('nyReset(); /*NEW-YOUTH*/') + 120);
+    expect(out).toContain('_npReset');
+  });
+  it('N2: Remove is hidden when the allocated leader is not in the list', () => {
+    expect(extractFn(html, '_sdBodyHtml')).not.toContain('_sdLeaders.find((l) => l.id === a.leaderId) || {}');
+  });
+});
