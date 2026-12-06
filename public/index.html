@@ -1092,6 +1092,22 @@ button.rc-go{padding:0;text-align:left}
 .strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);background:var(--accent-tint);border-radius:var(--r-sm);padding:var(--s3);margin-bottom:var(--s3)}
 .strip>.lk-d{flex:1 1 160px;color:var(--accent-press)}
 .lk-svc .tbbar{margin-bottom:0;flex:1;min-width:0}
+/* L5 START (shared: door grid, keyboard door strip, new-person hero and Let go bar) */
+.lk-door{display:block}
+@media(min-width:600px) and (max-width:1023.98px){.lk-door{max-width:640px;margin:0 auto}}
+@media(min-width:1024px){.lk-door{display:grid;grid-template-columns:640px 288px;gap:24px;align-items:start}}
+.lk-door-side{position:sticky;top:calc(var(--hdr-h,0px) + 12px);overflow:auto;max-height:calc(100dvh - var(--hdr-h,0px) - var(--kb,0px) - 48px)}
+html.kb .lk-svc-strip{height:44px;min-height:44px;overflow:hidden;display:flex;align-items:center}
+html.kb .lk-svc-strip .lk-svc-title{display:none}
+@media(pointer:coarse){.lk-row{min-height:56px}}
+@media(min-width:600px){.lk-list>.lk-row{margin-bottom:0;border-radius:0;box-shadow:none}.lk-row+.lk-row{border-top:1px solid var(--line)}}
+.lk-hint-kb{font-size:var(--f-12);color:var(--ink-2)}
+.np-hero{margin-bottom:var(--s3)}
+.np-q{display:flex;align-items:center;gap:var(--s2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-ban{position:fixed;left:var(--s4);right:var(--s4);bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));z-index:250;display:flex;align-items:center;gap:var(--s3);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:var(--s2) var(--s3)}
+@media(min-width:1024px){.np-ban{bottom:calc(24px + var(--kb,0px));left:auto;right:24px;max-width:480px}}
+.ny-early-off{pointer-events:none;opacity:.45}
+/* L5 END */
 /* END LINK CSS */
 /* L3 IP-B4: hover only on devices that hover (a tap never leaves a stuck hover). Same order as before. */
 @media(hover:hover){
@@ -2555,6 +2571,7 @@ function _navRoute(params) {
   if (ok && screen === 'student' && p.ids) { _bdayList(p.ids); return true; }
   if (ok && screen === 'lgreport' && p.g && p.d) { _lgremOpen(p.g, p.d); return true; }
   if (ok && screen === 'consentweek' && p.mode && p.date) { _cwOpen(p.mode, p.date); return true; }
+  if (ok && screen === 'newp' && typeof window._npOpen === 'function') { if (p.id) window._npOpen(p.id); else window._npStatsOpen(); return true; } // L5 6.4 (window: as the bell's _npFeedOpen)
   go('notices');
   return ok && screen === 'notices';
 }
@@ -3885,11 +3902,13 @@ function moreItems() {
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'idchecks', ic:'id', label:'ID Checks', mbl:'ID Checks', open:"go('idchecks')" });
   // nyOpen never wipes a send that is still in flight.
-  if (_nyOn()) xs.push({ id:'new-youth', ic:'plus', label:'New person', open:'nyOpen()' });
+  // L5 CI-X1: with Check-in on, New person is reached from the door ("+ First time here"), not More.
+  if (_nyOn() && !_linkOn('checkin')) xs.push({ id:'new-youth', ic:'plus', label:'New person', open:'nyOpen()' });
   /*LINK*/ {
     const r = S.user && S.user.role;
     if (_linkOn('checkin')) xs.push({ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in', open:"go('link-checkin')" });
-    if (r !== 'leader' && _linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
+    // L5 CI-?4 B: a junior leader gets Lifegroups too; the server scopes its groups (none = an empty screen).
+    if (_linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
     if (r !== 'leader' && _linkOn('flows')) xs.push({ id:'link-flows', ic:'target', label:'Flow steps', mbl:'Flows', open:"go('link-flows')" });
     // T4: Intake, the admin login with module intakeAdmin On (a plain switch: no admin-only state, no inheriting New person).
     if (r === 'admin' && (((S.settings && S.settings.ministryConfig) || {}).modules || {}).intakeAdmin === 'on') xs.push({ id:'link-intake', ic:'id', label:'New youth & consent', mbl:'Intake', open:"go('link-intake')" });
@@ -4034,7 +4053,7 @@ async function render() {
   _lkBoot(); /*LINK*/
   // Junior leaders can only reach their own slim set of pages (§5.2) — bounce any
   // other route home (defence-in-depth; the server also scopes/403s their data).
-  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin') { go('home'); return; }
+  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin') { go('home'); return; }
   if (p === 'prayers' && !_prayersOn()) { go('home'); return; }
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
   if (p === 'notices' && (!_noticesOn() || !_noticeSender())) { go('home'); return; } // L4 T8 (HC-?7 D): the bell is a quad's way in
@@ -4726,7 +4745,7 @@ async function _renderHomeInner(stale, fromCache) {
       + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
   }
   body += `</div>`;
-  /*NEWP-HOOK*/ body += _busNewPeopleCard();
+  /*NEWP-HOOK*/ body += '<div id="np-slot"></div>' + _busNewPeopleCard();
   body += _attnSlot(u);
   body += _homeCheckinTile();
   /*BUS-HOOK*/ body += _busHomeTile();
@@ -4836,6 +4855,7 @@ async function _renderHomeInner(stale, fromCache) {
   // Fill the follow-up container after the main paint (the div is now in the DOM).
   renderHomeFollowup(fromCache);
   _attnLoad();
+  if (typeof window._npHomeDraw === 'function') window._npHomeDraw(); // L5 S9: the new-people hero card fills #np-slot
   _homeReady();
 }
 
@@ -8868,6 +8888,14 @@ const _SETUP_ELVANTO = [
   ['lifegroupReport', 'Lifegroup report', 'Send the weekly lifegroup attendance report to Elvanto.'],
   ['flows', 'Flow steps', 'See and complete the Elvanto flow steps for students.'],
 ];
+// L5 S13: a plain Off / On switch under New person (not in _SETUP_ELVANTO: it has no Admin only, and it is not in MODULE_TREE).
+const _SETUP_NP_EARLY = ['newPersonEarly', 'Grade and gender first', 'New person opens with grade and gender first, and leaders hear straight away.'];
+function _setupNpEarlyHtml(md) {
+  const [k, label, tip] = _SETUP_NP_EARLY, needs = _setupModuleMode(md, 'newYouthForms') === 'off', v = !needs && md[k] === 'on' ? 'on' : 'off';
+  return `<div class="fg"><label class="fl" for="setup-${k}">${esc(label)} ${helpTip(tip)}</label>
+      ${needs ? '<div class="help-text" style="margin-bottom:4px">Needs New person. Turn New person on first.</div>' : ''}
+      <select class="fs" id="setup-${k}" ${needs ? 'disabled' : ''} onchange="_setupSet('modules.${k}', this.value)">${[['off', 'Off'], ['on', 'On']].map(([x, l]) => `<option value="${x}" ${v === x ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+}
 function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server always sends each screen's own mode (resolveModules); no fallback
 // Modular setup: the switchboard keys (default on). The server refuses a save that leaves a module on without what it needs.
 const _SETUP_SWITCHES = [
@@ -8879,7 +8907,7 @@ const _SETUP_SWITCHES = [
 function _setupElvantoModulesHtml(md) {
   return _SETUP_SWITCHES.map(([k, label, tip]) => `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="setup-${k}" ${md[k] !== false ? 'checked' : ''} onchange="_setupSet('modules.${k}', this.checked)"> <span>${esc(label)} ${helpTip(tip)}</span></label>`).join('')
     + _SETUP_ELVANTO.map(([k, label, tip]) => `<div class="fg"><label class="fl" for="setup-${k}">${esc(label)} ${helpTip(tip + ' Admin only shows it to the admin login only.')}</label>
-      <select class="fs" id="setup-${k}" onchange="_setupSetModule('${k}', this.value)">${[['off', 'Off'], ['admin', 'Admin only'], ['on', 'On']].map(([v, l]) => `<option value="${v}" ${_setupModuleMode(md, k) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
+      <select class="fs" id="setup-${k}" onchange="_setupSetModule('${k}', this.value)">${[['off', 'Off'], ['admin', 'Admin only'], ['on', 'On']].map(([v, l]) => `<option value="${v}" ${_setupModuleMode(md, k) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` + (k === 'newYouthForms' ? _setupNpEarlyHtml(md) : '')).join('');
 }
 // 2026-10-14: per flow the console pushes, the steps Flow steps hides from leader logins and refuses to complete or assign.
 // 2026-10-27 (Option A): a list of step ids per flow. Mirrors stepHidden (link.service.ts): the flow's list, else the
@@ -9074,7 +9102,7 @@ function _dropLocationKeys(cfg) {
   if (cfg.modules && typeof cfg.modules === 'object') {
     const md = cfg.modules = { ...cfg.modules };
     for (const [k] of _SETUP_ELVANTO) delete md[k];
-    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; // R4a#1: New youth & consent too
+    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; delete md.newPersonEarly; // R4a#1: New youth & consent too
     delete md.liveLink; // modular setup: per location like Intakes (Digest email, Camp and Public consent form are carried)
   }
   return cfg;

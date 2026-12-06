@@ -129,7 +129,7 @@ describe('F1.1 switch and More entries', () => {
     expect(ids('oversight', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('quad', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('grade', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
-    expect(ids('leader', 'on')).toEqual(['link-checkin']);
+    expect(ids('leader', 'on')).toEqual(['link-checkin', 'link-groups']); // L5 CI-?4 B: a junior leader's Lifegroups
     expect(ids('admin', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'admin')).toEqual([]);
     for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'off')).toEqual([]);
@@ -137,7 +137,7 @@ describe('F1.1 switch and More entries', () => {
     // each entry by its own switch
     expect(ids('grade', 'off', { lifegroupReport: 'on' })).toEqual(['link-groups']);
     expect(ids('grade', 'off', { flows: 'on', checkin: 'on' })).toEqual(['link-checkin', 'link-flows']);
-    expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual([]);
+    expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual(['link-groups']); // L5 CI-?4 B (no Flow steps)
   });
   it('Youth Setup shows four Off / Admin only / On selects with plain labels, and the draft keeps all four keys', () => {
     expect(html).toContain("onchange=\"_setupSetModule('${k}', this.value)\"");
@@ -156,7 +156,7 @@ describe('F1.1 switch and More entries', () => {
   });
   it('link pages are routed, and a junior leader may open the door screen only', () => {
     expect(html).toContain("else if (String(p).indexOf('link-') === 0) await renderLink(p);");
-    expect(html).toContain("['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'].includes(p) && p !== 'link-checkin'"); // L4 T8
+    expect(html).toContain("['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin'"); // L4 T8, L5 CI-?4 B
   });
 });
 

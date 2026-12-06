@@ -69,7 +69,7 @@ describe('New youth SPA', () => {
     }
   });
   it('junior leaders may open the page', () => {
-    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk'\]/); // L4 T8
+    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups']/); // L4 T8, L5 CI-?4 B
   });
 });
 
