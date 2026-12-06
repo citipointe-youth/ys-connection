@@ -15158,7 +15158,7 @@ function _ikConsentHtml(det, list, st) {
     + (lks.length ? `<div class="lk-d">${lks.join(' · ')}</div>` : '')
     + (d.textedOn ? `<div class="lk-d">${esc('Texted on ' + _lkDay(d.textedOn))}</div>` : '') + (d.consentNote ? `<div class="lk-d">${esc(d.consentNote)}</div>` : '')
     + (_hubStray(d) ? `<div class="lk-d">${esc(IK_HOLD['Unmatched consent form'])}</div>` : '')
-    + (det.row && det.row.reason === HUB_DEFAULT ? `<div class="lk-d">${esc(HUB_DEFAULT + ': Save keeps them Inactive (moved to Visitors for the consent steps if needed, then back, with their reason put back when it was on file). Visitor or Church member on the card changes that.')}</div>` : '') + '</div>'
+    + '</div>'
     + `<div class="card">${_hubNextHtml(det, list, st)}` + (save ? `<div class="lk-mt">${_ikResultHtml(save, d, st)}</div>` : '') + '</div>'
     + _hubMoreHtml(det, list, st, [])
     + `<div class="lk-sec">What saving does</div><div class="card">${_ikStepsHtml(d)}</div>`;
@@ -15444,7 +15444,7 @@ function _hubFamRow(f, fi) {
 // and, after a Leave-inactive that stopped half way, its state line.
 const HUB_INACT = 'Profile is Inactive';
 const HUB_LEFT_VISITOR = 'Left as Visitor, tap again';
-const HUB_DEFAULT = 'Stays Inactive after the save'; // 3 Dec follow-up: the server's reason for the console's Leave-inactive default row (Ready, no hold)
+const HUB_NO_PARENT = 'Inactive: no parent in the consent flow'; // the console's INACTIVE_FLAG hold (CH-?2 B: its CHOICE_HOLD takes visitor)
 // [button, confirm title ({n} = the student), what it does, aria-label]
 const HUB_CHOICE = {
   visitor: ['Visitor', 'Move to Visitors and record consent?', 'Moves them to Visitors in Elvanto, then saves the consent steps.', 'Move {n} to Visitors'],
@@ -15457,10 +15457,9 @@ function _hubSvcLine(c, many) {
   const r = c.consent && c.consent.row, who = many ? c.name + ': ' : '';
   if (!r) return '';
   if (r.outcome === HUB_LEFT_VISITOR) return `<div class="lk-st wait">${esc(who + HUB_LEFT_VISITOR)}</div>`;
-  const n = r.svc6m, dflt = r.status === 'ready' && r.reason === HUB_DEFAULT;
+  const n = r.svc6m;
   const svc = n === undefined ? '' : n === null ? 'Services: not known' : n + (n === 1 ? ' service' : ' services') + ' in 6 months';
-  const line = [dflt ? HUB_DEFAULT : '', svc].filter(Boolean).join(' · '); // 3 Dec: the default is named on the card (review M5: with or without the count)
-  return line ? `<div class="lk-d">${esc(who + line)}</div>` : '';
+  return svc ? `<div class="lk-d">${esc(who + svc)}</div>` : '';
 }
 function _hubChoiceOn() { const x = (((_ikSt() || {}).console || {}).capabilities || {}).consentChoice; return !!x && x !== 'off'; }
 function _hubChoicePending(c) { const cr = c.consent && c.consent.row; return !!cr && (cr.actions || []).some((a) => a && a.type === 'consentChoice' && (a.status === 'pending' || a.status === 'claimed')); }
@@ -15469,7 +15468,7 @@ function _hubChoicesFor(c) {
   const ir = c.intake && c.intake.row, cr = c.consent && c.consent.row, hold = cr && cr.status === 'needs-you' ? String(cr.reason || '') : '';
   if (_hubChoicePending(c)) return []; // a choice is already open: the console is working on it
   if (hold.startsWith(HUB_INACT)) return ['visitor', 'keepInactive', 'churchMember'];
-  if (cr && cr.status === 'ready' && cr.reason === HUB_DEFAULT) return ['visitor', 'churchMember']; // 3 Dec: Leave inactive is the default (Save all); these override it
+  if (hold === HUB_NO_PARENT) return ['visitor'];
   if (hold === 'Not found in consent step') return ['addToStep0'];
   if (hold === 'Parent texted? No dated record. Check in Elvanto') return ['assume'];
   return ir && ir.status === 'needs-you' && ir.reason === 'Waiting for parent form' ? ['pick'] : [];
@@ -15967,7 +15966,7 @@ function _ikSaveAllItems(dets, date, type, list, st) {
     if (why) { skipped.push(row.title); whys.push(_ikSkipLabel(det, why)); continue; }
     const keys = _ikTodo(det.detail).map((s) => s.key);
     const was = (det.detail && det.detail.outcome) || '';
-    items.push({ key: row.key, title: row.title, outcome: row.reason === HUB_DEFAULT ? HUB_DEFAULT : was, assume: was === 'No reply: assume consent', // 3 Dec: the default is its own group
+    items.push({ key: row.key, title: row.title, outcome: was, assume: was === 'No reply: assume consent',
       payload: type === 'consentSave' ? { date, row: row.key, confirmed: keys } : { date, row: row.key, confirmed: keys, one: false } });
   }
   return { items, skipped, whys };
@@ -15989,8 +15988,7 @@ function _ikSaveAllGroups(items) {
     'No contact': ['ik-chg-dnc', 'approve the form, then remove them from New People (DO NOT CONTACT)'],
     'No reply: assume consent': ['', 'mark consent not received, then complete New People step 0'],
     'Consent on file': ['', 'use the consent already on file (no parent text), then complete New People step 0'],
-    'Approve to profile': ['', "approve each form to that student's profile in Elvanto"],
-    [HUB_DEFAULT]: ['', 'stay Inactive: move to Visitors if the consent steps need it, save them, then back to Inactive'] }; // review M4
+    'Approve to profile': ['', "approve each form to that student's profile in Elvanto"] };
   const groups = new Map();
   for (const it of items) { const k = it.outcome || 'Other'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it.title); }
   return [...groups].map(([k, names]) => {

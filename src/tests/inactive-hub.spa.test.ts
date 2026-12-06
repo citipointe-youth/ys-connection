@@ -7,7 +7,7 @@ import { loadIndexHtml, loadFns } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0];
-const CONSTS = [HTML.match(/^const HUB_CHOICE = [\s\S]*?^};$/m)![0], HTML.match(/^const HUB_INACT = .*$/m)![0], HTML.match(/^const HUB_LEFT_VISITOR = .*$/m)![0], HTML.match(/^const HUB_DEFAULT = .*$/m)![0]].join('\n');
+const CONSTS = [HTML.match(/^const HUB_CHOICE = [\s\S]*?^};$/m)![0], HTML.match(/^const HUB_INACT = .*$/m)![0], HTML.match(/^const HUB_LEFT_VISITOR = .*$/m)![0], HTML.match(/^const HUB_NO_PARENT = .*$/m)![0]].join('\n');
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikFixText', '_hubChip', '_hubFamRow', '_icJs', '_hubDeclBtn',
   '_hubSaveTag', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubChoiceBtns', '_hubSvcLine', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow'];
@@ -76,21 +76,21 @@ describe('Inactive-held consent row', () => {
   });
 });
 
-describe('3 Dec follow-up: the Leave-inactive default row (Ready, no hold)', () => {
+// L2-SPA CH-Q9: HUB_DEFAULT is gone; a ready row with the old default reason is an ordinary ready row.
+describe('3 Dec follow-up: the old Leave-inactive default row (Ready, no hold)', () => {
   const dflt = (o: any = {}) => row({ status: 'ready', reason: 'Stays Inactive after the save', outcome: 'Contact allowed', ...o });
-  it('names the default, shows the services, and offers Visitor | Church member | Decline as overrides', () => {
+  it('L2-SPA CH-Q9: shows the services and only Decline; the old reason is not named', () => {
     const { F } = env();
     const html = card(F, dflt());
-    expect(html).toContain('Stays Inactive after the save');
+    expect(html).not.toContain('Stays Inactive after the save');
     expect(html).toContain('2 services in 6 months');
-    expect(buttons(html)).toEqual(['Visitor', 'Church member', 'Decline']);
+    expect(buttons(html)).toEqual(['Decline']);
   });
-  it('review M5: no svc6m key still names the default; null reads Services: not known', () => {
+  it('no svc6m key: no services line; null reads Services: not known', () => {
     const { F } = env();
     const html = card(F, dflt({ svc6m: undefined }));
-    expect(html).toContain('Stays Inactive after the save');
     expect(html).not.toContain('services in 6 months');
-    expect(card(F, dflt({ svc6m: null }))).toContain('Stays Inactive after the save · Services: not known');
+    expect(card(F, dflt({ svc6m: null }))).toContain('Services: not known');
   });
   it('0 services reads "0 services in 6 months"', () => {
     const { F } = env();

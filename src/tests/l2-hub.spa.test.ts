@@ -290,7 +290,22 @@ describe('L2-SPA T11 sending copy and busy rules', () => {
     expect(await stale(null)).toBe(true);
   });
   it('CH-Q6: the Contact allowed group line names the next sync', () => {
-    const f = loadFns(['esc', '_ikSaveAllGroups'], `const HUB_DEFAULT = 'x';`, ['_ikSaveAllGroups']);
+    const f = loadFns(['esc', '_ikSaveAllGroups'], '', ['_ikSaveAllGroups']);
     expect(f._ikSaveAllGroups([{ title: 'Sample Dummyton', outcome: 'Contact allowed' }])).toContain('leaders can then contact them after the next sync, about 3 h</div>');
   });
+});
+
+// ---- Task 12: Visitor on the no-parent flag; HUB_DEFAULT out (CH-?2 B, CH-Q9) ----
+describe('L2-SPA T12 Visitor on the flag; no HUB_DEFAULT', () => {
+  const kid = (reason: string, status = 'needs-you') => ({ intake: null, consent: { date: 'd', row: row({ status, reason }) } });
+  it('the console flag "Inactive: no parent in the consent flow" -> [visitor]', () => {
+    expect(env({}).F._hubChoicesFor(kid('Inactive: no parent in the consent flow'))).toEqual(['visitor']);
+  });
+  it('the Profile is Inactive hold is unchanged', () => {
+    expect(env({}).F._hubChoicesFor(kid('Profile is Inactive: leave it, or pick Visitor, Leave inactive but update or Church member'))).toEqual(['visitor', 'keepInactive', 'churchMember']);
+  });
+  it('a ready row with the old default reason gets no special buttons', () => {
+    expect(env({}).F._hubChoicesFor(kid('Stays Inactive after the save', 'ready'))).toEqual([]);
+  });
+  it('the source has no HUB_DEFAULT', () => expect(HTML.includes('HUB_DEFAULT')).toBe(false));
 });
