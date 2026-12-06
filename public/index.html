@@ -11399,15 +11399,9 @@ function _lkBanner(types, st) {
   if (st === undefined) st = LINK.status;
   if (!st) return '';
   const c = st.console || null, out = [];
-  // F-11/F-12: the console's own online flag decides; one plain line. Leaders get the pill only, except on
-  // Check-in, where the kiosk line matters to whoever is on the door.
-  const door = types.indexOf('checkIn') >= 0;
-  if ((!c || !c.online) && (_lkBoss() || door)) {
-    const off = _lkBoss() ? _lkOfflineSince(st, Date.now()) : '';
-    const at = c && c.lastSeenAt;
-    out.push([off ? 'bad' : 'warn', _lkSay((at ? 'No link to Elvanto since ' + _lkSeen(at) : 'No link to Elvanto yet') + '. Your taps send later.' + (door ? ' Use the kiosk too.' : ''),
-      "Taps are saved on this phone and will send shortly. Use the kiosk if it's urgent.")]);
-  }
+  // L5 RB-Q4 / RB-B7 / BK-B5: one console line by its age, for every role on the door, Lifegroups and Flows.
+  const off = _lkConsoleLine(c, Date.now());
+  if (off) out.push(off);
   if (S.user && S.user.role === 'admin' && c && c.consoles > 1) out.push(['warn', c.consoles + ' consoles are running']);
   // Y6c: Flow steps only (its types carry completeStep). The server sends dncReady to admin/oversight only; missing = say nothing.
   if (types.indexOf('completeStep') >= 0 && _lkBoss() && st.dncReady === false) out.push(['warn', _lkDncText()]);
@@ -11420,6 +11414,14 @@ function _lkOfflineSince(st, now) {
   const c = st && st.console, t = c && c.lastSeenAt ? Date.parse(c.lastSeenAt) : NaN;
   if (c && c.online) return ''; // F-11: the server's online flag (2 x poll + 60 s) wins over the 15-minute guess
   return isFinite(t) && now - t > LK_OFFLINE_MS ? c.lastSeenAt : '';
+}
+// L5 RB-Q4: the console's own online flag wins (F-11); offline under 15 min says nothing, up to 2 h gives the time, after
+// that the day and who acts. Never blames the phone. Returns [tone, text] or null.
+function _lkConsoleLine(c, now) {
+  const t = c && !c.online && c.lastSeenAt ? Date.parse(c.lastSeenAt) : NaN;
+  if (!isFinite(t) || now - t <= 15 * 60000) return null;
+  if (now - t <= 2 * 3600000) return ['warn', 'Console offline since ' + _lkTime(c.lastSeenAt) + '. Taps send when it is back.'];
+  return ['bad', 'Console offline since ' + _lkDay(_siteDay(t)) + '. ' + (S.user && S.user.role === 'admin' ? 'Check the console PC.' : 'Tell the admin.')];
 }
 function _lkDncText() { return "Do not contact isn't fully on yet. Finish Matching in Admin > Elvanto link."; }
 function _lkBoss() { const r = S.user && S.user.role; return r === 'admin' || r === 'oversight'; }
@@ -12619,7 +12621,7 @@ function _lkRfListHtml(g) {
     const on = !!f.ticks[r.personId], pid = esc(r.personId), rm = canRm && !r.leader;
     return `<div class="lk-rr${on ? ' on' : ''}${LINK.openRow === r.personId && rm ? ' open' : ''}" data-pid="${pid}">${rm ? `<button type="button" class="lk-del"${LINK.openRow === r.personId ? '' : ' tabindex="-1" aria-hidden="true"'} onclick="_lkRfRemove('${pid}')">Remove from group</button>` : ''}
       <div class="lk-ri" role="checkbox" aria-checked="${on}" tabindex="0" onclick="_lkRfTick('${pid}')" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();_lkRfTick('${pid}')}" ontouchstart="_lkSwS(event)" ontouchend="_lkSwE(event,this)">
-      <span class="lk-box${on ? ' on' : ''}">${on ? icS('tick') : ''}</span><span class="lk-nm">${esc(r.fl)}${r.state === 'adding' ? '<small class="lk-addn">Added · syncing to Elvanto</small>' : ''}</span>
+      <span class="lk-box${on ? ' on' : ''}">${on ? icS('tick') : ''}</span><span class="lk-nm">${esc(r.fl)}${r.state === 'adding' ? '<small class="lk-addn">Added</small>' + _lkStatusHtml(r.change, _lkLastSeen()) : ''}</span>
       ${r.leader ? '<span class="lk-chip lead">Leader</span>' : ''}${rm ? `<button type="button" class="lk-more" aria-label="More options for ${esc(r.fl)}" onclick="event.stopPropagation();_lkRfMore('${pid}')">${icS('kebab')}</button>` : ''}</div></div>`;
   }).join('') || `<p class="lk-sub lk-pad">${ok ? 'No members.' : progBar('Loading')}</p>`;
   return `<div class="lk-rl">${rows}</div>${canAdd ? `<button type="button" class="lk-addb" onclick="_lkMemPick('${esc(g.groupId)}')">${icS('plus')} Add student</button>` : ''}`;
