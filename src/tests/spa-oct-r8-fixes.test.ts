@@ -254,7 +254,7 @@ describe('T7/T8 grade filter repaints from the cache', () => {
       const Cache = { getStale(p) { return p === '/connections/leader/L1/followup' ? { leader: { id: 'L1', fullName: 'Tom' }, notSeenService: [], notSeenGroup: [] } : null; } };
       const API = { get: async (p) => { calls.push(p); return null; } };
       function helpTip() { return ''; } function esc(s) { return String(s); } function _serviceDayName() { return 'Friday'; } function _fridayLabel() { return ''; }
-      function L(k) { return k; } function _followupListHtml(t) { return '[' + t + ']'; } function _smsTemplateBoxHtml() { return ''; }
+      function L(k) { return k; } function _followupListHtml(t) { return '[' + t + ']'; } function _smsTemplateBoxHtml() { return ''; } function _smsTplBtn() { return ''; } // L4 T11: Follow Up header button
       function _lkHomeFlows() {}
       function __s() { return { host, calls }; }`, ['renderHomeFollowup', '__s']);
     await f.renderHomeFollowup(true);

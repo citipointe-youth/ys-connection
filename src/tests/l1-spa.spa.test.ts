@@ -150,7 +150,7 @@ function gradeHitsOutside(allow: string[]): string[] {
   }
   return out;
 }
-const HOME_VIEW = ['_homeViewUser', '_hScopeSvcAvg', '_renderHomeInner', '_homeTiles'];
+const HOME_VIEW = ['_renderHomeInner', '_homeTiles', '_homeNums']; // L4 T11 (HC-X2): _homeViewUser and _hScopeSvcAvg are gone
 
 describe('T4 no grade login', () => {
   it('no Grade login branch outside the Home grade view', () => {
@@ -210,12 +210,13 @@ describe('T5 scope', () => {
     expect(extractFnRaw(HTML, 'renderStudentView')).toMatch(/if \(_seesAll\(u\)\) body \+= `<div class="filter-row">/);
   });
   it('quad single-grade Home survives: the real login feeds the hero gender, tiles and birthdays (review S1)', () => {
+    // L4 T11 (HC-X2): Home is always drawn for the real login (no fake grade user); the grade pick only filters.
     const src = extractFnRaw(HTML, '_renderHomeInner');
-    expect(src).toContain('_loginGender(qu)');
-    expect(src).toContain('_homeTiles(qu)');
-    expect(src).toContain('_quadOf(qu)');
-    expect(src).not.toContain('_loginGender(u)');
-    expect(src).not.toContain('_homeTiles(u)');
+    expect(src).toContain('const u = S.user;');
+    expect(src).toContain('_loginGender(u)');
+    expect(src).toContain('_homeTiles(u)');
+    expect(src).toContain('_quadOf(u)');
+    expect(src).not.toContain('_homeViewUser');
   });
   it('no admin/oversight role-list scope check is left outside the power checks', () => {
     const POWERS = ['_noticeSender', '_icOn', 'moreItems'];

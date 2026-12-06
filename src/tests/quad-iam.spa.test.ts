@@ -30,19 +30,12 @@ describe('migration 0025 (quad rename keyed on users.quad)', () => {
   });
 });
 
-// L4 T3 (HC-X3): the Home grade buttons are the shared grade control (_gsBar('home'), l4-grades.spa); one grade
-// picked still draws that grade's Home through _homeViewUser until L4 T11.
+// L4 T3 (HC-X3): the Home grade buttons are the shared grade control (_gsBar('home'), l4-grades.spa).
+// L4 T11 (HC-X2): the control sits inside the hero; the pick filters Home's numbers (l4-home.spa), no fake grade user.
 describe('Junior/Senior Home grade control', () => {
-  it('a grade draws the grade-N login of the quad gender; All draws the quad', () => {
-    const f = loadFns(['_homeViewUser'], `function quadGender(q) { return q[0] === 'g' ? 'female' : 'male'; }`);
-    const u = { id: 'q1', role: 'quad', quad: 'b1012' };
-    expect(f._homeViewUser(u, null)).toBe(u);
-    expect(f._homeViewUser(u, 11)).toMatchObject({ role: 'grade', grade: 11, grades: [11], gender: 'male', quad: 'b1012' });
-  });
-  it('Home renders from the view user and puts the bar under the hero', () => {
+  it('Home puts the grade control inside the hero, before the bus tile', () => {
     const body = extractFn(html, '_renderHomeInner');
-    expect(body).toContain('const u = _homeViewUser(qu, _hg)');
-    expect(body).toContain('_homeTiles(qu)'); // L1-SPA review S1: the real login's tiles; r22 U1: quickActionItems(u) minus Trends and Import
+    expect(body).not.toContain('_homeViewUser');
     expect(body.indexOf("_gsBar('home')")).toBeLessThan(body.indexOf('_busHomeTile()'));
   });
 });
