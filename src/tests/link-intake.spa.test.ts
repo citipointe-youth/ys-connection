@@ -32,7 +32,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
 const HTML = loadIndexHtml();
 const BODY = SITE_TIME_SRC + '\n' + FNS.map((n) => extractFn(HTML, n)).join('\n');
 const CONSTS = [/^const IK_FIX = \[[^\]]*\];/m, /^const IK_HOLD = \{[\s\S]*?\n\};/m, /^const IK_VERDICT_HOLDS = \[[^\]]*\];/m,
-  /^const IK_ISSUE = \{[\s\S]*?\};$/m, /^const IK_CONTACT_RE = .*;$/m, /^const IK_FIX_REASON = \{[\s\S]*?\};$/m, /^const _LK_RC = \{\};$/m, /^const IK_LK_KINDS = .*$/m, /^const HUB_STAGES = .*$/m, /^const IK_IDEMPOTENT = .*$/m, /^const HUB_DEFAULT = .*$/m].map((re) => HTML.match(re)![0]).join('\n');
+  /^const IK_ISSUE = \{[\s\S]*?\};$/m, /^const IK_CONTACT_RE = .*;$/m, /^const IK_FIX_REASON = \{[\s\S]*?\};$/m, /^const _LK_RC = \{\};$/m, /^const IK_LK_KINDS = .*$/m, /^const HUB_STAGES = .*$/m, /^const IK_IDEMPOTENT = .*$/m, /^const HUB_NO_PARENT = .*$/m].map((re) => HTML.match(re)![0]).join('\n');
 
 const P = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const HOSTILE = '<img src=x onerror=alert(1)>';
@@ -661,7 +661,8 @@ describe('Unlinked consent forms (L6)', () => {
 describe('consent hub Refresh (R3 2026-10-30)', () => {
   it('asks the console for every listed date of each mode, not only the newest', async () => {
     const e = makeEnv(); const I = e.fns._ik();
-    I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': {}, 'intake|2026-10-23': {}, 'intake|2026-10-30': {}, 'consent|2026-10-16': {}, 'consent|2026-11-06': {} } };
+    const o = { rows: [{ key: 'k', status: 'ready' }] }; // L2-SPA CH-Q4: only a list with an open row is asked
+    I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': o, 'intake|2026-10-23': o, 'intake|2026-10-30': o, 'consent|2026-10-16': o, 'consent|2026-11-06': o } };
     await e.fns._hubRefresh();
     const asks = e.calls.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
     expect(asks).toEqual(['consent|2026-10-16', 'consent|2026-11-06', 'intake|2026-10-09', 'intake|2026-10-23', 'intake|2026-10-30']);

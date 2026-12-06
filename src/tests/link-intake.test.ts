@@ -761,16 +761,35 @@ describe('rev 24: intakeMark (Decline / Undo) and declined plan rows', () => {
     const un = await one(h, act('intakeMark', markP({ mark: 'undo' })));
     await h.sync.claim(MK());
     await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: un.id, outcome: 'refused', reason: 'locked' }] });
-    expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
-  });
-  it('L2 fix X2-2: a newer mark is left alone: a refused Decline re-run after a new Decline keeps the flag on', async () => {
-    const h = await setup();
-    const dec = await one(h, act('intakeMark', markP()));
-    await h.sync.claim(CLAIM4({ linkRev: 29, capabilities: { ...CLAIM4().capabilities, intakeMark: 'live' } }));
-    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: dec.id, outcome: 'refused', reason: 'plan-changed' }] });
+    // IA-102: the second Decline was superseded (cancelled) by the Undo, so no mark reached the console: back to before the first Decline
     expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
-    expect((await one(h, act('intakeMark', markP()))).outcome).toBe('saved');
-    await revertRefusedMarks(h.link, h.intakeRepo, [dec.id]); // the sweep / a re-posted refusal names the old id again
+  });
+  // IA-102: a refused Decline + Undo pair falls back to the newest non-refused mark; with none, to the state before the run.
+  // A mark on a row whose earlier mark is claimed is refused at the door, so the pair is answered one after the other.
+  const pair = async (decOutcome: Record<string, unknown>) => {
+    const h = await setup();
+    const MK = () => CLAIM4({ linkRev: 29, capabilities: { ...CLAIM4().capabilities, intakeMark: 'live' } });
+    const dec = await one(h, act('intakeMark', markP()));
+    await h.sync.claim(MK());
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: dec.id, ...decOutcome }] });
+    const un = await one(h, act('intakeMark', markP({ mark: 'undo' })));
+    expect(un.outcome).toBe('saved');
+    await h.sync.claim(MK());
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: un.id, outcome: 'refused', reason: 'locked' }] });
+    return { h, dec: dec.id, un: un.id };
+  };
+  it('IA-102: Decline then Undo, both refused -> not declined', async () => {
+    const { h } = await pair({ outcome: 'refused', reason: 'locked' });
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+  });
+  it('IA-102: refused in the other order', async () => {
+    const { h, dec, un } = await pair({ outcome: 'refused', reason: 'locked' });
+    await h.intakeRepo.setDeclined('intake', DATE, SUB_S, true); // a stale flag, then the refusals re-posted Undo first (the sweep)
+    await revertRefusedMarks(h.link, h.intakeRepo, [un, dec]);
+    expect(await declinedOf(h, 'intake', SUB_S)).toBe(false);
+  });
+  it('IA-102: a sent Decline under a refused Undo stays declined', async () => {
+    const { h } = await pair({ outcome: 'sent', sentLogKey: 'k0' });
     expect(await declinedOf(h, 'intake', SUB_S)).toBe(true);
   });
   it('L2 fix X2-2: a Decline the too-old sweep refuses puts the row back', async () => {

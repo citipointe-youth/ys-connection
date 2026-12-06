@@ -980,6 +980,11 @@ button.st{cursor:pointer;min-height:44px;font-weight:600}
 .dnc-banner b{display:block;font-size:17px;font-weight:800;letter-spacing:.05em}.dnc-banner svg{flex:none;margin-top:3px}
 .lk-alert.bad{background:var(--bad-bg);color:#991b1b}
 .lk-row.lk-dnc{background:var(--bad-bg);box-shadow:inset 4px 0 0 var(--bad)}
+/* L2-SPA: contact line + dot (profile, rows) and the phone-edit row */
+.ct-line{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);margin:0 0 8px}.ct-line svg{flex:none;width:16px;height:16px}
+.ct-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
+.ct-ok{background:var(--ok)}.ct-wait{background:var(--warn)}.ct-none{background:var(--ink-3)}.ct-dnc{background:var(--bad)}
+.pe-row{display:flex;align-items:center;gap:8px}
 .lk-tick{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}.lk-tick-sp{width:22px;flex:none}
 .lk-selall{font-size:13px;margin:2px 0 8px;min-height:36px;color:var(--ink-2)}
 .lk-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px}.lk-bulk>span{flex:1;font-weight:700;font-size:14px}
@@ -2269,11 +2274,11 @@ async function _bellLoad() {
   _bellPaint();
   return true;
 }
-// A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> the student (one id only), notice -> none.
+// A row's tap target from kind + ref: newp* -> L5's card (when loaded), dnc/dnc_lift -> _navRoute (student or list), notice -> none.
 function _bellTarget(n) {
   const k = n.kind || 'notice', ref = n.ref ? String(n.ref) : '';
   if (k.startsWith('newp')) return typeof window._npFeedOpen === 'function'; // L5 defines it (window: no hard name before L5 merges)
-  return (k === 'dnc' || k === 'dnc_lift') && !!ref && !ref.includes(',');
+  return (k === 'dnc' || k === 'dnc_lift') && !!ref; // L2-SPA T-2: a comma list opens the DNC list; null ref (over 50) no tap
 }
 function _bellRowsHtml(rows) {
   if (!rows.length) return '<p class="lk-sub">No notices.</p>';
@@ -2288,7 +2293,7 @@ function _bellTap(i) {
   if (!n || !_bellTarget(n)) return;
   closeModal();
   if ((n.kind || '').startsWith('newp')) window._npFeedOpen(n); // lane-seams (L5 plan): L5 opens the new-youth card from the row
-  else _stuOpen(String(n.ref));
+  else _navRoute({ screen: n.kind === 'dnc' ? 'dnc' : 'dnclift', ids: String(n.ref).split(',').slice(0, 10) }); // L2-SPA T-2
 }
 function openBell() {
   return _sheetLoad('<div class="mo-title">Notices</div>', async () => {
@@ -2565,6 +2570,8 @@ function _navRoute(params) {
     || (k === 'mode' ? v === 'intake' || v === 'consent' : k === 'ids' ? v.length >= 1 && v.length <= 10 && v.every((x) => UUID.test(String(x)))
       : k === 'date' || k === 'd' ? /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(v)) : UUID.test(String(v))));
   if (ok && screen === 'student' && p.ids) { _bdayList(p.ids); return true; }
+  // L2-SPA T-2: a DNC / DNC-lift notice or push: one student opens it, several open a titled list.
+  if (ok && (screen === 'dnc' || screen === 'dnclift') && p.ids) { if (p.ids.length === 1) _stuOpen(p.ids[0]); else _bdayList(p.ids, screen === 'dnc' ? 'Do not contact' : 'Do not contact lifted'); return true; }
   if (ok && screen === 'lgreport' && p.g && p.d) { _lgremOpen(p.g, p.d); return true; }
   if (ok && screen === 'consentweek' && p.mode && p.date) { _cwOpen(p.mode, p.date); return true; }
   go('notices');
@@ -2572,14 +2579,14 @@ function _navRoute(params) {
 }
 // B9: one birthday student opens their detail; several open a "Birthdays today" list. Only students this login can open are
 // offered: its own /students list has the same scoping as GET /students/:id (R4). None left = a toast.
-async function _bdayList(ids) {
+async function _bdayList(ids, title = 'Birthdays today') { // L2-SPA T-2: DNC lists reuse it with their own title
   let list;
   try { list = await API.get('/students'); } catch { toastErr("Couldn't load students. Try again."); return; }
   const by = new Map((list || []).map((s) => [s.id, s]));
   const kids = ids.map((id) => by.get(id)).filter(Boolean);
-  if (!kids.length) { toast("Today's birthdays aren't on this login."); return; }
+  if (!kids.length) { toast(title === 'Birthdays today' ? "Today's birthdays aren't on this login." : "These students aren't on this login."); return; }
   if (kids.length === 1) { showStudentDetail(kids[0].id); return; }
-  modal(`<div class="mo-title">Birthdays today</div><div style="display:flex;flex-direction:column;gap:8px">${kids.map((s) =>
+  modal(`<div class="mo-title">${esc(title)}</div><div style="display:flex;flex-direction:column;gap:8px">${kids.map((s) =>
     `<button type="button" class="btn btn-secondary" onclick="closeModal();showStudentDetail('${s.id}')">${esc(s.firstName)} ${esc(s.lastName)}</button>`).join('')}</div>`);
 }
 // L8: a lifegroup reminder opens that group's new report for the meeting date d, or just the group page when d's week
@@ -3601,12 +3608,24 @@ function dncChip(s) { return s && s.dnc ? '<span class="chip c-dnc">DO NOT CONTA
 function dncBanner(s) {
   return s && s.dnc ? `<div class="dnc-banner" role="alert">${icS('alert')}<div><b>Do not contact</b>The family asked us not to contact this student. Don't call or text the student or their parent.</div></div>` : '';
 }
-// Rev 28: the student sheet's one consent line, from GET /students/:id consentStatus (the roster's last word; no asOf = no roster row, show nothing).
-function consentLine(s) {
-  const c = s && s.consentStatus;
-  if (!c || !c.asOf) return '';
-  const what = c.state === 'on-file' ? 'on file ' + fmtDay(c.consentOn) : c.state === 'not-received' ? 'not received (marked ' + fmtDay(c.notReceivedOn) + ')' : c.state === 'none' ? 'none on file' : 'not known';
-  return '<div class="lk-d" style="margin:-6px 0 12px">' + esc('Consent: ' + what + ', as of ' + fmtDay(c.asOf) + (c.stale ? ' (may be out of date)' : '')) + '</div>';
+// L2-SPA (8.1; CH-X3, CH-?5 B): the profile's contact line from GET /students/:id contactDetail ('' from an old server).
+// dnc draws no line (dncBanner shows); admin/oversight get the since day and the name-key hint under the banner.
+function _contactLineHtml(s) {
+  const c = s && s.contactDetail, r = S.user && S.user.role;
+  if (!c) return '';
+  const day = (ts) => { const t = Date.parse(ts); return isFinite(t) ? _lkDay(_siteDay(t)) : String(ts); }; // a timestamp: the site day
+  if (c.state === 'dnc') {
+    if (r !== 'admin' && r !== 'oversight') return '';
+    const nm = 'Matched by name: link them in Matching';
+    return (c.dncSince ? `<div class="ct-line">${esc('since ' + day(c.dncSince))}</div>` : '')
+      + (c.byName ? `<div class="ct-line">${r === 'admin' ? `<a href="#" onclick="go('link-admin');return false">${nm}</a>` : nm}</div>` : '');
+  }
+  const t = { ok: ['tick', 'OK to contact'], assumed: ['tick', 'OK to contact · assumed (no parent reply)'],
+    waiting: ['info', c.until ? 'Consent week: wait until ' + _lkDay(c.until) : 'New person: wait for consent'],
+    unmarked: ['minus', 'No consent mark yet. Ask the admin.'] }[c.state];
+  if (!t) return '';
+  const asOf = c.asOf ? ' · as of ' + day(c.asOf) + (c.stale ? ' (may be out of date)' : '') : '';
+  return `<div class="ct-line">${icS(t[0])}<span>${esc(t[1] + asOf)}</span></div>`;
 }
 // A student is "rising" if their service OR lifegroup rate improved by >=20
 // points vs last term (needs data in both terms to judge).
@@ -4228,6 +4247,48 @@ async function renderSystemCheck() {
   const u = document.getElementById('unsent-list'); // UI diff review L3: the intake template has an #unsent-list too
   if (fix && log && log.parentNode === el.parentNode) el.parentNode.insertBefore(el, u && u.parentNode === el.parentNode ? u : log);
 }
+// L2-SPA T6 (L2-design 7, I-3): Is it working? > "No consent mark (n)": admin only, collapsed, hidden at 0. L6's #nc-mark hook
+// (/*NOCONSENT-HOOK*/) holds it; _ncMarkLoad() is called beside renderSystemCheck(). Tiles: name, gender, grade and two links,
+// never a phone or parent detail. The switch saves ministryConfig.hideUnmarkedPhones with L6's expectUpdatedAt.
+async function _ncMarkLoad() {
+  if (!document.getElementById('nc-mark') || !S.user || S.user.role !== 'admin') return;
+  let list = null;
+  try { list = await API.get('/students'); } catch (e) { return; }
+  const el = document.getElementById('nc-mark');
+  if (el) el.innerHTML = _ncMarkHtml(list, (_adminData && _adminData.settings) || S.settings || {});
+}
+function _ncMarkHtml(list, cfg) {
+  if (!S.user || S.user.role !== 'admin') return '';
+  const un = (list || []).filter((s) => s && s.contact === 'unmarked');
+  if (!un.length) return '';
+  const mc = (cfg && cfg.ministryConfig) || {}, base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
+  const elv = /^https:\/\//i.test(base) ? base : '';
+  const tile = (s) => {
+    const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim(), sub = [s.gender || '', s.grade == null ? '' : 'Gr ' + s.grade].filter(Boolean).join(' · ');
+    const go = elv && s.elvantoId ? `<a class="btn btn-secondary btn-sm" href="${esc(elv + '/admin/people/person/?id=' + encodeURIComponent(s.elvantoId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '';
+    return `<div class="pe-row" style="flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span style="flex:1;min-width:140px"><b>${esc(nm)}</b> <span class="lk-d">${esc(sub)}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_stuOpen(${_icJs(s.id)})">Open in YS</button>${go}</div>`;
+  };
+  const on = !!mc.hideUnmarkedPhones, n = un.length;
+  return `<details style="margin:0 0 var(--s3)"><summary class="lk-sec" style="cursor:pointer">No consent mark (${n})</summary>`
+    + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
+    + un.slice(0, 50).map(tile).join('') + (n > 50 ? `<p class="lk-d">and ${n - 50} more</p>` : '') + '</details>';
+}
+// DS-Q20: busy() draws Saved only on a resolved PATCH; a refusal shows the server text (409: plus Reload) and puts the switch back.
+async function _ncHideSave(btn, on) {
+  const cur = (_adminData && _adminData.settings) || S.settings || {};
+  const err = document.getElementById('nc-hide-err'); if (err) err.innerHTML = '';
+  try {
+    await busy(btn, async () => {
+      const res = await API.patch('/settings', { ministryConfig: { hideUnmarkedPhones: on }, expectUpdatedAt: cur.updatedAt });
+      Cache.del('/settings');
+      S.settings = res;
+      if (_adminData) _adminData.settings = res;
+    });
+  } catch (e) {
+    const box = document.getElementById('nc-hide'); if (box) { box.checked = !on; box.parentNode.classList.toggle('on', !on); }
+    if (e && e.status === 409 && err) err.innerHTML = `<button type="button" class="btn btn-secondary btn-sm" onclick="Cache.del('/settings');renderAdmin()">Reload</button>`;
+  }
+}
 /* ── END SETUP MODULE ── */
 
 function renderLogin() {
@@ -4323,6 +4384,7 @@ async function doLogout(asked) {
   _stuLogoutReset();
   _previewStash = null;
   nyReset(); /*NEW-YOUTH*/
+  _PE = null; // L2-SPA T4: a typed or in-flight phone edit never carries into the next login
   _icClearLocal();
   _setupGenDrop(); // review F1: an admin exists, so no setup value outlives a sign-out
   const t = _logoutLostText(ik, ic); if (t) toast(t, 6000); // IA-2: one toast for both
@@ -6353,6 +6415,11 @@ function _lgAbbr() { const w = L('smallGroup'); return /^life ?group$/i.test(w) 
 // "Youth 3/10 · LG 1/6"), 'reason' (Health: "Youth 3/10, was 8/10 · LG 1/6, was 5/6"). No DOB (RW-B1), a cake in the
 // birthday week (RW-?4), the DNC chip on every mode (LT-B2), an arrow instead of status chips (RW-Q5). The call icon
 // is a sibling button (never nested), drawn only when the server sent a number.
+// L2-SPA (8.1): the contact dot before a row's name, from the list item's contact ('' when missing or unknown).
+function _contactDot(c) {
+  const t = { ok: ['ok', 'OK to contact'], assumed: ['ok', 'OK to contact'], waiting: ['wait', 'Consent week'], unmarked: ['none', 'No consent mark'], dnc: ['dnc', 'Do not contact'] }[c];
+  return t ? `<span class="ct-dot ct-${t[0]}" role="img" aria-label="${t[1]}"></span>` : '';
+}
 function studentRow(s, mode, opts) {
   const o = opts || {}, lg = !o.hideLg && _lifegroupsOn(), id = esc(s.id);
   const name = `${s.firstName || ''} ${s.lastName || ''}`.trim();
@@ -6363,7 +6430,7 @@ function studentRow(s, mode, opts) {
   const cell = (a, t, tr, extra) => `<span class="s-n${t > 0 && a / t < 0.5 ? ' low' : ''}${extra || ''}">${frac(a, t)}${tr ? icS(tr === 'down' ? 'arrd' : 'arru') : ''}</span>`;
   const sr = (w, a, t, tr) => t > 0 ? `${w} ${a} of ${t}${tr ? ', ' + tr : ''}` : `${w} none`;
   const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
-  const nm = `${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
+  const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
   const wrap = name.length > 22 ? ' wrap' : '';
   let inner, cls;
   if (mode === 'line') {
@@ -6655,9 +6722,82 @@ async function unassignSD(sid, lid) {
 }
 // HC-Q1: the numbers sit under the chips; each opens the call-or-message sheet (both numbers, DNC first).
 function _sdPhonesHtml(s) {
-  const row = (lbl, raw) => raw ? `<button type="button" class="btn btn-secondary btn-sm" onclick="callSheet('${s.id}')"><span style="color:var(--ink-2);font-weight:600">${lbl}</span> ${esc(fmtPhone(raw))}</button>` : '';
-  const h = row('Mobile', s.mobile) + row('Parent', s.parentPhone);
-  return h ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${h}</div>` : '';
+  const num = (lbl, raw) => raw ? `<button type="button" class="btn btn-secondary btn-sm" onclick="callSheet('${s.id}')"><span style="color:var(--ink-2);font-weight:600">${lbl}</span> ${esc(fmtPhone(raw))}</button>` : '';
+  const pe = s.phoneEdit;
+  if (!(pe && pe.allowed && pe.elvantoId && !s.dnc)) { // L2-SPA T4: no Edit (not allowed, unmatched, DNC, old server)
+    const h = num('Mobile', s.mobile) + num('Parent', s.parentPhone);
+    return h ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${h}</div>` : '';
+  }
+  const row = (lbl, raw, f) => `<div class="pe-row">${num(lbl, raw) || `<span class="lk-d">${lbl}: none</span>`}<button type="button" class="btn btn-secondary btn-sm" aria-label="Edit ${lbl} number" data-f="${f}" onclick="_peOpen(this.dataset.f)">Edit</button></div><div id="pe-st-${f}">${_peSlotHtml(s, f)}</div>`;
+  const rows = row('Mobile', s.mobile, 'mobile') + row('Parent', s.parentPhone, 'parentPhone');
+  return `<div style="margin-bottom:14px">${rows}</div>`;
+}
+// L2-SPA T4 (L2-design 5.5, T-1, IA-23): phone edit. Posted straight to /link/batch, online only: never the persisted link
+// queues (_lkPush/_ikPost keep clear text in localStorage) and never storage. The typed number lives in the input and one local
+// until the post returns. _PE (memory only, cleared at logout) = { sid, eid, field, id, state: edit|pending|claimed|sent|bad, msg }.
+let _PE = null;
+function _peWords(st) { return st === 'pending' ? ['wait', 'Waiting to send'] : st === 'claimed' ? ['send', 'Sending…'] : st === 'sent' ? ['ok', 'Saved'] : ['bad', 'Not sent. Tap to retry.']; }
+function _peValid(v) { return /^(?:\+?61|0)?4\d{8}$/.test(String(v || '').replace(/[\s-]/g, '')); } // mirrors link-rules.ts auMobile
+function _peSlotHtml(s, f) {
+  const P = _PE && _PE.sid === s.id && _PE.field === f ? _PE : null, msg = P && P.msg ? `<div class="btn-err" role="alert">${esc(P.msg)}</div>` : '';
+  if (P && P.state === 'edit') return `<div class="pe-row"><input class="fi" id="pe-in" type="tel" inputmode="tel" autocomplete="off" aria-label="New ${f === 'mobile' ? 'mobile' : 'parent'} number" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')_peSend()"><button type="button" class="btn btn-primary btn-sm" onclick="_peSend()">Send</button><button type="button" class="btn btn-secondary btn-sm" onclick="_peCancel()">Cancel</button></div>${msg}`;
+  const st = P ? P.state : ((s.phoneEdit && s.phoneEdit.open && s.phoneEdit.open[f]) || {}).status;
+  if (!st) return '';
+  const w = _peWords(st);
+  return _stHtml(w[0], w[1], w[0] === 'bad' ? { onclick: `_peOpen('${f}')` } : { live: true }) + msg;
+}
+function _peDraw() {
+  const s = _sdStudent;
+  if (s) ['mobile', 'parentPhone'].forEach((f) => { const el = document.getElementById('pe-st-' + f); if (el) el.innerHTML = _peSlotHtml(s, f); });
+}
+function _peOpen(field) {
+  const s = _sdStudent, pe = s && s.phoneEdit;
+  if (!pe || !pe.allowed || !pe.elvantoId) return;
+  if (_PE && (_PE.state === 'pending' || _PE.state === 'claimed')) return; // review I1: one edit in flight keeps its feedback
+  _PE = { sid: s.id, eid: pe.elvantoId, field, id: null, state: 'edit', msg: '' }; // a retry starts empty: the number is retyped
+  _peDraw();
+  const i = document.getElementById('pe-in'); if (i) i.focus();
+}
+function _peCancel() { _PE = null; _peDraw(); }
+async function _peSend() {
+  const P = _PE; if (!P || P.state !== 'edit') return;
+  const inp = document.getElementById('pe-in'), v = inp ? inp.value : '';
+  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0491 570 006.'; _peDraw(); return; }
+  P.msg = '';
+  if (navigator.onLine === false) { P.state = 'bad'; _peDraw(); return; }
+  P.id = _lkUuid(); P.state = 'pending'; _peDraw();
+  let res = null;
+  try {
+    const r = await API.post('/link/batch', { sentAt: new Date().toISOString(), items: [{ kind: 'action', id: P.id, type: 'phoneEdit', payload: { personId: P.eid, field: P.field }, note: v, leaderId: null }] }, 25000, true);
+    res = ((r && r.results) || []).find((x) => x && x.id === P.id) || null;
+  } catch (e) {
+    if (_PE === P) { P.state = 'bad'; P.msg = e && e.status ? e.message || '' : 'Check your connection.'; _peDraw(); }
+    return;
+  }
+  if (_PE !== P) return;
+  if (!res || !['saved', 'replay', 'duplicate'].includes(res.outcome)) { P.state = 'bad'; P.msg = (res && res.message) || ''; _peDraw(); return; }
+  if (res.outcome === 'duplicate' && res.existingId) P.id = res.existingId;
+  _pePoll(P);
+}
+// Every 3 s while this edit is the open one (max 60 tries = 3 min, then Waiting to send stays; phoneEdit.open carries it on).
+async function _pePoll(P) {
+  for (let n = 0; n < 60; n++) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    if (!S.user || _PE !== P) return;
+    let a = null;
+    try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(P.id), true)) || [])[0] || null; }
+    catch (e) { if (e && e.status === 403 && _PE === P) { P.state = 'bad'; _peDraw(); _peReRead(P); return; } a = null; } // gate turned off
+    if (!S.user || _PE !== P || !a) continue;
+    if (a.status === 'pending' || a.status === 'claimed') { P.state = a.status; _peDraw(); continue; }
+    P.state = a.status === 'sent' ? 'sent' : 'bad'; _peDraw();
+    _peReRead(P); return;
+  }
+}
+// Every final status re-reads the profile: Saved shows the new number; a student who turned DNC after the tap (claim refused
+// locked, L2 N2) loses the number and Edit at once. Only while that profile is still the one on screen.
+function _peReRead(P) {
+  Cache.del('/students/' + P.sid);
+  if (_sdStudent && _sdStudent.id === P.sid && document.getElementById('pe-st-' + P.field)) _stuOpen(P.sid);
 }
 function _sdChange(sid) {
   const el = document.getElementById('sd-chg'); if (!el) return;
@@ -6683,7 +6823,7 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
       ${fmtBday(s.dateOfBirth) ? `<span class="chip c-neutral">Born ${fmtBday(s.dateOfBirth)}</span>` : ''}
     </div>
     ${_sdPhonesHtml(s)}
-    ${consentLine(s)}
+    ${_contactLineHtml(s)}
 
     ${two ? '<div class="sd-two"><div>' : ''}<div class="sh">Attendance</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
@@ -7896,7 +8036,7 @@ async function renderAdminView(settings, users, history) {
   setApp(shell(body));
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
-    _usLoad(); _elLoad(); renderSystemCheck();
+    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad(); // L2-SPA T6: #nc-mark
     if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
     if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
   }
@@ -13828,6 +13968,11 @@ function _lkStatusLine(st, nowMs) {
   if (!c || !c.lastSeenAt) return 'No console seen yet. Taps wait on each phone and send later.';
   return `Console last seen ${_lkDayTime(c.lastSeenAt)}. ` + (nowMs - Date.parse(c.lastSeenAt) <= 600000 ? 'Taps send straight away.' : 'Taps wait on each phone and send when it is back.');
 }
+// RB-?3 A: how old an unclear row is (today / n days / n weeks), so an old one reads as old.
+function _lkAge(iso) {
+  const d = Math.floor((Date.now() - Date.parse(iso)) / 864e5);
+  return !isFinite(d) ? '' : d < 1 ? 'today' : d === 1 ? '1 day' : d < 14 ? d + ' days' : Math.floor(d / 7) + ' weeks';
+}
 function _lkAdmStatusHtml() {
   const st = LINK.status, c = st && st.console, adm = LINK.adm || {};
   if (!st) return '<div class="lk-sec">Status</div>' + (LINK.statusErr ? `<div class="card"><p>${esc(LINK.statusErr)}</p><button class="btn btn-secondary btn-sm" onclick="_lkStatusLoad()">Try again</button></div>` : progBar('Loading'));
@@ -13851,7 +13996,7 @@ function _lkAdmStatusHtml() {
     <p class="lk-sub">Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.</p>
     <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
       : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}</details>
-    ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')}<br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
+    ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')} <span class="lk-d">${esc(_lkAge(a.createdAt))}</span><br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
       ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">Landed</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not landed</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
 }
@@ -15020,7 +15165,7 @@ function _ikConsentHtml(det, list, st) {
     + (lks.length ? `<div class="lk-d">${lks.join(' · ')}</div>` : '')
     + (d.textedOn ? `<div class="lk-d">${esc('Texted on ' + _lkDay(d.textedOn))}</div>` : '') + (d.consentNote ? `<div class="lk-d">${esc(d.consentNote)}</div>` : '')
     + (_hubStray(d) ? `<div class="lk-d">${esc(IK_HOLD['Unmatched consent form'])}</div>` : '')
-    + (det.row && det.row.reason === HUB_DEFAULT ? `<div class="lk-d">${esc(HUB_DEFAULT + ': Save keeps them Inactive (moved to Visitors for the consent steps if needed, then back, with their reason put back when it was on file). Visitor or Church member on the card changes that.')}</div>` : '') + '</div>'
+    + '</div>'
     + `<div class="card">${_hubNextHtml(det, list, st)}` + (save ? `<div class="lk-mt">${_ikResultHtml(save, d, st)}</div>` : '') + '</div>'
     + _hubMoreHtml(det, list, st, [])
     + `<div class="lk-sec">What saving does</div><div class="card">${_ikStepsHtml(d)}</div>`;
@@ -15105,31 +15250,32 @@ function _hubNext(c) {
   return null;
 }
 function _hubFamilies(src) {
-  const fams = new Map(), byPerson = new Map(), loose = [], declined = [], lists = Object.entries((src && src.lists) || {});
+  const fams = new Map(), byPerson = new Map(), loose = [], declined = [], dp = new Set(), lists = Object.entries((src && src.lists) || {}); // dp: declined person ids (CH-B1)
   // Rev 24: a declined row leaves every list, count and Save all; it shows only under the Declined chip. I.decl = my taps the console has not pushed back yet.
   const dl = (typeof _ik === 'function' && _ik().decl) || {}, isDecl = (m, d, r) => { const v = dl[m + '|' + d + '|' + r.key]; return v !== undefined ? v : !!r.declined; };
   const fam = (k) => { if (!fams.has(k)) fams.set(k, { key: k, kids: [] }); return fams.get(k); };
   const add = (k, c) => { fam(k).kids.push(c); if (c.personId) byPerson.set(c.personId, c); };
   const of = (m) => lists.filter(([k, l]) => k.startsWith(m + '|') && l).sort(([a], [b]) => a.localeCompare(b)).map(([, l]) => l);
   for (const l of of('intake')) for (const r of l.rows || []) {
-    if (isDecl('intake', l.date, r)) { declined.push({ mode: 'intake', date: l.date, row: r }); continue; }
-    const was = r.personId && byPerson.get(r.personId);
+    if (isDecl('intake', l.date, r)) { declined.push({ mode: 'intake', date: l.date, row: r }); if (r.personId) dp.add(r.personId); continue; }
+    const pk = r.personId || 'k:' + r.key, was = byPerson.get(pk); // LT-B7: a row with no person yet, held over two dates, is one kid
     if (was) { was.intake = { date: l.date, row: r }; continue; } // a newer date wins
-    add('f:' + (r.family || r.key), { name: _ikFormName(r.title), personId: r.personId || null, intake: { date: l.date, row: r }, consent: null, flow: null, mis: null });
+    const c = { name: _ikFormName(r.title), personId: r.personId || null, intake: { date: l.date, row: r }, consent: null, flow: null, mis: null };
+    add('f:' + (r.family || r.key), c); byPerson.set(pk, c);
   }
   for (const l of of('consent')) for (const r of l.rows || []) {
-    if (isDecl('consent', l.date, r)) { declined.push({ mode: 'consent', date: l.date, row: r }); continue; }
+    if (isDecl('consent', l.date, r)) { declined.push({ mode: 'consent', date: l.date, row: r }); dp.add(r.key); continue; }
     const c = byPerson.get(r.key);
     if (c) c.consent = { date: l.date, row: r };
     else add('p:' + r.key, { name: _ikFormName(r.title), personId: r.key, intake: null, consent: { date: l.date, row: r }, flow: null, mis: null });
   }
   for (const r of (src && src.flows) || []) {
-    if (!r.consentStep || !r.personId) continue;
+    if (!r.consentStep || !r.personId || (dp.has(r.personId) && !byPerson.has(r.personId))) continue; // CH-B1: a declined person's step-0 row stays hidden too
     const c = byPerson.get(r.personId);
     if (c) c.flow = r;
     else add('p:' + r.personId, { name: _ikFormName(r.name), personId: r.personId, intake: null, consent: null, flow: r, mis: null });
   }
-  ((src && src.mis) || []).forEach((m, i) => { const c = m && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); });
+  ((src && src.mis) || []).forEach((m, i) => { if (m && dp.has(m.personId) && !byPerson.has(m.personId)) return; const c = m && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); });
   return { fams: [...fams.values()], loose, declined };
 }
 function _hubModel(src, now, cut, st, fixes) {
@@ -15198,16 +15344,23 @@ async function _hubLoad(quiet) {
     const want = [['intake', I.dates], ['consent', (h.consent && h.consent.dates) || []]].flatMap(([m, ds]) => ds.map((x) => m + '|' + x.date));
     const prev = (I.hub && I.hub.lists) || {}, got = h.lists || {}, failed = h.failed || [];
     const lists = _intakeOn(I.head) ? Object.fromEntries(want.map((k) => [k, got[k] || (failed.includes(k) ? prev[k] : null)]).filter(([, l]) => l)) : {};
-    I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now() };
+    I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now() }; I.hubFailed = failed.filter((k) => !lists[k]); // CH-Q4: Refresh asks these
     I.hubBack = 0;
-    for (const k of Object.keys(I.decl || {})) { const [m, d, key] = k.split('|'); if (m === 'form') continue; const rs = (I.hub.lists[m + '|' + d] || {}).rows, x = rs && rs.find((y) => y.key === key); if (!x || !!x.declined === I.decl[k]) delete I.decl[k]; } // the console's push now says it
+    // the console's push now says it; or (CH-B2) the server disagrees, nothing of mine is queued or in flight and my reply is over 5 s old
+    // (the server's 2.5 s hub cache can answer the read right after the tap from before it), so a refused Decline shows as not declined
+    const dAt = I.declAt = I.declAt || {}, mk = I.mk || {};
+    for (const k of Object.keys(I.decl || {})) { const [m, d, key] = k.split('|'); if (m === 'form') continue; const rs = (I.hub.lists[m + '|' + d] || {}).rows, x = rs && rs.find((y) => y.key === key); if (!x || !!x.declined === I.decl[k] || (!_ikQFind('intakeMark', key, d) && !mk[k] && Date.now() - (dAt[k] || 0) > 5000)) { delete I.decl[k]; delete dAt[k]; } }
     if (fl) { LINK.flows = fl.rows || []; LINK.fSteps = fl.steps || []; } // the step sheet (Remove, Mark consent) reads LINK.flows
     // Only the lists Refresh asked for count; an unreadable one (null) never holds it open, but one of them must be newer.
     // F5 (2026-11-21): the plan dates it asked for count too, and a non-live snapshot's lookups do not (they reload on their own).
     const asked = (snap && snap.live ? IK_LK_KINDS.map((k) => snap.kinds && snap.kinds[k]) : [])
       .concat((I.hubAskDates || []).map((k) => (failed.includes(k) ? null : I.hub.lists[k] || null))); // W0-2-11: a kept (failed) list is old, so it never holds Refresh open
     if (I.hubAsk && asked.some(Boolean) && asked.every((k) => !k || Date.parse(k.takenAt) >= I.hubAsk)) { I.hubAsk = 0; I.hubMsg = 'Updated ' + _lkTime(new Date().toISOString()); }
-    if (I.hubAsk && Date.now() - I.hubAsk > 120e3 * Math.max(1, (I.hubAskDates || []).length)) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; } // 4e: 120 s per date asked
+    if (I.hubAsk && !I.hubRetry && Date.now() - I.hubAsk > 60e3) { // R-2: a list whose takenAt has not moved 60 s after the ask is asked once more (the server rate-limits at 60 s)
+      I.hubRetry = true;
+      for (const k of I.hubAskDates || []) { const l = I.hub.lists[k], [m, d] = k.split('|'); if (!(l && Date.parse(l.takenAt) >= I.hubAsk)) API.post('/link/intake/refresh', { mode: m, date: d }).catch(() => null); }
+    }
+    if (I.hubAsk && I.hubRetry && Date.now() - I.hubAsk > 120e3 * Math.max(1, (I.hubAskDates || []).length)) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; } // 4e: 120 s per date asked, only after the retry
     I.err = null;
     _ikFixRestore(); // S-1: once per intake state (the old Tidy up screens ran it)
     if (!_hubSnapApply(snap) && (!quiet || !I.lkPre)) _ikLkWarm(_ikSt()); // ponytail: an older console warms page 1 only (25 forms); rev 19 has them all
@@ -15216,7 +15369,7 @@ async function _hubLoad(quiet) {
       const [m, , key] = k.split('|'), [sub, bi] = String(key).split(':'), x = m === 'form' && unr.find((y) => y.subId === sub);
       if (m !== 'form') continue;
       const b = bi !== undefined && x && (x.blocks || []).find((y) => String(y.i) === bi);
-      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) delete I.decl[k];
+      if (!x || (bi !== undefined ? !b || !!b.later === I.decl[k] : !!x.declined === I.decl[k])) { delete I.decl[k]; if (I.declAt) delete I.declAt[k]; }
     }
   } catch (e) {
     if (_ik() === I && I.gen === gen) {
@@ -15251,12 +15404,14 @@ async function _hubProg(I, dates) {
 async function _hubRefresh() {
   const I = _ik();
   if (I.hubAsk) return;
-  I.hubAsk = Date.now(); I.hubMsg = ''; I.hubAskDates = []; _ikDraw();
+  I.hubAsk = Date.now(); I.hubMsg = ''; I.hubAskDates = []; I.hubRetry = false; _ikDraw();
   // Only the week on screen (Current / Last; All = every week), one week at a time, newest first.
-  const h = I.hub || {}, wk = _hubWk(), today = _siteDay(Date.now()), byWeek = new Map();
-  for (const k of Object.keys(h.lists || {}).sort((a, b) => b.split('|')[1].localeCompare(a.split('|')[1]))) {
+  // CH-Q4: only a list with a row not done and not declined, or one that failed to load (none = the forms refresh alone).
+  const h = I.hub || {}, wk = _hubWk(), today = _siteDay(Date.now()), byWeek = new Map(), L = h.lists || {}, dl = I.decl || {};
+  const open = (k) => !L[k] || (L[k].rows || []).some((r) => { const v = dl[k + '|' + r.key]; return r.status !== 'done' && !(v !== undefined ? v : r.declined); });
+  for (const k of [...new Set(Object.keys(L).concat(I.hubFailed || []))].sort((a, b) => b.split('|')[1].localeCompare(a.split('|')[1]))) {
     const [m, d] = k.split('|');
-    if ((m === 'intake' || m === 'consent') && _hubInWeek(d, wk, today)) { const w = _lkWeekStart(d); if (!byWeek.has(w)) byWeek.set(w, []); byWeek.get(w).push([m, d]); I.hubAskDates.push(k); }
+    if ((m === 'intake' || m === 'consent') && _hubInWeek(d, wk, today) && open(k)) { const w = _lkWeekStart(d); if (!byWeek.has(w)) byWeek.set(w, []); byWeek.get(w).push([m, d]); I.hubAskDates.push(k); }
   }
   const weeks = [...byWeek.values()], forms = API.post('/link/consents/refresh', {}).catch(() => null);
   for (let i = 0; i < weeks.length; i++) {
@@ -15288,7 +15443,7 @@ function _hubSaveTag(c) {
 function _hubFamRow(f, fi) {
   const many = f.kids.length > 1;
   return `<div class="li lk-row rc" role="button" tabindex="0" onclick="_hubOpen(${Number(fi)}, 0)"><div class="rc-top"><div class="lk-nm">${esc(f.title)}</div>`
-    + `<span class="rc-pills">${f.kids.map((c) => _hubChip(c, many) + _hubSaveTag(c)).join('')}</span>${icS('chevr')}</div>`
+    + `<span class="rc-pills">${f.kids.map((c) => _hubChip(c, many) + _hubSaveTag(c)).join('')}</span>${f.date ? `<span class="lk-d">${esc(_lkDay(f.date))}</span>` : ''}${icS('chevr')}</div>`
     + f.kids.flatMap((c) => _hubChoicePending(c) ? [`<div class="lk-st wait">${esc((many ? c.name + ': ' : '') + 'Saving your choice…')}</div>`] : c.reasons.map((r) => `<div class="lk-st ${r[0] === 'waiting' ? 'grey' : r[0] === 'hold' ? 'wait' : 'bad'}">${esc((many ? c.name + ': ' : '') + r[1])}</div>` + (r[1] === 'Profile archived' ? `<div class="lk-d">${esc(IK_HOLD[r[1]])}</div>` : ''))).join('')
     + f.kids.map((c) => _hubSvcLine(c, many)).join('')
     + f.kids.map((c, ci) => _hubDeclBtn(c, many, fi, ci)).join('') + '</div>';
@@ -15297,7 +15452,7 @@ function _hubFamRow(f, fi) {
 // and, after a Leave-inactive that stopped half way, its state line.
 const HUB_INACT = 'Profile is Inactive';
 const HUB_LEFT_VISITOR = 'Left as Visitor, tap again';
-const HUB_DEFAULT = 'Stays Inactive after the save'; // 3 Dec follow-up: the server's reason for the console's Leave-inactive default row (Ready, no hold)
+const HUB_NO_PARENT = 'Inactive: no parent in the consent flow'; // the console's INACTIVE_FLAG hold (CH-?2 B: its CHOICE_HOLD takes visitor)
 // [button, confirm title ({n} = the student), what it does, aria-label]
 const HUB_CHOICE = {
   visitor: ['Visitor', 'Move to Visitors and record consent?', 'Moves them to Visitors in Elvanto, then saves the consent steps.', 'Move {n} to Visitors'],
@@ -15310,10 +15465,9 @@ function _hubSvcLine(c, many) {
   const r = c.consent && c.consent.row, who = many ? c.name + ': ' : '';
   if (!r) return '';
   if (r.outcome === HUB_LEFT_VISITOR) return `<div class="lk-st wait">${esc(who + HUB_LEFT_VISITOR)}</div>`;
-  const n = r.svc6m, dflt = r.status === 'ready' && r.reason === HUB_DEFAULT;
+  const n = r.svc6m;
   const svc = n === undefined ? '' : n === null ? 'Services: not known' : n + (n === 1 ? ' service' : ' services') + ' in 6 months';
-  const line = [dflt ? HUB_DEFAULT : '', svc].filter(Boolean).join(' · '); // 3 Dec: the default is named on the card (review M5: with or without the count)
-  return line ? `<div class="lk-d">${esc(who + line)}</div>` : '';
+  return svc ? `<div class="lk-d">${esc(who + svc)}</div>` : '';
 }
 function _hubChoiceOn() { const x = (((_ikSt() || {}).console || {}).capabilities || {}).consentChoice; return !!x && x !== 'off'; }
 function _hubChoicePending(c) { const cr = c.consent && c.consent.row; return !!cr && (cr.actions || []).some((a) => a && a.type === 'consentChoice' && (a.status === 'pending' || a.status === 'claimed')); }
@@ -15322,7 +15476,7 @@ function _hubChoicesFor(c) {
   const ir = c.intake && c.intake.row, cr = c.consent && c.consent.row, hold = cr && cr.status === 'needs-you' ? String(cr.reason || '') : '';
   if (_hubChoicePending(c)) return []; // a choice is already open: the console is working on it
   if (hold.startsWith(HUB_INACT)) return ['visitor', 'keepInactive', 'churchMember'];
-  if (cr && cr.status === 'ready' && cr.reason === HUB_DEFAULT) return ['visitor', 'churchMember']; // 3 Dec: Leave inactive is the default (Save all); these override it
+  if (hold === HUB_NO_PARENT) return ['visitor'];
   if (hold === 'Not found in consent step') return ['addToStep0'];
   if (hold === 'Parent texted? No dated record. Check in Elvanto') return ['assume'];
   return ir && ir.status === 'needs-you' && ir.reason === 'Waiting for parent form' ? ['pick'] : [];
@@ -15386,12 +15540,17 @@ function _hubDeclForm(name) {
     && !_ikClSplit(f.formName) && !(f.blocks && f.blocks.length > 1) && _hubFold(_ikFormName(f.name)) === k);
   return hits.length === 1 ? hits[0] : null;
 }
-function _hubDeclAsk(mode, date, key, name) {
+// CH-?1 C: a card on New People step 0 that this login could Remove (the step sheet's own rule) also gets an unchecked
+// "take them off step 0" box; ticked, the first mark carries a removeFromFlowStep. The card is re-read at tap time.
+function _hubDeclAsk(mode, date, key, name) { // the card by its row, not by index: a 5 s poll can re-sort the families
   const f = mode === 'form' ? null : _hubDeclForm(name);
-  if (!f) return _hubDeclAll(mode, date, key);
-  _ik().declAlso = { mode, date, key, sub: f.subId, day: f.submitted };
+  const c = mode === 'form' ? null : _hubM().fams.flatMap((x) => x.kids).find((k) => { const t = mode === 'consent' ? k.consent : k.intake; return t && t.date === date && t.row.key === key; });
+  const flow = c && c.flow && _lkCanRemove(c.flow) ? c.flow : null;
+  if (!f && !flow) return _hubDeclAll(mode, date, key);
+  _ik().declAlso = { mode, date, key, sub: f ? f.subId : null, day: f ? f.submitted : null, flow, s0: false };
   modal(`<div class="mo-title">${esc('Decline ' + (name || 'this student') + '?')}</div>`
-    + `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>`
+    + (f ? `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>` : '')
+    + (flow ? '<label class="pe-row"><input type="checkbox" id="hub-s0" onchange="if(_ik().declAlso)_ik().declAlso.s0=this.checked"><span>Also take them off New People step 0?</span></label>' : '')
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubDeclAlsoGo()">Decline</button></div>',
     () => { _ik().declAlso = null; });
 }
@@ -15400,15 +15559,16 @@ async function _hubDeclAlsoGo() {
   closeModal();
   I.declAlso = null;
   if (!p) return;
-  await _hubDeclAll(p.mode, p.date, p.key);
-  if (_ik() === I) await _hubMarkRow('form', p.day, p.sub, 'decline');
+  const r = p.flow, extra = r && p.s0 ? { kind: 'action', id: _lkUuid(), type: 'removeFromFlowStep', payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId || null }, note: null, leaderId: null } : null;
+  await _hubDeclAll(p.mode, p.date, p.key, extra);
+  if (p.sub && _ik() === I) await _hubMarkRow('form', p.day, p.sub, 'decline');
 }
 // 3 Dec fix: a Decline is for the student, not one list row. The hub card joins a student's intake row and consent row (often on
 // different dates); marking one left the other as its own card in Ready / Needs action (and in Save all). So it marks every row of
 // that person on screen: intake rows by personId, consent rows by key (= the person), any date; open rows only (a done row is history).
-// Undo clears the person's declined rows together. A row with no person yet (or a form) is the only one marked.
+// Undo clears the person's declined rows together. An intake row with no person yet marks its key on every date; a form only itself.
 function _hubPersonRows(mode, date, key, declined) {
-  const L = (_ik().hub || {}).lists || {}, dl = _ik().decl || {}, pidOf = (m, r) => (m === 'consent' ? r.key : r.personId) || null;
+  const L = (_ik().hub || {}).lists || {}, dl = _ik().decl || {}, pidOf = (m, r) => m === 'consent' ? r.key : r.personId || 'k:' + r.key; // LT-B7: a row with no person = its key on every date
   const me = ((L[mode + '|' + date] || {}).rows || []).find((r) => r.key === key), pid = me && pidOf(mode, me), out = [[mode, date, key]];
   if (!pid) return out;
   for (const [k, l] of Object.entries(L)) {
@@ -15421,10 +15581,10 @@ function _hubPersonRows(mode, date, key, declined) {
   }
   return out;
 }
-function _hubDeclAll(mode, date, key) { return Promise.all(_hubPersonRows(mode, date, key, false).map(([m, d, k]) => _hubMarkRow(m, d, k, 'decline'))); }
+function _hubDeclAll(mode, date, key, extra) { return Promise.all(_hubPersonRows(mode, date, key, false).map(([m, d, k], i) => _hubMarkRow(m, d, k, 'decline', undefined, i ? null : extra))); } // extra rides with the first mark only
 function _hubUndoAll(mode, date, key) { return Promise.all(_hubPersonRows(mode, date, key, true).map(([m, d, k]) => _hubMarkRow(m, d, k, 'undo'))); }
 // type = 'consentChoice' (rev 28): the same post and undo path; mark is then the choice, and the row is not marked declined.
-async function _hubMarkRow(mode, date, key, mark, type) {
+async function _hubMarkRow(mode, date, key, mark, type, extra) {
   const I = _ik(), k = mode + '|' + date + '|' + key, ch = type === 'consentChoice';
   I.decl = I.decl || {}; I.mk = I.mk || {};
   if (I.mk[k]) return;
@@ -15433,10 +15593,12 @@ async function _hubMarkRow(mode, date, key, mark, type) {
   if (!ch) I.decl[k] = mark !== 'undo'; _ikDraw(); // shown at once (rev 27: a later mark on a name too)
   const undo = () => { if (ch) return; if (back === undefined) delete I.decl[k]; else I.decl[k] = back; };
   const DECLINED_SAY = 'Declined. Undo is under the Declined chip.';
-  let say = ch ? 'Sent to the console. It does the Elvanto steps; refresh in a minute.' : mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
+  let say = ch ? 'Sent. This card updates by itself.' : mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
   try {
-    const r = _ikOutcome(await _ikPost([item]), item.id);
-    if (!(r && ['saved', 'replay', 'duplicate'].includes(r.outcome))) { undo(); say = (r && r.message) || 'Not saved. Try again.'; }
+    const res = await _ikPost(extra ? [item, extra] : [item]), r = _ikOutcome(res, item.id), x = extra && _ikOutcome(res, extra.id), OK = ['saved', 'replay', 'duplicate'];
+    if (!ch) (I.declAt = I.declAt || {})[k] = Date.now(); // CH-B2: _hubLoad keeps my mark 5 s past the reply (the hub cache)
+    if (!(r && OK.includes(r.outcome))) { undo(); say = (r && r.message) || 'Not saved. Try again.'; }
+    else if (extra && !(x && OK.includes(x.outcome))) say = 'Declined. Not taken off step 0: ' + ((x && x.message) || 'Not saved.'); // the Decline stands
     else if (ch && r.outcome === 'duplicate') say = 'A choice for this family is already being saved. Wait for it, then try again.'; // the earlier one stays; this one was not queued
   } catch (e) {
     if (_ikQFind(item.type, key, date)) say = 'Not sent yet. It goes again by itself.'; else { undo(); say = (e && e.message) || 'Not saved. Try again.'; }
@@ -15450,15 +15612,14 @@ function _hubDeclToggle() { const I = _ik(); I.hubDeclView = !I.hubDeclView; _ik
 async function _hubSendPoll(I) {
   const s = I.hubSend;
   if (!s || s.done >= s.ids.length) return;
-  s.at = s.at || Date.now();
   try {
     const acts = await API.fresh('/link/actions?ids=' + s.ids.map(encodeURIComponent).join(','), true);
     const fin = (Array.isArray(acts) ? acts : []).filter((a) => a && s.ids.includes(a.id) && ['sent', 'refused', 'cancelled', 'unclear'].includes(a.status));
-    if (fin.length !== s.done) s.at = Date.now();
     s.done = fin.length; s.bad = fin.filter((a) => a.status === 'refused' || a.status === 'unclear').length;
   } catch (e) { /* keep the last count */ }
-  // review #3: no row finished for 3 min (console offline, a stuck row) = stop the 5 s poll; a later hub load still counts
-  s.stale = s.done < s.ids.length && !!s.at && Date.now() - s.at > 180000;
+  // CH-B6: "Still …" (and the 5 s poll stops) only when the console was last seen over 10 min ago, or never; a later hub load still counts
+  const st = _ikSt(), c = st && st.console, seen = Date.parse((c && c.lastSeenAt) || ''); // the hub's own head (no new read)
+  s.stale = s.done < s.ids.length && !(Date.now() - seen <= 600e3);
 }
 // "Saving X of N…" while the batch runs, then "Done" once (the next draw clears it).
 function _hubSendHtml() {
@@ -15572,7 +15733,7 @@ async function _hubBulkOpen(kind, wk, cw) {
     + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
     + (type === 'intakeText' ? `<div class="ik-line">${esc('Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
     + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent' || it.assume) ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
-    + `<p class="lk-sub lk-mt">${esc('The console does them one at a time.' + (skipped.length ? ' Not included (open them to see why): ' + skipped.join(', ') + '.' : ''))}</p>`
+    + `<p class="lk-sub lk-mt">${esc(skipped.length ? 'Not included (open them to see why): ' + skipped.join(', ') + '.' : '')}</p>`
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSaveAllGo()">${esc((type === 'intakeText' ? 'Send ' : 'Save ') + n)}</button></div>`);
 }
 // Consent automation (2026-11-21): the "This week" sheet. The Fri 19:45 push opens it for that Friday's intake (Save all, then
@@ -15636,11 +15797,13 @@ function _cwNext() {
   if (Date.now() - ch.at > 600e3) { I.cwChain = null; toast('No parents to text yet. Open the list to see why.'); }
 }
 function _hubPage() {
-  const I = _ik(), st = _ikSt(), at = _hubCheckedAt();
+  const I = _ik(), st = _ikSt(), at = _hubCheckedAt(), L = (I.hub && I.hub.lists) || {};
+  const wk = [_hubNewest(L, 'consent'), _hubNewest(L, 'intake')].filter(Boolean)[0], wd = wk && wk.split('|'); // CH-Q3: the push's sheet, newest consent date first
   if (!I.hub) return I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="_hubLoad(false)">Try again</button>` : progBar('Loading');
   return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
     + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? (I.hubWeek && I.hubWeek.y > 1 ? 'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y : 'Updating…') + (I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
     + `<div class="tbbar" role="group" aria-label="Show">${[['cur', 'Current week'], ['last', 'Last week'], ['all', 'All']].map(([k, l]) => `<button type="button" class="tbbtn ${_hubWk() === k ? 'on' : ''}" aria-pressed="${_hubWk() === k}" onclick="_hubSetWk('${k}')">${esc(l)}</button>`).join('')}</div>`
+    + (wd ? `<div class="strip"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">This week</button></div>` : '')
     + _ikBanner(st, null) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '')
     + `<div id="hub-res">${_hubBodyHtml()}</div>` + (_ikModuleOn() ? _ikConsentHelp() : ''); // the help is the intake consent rules
 }
@@ -15769,7 +15932,8 @@ function _ikSchedule() {
   if (S.page !== 'link-intake') return;
   const busy = (I.list && (I.list.rows || []).some((r) => (r.actions || []).some(_ikOpenAct)))
     || (I.det && (I.det.actions || []).some(_ikOpenAct)) || Object.keys(I.resend).length > 0 || (!!I.hubAsk && !I.key)
-    || (!!I.hubSend && !I.hubSend.stale && I.hubSend.done < I.hubSend.ids.length);
+    || (!!I.hubSend && !I.hubSend.stale && I.hubSend.done < I.hubSend.ids.length)
+    || Object.values(I.mk || {}).some(Boolean) || (!I.key && !!I.hub && _hubM().fams.some((f) => f.kids.some(_hubChoicePending))); // CH-B5: a choice or mark on its way
   // GAP-2: 5 s while pending. A poll that fires while the phone is away (e.g. in Messages, watching for the text) re-arms
   // instead of dying, so the result shows within ~5 s of coming back, not at the next 60 s link tick.
   if (busy) I.poll = setTimeout(() => {
@@ -15811,7 +15975,7 @@ function _ikSaveAllItems(dets, date, type, list, st) {
     if (why) { skipped.push(row.title); whys.push(_ikSkipLabel(det, why)); continue; }
     const keys = _ikTodo(det.detail).map((s) => s.key);
     const was = (det.detail && det.detail.outcome) || '';
-    items.push({ key: row.key, title: row.title, outcome: row.reason === HUB_DEFAULT ? HUB_DEFAULT : was, assume: was === 'No reply: assume consent', // 3 Dec: the default is its own group
+    items.push({ key: row.key, title: row.title, outcome: was, assume: was === 'No reply: assume consent',
       payload: type === 'consentSave' ? { date, row: row.key, confirmed: keys } : { date, row: row.key, confirmed: keys, one: false } });
   }
   return { items, skipped, whys };
@@ -15829,12 +15993,11 @@ function _ikSkipToast(whys, word) {
 }
 // UI review M3: one line per outcome saying what each save does in Elvanto, then the names (folded past 5).
 function _ikSaveAllGroups(items) {
-  const DO = { 'Contact allowed': ['', 'approve the form, then complete New People step 0 (leaders can then contact them)'],
+  const DO = { 'Contact allowed': ['', 'approve the form, then complete New People step 0: leaders can then contact them after the next sync, about 3 h'],
     'No contact': ['ik-chg-dnc', 'approve the form, then remove them from New People (DO NOT CONTACT)'],
     'No reply: assume consent': ['', 'mark consent not received, then complete New People step 0'],
     'Consent on file': ['', 'use the consent already on file (no parent text), then complete New People step 0'],
-    'Approve to profile': ['', "approve each form to that student's profile in Elvanto"],
-    [HUB_DEFAULT]: ['', 'stay Inactive: move to Visitors if the consent steps need it, save them, then back to Inactive'] }; // review M4
+    'Approve to profile': ['', "approve each form to that student's profile in Elvanto"] };
   const groups = new Map();
   for (const it of items) { const k = it.outcome || 'Other'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it.title); }
   return [...groups].map(([k, names]) => {
@@ -15853,7 +16016,7 @@ async function _ikSaveAllGo() {
   // RV-I-m4: a row whose earlier save is still kept with the same payload goes again with that id (replay, never twice).
   const all = x.items.map((it) => { const p = it.payload || {}, was = _ikQFind(x.type, p.row, p.date); return { it, id: was && _ikSame(was.payload, p) ? was.id : _lkUuid() }; });
   let ok = 0;
-  const ids = [];
+  const ids = [], decl = []; // CH-X2: rows refused as declined (an old screen) get one plain toast, never the server sentence
   for (let i = 0; i < all.length; i += 20) { // S-3: 20 a call keeps each well inside the server's 20 s guard
     const part = all.slice(i, i + 20);
     let res;
@@ -15871,13 +16034,16 @@ async function _ikSaveAllGo() {
       if (r && (r.outcome === 'saved' || r.outcome === 'replay')) {
         ok++; ids.push(p.id);
         _ikLocal(p.it.key, { id: p.id, type: x.type, status: 'pending', reason: null, detail: null, steps: null, stop: null, createdAt: new Date().toISOString(), resultAt: null });
-      } else if (!(r && r.outcome === 'duplicate')) I.saErr[p.it.key] = (r && r.message) || 'Not saved. Try again.';
+      } else if (r && r.message === 'This one is declined. Undo the decline first.') // the server's words (checkIntakeItem)
+        decl.push(p.it.title);
+      else if (!(r && r.outcome === 'duplicate')) I.saErr[p.it.key] = (r && r.message) || 'Not saved. Try again.';
     }
   }
   if (_ik() !== I) return;
   // Fix round 24 Oct (Task 5): the hub shows "Saving X of N" until the batch has landed (one actions read takes 200 ids).
   if (ids.length && ids.length <= 200 && !I.key && S.page === 'link-intake') I.hubSend = { verb: x.type === 'intakeText' ? 'Sending' : 'Saving', ids, done: 0 };
-  toast(ok ? 'Saving ' + ok + '. The console works through them one at a time.' : 'Nothing was saved. See each row.');
+  toast(decl.length ? decl.slice(0, 3).join(', ') + (decl.length > 3 ? ' and ' + (decl.length - 3) + ' more are' : decl.length > 1 ? ' are' : ' is') + ' declined. Undo first.'
+    : ok ? 'Saving ' + ok + '.' : 'Nothing was saved. See each row.');
   _ikDraw(); if (I.key) _ikLoad(true); else _hubLoad(true);
 }
 
