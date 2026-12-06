@@ -63,11 +63,11 @@ describe('Y2-2 Cancel report asks first', () => {
       lgDisplayName: (n: string) => n, _lkTint: () => '', _lkDay: (d: string) => d, _lkLastSeen: () => 0, _lkStatusTone: () => '', _lkStatusHtml: () => '', icS: () => '',
       ...extra,
     };
-    return { env, fns: withStubs(['_lkGroupHtml', '_lkReportCancel'], env) };
+    return { env, fns: withStubs(['_lkGroupHtml', '_lkReportCancel', '_lkReportBtn'], env) };
   };
   it('the button reads Cancel report', () => {
-    const { fns } = groupEnv();
-    expect(fns._lkGroupHtml({ groupId: 'g1', name: 'Grade 9 Girls', meets: 'Mon' })).toMatch(/onclick="_lkReportCancel\(\)">Cancel report<\/button>/);
+    const { fns, env } = groupEnv(); // L5 CI-Q7: the button lives on the one week card now
+    expect(fns._lkReportBtn(env.g, env.act)).toMatch(/onclick="_lkReportCancel\(\)">Cancel report<\/button>/);
   });
   it('asks with its own title; No sends nothing', async () => {
     const { fns, env } = groupEnv(); env.answer = false;
