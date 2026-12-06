@@ -1,0 +1,103 @@
+// L6 T5 (CI-X3, AD-X4): GET /link/tonight (what went to Elvanto tonight) and GET /link/admin/leaders-missing.
+import { describe, it, expect } from 'vitest';
+import { makeLinkService, LINK_RATE_MAX, LINK_RATE_WINDOW_MS } from '../services/link.service';
+import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
+import {
+  InMemorySettingsRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemoryUserRepository,
+  InMemoryServiceSessionRepository, InMemoryServiceAttendanceRepository,
+} from '../repositories/in-memory';
+import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
+import { RateLimiter } from '../utils/rate-limiter';
+import type { Actor } from '../core/entities/user';
+
+const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const NOW = new Date('2026-12-04T09:00:00.000Z'); // Fri 7 pm Brisbane
+const TODAY = '2026-12-04';
+const who = (role: string, quad: string | null = null) => ({ id: u(900), role, displayName: role, grade: null, quad, gender: null, leaderId: null }) as unknown as Actor;
+const SAMPLE = u(101), CASEY = u(102);
+
+async function setup() {
+  const link = new InMemoryLinkRepository({ now: () => NOW });
+  const settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository(), leaders = new InMemoryLeaderRepository();
+  const users = new InMemoryUserRepository(), sessions = new InMemoryServiceSessionRepository(), attendance = new InMemoryServiceAttendanceRepository();
+  for (const r of [settings, students, leaders, users, sessions, attendance]) await r.init();
+  await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, checkin: 'on', flows: 'on', lifegroupReport: 'on' } } } as never);
+  await link.replaceMirror('roster', [
+    { personId: SAMPLE, firstName: 'Sample', lastName: 'Dummyton', gender: 'female', grade: 8, kind: 'student' },
+    { personId: CASEY, firstName: 'Casey', lastName: 'Codeman', gender: 'male', grade: 11, kind: 'student' },
+    { personId: u(201), firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 10, kind: 'leader' },
+    { personId: u(202), firstName: 'Robin', lastName: 'Sample', gender: 'female', grade: 9, kind: 'leader' },
+  ] as never, { takenAt: '2026-12-04T08:00:00.000Z', consoleId: u(601) });
+  const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
+    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => NOW } as never);
+  let n = 1000;
+  const add = async (personId: string, status: string, reason: string | null = null) => {
+    const id = u(n++);
+    await link.insertAction({ id, type: 'checkIn', payload: { personId, serviceTimeId: 'st1' }, note: null, dedupeKey: id,
+      serviceDate: TODAY, studentId: null, personId, createdBy: u(1), leaderId: null, leaderName: 'x' } as never);
+    const e = (link as any).outbox.get(id).row; e.status = status; e.reason = reason;
+    return id;
+  };
+  return { link, leaders, svc, add };
+}
+
+describe('GET /link/tonight', () => {
+  it('admin gets both; counts; an unclear one is a problem with its name, a sent one is not', async () => {
+    const h = await setup();
+    await h.add(SAMPLE, 'unclear', 'No reply');
+    await h.add(CASEY, 'sent');
+    const t = await h.svc.tonight(who('admin'));
+    expect(t.today).toBe(TODAY);
+    expect(t.checkins.n).toBe(2);
+    expect(t.checkins.problems.map((r) => r.name)).toEqual(['Sample Dummyton']);
+    expect(t.checkins.problems[0]!.reason).toBe('No reply');
+    expect(t.reports.n).toBe(0);
+    expect(t.flows.n).toBe(0);
+  });
+  it('quad oversight for junior girls sees only Sample; all-quad oversight sees both', async () => {
+    const h = await setup();
+    await h.add(SAMPLE, 'refused'); await h.add(CASEY, 'refused');
+    const qo = await h.svc.tonight(who('oversight', 'g79'));
+    expect(qo.checkins.n).toBe(1);
+    expect(qo.checkins.problems.map((r) => r.name)).toEqual(['Sample Dummyton']);
+    expect((await h.svc.tonight(who('oversight'))).checkins.n).toBe(2);
+  });
+  it('a leader and a quad login get 403', async () => {
+    const h = await setup();
+    await expect(h.svc.tonight(who('leader'))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(h.svc.tonight(who('quad', 'g79'))).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it('caps problems at 50 with more', async () => {
+    const h = await setup();
+    for (let i = 0; i < 60; i++) await h.add(SAMPLE, 'refused');
+    const t = await h.svc.tonight(who('admin'));
+    expect(t.checkins.problems.length).toBe(50);
+    expect(t.checkins.more).toBe(10);
+  });
+  it('a pending row is a problem only after 15 minutes', async () => {
+    const h = await setup();
+    const id = await h.add(SAMPLE, 'pending');
+    expect((await h.svc.tonight(who('admin'))).checkins.problems).toEqual([]);
+    (h.link as any).outbox.get(id).row.createdAt = '2026-12-04T08:40:00.000Z';
+    expect((await h.svc.tonight(who('admin'))).checkins.problems.length).toBe(1);
+  });
+});
+
+describe('GET /link/admin/leaders-missing', () => {
+  it('lists an Elvanto leader with no YS leader, not a matched or inactive one', async () => {
+    const h = await setup();
+    await h.leaders.save({ id: u(301), fullName: 'Robin Sample', gender: 'female', grades: [9], active: true } as never);
+    await h.link.addRoster([{ personId: u(203), firstName: 'Old', lastName: 'Codeman', gender: 'male', grade: null, kind: 'leader' }]);
+    await h.link.replaceMirror('roster', [
+      { personId: u(201), firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 10, kind: 'leader' },
+      { personId: u(202), firstName: 'Robin', lastName: 'Sample', gender: 'female', grade: 9, kind: 'leader' },
+    ] as never, { takenAt: '2026-12-04T08:30:00.000Z', consoleId: u(601) });
+    expect((await h.link.roster()).find((r) => r.personId === u(203))?.active).toBe(false); // the push left Old Codeman out
+    const out = await h.svc.leadersMissing(who('admin'));
+    expect(out.rows.map((r) => `${r.firstName} ${r.lastName}`)).toContain('Jordan Codeman');
+    expect(out.rows.map((r) => r.firstName)).not.toContain('Robin');
+    expect(out.rows.map((r) => r.firstName)).not.toContain('Old');
+    expect(out.more).toBe(0);
+    await expect(h.svc.leadersMissing(who('oversight'))).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
