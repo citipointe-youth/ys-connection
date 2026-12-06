@@ -21,7 +21,7 @@ import type { Dnc } from './dnc';
 import { addDays, brisbaneHHMM, brisbaneToday, genderFits, matchFold, serviceDay } from './link-rules';
 import { quadLabelFor } from '../core/types/enums';
 import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, seesAll, type StructureScope } from './access-control';
-import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, dncHoldsKey, planMatches, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
+import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, isExpired, nameKeyHash, newPersonQuads, dncHoldsKey, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type QuadStats, type UnmatchedRow } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -94,17 +94,11 @@ const EARLY_LABELS: Record<string, string> = { requestId: 'details', firstName: 
 export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   const clock = d.now ?? (() => new Date());
   const config = async () => (await d.settings.getSettings()).ministryConfig;
-  /** A feed body: first name + grade, or the grade alone when no name may be shown (shownName). */
-  const who = async (rec: NewPerson, label: string) => { const n = await shownName(rec); return n ? `${n}, ${label} ${rec.grade}` : `${label} ${rec.grade}`; };
+  const nameReads: NameReads = { roster: () => d.dnc.roster(), dncIds: () => d.dnc.ids(), studentFirstName: async (id) => (await d.students.findById(id))?.firstName };
+  /** A feed body: first name + grade, or the grade alone when no name may be shown (shownNewPersonName, shared with the push). */
+  const who = async (rec: NewPerson, label: string) => newPersonBody(await shownNewPersonName(rec, nameReads), label, rec.grade);
   /** IA-116: an unmatched record whose name key a DNC roster row holds (the sticky inactive row too) shows no name anywhere. */
   const namesakeHeld = async (rec: NewPerson) => !rec.studentId && dncHoldsKey(await d.dnc.roster(), rec.nameKey);
-  /** The name a feed row may carry (repo rule): none for a DNC student or a DNC-held key, and (IA-114) none while early:
-   *  an early record has no surname, so no DNC check yet; the Send names it through refreshFeed. */
-  async function shownName(rec: NewPerson): Promise<string> {
-    if (!rec.sentAt || (await namesakeHeld(rec))) return '';
-    if (rec.studentId && (await d.dnc.ids()).has(rec.studentId)) return '';
-    return firstNameOf(rec);
-  }
   /** H2: a feed row follows the record (a later DNC match drops the name). */
   async function refreshFeed(rec: NewPerson) {
     const body = await who(rec, (await config()).structure.gradeLabel);

@@ -1,6 +1,6 @@
 // L5 T4: the pure new person rules.
 import { describe, it, expect } from 'vitest';
-import { newPersonQuads, isExpired, nameKeyHash, canSeeNewPerson, assignable, quadStats } from '../services/new-person-rules';
+import { newPersonQuads, isExpired, nameKeyHash, canSeeNewPerson, assignable, quadStats, shownNewPersonName, newPersonBody } from '../services/new-person-rules';
 import { computeQuad } from '../core/types/enums';
 import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
 import type { Actor } from '../core/entities/user';
@@ -95,5 +95,28 @@ describe('quadStats', () => {
     const g = out.find((q) => q.quad === 'g79')!, bq = out.find((q) => q.quad === 'b79')!;
     expect(g).toMatchObject({ term: 1, notConnected: 2 });
     expect(bq).toMatchObject({ term: 0, notConnected: 1 });
+  });
+});
+
+describe('step-6 thermo #1: one rule for the name a feed row or push may carry', () => {
+  const held = { firstName: 'Avery', lastName: 'Sampleton', consent: 'contact' } as any;
+  const reads = (o: { roster?: any[]; dnc?: string[]; student?: string } = {}) => ({
+    roster: async () => o.roster ?? [], dncIds: async () => new Set(o.dnc ?? []), studentFirstName: async () => o.student,
+  });
+  const key = nameKeyHash('Avery', 'Sampleton');
+  it("'' while early (IA-114), null when DNC (IA-116, repo rule), else the name", async () => {
+    expect(await shownNewPersonName(rec({ sentAt: null }), reads({ roster: [held] }))).toBe('');
+    expect(await shownNewPersonName(rec({ nameKey: key }), reads({ roster: [held] }))).toBeNull();
+    expect(await shownNewPersonName(rec({ firstName: null, nameKey: null, studentId: 's1' }), reads({ dnc: ['s1'], student: 'Avery' }))).toBeNull();
+    expect(await shownNewPersonName(rec({ nameKey: key, studentId: 's1' }), reads({ roster: [held], student: 'Avery' }))).toBeNull(); // the stricter push rule
+    expect(await shownNewPersonName(rec({ studentId: 's1' }), reads({ dnc: ['s1'], student: 'Avery' }))).toBeNull(); // the stricter feed rule
+    expect(await shownNewPersonName(rec({ firstName: null, nameKey: null, studentId: 's1' }), reads({ student: 'Sam' }))).toBe('Sam');
+    expect(await shownNewPersonName(rec(), reads())).toBe('Avery');
+    expect(await shownNewPersonName(rec({ firstName: null }), reads())).toBeNull();
+  });
+  it('body: name and grade, or the grade alone', () => {
+    expect(newPersonBody('Avery', 'Grade', 8)).toBe('Avery, Grade 8');
+    expect(newPersonBody(null, 'Year', 8)).toBe('Year 8');
+    expect(newPersonBody('', 'Grade', 8)).toBe('Grade 8');
   });
 });

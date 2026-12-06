@@ -8,7 +8,7 @@ import type { AlertCtx, AlertItem, AlertKind } from './alert-run.service';
 import type { Dnc } from './dnc';
 import { cohortScoped, isQuadOversight } from './access-control';
 import { addDays, brisbaneHHMM, brisbaneToday } from './link-rules';
-import { NUDGE_FROM, NUDGE_TO, dncHoldsKey, isExpired, newPersonQuads } from './new-person-rules';
+import { NUDGE_FROM, NUDGE_TO, isExpired, newPersonBody, newPersonQuads, shownNewPersonName, type NameReads } from './new-person-rules';
 import type { LinkRosterRow } from '../core/link-types';
 
 export interface NewPersonKindDeps {
@@ -25,15 +25,11 @@ const DAY_MS = 86_400_000;
 const labelOf = (ctx: AlertCtx) => (ctx.structure as { gradeLabel?: string }).gradeLabel ?? 'Grade';
 
 export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
-  /** S3: the record's first name, else (matched) the student's; '' = grade only (IA-114: an early record, no DNC check yet);
-   *  null = skip the item and do not claim it (the next run retries). dnc.ids and dnc.roster are cached 60 s. */
-  async function nameOf(rec: NewPerson): Promise<string | null> {
-    if (!rec.sentAt) return '';
-    if (rec.firstName) return dncHoldsKey(await d.roster(), rec.nameKey) ? null : rec.firstName;
-    if (!rec.studentId || (await d.dnc.ids()).has(rec.studentId)) return null;
-    return (await d.students.findById(rec.studentId))?.firstName || null;
-  }
-  const bodyOf = (name: string, ctx: AlertCtx, grade: number) => (name ? `${name}, ` : '') + `${labelOf(ctx)} ${grade}`;
+  const reads: NameReads = { roster: () => d.roster(), dncIds: () => d.dnc.ids(), studentFirstName: async (id) => (await d.students.findById(id))?.firstName };
+  /** S3: shownNewPersonName (one rule with the feed); null = skip the item and do not claim it (the next run retries).
+   *  dnc.ids and dnc.roster are cached 60 s. */
+  const nameOf = (rec: NewPerson) => shownNewPersonName(rec, reads);
+  const bodyOf = (name: string, ctx: AlertCtx, grade: number) => newPersonBody(name, labelOf(ctx), grade);
 
   const newp: AlertKind = {
     kind: 'newp',
