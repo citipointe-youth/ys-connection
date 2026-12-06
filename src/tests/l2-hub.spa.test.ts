@@ -247,3 +247,50 @@ describe('L2-SPA T10 Refresh scope and retry', () => {
     expect(I.hubMsg).toMatch(/^Updated/);
   });
 });
+
+// ---- Task 11: calm sending copy, busy and stale rules (CH-Q5, CH-B5, CH-B6, CH-Q6) ----
+describe('L2-SPA T11 sending copy and busy rules', () => {
+  it('CH-Q5: a choice says "Sent. This card updates by itself."', async () => {
+    const { F, calls } = env(hub({ 'consent|2026-11-20': { date: '2026-11-20', rows: [row()] } }));
+    await F._hubMarkRow('consent', '2026-11-20', P(1), 'visitor', 'consentChoice');
+    expect(calls.toasts.at(-1)).toBe('Sent. This card updates by itself.');
+  });
+  it('CH-Q5: no "one at a time" in the mark, group confirm or Save all; "Nothing was saved" stays', () => {
+    for (const n of ['_hubMarkRow', '_hubBulkOpen', '_ikSaveAllGo']) expect(extractFn(HTML, n), n).not.toContain('one at a time');
+    expect(extractFn(HTML, '_ikSaveAllGo')).toContain("'Nothing was saved. See each row.'");
+  });
+  it('CH-Q5: Save all success says "Saving n."', async () => {
+    const { F, calls } = env({ sa: { type: 'intakeSave', items: [{ key: P(1), title: 'Sample Dummyton', payload: { date: '2026-11-20', row: P(1) } }] } });
+    await F._ikSaveAllGo();
+    expect(calls.toasts.at(-1)).toBe('Saving 1.');
+  });
+  const sched = (I: any) => {
+    const F = loadFns(['_ikSchedule', '_hubChoicePending'], `const IK_LK_KINDS = []; const S = { page: 'link-intake' }; const __I = ${JSON.stringify({ resend: {}, fixPoll: 1, ...I })};
+      const _ik = () => __I; const _ikOpenAct = () => false; const _ikLkPoll = () => {}; const _ikFixPoll = () => {};
+      const _hubM = () => ({ fams: (__I.fams || []) });`, ['_ikSchedule', '_ik']);
+    F._ikSchedule(); const on = !!F._ik().poll; clearTimeout(F._ik().poll); return on;
+  };
+  it('CH-B5: busy with a pending choice card or an open mark; idle without', () => {
+    const kid = (status: string) => ({ consent: { date: 'd', row: { actions: [{ type: 'consentChoice', status }] } } });
+    expect(sched({ hub: {}, fams: [{ kids: [kid('pending')] }] })).toBe(true);
+    expect(sched({ hub: {}, fams: [{ kids: [kid('sent')] }] })).toBe(false);
+    expect(sched({ hub: {}, mk: { 'intake|d|k': true } })).toBe(true);
+    expect(sched({ hub: {}, mk: {} })).toBe(false);
+  });
+  const stale = async (seenAgo: number | null) => {
+    const link = { status: { console: seenAgo === null ? {} : { lastSeenAt: new Date(Date.now() - seenAgo).toISOString() } } };
+    const F = loadFns(['_hubSendPoll'], `const __I = { hubSend: { verb: 'Saving', ids: ['a', 'b'], done: 0 } }; const _ikSt = () => (${JSON.stringify(link)}).status;
+      const API = { fresh: () => Promise.resolve([{ id: 'a', status: 'sent' }]) };`, ['_hubSendPoll', '__I']);
+    await F._hubSendPoll(F.__I);
+    return F.__I.hubSend.stale;
+  };
+  it('CH-B6: Still… only when the console was last seen over 10 min ago, or never', async () => {
+    expect(await stale(4 * 60e3)).toBe(false);
+    expect(await stale(11 * 60e3)).toBe(true);
+    expect(await stale(null)).toBe(true);
+  });
+  it('CH-Q6: the Contact allowed group line names the next sync', () => {
+    const f = loadFns(['esc', '_ikSaveAllGroups'], `const HUB_DEFAULT = 'x';`, ['_ikSaveAllGroups']);
+    expect(f._ikSaveAllGroups([{ title: 'Sample Dummyton', outcome: 'Contact allowed' }])).toContain('leaders can then contact them after the next sync, about 3 h</div>');
+  });
+});

@@ -15585,7 +15585,7 @@ async function _hubMarkRow(mode, date, key, mark, type, extra) {
   if (!ch) I.decl[k] = mark !== 'undo'; _ikDraw(); // shown at once (rev 27: a later mark on a name too)
   const undo = () => { if (ch) return; if (back === undefined) delete I.decl[k]; else I.decl[k] = back; };
   const DECLINED_SAY = 'Declined. Undo is under the Declined chip.';
-  let say = ch ? 'Sent to the console. It does the Elvanto steps; refresh in a minute.' : mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
+  let say = ch ? 'Sent. This card updates by itself.' : mark === 'decline' ? DECLINED_SAY : mark === 'later' ? 'Left pending. Undo is on that name.' : 'Back on the list.';
   try {
     const res = await _ikPost(extra ? [item, extra] : [item]), r = _ikOutcome(res, item.id), x = extra && _ikOutcome(res, extra.id), OK = ['saved', 'replay', 'duplicate'];
     if (!ch) (I.declAt = I.declAt || {})[k] = Date.now(); // CH-B2: _hubLoad keeps my mark 5 s past the reply (the hub cache)
@@ -15604,15 +15604,14 @@ function _hubDeclToggle() { const I = _ik(); I.hubDeclView = !I.hubDeclView; _ik
 async function _hubSendPoll(I) {
   const s = I.hubSend;
   if (!s || s.done >= s.ids.length) return;
-  s.at = s.at || Date.now();
   try {
     const acts = await API.fresh('/link/actions?ids=' + s.ids.map(encodeURIComponent).join(','), true);
     const fin = (Array.isArray(acts) ? acts : []).filter((a) => a && s.ids.includes(a.id) && ['sent', 'refused', 'cancelled', 'unclear'].includes(a.status));
-    if (fin.length !== s.done) s.at = Date.now();
     s.done = fin.length; s.bad = fin.filter((a) => a.status === 'refused' || a.status === 'unclear').length;
   } catch (e) { /* keep the last count */ }
-  // review #3: no row finished for 3 min (console offline, a stuck row) = stop the 5 s poll; a later hub load still counts
-  s.stale = s.done < s.ids.length && !!s.at && Date.now() - s.at > 180000;
+  // CH-B6: "Still …" (and the 5 s poll stops) only when the console was last seen over 10 min ago, or never; a later hub load still counts
+  const st = _ikSt(), c = st && st.console, seen = Date.parse((c && c.lastSeenAt) || ''); // the hub's own head (no new read)
+  s.stale = s.done < s.ids.length && !(Date.now() - seen <= 600e3);
 }
 // "Saving X of N…" while the batch runs, then "Done" once (the next draw clears it).
 function _hubSendHtml() {
@@ -15726,7 +15725,7 @@ async function _hubBulkOpen(kind, wk, cw) {
     + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
     + (type === 'intakeText' ? `<div class="ik-line">${esc('Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
     + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent' || it.assume) ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
-    + `<p class="lk-sub lk-mt">${esc('The console does them one at a time.' + (skipped.length ? ' Not included (open them to see why): ' + skipped.join(', ') + '.' : ''))}</p>`
+    + `<p class="lk-sub lk-mt">${esc(skipped.length ? 'Not included (open them to see why): ' + skipped.join(', ') + '.' : '')}</p>`
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSaveAllGo()">${esc((type === 'intakeText' ? 'Send ' : 'Save ') + n)}</button></div>`);
 }
 // Consent automation (2026-11-21): the "This week" sheet. The Fri 19:45 push opens it for that Friday's intake (Save all, then
@@ -15925,7 +15924,8 @@ function _ikSchedule() {
   if (S.page !== 'link-intake') return;
   const busy = (I.list && (I.list.rows || []).some((r) => (r.actions || []).some(_ikOpenAct)))
     || (I.det && (I.det.actions || []).some(_ikOpenAct)) || Object.keys(I.resend).length > 0 || (!!I.hubAsk && !I.key)
-    || (!!I.hubSend && !I.hubSend.stale && I.hubSend.done < I.hubSend.ids.length);
+    || (!!I.hubSend && !I.hubSend.stale && I.hubSend.done < I.hubSend.ids.length)
+    || Object.values(I.mk || {}).some(Boolean) || (!I.key && !!I.hub && _hubM().fams.some((f) => f.kids.some(_hubChoicePending))); // CH-B5: a choice or mark on its way
   // GAP-2: 5 s while pending. A poll that fires while the phone is away (e.g. in Messages, watching for the text) re-arms
   // instead of dying, so the result shows within ~5 s of coming back, not at the next 60 s link tick.
   if (busy) I.poll = setTimeout(() => {
@@ -15985,7 +15985,7 @@ function _ikSkipToast(whys, word) {
 }
 // UI review M3: one line per outcome saying what each save does in Elvanto, then the names (folded past 5).
 function _ikSaveAllGroups(items) {
-  const DO = { 'Contact allowed': ['', 'approve the form, then complete New People step 0 (leaders can then contact them)'],
+  const DO = { 'Contact allowed': ['', 'approve the form, then complete New People step 0: leaders can then contact them after the next sync, about 3 h'],
     'No contact': ['ik-chg-dnc', 'approve the form, then remove them from New People (DO NOT CONTACT)'],
     'No reply: assume consent': ['', 'mark consent not received, then complete New People step 0'],
     'Consent on file': ['', 'use the consent already on file (no parent text), then complete New People step 0'],
@@ -16036,7 +16036,7 @@ async function _ikSaveAllGo() {
   // Fix round 24 Oct (Task 5): the hub shows "Saving X of N" until the batch has landed (one actions read takes 200 ids).
   if (ids.length && ids.length <= 200 && !I.key && S.page === 'link-intake') I.hubSend = { verb: x.type === 'intakeText' ? 'Sending' : 'Saving', ids, done: 0 };
   toast(decl.length ? decl.slice(0, 3).join(', ') + (decl.length > 3 ? ' and ' + (decl.length - 3) + ' more are' : decl.length > 1 ? ' are' : ' is') + ' declined. Undo first.'
-    : ok ? 'Saving ' + ok + '. The console works through them one at a time.' : 'Nothing was saved. See each row.');
+    : ok ? 'Saving ' + ok + '.' : 'Nothing was saved. See each row.');
   _ikDraw(); if (I.key) _ikLoad(true); else _hubLoad(true);
 }
 

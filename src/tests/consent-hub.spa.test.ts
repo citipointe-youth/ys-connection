@@ -309,7 +309,7 @@ describe('Sending X of N (fix round 24 Oct, Task 5)', () => {
     const r = mkGo('consentSave', ['saved'], 'some-row'); await r._ikSaveAllGo(); expect(r._ik().hubSend).toBeUndefined();
     const z = mkGo('consentSave', ['duplicate']); await z._ikSaveAllGo(); expect(z._ik().hubSend).toBeUndefined();
   });
-  const poll = (hubSend: any, fresh: string) => loadFns(['_hubSendPoll'], `const __I = { hubSend: ${JSON.stringify(hubSend)} };
+  const poll = (hubSend: any, fresh: string) => loadFns(['_hubSendPoll'], `const __I = { hubSend: ${JSON.stringify(hubSend)} }; const _ikSt = () => (globalThis.__unseen ? null : { console: { lastSeenAt: new Date().toISOString() } }); // L2-SPA CH-B6
     globalThis.__urls = []; const API = { fresh: (u) => { globalThis.__urls.push(u); return ${fresh}; } };`, ['_hubSendPoll', '__I']);
   it('a poll counts final rows from one /link/actions?ids= read; X = done + 1, capped at N', async () => {
     const P2 = poll({ verb: 'Saving', ids: ['a', 'b', 'c'], done: 0 }, `Promise.resolve([{ id: 'a', status: 'sent' }, { id: 'b', status: 'cancelled' }, { id: 'c', status: 'claimed' }])`);
@@ -352,19 +352,13 @@ describe('Sending X of N (fix round 24 Oct, Task 5)', () => {
     expect(sch(undefined)).toBe(false);
     expect(sch({ verb: 'Saving', ids: ['a', 'b'], done: 1, stale: true })).toBe(false); // review #3: polling stops
   });
-  it('review #3: no change for 3 min = "Still saving — check back later." and the poll stops; a change resets the clock', async () => {
-    const old = Date.now() - 4 * 60e3, one = `Promise.resolve([{ id: 'a', status: 'sent' }, { id: 'b', status: 'claimed' }])`;
-    const P2 = poll({ verb: 'Saving', ids: ['a', 'b'], done: 1, at: old }, one);
-    await P2._hubSendPoll(P2.__I);
+  it('L2-SPA CH-B6: console unseen over 10 min = "Still saving — check back later." and the poll stops', async () => {
+    const one = `Promise.resolve([{ id: 'a', status: 'sent' }, { id: 'b', status: 'claimed' }])`;
+    const P2 = poll({ verb: 'Saving', ids: ['a', 'b'], done: 1 }, one);
+    (globalThis as any).__unseen = true; // console never seen
+    try { await P2._hubSendPoll(P2.__I); } finally { (globalThis as any).__unseen = false; }
     expect(P2.__I.hubSend.stale).toBe(true);
     expect(body(P2.__I.hubSend)._hubBodyHtml()).toContain('<div class="strip" role="status">Still saving — check back later.</div>');
-    const Q = poll({ verb: 'Sending', ids: ['a', 'b'], done: 0, at: old }, one); // a row finished: not stale, clock reset
-    await Q._hubSendPoll(Q.__I);
-    expect(Q.__I.hubSend.stale).toBeFalsy();
-    expect(Q.__I.hubSend.at).toBeGreaterThan(old);
-    const R = poll({ verb: 'Saving', ids: ['a', 'b'], done: 1 }, one); // first poll stamps the clock
-    await R._hubSendPoll(R.__I);
-    expect(R.__I.hubSend.stale).toBeFalsy();
   });
 });
 
