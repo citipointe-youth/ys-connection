@@ -102,7 +102,7 @@ describe('L2 T24 POST /sync/alerts sends the dnc push', () => {
   it('after a flag turns DNC, the connected leader gets one dnc push (always-run list)', async () => {
     const since = new Date(Date.now() - 3_600_000).toISOString(); // the controller runs on the real clock
     const m = await makeRun(() => [row(1, 'all', since)]);
-    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, alerts: m.run });
+    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, autoRun: { tick: async () => {}, promptHold: async () => "pass" as const }, alerts: m.run });
     const body = { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' };
     await c.alerts({ body } as never);
     await c.alerts({ body } as never);

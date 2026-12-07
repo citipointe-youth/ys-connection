@@ -940,6 +940,7 @@
   "POST /link/admin/roster/:personId",
   "POST /link/admin/unclear/:id",
   "POST /link/admin/unclear/:id/recheck",
+  "POST /link/auto-run/skip",
   "POST /link/batch",
   "POST /link/consents/refresh",
   "POST /link/flows/assign",

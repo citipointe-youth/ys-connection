@@ -1,7 +1,7 @@
 // Auto-run state (migration 0069): one row per (kind, plan date). Counts and planned outbox ids only, never names.
 export type AutoRunKind = 'save' | 'record';
 export type AutoRunState = 'noticed' | 'warned' | 'running' | 'saved' | 'done' | 'skipped' | 'missed' | 'failed';
-export interface AutoRunCounts { picked?: number; saved?: number; texted?: number; refused?: number; left?: number; needLook?: number }
+export interface AutoRunCounts { picked?: number; saved?: number; texted?: number; refused?: number; left?: number; needLook?: number; assumed?: number }
 export interface AutoRun {
   kind: AutoRunKind;
   date: string; // plan date, YYYY-MM-DD
