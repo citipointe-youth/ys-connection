@@ -960,7 +960,7 @@ describe('link contract: rev 31 roster parentName', () => {
     expect(row('Pat​ Sample').parentName).toBe('Pat Sample');
     expect(row(null).parentName).toBeNull();
     expect(row(undefined).parentName).toBeUndefined();
-    for (const bad of ['', '   ', 'x'.repeat(121), 42, {}]) expect(row(bad).parentName).toBeUndefined();
+    for (const bad of ['', '   ', '​​', ' ​ ', 'x'.repeat(121), 42, {}]) expect(row(bad).parentName).toBeUndefined();
   });
   it('the rev 31 fixture parses and carries a string, a null and an absent parentName', () => {
     const rows = C.PUSH_SCHEMAS.roster.parse(load('push-roster-rev31.json')).rows as any[];

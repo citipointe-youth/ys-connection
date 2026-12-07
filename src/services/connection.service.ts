@@ -46,7 +46,6 @@ export interface ExportRow {
   dateOfBirth: string | null;
   mobile: string | null;
   parentPhone: string | null;
-  parentName?: string | null; // rev 31
   /** R1: DO NOT CONTACT (phones blank for non-admin/oversight). */
   dnc: boolean;
 }
