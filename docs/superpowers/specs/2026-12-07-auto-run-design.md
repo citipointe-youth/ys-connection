@@ -34,8 +34,9 @@ autoRun: z.object({
 create table if not exists auto_runs (
   kind text not null check (kind in ('save', 'record')),
   date date not null,                        -- the plan date
-  state text not null check (state in ('warned','running','saved','done','skipped','missed','failed')),
-  warned_at timestamptz,
+  state text not null check (state in ('noticed','warned','running','saved','done','skipped','missed','failed')),
+  noticed_at timestamptz,                   -- T-30 look push tick
+  warned_at timestamptz,                     -- T-15 go push tick
   lease_until timestamptz,                   -- one tick works a run at a time
   ids uuid[] not null default '{}',          -- the PLANNED outbox ids, written before link.batch (max 50 + 50)
   counts jsonb not null default '{}',        -- {picked, saved, texted, refused, left}; counts only
@@ -118,11 +119,12 @@ Per tick, for each kind whose time is set (`T` = `instantOf(planDay, at, tz)`, `
 
 | now | row state | action |
 |---|---|---|
-| `[T-30m, T+2h)`, no row | — | insert `warned` (on conflict do nothing; loser stops), send the warn push (3.1), `askRefresh(mode, date)` (`link-intake.repository.ts:45`). Only if the setting was saved before `T-30m` |
+| `[T-30m, T-15m)`, no row | — | insert `noticed` (on conflict do nothing; loser stops), send the look push (3.1) only if need-a-look > 0, `askRefresh(mode, date)` (`link-intake.repository.ts:45`). Only if the setting was saved before `T-30m` |
+| `[T-15m, T+2h)`, no row or `noticed` | — / noticed | upsert to `warned` (conditional: `where state='noticed'`, or insert on conflict do nothing; loser stops), send the go push (3.1), `askRefresh`. A catch-up tick that skipped the look push folds the need-a-look clause into the go push. Only if the setting was saved before `T-30m` |
 | `>= T`, `warned`, `warned_at <= now-10m`, `now < T+2h` | warned | conditional `update ... set state='running', lease_until=now+2m where state='warned'`; winner runs the save/record pass (3.2) |
 | `running`, lease lapsed | running | take the lease again, resume the pass (a budget cut or a crash); `askRefresh(mode, date)` every tick (3.2) |
 | `saved` (save kind, text on) | saved | take the lease (conditional update, lease lapsed), then the text step (3.3); `askRefresh` every tick |
-| `>= T+2h`, no row (setting saved before `T-30m`) or `warned` | — / warned | set `missed`, one push to admins (3.5) |
+| `>= T+2h`, no row (setting saved before `T-30m`), `noticed` or `warned` | — / noticed / warned | set `missed`, one push to admins (3.5) |
 
 The run never goes without a warn at least 10 minutes earlier: a late first tick (catch-up) warns, and the run goes at the next
 tick if that tick is still before `T+2h`, else `missed`.
@@ -132,22 +134,24 @@ tick if that tick is still before `T+2h`, else `missed`.
   (`alert-run.service.ts:97-98`). Lift that filter into an exported `adminSubs(subs, users)` used by both. Sent with
   `sendToSubs` + `readVapid` (`push-send.ts`), not through an `AlertKind`, because `alerts.run` returns early with
   `module-off` / `push-off` before any claim (`alert-run.service.ts:70-76`); the run's state must not depend on push config.
-- **Lead time (Tom, 7 Dec):** the warn goes on the first tick in `[T-30m, T-15m)`, normally 15-30 min ahead (about 20 on
-  average, since ticks come once per quarter hour and may be late in it; an exact 20 is not possible on a 15-min tick). The point
-  is time for an admin to confirm, match or decide rows before T: the pass picks its rows at T, not at warn time, so any row
-  fixed in between goes.
-- Payload, counts only (never a name): `{title: 'Auto-save at 19:45', body: '12 to save, 3 need a look first, then parents
-  texted. Tap to open.', tag: 'autoSave', screen: 'consentweek', mode: 'intake', date}`; record: `mode: 'consent'`, body `'9 to
-  record, 3 assume, 12 to move, 2 need a look first. Tap to open.'`. The "need a look" clause is left out when 0. Counts from
-  list-level `candidates` at warn time. **Need a look** = rows of that date and mode that the picker would skip but an admin can
-  fix: held, unclear, and "Same person?" rows (not declined, not DNC, not already sent). The sheet the tap opens lists them first,
-  above the Skip button.
+- **Two pushes (Tom, 7 Dec).** Awareness, not a call to act: a run with nothing to fix sends only the go push.
+  1. **Look push, first tick in `[T-30m, T-15m)`**, only when need-a-look > 0: `'Auto-save at 19:45: 3 need a look first.
+     Tap to open.'` (record: `'Auto-record at 08:00: 2 need a look first.'`). Sent at 0 = nothing.
+  2. **Go push, first tick in `[T-15m, T)`** (or a catch-up tick): `'Auto-save at 19:45: 12 will go, then parents texted. Tap to
+     skip.'`; record `'Auto-record at 08:00: 9 to record, 3 assume, 12 to move. Tap to skip.'`. If the look push never went
+     (catch-up) and need-a-look > 0, the go push adds ", 3 need a look".
+  Ticks come once per quarter hour and may be late in it, so each push lands somewhere in its window. The pass picks its rows at T,
+  not at push time, so a row fixed after either push still goes.
+- Payload, counts only (never a name): `{title, body, tag: 'autoSave'|'autoRecord', screen: 'consentweek', mode: 'intake'|'consent',
+  date}`; the same tag means the go push replaces the look push on the phone. Counts from list-level `candidates` at push time.
+  **Need a look** = rows of that date and mode that the picker would skip but an admin can fix: held, unclear, and "Same person?"
+  rows (not declined, not DNC, not already sent). The sheet the tap opens lists them first, above the Skip button.
 - **Tap target:** `_navRoute` (`public/index.html:2610-2612`) only accepts the keys `screen, nav, type, mode, ids, date` (any other
   key must be a uuid), so the payload uses `mode: 'intake'|'consent'`, never `kind`. It opens the existing consentweek sheet
   (`_cwOpen(mode, date)`), which shows the run state from `hub.autoRun` and a **Skip** button. No new screen, no
   `GET /link/auto-run`. `POST /link/auto-run/skip {kind,date}` is `intake:admin` (the push audience).
 - **Skip semantics, claim per (kind, date):** `update auto_runs set state='skipped', by_user=$me where kind=$k and date=$d and
-  state in ('warned','running','saved')`. One row, one conditional update: Skip and the run's `warned→running` cannot both win.
+  state in ('noticed','warned','running','saved')`. One row, one conditional update: Skip and the run's `warned→running` cannot both win.
   Skip while `running`/`saved` stops what is not yet queued and cancels this run's ids through
   `link.batch(skipperActor, {items:[{kind:'cancel', id}]})` (`doCancel`, `link.service.ts:1038-1047`, dispatched at 1221), so
   `link_log` records who skipped. Only `pending` rows cancel (a `claimed` row is already being written; the reply says how many
@@ -279,7 +283,8 @@ Settings shows the last run per kind from `autoRun` (section 1).
 - The old SPA picker comes back with the old build; no data depends on `hub.bulk`.
 
 ## 10. Rulings (Tom, 7 Dec 2026: all recommendations accepted)
-Q1-Q7 below are RULED as recommended. Added by Tom: warn earlier (about 20 min) with a "need a look" count, see 3.1.
+Q1-Q7 below are RULED as recommended. Added by Tom: a look push at T-30 (only when rows need a look) and the go push at T-15,
+see 3.1; meant for awareness, a normal night needs no action.
 
 ### Questions as asked
 - **Q1. Warn when push can't reach anyone** (notices module off, no VAPID, or no admin phone subscribed): run anyway or not?
