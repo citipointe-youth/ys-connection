@@ -3,7 +3,7 @@
 // Pushes and run state carry counts and dates only, never a name, and never a `kind` key (`_navRoute` rejects it).
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { Actor, User } from '../core/entities/user';
+import type { Actor } from '../core/entities/user';
 import type { MinistryConfig } from '../core/ministry-config';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../core/errors/app-error';
 import type { AutoRun, AutoRunCounts, AutoRunKind, AutoRunState, IAutoRunRepository } from '../repositories/interfaces/auto-run.repository';
@@ -19,13 +19,12 @@ import { can } from './access-control';
 import { toActor } from './auth.service';
 import { consentsHubOn } from '../core/module-tree';
 import { addDays, brisbaneToday, instantOf, weekdayOf } from './link-rules';
+import { chunk } from '../repositories/supabase/bulk';
 import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-send';
 
 const MIN = 60_000;
 const KEEP_MS = 30 * 86_400_000;
-const CANCEL_CHUNK = 20;
 const CHUNK = 20;
-const PICK_CAP = 50;
 const LEASE_MS = 2 * MIN;
 const TYPE_OF = { save: 'intakeSave', record: 'consentSave', text: 'intakeText' } as const;
 const FINAL = ['sent', 'refused', 'cancelled', 'unclear'];
@@ -33,7 +32,7 @@ const WHY = { 'module-off': 'the module is switched off', 'capability-off': 'the
   'stale-plan': 'the plan was too old, open the list to refresh' } as const;
 const DEVICE = { id: 'auto-run', label: 'Auto run' };
 /** Kind -> the intake mode its plan lives in (askRefresh, the push's `mode`). */
-export const MODE_OF = { save: 'intake', record: 'consent' } as const;
+const MODE_OF = { save: 'intake', record: 'consent' } as const;
 const NAME = { save: 'Auto-save', record: 'Auto-record' } as const;
 const TAG = { save: 'autoSave', record: 'autoRecord' } as const;
 const KINDS: AutoRunKind[] = ['save', 'record'];
@@ -43,7 +42,7 @@ const moduleOn = (kind: AutoRunKind, m: MinistryConfig['modules']) => kind === '
 export interface AutoRunDeps {
   runs: IAutoRunRepository;
   settings: Pick<ISettingsRepository, 'getSettings'>;
-  users: Pick<IUserRepository, 'findAll' | 'findByRole'>;
+  users: Pick<IUserRepository, 'findAll' | 'findById' | 'findByRole'>;
   subs: Pick<INoticePushRepository, 'findAll' | 'delete'>;
   intake: Pick<IntakeService, 'pick' | 'counts'>;
   intakeRepo: Pick<ILinkIntakeRepository, 'askRefresh' | 'dates'>;
@@ -97,7 +96,6 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   const clock = d.clock ?? Date.now;
   const sender = d.sender ?? webPushSender;
   const env = d.env ?? process.env;
-  const chunks = <X>(a: X[], n: number): X[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
   /** One payload to every admin sub. No VAPID = nothing sent (the run still goes, Q1); never depends on the notices module. */
   async function pushAdmins(kind: AutoRunKind, date: string, body: string): Promise<void> {
@@ -151,8 +149,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   // ---- the pass (spec 3.2-3.3). Every state change is ONE conditional update, so a Skip, a second tick or a lapsed lease can
   // only ever stop or repeat work whose ids are deterministic (a repeat replays, never doubles).
   type Phase = 'save' | 'record' | 'text';
-  interface Ctx { kind: AutoRunKind; date: string; T: number; t: number; now: Date; deadline: number; cfg: MinistryConfig;
-    actor: Actor; lease: string; asked: boolean; mine: AutoRun }
+  interface Ctx { kind: AutoRunKind; date: string; deadline: number; cfg: MinistryConfig; actor: Actor; lease: string; asked: boolean; mine: AutoRun }
   const leaseOf = (now: Date) => new Date(now.getTime() + LEASE_MS).toISOString();
 
   const fail = async (kind: AutoRunKind, date: string, from: AutoRunState, why: keyof typeof WHY) => {
@@ -173,8 +170,8 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   /** One phase's items in chunks of 20: a heartbeat before each (null = Skip or a lost row: stop), none after the deadline. */
   async function post(c: Ctx, phase: Phase, state: 'running' | 'saved', items: { id: string; it: PickItem }[], progress: (r: { ok: number; assumed: number; refused: number }) => AutoRunCounts) {
     const r = { ok: 0, assumed: 0, refused: 0, stale: 0, unavail: 0, stopped: false, cut: false };
-    for (const part of chunks(items, CHUNK)) {
-      if (clock() > c.deadline - 5000) { r.cut = true; break; }
+    for (const part of chunk(items, CHUNK)) {
+      if (clock() > c.deadline - 15000) { r.cut = true; break; }
       if (!(await d.runs.update(c.kind, c.date, { states: [state] }, { leaseUntil: c.lease, counts: progress(r) }))) { r.stopped = true; break; }
       let res: { id: string; outcome: string; code?: string }[];
       try {
@@ -189,7 +186,9 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       }
       for (const x of part) {
         const o = res.find((y) => y.id === x.id);
-        if (o && ['saved', 'replay', 'duplicate'].includes(o.outcome)) { r.ok++; if (x.it.assume) r.assumed++; }
+        // M-1: a replay of a save the console already refused / could not read is not a save (a resumed pass re-picks it)
+        const dead = o?.outcome === 'replay' && ['refused', 'unclear'].includes((await d.linkRepo.getAction(x.id))?.status ?? '');
+        if (o && !dead && ['saved', 'replay', 'duplicate'].includes(o.outcome)) { r.ok++; if (x.it.assume) r.assumed++; }
         else { r.refused++; if (o?.code === 'INTAKE_STALE') r.stale++; if (o?.code === 'LINK_UNAVAILABLE') r.unavail++; }
       }
     }
@@ -200,7 +199,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   async function savePass(c: Ctx): Promise<void> {
     const { kind, date, mine } = c, base = mine.counts, resume = mine.ids.length > 0;
     const pk = await d.intake.pick(kind === 'save' ? 'save' : 'consent', { date });
-    let items = pk.items.slice(0, PICK_CAP).map((it) => ({ it, id: autoId(kind, date, kind, it.key) }));
+    let items = pk.items.map((it) => ({ it, id: autoId(kind, date, kind, it.key) }));
     if (resume) { const planned = new Set(mine.ids); items = items.filter((x) => planned.has(x.id)); } // the same ids, never a new row
     const saved0 = base.saved ?? 0, assumed0 = base.assumed ?? 0;
     if (!items.length && saved0 === 0 && pk.skipped.some((s) => /over 2 hours old/.test(s.why))) return wait(c); // the plan is stale: retry each tick
@@ -234,7 +233,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     const newest = Math.max(0, ...acts.map((a) => (a?.resultAt ? Date.parse(a.resultAt) : 0)));
     if (!acts.every((a) => !a || FINAL.includes(a.status)) || !taken || Date.parse(taken) <= newest) return wait(c);
     const pk = await d.intake.pick('text', { date });
-    const items = pk.items.slice(0, PICK_CAP).map((it) => ({ it, id: autoId('save', date, 'text', it.key) }));
+    const items = pk.items.map((it) => ({ it, id: autoId('save', date, 'text', it.key) }));
     if (items.length && !(await d.runs.update('save', date, { states: ['saved'] }, { ids: [...new Set([...mine.ids, ...items.map((x) => x.id)])] }))) return;
     const texted0 = base.texted ?? 0, refused0 = base.refused ?? 0;
     const r = await post(c, 'text', 'saved', items, (x) => ({ ...base, texted: texted0 + x.ok }));
@@ -288,12 +287,12 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       if (await d.runs.update(kind, date, { states: [mine.state] }, { state: 'failed' })) await d.errorLog.record({ category: 'server', code: 'auto-run-failed', route: 'alerts', count: 1 });
       return;
     }
-    const c: Ctx = { kind, date, T, t, now, deadline, cfg, actor: toActor(admin), lease, asked, mine };
+    const c: Ctx = { kind, date, deadline, cfg, actor: toActor(admin), lease, asked, mine };
     return mine.state === 'saved' ? textStep(c) : savePass(c);
   }
 
-  const view = (r: AutoRun, users: User[]): RunView => ({ date: r.date, state: r.state, counts: r.counts, at: r.updatedAt,
-    skippedBy: r.state === 'skipped' && r.byUser ? users.find((u) => u.id === r.byUser)?.displayName ?? null : null });
+  const view = async (r: AutoRun): Promise<RunView> => ({ date: r.date, state: r.state, counts: r.counts, at: r.updatedAt,
+    skippedBy: r.state === 'skipped' && r.byUser ? (await d.users.findById(r.byUser))?.displayName ?? null : null });
 
   return {
     async tick(now, deadline) {
@@ -323,7 +322,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       let cancelled = 0, notStopped = 0;
       const live: string[] = [];
       for (const id of won.ids) { const a = await d.linkRepo.getAction(id); if (a && ['pending', 'claimed'].includes(a.status)) live.push(id); } // a sent or final row is done, not "could not be stopped"
-      for (const part of chunks(live, CANCEL_CHUNK)) {
+      for (const part of chunk(live, CHUNK)) {
         try {
           const { results } = await d.link.batch(actor, { items: part.map((id) => ({ kind: 'cancel', id })), device: DEVICE });
           for (const r of results) r.outcome === 'cancelled' ? cancelled++ : notStopped++;
@@ -342,12 +341,13 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       const T = instantOf(date, k.at, cfg.structure.timeZone), now = clock();
       if (!row && (weekdayOf(date) !== cfg.structure.serviceDayOfWeek || now < T - 24 * 60 * MIN || now >= T + 120 * MIN)) return 'pass';
       if (!row || ['noticed', 'warned', 'running', 'saved'].includes(row.state)) return 'wait';
-      return row.state === 'done' ? 'done' : 'pass';
+      // I-1: a save run that texted nobody (Text off) leaves the console's parent-text prompt to go
+      return row.state === 'done' && !(kind === 'save' && !cfg.autoRun.save.text) ? 'done' : 'pass';
     },
 
     async state() {
-      const [save, record, users] = await Promise.all([d.runs.latest('save'), d.runs.latest('record'), d.users.findAll()]);
-      return { save: save ? view(save, users) : null, record: record ? view(record, users) : null };
+      const save = await d.runs.latest('save'), record = await d.runs.latest('record'); // M-5: the 5 s poll, one read at a time
+      return { save: save ? await view(save) : null, record: record ? await view(record) : null };
     },
   };
 }

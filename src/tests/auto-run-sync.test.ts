@@ -12,12 +12,13 @@ const DATE = '2026-12-11';
 const ZERO = { leaders: 0, sent: 0, failed: 0, skipped: null };
 type Hold = 'pass' | 'wait' | 'done';
 
-function make(o: { hold?: Partial<Record<'save' | 'record', Hold | 'throw'>>; tick?: (now: Date, deadline: number) => Promise<void>; clock?: () => number; runMs?: number } = {}) {
+function make(o: { hold?: Partial<Record<'save' | 'record', Hold | 'throw'>>; tick?: (now: Date, deadline: number) => Promise<void>; clock?: () => number; runMs?: number; alertsThrow?: boolean } = {}) {
   const seen: { which: string[]; due: any[]; budget: unknown }[] = [], holds: string[] = [], ticks: { now: Date; deadline: number }[] = [];
   let t = 1_000_000;
   const clock = o.clock ?? (() => t);
   const alerts = { run: async (_n: Date, which: string[], due: any[] = [], budget?: number) => {
     seen.push({ which, due, budget }); t += o.runMs ?? 0;
+    if (o.alertsThrow) throw new Error('alerts down');
     return { bday: { leaders: 1, sent: 1, failed: 0, skipped: null }, ...Object.fromEntries(which.filter((w) => w.startsWith('consent')).map((w) => [w, { leaders: 1, sent: 1, failed: 0, skipped: null }])) }; } };
   const autoRun = {
     tick: async (now: Date, deadline: number) => { ticks.push({ now, deadline }); if (o.tick) await o.tick(now, deadline); },
@@ -32,6 +33,12 @@ describe('POST /sync/alerts: the auto run tick', () => {
   it('a tick that rejects never breaks the alerts reply', async () => {
     const m = make({ tick: async () => { throw new Error('boom'); } });
     await expect(m.ctl.alerts({ body: BODY } as any)).resolves.toEqual({ bday: { leaders: 1, sent: 1, failed: 0, skipped: null } });
+    expect(m.ticks).toHaveLength(1);
+  });
+
+  it('M-8: an alerts.run that throws still ticks the auto run, then the error goes on', async () => {
+    const m = make({ alertsThrow: true });
+    await expect(m.ctl.alerts({ body: BODY } as any)).rejects.toThrow('alerts down');
     expect(m.ticks).toHaveLength(1);
   });
 

@@ -37,7 +37,7 @@ function make(o: { auto?: Auto; env?: Record<string, string>; users?: any[]; nee
   const svc = makeAutoRun({
     runs: runsRepo,
     settings: { getSettings: async () => ({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, intakeAdmin: o.module ?? 'on' }, autoRun: MinistryConfigSchema.parse({ autoRun: auto }).autoRun } }) } as any,
-    users: { findAll: async () => users as any, findByRole: async () => users.filter((u) => u.role === 'admin') as any },
+    users: { findAll: async () => users as any, findById: async (id: string) => (users.find((u) => u.id === id) ?? null) as any, findByRole: async () => users.filter((u) => u.role === 'admin') as any },
     subs,
     intake: { pick: async () => ({ items: [], skipped: [] }) as any, counts: async () => ({ ...counts }) },
     intakeRepo: { askRefresh: async (m: string, d: string) => { refreshed.push(`${m}|${d}`); return true; }, dates: async () => [] },
@@ -400,9 +400,16 @@ describe('auto run: promptHold and state', () => {
     const m = make({ auto: { save: { at: '19:45', setAt: '2026-10-01T00:00:00.000Z' } } });
     const seed = async (state: any) => { const d = `2026-11-${String(10 + ['done', 'skipped', 'missed', 'failed', 'noticed', 'warned', 'running', 'saved'].indexOf(state)).padStart(2, '0')}`;
       await m.runs.insert({ kind: 'save', date: d, state, noticedAt: null, warnedAt: null, counts: {} }); return d; };
-    expect(await m.svc.promptHold('save', await seed('done'))).toBe('done');
+    expect(await m.svc.promptHold('save', await seed('done'))).toBe('pass'); // Text off: the run texted nobody, the console's prompt goes
     for (const s of ['skipped', 'missed', 'failed']) expect(await m.svc.promptHold('save', await seed(s))).toBe('pass');
     for (const s of ['noticed', 'warned', 'running', 'saved']) expect(await m.svc.promptHold('save', await seed(s))).toBe('wait');
+  });
+  it('I-1: a done row holds the prompt (done) when the run texted (save, Text on) and for record; Text off passes', async () => {
+    const seed = async (m: ReturnType<typeof make>, kind: 'save' | 'record') => { await m.runs.insert({ kind, date: '2026-11-10', state: 'done', noticedAt: null, warnedAt: null, counts: {} }); return '2026-11-10'; };
+    const on = make({ auto: { save: { at: '19:45', text: true, setAt: '2026-10-01T00:00:00.000Z' } } });
+    expect(await on.svc.promptHold('save', await seed(on, 'save'))).toBe('done');
+    const rec = make({ auto: { record: { at: '07:30', setAt: '2026-10-01T00:00:00.000Z' } } });
+    expect(await rec.svc.promptHold('record', await seed(rec, 'record'))).toBe('done');
   });
   it('at null or setAt after T-30m (save) / T (record): pass', async () => {
     expect(await make({ auto: {} }).svc.promptHold('save', DATE)).toBe('pass');
@@ -478,10 +485,13 @@ describe('pass', () => {
     const item = (kind: 'save' | 'consent' | 'text', i: number, drop = 0) => ({ key: ROW(i), title: `Sample ${i}`, outcome: '', assume: kind === 'consent' && i <= assume,
       payload: kind === 'text' ? { date: DATE, row: ROW(i), key: `complete:parent:${i}` } : { date: DATE, row: ROW(i), confirmed: [`step${i}`], ...(kind === 'save' ? { one: false } : {}) } });
     const idOf = (kind: 'save' | 'consent' | 'text', key: string) => kind === 'consent' ? autoId('record', DATE, 'record', key) : autoId('save', DATE, kind, key);
-    const st = { n, picks: { save: n, consent: n, text: n } as Record<string, number>, skipped: [] as any[], textCount: 0, needLook: 0, refreshed: [] as string[] };
+    const st = { n, picks: { save: n, consent: n, text: n } as Record<string, number>, skipped: [] as any[], textCount: 0, needLook: 0, refreshed: [] as string[], repick: false };
     const pick = async (kind: 'save' | 'consent' | 'text') => {
       const items: any[] = [];
-      for (let i = 1; i <= st.picks[kind]!; i++) if (!(await link.getAction(idOf(kind, ROW(i))))) items.push(item(kind, i));
+      for (let i = 1; i <= st.picks[kind]!; i++) {
+        const a = await link.getAction(idOf(kind, ROW(i)));
+        if (!a || (st.repick && a.status === 'refused')) items.push(item(kind, i)); // hub-pick readyRow re-picks a refused save
+      }
       return { items, skipped: st.skipped };
     };
     const hook: { before?: (b: any) => Promise<void>; after?: (b: any, r: any) => Promise<void>; fail?: boolean } = {};
@@ -607,6 +617,21 @@ describe('pass', () => {
     expect(await save(p)).toHaveLength(50);
     expect(new Set((await save(p)).map((r) => r.id)).size).toBe(50);
     expect((await p.runs.get('save', DATE))).toMatchObject({ state: 'done', ids: planned, counts: { picked: 50, saved: 50, refused: 0 } });
+  });
+
+  it('M-1: a resumed pass counts a replayed, console-refused save as refused, not saved', async () => {
+    const p = await pm({ n: 25 });
+    await p.tick(-10);
+    p.hook.after = async (b) => { if (b.items[0].kind === 'action') p.real.ms += 41_000; }; // the first chunk ends past the cut line
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('running');
+    expect(await p.consoleDone('refused')).toBe(20);
+    p.hook.after = undefined; p.st.repick = true;
+    await p.tick(3);
+    const row = (await p.runs.get('save', DATE))!;
+    expect(row.state).toBe('done');
+    expect(row.counts.refused).toBe(20);
+    expect(p.pushes.some((x) => /need you/.test(x.body))).toBe(true);
   });
 
   it('a whole 50-item save + text run fits the 60 s budget with a slow repo (12 s a call)', async () => {
