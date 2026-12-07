@@ -4500,8 +4500,7 @@ function _busLogoutReset() {
 // /accounts/me/password endpoint as the Connect Setup "Change Your Password"
 // modal (submitChangeOwnPassword), just as a blocking full page instead of a modal.
 // Y5 (SPEC #5): grade and quad logins are shared by a team, so a new password signs everyone on it out.
-function _sharedPwWarn() {
-  const r = S.user && S.user.role;
+function _sharedPwWarn(r = S.user && S.user.role) { // C12: the role of the login whose password changes
   return r === 'quad' ? '<div class="alert al-warn">Everyone using this login is signed out. They need the new password.</div>' : '';
 }
 function renderMustChangePassword() {
@@ -5577,7 +5576,7 @@ function renderConnectView() {
   let body = `
     <div class="ph">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <div class="ph-title">Connect Setup ${helpTip('Search and connect are limited to your grade and gender. You can add students from other grades, but only ones matching your gender.')}</div>
+        <div class="ph-title">Connect ${helpTip('Search and connect are limited to your grade and gender. You can add students from other grades, but only ones matching your gender.')}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
           ${canEdit?`<button class="btn btn-primary btn-sm" onclick="showAddLeader()">+ Add Leader</button>`:''}
           <button class="btn btn-secondary btn-sm" onclick="exportConnectCSV()" aria-label="Export connections to Excel">Export Excel</button>
@@ -9784,6 +9783,7 @@ function showSetPassword(id) {
   modal(`
     <div class="mo-title">Reset Password</div>
     <p style="color:var(--ink-2);margin-bottom:14px">Set a new password for <strong>${esc(u ? u.displayName : 'this account')}</strong></p>
+    ${_sharedPwWarn(u && u.role)}
     <div id="uerr"></div>
     <div class="fg"><label class="fl" for="u-newpw">New Password (min 8 chars)</label><input class="fi" id="u-newpw" type="password" placeholder="New password"></div>
     <div style="display:flex;gap:8px">
@@ -9833,7 +9833,7 @@ function showQuadPasswords(onlyIds, then) {
 }
 function _quadPwHtml(qs) {
   if (!qs.length) return '<p class="lk-sub">No Junior/Senior logins.</p>';
-  return `<p class="lk-sub">Everyone on these logins is signed out.</p>${qs.map((u) => `<div class="fg"><label class="fl" for="qp-${u.id}">${esc(u.displayName)}</label>
+  return `${_sharedPwWarn('quad')}${qs.map((u) => `<div class="fg"><label class="fl" for="qp-${u.id}">${esc(u.displayName)}</label>
     <input class="fi" id="qp-${u.id}" type="password" autocomplete="new-password" placeholder="New password (min 8 chars)"><div id="qp-e-${u.id}"></div></div>`).join('')}
     <div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
     <button class="btn btn-primary" style="flex:1" onclick="busy(this, submitQuadPasswords)">Save</button></div>`;
