@@ -894,6 +894,8 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-filters.wrap{flex-wrap:wrap}.lk-filters.wrap .fi{min-width:0;flex:1 1 140px}
 .lk-sticky{position:sticky;top:var(--hdr-h,0px);z-index:50;background:var(--page);padding:6px 0;margin-top:-6px}
 .lk-sticky .sbar{margin-bottom:0}
+.ah-st{margin-bottom:var(--s3)}.ah-hd{font-weight:700;padding:10px 12px;border-radius:var(--r-sm);margin-bottom:var(--s2)}.ah-hd.ok{background:var(--ok-bg);color:#065f46}.ah-hd.warn{background:var(--warn-bg);color:#92400e}.ah-hd.bad{background:var(--bad-bg);color:#991b1b}.ah-hd.off{background:var(--surface-2);color:var(--ink-2)}
+.ah-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-2);line-height:1.35}.ah-dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px;background:#94a3b8}.ah-dot.ok{background:var(--ok)}.ah-dot.warn{background:#d97706}.ah-dot.bad{background:var(--bad)}
 .lk-sec{font-size:var(--f-12);font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0;margin:14px 2px 6px}
 .lk-row{padding:var(--s3) var(--s4);gap:var(--s3);margin-bottom:var(--s2)}
 .lk-row[role=button]{cursor:pointer}
@@ -4762,6 +4764,7 @@ function _attnCounts(r, now) {
   return {
     uid: r.uid, role: r.role, at: now,
     errors: rows(r.errs).filter((e) => !e.ignored && e.tier === 'now').length,
+    errorsConsole: rows(r.errs).filter((e) => !e.ignored && e.tier === 'now' && String(e.code || '').indexOf('console-') === 0).length, // rev 32: the Is it working? panel has their own rows
     unsent: rows(r.unsent).length,
     unclear: (Array.isArray(r.unclear) ? r.unclear : acts.filter((a) => a.status === 'unclear')).length,
     waiting: acts.filter((a) => a.type === 'firstTimerCheckIn' && (a.status === 'pending' || a.status === 'claimed')
@@ -8161,7 +8164,7 @@ async function renderAdminView(settings, users, history) {
   // heading, or nothing), then the ways to the link page and Import.
   if (_adminTab === 'working') {
     const row = (click, label) => `<button class="btn btn-secondary btn-full" style="justify-content:space-between;text-align:left;margin-top:10px" onclick="${click}"><span>${label}</span><span aria-hidden="true">›</span></button>`;
-    body += '<div id="lk-status"></div><div id="tonight"></div><div id="nc-mark"></div>' /*NOCONSENT-HOOK*/
+    body += '<div id="ah-status"></div><div id="lk-status"></div><div id="tonight"></div><div id="nc-mark"></div>' /*NOCONSENT-HOOK*/
       + '<div id="unsent-list"></div><div id="err-log">' + progBar('Loading') + '</div><div id="sys-check"></div>'
       + (_modOn('liveLink') ? row("go('link-admin')", 'Elvanto link: matching and activity') : '')
       + (_canImport(S.user) ? row("switchAdminTab('import')", 'Import a file') : '');
@@ -12100,6 +12103,52 @@ function _lkSeen(iso) {
   if (!isFinite(t)) return '';
   return _siteDay(t) === _siteDay(Date.now()) ? _lkTime(iso) : _lkAt(iso);
 }
+// Rev 32 (admin handover 2.3): Admin > Is it working? status panel. Mirrors the server's console-health.ts (FRIDAY_STALE_MS, FUTURE_SKEW_MS);
+// src/tests/admin-status.spa.test.ts compares them. One pure function, no fetch, no timer: it repaints with the link status.
+const _ahStatusConsts = { FRIDAY_STALE_MS: (7 * 24 + 4) * 3600e3, FUTURE_SKEW_MS: 24 * 3600e3, DIGEST_MS: 8 * 24 * 3600e3 };
+// st = GET /link/status (admin: health, consoleVersion), attn = _attnMine() (null: the Needs you row is left out), now = ms.
+// Rows are [state ok|warn|bad|off, label, sentence, n (warn rows: things waiting), fromReport]. Problem rows always show; ok rows fold.
+function _ahStatusHtml(st, attn, now) {
+  if (!S.user || S.user.role !== 'admin' || !st) return '';
+  const K = _ahStatusConsts, c = st.console || null, h = st.health || null, rows = [];
+  const ms = (iso) => { const t = iso ? Date.parse(iso) : NaN; return isFinite(t) && t - now <= K.FUTURE_SKEW_MS ? t : null; }; // a clock far ahead of ours is "not reported"
+  const day = (t) => _lkDay(_siteDay(t)), NR = 'Not reported yet.';
+  const offSince = _lkOfflineSince(st, now), seen = !!(c && c.lastSeenAt);
+  rows.push(offSince ? ['bad', 'Church PC', 'The console is offline since ' + _lkSeen(offSince) + '.']
+    : seen ? ['ok', 'Church PC', 'Checked in at ' + _lkSeen(c.lastSeenAt) + '.'] : ['off', 'Church PC', 'Never checked in.']);
+  const f = h && h.lastFriday, ft = f ? ms(f.at) : null;
+  rows.push(!h || (f && ft === null) ? ['off', 'Friday run', NR] : !f ? ['off', 'Friday run', 'No Friday run yet.']
+    : f.outcome === 'failed' ? ['bad', 'Friday run', 'Failed ' + day(ft) + '. See the error log below.', 0, 1]
+    : now - ft > K.FRIDAY_STALE_MS ? ['bad', 'Friday run', 'No Friday run since ' + day(ft) + '.', 0, 1]
+    : f.outcome === 'issues' ? ['warn', 'Friday run', 'Ran ' + day(ft) + ' with problems. See the error log below.', 0, 1]
+    : ['ok', 'Friday run', 'Ran ' + day(ft) + '. All done.', 0, 1]);
+  const m = h && h.mail, mt = m ? ms(m.at) : null, ms0 = m && m.since ? ms(m.since) : null;
+  rows.push(!m || mt === null || (m.since && ms0 === null) ? ['off', 'Alert email', NR]
+    : m.ok === false ? ['bad', 'Alert email', 'Failing since ' + _lkSeen(m.since || m.at) + '. Alert emails are not arriving.', 0, 1]
+    : ['ok', 'Alert email', 'Working. Last sent ' + _lkSeen(m.at) + '.', 0, 1]);
+  const d = h && h.digest, dt = d ? ms(d.at) : null;
+  if (d && dt !== null && now - dt <= K.DIGEST_MS) rows.push(d.outcome === 'failed' ? ['bad', 'Tuesday digest', 'Failed ' + day(dt) + '.', 0, 1] : ['ok', 'Tuesday digest', 'Sent ' + day(dt) + '.', 0, 1]);
+  const u = h && h.update, ut = u ? ms(u.at) : null;
+  if (!h || (u && ut === null)) rows.push(['off', 'Console version', NR]);
+  else if (u) rows.push(u.ok === false ? ['warn', 'Console version', "Update didn't install. The console retries by itself.", 0, 1]
+    : ['ok', 'Console version', (st.consoleVersion ? st.consoleVersion + '. ' : '') + 'Last update OK.', 0, 1]);
+  if (attn) {
+    // The offline line is the Church PC row; console-* error rows have their own rows above.
+    const ls = _attnLines(Object.assign({}, attn, { errors: Math.max(0, (attn.errors || 0) - (attn.errorsConsole || 0)), offlineAt: null })).map((l) => l[0]);
+    rows.push(ls.length ? ['warn', 'Needs you', (ls.length === 1 ? '1 thing waiting.' : ls.length + ' things waiting.') + ' ' + ls.join(' '), ls.length]
+      : ['ok', 'Needs you', 'Nothing waiting.']);
+  }
+  // Offline PC: the report rows keep their last values but never read green (stale data is not good news).
+  if (offSince) rows.forEach((r) => { if (r[4]) { r[0] = 'off'; r[2] += ' (last report)'; } });
+  const bad = rows.filter((r) => r[0] === 'bad').length, warn = rows.filter((r) => r[0] === 'warn').reduce((n, r) => n + (r[3] || 1), 0);
+  const hd = bad ? ['bad', 'Not working (' + bad + (bad === 1 ? ' problem)' : ' problems)')]
+    : warn ? ['warn', warn + (warn === 1 ? ' thing for you' : ' things for you')]
+    : !seen ? ['off', "Can't tell. Waiting for the PC."] : !h ? ['off', "Can't tell yet. Waiting for the PC's first report."] : ['ok', 'All good'];
+  const row = (r) => `<div class="ah-row"><span class="ah-dot ${r[0]}" role="img" aria-label="${r[0] === 'ok' ? 'OK' : r[0] === 'off' ? 'Not known' : r[0] === 'warn' ? 'Needs a look' : 'Problem'}"></span><div><b>${esc(r[1])}</b> ${esc(r[2])}</div></div>`;
+  const prob = rows.filter((r) => r[0] !== 'ok'), good = rows.filter((r) => r[0] === 'ok');
+  const fold = good.length ? `<details><summary style="cursor:pointer;padding:8px 0;font-weight:700">${prob.length ? 'Show all checks (' + good.length + ' ok)' : 'Nothing to fix. Show all checks'}</summary>${good.map(row).join('')}</details>` : '';
+  return `<div class="ah-st card"><div class="ah-hd ${hd[0]}">${esc(hd[1])}</div>${prob.map(row).join('')}${fold}</div>`;
+}
 // Online but outside its window, the console polls about every 15 minutes (X14 / T-17).
 function _lkOutsideWindow() {
   const c = LINK.status && LINK.status.console;
@@ -12572,6 +12621,7 @@ function _lkRefreshView() {
     const ast = document.getElementById('lk-adm-status');
     if (ast && S.page === 'link-admin') ast.innerHTML = _lkAdmStatusHtml();
     if (document.getElementById('lk-status')) _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6: Admin > Is it working?
+    if (document.getElementById('ah-status')) _lkAdmDraw('ah-status', _ahStatusHtml(LINK.status, _attnMine(), Date.now())); // rev 32: the six-row panel above it
     const fl = document.getElementById('lk-flist');
     if (fl && S.page === 'link-flows') fl.innerHTML = _lkFlowsHtml();
     const fr = document.getElementById('lk-fref');
@@ -14759,6 +14809,7 @@ async function _lkAdmLoadActs() {
   } catch (e) { LINK.adm.aErr = e.message || 'Could not load the actions.'; }
   _lkAdmDraw('lk-adm-status', _lkAdmStatusHtml());
   _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6
+  _lkAdmDraw('ah-status', _ahStatusHtml(LINK.status, _attnMine(), Date.now())); // rev 32
 }
 async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }
