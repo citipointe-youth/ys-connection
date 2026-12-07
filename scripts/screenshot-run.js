@@ -60,13 +60,17 @@ async function seed() {
   HARD = [];
   for (const [i, [f, l]] of names.entries()) {
     const s = g8[i]; if (!s) break;
-    await call('/students/' + s.id, 'PATCH', { firstName: f, lastName: l }, tok);
+    await call('/students/' + s.id, 'PATCH', { firstName: f, lastName: l, mobile: '0400000001', parentPhone: '0400000002' }, tok); // fake numbers: the call sheet and phone edit
     HARD.push({ id: s.id, firstName: f, lastName: l, gender: s.gender });
   }
   const L1 = await call('/leaders', 'POST', { fullName: 'Bartholomew-Alexander Codeman-Dummyton', gender: HARD[2] && HARD[2].gender, grades: [8] }, tok);
   const L2 = await call('/leaders', 'POST', { fullName: 'Sample Dummyton', gender: HARD[2] && HARD[2].gender, grades: [8] }, tok);
   for (const L of [L1, L2]) if (L && L.id && HARD[2]) await call('/connections', 'POST', { studentId: HARD[2].id, leaderId: L.id }, tok);
   if (L1 && L1.id && HARD[0] && HARD[0].gender === HARD[2].gender) await call('/connections', 'POST', { studentId: HARD[0].id, leaderId: L1.id }, tok);
+  // A rev-29 console with phoneEdit live, so the student sheets draw Edit (7 Dec: the edit row was never shot, so its tight rows were missed).
+  const c = await fetch(B + '/sync/claim', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + SYNC },
+    body: fs.readFileSync(path.join(ROOT, 'src/tests/fixtures/elvanto-link/claim-request-rev29.json'), 'utf8').replace('"max": 6', '"max": 0') });
+  if (!c.ok) console.warn('seed: claim ->', c.status, (await c.text()).slice(0, 160));
   const day = new Date().toISOString().slice(0, 10);
   const r = await fetch(B + '/sync/push/roster', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + SYNC },
     body: JSON.stringify({ contractVersion: 1, consoleId: '8f5a1c2e-0000-4000-8000-000000000001', takenAt: new Date().toISOString(),
@@ -101,17 +105,26 @@ const SCREENS = [
   ['students-mine', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(800); await ev(p, "_stuSetView('mine')"); await pickGrade8(p); }],
   ['students-all', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(800); await ev(p, "_stuSetView('all')"); await pickGrade8(p); }],
   ...[0, 1, 2].map((i) => [`student-hard${i + 1}`, async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => showStudentDetail(id), HARD[i] && HARD[i].id); }]),
+  // 7 Dec: states behind a tap (the round only shot first paints): the call sheet, a phone edit open, the admin tabs.
+  ['call-sheet', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => callSheet(id), HARD[0] && HARD[0].id); }],
+  ['phone-edit', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => showStudentDetail(id), HARD[0] && HARD[0].id); await p.waitForTimeout(1500); await ev(p, "_peOpen('mobile')"); }],
   ['notices', (p) => ev(p, "go('notices')")],
   ['bus', (p) => ev(p, "go('bus')")],
   ['new-person', (p) => ev(p, 'nyOpen()')],
   ['audit', (p) => ev(p, "go('ca-week')")],
   ['checkin', (p) => ev(p, "go('link-checkin')")],
   ['console-link', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); }],
+  ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
 ];
 
 async function runWidth(browser, w, which) {
   const ctx = await browser.newContext({ viewport: { width: w, height: WIDTHS[w] }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
+  // 7 Dec: headless Chromium matches (pointer:fine) even with isMobile/hasTouch, so the desktop min-heights applied and the
+  // shots did not match an iPhone (the admin tabs were 32 px here, ~20 on the phone). CDP touch emulation makes it coarse.
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  if (!(await page.evaluate(() => matchMedia('(pointer:coarse)').matches))) throw new Error('touch emulation did not give (pointer:coarse)');
   try {
     await login(page);
     for (const [screen, fn] of SCREENS) {

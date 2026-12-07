@@ -9,6 +9,7 @@ function layoutLint() {
     { rule: 'wrap', sel: 'button\\.srow\\.two', why: 'YS: the Health/My connections row is two lines by design (name over the stats); (g) and (c) still check it' },
     { rule: 'wrap', sel: 'button\\.srow\\.all\\.wrap', why: 'YS: in the All table a name over 22 characters wraps under itself on purpose (studentRow adds .wrap) rather than being cut; (g) still checks for mid-word breaks' },
     { rule: 'tight', sel: '\\.pb\\b', why: 'YS: a progress bar (.pb) sits right under or over its own label by design (matched on sel | with)' },
+    { rule: 'overlap', sel: 'button\\.srow-ic \\| .*button\\.srow\\b', why: 'YS: the call icon sits over the row on purpose, in the empty 40 px last grid column the row keeps for it (7 Dec: first seen once the hard students had numbers)' },
     { rule: 'gap', sel: '> div\\.sh$', why: 'YS: a section heading (.sh) takes the --s5 (24 px) section space above it by design' },
   ];
   const out = [];
@@ -136,12 +137,28 @@ function layoutLint() {
   // (f) too tight: two neighbouring siblings, at least one drawn as a box (border/fill) or a control, under 4 px apart,
   // stacked (x ranges overlap) or side by side on one line (y ranges overlap). Touching rows of a list (0 px) count too.
   const drawn = (el) => { if (el.matches('button, input, select, textarea, .btn, .pill, .chip, .fc')) return true; const c = getComputedStyle(el); return parseFloat(c.borderTopWidth) > 0 || (c.backgroundColor !== 'rgba(0, 0, 0, 0)' && c.backgroundColor !== 'transparent'); };
+  // 7 Dec: a plain wrapper (no border/fill) is measured by the drawn boxes inside it, so controls in wrapper divs
+  // (the phone edit rows: .pe-row / #pe-st-*) are compared too; before, two undrawn siblings were skipped.
+  const inkMemo = new Map();
+  const inked = (el) => {
+    if (inkMemo.has(el)) return inkMemo.get(el);
+    let r = null, d = drawn(el);
+    if (d) r = el.getBoundingClientRect();
+    else for (const c of el.querySelectorAll('*')) {
+      if (!vis(c) || !drawn(c) || c.closest('svg')) continue;
+      const q = c.getBoundingClientRect(); if (q.width <= 2 || q.height <= 2) continue;
+      r = r ? { left: Math.min(r.left, q.left), top: Math.min(r.top, q.top), right: Math.max(r.right, q.right), bottom: Math.max(r.bottom, q.bottom) } : { left: q.left, top: q.top, right: q.right, bottom: q.bottom };
+      d = true;
+    }
+    if (r) r = { ...r, width: r.right - r.left, height: r.bottom - r.top, d };
+    inkMemo.set(el, r); return r;
+  };
   for (const box of all) {
     if (pinned(box)) continue;
-    const kids = [...box.children].filter((c) => vis(c) && !pinned(c) && getComputedStyle(c).position !== 'absolute' && !['BR', 'svg'].includes(c.tagName)).map((el) => ({ el, r: el.getBoundingClientRect() })).filter((k) => k.r.width > 2 && k.r.height > 2);
+    const kids = [...box.children].filter((c) => vis(c) && !pinned(c) && getComputedStyle(c).position !== 'absolute' && !['BR', 'svg'].includes(c.tagName)).map((el) => ({ el, r: inked(el) })).filter((k) => k.r && k.r.width > 2 && k.r.height > 2);
     for (let i = 1; i < kids.length; i++) {
       const A = kids[i - 1], Bk = kids[i], a = A.r, b = Bk.r;
-      if (!drawn(A.el) && !drawn(Bk.el)) continue;
+      if (!A.r.d && !Bk.r.d) continue;
       const xo = Math.min(a.right, b.right) - Math.max(a.left, b.left), yo = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       const g = xo > 2 && b.top >= a.bottom - 1 ? b.top - a.bottom : yo > 2 && b.left >= a.right - 1 ? b.left - a.right : null;
       // rows of one list (same tag and class) that touch read as one box with a rule between them
