@@ -849,6 +849,7 @@
   "GET /link/consents/snapshot",
   "GET /link/flows",
   "GET /link/hub",
+  "GET /link/hub/pick",
   "GET /link/intake",
   "GET /link/intake/row",
   "GET /link/lifegroups",
