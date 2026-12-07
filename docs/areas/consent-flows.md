@@ -57,6 +57,6 @@ Spec: 11.1 `docs/superpowers/specs/2026-11-21-consent-automation-design.md`.
 
 ## No consent mark buckets (rev 30, 2026-12-07)
 - Display only: `contactState`, DNC and phone visibility are unchanged. `noConsentBucket` (`dnc.ts`) puts each unmarked, non-graduated student in one bucket, first match wins: (1) leader row, or no row and only leader namesakes: `leader`; (2) matched active row with category Inactive and no attendance (svc+grp, this and last term): `inactive`; (3) matched active row: `needsConsent`; (4) no row and an active student namesake: `needsLink`; (5) no attendance: `notSeen`; (6) matched, attending: `needsConsent`; (7) else `needsLink`.
-- Namesakes = unmatched roster rows with the same `nameKey`; `nsId` is set only for no row and exactly one namesake.
+- Namesakes = unmatched roster rows with the same `nameKey`; `nsId` is set only for no row and exactly one namesake. Since 7 Dec most inactive namesakes link by themselves at the next roster push (`docs/areas/elvanto-link.md`, Inactive student rows link); what is left in Needs linking needs a manual Match.
 - `GET /students?nc=1` adds `nc {bucket, nsId?}` to unmarked rows for role admin only; every other reply is unchanged.
 - Category (roster `category`, migration 0067): set / null clears / absent keeps. `contactDetail.category` shows on the profile for admin and oversight (null for others).
