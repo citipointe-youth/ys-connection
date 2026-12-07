@@ -15090,19 +15090,29 @@ function _ikHoldText(h, d) {
   if (t === 'Parent mobile needs fixing') { // T12 (2026-10-21): the plan's Set mobile extra fixes it from the parent's form
     const x = ((d && d.extras) || []).find((s) => s.action === 'setField' && s.field === 'mobile' && s.state !== 'done');
     return "The parent's mobile in Elvanto isn't a valid 04 number, so the consent text can't be sent. " + (x
-      ? 'Press the Set mobile button below to use ' + fmtPhone(x.value) + ' from their form.'
+      ? 'Press Set mobile below to use ' + fmtPhone(x.value) + ' from their form.'
       : "The parent's form has no valid 04 number either. Ask the parent for it, then fix it on their profile in Elvanto.");
   }
   if (t === 'Location/Demographic not on the form') return "Couldn't find Location and Demographic on " + _ikPoss(n.parent, 'parent') + ' profile form, so nothing will be changed there. Set them in Elvanto, then press Refresh.';
   return IK_HOLD[t] || t;
 }
-// Every hold as a sentence, minus the ones a question below already asks.
-function _ikHoldLines(d) {
+// Every hold as a sentence, minus the ones a question below already asks. _ikHoldRows keeps the hold beside its sentence.
+function _ikHoldRows(d) {
   const asked = ((d && d.verdicts) || []).map((v) => v.role), F = (d && d.forms) || {};
   return ((d && d.holds) || []).filter((h) => !(IK_VERDICT_HOLDS.includes(h.text) && asked.includes(h.role))).map((h) => {
     const pre = F.student && F.parent && (h.role === 'student' || h.role === 'parent') ? (h.role === 'student' ? 'Student: ' : 'Parent: ') : '';
-    return pre + _ikHoldText(h, d);
+    return { h, text: pre + _ikHoldText(h, d) };
   });
+}
+function _ikHoldLines(d) { return _ikHoldRows(d).map((r) => r.text); }
+// C6: the Elvanto link under a hold about a profile or a form, so the fix is one tap away. Links come only from d.links (no URL is built here);
+// no matching link = nothing drawn. Profile holds: the profile of the hold's role (no role: both). Form holds: the first form link that exists.
+function _ikHoldLinks(h, d) {
+  const t = String((h && h.text) || ''), ls = ((d && d.links) || []).filter((l) => Array.isArray(l) && /^https:\/\//.test(String(l[1] || '')));
+  const labs = ['Parent mobile needs fixing', 'Saved before, not in Elvanto now', 'Profile archived'].includes(t) ? (h.role === 'parent' ? ['Parent profile'] : h.role === 'student' ? ['Student profile'] : ['Student profile', 'Parent profile'])
+    : t === 'Waiting for parent form' ? ['Parent form', 'Student form'] : t === 'Late consent form' ? ['Consent form'] : [];
+  const hit = labs.map((lab) => ls.find((l) => String(l[0]).indexOf(lab) === 0)).filter(Boolean), out = /profile/.test(labs[0] || '') ? hit : hit.slice(0, 1);
+  return out.length ? `<div class="lk-d">${out.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener" onclick="return _extOpen(event,this.href)">${esc(String(l[0]).split(' · ')[0])}</a>`).join(' · ')}</div>` : '';
 }
 // The one status line at the top of a family (or a consent student).
 function _ikNext(det, d) {
@@ -15113,7 +15123,7 @@ function _ikNext(det, d) {
   // I9b: holds the phone can answer (a verdict, a parent-form pick, Keep as is); any other hold is fixed in Elvanto.
   const app = IK_VERDICT_HOLDS.concat(['Check the match', 'Siblings share one parent form', 'Waiting for parent form', 'Fix the flagged items', 'Picked profile no longer matches']);
   { const lt = hs.length === 1 && _hubLate(d); if (lt && lt.next) return lt.passed ? 'On hold in the console:' : 'On hold for the next check:'; }
-  if (hs.length && hs.every((h) => !app.includes(h.text))) return 'Fix in Elvanto, then Refresh:';
+  if (hs.length && hs.every((h) => !app.includes(h.text))) return 'Fix in Elvanto, then Refresh. Fixes in Elvanto clear here at the next check (a few minutes).';
   if (!_ikHoldLines(d).length) return 'Before this ' + who + ' can be saved, answer ' + (hs.filter((h) => IK_VERDICT_HOLDS.includes(h.text)).length > 1 ? 'both questions' : 'the question') + ' below.';
   return 'Before this ' + who + ' can be saved:';
 }
@@ -15666,7 +15676,11 @@ function _ikFamilyPage() {
 function _ikHead(det, st, d) {
   const row = det.row || {}, nx = d ? _ikNext(det, d) : '';
   return `<div class="card"><div class="lk-svc-t">${esc(row.title)}</div>` + (nx ? `<div class="lk-d">${esc(nx)}</div>` : '')
-    + (d ? _ikHoldLines(d) : []).map((t) => `<div class="lk-st ${t.includes('No parent form yet') ? 'wait' : 'bad'}">${esc(t)}</div>`).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
+    + (d ? _ikHoldRows(d) : []).map((r) => {
+      const sm = r.h.text === 'Parent mobile needs fixing' ? _ikAlone(d).findIndex((s) => s.action === 'setField' && s.field === 'mobile') : -1; // C6: Set mobile sits under its own hold too
+      return `<div class="lk-st ${r.text.includes('No parent form yet') ? 'wait' : 'bad'}">${esc(r.text)}</div>` + _ikHoldLinks(r.h, d)
+        + (sm >= 0 ? `<button type="button" class="btn btn-secondary btn-sm"${_ikTextBlock(det, _ik().list, st) ? ' disabled' : ''} onclick="_ikOneOpen(${Number(sm)})">Set mobile</button>` : '');
+    }).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
 }
 // Consent automation R3b (rev 25): "Check and save again" for a step the console saved before and Elvanto doesn't show now. Only
 // the writers that are safe to repeat; the console re-reads Elvanto first and sends once only if it is still missing. Same list as

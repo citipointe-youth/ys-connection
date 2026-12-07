@@ -28,7 +28,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   // consent hub landing (2026-10-23)
   '_ikMisRow', '_hubPage', '_hubBodyHtml', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
   '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
-  '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
+  'fmtPhone', '_ikHoldRows', '_ikHoldLinks', '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
 const HTML = loadIndexHtml();
 const BODY = SITE_TIME_SRC + '\n' + FNS.map((n) => extractFn(HTML, n)).join('\n');
 const CONSTS = [/^const IK_FIX = \[[^\]]*\];/m, /^const IK_HOLD = \{[\s\S]*?\n\};/m, /^const IK_VERDICT_HOLDS = \[[^\]]*\];/m,
@@ -743,5 +743,59 @@ describe('consent hub: mismatch rows and lookups, called directly', () => {
     const x: any = { kind: 'mismatches', since: now };
     f._ikLkApply(x, { status: 'failed', reason: 'unreadable' }, now);
     expect(x.msg).toBe("Couldn't read the answer. Search again.");
+  });
+});
+
+// Admin handover L3-2 (C6): holds point at the thing to fix.
+describe('L3-2 hold links and Set mobile under the hold (C6)', () => {
+  const B = 'https://x.example/admin/';
+  const LKS = [['Student form · Fri 9 Oct', B + 'forms/form_submission/?id=1'], ['Student profile', B + 'people/person/?id=2'], ['Parent profile', B + 'people/person/?id=3'], ['Consent form', B + 'forms/form_submission/?id=4']];
+  const head = (d: any) => { const e = makeEnv(); return e.fns._ikHead(DET({}, d), ST(), d) as string; };
+  const holdDiv = (h: string, text: string) => { const m = new RegExp('<div class="lk-st [a-z]+">[^<]*' + text + '[^<]*</div>(<div class="lk-d">.*?</div>)?').exec(h); return m ? m[0] : ''; };
+  it('profile holds show the matching profile link under the hold', () => {
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }, { role: 'student', text: 'Saved before, not in Elvanto now' }, { role: 'student', text: 'Profile archived' }], links: LKS });
+    const h = head(d);
+    expect(holdDiv(h, 'mobile in Elvanto')).toContain('>Parent profile</a>');
+    expect(holdDiv(h, 'mobile in Elvanto')).toContain(B + 'people/person/?id=3');
+    expect(holdDiv(h, 'The console saved this before')).toContain('>Student profile</a>');
+    expect(holdDiv(h, 'This profile is archived')).toContain('>Student profile</a>');
+    expect(holdDiv(h, 'This profile is archived')).not.toContain('Parent profile');
+    expect(h).toContain('onclick="return _extOpen(event,this.href)"');
+  });
+  it('form holds show the form link: Waiting for parent form -> the student form, Late consent form -> the consent form', () => {
+    const d = DETAIL({ holds: [{ role: 'pair', text: 'Waiting for parent form' }, { role: 'student', text: 'Late consent form' }], links: LKS });
+    const h = head(d);
+    expect(holdDiv(h, 'No parent form yet')).toContain('>Student form</a>');
+    expect(holdDiv(h, 'The consent form came in after')).toContain('>Consent form</a>');
+  });
+  it('links come only from d.links: a missing link renders nothing, and a bad scheme never renders', () => {
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }, { role: 'student', text: 'Profile archived' }], links: [['Student profile', 'javascript:alert(1)']] });
+    const h = head(d);
+    expect(h).not.toContain('<a ');
+    expect(h).not.toContain('javascript:');
+    expect(holdDiv(h, 'This profile is archived')).not.toContain('<div class="lk-d">');
+  });
+  it('a link label is escaped', () => {
+    const d = DETAIL({ holds: [{ role: 'student', text: 'Profile archived' }], links: [['Student profile <b>x</b>', B + 'p']] });
+    expect(head(d)).not.toContain('<b>x</b>');
+  });
+  it('Set mobile also renders under "Parent mobile needs fixing", and the hold says Press Set mobile below', () => {
+    const extras = [{ key: 'k1', action: 'setField', role: 'parent', field: 'mobile', value: '0412345678', state: 'todo', text: "Set Jo Nguyen's mobile to 0412 345 678" }];
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }], extras, links: LKS });
+    const h = head(d), t = strip(h);
+    expect(t).toContain('Press Set mobile below to use 0412 345 678 from their form.');
+    expect(t).not.toContain('Press the Set mobile button');
+    expect(h).toMatch(/<button[^>]*onclick="_ikOneOpen\(0\)"[^>]*>Set mobile<\/button>/);
+    expect(h.indexOf('_ikOneOpen(0)')).toBeGreaterThan(h.indexOf('valid 04 number'));
+  });
+  it('no Set mobile extra: no button under the hold', () => {
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }], extras: [], links: LKS });
+    expect(head(d)).not.toContain('_ikOneOpen');
+  });
+  it('_ikNext adds the clear-at-next-check sentence after Fix in Elvanto, then Refresh', () => {
+    const e = makeEnv();
+    const d = DETAIL({ status: 'needs-you', holds: [{ role: 'student', text: 'Linked profile unclear' }] });
+    const t = e.fns._ikNext({ row: { status: 'needs-you' } }, d);
+    expect(t).toBe('Fix in Elvanto, then Refresh. Fixes in Elvanto clear here at the next check (a few minutes).');
   });
 });
