@@ -22,7 +22,7 @@ function body(draft: any, open?: Record<string, boolean>) {
   const src = fns.map((n) => extractFn(HTML, n)).join('\n');
   return new Function('__env', `with (__env) { ${src}\n return _youthSetupBody({}, [{ role: 'admin' }, { role: 'quad' }]); }`)(scope) as string;
 }
-const cards = (h: string) => [...h.matchAll(/<div class="drop card( open)?" id="su-(\w+)">/g)].map((m) => m[2] + (m[1] ? ':open' : ''));
+const cards = (h: string) => [...h.matchAll(/<div class="drop card su-card( open)?" id="su-(\w+)">/g)].map((m) => m[2] + (m[1] ? ':open' : ''));
 
 describe('L6 Youth Setup trimmed', () => {
   const cfg = MinistryConfigSchema.parse({});

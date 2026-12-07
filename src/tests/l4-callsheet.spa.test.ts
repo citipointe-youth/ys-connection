@@ -32,6 +32,12 @@ describe('L4 T5 call sheet', () => {
     expect(h.indexOf('F0400000001')).toBeLessThan(h.indexOf('F0400000002'));
     expect(h).toContain('href="tel:0400000001"');
   });
+  it('7 Dec: Edit phone top right opens the profile; none for a DNC student', () => {
+    const h = mk()._callSheetHtml(S1);
+    expect(h).toContain(`onclick="closeModal();_stuOpen('s1')">Edit phone</button>`);
+    expect(h.indexOf('Edit phone')).toBeLessThan(h.indexOf('call-row'));
+    expect(mk()._callSheetHtml({ ...S1, dnc: true })).not.toContain('Edit phone');
+  });
   it('callSheet finds the student and opens the sheet', () => {
     const f = mk();
     f._sS.students.push(S1);

@@ -491,6 +491,7 @@ html{-webkit-tap-highlight-color:transparent}
 .drop-chev{display:inline-block;line-height:1;transition:transform .2s}
 .drop.open > .drop-head .drop-chev{transform:rotate(90deg)}
 .drop-head{min-height:44px;box-sizing:border-box} /* a 44px tap strip: the card padding around a 19px head did not respond (QA MOB-8) */
+.su-card{padding:0}.su-card>.drop-head{min-height:0;padding:10px var(--s4)}.su-card>.drop-head .sh{font-size:var(--f-15);color:var(--ink)}.su-card>.drop-body{padding:0 var(--s4) var(--s4)} /* 7 Dec: Youth Setup heads, bigger text, smaller box; the padded head is the tap strip */
 .qcard.drop.open{grid-column:1/-1;max-width:480px;width:100%}
 .qcard.g79{--qc:var(--girl)}.qcard.b79{--qc:var(--guy)}
 .qcard.g1012{--qc:var(--girl-2)}.qcard.b1012{--qc:var(--guy-2)}
@@ -996,6 +997,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .ct-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
 .ct-ok{background:var(--ok)}.ct-wait{background:var(--warn)}.ct-none{background:var(--ink-3)}.ct-dnc{background:var(--bad)}
 .pe-row{display:flex;align-items:center;gap:8px}
+.pe-list .pe-row{margin-bottom:6px} /* 7 Dec: the profile's stacked phone rows (number, edit input, number) never touch */
 .lk-tick{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}.lk-tick-sp{width:22px;flex:none}
 .lk-selall{font-size:13px;margin:2px 0 8px;min-height:36px;color:var(--ink-2)}
 .lk-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px}.lk-bulk>span{flex:1;font-weight:700;font-size:14px}
@@ -1103,6 +1105,7 @@ button.rc-go{padding:0;text-align:left}
 /* L6 START */
 .adm-tabs{display:flex;gap:4px;margin-bottom:var(--s3)}
 .adm-tabs .tbbtn{flex:1 1 0;padding:0 8px;white-space:nowrap}
+@media(pointer:coarse){.adm-tabs .tbbtn{min-height:26px}} /* 7 Dec (Tom): about 25% taller on the phone (was 19-22 px by content, rows uneven); desktop keeps its 32 px */
 @media(max-width:599.98px){.adm-tabs{flex-wrap:wrap}.adm-tabs .tbbtn{flex:1 1 40%}}
 @media(min-width:600px){.adm-tabs{max-width:720px}}
 @media(min-width:1024px){.adm-tabs{max-width:1000px}}
@@ -3618,7 +3621,9 @@ function _callSheetHtml(s) {
   const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim();
   const fn = s.firstName;
   const num = (label, raw, isParent) => raw ? `<div class="li-sub" style="margin-top:8px"><b>${label}</b> ${esc(fmtPhone(raw))}</div>${_callRowHtml(raw, fn, isParent)}` : '';
-  return `<div class="mo-title">${esc(nm)}</div>${dncBanner(s)}`
+  // 7 Dec: Edit phone opens the profile, where each number has its Edit (that sheet knows if this login may edit).
+  const ed = s.dnc ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();_stuOpen('${s.id}')">Edit phone</button>`;
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px"><div class="mo-title" style="flex:1;margin:0">${esc(nm)}</div>${ed}</div>${dncBanner(s)}`
     + num('Mobile', s.mobile, false) + num('Parent' + (s.parentName ? ' · ' + esc(s.parentName) : ''), s.parentPhone, true);
 }
 function callSheet(id) {
@@ -6783,7 +6788,7 @@ function _sdPhonesHtml(s) {
   }
   const row = (lbl, raw, f) => `<div class="pe-row">${num(lbl, raw) || `<span class="lk-d">${lbl}: none</span>`}<button type="button" class="btn btn-secondary btn-sm" aria-label="Edit ${lbl} number" data-f="${f}" onclick="_peOpen(this.dataset.f)">Edit</button></div><div id="pe-st-${f}">${_peSlotHtml(s, f)}</div>`;
   const rows = row('Mobile', s.mobile, 'mobile') + row('Parent', s.parentPhone, 'parentPhone');
-  return `<div style="margin-bottom:14px">${rows}</div>`;
+  return `<div class="pe-list" style="margin-bottom:14px">${rows}</div>`;
 }
 // L2-SPA T4 (L2-design 5.5, T-1, IA-23): phone edit. Posted straight to /link/batch, online only: never the persisted link
 // queues (_lkPush/_ikPost keep clear text in localStorage) and never storage. The typed number lives in the input and one local
@@ -8495,13 +8500,13 @@ function _setupRerender() { renderAdminView(_adminData.settings, _adminData.user
 // own onclick and toggles the card open/closed.
 function _setupCard(id, title, bodyHtml, headerActionHtml) {
   const open = !!_setupOpen[id];
-  return `<div class="drop card${open ? ' open' : ''}" id="su-${id}">
+  return `<div class="drop card su-card${open ? ' open' : ''}" id="su-${id}">
     <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_setupToggle('${id}')">
       <span class="drop-chev" style="font-size:var(--f-13)">›</span>
       <div class="sh" style="margin:0;border-bottom:none;flex:1">${esc(title)}</div>
       ${headerActionHtml || ''}
     </div>
-    <div class="drop-body" style="margin-top:10px">${bodyHtml}</div>
+    <div class="drop-body" style="margin-top:2px">${bodyHtml}</div>
   </div>`;
 }
 // Simple English pluralisation for the small-group term (e.g. "Lifegroup" ->
@@ -19369,7 +19374,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v196';
+const BUILD = 'ysc-v197';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
