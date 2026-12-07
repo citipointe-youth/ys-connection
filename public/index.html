@@ -9285,34 +9285,38 @@ let _arLast; // undefined = not asked, null = loading or unavailable, else { sav
 function _arAsk() {
   if (_arLast !== undefined) return;
   _arLast = null;
-  API.get('/link/hub').then((r) => { _arLast = (r && r.autoRun) || {}; if (_adminTab === 'youthsetup') _setupRerender(); }).catch(() => {});
+  API.get('/link/hub').then((r) => { _arLast = (r && r.autoRun) || {}; if (_adminTab === 'youthsetup') _setupRerender(); }).catch(() => { _arLast = undefined; }); // the next render asks again
 }
 function _arTimes() { return Array.from({ length: 96 }, (_, i) => String(i >> 2).padStart(2, '0') + ':' + ['00', '15', '30', '45'][i & 3]); }
 // Off + the 96 quarter hours; `first` (07:30 for Auto-record) is offered right after Off while the setting is Off.
 function _arSel(kind, at, first) {
   const ts = _arTimes(), order = !at && first ? [first].concat(ts.filter((t) => t !== first)) : ts;
-  return `<select class="fi" style="width:auto" id="ar-${kind}" aria-label="${kind === 'save' ? 'Auto-save to Elvanto' : 'Auto-record consent'} time" onchange="_setupSet('autoRun.${kind}.at', this.value || null)">`
+  return `<select class="fs" style="width:auto" id="ar-${kind}" aria-label="${kind === 'save' ? 'Auto-save to Elvanto' : 'Auto-record consent'} time" onchange="_setupSet('autoRun.${kind}.at', this.value || null)">`
     + `<option value=""${at ? '' : ' selected'}>Off</option>` + order.map((t) => `<option value="${t}"${t === at ? ' selected' : ''}>${t}</option>`).join('') + '</select>';
 }
-function _arLastLine(kind, r) {
+function _arLastLine(kind, r, textOn) {
   if (!r) return '';
-  const c = r.counts || {}, day = _lkDay(r.date);
-  if (r.state === 'skipped') return (r.skippedBy ? 'Skipped by ' + r.skippedBy : 'Skipped') + ' ' + _siteHHMM(Date.parse(r.at));
-  if (r.state === 'missed') return "Didn't run (no check-in from the church PC)";
-  if (r.state === 'failed') return day + ': did not finish';
-  if (r.state === 'done') return day + ': ' + (kind === 'save' ? (c.saved || 0) + ' saved, ' + (c.texted || 0) + ' texted' : (c.saved || 0) + ' recorded');
-  return day + ': in progress';
+  const c = r.counts || {}, day = _lkDay(r.date) + ': ', t = Date.parse(r.at), fin = isFinite(t);
+  if (r.state === 'skipped') return day + 'skipped' + (r.skippedBy ? ' by ' + r.skippedBy : '') + (fin ? ' at ' + _siteHHMM(t) : '');
+  if (r.state === 'missed') return day + 'did not run (the church PC did not check in)';
+  if (r.state === 'done') return day + (kind === 'save' ? (c.saved || 0) + ' saved' + (textOn ? ', ' + (c.texted || 0) + ' texted' : '') : ((c.saved || 0) - (c.assumed || 0)) + ' recorded, ' + (c.assumed || 0) + ' assumed');
+  if (r.state === 'failed' || (fin && Date.now() - t > 3 * 3600e3)) return day + 'did not finish. Check Is it working?'; // an open row older than 3 h never finished (the kind was turned Off, or the PC went away)
+  return day + 'in progress';
 }
 function _arSetHtml(md, cfg) {
   if (!md || md.intakeAdmin !== 'on') return '';
   _arAsk();
   const ar = (cfg && cfg.autoRun) || {}, sv = ar.save || {}, rc = ar.record || {}, last = _arLast || {};
-  const note = (k) => { const t = _arLastLine(k, last[k]); return t ? `<div class="help-text" style="margin:0 0 6px 28px">${esc(t)}</div>` : ''; };
+  const note = (k) => { const t = _arLastLine(k, last[k], !!sv.text); return t ? `<div class="help-text" style="margin:0 0 6px 28px">${esc(t)}</div>` : ''; };
   const row = (inner) => `<div class="fg" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 4px 28px">${inner}</div>`;
-  return row(`<label class="fl" for="ar-save" style="margin:0">Auto-save to Elvanto</label>${_arSel('save', sv.at, '')}`)
-    + `<label class="fg" style="display:flex;align-items:center;gap:8px;margin:0 0 4px 28px${sv.at ? ';cursor:pointer' : ';opacity:.7'}"><input type="checkbox" id="ar-text" ${sv.text ? 'checked' : ''} ${sv.at ? '' : 'disabled'} onchange="_setupSet('autoRun.save.text', this.checked)"> <span>Also text the parents</span></label>`
+  const help = (t) => `<div class="help-text" style="margin:0 0 6px 28px">${esc(t)}</div>`;
+  return row(`<label class="fl" for="ar-save" style="margin:0">Auto-save to Elvanto</label>${_arSel('save', sv.at, '19:45')}`)
+    + help("Saves the week's ready new youth to Elvanto at this time on the service day. You get a push with a Skip 15 min before.")
     + note('save')
+    + `<label class="fg" style="display:flex;align-items:center;gap:8px;margin:0 0 4px 28px${sv.at ? ';cursor:pointer' : ';opacity:.7'}"><input type="checkbox" id="ar-text" ${sv.at && sv.text ? 'checked' : ''} ${sv.at ? '' : 'disabled'} onchange="_setupSet('autoRun.save.text', this.checked)"> <span>Also text the parents</span></label>`
+    + (sv.at ? '' : help('Pick a time first.'))
     + row(`<label class="fl" for="ar-record" style="margin:0">Auto-record consent</label>${_arSel('record', rc.at, '07:30')}`)
+    + help("Records consent for the week's ready rows at this time on the service day. One push with the result.")
     + note('record');
 }
 // The consentweek sheet: the run's state line + Skip (an Auto-save only; Auto-record has no Skip), and the need-a-look rows first.
@@ -9326,14 +9330,15 @@ function _arSheetHtml(w) {
   const at = (((S.settings || {}).ministryConfig || {}).autoRun || {}).save;
   const busy = r.state === 'running' || r.state === 'saved';
   if (!busy && !(at && at.at)) return ''; // turned Off since the push: the row just ages out
-  return `<div class="lk-mt" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>${esc(busy ? 'Running' : 'Auto-save at ' + at.at)}</span>`
-    + `<button type="button" class="btn btn-secondary btn-sm" onclick="_arSkip(${_icJs(w.date)})">Skip</button></div>`;
+  if (busy) return `<div class="lk-mt"><span>Running</span></div>`; // too late to skip: text only
+  return `<div class="lk-mt" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>${esc('Auto-save at ' + at.at)}</span>`
+    + `<button type="button" class="btn btn-secondary btn-sm" onclick="_arSkip(${_icJs(w.date)})">Skip auto-save</button></div>`;
 }
 async function _arSkip(date) {
   closeModal();
   try {
     const r = await API.post('/link/auto-run/skip', { kind: 'save', date });
-    toast(r && r.state && r.state !== 'skipped' ? 'Too late to skip: it is ' + r.state + '.' : r && r.notStopped ? 'Skipped. ' + r.notStopped + ' could not be stopped.' : 'Skipped. Nothing more will be sent.');
+    toast(r && r.state && r.state !== 'skipped' ? (r.state === 'running' || r.state === 'saved' ? 'Too late to skip: the run has started.' : 'Nothing to skip.') : r && r.notStopped ? 'Skipped. ' + r.notStopped + ' could not be stopped.' : 'Skipped. Nothing more will be sent.');
   } catch (e) { if (!e || e.status !== 404) toastErr((e && e.message) || "Couldn't skip. Try again."); } // 404: no run for that date, nothing to say
   _hubLoad(true);
 }
@@ -16346,13 +16351,18 @@ async function _hubBulkOpen(kind, wk, cw) {
 // Consent automation (2026-11-21): the "This week" sheet. The Fri 19:45 push opens it for that Friday's intake (Save all, then
 // Text all once the saves land), the Fri 06:30 push for that Friday's consents (Save all: record, assume, move). Counts only;
 // held rows are never in a bulk list (the server picker takes ready rows only). One Run = the confirm for every step it lists (R4).
+// One test for "this row needs a look on that date" (not the waiting ones); the counts and the named list both use it.
+function _cwHeld(x, date) {
+  const r = x && x.row;
+  return !!r && x.date === date && r.status === 'needs-you' && !String(r.reason || '').startsWith('Waiting for replies until');
+}
 function _cwCounts(mode, date) {
   const c = { save: 0, text: 0, record: 0, assume: 0, move: 0, held: 0, holds: {}, unclear: 0, nearPurge: 0 };
   if (mode === 'intake') { c.save = _hubBulkAt('save', date).n; c.text = _hubBulkAt('text', date).n; }
   else { const b = _hubBulkAt('consent', date); c.move = b.n; c.assume = b.assume; c.record = b.n - b.assume; }
   for (const f of _hubM().fams) for (const k of f.kids) {
     const x = k[mode], r = x && x.row;
-    if (!r || x.date !== date || r.status !== 'needs-you' || String(r.reason || '').startsWith('Waiting for replies until')) continue;
+    if (!_cwHeld(x, date)) continue;
     const why = r.reason || 'Needs a look';
     c.held++; c.holds[why] = (c.holds[why] || 0) + 1;
     if (why === 'Saved before, not in Elvanto now') c.unclear++; // the STUCK hold (_ikWhy)
@@ -16365,7 +16375,7 @@ function _cwLook(mode, date) {
   const out = [];
   for (const f of _hubM().fams) for (const k of f.kids) {
     const x = k[mode], r = x && x.row;
-    if (r && x.date === date && r.status === 'needs-you' && !String(r.reason || '').startsWith('Waiting for replies until')) out.push({ name: k.name || r.title, why: r.reason || 'Needs a look' });
+    if (_cwHeld(x, date)) out.push({ name: k.name || r.title, why: r.reason || 'Needs a look' });
     else if (k.mis) out.push({ name: k.name || (k.mis.row && k.mis.row.name), why: 'Form does not match Elvanto' });
   }
   return out;
@@ -16374,7 +16384,7 @@ function _cwOpen(mode, date) {
   go('link-intake');
   const I = _ik();
   I.cw = { mode, date, show: true };
-  if (I.hub) _cwSheet();
+  if (I.hub && Date.now() - I.hub.at < 5000) _cwSheet(); // a warm copy may lack the run line: otherwise show stays true and the load that go() starts draws it
 }
 function _cwSheet() {
   const I = _ik(), w = I.cw;
@@ -16575,29 +16585,6 @@ async function _ikAnswersSave() {
   if (!ok) return; // not saved: the toast already said why; stay on the form
   toast(title ? 'Answers noted for ' + title : 'Answers noted'); // I9b: no Elvanto write, so not "saved"
   if (_still(h)) navBack(); // C-B1: a late reply never pops whatever screen the user moved to
-}
-// Ready rows Save all may take: nothing of theirs open, and no save already sent / unclear / practice.
-function _ikReadyRows(list) {
-  return ((list && list.rows) || []).filter((r) => {
-    if (r.status !== 'ready' || (r.actions || []).some(_ikOpenAct)) return false;
-    const s = (r.actions || []).find((a) => a && (a.type === 'intakeSave' || a.type === 'consentSave') && a.status !== 'cancelled');
-    return !s || s.status === 'refused';
-  });
-}
-// dets = GET /link/intake/row replies. Same gate as the one-at-a-time Save (_ikSaveBlock); blocked rows are skipped.
-function _ikSaveAllItems(dets, date, type, list, st) {
-  const items = [], skipped = [], whys = [];
-  for (const det of dets || []) {
-    const row = det && det.row;
-    if (!row) continue;
-    const why = _ikSaveBlock(det, list, st);
-    if (why) { skipped.push(row.title); whys.push(_ikSkipLabel(det, why)); continue; }
-    const keys = _ikTodo(det.detail).map((s) => s.key);
-    const was = (det.detail && det.detail.outcome) || '';
-    items.push({ key: row.key, title: row.title, outcome: was, assume: was === 'No reply: assume consent',
-      payload: type === 'consentSave' ? { date, row: row.key, confirmed: keys } : { date, row: row.key, confirmed: keys, one: false } });
-  }
-  return { items, skipped, whys };
 }
 // 3 Dec: when a bulk run skips EVERY row, the toast says why: grouped, counts only (static wording, never a name).
 function _ikSkipLabel(det, why) {

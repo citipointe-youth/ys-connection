@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_navRoute', '_hubBulkAt', '_cwCounts', '_cwLook', '_cwOpen', '_cwSheet', '_cwRun', '_cwNext', '_arSheetHtml', '_icJs'];
+const FNS = ['esc', '_navRoute', '_hubBulkAt', '_cwHeld', '_cwCounts', '_cwLook', '_cwOpen', '_cwSheet', '_cwRun', '_cwNext', '_arSheetHtml', '_icJs'];
 const BODY = FNS.map((n) => extractFn(HTML, n)).join('\n');
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const D = '2026-11-27';
@@ -16,7 +16,7 @@ function env(o: { bulk?: Record<string, any[]>; kids?: any[]; nearPurge?: number
   // the rows given per kind become the server's per-date counts
   const bulk: any = {};
   for (const [k, xs] of Object.entries(o.bulk || {})) for (const [, x] of xs as any[]) { const e = ((bulk[k] ??= {})[x.date] ??= { n: 0, assume: 0 }); e.n++; if (x.row.outcome === 'No reply: assume consent') e.assume++; }
-  const I: any = { nearPurge: o.nearPurge || 0, hub: o.hub === false ? null : { lists: {}, bulk } };
+  const I: any = { nearPurge: o.nearPurge || 0, hub: o.hub === false ? null : { lists: {}, bulk, at: Date.now() } };
   const f = new Function('ARGS', `
     const { calls, I, o } = ARGS;
     const history = { replaceState: () => {} }, location = { search: '', pathname: '/' };
