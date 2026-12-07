@@ -9,6 +9,7 @@ import {
   InMemoryNoticeRepository,
   InMemoryNoticePushRepository,
   InMemoryAlertSendRepository,
+  InMemoryAutoRunRepository,
   InMemoryConnectionRepository,
   InMemoryServiceSessionRepository,
   InMemoryServiceAttendanceRepository,
@@ -31,6 +32,7 @@ import {
   SupabaseNoticeRepository,
   SupabaseNoticePushRepository,
   SupabaseAlertSendRepository,
+  SupabaseAutoRunRepository,
   SupabaseConnectionRepository,
   SupabaseServiceSessionRepository,
   SupabaseServiceAttendanceRepository,
@@ -341,6 +343,7 @@ export async function buildContainer(): Promise<Container> {
   const idCheck = makeIdCheckService({ repo: idChecks, leaders, users, connections, students, settings });
   const notice = makeNoticeService(notices, settings, undefined, { subs: noticePush, users, leaders, errorLog });
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
+  const autoRuns = useSupabase ? new SupabaseAutoRunRepository(sql) : new InMemoryAutoRunRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
     makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }),
