@@ -58,6 +58,7 @@ Console writes (only these):
 - `src/notify/email.js` `send()`: on success `state.saveMerged({ mail: { ok:true, at, code:null, since:null } })`; on failure `{ ok:false, at, code: auth|sender|other (from _describeError), since: previous.since || at }`. Wrapped in try/catch: a state write failure never changes what `send()` throws or returns.
 - `scripts/update.js`: sticky failure stamps on the journal: the swap-failed path (line ~516, before `defer('swap-failed')`) sets `failedAt = now, failedCode = 'swap-failed'`; the `rolled-back` (425), `broken` (420) and `stage-failed` (231) paths set the same pair with their kind. Only a successful install clears them: `commit()` (~390, kind `applied`) and the `installed` path (490). `checked` and `deferred` leave them alone.
 
+Ruling: runs are read with `recentRuns(state, 100)`; a noop or custom weekly entry counts as "ran" (so legitimate skip weeks never raise `console-friday-missing`); notes parse watchdog, then signal, then category (review #5, #23).
 Ruling: one sticky pair `failedAt` / `failedCode` on the update journal for all four failure kinds (review #4), not `swapFailedAt` alone; `checked`/`deferred` never clear it.
 
 Ruling: no new console file; `healthNow()` lives in `ys-link.js` beside `claimBody`, and the mail record rides the existing `state.json` via `saveMerged`.
@@ -80,6 +81,7 @@ Ruling: no new console file; `healthNow()` lives in `ys-link.js` beside `claimBo
 - Memory seed: the demo console row gets no `health` (fresh memory = "Not reported yet"); the review fake console sends it (tests, 5).
 
 Ruling: health is stored on the existing `link_console` row (one jsonb column), not a new table; coalesce keeps the last report between claims, and every reader (status, sweepStale, push) ignores it while the console's `linkRev < 32` (review #12).
+Ruling: migration 0070 does drop and add of the kind check in one `alter table` statement, as 0063 did (review #21).
 Ruling: `consoleVersion` joins the admin-only part of `status()` for the Console version row (review #6); test in `link.service.test.ts`.
 Ruling: oversight logins do not get `health` (BUILD-DESIGN: admin logins only), even though `status()` treats oversight as a boss elsewhere.
 
@@ -139,6 +141,7 @@ Header (one line, coloured by the worst row):
 
 Problem rows (bad, warn, off) always show; ok rows fold under `<details><summary>Show all checks ({n} ok)</summary>`. With no problem rows the fold reads "Nothing to fix. Show all checks" (same words as System check).
 
+Ruling: the Console version ok copy is "{version}. Last update OK.", not "Up to date", because the console does not know whether a newer tag exists (review #22).
 Ruling: six rows (Church PC, Friday run, Alert email, Tuesday digest, Console version, Needs you). The verdict's consent backlog, unmatched and auto-run rows are left out: the first two are already lines in Needs you, auto-run is Off live and has its own Youth Setup state. Deletion wins ties.
 Ruling: no "next run" text and no who-to-call text anywhere in the panel; the only pointer is "See the error log below", which is on the same tab.
 Ruling: when Church PC is offline, the four health rows keep their last values but their dots turn `off` and they gain " (last report)"; stale data is never shown as green (verdict Black hat).
@@ -228,6 +231,7 @@ Build (the ruled A-?3, gap-filler only):
 
 Ruling: YS dates are a separate `ysSent` list used only inside `[lo, hi]` (review #1 b, d): they can clear "No dated record" and can never create or keep a hold.
 Ruling: source window is the 14-day intake outbox, not 8 weeks (review #1 e); reply capped at 200 rows, newest first, with `truncated`.
+Ruling: `/sync/texts` returns `sent` rows only, dated by `resultAt` in the site time zone; the console treats any non-2xx or schema-failing JSON as an empty list (review #16).
 Ruling: a small endpoint, not a claim-reply field, so the rows are not sent on every poll.
 Ruling: the hub copy for the passed late hold says only "Check Elvanto. A late text can't be assumed from the app."; it no longer points at the console PC and promises no automatic clear.
 
@@ -255,12 +259,14 @@ One line, class `ik-line`, on each existing confirm, placed above the buttons:
 - Single save sheet (`_ikSheetHtml` callers 15524, 15532): consent: "Writes to Elvanto. Records consent for 1. Can't be undone from the app."; family: "Writes to Elvanto. Can't be undone from the app."
 - Decline (`_hubDeclAsk` 16167) and Approve/Decline in Elvanto (16992): "Writes to Elvanto. Can't be undone from the app."
 - Inactive choices: the existing confirm in `_hubChoiceAsk` (index.html:16111, choices from `HUB_CHOICE` ~16075) gets "Writes to Elvanto. Can't be undone from the app." as a third `ik-line`.
+Ruling: the Inactive choices confirm is `_hubChoiceAsk` (review #19).
 Ruling: one shared constant `IK_UNDO = "Can't be undone from the app."`; no new controls.
 
 ### C6 holds, YS
 - Hold links: under each hold line in `_ikHead` (~15612), when the hold is about a profile (`Parent mobile needs fixing`, `Saved before, not in Elvanto now`, and the archived hold `Profile archived` (IK_HOLD index.html:14987, `_ikHoldReason` 15075)) show the matching `d.links` profile link ("Student profile" / "Parent profile"); for form holds ("Waiting for parent form", "Late consent form"), the form link. Reuse the existing `d.links` filter and `_extOpen`.
 - Set mobile: the `setField mobile` extra button (today in More, `_hubMoreHtml` ~16491) also renders directly under the "Parent mobile needs fixing" line; the hold text then says "Press Set mobile below to use {number} from their form." (unchanged wording otherwise).
 - After "Fix in Elvanto, then Refresh:" (`_ikNext` ~15064) add: "Fixes in Elvanto clear here at the next check (a few minutes)."
+Ruling: the archived-profile hold is the `Profile archived` text (review #19).
 Ruling: links come only from `d.links` (already in the payload); no new URL building.
 
 ### C7 error log, YS (+ console email)
