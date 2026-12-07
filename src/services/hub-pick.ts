@@ -1,0 +1,159 @@
+// Auto run (spec 2026-12-07-auto-run-design.md, section 2): the SPA's bulk row picker, on the server. A straight port of
+// public/index.html's _hubFamilies / _hubStage / _hubTextNext / _hubStray / _hubBulkRows / _ikReadyRows / _ikTodo / _ikTextStep /
+// _ikSaveBlock / _ikTextBlock / _ikSaveAllItems / _ikSkipLabel (keep the two in step), plus the three tightenings of 2.1 in
+// `candidates` only. Pure: no clock, no repos. Staleness is `list.stale`, worked out by the intake service. No row names leave
+// here except the titles the confirm modal already shows.
+import { isDnc } from '../core/link-contract';
+import type { ActionType, LinkRosterRow } from '../core/link-types';
+import type { IntakeMode, PlanStatus } from '../repositories/interfaces/link-intake.repository';
+import type { IntakeActionView } from './link-intake.service';
+import { nameKey } from './name-key';
+
+export type PickKind = 'save' | 'text' | 'consent' | 'approve';
+
+/** One list row as readListRaw returns it (the GET /link/hub shape). Newest action first, none cancelled. */
+export interface HubRow { key: string; status: PlanStatus; title: string; reason: string; outcome: string; hasText: boolean;
+  declined: boolean; personId: string | null; family: string | null; fromApp?: boolean; svc6m?: number | null; actions: IntakeActionView[] }
+export interface HubList { date: string; takenAt: string | null; stale: boolean; rows: HubRow[] }
+export interface Cand { mode: IntakeMode; date: string; row: HubRow }
+/** True when the row's person is on the DNC list (roster consent contact/all), by id or by name. */
+export type DncTest = (row: HubRow) => boolean;
+
+const WAITING = 'Waiting for replies until'; // the console's waitText (isWaiting in link-intake.service)
+const waiting = (r: Pick<HubRow, 'status' | 'reason'>) => r.status === 'needs-you' && String(r.reason ?? '').startsWith(WAITING);
+const openAct = (a: Pick<IntakeActionView, 'status'>) => a.status === 'pending' || a.status === 'claimed'; // _ikOpenAct
+const isText = (s: { key?: string }) => String(s.key ?? '').startsWith('complete:parent:'); // _ikIsText
+/** Ready rows a bulk save may take: nothing of theirs open, and no save already sent / unclear (_ikReadyRows). */
+const readyRow = (r: HubRow) => {
+  if (r.status !== 'ready' || r.actions.some(openAct)) return false;
+  const s = r.actions.find((a) => (a.type === 'intakeSave' || a.type === 'consentSave') && a.status !== 'cancelled');
+  return !s || s.status === 'refused';
+};
+/** An existing student's consent form the console matched to ONE profile: ready with no outcome (_hubStray). */
+const stray = (r: HubRow) => r.status === 'ready' && !r.outcome;
+/** A ready row whose latest save already went is waiting on the parent text, not a save (_hubTextNext). */
+const textNext = (r: HubRow) => {
+  if (!r.hasText) return false;
+  const s = r.actions.find((a) => a.type === 'intakeSave' && a.status !== 'cancelled');
+  return r.status !== 'ready' || (!!s && s.status === 'sent');
+};
+
+/** The title's names as roster name keys: the whole title, plus each `Last, First` pair (_ikFormName's split: "Sample, Jo, Sample, Bo"). */
+const titleKeys = (title: string) => {
+  const p = title.split(',').map((x) => x.trim()), keys = [nameKey(title, '')]; // a title already in First Last form is its own key
+  if (p.length >= 2 && p.length % 2 === 0 && p.every(Boolean)) for (let i = 0; i < p.length; i += 2) keys.push(nameKey(p[i + 1]!, p[i]!));
+  return keys;
+};
+export function dncTest(roster: LinkRosterRow[]): DncTest {
+  const rows = roster.filter((r) => isDnc(r.consent));
+  const ids = new Set(rows.map((r) => r.personId)), names = new Set(rows.map((r) => nameKey(r.firstName, r.lastName)));
+  return (row) => (!!row.personId && ids.has(row.personId)) || titleKeys(row.title).some((k) => names.has(k));
+}
+
+const modeOf = (k: string): IntakeMode => (k.startsWith('consent|') ? 'consent' : 'intake');
+const personOf = (m: IntakeMode, r: HubRow) => r.personId ?? (m === 'consent' ? r.key : null);
+/** 2.1(1): people with an open (not done) declined row on any date, either mode. */
+function declinedPeople(lists: Record<string, HubList>): Set<string> {
+  const out = new Set<string>();
+  for (const [k, l] of Object.entries(lists)) for (const r of l?.rows ?? []) {
+    const p = personOf(modeOf(k), r);
+    if (r.declined && r.status !== 'done' && p) out.add(p);
+  }
+  return out;
+}
+
+interface Kid { intake?: Cand; consent?: Cand }
+/** _hubFamilies without the families: one kid per person (intake by personId, else by row key; a newer date wins; the consent row joins on key). */
+function kidsOf(lists: Record<string, HubList>): Kid[] {
+  const gone = declinedPeople(lists), kids: Kid[] = [], byPerson = new Map<string, Kid>();
+  const of = (m: IntakeMode) => Object.entries(lists).filter(([k, l]) => k.startsWith(m + '|') && l).sort(([a], [b]) => a.localeCompare(b)).map(([, l]) => l);
+  for (const l of of('intake')) for (const r of l.rows ?? []) {
+    if (r.declined || (r.personId && gone.has(r.personId))) continue;
+    const pk = r.personId || 'k:' + r.key, was = byPerson.get(pk), c: Cand = { mode: 'intake', date: l.date, row: r };
+    if (was) { was.intake = c; continue; }
+    const kid: Kid = { intake: c };
+    kids.push(kid); byPerson.set(pk, kid);
+  }
+  for (const l of of('consent')) for (const r of l.rows ?? []) {
+    if (r.declined || gone.has(r.key)) continue;
+    const c: Cand = { mode: 'consent', date: l.date, row: r }, kid = byPerson.get(r.key);
+    if (kid) kid.consent = c; else { const nk: Kid = { consent: c }; kids.push(nk); byPerson.set(r.key, nk); } // later date replaces, as _hubFamilies' add('p:'+key)
+  }
+  return kids;
+}
+/** _hubStage, the branches these kinds read: 'elvanto' (save / text), 'decided' (consent / approve); anything else is out. */
+function stageOf(ir: HubRow | undefined, cr: HubRow | undefined): 'elvanto' | 'decided' | 'other' {
+  if (cr && cr.status === 'done') return 'other';
+  if (ir && ir.status === 'needs-you') return 'other';
+  if (ir && (ir.status === 'ready' || ir.hasText)) return 'elvanto';
+  return (cr && (cr.outcome || stray(cr))) ? 'decided' : 'other';
+}
+
+/** The rows a bulk of this kind would take, list level (= _hubBulkRows). `lists` is keyed '<mode>|<date>' as hub().lists. */
+export function candidates(lists: Record<string, HubList>, kind: PickKind, dnc: DncTest): Cand[] {
+  const out: Cand[] = [];
+  for (const k of kidsOf(lists)) {
+    const ir = k.intake?.row, cr = k.consent?.row, st = stageOf(ir, cr);
+    if (kind === 'save' && st === 'elvanto' && ir && readyRow(ir)) out.push(k.intake!);
+    // 2.1(2): a text already sent or unclear never goes again (only an open one blocked it). 2.1(3): never a DNC person's parents.
+    if (kind === 'text' && st === 'elvanto' && ir && textNext(ir) && !ir.actions.some(openAct)
+      && !ir.actions.some((a) => a.type === 'intakeText' && (a.status === 'sent' || a.status === 'unclear')) && !dnc(ir)) out.push(k.intake!);
+    if (kind === 'consent' && st === 'decided' && cr && !stray(cr) && readyRow(cr)) out.push(k.consent!); // a stray approve: Approve all, not Save all
+    if (kind === 'approve' && st === 'decided' && cr && stray(cr) && readyRow(cr)) out.push(k.consent!);
+  }
+  return out.sort((a, b) => a.row.title.localeCompare(b.row.title) || a.row.key.localeCompare(b.row.key));
+}
+
+/** Intake rows of this date the picker skips but an admin can fix: held (not Waiting), or an unclear save / text. Never declined, DNC or done. */
+export function needALook(lists: Record<string, HubList>, date: string, dnc: DncTest): number {
+  const gone = declinedPeople(lists);
+  return (lists['intake|' + date]?.rows ?? []).filter((r) => {
+    if (r.declined || r.status === 'done' || (r.personId && gone.has(r.personId)) || dnc(r)) return false;
+    const last = r.actions.find((a) => a.type === 'intakeSave' || a.type === 'intakeText');
+    // ponytail: a "Same person?" hold is a needs-you row, so it is counted here; the console's separate mismatch list is not in `lists`.
+    return (r.status === 'needs-you' && !waiting(r)) || last?.status === 'unclear';
+  }).length;
+}
+
+export interface PickItem { key: string; title: string; outcome: string; assume?: boolean; sendTo?: string; stepText?: string; payload: Record<string, unknown> }
+interface Step { key: string; state: string; role?: string; text?: string; sms?: { name?: string; last3?: string } }
+interface Plan { holds?: { text: string }[]; steps?: Step[]; outcome?: string }
+/** The GET /link/intake/row reply shape (intake.row). */
+export interface RowDetail { row: { key: string; status: PlanStatus; title: string }; detail: unknown; unreadable: boolean; actions: IntakeActionView[] }
+
+/** Steps a family Save confirms: not done, not the parent text; held only by "Waiting for parent form" = the student's own steps (_ikTodo). */
+const todoOf = (d: Plan | null) => {
+  const hs = d?.holds ?? [], wait = hs.length > 0 && hs.every((h) => h.text === 'Waiting for parent form');
+  return (d?.steps ?? []).filter((s) => s.state !== 'done' && !isText(s) && (!wait || s.role === 'student'));
+};
+const STALE = 'over 2 hours old (tap Refresh)'; // _ikSkipLabel's wording
+
+/** Detail level: _ikSaveBlock / _ikTextBlock + the item _ikSaveAllItems / _hubBulkOpen build. Labels are _ikSkipLabel's, counts only. */
+export function gate(det: RowDetail, list: HubList, kind: PickKind): { item: PickItem } | { skip: { title: string; why: string } } {
+  const { row, actions } = det, title = row.title, d = det.detail as Plan | null, date = list.date;
+  const skip = (why: string) => ({ skip: { title, why } });
+  const open = (...types: ActionType[]) => actions.some((a) => types.includes(a.type) && openAct(a));
+  const stale = !list.takenAt || list.stale;
+  if (kind === 'text') {
+    const s = (d?.steps ?? []).find((x) => x.state !== 'done' && isText(x));
+    if (!s) return skip('no text to send');
+    if (actions.some((a) => a.type === 'intakeText' && (a.status === 'sent' || a.status === 'unclear'))) return skip('done'); // 2.1(2) at detail depth: the list sees only 3 actions
+    if (todoOf(d).length) return skip('save first');
+    if (stale) return skip(STALE);
+    if (open('intakeAnswer')) return skip('updating plan');
+    if (open('intakeSave', 'intakeText')) return skip('waiting for the console');
+    return { item: { key: row.key, title, outcome: '', stepText: s.text, sendTo: s.sms ? `Text ${s.sms.name} (…${s.sms.last3})` : s.text, payload: { date, row: row.key, key: s.key } } };
+  }
+  if (!d) return skip(det.unreadable ? 'unreadable: refresh' : 'nothing to save');
+  if (row.status === 'done') return skip('done');
+  if (stale) return skip(STALE);
+  const hs = d.holds ?? [], wait = hs.length > 0 && hs.every((h) => h.text === 'Waiting for parent form'); // the student may go
+  if (row.status === 'needs-you' && !wait) return skip('need a choice');
+  if (open('intakeAnswer')) return skip(hs.some((h) => h.text === 'Unclear save — check in Elvanto') ? 'check the unclear save first' : 'updating plan');
+  if (open('intakeSave', 'consentSave', 'intakeText', 'consentChoice')) return skip('waiting for the console');
+  const keys = todoOf(d).map((s) => s.key);
+  if (!keys.length) return skip('nothing to save');
+  const was = d.outcome ?? '';
+  return { item: { key: row.key, title, outcome: kind === 'approve' ? 'Approve to profile' : was, assume: was === 'No reply: assume consent',
+    payload: kind === 'save' ? { date, row: row.key, confirmed: keys, one: false } : { date, row: row.key, confirmed: keys } } };
+}

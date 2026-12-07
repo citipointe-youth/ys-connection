@@ -18,6 +18,7 @@ export function makeLinkController(deps: { link: LinkService; intake?: IntakeSer
     intakeRefresh: (r: HttpRequest) => I().refresh(actor(r), r.body),
     // CH-X4: the consent hub in one read (both modes, every date list, the snapshot, flows)
     hub: (r: HttpRequest) => I().hub(actor(r), r.query, { snapshot: () => L.consentSnapshot(actor(r)), flows: () => L.flows(actor(r)) }),
+    hubPick: (r: HttpRequest) => I().pickFor(actor(r), r.query), // auto run: the rows a bulk Save / Text / Record would take
     status: (r: HttpRequest) => L.status(actor(r)),
     checkin: (r: HttpRequest) => L.checkin(actor(r), r.query['serviceTime']),
     listActions: (r: HttpRequest) => L.listActions(actor(r), r.query),

@@ -18,6 +18,8 @@ import {
 import { MINISTRY_CONFIG_DEFAULTS, MinistryConfigSchema } from '../core/ministry-config';
 import { ClaimResponse, INTAKE_TYPES, PUSH_SCHEMAS } from '../core/link-contract';
 import { dedupeKey } from '../services/link-rules';
+import { candidates, dncTest } from '../services/hub-pick';
+import { ForbiddenError } from '../core/errors/app-error';
 import { decryptField, maybeEncrypt } from '../utils/field-crypto';
 import type { Actor } from '../core/entities/user';
 import type { Capabilities } from '../core/link-types';
@@ -858,5 +860,68 @@ describe('rev 24: intakeMark (Decline / Undo) and declined plan rows', () => {
     expect(c!.row.id).toBe(r.id);
     await h.link.applyResults(CONSOLE, [{ id: r.id, outcome: 'unclear', sentLogKey: 'k', name: 'Ava Sample' }], NOW);
     expect((await h.link.getAction(r.id))!.resultName).toBe('Ava Sample');
+  });
+});
+
+// ---------------------------------------------------------------- auto run picker (Task 2)
+
+describe('auto run picker', () => {
+  const MORE = { snapshot: async () => ({}), flows: async () => ({ rows: [] }) };
+  const QUAD = actor(u(3), 'quad');
+  const K = [u(801), u(802), u(803)];
+  // Three ready intake rows (same shape as the fixture's first row, ready and with no holds) on DATE; `held` turns the last one needs-you.
+  const readyPlan = (held = false) => {
+    const b = clone(fx('push-intake.json')); b.takenAt = new Date(NOW.getTime() - 60_000).toISOString();
+    const t = row1();
+    b.rows = K.map((key, i) => ({ ...clone(t), key, title: ['Sample, Ann', 'Dummyton, Ben', 'Codeman, Cy'][i], status: held && i === 2 ? 'needs-you' : 'ready',
+      holds: held && i === 2 ? [{ role: 'student', text: 'Profile archived' }] : [], verdicts: [], match: { ...t.match, parentSub: null } }));
+    return b;
+  };
+  async function seeded(held = false) {
+    const h = await setup({ push: false });
+    await h.sync.push('intakePlan', readyPlan(held));
+    return h;
+  }
+  it('hub().bulk counts the picker rows list-level; autoRun is null without the dep', async () => {
+    const h = await seeded();
+    const r = await h.intake.hub(ADMIN, {}, MORE);
+    expect(r.bulk!.save[DATE]).toEqual({ n: 3, assume: 0 });
+    const lists = r.lists as any;
+    expect(candidates(lists, 'save', dncTest([])).length).toBe(3);
+    expect(r.autoRun).toBeNull();
+  });
+  it('pick reads the details one at a time and returns every ready row as an item', async () => {
+    const h = await seeded();
+    let live = 0, max = 0;
+    const real = h.intakeRepo.detail.bind(h.intakeRepo);
+    vi.spyOn(h.intakeRepo, 'detail').mockImplementation(async (m, d, k) => {
+      max = Math.max(max, ++live);
+      await new Promise((r) => setTimeout(r, 5));
+      try { return await real(m, d, k); } finally { live--; }
+    });
+    const r = await h.intake.pick('save', { date: DATE });
+    expect(max).toBe(1);
+    expect(r.items.length).toBe(3);
+    expect(r.skipped).toEqual([]);
+    expect(r.items[0]!.payload).toMatchObject({ date: DATE, one: false });
+    expect((await h.intake.pick('save', { date: '2026-01-01' })).items).toEqual([]);
+  });
+  it('pickFor: admin only, the intake module for save / text, and the query is parsed', async () => {
+    const h = await seeded();
+    await expect(h.intake.pickFor(QUAD, { kind: 'save', date: DATE })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await h.intake.pickFor(ADMIN, { kind: 'save', date: DATE })).items.length).toBe(3);
+    await expect(h.intake.pickFor(ADMIN, { kind: 'nope' })).rejects.toThrow();
+    await expect(h.intake.pickFor(ADMIN, { kind: 'save', date: 'x' })).rejects.toThrow();
+  });
+  it('counts(date): one ready, one held and one sent-save row', async () => {
+    const h = await seeded(true);
+    // the first row's save went (sent): it is neither a save nor a look
+    const r = await one(h, act('intakeSave', { date: DATE, row: K[0], confirmed: keysOf(row1()).slice(0, 1), one: false }));
+    const [c] = await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: INTAKE_CAPS, linkRev: 24 }, max: 3, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    expect(c!.row.id).toBe(r.id);
+    await h.link.applyResults(CONSOLE, [{ id: r.id, outcome: 'sent', sentLogKey: 'k' }], NOW);
+    h.clock.now = new Date(NOW.getTime() + 3000); // past the 2.5 s list cache
+    expect(await h.intake.counts(DATE)).toEqual({ save: 1, text: 0, needLook: 1 });
   });
 });
