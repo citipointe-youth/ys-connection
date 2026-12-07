@@ -532,7 +532,11 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
   }
   const offKeyCount = new Map<string, number>(); // inactive student rows per name key
   for (const r of roster) if (!r.active && r.kind === 'student') { const k = nameKey(r.firstName, r.lastName); offKeyCount.set(k, (offKeyCount.get(k) ?? 0) + 1); }
-  const offStudent = (r: LinkRosterRow) => !r.active && r.kind === 'student' && !dncHold(r) && !rosterKeyCount.has(nameKey(r.firstName, r.lastName));
+  // Fail closed: dnc.ts marks an UNLINKED student DNC when any roster row (any kind, active or not) with its name key is DNC;
+  // linking it to a non-DNC inactive row would drop that, so such a key never links (security review 7 Dec).
+  const dncNameKeys = new Set(roster.filter((r) => isDnc(r.consent)).map((r) => nameKey(r.firstName, r.lastName)));
+  const offStudent = (r: LinkRosterRow) => { const k = nameKey(r.firstName, r.lastName);
+    return !r.active && r.kind === 'student' && !dncHold(r) && !rosterKeyCount.has(k) && !dncNameKeys.has(k); };
   const state = roster.map((r) => {
     let studentId = r.studentId;
     let match = r.match;
