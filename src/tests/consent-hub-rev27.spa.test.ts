@@ -240,7 +240,7 @@ describe('4f: the Text all confirm names the step and who gets the text', () => 
   it('the bulk confirm lists each parent text and the step it completes', () => {
     expect(HTML).toContain("items.map((it) => it.stepText)"); // task 8: the items (stepText, sendTo) now come from the server picker (hub-pick.ts gate)
     expect(HTML).toContain("(it.sendTo ? ': ' + it.sendTo : '')");
-    expect(HTML).toContain("'Each one sends the consent text and completes the step: '");
+    expect(HTML).toContain("'Writes to Elvanto. Each one sends the consent text and completes the step: '");
   });
 });
 
