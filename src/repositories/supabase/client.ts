@@ -36,7 +36,7 @@ let _realClient: SqlClient | undefined;
 
 function createRealClient(): SqlClient {
   if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required when PERSISTENCE=supabase');
-  return postgres(runtimeDbUrl(env.DATABASE_URL), {
+  return postgres(env.DATABASE_URL, { // runtimeDbUrl() NOT used: on 6543 the 2nd of two parallel queries hung (7 Dec ysc-v202, health schema timeout); see env-prod-db.md
     // Pool size per serverless instance. Kept SMALL on purpose. The binding limit on
     // the free tier is Supavisor's CLIENT-connection cap (EMAXCONN, limit 200), and
     // under a concurrent burst Vercel spins up many serverless instances at once — so
