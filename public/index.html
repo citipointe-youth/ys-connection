@@ -2607,7 +2607,7 @@ function _navRoute(params) {
   try { if (/[?&]nav=/.test(location.search)) history.replaceState(null, '', location.pathname); } catch {}
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (p.ids != null) p.ids = Array.isArray(p.ids) ? p.ids : String(p.ids).split(',');
-  const ok = Object.entries(p).every(([k, v]) => k === 'screen' || k === 'nav' || k === 'type'
+  const ok = Object.entries(p).every(([k, v]) => k === 'screen' || k === 'nav' || k === 'type' || k === 'tag' || k === 'title' || k === 'body'
     || (k === 'mode' ? v === 'intake' || v === 'consent' : k === 'ids' ? v.length >= 1 && v.length <= 10 && v.every((x) => UUID.test(String(x)))
       : k === 'date' || k === 'd' ? /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(v)) : UUID.test(String(v))));
   if (ok && screen === 'student' && p.ids) { _bdayList(p.ids); return true; }
@@ -9029,7 +9029,7 @@ function _youthSetupBody(settings, users) {
     <div class="fg"><label class="fl" for="setup-idchecks-months">Months between checks</label><input type="number" class="fi" id="setup-idchecks-months" min="1" max="12" value="${esc(String((cfg.idChecks || {}).intervalMonths || 6))}" onchange="_setupSet('idChecks.intervalMonths', Math.min(12, Math.max(1, parseInt(this.value, 10) || 6)))"></div>` : ''}
     ${_setupElvantoModulesHtml(md)}
     ${_setupFlowHiddenHtml(md)}
-    ${_setupIntakeHtml(md)}
+    ${_setupIntakeHtml(md, cfg)}
     ${_setupSw('digest', 'Digest email', 'The weekly summary email the console sends.', mv('digest') !== false, "_setupSet('modules.digest', this.checked)")}
     ${_setupSw('camp', 'Camp', 'The camp import and camp Messenger jobs in the console.', mv('camp') !== false, "_setupSet('modules.camp', this.checked)")}`);
 
@@ -9275,8 +9275,67 @@ function _setupFlowHiddenHtml(md) {
       ${f.steps.map((x) => `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin-left:28px"><input type="checkbox" style="margin-top:3px" ${hid.includes(x.stepId) ? 'checked' : ''} onchange="_setupFlowStepToggle('${esc(id)}', '${esc(x.stepId)}', this.checked)"> <span>${esc(x.stepName)}<span class="help-text" style="display:block;margin:0">Leaders can't see or tick this</span></span></label>`).join('')}</div>`; }).join('');
 }
 // T4: Intake (Elvanto) is a plain Off / On switch (R3), the admin login only; it does not follow New person.
-function _setupIntakeHtml(md) {
-  return _setupSw('intakeAdmin', 'New youth & consent', "New youth intakes and parent consents from the console's plan, for the admin login. Off deletes the stored plans.", md && md.intakeAdmin === 'on', "_setupSet('modules.intakeAdmin', this.checked ? 'on' : 'off')", _setupNeed(md || {}, 'intakeAdmin'));
+function _setupIntakeHtml(md, cfg) {
+  return _setupSw('intakeAdmin', 'New youth & consent', "New youth intakes and parent consents from the console's plan, for the admin login. Off deletes the stored plans.", md && md.intakeAdmin === 'on', "_setupSet('modules.intakeAdmin', this.checked ? 'on' : 'off')", _setupNeed(md || {}, 'intakeAdmin'))
+    + _arSetHtml(md, cfg);
+}
+// Auto run: the two timers under the switch ride the Youth Setup draft and its one Save. Both ship Off. The last-run lines read
+// hub.autoRun, fetched once per Youth Setup visit (cached like _setupFlowSteps; reset in switchAdminTab).
+let _arLast; // undefined = not asked, null = loading or unavailable, else { save, record } (a kind may be null)
+function _arAsk() {
+  if (_arLast !== undefined) return;
+  _arLast = null;
+  API.get('/link/hub').then((r) => { _arLast = (r && r.autoRun) || {}; if (_adminTab === 'youthsetup') _setupRerender(); }).catch(() => {});
+}
+function _arTimes() { return Array.from({ length: 96 }, (_, i) => String(i >> 2).padStart(2, '0') + ':' + ['00', '15', '30', '45'][i & 3]); }
+// Off + the 96 quarter hours; `first` (07:30 for Auto-record) is offered right after Off while the setting is Off.
+function _arSel(kind, at, first) {
+  const ts = _arTimes(), order = !at && first ? [first].concat(ts.filter((t) => t !== first)) : ts;
+  return `<select class="fi" style="width:auto" id="ar-${kind}" aria-label="${kind === 'save' ? 'Auto-save to Elvanto' : 'Auto-record consent'} time" onchange="_setupSet('autoRun.${kind}.at', this.value || null)">`
+    + `<option value=""${at ? '' : ' selected'}>Off</option>` + order.map((t) => `<option value="${t}"${t === at ? ' selected' : ''}>${t}</option>`).join('') + '</select>';
+}
+function _arLastLine(kind, r) {
+  if (!r) return '';
+  const c = r.counts || {}, day = _lkDay(r.date);
+  if (r.state === 'skipped') return (r.skippedBy ? 'Skipped by ' + r.skippedBy : 'Skipped') + ' ' + _siteHHMM(Date.parse(r.at));
+  if (r.state === 'missed') return "Didn't run (no check-in from the church PC)";
+  if (r.state === 'failed') return day + ': did not finish';
+  if (r.state === 'done') return day + ': ' + (kind === 'save' ? (c.saved || 0) + ' saved, ' + (c.texted || 0) + ' texted' : (c.saved || 0) + ' recorded');
+  return day + ': in progress';
+}
+function _arSetHtml(md, cfg) {
+  if (!md || md.intakeAdmin !== 'on') return '';
+  _arAsk();
+  const ar = (cfg && cfg.autoRun) || {}, sv = ar.save || {}, rc = ar.record || {}, last = _arLast || {};
+  const note = (k) => { const t = _arLastLine(k, last[k]); return t ? `<div class="help-text" style="margin:0 0 6px 28px">${esc(t)}</div>` : ''; };
+  const row = (inner) => `<div class="fg" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 4px 28px">${inner}</div>`;
+  return row(`<label class="fl" for="ar-save" style="margin:0">Auto-save to Elvanto</label>${_arSel('save', sv.at, '')}`)
+    + `<label class="fg" style="display:flex;align-items:center;gap:8px;margin:0 0 4px 28px${sv.at ? ';cursor:pointer' : ';opacity:.7'}"><input type="checkbox" id="ar-text" ${sv.text ? 'checked' : ''} ${sv.at ? '' : 'disabled'} onchange="_setupSet('autoRun.save.text', this.checked)"> <span>Also text the parents</span></label>`
+    + note('save')
+    + row(`<label class="fl" for="ar-record" style="margin:0">Auto-record consent</label>${_arSel('record', rc.at, '07:30')}`)
+    + note('record');
+}
+// The consentweek sheet: the run's state line + Skip (an Auto-save only; Auto-record has no Skip), and the need-a-look rows first.
+const _AR_REC = { running: 'running', done: 'done', missed: "did not run", failed: 'did not finish', skipped: 'skipped' };
+function _arSheetHtml(w) {
+  const a = (_ik().hub || {}).autoRun;
+  if (!a) return '';
+  if (w.mode === 'consent') return a.record && a.record.date === w.date ? `<div class="ik-line">${esc('Auto-record: ' + (_AR_REC[a.record.state] || 'waiting'))}</div>` : '';
+  const r = a.save;
+  if (!r || r.date !== w.date || !['noticed', 'warned', 'running', 'saved'].includes(r.state)) return '';
+  const at = (((S.settings || {}).ministryConfig || {}).autoRun || {}).save;
+  const busy = r.state === 'running' || r.state === 'saved';
+  if (!busy && !(at && at.at)) return ''; // turned Off since the push: the row just ages out
+  return `<div class="lk-mt" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>${esc(busy ? 'Running' : 'Auto-save at ' + at.at)}</span>`
+    + `<button type="button" class="btn btn-secondary btn-sm" onclick="_arSkip(${_icJs(w.date)})">Skip</button></div>`;
+}
+async function _arSkip(date) {
+  closeModal();
+  try {
+    const r = await API.post('/link/auto-run/skip', { kind: 'save', date });
+    toast(r && r.state && r.state !== 'skipped' ? 'Too late to skip: it is ' + r.state + '.' : r && r.notStopped ? 'Skipped. ' + r.notStopped + ' could not be stopped.' : 'Skipped. Nothing more will be sent.');
+  } catch (e) { if (!e || e.status !== 404) toastErr((e && e.message) || "Couldn't skip. Try again."); } // 404: no run for that date, nothing to say
+  _hubLoad(true);
 }
 function _setupSetModule(key, on) {
   if (!_setupDraft) _setupDraft = {};
@@ -9498,7 +9557,7 @@ async function switchAdminTab(tab, scrollTo) {
   if (S.page !== 'admin') { go('admin'); return; }
   // Re-entering Youth Setup always starts from the server's current state, not
   // whatever was left over from an earlier visit this session.
-  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupErr = null; _setupOpen = { ..._SETUP_OPEN_DEFAULT }; }
+  if (tab === 'youthsetup') { _setupFlowSteps = undefined; _arLast = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupErr = null; _setupOpen = { ..._SETUP_OPEN_DEFAULT }; }
   const [settings, users, history] = await Promise.all([
     API.get('/settings').catch(() => ({})),
     API.get('/accounts/users').catch(() => []),
@@ -15896,7 +15955,7 @@ async function _hubLoad(quiet) {
     const want = [['intake', I.dates], ['consent', (h.consent && h.consent.dates) || []]].flatMap(([m, ds]) => ds.map((x) => m + '|' + x.date));
     const prev = (I.hub && I.hub.lists) || {}, got = h.lists || {}, failed = h.failed || [];
     const lists = _intakeOn(I.head) ? Object.fromEntries(want.map((k) => [k, got[k] || (failed.includes(k) ? prev[k] : null)]).filter(([, l]) => l)) : {};
-    I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now(), bulk: h.bulk || (I.hub && I.hub.bulk) || {} }; I.hubFailed = failed.filter((k) => !lists[k]); // CH-Q4: Refresh asks these
+    I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now(), bulk: h.bulk || (I.hub && I.hub.bulk) || {}, autoRun: h.autoRun || (I.hub && I.hub.autoRun) || null }; I.hubFailed = failed.filter((k) => !lists[k]); // CH-Q4: Refresh asks these
     I.hubBack = 0;
     // the console's push now says it; or (CH-B2) the server disagrees, nothing of mine is queued or in flight and my reply is over 5 s old
     // (the server's 2.5 s hub cache can answer the read right after the tap from before it), so a refused Decline shows as not declined
@@ -16301,6 +16360,16 @@ function _cwCounts(mode, date) {
   c.nearPurge = _ik().nearPurge || 0; // every date (the rows near the clear-out are older weeks)
   return c;
 }
+// The rows that need a look for that date (not the waiting ones), with names: the admin sheet lists them first.
+function _cwLook(mode, date) {
+  const out = [];
+  for (const f of _hubM().fams) for (const k of f.kids) {
+    const x = k[mode], r = x && x.row;
+    if (r && x.date === date && r.status === 'needs-you' && !String(r.reason || '').startsWith('Waiting for replies until')) out.push({ name: k.name || r.title, why: r.reason || 'Needs a look' });
+    else if (k.mis) out.push({ name: k.name || (k.mis.row && k.mis.row.name), why: 'Form does not match Elvanto' });
+  }
+  return out;
+}
 function _cwOpen(mode, date) {
   go('link-intake');
   const I = _ik();
@@ -16319,7 +16388,10 @@ function _cwSheet() {
     .concat(c.held ? ['Held ' + c.held + ': ' + Object.entries(c.holds).map(([k, v]) => k + ' ' + v).join(', ') + ' (open each in the list)'] : [])
     .concat(c.unclear ? [c.unclear + ' unclear saves need you'] : [])
     .concat(c.nearPurge ? [c.nearPurge + ' rows near the 56-day clear-out: finish them soon'] : []);
-  modal(`<div class="mo-title">${esc((w.mode === 'intake' ? 'Save and text: ' : 'Record consents: ') + _lkDay(w.date))}</div>` + lines.map(line).join('')
+  const look = _cwLook(w.mode, w.date);
+  modal(`<div class="mo-title">${esc((w.mode === 'intake' ? 'Save and text: ' : 'Record consents: ') + _lkDay(w.date))}</div>`
+    + (look.length ? `<div class="ik-line"><b>${esc('Needs a look')}</b></div>` + look.slice(0, 8).map((x) => line(x.name + ': ' + x.why)).join('') + (look.length > 8 ? `<div class="ik-line">${esc('and ' + (look.length - 8) + ' more')}</div>` : '') : '')
+    + _arSheetHtml(w) + lines.map(line).join('')
     + (w.mode === 'intake' && n ? `<div class="ik-line">${esc("Elvanto sends each consent text. They can't be recalled.")}</div>` : '')
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">${n ? 'Cancel' : 'Close'}</button>`
     + (n ? `<button type="button" class="btn btn-primary" onclick="_cwRun()">Run</button>` : `<span class="lk-d">Nothing to run</span>`) + '</div>');
