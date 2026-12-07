@@ -98,7 +98,7 @@ describe('search per child', () => {
 // Task 10 adds its bulk helpers to LANDING_NAMES (ruling R5).
 const LANDING_NAMES = ['_hubSendHtml', 'esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubBulkRows', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_ikReadyRows', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
+  '_hubRows', '_hubM', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_ikReadyRows', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
 describe('landing', () => {
   const env = (I: any) => loadFns(LANDING_NAMES,
     `${STAGES}\nconst IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({});
@@ -130,9 +130,9 @@ describe('landing', () => {
     expect(F2._hubSnapApply(null)).toBe(false);
     expect(F2._ikLk('unlinked').res).toBeNull();
   });
-  it('landing top bar: Text all N parents (the stage candidates, this week only); none when N = 0', () => {
+  it('landing top bar: Text all N parents (hub.bulk counts, this week only); none when N = 0', () => {
     const r = { key: P(102), status: 'ready', title: 'Bo Sample', reason: '', outcome: '', hasText: true, personId: P(2), family: null, actions: [{ type: 'intakeSave', status: 'sent' }] };
-    const mk = (date: string) => env({ ...I, hub: { lists: { ['intake|' + date]: { date, rows: [r] } }, flows: [] }, hubWk: 'cur' });
+    const mk = (date: string) => env({ ...I, hub: { lists: { ['intake|' + date]: { date, rows: [r] } }, flows: [], bulk: { text: { [date]: { n: 1, assume: 0 } } } }, hubWk: 'cur' });
     const body = (F2: any) => { F2._hubSnapApply({ live: true, kinds: { forms: null } }); return F2._hubBodyHtml(); };
     expect(body(mk(new Date().toISOString().slice(0, 10)))).toContain(`onclick="_hubBulkOpen('text', 'cur')">Text all 1 parent</button>`);
     expect(body(mk('2026-01-01'))).not.toContain(`_hubBulkOpen('text', 'cur')`); // the stage group's own button stays as it was
@@ -228,23 +228,15 @@ describe('Refresh clears', () => {
 });
 
 describe('bulk buttons', () => {
-  const B = loadFns(['esc', '_hubBulkRows', '_hubStray', '_hubTextNext', '_hubBulkBtn', '_hubTextAll', '_hubBulkHtml', '_ikReadyRows', '_ikOpenAct'], `const _ik = () => ({ saBusy: false });`, ['_hubBulkRows', '_hubBulkHtml']);
-  const fam = (kids: any[]) => ({ kids });
-  const M = { fams: [fam([
-    { stage: 'elvanto', intake: { date: 'd', row: { key: 'a', status: 'ready', actions: [] } } },
-    { stage: 'elvanto', intake: { date: 'd', row: { key: 'b', status: 'done', hasText: true, actions: [] } } },
-    { stage: 'elvanto', intake: { date: 'd', row: { key: 'c', status: 'done', hasText: true, actions: [{ status: 'pending' }] } } },
-    // live shape (ysc-v149): the console keeps the row 'ready' until the text goes; its save already went
-    { stage: 'elvanto', intake: { date: 'd', row: { key: 'r', status: 'ready', hasText: true, actions: [{ type: 'intakeSave', status: 'sent' }] } } }]),
-    fam([{ stage: 'decided', consent: { date: 'e', row: { key: 'p', status: 'ready', outcome: 'Contact allowed', actions: [] } } }]),
-    fam([{ stage: 'decided', consent: { date: 'e', row: { key: 's', status: 'ready', outcome: '', actions: [] } } }])] }; // s: a stray form to approve to an existing student
-  it('Save all takes ready rows with nothing open; Text all takes rows whose save is done and text still to send', () => {
-    expect(B._hubBulkRows(M, 'save').map((x: any) => x[1].row.key)).toEqual(['a']);
-    expect(B._hubBulkRows(M, 'text').map((x: any) => x[1].row.key)).toEqual(['b', 'r']);
-    expect(B._hubBulkRows(M, 'consent').map((x: any) => x[1].row.key)).toEqual(['p']);
+  // task 8: the counts come from the server picker (hub.bulk); the SPA only sums the dates in M.
+  const bulk = { save: { d: { n: 1, assume: 0 } }, text: { d: { n: 2, assume: 0 } }, consent: { e: { n: 1, assume: 0 } }, approve: { e: { n: 1, assume: 0 } } };
+  const B = loadFns(['esc', '_hubBulkAt', '_hubBulkN', '_hubBulkBtn', '_hubTextAll', '_hubBulkHtml'], `const _ik = () => ({ saBusy: false, hub: { bulk: ${JSON.stringify(bulk)} } });`, ['_hubBulkN', '_hubBulkHtml']);
+  const M = { fams: [{ kids: [{ intake: { date: 'd', row: {} } }] }, { kids: [{ consent: { date: 'e', row: {} } }] }] };
+  it('the counts sum hub.bulk over the dates in M', () => {
+    expect(['save', 'text', 'consent', 'approve'].map((k) => B._hubBulkN(M, k))).toEqual([1, 2, 1, 1]);
+    expect(B._hubBulkN({ fams: [] }, 'save')).toBe(0);
   });
-  it('22 Nov: Approve all takes only the stray forms (matched to one student); Record consent shows it beside Save all', () => {
-    expect(B._hubBulkRows(M, 'approve').map((x: any) => x[1].row.key)).toEqual(['s']);
+  it('22 Nov: Record consent shows Approve all beside Save all', () => {
     expect(B._hubBulkHtml('decided', M)).toContain('Approve all 1');
   });
   it('the Add to Elvanto group shows both buttons; Record consent shows Save all; the others none', () => {
