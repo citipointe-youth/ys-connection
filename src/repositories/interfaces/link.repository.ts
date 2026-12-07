@@ -23,7 +23,8 @@ export interface LinkActionFilter {
 export interface LinkRosterPushRow { personId: string; firstName: string; lastName: string;
   gender: 'male' | 'female' | null; grade: number | null; kind: 'student' | 'leader' | 'other'; consent?: Consent;
   /** Rev 28: YYYY-MM-DD, absent = the console did not know it (stored null). */ consentOn?: string; notReceivedOn?: string;
-  /** Rev 30: People Category title; no key = keep the stored one, null = clear. */ category?: string | null; }
+  /** Rev 30: People Category title; no key = keep the stored one, null = clear. */ category?: string | null;
+  /** Rev 31: the parent's full name. Not stored on link_roster: the push copies it onto the matched student (sync.service). */ parentName?: string | null; }
 
 /**
  * Rows per kind for replaceMirror: roster = LinkRosterPushRow, services = LinkServiceRow,

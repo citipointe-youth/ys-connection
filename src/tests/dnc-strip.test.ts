@@ -69,6 +69,23 @@ async function world() {
   return { students, conns, leaders, settings, dnc };
 }
 
+describe('rev 31: parentName follows the parent phone', () => {
+  it('nulled with parentPhone for a DNC student on a non-admin login; kept for admin and oversight; untouched for others', async () => {
+    const w = await world();
+    for (const id of IDS) await w.students.save({ ...(await w.students.findById(id))!, parentName: 'Pat ' + id });
+    const svc = makeStudentService(w.students, w.settings, w.conns, undefined, w.dnc);
+    for (const role of [...STRIPPED, ...KEEP]) {
+      for (const s of await svc.list(actor(role)) as any[]) {
+        const hidden = DNC_IDS.has(s.id) && STRIPPED.includes(role);
+        expect(s.parentName, role + ' ' + s.id).toBe(hidden ? null : 'Pat ' + s.id);
+        expect(s.parentName === null, role + ' ' + s.id).toBe(s.parentPhone === null);
+      }
+    }
+    const csvRole = await makeConnectionService(w.conns, w.students, w.leaders, w.settings, w.dnc).leaderSummary(actor('leader'), 'L1');
+    for (const s of csvRole.students as any[]) expect(s.parentName === null).toBe(DNC_IDS.has(s.id));
+  });
+});
+
 describe('R1 DNC strip: student.service', () => {
   for (const role of [...STRIPPED, ...KEEP]) {
     it(`list / get for ${role}`, async () => {

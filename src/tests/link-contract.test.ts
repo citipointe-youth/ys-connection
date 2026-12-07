@@ -136,6 +136,7 @@ const FIXTURES: Record<string, z.ZodTypeAny> = {
   'push-consent-rev28.json': C.PUSH_SCHEMAS.consentPlan, // Inactive-held, Left as Visitor, and a 5-step row
   'push-roster-rev28.json': C.PUSH_SCHEMAS.roster, // consentOn / notReceivedOn
   'push-roster-rev30.json': C.PUSH_SCHEMAS.roster, // rev 30 (2026-12-07): category
+  'push-roster-rev31.json': C.PUSH_SCHEMAS.roster, // rev 31 (2026-12-07): parentName
   'claim-request-rev29.json': C.ClaimRequest, // rev 29 (2026-12-05, phoneEdit): phoneEdit offered
   'claim-response-rev29.json': C.ClaimResponse,
   'idempotent-actions-rev25.json': z.tuple(C.IDEMPOTENT_ACTIONS.map((a) => z.literal(a)) as any), // rev 25: the writers safe to repeat, in order (11.1 sent-log IDEMPOTENT compares)
@@ -235,7 +236,7 @@ describe('link contract: decisions 2026-10-12', () => {
 
 describe('UX batch 2026-10-12 additions (T1): all optional, LINK_CONTRACT_VERSION stays 1', () => {
   it('LINK_REV is 4 (T1 made it 2, X18 3, X19 4) and the contract version is still 1 (old fixtures above still parse)', () => {
-    expect(C.LINK_REV).toBe(30); // 2026-12-02: rev 27 = unclearMark + consentApprove + per-block unlinked rows + intakeMark block/later + Consent on file; 2026-11-24: rev 26 = tolerant claim capabilities; 2026-11-21: rev 25 = rows stuck + saves resend + alerts due; 2026-11-14: rev 24 = intakeMark; 2026-11-06: rev 23 = roster dob; rev 22 = flows steps admins + type reassignStep; 2026-10-30: rev 21 = flows steps offered + claim reply consentSnap.askedAt; 2026-10-25: rev 20 = doorSearch type + push kind; 2026-10-22: rev 18 = bus consent forms; rev 17 = claim reply modules; rev 16 = push kind audit (Connection Audit sources); 2026-10-21 L7: rev 15 = recheck type + L2 unlinked formName/linkedIds, consentLink adds; 2026-10-20 X1: rev 14 = claim reply site (MIN_CONSOLE_REV stays 12); 2026-10-20: rev 13 = flows serviceVisits (MIN_CONSOLE_REV stays 12); 2026-10-18 C01: rev 12 = own live leases re-handed; P4: rev 11 = consentLookup since; 2026-10-17 consents run R8: rev 10 = flows textedOn; R4: rev 9 = completeStep notReceived; 2026-10-16 Consents Other: rev 8 = consentLookup kind other; fix16 C-1: rev 7 = linked + note; 2026-10-14b: rev 5 = /sync/leaders + flows push steps; 2026-10-15: rev 6 = consent + 3 types
+    expect(C.LINK_REV).toBe(31); // 2026-12-02: rev 27 = unclearMark + consentApprove + per-block unlinked rows + intakeMark block/later + Consent on file; 2026-11-24: rev 26 = tolerant claim capabilities; 2026-11-21: rev 25 = rows stuck + saves resend + alerts due; 2026-11-14: rev 24 = intakeMark; 2026-11-06: rev 23 = roster dob; rev 22 = flows steps admins + type reassignStep; 2026-10-30: rev 21 = flows steps offered + claim reply consentSnap.askedAt; 2026-10-25: rev 20 = doorSearch type + push kind; 2026-10-22: rev 18 = bus consent forms; rev 17 = claim reply modules; rev 16 = push kind audit (Connection Audit sources); 2026-10-21 L7: rev 15 = recheck type + L2 unlinked formName/linkedIds, consentLink adds; 2026-10-20 X1: rev 14 = claim reply site (MIN_CONSOLE_REV stays 12); 2026-10-20: rev 13 = flows serviceVisits (MIN_CONSOLE_REV stays 12); 2026-10-18 C01: rev 12 = own live leases re-handed; P4: rev 11 = consentLookup since; 2026-10-17 consents run R8: rev 10 = flows textedOn; R4: rev 9 = completeStep notReceived; 2026-10-16 Consents Other: rev 8 = consentLookup kind other; fix16 C-1: rev 7 = linked + note; 2026-10-14b: rev 5 = /sync/leaders + flows push steps; 2026-10-15: rev 6 = consent + 3 types
     expect(C.LINK_CONTRACT_VERSION).toBe(1);
   });
   it('claim: linkRev is an int >= 1 both ways', () => {
@@ -564,7 +565,7 @@ describe('link contract: rev 17 (claim reply modules)', () => {
 describe('link contract: rev 16 (Connection Audit push, spec 2026-10-22 §3)', () => {
   const svc = () => clone(load('push-audit-service.json'));
   it('LINK_REV is 18, MIN_CONSOLE_REV stays 12; audit is a push kind, never a mirror kind', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(C.PUSH_KINDS).toContain('audit');
     expect(C.MIRROR_KINDS as readonly string[]).not.toContain('audit');
@@ -624,7 +625,7 @@ describe('link contract: rev 16 (Connection Audit push, spec 2026-10-22 §3)', (
 
 describe('link contract: rev 18 (bus consent forms, spec 2026-10-22 bus consent §7)', () => {
   it('LINK_REV 18, MIN_CONSOLE_REV 12; busConsentCheck is a type with an empty payload; busConsentForms is a push kind', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(C.ACTION_TYPES).toContain('busConsentCheck');
     expect(C.PAYLOAD_SCHEMAS.busConsentCheck.parse({})).toEqual({});
@@ -669,7 +670,7 @@ describe('link contract: rev 18 (bus consent forms, spec 2026-10-22 bus consent 
 
 describe('link contract: rev 20 (door search, 2026-10-25)', () => {
   it('doorSearch is a type (payload {ref} only) and a push kind, never a mirror kind; MIN_CONSOLE_REV stays 12', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(C.ACTION_TYPES).toContain('doorSearch');
     rejects(C.PAYLOAD_SCHEMAS.doorSearch, { ref: 'd5000000-0000-4000-8000-000000000001', q: 'Sam' }); // the name rides in the note only
@@ -731,7 +732,7 @@ describe('link contract: rev 22 (Reassign changes the leader in Elvanto, 2026-11
 
 describe('link contract: rev 23 (roster dob, birthday alerts)', () => {
   it('LINK_REV is 24 now (23 at that rev), MIN_CONSOLE_REV stays 12; the rev 23 roster parses with dob on two student rows', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(C.PUSH_SCHEMAS.roster.parse(load('push-roster-rev23.json')).rows.map((r) => r.dob))
       .toEqual(['2012-03-16', undefined, '16/03/2012', undefined]); // an odd string is kept here; dobFixes drops it
@@ -752,7 +753,7 @@ describe('link contract: rev 24 (intakeMark, declined plan rows, unclear name)',
   const R = 'f1000000-0000-4000-8000-000000000001';
   const mark = { mode: 'intake', date: '2026-10-16', row: R, mark: 'decline' };
   it('LINK_REV 24, MIN_CONSOLE_REV stays 12; intakeMark is an intake type with a capability key', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(C.INTAKE_TYPES).toContain('intakeMark');
     const req = load('claim-request.json');
@@ -790,7 +791,7 @@ describe('link contract: rev 26 (tolerant claim capabilities, 2026-11-24)', () =
   const CR = () => clone(load('claim-request.json'));
   const caps = (c: unknown) => C.ClaimRequest.safeParse({ ...CR(), capabilities: c });
   it('LINK_REV 26; MIN_CONSOLE_REV stays 12; LINK_CONTRACT_VERSION stays 1', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(C.LINK_CONTRACT_VERSION).toBe(1);
   });
@@ -855,7 +856,7 @@ describe('link contract: rev 27 (consent hub, 2026-12-02)', () => {
   it('the types sit in the right gates; the hub row and the Consent on file outcome parse', () => {
     expect(C.CONSENT_TYPES).toContain('consentApprove');
     expect(C.INTAKE_TYPES).toContain('unclearMark');
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     const row = load('push-consent-lookup-unlinked-rev27.json').rows[0];
     expect(row.blocks).toHaveLength(3);
@@ -905,7 +906,7 @@ describe('link contract: rev 28 fixtures (2026-12-03)', () => {
 
 describe('link contract: rev 29 (2026-12-05, phoneEdit)', () => {
   it('LINK_REV 29; MIN_CONSOLE_REV stays 12; phoneEdit is a type but not a recheck or intake type', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(C.ACTION_TYPES).toContain('phoneEdit');
     expect(C.RECHECK_TYPES as readonly string[]).not.toContain('phoneEdit');
@@ -932,7 +933,7 @@ describe('link contract: rev 30 roster category', () => {
   const base = { contractVersion: 1, consoleId: '8f5a1c2e-0000-4000-8000-000000000001', takenAt: '2026-12-07T08:30:00.000Z' };
   const row = (c: unknown) => C.PUSH_SCHEMAS.roster.parse({ ...base, rows: [{ ...stuRow, category: c }] }).rows[0] as any;
   it('trims, keeps null, treats a missing key as absent, drops a bad value without rejecting the push', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
     expect(row('  Church Member ').category).toBe('Church Member');
     expect(row(null).category).toBeNull();
@@ -945,5 +946,26 @@ describe('link contract: rev 30 roster category', () => {
     expect(rows.some((r) => r.category === null)).toBe(true);
     expect(rows.some((r) => !('category' in r) || r.category === undefined)).toBe(true);
     C.PUSH_SCHEMAS.roster.parse(load('push-roster-rev28.json'));
+  });
+});
+
+describe('link contract: rev 31 roster parentName', () => {
+  const stuRow = { personId: '9e000000-0000-4000-8000-0000000000a1', firstName: 'Sample', lastName: 'Codeman', gender: null, grade: 9, kind: 'student' };
+  const base = { contractVersion: 1, consoleId: '8f5a1c2e-0000-4000-8000-000000000001', takenAt: '2026-12-07T02:30:00.000Z' };
+  const row = (c: unknown) => C.PUSH_SCHEMAS.roster.parse({ ...base, rows: [{ ...stuRow, parentName: c }] }).rows[0] as any;
+  it('trims, strips hidden characters, keeps null, treats a missing key as absent, drops a bad value without rejecting the push', () => {
+    expect(C.LINK_REV).toBe(31);
+    expect(C.MIN_CONSOLE_REV).toBe(12);
+    expect(row('  Pat Sample ').parentName).toBe('Pat Sample');
+    expect(row('Pat​ Sample').parentName).toBe('Pat Sample');
+    expect(row(null).parentName).toBeNull();
+    expect(row(undefined).parentName).toBeUndefined();
+    for (const bad of ['', '   ', 'x'.repeat(121), 42, {}]) expect(row(bad).parentName).toBeUndefined();
+  });
+  it('the rev 31 fixture parses and carries a string, a null and an absent parentName', () => {
+    const rows = C.PUSH_SCHEMAS.roster.parse(load('push-roster-rev31.json')).rows as any[];
+    expect(rows.some((r) => typeof r.parentName === 'string')).toBe(true);
+    expect(rows.some((r) => r.parentName === null)).toBe(true);
+    expect(rows.some((r) => !('parentName' in r) || r.parentName === undefined)).toBe(true);
   });
 });

@@ -82,6 +82,9 @@ Per-name consent on unlinked forms (`blocks`; Approve in Elvanto / Decline / Lea
 ## Roster category, LINK_REV 30 (7 Dec 2026; migration `0067`)
 - The roster push stores each row's People Category in `link_roster.category` (set / null clears / absent keeps; see `link-contract-revs.md`). YS only reads it for the No consent mark buckets and the admin/oversight profile line.
 
+## Parent name, LINK_REV 31 (7 Dec 2026; migration `0068`)
+- The roster push row may carry `parentName` (see `link-contract-revs.md`). It is not kept on `link_roster`: the push copies it onto the matched active student (`students.parent_name`, plain text) after the rematch, so a manual match picks it up on the next 3-hourly push. The call sheet shows `Parent · <name>`; `dnc.forActor` nulls `parentName` wherever it nulls `parentPhone`. Template placeholders: `<first name>` (the recipient), `<student name>`, `<parent name>`.
+
 ## Phone edit, LINK_REV 29 (L2, round 2026-12; migration `0064`)
 - Claim type `phoneEdit {personId, field: mobile|parentPhone}`. The number is only the row's encrypted note, normalised by `auMobile` (`link-rules.ts`: AU mobiles only, `04` + 8 digits; anything else 400 "Enter an Australian mobile number."), never in the payload, a result or a log.
 - Accept order (`link.service`): note > console rev 29 with the `phoneEdit` capability on (else `LinkUnavailable`, "The church PC needs an update") > an active matched roster row and its student (else 403 "This number cannot be changed here.") > scope (a junior leader through its connection, others `studentRecordVisible`) > `dnc.phonesFor` > supersede per person + field. `leader_id` null. A phoneEdit-only batch and `GET /link/actions?type=phoneEdit` need the link on, not a link screen.

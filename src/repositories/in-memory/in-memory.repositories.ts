@@ -108,6 +108,9 @@ export class InMemoryStudentRepository
     const s = this.store.get(id);
     if (s) s[field] = value;
   }
+  async setParentNames(rows: { id: string; parentName: string | null }[]): Promise<void> {
+    for (const r of rows) { const s = this.store.get(r.id); if (s) s.parentName = r.parentName; }
+  }
 }
 
 // ---------------------------------------------------------------------------

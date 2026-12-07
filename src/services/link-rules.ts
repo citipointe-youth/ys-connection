@@ -436,6 +436,23 @@ export function dobFixes<S extends MatchStudent & { dateOfBirth: string | null }
 }
 
 /**
+ * Rev 31: the parent's name follows the roster push onto each matched, active student row. `byPerson` holds only pushed keys
+ * (no key = keep; null = clear), so an absent key never reaches here. Returns just the students whose value changes.
+ */
+export function parentNameFixes<S extends MatchStudent & { parentName?: string | null }>(roster: LinkRosterRow[],
+  byPerson: Map<string, string | null>, students: S[]): { id: string; parentName: string | null }[] {
+  const byId = new Map(students.map((s) => [s.id, s]));
+  const out = new Map<string, string | null>();
+  for (const r of roster) {
+    const s = matchedStudent(r, byId, new Map());
+    if (!s || !r.active || r.kind !== 'student' || !byPerson.has(r.personId)) continue;
+    const v = byPerson.get(r.personId) || null; // stripHidden can leave ''
+    if (v !== (s.parentName ?? null)) out.set(s.id, v);
+  }
+  return [...out].map(([id, parentName]) => ({ id, parentName }));
+}
+
+/**
  * r25 (operator 2026-10-25): Elvanto's yearly update blanks a Year 12's grade. A pushed row with grade null whose
  * stored row (`before`, the roster before this push) had grade 12, matched to a YS student of grade 12 who is not yet
  * graduated, = that student graduated. A grade that was already null before is never a graduation.

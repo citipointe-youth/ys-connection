@@ -22,6 +22,7 @@ export interface FollowupStudent {
   dateOfBirth: string | null;
   mobile: string | null;
   parentPhone: string | null;
+  parentName?: string | null; // rev 31
 }
 
 // True if the student's birthday (month + day, year ignored) lands in the
@@ -70,6 +71,7 @@ function toFollowup(s: Student): FollowupStudent {
     dateOfBirth: s.dateOfBirth,
     mobile: s.mobile,
     parentPhone: s.parentPhone,
+    parentName: s.parentName ?? null, // rev 31: nulled with the phone by mark()
   };
 }
 

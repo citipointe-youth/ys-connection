@@ -163,7 +163,7 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
         const cls = studentId ? classOf(L, actor, studentId, scope) : 'scoped';
         const out = { ...o, dnc: state === 'dnc', contact: state, ...(cls === 'keep' ? { elvantoId: e?.elvantoId ?? null } : {}) };
         if (phonesVisible(state, cls, L.hideUnmarked)) return out;
-        return { ...out, ...('mobile' in o && { mobile: null }), ...('parentPhone' in o && { parentPhone: null }) } as T & { dnc: boolean; contact: ContactState };
+        return { ...out, ...('mobile' in o && { mobile: null }), ...('parentPhone' in o && { parentPhone: null }), ...('parentName' in o && { parentName: null }) } as T & { dnc: boolean; contact: ContactState };
       };
     },
   };

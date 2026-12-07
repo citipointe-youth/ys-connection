@@ -13,7 +13,7 @@ import type { IntakeService } from './link-intake.service';
 import type { Dnc } from './dnc';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
-import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations } from './link-rules';
+import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, parentNameFixes } from './link-rules';
 import type { MatchChange } from './link-rules';
 import type { Student } from '../core/entities/student';
 import { computeQuad } from '../core/types/enums';
@@ -404,6 +404,13 @@ export function makeSyncService(d: SyncDeps) {
         const dob = dobFixes(roster, dobByPerson, all, now());
         if (dob.rows.length) await d.students.saveMany(dob.rows.map((s) => ({ ...s, updatedAt: at })));
         if (dob.held) await flag('push-dob-held', pk);
+      }
+      // Rev 31: the parent's name follows Elvanto onto matched students. Only pushed keys count: no key keeps, null clears.
+      const pnByPerson = new Map((req.rows as { personId: string; parentName?: string | null }[]).flatMap((r) => (r.parentName !== undefined ? [[r.personId, r.parentName] as [string, string | null]] : [])));
+      if (pnByPerson.size) {
+        const [roster, all] = await Promise.all([d.link.roster(), d.students.findAllWithGraduated()]);
+        const pn = parentNameFixes(roster, pnByPerson, all);
+        if (pn.length) await d.students.setParentNames(pn);
       }
       await d.newPeople?.rematch(); // L5: never throws; never on the door-search path (no new work at the door)
       return { applied: true, rows: res.rows, matched: {

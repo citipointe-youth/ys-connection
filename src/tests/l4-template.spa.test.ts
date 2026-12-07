@@ -31,7 +31,7 @@ describe('L4 T6 template popup', () => {
     const f = load(async () => ({}));
     f.openSmsTemplate();
     expect(f.__m.html).toContain('<div class="mo-title">Message template</div>');
-    expect(f.__m.html).toContain('placeholder="Type the text you send most. &lt;first name&gt; becomes their name."');
+    expect(f.__m.html).toContain('placeholder="Type the text you send most. &lt;first name&gt; = who you message, &lt;student name&gt;, &lt;parent name&gt;."');
     expect(f.__m.html).toContain('rows="4"');
     expect(f.__m.html).toContain('>Hi &lt;first name&gt;</textarea>');
     expect(f.__m.html).toMatch(/btn-primary[^>]*>Save</);

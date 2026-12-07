@@ -46,6 +46,7 @@ export interface ExportRow {
   dateOfBirth: string | null;
   mobile: string | null;
   parentPhone: string | null;
+  parentName?: string | null; // rev 31
   /** R1: DO NOT CONTACT (phones blank for non-admin/oversight). */
   dnc: boolean;
 }
@@ -64,7 +65,7 @@ export interface ConnectionService {
 
 function summariseStudent(s: {
   id: string; firstName: string; lastName: string; grade: number | null; gender: string;
-  mobile: string | null; parentPhone: string | null; dateOfBirth: string | null;
+  mobile: string | null; parentPhone: string | null; parentName?: string | null; dateOfBirth: string | null;
   svcAttended: number; svcTotal: number;
   grpAttended: number; grpTotal: number;
   prevSvcAttended: number; prevSvcTotal: number; prevGrpAttended: number; prevGrpTotal: number;
@@ -77,6 +78,7 @@ function summariseStudent(s: {
     gender: s.gender,
     mobile: s.mobile,
     parentPhone: s.parentPhone,
+    parentName: s.parentName ?? null, // rev 31: nulled with the phone by mark()
     dateOfBirth: s.dateOfBirth,
     svcAttended: s.svcAttended,
     svcTotal: s.svcTotal,
