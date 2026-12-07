@@ -2672,6 +2672,12 @@ const _IC_PILL = { overdue: '<span class="pill bad">Overdue</span>', dueSoon: '<
 const _IC_BTN = 'min-height:44px';
 // An id or key inside an onclick attribute: a JS string literal, HTML-escaped, so no value can break out of the call.
 function _icJs(v) { return esc(JSON.stringify(String(v))); }
+// C13: the one due rule. Start of year counts what the list shows for this login: every row that is not on track.
+// The server lists only the leaders ticked for the caller (no admin short-cut), so a login with no ticks has an empty list.
+function _icDueText(d) {
+  const rows = (d && d.leaders) || [];
+  return rows.length ? String(rows.filter((r) => r.status !== 'onTrack').length) : '0 (no leaders ticked for this login)';
+}
 function _icListHtml(data, isAdmin) {
   const rows = (data && data.leaders) || [], rh = (data && data.rhythm) || {};
   let h = '<div class="sh">ID Checks</div><p class="lk-d" style="margin:0 0 var(--s3)">Private catch-up checks and notes about leaders. Only the logins ticked for a leader can see the records about them.</p>';
@@ -2686,6 +2692,7 @@ function _icListHtml(data, isAdmin) {
     h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go" style="${_IC_BTN}" onclick="_icOpenLeader(${_icJs(l.id)})">${esc(l.name)}</button>`
       + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div><div class="lk-d">${esc(meta)}</div></div>`;
   }
+  h += '<p class="lk-d" style="margin:var(--s3) 0 0">Showing leaders ticked for this login.</p>';
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
   return h;
 }
@@ -8180,7 +8187,7 @@ async function renderAdminView(settings, users, history) {
     if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
   }
   if (_adminTab === 'startyear' && _modOn('idChecks')) { // L6 AD-X1: leaders not on track (overdue, never, due soon)
-    API.get('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = String(((d && d.leaders) || []).filter((r) => r.status !== 'onTrack').length); }).catch(() => {});
+    _icGet('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = _icDueText(d); }).catch(() => {}); // _icGet: never a cached list
   }
   const scrollEl = _adminScroll && document.getElementById(_adminScroll); // a Problems section, or a Youth Setup field (ID Checks start date)
   if (scrollEl) { const fld = scrollEl.tagName === 'INPUT'; scrollEl.scrollIntoView({ block: fld ? 'center' : 'start' }); if (fld) scrollEl.focus(); }
@@ -8519,7 +8526,7 @@ function _soyRows() {
   return [['grades', "Check each leader's grades", 'Open leaders', "go('leaders')"],
     ['left', 'Remove leaders who have left', 'Open leaders', "go('leaders')"],
     _cohortModel() === 'grades-quads' ? ['pw', 'Change the four Junior/Senior passwords', 'Change', 'showQuadPasswords()'] : null,
-    _modOn('idChecks') ? ['ic', 'ID checks due this term: <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
+    _modOn('idChecks') ? ['ic', 'ID checks due this term (Intentional Discipleship): <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
 }
 function _soyTicks(year) {
   try { const v = JSON.parse(localStorage.getItem('ysc.soy.' + year) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -8537,6 +8544,7 @@ function _startYearHtml() {
     ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1">
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
+    <p class="lk-sub">Ticks are kept on this phone.</p>
     ${_busOn() ? '<p class="lk-sub">Bus consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
 // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
