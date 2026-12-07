@@ -176,7 +176,7 @@ export function makeSyncService(d: SyncDeps) {
       const claimed = await d.link.claim({
         console: { consoleId: req.consoleId, label: req.consoleLabel, contractVersion: req.contractVersion,
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,
-          capabilities, linkRev },
+          capabilities, linkRev, ...(req.health ? { health: req.health } : {}) },
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
       });
       await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
