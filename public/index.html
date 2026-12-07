@@ -8356,7 +8356,7 @@ async function elWho(code) {
   _elRs = [];
   const sec = {
     'recon-checkins': ['Check-ins missing from Elvanto', d.checkins.map((x) => li(`${esc(x.name)}, ${esc(x.date)}${_elRsBtn({ kind: 'checkin', personId: x.personId, date: x.date })}`))],
-    'recon-unmatched': ['Roster students with no YS record', d.unmatched.map((x) => li(`${esc(x.name)}${x.grade != null ? `, Grade ${esc(String(x.grade))}` : ''} <button type="button" class="btn btn-secondary btn-sm" onclick="elMatch()">Match</button>`)), '<p class="help">Match pairs them with a YS student, or creates one.</p>'],
+    'recon-unmatched': ['Roster students with no YS record', d.unmatched.map((x) => li(`${esc(x.name)}${x.grade != null ? `, Grade ${esc(String(x.grade))}` : ''}${_linkAdminOn() ? ' <button type="button" class="btn btn-secondary btn-sm" onclick="elMatch()">Match</button>' : ''}`)), _linkAdminOn() ? '<p class="help">Match pairs them with a YS student, or creates one.</p>' : ''],
     'recon-lifegroups': ["Reports that don't match Elvanto", d.lifegroups.map((x) => li(`${esc(x.group)}, ${esc(x.date)}${x.missing.length ? `: missing ${x.missing.map((m) => esc(m)).join(', ')}` : ': marked did not meet'}${_elRsBtn({ kind: 'lifegroup', groupId: x.groupId, date: x.date })}`))],
     'recon-members': ['Member changes not in Elvanto', d.members.map((x) => li(`${x.op === 'add' ? 'Add' : 'Remove'} ${esc(x.name)}, ${esc(x.group)}${_elRsBtn({ kind: 'member', groupId: x.groupId, personId: x.personId, op: x.op })}`))],
     'recon-lifegroup-noid': ['Lifegroups with no Elvanto group id', d.noId.map((g) => li(esc(g)))],

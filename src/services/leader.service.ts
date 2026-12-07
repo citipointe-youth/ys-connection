@@ -13,7 +13,7 @@ const CreateLeaderSchema = z.object({
   fullName: typedName(100),
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
   grades: z.array(z.number().int().min(6).max(12)).optional(),
-  smsTemplate: z.string().max(500).nullable().optional(),
+  smsTemplate: z.string().max(1500).nullable().optional(),
 });
 
 export interface LeaderService {
@@ -200,7 +200,7 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
       const existing = await repo.findById(id);
       if (!existing) throw new NotFoundError('Leader not found');
       assertLeaderInScope(actor, existing, await structureOf()); // F2
-      const parsed = z.string().max(500).nullable().parse(smsTemplate);
+      const parsed = z.string().max(1500).nullable().parse(smsTemplate);
       const updated: Leader = { ...existing, smsTemplate: parsed, updatedAt: new Date().toISOString() };
       return repo.save(updated);
     },

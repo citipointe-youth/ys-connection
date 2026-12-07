@@ -156,6 +156,12 @@ describe('Leader Service — setViewGrades (quad grade filter)', async () => {
     await expect(s.setViewGrades(ADMIN, l.id, { grades: [6] })).rejects.toBeInstanceOf(BadRequestError);
   });
 
+  it('updateSmsTemplate takes up to 1500 characters (operator 7 Dec), refuses 1501', async () => {
+    const { s, l } = await setup();
+    expect((await s.updateSmsTemplate(ADMIN, l.id, 'x'.repeat(1500))).smsTemplate).toHaveLength(1500);
+    await expect(s.updateSmsTemplate(ADMIN, l.id, 'x'.repeat(1501))).rejects.toThrow();
+  });
+
   it('updateSmsTemplate, updateGrades and an import-style saveMany leave viewGrades unchanged', async () => {
     const { s, repo, l } = await setup();
     await s.setViewGrades(ADMIN, l.id, { grades: [9] });

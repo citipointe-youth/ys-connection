@@ -137,6 +137,31 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   to reading as a faint text link, the exact thing fixed 2026-07-18. My Students only shows the
   button once `_msLeader` is already set — it sits next to the "I am…" label, not a hidden-state
   swap like Home's (which replaces the whole picker with the follow-up card once chosen).
+  Since 7 Dec (ysc-v200) Home's [Not you?] [Template] sit on their own LEFT-aligned row under the
+  Follow Up title; `_smsTplBtn()` is a labelled btn-secondary 'Template' (Students keeps it on the
+  title line: a lone button on its own row trips layout-lint's orphan rule).
+
+### Home hero / tiles / quad nav (7 Dec 2026, ysc-v200)
+
+- **Hero**: no name row (the header names the login). Grade chips first, then the This term table,
+  then one row: '› Prev term' left, 'Trends ›' right (`_renderHomeInner`). Home chips TOGGLE like
+  Students (`_gsTap`, multi-select; empty pick = All).
+- **Tiles**: `_homeTilesRow(u)` draws `.home-tiles` (3 cols, tall `.bus-tile`): Bus (`data-home="bus"`
+  host kept for `_busHomeUpdate`), Lifegroup report, Flow steps (not leader), Check-in.
+  `_homeCheckinTile` returns '' when `bottomNavItems()` already holds `link-checkin`.
+- **Quad bottom nav** (`_navItemsBase` quad branch, not quad oversight): Home · Students ·
+  Check-in · Connect · More; with Check-in off the middle slot is Trends (operator ruling). More
+  holds Trends, Prayers, Birthdays + modules. Golden: `src/tests/fixtures/baseline-nav.json`
+  (regenerate with `UPDATE_BASELINE=1`, reviewed diff only).
+- **Quad Trends > Lifegroups** (`_lgQuadView`): shared `_vgGrades()` pick with Fridays; weekly chart
+  sums the per-grade `byGrade[].weekly` (lifegroup-stats.service.ts). Weekly = sum of rounded
+  per-grade `avgPerWeek`, so it can be off by 1 per grade (accepted).
+- **Student row dots** (`_contactDot`): only amber (consent week) and red (DNC) draw; green/grey
+  were dropped on purpose (operator 7 Dec). Not a regression.
+- **Error log Who? 'Roster students with no YS record'**: each row has Match (`elMatch`) → Admin >
+  Elvanto link > Matching, Unmatched filter (admin only: drawn when `_linkAdminOn()`).
+- **Message template refused as too long**: `leader.service.ts` `smsTemplate` max is 1500 chars (was
+  500, operator 7 Dec); the column is plain `text`, the SPA textarea has no maxlength.
 
 ### Prayers screen
 
