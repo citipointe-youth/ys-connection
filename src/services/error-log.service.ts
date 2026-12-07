@@ -12,7 +12,7 @@ import type { ISettingsRepository } from '../repositories/interfaces/entity-repo
 import type { ActionType } from '../core/link-types';
 import { ACTION_TYPES } from '../core/link-contract';
 import { CONSOLE_HEALTH_CODES, ERROR_TIERS, TEXT, TIER_RANK, textFor } from './error-log-text';
-import { consoleHealthFlags, newestConsole } from './console-health';
+import { consoleHealthFlags, newest } from './console-health';
 import { assertCan } from './access-control';
 import { createLogger } from '../utils/logger';
 import { RateLimiter } from '../utils/rate-limiter';
@@ -165,7 +165,7 @@ export function makeErrorLogService(d: ErrorLogDeps) {
     }
     // Rev 32: the newest console's health report as five live-count rows (route console). A false code is cleared by an explicit count 0 (the clear loop below skips COUNT_CODES).
     if (link.listConsoles) {
-      const { codes } = consoleHealthFlags(newestConsole(await link.listConsoles()), now());
+      const { codes } = consoleHealthFlags(newest(await link.listConsoles()), now());
       for (const code of CONSOLE_HEALTH_CODES) {
         if (codes[code]) await record({ category: 'link', code, route: 'console' }, 1);
         else if (existing.some((r) => r.category === 'link' && r.code === code)) await record({ category: 'link', code, route: 'console' }, 0);
@@ -243,7 +243,7 @@ export function makeErrorLogService(d: ErrorLogDeps) {
       // Check again is offered only while the newest console lists recheck live (as the SPA's _lkRcHtml).
       let live = false;
       try {
-        const con = [...((await d.link?.listConsoles?.()) ?? [])].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0];
+        const con = newest((await d.link?.listConsoles?.()) ?? []);
         live = con?.capabilities?.recheck === 'live';
       } catch { /* no consoles read: the old wording */ }
       const linkOff = d.settings ? await d.settings.getSettings().then((x) => x.ministryConfig.modules.liveLink === false, () => false) : false;

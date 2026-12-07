@@ -5,7 +5,7 @@ import type { ConsoleRow } from '../core/link-types';
 export const HEALTH_MIN_REV = 32;
 /** The report of this console, or null while its linkRev < 32 or it has sent none. */
 export const liveHealth = (c: ConsoleRow | null | undefined): NonNullable<ConsoleRow['health']> | null =>
-  c && c.linkRev >= HEALTH_MIN_REV ? c.health ?? null : null;
+  c && c.linkRev >= HEALTH_MIN_REV && c.health && Object.values(c.health).some((v) => v !== undefined) ? c.health : null; // {} = every member failed validation = no report
 
 /** Review Focus 1: a console clock ahead of ours must not read as "ran in 3 days": an at/since further ahead than this is "not reported". */
 export const FUTURE_SKEW_MS = 24 * 3600e3;
@@ -14,10 +14,12 @@ export const FRIDAY_STALE_MS = (7 * 24 + 4) * 3600e3;
 const DIGEST_WINDOW_MS = 8 * 24 * 3600e3;
 const SEEN_MS = 24 * 3600e3;
 
-export type ConsoleHealthCode = 'console-friday-failed' | 'console-friday-missing' | 'console-mail-failed' | 'console-digest-failed' | 'console-update-failed';
+/** The five rev 32 health codes, defined once (live counts, route console). */
+export const CONSOLE_HEALTH_CODES = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed'] as const;
+export type ConsoleHealthCode = (typeof CONSOLE_HEALTH_CODES)[number];
 
-/** The newest console by lastSeenAt (status() picks the same one); a stale rev-31 console never supplies the flags. */
-export const newestConsole = (cs: readonly ConsoleRow[]): ConsoleRow | null =>
+/** The newest console by lastSeenAt: status(), the bus check, the error log and the health flags all use this one; a stale rev-31 console never supplies the flags. */
+export const newest = (cs: readonly ConsoleRow[]): ConsoleRow | null =>
   [...cs].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0] ?? null;
 
 /** The five codes (and the push once-keys) for one console at `now`. Pure; all false for null, linkRev < 32 or no report. */
@@ -25,8 +27,7 @@ export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
   codes: Record<ConsoleHealthCode, boolean>;
   keys: { mail?: string; friday?: string; fridayMissing?: string };
 } {
-  const codes: Record<ConsoleHealthCode, boolean> = { 'console-friday-failed': false, 'console-friday-missing': false,
-    'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false };
+  const codes = Object.fromEntries(CONSOLE_HEALTH_CODES.map((k) => [k, false])) as Record<ConsoleHealthCode, boolean>;
   const keys: { mail?: string; friday?: string; fridayMissing?: string } = {};
   const h = liveHealth(c);
   if (!c || !h) return { codes, keys };

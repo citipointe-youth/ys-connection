@@ -4842,6 +4842,7 @@ function _attnPaint() {
   if (el) el.innerHTML = _attnHtml(_attnMine());
   const t = document.querySelector('.admin-tabs');
   if (t) t.outerHTML = _adminTabsHtml(S.page === 'link-admin' ? 'link' : _adminTab);
+  if (document.getElementById('ah-status')) _lkAdmDraw('ah-status', _ahStatusHtml(LINK.status, _attnMine(), Date.now())); // the Needs you row follows the attention cache
 }
 // L4 T11 (HC-X2, DS-X2): Home's numbers for the shared grade pick (gs: null = the whole scope; one or more grades =
 // sc filtered to them, weekly averages summed from the per-grade figures).
@@ -12110,7 +12111,7 @@ const _ahStatusConsts = { FRIDAY_STALE_MS: (7 * 24 + 4) * 3600e3, FUTURE_SKEW_MS
 // Rows are [state ok|warn|bad|off, label, sentence, n (warn rows: things waiting), fromReport]. Problem rows always show; ok rows fold.
 function _ahStatusHtml(st, attn, now) {
   if (!S.user || S.user.role !== 'admin' || !st) return '';
-  const K = _ahStatusConsts, c = st.console || null, h = st.health || null, rows = [];
+  const K = _ahStatusConsts, c = st.console || null, h = st.health && Object.keys(st.health).length ? st.health : null, rows = []; // {} (no member survived) = no report
   const ms = (iso) => { const t = iso ? Date.parse(iso) : NaN; return isFinite(t) && t - now <= K.FUTURE_SKEW_MS ? t : null; }; // a clock far ahead of ours is "not reported"
   const day = (t) => _lkDay(_siteDay(t)), NR = 'Not reported yet.';
   const offSince = _lkOfflineSince(st, now), seen = !!(c && c.lastSeenAt);
@@ -12130,7 +12131,7 @@ function _ahStatusHtml(st, attn, now) {
   if (d && dt !== null && now - dt <= K.DIGEST_MS) rows.push(d.outcome === 'failed' ? ['bad', 'Tuesday digest', 'Failed ' + day(dt) + '.', 0, 1] : ['ok', 'Tuesday digest', 'Sent ' + day(dt) + '.', 0, 1]);
   const u = h && h.update, ut = u ? ms(u.at) : null;
   if (!h || (u && ut === null)) rows.push(['off', 'Console version', NR]);
-  else if (u) rows.push(u.ok === false ? ['warn', 'Console version', "Update didn't install. The console retries by itself.", 0, 1]
+  else if (u) rows.push(u.ok === false ? ['warn', 'Console version', "Update didn't install." + (u.code && u.code !== 'swap-failed' ? ' A newer release will be tried.' : ' The console retries by itself.'), 0, 1]
     : ['ok', 'Console version', (st.consoleVersion ? st.consoleVersion + '. ' : '') + 'Last update OK.', 0, 1]);
   if (attn) {
     // The offline line is the Church PC row; console-* error rows have their own rows above.

@@ -17,7 +17,7 @@ import type {
   LinkServiceRow, LogEvent, Match, MirrorKind, MirrorStateRow, OutboxRow, Status,
 } from '../core/link-types';
 import { MATCHES } from '../core/link-types';
-import { liveHealth } from './console-health';
+import { liveHealth, newest } from './console-health';
 import { ACTION_TYPES, type ConsoleHealth, CONSENT_LOOKUP_KINDS, CONSENT_TYPES, type ConsentLookupKind, LINK_REV, MIRROR_KINDS, NOTE_FAILED_DETAIL, PAYLOAD_SCHEMAS, RECHECK_TYPES, Uuid, isDnc } from '../core/link-contract';
 import {
   AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError,
@@ -298,7 +298,6 @@ export function progressOf(con: ConsoleRow | null, key: string, now: number, aft
   if (!p || now - Date.parse(p.at) > PROGRESS_FRESH_MS || (after && Date.parse(p.at) <= Date.parse(after))) return null;
   return { done: p.done, total: p.total, stage: p.stage };
 }
-const newest = (cs: ConsoleRow[]) => [...cs].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0] ?? null;
 /** R4/R6 (rev 9): the FlowView consent-wait fields of one flow row (see FlowView): the batch's own verdict, so the phone offers
  *  Complete exactly when the batch takes it. `consent` is the row's shown (sticky) flag. R8 (rev 10): the Friday counts from
  *  the row's textedOn when the console sent one, else its due date (one date for the step list and Consents Other). */

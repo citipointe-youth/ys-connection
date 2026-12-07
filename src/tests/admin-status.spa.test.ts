@@ -1,6 +1,6 @@
 // Rev 32 (admin handover Y1-7): the Admin > Is it working? status panel, run from the REAL page source (extract-and-evaluate).
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { loadFns, loadIndexHtml } from './helpers/extract-fn';
+import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 import { FRIDAY_STALE_MS, FUTURE_SKEW_MS } from '../services/console-health';
 
 const NOW = Date.parse('2026-12-08T03:00:00.000Z'); // Tue 1 pm Brisbane
@@ -133,6 +133,14 @@ describe('row copy (spec 2.3)', () => {
     const w = run(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code: 'swap-failed' } } }), attnOf());
     expect(row(w, 'Console version')).toMatchObject({ dot: 'warn', folded: false, text: "Update didn't install. The console retries by itself." });
     expect(header(w)).toBe('1 thing for you');
+    // R-L1 M3: a rolled-back, broken or stage-failed tag is marked bad and never retried: the copy must not promise a retry
+    for (const code of ['rolled-back', 'broken', 'stage-failed']) {
+      const t = row(run(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code } } }), attnOf()), 'Console version')!;
+      expect(t).toMatchObject({ dot: 'warn', folded: false });
+      expect(t.text).toContain("Update didn't install.");
+      expect(t.text).not.toContain('retries by itself');
+    }
+    expect(row(run(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code: null } } }), attnOf()), 'Console version')!.text).toContain('retries by itself');
     expect(row(run(stOf({ health: { ...GOOD, update: null } }), attnOf()), 'Console version')).toBeUndefined();
   });
   it('Needs you: ok text; attn null omits the row; the error line leaves out console-* rows but keeps the rest', () => {
@@ -180,7 +188,15 @@ describe('guards', () => {
   it('the panel is only in the Is it working? tab: one #ah-status, before #lk-status, none on Home', () => {
     expect(src.match(/id="ah-status"/g)).toHaveLength(1);
     expect(src.indexOf('<div id="ah-status"></div><div id="lk-status"></div>')).toBeGreaterThan(0);
-    expect(src.match(/_ahStatusHtml\(/g)!.length).toBe(3); // the definition and its two draw sites (_lkRefreshView, the acts load)
+    expect(src.match(/_ahStatusHtml\(/g)!.length).toBe(4); // the definition and its three draw sites (_lkRefreshView, the acts load, _attnPaint)
+  });
+  it("a health block with no member at all ({}: every member failed validation) reads as no report, never All good", () => {
+    const html = run(stOf({ health: {} }), attnOf());
+    expect(header(html)).toBe("Can't tell yet. Waiting for the PC's first report.");
+    for (const l of ['Friday run', 'Alert email', 'Console version']) expect(row(html, l), l).toMatchObject({ dot: 'off', text: 'Not reported yet.' });
+  });
+  it('_attnPaint repaints #ah-status (the Needs you row follows the attention cache, R-L1 I-1)', () => {
+    expect(extractFn(src, '_attnPaint')).toContain("_ahStatusHtml(LINK.status, _attnMine(), Date.now())");
   });
   it('the SPA mirrors FRIDAY_STALE_MS and FUTURE_SKEW_MS from the server', () => {
     const c = new Function(`${CONSTS}\nreturn _ahStatusConsts;`)();

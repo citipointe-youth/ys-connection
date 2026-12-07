@@ -254,10 +254,15 @@ describe('sync/texts', () => {
     expect(rows).not.toContain('');
   });
   it('newest first, capped at 200, truncated true over the cap', async () => {
-    for (let i = 0; i < 205; i++) await seed({ resultAt: new Date(Date.UTC(2026, 11, 1) + i * 60_000).toISOString() });
+    // R-L1 M5: one row per day for 205 days (newer than every row seeded above), so a wrong sort or the wrong 200 kept cannot pass
+    const made: string[] = [];
+    for (let i = 0; i < 205; i++) made.push((await seed({ resultAt: new Date(Date.UTC(2027, 0, 1, 12) + i * 86400e3).toISOString() })).row);
     const r = await j(await post(req));
     expect(r.texts).toHaveLength(200);
     expect(r.truncated).toBe(true);
-    expect(r.texts[0].ymd >= r.texts[199].ymd).toBe(true);
+    expect(r.texts.map((t: { row: string }) => t.row)).toEqual(made.slice(5).reverse()); // newest first; the 5 oldest are the ones dropped
+    const days = r.texts.map((t: { ymd: string }) => t.ymd);
+    expect(days).toEqual([...days].sort().reverse());
+    expect(new Set(days).size).toBe(200);
   });
 });

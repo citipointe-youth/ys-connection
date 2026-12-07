@@ -3,6 +3,7 @@
 // Never a name or value: placeholders are only {type} (action label), {a_type} (label with a/an), {route}, {n}, {code}.
 import { ACTION_TYPES, RECHECK_TYPES } from '../core/link-contract';
 import type { ConsoleHealthCode } from './console-health';
+export { CONSOLE_HEALTH_CODES } from './console-health';
 
 export const ERROR_TIERS = ['now', 'later', 'fyi'] as const;
 export type ErrorTier = (typeof ERROR_TIERS)[number];
@@ -138,8 +139,6 @@ export const TEXT: Record<string, Entry> = {
   'console-digest-failed': ['later', 'The Tuesday digest failed', "Leaders did not get this week's digest email."],
   'console-update-failed': ['later', "A console update didn't install", 'The console retries by itself every hour.'],
 };
-/** The five rev 32 health codes (live counts, route console). */
-export const CONSOLE_HEALTH_CODES: readonly ConsoleHealthCode[] = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed'];
 
 // 6.5 App (client) rows and the two fallbacks.
 export const CLIENT: Record<string, Entry> = {
