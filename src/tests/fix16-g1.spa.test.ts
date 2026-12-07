@@ -34,7 +34,7 @@ function env(o: { tab?: string; date?: string | null } = {}) {
     const _ikLkPoll = () => {}; const _ikFixPoll = () => {}; const _hubLoad = () => {};
     const IK_LK_KINDS = ['unlinked', 'mismatches', 'forms']; // consent hub: "other" is the step-0 flow rows now
     const _ikRefBar = () => ''; const _ikSubBar = () => ''; const _ikLkPage = () => ''; const _ikWeekHtml = () => '';
-    const _ikConsentHelp = () => ''; const _ikConsentTag = () => null; const _ikReadyRows = () => [];
+    const _ikConsentHelp = () => ''; const _ikConsentTag = () => null;
     const _ikFamilyPage = () => 'FAMILY';
     const _lkToday = () => '2026-10-16'; const _lkLastFriday = () => '2026-10-09';
   `;
