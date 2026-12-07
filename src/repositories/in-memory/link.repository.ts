@@ -250,6 +250,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
           match: old?.match ?? 'none', updatedAt: now, consent,
           consentOn: keepDates ? old.consentOn ?? null : p.consentOn ?? null,
           notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null, // rev 28: absent = null (see anyDates)
+          category: p.category !== undefined ? p.category : old?.category ?? null, // rev 30: absent or dropped-bad (undefined) keeps, null clears
           dncSince: isDnc(consent) !== isDnc(old?.consent) ? now : old?.dncSince ?? null }); // L2: stamped on each DNC transition (post-sticky)
       }
       for (const r of this.rosterRows.values()) if (!seen.has(r.personId) && r.active) { r.active = false; r.updatedAt = now; }

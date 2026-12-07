@@ -65,7 +65,9 @@ export const LINK_CONTRACT_VERSION = 1;
 // Rev 29 (2026-12-05, L2 phone edit): type phoneEdit {personId, field: mobile|parentPhone}; the number is the row's encrypted note only
 // (normalised 04 + 8 digits, never in the payload or a result). Offered only once the console's last claim said linkRev >= 29 (rule 5).
 // MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 29;
+// Rev 30 (2026-12-07, consent buckets): a roster row may carry category (the People Category title; trimmed, 1-80 chars; null = none, clears;
+// no key = keep the stored one; a bad value is dropped like dob). No new claim type. MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 30;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -285,7 +287,8 @@ const Consent = z.enum(CONSENT_FLAGS);
 const RosterRow = z.object({ personId: Uuid, firstName: Name, lastName: z.string().trim().max(60).transform(stripHidden), gender: Gender.nullable(), grade: Grade.optional(), // no grade key = unknown (Elvanto hid the field): the stored grade is kept; null = a real blank
   kind: z.enum(['student', 'leader', 'other']), consent: Consent.optional(), // rev 6 (R1); missing = unknown
   dob: z.string().optional().catch(undefined), // rev 23: never rejects the push (A6); dobFixes checks it
-  consentOn: Ymd.optional().catch(undefined), notReceivedOn: Ymd.optional().catch(undefined) }); // rev 28: same pattern
+  consentOn: Ymd.optional().catch(undefined), notReceivedOn: Ymd.optional().catch(undefined), // rev 28: same pattern
+  category: z.string().trim().min(1).max(80).nullable().optional().catch(undefined) }); // rev 30: null clears, no key keeps
 const ServiceRow = z.object({ serviceTimeId: Uuid, serviceId: Uuid, name: Text(120), startsAt: Iso, ymd: Ymd,
   rooms: z.array(z.object({ id: Uuid, name: Text(120) })),
   // T3: the names, so a checked-in person with no roster row still shows by name.

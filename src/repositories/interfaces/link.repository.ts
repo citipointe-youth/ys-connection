@@ -22,7 +22,8 @@ export interface LinkActionFilter {
 /** A roster push row as the console sends it (contract RosterRow). The app keeps student_id/match itself. */
 export interface LinkRosterPushRow { personId: string; firstName: string; lastName: string;
   gender: 'male' | 'female' | null; grade: number | null; kind: 'student' | 'leader' | 'other'; consent?: Consent;
-  /** Rev 28: YYYY-MM-DD, absent = the console did not know it (stored null). */ consentOn?: string; notReceivedOn?: string; }
+  /** Rev 28: YYYY-MM-DD, absent = the console did not know it (stored null). */ consentOn?: string; notReceivedOn?: string;
+  /** Rev 30: People Category title; no key = keep the stored one, null = clear. */ category?: string | null; }
 
 /**
  * Rows per kind for replaceMirror: roster = LinkRosterPushRow, services = LinkServiceRow,

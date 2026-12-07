@@ -53,3 +53,8 @@ Intake/consent rows may carry `stuck` (step keys, max 20); `intakeSave` / `conse
 - A consentPlan row's outcome may be 'Left as Visitor, tap again'. `ConsentRow.steps` and `consentSave.confirmed` take up to 6 (was 4); the console slices to 4 for an app below rev 28.
 - A roster row may carry `consentOn` / `notReceivedOn` (YYYY-MM-DD); a bad value is dropped (the `dob` pattern), so it never rejects the push; a rev-27 app strips them. `Step.action` is a free word, so the new step actions need no enum.
 - Fixtures `claim-request-rev28`, `claim-response-rev28`, `push-consent-rev28`, `push-roster-rev28`; the five fixtures that carried the real tenant host now use `your-org.elvanto.com.au`. `MIN_CONSOLE_REV` stays 12. Ship YS first.
+
+## 2026-12-07: LINK_REV 30 (consent buckets, People Category; migration `0067`)
+- A roster push row may carry `category` (the Elvanto People Category title; trimmed, 1-80 chars). Value table: a string sets it; `null` clears it; no key keeps the stored value (a rev-29 console, or a categories outage, never wipes). A bad value (empty, over 80, not a string) is dropped like `dob`, so the push is accepted and the stored value kept. The console sends the key only when YS's last claim reply said `linkRev >= 30`.
+- No new claim type or capability. `MIN_CONSOLE_REV` stays 12. Ship YS first, then the console. Fixture: `push-roster-rev30.json` (a string, a `null`, and an absent key); 11.1 keeps a byte copy.
+- Storage: `link_roster.category text` (0067), read back as `LinkRosterRow.category` (null = none). Used for the admin-only No consent mark buckets and the profile line (`consent-flows.md`).

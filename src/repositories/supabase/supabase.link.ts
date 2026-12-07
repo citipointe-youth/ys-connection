@@ -52,7 +52,7 @@ function toRoster(r: Row): LinkRosterRow {
   return { personId: r.person_id, firstName: r.first_name, lastName: r.last_name, gender: r.gender ?? null,
     grade: r.grade ?? null, kind: r.kind, active: r.active, studentId: r.student_id ?? null, match: r.match as Match,
     updatedAt: toIso(r.updated_at), consent: r.consent ?? null, consentOn: ymd(r.consent_on), notReceivedOn: ymd(r.not_received_on),
-    dncSince: r.dnc_since ? toIso(r.dnc_since) : null };
+    dncSince: r.dnc_since ? toIso(r.dnc_since) : null, category: r.category ?? null };
 }
 function toLog(r: Row): LinkLogRow {
   return { id: r.id, at: toIso(r.at), userId: r.user_id, login: r.login, deviceId: r.device_id ?? null,
@@ -378,7 +378,8 @@ export class SupabaseLinkRepository implements ILinkRepository {
           await tx`
             insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
               last_name: p.lastName, gender: p.gender, grade: p.grade, kind: p.kind, active: true, consent: p.consent ?? null,
-              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null, dnc_since: isDnc(p.consent) ? stamp : null })))}
+              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null, dnc_since: isDnc(p.consent) ? stamp : null,
+              category: p.category ?? null })))}
             on conflict (person_id) do update set first_name = excluded.first_name, last_name = excluded.last_name,
               gender = excluded.gender, grade = excluded.grade, kind = excluded.kind, active = true,
               -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
@@ -391,6 +392,12 @@ export class SupabaseLinkRepository implements ILinkRepository {
                   or (coalesce(excluded.consent, 'unknown') = 'unknown' and coalesce(link_roster.consent in ('contact', 'all'), false)))
                 is distinct from coalesce(link_roster.consent in ('contact', 'all'), false) then now() else link_roster.dnc_since end,
               updated_at = now()`;
+          // rev 30: a category key sets or clears (null); no key keeps. The upsert above never touches the column on conflict.
+          const cats = b.filter((p) => p.category !== undefined).map((p) => ({ person_id: p.personId, category: p.category ?? null }));
+          if (cats.length) {
+            await tx`update link_roster l set category = x.category
+              from jsonb_to_recordset(${tx.json(cats)}) as x(person_id uuid, category text) where l.person_id = x.person_id`;
+          }
         }
         const ids = push.map((p) => p.personId);
         if (ids.length) {
