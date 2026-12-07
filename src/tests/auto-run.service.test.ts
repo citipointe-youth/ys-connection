@@ -21,7 +21,7 @@ const ADMIN = { id: 'u1', role: 'admin', status: 'active', displayName: 'Admin L
 const sub = (id: string, userId: string) => ({ id, userId, endpoint: `https://push.example.com/${id}`, p256dh: 'p', auth: 'a', createdAt: SET_OLD, leaderId: null, bdayOn: true, lgremOn: true });
 type Auto = { save?: { at?: string | null; text?: boolean; setAt?: string | null }; record?: { at?: string | null; setAt?: string | null } };
 
-function make(o: { auto?: Auto; env?: Record<string, string>; users?: any[]; needLook?: number; save?: number; failRuns?: boolean } = {}) {
+function make(o: { auto?: Auto; env?: Record<string, string>; users?: any[]; needLook?: number; save?: number; failRuns?: boolean; module?: 'on' | 'off'; clock?: number } = {}) {
   let auto: Auto = o.auto ?? { save: { at: '19:45', setAt: SET_OLD } };
   const runs = new InMemoryAutoRunRepository();
   const subs = new InMemoryNoticePushRepository();
@@ -29,24 +29,25 @@ function make(o: { auto?: Auto; env?: Record<string, string>; users?: any[]; nee
   const logged: any[] = [];
   const refreshed: string[] = [];
   const batches: any[] = [];
+  const statuses: Record<string, string> = {};
   const counts = { save: o.save ?? 0, text: 0, needLook: o.needLook ?? 0 };
   const users = o.users ?? [ADMIN];
   const sender: PushSender = async (_s, payload) => { pushes.push(JSON.parse(payload)); };
   const runsRepo = o.failRuns ? { ...runs, get: async () => { throw new Error('db down'); }, prune: async (b: string) => runs.prune(b), latest: runs.latest.bind(runs) } as any : runs;
   const svc = makeAutoRun({
     runs: runsRepo,
-    settings: { getSettings: async () => ({ ministryConfig: MinistryConfigSchema.parse({ autoRun: auto }) }) } as any,
+    settings: { getSettings: async () => ({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, intakeAdmin: o.module ?? 'on' }, autoRun: MinistryConfigSchema.parse({ autoRun: auto }).autoRun } }) } as any,
     users: { findAll: async () => users as any, findByRole: async () => users.filter((u) => u.role === 'admin') as any },
     subs,
     intake: { pick: async () => ({ items: [], skipped: [] }) as any, counts: async () => ({ ...counts }) },
     intakeRepo: { askRefresh: async (m: string, d: string) => { refreshed.push(`${m}|${d}`); return true; }, dates: async () => [] },
     link: { batch: async (_a: any, b: any) => { batches.push(b); return { results: b.items.map((i: any) => ({ id: i.id, kind: 'cancel', outcome: 'cancelled' })) }; } } as any,
-    linkRepo: { getAction: async (id: string) => ({ id }) } as any,
+    linkRepo: { getAction: async (id: string) => ({ id, status: statuses[id] ?? 'pending' }) } as any,
     errorLog: { record: async (r: any) => { logged.push(r); } },
-    sender, env: o.env ?? VAPID,
+    sender, env: o.env ?? VAPID, clock: () => o.clock ?? T,
   });
   const seedSubs = async () => { await subs.save(sub('d1', 'u1')); };
-  return { svc, runs, subs, pushes, logged, refreshed, batches, counts, seedSubs, setAuto: (a: Auto) => { auto = a; } };
+  return { svc, runs, subs, pushes, logged, refreshed, batches, counts, statuses, seedSubs, setAuto: (a: Auto) => { auto = a; } };
 }
 const tickAt = (m: ReturnType<typeof make>, min: number) => m.svc.tick(atT(min), Date.now() + 45_000);
 
@@ -335,9 +336,56 @@ describe('auto run: skip', () => {
   });
 });
 
+describe('auto run: M-6 skip counts only live rows', () => {
+  const admin = { id: 'u1', role: 'admin', displayName: 'Admin Login' } as any;
+  it('Skip on running: a sent or final id is not "could not be stopped" and is not sent to cancel', async () => {
+    const m = make();
+    const ids = [1, 2, 3, 4].map((i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    m.statuses[ids[1]!] = 'sent'; m.statuses[ids[2]!] = 'refused';
+    await m.runs.insert({ kind: 'save', date: DATE, state: 'warned', noticedAt: null, warnedAt: null, counts: {} });
+    await m.runs.update('save', DATE, { states: ['warned'] }, { state: 'running', ids });
+    expect(await m.svc.skip(admin, { kind: 'save', date: DATE })).toEqual({ state: 'skipped', cancelled: 2, notStopped: 0 });
+    expect(m.batches.flatMap((b) => b.items.map((i: any) => i.id))).toEqual([ids[0], ids[3]]);
+  });
+  it('a claimed id still counts (the console has it)', async () => {
+    const m = make();
+    const id = '00000000-0000-4000-8000-000000000001';
+    m.statuses[id] = 'claimed';
+    await m.runs.insert({ kind: 'save', date: DATE, state: 'warned', noticedAt: null, warnedAt: null, counts: {} });
+    await m.runs.update('save', DATE, { states: ['warned'] }, { state: 'running', ids: [id] });
+    await m.svc.skip(admin, { kind: 'save', date: DATE });
+    expect(m.batches).toHaveLength(1);
+  });
+});
+
+describe('auto run: M-5 module off, M-9 unplanned date', () => {
+  it('module off: no look and no go push, no row; the console prompt passes; missed sends nothing either', async () => {
+    const m = make({ module: 'off', needLook: 2, save: 3 });
+    await m.seedSubs();
+    await tickAt(m, -25);
+    await tickAt(m, -10);
+    await tickAt(m, 130);
+    expect(m.pushes).toEqual([]);
+    expect(await m.runs.get('save', DATE)).toBeNull();
+    expect(await m.svc.promptHold('save', DATE)).toBe('pass');
+  });
+  it('record with the module off: promptHold passes', async () => {
+    const m = make({ module: 'off', auto: { record: { at: '07:30', setAt: SET_OLD } } });
+    expect(await m.svc.promptHold('record', DATE)).toBe('pass');
+  });
+  it('no row and the date is not the planned date: pass; with a row: wait', async () => {
+    const m = make();
+    expect(await m.svc.promptHold('save', DATE)).toBe('wait');
+    expect(await m.svc.promptHold('save', '2026-12-18')).toBe('pass'); // next Friday: the tick will not plan it yet
+    expect(await m.svc.promptHold('save', '2026-12-12')).toBe('pass'); // not a service day
+    await m.runs.insert({ kind: 'save', date: '2026-12-18', state: 'warned', noticedAt: null, warnedAt: null, counts: {} });
+    expect(await m.svc.promptHold('save', '2026-12-18')).toBe('wait');
+  });
+});
+
 describe('auto run: promptHold and state', () => {
   const rec = (setAt: string | null = SET_OLD): Auto => ({ record: { at: '07:30', setAt } });
-  const RD = '2026-12-12'; // a Saturday plan date is fine for promptHold: it only uses the date given
+  const RD = DATE; // the plan date the clock (T) is in
   it('record at 07:30 and no row: wait', async () => {
     const m = make({ auto: rec() });
     expect(await m.svc.promptHold('record', RD)).toBe('wait');
@@ -399,8 +447,10 @@ describe('pass', () => {
     for (const r of [settings, users, students, leaders, sessions, attendance]) await r.init();
     const auto = o.auto ?? SAVE_ON();
     // the stored config as the app keeps it (not through the module resolver, which turns Intakes off without its prerequisites)
-    const setAuto = (a: Auto) => settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, intakeAdmin: o.module ?? 'on' },
-      autoRun: MinistryConfigSchema.parse({ autoRun: a }).autoRun } } as never);
+    let mod: 'on' | 'off' = o.module ?? 'on', cur: Auto = o.auto ?? SAVE_ON();
+    const setAuto = (a: Auto) => settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, intakeAdmin: mod },
+      autoRun: MinistryConfigSchema.parse({ autoRun: (cur = a) }).autoRun } } as never);
+    const setModule = (m: 'on' | 'off') => { mod = m; return setAuto(cur); };
     await setAuto(auto);
     if (!o.noAdmin) await users.save({ id: ADMIN_ID, email: 'admin', displayName: 'Admin Login', role: 'admin', status: o.adminStatus ?? 'active', createdAt: SET_OLD, updatedAt: SET_OLD } as never);
     const errLog: any[] = [];
@@ -452,7 +502,7 @@ describe('pass', () => {
       await link.applyResults(CON, got.map((g) => (outcome === 'sent' ? { id: g.row.id, outcome: 'sent', sentLogKey: 'k' } : { id: g.row.id, outcome: 'refused', reason: 'not-found', detail: 'x' })) as any, clock.now);
       return got.length;
     };
-    return { setAuto, link, intakeRepo, runs, svc: auto_, st, hook, batches, pushes, errLog, clock, real, tick, all, logs, consoleDone, push, rows, admin, subs };
+    return { setAuto, setModule, link, intakeRepo, runs, svc: auto_, st, hook, batches, pushes, errLog, clock, real, tick, all, logs, consoleDone, push, rows, admin, subs };
   }
   type Pm = Awaited<ReturnType<typeof pm>>;
   const save = (p: Pm) => p.all(['intakeSave']);
@@ -725,9 +775,10 @@ describe('pass', () => {
     expect(p.pushes).toHaveLength(2);
   });
 
-  it('module off: failed + one module-off push, no rows', async () => {
-    const p = await pm({ n: 2, module: 'off' });
+  it('module switched off after the go push: failed + one module-off push, no rows', async () => {
+    const p = await pm({ n: 2 });
     await p.tick(-10);
+    await p.setModule('off');
     await p.tick(0);
     expect((await p.runs.get('save', DATE))!.state).toBe('failed');
     expect(await p.all()).toHaveLength(0);
@@ -764,5 +815,81 @@ describe('pass', () => {
       expect(p.pushes).toEqual([]);
       expect(p.errLog).toEqual([{ category: 'server', code: 'auto-run-failed', route: 'alerts', count: 1 }]);
     }
+  });
+
+  it('I-2: a Skip that lands while a chunk is being inserted cancels that chunk too', async () => {
+    const p = await pm({ n: 25 });
+    await p.tick(-10);
+    let did = false;
+    p.hook.before = async (b) => { if (!did && b.items[0].kind === 'action') { did = true; await p.svc.skip(actor(SKIP_ID), { kind: 'save', date: DATE }); } };
+    await p.tick(0);
+    const rows = await save(p);
+    expect(rows).toHaveLength(20);
+    expect(rows.every((r) => r.status === 'cancelled')).toBe(true);
+    expect((await p.runs.get('save', DATE))!.state).toBe('skipped');
+  });
+
+  it('I-2: the same on the last chunk (no later heartbeat)', async () => {
+    const p = await pm({ n: 5 });
+    await p.tick(-10);
+    let did = false;
+    p.hook.before = async (b) => { if (!did && b.items[0].kind === 'action') { did = true; await p.svc.skip(actor(SKIP_ID), { kind: 'save', date: DATE }); } };
+    await p.tick(0);
+    expect((await save(p)).every((r) => r.status === 'cancelled')).toBe(true);
+    expect((await p.runs.get('save', DATE))!.state).toBe('skipped');
+  });
+
+  it('I-3: text deadline with the saves never final and a list text count of 0: still ONE push (n = saved)', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 3 });
+    p.st.textCount = 0;
+    await p.tick(-10);
+    await p.tick(0);
+    await p.tick(121);
+    await p.tick(135);
+    expect((await p.runs.get('save', DATE))).toMatchObject({ state: 'done', counts: { saved: 3, left: 3 } });
+    expect(p.pushes.map((x) => x.body).filter((b) => b.includes('not texted'))).toEqual(['Auto-save: 3 parents not texted yet. Open the list.']);
+  });
+
+  it('I-4: Text turned Off while saved: done at the next tick, no texts, no push', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 3 });
+    await p.tick(-10);
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('saved');
+    await p.setAuto(SAVE_ON(false));
+    p.clock.now = atT(5);
+    await p.consoleDone('sent');
+    await p.push('intake', atT(7));
+    const n0 = p.pushes.length;
+    await p.tick(8);
+    expect((await p.runs.get('save', DATE))!.state).toBe('done');
+    expect(await p.all(['intakeText'])).toHaveLength(0);
+    expect(p.pushes).toHaveLength(n0);
+  });
+
+  it('M-1: the record row is inserted with its lease', async () => {
+    const p = await pm({ auto: REC_ON(), n: 2 });
+    const seen: any[] = [], orig = p.runs.insert.bind(p.runs);
+    p.runs.insert = async (r: any) => { seen.push(r); return orig(r); };
+    await p.tick(0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].leaseUntil).toBe(new Date(atT(0).getTime() + 2 * MIN).toISOString());
+  });
+
+  it('M-2: the heartbeat before a chunk carries the live saved and assumed counts', async () => {
+    const p = await pm({ auto: REC_ON(), n: 25, assume: 3 });
+    let seen: any, k = 0;
+    p.hook.before = async () => { if (++k === 2) seen = (await p.runs.get('record', DATE))!.counts; };
+    await p.tick(0);
+    expect(seen).toMatchObject({ saved: 20, assumed: 3 });
+  });
+
+  it('M-3: a stale plan with one other refusal still waits and asks again (no done)', async () => {
+    const p = await pm({ n: 3, takenAt: -180 });
+    await p.tick(-10);
+    await p.intakeRepo.setDeclined('intake', DATE, ROW(1), true); // refused for a reason other than stale
+    const n0 = p.st.refreshed.length;
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('running');
+    expect(p.st.refreshed.length).toBeGreaterThan(n0);
   });
 });

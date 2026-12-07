@@ -27,8 +27,9 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
     // Auto run (spec 2026-12-07 3.1, 3.6): `due` is filtered by the auto run first (a held prompt leaves `which` and the reply: `wait`
     // = the console asks again next tick; `done` = zeros, so the console marks it done), the alerts run gets 20 s, then the auto run
     // ticks (deadline start + 45 s, under Vercel's 60 s). A tick failure never breaks the reply.
-    alerts: async (r: HttpRequest) => { await S.housekeep(); // Y3-N1: before the body check, so a bad body never skips the purges
-      const start = clock(), b = parseBody(AlertsRequest, r.body), all = b.due ?? [];
+    alerts: async (r: HttpRequest) => { const start = clock(); // the 60 s clock starts with the request, housekeeping included
+      await S.housekeep(); // Y3-N1: before the body check, so a bad body never skips the purges
+      const b = parseBody(AlertsRequest, r.body), all = b.due ?? [];
       const holds = await Promise.all(all.map((d) => deps.autoRun.promptHold(d.kind === 'consentText' ? 'save' : 'record', d.date).catch(() => 'pass' as const)));
       const due = all.filter((_, i) => holds[i] === 'pass'), zeros: Partial<Record<'consentText' | 'consentRecord', Counts>> = {};
       all.forEach((d, i) => { if (holds[i] === 'done') zeros[d.kind] = { leaders: 0, sent: 0, failed: 0, skipped: null }; });

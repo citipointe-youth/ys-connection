@@ -13,6 +13,12 @@ describe('InMemoryAutoRunRepository', () => {
     expect(await r.get('record', '2026-12-11')).toBeNull();
   });
 
+  it('insert can set the lease (M-1)', async () => {
+    const r = new InMemoryAutoRunRepository();
+    await r.insert(seed({ state: 'running', leaseUntil: '2026-12-11T09:47:00.000Z' }));
+    expect((await r.get('save', '2026-12-11'))!.leaseUntil).toBe('2026-12-11T09:47:00.000Z');
+  });
+
   it('two concurrent updates from the same state: exactly one wins', async () => {
     const r = new InMemoryAutoRunRepository();
     await r.insert(seed());

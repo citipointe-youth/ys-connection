@@ -37,6 +37,8 @@ export const MODE_OF = { save: 'intake', record: 'consent' } as const;
 const NAME = { save: 'Auto-save', record: 'Auto-record' } as const;
 const TAG = { save: 'autoSave', record: 'autoRecord' } as const;
 const KINDS: AutoRunKind[] = ['save', 'record'];
+/** The module the kind's run writes through (M-5: a run, its pushes and its prompt hold are all off with it). */
+const moduleOn = (kind: AutoRunKind, m: MinistryConfig['modules']) => kind === 'save' ? m.intakeAdmin === 'on' : consentsHubOn(m);
 
 export interface AutoRunDeps {
   runs: IAutoRunRepository;
@@ -111,7 +113,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   /** The save kind's look + go pushes and `missed`; the record kind's `missed` only (its run lives in Task 6). */
   async function schedule(kind: AutoRunKind, cfg: MinistryConfig, now: Date): Promise<void> {
     const plan = planOf(cfg, kind, now);
-    if (!plan) return;
+    if (!plan || !moduleOn(kind, cfg.modules)) return;
     const { date, T } = plan, t = now.getTime(), cfgKind = cfg.autoRun[kind];
     if (!eligible(kind, cfgKind.setAt, T)) return;
     const row = await d.runs.get(kind, date), iso = now.toISOString(), hhmm = cfgKind.at!;
@@ -169,15 +171,22 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   }
 
   /** One phase's items in chunks of 20: a heartbeat before each (null = Skip or a lost row: stop), none after the deadline. */
-  async function post(c: Ctx, phase: Phase, state: 'running' | 'saved', items: { id: string; it: PickItem }[], progress: (ok: number) => AutoRunCounts) {
+  async function post(c: Ctx, phase: Phase, state: 'running' | 'saved', items: { id: string; it: PickItem }[], progress: (r: { ok: number; assumed: number; refused: number }) => AutoRunCounts) {
     const r = { ok: 0, assumed: 0, refused: 0, stale: 0, unavail: 0, stopped: false, cut: false };
     for (const part of chunks(items, CHUNK)) {
       if (clock() > c.deadline - 5000) { r.cut = true; break; }
-      if (!(await d.runs.update(c.kind, c.date, { states: [state] }, { leaseUntil: c.lease, counts: progress(r.ok) }))) { r.stopped = true; break; }
+      if (!(await d.runs.update(c.kind, c.date, { states: [state] }, { leaseUntil: c.lease, counts: progress(r) }))) { r.stopped = true; break; }
       let res: { id: string; outcome: string; code?: string }[];
       try {
         res = (await d.link.batch(c.actor, { items: part.map((x) => ({ kind: 'action', id: x.id, type: TYPE_OF[phase], payload: x.it.payload, note: null, leaderId: null })), device: DEVICE })).results;
       } catch { r.cut = true; break; } // a DB fault (503): the ids make the next tick's retry safe
+      // I-2: a Skip that landed while this chunk was being inserted never saw its rows; cancel them now (the result is not needed)
+      if ((await d.runs.get(c.kind, c.date))?.state !== state) {
+        const live: string[] = [];
+        for (const x of part) { const a = await d.linkRepo.getAction(x.id); if (a && ['pending', 'claimed'].includes(a.status)) live.push(x.id); }
+        if (live.length) await d.link.batch(c.actor, { items: live.map((id) => ({ kind: 'cancel', id })), device: DEVICE }).catch(() => {});
+        r.stopped = true; break;
+      }
       for (const x of part) {
         const o = res.find((y) => y.id === x.id);
         if (o && ['saved', 'replay', 'duplicate'].includes(o.outcome)) { r.ok++; if (x.it.assume) r.assumed++; }
@@ -199,14 +208,12 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     const counts = (ok: number, assumed: number, refused: number): AutoRunCounts =>
       ({ ...base, picked, saved: saved0 + ok, refused, ...(kind === 'record' ? { assumed: assumed0 + assumed } : {}) });
     if (!resume && items.length && !(await d.runs.update(kind, date, { states: ['running'] }, { ids: items.map((x) => x.id), counts: counts(0, 0, 0) }))) return;
-    let seen = { assumed: 0, refused: 0 };
-    const r = await post(c, kind, 'running', items, (ok) => counts(ok, seen.assumed, seen.refused));
-    seen = r;
+    const r = await post(c, kind, 'running', items, (x) => counts(x.ok, x.assumed, x.refused));
     if (r.stopped) return;
     const c2 = counts(r.ok, r.assumed, r.refused);
     if (r.cut) { await d.runs.update(kind, date, { states: ['running'] }, { counts: c2 }); return; } // budget or DB fault: stay running
     if (r.ok === 0 && saved0 === 0 && r.refused > 0) {
-      if (r.stale === r.refused) return wait(c); // every item IntakeStale: no rows, ask again
+      if (r.stale > 0) return wait(c); // any item IntakeStale: the plan is old, no rows, ask again (M-3)
       if (r.unavail === r.refused) return fail(kind, date, 'running', 'capability-off');
     }
     const text = kind === 'save' && c.cfg.autoRun.save.text; // read now, when the save phase ends
@@ -230,7 +237,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     const items = pk.items.slice(0, PICK_CAP).map((it) => ({ it, id: autoId('save', date, 'text', it.key) }));
     if (items.length && !(await d.runs.update('save', date, { states: ['saved'] }, { ids: [...new Set([...mine.ids, ...items.map((x) => x.id)])] }))) return;
     const texted0 = base.texted ?? 0, refused0 = base.refused ?? 0;
-    const r = await post(c, 'text', 'saved', items, (ok) => ({ ...base, texted: texted0 + ok }));
+    const r = await post(c, 'text', 'saved', items, (x) => ({ ...base, texted: texted0 + x.ok }));
     if (r.stopped) return;
     if (r.cut) { await d.runs.update('save', date, { states: ['saved'] }, { counts: { ...base, texted: texted0 + r.ok } }); return; }
     const c2 = { ...base, texted: texted0 + r.ok, refused: refused0 + r.refused };
@@ -241,7 +248,8 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   async function closeLate(kind: AutoRunKind, date: string, row: AutoRun | null): Promise<void> {
     if (!row) return; // no row at all: schedule() sets missed
     if (row.state === 'saved') {
-      const n = (await d.intake.counts(date)).text, c = { ...row.counts, left: n };
+      // the text step never ran (the console did not re-push after the saves, so the list shows no text-ready rows): the saves are the upper bound
+      const listed = (await d.intake.counts(date)).text, n = row.counts.texted === undefined ? Math.max(listed, row.counts.saved ?? 0) : listed, c = { ...row.counts, left: n };
       if (await d.runs.update(kind, date, { states: ['saved'] }, { state: 'done', counts: c }) && n > 0)
         await pushAdmins('save', date, `Auto-save: ${n} parents not texted yet. Open the list.`);
     } else if (row.state === 'running') {
@@ -260,18 +268,21 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     const { date, T } = plan, t = now.getTime(), lease = leaseOf(now), row = await d.runs.get(kind, date);
     if (t >= T + 120 * MIN) return closeLate(kind, date, row);
     if (t < T) return;
+    if (row?.state === 'saved' && !cfg.autoRun.save.text) { // Text turned Off since the saves: nothing is texted (no push)
+      await d.runs.update(kind, date, { states: ['saved'] }, { state: 'done', leaseUntil: null });
+      return;
+    }
     const asked = row?.state === 'running' || row?.state === 'saved';
     if (asked) await d.intakeRepo.askRefresh(MODE_OF[kind], date); // the console does no timed plan push in the service window
     let mine: AutoRun | null = null;
     if (!row) {
-      if (kind === 'record' && await d.runs.insert({ kind, date, state: 'running', noticedAt: null, warnedAt: null, counts: {} }))
-        mine = await d.runs.update(kind, date, { states: ['running'] }, { leaseUntil: lease });
+      if (kind === 'record' && await d.runs.insert({ kind, date, state: 'running', noticedAt: null, warnedAt: null, counts: {}, leaseUntil: lease }))
+        mine = await d.runs.get(kind, date);
     } else if (row.state === 'warned') {
       if (row.warnedAt && Date.parse(row.warnedAt) <= t - 10 * MIN) mine = await d.runs.update(kind, date, { states: ['warned'] }, { state: 'running', leaseUntil: lease });
     } else if (asked) mine = await d.runs.update(kind, date, { states: [row.state], leaseBefore: now.toISOString() }, { leaseUntil: lease });
     if (!mine) return;
-    const m = cfg.modules;
-    if (!(kind === 'save' ? m.intakeAdmin === 'on' : consentsHubOn(m))) return fail(kind, date, mine.state, 'module-off');
+    if (!moduleOn(kind, cfg.modules)) return fail(kind, date, mine.state, 'module-off');
     const admin = (await d.users.findByRole('admin'))[0];
     if (!admin || admin.status !== 'active') { // no push: the Error log is the only trace
       if (await d.runs.update(kind, date, { states: [mine.state] }, { state: 'failed' })) await d.errorLog.record({ category: 'server', code: 'auto-run-failed', route: 'alerts', count: 1 });
@@ -311,7 +322,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       // Only ids that reached the outbox can be cancelled (the plan wrote ids before it posted them).
       let cancelled = 0, notStopped = 0;
       const live: string[] = [];
-      for (const id of won.ids) if (await d.linkRepo.getAction(id)) live.push(id);
+      for (const id of won.ids) { const a = await d.linkRepo.getAction(id); if (a && ['pending', 'claimed'].includes(a.status)) live.push(id); } // a sent or final row is done, not "could not be stopped"
       for (const part of chunks(live, CANCEL_CHUNK)) {
         try {
           const { results } = await d.link.batch(actor, { items: part.map((id) => ({ kind: 'cancel', id })), device: DEVICE });
@@ -324,8 +335,9 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     /** Spec 3.6 / Decision 6: what the console's own prompt for this kind and date does while an auto run is due. */
     async promptHold(kind, date) {
       const cfg = (await d.settings.getSettings()).ministryConfig, k = cfg.autoRun[kind];
-      if (!k.at || !eligible(kind, k.setAt, instantOf(date, k.at, cfg.structure.timeZone))) return 'pass';
+      if (!k.at || !moduleOn(kind, cfg.modules) || !eligible(kind, k.setAt, instantOf(date, k.at, cfg.structure.timeZone))) return 'pass';
       const row = await d.runs.get(kind, date);
+      if (!row && planOf(cfg, kind, new Date(clock()))?.date !== date) return 'pass'; // a date the tick will never plan: do not hold the console's prompt
       if (!row || ['noticed', 'warned', 'running', 'saved'].includes(row.state)) return 'wait';
       return row.state === 'done' ? 'done' : 'pass';
     },
