@@ -38,12 +38,12 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 **Rollback below bus/remove-fixed-leaders (43e253b; 0026 is also not additive, it dropped `bus_leader_prefs.fixed_vehicle_id`)**: before an Instant Rollback to a build older than 0026, the owner also runs in the Supabase SQL editor: `alter table bus_leader_prefs add column if not exists fixed_vehicle_id uuid;` (any such target is also below 0044, so run the bc18 SQL above too).
 
 <!-- live -->
-- master sha: 7de002e (fix/pool-txn-mode)
-- last ship: 2026-12-07 19:20 EAST
-- migration: 0068
-- SW version: ysc-v202
+- master sha: 5ec86ef (feat/auto-run)
+- last ship: 2026-12-07 22:14 EAST
+- migration: 0069
+- SW version: ysc-v203
 - promote: auto (Vercel promotes every master build); check /health after the build
-- pending branches: chore/ship docs/nov-debug feat/bday-b1 feat/bday-b2 round-2026-12 ux17/bus 
+- pending branches: chore/ship docs/nov-debug feat/bday-b1 feat/bday-b2 fix/pool-txn-mode round-2026-12 ux17/bus 
 <!-- /live -->
 
 **Dashboard birthdays reader (0051, ys/dashboard-birthdays):** the migration creates `dashboard.upcoming_birthdays` and the role `dashboard_reader` with NOLOGIN. To let the Personal Dashboard log in, the owner runs once in the Supabase SQL editor (never commit the password; keep it in the dashboard's secrets): `alter role dashboard_reader login password '<STRONG-PASSWORD>';`. The dashboard connects through the Session pooler as user `dashboard_reader.<ref>` (same host and port as `DATABASE_URL`) and runs `select * from dashboard.upcoming_birthdays order by days_away, first_name`. Revoke: `alter role dashboard_reader nologin;`.
