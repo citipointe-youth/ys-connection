@@ -14,7 +14,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkLastReportLabel', '_lkAddReport', '_lkCatFilter', '_lkCat', '_lkTint', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkReportHtml', '_lkWeekBodyHtml', '_lkWeekGo', '_lkGroup', '_lkGroupAct', '_lkGroupsHtml', '_lkGroupHtml', '_lkNoteCount',
   '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkPaintGroups', '_lkOpenGroup', '_lkGroupsBack', '_lkNewReport', '_lkEditReport', '_lkFormOpen',
   '_lkRfDate', '_lkRfDnm', '_lkRfTick', '_lkRfSvc', '_lkRfNote', '_lkReportSend', '_lkReportUndo', '_lkReportCancel', '_lkDraftKey', '_lkDraftGet', '_lkDraftDrop',
-  '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkStepSend',
+  '_lkWho', '_lkPickService', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
   '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkAdmCreate', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
@@ -2560,6 +2560,21 @@ describe('impeccable #9 check-in with no service: one message, no broken-looking
     const h = makeEnv();
     h.get().LINK.services = [{ ...SVC, ymd: h.fns._lkSvcDay() }];
     expect(h.fns._lkPickFoot()).toContain('Use this service');
+  });
+  it('L3-5 (C9): with no current or default service, Use this service opens with the newest row picked and enabled', () => {
+    const h = makeEnv();
+    h.get().LINK.services = [{ ...SVC, serviceTimeId: P(701), ymd: h.fns._lkSvcDay() }, { ...SVC, serviceTimeId: P(702), ymd: '2020-01-01' }];
+    h.get().LINK.svc = null; h.get().LINK.defaultSvc = null;
+    h.fns._lkPickService();
+    expect(h.get().LINK.pickSel).toBe(P(701));
+    expect(h.fns._lkPickFoot()).not.toContain('disabled');
+    expect(h.fns._lkPickHtml()).toContain('lk-opt on');
+    h.get().LINK.svc = P(999); // a service no longer in the list: not selected either
+    h.fns._lkPickService();
+    expect(h.get().LINK.pickSel).toBe(P(701));
+    h.get().LINK.svc = P(702);
+    h.fns._lkPickService();
+    expect(h.get().LINK.pickSel).toBe(P(702)); // a real current service still wins
   });
   it('the page does not open the sheet by itself and drops the empty Pick card when there are no services', () => {
     expect(extractFn(html, 'renderLinkCheckin')).toContain('if ((LINK.services || []).length) _lkPickService(); return; }');

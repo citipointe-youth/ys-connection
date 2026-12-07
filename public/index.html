@@ -8467,6 +8467,8 @@ function _usRowHtml(r) {
     <div class="la-meta">${esc(US_REASON[r.reason] || r.reason)}${forms ? ' · ' + esc(forms) : ''}${r.host ? ' · added by ' + esc(r.host) : ''}</div>
     <div class="la-meta">Saved ${esc(_laFmtBrisbane(r.createdAt))}${r.updatedAt !== r.createdAt ? ' · last try ' + esc(_laRelTime(r.updatedAt)) : ''}</div>
     ${r.reason === 'unconfirmed' ? '<div class="alert al-warn">This may already be in Elvanto: check before retrying.</div>' : ''}
+    ${r.detail ? `<div class="la-meta">Elvanto said: ${esc(r.detail)}</div>` : ''}
+    ${r.reason === 'failed' ? '<div class="help-text">Check the parent in Elvanto, then Retry.</div>' : ''}
     ${r.reason === 'form-changed' ? `<div class="help-text">Retry works after the form fix. Ask ${r.host ? esc(r.host) : 'the leader who added them'} for their details, or enter them in Elvanto by hand.</div>` : ''}
     <div class="rc-foot">
       ${r.name ? (_usBusy.has(r.id) ? `<button class="btn btn-primary btn-sm" id="us-retry-${id}" disabled>Sending...</button>`
@@ -13040,7 +13042,9 @@ function _lkUndo(pid, fromToast) { // the toast's Undo is deliberate: it may que
 // "Pick a service" sheet (mockup frame 2). then = 'leaders' opens the leader sheet after.
 function _lkPickService(then) {
   LINK.pickThen = then || null; LINK.pickAsk = false;
-  LINK.pickSel = LINK.svc || LINK.defaultSvc || null;
+  // C9: the row that is highlighted is the one Use this service takes: the current or default service, else the newest in the list.
+  const xs = LINK.services || [], has = (id) => xs.some((s) => s.serviceTimeId === id);
+  LINK.pickSel = [LINK.svc, LINK.defaultSvc].find((id) => id && has(id)) || (xs[0] && xs[0].serviceTimeId) || null;
   modal(`<div id="lk-pick">${_lkPickHtml()}</div><div class="bus-sheet-actions" id="lk-pick-foot">${_lkPickFoot()}</div>`);
 }
 function _lkPickHtml() {
@@ -15820,7 +15824,11 @@ function _ikVerdictHtml(d, a) {
     const different = !cands.length && (v.verdict === 'different' || opts.join() === 'new');
     let q, sub = '', diffs = _ikDiffHtml(v.diff);
     if (cands.length && v.verdict === 'same' && !v.chosen && v.linked) { q = sameLine; diffs = ''; }
-    else if (cands.length) { q = 'Someone called ' + (who || 'this person') + ' may already be in Elvanto. Is it one of these?'; diffs = ''; }
+    else if (cands.length) {
+      q = 'Someone called ' + (who || 'this person') + ' may already be in Elvanto. Is it one of these?'; diffs = '';
+      // C9: admin only, name and grade. The contract carries no grade on a candidate yet, so age stands in until it does.
+      if (S.user && S.user.role === 'admin') sub = cands.map((c) => c.name + (c.grade != null ? ' · Grade ' + c.grade : c.age != null ? ' · age ' + c.age : ''));
+    }
     else if (different) { q = 'Elvanto linked this form to someone else. Make a new profile, or fix the link in Elvanto.'; sub = linked; }
     else if (opts.length) { q = 'Is this the same ' + first + " who's already in Elvanto?" + arch; sub = linked; }
     else q = sameLine;
@@ -15828,7 +15836,7 @@ function _ikVerdictHtml(d, a) {
       : 'Yes, ' + _ikLinkedLine(by[o]) + (by[o] && by[o].archived ? ' (archived)' : '');
     const btns = q === sameLine ? '' : opts.map((o, oi) => different && o !== 'new' ? ''
       : `<button type="button" class="lk-opt${cur === o ? ' on' : ''}" onclick="_ikChoose(${vi},${oi})"><span class="lk-opt-t">${esc(label(o))}</span>${cur === o ? icS('tick') : ''}</button>`).join('');
-    return `<div class="card"><div>${esc(q)}</div>${sub ? `<div class="ik-line">${esc(sub)}</div>` : ''}${diffs}${btns ? `<div class="lk-mt">${btns}</div>` : ''}</div>`;
+    return `<div class="card"><div>${esc(q)}</div>${[].concat(sub || []).map((x) => `<div class="ik-line">${esc(x)}</div>`).join('')}${diffs}${btns ? `<div class="lk-mt">${btns}</div>` : ''}</div>`;
   }).join('');
 }
 function _ikSaveHtml(det, list, st, label, foot) {
