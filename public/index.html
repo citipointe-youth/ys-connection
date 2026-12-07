@@ -4333,7 +4333,7 @@ function _ncMarkHtml(list, cfg) {
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
     + F.map(([k, label, act]) => {
       const g = grp(k);
-      return g.length ? `<details${k === 'needsConsent' ? ' open' : ''}><summary style="cursor:pointer">${label} (${g.length})${act ? '' : ' <span class="lk-d">· No action needed</span>'}</summary>`
+      return g.length ? `<details><summary style="cursor:pointer">${label} (${g.length})${act ? '' : ' <span class="lk-d">· No action needed</span>'}</summary>`
         + g.slice(0, 50).map(tile).join('') + (g.length > 50 ? `<p class="lk-d">and ${g.length - 50} more</p>` : '') + '</details>' : '';
     }).join('') + '</details>';
 }

@@ -270,12 +270,11 @@ describe('rev 30 No consent mark folds, Elvanto buttons, profile category', () =
   const folds = (h: string) => [...h.matchAll(/<details[^>]*><summary[^>]*>(.*?)<\/summary>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, '').replace(/ · No action needed$/, '')).slice(1);
   const count = (h: string, s: string) => h.split(s).length - 1;
   const html = (rows: any[], cfg?: any) => { const f = nc(); return f._ncMarkHtml(rows, cfg ?? f._adminData.settings) as string; };
-  it('five folds in order, empty ones hidden, only Needs consent open, no-action folds say so', () => {
+  it('five folds in order, empty ones hidden, all collapsed (Tom 7 Dec), no-action folds say so', () => {
     const h = html([mk(1, 'needsConsent'), mk(2, null), mk(3, 'needsLink'), mk(4, 'inactive'), mk(5, 'notSeen')]);
     expect(h).toContain('No consent mark: 3 to do · 2 no action');
     expect(folds(h)).toEqual(['Needs consent (2)', 'Needs linking (1)', 'Inactive in Elvanto (1)', 'Not attending (1)']);
-    expect(h).toMatch(/<details[^>]* open[^>]*><summary[^>]*>Needs consent/);
-    expect(count(h, ' open')).toBe(1);
+    expect(count(h, ' open')).toBe(0);
     expect(count(h, 'No action needed')).toBe(2);
     expect(h).not.toContain('Leaders (');
   });
