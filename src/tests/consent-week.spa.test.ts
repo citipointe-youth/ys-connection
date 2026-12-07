@@ -4,22 +4,24 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_navRoute', '_cwRows', '_cwCounts', '_cwOpen', '_cwSheet', '_cwRun', '_cwNext'];
+const FNS = ['esc', '_navRoute', '_hubBulkAt', '_cwCounts', '_cwOpen', '_cwSheet', '_cwRun', '_cwNext'];
 const BODY = FNS.map((n) => extractFn(HTML, n)).join('\n');
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const D = '2026-11-27';
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-// bulk: what _hubBulkRows(M, kind) returns per kind; kids: the family kids (for held / unclear counts)
+// bulk: hub.bulk[kind][date] = {n, assume} (the server picker's counts); kids: the family kids (for held / unclear counts)
 function env(o: { bulk?: Record<string, any[]>; kids?: any[]; nearPurge?: number; hub?: boolean } = {}) {
   const calls = { go: [] as string[], modal: [] as string[], bulk: [] as any[], toasts: [] as string[] };
-  const I: any = { nearPurge: o.nearPurge || 0, hub: o.hub === false ? null : { lists: {} } };
+  // the rows given per kind become the server's per-date counts
+  const bulk: any = {};
+  for (const [k, xs] of Object.entries(o.bulk || {})) for (const [, x] of xs as any[]) { const e = ((bulk[k] ??= {})[x.date] ??= { n: 0, assume: 0 }); e.n++; if (x.row.outcome === 'No reply: assume consent') e.assume++; }
+  const I: any = { nearPurge: o.nearPurge || 0, hub: o.hub === false ? null : { lists: {}, bulk } };
   const f = new Function('ARGS', `
     const { calls, I, o } = ARGS;
     const history = { replaceState: () => {} }, location = { search: '', pathname: '/' };
     const _lkDay = (d) => d, go = (p) => calls.go.push(p), modal = (h) => calls.modal.push(h), closeModal = () => {}, toast = (m) => calls.toasts.push(m);
     const _ik = () => I, _hubM = () => ({ fams: [{ kids: o.kids || [] }] }), _ikDraw = () => {};
-    function _hubBulkRows(M, kind) { return (o.bulk || {})[kind] || []; }
     async function _hubBulkOpen(kind, wk, cw) { calls.bulk.push([kind, cw]); await null; }
     function _bdayList() {} function _lgremOpen() {}
     ${BODY}
@@ -140,32 +142,31 @@ describe('consentweek: Run', () => {
 
 describe('consentweek: _hubBulkOpen auto (the Run was the confirm)', () => {
   const B = extractFn(HTML, '_hubBulkOpen');
-  function run(cw: any) {
+  function run(items: any[]) {
     const calls = { modal: 0, go: 0, fresh: [] as string[] };
-    const I: any = { hub: { lists: {} } };
-    const rows = [['consent', { date: D, row: row(1, { outcome: 'Contact allowed' }) }], ['consent', { date: '2026-11-20', row: row(2) }]];
-    const f = new Function('ARGS', `const { calls, I, rows } = ARGS;
-      const _ik = () => I, _hubM = () => ({}), _hubWkM = (m) => m, _ikSt = () => ({}), _ikDraw = () => {}, _here = () => 1, _still = () => true;
-      const _hubBulkRows = () => rows, modal = () => { calls.modal++; }, toast = () => {}, esc = (x) => x;
-      const API = { fresh: async (u) => { calls.fresh.push(u); return { row: {}, detail: {} }; } };
-      function _ikSaveAllItems(d, date) { return { items: [{ key: date, title: 't', outcome: '', payload: {} }], skipped: [], whys: [] }; }
-      function _ikSaveAllGo() { calls.go++; } const _ikSaveAllGroups = () => '', _ikD26 = () => '';
+    const I: any = { hub: { lists: {} }, resend: {} };
+    const f = new Function('ARGS', `const { calls, I, items } = ARGS;
+      const _ik = () => I, _ikDraw = () => {}, _here = () => 1, _still = () => true, modal = () => { calls.modal++; }, toast = () => {}, esc = (x) => x;
+      const API = { fresh: async (u) => { calls.fresh.push(u); return { items, skipped: [] }; } };
+      function _ikSaveAllGo() { calls.go++; } const _ikSaveAllGroups = () => '', _ikD26 = () => '', _ikSkipLabel = (d, w) => w, _ikSkipToast = () => '';
       ${B}
-      return _hubBulkOpen;`)({ calls, I, rows });
+      return _hubBulkOpen;`)({ calls, I, items });
     return { f, calls };
   }
-  it('auto: that date only, no modal, straight to the save', async () => {
-    const { f, calls } = run(null);
+  const items = [{ key: 'a', title: 't', outcome: 'Contact allowed', payload: {} }];
+  it('auto: that date only, one picker read, no modal, straight to the save', async () => {
+    const { f, calls } = run(items);
     await f('consent', null, { date: D, auto: true });
-    expect(calls.fresh).toHaveLength(1);
+    expect(calls.fresh).toEqual(['/link/hub/pick?kind=consent&date=' + D]);
     expect(calls.modal).toBe(0);
     expect(calls.go).toBe(1);
   });
-  it('no cw: today\'s confirm modal as before', async () => {
-    const { f, calls } = run(null);
+  it('no cw: the confirm modal as before', async () => {
+    const { f, calls } = run(items);
     await f('consent', null);
-    expect(calls.fresh).toHaveLength(2);
+    expect(calls.fresh).toEqual(['/link/hub/pick?kind=consent']);
     expect(calls.modal).toBe(1);
     expect(calls.go).toBe(0);
   });
 });
+
