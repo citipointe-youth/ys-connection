@@ -66,7 +66,7 @@ describe('T10 always-run list', () => {
   const BODY = { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' };
   it('POST runs ALWAYS_RUN_KINDS; the cron runs them and silent (L8 T23)', async () => {
     const calls: string[][] = [];
-    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never,
+    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, autoRun: { tick: async () => {}, promptHold: async () => "pass" as const },
       alerts: { run: async (_n: Date, which: string[]) => { calls.push(which); return {}; } } as never });
     await c.alerts({ body: BODY } as any);
     await c.alertsCron();

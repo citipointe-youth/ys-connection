@@ -64,7 +64,7 @@ describe('silent through the alert run: one push per spell', () => {
 describe('the daily cron', () => {
   it('alertsCron runs the always-run kinds and silent', async () => {
     const calls: string[][] = [];
-    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never,
+    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, autoRun: { tick: async () => {}, promptHold: async () => "pass" as const },
       alerts: { run: async (_n: Date, which: string[]) => { calls.push(which); return {}; } } as never });
     await c.alertsCron();
     expect(calls).toEqual([['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'silent']]); // L5 T9

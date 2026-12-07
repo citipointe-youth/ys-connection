@@ -106,6 +106,7 @@ import { makeSetupService, type SetupService } from './services/setup.service';
 import { makeLinkService, LINK_RATE_MAX, LINK_RATE_WINDOW_MS, type LinkService } from './services/link.service';
 import { makeSyncService, type SyncService } from './services/sync.service';
 import { makeIntakeService, type IntakeService } from './services/link-intake.service';
+import { makeAutoRun, type AutoRunService } from './services/auto-run.service';
 import { InMemoryLinkIntakeRepository } from './repositories/in-memory/link-intake.repository';
 import { SupabaseLinkIntakeRepository } from './repositories/supabase/supabase.link-intake';
 import type { ILinkIntakeRepository } from './repositories/interfaces/link-intake.repository';
@@ -174,6 +175,8 @@ export interface Services {
   sync: SyncService;
   /** T4 (X19): admin Intakes + Consents (GET /link/intake*, POST /link/intake/refresh). */
   intake: IntakeService;
+  /** Auto run (spec 2026-12-07): ticked by POST /sync/alerts, Skip = POST /link/auto-run/skip. */
+  autoRun: AutoRunService;
   /** T3 admin Error log. `errorLog.record(...)` is the helper to log an error from server code. */
   errorLog: ErrorLogService;
   /** Part 2 reconciliation: runs after each import; POST /sync/reconcile/latest and the admin Who? view. */
@@ -356,7 +359,11 @@ export async function buildContainer(): Promise<Container> {
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent, newPeople });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
     limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections, newPeople });
-  const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog });
+  let autoRunState: () => Promise<unknown> = async () => null; // late-bound like afterImport: autoRun needs intake
+  const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog,
+    autoRunState: () => autoRunState() });
+  const autoRun = makeAutoRun({ runs: autoRuns, settings, users, subs: noticePush, intake, intakeRepo, link: linkSvc, linkRepo: link, errorLog });
+  autoRunState = () => autoRun.state();
   const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, dnc, audit: connectionAudit, newPeople,
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
@@ -417,6 +424,7 @@ export async function buildContainer(): Promise<Container> {
     link: linkSvc,
     sync,
     intake,
+    autoRun,
     reconcile,
     nightSummary,
     alerts,

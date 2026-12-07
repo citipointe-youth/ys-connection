@@ -63,8 +63,8 @@ export function buildRoutes(services: Services): Route[] {
   });
   const busCtl = makeBusController({ bus: services.bus });
   const setupCtl = makeSetupController({ setup: services.setup });
-  const linkCtl = makeLinkController({ link: services.link, intake: services.intake });
-  const syncCtl = makeSyncController({ sync: services.sync, reconcile: services.reconcile, nightSummary: services.nightSummary, alerts: services.alerts });
+  const linkCtl = makeLinkController({ link: services.link, intake: services.intake, autoRun: services.autoRun });
+  const syncCtl = makeSyncController({ sync: services.sync, reconcile: services.reconcile, nightSummary: services.nightSummary, alerts: services.alerts, autoRun: services.autoRun });
 
   // L1 T12 (BK-X1): every write route is classed; applyWriteGuard runs the `target` ones and refuses an unclassed one.
   const b = (r: { body: unknown }) => (r.body && typeof r.body === 'object' ? r.body : {}) as Record<string, unknown>;
@@ -300,6 +300,7 @@ export function buildRoutes(services: Services): Route[] {
     // T4 (X19): admin Intakes + Consents, under the existing /link prefix (vercel.json + sw.js already route /link)
     { method: 'GET',    path: '/link/intake',             auth: true, handler: (r) => linkCtl.intakeList(r) },
     { method: 'GET',    path: '/link/hub',                auth: true, handler: (r) => linkCtl.hub(r) }, // CH-X4
+    { method: 'POST',   path: '/link/auto-run/skip',   auth: true, scope: role('intake:admin'), handler: (r) => linkCtl.autoRunSkip(r) }, // auto run: Skip (the service cancels what is queued)
     { method: 'GET',    path: '/link/hub/pick',           auth: true, handler: (r) => linkCtl.hubPick(r) }, // auto run: the server row picker
     { method: 'GET',    path: '/link/intake/row',         auth: true, handler: (r) => linkCtl.intakeRow(r) },
     { method: 'POST',   path: '/link/intake/refresh',     auth: true, scope: role('intake:admin'), handler: (r) => linkCtl.intakeRefresh(r) },

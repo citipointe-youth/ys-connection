@@ -26,7 +26,7 @@ const SPEC_ROUTES = [
   'POST /link/admin/unclear/:id', // CY-A1
   'POST /link/admin/unclear/:id/recheck', 'GET /link/admin/recheck/:id', // L7 (rev 15)
   'POST /link/admin/create-students', // L3 r3 (2026-10-21)
-  'GET /link/intake', 'GET /link/hub', 'GET /link/hub/pick', 'GET /link/intake/row', 'POST /link/intake/refresh', // T4 (X19)
+  'GET /link/intake', 'GET /link/hub', 'GET /link/hub/pick', 'GET /link/intake/row', 'POST /link/intake/refresh', 'POST /link/auto-run/skip', // T4 (X19); auto run Skip
   'GET /link/consents/lookup', // rev 6 (R2 b/c)
   'GET /link/consents/snapshot', 'POST /link/consents/refresh', // rev 19 (consent hub)
 ];
