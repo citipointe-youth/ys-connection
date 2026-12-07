@@ -387,8 +387,14 @@ describe('auto run: promptHold and state', () => {
   const rec = (setAt: string | null = SET_OLD): Auto => ({ record: { at: '07:30', setAt } });
   const RD = DATE; // the plan date the clock (T) is in
   it('record at 07:30 and no row: wait', async () => {
-    const m = make({ auto: rec() });
+    const m = make({ auto: rec(), clock: instantOf(RD, '07:00', TZ) }); // inside [T-24h, T+2h)
     expect(await m.svc.promptHold('record', RD)).toBe('wait');
+  });
+  it('Review Focus 6: the console prompt BEFORE today\'s plan window still waits (06:30 vs auto-record 07:30; 19:45 vs auto-save 21:00)', async () => {
+    const at0630 = instantOf(RD, '06:30', TZ), at1945 = instantOf(RD, '19:45', TZ);
+    expect(await make({ auto: rec(), clock: at0630 }).svc.promptHold('record', RD)).toBe('wait');
+    expect(await make({ auto: { save: { at: '21:00', setAt: SET_OLD } }, clock: at1945 }).svc.promptHold('save', RD)).toBe('wait');
+    expect(await make({ auto: rec(), clock: instantOf(RD, '09:31', TZ) }).svc.promptHold('record', RD)).toBe('pass'); // past T+2h, no row
   });
   it('a done row: done; skipped / missed / failed: pass; noticed / warned / running / saved: wait', async () => {
     const m = make({ auto: { save: { at: '19:45', setAt: '2026-10-01T00:00:00.000Z' } } });
@@ -404,8 +410,8 @@ describe('auto run: promptHold and state', () => {
     expect(await make({ auto: { save: { at: '19:45', setAt: atT(-31).toISOString() } } }).svc.promptHold('save', DATE)).toBe('wait');
     expect(await make({ auto: { save: { at: '19:45', setAt: null } } }).svc.promptHold('save', DATE)).toBe('pass');
     const T2 = instantOf(RD, '07:30', TZ);
-    expect(await make({ auto: rec(new Date(T2 + MIN).toISOString()) }).svc.promptHold('record', RD)).toBe('pass');
-    expect(await make({ auto: rec(new Date(T2 - 20 * MIN).toISOString()) }).svc.promptHold('record', RD)).toBe('wait');
+    expect(await make({ auto: rec(new Date(T2 + MIN).toISOString()), clock: T2 - 60 * MIN }).svc.promptHold('record', RD)).toBe('pass');
+    expect(await make({ auto: rec(new Date(T2 - 20 * MIN).toISOString()), clock: T2 - 60 * MIN }).svc.promptHold('record', RD)).toBe('wait');
   });
 
   it('state: the latest row per kind with the skipper display name', async () => {
