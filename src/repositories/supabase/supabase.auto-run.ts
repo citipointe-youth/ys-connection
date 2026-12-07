@@ -28,10 +28,10 @@ export class SupabaseAutoRunRepository implements IAutoRunRepository {
     return x ? toRun(x) : null;
   }
 
-  async insert(r: Pick<AutoRun, 'kind' | 'date' | 'state' | 'noticedAt' | 'warnedAt' | 'counts'>): Promise<boolean> {
+  async insert(r: Pick<AutoRun, 'kind' | 'date' | 'state' | 'noticedAt' | 'warnedAt' | 'counts'> & { leaseUntil?: string | null }): Promise<boolean> {
     const rows = await this.sql`
-      insert into auto_runs (kind, date, state, noticed_at, warned_at, counts)
-      values (${r.kind}, ${r.date}::date, ${r.state}, ${r.noticedAt}::timestamptz, ${r.warnedAt}::timestamptz, ${this.sql.json(r.counts as never)})
+      insert into auto_runs (kind, date, state, noticed_at, warned_at, lease_until, counts)
+      values (${r.kind}, ${r.date}::date, ${r.state}, ${r.noticedAt}::timestamptz, ${r.warnedAt}::timestamptz, ${r.leaseUntil ?? null}::timestamptz, ${this.sql.json(r.counts as never)})
       on conflict do nothing returning kind`;
     return rows.length > 0;
   }

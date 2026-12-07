@@ -84,7 +84,7 @@ describe('consent-week alerts: controller', () => {
   const BODY = { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' };
   const ctl = () => {
     const calls: any[] = [];
-    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never,
+    const c = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, autoRun: { tick: async () => {}, promptHold: async () => "pass" as const },
       alerts: { run: async (_n: Date, w: string[], d?: Due[]) => { calls.push([w, d ?? []]); return {}; } } as any });
     return { c, calls };
   };
