@@ -110,3 +110,16 @@ UI group (I1-I9b, worktree `wt-plan-i`) + Bus group (I10-I12, branch `ux17/bus`)
 
 - **Auto-settle (2026-10-24, auto/settle-holds):** Error log live counts and 7-day / later-success refusal expiry, with the sweep run from the link result and claim; same-name import rows split by DOB (a row with no DOB still merges and counts as a collision); students-missing excludes no-grade students; consentFix refusals log `fix-no-date` / `fix-no-total`; quad tests. No LINK_REV, migration or config change.
 
+
+
+## open-items.md, first change after the HOMESERVER cutover (archived 2026-12-07)
+
+## First change after the HOMESERVER cutover (operator, 2026-10-25)
+
+Cutover planned Sun 25 Oct night (fallback Mon 26 / Wed 28). Do these first, in this order:
+
+1. **Replace the Admin "New Year" wizard with a data export + backup** (operator ruling). Since r25 (YS 3159fd6, ysc-v153) `students.grade`/`quad` follow the matched Elvanto roster grade on every roster push (`gradeFixes`/`saveRosterFixes`, link-rules/link.service), and Year 12s get `students.graduated_at` (migration 0048) when Elvanto's grade goes 12 -> blank (skipped when >50% of pushed grades are blank, `gradeGlitch`). So the Full Reset (step 4) is no longer needed for rollover: it wipes students and cascades (lifegroups, import history, bus consents/addresses, My car, flow assignments, connections, attendance, prayers). Keep the exports (allocations, prayers, Connection Audit), add a full data export/backup, remove or hide Full Reset from the year-end path (server route may stay).
+2. Unlinked legacy students (about 201 on 30 Oct, no active roster row) never roll grade or graduate: the admin reviews them in Import > Not on the Elvanto roster and graduates them there (2026-11-04, `offRoster` in `link-rules.ts`).
+3. (The door "Slow: Search Elvanto" button was removed 2026-11-06; no phone test needed.) Run `spike/e2e-ys-link.js` (ship.sh warned it was not run for LINK_REV 20).
+4. Console side: the weekly digest does not exclude graduated students yet (see the console CLAUDE.md).
+

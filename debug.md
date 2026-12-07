@@ -1,7 +1,7 @@
 # debug.md — YS Connection debugging map
 
 > Companion to `CLAUDE.md`. Read **both** when picking up a bug report.
-> CLAUDE.md = system/architecture/contract (current truth). docs/HISTORY.md = the dated changelog of what shipped and why.
+> CLAUDE.md = system/architecture/contract (current truth). docs/archive/history/HISTORY.md = the dated changelog of what shipped and why.
 > This file = "where does this symptom live?" — a fast router, not a duplicate of CLAUDE.md.
 
 ## How to use this file (per bug report)
@@ -13,31 +13,10 @@
 4. Read only that function's range (`Read` with `offset`/`limit`, or `Grep -A`/`-B`). Most SPA
    bugs live in one function.
 
-> **Verify & deploy conventions (this repo):**
-> - Primary gate: `npm run typecheck` + `npm run test` (406 tests as of 2026-07-30; check
->   `npx vitest run` output for the current count). Both must be clean before calling anything
->   done.
-> - **Don't browser-verify by default.** `typecheck` + `test` passing is normally sufficient to
->   call a fix done — don't spin up the dev server and drive the Chrome extension as a matter of
->   routine, it's slower than the signal is worth for most changes. Reserve it for a change that's
->   significant or risky enough to want a real look (broad RBAC/scoping change, something with no
->   test coverage, a fix you're not fully confident reads correctly from the diff alone) — and
->   even then, **ask the user first** rather than doing it unprompted. If you do go ahead, it's
->   confirmatory, not a substitute for typecheck/test, and the extension is occasionally flaky
->   (screenshot timeouts that resolve on retry/new tab — not usually a real app hang; cross-check
->   with `get_page_text` or `read_console_messages` before assuming a JS bug).
-> - GitHub (`citipointe-youth/ys-connection`) is linked to Vercel and a push to `master`
->   **does** trigger a new production-targeted build — but **the custom domain
->   `ys-connection.vercel.app` does NOT auto-alias to it** (confirmed 2026-07-18; neither
->   `git push` nor `vercel deploy --prod` re-points it — only the default
->   `<project>-<team>.vercel.app` alias updates automatically). After every push: check
->   `vercel inspect ys-connection.vercel.app` — if its `id` isn't your new deployment, run
->   `vercel alias set <new-deployment-url> ys-connection.vercel.app` explicitly, then re-check
->   with `curl` (`/`, `/auth/me` should 401 not 500, `/settings` should return real JSON). See
->   docs/HISTORY.md "Prayers feature + a real deployment incident: the custom domain does NOT auto-alias (2026-07-18)" for the full story — this
->   is what caused an apparently-broken deploy earlier the same day.
-> - Before any destructive local testing (Full Reset, admin/reset), use `PERSISTENCE=memory`
->   locally — never test destructive admin actions against the real Supabase-backed prod data.
+> **Verify & deploy conventions:**
+> - Gate: `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js` clean. A fix is done on a green gate; do not drive a browser by default. Ask the user first for a risky change (broad RBAC/scoping, no test coverage). Browser-extension screenshot timeouts are usually flaky, not an app hang (cross-check `get_page_text` / `read_console_messages`).
+> - A push to `master` is the release (Vercel auto-promotes every master build; see DEPLOY.md). After it, `curl` `/auth/me` (401, not 500) and `/settings` (real JSON).
+> - Before destructive local testing (Full Reset, admin/reset) use `PERSISTENCE=memory`; never against prod data.
 
 ### Per-bug input template
 
@@ -313,7 +292,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   expected to be imperfect — Safari has no Credential Management API, so `_offerSaveCredential()`
   (public/index.html, Chrome/Edge/Android only) is a no-op there; Safari's own save prompt
   depends on the real `<form>`/`autocomplete` hardening on `renderLogin`, `renderMustChangePassword`,
-  and `showChangeOwnPassword` (2026-07-24, see docs/HISTORY.md "Password-manager save hardening ... (2026-07-24)" and "Login form hardened further ... (2026-07-24)").
+  and `showChangeOwnPassword` (2026-07-24, see docs/archive/history/HISTORY.md "Password-manager save hardening ... (2026-07-24)" and "Login form hardened further ... (2026-07-24)").
   "Sometimes" specifically on the **login** form pointed at a timing race — `go('home')` used to
   wipe the login DOM (incl. the just-submitted password field) in the same tick as the response,
   giving Safari's disappearing-field heuristic no time to fire; now wrapped in
@@ -371,8 +350,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   to/from a real session minted by `POST /accounts/users/:id/preview`
   (`AccountService.previewAccount` + `AuthService.issueTokenFor` with an actor-override param).
   It's a genuine impersonation, not a simulation — RBAC/nav/writes are all real, on purpose (no
-  write-blocking, no audit log — see `docs/superpowers/specs/2026-07-12-admin-account-preview-
-  design.md`).
+  write-blocking, no audit log — see `docs/archive/specs/2026-07-12-admin-account-preview-design.md`).
   - **No Preview button on a row**: only shows for `role in (grade, quad)` AND
     `status === 'active'` — check both, not just role.
   - **Exit Preview button missing/banner not showing**: gated on `_previewStash` being non-null
@@ -534,7 +512,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ### Production performance / DB connection issues
 
-Don't re-diagnose from scratch — CLAUDE.md "Production database" (levers + remedy) and docs/HISTORY.md
+Don't re-diagnose from scratch — CLAUDE.md "Production database" (levers + remedy) and docs/archive/history/HISTORY.md
 "✅ RESOLVED — the actual root cause was the pooler CONNECTION MODE (2026-07-06)" (full investigation) has the full multi-day
 investigation, dead ends, and the actual fix (session-mode pooler + per-account rate limiting).
 The mitigation levers (idle_timeout, pool size, `max`) are listed there too — check that section
@@ -549,28 +527,4 @@ before touching `client.ts`'s pool config.
 - **First car / first rider missing after a solve.** Google's proto3 JSON omits zero values (`vehicleIndex`, `shipmentIndex`, skipped `index`, `"0s"`). Parsers must default to 0 — see `parseOptimizeTours`.
 - **Route minutes missing on a car card.** By design — drive times are not stored (Google terms); only the device that last generated shows them. Route analysis always has them.
 
-### Elvanto link: UX batch incidents (2026-10-12)
-
-- **Past check-in lists showed nobody.** Evidence (read-only SQL on prod): `link_services` held Fri 9 Oct with 255 checked in and Sun 11 Oct with 40, but `link_roster` had 0 rows. Root cause: the console's roster push (W7) was never built and the app named a checked-in person only through the roster; the same empty roster hid every flow person from grade/quad logins (`personVisible` joins the roster). Fix: the console pushes first/last name on each `checkedIn` item and the app lists a person with no roster row by that name (`noRoster: true`); flow rows carry their own grade/gender; the console now builds the roster. Check first when a list is empty: is `link_roster` populated, and is the console's `linkRev` >= 2 (admin Elvanto link page)?
-- **Step 0 was "the lowest pushed step" (near-miss, caught before ship).** The first cut treated the lowest `stepOrder` among pushed rows as step 0, which is wrong when Elvanto's first step is empty (the next step would be treated as step 0 and hidden from non-admins). The console numbers every Elvanto step from 1, empty ones included, so step 0 is `stepOrder <= 1` (`98feeaf`). Never derive "first step" from which rows exist.
-- **editReport said "Only the last report can be edited" for an older week (review catch).** The week view offered Edit on every past week and the SPA dropped the 14-day check, but the server still refused anything but the latest report and kept the 14-day rule. The console CAN edit a non-latest report (it compares the app's `base` to the report form by `reportId`). Fix (`9c26ad3`): the 14-day check is submit-only; the base is found by `reportId` in [overlay last, mirror lastReport, history] (using only last + history misses the mirror report when an overlay leads); an unknown id is a 400.
-- **Check out always failed for named-only people (review catch).** Rows built from pushed names have no roster row and the enqueue needs one. Fix: check-out is accepted for a person in that service's pushed `checkedIn`; check-in stays refused; the SPA hides Check in for `noRoster` rows.
-- **One bad flow mobile broke every flows read (review catch).** `maybeDecrypt` throws on a wrong key/AAD, so one row returned 500 for `GET /link/flows`, assign and the Home card. `readMobile` now returns null and logs the row id only.
-- **Flaky test:** `account.service` "applying Complex deactivates..." (bcrypt) times out at 5 s under load; given a 20 s timeout in `f401e4e`.
-
-### UX batch 2026-10-13: gotchas (error log, lifegroup members, intake)
-
-- **Migration number clash between parallel lanes.** The T3 lane and the T5/T6 lane both took `0019` (`error_log`, `link_group_members`). Fix at integration: rename the later one (`0020_link_group_members.sql`), bump `LATEST_MIGRATION`, and re-check that the next lane starts after it (T4 = `0021`). Before merging parallel lanes, list `supabase/migrations/` on every branch. Prod check: build log counts through the last number and `/health` `schema.current` matches.
-- **In-memory claim leased types the console never listed.** A claim with a capability key missing (older console, or intake Off) treated "missing" as "on" in the in-memory repo, so `addGroupMember` rows were leased to a rev-2 console. Fixed: a missing type means off; unclaimed rows expire as too-old (3 days for members, 24 h for intake). If a row sits Pending forever, check the console's `linkRev` and its claim capabilities first.
-- **Error-log route whitelist never matched (regex typo).** `setKnownRoutes` in `error-log.service.ts` built its pattern from `/:w+/g` instead of `/:\w+/g`, so every route with a named param (`/prayers/student/:studentId`, `/link/lifegroups/:groupId/members`, `/audits/:year`) failed the whitelist and client reports were stored as `page`. If Error log shows only `page` for client errors, check this first. Test: `error-log.test.ts` (named-param route).
-- **Intake leased rows while the module was Off.** The Off save did not strip the intake capability keys from the claim and left old rows, so the console kept being handed intake work. Fix: Off clears the intake tables, cancels pending intake outbox rows (`cancelled`) and the claim stores the stripped capabilities. If intake rows move while the module is Off, look at `link_console` caps and `intake.off()`.
-- **Intake screen closed a focused field on every poll.** `_ikDraw` repainted `#ik-page` on the poll timer, which blurred an open select or input mid-edit (and collapsed the consent-help `<details>`). Fix: `_ikDraw` sets `I.pendingDraw` and returns while an INPUT/SELECT/TEXTAREA inside `#ik-page` has focus; a `focusout` handler repaints. Same pattern as `_busEditing`. Keep any new poll repaint behind that guard.
-- **A failed answer POST let Save send the old plan.** `_ikAnswerSend` dropped a failed send, and the next reload discarded the draft. Fix: a thrown or non-refusal failure sets `I.resend[key]`; `_ikSaveBlock` / `_ikTextBlock` refuse while `I.debT` or `I.resend[key]` is set.
-- **Error log write storms.** Every 5xx wrote to the DB, so a 503 storm piled row locks onto an exhausted pool. `record()` now throttles one write per fingerprint per 30 s per instance (skipped count carried into `n`); `setCount` (sweep) bypasses it.
-- **Stale refresh asks made the console re-read a whole Elvanto date on every claim.** A failing date stayed "asked" for weeks. Fix: an ask counts for 10 min (`REFRESH_ASK_MS`).
-
-### Run 2026-10-15b
-- **Pending-form DNC:** root cause was consentOf/personFacts reading only the profile, so an unapproved returned form 3 (opt-out or total non-consent) never made a person DNC. Fix is on the console (newest form per person wins, flag contact/all, unchanged values). See 11.1 debug.md.
-- **Flow steps findings:** only 1 flow is configured; the select-all count counts tickable rows only; same-name rows are duplicate Elvanto profiles (hence the same-name chip).
-- **Progress contract:** console posts `/sync/push/progress` (stored in `link_console.progress`, migration 0030) and claims `progress:true`.
-- **L6 / migration 0031:** if a `consentLink` insert fails with a CHECK violation, the build did not apply 0031 (`/health` `schema.current` must be `0031`). New capability keys must sit behind a claim-reply flag (`consentLink: true`): `ClaimRequest.capabilities` is strict, so a key an app does not know 400s every claim.
+One-off incident notes from 2026-10 (UX batch, run 2026-10-15b): `docs/archive/history/debug-incidents-2026-10.md`.

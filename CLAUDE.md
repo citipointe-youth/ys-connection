@@ -74,5 +74,6 @@ For a targeted fix or tweak: one session, no subagents, write the failing test f
 
 - `docs/areas/`: `spa-rules`, `architecture`, `dev-testing`, `release`, `link-contract-revs`, `elvanto-link`, `consent-flows`, `new-person`, `bus`, `connection-audit-import`, `error-log-reconcile`, `notices-prayers`, `id-checks`, `roles-terms`, `setup-locations`, `spa-ui`, `security`, `env-prod-db`, `open-items` (pending operator decisions, known bugs, deferred items, HOMESERVER to-dos).
 - Nested (auto-loaded per folder): `src/api/CLAUDE.md`, `src/services/CLAUDE.md`, `supabase/migrations/CLAUDE.md`.
-- `DEPLOY.md` (live state, rollback notes), `docs/DEPLOYING.md` + `docs/GOOGLE-SETUP.md` (other locations), `debug.md` (symptom router), `docs/superpowers/` (specs, plans).
-- History: `docs/history/claude-md-archive.md` (dated rounds 2026-10-16/17), `docs/HISTORY.md` (up to 2026-10-15), pre-slim file `git show eb41ada:CLAUDE.md`, pre-trim `git show a71a2c0:CLAUDE.md`.
+- `DEPLOY.md` (live state, rollback notes), `docs/DEPLOYING.md` + `docs/GOOGLE-SETUP.md` (other locations), `debug.md` (symptom router), `docs/leader-handout.md`.
+- `docs/superpowers/specs/`: design specs of record that code and areas docs cite (Elvanto link contract + app design, bus, multi-location, ID checks, phone encryption, batch endpoint, group names, UX batch).
+- `docs/archive/` (index: `docs/archive/README.md`): shipped plans, reviews, old specs, `history/HISTORY.md` (to 2026-10-15) and `claude-md-archive.md` (rounds 2026-10-16/17). Older CLAUDE.md: `git show eb41ada:CLAUDE.md`, `git show a71a2c0:CLAUDE.md`.
