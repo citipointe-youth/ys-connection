@@ -41,6 +41,7 @@ export function toStudent(row: Record<string, unknown>): Student {
     quad: (row['quad'] as Quad | null) ?? null,
     mobile: maybeDecrypt(row['mobile'] as string | null, aad('mobile', id)),
     parentPhone: maybeDecrypt(row['parent_phone'] as string | null, aad('parent_phone', id)),
+    parentName: (row['parent_name'] as string | null) ?? null,
     dateOfBirth,
     svcAttended: (row['svc_attended'] as number) ?? 0,
     svcTotal: (row['svc_total'] as number) ?? 0,
@@ -81,6 +82,13 @@ export class SupabaseStudentRepository implements IStudentRepository {
     return rows.length > 0;
   }
 
+  async setParentNames(rows: { id: string; parentName: string | null }[]): Promise<void> {
+    for (const batch of chunk(rows)) {
+      await this.sql`update students s set parent_name = x.parent_name, updated_at = now()
+        from jsonb_to_recordset(${this.sql.json(batch.map((r) => ({ id: r.id, parent_name: r.parentName })))}) as x(id uuid, parent_name text) where s.id = x.id`;
+    }
+  }
+
   async setPhone(id: string, field: 'mobile' | 'parentPhone', value: string): Promise<void> {
     const enc = encryptPhoneFields({ id, mobile: value, parentPhone: value }); // AAD students:<col>:<id>, as save()
     if (field === 'mobile') await this.sql`update students set mobile = ${enc.mobile}, updated_at = now() where id = ${id}`;
@@ -96,7 +104,7 @@ export class SupabaseStudentRepository implements IStudentRepository {
     const enc = encryptPhoneFields(student);
     const rows = await this.sql`
       insert into students (
-        id, first_name, last_name, gender, grade, quad, mobile, parent_phone, date_of_birth,
+        id, first_name, last_name, gender, grade, quad, mobile, parent_phone, parent_name, date_of_birth,
         svc_attended, svc_total, grp_attended, grp_total, grp_met_weeks,
         prev_svc_attended, prev_svc_total, prev_grp_attended, prev_grp_total,
         at_risk_status, data_source, created_at, updated_at
@@ -110,6 +118,7 @@ export class SupabaseStudentRepository implements IStudentRepository {
         ${student.quad ?? null},
         ${enc.mobile},
         ${enc.parent_phone},
+        ${student.parentName ?? null},
         ${student.dateOfBirth ?? null},
         ${student.svcAttended},
         ${student.svcTotal},
@@ -133,6 +142,7 @@ export class SupabaseStudentRepository implements IStudentRepository {
         quad              = excluded.quad,
         mobile            = excluded.mobile,
         parent_phone      = excluded.parent_phone,
+        parent_name       = coalesce(excluded.parent_name, students.parent_name), -- rev 31: only setParentNames clears
         date_of_birth     = excluded.date_of_birth,
         svc_attended      = excluded.svc_attended,
         svc_total         = excluded.svc_total,
@@ -164,6 +174,7 @@ export class SupabaseStudentRepository implements IStudentRepository {
           grade:             s.grade ?? null,
           quad:              s.quad ?? null,
           ...encryptPhoneFields(s),
+          parent_name:       s.parentName ?? null,
           date_of_birth:     s.dateOfBirth ?? null,
           svc_attended:      s.svcAttended,
           svc_total:         s.svcTotal,
@@ -188,6 +199,7 @@ export class SupabaseStudentRepository implements IStudentRepository {
         quad              = excluded.quad,
         mobile            = excluded.mobile,
         parent_phone      = excluded.parent_phone,
+        parent_name       = coalesce(excluded.parent_name, students.parent_name), -- rev 31: only setParentNames clears
         date_of_birth     = excluded.date_of_birth,
         svc_attended      = excluded.svc_attended,
         svc_total         = excluded.svc_total,

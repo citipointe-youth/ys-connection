@@ -15,7 +15,7 @@ const rosterPush = (row: object) => ({ contractVersion: 1, consoleId: u(9), take
 
 describe('rev 28 contract', () => {
   it('(a) LINK_REV is 28; MIN_CONSOLE_REV stays 12', () => {
-    expect(C.LINK_REV).toBe(30);
+    expect(C.LINK_REV).toBe(31);
     expect(C.MIN_CONSOLE_REV).toBe(12);
   });
   it('(b) consentChoice {date, row, choice}: five choices parse; unknown choice, extra key and non-uuid row are refused', () => {

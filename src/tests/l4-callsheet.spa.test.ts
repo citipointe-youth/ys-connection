@@ -18,7 +18,7 @@ function mk(tpl: string | null = null) {
     function _isBirthdayInWeek() { return false; }
     function _myCustomSmsTemplate() { return ${JSON.stringify(tpl)}; }
     function openSmsTemplate() { __m.tplCalls++; }
-  `, [...FNS, '__m', '_sS']);
+  `, [...FNS, '__m', '_sS', '_callNames']);
 }
 const S1 = { id: 's1', firstName: 'Sample', lastName: 'Dummyton', mobile: '0400000001', parentPhone: '0400000002', parentName: 'Pat <Dummyton>', dnc: false,
   svcAttended: 1, svcTotal: 2, prevSvcAttended: 0, prevSvcTotal: 0, grpAttended: 0, grpTotal: 0, prevGrpAttended: 0, prevGrpTotal: 0 };
@@ -94,6 +94,36 @@ describe('L4 T5 call sheet', () => {
     expect(f.__m.html).toContain('class="call-row"');
     expect(f.__m.html).not.toContain('Message Custom');
     expect(f.__m.html).not.toContain('Cancel');
+  });
+  it('T11: the parent row label shows the parent name; no name, no dot', () => {
+    const h = mk()._callSheetHtml(S1);
+    expect(h).toContain('<b>Parent · Pat &lt;Dummyton&gt;</b>');
+    expect(mk()._callSheetHtml({ ...S1, parentName: null })).toContain('<b>Parent</b>');
+  });
+  const href = (h: string, n: number) => decodeURIComponent((h.match(/href="(sms:[^"]*)"[^>]*>Msg template</g) || [])[n]!.match(/href="([^"]*)"/)![1]!.replace(/&amp;/g, '&'));
+  it('T12/T13: <first name> is the recipient (parent on the parent row, student on the mobile row); the other two are fixed', () => {
+    const h = mk('Hi <first name>|<STUDENT name>|<Parent Name>')._callSheetHtml({ ...S1, firstName: 'Sam', parentName: 'Pat Dummyton' });
+    expect(href(h, 0)).toContain('Hi Sam|Sam|Pat');
+    expect(href(h, 1)).toContain('Hi Pat|Sam|Pat');
+  });
+  it('T12: no parent name -> the parent row falls back to the student; <parent name> is empty', () => {
+    const h = mk('Hi <first name>|<student name>|<parent name>.')._callSheetHtml({ ...S1, firstName: 'Sam', parentName: null });
+    expect(href(h, 1)).toContain('Hi Sam|Sam|.');
+  });
+  it('T13: the popup route fills the same names; callPhone with one name = student only', () => {
+    const f = mk();
+    f._callSheetHtml({ ...S1, firstName: 'Sam', parentName: 'Pat Dummyton' });
+    expect(f._callNames['0400000002']).toEqual({ first: 'Pat', student: 'Sam', parent: 'Pat' });
+    expect(f._fillSmsTemplate('<first name>/<student name>/<parent name>', 'Sam')).toBe('Sam/Sam/');
+    f.callPhone('0400000009', 'Lee', true);
+    expect(f._callNames['0400000009']).toEqual({ first: 'Lee', student: 'Lee', parent: '' });
+  });
+  it('T13: the template popup names all three placeholders', () => {
+    const f = loadFns(['openSmsTemplate'], `var __m = { html: '' }; var _smsTplThen = null;
+      function getMyLeaderId() { return 'L1'; } function _myCustomSmsTemplate() { return null; }
+      function esc(s) { return String(s).replace(/</g, '&lt;').replace(/>/g, '&gt;'); } function modal(h) { __m.html = h; }`, ['openSmsTemplate', '__m']);
+    f.openSmsTemplate();
+    expect(f.__m.html).toMatch(/&lt;first name&gt;[^]*&lt;student name&gt;[^]*&lt;parent name&gt;/);
   });
   it('escapes parent name', () => {
     const h = mk()._callSheetHtml(S1);

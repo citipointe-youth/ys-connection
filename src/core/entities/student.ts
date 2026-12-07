@@ -10,6 +10,8 @@ export interface Student {
   quad: Quad | null;
   mobile: string | null;
   parentPhone: string | null;
+  /** Rev 31 (0068): the parent's full name from the roster push; plain text, shown with the parent number (same visibility). */
+  parentName?: string | null;
   dateOfBirth: string | null;
   // Current-term attendance statistics (populated from import)
   svcAttended: number;

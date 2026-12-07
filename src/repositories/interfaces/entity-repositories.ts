@@ -54,6 +54,8 @@ export interface IStudentRepository extends IRepository<Student> {
   setGraduated(id: string, at: string | null): Promise<boolean>;
   /** L2 T20a: writes ONLY one phone field (a phoneEdit that Saved), encrypted at rest like save(). */
   setPhone(id: string, field: 'mobile' | 'parentPhone', value: string): Promise<void>;
+  /** Rev 31: writes ONLY parent_name (null clears). save/saveMany keep the stored value when the object carries none. */
+  setParentNames(rows: { id: string; parentName: string | null }[]): Promise<void>;
 }
 
 export interface ILeaderRepository extends IRepository<Leader> {

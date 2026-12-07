@@ -3564,10 +3564,13 @@ function fmtPhone(p) {
   if (d.length <= 7) return d.slice(0, 4) + ' ' + d.slice(4);
   return d.slice(0, 4) + ' ' + d.slice(4, 7) + ' ' + d.slice(7);
 }
-// Fills the "<first name>" placeholder (case-insensitive) in a custom SMS
-// template with the recipient's actual first name.
-function _fillSmsTemplate(template, firstName) {
-  return String(template || '').replace(/<first name>/ig, firstName || '');
+// Fills the placeholders (case-insensitive) in a custom SMS template: <first name> = the RECIPIENT's first name,
+// <student name> = the student's first name, <parent name> = the parent's first name (empty when unknown).
+// Callers with one name pass only firstName: the student is then that name and the parent unknown.
+function _fillSmsTemplate(template, firstName, studentName, parentName) {
+  const st = studentName === undefined ? firstName : studentName;
+  return String(template || '').replace(/<first name>/ig, () => firstName || '')
+    .replace(/<student name>/ig, () => st || '').replace(/<parent name>/ig, () => parentName || '');
 }
 // sms: URLs go inside a single-quoted JS string in an onclick attribute;
 // encodeURIComponent leaves "'" unescaped (it's a valid URI char), so escape
@@ -3591,27 +3594,28 @@ function _myCustomSmsTemplate() {
 }
 // L4 T5 (RW-Q4, LT-Q3 amended): one number's row of three equal buttons: Call · Msg (default greeting) · Msg template.
 // A saved template is one press (Y-?8 A); none opens the template popup first, then the message. No Copy at any size.
-function _callRowHtml(raw, firstName, isParent) {
+function _callRowHtml(raw, firstName, isParent, parentName) {
   const d = String(raw || '').replace(/[^\d+]/g, '');
   if (!d) return '';
-  const fn = String(firstName || '');
-  const def = isParent ? 'Hey, ' + fn + "'s leader here, " : 'Hey ' + fn + ' ';
+  const sf = String(firstName || ''), pf = String(parentName || '').trim().split(/ +/)[0] || '';
+  const fn = isParent && pf ? pf : sf; // T12: the recipient's first name (the parent's on the parent row, the student's when no parent name is known)
+  const def = isParent ? 'Hey, ' + sf + "'s leader here, " : 'Hey ' + sf + ' ';
   const tpl = _myCustomSmsTemplate();
   // setTimeout: with Reduce Motion closeModal empties the root at once, and a detached <a> never follows its href (T5 #1).
   const a = (cls, href, label) => `<a class="btn ${cls}" href="${esc(href)}" onclick="setTimeout(closeModal)">${label}</a>`;
-  const tplBtn = tpl ? a('btn-secondary', _smsHref(d, _fillSmsTemplate(tpl, fn)), 'Msg template')
+  const tplBtn = tpl ? a('btn-secondary', _smsHref(d, _fillSmsTemplate(tpl, fn, sf, pf)), 'Msg template')
     : `<button type="button" class="btn btn-secondary" onclick="_smsTplFirst('${d}')">Msg template</button>`;
-  _callNames[d] = fn; // the handler looks the name up by number (ids only in on*= handlers, SY-01)
+  _callNames[d] = { first: fn, student: sf, parent: pf }; // the handler looks the name up by number (ids only in on*= handlers, SY-01)
   return `<div class="call-row">${a('btn-primary', 'tel:' + d, 'Call')}${a('btn-secondary', _smsHref(d, def), 'Msg')}${tplBtn}</div>`;
 }
 const _callNames = {};
 function _smsTplFirst(d) {
-  const fn = _callNames[d] || '';
-  openSmsTemplate(() => { const t = _myCustomSmsTemplate(); if (t) window.location.href = _smsHref(d, _fillSmsTemplate(t, fn)); });
+  const n = _callNames[d] || {};
+  openSmsTemplate(() => { const t = _myCustomSmsTemplate(); if (t) window.location.href = _smsHref(d, _fillSmsTemplate(t, n.first || '', n.student || '', n.parent || '')); });
 }
 // Tap-to-call from the other modules' phoneLink: the same row for one number (signature unchanged).
 function callPhone(raw, firstName, isParent) {
-  const row = _callRowHtml(raw, firstName, isParent);
+  const row = _callRowHtml(raw, firstName, isParent); // one name only: the student is that name, the parent unknown
   if (!row) return;
   modal(`<div class="mo-title">${esc(fmtPhone(raw))}</div>${row}`, null, { narrow: true }); // L3 LT-Q1: the 400 px dialog from 600
 }
@@ -3624,7 +3628,7 @@ function _stuFind(id) {
 function _callSheetHtml(s) {
   const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim();
   const fn = s.firstName;
-  const num = (label, raw, isParent) => raw ? `<div class="li-sub" style="margin-top:8px"><b>${label}</b> ${esc(fmtPhone(raw))}</div>${_callRowHtml(raw, fn, isParent)}` : '';
+  const num = (label, raw, isParent) => raw ? `<div class="li-sub" style="margin-top:8px"><b>${label}</b> ${esc(fmtPhone(raw))}</div>${_callRowHtml(raw, fn, isParent, s.parentName)}` : '';
   // 7 Dec: Edit phone opens the profile, where each number has its Edit (that sheet knows if this login may edit).
   const ed = s.dnc ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();_stuOpen('${s.id}')">Edit phone</button>`;
   return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px"><div class="mo-title" style="flex:1;margin:0">${esc(nm)}</div>${ed}</div>${dncBanner(s)}`
@@ -4714,7 +4718,7 @@ function _scopedWeeklyBirthdays(students) {
   const today = new Date();
   return students
     .filter(s => _hasAttended(s) && _isBirthdayInWeek(s.dateOfBirth, today))
-    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, dnc: !!s.dnc }))
+    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, parentName: s.parentName, dnc: !!s.dnc }))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
 function _revalidateHome() {
@@ -5125,7 +5129,7 @@ function openSmsTemplate(then) {
   // review-L4 #10: a template belongs to the "I am" leader, so say so before typing, not at Save
   const noMe = getMyLeaderId() ? '' : '<p class="lk-sub" style="margin:0 0 8px">Pick your name on Home first.</p>';
   modal(`<div class="mo-title">Message template</div>${noMe}
-    <textarea class="fi" id="sms-tpl-ta" rows="4" style="width:100%;box-sizing:border-box;resize:vertical;font-size:16px" placeholder="${esc('Type the text you send most. <first name> becomes their name.')}">${esc(_myCustomSmsTemplate() || '')}</textarea>
+    <p class="lk-sub" style="margin:0 0 8px">Placeholders: &lt;first name&gt; (who you message), &lt;student name&gt;, &lt;parent name&gt;.</p><textarea class="fi" id="sms-tpl-ta" rows="4" style="width:100%;box-sizing:border-box;resize:vertical;font-size:16px" placeholder="${esc('Type the text you send most. <first name> = who you message, <student name>, <parent name>.')}">${esc(_myCustomSmsTemplate() || '')}</textarea>
     <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_smsTplSave(this)">Save</button></div>`, null, { narrow: true });
 }
 async function _smsTplSave(btn) {

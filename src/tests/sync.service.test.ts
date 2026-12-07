@@ -125,7 +125,7 @@ describe('sync.service claim', () => {
     for (const r of claimRes.rows) await link.insertAction(rowFromFixture(r));
     expect(claimRes.rows.some((r: any) => r.type === 'completeStep')).toBe(true); // one is pending
     const reply = ClaimResponse.parse(await svc.claim({ ...fx('claim-request-rev26.json'), max: 20 }));
-    expect(reply.linkRev).toBe(30);
+    expect(reply.linkRev).toBe(31);
     expect(reply.rows.map((r) => r.type).sort()).toEqual(['editReport', 'submitReport']); // checkIn/checkOut/firstTimerCheckIn are off
     const stored = (await link.listConsoles())[0]!.capabilities;
     expect(stored).not.toHaveProperty('futureType');
@@ -353,6 +353,22 @@ describe('sync.service push', () => {
     expect((await students.findAllWithGraduated()).length).toBe(2); // history kept
   });
 
+  describe('LINK_REV 31: roster parentName onto the matched student', () => {
+    it('sets on a matched student, keeps with no key, clears with null; an unmatched row writes nothing', async () => {
+      const { svc, students } = await setup();
+      await students.save({ id: 's-alex', firstName: 'Alex', lastName: 'Sample', gender: 'male', grade: 9, parentName: null } as any);
+      await students.save({ id: 's-sam', firstName: 'Sam', lastName: 'Example', gender: 'female', grade: 10, parentName: 'Old Parent' } as any);
+      await students.save({ id: 's-jamie', firstName: 'Jamie', lastName: 'Test', gender: 'female', grade: 9, parentName: 'Jo Test' } as any);
+      expect(await svc.push('roster', fx('push-roster-rev31.json'))).toMatchObject({ applied: true, rows: 4 });
+      expect((await students.findById('s-alex'))!.parentName).toBe('Pat Sample'); // string sets
+      expect((await students.findById('s-sam'))!.parentName).toBeNull(); // null clears
+      expect((await students.findById('s-jamie'))!.parentName).toBe('Jo Test'); // no key keeps
+      const later = { ...fx('push-roster-rev31.json'), takenAt: '2026-12-07T03:30:00.000Z', rows: fx('push-roster-rev31.json').rows.map(({ parentName, ...r }: any) => r) };
+      await svc.push('roster', later); // a rev 30 console: no key anywhere
+      expect((await students.findById('s-alex'))!.parentName).toBe('Pat Sample');
+    });
+  });
+
   describe('LINK_REV 23: roster dob (Elvanto wins, A5 glitch guard)', () => {
     it("a roster push with dob saves the matched student's dateOfBirth; an odd value is dropped", async () => {
       const { svc, students } = await setup();
@@ -450,7 +466,7 @@ describe('UX batch 2026-10-12 (T1 linkRev, T2 grade 6, T4 flow fields, T6 prune,
     }
     expect(await link.listConsoles()).toEqual([]);
     const ok = await svc.claim(claimReq);
-    expect(ClaimResponse.parse(ok).linkRev).toBe(30);
+    expect(ClaimResponse.parse(ok).linkRev).toBe(31);
     expect((await link.listConsoles())[0]!.linkRev).toBe(12);
   });
   it('X1 (rev 14): the claim reply carries site from ministryConfig (structure + elvanto prefixes); a rev 12 console still claims', async () => {
@@ -487,7 +503,7 @@ describe('UX batch 2026-10-12 (T1 linkRev, T2 grade 6, T4 flow fields, T6 prune,
     const cfg = (await settings.getSettings()).ministryConfig;
     await settings.updateSettings({ ministryConfig: { ...cfg, modules: MinistryConfigSchema.parse({ modules: LIVE_MODULES }).modules } } as any);
     const reply = await svc.claim(claimReq);
-    expect(reply.linkRev).toBe(30);
+    expect(reply.linkRev).toBe(31);
     expect(reply.modules).toEqual({ checkin: 'on', lifegroupReport: 'on', flows: 'on', newYouthForms: 'on', /* L6 AD-?2 A: live admin reads as on */ intakeAdmin: 'on', lifegroups: true, connectionAudit: true });
     expect(validModules(ClaimResponse.parse(reply).modules)).toEqual(reply.modules);
   });

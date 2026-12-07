@@ -34,6 +34,11 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ## Symptom router
 
+### Call sheet: Parent name missing, or the template fills the wrong name
+
+- Parent name (rev 31): console roster push `parentName` -> `PUSH_SCHEMAS.roster` -> `sync.service` push `roster` (`parentNameFixes` in `link-rules.ts`, `students.setParentNames`) -> `students.parent_name` (0068). No key keeps, null clears; only matched, active student rows. Hidden with the parent phone in `dnc.forActor`. Not shown: no matched row yet (next 3-hourly push) or console below rev 31.
+- Template fill: `_fillSmsTemplate` / `_callRowHtml` / `_smsTplFirst` / `_callNames` in `public/index.html`: `<first name>` = recipient (parent row: the parent's first word, else the student), `<student name>`, `<parent name>`.
+
 ### Connection Audit — funnel / ladder / "Interacted" numbers look wrong
 
 - **"Interacted" equals "Came to Youth"** (or any two adjacent rungs collapse to the same
