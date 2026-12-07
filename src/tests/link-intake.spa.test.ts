@@ -477,6 +477,20 @@ describe('Form Approve & Consent review (spec 2026-10-14)', () => {
     expect(t).toContain('Before this family can be saved, answer the question below.');
     expect(t).not.toMatch(/D17|is linked to|active/);
   });
+  it('L3-5 (C9): Same person? lists each candidate as name and grade (age until the contract has grade), admin login only', () => {
+    const cand = (n: number, o: any = {}) => ({ id: P(20 + n), name: 'Sample Dummyton', age: 13, archived: false, verdict: 'unsure', diff: [], ...o });
+    const d = DETAIL({ status: 'needs-you', holds: [{ role: 'student', text: 'Same person?' }],
+      verdicts: [{ role: 'student', subId: P(1), verdict: 'unsure', chosen: null, options: [P(21), P(22), 'new'], linked: null, candidates: [cand(1, { grade: 9 }), cand(2)], diff: [] }] });
+    const row = { row: { key: P(1), status: 'needs-you', title: 'Sample Dummyton' } };
+    const admin = fam(d, row);
+    expect(admin).toContain('Is it one of these?');
+    expect(admin).toContain('Sample Dummyton · Grade 9');
+    expect(admin).toContain('Sample Dummyton · age 13');
+    const e = makeEnv({ role: 'oversight' });
+    const other = strip(e.fns._ikFamilyHtml(DET(row, d), LIST(), ST(), e.fns._ikSeed(d)));
+    expect(other).not.toContain('Sample Dummyton · Grade 9');
+    expect(other).not.toContain('Sample Dummyton · age 13');
+  });
   it('I9b (R2-G7): a linked-profile hold says how to fix it in Elvanto, then Refresh', () => {
     for (const text of ['Linked profile unclear', "Linked to a profile the form page doesn't confirm"]) {
       const d = DETAIL({ status: 'needs-you', holds: [{ role: 'student', text }] });

@@ -198,3 +198,22 @@ describe('bus consent form', () => {
     expect(() => EF.dropoffOf(undefined as unknown as string)).not.toThrow();
   });
 });
+
+describe('L3-5 (C9): refusalDetail, the first error text of a refused form', () => {
+  const page = (inner: string) => inner + '<form><input type="hidden" name="save" value="1"></form>';
+  it('takes the text of the error block, tags and entities stripped', () => {
+    expect(EF.refusalDetail(page('<div class="alert alert-danger"><b>Sample Dummyton</b> already exists&nbsp;in Elvanto.</div>'))).toBe('Sample Dummyton already exists in Elvanto.');
+    expect(EF.refusalDetail(page('<ul class="errors"><li>Mobile is not valid</li><li>Other</li></ul>'))).toBe('Mobile is not valid Other');
+  });
+  it('is at most 120 characters', () => {
+    expect(EF.refusalDetail(page('<div class="alert-danger">' + 'x'.repeat(300) + '</div>'))!.length).toBe(120);
+  });
+  it('null when there is no error block: the plain form, an empty alert container, a tip', () => {
+    expect(EF.refusalDetail(studentHtml)).toBeNull();
+    expect(EF.refusalDetail(page('<div class="alert alert-danger">  </div>'))).toBeNull();
+    expect(EF.refusalDetail('')).toBeNull();
+  });
+  it('classifyPost is unchanged: still the plain outcome word', () => {
+    expect(EF.classifyPost('student', { status: 200, location: null, body: page('<div class="alert alert-danger">Nope</div>') })).toBe('failed');
+  });
+});

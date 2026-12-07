@@ -131,7 +131,8 @@ describe('error-log-text', () => {
     const advSecs = grab(extractFn(html, '_youthSetupBody'), /<div class="sh" style="margin:16px 0 8px">([^<$]+)<\/div>/g);
     const linkStatus = extractFn(html, '_lkAdmStatusHtml');
     const linkSecs = grab(linkStatus + extractFn(html, '_lkAdmMatchHtml'), /lk-sec">([^<$]+)/g);
-    const PATHS = [...adminTabs.map((t) => `Admin > ${t}`), ...linkSecs.map((t) => `Admin > Elvanto link > ${t}`),
+    const PATHS = [...adminTabs.map((t) => `Admin > ${t}`), ...problemSecs.map((t) => `Admin > Is it working? > ${t}`), // L3-5: the sections sit under Is it working?
+       ...linkSecs.map((t) => `Admin > Elvanto link > ${t}`),
       ...cards.map((t) => `Admin > Youth Setup > ${t}`), ...advSecs.map((t) => `Admin > Youth Setup > Advanced (set once) > ${t}`), ...more.map((t) => `More > ${t}`)].sort((a, b) => b.length - a.length);
 
     it('the label arrays are the SPA nav: Admin and More are nav slots; Youth Setup and Elvanto link are Admin tabs', () => {
