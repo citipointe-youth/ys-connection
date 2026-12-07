@@ -337,7 +337,10 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       const cfg = (await d.settings.getSettings()).ministryConfig, k = cfg.autoRun[kind];
       if (!k.at || !moduleOn(kind, cfg.modules) || !eligible(kind, k.setAt, instantOf(date, k.at, cfg.structure.timeZone))) return 'pass';
       const row = await d.runs.get(kind, date);
-      if (!row && planOf(cfg, kind, new Date(clock()))?.date !== date) return 'pass'; // a date the tick will never plan: do not hold the console's prompt
+      // M-9: no row and a date the tick will never run (not a service day, or outside [T-24h, T+2h)): do not hold the console's prompt.
+      // Not planOf(now): the console's prompt can come before the plan window (06:30 vs auto-record 07:30), and must wait then.
+      const T = instantOf(date, k.at, cfg.structure.timeZone), now = clock();
+      if (!row && (weekdayOf(date) !== cfg.structure.serviceDayOfWeek || now < T - 24 * 60 * MIN || now >= T + 120 * MIN)) return 'pass';
       if (!row || ['noticed', 'warned', 'running', 'saved'].includes(row.state)) return 'wait';
       return row.state === 'done' ? 'done' : 'pass';
     },
