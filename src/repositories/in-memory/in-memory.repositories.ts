@@ -84,7 +84,8 @@ export class InMemoryStudentRepository
 {
   // r25: like the Supabase upsert, save/saveMany never write graduatedAt (the stored value stays).
   private keepGraduated(s: Student): Student {
-    return { ...s, graduatedAt: this.store.get(s.id)?.graduatedAt ?? null };
+    const stored = this.store.get(s.id);
+    return { ...s, graduatedAt: stored?.graduatedAt ?? null, parentName: s.parentName ?? stored?.parentName ?? null }; // mirrors the supabase coalesce (rev 31)
   }
   override async findAll(): Promise<Student[]> {
     return (await super.findAll()).filter((s) => !s.graduatedAt);

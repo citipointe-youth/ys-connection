@@ -291,7 +291,7 @@ const RosterRow = z.object({ personId: Uuid, firstName: Name, lastName: z.string
   dob: z.string().optional().catch(undefined), // rev 23: never rejects the push (A6); dobFixes checks it
   consentOn: Ymd.optional().catch(undefined), notReceivedOn: Ymd.optional().catch(undefined), // rev 28: same pattern
   category: z.string().trim().min(1).max(80).nullable().optional().catch(undefined), // rev 30: null clears, no key keeps
-  parentName: z.string().trim().min(1).max(120).transform(stripHidden).nullable().optional().catch(undefined) }); // rev 31: same pattern
+  parentName: z.string().max(120).transform((s) => stripHidden(s).trim()).pipe(z.string().min(1)).nullable().optional().catch(undefined) }); // rev 31: same pattern
 const ServiceRow = z.object({ serviceTimeId: Uuid, serviceId: Uuid, name: Text(120), startsAt: Iso, ymd: Ymd,
   rooms: z.array(z.object({ id: Uuid, name: Text(120) })),
   // T3: the names, so a checked-in person with no roster row still shows by name.
