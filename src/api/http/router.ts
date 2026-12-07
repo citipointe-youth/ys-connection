@@ -313,6 +313,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'POST',   path: '/sync/claim',              auth: false, sync: true, handler: (r) => syncCtl.claim(r) },
     { method: 'POST',   path: '/sync/result',             auth: false, sync: true, handler: (r) => syncCtl.result(r) },
     { method: 'POST',   path: '/sync/push/:kind',         auth: false, sync: true, handler: (r) => syncCtl.push(r) },
+    { method: 'POST',   path: '/sync/texts',               auth: false, sync: true, handler: (r) => syncCtl.texts(r) }, // rev 32: the dates of the app's own sent parent texts
     { method: 'POST',   path: '/sync/leaders',            auth: false, sync: true, handler: (r) => syncCtl.leaders(r) },
     { method: 'POST',   path: '/sync/reconcile/latest',   auth: false, sync: true, handler: (r) => syncCtl.reconcileLatest(r) }, // Part 2
     { method: 'POST',   path: '/sync/night-summary',      auth: false, sync: true, handler: (r) => syncCtl.nightSummary(r) }, // Friday night check

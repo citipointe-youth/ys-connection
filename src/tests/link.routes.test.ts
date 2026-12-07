@@ -9,7 +9,7 @@ import type { Server } from 'node:http';
 import { buildContainer, type Container } from '../container';
 import { buildRoutes } from '../api/http/router';
 import { createApp } from '../api/http/express-adapter';
-import { ClaimResponse } from '../core/link-contract';
+import { ClaimResponse, TextsResponse } from '../core/link-contract';
 import { brisbaneToday } from '../services/link-rules';
 
 const root = join(__dirname, '..', '..');
@@ -18,6 +18,7 @@ const j = async (r: Response): Promise<any> => r.json();
 
 const SPEC_ROUTES = [
   'POST /sync/claim', 'POST /sync/result', 'POST /sync/push/:kind', 'POST /sync/leaders', 'POST /sync/reconcile/latest', 'POST /sync/night-summary',
+  'POST /sync/texts', // rev 32: the dates of the app's own sent parent texts
   'POST /sync/alerts', 'GET /sync/alerts', // F4 leader alerts (GET = Vercel cron, cron secret)
   'GET /link/status', 'GET /link/checkin', 'GET /link/actions', 'GET /link/tonight', // L6
   'POST /link/batch', 'GET /link/lifegroups', 'GET /link/flows', 'POST /link/flows/assign',
@@ -183,5 +184,80 @@ describe('link + sync live (memory)', () => {
     expect((await j(r)).code).toBe('NOT_FOUND');
     expect((await call('GET', '/link/youth')).status).toBe(401);
     expect((await call('GET', `/link/lifegroups/${randomUUID()}/members`)).status).toBe(401);
+  });
+});
+
+describe('sync/texts', () => {
+  const TOKEN = 'Sy' + 'n4'.repeat(20);
+  const saved = { t: process.env['LINK_SYNC_TOKEN'] };
+  let server: Server; let base = ''; let c: Container;
+  const CID = '8f5a1c2e-0000-4000-8000-000000000001';
+  const post = (body: unknown, token: string | null = TOKEN) => fetch(base + '/sync/texts', { method: 'POST',
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+  const req = { contractVersion: 1, consoleId: CID };
+  let n = 0;
+  const idn = () => `9e000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+  /** An outbox row as the console left it: type, status, key and result time set directly (memory repo test hooks). */
+  async function seed(o: { type?: string; status?: string; key?: string; resultAt?: string | null; row?: string } = {}) {
+    const id = idn(), row = o.row ?? idn();
+    await c.repos.link.insertAction({ id, type: (o.type ?? 'intakeText') as any, payload: (o.type ?? 'intakeText') === 'intakeText'
+      ? { date: '2026-12-04', row, key: o.key ?? `complete:parent:${row}` } : { date: '2026-12-04', row, confirmed: ['step1'], one: false },
+    note: null, dedupeKey: `k:${id}`, serviceDate: '2026-12-04', studentId: null, personId: null, createdBy: idn(), leaderId: null, leaderName: 'Pat Leader' });
+    const repo = c.repos.link as unknown as { _backdate: (t: string, id: string, col: string, v: string) => void };
+    repo._backdate('link_outbox', id, 'status', o.status ?? 'sent');
+    if (o.resultAt !== null) repo._backdate('link_outbox', id, 'result_at', o.resultAt ?? '2026-12-05T01:00:00.000Z');
+    return { id, row };
+  }
+  beforeAll(async () => {
+    process.env['LINK_SYNC_TOKEN'] = TOKEN;
+    c = await buildContainer();
+    server = createApp(buildRoutes(c.services), c.services.auth).listen(0);
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => { server.close(); if (saved.t === undefined) delete process.env['LINK_SYNC_TOKEN']; else process.env['LINK_SYNC_TOKEN'] = saved.t; });
+
+  it('401 without the sync token (JSON)', async () => {
+    const r = await post(req, null);
+    expect(r.status).toBe(401);
+    expect((await j(r)).code).toBe('UNAUTHORIZED');
+  });
+  it('the rev 32 request fixture is accepted and the reply parses as TextsResponse', async () => {
+    const r = await post(fixture('texts-request-rev32.json'));
+    expect(r.status).toBe(200);
+    expect(TextsResponse.safeParse(await j(r)).success).toBe(true);
+  });
+  it('a bad body is a 400, a wrong contract version a 409', async () => {
+    expect((await post({ contractVersion: 1, consoleId: 'x' })).status).toBe(400);
+    expect((await post({ contractVersion: 2, consoleId: CID })).status).toBe(409);
+  });
+  it('returns only intakeText actions with status sent; row is the step-1 id from the key; reply keys are only row and ymd', async () => {
+    const a = await seed({ resultAt: '2026-12-05T01:00:00.000Z' });
+    await seed({ status: 'unclear' }); await seed({ status: 'pending' }); await seed({ status: 'refused' }); // not sent: unclear, send again, refused
+    await seed({ type: 'intakeSave' }); // another action type, sent
+    const { texts } = await j(await post(req));
+    const mine = texts.filter((t: { row: string }) => t.row === a.row);
+    expect(mine).toEqual([{ row: a.row, ymd: '2026-12-05' }]);
+    expect(texts.every((t: object) => JSON.stringify(Object.keys(t).sort()) === '["row","ymd"]')).toBe(true);
+  });
+  it('ymd is resultAt as a site-time-zone day (23:30 UTC lands on the next Brisbane day)', async () => {
+    const a = await seed({ resultAt: '2026-12-05T23:30:00.000Z' }), b = await seed({ resultAt: '2026-12-05T13:30:00.000Z' });
+    const { texts } = await j(await post(req));
+    expect(texts.find((t: { row: string }) => t.row === a.row).ymd).toBe('2026-12-06');
+    expect(texts.find((t: { row: string }) => t.row === b.row).ymd).toBe('2026-12-05');
+  });
+  it('malformed key, null resultAt and a non-intakeText row are skipped, still 200', async () => {
+    const bad1 = await seed({ key: 'complete:parent:' }), bad2 = await seed({ resultAt: null }), bad3 = await seed({ key: 'complete:other:abc' });
+    const r = await post(req);
+    expect(r.status).toBe(200);
+    const rows = (await j(r)).texts.map((t: { row: string }) => t.row);
+    for (const x of [bad1, bad2, bad3]) expect(rows).not.toContain(x.row);
+    expect(rows).not.toContain('');
+  });
+  it('newest first, capped at 200, truncated true over the cap', async () => {
+    for (let i = 0; i < 205; i++) await seed({ resultAt: new Date(Date.UTC(2026, 11, 1) + i * 60_000).toISOString() });
+    const r = await j(await post(req));
+    expect(r.texts).toHaveLength(200);
+    expect(r.truncated).toBe(true);
+    expect(r.texts[0].ymd >= r.texts[199].ymd).toBe(true);
   });
 });
