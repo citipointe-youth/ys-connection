@@ -8,6 +8,7 @@
     "claim-request-rev27.json": "2b3cedf9c35b2ac3d7b33260a2f487de3e132f49cb814628e4a774406e7740ea",
     "claim-request-rev28.json": "4301ce4b568f253c9d12a569a91f5dda874d6e519efdefa80dd6ed88cb2830c1",
     "claim-request-rev29.json": "37fa589ce08b83481a27165deb72f01efda0aea83add37a356f96c86a37a62c5",
+    "claim-request-rev32.json": "3572834a4828538d7052b7d66c31b9959daa53f8f21110c4500f273865241513",
     "claim-request-rev6.json": "e67a10e7b6314a82235b947a98b3479b999537875003a77756fca6cadd7c8e4c",
     "claim-request.json": "bb7ecafa29855d2b17e3d8b1edcb4499fee7adc7eed090ff03f76e4cec3a18cc",
     "claim-response-rev14.json": "e81345300a2b31aa4a1a1ebc5f9e4f09dbb66b0c33e5e50540e963454e64e6e6",
@@ -72,6 +73,8 @@
     "result-request-rev6.json": "1f8ee211dea5e9b0157c33a4ffb1316c7c1edcae6112b1093c077bf789d18160",
     "result-request-rev7.json": "7c7cf4d42881f7364ef91d08c4826d42115b6f33c896a1de1163ccaf177785a8",
     "result-request.json": "e8babb630fcb22dcfd17444b33dbe599fbff99bdd5412718d156b9b0a07c6ce9",
-    "result-response.json": "a4253871281b5e751755c0229164fae6cd5f956cba612f0f46765ff6820ba19f"
+    "result-response.json": "a4253871281b5e751755c0229164fae6cd5f956cba612f0f46765ff6820ba19f",
+    "texts-request-rev32.json": "c0c9e8885e8fc4c21950b0d2bc1debb02cceded2bb3f169dee97f60ae63d5582",
+    "texts-response-rev32.json": "9541140c57768306cc6f506c63d02cf0784d080faa2630a021d173bcb5da47e5"
   }
 }

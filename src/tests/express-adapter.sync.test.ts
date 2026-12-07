@@ -226,8 +226,8 @@ describe('F4: /sync/alerts (console trigger + cron catch-up)', () => {
     process.env['LINK_SYNC_TOKEN'] = TOKEN;
     const r = await post(`Bearer ${TOKEN}`);
     expect(r.status).toBe(200);
-    expect(Object.keys(await j(r))).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge']); // L5 T9
-    expect(alertRun.run.mock.calls[0]![1]).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge']); // L2 T24; L5 T9
+    expect(Object.keys(await j(r))).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'health']); // L5 T9
+    expect(alertRun.run.mock.calls[0]![1]).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'health']); // L2 T24; L5 T9
   });
 
   it('POST /sync/alerts checks the body (contractVersion, consoleId)', async () => {
@@ -281,8 +281,8 @@ describe('F4: /sync/alerts (console trigger + cron catch-up)', () => {
     const r = await get(`Bearer ${CRON}`);
     expect(r.status).toBe(200);
     const off = { leaders: 0, sent: 0, failed: 0, skipped: 'module-off' };
-    expect(await j(r)).toEqual({ bday: off, lgrem: off, dnc: off, dnc_lift: off, newp: off, newp_assign: off, newp_nudge: off, silent: off }); // L5 T9
-    expect(alertRun.run.mock.calls.map((c) => c[1])).toEqual([['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'silent']]); // L2's dnc kinds are always-run; L5 T9
+    expect(await j(r)).toEqual({ bday: off, lgrem: off, dnc: off, dnc_lift: off, newp: off, newp_assign: off, newp_nudge: off, health: off, silent: off }); // L5 T9
+    expect(alertRun.run.mock.calls.map((c) => c[1])).toEqual([['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'health', 'silent']]); // L2's dnc kinds are always-run; L5 T9
   });
 
   it('both routes are in UNTIMED_ROUTES', async () => {

@@ -84,6 +84,7 @@ import { makeBirthdayKind } from './services/birthday-alert';
 import { makeDncKind, makeDncLiftKind, makeDncFeedJob } from './services/dnc-alert';
 import { makeConsentWeekKind } from './services/consent-week-alert';
 import { makeSilentKind, makeSilentCheck } from './services/silent-console-alert';
+import { makeHealthKind } from './services/health-alert';
 import { makeLifegroupKind } from './services/lifegroup-reminder';
 import { makeIdCheckService, type IdCheckService } from './services/id-check.service';
 import { makeConnectionService, type ConnectionService } from './services/connection.service';
@@ -349,7 +350,7 @@ export async function buildContainer(): Promise<Container> {
   const autoRuns = useSupabase ? new SupabaseAutoRunRepository(sql) : new InMemoryAutoRunRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
-    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }),
+    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }), makeHealthKind({ link }),
     ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc, roster: dnc.roster })]); // L5 T9
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();

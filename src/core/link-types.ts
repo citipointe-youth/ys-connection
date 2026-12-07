@@ -1,7 +1,7 @@
 // Shared Elvanto link types (spec docs/superpowers/specs/2026-10-12-elvanto-link-app-design.md §3). Copied exactly;
 // every lane imports these rather than inventing its own.
 import type { z } from 'zod';
-import type { ACTION_TYPES, STATUSES, PUSH_KINDS, MIRROR_KINDS, REASONS, CAPABILITIES, CONSENT_FLAGS, ResultItem as ResultItemSchema,
+import type { ConsoleHealth, ACTION_TYPES, STATUSES, PUSH_KINDS, MIRROR_KINDS, REASONS, CAPABILITIES, CONSENT_FLAGS, ResultItem as ResultItemSchema,
   ResultResponse as ResultResponseSchema, ResultStep as ResultStepSchema, ResultStop as ResultStopSchema } from './link-contract';
 
 export type ActionType = (typeof ACTION_TYPES)[number];
@@ -49,7 +49,9 @@ export interface ConsoleRow { consoleId: string; label: string; lastSeenAt: stri
   /** T1: the console's LINK_REV from its last claim (X-1: at least MIN_CONSOLE_REV). */
   linkRev: number;
   /** S5 (migration 0030): key -> the console's last progress post for that job (link-contract PROGRESS_KEY). */
-  progress?: Record<string, LinkProgress>; }
+  progress?: Record<string, LinkProgress>;
+  /** Rev 32 (migration 0070): the console's last health report; kept across claims that carry none. Counts, outcomes, codes and times only. */
+  health?: ConsoleHealth | null; }
 /** S5: at = when the app stored it (server clock). */
 export interface LinkProgress { done: number | null; total: number | null; stage: string; at: string }
 export interface ClaimArgs { console: Omit<ConsoleRow, 'lastSeenAt'>; max: number; leaseSeconds: number;
