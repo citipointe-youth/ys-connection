@@ -537,6 +537,8 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ### Production performance / DB connection issues
 
+**`/health` db down, why XX000 right after a deploy** = Supavisor session pool full of idle backends; remedy in `docs/areas/env-prod-db.md` (7 Dec 2026 entry).
+
 Don't re-diagnose from scratch — CLAUDE.md "Production database" (levers + remedy) and docs/archive/history/HISTORY.md
 "✅ RESOLVED — the actual root cause was the pooler CONNECTION MODE (2026-07-06)" (full investigation) has the full multi-day
 investigation, dead ends, and the actual fix (session-mode pooler + per-account rate limiting).
