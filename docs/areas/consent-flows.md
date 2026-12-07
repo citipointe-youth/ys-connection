@@ -54,3 +54,9 @@ Spec: 11.1 `docs/superpowers/specs/2026-11-21-consent-automation-design.md`.
 - **Visitor (CH-?2 B, CH-Q9):** a held row whose reason is `Inactive: no parent in the consent flow` (`HUB_NO_PARENT`) offers Visitor only; `HUB_DEFAULT` and the old Leave-inactive default line are gone.
 - **Unclear age (RB-?3 A):** the admin Status card's unclear rows show their age (`_lkAge`: today, n days, n weeks).
 - **LT-B7:** a person-less intake row with the same key on two dates is one kid (keyed `k:<row key>`, the newer date wins), and its Decline or Undo marks every date of that key. The Decline step-0 box finds its card by (mode, date, row key), not by list index.
+
+## No consent mark buckets (rev 30, 2026-12-07)
+- Display only: `contactState`, DNC and phone visibility are unchanged. `noConsentBucket` (`dnc.ts`) puts each unmarked, non-graduated student in one bucket, first match wins: (1) leader row, or no row and only leader namesakes: `leader`; (2) matched active row with category Inactive and no attendance (svc+grp, this and last term): `inactive`; (3) matched active row: `needsConsent`; (4) no row and an active student namesake: `needsLink`; (5) no attendance: `notSeen`; (6) matched, attending: `needsConsent`; (7) else `needsLink`.
+- Namesakes = unmatched roster rows with the same `nameKey`; `nsId` is set only for no row and exactly one namesake.
+- `GET /students?nc=1` adds `nc {bucket, nsId?}` to unmarked rows for role admin only; every other reply is unchanged.
+- Category (roster `category`, migration 0067): set / null clears / absent keeps. `contactDetail.category` shows on the profile for admin and oversight (null for others).

@@ -181,13 +181,13 @@ describe('L2-SPA T5 DNC routing', () => {
 // ---- Task 6: "No consent mark (n)" section and the hide switch (7, I-3) ----
 const AT = '2026-12-05T01:00:00.000Z';
 function nc(o: { role?: string; patch?: (p: string, b: any) => Promise<any> } = {}) {
-  (globalThis as any).__l2c = { patches: [] as any[], opened: [] as string[], errs: [] as any[], els: {} as Record<string, any>, renders: 0 };
+  (globalThis as any).__l2c = { patches: [] as any[], gets: [] as string[], opened: [] as string[], errs: [] as any[], els: {} as Record<string, any>, renders: 0 };
   return loadFns(['esc', 'icS', '_icJs', 'busy', '_ncMarkHtml', '_ncHideSave', '_ncMarkLoad'], `
     var E = globalThis.__l2c; const IC = {};
     var S = { user: { role: ${JSON.stringify(o.role ?? 'admin')} }, settings: null };
     var _adminData = { settings: { updatedAt: '${AT}', ministryConfig: { hideUnmarkedPhones: false, elvanto: { baseUrl: 'https://x.elvanto.com.au' } } } };
     var __patch = globalThis.__l2cPatch;
-    var API = { patch: (p, b) => { E.patches.push([p, JSON.parse(JSON.stringify(b))]); return __patch(p, b); }, get: async () => E.list || [] };
+    var API = { patch: (p, b) => { E.patches.push([p, JSON.parse(JSON.stringify(b))]); return __patch(p, b); }, get: async (p) => { E.gets.push(p); return E.list || []; } };
     var Cache = { del() {} };
     function renderAdmin() { E.renders++; }
     var document = { getElementById: (id) => E.els[id] || null, createElement: () => ({ className: '', textContent: '', setAttribute() {} }) };
@@ -209,9 +209,9 @@ describe('L2-SPA T6 No consent mark', () => {
   it('3 unmarked of 5 -> No consent mark (3), a collapsed details', () => {
     const f = nc();
     const h = f._ncMarkHtml([stu(1), stu(2), stu(3), stu(4, { contact: 'ok' }), stu(5, { contact: 'dnc' })], f._adminData.settings);
-    expect(h).toContain('No consent mark (3)');
+    expect(h).toContain('No consent mark: 3 to do · 0 no action');
     expect(h).toMatch(/^<details/);
-    expect(h).not.toMatch(/<details[^>]* open/);
+    expect(h).toMatch(/^<details(?![^>]* open)/); // the outer is collapsed
     expect(h).toContain('Hide phones with no consent mark');
     expect(h).not.toContain('min-height:44px'); // 6 Dec: compact UI
   });
@@ -257,9 +257,59 @@ describe('L2-SPA T6 No consent mark', () => {
     f.E.list = [stu(1), stu(2)];
     f.E.els['nc-mark'] = { innerHTML: '' };
     await f._ncMarkLoad();
-    expect(f.E.els['nc-mark'].innerHTML).toContain('No consent mark (2)');
+    expect(f.E.els['nc-mark'].innerHTML).toContain('No consent mark: 2 to do · 0 no action');
+    expect(f.E.gets).toEqual(['/students?nc=1']);
   });  it('the Working tab render calls _ncMarkLoad beside renderSystemCheck', () => {
     const v = extractFn(loadIndexHtml(), 'renderAdminView');
     expect(v).toMatch(/renderSystemCheck\(\);\s*_ncMarkLoad\(\);/);
+  });
+});
+
+describe('rev 30 No consent mark folds, Elvanto buttons, profile category', () => {
+  const mk = (n: number, bucket: string | null, extra: any = {}) => stu(n, { elvantoId: null, ...(bucket ? { nc: { bucket } } : {}), ...extra });
+  const folds = (h: string) => [...h.matchAll(/<details[^>]*><summary[^>]*>(.*?)<\/summary>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, '').replace(/ · No action needed$/, '')).slice(1);
+  const count = (h: string, s: string) => h.split(s).length - 1;
+  const html = (rows: any[], cfg?: any) => { const f = nc(); return f._ncMarkHtml(rows, cfg ?? f._adminData.settings) as string; };
+  it('five folds in order, empty ones hidden, only Needs consent open, no-action folds say so', () => {
+    const h = html([mk(1, 'needsConsent'), mk(2, null), mk(3, 'needsLink'), mk(4, 'inactive'), mk(5, 'notSeen')]);
+    expect(h).toContain('No consent mark: 3 to do · 2 no action');
+    expect(folds(h)).toEqual(['Needs consent (2)', 'Needs linking (1)', 'Inactive in Elvanto (1)', 'Not attending (1)']);
+    expect(h).toMatch(/<details[^>]* open[^>]*><summary[^>]*>Needs consent/);
+    expect(count(h, ' open')).toBe(1);
+    expect(count(h, 'No action needed')).toBe(2);
+    expect(h).not.toContain('Leaders (');
+  });
+  it('a leader fold appears with its rows, and counts as no action', () => {
+    const h = html([mk(1, 'leader'), mk(2, 'needsConsent')]);
+    expect(folds(h)).toContain('Leaders (1)');
+    expect(h).toContain('1 to do · 1 no action');
+  });
+  it('60 rows in one fold -> 50 tiles and "and 10 more"', () => {
+    const h = html(Array.from({ length: 60 }, (_, i) => mk(i + 1, 'needsLink')));
+    expect(count(h, 'Open in YS')).toBe(50);
+    expect(h).toContain('and 10 more');
+  });
+  it('Elvanto buttons: profile, same name, find by name (escaped), none without an https base', () => {
+    expect(html([stu(1, { elvantoId: 'a&b' })])).toContain('href="https://x.elvanto.com.au/admin/people/person/?id=a%26b"');
+    expect(html([stu(1, { elvantoId: 'a&b' })])).toContain('>Open in Elvanto<');
+    const same = html([mk(1, 'needsLink', { nc: { bucket: 'needsLink', nsId: 'n1' } })]);
+    expect(same).toContain('>Same name in Elvanto<');
+    expect(same).toContain('?id=n1');
+    const find = html([mk(1, 'notSeen', { firstName: 'Sample', lastName: 'Co&deman' })]);
+    expect(find).toContain('href="https://x.elvanto.com.au/admin/people/?search=Sample%20Co%26deman"');
+    expect(find).toContain('>Find in Elvanto<');
+    const none = html([stu(1, { elvantoId: 'a' })], { ministryConfig: { elvanto: { baseUrl: 'http://x' } } });
+    expect(none).not.toContain('in Elvanto'); expect(none).not.toContain('Open in Elvanto');
+  });
+  it('no 44px heights, no phone text', () => {
+    const h = html([mk(1, 'needsConsent', { mobile: '0400000021' })]);
+    expect(h).not.toContain('min-height:44px'); expect(h).not.toContain('0400000021');
+  });
+  it('profile line shows the Elvanto category to admin and oversight only, escaped, in unmarked and dnc', () => {
+    const cat = '<b>Inactive</b>';
+    for (const r of ['admin', 'oversight']) for (const state of ['unmarked', 'dnc'])
+      expect(cl(r)({ ...C0, state, category: cat })).toContain('Elvanto: &lt;b&gt;Inactive&lt;/b&gt;');
+    for (const r of ['quad', 'leader']) expect(cl(r)({ ...C0, state: 'unmarked', category: cat })).not.toContain('Elvanto:');
+    expect(cl('admin')({ ...C0, state: 'ok', category: null })).not.toContain('Elvanto:');
   });
 });
