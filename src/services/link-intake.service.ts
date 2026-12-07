@@ -17,7 +17,8 @@ import type { IServiceAttendanceRepository, ISettingsRepository } from '../repos
 import type { ErrorLogService } from './error-log.service';
 import type { LinkStatus } from './link.service';
 import { canUseIntakeAdmin } from './access-control';
-import { addDays, brisbaneToday } from './link-rules';
+import { addDays, brisbaneToday, weekdayOf } from './link-rules';
+import { candidates, dncTest, gate as gatePick, needALook, type HubList, type PickItem, type PickKind } from './hub-pick';
 
 export const INTAKE_STALE_MS = 2 * 3_600_000;  // a plan older than this greys out; Save / Text refuse
 export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are deleted, and a date once it has no rows left; unprocessed rows stay until REFRESH_BACK_DAYS (consent hub: Done shows the last 4 weeks; was 14)
@@ -134,6 +135,8 @@ export interface IntakeServiceDeps {
   roster?: () => Promise<LinkRosterRow[]>;
   now?: () => Date;
   errorLog?: Pick<ErrorLogService, 'record'>;
+  /** Auto run: the last run state per kind, for GET /link/hub (the auto-run service, wired in Task 7). Absent = `autoRun: null`. */
+  autoRunState?: () => Promise<unknown>;
 }
 
 /** The SPA matches this text to name the declined rows in a Save all refusal (pinned by l2-hub.spa.test.ts). */
@@ -235,6 +238,53 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     return { console: st.console, consoleLinkRev: st.consoleLinkRev, appLinkRev: st.appLinkRev };
   };
 
+  // ---- Auto run (spec 2026-12-07 section 2): the server row picker (hub-pick.ts) on the cached list reads.
+  type Lists = Record<string, HubList>;
+  const KINDS: PickKind[] = ['save', 'text', 'consent', 'approve'];
+  const PICK_CAP = 50; // every bulk path caps at 50
+  /** Every date's list of both modes (consent only when Intakes is off), one read at a time (the pool). A failed read throws: the picker fails closed. */
+  const allLists = async (tz: string, ikOn: boolean): Promise<Lists> => {
+    const lists: Record<string, DateList> = {};
+    for (const m of ikOn ? (['intake', 'consent'] as const) : (['consent'] as const))
+      for (const x of (await readList(m, undefined, tz)).dates!) lists[`${m}|${x.date}`] = await readList(m, x.date, tz);
+    return lists as unknown as Lists; // the dated branch of readListRaw: rows are always there
+  };
+  /** List-level counts of each kind's picker rows per date (hub().bulk). Only dates with a row appear. */
+  const bulkCounts = (lists: Lists, rosterRows: LinkRosterRow[]) => {
+    const dnc = dncTest(rosterRows), out = {} as Record<PickKind, Record<string, { n: number; assume: number }>>;
+    for (const k of KINDS) {
+      out[k] = {};
+      for (const c of candidates(lists, k, dnc)) {
+        const e = (out[k][c.date] ??= { n: 0, assume: 0 });
+        e.n++;
+        if (c.row.outcome === 'No reply: assume consent') e.assume++;
+      }
+    }
+    return out;
+  };
+  /** The auto run's picker: no actor, no gate. Items are what the confirm modal lists; skipped carry the _ikSkipLabel wording. */
+  const pick = async (kind: PickKind, scope: { date?: string; wk?: 'cur' | 'last' | 'all' } = {}) => {
+    const s = await d.settings.getSettings(), tz = s.ministryConfig.structure.timeZone;
+    const lists = await allLists(tz, s.ministryConfig.modules.intakeAdmin === 'on');
+    let cs = candidates(lists, kind, dncTest(await roster()));
+    if (scope.date) cs = cs.filter((c) => c.date === scope.date);
+    if (scope.wk === 'cur' || scope.wk === 'last') { // Monday to Sunday, by the row's own date (the SPA goes by the family's newest date)
+      const today = brisbaneToday(clock(), tz), from = addDays(today, -((weekdayOf(today) + 6) % 7) - (scope.wk === 'last' ? 7 : 0));
+      cs = cs.filter((c) => c.date >= from && c.date <= addDays(from, 6));
+    }
+    const items: PickItem[] = [], skipped: { title: string; why: string }[] = [], acts = new Map<string, OutboxRow[]>();
+    for (const c of cs.slice(0, PICK_CAP)) { // one at a time, never Promise.all (the Supavisor pool)
+      const x = await d.intake.detail(c.mode, c.date, c.row.key);
+      if (!x) { skipped.push({ title: c.row.title, why: "couldn't load" }); continue; }
+      const ak = `${c.mode}|${c.date}`;
+      if (!acts.has(ak)) acts.set(ak, await actionsOf(c.mode, c.date));
+      const actions = acts.get(ak)!.filter((a) => rowKeyOf(a) === c.row.key).slice(0, 5).map(actionView);
+      const r = gatePick({ row: x.row, detail: x.detail, unreadable: x.unreadable, actions }, lists[ak]!, kind);
+      if ('item' in r) items.push(r.item); else skipped.push(r.skip);
+    }
+    return { items, skipped };
+  };
+
   return {
     /** GET /link/intake?mode=[&date=]: the dates (counts), or one date's rows with their latest outbox actions. */
     async list(actor: Actor, q: unknown) {
@@ -264,7 +314,27 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const got = await Promise.all(want.map(([m, dt]) => readList(m, dt, tz).catch(() => null)));
       const lists: Record<string, DateList> = {}, failed: string[] = [];
       want.forEach(([m, dt], i) => { const l = got[i], k = `${m}|${dt}`; if (l) lists[k] = l; else failed.push(k); });
-      return { head, intake, consent, lists, failed, snap, flows };
+      // Auto run: list-level counts of the picker's rows (the 5 s poll reads nothing new but the roster, cached 60 s) and the last run per kind.
+      const [rost, autoRun] = await Promise.all([roster().catch(() => null), d.autoRunState ? d.autoRunState().catch(() => null) : null]);
+      const bulk = rost ? bulkCounts(lists as unknown as Lists, rost) : null;
+      return { head, intake, consent, lists, failed, snap, flows, bulk, autoRun: autoRun ?? null };
+    },
+
+    pick,
+    bulkCounts,
+    /** GET /link/hub/pick?kind=&date=|wk=: admin only; the module gates as the batch types need. */
+    async pickFor(actor: Actor, q: unknown) {
+      const s = await d.settings.getSettings();
+      consentsGate(actor, s);
+      const f = z.object({ kind: z.enum(['save', 'text', 'consent', 'approve']), date: Ymd.optional(), wk: z.enum(['cur', 'last', 'all']).optional() }).parse(q ?? {});
+      if (f.kind === 'save' || f.kind === 'text') intakeGate(actor, s);
+      return pick(f.kind, { date: f.date, wk: f.wk });
+    },
+    /** The save look / go pushes: this intake date's picker rows and need-a-look, list level only. */
+    async counts(date: string): Promise<{ save: number; text: number; needLook: number }> {
+      const s = await d.settings.getSettings(), lists = await allLists(s.ministryConfig.structure.timeZone, s.ministryConfig.modules.intakeAdmin === 'on');
+      const rows = await roster(), b = bulkCounts(lists, rows);
+      return { save: b.save[date]?.n ?? 0, text: b.text[date]?.n ?? 0, needLook: needALook(lists, date, dncTest(rows)) };
     },
 
     /** GET /link/intake/row?mode=&date=&key=: the decrypted plan row + its last 5 outbox rows. */
