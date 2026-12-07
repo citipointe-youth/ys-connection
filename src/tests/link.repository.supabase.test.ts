@@ -30,6 +30,21 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(c).toContain('.begin(');
     expect(c).toContain('last_seen_at = now()');
   });
+  it('rev 32: claim inserts health (sql.json), keeps the stored one when the claim has none, and toConsole reads it', () => {
+    const c = flat(method('claim'));
+    expect(c).toContain('poll_seconds, capabilities, link_rev, health)');
+    expect(c).toContain('${c.linkRev}, ${c.health ? this.j(c.health) : null})');
+    expect(c).toContain('health = coalesce(excluded.health, link_console.health)');
+    expect(src).toMatch(/function toConsole[^]*?health: r\.health \?\? null/);
+  });
+  it('0070 adds link_console.health and widens the prompt_sends kind check by health only (one alter statement, drop if exists)', () => {
+    const sql = readFileSync(join(ROOT, 'supabase', 'migrations', '0070_console_health.sql'), 'utf8').replace(/\r\n/g, '\n');
+    expect(sql).toContain('alter table link_console add column if not exists health jsonb;');
+    expect(sql).toMatch(/alter table prompt_sends drop constraint if exists prompt_sends_kind_check,\s+add constraint prompt_sends_kind_check/);
+    const kinds = [...sql.slice(sql.indexOf('check (kind in')).matchAll(/'(\w+)'/g)].map((m) => m[1]);
+    expect(kinds).toEqual(['consentText', 'consentRecord', 'silent', 'dnc_lift', 'newp', 'newp_nudge', 'health']);
+    expect(sql).not.toMatch(/\b(drop table|rename|alter column)\b/i);
+  });
   it('claim sweep: too-old on created_at, lease-lost on lease_until (not the claiming console), both on the DB clock, in id order with skip locked', () => {
     const c = flat(method('claim'));
     const sw = flat(method('sweepTooOld')); // S-2 (n6): the too-old UPDATE moved into sweepTooOld; claim calls it in its tx
@@ -98,7 +113,7 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(src).not.toContain('JSON.stringify(');
   });
   it('never logs a value: one warn line, a row id only', () => {
-    expect(src).not.toMatch(/console\./);
+    expect(src).not.toMatch(/\bconsole\./); // \b: `link_console.health` (0070) is a column, not the logger
     expect(src.match(/logger\.\w+\(/g)).toEqual(['logger.warn(', 'logger.warn(']);
     expect(src).toContain("logger.warn('flow mobile unreadable', { rowId: r.row_id })");
     expect(src).toContain("logger.warn('takeNote: note unreadable', { id })"); // L2 T20a: a row id only

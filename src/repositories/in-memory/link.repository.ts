@@ -126,7 +126,8 @@ export class InMemoryLinkRepository implements ILinkRepository {
 
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
     const now = this.nowMs(); const nowIso = this.nowIso();
-    this.consoles.set(a.console.consoleId, { ...clone(a.console), lastSeenAt: nowIso });
+    const health = a.console.health ?? this.consoles.get(a.console.consoleId)?.health; // rev 32: a claim without health keeps the last report
+    this.consoles.set(a.console.consoleId, { ...clone(a.console), ...(health ? { health: clone(health) } : {}), lastSeenAt: nowIso });
     // sweep
     const tooOld = await this.sweepTooOld(a.cutoffDays); // not inside `?.push(...)`: that skips the call when swept is unset
     a.swept?.push(...tooOld);

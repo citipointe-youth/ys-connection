@@ -161,6 +161,30 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         await repo.claim({ ...args, console: { ...args.console, linkRev: 2 } }); // T1: the console's rev rides the heartbeat
         expect((await repo.listConsoles()).find((x) => x.consoleId === args.console.consoleId)!.linkRev).toBe(2);
       });
+      describe('rev 32 health', () => {
+        const H = { lastFriday: { at: '2026-12-04T11:10:00.000Z', outcome: 'issues' as const, code: null }, digest: null,
+          mail: { ok: false, at: '2026-12-07T21:15:00.000Z', code: 'auth' as const, since: '2026-12-06T21:15:00.000Z' }, update: null };
+        const healthOf = async (id: string) => (await repo.listConsoles()).find((x) => x.consoleId === id)!.health;
+        it('health is stored on claim', async () => {
+          const args = claimArgs({ max: 0 });
+          expect(await healthOf((await repo.claim(args), args.console.consoleId))).toBeFalsy();
+          await repo.claim({ ...args, console: { ...args.console, health: H } });
+          expect(await healthOf(args.console.consoleId)).toEqual(H);
+        });
+        it('a later claim without health keeps the old health', async () => {
+          const args = claimArgs({ max: 0 });
+          await repo.claim({ ...args, console: { ...args.console, health: H } });
+          await repo.claim(args);
+          expect(await healthOf(args.console.consoleId)).toEqual(H);
+        });
+        it('a claim with health replaces it', async () => {
+          const args = claimArgs({ max: 0 });
+          await repo.claim({ ...args, console: { ...args.console, health: H } });
+          const next = { ...H, mail: { ok: true, at: '2026-12-08T01:00:00.000Z', code: null, since: null } };
+          await repo.claim({ ...args, console: { ...args.console, health: next } });
+          expect(await healthOf(args.console.consoleId)).toEqual(next);
+        });
+      });
       it('leases oldest first, at most max; sets claimed, owner, lease, attempts + 1; returns the note', async () => {
         const rows = [];
         for (let i = 0; i < 3; i++) rows.push(await repo.insertAction(newRow({ note: `note ${i}` })));
