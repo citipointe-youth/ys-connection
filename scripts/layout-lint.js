@@ -7,6 +7,7 @@ function layoutLint() {
   const ALLOW = [
     { rule: 'overlap', sel: 'sr-only|visually-hidden', why: 'screen-reader text is clipped to 1px on purpose' },
     { rule: 'wrap', sel: 'button\\.srow\\.two', why: 'YS: the Health/My connections row is two lines by design (name over the stats); (g) and (c) still check it' },
+    { rule: 'wrap', sel: 'button\\.srow\\.all\\.wrap', why: 'YS: in the All table a name over 22 characters wraps under itself on purpose (studentRow adds .wrap) rather than being cut; (g) still checks for mid-word breaks' },
     { rule: 'tight', sel: '\\.pb\\b', why: 'YS: a progress bar (.pb) sits right under or over its own label by design (matched on sel | with)' },
     { rule: 'gap', sel: '> div\\.sh$', why: 'YS: a section heading (.sh) takes the --s5 (24 px) section space above it by design' },
   ];

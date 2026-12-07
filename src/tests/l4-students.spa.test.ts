@@ -46,9 +46,9 @@ function mk(opts: { user?: any; me?: string | null; view?: string | null; grades
 }
 
 describe('L4 T7 Students screen', () => {
-  it('Health sections in D4 order, Stable folded (review-L4 #9: the real AR_SEC, not a copy)', () => {
-    expect(new Function(AR_SEC_SRC + '; return AR_SEC.map(([k]) => k);')()).toEqual(['stopped', 'declining', 'mixed', 'rising', 'stable']);
-    expect(html).toContain("<details class=\"stu-sec\"${k === 'stable' && !_sS.search ? '' : ' open'}>");
+  it('Health sections best first, all folded unless searching (operator 2026-12-07; review-L4 #9: the real AR_SEC, not a copy)', () => {
+    expect(new Function(AR_SEC_SRC + '; return AR_SEC.map(([k]) => k);')()).toEqual(['stable', 'rising', 'mixed', 'declining', 'stopped']);
+    expect(html).toContain("<details class=\"stu-sec\"${_sS.search ? ' open' : ''}>");
   });
   it('defaults', () => {
     expect(mk({ user: { id: 'a', role: 'admin' } }).f._stuView()).toBe('health');
