@@ -47,6 +47,7 @@ export interface GradeLifegroupStat {
   grade: number;
   current: TermAgg;
   previous: TermAgg;
+  weekly: WeekPoint[]; // current term, this grade's individuals per week (built like overall.weekly)
   lifegroups: LifegroupStat[];
 }
 
@@ -242,6 +243,21 @@ export function makeLifegroupStatsService(
           ? (actor.quad ? [actor.quad] : [])
           : [...QUADS];
 
+      // Weekly series for the current term: one point per week any visible group ran;
+      // value = distinct individuals passing `studentFilter` who attended that week.
+      const weeklyFor = (studentFilter: (row: JoinedRow) => boolean): WeekPoint[] => {
+        const weekMap = new Map<string, Set<string>>();
+        for (const row of rows) {
+          if (classifyDate(row.weekStart, terms) !== 'current') continue;
+          let set = weekMap.get(row.weekStart);
+          if (!set) { set = new Set(); weekMap.set(row.weekStart, set); }
+          if (row.attended && studentFilter(row)) set.add(row.studentId);
+        }
+        return [...weekMap.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([weekStart, set]) => ({ weekStart, attended: set.size }));
+      };
+
       // A per-grade stat, optionally constrained to a gender (for the per-quad
       // breakdown). `gender` null = any gender (used for the top-level byGrade,
       // which is already gender-scoped for quad/grade logins via lifegroupVisible).
@@ -265,6 +281,7 @@ export function makeLifegroupStatsService(
           grade,
           current: termAgg(lifegroupVisible, studentFilter, 'current'),
           previous: termAgg(lifegroupVisible, studentFilter, 'previous'),
+          weekly: weeklyFor(studentFilter),
           lifegroups: lifegroupStats,
         };
       };
@@ -307,18 +324,7 @@ export function makeLifegroupStatsService(
       const overallCurrent = termAgg(lifegroupVisible, (row) => studentVisible(row.studentId), 'current');
       const overallPrevious = termAgg(lifegroupVisible, (row) => studentVisible(row.studentId), 'previous');
 
-      // Weekly series for the current term (one bar per week any visible lifegroup
-      // ran; value = distinct visible individuals who attended that week).
-      const weekMap = new Map<string, Set<string>>();
-      for (const row of rows) {
-        if (classifyDate(row.weekStart, terms) !== 'current') continue;
-        let set = weekMap.get(row.weekStart);
-        if (!set) { set = new Set(); weekMap.set(row.weekStart, set); }
-        if (row.attended && studentVisible(row.studentId)) set.add(row.studentId);
-      }
-      const weekly: WeekPoint[] = [...weekMap.entries()]
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([weekStart, set]) => ({ weekStart, attended: set.size }));
+      const weekly = weeklyFor((row) => studentVisible(row.studentId));
 
       const result: LifegroupStatsData = {
         terms,

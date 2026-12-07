@@ -3957,7 +3957,12 @@ function _navClick(it) { return it.action || "go('" + it.id + "')"; }
 // The More menu (2026-10-12): the modules this login can use right now, in a sheet at the bottom of the
 // screen. Later: service check-in, lifegroup report. Each entry has its page id and its entry call.
 function moreItems() {
-  const xs = _prayersOn() ? [{ id:'prayers', ic:'pray', label:'Prayers', open:"go('prayers')" }] : [];
+  // T4 (7 Dec): a Junior/Senior login (role quad, not quad oversight) has Check-in in the bar, so Trends moves into More
+  // (when Check-in is off, Trends takes the bar slot instead); Birthdays always lives here.
+  const isQuad = !!(S.user && S.user.role === 'quad');
+  const xs = isQuad && _linkOn('checkin') ? [{ id:'trends', ic:'chart', label:'Trends', open:"go('trends')" }] : [];
+  if (_prayersOn()) xs.push({ id:'prayers', ic:'pray', label:'Prayers', open:"go('prayers')" });
+  if (isQuad) xs.push({ id:'birthdays', ic:'cake', label:'Upcoming Birthdays', open:"go('birthdays')" });
   if (_busOn()) xs.push({ id:'bus', ic:'bus', label:L('busMinistry'), open:"go('bus')" });
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
@@ -3967,7 +3972,7 @@ function moreItems() {
   if (_nyOn() && !_linkOn('checkin')) xs.push({ id:'new-youth', ic:'plus', label:'New person', open:'nyOpen()' });
   /*LINK*/ {
     const r = S.user && S.user.role;
-    if (_linkOn('checkin')) xs.push({ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in', open:"go('link-checkin')" });
+    if (_linkOn('checkin') && !isQuad) xs.push({ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in', open:"go('link-checkin')" });
     // L5 CI-?4 B: a junior leader gets Lifegroups too; the server scopes its groups (none = an empty screen).
     if (_linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
     if (r !== 'leader' && _linkOn('flows')) xs.push({ id:'link-flows', ic:'target', label:'Flow steps', mbl:'Flows', open:"go('link-flows')" });
@@ -3985,7 +3990,7 @@ function _navSlots(u) {
   const more = moreItems();
   // Y5: a junior leader has no Setup page, so More (with Change password) is always there; r22 U1: an oversight's More always holds Import.
   const nu = (u || S.user) || {}; // quad oversight has no Import, so More only with 2+ modules (IA-80)
-  const pw = nu.role === 'leader' || (nu.role === 'oversight' && _seesAll(nu));
+  const pw = nu.role === 'leader' || nu.role === 'quad' || (nu.role === 'oversight' && _seesAll(nu)); // T4: a quad login always has More
   return _navItemsBase(u).map(it => {
     if (it.id !== 'prayers') return it;
     if (more.length >= 2 || pw) return { id:'more', ic:'grid', label:'More', mbl:'More', action:'openMore()' };
@@ -4026,15 +4031,19 @@ function _navItemsBase(u = S.user) {
   ];
   // Quad (Junior/Senior, 2026-10-14): the grade nav with My Connections where Trends was (Trends is the Home
   // hero pill). Student Search stays a quick action (grade logins have none).
-  if (u.role === 'quad') return [
-    { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
-    { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
-    { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
-    // quick actions:
-    { id:'trends',     ic:'chart',    label:'Trends',            mbl:'Trends' },
-    { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
-  ];
+  // T4 (7 Dec): Home | Students | Check-in | Connect | More (the 'prayers' item is the More slot, _navSlots). With Check-in
+  // off the middle slot is Trends. More holds Trends (when Check-in is in the bar), Prayers, Birthdays and the modules.
+  if (u.role === 'quad') {
+    const ci = _linkOn('checkin');
+    return [
+      { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
+      { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
+      ci ? { id:'link-checkin', ic:'check', label:'Check-in',     mbl:'Check-in' }
+         : { id:'trends',       ic:'chart', label:'Trends',       mbl:'Trends' },
+      { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
+      { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' }, // becomes More in _navSlots
+    ];
+  }
   // Admin: Home | Health | Prayers | Setup | Admin (2026-07-23: Admin replaced
   // Trends as the 5th/far-right bottom-nav slot; Trends dropped to a sub-page,
   // reachable via the Home hero "Trends" pill like it already is for grade —
@@ -6487,9 +6496,11 @@ function _lgAbbr() { const w = L('smallGroup'); return /^life ?group$/i.test(w) 
 // "Youth 3/10 · LG 1/6"), 'reason' (Health: "Youth 3/10, was 8/10 · LG 1/6, was 5/6"). No DOB (RW-B1), a cake in the
 // birthday week (RW-?4), the DNC chip on every mode (LT-B2), an arrow instead of status chips (RW-Q5). The call icon
 // is a sibling button (never nested), drawn only when the server sent a number.
-// L2-SPA (8.1): the contact dot before a row's name, from the list item's contact ('' when missing or unknown).
+// L2-SPA (8.1): the contact dot before a row's name, from the list item's contact. T5 (7 Dec, operator): only the two
+// states that need a look draw one (waiting amber, dnc red); ok/assumed (green) and unmarked (grey) are quiet.
+// The name keeps its 14px left padding either way (.srow .s-nm), so names line up with and without a dot.
 function _contactDot(c) {
-  const t = { ok: ['ok', 'OK to contact'], assumed: ['ok', 'OK to contact'], waiting: ['wait', 'Consent week'], unmarked: ['none', 'No consent mark'], dnc: ['dnc', 'Do not contact'] }[c];
+  const t = { waiting: ['wait', 'Consent week'], dnc: ['dnc', 'Do not contact'] }[c];
   return t ? `<span class="ct-dot ct-${t[0]}" role="img" aria-label="${t[1]}"></span>` : '';
 }
 function studentRow(s, mode, opts) {
@@ -7043,6 +7054,26 @@ function _lgGradeInline(g, showPrev, gsfx) {
   return h;
 }
 
+// T3: the quad Lifegroups tab for the picked grades. Grades are disjoint, so Seen and Weekly are plain sums of
+// the per-grade numbers (Weekly sums rounded per-grade averages: off by at most 1 per grade); the chart sums the
+// per-grade weekly points by weekStart; the list is every lifegroup of the picked grades.
+function _lgQuadView(lg, sel) {
+  const gs = ((lg && lg.byGrade) || []).filter(g => sel.includes(g.grade));
+  const sum = f => gs.reduce((n, g) => n + f(g), 0);
+  const wk = {};
+  for (const g of gs) for (const w of (g.weekly || [])) wk[w.weekStart] = (wk[w.weekStart] || 0) + (w.attended || 0);
+  const groups = [];
+  for (const g of gs) for (const x of (g.lifegroups || [])) groups.push(x);
+  groups.sort((a, b) => b.current.uniqueAttenders - a.current.uniqueAttenders || String(a.name).localeCompare(String(b.name)));
+  return {
+    seen: sum(g => g.current.uniqueAttenders), avg: sum(g => g.current.avgPerWeek),
+    pSeen: sum(g => g.previous.uniqueAttenders), pAvg: sum(g => g.previous.avgPerWeek), pRan: gs.some(g => g.previous.weeksRan > 0),
+    ran: Math.max(0, ...gs.map(g => g.current.weeksRan)),
+    weekly: Object.keys(wk).sort().map(k => ({ weekStart: k, attended: wk[k] })),
+    groups,
+  };
+}
+
 const TREND_PATHS = ['/students', '/overview', '/trends', '/lifegroups/stats'];
 let _trendsRevalidating = false;
 function _revalidateTrends() {
@@ -7219,6 +7250,26 @@ async function renderTrends() {
     if (!lgStats) {
       body += `<div class="card"><div style="color:var(--ink-3);font-size:var(--f-13)">${L('smallGroup')} stats unavailable.</div></div>`;
     } else {
+      if (_quadOf(u)) {
+        // T3: the Fridays quad layout: shared grade pick, stat card, Weekly Attendance card, then every lifegroup.
+        const sel = _vgGrades() || quadGrades(u.quad);
+        body += _vgBar();
+        const v = _lgQuadView(lgStats, sel);
+        body += `<div class="sh">${esc(quadLabel(u.quad))}</div><div class="card">`;
+        body += statCard([v.seen, v.avg], ['Seen','Weekly'], v.pRan ? ['prev: ' + v.pSeen, 'prev: ' + v.pAvg] : null);
+        body += `<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">Individuals attending a ${esc(L('smallGroup').toLowerCase())} · this term${v.ran ? ' · ' + v.ran + ' week' + (v.ran === 1 ? '' : 's') + ' ran' : ''}</div></div>`;
+        const wk = v.weekly.filter(w => w.attended != null);
+        if (wk.length) {
+          const peakW = Math.max(1, ...wk.map(w => w.attended));
+          const wkSess = wk.map(w => ({ date: w.weekStart, lbl: _fridayLabel(w.weekStart), pct: Math.round(w.attended / peakW * 100), att: w.attended, tot: w.attended }));
+          body += `<div class="sh">Weekly Attendance</div><div class="card"><div style="font-size:var(--f-12);color:var(--ink-2);margin-bottom:10px">${wk.length} week${wk.length === 1 ? '' : 's'} this term</div>`;
+          body += colChart(wkSess, 56) + '</div>';
+        }
+        body += `<div class="sh">${esc(L('smallGroupPlural'))}</div><div class="card">`;
+        if (v.groups.length) for (const x of v.groups) body += _lgGroupRow(x, true);
+        else body += `<div style="color:var(--ink-3);font-size:var(--f-13)">No ${esc(L('smallGroup').toLowerCase())} data yet</div>`;
+        body += '</div>';
+      } else {
       const oc = lgStats.overall.current, op = lgStats.overall.previous;
       // the ministry-wide overview (the grade-login layout left with the Grade role, L1)
       body += `<div class="sh">Overview</div><div class="card">`;
@@ -7236,13 +7287,6 @@ async function renderTrends() {
       }
       body += '</div>';
 
-      if (_quadOf(u)) {
-        body += `<div class="sh">By Grade</div><div class="card">`;
-        const grades = (lgStats.byGrade || []);
-        if (grades.length) for (const g of grades) body += _lgGradeBlock(g, true, _gsfx(_loginGender(u)), 'tlg-' + g.grade);
-        else body += `<div style="color:var(--ink-3);font-size:var(--f-13)">No lifegroup data yet</div>`;
-        body += '</div>';
-      } else {
         body += `<div class="sh">By Group</div>`;
         const quads = (lgStats.byQuad || []);
         for (const q of quads) {
@@ -8299,16 +8343,23 @@ async function elWho(code) {
   _elRs = [];
   const sec = {
     'recon-checkins': ['Check-ins missing from Elvanto', d.checkins.map((x) => li(`${esc(x.name)}, ${esc(x.date)}${_elRsBtn({ kind: 'checkin', personId: x.personId, date: x.date })}`))],
-    'recon-unmatched': ['Roster students with no YS record', d.unmatched.map((x) => li(`${esc(x.name)}${x.grade != null ? `, Grade ${esc(String(x.grade))}` : ''}`))],
+    'recon-unmatched': ['Roster students with no YS record', d.unmatched.map((x) => li(`${esc(x.name)}${x.grade != null ? `, Grade ${esc(String(x.grade))}` : ''} <button type="button" class="btn btn-secondary btn-sm" onclick="elMatch()">Match</button>`)), '<p class="help">Match pairs them with a YS student, or creates one.</p>'],
     'recon-lifegroups': ["Reports that don't match Elvanto", d.lifegroups.map((x) => li(`${esc(x.group)}, ${esc(x.date)}${x.missing.length ? `: missing ${x.missing.map((m) => esc(m)).join(', ')}` : ': marked did not meet'}${_elRsBtn({ kind: 'lifegroup', groupId: x.groupId, date: x.date })}`))],
     'recon-members': ['Member changes not in Elvanto', d.members.map((x) => li(`${x.op === 'add' ? 'Add' : 'Remove'} ${esc(x.name)}, ${esc(x.group)}${_elRsBtn({ kind: 'member', groupId: x.groupId, personId: x.personId, op: x.op })}`))],
     'recon-lifegroup-noid': ['Lifegroups with no Elvanto group id', d.noId.map((g) => li(esc(g)))],
   }[code];
   if (!sec) return;
   const when = d.ranAt ? `Checked ${esc(fmtDay(d.ranAt, true))}` : 'Not checked yet';
-  modal(`<h3>${esc(sec[0])}</h3><p class="help">${when}</p>${sec[1].length ? `<ul>${sec[1].join('')}</ul>` : '<p>Nobody now.</p>'}`);
+  modal(`<h3>${esc(sec[0])}</h3><p class="help">${when}</p>${sec[1].length ? `<ul>${sec[1].join('')}</ul>${sec[2] || ''}` : '<p>Nobody now.</p>'}`);
 }
 // end elWho
+// T10: Match on an unmatched roster name closes the sheet and opens Admin > Elvanto link > Matching, Unmatched filter.
+function elMatch() {
+  closeModal();
+  if (!LINK.adm) LINK.adm = _lkAdmFresh();
+  LINK.adm.mf = 'none';
+  go('link-admin');
+}
 // r21 L6b (T9): Send again queues the app's own change once more (the console checks Elvanto first, so nothing is sent twice).
 let _elRs = [];
 function _elRsBtn(body) {

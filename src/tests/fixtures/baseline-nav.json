@@ -429,39 +429,34 @@
        "label": "Students"
       },
       {
-       "id": "more",
-       "label": "More"
+       "id": "link-checkin",
+       "label": "Check-in"
       },
       {
        "id": "leaders",
        "label": "Connect"
       },
       {
-       "id": "trends",
-       "label": "Trends"
-      },
-      {
-       "id": "birthdays",
-       "label": "Upcoming Birthdays"
+       "id": "more",
+       "label": "More"
       }
      ],
      "bottomNavItems": [
       "home",
       "students",
-      "more",
+      "link-checkin",
       "leaders",
-      "trends"
+      "more"
      ],
      "moreItems": [
+      "trends",
       "prayers",
+      "birthdays",
       "bus",
-      "link-checkin",
       "link-groups",
       "link-flows"
      ],
-     "quickActionItems": [
-      "birthdays"
-     ]
+     "quickActionItems": []
     },
     "home": {
      "body": [

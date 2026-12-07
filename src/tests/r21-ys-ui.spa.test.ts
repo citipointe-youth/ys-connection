@@ -102,19 +102,10 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
       expect(ids(nav('oversight', modules).n.moreItems())).toEqual(id === 'new-youth' ? [id, 'import'] : [id, 'import', 'tonight']); // L6 CI-X3
       expect(ids(nav('oversight', modules).n.bottomNavItems())).toContain('more');
     }
-    for (const r of ['quad']) {
-      for (const [modules, id, click] of cases) {
-        const n = nav(r, modules).n;
-        expect(ids(n.moreItems()), r + id).toEqual([id]);
-        const it = n.bottomNavItems().find((i: any) => i.id === id);
-        expect(it, r + ' ' + id).toBeTruthy();
-        expect(it.action ? it.action : `go('${it.id}')`).toBe(click);
-        expect(it.ic).toBe(n.moreItems()[0].ic);
-        if (id !== 'new-youth') expect(it.mbl, id).toMatch(/^[A-Z][a-z-]+$/); // one short word in the bottom bar
-      }
-    }
+    // T4 (7 Dec): a quad login always has More (Birthdays), so a single screen is never its own tab; l4-nav.spa.test.ts
+    for (const [modules] of cases) expect(ids(nav('quad', modules).n.bottomNavItems())).toContain('more');
     expect(nav('admin', { prayers: false, intakeAdmin: 'on' }).n.bottomNavItems().find((i: any) => i.id === 'link-intake')).toMatchObject({ mbl: 'Intake' });
-    expect(nav('quad', { prayers: false, lifegroupReport: 'on' }).n.bottomNavItems().find((i: any) => i.id === 'link-groups')).toMatchObject({ mbl: 'Report' });
+    expect(nav('quad', { prayers: false, lifegroupReport: 'on' }).n.moreItems().find((i: any) => i.id === 'link-groups')).toMatchObject({ mbl: 'Report' }); // T4: in More now
   });
   it('Check-in on: every login reaches it (tab or More)', () => {
     for (const r of ['admin', 'oversight', 'quad', 'leader']) {
