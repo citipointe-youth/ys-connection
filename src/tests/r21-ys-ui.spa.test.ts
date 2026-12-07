@@ -55,7 +55,8 @@ describe('L1-1 Setup leader cards: same outer size, ~3.5 student rows', () => {
 describe('L1-2 Accounts rows on a phone', () => {
   it('L6 AD-Q1: the old .rc-row phone grid is gone; .acc-row wraps under the name and goes to a grid from 1024', () => {
     expect(HTML).not.toContain('.rc.rc-row');
-    expect(HTML).toContain('@media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto}');
+    expect(HTML).toContain('@media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto;grid-template-areas:none}');
+    expect(HTML).toContain('grid-template-areas:"m a" "e s"'); // 7 Dec: phone rows keep one shape (name + icons over username + status)
   });
   it('L6 AD-Q1: rows are .acc-row with labelled buttons (icons under 1024); no inline gap style', () => {
     expect(HTML).not.toContain('style="margin-right:16px" onclick="confirmEnterPreview(');

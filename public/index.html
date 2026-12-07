@@ -1109,14 +1109,16 @@ button.rc-go{padding:0;text-align:left}
 @media(max-width:599.98px){.adm-tabs{flex-wrap:wrap}.adm-tabs .tbbtn{flex:1 1 40%}}
 @media(min-width:600px){.adm-tabs{max-width:720px}}
 @media(min-width:1024px){.adm-tabs{max-width:1000px}}
-.acc-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);min-height:52px;padding:var(--s2) var(--s4);margin-bottom:var(--s2)}
-.acc-row>.acc-main{flex:1 1 140px;min-width:0}
-.acc-row>.acc-acts{display:flex;gap:var(--s1);margin-left:auto}
+.acc-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"m a" "e s";align-items:center;gap:2px var(--s3);min-height:52px;padding:var(--s2) var(--s4);margin-bottom:var(--s2)} /* 7 Dec: one shape on the phone, name + icons over username + status */
+.acc-row>.acc-main{grid-area:m;min-width:0}.acc-row>.acc-mail{grid-area:e;min-width:0;overflow-wrap:anywhere}.acc-row>.acc-st{grid-area:s;justify-self:end}
+.acc-row>.acc-acts{grid-area:a;display:flex;gap:var(--s1);justify-content:flex-end}
 @media(pointer:fine){.acc-row>.acc-acts .btn{min-height:32px}}
 .acc-row .acc-lbl{display:none}
-@media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto}.acc-row .acc-lbl{display:inline}.acc-row .acc-ic{display:none}}
+@media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px auto;grid-template-areas:none}.acc-row>*{grid-area:auto!important;justify-self:auto!important}.acc-row .acc-lbl{display:inline}.acc-row .acc-ic{display:none}}
 .setup-form{max-width:680px}
-.setup-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:var(--s3);min-height:44px;padding:var(--s2) var(--s3);margin-bottom:var(--s3);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);visibility:hidden}
+.setup-bar{position:fixed;left:var(--s3);right:var(--s3);bottom:calc(var(--nav-h) + var(--s2) + var(--safe-b));z-index:90;display:flex;align-items:center;gap:var(--s3);min-height:44px;padding:var(--s2) var(--s3);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);box-shadow:var(--sh-2);visibility:hidden} /* 7 Dec (Tom): floats above the bottom nav, so a clean page has no empty band */
+@media(min-width:1024px){.setup-bar{left:auto;right:var(--s4);bottom:var(--s4);width:420px}}
+.setup-end{height:64px} /* room so the floating bar never hides the last card */
 .setup-bar.dirty{visibility:visible}
 .setup-bar>.lk-d{flex:1;margin:0}
 .setup-errs{margin:0 0 var(--s3);padding-left:20px;color:var(--bad)}
@@ -7997,8 +7999,8 @@ function _accRowHtml(u) {
   const acts = !live ? '' : ((u.role === 'quad' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
     + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
   return `<div class="li acc-row${gc}"><div class="acc-main"><div class="lk-nm">${nm}</div></div>
-    <div class="lk-d">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div>
-    <div>${live ? statusChip(u.status) : '<span class="lk-d">Retired</span>'}</div><div class="acc-acts">${acts}</div></div>`;
+    <div class="lk-d acc-mail">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div>
+    <div class="acc-st">${live ? statusChip(u.status) : '<span class="lk-d">Retired</span>'}</div><div class="acc-acts">${acts}</div></div>`;
 }
 // L6 AD-Q1: Deactivate / Activate and Delete sit at the foot of the Edit sheet; the protected Admin has neither.
 function _accDangerHtml(u) {
@@ -8031,7 +8033,7 @@ async function renderAdminView(settings, users, history) {
   if (_adminTab === 'accounts') {
     // 2026-10-22 (RV1 B1): Login activity is a sub-view of Accounts, opened from this row.
     const laNow = Date.now(), laNever = _laFilterUsers(users, 'never', laNow).length, laQuiet = _laFilterUsers(users, 'quiet', laNow).length;
-    body += `<button class="btn btn-secondary btn-full" style="justify-content:space-between;white-space:normal;text-align:left;margin-bottom:10px" onclick="switchAdminTab('loginActivity')"><span>Login activity: ${laNever} never logged in · ${laQuiet} quiet 30+ days</span><span aria-hidden="true">›</span></button>`;
+    body += `<button class="btn btn-secondary btn-full" style="justify-content:space-between;white-space:normal;text-align:left;margin-bottom:10px" onclick="switchAdminTab('loginActivity')"><span>Login activity: ${laNever} never · ${laQuiet} quiet 30+ days</span><span aria-hidden="true">›</span></button>`;
     body += `<div style="display:flex;justify-content:flex-end;margin-bottom:10px">
       <button class="btn btn-primary btn-sm" onclick="showAddUser()">+ Add Account</button>
     </div>`;
@@ -9039,7 +9041,7 @@ function _youthSetupBody(settings, users) {
     <div class="help-text" style="margin-bottom:8px">Full Reset deletes every student, leader and record. Use it only when setting up a new location.</div>
     <button type="button" class="btn btn-danger" onclick="doFullReset()">Full Reset</button>`);
 
-  return b;
+  return b + '<div class="setup-end"></div>';
 }
 
 // Confirm before applying Youth Setup changes — this is live config for
