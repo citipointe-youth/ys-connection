@@ -98,11 +98,23 @@ export type ModulesIn = z.infer<typeof ModulesSchema>;
 /** modules after resolveModules: the three link screens always carry a value. */
 export type Modules = Omit<ModulesIn, 'checkin' | 'lifegroupReport' | 'flows'> & { checkin: NewYouthMode; lifegroupReport: NewYouthMode; flows: NewYouthMode };
 
+/** Auto-run times are 15-minute steps (null = Off). */
+export const Hhmm15 = /^([01]\d|2[0-3]):(00|15|30|45)$/;
+// A bad stored value reads Off: supabase.settings falls back to ALL defaults when the whole config fails to parse, so each
+// field and the block itself carry a .catch. setAt is the server's stamp of when `at` last changed (settings.service.update).
+const autoRunAt = z.string().regex(Hhmm15).nullable().default(null).catch(null);
+const autoRunSetAt = z.string().nullable().default(null).catch(null);
+const AutoRunSchema = z.object({
+  save: z.object({ at: autoRunAt, text: z.boolean().default(false).catch(false), setAt: autoRunSetAt }).default({}),
+  record: z.object({ at: autoRunAt, setAt: autoRunSetAt }).default({}),
+}).default({});
+
 export const MinistryConfigSchema = z.object({
   version: z.literal(1).default(1),
   preset: z.enum(MINISTRY_PRESETS).default('large-graded-au'),
   // L2 (design 1.5): "Hide phones with no consent mark": a scoped leader sees no numbers for an `unmarked` student. Admin only.
   hideUnmarkedPhones: z.boolean().default(false),
+  autoRun: AutoRunSchema.catch(() => AutoRunSchema.parse({})),
 
   branding: z
     .object({

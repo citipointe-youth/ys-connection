@@ -4,7 +4,11 @@ import {
   MINISTRY_CONFIG_DEFAULTS,
   PRESET_CONFIGS,
   mergeMinistryConfig,
+  Hhmm15,
 } from '../core/ministry-config';
+import { parseMinistryConfig } from '../repositories/supabase/supabase.settings';
+import { makeSettingsService } from '../services/settings.service';
+import { InMemorySettingsRepository, InMemoryAuditRepository, InMemoryUserRepository } from '../repositories/in-memory';
 
 describe('MinistryConfigSchema', () => {
   it('parses {} into MINISTRY_CONFIG_DEFAULTS, matching current YS Brisbane behaviour', () => {
@@ -146,5 +150,67 @@ describe('logins and modules.prayers (October rework)', () => {
   it('MINISTRY_CONFIG_DEFAULTS has logins.simple false and modules.prayers true', () => {
     expect(MINISTRY_CONFIG_DEFAULTS.logins.simple).toBe(false);
     expect(MINISTRY_CONFIG_DEFAULTS.modules.prayers).toBe(true);
+  });
+});
+
+describe('ministryConfig.autoRun (auto-run Task 3)', () => {
+  const ADMIN = { id: 'a-test', role: 'admin', displayName: 'T', grade: null, quad: null } as never;
+  async function svc() {
+    const repo = new InMemorySettingsRepository();
+    const audit = new InMemoryAuditRepository();
+    const users = new InMemoryUserRepository();
+    await Promise.all([repo.init(), audit.init(), users.init()]);
+    return { repo, service: makeSettingsService(repo, audit, users) };
+  }
+  const save = (s: Awaited<ReturnType<typeof svc>>, autoRun: unknown) => s.service.update(ADMIN, { ministryConfig: { autoRun } });
+
+  it('defaults to Off with no stamps', () => {
+    expect(MINISTRY_CONFIG_DEFAULTS.autoRun).toEqual({ save: { at: null, text: false, setAt: null }, record: { at: null, setAt: null } });
+  });
+
+  it('a junk autoRun reads Off and keeps the rest of the config', () => {
+    const c = parseMinistryConfig({ branding: { appName: 'Codeman' }, autoRun: 'junk' });
+    expect(c.autoRun.save.at).toBeNull();
+    expect(c.autoRun.record.at).toBeNull();
+    expect(c.branding.appName).toBe('Codeman');
+  });
+
+  it('only 15-minute steps are kept; anything else reads Off', () => {
+    expect(parseMinistryConfig({ autoRun: { save: { at: '19:40' } } }).autoRun.save.at).toBeNull();
+    expect(parseMinistryConfig({ autoRun: { save: { at: '19:45' } } }).autoRun.save.at).toBe('19:45');
+    expect(parseMinistryConfig({ autoRun: { record: { at: '07:30', setAt: 5 } } }).autoRun.record).toEqual({ at: '07:30', setAt: null });
+    expect(Hhmm15.test('24:00')).toBe(false);
+  });
+
+  it('settings.update stamps setAt only for the kind whose time changed', async () => {
+    const s = await svc();
+    const r = await save(s, { save: { at: '19:45' } });
+    const a = r.ministryConfig.autoRun;
+    expect(a.save.at).toBe('19:45');
+    expect(Number.isNaN(Date.parse(a.save.setAt!))).toBe(false);
+    expect(a.record.setAt).toBeNull();
+  });
+
+  it('the same time keeps the first setAt; a Text flip keeps it; a client-sent setAt is ignored', async () => {
+    const s = await svc();
+    const first = (await save(s, { save: { at: '19:45' } })).ministryConfig.autoRun.save.setAt;
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await save(s, { save: { at: '19:45' } })).ministryConfig.autoRun.save.setAt).toBe(first);
+    const flip = (await save(s, { save: { text: true } })).ministryConfig.autoRun.save;
+    expect(flip.text).toBe(true);
+    expect(flip.setAt).toBe(first);
+    const echo = (await save(s, { save: { at: '19:45', setAt: '2020-01-01T00:00:00.000Z' }, record: { setAt: '2020-01-01T00:00:00.000Z' } })).ministryConfig.autoRun;
+    expect(echo.save.setAt).toBe(first);
+    expect(echo.record.setAt).toBeNull();
+  });
+
+  it('a new time restamps; turning Off clears the stamp', async () => {
+    const s = await svc();
+    const first = (await save(s, { save: { at: '19:45' } })).ministryConfig.autoRun.save.setAt;
+    await new Promise((r) => setTimeout(r, 5));
+    const moved = (await save(s, { save: { at: '20:00' } })).ministryConfig.autoRun.save.setAt;
+    expect(moved).not.toBe(first);
+    const off = (await save(s, { save: { at: null } })).ministryConfig.autoRun.save;
+    expect(off).toEqual({ at: null, text: false, setAt: null });
   });
 });

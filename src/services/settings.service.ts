@@ -185,6 +185,13 @@ export function makeSettingsService(
           cleanPatch = { ...cleanPatch, busMinistry: rest };
         }
         const merged = mergeMinistryConfig(cur, cleanPatch);
+        // Auto-run setAt is the server's own stamp (a client echo of the whole config never wins): now when that kind's time
+        // changed (null when it went Off), else the stored one. A Text flip changes no `at`, so it keeps the stamp.
+        const stampedAt = new Date().toISOString();
+        for (const k of ['save', 'record'] as const) {
+          const was = cur.autoRun[k], is = merged.autoRun[k];
+          is.setAt = is.at === was.at ? was.setAt : is.at ? stampedAt : null;
+        }
         // BRK-20: every grade rule (leaders, accounts, students) works in 6-12. Checked in the service, not the schema, so a
         // stored value can never fail to parse (parseMinistryConfig would fall back to defaults).
         const { gradeMin, gradeMax } = merged.structure;
