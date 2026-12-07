@@ -55,6 +55,11 @@ describe('candidates parity table', () => {
     for (const k of ['save', 'text', 'consent', 'approve'] as const) expect(keys(lists, k)).toEqual(want[k]);
   });
 
+  it('a consent-only person on two dates is picked once, the newer date only (I-1)', () => {
+    const lists = { [`consent|${D1}`]: list(D1, [row(P2, 'Dummyton, Ben', { outcome: 'Contact allowed' })]),
+      [`consent|${D2}`]: list(D2, [row(P2, 'Dummyton, Ben', { outcome: 'Contact allowed' })]) };
+    for (const k of ['consent', 'approve'] as const) expect(candidates(lists, k, NONE).map((c) => [c.row.key, c.date])).toEqual(k === 'consent' ? [[P2, D2]] : []);
+  });
   it('DNC by personId leaves the text out only', () => {
     const lists = { [`intake|${D2}`]: list(D2, [row('r1', 'Sample, Ava', { personId: P1, hasText: true, actions: sentSave })]) };
     const dnc = dncTest([rosterRow(P1, 'Ava', 'Sample', 'contact')]);
@@ -131,5 +136,10 @@ describe('gate', () => {
     expect(gate(det(t1, { holds: [], steps: [step('s1', 'student', 'done'), plan.steps[2]] }), L, 'text')).toEqual({ item: { key: 'r1', title: 'Sample, Ava', outcome: '',
       stepText: 'Step complete:parent:1', sendTo: 'Text Pat Sample (…123)', payload: { date: D2, row: 'r1', key: 'complete:parent:1' } } });
     expect(gate(det(t1, plan), L, 'text')).toMatchObject({ skip: { why: 'save first' } });
+  });
+  it('a text already sent or unclear in the detail actions is never sent again', () => {
+    const t1 = row('r1', 'Sample, Ava', { hasText: true, actions: [act('intakeSave', 'sent')] }), textOnly = { holds: [], steps: [plan.steps[2]] };
+    for (const st of ['sent', 'unclear']) expect(gate(det(t1, textOnly, [act('intakeText', st), act('intakeSave', 'sent')]), L, 'text')).toEqual({ skip: { title: 'Sample, Ava', why: 'done' } });
+    expect(gate(det(t1, textOnly, [act('intakeText', 'refused'), act('intakeSave', 'sent')]), L, 'text')).toHaveProperty('item');
   });
 });
