@@ -3,12 +3,13 @@
 import type { HttpRequest } from '../http/types';
 import type { LinkService } from '../../services/link.service';
 import type { IntakeService } from '../../services/link-intake.service';
+import type { AutoRunService } from '../../services/auto-run.service';
 import type { Actor } from '../../core/entities/user';
 import { UnauthorizedError } from '../../core/errors/app-error';
 
 const actor = (r: HttpRequest): Actor => { if (!r.ctx) throw new UnauthorizedError(); return r.ctx; };
 
-export function makeLinkController(deps: { link: LinkService; intake?: IntakeService }) {
+export function makeLinkController(deps: { link: LinkService; intake?: IntakeService; autoRun?: Pick<AutoRunService, 'skip'> }) {
   const L = deps.link;
   const I = () => { if (!deps.intake) throw new UnauthorizedError(); return deps.intake; };
   return {
@@ -18,6 +19,7 @@ export function makeLinkController(deps: { link: LinkService; intake?: IntakeSer
     intakeRefresh: (r: HttpRequest) => I().refresh(actor(r), r.body),
     // CH-X4: the consent hub in one read (both modes, every date list, the snapshot, flows)
     hub: (r: HttpRequest) => I().hub(actor(r), r.query, { snapshot: () => L.consentSnapshot(actor(r)), flows: () => L.flows(actor(r)) }),
+    autoRunSkip: (r: HttpRequest) => { if (!deps.autoRun) throw new UnauthorizedError(); return deps.autoRun.skip(actor(r), r.body); }, // auto run: the Skip button
     hubPick: (r: HttpRequest) => I().pickFor(actor(r), r.query), // auto run: the rows a bulk Save / Text / Record would take
     status: (r: HttpRequest) => L.status(actor(r)),
     checkin: (r: HttpRequest) => L.checkin(actor(r), r.query['serviceTime']),

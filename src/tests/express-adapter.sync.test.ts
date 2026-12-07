@@ -26,7 +26,7 @@ const SECRET_BODY = 'note-body-should-never-be-logged';
 const seen: { sync: HttpRequest[]; session: HttpRequest[] } = { sync: [], session: [] };
 // F4: the real controller rows for /sync/alerts, with a spy run.
 const alertRun = { run: vi.fn(async (_now: Date, which: string[]) => Object.fromEntries(which.map((k) => [k, { leaders: 0, sent: 0, failed: 0, skipped: 'module-off' }]))) };
-const syncCtl = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, alerts: alertRun as never });
+const syncCtl = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, autoRun: { tick: async () => {}, promptHold: async () => "pass" as const }, alerts: alertRun as never });
 const routes: Route[] = [
   { method: 'POST', path: '/sync/alerts', auth: false, sync: true, handler: (r) => syncCtl.alerts(r) },
   { method: 'GET', path: '/sync/alerts', auth: false, cron: true, handler: () => syncCtl.alertsCron() },
