@@ -18,6 +18,10 @@ const row = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton
 const list = (leaders: any[], cycleStart = '2026-10-01') => ({ leaders, questions: [], rhythm: { cycleStart, intervalMonths: 4 }, today: '2026-10-30' });
 
 describe('list page', () => {
+  it('L3-8 (C13): the footer says the list is the leaders ticked for this login, with or without rows', () => {
+    expect(F._icListHtml(list([row()]), false)).toContain('Showing leaders ticked for this login.');
+    expect(F._icListHtml(list([]), true)).toContain('Showing leaders ticked for this login.');
+  });
   it('one pill per status', () => {
     const want: Record<string, string> = {
       overdue: '<span class="pill bad">Overdue</span>', dueSoon: '<span class="pill warn">Due soon</span>',
