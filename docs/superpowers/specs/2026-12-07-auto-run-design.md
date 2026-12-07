@@ -26,7 +26,7 @@ autoRun: z.object({
 - `GET /settings` is unauthenticated (`router.ts:94`, `settings.controller.ts:8-11`), so the two times become public. They are
   not personal data; accepted (no strip).
 - UI (Admin, Settings, New people): `Auto-save to Elvanto [Off | time]` + `☐ Also text the parents` (disabled while Off);
-  `Auto-record consent [Off | time]`. Under each: the last run line from `autoRun` in the `GET /link/hub` reply (2.2), e.g.
+  `Auto-record consent [Off | time]` (turning it on offers 07:30 first; the stored default stays Off). Under each: the last run line from `autoRun` in the `GET /link/hub` reply (2.2), e.g.
   "Fri 12 Dec: 11 saved, 9 texted" / "Skipped by <login> 19:41" / "Didn't run (no check-in from the church PC)".
 
 **Run state table, migration `0069_auto_runs.sql`** (additive; bump `LATEST_MIGRATION`, `src/core/schema-version.ts:2`):
@@ -115,7 +115,11 @@ deadline is near. A run that does not finish spills over to the next tick (resum
 (console `docs/areas/ys-link.md:112-116`), which would also stop birthdays, DNC notices and the next warn. The console calls at
 most once per site quarter hour and possibly late in it (same lines; `pollMsNow` up to 900 s, console `src/ys-link.js:874`).
 
-Per tick, for each kind whose time is set (`T` = `instantOf(planDay, at, tz)`, `link-rules.ts:37`):
+Per tick, for each kind whose time is set (`T` = `instantOf(planDay, at, tz)`, `link-rules.ts:37`). **The table is the save kind.**
+The record kind is a single event (Tom, 7 Dec, §10): no look push, no go push, no Skip, no `noticed`/`warned`. At the first tick in
+`[T, T+2h)` with no row (setting saved before `T`) it inserts `running` with the lease (on conflict do nothing; loser stops), runs
+the record pass (3.2) and ends `done`, then ALWAYS sends one result push (6). `running` with a lapsed lease resumes as below;
+`>= T+2h` with no row = `missed` + one push.
 
 | now | row state | action |
 |---|---|---|
@@ -129,27 +133,27 @@ Per tick, for each kind whose time is set (`T` = `instantOf(planDay, at, tz)`, `
 The run never goes without a warn at least 10 minutes earlier: a late first tick (catch-up) warns, and the run goes at the next
 tick if that tick is still before `T+2h`, else `missed`.
 
-### 3.1 Warn push and Skip
+### 3.1 Warn push and Skip (save kind only)
 - Audience: the existing consent-prompt audience, active users with `notice:alerts` AND `intake:admin`, leader picked or not
   (`alert-run.service.ts:97-98`). Lift that filter into an exported `adminSubs(subs, users)` used by both. Sent with
   `sendToSubs` + `readVapid` (`push-send.ts`), not through an `AlertKind`, because `alerts.run` returns early with
   `module-off` / `push-off` before any claim (`alert-run.service.ts:70-76`); the run's state must not depend on push config.
 - **Two pushes (Tom, 7 Dec).** Awareness, not a call to act: a run with nothing to fix sends only the go push.
   1. **Look push, first tick in `[T-30m, T-15m)`**, only when need-a-look > 0: `'Auto-save at 19:45: 3 need a look first.
-     Tap to open.'` (record: `'Auto-record at 08:00: 2 need a look first.'`). Sent at 0 = nothing.
+     Tap to open.'`. Sent at 0 = nothing.
   2. **Go push, first tick in `[T-15m, T)`** (or a catch-up tick): `'Auto-save at 19:45: 12 will go, then parents texted. Tap to
-     skip.'`; record `'Auto-record at 08:00: 9 to record, 3 assume, 12 to move. Tap to skip.'`. If the look push never went
+     skip.'`. If the look push never went
      (catch-up) and need-a-look > 0, the go push adds ", 3 need a look".
   Ticks come once per quarter hour and may be late in it, so each push lands somewhere in its window. The pass picks its rows at T,
   not at push time, so a row fixed after either push still goes.
 - Payload, counts only (never a name): `{title, body, tag: 'autoSave'|'autoRecord', screen: 'consentweek', mode: 'intake'|'consent',
-  date}`; the same tag means the go push replaces the look push on the phone. Counts from list-level `candidates` at push time.
+  date}` (`autoRecord` / `consent` only on the record result, missed and failed pushes); the same tag means the go push replaces the look push on the phone. Counts from list-level `candidates` at push time.
   **Need a look** = rows of that date and mode that the picker would skip but an admin can fix: held, unclear, and "Same person?"
   rows (not declined, not DNC, not already sent). The sheet the tap opens lists them first, above the Skip button.
 - **Tap target:** `_navRoute` (`public/index.html:2610-2612`) only accepts the keys `screen, nav, type, mode, ids, date` (any other
   key must be a uuid), so the payload uses `mode: 'intake'|'consent'`, never `kind`. It opens the existing consentweek sheet
   (`_cwOpen(mode, date)`), which shows the run state from `hub.autoRun` and a **Skip** button. No new screen, no
-  `GET /link/auto-run`. `POST /link/auto-run/skip {kind,date}` is `intake:admin` (the push audience).
+  `GET /link/auto-run`. `POST /link/auto-run/skip {kind,date}` is `intake:admin` (the push audience); `kind` must be `save`.
 - **Skip semantics, claim per (kind, date):** `update auto_runs set state='skipped', by_user=$me where kind=$k and date=$d and
   state in ('noticed','warned','running','saved')`. One row, one conditional update: Skip and the run's `warned→running` cannot both win.
   Skip while `running`/`saved` stops what is not yet queued and cancels this run's ids through
@@ -158,7 +162,7 @@ tick if that tick is still before `T+2h`, else `missed`.
   could not be stopped, counts only). Because `auto_runs.ids` holds the PLANNED ids (3.2), cancelling an id not yet inserted is
   harmless. Skip on `done`/`missed`/`skipped` answers the state, no change. Any admin's Skip
   counts. Skip cancels that one date only; the setting stays on.
-- No warn without a time set; the warn goes even when counts are 0 (the plan may still fill before T).
+- No warn without a time set; the go push goes even when counts are 0 (the plan may still fill before T).
 
 ### 3.2 The save / record pass (actor and audit)
 - Items come from `intake.pick('save'|'consent', {date})` and go through **`link.batch(adminActor, body)`**
@@ -200,22 +204,26 @@ Text deadline open question Q3.
   during the auto pass: same rows answer `duplicate` (unique open index) or are already gone from the pick.
 - Two ticks at once (two consoles, a restart): the `warned→running` update and the lease let one tick work; the other sees
   `running` with a live lease and does nothing. Deterministic ids cover a lease that lapses mid-pass.
-- Skip at T-1 min against a tick at T: one conditional update wins (3.1).
+- Skip at T-1 min against a tick at T: one conditional update wins (3.1). Record has no Skip; to stop a record run, turn it Off.
 
 ### 3.5 Catch-up and missed
-Console offline means no tick at all. The first tick after it returns: inside `[T-30m, T+2h)` it warns (if not warned) and
-runs at the next tick; at or after `T+2h` with no run it sets `missed` and pushes once "Auto-save for Fri 12 Dec didn't run (no
+Console offline means no tick at all. The first tick after it returns: save kind inside `[T-30m, T+2h)` warns (if not warned)
+and runs at the next tick; record kind inside `[T, T+2h)` runs at once; at or after `T+2h` with no run it sets `missed` and pushes once "Auto-save for Fri 12 Dec didn't run (no
 check-in from the church PC). Open the list to run it." Catch-up and `missed` apply only when the setting was saved before
-`T-30m`. Only the latest scheduled date per kind is checked (an offline week
+`T-30m` (save) / `T` (record). Only the latest scheduled date per kind is checked (an offline week
 reports one miss; the daily `silent` check already tells admins the PC is off, `elvanto-link.md` "Church PC quiet").
 
 ### 3.6 The console's own prompts
-The console still sends `due` consentText (Fri 19:45) / consentRecord (Fri 06:30) (`src/ys-link.js:151,165-180`). While the
-matching `auto_runs` row for that date is `warned`/`running`/`saved`/`done`, the controller drops that entry from BOTH `which` and
-`due` (`sync.controller.ts:27` builds `which` from `due`), so admins get the warn, not two pushes. After Skip / `missed` /
-`failed` (or no row) the normal "This week" prompt goes again (Q7, recommend yes). The console marks a prompt done only if
-`r.json[kind]` exists (console `src/ys-link.js:1007`), so the reply keeps a dropped kind as `{leaders:0, sent:0, failed:0,
-skipped:null}`; without it the console would resend `due` every tick.
+The console still sends `due` consentText (Fri 19:45) / consentRecord (Fri 06:30) (`src/ys-link.js:151,165-180`). The filter keys on
+the SETTING, not only the row (amended 7 Dec in plan review: with auto-record at 07:30 the 06:30 prompt arrives before any row
+exists; likewise 19:45 consentText vs an auto-save at 20:00). For each `due` entry the controller takes the matching kind
+(consentText = save, consentRecord = record) and computes `T` from that entry's date and the kind's `at`:
+- **No run due** (`at` Off, or the setting saved after `T-30m` / `T`): the entry passes, normal prompt.
+- **Run due, row absent / `noticed` / `warned` / `running` / `saved`**: drop the entry from `which` and `due` (`sync.controller.ts:27`
+  builds `which` from `due`) and leave the kind OUT of the reply. The console marks a prompt done only if `r.json[kind]` exists
+  (console `src/ys-link.js:1007`), so it asks again next tick, and gives up by itself 3 h after the slot (`PROMPT_LATE_MIN`).
+- **Row `done`**: drop, and the reply keeps the kind as `{leaders:0, sent:0, failed:0, skipped:null}` so the console marks it done.
+- **Row `skipped` / `missed` / `failed`**: the entry passes and the normal "This week" prompt goes (Q7).
 The console's own Sat 06:00 - Sun 09:30 `autoSave` (console `src/ys-link.js:2072-2091`, default off, never texts) is unchanged;
 it overlaps a Saturday record day, hence record day = service day only (Q5). The console re-reads the plan before each step
 (console `src/ys-intake.js:279`), so a row already queued is not saved twice.
@@ -239,7 +247,10 @@ rows for the admin only, as today's confirm modal does. No new student-shaped ro
 One `failed` push with a reason code (`module-off`, `capability-off`, `stale-plan`): "Auto-save didn't run (<reason text>)".
 Admin user inactive = Error log only (no admin to push to). Other cases:
 - Console offline past `T+2h`: `missed` + one push (3.5).
-- Some items refused: `done` with `refused` count; push only when `refused + left > 0`: "Auto-save: 11 saved, 2 need you." (Q4).
+- Save kind, some items refused: `done` with `refused` count; push only when `refused + left > 0`: "Auto-save: 11 saved, 2 need
+  you." (Q4, save only).
+- Record kind: ALWAYS one result push when the pass ends `done` (Tom, 7 Dec): "Consent recorded for Fri 5 Dec: 9 recorded, 3
+  assumed, 12 moved on", plus ", 2 not done" when `refused + left > 0`. Counts only.
 - DB error / budget: stays `running`, nothing pushed; next tick resumes. Error log `auto-run-error` (count).
 - Push send failures: unchanged, `ALERT_PUSH_FAILED` as `alert-run.service.ts:121` (the `record` call).
 Settings shows the last run per kind from `autoRun` (section 1).
@@ -249,8 +260,9 @@ Settings shows the last run per kind from `autoRun` (section 1).
   16529-16530, `_hubBulkOpen` 16263-16274), validated by the same `PAYLOAD_SCHEMAS` and `checkIntakeItem`.
 - Dedupe keys unchanged (`link-rules.ts:149-151`); the console's sent-log is keyed by outbox id, and the run's ids are fresh
   uuids. `IDEMPOTENT_ACTIONS` (`link-contract.ts:75`) untouched.
-- `POST /sync/alerts` request unchanged (`AlertsRequest`, `link-contract.ts:492-494`). Reply: no new key, but a kind dropped from
-  `which` (3.6) still appears as `{leaders:0, sent:0, failed:0, skipped:null}`, else the console never marks it done. The
+- `POST /sync/alerts` request unchanged (`AlertsRequest`, `link-contract.ts:492-494`). Reply: no new key; a kind held while its run
+  is pending is left out (the console asks again), a kind whose run is `done` appears as `{leaders:0, sent:0, failed:0,
+  skipped:null}` so the console marks it done (3.6). The
   console's `[ys-link] alerts bday s/l ...` log is unaffected.
 - New routes are SPA-facing only. So: **no `LINK_REV` bump, no fixtures, no console release.** Ship YS only.
 
@@ -258,15 +270,15 @@ Settings shows the last run per kind from `autoRun` (section 1).
 - `hub-pick.test.ts`: parity table for save / text / consent / approve: ready, held, waiting, unclear save, refused save
   (re-picked), sent save awaiting text, sent text (2.1(2)), stray, newer date wins, declined row, person declined on another
   date (2.1(1)), consent row done, stale plan, open intakeAnswer, "Waiting for parent form" student-only keys.
-- `auto-run.service.test.ts` (memory repos, fake clock, fake sender): warn window and payload has no name; run at T only after
+- `auto-run.service.test.ts` (memory repos, fake clock, fake sender): save warn window and payload has no name; record sends exactly one result push and never a look or go push, and has no Skip; run at T only after
   warn+10 min; Skip before T = no outbox rows; Skip after start cancels pending, counts claimed; Skip vs run race (one wins);
   two concurrent ticks = one set of rows; budget cut resumes with the same ids; stale plan retries then `failed`; catch-up
   within 2 h warns then runs next tick; past 2 h = `missed` + one push; texts wait for final ids AND re-push; text deadline;
   refused save never re-sent in the run; `tick` throwing inside never fails `/sync/alerts` (alerts still run); `due` entry
-  dropped (both `which` and `due`) while the row is active; rows carry admin `created_by` and `link_log` device "Auto run";
+  held per 3.6 (auto on and no row yet at 06:30 = held, key left out; `done` = zeros key; skipped/missed/failed = passes); rows carry admin `created_by` and `link_log` device "Auto run";
   **Skip mid-chunk** (remaining chunks not posted, `link_log` names the skipper); **total time < 60 s with a slow fake repo**
   (shared deadline, run spills to the next tick); **saved-state tick claim** (two ticks = one text pass); **reply keeps the consent
-  keys when `due` was dropped**.
+  key only when the held run is `done`**.
 - `ministry-config` test: a bad stored `autoRun` (and a bad time field) reads Off and the rest of the config survives.
 - SPA: `_navRoute` accepts the push payload (`screen:'consentweek', mode, date`) and opens the sheet.
 - `link-intake.service` test: `hub.bulk` equals `candidates`; `pick` reads details one at a time.
@@ -285,6 +297,9 @@ Settings shows the last run per kind from `autoRun` (section 1).
 ## 10. Rulings (Tom, 7 Dec 2026: all recommendations accepted)
 Q1-Q7 below are RULED as recommended. Added by Tom: a look push at T-30 (only when rows need a look) and the go push at T-15,
 see 3.1; meant for awareness, a normal night needs no action.
+**Later the same day (Tom, 7 Dec): auto-record is a single event.** No look/go push, no Skip, no `noticed`/`warned`; at the first
+tick in `[T, T+2h)` it runs and ends `done`, then always sends one result push (section 6). Suggested time Fri 07:30. `missed` still
+pushes. Q4's "push only when something did not go" now applies to the save kind only. The save kind is unchanged.
 
 ### Questions as asked
 - **Q1. Warn when push can't reach anyone** (notices module off, no VAPID, or no admin phone subscribed): run anyway or not?
@@ -300,5 +315,5 @@ see 3.1; meant for awareness, a normal night needs no action.
   record day. *Recommend:* record day = service day (Friday) only; no day setting.
 - **Q6. The 2.1 tightenings change manual Save all / Text all too** (declined person on another date, one text per row).
   *Recommend:* accept; both only stop a send that today would be a mistake.
-- **Q7. After Skip / missed / failed, does the console's normal "This week" prompt go again?** *Recommend:* yes (suppressed only
-  while the run is warned/running/saved/done).
+- **Q7. After Skip / missed / failed, does the console's normal "This week" prompt go again?** *Recommend:* yes. Amended 7 Dec (3.6): the
+  prompt is held whenever the auto kind is on for that date, until the run is `done`; after skipped/missed/failed it goes.
