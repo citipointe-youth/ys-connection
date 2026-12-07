@@ -69,7 +69,9 @@ export const LINK_CONTRACT_VERSION = 1;
 // no key = keep the stored one; a bad value is dropped like dob). No new claim type. MIN_CONSOLE_REV stays 12.
 // Rev 31 (2026-12-07, call sheet parent name): a roster row may carry parentName (the parent's full name; trimmed, 1-120 chars, hidden characters
 // stripped; null = none, clears; no key = keep the stored one; a bad value is dropped like dob). No new claim type. MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 31;
+// Rev 32 (8 Dec 2026): claim += health; POST /sync/texts. Health {lastFriday, digest, mail, update} (outcomes, codes and times only; each member is dropped alone when malformed, so a bad
+// one never rejects the heartbeat); POST /sync/texts (the dates of the app's own sent parent texts, no names). MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 32;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -229,6 +231,16 @@ const Cap = z.enum(CAPABILITIES);
 const Capabilities = z.record(z.unknown()).refine((o) => Object.keys(o).length <= 64, 'at most 64 capability keys')
   .transform((o) => Object.fromEntries(ACTION_TYPES.filter((t) => Object.hasOwn(o, t)).map((t) => [t, o[t]])))
   .pipe(z.record(z.enum(ACTION_TYPES), Cap));
+// Rev 32: the console's own health report. Counts, outcomes, codes and times only; every member optional and nullable, and a bad member is dropped alone.
+const Code = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
+const opt = <T extends z.ZodTypeAny>(s: T) => s.nullable().optional().catch(undefined);
+export const ConsoleHealth = z.object({
+  lastFriday: opt(z.object({ at: Iso, outcome: z.enum(['done', 'issues', 'failed']), code: Code.nullable() })),
+  digest: opt(z.object({ at: Iso, outcome: z.enum(['done', 'failed']), code: Code.nullable() })),
+  mail: opt(z.object({ ok: z.boolean(), at: Iso, code: z.enum(['auth', 'sender', 'other']).nullable(), since: Iso.nullable() })),
+  update: opt(z.object({ ok: z.boolean(), at: Iso, code: z.enum(['swap-failed', 'rolled-back', 'broken', 'stage-failed']).nullable() })),
+});
+export type ConsoleHealth = z.infer<typeof ConsoleHealth>;
 export const ClaimRequest = z.object({
   contractVersion: Version, consoleId: Uuid, consoleLabel: Text(60), consoleVersion: Text(60),
   inWindow: z.boolean(), pollSeconds: z.number().int().min(10).max(3600),
@@ -236,7 +248,11 @@ export const ClaimRequest = z.object({
   max: z.number().int().min(0).max(20).default(3),
   leaseSeconds: z.number().int().min(30).max(600).default(180),
   linkRev: LinkRev,
+  health: ConsoleHealth.optional().catch(undefined), // rev 32
 });
+// Rev 32: POST /sync/texts. One entry per app-sent parent text (an intakeText action with status sent): the step-1 row and its site-time day. No names.
+export const TextsRequest = z.object({ contractVersion: Version, consoleId: Uuid });
+export const TextsResponse = z.object({ texts: z.array(z.object({ row: z.string().min(1).max(200), ymd: Ymd })).max(200), truncated: z.boolean() });
 export const ClaimRow = z.object({
   id: Uuid, type: z.enum(ACTION_TYPES), attempts: z.number().int().min(1), reclaimed: z.boolean(),
   createdAt: Iso, serviceDate: Ymd, by: z.object({ login: z.string(), leaderName: z.string() }),
