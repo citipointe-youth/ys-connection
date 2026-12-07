@@ -11,7 +11,8 @@ import type { ILinkRepository } from '../repositories/interfaces/link.repository
 import type { ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import type { ActionType } from '../core/link-types';
 import { ACTION_TYPES } from '../core/link-contract';
-import { ERROR_TIERS, TEXT, TIER_RANK, textFor } from './error-log-text';
+import { CONSOLE_HEALTH_CODES, ERROR_TIERS, TEXT, TIER_RANK, textFor } from './error-log-text';
+import { consoleHealthFlags, newestConsole } from './console-health';
 import { assertCan } from './access-control';
 import { createLogger } from '../utils/logger';
 import { RateLimiter } from '../utils/rate-limiter';
@@ -32,7 +33,7 @@ const LATER_SERVER_KEEP_DAYS = 30;
  *  no-room left the set by a later ruling (link seam review #3): the console's no-room is nearly always about one person. */
 const SUCCESS_CLEARS = new Set(['locked', 'too-old', 'service-not-offered', 'console-busy', 'lease-lost']);
 /** Link rows that are live counts (setCount on a fixed id): never expired by REFUSAL_KEEP_DAYS. Identified by code, not foldKey (pre-0035 rows have none). */
-const COUNT_CODES = new Set(['pending-24h', 'claimed-1h', 'unclear', 'lease-lost']);
+const COUNT_CODES = new Set(['pending-24h', 'claimed-1h', 'unclear', 'lease-lost', ...CONSOLE_HEALTH_CODES]);
 const CLAIMED_MS = 3_600_000; // L2 T16 (RB-B5)
 const UNCLEAR_CODES = new Set(['unclear', 'lease-lost']);
 const ACTION_TYPE_SET = new Set<string>(ACTION_TYPES);
@@ -161,6 +162,14 @@ export function makeErrorLogService(d: ErrorLogDeps) {
     for (const [type, n] of claimed) await record({ category: 'link', code: 'claimed-1h', route: type }, n);
     for (const r of existing) {
       if (r.category === 'link' && r.code === 'claimed-1h' && !claimed.has(r.route)) await record({ category: 'link', code: 'claimed-1h', route: r.route }, 0);
+    }
+    // Rev 32: the newest console's health report as five live-count rows (route console). A false code is cleared by an explicit count 0 (the clear loop below skips COUNT_CODES).
+    if (link.listConsoles) {
+      const { codes } = consoleHealthFlags(newestConsole(await link.listConsoles()), now());
+      for (const code of CONSOLE_HEALTH_CODES) {
+        if (codes[code]) await record({ category: 'link', code, route: 'console' }, 1);
+        else if (existing.some((r) => r.category === 'link' && r.code === code)) await record({ category: 'link', code, route: 'console' }, 0);
+      }
     }
     // Open unclear actions (lease-lost is an unclear with that reason), counted per (code, type). Recheck rows show on their own row.
     const open = new Map<string, number>();

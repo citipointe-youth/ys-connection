@@ -2,6 +2,7 @@
 // stored code (so a wording change applies to old rows). Line 1 = what happened; line 2 = what to fix and where.
 // Never a name or value: placeholders are only {type} (action label), {a_type} (label with a/an), {route}, {n}, {code}.
 import { ACTION_TYPES, RECHECK_TYPES } from '../core/link-contract';
+import type { ConsoleHealthCode } from './console-health';
 
 export const ERROR_TIERS = ['now', 'later', 'fyi'] as const;
 export type ErrorTier = (typeof ERROR_TIERS)[number];
@@ -130,7 +131,15 @@ export const TEXT: Record<string, Entry> = {
     "On the console PC, check Friday's run finished and the console is up to date (link rev 16 or later)."],
   'audit-rows-skipped': ['later', ['Connection Audit: 1 entry from {route} was left out', 'Connection Audit: {n} entries from {route} were left out'],
     'Tap Who? to see which and why. Fix them in Elvanto; this clears after the next Friday update.'],
+  // Rev 32 (admin handover 3.1): the church PC's health report. Live counts (setCount) from sweepStale; fixed text, no data. The first three also push to admins.
+  'console-friday-failed': ['now', 'The Friday run failed', 'The console tries again next Friday. Check Admin > Is it working? after the next run.'],
+  'console-friday-missing': ['now', 'No Friday run this week', "The church PC is on but the Friday run didn't happen. Check Admin > Is it working? after the next run."],
+  'console-mail-failed': ['now', "The console can't send alert emails", 'Alerts show here and in Admin > Is it working? until email works again.'],
+  'console-digest-failed': ['later', 'The Tuesday digest failed', "Leaders did not get this week's digest email."],
+  'console-update-failed': ['later', "A console update didn't install", 'The console retries by itself every hour.'],
 };
+/** The five rev 32 health codes (live counts, route console). */
+export const CONSOLE_HEALTH_CODES: readonly ConsoleHealthCode[] = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed'];
 
 // 6.5 App (client) rows and the two fallbacks.
 export const CLIENT: Record<string, Entry> = {
