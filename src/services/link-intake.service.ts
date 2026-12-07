@@ -18,7 +18,7 @@ import type { ErrorLogService } from './error-log.service';
 import type { LinkStatus } from './link.service';
 import { canUseIntakeAdmin } from './access-control';
 import { addDays, brisbaneToday, weekdayOf } from './link-rules';
-import { candidates, dncTest, gate as gatePick, needALook, type HubList, type PickItem, type PickKind } from './hub-pick';
+import { candidates, dncTest, gate as gatePick, isWaiting, needALook, type HubList, type PickItem, type PickKind } from './hub-pick';
 
 export const INTAKE_STALE_MS = 2 * 3_600_000;  // a plan older than this greys out; Save / Text refuse
 export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are deleted, and a date once it has no rows left; unprocessed rows stay until REFRESH_BACK_DAYS (consent hub: Done shows the last 4 weeks; was 14)
@@ -115,8 +115,7 @@ export async function checkIntakeItem(repo: ILinkIntakeRepository, type: ActionT
 /** A list row's outbox action, for the chips and the per-step results (admin only: step keys hold value hashes). */
 export interface IntakeActionView { id: string; type: ActionType; status: OutboxRow['status']; reason: string | null;
   detail: string | null; steps: OutboxRow['steps']; stop: OutboxRow['stop']; createdAt: string; resultAt: string | null }
-/** A needs-you row whose hold is the early week's "Waiting for replies until ..." (the console's waitText). */
-export const isWaiting = (r: { status: string; reason?: string | null }) => r.status === 'needs-you' && String(r.reason ?? '').startsWith('Waiting for replies until');
+export { isWaiting };
 const actionView = (r: OutboxRow): IntakeActionView => ({ id: r.id, type: r.type, status: r.status, reason: r.reason,
   detail: r.detail, steps: r.steps ?? null, stop: r.stop ?? null, createdAt: r.createdAt, resultAt: r.resultAt });
 /** The row key an intake outbox row is about (the student form for an answer, else payload.row). */
@@ -321,7 +320,6 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     },
 
     pick,
-    bulkCounts,
     /** GET /link/hub/pick?kind=&date=|wk=: admin only; the module gates as the batch types need. */
     async pickFor(actor: Actor, q: unknown) {
       const s = await d.settings.getSettings();

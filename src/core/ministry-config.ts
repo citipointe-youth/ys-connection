@@ -102,10 +102,10 @@ export type Modules = Omit<ModulesIn, 'checkin' | 'lifegroupReport' | 'flows'> &
 export const Hhmm15 = /^([01]\d|2[0-3]):(00|15|30|45)$/;
 // A bad stored value reads Off: supabase.settings falls back to ALL defaults when the whole config fails to parse, so each
 // field and the block itself carry a .catch. setAt is the server's stamp of when `at` last changed (settings.service.update).
-const autoRunAt = z.string().regex(Hhmm15).nullable().default(null).catch(null);
-const autoRunSetAt = z.string().nullable().default(null).catch(null);
+const autoRunAt = z.string().regex(Hhmm15).nullable().catch(null);
+const autoRunSetAt = z.string().nullable().catch(null);
 const AutoRunSchema = z.object({
-  save: z.object({ at: autoRunAt, text: z.boolean().default(false).catch(false), setAt: autoRunSetAt }).default({}),
+  save: z.object({ at: autoRunAt, text: z.boolean().catch(false), setAt: autoRunSetAt }).default({}),
   record: z.object({ at: autoRunAt, setAt: autoRunSetAt }).default({}),
 }).default({});
 
