@@ -77,7 +77,7 @@ function kidsOf(lists: Record<string, HubList>): Kid[] {
   for (const l of of('consent')) for (const r of l.rows ?? []) {
     if (r.declined || gone.has(r.key)) continue;
     const c: Cand = { mode: 'consent', date: l.date, row: r }, kid = byPerson.get(r.key);
-    if (kid) kid.consent = c; else kids.push({ consent: c });
+    if (kid) kid.consent = c; else { const nk: Kid = { consent: c }; kids.push(nk); byPerson.set(r.key, nk); } // later date replaces, as _hubFamilies' add('p:'+key)
   }
   return kids;
 }
@@ -137,6 +137,7 @@ export function gate(det: RowDetail, list: HubList, kind: PickKind): { item: Pic
   if (kind === 'text') {
     const s = (d?.steps ?? []).find((x) => x.state !== 'done' && isText(x));
     if (!s) return skip('no text to send');
+    if (actions.some((a) => a.type === 'intakeText' && (a.status === 'sent' || a.status === 'unclear'))) return skip('done'); // 2.1(2) at detail depth: the list sees only 3 actions
     if (todoOf(d).length) return skip('save first');
     if (stale) return skip(STALE);
     if (open('intakeAnswer')) return skip('updating plan');
