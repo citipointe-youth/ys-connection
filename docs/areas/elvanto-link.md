@@ -78,6 +78,9 @@ Per-name consent on unlinked forms (`blocks`; Approve in Elvanto / Decline / Lea
 - **Sticky DNC hold (I-2 gap 1):** `autoMatch` keeps the student on an inactive student row with consent `contact`/`all` (auto or ambiguous), so `dnc.ids()` still marks them. A new active same-name row stays unmatched (fail closed; the admin matches it by hand). A released inactive DNC row is re-found when exactly one free student fits by name + gender, even if an active roster row has the name (that row stays unmatched; IA-88). With 2+ fitting students it stays released (L2). Other inactive rows are still released (APP-11 B).
 - **Quad scope (BK-B1):** a quad login connects, removes connections and sets grade views only for students and leaders in its own quad.
 
+## Roster category, LINK_REV 30 (7 Dec 2026; migration `0067`)
+- The roster push stores each row's People Category in `link_roster.category` (set / null clears / absent keeps; see `link-contract-revs.md`). YS only reads it for the No consent mark buckets and the admin/oversight profile line.
+
 ## Phone edit, LINK_REV 29 (L2, round 2026-12; migration `0064`)
 - Claim type `phoneEdit {personId, field: mobile|parentPhone}`. The number is only the row's encrypted note, normalised by `auMobile` (`link-rules.ts`: AU mobiles only, `04` + 8 digits; anything else 400 "Enter an Australian mobile number."), never in the payload, a result or a log.
 - Accept order (`link.service`): note > console rev 29 with the `phoneEdit` capability on (else `LinkUnavailable`, "The church PC needs an update") > an active matched roster row and its student (else 403 "This number cannot be changed here.") > scope (a junior leader through its connection, others `studentRecordVisible`) > `dnc.phonesFor` > supersede per person + field. `leader_id` null. A phoneEdit-only batch and `GET /link/actions?type=phoneEdit` need the link on, not a link screen.

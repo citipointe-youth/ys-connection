@@ -63,6 +63,7 @@ export interface LinkRosterRow { personId: string; firstName: string; lastName: 
   updatedAt: string; /** Rev 6 (R1): null = unknown (an older console, or never read). */ consent?: Consent | null;
   /** Rev 28 (E): the profile's consent date / Consent Not Received date (YYYY-MM-DD); null = not known at the last push. */
   consentOn?: string | null; notReceivedOn?: string | null;
+  /** Rev 30 (0067): the Elvanto People Category title; null = none or not known. */ category?: string | null;
   /** L2 (0064): when the flag last went into or out of DNC (contact/all); null = not since 0064. A lift stamps it too (OP-1). */
   dncSince?: string | null; }
 export interface LinkServiceRow { serviceTimeId: string; serviceId: string; name: string; startsAt: string; ymd: string;

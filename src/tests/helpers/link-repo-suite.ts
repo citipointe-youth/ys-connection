@@ -539,6 +539,30 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
           { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
         expect((await repo.roster()).find((x) => x.personId === stu)).toMatchObject({ consentOn: null, notReceivedOn: null });
       });
+      it('rev 30: category set / clear / keep; consent columns unaffected', async () => {
+        const [a, b, c3] = [randomUUID(), randomUUID(), randomUUID()]; const c = randomUUID();
+        const cat = async () => Object.fromEntries((await repo.roster()).map((x) => [x.personId, x.category]));
+        await repo.replaceMirror('roster', [{ ...roster(a), category: 'Church Member' }, { ...roster(b, 'Jo'), category: 'Inactive' }, roster(c3, 'Kit')],
+          { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+        expect(await cat()).toMatchObject({ [a]: 'Church Member', [b]: 'Inactive', [c3]: null });
+        await repo.replaceMirror('roster', [roster(a), { ...roster(b, 'Jo'), category: 'Church Member' }, { ...roster(c3, 'Kit'), category: null }],
+          { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
+        expect(await cat()).toMatchObject({ [a]: 'Church Member', [b]: 'Church Member', [c3]: null });
+        await repo.replaceMirror('roster', [{ ...roster(a), category: null }, roster(c3, 'Kit')], { takenAt: '2026-10-16T10:00:00.000Z', consoleId: c });
+        const r = await repo.roster();
+        expect(r.find((x) => x.personId === a)!.category).toBeNull();
+        expect(r.find((x) => x.personId === b)).toMatchObject({ active: false, category: 'Church Member' });
+      });
+      it('rev 30: category keys leave consent, dates and dncSince as they would be without them', async () => {
+        const [a, b] = [randomUUID(), randomUUID()]; const c = randomUUID();
+        await repo.replaceMirror('roster', [{ ...roster(a), consent: 'contact', consentOn: '2026-03-12', category: 'Inactive' },
+          { ...roster(b, 'Jo'), consent: 'ok', category: null }], { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+        const r = await repo.roster();
+        expect(r.find((x) => x.personId === a)).toMatchObject({ consent: 'contact', consentOn: '2026-03-12', category: 'Inactive' });
+        expect(r.find((x) => x.personId === a)!.dncSince).toBeTruthy();
+        expect(r.find((x) => x.personId === b)).toMatchObject({ consent: 'ok', consentOn: null, category: null });
+        expect(r.find((x) => x.personId === b)!.dncSince ?? null).toBeNull();
+      });
       it('rev 28 (R3 I2): a roster push carrying no dates at all (built before the console knew its app rev) keeps the stored dates', async () => {
         const stu = randomUUID(); const c = randomUUID();
         await repo.replaceMirror('roster', [{ ...roster(stu), consentOn: '2026-03-12', notReceivedOn: '2026-02-01' }],
