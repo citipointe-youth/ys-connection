@@ -493,8 +493,6 @@
       "h:smallGroup report",
       "go('link-flows')",
       "h:Flow steps",
-      "go('link-checkin')",
-      "h:Check-in",
       "#home-flows",
       "#home-followup",
       "h:Attendance by grade",
