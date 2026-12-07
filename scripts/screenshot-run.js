@@ -115,6 +115,9 @@ const SCREENS = [
   ['checkin', (p) => ev(p, "go('link-checkin')")],
   ['console-link', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); }],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
+  // Auto run (7 Dec): the two timers under "New youth & consent" (intake switched on in the draft only; the consentweek sheet needs
+  // Elvanto forms + a console plan, so it is covered by auto-run.spa.test.ts, not a shot).
+  ['admin-autorun', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "_setupSet('modules.intakeAdmin', 'on'); _setupSet('autoRun.save.at', '19:45')"); await p.waitForTimeout(600); await ev(p, "(document.getElementById('ar-save') || document.body).scrollIntoView({ block: 'center' })"); }],
   ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
 ];
 

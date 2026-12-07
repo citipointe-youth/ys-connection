@@ -34,6 +34,14 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ## Symptom router
 
+### Auto run: no warning push, the save or record did not run, or the console prompt went anyway (2026-12-07)
+
+- Settings: Admin > Youth Setup > Modules (`_arSetHtml`, `ministryConfig.autoRun`). A time set less than 30 min before T (save) / after T (record) does not fire that night (`setAt`); a module switched off means no pushes and no run.
+- Run state: `GET /link/hub` `autoRun` (latest row per kind) or table `auto_runs` (kind, date, state, counts). Service `src/services/auto-run.service.ts` (`schedule`, `pass`, `closeLate`, `promptHold`), ticked from `sync.controller.ts` `alerts`. Error log codes `auto-run-error` (tick threw) and `auto-run-failed` (no active admin account).
+- No push but the run went: VAPID or no admin phone subscribed (Q1: runs anyway). `missed` = no console check-in between T and T+2h. `failed` + "plan too old" = the console never re-pushed the plan in the window.
+- Console prompt held or not: `promptHold` (`wait` leaves the kind out of the reply, `done` replies zeros); held only in [T-24h, T+2h) of that date.
+- Which rows go: `src/services/hub-pick.ts` (`candidates`, `gate`); the SPA reads the same picker through `GET /link/hub/pick`.
+
 ### Call sheet: Parent name missing, or the template fills the wrong name
 
 - Parent name (rev 31): console roster push `parentName` -> `PUSH_SCHEMAS.roster` -> `sync.service` push `roster` (`parentNameFixes` in `link-rules.ts`, `students.setParentNames`) -> `students.parent_name` (0068). No key keeps, null clears; only matched, active student rows. Hidden with the parent phone in `dnc.forActor`. Not shown: no matched row yet (next 3-hourly push) or console below rev 31.
