@@ -137,7 +137,7 @@ export const TEXT: Record<string, Entry> = {
   'console-friday-missing': ['now', 'No Friday run this week', "The church PC is on but the Friday run didn't happen. Check Admin > Is it working? after the next run."],
   'console-mail-failed': ['now', "The console can't send alert emails", 'Alerts show here and in Admin > Is it working? until email works again.'],
   'console-digest-failed': ['later', 'The Tuesday digest failed', "Leaders did not get this week's digest email."],
-  'console-update-failed': ['later', "A console update didn't install", 'The console retries by itself every hour.'],
+  'console-update-failed': ['later', "A console update didn't install", 'The console tries the update again by itself.'],
 };
 
 // 6.5 App (client) rows and the two fallbacks.
