@@ -1,0 +1,151 @@
+// Screenshot run + layout lint (layout round, Dec 2026; cut down from the camp app's). One memory-mode instance of THIS
+// worktree (port 4296; only 4296-4298, never 4300/4310), admin login, phone widths 390 and 430.
+// node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
+// Files: <screen>-<width>.png, index.json, layout-lint.json. The server is stopped by PID at the end / on error.
+// Hard data is fictional (Sample, Dummyton, Codeman), memory mode only, added through the API after login.
+process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || 'C:/Users/ThomasPC/AppData/Local/ms-playwright';
+const { chromium } = require('C:/dev/e2e-console/node_modules/playwright');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { layoutLint } = require('./layout-lint');
+
+const ROOT = path.resolve(__dirname, '..');
+const args = process.argv.slice(2);
+const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
+const OUT = (args.find((a) => !a.startsWith('--')) || 'C:/Users/ThomasPC/wt/ys-layout-shots/after/').replace(/\\/g, '/').replace(/\/?$/, '/');
+const PORT = 4296, B = `http://127.0.0.1:${PORT}`;
+const WIDTHS = { 390: 844, 430: 932 };
+const SYNC = 'screenshot-run-sync-token-not-real-0123456789';
+const index = [], lint = [];
+let proc, PW = null, HARD = [];
+
+function start() {
+  proc = spawn(process.execPath, [path.join(ROOT, 'node_modules/tsx/dist/cli.mjs'), 'src/index.ts'], {
+    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    env: { ...process.env, PORT: String(PORT), PERSISTENCE: 'memory', LINK_SYNC_TOKEN: SYNC, SESSION_SECRET: 'screenshot-run-demo-secret-not-real-0123456789' },
+  });
+  const read = (b) => { const m = /password (\S+)/.exec(String(b)); if (m && !PW) PW = m[1]; };
+  proc.stdout.on('data', read); proc.stderr.on('data', read);
+}
+function stop() { try { if (proc && proc.pid) spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} } // by PID only
+async function waitUp() {
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(B + '/health')).ok && PW) return; } catch {}
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error('server did not start (or no password in the log)');
+}
+async function call(p, method, body, tok) {
+  const r = await fetch(B + p, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
+  if (!r.ok) console.warn(`seed: ${method} ${p} -> ${r.status} ${String(t).slice(0, 160)}`);
+  return j;
+}
+// Hard people: renamed seed grade-8 students (so they have attendance and show on Health), a long-named leader, two leaders
+// on one student, and the "assumed" consent line through a roster push (notReceivedOn set, no flag). Names start "Aa" to sort first.
+async function seed() {
+  const tok = (await call('/auth/login', 'POST', { email: 'admin', password: PW })).token;
+  const st = await call('/settings', 'GET', null, tok);
+  const mc = (st && st.ministryConfig) || {};
+  // newYouthForms needs Elvanto forms set up, so New person stays off; Check-in follows it (missing = newYouthForms).
+  await call('/settings', 'PATCH', { ministryConfig: { ...mc, modules: { ...(mc.modules || {}), busMinistry: true, notices: 'on', checkin: 'on' } } }, tok);
+  const all = await call('/students', 'GET', null, tok);
+  const g8 = (Array.isArray(all) ? all : []).filter((s) => s.grade === 8 && (s.svcAttended > 0 || s.prevSvcAttended > 0));
+  const names = [
+    ['Aaliyah-Josephine', 'Dummyton-Featherstonehaugh'], // long first and last name
+    ['Aaron-Maximilian', 'Sample-Codeman'], // longest consent line (assumed, as of)
+    ['Abigail', 'Codeman-Dummyton'], // two leaders
+  ];
+  HARD = [];
+  for (const [i, [f, l]] of names.entries()) {
+    const s = g8[i]; if (!s) break;
+    await call('/students/' + s.id, 'PATCH', { firstName: f, lastName: l }, tok);
+    HARD.push({ id: s.id, firstName: f, lastName: l, gender: s.gender });
+  }
+  const L1 = await call('/leaders', 'POST', { fullName: 'Bartholomew-Alexander Codeman-Dummyton', gender: HARD[2] && HARD[2].gender, grades: [8] }, tok);
+  const L2 = await call('/leaders', 'POST', { fullName: 'Sample Dummyton', gender: HARD[2] && HARD[2].gender, grades: [8] }, tok);
+  for (const L of [L1, L2]) if (L && L.id && HARD[2]) await call('/connections', 'POST', { studentId: HARD[2].id, leaderId: L.id }, tok);
+  if (L1 && L1.id && HARD[0] && HARD[0].gender === HARD[2].gender) await call('/connections', 'POST', { studentId: HARD[0].id, leaderId: L1.id }, tok);
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await fetch(B + '/sync/push/roster', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + SYNC },
+    body: JSON.stringify({ contractVersion: 1, consoleId: '8f5a1c2e-0000-4000-8000-000000000001', takenAt: new Date().toISOString(),
+      rows: HARD.map((h, i) => ({ personId: `9e000000-0000-4000-8000-00000000000${i + 1}`, firstName: h.firstName, lastName: h.lastName, gender: h.gender, grade: 8, kind: 'student', consentOn: day, notReceivedOn: day })) }) });
+  if (!r.ok) console.warn('seed: roster push ->', r.status, (await r.text()).slice(0, 160));
+  const ro = await call('/link/admin/roster', 'GET', null, tok);
+  const rows = Array.isArray(ro) ? ro : (ro && ro.rows) || [];
+  console.log(`seed: ${HARD.length} hard students, roster matched ${rows.filter((x) => x.studentId).length}/${rows.length}`);
+  return Date.now();
+}
+async function login(page) {
+  await page.goto(B, { waitUntil: 'networkidle' });
+  await page.fill('#lemail', 'admin'); await page.fill('#lpw', PW);
+  await page.evaluate(() => doLogin());
+  await page.waitForTimeout(2000);
+}
+async function shot(page, screen, w, how) {
+  const file = `${screen}-${w}.png`;
+  await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: OUT + file, fullPage: true });
+  for (const f of await page.evaluate(layoutLint).catch((e) => [{ rule: 'error', sel: String(e).slice(0, 120) }])) lint.push({ shot: file, screen, width: w, ...f });
+  index.push({ file, screen, width: w, how });
+}
+const wrap = async (what, fn) => { try { await fn(); } catch (e) { index.push({ error: what, message: String(e).split('\n')[0].slice(0, 200) }); } };
+const ev = (page, js) => page.evaluate(js);
+const pickGrade8 = async (page) => { const b = page.locator('.ph .gs-seg button', { hasText: /^\s*8\s*$/ }).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(600); } };
+// [screen, async (page) => void]: each one starts from a fresh navigation
+const SCREENS = [
+  ['home', (p) => ev(p, "go('home')")],
+  ['students-health', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(800); await ev(p, "_stuSetView('health')"); await pickGrade8(p); }],
+  ['students-mine', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(800); await ev(p, "_stuSetView('mine')"); await pickGrade8(p); }],
+  ['students-all', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(800); await ev(p, "_stuSetView('all')"); await pickGrade8(p); }],
+  ...[0, 1, 2].map((i) => [`student-hard${i + 1}`, async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => showStudentDetail(id), HARD[i] && HARD[i].id); }]),
+  ['notices', (p) => ev(p, "go('notices')")],
+  ['bus', (p) => ev(p, "go('bus')")],
+  ['new-person', (p) => ev(p, 'nyOpen()')],
+  ['audit', (p) => ev(p, "go('ca-week')")],
+  ['checkin', (p) => ev(p, "go('link-checkin')")],
+  ['console-link', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); }],
+];
+
+async function runWidth(browser, w, which) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: WIDTHS[w] }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  try {
+    await login(page);
+    for (const [screen, fn] of SCREENS) {
+      if (which && !which.includes(screen)) continue;
+      await wrap(`${screen}/${w}`, async () => {
+        await page.evaluate(() => { try { closeModal(); } catch {} });
+        await fn(page); await page.waitForTimeout(1500);
+        await page.evaluate(() => document.querySelectorAll('details.stu-sec').forEach((d) => { d.open = true; })); // Health folds Stable
+        await shot(page, screen, w, screen);
+      });
+    }
+  } finally { await ctx.close(); }
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const [oScreens, oWidth] = only ? only.split(':') : [];
+  let browser;
+  try {
+    start(); await waitUp(); const t0 = await seed();
+    await new Promise((r) => setTimeout(r, Math.max(0, 62000 - (Date.now() - t0)))); // dnc.ts caches contact states 60 s
+    browser = await chromium.launch();
+    for (const w of Object.keys(WIDTHS).map(Number)) {
+      if (oWidth && String(w) !== oWidth) continue;
+      await wrap(`width ${w}`, () => runWidth(browser, w, oScreens ? oScreens.split(',') : null));
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    stop();
+    fs.writeFileSync(OUT + 'index.json', JSON.stringify(index, null, 1));
+    fs.writeFileSync(OUT + 'layout-lint.json', JSON.stringify(lint, null, 1));
+    const by = {}; for (const f of lint) by[f.rule] = (by[f.rule] || 0) + 1;
+    const on = (re) => lint.filter((f) => re.test(f.screen)).length;
+    console.log(`layout-lint: ${lint.length} findings ${JSON.stringify(by)}, student sheets ${on(/^student-/)}, Students page ${on(/^students-/)}`);
+    console.log(`${index.filter((i) => i.file).length} shots, ${index.filter((i) => i.error).length} errors -> ${OUT}`);
+  }
+})().catch((e) => { console.error(e); process.exitCode = 1; });
