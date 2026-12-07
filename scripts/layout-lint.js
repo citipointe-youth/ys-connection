@@ -20,8 +20,11 @@ function layoutLint() {
   const ROOT = dlg || document.body;
   const vis = (el) => {
     if (!el.getClientRects().length) return false;
-    const d = el.closest('details:not([open])'); // a closed <details> keeps boxes for its hidden body
-    if (d && !el.closest('summary')) return false;
+    // a closed <details> keeps boxes for its hidden body; only its own summary shows (nested folds: every closed ancestor counts)
+    for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) {
+      const s = el.closest('summary');
+      if (!s || s.parentElement !== d) return false;
+    }
     const cs = getComputedStyle(el);
     return cs.visibility !== 'hidden' && cs.opacity !== '0';
   };
