@@ -5,6 +5,7 @@ import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisi
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { brisbaneToday } from './link-rules';
+import { newest } from './console-health';
 import { autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
@@ -478,7 +479,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   /** Queue one busConsentCheck for the newest console (reuses a fresh open row; replaces a stale pending one). No role check. */
   async function queueCheck(ctx: BusCtx): Promise<{ id: string }> {
     if (!ext.link) throw new LinkUnavailable();
-    const con = (await ext.link.listConsoles()).sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))[0];
+    const con = newest(await ext.link.listConsoles());
     if (!con || (con.capabilities.busConsentCheck ?? 'off') === 'off') throw new LinkUnavailable();
     for (const r of await ext.link.listActions({ types: ['busConsentCheck'], statuses: ['pending', 'claimed'] })) {
       if (Date.now() - Date.parse(r.createdAt) < CHECK_STALE_MS) return { id: r.id };

@@ -18,6 +18,7 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
     result: (r: HttpRequest) => S.result(r.body),
     push: (r: HttpRequest) => S.push(r.params['kind']!, r.body),
     leaders: (r: HttpRequest) => S.leaders(r.body), // T8 (rev 5)
+    texts: (r: HttpRequest) => S.texts(r.body), // rev 32: read only, ids and days only
     reconcileLatest: (r: HttpRequest) => deps.reconcile.latest(r.body),
     nightSummary: (r: HttpRequest) => deps.nightSummary.get(r.body), // Friday night check: read only, counts only
     // F4 leader alerts: the console's 15-min trigger runs every kind. Body is { contractVersion, consoleId } (same shape as /sync/leaders).

@@ -46,7 +46,7 @@ function toOutbox(r: Row, note: string | null): OutboxRow {
 function toConsole(r: Row): ConsoleRow {
   return { consoleId: r.console_id, label: r.label, lastSeenAt: toIso(r.last_seen_at), contractVersion: r.contract_version,
     consoleVersion: r.console_version, inWindow: r.in_window, pollSeconds: r.poll_seconds,
-    capabilities: r.capabilities as Capabilities, linkRev: r.link_rev ?? 1, progress: r.progress ?? {} };
+    capabilities: r.capabilities as Capabilities, linkRev: r.link_rev ?? 1, progress: r.progress ?? {}, health: r.health ?? null };
 }
 function toRoster(r: Row): LinkRosterRow {
   return { personId: r.person_id, firstName: r.first_name, lastName: r.last_name, gender: r.gender ?? null,
@@ -201,13 +201,13 @@ export class SupabaseLinkRepository implements ILinkRepository {
       // console upsert
       await tx`
         insert into link_console (console_id, label, last_seen_at, contract_version, console_version, in_window,
-                                  poll_seconds, capabilities, link_rev)
+                                  poll_seconds, capabilities, link_rev, health)
         values (${c.consoleId}, ${c.label}, now(), ${c.contractVersion}, ${c.consoleVersion}, ${c.inWindow},
-                ${c.pollSeconds}, ${this.j(c.capabilities)}, ${c.linkRev})
+                ${c.pollSeconds}, ${this.j(c.capabilities)}, ${c.linkRev}, ${c.health ? this.j(c.health) : null})
         on conflict (console_id) do update set label = excluded.label, last_seen_at = now(),
           contract_version = excluded.contract_version, console_version = excluded.console_version,
           in_window = excluded.in_window, poll_seconds = excluded.poll_seconds, capabilities = excluded.capabilities,
-          link_rev = excluded.link_rev`;
+          link_rev = excluded.link_rev, health = coalesce(excluded.health, link_console.health)`;
       // sweep: lock in id order and skip rows another transaction holds (no deadlock with applyResults; APP-2).
       // lease-lost skips this console's own rows: it reclaims them below and its sent-log decides (B1 / X6).
       const tooOld = await this.sweepTooOld(a.cutoffDays, tx as unknown as SqlClient);

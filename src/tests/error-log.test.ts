@@ -661,3 +661,80 @@ describe('audit-feed-stale hook (spec 2026-10-22 §7)', () => {
     await expect(bad.list(admin)).resolves.toMatchObject({ rows: expect.any(Array) });
   });
 });
+
+describe('rev 32: console-* health codes in sweepStale', () => {
+  const NOW = new Date('2026-12-08T03:00:00.000Z');
+  const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+  const H = 3600e3;
+  const CID = '8f5a1c2e-0000-4000-8000-000000000001', CID2 = '8f5a1c2e-0000-4000-8000-000000000002';
+  const BAD = { lastFriday: { at: ago(2 * DAY), outcome: 'failed' as const, code: 'NETWORK' }, digest: { at: ago(DAY), outcome: 'failed' as const, code: null },
+    mail: { ok: false, at: ago(H), code: 'auth' as const, since: ago(DAY) }, update: { ok: false, at: ago(H), code: 'swap-failed' as const } };
+  const mk = () => {
+    const clock = { now: NOW };
+    const repo = new InMemoryErrorLogRepository();
+    const link = new InMemoryLinkRepository({ now: () => clock.now });
+    return { repo, link, clock, svc: makeErrorLogService({ repo, link, now: () => clock.now }) };
+  };
+  const claim = (link: InMemoryLinkRepository, consoleId: string, linkRev: number, health?: object) =>
+    link.claim({ console: { consoleId, label: 'Office PC', contractVersion: 1, consoleVersion: '1.0', inWindow: true, pollSeconds: 60, capabilities: {} as any, linkRev,
+      ...(health ? { health } : {}) } as any, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+  const codes = async (svc: ReturnType<typeof makeErrorLogService>) => (await svc.list(admin)).rows.filter((r) => r.code.startsWith('console-'));
+
+  it('each code appears with its tier and fixed text, and the rows are link / console', async () => {
+    const { link, svc } = mk();
+    await claim(link, CID, 32, BAD);
+    const rows = await codes(svc);
+    expect(rows.map((r) => r.code).sort()).toEqual(['console-digest-failed', 'console-friday-failed', 'console-mail-failed', 'console-update-failed']);
+    const by = (c: string) => rows.find((r) => r.code === c)!;
+    expect(by('console-friday-failed')).toMatchObject({ category: 'link', route: 'console', tier: 'now', count: 1, line1: 'The Friday run failed',
+      line2: 'The console tries again next Friday. Check Admin > Is it working? after the next run.' });
+    expect(by('console-mail-failed')).toMatchObject({ tier: 'now', line1: "The console can't send alert emails" });
+    expect(by('console-digest-failed')).toMatchObject({ tier: 'later', line1: 'The Tuesday digest failed' });
+    expect(by('console-update-failed')).toMatchObject({ tier: 'later', line1: "A console update didn't install" });
+  });
+  it('friday-missing appears when the last run is over 7 d 4 h old and the PC is seen; never with lastFriday null', async () => {
+    const a = mk();
+    await claim(a.link, CID, 32, { lastFriday: { at: ago(8 * DAY), outcome: 'done', code: null } });
+    expect(await codes(a.svc)).toMatchObject([{ code: 'console-friday-missing', tier: 'now', line1: 'No Friday run this week' }]);
+    const b = mk();
+    await claim(b.link, CID, 32, { lastFriday: null });
+    expect(await codes(b.svc)).toEqual([]);
+    const c = mk();
+    await claim(c.link, CID, 32, { lastFriday: { at: ago(8 * DAY), outcome: 'done', code: null } });
+    c.clock.now = new Date(NOW.getTime() + 2 * DAY); // the PC then goes quiet for over 24 h: the silent-console alert's job
+    expect(await codes(c.svc)).toEqual([]);
+  });
+  it('a fixed problem clears itself with an explicit count 0 (the row goes)', async () => {
+    const { link, svc, clock } = mk();
+    await claim(link, CID, 32, BAD);
+    expect(await codes(svc)).toHaveLength(4);
+    clock.now = new Date(NOW.getTime() + 60_000);
+    await claim(link, CID, 32, { lastFriday: { at: ago(0), outcome: 'done', code: null }, digest: { at: ago(0), outcome: 'done', code: null },
+      mail: { ok: true, at: ago(0), code: null, since: null }, update: { ok: true, at: ago(0), code: null } });
+    expect(await codes(svc)).toEqual([]);
+  });
+  it('all five clear when the newest console is below rev 32; two consoles: the newest by lastSeenAt wins', async () => {
+    const { link, svc, clock } = mk();
+    await claim(link, CID, 32, BAD);
+    expect(await codes(svc)).toHaveLength(4);
+    clock.now = new Date(NOW.getTime() + 60_000);
+    await claim(link, CID, 31); // rolled back: its stored rev-32 report stays in the row but must not stay live
+    expect(await codes(svc)).toEqual([]);
+    clock.now = new Date(NOW.getTime() + 120_000);
+    await claim(link, CID2, 32, { update: { ok: false, at: ago(0), code: 'broken' } }); // a newer rev-32 console
+    expect((await codes(svc)).map((r) => r.code)).toEqual(['console-update-failed']);
+  });
+  it('a flood of claims adds no rows and the rows survive past REFUSAL_KEEP_DAYS (exempt)', async () => {
+    const { link, svc, repo, clock } = mk();
+    for (let i = 0; i < 10; i++) { clock.now = new Date(NOW.getTime() + i * 1000); await claim(link, CID, 32, BAD); await svc.sweep(); }
+    expect((await repo.list()).filter((r) => r.code.startsWith('console-'))).toHaveLength(4);
+    clock.now = new Date(NOW.getTime() + 40 * DAY); // the PC is still seen in the window but the report is stale: rows are live counts, never expired by age
+    await claim(link, CID, 32, BAD);
+    // digest-failed ages out after 8 days; friday-missing now also holds (the last run is 42 days old and the PC was just seen); the rest stay
+    expect((await codes(svc)).map((r) => r.code).sort()).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-update-failed']);
+  });
+  it('no console at all: no rows, no throw', async () => {
+    const { svc } = mk();
+    expect(await codes(svc)).toEqual([]);
+  });
+});

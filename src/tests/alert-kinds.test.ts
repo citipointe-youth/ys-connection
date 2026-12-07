@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { InMemoryNoticePushRepository, InMemoryAlertSendRepository, InMemorySettingsRepository } from '../repositories/in-memory/in-memory.repositories';
 import { makeAlertRun, ALWAYS_RUN_KINDS, type AlertKind, type AlertCtx } from '../services/alert-run.service';
 import { makeSyncController } from '../api/controllers/sync.controller';
+import { makeHealthKind } from '../services/health-alert';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import { makeNoticeService } from '../services/notice.service';
@@ -70,7 +71,7 @@ describe('T10 always-run list', () => {
       alerts: { run: async (_n: Date, which: string[]) => { calls.push(which); return {}; } } as never });
     await c.alerts({ body: BODY } as any);
     await c.alertsCron();
-    expect(ALWAYS_RUN_KINDS).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge']); // L2 T24 appends dnc, dnc_lift; L5 T9 newp*
+    expect(ALWAYS_RUN_KINDS).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'health']); // L2 T24 appends dnc, dnc_lift; L5 T9 newp*; rev 32 health
     expect(calls).toEqual([ALWAYS_RUN_KINDS, [...ALWAYS_RUN_KINDS, 'silent']]);
   });
 });
@@ -93,5 +94,73 @@ describe('T10 junior leader push', () => {
     expect(r.leaderId).toBe(lid(1));
     expect((await subs.findAll())[0]!.leaderId).toBe(lid(1));
     await expect(svc.unsubscribe(JUNIOR, { endpoint: 'https://push.example.com/x' })).resolves.toEqual({ ok: true });
+  });
+});
+
+describe('rev 32: health kind (admin handover 3.2)', () => {
+  const HNOW = new Date('2026-12-08T03:00:00.000Z');
+  const ago = (ms: number) => new Date(HNOW.getTime() - ms).toISOString();
+  const H = 3_600_000, D = 24 * H;
+  const ADMIN = { id: 'a1', userId: 'u1' } as never, LEADER = { id: 'l1', userId: 'u2' } as never;
+  const ctxA = (admins: unknown[] = [ADMIN]): AlertCtx => ({ now: HNOW, tz: 'Australia/Brisbane', admins, logins: [ADMIN, LEADER], subs: [LEADER] } as unknown as AlertCtx);
+  const cons = (health: object | null, o: object = {}) => ({ consoleId: 'c1', label: 'PC', linkRev: 32, lastSeenAt: ago(60_000), health, ...o } as never);
+  const kind = (...cs: unknown[]) => makeHealthKind({ link: { listConsoles: async () => cs as never } });
+  const MAIL = { ok: false, at: ago(H), code: 'auth' as const, since: ago(2 * D) };
+  const FRI_FAIL = { at: ago(2 * D), outcome: 'failed' as const, code: 'NETWORK' };
+
+  it('three pushes with the exact titles and bodies, tag health:${key}, admins only, once', async () => {
+    const stale = { at: ago(8 * D), outcome: 'done' as const, code: null };
+    const m = (await kind(cons({ mail: MAIL })).plan(ctxA())).items;
+    expect(m).toEqual([{ key: `mail:${MAIL.since}`, leaderId: '', once: true, subs: [ADMIN],
+      payload: { title: 'Console email is failing', body: 'Alert emails from the church PC are not arriving. Open Admin > Is it working?', tag: `health:mail:${MAIL.since}` } }]);
+    const f = (await kind(cons({ lastFriday: FRI_FAIL })).plan(ctxA())).items;
+    expect(f).toEqual([{ key: `friday:${FRI_FAIL.at}`, leaderId: '', once: true, subs: [ADMIN],
+      payload: { title: 'Friday run failed', body: "This week's Friday run failed. Open Admin > Is it working?", tag: `health:friday:${FRI_FAIL.at}` } }]);
+    const x = (await kind(cons({ lastFriday: stale })).plan(ctxA())).items;
+    expect(x).toEqual([{ key: `friday-missing:${stale.at}`, leaderId: '', once: true, subs: [ADMIN],
+      payload: { title: 'No Friday run this week', body: "The church PC is on but the Friday run didn't happen. Open Admin > Is it working?", tag: `health:friday-missing:${stale.at}` } }]);
+  });
+  it('no push for digest or update failures; none with lastFriday null; none below rev 32; none with no console', async () => {
+    const bad = { digest: { at: ago(D), outcome: 'failed' as const, code: null }, update: { ok: false, at: ago(H), code: 'broken' as const }, lastFriday: null };
+    expect((await kind(cons(bad)).plan(ctxA())).items).toEqual([]);
+    expect((await kind(cons({ mail: MAIL, lastFriday: FRI_FAIL }, { linkRev: 31 })).plan(ctxA())).items).toEqual([]);
+    expect((await kind().plan(ctxA())).items).toEqual([]);
+    expect((await kind(cons(null)).plan(ctxA())).items).toEqual([]);
+  });
+  it('Review Focus 4: zero admins gives no items, so claimOnce burns no key', async () => {
+    expect((await kind(cons({ mail: MAIL, lastFriday: FRI_FAIL })).plan(ctxA([]))).items).toEqual([]);
+  });
+  it('a future at or since (more than 24 h ahead) pushes nothing', async () => {
+    const ahead = new Date(HNOW.getTime() + D + 1).toISOString();
+    expect((await kind(cons({ lastFriday: { ...FRI_FAIL, at: ahead }, mail: { ...MAIL, since: ahead } })).plan(ctxA())).items).toEqual([]);
+  });
+  it('two consoles: the newest by lastSeenAt decides', async () => {
+    const olderBad = cons({ mail: MAIL }, { consoleId: 'c0', lastSeenAt: ago(3 * H) });
+    const newerOk = cons({ mail: { ok: true, at: ago(H), code: null, since: null } });
+    expect((await kind(olderBad, newerOk).plan(ctxA())).items).toEqual([]);
+    expect((await kind(newerOk, olderBad).plan(ctxA())).items).toEqual([]);
+    const newerBad = cons({ mail: MAIL }, { consoleId: 'c2', lastSeenAt: ago(1000) });
+    expect((await kind(newerOk, newerBad).plan(ctxA())).items).toHaveLength(1);
+  });
+  it('through the alert run: one push per key, a repeat run sends nothing, a new failure pushes again', async () => {
+    const subs = new InMemoryNoticePushRepository(), claims = new InMemoryAlertSendRepository();
+    await subs.init();
+    await subs.save(sub('adm', 'u1', null));
+    await subs.save(sub('lead', 'u2', lid(1)));
+    const sent: string[] = [], bodies: string[] = [];
+    let health: object = { mail: MAIL, lastFriday: FRI_FAIL };
+    const run = makeAlertRun({ subs, users: { findAll: async () => [{ id: 'u1', role: 'admin', status: 'active' }, { id: 'u2', role: 'leader', leaderId: lid(1), status: 'active' }] as never },
+      leaders: { findAll: async () => [] }, settings: { getSettings: async () => ({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, notices: 'on' } } }) } as never,
+      claims, sender: async (s: { endpoint: string }, p: string) => { sent.push(s.endpoint); bodies.push(JSON.parse(p).tag); }, env: VAPID, errorLog: { record: async () => {} } } as never,
+    [makeHealthKind({ link: { listConsoles: async () => [cons(health)] as never } })]);
+    const r1 = await run.run(HNOW, ['health']);
+    expect(r1.health).toMatchObject({ sent: 2, failed: 0 });
+    expect(new Set(sent)).toEqual(new Set(['https://push.example.com/adm'])); // the admin's device only, never the leader's
+    expect(bodies.sort()).toEqual([`health:friday:${FRI_FAIL.at}`, `health:mail:${MAIL.since}`]);
+    await run.run(new Date(HNOW.getTime() + 15 * 60_000), ['health']);
+    expect(sent).toHaveLength(2);
+    health = { mail: { ...MAIL, since: ago(H) }, lastFriday: FRI_FAIL }; // the mail recovered and failed again: a new since
+    await run.run(new Date(HNOW.getTime() + 30 * 60_000), ['health']);
+    expect(sent).toHaveLength(3);
   });
 });

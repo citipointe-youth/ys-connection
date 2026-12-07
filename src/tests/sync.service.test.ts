@@ -125,11 +125,18 @@ describe('sync.service claim', () => {
     for (const r of claimRes.rows) await link.insertAction(rowFromFixture(r));
     expect(claimRes.rows.some((r: any) => r.type === 'completeStep')).toBe(true); // one is pending
     const reply = ClaimResponse.parse(await svc.claim({ ...fx('claim-request-rev26.json'), max: 20 }));
-    expect(reply.linkRev).toBe(31);
+    expect(reply.linkRev).toBe(32);
     expect(reply.rows.map((r) => r.type).sort()).toEqual(['editReport', 'submitReport']); // checkIn/checkOut/firstTimerCheckIn are off
     const stored = (await link.listConsoles())[0]!.capabilities;
     expect(stored).not.toHaveProperty('futureType');
     expect(stored).not.toHaveProperty('completeStep');
+  });
+  it('rev 32: the claim stores health when it carries one; a rev 31 claim without it stores none and keeps the last report', async () => {
+    const { svc, link } = await setup();
+    await svc.claim({ ...fx('claim-request-rev32.json'), max: 0 });
+    expect((await link.listConsoles())[0]!.health).toEqual(fx('claim-request-rev32.json').health);
+    await svc.claim({ ...fx('claim-request-rev32.json'), health: undefined, linkRev: 31, max: 0 });
+    expect((await link.listConsoles())[0]!.health).toEqual(fx('claim-request-rev32.json').health);
   });
   it('leases one row per type; reply parses; raw note; by.login = users.email; by.leaderName = snapshot', async () => {
     const { svc, link } = await setup();
@@ -466,7 +473,7 @@ describe('UX batch 2026-10-12 (T1 linkRev, T2 grade 6, T4 flow fields, T6 prune,
     }
     expect(await link.listConsoles()).toEqual([]);
     const ok = await svc.claim(claimReq);
-    expect(ClaimResponse.parse(ok).linkRev).toBe(31);
+    expect(ClaimResponse.parse(ok).linkRev).toBe(32);
     expect((await link.listConsoles())[0]!.linkRev).toBe(12);
   });
   it('X1 (rev 14): the claim reply carries site from ministryConfig (structure + elvanto prefixes); a rev 12 console still claims', async () => {
@@ -503,7 +510,7 @@ describe('UX batch 2026-10-12 (T1 linkRev, T2 grade 6, T4 flow fields, T6 prune,
     const cfg = (await settings.getSettings()).ministryConfig;
     await settings.updateSettings({ ministryConfig: { ...cfg, modules: MinistryConfigSchema.parse({ modules: LIVE_MODULES }).modules } } as any);
     const reply = await svc.claim(claimReq);
-    expect(reply.linkRev).toBe(31);
+    expect(reply.linkRev).toBe(32);
     expect(reply.modules).toEqual({ checkin: 'on', lifegroupReport: 'on', flows: 'on', newYouthForms: 'on', /* L6 AD-?2 A: live admin reads as on */ intakeAdmin: 'on', lifegroups: true, connectionAudit: true });
     expect(validModules(ClaimResponse.parse(reply).modules)).toEqual(reply.modules);
   });

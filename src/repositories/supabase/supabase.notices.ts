@@ -120,7 +120,7 @@ export class SupabaseAlertSendRepository implements IAlertSendRepository {
       on conflict do nothing returning leader_id`;
     return rows.length > 0;
   }
-  async claimOnce(kind: 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge', key: string): Promise<boolean> {
+  async claimOnce(kind: 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge' | 'health', key: string): Promise<boolean> {
     const rows = await this.sql`
       insert into prompt_sends (kind, key) values (${kind}, ${key})
       on conflict do nothing returning key`;

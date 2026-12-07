@@ -2,8 +2,8 @@
 // (spec docs/superpowers/specs/2026-10-12-elvanto-link-app-design.md §8.1; contract §3).
 // Called after the sync-token check. Never logs a body or a note: claimed notes are decrypted.
 import type { z } from 'zod';
-import { CONSENT_LOOKUP_KINDS, CONSENT_TYPES, ClaimRequest, INTAKE_TYPES, LINK_CONTRACT_VERSION, LINK_REV, LeadersRequest, MIN_CONSOLE_REV, PUSH_KINDS, PUSH_SCHEMAS, ResultRequest, isDnc } from '../core/link-contract';
-import type { ClaimResponse, LeadersResponse, PushResponse } from '../core/link-contract';
+import { CONSENT_LOOKUP_KINDS, CONSENT_TYPES, ClaimRequest, INTAKE_TYPES, LINK_CONTRACT_VERSION, LINK_REV, LeadersRequest, MIN_CONSOLE_REV, PUSH_KINDS, PUSH_SCHEMAS, ResultRequest, TextsRequest, isDnc } from '../core/link-contract';
+import type { ClaimResponse, LeadersResponse, PushResponse, TextsResponse } from '../core/link-contract';
 import { LinkContractMismatch, SyncValidation } from '../core/errors/link-errors';
 import { ModuleDisabledError } from '../core/errors/app-error';
 import type { ActionType, ClaimArgs, LinkFlowStep, LinkRosterRow, MirrorKind, OutboxRow, PushKind, ResultReply } from '../core/link-types';
@@ -13,7 +13,7 @@ import type { IntakeService } from './link-intake.service';
 import type { Dnc } from './dnc';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
-import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, parentNameFixes } from './link-rules';
+import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, parentNameFixes, brisbaneToday } from './link-rules';
 import type { MatchChange } from './link-rules';
 import type { Student } from '../core/entities/student';
 import { computeQuad } from '../core/types/enums';
@@ -176,7 +176,7 @@ export function makeSyncService(d: SyncDeps) {
       const claimed = await d.link.claim({
         console: { consoleId: req.consoleId, label: req.consoleLabel, contractVersion: req.contractVersion,
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,
-          capabilities, linkRev },
+          capabilities, linkRev, ...(req.health ? { health: req.health } : {}) },
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
       });
       await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
@@ -251,6 +251,21 @@ export function makeSyncService(d: SyncDeps) {
       parseBody(LeadersRequest, body);
       const names = d.leaders ? (await d.leaders.findActive()).map((l) => l.fullName.trim()).filter(Boolean) : [];
       return { contractVersion: LINK_CONTRACT_VERSION, names: [...new Set(names)] };
+    },
+
+    /** Rev 32 (A-?3): one entry per sent intakeText (the app's own parent text): the step-1 row from its key and the site day it was sent.
+     *  The window is the outbox as it stands (intake rows are deleted after 14 days); newest first, capped at 200. Ids and days only. */
+    async texts(body: unknown): Promise<z.infer<typeof TextsResponse>> {
+      parseBody(TextsRequest, body);
+      const tz = (await d.settings.getSettings()).ministryConfig.structure.timeZone;
+      const out: { row: string; at: number }[] = [];
+      for (const r of await d.link.listActions({ types: ['intakeText'], statuses: ['sent'] })) {
+        const row = typeof (r.payload as { key?: unknown }).key === 'string' ? /^complete:parent:(.+)$/.exec((r.payload as { key: string }).key)?.[1] : undefined;
+        const at = r.resultAt ? Date.parse(r.resultAt) : NaN;
+        if (row && row.length <= 200 && Number.isFinite(at)) out.push({ row, at }); // malformed key / no result time: skipped, never a 500
+      }
+      out.sort((a, b) => b.at - a.at);
+      return { texts: out.slice(0, 200).map(({ row, at }) => ({ row, ymd: brisbaneToday(new Date(at), tz) })), truncated: out.length > 200 };
     },
 
     async result(body: unknown): Promise<ResultReply> {

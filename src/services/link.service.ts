@@ -17,7 +17,8 @@ import type {
   LinkServiceRow, LogEvent, Match, MirrorKind, MirrorStateRow, OutboxRow, Status,
 } from '../core/link-types';
 import { MATCHES } from '../core/link-types';
-import { ACTION_TYPES, CONSENT_LOOKUP_KINDS, CONSENT_TYPES, type ConsentLookupKind, LINK_REV, MIRROR_KINDS, NOTE_FAILED_DETAIL, PAYLOAD_SCHEMAS, RECHECK_TYPES, Uuid, isDnc } from '../core/link-contract';
+import { liveHealth, newest } from './console-health';
+import { ACTION_TYPES, type ConsoleHealth, CONSENT_LOOKUP_KINDS, CONSENT_TYPES, type ConsentLookupKind, LINK_REV, MIRROR_KINDS, NOTE_FAILED_DETAIL, PAYLOAD_SCHEMAS, RECHECK_TYPES, Uuid, isDnc } from '../core/link-contract';
 import {
   AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError,
 } from '../core/errors/app-error';
@@ -117,6 +118,8 @@ export interface LinkStatus {
   dncReady?: boolean;
   /** L6 HC-Q6 (admin/oversight only): the next service start in the services mirror, for "Check-in opens Fri 6:00 pm". */
   nextServiceAt?: string | null;
+  /** Rev 32 (admin only): the newest console's health report (null = none yet, or its linkRev < 32) and its version tag. */
+  health?: ConsoleHealth | null; consoleVersion?: string | null;
 }
 /** `isDefault`: the default service of its own day (spec §2.3; APP-43), so the report form needs no copy of the rule. */
 export interface ServiceView { serviceTimeId: string; serviceId: string; name: string; startsAt: string; ymd: string; isDefault: boolean }
@@ -295,7 +298,6 @@ export function progressOf(con: ConsoleRow | null, key: string, now: number, aft
   if (!p || now - Date.parse(p.at) > PROGRESS_FRESH_MS || (after && Date.parse(p.at) <= Date.parse(after))) return null;
   return { done: p.done, total: p.total, stage: p.stage };
 }
-const newest = (cs: ConsoleRow[]) => [...cs].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0] ?? null;
 /** R4/R6 (rev 9): the FlowView consent-wait fields of one flow row (see FlowView): the batch's own verdict, so the phone offers
  *  Complete exactly when the batch takes it. `consent` is the row's shown (sticky) flag. R8 (rev 10): the Friday counts from
  *  the row's textedOn when the console sent one, else its due date (one date for the step list and Consents Other). */
@@ -1102,6 +1104,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       })) as LinkStatus['mirrors'];
       return { console, mirrors: m, consoleLinkRev: n?.linkRev ?? null, appLinkRev: LINK_REV,
         ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
+        ...(actor.role === 'admin' ? { health: liveHealth(n), consoleVersion: n?.consoleVersion ?? null } : {}),
         ...(services ? { nextServiceAt: services.reduce<string | null>((a, s) => (Date.parse(s.startsAt) >= t && (!a || Date.parse(s.startsAt) < Date.parse(a)) ? s.startsAt : a), null) } : {}) };
     },
 
