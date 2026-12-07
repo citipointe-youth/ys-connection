@@ -3656,18 +3656,20 @@ function _contactLineHtml(s) {
   const c = s && s.contactDetail, r = S.user && S.user.role;
   if (!c) return '';
   const day = (ts) => { const t = Date.parse(ts); return isFinite(t) ? _lkDay(_siteDay(t)) : String(ts); }; // a timestamp: the site day
+  // Rev 30: the Elvanto People Category, for admin and oversight only (the server sends null to everyone else).
+  const cat = c.category && (r === 'admin' || r === 'oversight') ? `<div class="ct-line">${esc('Elvanto: ' + c.category)}</div>` : '';
   if (c.state === 'dnc') {
     if (r !== 'admin' && r !== 'oversight') return '';
     const nm = 'Matched by name: link them in Matching';
     return (c.dncSince ? `<div class="ct-line">${esc('Do not contact since ' + day(c.dncSince))}</div>` : '')
-      + (c.byName ? `<div class="ct-line">${r === 'admin' ? `<a href="#" onclick="go('link-admin');return false">${nm}</a>` : nm}</div>` : '');
+      + (c.byName ? `<div class="ct-line">${r === 'admin' ? `<a href="#" onclick="go('link-admin');return false">${nm}</a>` : nm}</div>` : '') + cat;
   }
   const t = { ok: ['tick', 'OK to contact'], assumed: ['tick', 'OK to contact · assumed (no parent reply)'],
     waiting: ['info', c.until ? 'Consent week: wait until ' + _lkDay(c.until) : 'New person: wait for consent'],
     unmarked: ['minus', 'No consent mark yet. Ask the admin.'] }[c.state];
   if (!t) return '';
   const asOf = c.asOf ? ' · as of ' + day(c.asOf) + (c.stale ? ' (may be out of date)' : '') : '';
-  return `<div class="ct-line">${icS(t[0])}<span>${esc(t[1] + asOf)}</span></div>`;
+  return `<div class="ct-line">${icS(t[0])}<span>${esc(t[1] + asOf)}</span></div>` + cat;
 }
 // A student is "rising" if their service OR lifegroup rate improved by >=20
 // points vs last term (needs data in both terms to judge).
@@ -4304,7 +4306,7 @@ async function renderSystemCheck() {
 async function _ncMarkLoad() {
   if (!document.getElementById('nc-mark') || !S.user || S.user.role !== 'admin') return;
   let list = null;
-  try { list = await API.get('/students'); } catch { return; }
+  try { list = await API.get('/students?nc=1'); } catch { return; }
   const el = document.getElementById('nc-mark');
   if (el) el.innerHTML = _ncMarkHtml(list, (_adminData && _adminData.settings) || S.settings || {});
 }
@@ -4314,15 +4316,26 @@ function _ncMarkHtml(list, cfg) {
   if (!un.length) return '';
   const mc = (cfg && cfg.ministryConfig) || {}, base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
   const elv = /^https:\/\//i.test(base) ? base : '';
+  const ELV_FIND = '/admin/people/?search='; // THOMAS-CHECK: unverified Elvanto search URL (the profile URL is the proven one)
   const tile = (s) => {
     const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim(), sub = [s.gender || '', s.grade == null ? '' : 'Gr ' + s.grade].filter(Boolean).join(' · ');
-    const go = elv && s.elvantoId ? `<a class="btn btn-secondary btn-sm" href="${esc(elv + '/admin/people/person/?id=' + encodeURIComponent(s.elvantoId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '';
+    const prof = (id) => elv + '/admin/people/person/?id=' + encodeURIComponent(id), nsId = s.nc && s.nc.nsId;
+    const [href, lbl] = !elv ? ['', ''] : s.elvantoId ? [prof(s.elvantoId), 'Open in Elvanto'] : nsId ? [prof(nsId), 'Same name in Elvanto'] : [elv + ELV_FIND + encodeURIComponent(nm), 'Find in Elvanto'];
+    const go = href ? `<a class="btn btn-secondary btn-sm" href="${esc(href)}" target="_blank" rel="noopener">${lbl}</a>` : '';
     return `<div class="pe-row" style="flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span style="flex:1;min-width:140px"><b>${esc(nm)}</b> <span class="lk-d">${esc(sub)}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_stuOpen(${_icJs(s.id)})">Open in YS</button>${go}</div>`;
   };
-  const on = !!mc.hideUnmarkedPhones, n = un.length;
-  return `<details style="margin:0 0 var(--s3)"><summary class="lk-sec" style="cursor:pointer">No consent mark (${n})</summary>`
+  // Rev 30: five folds by the server's bucket (a row with none = Needs consent); the last three need no action.
+  const F = [['needsConsent', 'Needs consent', 1], ['needsLink', 'Needs linking', 1], ['inactive', 'Inactive in Elvanto', 0], ['notSeen', 'Not attending', 0], ['leader', 'Leaders', 0]];
+  const grp = (k) => un.filter((s) => ((s.nc && s.nc.bucket) || 'needsConsent') === k);
+  const todo = F.reduce((a, f) => a + (f[2] ? grp(f[0]).length : 0), 0), none = un.length - todo;
+  const on = !!mc.hideUnmarkedPhones;
+  return `<details style="margin:0 0 var(--s3)"><summary class="lk-sec" style="cursor:pointer">No consent mark: ${todo} to do · ${none} no action</summary>`
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
-    + un.slice(0, 50).map(tile).join('') + (n > 50 ? `<p class="lk-d">and ${n - 50} more</p>` : '') + '</details>';
+    + F.map(([k, label, act]) => {
+      const g = grp(k);
+      return g.length ? `<details${k === 'needsConsent' ? ' open' : ''}><summary style="cursor:pointer">${label} (${g.length})${act ? '' : ' <span class="lk-d">· No action needed</span>'}</summary>`
+        + g.slice(0, 50).map(tile).join('') + (g.length > 50 ? `<p class="lk-d">and ${g.length - 50} more</p>` : '') + '</details>' : '';
+    }).join('') + '</details>';
 }
 // DS-Q20: busy() draws Saved only on a resolved PATCH; a refusal shows the server text (409: plus Reload) and puts the switch back.
 async function _ncHideSave(btn, on) {
@@ -19376,7 +19389,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v197';
+const BUILD = 'ysc-v198';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
