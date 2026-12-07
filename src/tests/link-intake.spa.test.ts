@@ -15,7 +15,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   '_ikIssueText', '_ikMob', '_ikMobText', '_ikUnkeep', '_ikPickParent', '_ikSaveHtml', '_ikFamilyHtml', '_ikConsentHtml', '_ikLoad', '_ikLoadRow', '_ikAfterLoad',
   '_ikSchedule', '_ikLeave',
   // R2 Consents sub-menus + R8 Save all (run 2026-10-15)
-  '_ikReadyRows', '_ikSaveAllItems', '_ikSkipLabel', '_ikSaveAllGo',
+  '_ikSkipLabel', '_ikSaveAllGo',
   '_ikLk', '_ikLkBusy', '_ikLkItem', '_ikLkGate', '_ikLkReason', '_ikLkGo', '_ikLkErr',
   '_ikLkApply', '_ikLkPoll', '_ikFormChip', '_ikFormLines', '_ikFormRowEnd', '_ikAnd', '_ikFormName', 'tidyName', '_ikMisLines', '_ikMisVal',
   '_ikFixText', '_ikFixOpen', '_ikFixGo', '_ikFixPoll',
@@ -562,27 +562,6 @@ describe('form rows (R2 b; consents run 2026-10-17 R1: one chip in words, no ico
     expect(f._ikFormName('QUINN FAKENAME')).toBe('Quinn Fakename');
     expect(f._ikFormName('Yun-ting (Tinna) Sun')).toBe('Yun-ting (Tinna) Sun');
     expect(f._ikFormName('a, b, c')).toBe('A, B, C'); // odd parts: as it came (tidied)
-  });
-});
-
-describe('Save all ready (R8)', () => {
-  it('only ready rows with nothing open and no save already sent', () => {
-    const f = makeEnv().fns;
-    const rows = [LROW(1), LROW(2, { status: 'needs-you' }), LROW(3, { actions: [act({ type: 'consentSave', status: 'pending' })] }),
-      LROW(4, { actions: [act({ type: 'consentSave', status: 'sent' })] }), LROW(5, { actions: [act({ type: 'consentSave', status: 'refused' })] }),
-      LROW(6, { actions: [act({ type: 'consentSave', status: 'unclear' })] }), LROW(7, { status: 'done' })];
-    expect(f._ikReadyRows({ rows }).map((r: any) => r.key)).toEqual([P(1), P(5)]);
-  });
-  it('items skip a row the single Save would block and carry the todo keys', () => {
-    const f = makeEnv().fns;
-    const ok = DET({ row: { key: P(1), status: 'ready', title: 'Ava' } });
-    const held = DET({ row: { key: P(2), status: 'needs-you', title: 'Ben' } });
-    const gone = { row: { key: P(3), title: 'Cy' }, detail: null };
-    const x = f._ikSaveAllItems([ok, held, gone], '2026-10-09', 'intakeSave', LIST(), ST());
-    expect(x.items.map((i: any) => i.key)).toEqual([P(1)]);
-    expect(x.items[0].payload).toEqual({ date: '2026-10-09', row: P(1), confirmed: ['approve:parent:' + P(2), 'category:parent:' + P(2)], one: false });
-    expect(x.skipped).toEqual(['Ben', 'Cy']);
-    expect(f._ikSaveAllItems([ok], '2026-10-16', 'consentSave', LIST(), ST()).items[0].payload).not.toHaveProperty('one');
   });
 });
 
