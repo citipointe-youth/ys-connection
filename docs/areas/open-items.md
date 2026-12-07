@@ -43,6 +43,8 @@
 
 ## Open items
 
+- **Auto run (2026-12-07), deferred:** (Q1) a Settings line "No admin phone gets the warning" (needs a push-subscription lookup); the run goes anyway. Parked review Minors: the run's stale check matches the picker's skip text ("over 2 hours old"); a row left `running`/`saved` after the setting is turned Off stays until pruned (30 days); the `stale-plan` push wording after a mid-batch kill; with Text off a `done` save answers the console's consentText prompt, so no text reminder goes. Watch after the first live Friday: the go push came at T-15, the run went at T, the Settings last-run line, and no 06:30 console consent prompt while auto-record is on.
+
 - **L2 (round 2026-12), not built:** I-2 gap 8 (bus guests have no DNC contact state) and gap 9 (manual-match edge cases beyond IA-73/IA-77). Later console clean-up: once every console runs rev 29 and YS owns Declined, a console release may stop sending `declined: true`; that day a YS rollback to rev 28 stops being safe (`DEPLOY.md`), so do it only with that note updated.
 
 **Ship A (W0, 5 Dec 2026)**
