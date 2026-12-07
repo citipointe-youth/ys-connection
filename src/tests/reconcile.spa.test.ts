@@ -33,7 +33,7 @@ describe('elWho runs', () => {
   it('elWho escapes a hostile name', async () => {
     let shown = '';
     const { elWho } = loadFns(['elWho', 'esc'], `
-      var _elRs = [];
+      var _elRs = []; function _linkAdminOn() { return true; }
       function _elRsBtn() { return ''; }
       function fmtDay() { return ''; }
       function toast() {}
@@ -52,7 +52,7 @@ describe('T10 Who? > Match on unmatched roster students', () => {
     const env: any = { calls: [] as string[] };
     (globalThis as any).__t10 = env;
     const { elWho, elMatch } = loadFns(['elWho', 'elMatch', 'esc'], `
-      var _elRs = []; var LINK = {}; var __e = globalThis.__t10;
+      var _elRs = []; var LINK = {}; var __e = globalThis.__t10; function _linkAdminOn() { return true; }
       function _elRsBtn() { return ''; } function fmtDay() { return ''; } function toast() {}
       function _lkAdmFresh() { return { mf: 'manual' }; }
       function closeModal() { __e.calls.push('close'); } function go(p) { __e.calls.push('go:' + p + ':' + LINK.adm.mf); }
