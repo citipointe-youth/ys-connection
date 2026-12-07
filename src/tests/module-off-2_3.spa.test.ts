@@ -104,7 +104,7 @@ describe('OFF-text (Home attention, Youth Setup)', () => {
     expect(lines({ newYouthForms: 'off', busConsentForm: false }, { unsent: 2 })).toEqual([]);
   });
   it('Youth Setup: the Intakes switch is greyed out with a reason while New person is off, plain when it is on', () => {
-    const setup = (md: Record<string, unknown>) => loadFns(['_setupIntakeHtml', '_setupModuleMode', '_nyModeOf', '_setupSw'], 'const esc = (s) => String(s);')._setupIntakeHtml(md);
+    const setup = (md: Record<string, unknown>) => loadFns(['_setupIntakeHtml', '_setupModuleMode', '_nyModeOf', '_setupSw'], 'const esc = (s) => String(s); const _arSetHtml = () => "";')._setupIntakeHtml(md);
     const off = setup({ newYouthForms: 'off', intakeAdmin: 'on' });
     expect(off).toContain('disabled');
     expect(off).toContain('Needs New person');

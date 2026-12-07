@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_navRoute', '_hubBulkAt', '_cwCounts', '_cwOpen', '_cwSheet', '_cwRun', '_cwNext'];
+const FNS = ['esc', '_navRoute', '_hubBulkAt', '_cwCounts', '_cwLook', '_cwOpen', '_cwSheet', '_cwRun', '_cwNext', '_arSheetHtml', '_icJs'];
 const BODY = FNS.map((n) => extractFn(HTML, n)).join('\n');
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const D = '2026-11-27';
