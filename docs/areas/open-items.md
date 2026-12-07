@@ -1,13 +1,12 @@
 # Open items, pending operator decisions, known bugs
 
-## First change after the HOMESERVER cutover (operator, 2026-10-25)
+## Carried from the HOMESERVER cutover (2026-10-25)
 
-Cutover planned Sun 25 Oct night (fallback Mon 26 / Wed 28). Do these first, in this order:
+(The Admin New Year wizard was replaced by the Start of year checklist, L6 T11; the door Search-Elvanto button was removed 2026-11-06.)
 
-1. **Replace the Admin "New Year" wizard with a data export + backup** (operator ruling). Since r25 (YS 3159fd6, ysc-v153) `students.grade`/`quad` follow the matched Elvanto roster grade on every roster push (`gradeFixes`/`saveRosterFixes`, link-rules/link.service), and Year 12s get `students.graduated_at` (migration 0048) when Elvanto's grade goes 12 -> blank (skipped when >50% of pushed grades are blank, `gradeGlitch`). So the Full Reset (step 4) is no longer needed for rollover: it wipes students and cascades (lifegroups, import history, bus consents/addresses, My car, flow assignments, connections, attendance, prayers). Keep the exports (allocations, prayers, Connection Audit), add a full data export/backup, remove or hide Full Reset from the year-end path (server route may stay).
-2. Unlinked legacy students (about 201 on 30 Oct, no active roster row) never roll grade or graduate: the admin reviews them in Import > Not on the Elvanto roster and graduates them there (2026-11-04, `offRoster` in `link-rules.ts`).
-3. (The door "Slow: Search Elvanto" button was removed 2026-11-06; no phone test needed.) Run `spike/e2e-ys-link.js` (ship.sh warned it was not run for LINK_REV 20).
-4. Console side: the weekly digest does not exclude graduated students yet (see the console CLAUDE.md).
+- Unlinked legacy students (no active roster row, about 201 on 30 Oct) never roll grade or graduate: the admin reviews them in Import > Not on the Elvanto roster and graduates them there (`offRoster` in `link-rules.ts`).
+- Run `spike/e2e-ys-link.js` (ship.sh warned it was not run for LINK_REV 20).
+- Console side: the weekly digest does not exclude graduated students yet (see the console CLAUDE.md).
 
 ## Leader alerts, Part F (2026-11-07, branch feat/bday-alerts; watch items from the spec)
 
@@ -22,9 +21,8 @@ Cutover planned Sun 25 Oct night (fallback Mon 26 / Wed 28). Do these first, in 
 - Watch the console log counts at 08:00 and the YS error log for `push-dob-held` and `ALERT_PUSH_FAILED`. Test with a student whose DOB is today, connected to a leader whose phone has "I am" set.
 - **Tom to confirm IA-1 (B13): Elvanto's date of birth wins over a stored YS one** (a blank Elvanto DOB never clears it). The alternative, fill-blanks-only, would keep a wrong YS DOB firing every year.
 
-## Lifegroup report reminders, Part L (2026-11-07; shipped 2026-11-18 with feat/lg-fast, module still Off until the admin turns it on)
+## Lifegroup report reminders, Part L (shipped 2026-11-18 with feat/lg-fast; module Off until the admin turns it on)
 
-- **Not shipped.** The branch is held for the operator's OK; until it ships `modules.lifegroupReminders` does nothing. Ship later with `bash scripts/ship.sh feat/lg-reminders` from `C:\dev\lg-ys` after re-checking the SW `CACHE` (`ysc-v174`) and the 0054 CRLF test. After the ship, turn the module on only once phones have sent their "I am" (Part F).
 - **Watch a Mon-Thu evening** after turning it on: one lifegroup that met, no report filed, its leader's phone with "I am" and the Lifegroup reminders switch on; the push should arrive 2 h after the meeting time and not repeat. Also watch the console log counts (`unlinked`, `hidden`, `stale`) and `ALERT_PUSH_FAILED`. R9, R10, R11 are the spec's watch items for this run.
 - **Spec watch items:** R9 a report typed straight into Elvanto after the last groups push can't be seen, so that leader may get a needless reminder (app-filed reports are seen at once). R10 leader mapping is by name: an Elvanto leader with no YS leader of the same name (or a different name, or two YS leaders with one folded name) gets no reminder; Flows admin shows who is linked, and the run's `unlinked` count shows the same. R11 a group with no weekday or no time gets none, and a one-off time change in Elvanto is not reflected.
 - **Tom to confirm, spec rulings (independent answerer, 6-7 Nov):** IA-2 fortnightly and monthly groups get a weekly reminder (the leader files "did not meet" or ignores it; revisit with a recurrence field only if leaders complain). IA-3 a leader is any Elvanto position other than None (same as `leadsGroup`).
@@ -64,17 +62,16 @@ Cutover planned Sun 25 Oct night (fallback Mon 26 / Wed 28). Do these first, in 
 - Junior-leader `endsAddress` (six-hat M7): closed on the `GET /bus/run` read since 2026-10-17 (Plan B F4; only the leader's own car), and on the drop-off and vehicle write routes by the Fable round (Y3-1, Y3-1b). Re-check `_busMapsLinks` if this area changes.
 - OPEN: resolveLeader / iAm scope in link.service — addressed by Plan B F1 (2026-10-17, `scopedLeader`); keep the probe matrix green.
 
-**Deferred technical (ids from the reviews, see docs/HISTORY.md for the full text)**
+**Deferred technical (ids from the reviews, see docs/archive/history/HISTORY.md for the full text)**
 - 2026-10-13 DEFER list: perf S6-S8, S10, S11, C6, C9; design S9, C3-C5, H3, H6, H7, H10, H12, H15; cleanup P7, P8, P12-P15; UI U15, U16, U18; real-DB V2 suite lacks `error_log`, intake tables and `link_flow_assign`.
 - 2026-10-12 UX batch: CA CSV builder and SPA CA loop refuse grade 6; a lifegroupReport-only login gets the full door list (spec-allowed).
 - 2026-10-12 October rework: near-simultaneous opposite flips (M2), quad may set any leader's filter (M3, by design), `enterPreview`/`exitPreview` don't reset BUS session fields (M11), source-regex SPA tests (M7/M8).
 - New person deferred minors: colliding toasts, Youth Setup nav rebuild loses scroll, json-mode legacy boolean 404, `classifyPost` 201/202/204/408/429 = failed, weak Bus "New Person" regex test.
-- Import: `#import-status` guard done 2026-10-02 (`_setImportStatus` null-safe); what emptied the history cache mid-flow: likely cause fixed (cold Home paint, Y1-1); close after one clean Friday import (docs/HISTORY.md "OPEN — raise on the next update"; the console debug.md section U closes with it).
+- Import: `#import-status` guard done 2026-10-02 (`_setImportStatus` null-safe); what emptied the history cache mid-flow: likely cause fixed (cold Home paint, Y1-1); close after one clean Friday import (docs/archive/history/HISTORY.md "OPEN — raise on the next update"; the console debug.md section U closes with it).
 
 **Never visually verified by Claude** (owner checks on a real phone): Bus past-night map, Optimise route, iOS reload viewport fix, `ce7eaff`/`4c4a9e1`; real-phone 360 px grade chips (P1-22 / I1); Fable round G1 and G2 (owner phone check after the YS ship).
 
 ## 2026-11-19 (small-3, ysc-v179/v180)
 - **Elvanto profile table (proposed, not built, needs Tom's yes):** a second table under Forms, same two columns (student profile, parent profile), same rows, "Differs" flags, "Not available (archived)" for archived profiles. The console already reads first/last/birthday/mobile/gender/grade/suburb (`reader.facts`, parents via the family ids); school is not read; archived = partial (`archivedFacts`). Needs a contract bump (the intake `Profile` is only id/name/archived), a console release (HOMESERVER via "home server 2") and a PII review.
 - **Flow steps Complete / Mark not received** still use the server's `consentFriday` (flow row `textedOn`, which the console does not always send). Only New youth & consent uses the plan row's `textedOn` (v180). Aligning needs a server change.
-- Check Bella Marcus's card (family England / Marcus): expect Consent week until Fri 20 Nov, then Record consent once the console publishes that check.
 - Stale git worktree entry `wt-consent-week` may remain in the console's `.git/worktrees` (OneDrive refused the delete); `git worktree prune` from a non-OneDrive shell.
