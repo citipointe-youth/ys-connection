@@ -580,6 +580,14 @@ describe('autoMatch (contract 6)', () => {
       expect(autoMatch([off(1, { match: 'ignored' })], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
       expect(autoMatch([off(1)], [{ ...stu('s1', 'Alex', 'Sample', 'male'), graduatedAt: '2026-11-01' }])).toEqual([]);
     });
+    it('never while ANY roster row with the name is DNC (dnc.ts marks the unlinked student by name; a link would drop that)', () => {
+      for (const kind of ['leader', 'other', 'student'] as const) for (const consent of ['contact', 'all'] as const) {
+        const dnc = ros(9, 'Alex', 'Sample', 'male', { kind, active: false, consent, match: 'ignored' });
+        expect(autoMatch([off(1), dnc], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+        expect(autoMatch([off(1, { studentId: 's1', match: 'auto' }), dnc], [stu('s1', 'Alex', 'Sample', 'male')]))
+          .toEqual([{ personId: U(1), studentId: null, match: 'none' }]);
+      }
+    });
     it('an active row with the name wins, whatever order the rows come in', () => {
       expect(autoMatch([off(1), ros(2, 'Alex', 'Sample', 'male')], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(2), studentId: 's1', match: 'auto' }]);
       expect(autoMatch([ros(2, 'Alex', 'Sample', 'male'), off(1)], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(2), studentId: 's1', match: 'auto' }]);
