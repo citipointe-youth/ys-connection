@@ -83,7 +83,7 @@ Console (Node, `src/ys-link.js`): `healthNow(): {lastFriday, digest, mail, updat
 
 # Lane L1: claim, health, status panel
 
-Worktrees: YS `ys-ah-l1`, console `console-ah-l1`. Execution order: Y1-1, L1-X, C1-1, C1-2 (so `ys-link.js` is free for L2 early), then Y1-2..Y1-7, C1-3, C1-4, C1-5. Lane reviewer: deep, Sonnet, briefed with the diff range per repo (YS and console reviewed as two reads).
+Worktrees: YS `ys-ah-l1`, console `console-ah-l1`. Execution order: Y1-1, C1-1 Steps 1-3, L1-X (YS half, then console half), C1-1 Steps 4-5, C1-2 (so `ys-link.js` is free for L2 early), then Y1-2..Y1-7, C1-3, C1-4, C1-5. Lane reviewer: deep, Sonnet, briefed with the diff range per repo (YS and console reviewed as two reads).
 
 ### Task Y1-1: Claim contract rev 32 and fixtures
 
@@ -216,7 +216,8 @@ Worktree `console-ah-l1`. **Files:** Modify `src/ys-link.js:736` (`LINK_REV`, re
 
 - [ ] **Step 1:** `npm test -- ys-link` (all `verify-ys-link-*`), then `node --check` on every changed `src/*.js`/`scripts/*.js`.
 - [ ] **Step 2:** `node spike/e2e-ys-link.js` (stub YS). Expected: all steps pass.
-- [ ] **Step 3:** Local memory YS only, with test-only values. In `ys-ah-l1`: `LINK_SYNC_TOKEN=e2e-ah-test-token PERSISTENCE=memory PORT=4300 npm run dev > <scratchpad>\ys-4300.log` in the background; record the PID of the server process (the `tsx watch` tree has a wrapper: find the PID listening on 4300 with `netstat -ano | findstr :4300`). The memory-mode admin password is printed in that log at start (a demo-only value): read it from the log. From `console-ah-l1`: `YS_LINK_TOKEN=e2e-ah-test-token YS_ADMIN_PASSWORD=<that value> node spike/e2e-ys-link.js --url http://localhost:4300`. Expected: pass.
+- [ ] **Step 2b:** Confirm port 4300 is free (`netstat -ano | findstr :4300` returns nothing). Shell: Git Bash; run `taskkill` as `cmd //c "taskkill /T /PID <pid>"`.
+- [ ] **Step 3:** Local memory YS only, with test-only values. In `ys-ah-l1`: `LINK_SYNC_TOKEN=e2e-ah-test-token-not-a-secret-0123456789 PERSISTENCE=memory PORT=4300 npm run dev > <scratchpad>\ys-4300.log` in the background; record the PID of the server process (the `tsx watch` tree has a wrapper: find the PID listening on 4300 with `netstat -ano | findstr :4300`). The memory-mode admin password is printed in that log at start (a demo-only value): read it from the log. From `console-ah-l1`: `YS_LINK_TOKEN=e2e-ah-test-token-not-a-secret-0123456789 YS_ADMIN_PASSWORD=<that value> node spike/e2e-ys-link.js --url http://localhost:4300`. Expected: pass.
 - [ ] **Step 3b:** Health check: log in (`POST /auth/login`, email `admin`, the same password) and `curl -H "Authorization: Bearer <token>" http://localhost:4300/link/status`. Expected: JSON with `health` an object (four members, null where the e2e had no run) and `consoleVersion` a string. Never a live URL.
 - [ ] **Step 3c:** Stop the server: `taskkill /T /PID <pid>` for the listening PID (kills the tree), then confirm port 4300 is free. Never by image name.
 - [ ] **Step 4:** Lane L1 full YS gate in `ys-ah-l1`: `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`. Expected: all green.
@@ -394,7 +395,7 @@ Worktree `ys-ah-l3`, created after L1 is merged. All edits in `public/index.html
 ### Task L3-9: Lane L3 gate
 
 - [ ] **Step 1:** `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`. Expected: green.
-- [ ] **Step 2:** Request the lane review (Sonnet standard), fix, merge.
+- [ ] **Step 2:** Request the lane review (deep, Sonnet), fix, merge.
 
 ---
 
@@ -435,13 +436,13 @@ Worktrees `ys-ah-l4`, `console-ah-l4`, created after L1, L2 and L3 are merged, s
 **Worktree:** `console-handover`.
 - [ ] **Step 1:** Merge `ah/l1`, `ah/l2`, `ah/l4` in that order; L2 has already rebased on L1.
 - [ ] **Step 2:** `npm test` (whole offline suite), `node --check` on every changed file.
-- [ ] **Step 3:** `node spike/e2e-ys-link.js` (stub). Then, exactly as C1-5 steps 3, 3b and 3c, against the merged YS in `ys-handover` (memory mode, `LINK_SYNC_TOKEN` / `YS_LINK_TOKEN` = `e2e-ah-test-token`, `YS_ADMIN_PASSWORD` read from the server log, the `/link/status` health check, stop by `taskkill /T /PID`). Expected: pass both, health present.
+- [ ] **Step 3:** `node spike/e2e-ys-link.js` (stub). Then, exactly as C1-5 steps 3, 3b and 3c, against the merged YS in `ys-handover` (memory mode, `LINK_SYNC_TOKEN` / `YS_LINK_TOKEN` = `e2e-ah-test-token-not-a-secret-0123456789`, `YS_ADMIN_PASSWORD` read from the server log, the `/link/status` health check, stop by `taskkill /T /PID`). Expected: pass both, health present.
 - [ ] **Step 4:** `RELEASE_DRY=1` read-through of `scripts/release.sh` only; no release.
 
 ### Task I-3: Post-merge gates (each once)
 
 - [ ] **Step 1:** `/code-review high` on the seam (both integration diffs, base to tip): contract names across repos, fixtures byte-identical, `LINK_REV` order.
-- [ ] **Step 2:** Thermonuclear review, once, split by diff: **Opus** over L2's files (`src/issue-exit.js`, `run.js`, `friday-email.js`, `alert-text.js`, `schedule.js`, `run-missed.js`, `run-settings.js`, `config.js`, `gui/public/site.js`, `youth-gather.js`, `youth-plan.js`, `old-weeks.js`, and L2's `ys-link.js` hunks); Sonnet/high over the rest (YS, L1 console, L3, L4). No other Opus pass beyond the L2 lane reviewer.
+- [ ] **Step 2:** Thermonuclear review, once, split by diff: **Opus** over L2's files (`src/issue-exit.js`, `run.js`, `friday-email.js`, `alert-text.js`, `schedule.js`, `run-missed.js`, `run-settings.js`, `config.js`, `gui/public/site.js`, `youth-gather.js`, `youth-plan.js`, `old-weeks.js`, and L2's `ys-link.js` hunks); Sonnet/high over the rest (YS, L1 console, L3, L4). The Opus half here plus the R-L2 Opus lane review are both required by PROMPT-build.md (orchestrator ruling, review-2 N2); no further Opus pass.
 - [ ] **Step 3:** `/ponytail-review` on changed files only.
 - [ ] **Step 4:** One screenshot run, memory mode, with `C:\dev\e2e-review\admin-handover\scripts\ys\fc.js` extended to send `health` per `--mode good|mail|fri|need`: Admin landing panel in all five named states (state 4: stop fc by PID, wait 16 min) plus "Not reported yet"; phone 390, iPad, PC. Other clusters: phone only. `node scripts/screenshot-run.js` lint passes.
 - [ ] **Step 5:** Impeccable on the changed UI (panel, C5-C10, C12-C13).
@@ -484,3 +485,8 @@ Skill passes, not agents: five `/ponytail-review` runs (four lane diffs, one cha
 - Spec coverage: 1.1-1.4 Y1-1..Y1-3, C1-1..C1-4; 2.x Y1-7; 3.1 Y1-5; 3.2 Y1-6; C1 warnings L2-1; C2 L2-2; C3 A-?3 Y1-4 + L2-5 + L3-1 (copy); A-?4 L2-3; C4/C5 L3-1; C6 L3-2; C7 L3-3 (+ parity in L2-1); C8 L3-4; C9 L3-5; C10 L3-6; C11 L2-4; C12 L3-7; C13 L3-8; A-?8/9 no code; OT-1 L2-6/L2-7; docs L4; tests section 5 distributed as listed; e2e C1-5 and I-2; screenshots I-3.
 - Names: `consoleHealthFlags`, `CONSOLE_HEALTH_CODES`, `SETUP_CODES`, `FRIDAY_STALE_MS`, `FUTURE_SKEW_MS`, `exitCodeForIssues`, `_ahStatusHtml`, `healthNow`, `writeSiteCutoff`, `readYsSiteCutoff`, `ysSent`, `makeHealthKind` are each defined once above and used identically in the tasks.
 - Plan-level choices (not in the spec, flagged here): `/sync/texts` YS side lives in L1 because L1 owns `link-contract.ts` and the fixtures; the future-`at` rule in Review Focus 1 (`FUTURE_SKEW_MS`, 24 h; a future mail `since` alone hides mail); migration uses `drop constraint if exists` as 0063 did; the L1-X sweep task; `src/issue-exit.js`; `paths.siteFile`; health push `tag` = `health:${key}`; new files `src/services/console-health.ts`, `src/services/health-alert.ts`, `spike/verify-ys-link-health.js`, `src/tests/console-health.test.ts`, `src/tests/admin-status.spa.test.ts`.
+
+## Orchestrator notes (plan review 2)
+- `ah/l1` is append-only once L2 has rebased on it: L1 review fixes are new commits, never amend or rebase.
+- I-2 also confirms port 4300 is free before step 3.
+- If R-L2 is over ~190k context when L2-7 lands, brief a fresh Opus on the L2-7 diff only (counts as R-L2).
