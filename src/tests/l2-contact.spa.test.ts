@@ -71,13 +71,13 @@ const dotF = () => loadFns(['esc', 'icS', 'dncChip', '_contactDot', 'studentRow'
 const ROW = { id: 's1', firstName: 'Sample', lastName: 'Dummyton', svcAttended: 1, svcTotal: 2, prevSvcAttended: 0, prevSvcTotal: 0, grpAttended: 0, grpTotal: 0, prevGrpAttended: 0, prevGrpTotal: 0 };
 
 describe('L2-SPA T3 contact dot', () => {
-  it('each value -> its tone class and aria-label', () => {
+  it('T5: waiting (amber) and dnc (red) draw a dot; ok, assumed and unmarked draw none', () => {
     const { _contactDot } = dotF();
-    const want: Record<string, [string, string]> = { ok: ['ct-ok', 'OK to contact'], assumed: ['ct-ok', 'OK to contact'],
-      waiting: ['ct-wait', 'Consent week'], unmarked: ['ct-none', 'No consent mark'], dnc: ['ct-dnc', 'Do not contact'] };
+    const want: Record<string, [string, string]> = { waiting: ['ct-wait', 'Consent week'], dnc: ['ct-dnc', 'Do not contact'] };
     for (const [v, [cls, label]] of Object.entries(want)) {
       expect(_contactDot(v)).toBe(`<span class="ct-dot ${cls}" role="img" aria-label="${label}"></span>`);
     }
+    for (const v of ['ok', 'assumed', 'unmarked']) expect(_contactDot(v), v).toBe('');
   });
   it('missing or unknown -> nothing', () => {
     const { _contactDot } = dotF();

@@ -27,8 +27,17 @@ export function navWithModules(role: string, modsPatch: Record<string, unknown> 
   };
 }
 
+/** T4 (7 Dec): a quad login with Check-in in the bar has Trends in More; with Check-in off Trends takes the bar slot. So Trends
+ * moves between surfaces when Check-in goes, and is left out of a subtraction check (l4-nav tests where it sits). */
+export function dropQuadTrends(n: NavIds): NavIds {
+  const f = (xs: string[]) => xs.filter((i) => i !== 'trends');
+  return { nav: f(n.nav), bottom: f(n.bottom), more: f(n.more), quick: f(n.quick), adminTabs: n.adminTabs };
+}
+
 /** The off render is the baseline minus exactly ownedIds on every surface (ownedIds must all have been present in base). */
 export function expectSubtraction(base: NavIds, withOff: NavIds, ownedIds: string[]) {
+  const quadMove = base.more.includes('trends') && base.nav.includes('link-checkin') && ownedIds.includes('link-checkin');
+  if (quadMove) { base = dropQuadTrends(base); withOff = dropQuadTrends(withOff); }
   const owned = new Set(ownedIds);
   const present = new Set(Object.values(base).flat());
   expect(ownedIds.filter((i) => !present.has(i)), 'owned ids missing from the baseline (the test would prove nothing)').toEqual([]);

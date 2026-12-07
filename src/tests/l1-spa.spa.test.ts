@@ -157,7 +157,7 @@ describe('T4 no grade login', () => {
     expect(gradeHitsOutside(HOME_VIEW)).toEqual([]);
   });
   it('an unknown role (a stored grade row) draws no nav', () => {
-    const f = loadFns(['_navItemsBase'], 'var S = { settings: null };');
+    const f = loadFns(['_navItemsBase'], 'var S = { settings: null }; var _linkOn = () => false;');
     expect(f._navItemsBase({ role: 'grade', grades: [9] })).toEqual([]);
     expect(f._navItemsBase(QUAD_B).length).toBeGreaterThan(0);
   });

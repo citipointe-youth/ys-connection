@@ -127,7 +127,7 @@ describe('F1.1 switch and More entries', () => {
     const ids = (role: string, mode: string, modules?: Record<string, string>) => makeEnv({ role, mode, modules }).fns.moreItems().map((m: any) => m.id).filter((id: string) => id.startsWith('link-'));
     expect(ids('admin', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']); // 2026-10-14: Elvanto link is an Admin tab, not a More entry
     expect(ids('oversight', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
-    expect(ids('quad', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
+    expect(ids('quad', 'on')).toEqual(['link-groups', 'link-flows']); // T4 (7 Dec): a quad login has Check-in in the bar, not More
     expect(ids('grade', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('leader', 'on')).toEqual(['link-checkin', 'link-groups']); // L5 CI-?4 B: a junior leader's Lifegroups
     expect(ids('admin', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']);

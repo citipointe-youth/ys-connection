@@ -91,11 +91,11 @@ function _navItemsBase() { return ${JSON.stringify(base(role))}; }`;
   const ids = (xs: any[]) => xs.map((x) => x && x.id);
   // Y5 (controller ruling 2026-10-20): a junior leader has no Setup page, so its slot is always More (Change password).
   // r22 U1 (operator): an oversight's More always holds Import, so its slot is always More too.
-  it('slot rules hold for leader and oversight: the slot is always More', () => {
-    for (const r of ['leader', 'oversight']) for (const o of [{ prayers: true, bus: true, ny: false }, { prayers: true, bus: false, ny: false }, { prayers: false, bus: true, ny: false },
+  it('slot rules hold for leader, quad and oversight: the slot is always More (T4 7 Dec: a quad More holds Birthdays)', () => {
+    for (const r of ['leader', 'quad', 'oversight']) for (const o of [{ prayers: true, bus: true, ny: false }, { prayers: true, bus: false, ny: false }, { prayers: false, bus: true, ny: false },
       { prayers: false, bus: false, ny: true }, { prayers: false, bus: false, ny: false }]) expect(ids(run(r, o).navItems()), r + JSON.stringify(o)).toContain('more');
   });
-  for (const role of ['grade', 'quad', 'admin']) {
+  for (const role of ['grade', 'admin']) {
     it(`slot rules hold for ${role}`, () => {
       expect(ids(run(role, { prayers: true, bus: true, ny: false }).navItems())).toContain('more');
       const alone = run(role, { prayers: true, bus: false, ny: false }).navItems();
@@ -114,7 +114,8 @@ function _navItemsBase() { return ${JSON.stringify(base(role))}; }`;
       const r = run(role, { prayers: false, bus: false, ny: true, link: true });
       expect(ids(r.navItems())).toContain('more');
       expect(ids(r.moreItems())).not.toContain('prayers');
-      expect(ids(r.moreItems())).toContain('link-checkin');
+      if (role !== 'quad') expect(ids(r.moreItems())).toContain('link-checkin'); // T4: a quad has Check-in in the bar
+      else expect(ids(r.moreItems())).toContain('birthdays');
     }
   });
   it('no slot: bottom bar drops to 4 and the quick actions do not move up', () => {

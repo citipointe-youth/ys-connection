@@ -225,7 +225,8 @@ describe('controller ruling: a junior leader always has the More button', () => 
     }
   });
   it('the other roles keep their nav (Setup has Change Password): plain Prayers tab with only Prayers', () => {
-    for (const r of ['grade', 'quad', 'admin']) expect(nav(r, {}).n.navItems().map((i: any) => i.id), r).not.toContain('more');
+    for (const r of ['grade', 'admin']) expect(nav(r, {}).n.navItems().map((i: any) => i.id), r).not.toContain('more');
+    expect(nav('quad', {}).n.navItems().map((i: any) => i.id)).toContain('more'); // T4: a quad login always gets More
     // r22 U1 (operator): an oversight always gets More, which always holds Import.
     expect(nav('oversight', {}).n.navItems().map((i: any) => i.id)).toContain('more');
   });

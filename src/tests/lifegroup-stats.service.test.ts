@@ -95,6 +95,19 @@ describe('Lifegroup Stats Service', () => {
     expect(grade9.previous.uniqueAttenders).toBe(1);
   });
 
+  it('T3: each grade carries its own current-term weekly series (same build as overall.weekly)', async () => {
+    const { statsSvc } = await setup();
+    const data = await statsSvc.get(ADMIN);
+    const grade9 = data.byGrade.find((g) => g.grade === 9)!;
+    // Week of Apr 13 (stored Sat Apr 11): Amy+Bea = 2; Apr 20 (Apr 18): Amy = 1 (Bea absent). Previous-term Feb week is not in it.
+    expect(grade9.weekly).toEqual([
+      { weekStart: '2026-04-11', attended: 2 },
+      { weekStart: '2026-04-18', attended: 1 },
+    ]);
+    expect(grade9.weekly).toEqual(data.overall.weekly);
+    expect(data.byQuad.find((q) => q.quad === 'g79')!.grades[0]!.weekly).toEqual(grade9.weekly);
+  });
+
   it('rolls grade stats up into the quad', async () => {
     const { statsSvc } = await setup();
     const data = await statsSvc.get(ADMIN);

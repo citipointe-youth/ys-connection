@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
-function nav(user: any) {
+function nav(user: any, checkin = false) {
   (globalThis as any).__l4u = user;
+  (globalThis as any).__l4ci = checkin;
   return loadFns(['_navItemsBase', 'moreItems', '_navSlots', 'navItems'], `
     var S = { user: globalThis.__l4u, settings: { ministryConfig: { modules: { notices: 'on', idChecks: 'off' } } } };
     function _prayersOn() { return true; } function _busOn() { return false; } function _nyOn() { return false; }
-    function _linkOn() { return false; } function _canImport() { return true; } function L(k) { return k; }
+    function _linkOn(f) { return !!globalThis.__l4ci && f === 'checkin'; } function _canImport() { return true; } function L(k) { return k; }
     function _isQO(u) { return u.role === 'oversight' && !!u.quad; } function _seesAll(u) { return u.role === 'admin' || (u.role === 'oversight' && !u.quad); }
   `, ['_navItemsBase', 'moreItems', 'navItems']);
 }
@@ -46,13 +47,28 @@ describe('L4 T8 nav', () => {
       for (const m of f.moreItems()) phone.add(m.id);
       phone.add('birthdays'); // the Home See all
       for (const i of f._navItemsBase(u)) expect(phone.has(i.id) || (i.id === 'prayers' && phone.has('more')), u.role + ':' + i.id).toBe(true);
-      expect(f.moreItems().map((m: any) => m.id)).not.toContain('birthdays');
+      // T4: a quad login's More holds Birthdays (so it is in the sheet); quad oversight keeps it as a nav quick action
+      if (u.role === 'quad') expect(f.moreItems().map((m: any) => m.id)).toContain('birthdays');
+      else expect(f.moreItems().map((m: any) => m.id)).not.toContain('birthdays');
     }
   });
-  it('a quad with only Prayers on gets its Prayers tab, not More (quad oversight: l1-spa T2)', () => {
-    const ids = nav(ROLES[2]).navItems().map((i: any) => i.id);
-    expect(ids).toContain('prayers');
-    expect(ids).not.toContain('more');
+  it('T4: a quad login (not quad oversight) bar is Home, Students, Check-in, Connect, More; More holds Trends, Prayers, Birthdays', () => {
+    const f = nav(ROLES[2], true);
+    expect(f.navItems().slice(0, 5).map((i: any) => i.id)).toEqual(['home', 'students', 'link-checkin', 'leaders', 'more']);
+    expect(f.moreItems().map((m: any) => m.id)).toEqual(['trends', 'prayers', 'birthdays']);
+    expect(f.moreItems().find((m: any) => m.id === 'trends').open).toBe("go('trends')");
+    expect(f.moreItems().find((m: any) => m.id === 'birthdays').open).toBe("go('birthdays')");
+  });
+  it('T4: with Check-in off the quad middle slot is Trends; More still shows, with Prayers and Birthdays', () => {
+    const f = nav(ROLES[2], false);
+    expect(f.navItems().slice(0, 5).map((i: any) => i.id)).toEqual(['home', 'students', 'trends', 'leaders', 'more']);
+    expect(f.moreItems().map((m: any) => m.id)).toEqual(['prayers', 'birthdays']);
+  });
+  it('T4: quad oversight, leader and admin navs are unchanged', () => {
+    const qo = { id: 'qo', role: 'oversight', quad: 'g79' };
+    expect(nav(qo, true)._navItemsBase(qo).map((i: any) => i.id)).toEqual(['home', 'students', 'prayers', 'trends', 'leaders', 'birthdays']);
+    expect(nav(ROLES[3], true)._navItemsBase(ROLES[3]).map((i: any) => i.id)).toEqual(['home', 'prayers', 'students', 'birthdays']);
+    expect(nav(ROLES[0], true)._navItemsBase(ROLES[0]).slice(0, 5).map((i: any) => i.id)).toEqual(['home', 'students', 'prayers', 'leaders', 'admin']);
   });
   it('quad has no Notices in More', () => {
     expect(nav(ROLES[2]).moreItems().map((m: any) => m.id)).not.toContain('notices');
