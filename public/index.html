@@ -57,10 +57,11 @@
 .srow:active{background:var(--surface-2)}
 .srow[aria-current="true"]{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
 .srow.two{grid-template-columns:minmax(0,1fr) 40px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
-.srow.wrap{white-space:normal;min-height:60px}
-.srow .s-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.srow.wrap{white-space:normal;min-height:60px;padding-top:var(--s1);padding-bottom:var(--s1)}
+.srow .s-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;display:block}
 .srow.wrap .s-nm{overflow-wrap:anywhere}
-.srow .s-sub{display:block;font-size:var(--f-13);color:var(--ink-2);font-weight:400;white-space:normal}
+.srow .s-t{display:block}.srow.all .s-nm,.srow .s-t{padding-left:14px}.srow .s-nm .ct-dot{margin-left:-14px}
+.srow .s-sub{display:block;margin-top:var(--s1);font-size:var(--f-13);color:var(--ink-2);font-weight:400;white-space:normal}
 .srow .s-n{font-size:var(--f-13);color:var(--ink-2);text-align:right;font-variant-numeric:tabular-nums}
 .srow .s-n.low{color:var(--bad);font-weight:700}
 .srow .s-prev{display:none}
@@ -100,7 +101,10 @@
 .gs-seg{display:flex;flex-wrap:wrap;gap:4px;margin:var(--s2) 0}
 .gs-seg button{min-height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600}
-.gs-seg.view button{min-height:36px;flex:1}
+.gs-seg.view button{min-height:36px;flex:1 1 0;min-width:max-content;white-space:nowrap}
+.stu-ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.stu-ph .ph-title{flex:1}.stu-ph>.gs-seg{flex-basis:100%;order:3;margin:0}
+.gs-seg.view{margin-bottom:var(--s3)}
+.fl-lbl{font-size:var(--f-12);font-weight:700;color:var(--ink-2);margin-right:var(--s2)}
 /* L4 END */
 :root{
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
@@ -988,7 +992,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-alert.bad{background:var(--bad-bg);color:#991b1b}
 .lk-row.lk-dnc{background:var(--bad-bg)}
 /* L2-SPA: contact line + dot (profile, rows) and the phone-edit row */
-.ct-line{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);margin:0 0 8px}.ct-line svg{flex:none;width:16px;height:16px}
+.ct-line{display:flex;align-items:center;gap:6px;font-size:var(--f-12);color:var(--ink-2);margin:0 0 8px}.ct-line svg{flex:none;width:16px;height:16px}
 .ct-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
 .ct-ok{background:var(--ok)}.ct-wait{background:var(--warn)}.ct-none{background:var(--ink-3)}.ct-dnc{background:var(--bad)}
 .pe-row{display:flex;align-items:center;gap:8px}
@@ -4189,7 +4193,7 @@ function _setupChecklistHtml(st, opts) {
     const gen = c.state === 'fix' && c.generate && opts.generate
       ? (SETUP.generated[c.id]
           ? `<div class="setup-gen"><code>${esc(SETUP.generated[c.id])}</code><button class="btn btn-secondary btn-sm" onclick="copyText(SETUP.generated['${esc(c.id)}'])">Copy</button></div>`
-          : `<button class="btn btn-secondary btn-sm" onclick="setupGenerate('${esc(c.id)}')">Generate</button>`)
+          : `<button class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="setupGenerate('${esc(c.id)}')">Generate</button>`)
       : '';
     const fix = c.fix ? `<div class="help-text">${esc(c.fix).replace(/\n/g, '<br>')}</div>` : '';
     const link = c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.linkLabel || 'Setup guide')}</a>` : '';
@@ -5543,7 +5547,7 @@ function renderConnectView() {
       <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}
     </div>` : ''}
     ${dChips ? `<div class="filter-row" role="group" aria-label="Filter by gender">
-      <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}
+      <span class="fl-lbl">Gender:</span>${dChips}
     </div>` : ''}`;
 
   if (!visLeaders.length) {
@@ -6235,7 +6239,7 @@ function _prayersHtml(list) {
   let filterHtml = '';
   if (vgOn) filterHtml += _vgBar();
   else if (prGrades.length) filterHtml += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}<button class="fc ${!_prayerFilter.grade ? 'on' : ''}" onclick="setPrayerFilter('grade',null)">All</button></div>`;
-  if (prGenders.length) filterHtml += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${dChips}<button class="fc ${!_prayerFilter.gender ? 'on' : ''}" onclick="setPrayerFilter('gender',null)">All</button></div>`;
+  if (prGenders.length) filterHtml += `<div class="filter-row"><span class="fl-lbl">Gender:</span>${dChips}<button class="fc ${!_prayerFilter.gender ? 'on' : ''}" onclick="setPrayerFilter('gender',null)">All</button></div>`;
 
   const body = _prayerCache.length
     ? filterHtml + _prayerSection('open', 'Open', open) + _prayerSection('answered', 'Answered', answered) +
@@ -6411,13 +6415,13 @@ async function _markPrayerOpen(id) {
 }
 
 // Sections: Rising / Mixed (one stream up, one down) / Declining / Stopped (neither this term).
-// L4 T7: the Health view's sections (attendQual categories, HC-?4 A), worst first; Stable folded.
+// L4 T7: the Health view's sections (attendQual categories, HC-?4 A). Operator 2026-12-07: best first, all folded (open while searching).
 const AR_SEC = [
-  ['stopped', 'Stopped'],
-  ['declining', 'Declining'],
-  ['mixed', 'Mixed'],
-  ['rising', 'Rising'],
   ['stable', 'Stable'],
+  ['rising', 'Rising'],
+  ['mixed', 'Mixed'],
+  ['declining', 'Declining'],
+  ['stopped', 'Stopped'],
 ];
 
 // ============================================================
@@ -6492,7 +6496,7 @@ function studentRow(s, mode, opts) {
     const part = (w, a, t, pa, pt) => `${w} ${frac(a, t)}${was ? `, was ${frac(pa, pt)}` : ''}`;
     const sub = part(svc, s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal) + (lg ? ' · ' + part(lgW, s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal) : '');
     cls = 'srow two' + wrap;
-    inner = `<span class="s-nm">${nm}<span class="s-sub">${esc(sub)}</span></span><span></span>`;
+    inner = `<span class="s-nm"><span class="s-t">${nm}</span><span class="s-sub">${esc(sub)}</span></span><span></span>`;
   }
   const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phoneMsg')}</button>` : '';
   return `<div class="srow-w"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
@@ -6667,7 +6671,7 @@ function _stuResultsHtml() {
     for (const s of vis) (sec[attendQual(s).category] ||= []).push(s);
     return AR_SEC.filter(([k]) => sec[k]).map(([k, label]) => {
       const items = sec[k].sort((a, b) => (a.firstName || '').localeCompare(b.firstName || ''));
-      return `<details class="stu-sec"${k === 'stable' && !_sS.search ? '' : ' open'}><summary class="sh">${esc(label)} (${items.length})</summary>${studentListHtml(items, 'reason')}</details>`;
+      return `<details class="stu-sec"${_sS.search ? ' open' : ''}><summary class="sh">${esc(label)} (${items.length})</summary>${studentListHtml(items, 'reason')}</details>`;
     }).join('');
   }
   // All: the attended list, then the never-came fold (HC-?5 B, RW-Q6): searchable, out of the count, never "Stopped" (HC-B2).
@@ -6680,7 +6684,7 @@ function _stuCount() { return _stuView() === 'all' ? `${_visStudents().length} o
 function renderStudentView() {
   const u = S.user, v = _stuView();
   const seg = (k, label) => `<button type="button" aria-pressed="${v === k}" onclick="_stuSetView('${k}')">${label}</button>`;
-  let body = `<div class="ph" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ph-title">Students</div>${_gsBar('students')}<span style="margin-left:auto">${_smsTplBtn()}</span></div>
+  let body = `<div class="ph stu-ph"><div class="ph-title">Students</div><span>${_smsTplBtn()}</span>${_gsBar('students')}</div>
     <div class="gs-seg view" role="group" aria-label="View">${seg('mine', 'My connections')}${seg('health', 'Health')}${seg('all', 'All')}</div>`;
   if (v === 'mine' && u.role !== 'leader') {
     const leaders = Cache.getStale('/leaders') || [], cur = _stuLeaderId();
@@ -6688,7 +6692,7 @@ function renderStudentView() {
   }
   body += `<div class="sbar"><input id="stu-search" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search students by name" placeholder="Search by name…" value="${esc(_sS.search)}" oninput="studSearch(this.value)"></div>`;
   // Scope (L1-SPA S4): gender chips only for a login that sees every quad; a quad or quad oversight login is one gender.
-  if (_seesAll(u)) body += `<div class="filter-row"><span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Gender:</span>${['female', 'male'].map(g => `<button type="button" class="fc ${_sS.df.has(g) ? 'on' : ''}" aria-pressed="${_sS.df.has(g)}" onclick="toggleSF('d','${g}')">${g === 'female' ? 'Female' : 'Male'}</button>`).join('')}</div>`;
+  if (_seesAll(u)) body += `<div class="filter-row"><span class="fl-lbl">Gender:</span>${['female', 'male'].map(g => `<button type="button" class="fc ${_sS.df.has(g) ? 'on' : ''}" aria-pressed="${_sS.df.has(g)}" onclick="toggleSF('d','${g}')">${g === 'female' ? 'Female' : 'Male'}</button>`).join('')}</div>`;
   body += `<div class="ph-sub" id="stu-count">${_stuCount()}</div><div id="stu-results">${_stuResultsHtml()}</div>`;
   if (u.role === 'admin') body += `<div id="stu-grad">${_stuGradHtml(_sS.grad)}</div>`;
   // L4 T10: list and pane side by side from 1024 (.stu-two); the pane keeps its student across repaints of this page.
@@ -6894,12 +6898,12 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
 
     ${two ? '</div><div>' : ''}<div class="sh">Leader assignments</div>
     <div style="margin-bottom:${canEdit?'8px':'14px'}">${assignedHtml}</div>
-    ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_sdChange('${s.id}')">Change leaders</button>
-    <div id="sd-chg"${chgOpen ? '' : ' hidden'}><input id="sd-lq" aria-label="Search a leader to assign" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:8px 0 6px;font-size:var(--f-13)">
+    ${canEdit ? `<div id="sd-chg"${chgOpen ? '' : ' hidden'}><input id="sd-lq" aria-label="Search a leader to assign" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:8px 0 6px;font-size:var(--f-13)">
     <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div></div>` : ''}
     ${two ? '</div></div>' : ''}
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:var(--s3)">
+      ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_sdChange('${s.id}')">Change leaders</button>` : ''}
       ${_prayersOn() ? `<button class="btn btn-secondary btn-sm" onclick="openPrayerModal('${s.id}')">${icS('plus')} Prayer</button>` : ''}
       ${inPane ? '<button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="_stuPaneClose()">Close</button>' : '<button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="closeModal()">Close</button>'}
     </div>`;
@@ -19365,7 +19369,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v195';
+const BUILD = 'ysc-v196';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
