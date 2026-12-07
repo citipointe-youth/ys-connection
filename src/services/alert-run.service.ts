@@ -56,6 +56,13 @@ export interface AlertRunDeps {
   clock?: () => number;
 }
 
+/** Subs of active users with notice:alerts AND intake:admin, leader picked or not (the consent prompts, the auto run's pushes). */
+export function adminSubs(subs: NoticePushSub[], users: User[]): NoticePushSub[] {
+  const userById = new Map(users.map((u) => [u.id, u]));
+  return subs.filter((s) => { const u = userById.get(s.userId);
+    return !!u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') && can(u as unknown as Actor, 'intake:admin'); });
+}
+
 export type AlertRun = { run(now: Date, which: AlertKindName[], due?: Due[]): Promise<Partial<Record<AlertKindName, Counts>>> };
 
 export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
@@ -94,8 +101,7 @@ export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
         return u && u.status === 'active' && u.role === 'leader' && !!s.leaderId && s.leaderId === u.leaderId && activeLeaders.has(s.leaderId)
           && receivesAlertKind(u, 'newp_assign') ? [{ ...s, user: u }] : [];
       });
-      const admins = subs.filter((s) => { const u = userById.get(s.userId);
-        return !!u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') && can(u as unknown as Actor, 'intake:admin'); });
+      const admins = adminSubs(subs, users);
 
       let failedAll = 0;
       for (const k of todo) {
