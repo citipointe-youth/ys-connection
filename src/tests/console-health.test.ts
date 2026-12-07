@@ -1,6 +1,6 @@
 // Rev 32 (admin handover Y1-5): the pure health flags shared by sweepStale and the health push.
 import { describe, it, expect } from 'vitest';
-import { FRIDAY_STALE_MS, FUTURE_SKEW_MS, consoleHealthFlags, newestConsole, liveHealth } from '../services/console-health';
+import { FRIDAY_STALE_MS, FUTURE_SKEW_MS, consoleHealthFlags, newest, liveHealth } from '../services/console-health';
 import type { ConsoleRow } from '../core/link-types';
 import type { ConsoleHealth } from '../core/link-contract';
 
@@ -70,20 +70,22 @@ describe('consoleHealthFlags', () => {
   });
 });
 
-describe('newestConsole and liveHealth', () => {
+describe('newest and liveHealth', () => {
   it('two consoles: the newest by lastSeenAt supplies the flags; a stale rev-31 one never does', () => {
     const bad: ConsoleHealth = { update: { ok: false, at: ago(H), code: 'broken' } };
     const stale31 = con(bad, { consoleId: 'a', linkRev: 31, lastSeenAt: ago(3 * H) });
     const fresh32 = con({ update: { ok: true, at: ago(H), code: null } }, { consoleId: 'b', lastSeenAt: ago(60_000) });
-    expect(newestConsole([stale31, fresh32])?.consoleId).toBe('b');
-    expect(consoleHealthFlags(newestConsole([stale31, fresh32]), NOW).codes).toEqual(none);
+    expect(newest([stale31, fresh32])?.consoleId).toBe('b');
+    expect(consoleHealthFlags(newest([stale31, fresh32]), NOW).codes).toEqual(none);
     const fresh31 = con(bad, { consoleId: 'c', linkRev: 31, lastSeenAt: ago(1000) }); // rolled back: newest, so no codes even though an older rev-32 row had one
     const old32 = con(bad, { consoleId: 'd', lastSeenAt: ago(2 * H) });
-    expect(consoleHealthFlags(newestConsole([old32, fresh31]), NOW).codes).toEqual(none);
-    expect(newestConsole([])).toBeNull();
+    expect(consoleHealthFlags(newest([old32, fresh31]), NOW).codes).toEqual(none);
+    expect(newest([])).toBeNull();
   });
   it('liveHealth: null below rev 32', () => {
     expect(liveHealth(con({ mail: null }, { linkRev: 31 }))).toBeNull();
     expect(liveHealth(con({ mail: null }))).toEqual({ mail: null });
+    expect(liveHealth(con({}))).toBeNull(); // R-L1 M4: a block whose every member failed validation is no report
+    expect(liveHealth(con({ mail: undefined }))).toBeNull();
   });
 });

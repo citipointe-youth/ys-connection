@@ -3,7 +3,7 @@
 // no Friday run this week); digest and update failures stay in the Error log. Fixed text only, never a name.
 import type { AlertItem, AlertKind } from './alert-run.service';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
-import { consoleHealthFlags, newestConsole } from './console-health';
+import { consoleHealthFlags, newest } from './console-health';
 
 const OPEN = 'Open Admin > Is it working?';
 
@@ -14,7 +14,7 @@ export function makeHealthKind(deps: { link: Pick<ILinkRepository, 'listConsoles
       // Nobody to tell: no items, so claimOnce never burns a key (a later admin still gets it).
       if (!ctx.admins.length) return { skipped: null, items: [] };
       // ponytail: claims prune after 30 days, so a problem lasting longer pushes again about monthly; fine.
-      const { codes, keys } = consoleHealthFlags(newestConsole(await deps.link.listConsoles()), ctx.now);
+      const { codes, keys } = consoleHealthFlags(newest(await deps.link.listConsoles()), ctx.now);
       const item = (key: string, title: string, body: string): AlertItem =>
         ({ key, leaderId: '', once: true, subs: ctx.admins, payload: { title, body, tag: `health:${key}` } });
       const items: AlertItem[] = [];
