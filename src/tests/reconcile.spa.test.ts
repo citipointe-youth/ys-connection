@@ -46,3 +46,27 @@ describe('elWho runs', () => {
     expect(shown).not.toContain('<img');
   });
 });
+
+describe('T10 Who? > Match on unmatched roster students', () => {
+  it('each unmatched name gets a Match button and one help line sits under the list; Match opens the Unmatched filter', async () => {
+    const env: any = { calls: [] as string[] };
+    (globalThis as any).__t10 = env;
+    const { elWho, elMatch } = loadFns(['elWho', 'elMatch', 'esc'], `
+      var _elRs = []; var LINK = {}; var __e = globalThis.__t10;
+      function _elRsBtn() { return ''; } function fmtDay() { return ''; } function toast() {}
+      function _lkAdmFresh() { return { mf: 'manual' }; }
+      function closeModal() { __e.calls.push('close'); } function go(p) { __e.calls.push('go:' + p + ':' + LINK.adm.mf); }
+      function modal(h) { __e.shown = h; }
+      const API = { fresh: async () => ({ checkins: [], unmatched: [{ name: 'Sample <b>Dummyton</b>', grade: 9 }, { name: 'Codeman', grade: null }], lifegroups: [], members: [], noId: [] }) };
+    `, ['elWho', 'elMatch']);
+    await elWho('recon-unmatched');
+    expect((env.shown.match(/>Match<\/button>/g) || []).length).toBe(2);
+    expect(env.shown).toContain('btn btn-secondary btn-sm');
+    expect(env.shown).toContain('Match pairs them with a YS student, or creates one.');
+    expect(env.shown).not.toContain('<b>Dummyton');
+    elMatch();
+    expect(env.calls).toEqual(['close', 'go:link-admin:none']);
+    await elWho('recon-checkins');
+    expect(env.shown).not.toContain('Match pairs them');
+  });
+});

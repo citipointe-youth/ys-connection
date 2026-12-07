@@ -2,7 +2,7 @@
 // module or is Core. CG3 = with every non-core module off, each role's nav is the Core set. (CG2 and the console parts of CG3 are the console's.)
 import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml } from './helpers/extract-fn';
-import { navWithModules } from './helpers/module-off';
+import { navWithModules, dropQuadTrends } from './helpers/module-off';
 import { MinistryConfigSchema } from '../core/ministry-config';
 import { MODULE_TREE } from '../core/module-tree';
 import OWNERS from './fixtures/module-owners.json';
@@ -46,7 +46,7 @@ describe('CG3 (YS) every non-core module off leaves the Core nav', () => {
   const d = MinistryConfigSchema.parse({}).modules as Record<string, unknown>;
   const allOff = Object.fromEntries(MODULE_TREE.map((n) => [n.key, typeof d[n.key] === 'boolean' ? false : 'off']));
   it.each(ROLES)('%s: every nav, bottom bar, More, quick and admin-tab id is Core', (role) => {
-    const base = navWithModules(role), off = navWithModules(role, allOff);
+    const base = dropQuadTrends(navWithModules(role)), off = navWithModules(role, allOff); // T4: Trends moves between More and the bar for a quad
     for (const [surface, ids] of Object.entries(off)) {
       expect(ids.filter((i) => !CORE.includes(i)), `${role} ${surface}`).toEqual([]);
       // nothing Core went with them (More alone goes when it would be empty)
