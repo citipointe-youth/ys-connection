@@ -552,8 +552,38 @@ describe('autoMatch (contract 6)', () => {
     const roster = [ros(1, 'Alex', 'Sample', 'male', { active: false, match: 'none', consent: 'contact' }),
       ros(2, 'Other', 'Name', 'male', { studentId: 's1', match: 'manual' })];
     expect(autoMatch(roster, [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
-    expect(autoMatch([ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: 's1', match: 'auto', consent: 'ok' })],
-      [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: null, match: 'none' }]);
+    expect(autoMatch([ros(1, 'Alex', 'Sample', 'male', { active: false, studentId: 's1', match: 'auto', consent: 'ok' }),
+      ros(2, 'Alex', 'Sample', 'female')], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: null, match: 'none' }]);
+  });
+  // Tom 2026-12-07: a student row that dropped off the console's roster (not seen in 182 days, or no Youth demographic) still links,
+  // so its consent reaches YS: exactly one free YS student with the same name, gender and grade, no ACTIVE row with the name,
+  // and no other inactive student row with it. Fail closed otherwise; an active row wins.
+  describe('inactive student rows (Tom 2026-12-07)', () => {
+    const off = (n: number, over: Partial<LinkRosterRow> = {}) => ros(n, 'Alex', 'Sample', 'male', { active: false, ...over });
+    it('links when one free student fits name, gender and grade', () => {
+      expect(autoMatch([off(1)], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: 's1', match: 'auto' }]);
+      expect(autoMatch([off(1, { match: 'ambiguous' })], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(1), studentId: 's1', match: 'auto' }]);
+    });
+    it('keeps its auto student while no active row has the name', () => {
+      expect(autoMatch([off(1, { studentId: 's1', match: 'auto' })], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+    });
+    it('never links on a grade, gender or name miss, a second fitting student, a held student, or a second inactive row', () => {
+      expect(autoMatch([off(1)], [stu('s1', 'Alex', 'Sample', 'male', 10)])).toEqual([]);
+      expect(autoMatch([off(1, { grade: null })], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+      expect(autoMatch([off(1)], [stu('s1', 'Alex', 'Sample', 'female')])).toEqual([]);
+      expect(autoMatch([off(1)], [stu('s1', 'Alex', 'Sample', 'male'), stu('s2', 'Alex', 'Sample', 'male')])).toEqual([]);
+      expect(autoMatch([off(1), ros(2, 'Other', 'Name', 'male', { studentId: 's1', match: 'manual' })], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+      expect(autoMatch([off(1), off(2)], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+    });
+    it('never for a leader, an ignored or manual row, or a graduated student', () => {
+      expect(autoMatch([off(1, { kind: 'leader' })], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+      expect(autoMatch([off(1, { match: 'ignored' })], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([]);
+      expect(autoMatch([off(1)], [{ ...stu('s1', 'Alex', 'Sample', 'male'), graduatedAt: '2026-11-01' }])).toEqual([]);
+    });
+    it('an active row with the name wins, whatever order the rows come in', () => {
+      expect(autoMatch([off(1), ros(2, 'Alex', 'Sample', 'male')], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(2), studentId: 's1', match: 'auto' }]);
+      expect(autoMatch([ros(2, 'Alex', 'Sample', 'male'), off(1)], [stu('s1', 'Alex', 'Sample', 'male')])).toEqual([{ personId: U(2), studentId: 's1', match: 'auto' }]);
+    });
   });
   it('a student already linked to another roster row is not offered again', () => {
     const roster = [ros(1, 'Other', 'Name', 'male', { studentId: 's1', match: 'manual' }), ros(2, 'Alex', 'Sample', 'male')];

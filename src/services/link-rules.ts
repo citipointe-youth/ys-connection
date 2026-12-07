@@ -473,7 +473,8 @@ export const OFF_ROSTER_MIN_ACTIVE = 20;
  */
 export function offRoster<S extends MatchStudent>(pushed: boolean, roster: LinkRosterRow[], students: S[]): { rows: S[]; held: boolean } {
   if (!pushed || roster.filter((r) => r.active && r.kind === 'student').length < OFF_ROSTER_MIN_ACTIVE) return { rows: [], held: true };
-  const linked = new Set(roster.map((r) => r.studentId));
+  // Tom 2026-12-07: an inactive non-DNC auto row (autoMatch's off-roster link) does not count as on the roster.
+  const linked = new Set(roster.filter((r) => r.active || r.match !== 'auto' || isDnc(r.consent)).map((r) => r.studentId));
   const named = new Set(roster.filter((r) => r.active).map((r) => nameKey(r.firstName, r.lastName)));
   const current = students.filter((s) => !s.graduatedAt);
   const rows = current.filter((s) => !linked.has(s.id) && !named.has(nameKey(s.firstName, s.lastName)));
@@ -506,6 +507,10 @@ export function genderFixes<S extends MatchStudent>(roster: LinkRosterRow[], stu
  * name + gender only (not grade: an inactive row's grade is stale) when exactly one free student fits, even if an active roster row
  * has the same name key (IA-88: the student stays held by a DNC row); while a none/ambiguous DNC row has the name key, an active
  * row with that key is never auto-matched (Y5-S2, fail closed).
+ * Tom 2026-12-07 (no consent mark): a non-DNC inactive student row (off the console's roster: not seen in 182 days, or no
+ * Youth demographic) keeps its auto student while no ACTIVE row has the name key, and a none/ambiguous one links, after
+ * the active rows, when it is the only inactive student row with the key and exactly one free student fits name, gender
+ * and grade. An active same-name row releases it (APP-11 B); an admin's manual match of another row releases it too.
  */
 export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): MatchChange[] {
   const studentIds = new Set(students.map((s) => s.id));
@@ -525,11 +530,14 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
     rosterKeyCount.set(k, (rosterKeyCount.get(k) ?? 0) + 1);
     rosterKeyGrade.set(`${k}|${r.grade}`, (rosterKeyGrade.get(`${k}|${r.grade}`) ?? 0) + 1);
   }
+  const offKeyCount = new Map<string, number>(); // inactive student rows per name key
+  for (const r of roster) if (!r.active && r.kind === 'student') { const k = nameKey(r.firstName, r.lastName); offKeyCount.set(k, (offKeyCount.get(k) ?? 0) + 1); }
+  const offStudent = (r: LinkRosterRow) => !r.active && r.kind === 'student' && !dncHold(r) && !rosterKeyCount.has(nameKey(r.firstName, r.lastName));
   const state = roster.map((r) => {
     let studentId = r.studentId;
     let match = r.match;
     if (studentId && !studentIds.has(studentId)) { studentId = null; match = 'none'; }
-    if (!eligible(r) && !dncHold(r) && (match === 'auto' || match === 'ambiguous')) { studentId = null; match = 'none'; }
+    if (!eligible(r) && !dncHold(r) && (match === 'auto' || match === 'ambiguous') && !(offStudent(r) && match === 'auto' && studentId)) { studentId = null; match = 'none'; }
     return { r, studentId, match };
   });
   // Students another row still points at (the unique index allows one person per student).
@@ -561,6 +569,15 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
       else if (hits.length === 1) { studentId = hits[0]!.id; match = 'auto'; taken.add(studentId); }
       else { studentId = null; match = 'none'; }
     }
+    x.studentId = studentId; x.match = match;
+  }
+  for (const x of state) { // Tom 2026-12-07: inactive student rows, after every active row has had its pick
+    const r = x.r, k = nameKey(r.firstName, r.lastName);
+    if (!offStudent(r) || x.studentId || x.match !== 'none' || dncKeys.has(k) || offKeyCount.get(k) !== 1 || r.grade == null) continue;
+    const hits = (byKey.get(k) ?? []).filter((s) => genderFits(r.gender, s.gender) && s.grade === r.grade);
+    if (hits.length === 1 && !taken.has(hits[0]!.id)) { x.studentId = hits[0]!.id; x.match = 'auto'; taken.add(x.studentId); }
+  }
+  for (const { r, studentId, match } of state) {
     if (studentId !== r.studentId || match !== r.match) changes.push({ personId: r.personId, studentId, match });
   }
   return changes;

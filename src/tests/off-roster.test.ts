@@ -44,6 +44,11 @@ describe('offRoster', () => {
     expect(rows.held).toBe(false);
     expect(rows.rows.map((s) => s.id)).toEqual(['c', 'd', 'e']);
   });
+  it('Tom 2026-12-07: a student auto-linked to an inactive row is still off the roster; a DNC or hand-set inactive holder still hides it', () => {
+    const roster = [...filler(), row('Amy', { active: false, studentId: 'a', match: 'auto' }), row('Ben', { active: false, studentId: 'b', match: 'auto', consent: 'contact' }),
+      row('Cal', { active: false, studentId: 'c', match: 'manual' }), row('Dee'), row('Eve')];
+    expect(offRoster(true, roster, ok).rows.map((s) => s.id)).toEqual(['a']);
+  });
   it('holds with no push, or a small roster', () => {
     expect(offRoster(false, filler(), ok)).toEqual({ rows: [], held: true });
     expect(offRoster(true, [], ok)).toEqual({ rows: [], held: true });
