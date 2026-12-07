@@ -1,4 +1,5 @@
 // link.service (lane D, plan Tasks D1–D6; spec 2026-10-12-elvanto-link-app-design.md §6, §8.2, §9.1).
+import type { ConsoleHealth } from '../core/link-contract';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { makeSyncService } from '../services/sync.service';
 import { makeLinkService, stepHidden, LINK_RATE_MAX, LINK_RATE_WINDOW_MS, type LinkService } from '../services/link.service';
@@ -1962,5 +1963,58 @@ describe('L5 T7: createStudents and setMatch match new people', () => {
       { takenAt: '2026-10-16T09:30:00.000Z', consoleId: CONSOLE });
     expect((await h.svc.createStudents(ADMIN, { personIds: [P_NIA] })).created).toBe(1);
     expect(rematch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('rev 32 status: health and consoleVersion (admin only)', () => {
+  const HEALTH: ConsoleHealth = { lastFriday: { at: '2026-12-04T11:10:00.000Z', outcome: 'done' as const, code: null }, digest: null,
+    mail: { ok: true, at: '2026-12-07T21:15:00.000Z', code: null, since: null }, update: null };
+  const claimAs = (h: Awaited<ReturnType<typeof setup>>, consoleId: string, linkRev: number, health: ConsoleHealth | undefined, version = '11.1@abc1234') =>
+    h.link.claim({ console: { consoleId, label: 'Office PC', contractVersion: 1, consoleVersion: version, inWindow: true, pollSeconds: 60, capabilities: CAPS, linkRev,
+      ...(health ? { health } : {}) }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+  it('admin gets health and consoleVersion', async () => {
+    const h = await setup('on', { console: false });
+    await claimAs(h, CONSOLE, 32, HEALTH);
+    const s = await h.svc.status(ADMIN);
+    expect(s.health).toEqual(HEALTH);
+    expect(s.consoleVersion).toBe('11.1@abc1234');
+  });
+  it('oversight, quad and leader get neither', async () => {
+    const h = await setup('on', { console: false });
+    await claimAs(h, CONSOLE, 32, HEALTH);
+    for (const a of [OVERSIGHT, QUAD, LEADER]) {
+      const s = await h.svc.status(a);
+      expect(s, a.role).not.toHaveProperty('health');
+      expect(s, a.role).not.toHaveProperty('consoleVersion');
+    }
+  });
+  it('health is null while the newest console\'s linkRev < 32 (a rolled-back console); consoleVersion still shows', async () => {
+    const h = await setup('on', { console: false });
+    await claimAs(h, CONSOLE, 32, HEALTH);
+    await claimAs(h, CONSOLE, 31, undefined); // rolled back: the stored rev-32 report stays in the row but must not stay live
+    const s = await h.svc.status(ADMIN);
+    expect(s.health).toBeNull();
+    expect(s.consoleVersion).toBe('11.1@abc1234');
+  });
+  it('two consoles: the newest by lastSeenAt supplies both fields', async () => {
+    const h = await setup('on', { console: false });
+    h.clock.now = new Date(NOW.getTime() - 60_000);
+    await claimAs(h, CONSOLE2, 32, { ...HEALTH, mail: { ok: false, at: '2026-12-07T21:15:00.000Z', code: 'auth', since: '2026-12-07T21:15:00.000Z' } }, '11.1@old0000');
+    h.clock.now = NOW;
+    await claimAs(h, CONSOLE, 32, HEALTH, '11.1@new1111');
+    const s = await h.svc.status(ADMIN);
+    expect(s.health).toEqual(HEALTH);
+    expect(s.consoleVersion).toBe('11.1@new1111');
+  });
+  it('no console: both null', async () => {
+    const h = await setup('on', { console: false });
+    const s = await h.svc.status(ADMIN);
+    expect(s.health).toBeNull();
+    expect(s.consoleVersion).toBeNull();
+  });
+  it('a rev 32 console that has not reported health: null', async () => {
+    const h = await setup('on', { console: false });
+    await claimAs(h, CONSOLE, 32, undefined);
+    expect((await h.svc.status(ADMIN)).health).toBeNull();
   });
 });
