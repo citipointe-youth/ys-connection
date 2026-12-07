@@ -9156,6 +9156,10 @@ function _setupRiskyDiff(saved, draft) {
   if (prayers(s) !== prayers(d)) out.push('modules.prayers');
   for (const k of ['oversight', 'quad', 'leader']) if (role(s, k) && !role(d, k)) out.push('roles.' + k);
   if (intake(s) && !intake(d)) out.push('modules.intakeAdmin');
+  // C10: auto-run writes to Elvanto with nobody tapping, so turning it on or moving its time or text asks first.
+  const ar = (c, k) => (c.autoRun && c.autoRun[k]) || {};
+  if ((ar(s, 'save').at || null) !== (ar(d, 'save').at || null) || !!ar(s, 'save').text !== !!ar(d, 'save').text) out.push('autoRun.save');
+  if ((ar(s, 'record').at || null) !== (ar(d, 'record').at || null)) out.push('autoRun.record');
   return out;
 }
 function confirmSaveMinistrySetup() {
@@ -9184,6 +9188,12 @@ function confirmSaveMinistrySetup() {
   }).filter(Boolean);
   if (offs.length) risky += red(`This switches off ${offs.length > 1 ? offs.slice(0, -1).join(', ') + ' and ' + offs[offs.length - 1] : offs[0]}. Turning the role back on does not switch them back on.`);
   if (diff.includes('modules.intakeAdmin')) risky += red('Turning Intakes off deletes waiting intake rows.');
+  const arS = (draft.autoRun && draft.autoRun.save) || {}, arR = (draft.autoRun && draft.autoRun.record) || {};
+  if (diff.includes('autoRun.save')) {
+    if (arS.at) risky += red(esc('Auto-save writes to Elvanto every Friday at ' + arS.at + ' with nobody tapping. ' + IK_UNDO + (arS.text ? ' It also texts parents.' : '')));
+    else if (((saved.autoRun || {}).save || {}).at) risky += '<div class="alert al-warn" style="margin-bottom:10px">Auto-save turns off.</div>';
+  }
+  if (diff.includes('autoRun.record') && arR.at) risky += red(esc('Auto-record records consent every Friday at ' + arR.at + ' with nobody tapping. ' + IK_UNDO));
   if (!risky) { saveMinistrySetup(false); return; } // VA-B4: no risk, no sheet
   modal(`<div class="mo-title">Save Youth Setup?</div>
     ${risky}
