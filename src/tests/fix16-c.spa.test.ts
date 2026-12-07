@@ -52,9 +52,9 @@ describe('fix16 lane C', () => {
   });
 
   describe('GAP-1: Check-in tile on Home on a service day', () => {
-    const tile = (on: boolean, today: string, dow = 5) => new Function('_linkOn', '_lkSvcDay', '_serviceDow', 'icN', 'esc',
+    const tile = (on: boolean, today: string, dow = 5, nav: any[] = []) => new Function('_linkOn', '_lkSvcDay', '_serviceDow', 'icN', 'esc', 'bottomNavItems',
       `${fn('_homeCheckinTile')}; return _homeCheckinTile();`)(
-      (f: string) => on && f === 'checkin', () => today, () => dow, (k: string) => `<i ${k}>`, (s: string) => s);
+      (f: string) => on && f === 'checkin', () => today, () => dow, (k: string) => `<i ${k}>`, (s: string) => s, () => nav);
     it('shows on the service day when check-in is allowed', () => {
       const h = tile(true, '2026-10-16'); // a Friday
       expect(h).toContain("go('link-checkin')");
@@ -65,9 +65,21 @@ describe('fix16 lane C', () => {
       expect(tile(false, '2026-10-16')).toBe('');
       expect(tile(true, '2026-10-15', 4)).toContain('Check-in'); // follows serviceDayOfWeek
     });
-    it('Home renders it', () => {
-      expect(fn('_renderHomeInner')).toContain('_homeCheckinTile()');
-      expect(fn('renderLeaderHome')).toContain('_homeCheckinTile()');
+    it('T8: gone when the bottom nav already has Check-in', () => {
+      expect(tile(true, '2026-10-16', 5, [{ id: 'link-checkin' }])).toBe('');
+      expect(tile(true, '2026-10-16', 5, [{ id: 'home' }])).toContain('Check-in');
+    });
+    it('T7: Home draws the 3-column tiles row (Lifegroup report, Flow steps not for a leader)', () => {
+      expect(fn('_homeTilesRow')).toContain('_homeCheckinTile()');
+      expect(fn('_renderHomeInner')).toContain('_homeTilesRow(u)');
+      expect(fn('renderLeaderHome')).toContain('_homeTilesRow(u)');
+      const row = (role: string, on: string[]) => new Function('_busHomeTile', '_linkOn', '_homeCheckinTile', 'icN', 'esc', 'L',
+        `${fn('_homeTilesRow')}; return _homeTilesRow({ role: '${role}' });`)(
+        () => '<div data-home="bus"></div>', (f: string) => on.includes(f), () => '', () => '', (s: string) => s, () => 'Lifegroup');
+      const a = row('admin', ['lifegroupReport', 'flows']);
+      expect(a).toContain("go('link-groups')"); expect(a).toContain("go('link-flows')"); expect(a).toContain('data-home="bus"');
+      const l = row('leader', ['lifegroupReport', 'flows']);
+      expect(l).toContain("go('link-groups')"); expect(l).not.toContain("go('link-flows')");
     });
   });
   describe('OP-1: Setup "Inactive leaders" fold-out keeps its open state across repaints', () => {

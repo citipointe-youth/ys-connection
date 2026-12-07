@@ -16,7 +16,8 @@ describe('L4 T11 calm Home', () => {
   it('flat hero, Trends icon-only, grade control inside the hero', () => {
     expect(HOME).not.toContain('linear-gradient(150deg');
     expect(HOME).toContain('<div class="hero">');
-    expect(HOME).toMatch(/aria-label="Trends"[^>]*>\$\{icS\('chart'\)\}<\/button>/);
+    expect(HOME).not.toContain('u.displayName');
+    expect(HOME).toMatch(/onclick="go\('trends'\)"[^>]*>Trends ›<\/button>/); // T1: text button beside Prev term
     const hero = HOME.slice(HOME.indexOf('<div class="hero">'), HOME.indexOf('/*NEWP-HOOK*/'));
     expect(hero).toContain("_gsBar('home')");
   });

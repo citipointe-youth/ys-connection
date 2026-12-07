@@ -90,6 +90,7 @@
 .call-row>.btn{justify-content:center}
 .hero{background:var(--navy);color:var(--surface);border-radius:var(--r-lg);padding:var(--s4);margin-bottom:var(--s3)}
 .hero th{color:var(--surface);opacity:1;font-weight:600}
+.hero .gs-seg{margin:0 0 var(--s2)}
 .hero .gs-seg button{background:transparent;color:var(--surface);border-color:var(--ink-3)}
 .hero .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);color:var(--accent);border-color:var(--accent-tint)}
 .att-tbl{width:100%;border-collapse:collapse;font-size:var(--f-15);font-variant-numeric:tabular-nums}
@@ -626,7 +627,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   .bot-nav{padding:2px 0 calc(2px + var(--safe-b))}
   .bot-nav>button{flex-direction:row;justify-content:center;gap:5px;min-height:40px;padding:2px}
   :root{--nav-h:40px} /* .pg clears 40 + 12 = 52px here */
-  .bus-tile{padding-block:4px} /*BUS-HOOK*/
+  .bus-tile{min-height:0;padding-block:4px} /*BUS-HOOK*/
 }
 @media(pointer:fine){.fc,.tbbtn,.btn-icon{min-height:32px;min-width:32px}}
 @media(pointer:coarse){
@@ -711,10 +712,11 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 /* ── CA MODULE CSS END ── */
 
 /* ── BUS MODULE CSS ── */
-.bus-tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:6px 12px;display:flex;align-items:center;gap:10px;margin-bottom:8px;cursor:pointer} /* 14 Nov 2026: more compact, smaller gaps (was 10px 14px, 16px) */
+.home-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}.home-tiles>div{display:flex}.home-tiles .bus-tile{flex:1;margin-bottom:0}
+.bus-tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:10px 8px;min-height:84px;display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center;gap:4px;margin-bottom:8px;cursor:pointer} /* 14 Nov 2026: more compact, smaller gaps (was 10px 14px, 16px) */
 .bus-tile .bt-ic{width:24px;height:24px;border-radius:8px;background:var(--accent-tint);color:var(--accent-press);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.bus-tile .bt-label{font-size:14.5px;font-weight:700;flex:1}
-.bus-tile .bt-count{font-size:11.5px;color:var(--ink-2);font-weight:600;text-align:right;white-space:nowrap}
+.bus-tile .bt-label{font-size:13.5px;font-weight:700}
+.bus-tile .bt-count{font-size:11.5px;color:var(--ink-2);font-weight:600;text-align:center}
 .bus-head-act{display:flex;align-items:center;gap:6px;flex-shrink:0}
 /* impeccable 2026-10-24 #6: the header row wraps, so the admin's Bus settings gear stays on screen at 390 and 360px. */
 .bus-head{flex-wrap:wrap}.bus-head .bus-head-act{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
@@ -1144,6 +1146,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .lk-hint-kb{font-size:var(--f-12);color:var(--ink-2)}
 .np-hero{margin-bottom:var(--s3)}
 .np-q{display:flex;align-items:center;gap:var(--s2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-grid{display:grid;grid-template-columns:max-content auto auto;column-gap:var(--s3);white-space:nowrap}.np-grid .np-q{display:contents}.np-grid .np-q>*{overflow:hidden;text-overflow:ellipsis}.home-bd{margin-top:var(--s2)}.home-bd .card{margin-bottom:4px}
 .np-ban{position:fixed;left:var(--s4);right:var(--s4);bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));z-index:250;display:flex;align-items:center;gap:var(--s3);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:var(--s2) var(--s3)}
 @media(max-width:1023.98px){.np-ban{max-width:648px;margin-inline:auto}} /* step 7 re-run: the Let go bar matches the 680 column at 820 */
 @media(min-width:1024px){.np-ban{bottom:calc(24px + var(--kb,0px));left:auto;right:24px;max-width:480px}}
@@ -3491,9 +3494,8 @@ function _gsMineGrades() {
   return l && Array.isArray(l.grades) ? _gsScope().filter(g => l.grades.includes(g)) : [];
 }
 function _gsMine() { return _gsServer() ? _vgMine() : _gsSet(_gsMineGrades()); }
-// Home picks one grade (a tap selects only it); Students toggles.
+// Home and Students both toggle: a tap adds or removes the grade; an empty pick = All. (`where` only labels the caller.)
 function _gsTap(g, where) {
-  if (where === 'home') return _gsSet([g]);
   const cur = _gsGrades() || [];
   _gsSet(cur.includes(g) ? cur.filter(x => x !== g) : cur.concat([g]));
 }
@@ -4719,9 +4721,20 @@ function _revalidateHome() {
 // fromCache (T7/T8): a grade-filter repaint; the Follow Up card also reads from the cache.
 // GAP-1: on the service day, a login that may use Check-in gets it as a Home tile (saves the More tap).
 function _homeCheckinTile() {
+  if (bottomNavItems().some(i => i.id === 'link-checkin')) return ''; // already one tap away in the bottom nav
   if (!_linkOn('checkin') || new Date(_lkSvcDay() + 'T00:00:00Z').getUTCDay() !== _serviceDow()) return '';
-  return `<div class="bus-tile" onclick="go('link-checkin')" role="button" tabindex="0">
-    <div class="bt-ic">${icN('check')}</div><div class="bt-label">Check-in</div></div>`;
+  return `<div><div class="bus-tile" onclick="go('link-checkin')" role="button" tabindex="0">
+    <div class="bt-ic">${icN('check')}</div><div class="bt-label">Check-in</div></div></div>`;
+}
+// T7: one 3-column row of tall tiles: Bus (host kept for _busHomeUpdate), Lifegroup report, Flow steps, Check-in (when not in the nav).
+function _homeTilesRow(u) {
+  const t = (id, ic, label) => `<div><div class="bus-tile" onclick="go('${id}')" role="button" tabindex="0"><div class="bt-ic">${icN(ic)}</div><div class="bt-label">${esc(label)}</div></div></div>`;
+  const xs = [_busHomeTile()];
+  if (_linkOn('lifegroupReport')) xs.push(t('link-groups', 'clipboard', L('smallGroup') + ' report'));
+  if (_linkOn('flows') && u.role !== 'leader') xs.push(t('link-flows', 'target', 'Flow steps'));
+  xs.push(_homeCheckinTile());
+  const h = xs.join('');
+  return h ? `<div class="home-tiles">${h}</div>` : '';
 }
 // Y6b (multisite SPEC Y6): Home "Needs attention" for admin and oversight. Every count comes from a route this login can
 // already read, so no permission is widened: the error log, Unsent new people, System check and the intake plan are
@@ -4891,21 +4904,22 @@ async function _renderHomeInner(stale, fromCache) {
   const row = (lbl, a, b) => `<tr><td style="font-size:var(--f-13);font-weight:700;padding:4px 0;white-space:nowrap">${lbl}</td><td style="text-align:center">${a}</td><td style="text-align:center">${b}</td></tr>`;
   const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
   // IP-Q6: the stat columns stop growing at 420 px (D6).
-  let body = `<div class="hero"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-family:var(--font-display);font-size:var(--f-17);font-weight:700;display:flex;align-items:center;gap:7px">${icN('users')} ${esc(u.displayName)}</div>`
-    + `<button type="button" class="btn-icon" aria-label="Trends" title="Trends" onclick="go('trends')">${icS('chart')}</button></div>`;
-  body += _gsBar('home');
+  let body = '<div class="hero">' + _gsBar('home');
   body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
     + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
-  if (n.pSvcTot > 0 || n.pGrpTot > 0) {
-    body += `<button type="button" onclick="_toggleHomePrev()" style="margin-top:6px;background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px"><span id="home-prev-chev" style="display:inline-block">›</span> Prev term</button>`;
+  const hb = 'background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px';
+  const hasPrev = n.pSvcTot > 0 || n.pGrpTot > 0;
+  body += `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;max-width:420px">`
+    + (hasPrev ? `<button type="button" onclick="_toggleHomePrev()" style="${hb}"><span id="home-prev-chev" style="display:inline-block">›</span> Prev term</button>` : '<span></span>')
+    + `<button type="button" class="home-trends" onclick="go('trends')" style="${hb}">Trends ›</button></div>`;
+  if (hasPrev) {
     body += `<div id="home-prev-body" style="display:none"><table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('Prev term')}<tbody>`
       + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
   }
   body += `</div>`;
   /*NEWP-HOOK*/ body += '<div id="np-slot"></div>' + _busNewPeopleCard();
   body += _attnSlot(u);
-  body += _homeCheckinTile();
-  /*BUS-HOOK*/ body += _busHomeTile();
+  /*BUS-HOOK*/ body += _homeTilesRow(u);
 
   if (stats && u.role === 'admin' && stats.ministryTotal === 0) {
     body += `<div class="first-run">
@@ -4922,9 +4936,9 @@ async function _renderHomeInner(stale, fromCache) {
     const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
     const bdays = _scopedWeeklyBirthdays(sc);
     body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
-      + `<div style="margin-top:var(--s3)">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
+      + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
-      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px" onclick="go('birthdays')">See all</button></div></div></div>`;
+      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div></div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
     if (_cohorted() && vg.length) {
       body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
@@ -5021,8 +5035,7 @@ async function _renderHomeInner(stale, fromCache) {
 async function renderLeaderHome() {
   const u = S.user;
   let body = `<div class="sh" style="margin-top:0">${esc(u.displayName)} · ${esc(_roleLabel('leader'))}</div>`;
-  body += _homeCheckinTile();
-  /*BUS-HOOK*/ body += _busHomeTile();
+  /*BUS-HOOK*/ body += _homeTilesRow(u);
   // The base list, so Prayers stays a plain button here even when the nav shows More.
   const acts = _navItemsBase().filter(i => i.id !== 'home' && (i.id !== 'prayers' || _prayersOn()));
   if (acts.length) {
@@ -5079,7 +5092,7 @@ async function renderHomeFollowup(fromCache) {
   // serviceDayOfWeek (§5, phase 6b) drives both the word and _fridayLabel()'s date math.
   const svcTitle = 'Not Seen Last ' + _serviceDayName() + (data.latestSvcDate ? ` (${_fridayLabel(data.latestSvcDate)})` : '');
   const grpTitle = 'Not At A ' + L('smallGroup') + ' Last Week' + (data.latestGrpDate ? ` (ending ${_fridayLabel(data.latestGrpDate)})` : '');
-  let h = `<div class="sh" style="display:flex;align-items:center;justify-content:space-between;font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span><span style="display:flex;align-items:center;gap:4px">${changeBtn}${_smsTplBtn()}</span></div>`;
+  let h = `<div class="sh" style="font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span></div><div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">${changeBtn}${_smsTplBtn()}</div>`;
   // _homeBirthdaysCtx: null suppresses the card (admin/oversight); an array is
   // the grade/quad-scoped list; undefined falls back to the leader-scoped
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
@@ -5123,7 +5136,7 @@ async function _saveSmsTemplate(text) {
   await API.get('/leaders').catch(() => {}); // _myCustomSmsTemplate() reads the cached /leaders synchronously
 }
 function _smsTplBtn() {
-  return `<button type="button" class="btn btn-ghost btn-sm" aria-label="Message template" title="Message template" onclick="openSmsTemplate()">${icS('msg')}</button>`;
+  return `<button type="button" class="btn btn-secondary btn-sm" aria-label="Message template" title="Message template" onclick="openSmsTemplate()">${icS('msg')} Template</button>`;
 }
 
 // The service day that ends the week containing an ISO date, formatted "D/M"
@@ -11655,7 +11668,7 @@ function _npHomeCardHtml(sum) {
   const one = qs[0];
   const body = qs.length === 1
     ? `<div class="np-q"><span><strong>${esc(one.lastWeek)}</strong> last week · <strong>${esc(one.term)}</strong> this term</span></div>${more(one) ? `<p class="lk-sub">${esc(more(one))}</p>` : ''}`
-    : qs.map((x) => `<div class="np-q"><strong>${esc(x.label)}</strong><span>${esc(x.lastWeek)} last week · ${esc(x.term)} this term${more(x) ? ' · ' + esc(more(x)) : ''}</span></div>`).join('');
+    : '<div class="np-grid">' + qs.map((x) => `<div class="np-q"><strong>${esc(x.label)}</strong><span>${esc(x.lastWeek)} last week</span><span>${esc(x.term)} this term${more(x) ? ' · ' + esc(more(x)) : ''}</span></div>`).join('') + '</div>';
   return `<div class="card np-hero" role="button" tabindex="0" onclick="_npStatsOpen()"><div class="sh">New people</div>${body}</div>`;
 }
 function _npStatsOpen() {

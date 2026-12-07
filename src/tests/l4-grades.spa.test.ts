@@ -36,12 +36,14 @@ describe('L4 T3 shared grade pick', () => {
     expect(f._gsGrades()).toEqual([11]);
     expect(pressed(f._gsBar('students'))).toEqual(['11']);
   });
-  it('students multi; home single', () => {
+  it('students and home both multi (tap toggles)', () => {
     const { f } = mk({ user: { id: 'a1', role: 'admin' } });
     f._gsTap(10, 'students'); f._gsTap(12, 'students');
     expect(f._gsGrades()).toEqual([10, 12]);
     f._gsTap(8, 'home');
-    expect(f._gsGrades()).toEqual([8]);
+    expect(f._gsGrades()).toEqual([8, 10, 12]);
+    f._gsTap(10, 'home');
+    expect(f._gsGrades()).toEqual([8, 12]);
     f._gsSet(null);
     expect(f._gsGrades()).toBeNull();
     expect(pressed(f._gsBar('home'))).toEqual(['All']);
