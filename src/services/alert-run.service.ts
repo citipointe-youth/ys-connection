@@ -11,14 +11,14 @@ import { can, leaderInScope, receivesAlertKind, seesAll, type StructureScope } f
 import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-send';
 
 // L1 (F-05): every push kind of the round. Lanes do not widen these unions again.
-export type AlertKindName = 'bday' | 'lgrem' | 'consentText' | 'consentRecord' | 'dnc' | 'newp_assign' | 'dnc_lift' | 'newp' | 'newp_nudge' | 'silent';
+export type AlertKindName = 'bday' | 'lgrem' | 'consentText' | 'consentRecord' | 'dnc' | 'newp_assign' | 'dnc_lift' | 'newp' | 'newp_nudge' | 'silent' | 'health';
 /** Claimed per (kind, key, leader) in alert_sends. A key must name the event (a date or event id): the ledgers are pruned
  *  at 30 days, so a standing-state key (a student id alone) re-sends after the prune (review X5). Same for OnceKind. */
 export type PerLeaderKind = 'bday' | 'lgrem' | 'dnc' | 'newp_assign';
 /** Claimed once per (kind, key) in prompt_sends. */
-export type OnceKind = 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge';
+export type OnceKind = 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge' | 'health';
 /** The kinds POST /sync/alerts runs on every trigger; lanes append theirs in their merge. The cron keeps ['bday']. */
-export const ALWAYS_RUN_KINDS: AlertKindName[] = ['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge']; // L2 T24: dnc, dnc_lift; L5 T9: newp*
+export const ALWAYS_RUN_KINDS: AlertKindName[] = ['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'health']; // L2 T24: dnc, dnc_lift; L5 T9: newp*; rev 32: health
 /** Consent automation: a prompt the console says is due now (Fri 19:45 text, Fri 06:30 record), counts only. */
 export interface Due { kind: 'consentText' | 'consentRecord'; date: string; counts: { save: number; text: number; record: number; assume: number; move: number; held: number } }
 export type Skip = 'window' | 'push-off' | 'module-off' | 'stale' | null;

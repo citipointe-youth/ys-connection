@@ -1,0 +1,27 @@
+// Rev 32 (admin handover 3.2): the church PC's health report, pushed to the admins. Modelled on makeSilentKind: ctx.admins only,
+// one item per key, claimed once in prompt_sends (kind 'health'). Only the three `now` problems push (mail down, Friday run failed,
+// no Friday run this week); digest and update failures stay in the Error log. Fixed text only, never a name.
+import type { AlertItem, AlertKind } from './alert-run.service';
+import type { ILinkRepository } from '../repositories/interfaces/link.repository';
+import { consoleHealthFlags, newestConsole } from './console-health';
+
+const OPEN = 'Open Admin > Is it working?';
+
+export function makeHealthKind(deps: { link: Pick<ILinkRepository, 'listConsoles'> }): AlertKind {
+  return {
+    kind: 'health',
+    async plan(ctx) {
+      // Nobody to tell: no items, so claimOnce never burns a key (a later admin still gets it).
+      if (!ctx.admins.length) return { skipped: null, items: [] };
+      // ponytail: claims prune after 30 days, so a problem lasting longer pushes again about monthly; fine.
+      const { codes, keys } = consoleHealthFlags(newestConsole(await deps.link.listConsoles()), ctx.now);
+      const item = (key: string, title: string, body: string): AlertItem =>
+        ({ key, leaderId: '', once: true, subs: ctx.admins, payload: { title, body, tag: `health:${key}` } });
+      const items: AlertItem[] = [];
+      if (codes['console-mail-failed'] && keys.mail) items.push(item(keys.mail, 'Console email is failing', `Alert emails from the church PC are not arriving. ${OPEN}`));
+      if (codes['console-friday-failed'] && keys.friday) items.push(item(keys.friday, 'Friday run failed', `This week's Friday run failed. ${OPEN}`));
+      if (codes['console-friday-missing'] && keys.fridayMissing) items.push(item(keys.fridayMissing, 'No Friday run this week', `The church PC is on but the Friday run didn't happen. ${OPEN}`));
+      return { skipped: null, items };
+    },
+  };
+}
