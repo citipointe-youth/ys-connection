@@ -514,10 +514,10 @@ export class InMemoryAutoRunRepository implements IAutoRunRepository {
     const rows = [...this.rows.values()].filter((r) => r.kind === kind).sort((a, b) => b.date.localeCompare(a.date));
     return rows[0] ? structuredClone(rows[0]) : null;
   }
-  async insert(r: Pick<AutoRun, 'kind' | 'date' | 'state' | 'noticedAt' | 'warnedAt' | 'counts'>): Promise<boolean> {
+  async insert(r: Pick<AutoRun, 'kind' | 'date' | 'state' | 'noticedAt' | 'warnedAt' | 'counts'> & { leaseUntil?: string | null }): Promise<boolean> {
     const k = this.key(r.kind, r.date);
     if (this.rows.has(k)) return false;
-    this.rows.set(k, structuredClone({ ...r, leaseUntil: null, ids: [], byUser: null, updatedAt: new Date().toISOString() }));
+    this.rows.set(k, structuredClone({ ...r, leaseUntil: r.leaseUntil ?? null, ids: [], byUser: null, updatedAt: new Date().toISOString() }));
     return true;
   }
   async update(kind: AutoRunKind, date: string, where: { states: AutoRunState[]; leaseBefore?: string },

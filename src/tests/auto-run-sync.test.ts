@@ -52,6 +52,18 @@ describe('POST /sync/alerts: the auto run tick', () => {
   });
 });
 
+describe('POST /sync/alerts: I-1 the deadline starts with the request', () => {
+  it('a slow housekeep (15 s) eats into the tick budget: deadline = request start + 45 s', async () => {
+    let now = 1_000_000;
+    const ticks: number[] = [];
+    const ctl = makeSyncController({ sync: { housekeep: async () => { now += 15_000; } } as never, reconcile: {} as never, nightSummary: {} as never,
+      alerts: { run: async () => ({}) } as never, clock: () => now,
+      autoRun: { tick: async (_n: Date, deadline: number) => { ticks.push(deadline); }, promptHold: async () => 'pass' as const } });
+    await ctl.alerts({ body: BODY } as any);
+    expect(ticks).toEqual([1_000_000 + 45_000]);
+  });
+});
+
 describe('POST /sync/alerts: the console prompt hold (spec 3.6)', () => {
   it('done: consentText is not passed to alerts.run; reply keeps the kind as zeros', async () => {
     const m = make({ hold: { save: 'done' } });
