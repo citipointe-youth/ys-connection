@@ -94,7 +94,7 @@ const REPLIES: Record<string, any> = {
     byQuad: [{ quad: 'g79', current: { uniqueAttenders: 1, members: 1, avgPerWeek: 1 }, grades: [lgGrade(8)] }] },
   '/connections': [], '/notices': [],
 };
-const HOME_FNS = ['_renderHomeInner', 'renderLeaderHome', '_homeTiles', '_homeCheckinTile', '_attnSlot', '_attnMine', '_attnHtml', '_attnLines',
+const HOME_FNS = ['_renderHomeInner', 'renderLeaderHome', '_homeTiles', '_homeCheckinTile', '_homeTilesRow', '_attnSlot', '_attnMine', '_attnHtml', '_attnLines',
   '_busHomeTile', '_busNewPeopleCard', '_noticesOn', '_gsBar', '_gsMineGrades', '_gsScope', '_vgLeader', '_hAttTile', '_lgGradeBlock', 'quadGrades', 'quadGender',
   'quadLabel', '_hQuadGrades', '_gsfx', '_loginGender', '_scopedWeeklyBirthdays', '_isBirthdayInWeek', '_hQuadAvg', '_hGradeAvg', '_hGradeSvcAvg',
   '_hGradeMini', '_homeNums', '_homeAttTbl', '_homeReady', '_followupListHtml', '_lgAbbr', '_cohorted', // L4 T11 (HC-X2): Home helpers

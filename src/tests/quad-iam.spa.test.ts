@@ -35,7 +35,7 @@ describe('Junior/Senior Home grade control', () => {
   it('Home puts the grade control inside the hero, before the bus tile', () => {
     const body = extractFn(html, '_renderHomeInner');
     expect(body).not.toContain('_homeViewUser');
-    expect(body.indexOf("_gsBar('home')")).toBeLessThan(body.indexOf('_busHomeTile()'));
+    expect(body.indexOf("_gsBar('home')")).toBeLessThan(body.indexOf('_homeTilesRow('));
   });
 });
 

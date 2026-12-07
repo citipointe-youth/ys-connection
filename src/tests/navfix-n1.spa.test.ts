@@ -201,8 +201,8 @@ describe('B26 report back', () => {
 describe('B04 Check-in tile keyboard', () => {
   const start = HTML.indexOf('// Enter/Space on a focused [role=button] clicks it');
   const src = HTML.slice(start, HTML.indexOf('});', start) + 3);
-  const tileHtml = new Function('_linkOn', '_lkSvcDay', '_serviceDow', 'icN',
-    `${extractFn(HTML, '_homeCheckinTile')}; return _homeCheckinTile();`)(() => true, () => '2026-10-16', () => 5, () => '');
+  const tileHtml = new Function('_linkOn', '_lkSvcDay', '_serviceDow', 'icN', 'bottomNavItems',
+    `${extractFn(HTML, '_homeCheckinTile')}; return _homeCheckinTile();`)(() => true, () => '2026-10-16', () => 5, () => '', () => []);
   const run = (key: string) => {
     let handler: any; const document = { addEventListener: (_t: string, h: any) => { handler = h; } };
     new Function('document', src)(document);

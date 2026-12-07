@@ -54,6 +54,8 @@ describe('L5 T19 G1-6 / G1-14 hero card', () => {
     const t = harness();
     const o = t.h._npHomeCardHtml({ quads: [q('b79', 'Junior boys'), q('g79', 'Junior girls'), q('b1012', 'Senior boys'), q('g1012', 'Senior girls')], tonight: { n: 0, names: [] } });
     expect(o.match(/class="np-q"/g)?.length).toBe(4);
+    expect(o).toContain('class="np-grid"'); // T9: label | last week | this term as grid columns
+    expect(o.match(/last week<\/span><span>/g)?.length).toBe(4);
     expect(o).toContain('Senior girls');
   });
   it('no card for a junior leader (no quads), nor with New person off, nor without the slot', async () => {
