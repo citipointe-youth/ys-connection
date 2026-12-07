@@ -4227,7 +4227,9 @@ function _setupChecklistHtml(st, opts) {
   };
   if (!opts.fold) return `<div class="card">${st.checks.map(row).join('')}</div>`;
   // r22 B7 (System check only): fix rows first, the ok and optional rows folded away.
-  const fixes = st.checks.filter((c) => c.state === 'fix'), rest = st.checks.filter((c) => c.state !== 'fix');
+  // C7: the env rows (SESSION_SECRET, key, origin, setup code, link token) have nothing to say unless they fail.
+  const ENV = ['sessionSecret', 'encryptionKey', 'appOrigin', 'setupCode', 'link'];
+  const fixes = st.checks.filter((c) => c.state === 'fix'), rest = st.checks.filter((c) => c.state !== 'fix' && !ENV.includes(c.id));
   return `<div class="card">${fixes.map(row).join('')}${rest.length ? `<details><summary style="cursor:pointer;padding:8px 0;font-weight:700">${fixes.length ? 'Show all checks' : 'Nothing to fix. Show all checks'}</summary>${rest.map(row).join('')}</details>` : ''}</div>`;
 }
 async function _loadSetupStatus() {
@@ -8306,15 +8308,19 @@ function _loginActivityBodyHtml(users) {
 // GET /admin/errors: rows carry tier + line1 + line2 (texts live in src/services/error-log-text.ts) and come sorted.
 // Three groups: Act now, Act later, FYI (closed). Tap an entry for Ignore / Delete. "New" = since this device last opened the tab.
 const EL_GROUPS = [['now', 'Act now', 'Nothing to act on now.'], ['later', 'Act later', 'Nothing here.'], ['fyi', 'FYI', 'Nothing here.']];
+// C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setup change get a grey "Setup issue" tag.
+const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed']);
 let _elRows = null, _elShowIgnored = false, _elSeenAt = 0, _elOpen = '', _elFyiOpen = false;
+// C7: a "Nothing to do" line asks the admin for nothing, so it is not drawn here (the server list and the Friday email keep it).
 function _elVisible(rows, showIgnored) {
-  return (rows || []).filter(r => showIgnored || !r.ignored);
+  return (rows || []).filter(r => (showIgnored || !r.ignored) && !/^Nothing to do/.test(r.line2 || ''));
 }
 function _elIsNew(r, seenAt) { return !r.ignored && Date.parse(r.lastSeen) > seenAt; }
 function _elRowHtml(r, seenAt, open) {
   const id = esc(r.id);
   const n = Number(r.count) || 0;
   const meta = (_elIsNew(r, seenAt) ? '<span class="chip el-new">New</span>' : '')
+    + (EL_SETUP.has(r.code) ? '<span class="chip" style="background:var(--surface-2)">Setup issue</span>' : '')
     + (n > 1 && !r.counted ? `<span class="chip" style="background:var(--surface-2)">×${n}</span>` : '')
     + `<span class="el-when">${esc(Date.now() - Date.parse(r.lastSeen) > 1728e5 ? 'Last on ' + fmtDay(r.lastSeen) : _laRelTime(r.lastSeen))}</span>`; // 2+ days old: the date, so an old line is not read as today's
   const acts = open ? `<div class="rc-foot">
@@ -14663,7 +14669,7 @@ function _lkAdmStatusHtml() {
     <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
       : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}</details>
     ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')} <span class="lk-d">${esc(_lkAge(a.createdAt))}</span><br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
-      ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">Landed</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not landed</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
+      ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">It's in Elvanto</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not in Elvanto: send again</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
 }
 // Matching: Unmatched / Several possible / Set by hand. Elvanto person in bold; YS candidates with grade and birth date.
@@ -14777,16 +14783,16 @@ async function _lkRecheck(id) {
   _LK_RC[id] = { state: 'unclear', text: 'The console has not answered yet. It may be busy. Tap Check again later.' };
   draw();
 }
-// CY-A1: the admin looked in Elvanto and says whether an unclear row landed. Landed = Saved; Not landed = refused,
+// CY-A1: the admin looked in Elvanto and says whether an unclear row landed. It's in Elvanto = Saved; Not in Elvanto = refused,
 // so the same action can be sent again. Either way the row stops blocking (POST /link/admin/unclear/:id).
 function _lkAdmUnclearOpen(id, landed) {
   const a = (LINK.adm.unclear || []).concat(LINK.adm.acts || []).find((x) => x.id === id);
   if (!a) return;
   LINK.adm.uAsk = { id, landed };
   const what = _lkVerb(a.type) + ' · ' + (a.name || 'Unknown person');
-  modal(`<div class="mo-title">${landed ? 'Landed in Elvanto?' : 'Not landed in Elvanto?'}</div><div class="lk-d">${esc(what)}</div>`
-    + `<div class="ik-line">${landed ? 'Marks it Saved. Nothing is sent.' : 'Marks it Not landed. Send it again from the app if it is still needed.'}</div>`
-    + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_lkAdmUnclearGo()">${landed ? 'Landed' : 'Not landed'}</button></div>`,
+  modal(`<div class="mo-title">Is it in Elvanto?</div><div class="lk-d">${esc(what)}</div>`
+    + `<div class="ik-line">${landed ? 'Marks it Saved. Nothing is sent.' : 'Marks it Not in Elvanto. Send it again from the app if it is still needed.'}</div>`
+    + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_lkAdmUnclearGo()">${landed ? "It's in Elvanto" : 'Not in Elvanto: send again'}</button></div>`,
     () => { LINK.adm.uAsk = null; });
 }
 async function _lkAdmUnclearGo() {
@@ -14794,7 +14800,7 @@ async function _lkAdmUnclearGo() {
   if (!u) return;
   LINK.adm.uAsk = null;
   closeModal();
-  try { await API.post('/link/admin/unclear/' + encodeURIComponent(u.id), { landed: u.landed }); toast(u.landed ? 'Marked Saved' : 'Marked Not landed'); }
+  try { await API.post('/link/admin/unclear/' + encodeURIComponent(u.id), { landed: u.landed }); toast(u.landed ? 'Marked: in Elvanto' : 'Marked: send again'); }
   catch (e) { toastErr(e.message || 'Could not save.'); }
   await _lkAdmLoadActs();
 }
@@ -15062,7 +15068,7 @@ const IK_HOLD = {
   'Parent not texted yet. Finish intake for this family first.': "No parent has been texted about this student yet, so consent can't be assumed. Finish this family's intake first.",
   'Parent texted? No dated record. Check in Elvanto': "Every dated record of a parent text is from before this student's form (it may be a sibling's text), so consent isn't assumed. Check in Elvanto, or if you know a parent was texted, assume consent.",
   'Parent texted? Could not read the family. Check in Elvanto': "Couldn't read this student's family, so the console can't tell if a parent was texted. Consent isn't assumed. Check in Elvanto.",
-  'Unclear save — check in Elvanto': "Elvanto may or may not have saved a step here. Check it in Elvanto, then mark it in the console's Unclear saves.",
+  'Unclear save — check in Elvanto': "Elvanto may or may not have saved a step here. Check it in Elvanto, then mark it in Admin > Elvanto link.",
 };
 const IK_VERDICT_HOLDS = ['Same person?', 'Possible existing profile', 'Linked profile differs'];
 function _ikHoldText(h, d) {

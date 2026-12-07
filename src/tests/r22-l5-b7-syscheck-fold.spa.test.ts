@@ -38,3 +38,26 @@ describe('B7 System check fold', () => {
     expect(html).toMatch(/function renderSetup[\s\S]*?_setupChecklistHtml\(st, \{ generate: true \}\)/);
   });
 });
+
+describe('L3-3 (C7): env rows draw only when failing', () => {
+  const { _setupChecklistHtml } = loadFns(['_setupChecklistHtml'],
+    'const SETUP = { generated: {} }; function esc(s) { return String(s); } function icS(k) { return "[" + k + "]"; }');
+  const env = (state: string) => ['sessionSecret', 'encryptionKey', 'appOrigin', 'setupCode', 'link'].map((id) => ({ id, label: 'ENV_' + id, state, fix: 'Set ' + id }));
+  const ok = [{ id: 'database', label: 'Database connection', state: 'ok' }, ...env('ok')];
+  it('ok env rows are not drawn, even under Show all checks; other ok rows still are', () => {
+    const h = _setupChecklistHtml({ checks: ok }, { fold: true });
+    for (const id of ['sessionSecret', 'encryptionKey', 'appOrigin', 'setupCode', 'link']) expect(h).not.toContain('ENV_' + id);
+    expect(h).toContain('Database connection');
+  });
+  it('a failing env row is drawn above the fold; an optional link row (not needed) is not drawn', () => {
+    const checks = [{ id: 'database', label: 'Database connection', state: 'ok' }, { id: 'sessionSecret', label: 'ENV_sessionSecret', state: 'fix', fix: 'Set it' },
+      { id: 'link', label: 'ENV_link', state: 'optional' }];
+    const h = _setupChecklistHtml({ checks }, { fold: true });
+    expect(h.indexOf('ENV_sessionSecret')).toBeGreaterThan(-1);
+    expect(h.indexOf('ENV_sessionSecret')).toBeLessThan(h.indexOf('<details'));
+    expect(h).not.toContain('ENV_link');
+  });
+  it('the first-run Set up page (no fold) still lists every row', () => {
+    expect(_setupChecklistHtml({ checks: ok }, { generate: true })).toContain('ENV_sessionSecret');
+  });
+});

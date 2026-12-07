@@ -29,6 +29,6 @@ describe('L6 link status line', () => {
     expect(h.slice(d, d + 40)).not.toContain(' open');
     expect(h.indexOf('Consoles running')).toBeGreaterThan(d);
     expect(h.indexOf('Consoles running')).toBeLessThan(e);
-    expect(h.indexOf('Landed</button>')).toBeGreaterThan(e);
+    expect(h.indexOf("It's in Elvanto</button>")).toBeGreaterThan(e);
   });
 });

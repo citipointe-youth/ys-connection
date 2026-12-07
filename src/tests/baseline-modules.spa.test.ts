@@ -172,7 +172,7 @@ async function youthSetupKeys() {
 const EL_FNS = ['_elBodyHtml', '_elVisible', '_elIsNew', '_elRowHtml'];
 async function errorLogKeys() {
   const rows = ['now', 'later', 'fyi'].map((tier) => ({ id: tier, tier, line1: 'x', line2: 'y', count: 1, lastSeen: new Date(0).toISOString(), ignored: false }));
-  const env = baseEnv('admin', { EL_GROUPS: constOf('EL_GROUPS'), _laRelTime: () => '', fmtDay: () => '' });
+  const env = baseEnv('admin', { EL_GROUPS: constOf('EL_GROUPS'), EL_SETUP: new Set(), _laRelTime: () => '', fmtDay: () => '' });
   return keys(await runIn(EL_FNS, env, `return _elBodyHtml(${JSON.stringify(rows)}, false, 0, '', true);`));
 }
 

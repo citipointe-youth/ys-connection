@@ -3,7 +3,11 @@
 // Never a name or value: placeholders are only {type} (action label), {a_type} (label with a/an), {route}, {n}, {code}.
 import { ACTION_TYPES, RECHECK_TYPES } from '../core/link-contract';
 import type { ConsoleHealthCode } from './console-health';
-export { CONSOLE_HEALTH_CODES } from './console-health';
+import { CONSOLE_HEALTH_CODES } from './console-health';
+export { CONSOLE_HEALTH_CODES };
+/** C7 (admin handover): codes whose fix is a setup change (a Vercel env setting, or the church PC's health). The SPA draws a grey "Setup issue" tag on them
+ *  (index.html EL_SETUP mirrors this list; a test pins both). */
+export const SETUP_CODES: readonly string[] = ['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', ...CONSOLE_HEALTH_CODES];
 
 export const ERROR_TIERS = ['now', 'later', 'fyi'] as const;
 export type ErrorTier = (typeof ERROR_TIERS)[number];
@@ -28,9 +32,9 @@ const AUDIT_ROUTE_NAMES: Record<string, string> = { service: 'Youth service', gr
   connect: 'Connect forms', decision: 'Decision forms' };
 const CONSENT_RAISE = new Set(['consentSave', 'consentFix', 'consentLink', 'consentApprove']);
 const LEADER_TOLD = 'Nothing to do; the leader was told to';
-const UNCLEAR_FIX = "Check it in Elvanto, then tap Landed or Not landed in Admin > Elvanto link, or on the console's Services, Lifegroups or Flows page.";
+const UNCLEAR_FIX = "Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again in Admin > Elvanto link.";
 // L7 (2026-10-21): only where Check again is there: a RECHECK_TYPES row while the newest console lists recheck live.
-const RECHECK_FIX = 'Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap Landed or Not landed there.';
+const RECHECK_FIX = "Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again there.";
 // Y6a: steps only the person who built the setup can do end with this.
 const TELL = ' Tell the person who set up the console.';
 const CHECK_FORMS = 'Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from Admin > Unsent new people.';
@@ -72,11 +76,11 @@ export const TEXT: Record<string, Entry> = {
   'push-dnc-held': ['now', 'A roster tried to lift over 5 Do Not Contact flags at once, so they stayed on', `Check them in Elvanto. If the lifts are not real, LINK_SYNC_TOKEN needs replacing.${TELL}`],
   'sync-bad-token': ['later', 'A request to the console link used a wrong token', 'Expected just after the token changes, or from a console holding an old one. If no console is failing, someone is guessing.'],
   'cron-bad-token': ['later', 'A request to the daily alert catch-up used a wrong secret', 'Expected just after CRON_SECRET changes. If not, someone is guessing.'],
-  'too-old': ['later', '{type} expired before the console sent it', 'The leader was told to do it in Elvanto. Check the console was running then (Advanced › Setup › YS link in the console).'],
+  'too-old': ['later', '{type} expired before the console sent it', 'The leader was told to do it in Elvanto. Check the console on the church PC was running then (Admin > Elvanto link, Details).'],
   'note-unreadable': ['later', 'A queued note could not be decrypted', `FIELD_ENCRYPTION_KEY and FIELD_ENCRYPTION_KEY_PREV in Vercel must match the key it was saved with.${TELL}`],
   'intake-unreadable': ['later', 'A saved intake plan could not be decrypted', `Press Refresh in More > New youth & consent. If it stays, the Vercel encryption keys need checking.${TELL}`],
-  'pending-24h': ['now', ['1 {type} action has waited over 24 hours', '{n} {type} actions have waited over 24 hours'], 'Start the console on the PC and check Advanced › Setup › YS link in the console shows a recent "Checked YS Connection" time.'],
-  'claimed-1h': ['now', ['1 save the church PC took but never answered', '{n} saves the church PC took but never answered'], 'Check the console on the church PC is running (Advanced › Setup › YS link). Check each one in Elvanto before saving it again.'],
+  'pending-24h': ['now', ['1 {type} action has waited over 24 hours', '{n} {type} actions have waited over 24 hours'], 'Start the console on the church PC. Admin > Elvanto link, under Details, shows when it was last seen.'],
+  'claimed-1h': ['now', ['1 save the church PC took but never answered', '{n} saves the church PC took but never answered'], 'Check the console on the church PC is running (Admin > Elvanto link, Details). Check each one in Elvanto before saving it again.'],
   'recon-checkins': ['now', ['1 app check-in is missing from Elvanto attendance', '{n} app check-ins are missing from Elvanto attendance'], 'Tap Who?, then Send again on each row. If it still shows after the next import, tick them in Elvanto.'],
   'recon-unmatched': ['later', ['1 roster student has no student record in YS', '{n} roster students have no student record in YS'], 'Tap Who?; fix the name in Elvanto or match them in Admin > Elvanto link > Matching. New youth clear after the next import.'],
   'recon-lifegroups': ['now', ["1 lifegroup report from the app doesn't match Elvanto", "{n} lifegroup reports from the app don't match Elvanto"], "Tap Who?, then Send again on each row. If it still shows after the next import, fix that report in Elvanto."],
@@ -84,7 +88,7 @@ export const TEXT: Record<string, Entry> = {
   'recon-members': ['now', ["1 group member change from the app isn't in Elvanto", "{n} group member changes from the app aren't in Elvanto"], 'Tap Who?, then Send again on each row. If it still shows after the next import, change the group in Elvanto.'],
   'recon-failed': ['later', 'The {route} check failed to run', `The error is under "reconcile" in Vercel logs at that time.${TELL}`],
   // 6.3 Link refusal reasons (code = reason, route = action type)
-  locked: ['later', "{type} isn't switched on in the console", "Turn that type on in the console's Advanced › Setup › YS link, or in Admin > Youth Setup > Modules."],
+  locked: ['later', "{type} isn't switched on in the console", 'Turn that type on in Admin > Youth Setup > Modules.'],
   // Incident 18 Oct: 41 refusals were one cause (rooms not read yet, normal before a service's first check-in); counted, so they fold into one line.
   'no-room': ['later', ['1 {type} refused: no room found', '{n} {type}s refused: no room found'],
     "Many at once: rooms not read yet; re-tap later. One: their Demographics match no room."],
