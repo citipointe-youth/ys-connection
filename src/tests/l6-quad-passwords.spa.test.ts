@@ -13,12 +13,13 @@ function harness(fail: string | null = null) {
   const posts: unknown[] = [], els: Record<string, any> = {};
   let sheet = '', thenRan = false;
   const t = new Function('posts', 'els', 'fail', 'USERS', 'out', `
+    var S = { user: { role: 'admin' } };
     const esc = (s) => String(s), toast = () => {}, closeModal = () => {};
     const busy = (btn, work) => work();
     const _sheetLoad = async (head, load) => out.sheet(head + await load());
     const API = { get: async () => USERS, post: async (p, b) => { posts.push([p, b]); if (b.id === fail) { const e = new Error('Ask the admin.'); throw e; } return {}; } };
     const document = { getElementById: (id) => els[id] || (els[id] = { value: '', innerHTML: '', disabled: false }) };
-    ${['showQuadPasswords', '_quadPwHtml', 'submitQuadPasswords'].map((n) => extractFn(HTML, n)).join('\n')}
+    ${['showQuadPasswords', '_quadPwHtml', 'submitQuadPasswords', '_sharedPwWarn'].map((n) => extractFn(HTML, n)).join('\n')}
     let _qpIds = [], _qpThen = null;
     return { showQuadPasswords, submitQuadPasswords };`)(posts, els, fail, USERS, { sheet: (h: string) => { sheet = h; } });
   return { ...t, posts, els, sheet: () => sheet, then: () => { thenRan = true; }, ran: () => thenRan };
@@ -29,7 +30,8 @@ describe('L6 Junior/Senior passwords', () => {
     const h = harness();
     await h.showQuadPasswords();
     expect(h.sheet().match(/type="password"/g)).toHaveLength(4);
-    expect(h.sheet()).toContain('Everyone on these logins is signed out.');
+    expect(h.sheet()).toContain('Everyone using this login is signed out. They need the new password.'); // L3-7: the one shared helper
+    expect(h.sheet().match(/signed out/g)).toHaveLength(1);
     expect(h.sheet()).toContain('Junior Girls');
     await h.showQuadPasswords(['q2']);
     expect(h.sheet().match(/type="password"/g)).toHaveLength(1);
