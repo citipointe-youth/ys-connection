@@ -58,6 +58,38 @@ describe('L6 Youth Setup save path', () => {
     expect(h).toContain('Go to Elvanto forms');
     expect(h).toContain('onclick="_setupGoElvanto()"');
   });
+  it('L3-6 (C10): turning auto-save or auto-record on, or changing its time or text, asks first; turning auto-save off is an amber note', () => {
+    const run = (saved: any, draft: any) => {
+      const f = loadFns(['_setupRiskyDiff', 'confirmSaveMinistrySetup'], `
+        const IK_UNDO = "Can't be undone from the app.";
+        var _adminData = { settings: { ministryConfig: ${JSON.stringify(saved)} }, users: [] }; var _setupDraft = ${JSON.stringify(draft)};
+        var __m = null, __saved = []; function modal(h) { __m = h; } function closeModal() {} function saveMinistrySetup(x) { __saved.push(x); }
+        function esc(s) { return String(s); }
+        function __r() { return { m: __m, saved: __saved }; }`, ['confirmSaveMinistrySetup', '__r']);
+      f.confirmSaveMinistrySetup();
+      return f.__r();
+    };
+    const off = { autoRun: { save: { at: null, text: false }, record: { at: null } } };
+    const on = (at: string, text = false) => ({ autoRun: { save: { at, text }, record: { at: null } } });
+    const SAVE = "Auto-save writes to Elvanto every Friday at 19:45 with nobody tapping. Can't be undone from the app.";
+    let r = run(off, on('19:45'));
+    expect(r.m).toContain(SAVE);
+    expect(r.m).not.toContain('It also texts parents.');
+    expect(r.m).toContain('var(--bad-bg)'); // red
+    expect(r.saved).toEqual([]);
+    expect(run(off, on('19:45', true)).m).toContain(SAVE + ' It also texts parents.');
+    expect(run(on('19:45'), on('20:00')).m).toContain('every Friday at 20:00 with nobody tapping.');
+    expect(run(on('19:45'), on('19:45', true)).m).toContain('It also texts parents.'); // text alone
+    const rec = run(off, { autoRun: { save: { at: null, text: false }, record: { at: '07:30' } } });
+    expect(rec.m).toContain("Auto-record records consent every Friday at 07:30 with nobody tapping. Can't be undone from the app.");
+    expect(rec.m).not.toContain('Auto-save');
+    const turnOff = run(on('19:45'), off);
+    expect(turnOff.m).toContain('Auto-save turns off.');
+    expect(turnOff.m).toContain('al-warn');
+    expect(turnOff.m).not.toContain('var(--bad-bg)');
+    expect(run(on('19:45'), on('19:45')).m).toBeNull(); // unchanged: no sheet
+    expect(run({}, {}).m).toBeNull();
+  });
   it('no risky change: Save goes straight through with no sheet; a risky one shows only the risk lines', () => {
     const run = (saved: any, draft: any) => {
       const f = loadFns(['_setupRiskyDiff', 'confirmSaveMinistrySetup'], `
