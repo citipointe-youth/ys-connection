@@ -115,6 +115,7 @@ const SCREENS = [
   ['checkin', (p) => ev(p, "go('link-checkin')")],
   ['console-link', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); }],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
+  ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
 ];
 
 async function runWidth(browser, w, which) {

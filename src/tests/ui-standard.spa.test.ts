@@ -49,7 +49,7 @@ describe('shared markup', () => {
     expect(html).toMatch(/\.pill,\.chip,\.lk-tag,\.lk-nl,\.lk-od,\.lk-chip,\.badge\{/);
     // Fix 2, L6 AD-Q1: Accounts rows are one line (.acc-row: name, username, status, actions)
     expect(html).toContain('<div class="li acc-row${gc}">');
-    expect(html).toMatch(/\.acc-row\{display:flex;flex-wrap:wrap;align-items:center/);
+    expect(html).toMatch(/\.acc-row\{display:grid;grid-template-columns:minmax\(0,1fr\) auto;grid-template-areas:"m a" "e s"/); // 7 Dec: two fixed lines on the phone
   });
   it('fix19 deadspace: a lone card action shares the last meta row; Health cards open on tap; Admin tabs wrap', () => {
     expect(html).toMatch(/\.rc\{display:flex;flex-wrap:wrap;[^}]*padding:var\(--s3\) var\(--s4\)/);
