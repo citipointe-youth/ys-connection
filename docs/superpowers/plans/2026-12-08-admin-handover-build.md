@@ -1,0 +1,472 @@
+# Admin handover build Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Build the admin-handover round: the console reports its health to YS, Admin > Is it working? shows a status panel, the console automates away the manual consent and retry chores, and the YS copy and UI clusters C4-C13 land, with docs, and the build stops before ship.
+
+**Architecture:** Two repos on one integration branch each (`feat/admin-handover`). Four lanes on disjoint files, merged in a fixed order. YS ships first and accepts old and new claims (rev 31 and rev 32), so the console can ship later. All spec rulings are final.
+
+**Tech Stack:** YS: TypeScript/Express, zod, vitest, one inline-script SPA (`public/index.html`), Supabase migration. Console (11.1): Node CommonJS, offline suite `spike/verify-*.js` run by `scripts/test.js`.
+
+**Spec:** `C:\Users\ThomasPC\wt\ys-handover\docs\superpowers\specs\2026-12-08-admin-handover-build.md` (commit acded8e4). Thomas's rulings: `C:\dev\e2e-review\admin-handover\BUILD-DESIGN.md`. Section numbers below ("spec 2.3") point into the spec; copy strings verbatim from it. Where the spec and this plan disagree on a name, this plan's "Shared interfaces" wins.
+
+## Global Constraints
+
+- Live data is read-only. Memory mode (`PERSISTENCE=memory`) for every screenshot and e2e run. Nothing touches HOMESERVER, live YS, live Elvanto or SMTP. Stop servers by PID, never by image name.
+- Console: never `require` or run `run.js`-type runners by hand; syntax is `node --check <file>`; tests are `npm test -- <substring>` (offline suite) plus `spike/e2e-ys-link.js` against the stub or a local memory-mode YS only. `release.sh` has no `--help`: read it or use `RELEASE_DRY=1`.
+- YS: `npx vitest run <file>`; `node scripts/check-spa-syntax.js` after every `public/index.html` edit; full gate `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`. `esc()` every interpolation in the SPA.
+- No PII in payloads, codes, status lines, tests or fixtures: counts, outcomes, codes, fictional names only (Sample Dummyton). No who-to-call text anywhere in the status panel.
+- Commits: explicit paths, never `git add -A`; end every commit message with the attribution lines the session supplies. Lane branches never edit `public/sw.js` (bumped once, task I-1).
+- `LINK_REV` 31 -> 32 on both sides; `MIN_CONSOLE_REV` stays 12. Next migration is `0070`; bump `LATEST_MIGRATION`.
+- Copy rules (spec 2.3, 3.1, 4): use the exact strings in the spec; "Intentional Discipleship" appears once (C13); no new consent button.
+- The build stops before ship (section "Ship order").
+
+## Review Focus
+
+Not exercised by the spec's own tests; each is pinned in the task named.
+
+1. A console clock ahead of YS: a future `lastFriday.at` or `mail.since` must not read as "Ran in 3 days" or hold the row green for ever (Y1-5, Y1-7: `at` more than 1 day after `now` is treated as not reported: row `off`, "Not reported yet.").
+2. `POST /sync/texts` with a malformed key (`complete:parent:` with no row), a null `resultAt` or a non-`intakeText` action: those rows are skipped, the reply is still 200 (Y1-4).
+3. A console rolled back to rev 31 after a rev-32 report, or two consoles (old one stale): the newest by `lastSeenAt` wins, and `linkRev < 32` means health is null everywhere and all five codes are 0 (Y1-3, Y1-5).
+4. Zero admins when the health push runs, or no claim yet: no items, so `claimOnce` burns no key (Y1-6).
+5. A truncated or bad `ys-site.json` (half-written when read): ignored, the cut-off is '09:00' or config.json's, never a crash (L2-4).
+
+## Lanes, worktrees, merge order
+
+Integration worktrees (exist): YS `C:\Users\ThomasPC\wt\ys-handover` (`feat/admin-handover`, base 28ff3d99; tip = the commit that adds this plan); console `C:\Users\ThomasPC\wt\console-handover` (`feat/admin-handover`, base local master `c6cb1ce6`).
+
+| Lane | Scope | Worktree and branch (new, under `C:\Users\ThomasPC\wt\`) | Base |
+|---|---|---|---|
+| L1 | claim, health, /sync/texts, error codes, push, status panel | YS `ys-ah-l1` (`ah/l1`); console `console-ah-l1` (`ah/l1`) | integration tips |
+| L2 | console automate-away | console `console-ah-l2` (`ah/l2`) | console integration tip |
+| L3 | YS copy and UI C3-hub-copy, C4-C10, C12, C13 | YS `ys-ah-l3` (`ah/l3`) | YS integration tip **after L1 merged** |
+| L4 | docs | YS `ys-ah-l4` (`ah/l4`); console `console-ah-l4` (`ah/l4`) | integration tips **after L1, L2, L3 merged** |
+
+Create each with `git -C <integration worktree> worktree add C:\Users\ThomasPC\wt\<name> -b ah/<lane> feat/admin-handover`, then `npm ci` in it. Concurrency (max 2 builders): wave A = L1 and L2; wave B = L3; wave C = L4. Merge order into `feat/admin-handover` in both repos: **L1, then L2 (console), then L3 (YS), then L4**. Merge with `git merge --no-ff ah/<lane>` after the lane review is clean; the next lane rebases on the new tip first.
+
+**File ownership (disjoint by file; the three shared files are named):**
+- YS `public/index.html`: L1 owns only (a) the new `_ahStatusHtml` + `_ahStatusConsts` block placed directly after `_lkSeen`, (b) the `<div id="ah-status">` line, (c) the draw call beside `#lk-status` painting, (d) `_attnCounts` returning `errorsConsole`. L3 owns every other edit. L3 starts after L1 is merged, so there is no parallel edit.
+- YS `src/services/error-log-text.ts`: L1 owns the five `console-*` entries, `COUNT_CODES` additions and the exported `CONSOLE_HEALTH_CODES`. L3 owns text edits to existing codes, `SETUP_CODES` (which spreads `CONSOLE_HEALTH_CODES`) and `STUDENT_FORM_FAILED` / `PARENT_FORM_FAILED`.
+- Console `src/ys-link.js`: L1 owns `LINK_REV`, the rev-32 history line, `claimBody`, `healthNow`. L2 owns every other edit (texts fetch, cut-off write, `SITE_FACTS`, `promptDue`, old-week re-plan). L2 rebases after L1 merged.
+- Console `src/alert-text.js`: L2 only. YS `public/sw.js`: task I-1 only. Docs: L4 only.
+
+## Shared interfaces (named once; every task uses these names)
+
+```ts
+// YS src/core/link-contract.ts (exports); console mirrors by fixture bytes, not code
+export const ConsoleHealth: z.ZodType<{
+  lastFriday?: { at: string; outcome: 'done'|'issues'|'failed'; code: string|null } | null;
+  digest?:     { at: string; outcome: 'done'|'failed'; code: string|null } | null;
+  mail?:       { ok: boolean; at: string; code: 'auth'|'sender'|'other'|null; since: string|null } | null;
+  update?:     { ok: boolean; at: string; code: 'swap-failed'|'rolled-back'|'broken'|'stage-failed'|null } | null;
+}>;                                     // spec 1.1 zod text is the implementation; each member and the block carry .catch(undefined)
+export const TextsRequest, TextsResponse; // { contractVersion, consoleId } -> { texts: {row: string; ymd: string}[]; truncated: boolean }
+export const LINK_REV = 32;
+// YS src/core/link-types.ts: ConsoleRow += health?: ConsoleHealth | null
+// YS src/services/link.service.ts: LinkStatus += health?: ConsoleHealth | null; consoleVersion?: string | null  (admin only)
+// YS src/services/console-health.ts (new, L1): pure, shared by sweepStale (Y1-5) and the push kind (Y1-6)
+export const FRIDAY_STALE_MS = (7 * 24 + 4) * 3600e3;
+export type ConsoleHealthCode = 'console-friday-failed'|'console-friday-missing'|'console-mail-failed'|'console-digest-failed'|'console-update-failed';
+export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
+  codes: Record<ConsoleHealthCode, boolean>;               // all false when c is null or c.linkRev < 32 or c.health is empty
+  keys: { mail?: string; friday?: string; fridayMissing?: string }; // push once-keys: mail:${since}, friday:${at}, friday-missing:${at}
+};
+// YS error-log-text.ts: export const CONSOLE_HEALTH_CODES: readonly ConsoleHealthCode[]
+// YS SPA: function _ahStatusHtml(st, attn, now): string   // '' unless S.user.role === 'admin'
+```
+
+Console (Node, `src/ys-link.js`): `healthNow(): object|undefined` returns the `health` block for `claimBody`. State key `mail` in `state.json`: `{ok, at, code, since}` written by `email.js send()`. Update journal (`update-state.json`) gains `failedAt`, `failedCode`. Cut-off: claim reply `site.consentCutoff` (`^\d{2}:\d{2}$`) is written to `ys-site.json` as `{ "consentCutoff": "HH:MM" }` in the state folder by `writeSiteCutoff(dir, hhmm)` (`ys-link.js`); read by `readYsSiteCutoff(dir): string|null` (`run-settings.js`) inside `effective(config)`. Late texts: `parentsOf` members gain `ysSent: string[]` (ymd) only for rows with no confirmed sent-log entry.
+
+---
+
+# Lane L1: claim, health, status panel
+
+Worktrees: YS `ys-ah-l1`, console `console-ah-l1`. YS tasks first (Y1-1..Y1-7), then console (C1-1..C1-5). Lane reviewer: deep, Sonnet.
+
+### Task Y1-1: Claim contract rev 32 and fixtures
+
+**Files:** Modify `src/core/link-contract.ts` (claim ~232, `LINK_REV` :72, rev history); Create `src/tests/fixtures/elvanto-link/claim-request-rev32.json`, `texts-request-rev32.json`, `texts-response-rev32.json`; Test `src/tests/link-contract.test.ts`.
+**Interfaces:** Produces `ConsoleHealth`, `TextsRequest`, `TextsResponse`, `LINK_REV = 32` (see Shared interfaces).
+
+- [ ] **Step 1: Failing tests** in `link-contract.test.ts`: `claim parses with no health and linkRev 31` (old console); `claim parses with full health` (equals fixture content); `malformed health block: claim parses, health undefined`; `one bad member: that member dropped, other three kept` (bad `update.at` dropped; `lastFriday.code 'SIGTERM'` valid; a code of 41 chars or with a space rejected); `the three rev-32 fixtures parse`; `LINK_REV === 32`; `texts reply has no name fields` (keys are exactly `row`, `ymd`).
+- [ ] **Step 2:** `npx vitest run src/tests/link-contract.test.ts`. Expected: FAIL (health unknown, LINK_REV 31).
+- [ ] **Step 3:** Implement per spec 1.1 and 1.2: `ConsoleHealth` with `opt()` wrappers, `health: ConsoleHealth.optional().catch(undefined)` in `ClaimRequest`, `TextsRequest`/`TextsResponse`, `LINK_REV = 32`, rev-32 comment line "rev 32 (8 Dec 2026): claim += health; POST /sync/texts". Fixtures: fictional ids only; the claim fixture carries a full `health` block.
+- [ ] **Step 4:** same command. Expected: PASS. Also `npx tsc --noEmit`.
+- [ ] **Step 5: Commit** `feat(link): rev 32 claim health + texts contract`.
+
+### Task Y1-2: Migration 0070 and health storage
+
+**Files:** Create `supabase/migrations/0070_console_health.sql` (text in spec 1.4, one `alter table` for the kind check); Modify `src/core/schema-version.ts` (`LATEST_MIGRATION = '0070'`), `src/core/link-types.ts:47`, `src/services/sync.service.ts` (`claim()`), `src/repositories/supabase/supabase.link.ts` (`toConsole` 46-50, insert list 203-206, conflict 207), `src/repositories/in-memory/link.repository.ts:129`; Test `src/tests/link.repository.test.ts`, `link.repository.supabase.test.ts`, the existing schema-version test.
+
+- [ ] **Step 1: Failing tests:** in-memory: `health is stored on claim`, `a later claim without health keeps the old health`, `a claim with health replaces it`; supabase (mocked sql as the file already does): insert list carries `health`, SQL contains `health = coalesce(excluded.health, link_console.health)`, `toConsole` reads it; schema-version test passes only with `0070`.
+- [ ] **Step 2:** `npx vitest run src/tests/link.repository.test.ts src/tests/link.repository.supabase.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 1.4. `sync.service.claim()` passes `health` into `d.link.claim({console})` only when present; jsonb via `sql.json(value)`.
+- [ ] **Step 4:** same command plus `npx vitest run src/tests/schema-version` (match the file name with `ls src/tests | grep schema`). Expected: PASS.
+- [ ] **Step 5: Commit** `feat(link): store console health (migration 0070)`.
+
+### Task Y1-3: `status()` returns health and consoleVersion to admins only
+
+**Files:** Modify `src/services/link.service.ts` (`LinkStatus` ~108; `status()` ~1082/1095); Test `src/tests/link.service.test.ts`.
+**Interfaces:** Consumes `ConsoleRow.health`. Produces `LinkStatus.health`, `LinkStatus.consoleVersion`.
+
+- [ ] **Step 1: Failing tests:** `admin gets health and consoleVersion`; `oversight, quad and leader get neither`; `health is null while the newest console's linkRev < 32` (rolled-back console); `two consoles: the newest by lastSeenAt supplies both fields`; `no console: both null`.
+- [ ] **Step 2:** `npx vitest run src/tests/link.service.test.ts -t "health"`. Expected: FAIL.
+- [ ] **Step 3:** Implement in `status()` inside the admin-only branch, from the console `status()` already reports; `consoleVersion` from that row's version field.
+- [ ] **Step 4:** same command. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(link): status health + consoleVersion for admins`.
+
+### Task Y1-4: `POST /sync/texts`
+
+**Files:** Modify `src/api/http/router.ts`, `src/api/controllers/sync.controller.ts` (use the existing sync controller path: `ls src/api`), `src/services/sync.service.ts`; Test `src/tests/link.routes.test.ts`, `route-registration.test.ts` (existing check; `vercel.json` and `sw.js` `API_RE` already match `/sync/`, confirm and change nothing).
+**Interfaces:** Produces `SyncService.texts(consoleId): { texts: {row, ymd}[]; truncated: boolean }`.
+
+- [ ] **Step 1: Failing tests:** `401 without the sync token`; `returns only intakeText actions with status sent`; `row is the step-1 id parsed from key complete:parent:<row>`; `ymd is resultAt as a site-time-zone day (an event at 23:30 UTC lands on the next Brisbane day)`; `newest first, capped at 200, truncated true over the cap`; `reply keys are only row and ymd` (no names); `malformed key, null resultAt and non-intakeText rows are skipped, still 200` (Review Focus 2); `a row marked send again is not returned, an unclear row marked "It's in Elvanto" is`.
+- [ ] **Step 2:** `npx vitest run src/tests/link.routes.test.ts -t "texts"`. Expected: FAIL (404).
+- [ ] **Step 3:** Implement per spec 4 C3 (A-?3): same guard as claim, window = the outbox as it stands (14-day delete already enforced), zod `TextsRequest`/`TextsResponse`.
+- [ ] **Step 4:** the command above plus `npx vitest run src/tests/route-registration.test.ts`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(sync): POST /sync/texts`.
+
+### Task Y1-5: Console health error codes in `sweepStale`
+
+**Files:** Create `src/services/console-health.ts` (see Shared interfaces); Modify `src/services/error-log-text.ts` (five entries per spec 3.1 table, `COUNT_CODES`, `CONSOLE_HEALTH_CODES`), `src/services/error-log.service.ts` (`sweepStale`, with explicit `record(code, 0)` for each false code); Test `src/tests/error-log.test.ts`, `error-log-text.test.ts`, new cases in a new `src/tests/console-health.test.ts`.
+
+- [ ] **Step 1: Failing tests:** `consoleHealthFlags` table: each code true/false; `friday-missing` needs `lastSeenAt` within 24 h and a present `lastFriday` older than `FRIDAY_STALE_MS` (null `lastFriday` never raises it); `digest-failed` only within 8 days; all five false when `linkRev < 32`, when `c` is null, when health is empty; future `at` more than 1 day ahead of `now` is treated as absent (Review Focus 1); keys are `mail:${since}`, `friday:${at}`, `friday-missing:${at}`. `error-log.test.ts`: through `sweepStale` each code appears (category `link`, tiers now/now/now/later/later, fixed line1/line2 from spec 3.1), clears to count 0 when the problem goes, and a flood of claims does not add rows; rows are exempt from `REFUSAL_KEEP_DAYS`.
+- [ ] **Step 2:** `npx vitest run src/tests/console-health.test.ts src/tests/error-log.test.ts src/tests/error-log-text.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement `consoleHealthFlags` (pure) and call it once in `sweepStale` after the `pending-24h` / `claimed-1h` evaluation; newest console by `lastSeenAt` as `status()` does. line1/line2 are fixed text (no data).
+- [ ] **Step 4:** same command, then `npx tsc --noEmit`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(error-log): five console-* health codes`.
+
+### Task Y1-6: Health push to admins
+
+**Files:** Create `src/services/health-alert.ts` (`makeHealthKind`, modelled on `makeSilentKind` in `silent-console-alert.ts`); Modify `src/services/alert-run.service.ts` (`OnceKind` `'health'`, `AlertKindName`, `ALWAYS_RUN_KINDS`), `src/container.ts:352` (register); Test `src/tests/alert-kinds.test.ts`, `alert-run.test.ts`.
+**Interfaces:** Consumes `consoleHealthFlags(...).keys` (Y1-5); payload copy from spec 3.2 table; `prompt_sends` kind `'health'` (allowed by 0070).
+
+- [ ] **Step 1: Failing tests:** `pushes once per key to admins only`; `second run with the same key sends nothing`; `a new mail.since pushes again`; `no items and no claimOnce when ctx.admins is empty` (Review Focus 4); `no push for digest or update failures`; `no friday-missing with lastFriday null`; `nothing when the console's linkRev < 32`; `no push when no console row`.
+- [ ] **Step 2:** `npx vitest run src/tests/alert-kinds.test.ts src/tests/alert-run.test.ts -t "health"`. Expected: FAIL.
+- [ ] **Step 3:** Implement `makeHealthKind(deps): OnceKind` with the three titles/bodies from spec 3.2; runs on `POST /sync/alerts` and cron like the other always-run kinds.
+- [ ] **Step 4:** same command. Expected: PASS; `npx tsc --noEmit`.
+- [ ] **Step 5: Commit** `feat(alerts): health push kind`.
+
+### Task Y1-7: Admin status panel
+
+**Files:** Modify `public/index.html` (only the four L1 regions listed under File ownership); Create `src/tests/admin-status.spa.test.ts` (uses the repo's `extractFn` pattern).
+**Interfaces:** Consumes `LinkStatus.health`, `consoleVersion`, `lastSeenAt`; `_attnMine()`; produces `_ahStatusHtml(st, attn, now): string`, `_attnCounts` result gains `errorsConsole`.
+
+- [ ] **Step 1: Failing tests:** one per named state in spec 2.4 asserting header text, folded vs shown rows and exact row copy from spec 2.3: `all good` (header "All good", six rows folded, fold text "Nothing to fix. Show all checks"), `email failing` ("Not working (1 problem)", mail row "Failing since ... Alert emails are not arriving."), `friday failed`, `PC offline` (Church PC "The console is offline since ...", the four health rows dot `off` and " (last report)"), `needs you` ("2 things for you"); `not reported yet` (online, no health: header "Can't tell yet. Waiting for the PC's first report.", health rows `off` "Not reported yet."); `never seen` ("Can't tell. Waiting for the PC."); `health present, lastFriday null`: "No Friday run yet." and header "All good"; `friday older than 7 d 4 h`: "No Friday run since ..."; `digest row hidden when null or older than 8 days`; `console version row hidden when health present and update null`; `non-admin role returns ''`; `attn null omits Needs you`; `errorsConsole is excluded from the Needs you error line`; `future at (>1 day ahead) shows Not reported yet` (Review Focus 1); `no output contains "Thomas", "ring" or "call"`; `SPA FRIDAY_STALE_MS equals the server's` (extract the constant and compare to `consoleHealthFlags` module export).
+- [ ] **Step 2:** `npx vitest run src/tests/admin-status.spa.test.ts`. Expected: FAIL (function missing).
+- [ ] **Step 3:** Implement `_ahStatusHtml` as one pure function (no fetch, no timer) per spec 2.1-2.3 (variant C; reuse the System check `<details>` fold pattern); `<div id="ah-status"></div>` before `<div id="lk-status">`; draw call where `#lk-status` is painted; `_attnCounts` returns `errorsConsole` (rows whose code starts `console-`), Home keeps `errors`. Mirror comment on `FRIDAY_STALE_MS`.
+- [ ] **Step 4:** the test file, then `node scripts/check-spa-syntax.js`, `npx vitest run src/tests/spa-xss-guard.test.ts`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(admin): Is it working? status panel`.
+
+### Task C1-1: Console LINK_REV 32 and byte-copied fixtures
+
+Worktree `console-ah-l1`. **Files:** Modify `src/ys-link.js:736` (`LINK_REV`, rev-32 history line), `spike/fixtures/ys-link/manifest.json`; Create (byte copy from `ys-ah-l1`) `spike/fixtures/ys-link/claim-request-rev32.json`, `texts-request-rev32.json`, `texts-response-rev32.json`; Test `spike/verify-ys-link-contract.js`.
+
+- [ ] **Step 1:** In `verify-ys-link-contract.js` add: three rev-32 files byte-identical to the YS worktree copies and listed in the manifest; `LINK_REV === 32`.
+- [ ] **Step 2:** `npm test -- ys-link-contract`. Expected: FAIL.
+- [ ] **Step 3:** Copy the files (`cp`), edit manifest, bump `LINK_REV`.
+- [ ] **Step 4:** `npm test -- ys-link-contract` and `node --check src/ys-link.js`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(ys-link): rev 32 fixtures`.
+
+### Task C1-2: `healthNow()` and the claim body
+
+**Files:** Modify `src/ys-link.js` (`claimBody` ~1305: `health: healthNow()`; new `healthNow` beside it); Create `spike/verify-ys-link-health.js`.
+**Interfaces:** Consumes `state.recentRuns(state, 100)`, `state.json` key `mail`, `update-state.json`. Produces `healthNow()` matching `ConsoleHealth`.
+
+- [ ] **Step 1: Failing tests** (fixture state; temp LOCALAPPDATA like sibling verify files): weekly exit 0/2/1 -> `done`/`issues`/`failed`; note `failed - watchdog` -> `HUNG`; `failed - SIGTERM` -> `INTERNAL`; `failed - AUTH_REJECTED` -> `AUTH_REJECTED`; lock exit 3 skipped; noop and custom entries count as ran; `issues` at 21:10 then a noop 21:20 -> still `issues` with the same `at`; `failed` then a same-day noop -> `failed`; a lone noop -> `done` with its own `at`; weekly entry found past 8 newer entries; digest exit 2 -> `done`; `update` null when journal missing or `lastResult` null; `failedAt` set -> `{ok:false, at, code}`; `checked` after a failure keeps `ok:false`; `mail` absent -> null; output validates against the fixture claim's `health` shape; no output contains a name.
+- [ ] **Step 2:** `npm test -- ys-link-health`. Expected: FAIL (file/function missing).
+- [ ] **Step 3:** Implement `healthNow()` per spec 1.3 (no new module). `claimBody` adds `health` only when it has at least one non-null member.
+- [ ] **Step 4:** `npm test -- ys-link-health` and `node --check src/ys-link.js`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(ys-link): report health in the claim`.
+
+### Task C1-3: Mail state write in `email.js`
+
+**Files:** Modify `src/notify/email.js` (`send()`); Test `spike/verify-notify.js`.
+
+- [ ] **Step 1: Failing tests:** success writes `{ok:true, at, code:null, since:null}` via `state.saveMerged`; failure writes `{ok:false, at, code, since}` with code from `_describeError` (`auth`/`sender`/`other`); two failures keep the first `since`; a success after failure clears `since`; a `saveMerged` that throws leaves `send()`'s return/throw unchanged.
+- [ ] **Step 2:** `npm test -- verify-notify`. Expected: FAIL.
+- [ ] **Step 3:** Implement the write in try/catch; nothing else in `send()` changes.
+- [ ] **Step 4:** `npm test -- verify-notify` and `node --check src/notify/email.js`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(notify): record mail health`.
+
+### Task C1-4: Sticky update failure stamps
+
+**Files:** Modify `scripts/update.js` (paths at ~516 swap-failed, 425 rolled-back, 420 broken, 231 stage-failed set `failedAt`/`failedCode`; `commit()` ~390 and the `installed` path ~490 clear them); Test `spike/verify-update.js`.
+
+- [ ] **Step 1: Failing tests:** each of the four kinds sets `failedAt` and `failedCode` equal to the kind; `checked` and `deferred` leave them; `applied` and `installed` clear them.
+- [ ] **Step 2:** `npm test -- verify-update`. Expected: FAIL.
+- [ ] **Step 3:** Implement. The existing `defer('swap-failed')` call order is kept; stamp first.
+- [ ] **Step 4:** `npm test -- verify-update` and `node --check scripts/update.js`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(update): sticky failure stamps`.
+
+### Task C1-5: Lane L1 console end-to-end
+
+**Files:** none (verification). Run in `console-ah-l1`.
+
+- [ ] **Step 1:** `npm test -- ys-link` (all `verify-ys-link-*`), then `node --check` on every changed `src/*.js`/`scripts/*.js`.
+- [ ] **Step 2:** `node spike/e2e-ys-link.js` (stub YS). Expected: all steps pass.
+- [ ] **Step 3:** In `ys-ah-l1`: `PERSISTENCE=memory PORT=4300 npm run dev` in the background, record its PID; `node spike/e2e-ys-link.js --url http://localhost:4300` from `console-ah-l1`; then stop the server by PID. Expected: pass; the memory YS shows the console's health on `/link/status` (admin session). Never a live URL.
+- [ ] **Step 4:** Lane L1 full YS gate in `ys-ah-l1`: `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`. Expected: all green.
+- [ ] **Step 5:** Request the lane review (matrix below), fix, merge in both repos.
+
+---
+
+# Lane L2: console automate-away
+
+Worktree `console-ah-l2`. Lane reviewer: deep, **Opus** (consent logic). All verify files use temp LOCALAPPDATA, fictional names.
+
+### Task L2-1: C1 warnings (A-?2) and the Friday email
+
+**Files:** Modify `src/run.js` (~768), `src/friday-email.js` (`renderFriday`), `src/alert-text.js` (tiers stay `later`); Test `spike/verify-friday-email.js`.
+
+- [ ] **Step 1: Failing tests:** `SUCCEEDED_WITH_ISSUES and NAME_COLLISION do not set exit code 2` (assert via the pure function that decides it; if it is inline in `run.js`, extract a pure `exitCodeFor(issues)` and test that; never run `run.js`); `IDEMPOTENCY_SUSPECT still sets 2`; the email lists those two under "Notes (nothing to do)" after the real items, not counted in the subject; a notes-only run has subject "Friday sync done"; parity: each YS item's text equals the YS `line1` for its code (fixture of YS line1s).
+- [ ] **Step 2:** `npm test -- friday-email`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C1.
+- [ ] **Step 4:** `npm test -- friday-email`, `node --check src/run.js src/friday-email.js`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(friday): warnings become notes`.
+
+### Task L2-2: C2 email copy
+
+**Files:** Modify `src/alert-text.js` (`body()` ~105, `LINES`/`FIXED` pointers); Test `spike/verify-alert-text.js`.
+
+- [ ] **Step 1: Failing tests:** body contains `Check YS Admin > Is it working? If it still shows a problem, send this email to ${contact(settings)}.`; every console page pointer is written "(Advanced settings › <card>)" and no bare card name remains; "Run it from the console and watch Details on the Sync page" is unchanged.
+- [ ] **Step 2:** `npm test -- alert-text`. Expected: FAIL.
+- [ ] **Step 3:** Implement; grep `gui/public` to confirm each card name (Missed last night email, digest, camp, Messenger) before editing; change only names that exist under Advanced settings.
+- [ ] **Step 4:** `npm test -- alert-text`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(alert-text): app link first, Advanced settings pointers`.
+
+### Task L2-3: A-?4 missed-last-night retry
+
+**Files:** Modify `src/schedule.js` (`tasksFor` ~150: `missed` gets `cascade({day, time:'9:00am'})` plus 10:00am, 11:00am, 12:00pm; `cascade()` untouched), `src/run-missed.js` (`LAST_SLOT_MIN = 12 * 60`), `src/alert-text.js` (`missedHeld` line2 from spec 4 C3 A-?4); Test `spike/verify-run-missed.js`, `spike/verify-schedule.js`.
+
+- [ ] **Step 1: Failing tests:** schedule: missed triggers are exactly 9:00, 9:10, 9:20, 10:00, 11:00, 12:00 on the day after youth night; weekly and digest still three triggers. run-missed (spawned runner with mock preload, as that file already does; do not add a hand-run): held at the first five slots, sent once at 12:00; a Send now between slots makes later slots no-op; `missedHeld` alert only at 12:00; `skip:no-service` final only at 12:00.
+- [ ] **Step 2:** `npm test -- run-missed schedule`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C3 A-?4.
+- [ ] **Step 4:** same command, `node --check src/schedule.js src/run-missed.js`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(missed): hourly retry to 12:00`.
+
+### Task L2-4: C11 cut-off from YS
+
+**Files:** Modify `src/ys-link.js` (`writeSiteCutoff` beside `writeAppRev` ~742, called when a claim reply carries a valid `site.consentCutoff` and it changed; remove `'consent cut-off'` from `SITE_FACTS` ~144 and the `cutoff-mismatch` skip in `promptDue`), `src/run-settings.js` (`readYsSiteCutoff`, overlay inside `effective()` ~669; remove field-list entry :380 and validation :442; keep `PLACEHOLDER_CONFIG.site.consentCutoff: '09:00'` :338), `gui/public/site.js:24`, `src/alert-text.js` (delete `FIXED.consentPromptHeld`); Test `spike/verify-site-config.js`.
+
+- [ ] **Step 1: Failing tests:** `ys-site.json` cut-off shows through `merge()` and through `DEFAULTS.site`; `missedEmail.sendGate` fed `DEFAULTS.site` sees the YS cut-off, not config.json's nor '09:00'; bad value ignored; truncated/bad JSON file ignored (Review Focus 5); no file -> '09:00'; `writeSiteCutoff` writes only when changed and only for `^\d{2}:\d{2}$`; the editable field and its validation are gone; an old config.json value is ignored.
+- [ ] **Step 2:** `npm test -- site-config`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C11; grep every `DEFAULTS.site` and `loadDefaults()` reader and confirm all go through `effective()` (`interact-api.js:237/1548`, `gui/server.js:1174`, `ys-link.js:817`, `ys-audit.js:106`, `ys-reconcile.js:14`).
+- [ ] **Step 4:** `npm test -- site-config alert-text ys-link` and `node --check` on each changed file. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(site): consent cut-off follows YS`.
+
+### Task L2-5: A-?3 YS late-text dates (gap-filler)
+
+**Files:** Modify `src/ys-link.js` (fetch `POST /sync/texts` once per consent plan build; any non-2xx, network error or schema-failing JSON = `[]`), `src/youth-gather.js` `parentsOf` (528-548: `ysSent` per member for rows with no confirmed sent-log entry), `src/youth-plan.js` `textProof` (:780: `ysSent` counted only inside `[lo, hi]`), `spike/ys-link-fake.js` (stub route `/sync/texts` with an inline response); Test `spike/verify-late-text.js`.
+
+- [ ] **Step 1: Failing tests:** `a YS date in [lo, hi] clears "No dated record"`; `a YS date before lo on a Complete row with no other dates still returns {}`; `a late note date plus an in-window YS date still holds "Parent texted late"`; `a YS date after hi never adds a hold`; `a sent-log date for the row means the YS date is not used`; `404, network error and bad JSON give the plan exactly as today`.
+- [ ] **Step 2:** `npm test -- late-text`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C3 A-?3. No new consent button; assume-consent still needs a dated text.
+- [ ] **Step 4:** `npm test -- late-text ys-link` and `node --check` the three src files. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(consent): YS text dates fill sent-log gaps`.
+
+### Task L2-6: OT-1 pre-check (no code; read-only)
+
+The dev PC cannot see the live held rows (they sit in the console on HOMESERVER and in the prod DB; neither is touched here). The check is one read-only ask, routed through the orchestrator to the "home server" session, in one line:
+
+> Read-only, change nothing, press nothing: on the console Consent page, for each held week in the last 8 weeks, list rows whose only hold is "Parent texted late (d/m/y)? Check in Elvanto" as counts only: week date, that d/m/y, and the date of the next consent check after it; no names.
+
+- [ ] **Step 1:** Build all other L2 tasks first; send the ask via the orchestrator when L2-5 is done.
+- [ ] **Step 2:** Decision rule (spec OT-1): if for these rows the late d/m/y is on or before the week's current `until` (stale week), build L2-7. If any row's late date is still after `until` (a second, later date), do **not** build L2-7: keep Option 1 (the YS hub copy is built in L3 either way), report it to the orchestrator.
+- [ ] **Step 3:** If the ask is unanswered when L2-1..L2-5 are reviewed, merge them without L2-7 and report L2-7 as waiting; it never blocks the lane merge.
+
+### Task L2-7: OT-1 Option 2 narrowed re-plan (only after L2-6 says stale)
+
+**Files:** Modify `src/ys-link.js` (old-week refresh ~2106), `src/old-weeks.js` (`WEEKS = 8` bound reused, schedule/state/caps untouched), `src/youth-plan.js` (the one-row re-plan using `textProof` with the 22 Nov `until` rule :901-904); Test `spike/verify-late-text.js`.
+**Interfaces:** consumes `textProof`; no new writer: the re-plan only changes the pushed plan.
+
+- [ ] **Step 1: Failing tests** (spec 5 OT-1 tests 1-5): `sole "Parent texted late" hold with a dated text clears`; `a row with no dates is never assumed on this path`; `a row with another hold (alone or beside the late one) is untouched`; `a held week outside the 8-week window is untouched`; `the other rows of a re-planned week keep the plan as last pushed`.
+- [ ] **Step 2:** `npm test -- late-text`. Expected: FAIL.
+- [ ] **Step 3:** Implement the narrow filter per spec OT-1; `dueLate` (youth-plan.js:913) is not re-run on old weeks.
+- [ ] **Step 4:** `npm test -- late-text old-weeks` and `node --check` the three files. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(consent): re-plan sole late holds in the 8-week window`.
+
+### Task L2-8: Lane L2 whole-suite
+
+- [ ] **Step 1:** `npm test` (whole offline suite). Expected: all green.
+- [ ] **Step 2:** `node spike/e2e-ys-link.js` (stub). Expected: pass.
+- [ ] **Step 3:** Request the lane review (Opus), fix, merge after L1.
+
+---
+
+# Lane L3: YS copy and UI
+
+Worktree `ys-ah-l3`, created after L1 is merged. All edits in `public/index.html` run `node scripts/check-spa-syntax.js` and the file's SPA test; each ends with a commit. Lane reviewer: standard, Sonnet. Strings come verbatim from spec section 4 (named per task).
+
+### Task L3-1: Hub week filter, confirm copy, late-hold copy (C4, C5, C3 hub copy)
+
+**Files:** Modify `public/index.html` (`_hubWk()` :16258, confirms :16343 / :16409 / :15524 / :15532 / :16167 / :16992 / `_hubChoiceAsk` :16111, hold copy :15076); Test `src/tests/consent-hub.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** `_hubWk() defaults to 'cur'; a stored 'all' is kept`; one test per confirm in spec 4 C5 asserting its `ik-line` text (`IK_UNDO = "Can't be undone from the app."`; `{n}` counts consent rows; `_hubChoiceAsk` gets a third line); the passed late hold reads "Check Elvanto. A late text can't be assumed from the app." with no "console" and no "clears"; the not-passed text is unchanged.
+- [ ] **Step 2:** `npx vitest run src/tests/consent-hub.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C4, C5 and C3 hub copy.
+- [ ] **Step 4:** same command and `node scripts/check-spa-syntax.js`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(hub): default current week, confirm copy`.
+
+### Task L3-2: Holds (C6)
+
+**Files:** Modify `public/index.html` (`_ikHead` ~15612, `_hubMoreHtml` ~16491, `_ikNext` ~15064); Test `src/tests/link-intake.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** profile-hold lines (`Parent mobile needs fixing`, `Saved before, not in Elvanto now`, `Profile archived`) show the matching `d.links` profile link; form holds ("Waiting for parent form", "Late consent form") show the form link; links come only from `d.links` (a missing link renders nothing); Set mobile also renders under "Parent mobile needs fixing" with "Press Set mobile below to use {number} from their form."; `_ikNext` adds "Fixes in Elvanto clear here at the next check (a few minutes)."
+- [ ] **Step 2:** `npx vitest run src/tests/link-intake.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C6 (reuse `_extOpen`).
+- [ ] **Step 4:** same command and syntax check. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(intake): hold links, Set mobile under the hold`.
+
+### Task L3-3: Error log and wording (C7)
+
+**Files:** Modify `public/index.html` (`_elBodyHtml` ~8330, `renderSystemCheck` ~4303, `_lkAdmStatusHtml` ~14615, unclear modal 14729-14746, `IK_HOLD`), `src/services/error-log-text.ts` (`UNCLEAR_FIX`, `locked`, `pending-24h`, `claimed-1h` text; new `SETUP_CODES` = `LINK_OFF`, `SETUP_INCOMPLETE`, token/env codes, `...CONSOLE_HEALTH_CODES`); Test `src/tests/error-log.spa.test.ts`, `error-log-text.test.ts`, `r22-l5-b7-syscheck-fold.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** rows whose line2 starts "Nothing to do" are not drawn (server list unchanged); System check env rows render only when failing; words "It's in Elvanto" / "Not in Elvanto: send again", modal title "Is it in Elvanto?", toasts "Marked: in Elvanto" / "Marked: send again"; no code line mentions a console page name; rows in `SETUP_CODES` carry the grey "Setup issue" tag, others not; Tonight's "Not landed yet" (:8045) unchanged.
+- [ ] **Step 2:** `npx vitest run src/tests/error-log.spa.test.ts src/tests/error-log-text.test.ts src/tests/r22-l5-b7-syscheck-fold.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C7; `SETUP_CODES` exported from `error-log-text.ts`, tag drawn from the row code in the SPA.
+- [ ] **Step 4:** same command and syntax check. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(error-log): setup tag, Elvanto wording`.
+
+### Task L3-4: Matching (C8)
+
+**Files:** Modify `public/index.html` (`_lkAdmMatchHtml` ~14621; elvanto link as in `_ncMarkHtml` ~4337); Test `src/tests/link.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** several-possible candidates show one fact (day and month only when they differ by day and month, else grade) plus the Elvanto profile link; no year appears; "No gender in Elvanto. Set it there."; "Not a YS student yet. Safe to Create; they show once they attend."; Create all remains.
+- [ ] **Step 2:** `npx vitest run src/tests/link.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C8.
+- [ ] **Step 4:** same command and syntax check. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(match): telling fact and profile link per candidate`.
+
+### Task L3-5: Intake (C9)
+
+**Files:** Modify `public/index.html` (`_ikVerdictHtml` ~15725/15738, `_usRowHtml` ~8452, door "Use this service"), `src/services/elvanto-forms.ts` (`classifyPost` captures the first error text, 120 chars, tags stripped), the unsent payload writer (`new-youth.service.ts`/`new-person.service.ts`, find with grep for the unsent row), `src/services/error-log-text.ts` (`STUDENT_FORM_FAILED` / `PARENT_FORM_FAILED` line2 from spec 4 C9); Test `src/tests/elvanto-forms.test.ts`, `newperson-unsent.test.ts`, `r22-l5-a9-unsent.spa.test.ts`, `link-intake.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** `classifyPost` returns `detail` from a refused-form fixture (fictional text "Sample Dummyton ... already exists", HTML tags stripped, max 120); `detail` is in the encrypted unsent payload and absent from the error-log row, server logs and push; the card shows "Elvanto said: {detail}" through `esc()` (an injected `<b>` is escaped); no detail -> the reason word as today; help line "Check the parent in Elvanto, then Retry."; Same person? shows each candidate "{name} · Grade {g}" for admin logins only; "Use this service" enabled with the highlighted row pre-selected.
+- [ ] **Step 2:** `npx vitest run src/tests/elvanto-forms.test.ts src/tests/newperson-unsent.test.ts src/tests/r22-l5-a9-unsent.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement per spec 4 C9.
+- [ ] **Step 4:** same command, `link-intake.spa.test.ts`, syntax check, `spa-xss-guard.test.ts`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(intake): show Elvanto's reason, candidate lines`.
+
+### Task L3-6: Auto-run confirm (C10)
+
+**Files:** Modify `public/index.html` (`_setupRiskyDiff` ~9133, `confirmSaveMinistrySetup`); Test `src/tests/auto-run.spa.test.ts`, `l6-setup-save.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** `_setupRiskyDiff` includes `autoRun.save` when `.at` or `.text` changed and `autoRun.record` when `.at` changed; sheet lines: save on (red, ", also texts parents" when `text`), record on (red), time change (red, new time), off ("Auto-save turns off.", amber); strings from spec 4 C10.
+- [ ] **Step 2:** `npx vitest run src/tests/auto-run.spa.test.ts src/tests/l6-setup-save.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement. No new control.
+- [ ] **Step 4:** same command and syntax check. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(setup): auto-run confirm lines`.
+
+### Task L3-7: People (C12)
+
+**Files:** Modify `public/index.html` (`ph-title` :5574 -> "Connect", `_sharedPwWarn(role = S.user.role)` :4499, `showQuadPasswords` :9804, `showSetPassword` for a `quad` user); Test `src/tests/l6-shared.spa.test.ts`, `l6-connect.spa.test.ts`, `l6-quad-passwords.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** title "Connect"; the four Junior/Senior password change sheets and Reset password on a shared login show "Everyone using this login is signed out. They need the new password."; a non-shared login's reset does not; the self-service sheet still shows it once.
+- [ ] **Step 2:** `npx vitest run src/tests/l6-shared.spa.test.ts src/tests/l6-connect.spa.test.ts src/tests/l6-quad-passwords.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement; one helper, no second string.
+- [ ] **Step 4:** same command and syntax check. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(people): shared-password warning everywhere`.
+
+### Task L3-8: Counts (C13)
+
+**Files:** Modify `public/index.html` (Start of year count :8178, `_icListHtml` ~2673, tick help line); Test `src/tests/l6-start-year.spa.test.ts`, `id-checks-list.spa.test.ts`.
+
+- [ ] **Step 1: Failing tests:** the count equals the list's non-`onTrack` rows (`overdue` + `never` + `dueSoon`) for the same login, including a fixture where the old read gave 0; label "ID checks due this term (Intentional Discipleship): {n}" (the phrase appears once on the page); list footer "Showing leaders ticked for this login."; tick help "Ticks are kept on this phone."
+- [ ] **Step 2:** `npx vitest run src/tests/l6-start-year.spa.test.ts src/tests/id-checks-list.spa.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement; find why live shows 0 (field read or ticked-for-login scope) and fix at the source, not by special-casing.
+- [ ] **Step 4:** same command and syntax check. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(counts): ID checks due matches the list`.
+
+### Task L3-9: Lane L3 gate
+
+- [ ] **Step 1:** `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`. Expected: green.
+- [ ] **Step 2:** Request the lane review (Sonnet standard), fix, merge.
+
+---
+
+# Lane L4: docs
+
+Worktrees `ys-ah-l4`, `console-ah-l4`, created after L1, L2 and L3 are merged, so docs describe what shipped to the branch. Lane reviewer: standard, Sonnet. No code; a test is a grep.
+
+### Task L4-1: YS docs
+
+**Files:** Modify `docs/areas/link-contract-revs.md` (rev 32), `elvanto-link.md` (health, `/sync/texts`), `error-log-reconcile.md` (five codes, push, Setup issue tag), `spa-ui.md` (Admin status panel, six rows, header strings), `consent-flows.md` (cut-off from YS, late-text dates), `open-items.md` (CRON_SECRET, Advanced > Setup texts rename, OT-1 outcome), `CLAUDE.md` (LINK_REV 32, next free migration `0071`, `ysc-v204`), `supabase/migrations/CLAUDE.md` (0070).
+
+- [ ] **Step 1:** `grep -rn "LINK_REV 31\|next free is .0070\|ysc-v203" CLAUDE.md docs/areas supabase/migrations/CLAUDE.md`. Expected: lists the stale lines.
+- [ ] **Step 2:** Edit each file; state what each does in current-state words.
+- [ ] **Step 3:** Re-run the grep. Expected: no stale hits; `npx vitest run` still green (docs-linked tests).
+- [ ] **Step 4: Commit** `docs: admin handover (rev 32, status panel, error codes)`.
+
+### Task L4-2: Console docs
+
+**Files:** Modify `README.md`, `debug.md`, `CLAUDE.md` (LINK_REV rule line, rev 32) in `console-ah-l4`: health fields and where they come from, missed retry slots (6 triggers; the "Run times: select Register" step), cut-off now from YS (field gone), notes vs issues in the Friday email.
+
+- [ ] **Step 1:** `grep -n "9:20\|consent cut-off\|LINK_REV" README.md debug.md CLAUDE.md`. Expected: stale mentions.
+- [ ] **Step 2:** Edit; **Step 3:** re-grep; `npm test -- verify-docs` if such a file exists (`ls spike | grep -i doc`), else skip.
+- [ ] **Step 4: Commit** `docs: admin handover (health, missed retry, cut-off)`.
+
+---
+
+# Integration and gates
+
+### Task I-1: YS merge, SW bump, full gate
+
+**Worktree:** `ys-handover`.
+- [ ] **Step 1:** Merge L1, L3, L4 in that order (`git merge --no-ff ah/l1`, ...), resolving shared-file hunks per File ownership.
+- [ ] **Step 2:** Bump `public/sw.js` line 1 to `const CACHE = 'ysc-v204'` (re-check the next free number); commit `chore: sw ysc-v204`.
+- [ ] **Step 3:** `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`; `bash scripts/ship.sh feat/admin-handover --dry-run` for preflight only. Expected: green.
+
+### Task I-2: Console merge, whole suite, e2e
+
+**Worktree:** `console-handover`.
+- [ ] **Step 1:** Merge `ah/l1`, `ah/l2`, `ah/l4` in that order; L2 has already rebased on L1.
+- [ ] **Step 2:** `npm test` (whole offline suite), `node --check` on every changed file.
+- [ ] **Step 3:** `node spike/e2e-ys-link.js` (stub), then with the merged YS (`ys-handover`) running `PERSISTENCE=memory PORT=4300 npm run dev`, `node spike/e2e-ys-link.js --url http://localhost:4300`; stop the server by PID. Expected: pass both.
+- [ ] **Step 4:** `RELEASE_DRY=1` read-through of `scripts/release.sh` only; no release.
+
+### Task I-3: Post-merge gates (each once)
+
+- [ ] **Step 1:** `/code-review high` on the seam (both integration diffs, base to tip): contract names across repos, fixtures byte-identical, `LINK_REV` order.
+- [ ] **Step 2:** Thermonuclear review: Sonnet/high over YS + L1 console; **Opus** over L2.
+- [ ] **Step 3:** `/ponytail-review` on changed files only.
+- [ ] **Step 4:** One screenshot run, memory mode, with `C:\dev\e2e-review\admin-handover\scripts\ys\fc.js` extended to send `health` per `--mode good|mail|fri|need`: Admin landing panel in all five named states (state 4: stop fc by PID, wait 16 min) plus "Not reported yet"; phone 390, iPad, PC. Other clusters: phone only. `node scripts/screenshot-run.js` lint passes.
+- [ ] **Step 5:** Impeccable on the changed UI (panel, C5-C10, C12-C13).
+- [ ] **Step 6:** PII scan of the diffs, fixtures and screenshots (names, phones, emails, dates of birth): none.
+- [ ] **Step 7:** `superpowers:verification-before-completion`: re-run the full gates in both repos and report evidence. Then stop.
+
+---
+
+## Review matrix (total: 7 reviewer agents)
+
+| Reviewer | Scope | Depth, model |
+|---|---|---|
+| R-L1 | lane L1 (YS + console), runs `/ponytail-review` on the lane diff | deep, Sonnet |
+| R-L2 | lane L2, runs `/ponytail-review` on the lane diff | deep, **Opus** (consent logic) |
+| R-L3 | lane L3, runs `/ponytail-review` on the lane diff | standard, Sonnet |
+| R-L4 | lane L4, runs `/ponytail-review` on the lane diff | standard, Sonnet |
+| G-seam | `/code-review high` on both seams | Sonnet |
+| G-thermo-1 | thermonuclear, YS + L1 console + L3 + L4 | Sonnet, high |
+| G-thermo-2 | thermonuclear, L2 | Opus |
+
+Skill passes, not agents: five `/ponytail-review` runs (four lane diffs, one changed-files gate), Impeccable once, PII scan once, screenshot run once, verification-before-completion once. 34 tasks, so 7 reviewers is within the one per 2-3 tasks rule. No per-task reviewers.
+
+## LINK_REV order
+
+1. YS rev 32 accepts old and new claims: `linkRev` 31 and no `health` parse (Y1-1 test), the panel shows "Not reported yet" (Y1-7), health codes stay off while `linkRev < 32` (Y1-5).
+2. YS ships first. A rev-32 console talking to a rev-31 YS has `health` stripped by zod and gets 404 from `/sync/texts`, treated as no YS dates (L2-5 test).
+3. Console rev 32 ships after YS is live. `MIN_CONSOLE_REV` stays 12.
+
+## Ship order (listed only; the build stops before ship)
+
+1. Docs committed first (lane L4, merged).
+2. YS ship: `bash scripts/ship.sh feat/admin-handover` (not Fri 17:30-20:00 or Sun 10:00-12:00); the build applies migration 0070. Check: build log "Database up to date", `/sw.js` line 1 `ysc-v204`, `/health` `schema.current` `0070`, `curl` `/sync/texts` gives a JSON 401.
+3. Console release via `scripts/release.sh` (read it or `RELEASE_DRY=1` first; no `--help`).
+4. HOMESERVER install: one message to the "home server" session: update to the new release, set "Looked after by" in Advanced settings, press Register on the Run times row (the missed task gains its triggers).
+5. After ship: the one-pager "(soon: ...)" marks.
+
+## Self-review
+
+- Spec coverage: 1.1-1.4 Y1-1..Y1-3, C1-1..C1-4; 2.x Y1-7; 3.1 Y1-5; 3.2 Y1-6; C1 warnings L2-1; C2 L2-2; C3 A-?3 Y1-4 + L2-5 + L3-1 (copy); A-?4 L2-3; C4/C5 L3-1; C6 L3-2; C7 L3-3 (+ parity in L2-1); C8 L3-4; C9 L3-5; C10 L3-6; C11 L2-4; C12 L3-7; C13 L3-8; A-?8/9 no code; OT-1 L2-6/L2-7; docs L4; tests section 5 distributed as listed; e2e C1-5 and I-2; screenshots I-3.
+- Names: `consoleHealthFlags`, `CONSOLE_HEALTH_CODES`, `SETUP_CODES`, `FRIDAY_STALE_MS`, `_ahStatusHtml`, `healthNow`, `writeSiteCutoff`, `readYsSiteCutoff`, `ysSent`, `makeHealthKind` are each defined once above and used identically in the tasks.
+- Plan-level choices (not in the spec, flagged here): `/sync/texts` YS side lives in L1 because L1 owns `link-contract.ts` and the fixtures; the future-`at` rule in Review Focus 1 (more than 1 day ahead of `now` is "not reported"); new files `src/services/console-health.ts`, `src/services/health-alert.ts`, `spike/verify-ys-link-health.js`, `src/tests/console-health.test.ts`, `src/tests/admin-status.spa.test.ts`.
