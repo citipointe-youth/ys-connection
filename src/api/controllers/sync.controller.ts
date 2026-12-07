@@ -4,12 +4,14 @@ import type { HttpRequest } from '../http/types';
 import type { SyncService } from '../../services/sync.service';
 import type { ReconcileService } from '../../services/reconcile.service';
 import type { NightSummaryService } from '../../services/night-summary.service';
-import { ALWAYS_RUN_KINDS, type AlertRun } from '../../services/alert-run.service';
+import { ALWAYS_RUN_KINDS, type AlertRun, type Counts } from '../../services/alert-run.service';
+import type { AutoRunService } from '../../services/auto-run.service';
 import { parseBody } from '../../services/sync.service';
 import { AlertsRequest } from '../../core/link-contract';
 
 export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<ReconcileService, 'latest'>; nightSummary: NightSummaryService;
-  alerts: AlertRun }) {
+  alerts: AlertRun; autoRun: Pick<AutoRunService, 'tick' | 'promptHold'>; clock?: () => number }) {
+  const clock = deps.clock ?? Date.now;
   const S = deps.sync;
   return {
     claim: (r: HttpRequest) => S.claim(r.body),
@@ -22,9 +24,17 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
     // Never ModuleDisabledError and not gated on liveLink: an off module is a 200 with skipped: 'module-off'.
     // Consent automation: `due` adds the consent prompts the console says are due now (claimed once per kind + date).
     // RB-Q1: housekeeping (the link purges) runs first on every trigger (today only the console POST; the cron once CRON_SECRET is set), whatever the notices module or VAPID say.
+    // Auto run (spec 2026-12-07 3.1, 3.6): `due` is filtered by the auto run first (a held prompt leaves `which` and the reply: `wait`
+    // = the console asks again next tick; `done` = zeros, so the console marks it done), the alerts run gets 20 s, then the auto run
+    // ticks (deadline start + 45 s, under Vercel's 60 s). A tick failure never breaks the reply.
     alerts: async (r: HttpRequest) => { await S.housekeep(); // Y3-N1: before the body check, so a bad body never skips the purges
-      const b = parseBody(AlertsRequest, r.body), due = b.due ?? [];
-      return deps.alerts.run(new Date(), [...ALWAYS_RUN_KINDS, ...due.map((d) => d.kind)], due); },
+      const start = clock(), b = parseBody(AlertsRequest, r.body), all = b.due ?? [];
+      const holds = await Promise.all(all.map((d) => deps.autoRun.promptHold(d.kind === 'consentText' ? 'save' : 'record', d.date).catch(() => 'pass' as const)));
+      const due = all.filter((_, i) => holds[i] === 'pass'), zeros: Partial<Record<'consentText' | 'consentRecord', Counts>> = {};
+      all.forEach((d, i) => { if (holds[i] === 'done') zeros[d.kind] = { leaders: 0, sent: 0, failed: 0, skipped: null }; });
+      const out = await deps.alerts.run(new Date(clock()), [...ALWAYS_RUN_KINDS, ...due.map((d) => d.kind)], due, 20_000);
+      await deps.autoRun.tick(new Date(clock()), start + 45_000).catch(() => {});
+      return { ...zeros, ...out }; },
     // The Vercel cron catch-up (cron secret, checked in the adapter): birthdays only (Hobby is daily).
     // L8 T23: the daily cron (vercel.json 0 23 * * * UTC) runs the always-run kinds and the silent-PC check (not always-run).
     alertsCron: async () => { await S.housekeep(); return deps.alerts.run(new Date(), [...ALWAYS_RUN_KINDS, 'silent' as const]); },
