@@ -1,4 +1,5 @@
 import { InMemoryBaseRepository } from './in-memory.base.repository';
+import type { AutoRun, AutoRunKind, AutoRunState, IAutoRunRepository } from '../interfaces/auto-run.repository';
 
 import type { User } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
@@ -498,3 +499,38 @@ export class InMemoryConnectionAuditRepository
   async withYearLock<T>(_year: number, fn: (tx: IConnectionAuditRepository) => Promise<T>): Promise<T> { return fn(this); }
 }
 
+
+// ---------------------------------------------------------------------------
+// Auto-run state (0069). Dev/test only; each method body is synchronous, so the conditional update is atomic.
+// ---------------------------------------------------------------------------
+export class InMemoryAutoRunRepository implements IAutoRunRepository {
+  private rows = new Map<string, AutoRun>();
+  private key = (kind: AutoRunKind, date: string) => `${kind}|${date}`;
+  async get(kind: AutoRunKind, date: string): Promise<AutoRun | null> {
+    const r = this.rows.get(this.key(kind, date));
+    return r ? structuredClone(r) : null;
+  }
+  async latest(kind: AutoRunKind): Promise<AutoRun | null> {
+    const rows = [...this.rows.values()].filter((r) => r.kind === kind).sort((a, b) => b.date.localeCompare(a.date));
+    return rows[0] ? structuredClone(rows[0]) : null;
+  }
+  async insert(r: Pick<AutoRun, 'kind' | 'date' | 'state' | 'noticedAt' | 'warnedAt' | 'counts'>): Promise<boolean> {
+    const k = this.key(r.kind, r.date);
+    if (this.rows.has(k)) return false;
+    this.rows.set(k, structuredClone({ ...r, leaseUntil: null, ids: [], byUser: null, updatedAt: new Date().toISOString() }));
+    return true;
+  }
+  async update(kind: AutoRunKind, date: string, where: { states: AutoRunState[]; leaseBefore?: string },
+    set: Partial<Pick<AutoRun, 'state' | 'warnedAt' | 'leaseUntil' | 'ids' | 'counts' | 'byUser'>>): Promise<AutoRun | null> {
+    const cur = this.rows.get(this.key(kind, date));
+    if (!cur || !where.states.includes(cur.state)) return null;
+    if (where.leaseBefore !== undefined && cur.leaseUntil !== null && Date.parse(cur.leaseUntil) >= Date.parse(where.leaseBefore)) return null;
+    const next: AutoRun = { ...cur, updatedAt: new Date().toISOString() };
+    for (const [k, v] of Object.entries(set)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
+    this.rows.set(this.key(kind, date), structuredClone(next));
+    return structuredClone(next);
+  }
+  async prune(before: string): Promise<void> {
+    for (const [k, r] of this.rows) if (Date.parse(r.updatedAt) < Date.parse(before)) this.rows.delete(k);
+  }
+}
