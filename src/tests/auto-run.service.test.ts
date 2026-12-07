@@ -1,8 +1,12 @@
 // Auto run, Task 5: the schedule (look + go pushes, missed, prune), Skip, promptHold, state. The save / record pass is Task 6.
 import { describe, it, expect } from 'vitest';
 import { InMemoryAutoRunRepository, InMemoryNoticePushRepository } from '../repositories/in-memory/in-memory.repositories';
-import { MinistryConfigSchema } from '../core/ministry-config';
-import { makeAutoRun, planOf } from '../services/auto-run.service';
+import { MINISTRY_CONFIG_DEFAULTS, MinistryConfigSchema } from '../core/ministry-config';
+import { autoId, makeAutoRun, planOf } from '../services/auto-run.service';
+import { makeLinkService } from '../services/link.service';
+import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
+import { InMemoryLinkIntakeRepository } from '../repositories/in-memory/link-intake.repository';
+import { InMemorySettingsRepository, InMemoryUserRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemoryServiceSessionRepository, InMemoryServiceAttendanceRepository } from '../repositories/in-memory';
 import type { PushSender } from '../services/push-send';
 import { instantOf } from '../services/link-rules';
 
@@ -366,5 +370,399 @@ describe('auto run: promptHold and state', () => {
     expect(s.record).toBeNull();
     expect(s.save).toMatchObject({ date: DATE, state: 'skipped', counts: expect.any(Object), skippedBy: 'Admin Login' });
     expect(typeof s.save!.at).toBe('string');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 6: the pass, through a REAL link service (memory repos) so the gates, ids, replay and link_log are the live ones.
+// Only the picker is a stub: it returns the rows the test planted, minus any whose deterministic id already has an action.
+describe('pass', () => {
+  const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const ROW = (i: number) => `5c000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  const CON = '8f5a1c2e-0000-4000-8000-000000000001';
+  const ADMIN_ID = u(1), SKIP_ID = u(9);
+  const BASE = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live' } as const;
+  const CAPS = { ...BASE, intakeAnswer: 'live', intakeSave: 'live', consentSave: 'live', intakeText: 'live', intakeMark: 'live' } as any;
+  const SAVE_ON = (text = false): Auto => ({ save: { at: '19:45', text, setAt: SET_OLD } });
+  const REC_ON = (): Auto => ({ record: { at: '19:45', setAt: SET_OLD } });
+  const actor = (id: string): any => ({ id, role: 'admin', displayName: 'Skipper Login', grade: null, grades: [], quad: null, gender: null, leaderId: null });
+
+  async function pm(o: { auto?: Auto; n?: number; assume?: number; caps?: any; module?: 'on' | 'off'; adminStatus?: string; noAdmin?: boolean;
+    takenAt?: number; plan?: boolean } = {}) {
+    const clock = { now: atT(-40) }, real = { ms: 1_000_000 };
+    const now = () => clock.now;
+    const link = new InMemoryLinkRepository({ now });
+    const intakeRepo = new InMemoryLinkIntakeRepository(now);
+    const settings = new InMemorySettingsRepository(), users = new InMemoryUserRepository();
+    const students = new InMemoryStudentRepository(), leaders = new InMemoryLeaderRepository();
+    const sessions = new InMemoryServiceSessionRepository(), attendance = new InMemoryServiceAttendanceRepository();
+    for (const r of [settings, users, students, leaders, sessions, attendance]) await r.init();
+    const auto = o.auto ?? SAVE_ON();
+    // the stored config as the app keeps it (not through the module resolver, which turns Intakes off without its prerequisites)
+    const setAuto = (a: Auto) => settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, intakeAdmin: o.module ?? 'on' },
+      autoRun: MinistryConfigSchema.parse({ autoRun: a }).autoRun } } as never);
+    await setAuto(auto);
+    if (!o.noAdmin) await users.save({ id: ADMIN_ID, email: 'admin', displayName: 'Admin Login', role: 'admin', status: o.adminStatus ?? 'active', createdAt: SET_OLD, updatedAt: SET_OLD } as never);
+    const errLog: any[] = [];
+    const errorLog = { record: async (r: any) => { errLog.push(r); } };
+    const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
+      limiter: { isBlocked: () => false }, now, errorLog, intake: intakeRepo } as any);
+    await link.claim({ console: { consoleId: CON, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60,
+      capabilities: o.caps ?? CAPS, linkRev: 12 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+
+    const n = o.n ?? 3, assume = o.assume ?? 0;
+    const rows = (mode: 'intake' | 'consent') => Array.from({ length: n }, (_, i) => ({ key: ROW(i + 1), status: 'ready' as const, title: `Sample ${i + 1}`, reason: '',
+      fromApp: false, hasText: mode === 'intake', outcome: mode === 'consent' && i < assume ? 'No reply: assume consent' : '', personId: null, family: null,
+      detail: { steps: [{ key: `step${i + 1}`, action: 'x' }, { key: `complete:parent:${i + 1}`, action: 'y' }] } }));
+    const push = (mode: 'intake' | 'consent', takenAt: Date, rs = rows(mode)) =>
+      intakeRepo.replace(mode, { date: DATE, takenAt: takenAt.toISOString(), consoleId: CON, cut: false, inputs: null }, rs as never);
+    const takenAt = new Date(T + (o.takenAt ?? -60) * MIN);
+    if (o.plan !== false) { await push('intake', takenAt); await push('consent', takenAt); }
+
+    const item = (kind: 'save' | 'consent' | 'text', i: number, drop = 0) => ({ key: ROW(i), title: `Sample ${i}`, outcome: '', assume: kind === 'consent' && i <= assume,
+      payload: kind === 'text' ? { date: DATE, row: ROW(i), key: `complete:parent:${i}` } : { date: DATE, row: ROW(i), confirmed: [`step${i}`], ...(kind === 'save' ? { one: false } : {}) } });
+    const idOf = (kind: 'save' | 'consent' | 'text', key: string) => kind === 'consent' ? autoId('record', DATE, 'record', key) : autoId('save', DATE, kind, key);
+    const st = { n, picks: { save: n, consent: n, text: n } as Record<string, number>, skipped: [] as any[], textCount: 0, needLook: 0, refreshed: [] as string[] };
+    const pick = async (kind: 'save' | 'consent' | 'text') => {
+      const items: any[] = [];
+      for (let i = 1; i <= st.picks[kind]!; i++) if (!(await link.getAction(idOf(kind, ROW(i))))) items.push(item(kind, i));
+      return { items, skipped: st.skipped };
+    };
+    const hook: { before?: (b: any) => Promise<void>; after?: (b: any, r: any) => Promise<void>; fail?: boolean } = {};
+    const batches: any[] = [];
+    const admin = { id: ADMIN_ID };
+    const subs = new InMemoryNoticePushRepository();
+    await subs.save(sub('d1', ADMIN_ID));
+    const pushes: any[] = [], sender: PushSender = async (_s, p) => { pushes.push(JSON.parse(p)); };
+    const runs = new InMemoryAutoRunRepository();
+    const intakeStub = { pick: (k: any) => pick(k), counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
+    const wrapped = { askRefresh: async (m: string, d: string) => { st.refreshed.push(`${m}|${d}`); return true; }, dates: (m?: any) => intakeRepo.dates(m) };
+    const auto_ = makeAutoRun({
+      runs, settings, users, subs, intake: intakeStub as any, intakeRepo: wrapped as any,
+      link: { batch: async (a: any, b: any) => { batches.push(b); if (hook.before) await hook.before(b); const r = await svc.batch(a, b); if (hook.after) await hook.after(b, r); return r; } },
+      linkRepo: link as any, errorLog, sender, env: VAPID, clock: () => real.ms,
+    });
+    const tick = async (min: number, budget = 45_000) => { clock.now = atT(min); await auto_.tick(clock.now, real.ms + budget); };
+    const all = (types?: string[]) => link.listActions({ types: types as any, limit: 500 });
+    const logs = () => link.listLog({ from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', limit: 1000 });
+    /** the console claims everything pending and reports it sent (or refused) */
+    const consoleDone = async (outcome: 'sent' | 'refused' = 'sent') => {
+      const got = await link.claim({ console: { consoleId: CON, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60,
+        capabilities: CAPS, linkRev: 12 }, max: 100, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+      await link.applyResults(CON, got.map((g) => (outcome === 'sent' ? { id: g.row.id, outcome: 'sent', sentLogKey: 'k' } : { id: g.row.id, outcome: 'refused', reason: 'not-found', detail: 'x' })) as any, clock.now);
+      return got.length;
+    };
+    return { setAuto, link, intakeRepo, runs, svc: auto_, st, hook, batches, pushes, errLog, clock, real, tick, all, logs, consoleDone, push, rows, admin, subs };
+  }
+  type Pm = Awaited<ReturnType<typeof pm>>;
+  const save = (p: Pm) => p.all(['intakeSave']);
+
+  it('save runs only at T and only after the go push is 10 minutes old; rows carry the admin and device "Auto run"', async () => {
+    const p = await pm({ n: 3 });
+    await p.tick(-10); // warns
+    await p.tick(-5);
+    expect(await save(p)).toHaveLength(0);
+    await p.tick(0); // warnedAt T-10m <= T-10m: runs
+    const rows = await save(p);
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.createdBy === ADMIN_ID)).toBe(true);
+    expect((await p.runs.get('save', DATE))).toMatchObject({ state: 'done', counts: { picked: 3, saved: 3, refused: 0 } });
+    const log = await p.logs();
+    expect(log.length).toBeGreaterThan(0);
+    expect(log.every((l) => l.deviceLabel === 'Auto run' && l.deviceId === 'auto-run')).toBe(true);
+    expect(p.batches.every((b) => b.device.label === 'Auto run' && b.items.every((i: any) => !('resend' in i.payload) && i.type === 'intakeSave'))).toBe(true);
+    expect(p.pushes.map((x) => x.body)).toEqual(['Auto-save at 19:45: 3 will go. Tap to skip.']); // the go push only: a clean run sends no result push
+  });
+
+  it('catch-up: the first tick at T+20m warns, a tick 5 minutes later waits, T+35m runs', async () => {
+    const p = await pm({ n: 2 });
+    await p.tick(20);
+    expect((await p.runs.get('save', DATE))!.state).toBe('warned');
+    await p.tick(25);
+    expect(await save(p)).toHaveLength(0);
+    await p.tick(35);
+    expect(await save(p)).toHaveLength(2);
+  });
+
+  it('Skip before T leaves no outbox rows', async () => {
+    const p = await pm({ n: 3 });
+    await p.tick(-10);
+    await p.svc.skip(actor(SKIP_ID), { kind: 'save', date: DATE });
+    await p.tick(0);
+    await p.tick(5);
+    expect(await save(p)).toHaveLength(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('skipped');
+  });
+
+  it('two concurrent ticks write one set of rows', async () => {
+    const p = await pm({ n: 4 });
+    await p.tick(-10);
+    await Promise.all([p.tick(0), p.tick(0)]);
+    expect(await save(p)).toHaveLength(4);
+    expect((await p.runs.get('save', DATE))!.state).toBe('done');
+  });
+
+  it('record: 9 recorded + 3 assume at T -> consentSave rows, done, ONE push, no look/go push T-30m..T+30m; a second tick sends nothing', async () => {
+    const p = await pm({ auto: REC_ON(), n: 12, assume: 3 });
+    for (const m of [-30, -25, -15, -10, -5]) await p.tick(m);
+    expect(await p.all()).toHaveLength(0);
+    await p.tick(0);
+    await p.tick(15);
+    await p.tick(30);
+    const rows = await p.all(['consentSave']);
+    expect(rows).toHaveLength(12);
+    expect(rows.every((r) => r.createdBy === ADMIN_ID)).toBe(true);
+    expect((await p.runs.get('record', DATE))).toMatchObject({ state: 'done', counts: { picked: 12, saved: 12, refused: 0, assumed: 3 } });
+    expect(p.pushes).toEqual([{ title: 'Auto-record', body: 'Consent recorded for Fri 11 Dec: 9 recorded, 3 assumed, 12 moved on', tag: 'autoRecord',
+      screen: 'consentweek', mode: 'consent', date: DATE }]);
+  });
+
+  it('record with one refused: the body ends ", 1 not done"', async () => {
+    const p = await pm({ auto: REC_ON(), n: 12, assume: 3 });
+    // one picked family is not in the plan any more: the batch refuses it
+    await p.intakeRepo.replace('consent', { date: DATE, takenAt: atT(-30).toISOString(), consoleId: CON, cut: false, inputs: null }, p.rows('consent').filter((r) => r.key !== ROW(12)) as never);
+    await p.tick(0);
+    expect(p.pushes).toHaveLength(1);
+    expect(p.pushes[0].body).toBe('Consent recorded for Fri 11 Dec: 8 recorded, 3 assumed, 11 moved on, 1 not done');
+    await p.tick(10);
+    expect(p.pushes).toHaveLength(1);
+  });
+
+  it('record at T+2h or later: no run, missed', async () => {
+    const p = await pm({ auto: REC_ON(), n: 2 });
+    await p.tick(125);
+    expect(await p.all()).toHaveLength(0);
+    expect((await p.runs.get('record', DATE))!.state).toBe('missed');
+  });
+
+  it('budget cut leaves running; the next tick resumes the same ids with no second row', async () => {
+    const p = await pm({ n: 50 });
+    await p.tick(-10);
+    p.hook.after = async () => { p.real.ms += 25_000; }; // a slow repo: 25 s a chunk
+    await p.tick(0); // 3 chunks of 20/20/10: chunk 1 ends at 25 s, chunk 2 starts (25 s <= 40 s) ends 50 s, chunk 3 is not claimed
+    expect((await p.runs.get('save', DATE))!.state).toBe('running');
+    const planned = (await p.runs.get('save', DATE))!.ids;
+    expect(planned).toHaveLength(50);
+    expect(await save(p)).toHaveLength(40);
+    p.hook.after = undefined;
+    await p.tick(1); // the lease (2 min) is still live: nothing
+    expect(await save(p)).toHaveLength(40);
+    await p.tick(3);
+    expect(await save(p)).toHaveLength(50);
+    expect(new Set((await save(p)).map((r) => r.id)).size).toBe(50);
+    expect((await p.runs.get('save', DATE))).toMatchObject({ state: 'done', ids: planned, counts: { picked: 50, saved: 50, refused: 0 } });
+  });
+
+  it('a whole 50-item save + text run fits the 60 s budget with a slow repo (12 s a call)', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 50 });
+    await p.tick(-10);
+    p.hook.after = async () => { p.real.ms += 12_000; };
+    const t0 = p.real.ms;
+    await p.tick(0);
+    expect(p.real.ms - t0).toBeLessThan(60_000);
+    expect((await p.runs.get('save', DATE))!.state).toBe('saved');
+    expect(await save(p)).toHaveLength(50);
+  });
+
+  it('Skip between chunks: the rest is not posted, the posted ids are cancelled, the cancel log names the skipper', async () => {
+    const p = await pm({ n: 25 });
+    await p.tick(-10);
+    let out: any;
+    p.hook.after = async (b) => { if (!out && b.items[0].kind === 'action') out = await p.svc.skip(actor(SKIP_ID), { kind: 'save', date: DATE }); };
+    await p.tick(0);
+    expect(out).toMatchObject({ state: 'skipped', cancelled: 20, notStopped: 0 });
+    const rows = await save(p);
+    expect(rows).toHaveLength(20);
+    expect(rows.every((r) => r.status === 'cancelled')).toBe(true);
+    expect((await p.runs.get('save', DATE))!.state).toBe('skipped');
+    const cancels = (await p.logs()).filter((l) => l.event === 'cancel');
+    expect(cancels).toHaveLength(20);
+    expect(cancels.every((l) => l.userId === SKIP_ID && l.deviceLabel === 'Auto run')).toBe(true);
+    await p.tick(15);
+    expect(await save(p)).toHaveLength(20);
+  });
+
+  it('Skip after the console claimed a chunk: notStopped counts it and the row stays claimed', async () => {
+    const p = await pm({ n: 25 });
+    await p.tick(-10);
+    let out: any;
+    p.hook.after = async (b) => { if (!out && b.items[0].kind === 'action') { await p.link.claim({ console: { consoleId: CON, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+      pollSeconds: 60, capabilities: CAPS, linkRev: 12 }, max: 100, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 }); out = await p.svc.skip(actor(SKIP_ID), { kind: 'save', date: DATE }); } };
+    await p.tick(0);
+    expect(out).toMatchObject({ state: 'skipped', cancelled: 0, notStopped: 20 });
+    expect((await save(p)).every((r) => r.status === 'claimed')).toBe(true);
+    expect(await save(p)).toHaveLength(20);
+  });
+
+  it('stale plan (every item IntakeStale): no rows, askRefresh each tick, running until T+2h, then failed + one push', async () => {
+    const p = await pm({ n: 3, takenAt: -180 }); // the plan is 3 h old at T
+    await p.tick(-10);
+    const n0 = p.st.refreshed.length;
+    await p.tick(0);
+    await p.tick(5);
+    await p.tick(60);
+    expect(await save(p)).toHaveLength(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('running');
+    expect(p.st.refreshed.length - n0).toBe(3);
+    expect(p.st.refreshed.every((x) => x === `intake|${DATE}`)).toBe(true);
+    await p.tick(120);
+    await p.tick(135);
+    expect((await p.runs.get('save', DATE))!.state).toBe('failed');
+    expect(p.pushes.map((x) => x.body).filter((b) => b.includes("didn't run"))).toEqual(["Auto-save didn't run (the plan was too old, open the list to refresh)"]);
+  });
+
+  it('stale plan seen by the picker (nothing pickable, "over 2 hours old"): stays running and asks again, then failed', async () => {
+    const p = await pm({ n: 3 });
+    p.st.picks.save = 0;
+    p.st.skipped = [{ title: 'Sample 1', why: 'over 2 hours old (tap Refresh)' }];
+    await p.tick(-10);
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('running');
+    p.st.skipped = [];
+    p.st.picks.save = 3;
+    await p.tick(5); // the plan is back: resumes and saves
+    expect(await save(p)).toHaveLength(3);
+    const q = await pm({ n: 3 });
+    q.st.picks.save = 0;
+    q.st.skipped = [{ title: 'Sample 1', why: 'over 2 hours old (tap Refresh)' }];
+    await q.tick(-10); await q.tick(0); await q.tick(121);
+    expect((await q.runs.get('save', DATE))!.state).toBe('failed');
+  });
+
+  it('nothing to save and text off: done at once, no result push', async () => {
+    const p = await pm({ n: 3 });
+    p.st.picks.save = 0;
+    await p.tick(-10);
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))).toMatchObject({ state: 'done', counts: { picked: 0, saved: 0, refused: 0 } });
+    expect(p.pushes).toHaveLength(1); // the go push
+  });
+
+  it('texts wait for every save id to be final AND for a plan push after the newest result', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 3 });
+    await p.tick(-10);
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('saved');
+    await p.tick(2);
+    await p.tick(4);
+    expect(await p.all(['intakeText'])).toHaveLength(0); // saves still pending
+    expect(p.st.refreshed.length).toBeGreaterThan(2); // every saved tick asks again
+    p.clock.now = atT(5);
+    await p.consoleDone('sent'); // all final, resultAt T+5m
+    await p.tick(6);
+    expect(await p.all(['intakeText'])).toHaveLength(0); // the plan was taken at T-60m: not re-pushed since the results
+    await p.push('intake', atT(7));
+    await p.tick(8);
+    const texts = await p.all(['intakeText']);
+    expect(texts).toHaveLength(3);
+    expect(texts.every((r) => r.createdBy === ADMIN_ID)).toBe(true);
+    expect((await p.runs.get('save', DATE))).toMatchObject({ state: 'done', counts: { picked: 3, saved: 3, texted: 3, refused: 0 } });
+    await p.tick(10);
+    expect(await p.all(['intakeText'])).toHaveLength(3);
+    expect(p.pushes.map((x) => x.body)).toEqual(['Auto-save at 19:45: 3 will go, then parents texted. Tap to skip.']);
+  });
+
+  it('two ticks on saved make one text pass', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 3 });
+    await p.tick(-10);
+    await p.tick(0);
+    p.clock.now = atT(5);
+    await p.consoleDone('sent');
+    await p.push('intake', atT(7));
+    await Promise.all([p.tick(8), p.tick(8)]);
+    expect(await p.all(['intakeText'])).toHaveLength(3);
+    expect((await p.runs.get('save', DATE))!.state).toBe('done');
+  });
+
+  it('a refused save is final (the texts go), is never re-sent, and the result push counts it', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 3 });
+    await p.tick(-10);
+    await p.tick(0);
+    p.clock.now = atT(5);
+    await p.consoleDone('refused'); // the console refuses all three saves
+    await p.push('intake', atT(7));
+    p.st.picks.text = 2; // the picker no longer offers the refused family's text
+    await p.tick(8);
+    expect(await save(p)).toHaveLength(3); // no new save row
+    expect((await p.all(['intakeText'])).length).toBe(2);
+  });
+
+  it('text deadline: not final by T+2h -> done, left = n, ONE push, nothing sent', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 3 });
+    p.st.textCount = 3;
+    await p.tick(-10);
+    await p.tick(0);
+    await p.tick(60);
+    await p.tick(121);
+    await p.tick(135);
+    expect(await p.all(['intakeText'])).toHaveLength(0);
+    expect((await p.runs.get('save', DATE))).toMatchObject({ state: 'done', counts: { saved: 3, left: 3 } });
+    expect(p.pushes.map((x) => x.body).filter((b) => b.includes('not texted'))).toEqual(['Auto-save: 3 parents not texted yet. Open the list.']);
+    expect(p.pushes).toHaveLength(2); // go push + deadline push, no result push on top
+  });
+
+  it('text turned on after done: nothing more is sent that date', async () => {
+    const p = await pm({ auto: SAVE_ON(false), n: 3 });
+    await p.tick(-10);
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('done');
+    await p.consoleDone('sent');
+    await p.push('intake', atT(7));
+    await p.setAuto(SAVE_ON(true)); // text switched on after the run finished
+    await p.tick(8);
+    await p.tick(20);
+    expect(await p.all(['intakeText'])).toHaveLength(0);
+  });
+
+  it('result push: a clean run sends none; 2 refused sends one "Auto-save: <s> saved, 2 need you."', async () => {
+    const p = await pm({ n: 5 });
+    await p.intakeRepo.replace('intake', { date: DATE, takenAt: atT(-30).toISOString(), consoleId: CON, cut: false, inputs: null }, p.rows('intake').slice(0, 3) as never);
+    await p.tick(-10);
+    await p.tick(0);
+    expect(p.pushes.map((x) => x.body)).toEqual(['Auto-save at 19:45: 5 will go. Tap to skip.', 'Auto-save: 3 saved, 2 need you.']);
+    expect(p.pushes[1]).toEqual({ title: 'Auto-save', body: 'Auto-save: 3 saved, 2 need you.', tag: 'autoSave', screen: 'consentweek', mode: 'intake', date: DATE });
+    await p.tick(15);
+    expect(p.pushes).toHaveLength(2);
+  });
+
+  it('module off: failed + one module-off push, no rows', async () => {
+    const p = await pm({ n: 2, module: 'off' });
+    await p.tick(-10);
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('failed');
+    expect(await p.all()).toHaveLength(0);
+    expect(p.pushes.map((x) => x.body)).toContain("Auto-save didn't run (the module is switched off)");
+    await p.tick(10);
+    expect(p.pushes.filter((x) => x.body.includes("didn't run"))).toHaveLength(1);
+  });
+
+  it('record with the module off: failed + a module-off push (Auto-record copy)', async () => {
+    const p = await pm({ auto: REC_ON(), n: 2, module: 'off' });
+    await p.tick(0);
+    expect((await p.runs.get('record', DATE))!.state).toBe('failed');
+    expect(p.pushes).toHaveLength(1);
+    expect(p.pushes[0]).toMatchObject({ title: 'Auto-record', tag: 'autoRecord', mode: 'consent', body: "Auto-record didn't run (the module is switched off)" });
+  });
+
+  it('console capability off for the batch type: failed + capability-off push, no rows', async () => {
+    const p = await pm({ n: 2, caps: { ...BASE, intakeText: 'live' } });
+    await p.tick(-10);
+    await p.tick(0);
+    expect((await p.runs.get('save', DATE))!.state).toBe('failed');
+    expect(await p.all()).toHaveLength(0);
+    expect(p.pushes.map((x) => x.body)).toContain("Auto-save didn't run (the church PC cannot do it yet)");
+  });
+
+  it('inactive or missing admin user: failed + Error log row (code + count), no push', async () => {
+    for (const o of [{ adminStatus: 'inactive' }, { noAdmin: true }]) {
+      const p = await pm({ n: 2, ...o });
+      await p.tick(-10);
+      p.pushes.length = 0;
+      await p.tick(0);
+      expect((await p.runs.get('save', DATE))!.state).toBe('failed');
+      expect(await p.all()).toHaveLength(0);
+      expect(p.pushes).toEqual([]);
+      expect(p.errLog).toEqual([{ category: 'server', code: 'auto-run-failed', route: 'alerts', count: 1 }]);
+    }
   });
 });

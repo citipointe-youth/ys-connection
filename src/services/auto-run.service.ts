@@ -1,26 +1,36 @@
-// Auto run (spec 2026-12-07-auto-run-design.md section 3). Task 5: the schedule on the tick (save look + go pushes,
-// missed, prune), Skip, promptHold, state. The save / record / text pass is Task 6 (it extends `tick` and `Ctx` below).
+// Auto run (spec 2026-12-07-auto-run-design.md section 3): the schedule on the tick (save look + go pushes, missed, prune),
+// the save / record / text pass (3.2-3.3), Skip, promptHold, state.
 // Pushes and run state carry counts and dates only, never a name, and never a `kind` key (`_navRoute` rejects it).
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Actor, User } from '../core/entities/user';
 import type { MinistryConfig } from '../core/ministry-config';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../core/errors/app-error';
-import type { AutoRun, AutoRunKind, AutoRunState, IAutoRunRepository } from '../repositories/interfaces/auto-run.repository';
+import type { AutoRun, AutoRunCounts, AutoRunKind, AutoRunState, IAutoRunRepository } from '../repositories/interfaces/auto-run.repository';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { INoticePushRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ErrorLogService } from './error-log.service';
 import type { IntakeService } from './link-intake.service';
+import type { PickItem } from './hub-pick';
 import type { LinkService } from './link.service';
 import { adminSubs } from './alert-run.service';
 import { can } from './access-control';
+import { toActor } from './auth.service';
+import { consentsHubOn } from '../core/module-tree';
 import { addDays, brisbaneToday, instantOf, weekdayOf } from './link-rules';
 import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-send';
 
 const MIN = 60_000;
 const KEEP_MS = 30 * 86_400_000;
 const CANCEL_CHUNK = 20;
+const CHUNK = 20;
+const PICK_CAP = 50;
+const LEASE_MS = 2 * MIN;
+const TYPE_OF = { save: 'intakeSave', record: 'consentSave', text: 'intakeText' } as const;
+const FINAL = ['sent', 'refused', 'cancelled', 'unclear'];
+const WHY = { 'module-off': 'the module is switched off', 'capability-off': 'the church PC cannot do it yet',
+  'stale-plan': 'the plan was too old, open the list to refresh' } as const;
 const DEVICE = { id: 'auto-run', label: 'Auto run' };
 /** Kind -> the intake mode its plan lives in (askRefresh, the push's `mode`). */
 export const MODE_OF = { save: 'intake', record: 'consent' } as const;
@@ -136,15 +146,152 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     await d.intakeRepo.askRefresh(MODE_OF.save, date);
   }
 
+  // ---- the pass (spec 3.2-3.3). Every state change is ONE conditional update, so a Skip, a second tick or a lapsed lease can
+  // only ever stop or repeat work whose ids are deterministic (a repeat replays, never doubles).
+  type Phase = 'save' | 'record' | 'text';
+  interface Ctx { kind: AutoRunKind; date: string; T: number; t: number; now: Date; deadline: number; cfg: MinistryConfig;
+    actor: Actor; lease: string; asked: boolean; mine: AutoRun }
+  const leaseOf = (now: Date) => new Date(now.getTime() + LEASE_MS).toISOString();
+
+  const fail = async (kind: AutoRunKind, date: string, from: AutoRunState, why: keyof typeof WHY) => {
+    if (await d.runs.update(kind, date, { states: [from] }, { state: 'failed' })) await pushAdmins(kind, date, `${NAME[kind]} didn't run (${WHY[why]})`);
+  };
+  /** The result push: record always (once); save only when something needs the admin (Q4). */
+  async function resultPush(kind: AutoRunKind, date: string, c: AutoRunCounts): Promise<void> {
+    const bad = (c.refused ?? 0) + (c.left ?? 0), saved = c.saved ?? 0, a = c.assumed ?? 0;
+    if (kind === 'record') await pushAdmins('record', date, `Consent recorded for ${longDate(date)}: ${saved - a} recorded, ${a} assumed, ${saved} moved on${bad ? `, ${bad} not done` : ''}`);
+    else if (bad) await pushAdmins('save', date, `Auto-save: ${saved} saved, ${bad} need you.`);
+  }
+  /** Nothing to do this tick (stale plan, saves not final): give the lease back so the next tick can take it, and ask for a fresh plan. */
+  async function wait(c: Ctx): Promise<void> {
+    if (!c.asked) await d.intakeRepo.askRefresh(MODE_OF[c.kind], c.date);
+    await d.runs.update(c.kind, c.date, { states: [c.mine.state] }, { leaseUntil: null });
+  }
+
+  /** One phase's items in chunks of 20: a heartbeat before each (null = Skip or a lost row: stop), none after the deadline. */
+  async function post(c: Ctx, phase: Phase, state: 'running' | 'saved', items: { id: string; it: PickItem }[], progress: (ok: number) => AutoRunCounts) {
+    const r = { ok: 0, assumed: 0, refused: 0, stale: 0, unavail: 0, stopped: false, cut: false };
+    for (const part of chunks(items, CHUNK)) {
+      if (clock() > c.deadline - 5000) { r.cut = true; break; }
+      if (!(await d.runs.update(c.kind, c.date, { states: [state] }, { leaseUntil: c.lease, counts: progress(r.ok) }))) { r.stopped = true; break; }
+      let res: { id: string; outcome: string; code?: string }[];
+      try {
+        res = (await d.link.batch(c.actor, { items: part.map((x) => ({ kind: 'action', id: x.id, type: TYPE_OF[phase], payload: x.it.payload, note: null, leaderId: null })), device: DEVICE })).results;
+      } catch { r.cut = true; break; } // a DB fault (503): the ids make the next tick's retry safe
+      for (const x of part) {
+        const o = res.find((y) => y.id === x.id);
+        if (o && ['saved', 'replay', 'duplicate'].includes(o.outcome)) { r.ok++; if (x.it.assume) r.assumed++; }
+        else { r.refused++; if (o?.code === 'INTAKE_STALE') r.stale++; if (o?.code === 'LINK_UNAVAILABLE') r.unavail++; }
+      }
+    }
+    return r;
+  }
+
+  /** The save (kind save) or record (kind record) pass on a `running` row we hold the lease of. */
+  async function savePass(c: Ctx): Promise<void> {
+    const { kind, date, mine } = c, base = mine.counts, resume = mine.ids.length > 0;
+    const pk = await d.intake.pick(kind === 'save' ? 'save' : 'consent', { date });
+    let items = pk.items.slice(0, PICK_CAP).map((it) => ({ it, id: autoId(kind, date, kind, it.key) }));
+    if (resume) { const planned = new Set(mine.ids); items = items.filter((x) => planned.has(x.id)); } // the same ids, never a new row
+    const saved0 = base.saved ?? 0, assumed0 = base.assumed ?? 0;
+    if (!items.length && saved0 === 0 && pk.skipped.some((s) => /over 2 hours old/.test(s.why))) return wait(c); // the plan is stale: retry each tick
+    const picked = resume ? base.picked ?? items.length : items.length;
+    const counts = (ok: number, assumed: number, refused: number): AutoRunCounts =>
+      ({ ...base, picked, saved: saved0 + ok, refused, ...(kind === 'record' ? { assumed: assumed0 + assumed } : {}) });
+    if (!resume && items.length && !(await d.runs.update(kind, date, { states: ['running'] }, { ids: items.map((x) => x.id), counts: counts(0, 0, 0) }))) return;
+    let seen = { assumed: 0, refused: 0 };
+    const r = await post(c, kind, 'running', items, (ok) => counts(ok, seen.assumed, seen.refused));
+    seen = r;
+    if (r.stopped) return;
+    const c2 = counts(r.ok, r.assumed, r.refused);
+    if (r.cut) { await d.runs.update(kind, date, { states: ['running'] }, { counts: c2 }); return; } // budget or DB fault: stay running
+    if (r.ok === 0 && saved0 === 0 && r.refused > 0) {
+      if (r.stale === r.refused) return wait(c); // every item IntakeStale: no rows, ask again
+      if (r.unavail === r.refused) return fail(kind, date, 'running', 'capability-off');
+    }
+    const text = kind === 'save' && c.cfg.autoRun.save.text; // read now, when the save phase ends
+    const won = await d.runs.update(kind, date, { states: ['running'] }, { state: text ? 'saved' : 'done', counts: c2, ...(text ? { leaseUntil: null } : {}) });
+    if (!won) return;
+    if (!text) return resultPush(kind, date, c2);
+    if (picked === 0) { // no saves picked: the text pass goes at once
+      const m = await d.runs.update(kind, date, { states: ['saved'] }, { leaseUntil: c.lease });
+      if (m) await textStep({ ...c, mine: m, asked: true });
+    }
+  }
+
+  /** The text step on a `saved` row (3.3): every save id final and a plan push after the newest result, then one text pass. */
+  async function textStep(c: Ctx): Promise<void> {
+    const { date, mine } = c, base = mine.counts;
+    const acts = await Promise.all(mine.ids.map((id) => d.linkRepo.getAction(id)));
+    const taken = (await d.intakeRepo.dates('intake')).find((x) => x.date === date)?.takenAt ?? null;
+    const newest = Math.max(0, ...acts.map((a) => (a?.resultAt ? Date.parse(a.resultAt) : 0)));
+    if (!acts.every((a) => !a || FINAL.includes(a.status)) || !taken || Date.parse(taken) <= newest) return wait(c);
+    const pk = await d.intake.pick('text', { date });
+    const items = pk.items.slice(0, PICK_CAP).map((it) => ({ it, id: autoId('save', date, 'text', it.key) }));
+    if (items.length && !(await d.runs.update('save', date, { states: ['saved'] }, { ids: [...new Set([...mine.ids, ...items.map((x) => x.id)])] }))) return;
+    const texted0 = base.texted ?? 0, refused0 = base.refused ?? 0;
+    const r = await post(c, 'text', 'saved', items, (ok) => ({ ...base, texted: texted0 + ok }));
+    if (r.stopped) return;
+    if (r.cut) { await d.runs.update('save', date, { states: ['saved'] }, { counts: { ...base, texted: texted0 + r.ok } }); return; }
+    const c2 = { ...base, texted: texted0 + r.ok, refused: refused0 + r.refused };
+    if (await d.runs.update('save', date, { states: ['saved'] }, { state: 'done', counts: c2 })) await resultPush('save', date, c2);
+  }
+
+  /** At or after T+2h a row that is still working is closed: stale / unfinished saves, or the text deadline (3.3). */
+  async function closeLate(kind: AutoRunKind, date: string, row: AutoRun | null): Promise<void> {
+    if (!row) return; // no row at all: schedule() sets missed
+    if (row.state === 'saved') {
+      const n = (await d.intake.counts(date)).text, c = { ...row.counts, left: n };
+      if (await d.runs.update(kind, date, { states: ['saved'] }, { state: 'done', counts: c }) && n > 0)
+        await pushAdmins('save', date, `Auto-save: ${n} parents not texted yet. Open the list.`);
+    } else if (row.state === 'running') {
+      const c = row.counts, saved = c.saved ?? 0;
+      if (saved === 0) return fail(kind, date, 'running', 'stale-plan'); // nothing ever landed: the plan never came fresh
+      // ponytail: a pass cut for 2 h closes as done with the unposted rest as `left`; a retry is the admin's manual Run
+      const c2 = { ...c, left: Math.max(0, (c.picked ?? 0) - saved - (c.refused ?? 0)) };
+      if (await d.runs.update(kind, date, { states: ['running'] }, { state: 'done', counts: c2 })) await resultPush(kind, date, c2);
+    }
+  }
+
+  /** Claim this kind's row for the pass (or close it when late) and run it. */
+  async function pass(kind: AutoRunKind, cfg: MinistryConfig, now: Date, deadline: number): Promise<void> {
+    const plan = planOf(cfg, kind, now);
+    if (!plan || !eligible(kind, cfg.autoRun[kind].setAt, plan.T)) return;
+    const { date, T } = plan, t = now.getTime(), lease = leaseOf(now), row = await d.runs.get(kind, date);
+    if (t >= T + 120 * MIN) return closeLate(kind, date, row);
+    if (t < T) return;
+    const asked = row?.state === 'running' || row?.state === 'saved';
+    if (asked) await d.intakeRepo.askRefresh(MODE_OF[kind], date); // the console does no timed plan push in the service window
+    let mine: AutoRun | null = null;
+    if (!row) {
+      if (kind === 'record' && await d.runs.insert({ kind, date, state: 'running', noticedAt: null, warnedAt: null, counts: {} }))
+        mine = await d.runs.update(kind, date, { states: ['running'] }, { leaseUntil: lease });
+    } else if (row.state === 'warned') {
+      if (row.warnedAt && Date.parse(row.warnedAt) <= t - 10 * MIN) mine = await d.runs.update(kind, date, { states: ['warned'] }, { state: 'running', leaseUntil: lease });
+    } else if (asked) mine = await d.runs.update(kind, date, { states: [row.state], leaseBefore: now.toISOString() }, { leaseUntil: lease });
+    if (!mine) return;
+    const m = cfg.modules;
+    if (!(kind === 'save' ? m.intakeAdmin === 'on' : consentsHubOn(m))) return fail(kind, date, mine.state, 'module-off');
+    const admin = (await d.users.findByRole('admin'))[0];
+    if (!admin || admin.status !== 'active') { // no push: the Error log is the only trace
+      if (await d.runs.update(kind, date, { states: [mine.state] }, { state: 'failed' })) await d.errorLog.record({ category: 'server', code: 'auto-run-failed', route: 'alerts', count: 1 });
+      return;
+    }
+    const c: Ctx = { kind, date, T, t, now, deadline, cfg, actor: toActor(admin), lease, asked, mine };
+    return mine.state === 'saved' ? textStep(c) : savePass(c);
+  }
+
   const view = (r: AutoRun, users: User[]): RunView => ({ date: r.date, state: r.state, counts: r.counts, at: r.updatedAt,
     skippedBy: r.state === 'skipped' && r.byUser ? users.find((u) => u.id === r.byUser)?.displayName ?? null : null });
 
   return {
-    async tick(now, _deadline) {
+    async tick(now, deadline) {
       try {
         await d.runs.prune(new Date(now.getTime() - KEEP_MS).toISOString()); // before anything that needs push config
         const cfg = (await d.settings.getSettings()).ministryConfig;
-        for (const kind of KINDS) await schedule(kind, cfg, now);
+        let bad = false;
+        for (const kind of KINDS) { try { await schedule(kind, cfg, now); await pass(kind, cfg, now, deadline); } catch { bad = true; } } // one kind failing never stops the other
+        if (bad) throw new Error('auto-run');
       } catch {
         await d.errorLog.record({ category: 'server', code: 'auto-run-error', route: 'alerts', count: 1 }).catch(() => {});
       }
