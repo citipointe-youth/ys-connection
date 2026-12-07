@@ -104,7 +104,7 @@ describe('L7 T8: busRetention job', () => {
 
   it('the console POST and the cron both remove a run older than 3 years', async () => {
     const c = await buildContainer();
-    const ctl = makeSyncController({ sync: c.services.sync, reconcile: c.services.reconcile, nightSummary: c.services.nightSummary, alerts: c.services.alerts });
+    const ctl = makeSyncController({ sync: c.services.sync, reconcile: c.services.reconcile, nightSummary: c.services.nightSummary, alerts: c.services.alerts, autoRun: c.services.autoRun });
     await oldRun(c, 'old-1');
     await ctl.alerts({ body: BODY } as never);
     expect((await c.repos.bus.listRuns()).some((r) => r.id === 'old-1')).toBe(false);

@@ -174,7 +174,7 @@ describe('L5 T9 run list', () => {
     const t = new Date().toISOString(); // the controller runs at the real now
     await m.repo.upsert(rec({ createdAt: t, sentAt: t }));
     await m.repo.saveLeader(assignRow('L2', { createdAt: t }));
-    const ctl = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, alerts: m.run });
+    const ctl = makeSyncController({ sync: { housekeep: async () => {} } as never, reconcile: {} as never, nightSummary: {} as never, autoRun: { tick: async () => {}, promptHold: async () => "pass" as const }, alerts: m.run });
     const out = await ctl.alerts({ body: { contractVersion: LINK_CONTRACT_VERSION, consoleId: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' } } as never) as Record<string, { sent: number }>;
     expect(out['newp_assign']).toMatchObject({ sent: 1 });
     expect(m.sent.filter((s) => s.payload['title'] === 'New person for you').map((s) => s.to)).toEqual(['u-jr2']);
