@@ -33,8 +33,10 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
       const holds = await Promise.all(all.map((d) => deps.autoRun.promptHold(d.kind === 'consentText' ? 'save' : 'record', d.date).catch(() => 'pass' as const)));
       const due = all.filter((_, i) => holds[i] === 'pass'), zeros: Partial<Record<'consentText' | 'consentRecord', Counts>> = {};
       all.forEach((d, i) => { if (holds[i] === 'done') zeros[d.kind] = { leaders: 0, sent: 0, failed: 0, skipped: null }; });
-      const out = await deps.alerts.run(new Date(clock()), [...ALWAYS_RUN_KINDS, ...due.map((d) => d.kind)], due, 20_000);
+      let out: Awaited<ReturnType<AlertRun['run']>> = {}, failed: unknown = null, threw = false; // M-8: an alerts fault never skips the tick
+      try { out = await deps.alerts.run(new Date(clock()), [...ALWAYS_RUN_KINDS, ...due.map((d) => d.kind)], due, 20_000); } catch (e) { threw = true; failed = e; }
       await deps.autoRun.tick(new Date(clock()), start + 45_000).catch(() => {});
+      if (threw) throw failed;
       return { ...zeros, ...out }; },
     // The Vercel cron catch-up (cron secret, checked in the adapter): birthdays only (Hobby is daily).
     // L8 T23: the daily cron (vercel.json 0 23 * * * UTC) runs the always-run kinds and the silent-PC check (not always-run).

@@ -873,7 +873,7 @@ describe('auto run picker', () => {
   const readyPlan = (held = false) => {
     const b = clone(fx('push-intake.json')); b.takenAt = new Date(NOW.getTime() - 60_000).toISOString();
     const t = row1();
-    b.rows = K.map((key, i) => ({ ...clone(t), key, title: ['Sample, Ann', 'Dummyton, Ben', 'Codeman, Cy'][i], status: held && i === 2 ? 'needs-you' : 'ready',
+    b.rows = K.map((key, i) => ({ ...clone(t), key, title: ['Sample, Sample', 'Dummyton, Dummyton', 'Codeman, Codeman'][i], status: held && i === 2 ? 'needs-you' : 'ready',
       holds: held && i === 2 ? [{ role: 'student', text: 'Profile archived' }] : [], verdicts: [], match: { ...t.match, parentSub: null } }));
     return b;
   };

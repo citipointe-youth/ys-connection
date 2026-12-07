@@ -13,14 +13,14 @@ export type PickKind = 'save' | 'text' | 'consent' | 'approve';
 
 /** One list row as readListRaw returns it (the GET /link/hub shape). Newest action first, none cancelled. */
 export interface HubRow { key: string; status: PlanStatus; title: string; reason: string; outcome: string; hasText: boolean;
-  declined: boolean; personId: string | null; family: string | null; fromApp?: boolean; svc6m?: number | null; actions: IntakeActionView[] }
+  declined: boolean; personId: string | null; family: string | null; actions: IntakeActionView[] }
 export interface HubList { date: string; takenAt: string | null; stale: boolean; rows: HubRow[] }
 export interface Cand { mode: IntakeMode; date: string; row: HubRow }
 /** True when the row's person is on the DNC list (roster consent contact/all), by id or by name. */
 export type DncTest = (row: HubRow) => boolean;
 
-const WAITING = 'Waiting for replies until'; // the console's waitText (isWaiting in link-intake.service)
-const waiting = (r: Pick<HubRow, 'status' | 'reason'>) => r.status === 'needs-you' && String(r.reason ?? '').startsWith(WAITING);
+/** A needs-you row whose hold is the early week's "Waiting for replies until ..." (the console's waitText). */
+export const isWaiting = (r: { status: string; reason?: string | null }) => r.status === 'needs-you' && String(r.reason ?? '').startsWith('Waiting for replies until');
 const openAct = (a: Pick<IntakeActionView, 'status'>) => a.status === 'pending' || a.status === 'claimed'; // _ikOpenAct
 const isText = (s: { key?: string }) => String(s.key ?? '').startsWith('complete:parent:'); // _ikIsText
 /** Ready rows a bulk save may take: nothing of theirs open, and no save already sent / unclear (_ikReadyRows). */
@@ -111,7 +111,7 @@ export function needALook(lists: Record<string, HubList>, date: string, dnc: Dnc
     if (r.declined || r.status === 'done' || (r.personId && gone.has(r.personId)) || dnc(r)) return false;
     const last = r.actions.find((a) => a.type === 'intakeSave' || a.type === 'intakeText');
     // ponytail: a "Same person?" hold is a needs-you row, so it is counted here; the console's separate mismatch list is not in `lists`.
-    return (r.status === 'needs-you' && !waiting(r)) || last?.status === 'unclear';
+    return (r.status === 'needs-you' && !isWaiting(r)) || last?.status === 'unclear';
   }).length;
 }
 
