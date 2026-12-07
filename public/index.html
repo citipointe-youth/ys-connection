@@ -8822,6 +8822,7 @@ const MINISTRY_CONFIG_DEFAULTS_CLIENT = {
   /*BUS-HOOK*/ busMinistry: { churchAddress: '', churchPlaceId: '', leaveTime: '21:00', targetRouteMin: 45, prefWeightMin: 10, genderWeightMin: 120, detourMin: 10, detourPct: 20, coordinatorLeaderIds: [], consentDeclaration: 'Do you give permission for [child] to travel on the Youth Society bus to, from and during Friday nights at Citipointe Brisbane? Do you consent to the leaders arranging emergency medical, hospital or ambulance care if needed, at your cost? Do you release Citipointe from liability as set out in the full form? Do you agree to us contacting you with updates? The full terms and privacy policy are at citipointechurch.com.', consentLastChecked: '', consentLastNew: 0 },
   elvanto: { baseUrl: '', studentFormId: '', parentFormId: '', location: '', locationQuestion: 'Citipointe Location', peopleFlowPrefix: '', consentFlowPrefix: '', state: '', fields: {}, options: {}, checkedAt: '', busConsentFormId: '' },
   idChecks: { cycleStart: '', intervalMonths: 6 }, // mirrors src/core/ministry-config.ts (ID Checks rhythm)
+  autoRun: { save: { at: null, text: false, setAt: null }, record: { at: null, setAt: null } }, // mirrors src/core/ministry-config.ts (auto-run, Off)
 };
 
 // Lazily seed the draft from freshly-fetched settings — only when there isn't
