@@ -16,6 +16,19 @@ export function toIso(v: unknown): string {
   return new Date().toISOString();
 }
 
+// 7 Dec 2026 pool outages: a frozen Vercel instance keeps its pooler sockets (its idle timers cannot run), and in SESSION
+// mode every open socket holds one of pool_size 30; a deploy cold-starts ~15 instances x 2 = full. The runtime therefore
+// talks to Supavisor TRANSACTION mode (6543), where idle client sockets hold no backend. DATABASE_URL itself stays the
+// Session string: migrate.ts (session SET + pg_advisory_lock) and the setup check need 5432. Runtime-safe in transaction
+// mode: prepare:false, only pg_advisory_xact_lock inside sql.begin, no LISTEN / session SET / reserve.
+export function runtimeDbUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.hostname.endsWith('.pooler.supabase.com') && u.port === '5432') { u.port = '6543'; return u.toString(); }
+  } catch { /* not a URL: postgres() reports it */ }
+  return url;
+}
+
 // The actual, swappable postgres.js connection. Only accessed through getRealClient()
 // below so a stuck connection can be torn down and replaced without anyone needing
 // to know it happened.
@@ -23,7 +36,7 @@ let _realClient: SqlClient | undefined;
 
 function createRealClient(): SqlClient {
   if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required when PERSISTENCE=supabase');
-  return postgres(env.DATABASE_URL, {
+  return postgres(runtimeDbUrl(env.DATABASE_URL), {
     // Pool size per serverless instance. Kept SMALL on purpose. The binding limit on
     // the free tier is Supavisor's CLIENT-connection cap (EMAXCONN, limit 200), and
     // under a concurrent burst Vercel spins up many serverless instances at once — so
@@ -34,7 +47,7 @@ function createRealClient(): SqlClient {
     // every warm instance, so this stays low. The real fix for the target concurrency
     // is architectural (fewer requests per page / fewer queries per request), not a
     // bigger pool — see the incident notes in CLAUDE.md.
-    max: 2,
+    max: 2, // 7 Dec 2026: kept at 2 (not 1): a query on the outer client inside sql.begin would wait forever on max 1
     prepare: false,
     // idle_timeout 30 s (W0 / I-1 fix 2, 5 Dec 2026): an idle backend held for 120 s pinned a Supavisor session slot
     // through a whole burst (the consent hub's 5 s polls across instances), so the pool refused new connections.

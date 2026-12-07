@@ -6824,13 +6824,13 @@ async function unassignSD(sid, lid) {
 // HC-Q1: the numbers sit under the chips; each opens the call-or-message sheet (both numbers, DNC first).
 function _sdPhonesHtml(s) {
   const num = (lbl, raw) => raw ? `<button type="button" class="btn btn-secondary btn-sm" onclick="callSheet('${s.id}')"><span style="color:var(--ink-2);font-weight:600">${lbl}</span> ${esc(fmtPhone(raw))}</button>` : '';
-  const pe = s.phoneEdit;
+  const pe = s.phoneEdit, pl = 'Parent' + (s.parentName ? ' · ' + esc(s.parentName) : ''); // rev 31: the parent's name beside the number
   if (!(pe && pe.allowed && pe.elvantoId && !s.dnc)) { // L2-SPA T4: no Edit (not allowed, unmatched, DNC, old server)
-    const h = num('Mobile', s.mobile) + num('Parent', s.parentPhone);
+    const h = num('Mobile', s.mobile) + num(pl, s.parentPhone);
     return h ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${h}</div>` : '';
   }
   const row = (lbl, raw, f) => `<div class="pe-row">${num(lbl, raw) || `<span class="lk-d">${lbl}: none</span>`}<button type="button" class="btn btn-secondary btn-sm" aria-label="Edit ${lbl} number" data-f="${f}" onclick="_peOpen(this.dataset.f)">Edit</button></div><div id="pe-st-${f}">${_peSlotHtml(s, f)}</div>`;
-  const rows = row('Mobile', s.mobile, 'mobile') + row('Parent', s.parentPhone, 'parentPhone');
+  const rows = row('Mobile', s.mobile, 'mobile') + row(pl, s.parentPhone, 'parentPhone');
   return `<div class="pe-list" style="margin-bottom:14px">${rows}</div>`;
 }
 // L2-SPA T4 (L2-design 5.5, T-1, IA-23): phone edit. Posted straight to /link/batch, online only: never the persisted link
@@ -19457,7 +19457,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v201';
+const BUILD = 'ysc-v202';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
