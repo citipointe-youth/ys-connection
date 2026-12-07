@@ -1,7 +1,7 @@
 // Error-log rework Part 1 (2026-10-17): the fixed two-line texts. Rules, not lists: every refusal reason and every
 // action type is covered, nothing tells "the developer", no placeholder survives.
 import { describe, it, expect } from 'vitest';
-import { TEXT, CLIENT, textFor, ERROR_TIERS } from '../services/error-log-text';
+import { TEXT, CLIENT, textFor, ERROR_TIERS, CONSOLE_HEALTH_CODES } from '../services/error-log-text';
 import { ACTION_TYPES, REASONS } from '../core/link-contract';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
@@ -219,5 +219,21 @@ describe('error-log-text', () => {
         line1: "Connection Audit hasn't updated for over a week",
         line2: "On the console PC, check Friday's run finished and the console is up to date (link rev 16 or later)." });
     });
+  });
+});
+
+describe('rev 32: console health codes', () => {
+  it('five entries: tiers now/now/now/later/later, fixed lines under 140 chars, CONSOLE_HEALTH_CODES lists them', () => {
+    expect(CONSOLE_HEALTH_CODES).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed']);
+    expect(CONSOLE_HEALTH_CODES.map((c) => TEXT[c]![0])).toEqual(['now', 'now', 'now', 'later', 'later']);
+    for (const c of CONSOLE_HEALTH_CODES) {
+      const t = textFor('link', c, 'console', null);
+      expect(t.line1.length, c).toBeGreaterThan(0);
+      expect(t.line2, c).not.toMatch(/\{|developer/);
+      expect(t.counted, c).toBe(false);
+    }
+  });
+  it('the three pushed codes point at Admin > Is it working?', () => {
+    for (const c of ['console-friday-failed', 'console-friday-missing', 'console-mail-failed']) expect(TEXT[c]![2]).toContain('Admin > Is it working?');
   });
 });

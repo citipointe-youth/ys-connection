@@ -6,3 +6,48 @@ export const HEALTH_MIN_REV = 32;
 /** The report of this console, or null while its linkRev < 32 or it has sent none. */
 export const liveHealth = (c: ConsoleRow | null | undefined): NonNullable<ConsoleRow['health']> | null =>
   c && c.linkRev >= HEALTH_MIN_REV ? c.health ?? null : null;
+
+/** Review Focus 1: a console clock ahead of ours must not read as "ran in 3 days": an at/since further ahead than this is "not reported". */
+export const FUTURE_SKEW_MS = 24 * 3600e3;
+/** 7 days + 4 h from lastFriday.at: the 21:10 run plus retries. */
+export const FRIDAY_STALE_MS = (7 * 24 + 4) * 3600e3;
+const DIGEST_WINDOW_MS = 8 * 24 * 3600e3;
+const SEEN_MS = 24 * 3600e3;
+
+export type ConsoleHealthCode = 'console-friday-failed' | 'console-friday-missing' | 'console-mail-failed' | 'console-digest-failed' | 'console-update-failed';
+
+/** The newest console by lastSeenAt (status() picks the same one); a stale rev-31 console never supplies the flags. */
+export const newestConsole = (cs: readonly ConsoleRow[]): ConsoleRow | null =>
+  [...cs].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0] ?? null;
+
+/** The five codes (and the push once-keys) for one console at `now`. Pure; all false for null, linkRev < 32 or no report. */
+export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
+  codes: Record<ConsoleHealthCode, boolean>;
+  keys: { mail?: string; friday?: string; fridayMissing?: string };
+} {
+  const codes: Record<ConsoleHealthCode, boolean> = { 'console-friday-failed': false, 'console-friday-missing': false,
+    'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false };
+  const keys: { mail?: string; friday?: string; fridayMissing?: string } = {};
+  const h = liveHealth(c);
+  if (!c || !h) return { codes, keys };
+  const t = now.getTime();
+  const ok = (iso: string | null | undefined): number | null => { // the instant, or null when absent or further ahead than the skew
+    const ms = iso ? Date.parse(iso) : NaN;
+    return Number.isFinite(ms) && ms - t <= FUTURE_SKEW_MS ? ms : null;
+  };
+  const f = h.lastFriday, fAt = f ? ok(f.at) : null;
+  if (f && fAt !== null) {
+    if (f.outcome === 'failed') { codes['console-friday-failed'] = true; keys.friday = `friday:${f.at}`; }
+    if (t - fAt > FRIDAY_STALE_MS && t - Date.parse(c.lastSeenAt) <= SEEN_MS) { codes['console-friday-missing'] = true; keys.fridayMissing = `friday-missing:${f.at}`; }
+  }
+  const m = h.mail;
+  if (m && m.ok === false && ok(m.at) !== null && (m.since == null || ok(m.since) !== null)) {
+    codes['console-mail-failed'] = true;
+    keys.mail = `mail:${m.since ?? m.at}`; // the console always stamps since on a failure; at is only a fallback
+  }
+  const dg = h.digest, dAt = dg ? ok(dg.at) : null;
+  if (dg && dAt !== null && dg.outcome === 'failed' && t - dAt <= DIGEST_WINDOW_MS) codes['console-digest-failed'] = true;
+  const u = h.update;
+  if (u && u.ok === false && ok(u.at) !== null) codes['console-update-failed'] = true;
+  return { codes, keys };
+}

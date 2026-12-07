@@ -1,0 +1,89 @@
+// Rev 32 (admin handover Y1-5): the pure health flags shared by sweepStale and the health push.
+import { describe, it, expect } from 'vitest';
+import { FRIDAY_STALE_MS, FUTURE_SKEW_MS, consoleHealthFlags, newestConsole, liveHealth } from '../services/console-health';
+import type { ConsoleRow } from '../core/link-types';
+import type { ConsoleHealth } from '../core/link-contract';
+
+const NOW = new Date('2026-12-08T03:00:00.000Z');
+const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+const ahead = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+const H = 3600e3, D = 24 * H;
+const con = (health: ConsoleHealth | null, o: Partial<ConsoleRow> = {}): ConsoleRow => ({ consoleId: '8f5a1c2e-0000-4000-8000-000000000001', label: 'Office PC',
+  consoleVersion: '11.1@abc1234', contractVersion: 1, inWindow: true, pollSeconds: 60, capabilities: {}, linkRev: 32, lastSeenAt: ago(60_000), health, ...o } as ConsoleRow);
+const fri = (outcome: 'done' | 'issues' | 'failed', at: string) => ({ at, outcome, code: outcome === 'failed' ? 'NETWORK' : null });
+const none = { 'console-friday-failed': false, 'console-friday-missing': false, 'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false };
+const only = (...on: (keyof typeof none)[]) => ({ ...none, ...Object.fromEntries(on.map((k) => [k, true])) });
+
+describe('consoleHealthFlags', () => {
+  it('constants', () => {
+    expect(FRIDAY_STALE_MS).toBe((7 * 24 + 4) * 3600e3);
+    expect(FUTURE_SKEW_MS).toBe(24 * 3600e3);
+  });
+  it('all five false for null, rev < 32, no report, and a healthy report', () => {
+    const good: ConsoleHealth = { lastFriday: fri('done', ago(3 * D)), digest: { at: ago(D), outcome: 'done', code: null },
+      mail: { ok: true, at: ago(H), code: null, since: null }, update: { ok: true, at: ago(H), code: null } };
+    expect(consoleHealthFlags(null, NOW)).toEqual({ codes: none, keys: {} });
+    expect(consoleHealthFlags(con(good, { linkRev: 31 }), NOW)).toEqual({ codes: none, keys: {} });
+    expect(consoleHealthFlags(con(null), NOW)).toEqual({ codes: none, keys: {} });
+    expect(consoleHealthFlags(con({}), NOW)).toEqual({ codes: none, keys: {} });
+    expect(consoleHealthFlags(con(good), NOW)).toEqual({ codes: none, keys: {} });
+  });
+  it('friday-failed, with the push key friday:${at}', () => {
+    const at = ago(2 * D);
+    expect(consoleHealthFlags(con({ lastFriday: fri('failed', at) }), NOW)).toEqual({ codes: only('console-friday-failed'), keys: { friday: `friday:${at}` } });
+    expect(consoleHealthFlags(con({ lastFriday: fri('issues', at) }), NOW).codes).toEqual(none);
+  });
+  it('friday-missing: older than 7 d 4 h, PC seen in 24 h, lastFriday present; key friday-missing:${at}', () => {
+    const at = ago(FRIDAY_STALE_MS + 1);
+    expect(consoleHealthFlags(con({ lastFriday: fri('done', at) }), NOW)).toEqual({ codes: only('console-friday-missing'), keys: { fridayMissing: `friday-missing:${at}` } });
+    expect(consoleHealthFlags(con({ lastFriday: fri('done', ago(FRIDAY_STALE_MS)) }), NOW).codes).toEqual(none); // exactly 7 d 4 h is not older
+    expect(consoleHealthFlags(con({ lastFriday: null }), NOW).codes).toEqual(none); // a null lastFriday never raises it
+    expect(consoleHealthFlags(con({ lastFriday: fri('done', at) }, { lastSeenAt: ago(D + 1) }), NOW).codes).toEqual(none); // PC unseen 24 h: the silent alert's job
+    expect(consoleHealthFlags(con({ lastFriday: fri('done', at) }, { lastSeenAt: ago(D) }), NOW).codes).toEqual(only('console-friday-missing'));
+  });
+  it('mail-failed with key mail:${since}; ok true is quiet; since null falls back to at', () => {
+    const since = ago(2 * D);
+    expect(consoleHealthFlags(con({ mail: { ok: false, at: ago(H), code: 'auth', since } }), NOW)).toEqual({ codes: only('console-mail-failed'), keys: { mail: `mail:${since}` } });
+    expect(consoleHealthFlags(con({ mail: { ok: true, at: ago(H), code: null, since: null } }), NOW).codes).toEqual(none);
+    const at = ago(H);
+    expect(consoleHealthFlags(con({ mail: { ok: false, at, code: 'other', since: null } }), NOW).keys).toEqual({ mail: `mail:${at}` });
+  });
+  it('digest-failed only within 8 days; update-failed whenever ok is false', () => {
+    expect(consoleHealthFlags(con({ digest: { at: ago(8 * D), outcome: 'failed', code: 'NETWORK' } }), NOW).codes).toEqual(only('console-digest-failed'));
+    expect(consoleHealthFlags(con({ digest: { at: ago(8 * D + 1), outcome: 'failed', code: 'NETWORK' } }), NOW).codes).toEqual(none);
+    expect(consoleHealthFlags(con({ update: { ok: false, at: ago(40 * D), code: 'swap-failed' } }), NOW).codes).toEqual(only('console-update-failed'));
+    expect(consoleHealthFlags(con({ update: { ok: true, at: ago(H), code: null } }), NOW).codes).toEqual(none);
+  });
+  it('Review Focus 1: an at/since later than now + 24 h is "not reported" (exactly 24 h allowed, 24 h + 1 ms not)', () => {
+    expect(consoleHealthFlags(con({ lastFriday: fri('failed', ahead(FUTURE_SKEW_MS)) }), NOW).codes).toEqual(only('console-friday-failed'));
+    expect(consoleHealthFlags(con({ lastFriday: fri('failed', ahead(FUTURE_SKEW_MS + 1)) }), NOW)).toEqual({ codes: none, keys: {} });
+    expect(consoleHealthFlags(con({ digest: { at: ahead(FUTURE_SKEW_MS + 1), outcome: 'failed', code: null } }), NOW).codes).toEqual(none);
+    expect(consoleHealthFlags(con({ update: { ok: false, at: ahead(FUTURE_SKEW_MS + 1), code: 'broken' } }), NOW).codes).toEqual(none);
+    const mail = (at: string, since: string | null) => con({ mail: { ok: false, at, code: 'other', since } });
+    expect(consoleHealthFlags(mail(ago(H), ahead(FUTURE_SKEW_MS)), NOW).codes).toEqual(only('console-mail-failed'));
+    expect(consoleHealthFlags(mail(ago(H), ahead(FUTURE_SKEW_MS + 1)), NOW)).toEqual({ codes: none, keys: {} }); // a future since alone makes mail absent
+    expect(consoleHealthFlags(mail(ahead(FUTURE_SKEW_MS + 1), ago(H)), NOW).codes).toEqual(none);
+  });
+  it('one absent member leaves the others live', () => {
+    const r = consoleHealthFlags(con({ lastFriday: fri('failed', ahead(2 * D)), update: { ok: false, at: ago(H), code: 'broken' } }), NOW);
+    expect(r.codes).toEqual(only('console-update-failed'));
+  });
+});
+
+describe('newestConsole and liveHealth', () => {
+  it('two consoles: the newest by lastSeenAt supplies the flags; a stale rev-31 one never does', () => {
+    const bad: ConsoleHealth = { update: { ok: false, at: ago(H), code: 'broken' } };
+    const stale31 = con(bad, { consoleId: 'a', linkRev: 31, lastSeenAt: ago(3 * H) });
+    const fresh32 = con({ update: { ok: true, at: ago(H), code: null } }, { consoleId: 'b', lastSeenAt: ago(60_000) });
+    expect(newestConsole([stale31, fresh32])?.consoleId).toBe('b');
+    expect(consoleHealthFlags(newestConsole([stale31, fresh32]), NOW).codes).toEqual(none);
+    const fresh31 = con(bad, { consoleId: 'c', linkRev: 31, lastSeenAt: ago(1000) }); // rolled back: newest, so no codes even though an older rev-32 row had one
+    const old32 = con(bad, { consoleId: 'd', lastSeenAt: ago(2 * H) });
+    expect(consoleHealthFlags(newestConsole([old32, fresh31]), NOW).codes).toEqual(none);
+    expect(newestConsole([])).toBeNull();
+  });
+  it('liveHealth: null below rev 32', () => {
+    expect(liveHealth(con({ mail: null }, { linkRev: 31 }))).toBeNull();
+    expect(liveHealth(con({ mail: null }))).toEqual({ mail: null });
+  });
+});
