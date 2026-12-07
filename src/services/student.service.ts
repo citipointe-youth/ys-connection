@@ -10,17 +10,17 @@ import type { Actor } from '../core/entities/user';
 import { computeQuad } from '../core/types/enums';
 import { MINISTRY_CONFIG_DEFAULTS, assertGradesInRange } from '../core/ministry-config';
 import { AppError, NotFoundError } from '../core/errors/app-error';
-import { makeDnc, type Contact, type ContactState, type Dnc } from './dnc';
+import { makeDnc, type Contact, type ContactState, type Dnc, type Nc } from './dnc';
 import { isRealDob } from './terms';
 import { offRoster } from './link-rules';
 
 /** R1: every student read carries `dnc`; phones are null for a DNC student unless admin/oversight. */
-export type StudentView = Student & { dnc: boolean; contact: ContactState };
+export type StudentView = Student & { dnc: boolean; contact: ContactState; /** rev 30: admin ?nc=1 only, unmarked rows only */ nc?: Nc };
 /** Rev 28 (E): the student detail also carries the consent status (same RBAC as the student). */
 /** L2 T20b (design 5.3): may this login edit the numbers (phoneEdit), and the open edit per field. Never the typed number. */
 export interface PhoneEditView { allowed: boolean; /** F-03: the matched roster person id when allowed, else null (its own value, not forActor's) */ elvantoId: string | null;
   open: Partial<Record<'mobile' | 'parentPhone', { id: string; status: Status }>> }
-export type StudentDetail = StudentView & { /** L2 (design 1.3): the contact state with its dates (replaces consentStatus) */ contactDetail: Contact; phoneEdit: PhoneEditView };
+export type StudentDetail = StudentView & { /** L2 (design 1.3): the contact state with its dates (replaces consentStatus) */ contactDetail: Contact & { /** rev 30: the Elvanto People Category, admin and oversight only */ category: string | null }; phoneEdit: PhoneEditView };
 
 const CreateStudentSchema = z.object({
   firstName: typedName(60),
@@ -47,7 +47,7 @@ export interface OffRosterDeps {
 export interface OffRosterRow { id: string; name: string; grade: number | null; lastAttended: string | null }
 
 export interface StudentService {
-  list(actor: Actor, filter?: { grade?: number; gender?: string; query?: string; unconnected?: boolean; crossGrade?: boolean }): Promise<StudentView[]>;
+  list(actor: Actor, filter?: { grade?: number; gender?: string; query?: string; unconnected?: boolean; crossGrade?: boolean; nc?: boolean }): Promise<StudentView[]>;
   get(actor: Actor, id: string): Promise<StudentDetail>;
   create(actor: Actor, input: unknown): Promise<Student>;
   update(actor: Actor, id: string, input: unknown): Promise<Student>;
@@ -171,7 +171,9 @@ export function makeStudentService(
       }
 
       const mark = await gate.forActor(actor);
-      return students.map((s) => mark(s, s.id, scopeOf(s))).sort((a, b) => a.lastName.localeCompare(b.lastName));
+      const ncs = filter?.nc && actor.role === 'admin' ? await gate.ncMap() : null; // rev 30: display buckets, admin only
+      return students.map((s) => { const v: StudentView = mark(s, s.id, scopeOf(s)), nc = ncs?.get(s.id); return nc ? { ...v, nc } : v; })
+        .sort((a, b) => a.lastName.localeCompare(b.lastName));
     },
 
     async get(actor, id) {
@@ -191,7 +193,8 @@ export function makeStudentService(
 
       const mark = await gate.forActor(actor);
       // Design 8.1: the DNC day and the by-name hint are admin and oversight detail only.
-      const cd = await gate.contact(s.id), contactDetail = actor.role === 'admin' || actor.role === 'oversight' ? cd : { ...cd, dncSince: null, byName: false };
+      const cd = await gate.contact(s.id), seeAll = actor.role === 'admin' || actor.role === 'oversight';
+      const contactDetail = seeAll ? { ...cd, category: await gate.category(s.id) } : { ...cd, dncSince: null, byName: false, category: null };
       return { ...mark(s, s.id, scopeOf(s)), contactDetail, phoneEdit: await phoneEditOf(actor, s) };
     },
 

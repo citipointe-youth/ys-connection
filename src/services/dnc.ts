@@ -28,6 +28,22 @@ export function contactState(i: { flag: Consent | null; nameDnc: boolean; notRec
   if (i.flag !== null && i.notReceivedOn) return 'assumed';
   return i.pending || i.newWaiting ? 'waiting' : 'unmarked';
 }
+
+// Rev 30 (consent buckets, spec 2026-12-07): display only. Where an unmarked student's No consent mark tile belongs; first match wins.
+export type NcBucket = 'needsConsent' | 'needsLink' | 'inactive' | 'notSeen' | 'leader';
+export interface Nc { bucket: NcBucket; nsId?: string }
+export function noConsentBucket(i: { m: Pick<LinkRosterRow, 'kind' | 'active' | 'category'> | null; att: number;
+  namesakes: Pick<LinkRosterRow, 'personId' | 'kind' | 'active'>[] }): Nc {
+  const { m, att, namesakes } = i;
+  const nsId = !m && namesakes.length === 1 ? namesakes[0]!.personId : undefined; // the ONE namesake, for the by-name Elvanto button
+  const out = (bucket: NcBucket): Nc => (nsId ? { bucket, nsId } : { bucket });
+  if (m ? m.kind === 'leader' : namesakes.some((n) => n.kind === 'leader') && !namesakes.some((n) => n.kind === 'student')) return out('leader');
+  if (m?.active && /^inactive$/i.test((m.category ?? '').trim()) && att === 0) return out('inactive');
+  if (m?.active) return out('needsConsent');
+  if (!m && namesakes.some((n) => n.kind === 'student' && n.active)) return out('needsLink');
+  if (att === 0) return out('notSeen');
+  return out(m ? 'needsConsent' : 'needsLink');
+}
 // Design 1.2: keep = admin/oversight, scoped = any other login with student:read:sensitive in scope, none = no numbers at all.
 export type PhoneClass = 'keep' | 'scoped' | 'none';
 export function phonesVisible(state: ContactState, cls: PhoneClass, hideUnmarked: boolean): boolean {
@@ -51,6 +67,8 @@ export interface Dnc {
   contact(studentId: string, now?: number): Promise<Contact>;
   /** The design 1.2 cell for this login and student: the numbers show (and may be edited, T-1). */
   phonesFor(actor: Actor, student: { id: string; grade: number | null; gender?: string | null }): Promise<boolean>;
+  /** Rev 30: the bucket of every unmarked, non-graduated student (display only). */ ncMap(): Promise<Map<string, Nc>>;
+  /** Rev 30: the matched roster row's category (active or not), null = none. */ category(studentId: string): Promise<string | null>;
 }
 export interface DncDeps {
   link?: Pick<ILinkRepository, 'roster'> & Partial<Pick<ILinkRepository, 'flows'>>;
@@ -63,7 +81,7 @@ export interface DncDeps {
 const STALE_MS = 27 * 3_600_000;
 const TTL_MS = 60_000;
 
-interface Entry { contact: Omit<Contact, 'stale'>; elvantoId: string | null; /** L2 T23: the student's own grade and gender (null = not a known student) */ who: { grade: number | null; gender: string | null } | null }
+interface Entry { contact: Omit<Contact, 'stale'>; elvantoId: string | null; /** rev 30 */ category: string | null; nc: Nc | null; /** L2 T23: the student's own grade and gender (null = not a known student) */ who: { grade: number | null; gender: string | null } | null }
 interface Loaded { byId: Map<string, Entry>; dncIds: Set<string>; hideUnmarked: boolean; structure: StructureScope; studentsWired: boolean;
   /** a student findAll did not return (graduated): its matched row only */ other(id: string): Entry }
 
@@ -92,7 +110,10 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
     const people = peopleFlowName(flows.map((f) => f.flowName), brisbaneToday(t, site.timeZone), cfg.elvanto?.peopleFlowPrefix ?? '');
     const byStudent = new Map(roster.filter((r) => r.studentId).map((r) => [r.studentId!, r]));
     const dncByKey = new Map(roster.filter((r) => isDnc(r.consent)).map((r) => [nameKey(r.firstName, r.lastName), r]));
-    const entry = (id: string, names: { firstName: string; lastName: string; grade: number | null; gender: string | null } | null): Entry => {
+    const namesakes = new Map<string, LinkRosterRow[]>(); // rev 30: unmatched roster rows by name key, any kind, active or not
+    for (const r of roster) if (!r.studentId) { const k = nameKey(r.firstName, r.lastName); namesakes.set(k, [...(namesakes.get(k) ?? []), r]); }
+    const entry = (id: string, names: { firstName: string; lastName: string; grade: number | null; gender: string | null;
+      svcAttended?: number; grpAttended?: number; prevSvcAttended?: number; prevGrpAttended?: number } | null): Entry => {
       const m = byStudent.get(id), flag = m ? m.consent ?? 'unknown' : null;
       const hit = !m && names ? dncByKey.get(nameKey(names.firstName, names.lastName)) : undefined;
       // waiting (a): a New People consent-step row of the matched person still inside its consent week
@@ -100,7 +121,9 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
         && consentPending({ personId: x.personId, consent: flag, due: x.due, textedOn: x.textedOn }, consentRows, t, site)) : undefined;
       const state = contactState({ flag, nameDnc: !!hit, notReceivedOn: m?.notReceivedOn ?? null, pending: !!f, newWaiting: newWaiting.has(id) });
       const src = m ?? hit;
-      return { who: names ? { grade: names.grade, gender: names.gender } : null, elvantoId: m?.personId ?? null, contact: { state, until: state === 'waiting' && f ? consentFriday(f.due, f.textedOn, site.serviceDayOfWeek) : null,
+      const att = (names?.svcAttended ?? 0) + (names?.grpAttended ?? 0) + (names?.prevSvcAttended ?? 0) + (names?.prevGrpAttended ?? 0);
+      const nc = names && state === 'unmarked' ? noConsentBucket({ m: m ?? null, att, namesakes: m ? [] : namesakes.get(nameKey(names.firstName, names.lastName)) ?? [] }) : null;
+      return { nc, category: m?.category ?? null, who: names ? { grade: names.grade, gender: names.gender } : null, elvantoId: m?.personId ?? null, contact: { state, until: state === 'waiting' && f ? consentFriday(f.due, f.textedOn, site.serviceDayOfWeek) : null,
         consentOn: m?.consentOn ?? null, notReceivedOn: m?.notReceivedOn ?? null, dncSince: src?.dncSince ?? null, asOf: src?.updatedAt ?? null, byName: !!hit } };
     };
     const byId = new Map(students.map((s) => [s.id, entry(s.id, s)]));
@@ -122,6 +145,8 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
         : 'scoped';
   return {
     roster: rows,
+    async ncMap() { return new Map([...(await load()).byId].flatMap(([id, e]) => (e.nc ? [[id, e.nc] as const] : []))); },
+    async category(studentId) { return entryOf(await load(), studentId).category; },
     async ids() { return new Set((await load()).dncIds); },
     async contact(studentId, now = Date.now()) {
       const c = entryOf(await load(), studentId).contact;

@@ -137,3 +137,25 @@ describe('GET /students/:id carries contactDetail (no consentStatus)', () => {
     expect((await svc.get(admin, 'sX01')).contactDetail.state).toBe('unmarked');
   });
 });
+
+describe('GET /students/:id carries contactDetail.category (rev 30)', () => {
+  const T0 = '2026-01-01T00:00:00.000Z';
+  const stu: Student = { id: 'sX01', firstName: 'Test', lastName: 'Student', gender: 'female', grade: 9, quad: 'g79', mobile: null, parentPhone: null,
+    dateOfBirth: null, svcAttended: 0, svcTotal: 0, grpAttended: 0, grpTotal: 0, grpMetWeeks: 0, prevSvcAttended: 0, prevSvcTotal: 0,
+    prevGrpAttended: 0, prevGrpTotal: 0, atRiskStatus: 'regular', dataSource: null, createdAt: T0, updatedAt: T0 };
+  const as = (role: string) => ({ id: 'u-' + role, role, displayName: role, grade: null, quad: role === 'quad' ? 'g79' : null, gender: null, leaderId: role === 'leader' ? 'L1' : null } as Actor);
+  it('admin and oversight see the matched row category (inactive row too); quad and leader get null', async () => {
+    const students = new InMemoryStudentRepository(); await students.save(stu);
+    const link = new InMemoryLinkRepository();
+    await link.replaceMirror('roster', [{ personId: 'p1', firstName: 'Test', lastName: 'Student', gender: 'female', grade: 9, kind: 'student', category: 'Church Member' }],
+      { takenAt: '2026-12-07T08:00:00.000Z', consoleId: 'c1' });
+    await link.setMatches([{ personId: 'p1', studentId: 'sX01', match: 'manual' }]);
+    await link.replaceMirror('roster', [], { takenAt: '2026-12-07T09:00:00.000Z', consoleId: 'c1' }); // p1 now inactive
+    const conn = { findByLeader: async () => [{ studentId: 'sX01' }] } as any;
+    const svc = makeStudentService(students, undefined, conn, undefined, makeDnc({ link, students }));
+    expect((await svc.get(as('admin'), 'sX01')).contactDetail.category).toBe('Church Member');
+    expect((await svc.get(as('oversight'), 'sX01')).contactDetail.category).toBe('Church Member');
+    expect((await svc.get(as('leader'), 'sX01')).contactDetail.category).toBeNull();
+    expect((await svc.get(as('quad'), 'sX01')).contactDetail.category).toBeNull();
+  });
+});

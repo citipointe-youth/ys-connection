@@ -7,8 +7,9 @@ export function makeStudentController(deps: { student: StudentService }) {
       const grade = req.query['grade'] ? parseInt(req.query['grade']!, 10) : undefined;
       const gender = req.query['gender'];
       const query = req.query['q'];
+      const nc = req.query['nc'] === '1';
       const crossGrade = req.query['crossGrade'] === '1' || req.query['crossGrade'] === 'true';
-      return deps.student.list(req.ctx, { grade, gender, query, crossGrade });
+      return deps.student.list(req.ctx, { grade, gender, query, crossGrade, nc });
     },
 
     async get(req: AuthedRequest) {
