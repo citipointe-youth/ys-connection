@@ -12,7 +12,7 @@ function env(skipped: { title: string; why: string }[]) {
     const toast = (m) => __e.toasts.push(m), modal = () => {}, esc = (s) => String(s), _ikSaveAllGo = () => {}, _ikSaveAllGroups = () => '', _ikD26 = () => '';`, ['_hubBulkOpen']);
   return { F, toasts };
 }
-const skip = (n: number, why: string) => [...Array(n)].map((_, i) => ({ title: 'Ava Sample' + i, why }));
+const skip = (n: number, why: string) => [...Array(n)].map((_, i) => ({ title: 'Sample Dummyton' + i, why }));
 
 describe('bulk run that skips every row', () => {
   it('Save all: the toast groups the reasons with counts and names nobody', async () => {
