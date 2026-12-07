@@ -142,7 +142,7 @@ describe('F-17 the late-text hold is one plain sentence, shown once', () => {
     expect(f._ikHoldLines(d)).toEqual(['Parent texted Sat 14 Nov, too late for the Fri 13 Nov check. The Fri 20 Nov check has passed, but the console still holds this row.']);
     expect(f._ikNext({ row: { status: 'needs-you' } }, d)).toBe('On hold in the console:');
     const why = f._ikSaveBlock(det, LIST(), ST());
-    expect(why).toBe('Check Elvanto, then press Assume consent anyway on the console PC.');
+    expect(why).toBe("Check Elvanto. A late text can't be assumed from the app.");
     expect(why).not.toContain('Wait for');
   });
 });

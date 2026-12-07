@@ -45,6 +45,7 @@ function makeEnv(e: Env = {}) {
   const calls = { posts: [] as any[], fresh: [] as string[], apps: [] as string[], gos: [] as string[], modals: [] as string[], toasts: [] as string[], closed: 0 };
   const ls = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, String(v)); }, removeItem: (k: string) => { storage.delete(k); } };
   const prelude = `
+    ${HTML.match(/^const IK_UNDO = .*?;/m)![0]}
     const S = { user: { id: 'u1', role: ${JSON.stringify(e.role ?? 'admin')} }, page: 'link-intake',
       settings: { ministryConfig: { modules: Object.assign({ newYouthForms: 'off' }, ${JSON.stringify(e.modules ?? { intakeAdmin: 'on' })}) } } };
     let LINK = _lkFresh();
@@ -643,7 +644,7 @@ describe('consent hub Refresh (R3 2026-10-30)', () => {
   it('asks the console for every listed date of each mode, not only the newest', async () => {
     const e = makeEnv(); const I = e.fns._ik();
     const o = { rows: [{ key: 'k', status: 'ready' }] }; // L2-SPA CH-Q4: only a list with an open row is asked
-    I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': o, 'intake|2026-10-23': o, 'intake|2026-10-30': o, 'consent|2026-10-16': o, 'consent|2026-11-06': o } };
+    I.hubWk = 'all'; I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': o, 'intake|2026-10-23': o, 'intake|2026-10-30': o, 'consent|2026-10-16': o, 'consent|2026-11-06': o } };
     await e.fns._hubRefresh();
     const asks = e.calls.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
     expect(asks).toEqual(['consent|2026-10-16', 'consent|2026-11-06', 'intake|2026-10-09', 'intake|2026-10-23', 'intake|2026-10-30']);

@@ -15029,6 +15029,7 @@ function _ikNames(d) {
   return { student: _ikNm(F.student) || (parentOnly ? '' : full), parent: _ikNm(F.parent) || (sms ? sms.sms.name : '') || (parentOnly ? full : '') };
 }
 function _ikPoss(name, role) { return name ? name + "'s" : 'the ' + role + "'s"; }
+const IK_UNDO = "Can't be undone from the app."; // C5: the tail of every Writes to Elvanto confirm line
 const IK_HOLD = {
   'Approved but not linked': 'Form approved but not linked to anyone. Link it in Elvanto.',
   'Linked profile unclear': "Elvanto links this student form to a profile the console can't confirm. Open the Student form, then approve it to the right person or Unlink it in Elvanto, then Refresh.",
@@ -15125,7 +15126,7 @@ function _ikHoldReason(d) {
   if (t.includes('Fix the flagged items')) parts.push('fix the flagged answers');
   if (parts.length) { const s = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]; return s.charAt(0).toUpperCase() + s.slice(1) + ' first.'; }
   if (t.includes('Profile archived')) return 'Unarchive the profile first.';
-  { const lt = t.length === 1 && _hubLate(d); if (lt && lt.next) return lt.passed ? 'Check Elvanto, then press Assume consent anyway on the console PC.' : 'Wait for the ' + _lkDay(lt.fri) + ' check, or look in Elvanto.'; } // never points at the hold that is itself the reason
+  { const lt = t.length === 1 && _hubLate(d); if (lt && lt.next) return lt.passed ? "Check Elvanto. A late text can't be assumed from the app." : 'Wait for the ' + _lkDay(lt.fri) + ' check, or look in Elvanto.'; } // never points at the hold that is itself the reason
   if (!t.length) return '';
   return 'Sort the line' + (t.length > 1 ? 's' : '') + ' at the top first.'; // F-17: the hold itself is already at the top; never say it twice
 }
@@ -15563,9 +15564,10 @@ function _ikNameChanges(d) {
   });
   return out;
 }
-function _ikSheetHtml(title, steps, foot, go, warn) {
+function _ikSheetHtml(title, steps, foot, go, warn, writes) { // writes = the C5 "Writes to Elvanto" ik-line, above the buttons
   return `<div class="mo-title">${esc(title)}</div>` + (warn || []).map((w) => `<div class="ik-line ik-warn">${esc(w[0])}: ${esc(w[1])} ${icS('arrr')} ${esc(w[2])}</div>`).join('') + steps.map((s) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(s.text)}</span>${_ikTagHtml(_ikDTag(s))}</div>`).join('')
     + (foot ? `<p class="lk-sub lk-mt">${esc(foot)}</p>` : '')
+    + (writes ? `<div class="ik-line">${esc(writes)}</div>` : '')
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSheetGo()">${esc(go)}</button></div>`;
 }
 function _ikSaveOpen() {
@@ -15575,13 +15577,13 @@ function _ikSaveOpen() {
   I.sheet = { type: consent ? 'consentSave' : 'intakeSave', key: det.row.key, keys: steps.map((s) => s.key), one: false };
   modal(_ikSheetHtml(consent ? 'Save ' + det.row.title + ' to Elvanto?' : 'Save ' + det.row.title + "'s family to Elvanto?", steps,
     consent ? (det.detail.outcome === 'No reply: assume consent' ? _ikD26() : '') : '', 'Save',
-    consent ? [] : _ikNameChanges(det.detail)));
+    consent ? [] : _ikNameChanges(det.detail), 'Writes to Elvanto. ' + (consent ? 'Records consent for 1. ' : '') + IK_UNDO));
 }
 function _ikOneOpen(i) {
   const I = _ik(), det = I.det, s = det && _ikAlone(det.detail)[i];
   if (!s || _ikTextBlock(det, I.list, _ikSt())) return;
   I.sheet = { type: 'intakeSave', key: det.row.key, keys: [s.key], one: true };
-  modal(_ikSheetHtml('Save this one step to Elvanto?', [s], '', 'Save'));
+  modal(_ikSheetHtml('Save this one step to Elvanto?', [s], '', 'Save', [], 'Writes to Elvanto. ' + IK_UNDO));
 }
 // The step keys go verbatim as shown when the sheet opened (the console refuses a plan that moved since).
 async function _ikSheetGo() {
@@ -16173,7 +16175,7 @@ async function _hubChoiceAsk(date, key, name, choice) {
   }
   I.choiceAsk = { date, key, choice };
   modal(`<div class="mo-title">${esc(X[1].replace('{n}', () => name || 'this student'))}</div>`
-    + `<div class="ik-line">${esc(X[2])}</div>` + (say ? `<div class="ik-line">${esc(say)}</div>` : '')
+    + `<div class="ik-line">${esc(X[2])}</div>` + (say ? `<div class="ik-line">${esc(say)}</div>` : '') + `<div class="ik-line">${esc('Writes to Elvanto. ' + IK_UNDO)}</div>`
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubChoiceGo()">Confirm</button></div>',
     () => { _ik().choiceAsk = null; });
 }
@@ -16218,6 +16220,7 @@ function _hubDeclAsk(mode, date, key, name) { // the card by its row, not by ind
   _ik().declAlso = { mode, date, key, sub: f ? f.subId : null, day: f ? f.submitted : null, flow, s0: false };
   modal(`<div class="mo-title">${esc('Decline ' + (name || 'this student') + '?')}</div>`
     + (f ? `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>` : '')
+    + `<div class="ik-line">${esc('Writes to Elvanto. ' + IK_UNDO)}</div>`
     + (flow ? '<label class="pe-row"><input type="checkbox" id="hub-s0" onchange="if(_ik().declAlso)_ik().declAlso.s0=this.checked"><span>Also take them off New People step 0?</span></label>' : '')
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-danger" onclick="_hubDeclAlsoGo()">Decline</button></div>',
     () => { _ik().declAlso = null; });
@@ -16307,7 +16310,7 @@ function _hubInWeek(ymd, wk, today) {
   const s = _lkAddDays(_lkWeekStart(today), wk === 'last' ? -7 : 0), d = String(ymd || '').slice(0, 10);
   return !!d && d >= s && d <= _lkAddDays(s, 6);
 }
-function _hubWk() { const I = _ik(); if (!I.hubWk) { try { I.hubWk = localStorage.getItem('yap_hub_wk'); } catch (e) {} } return I.hubWk === 'cur' || I.hubWk === 'last' ? I.hubWk : 'all'; }
+function _hubWk() { const I = _ik(); if (!I.hubWk) { try { I.hubWk = localStorage.getItem('yap_hub_wk'); } catch (e) {} } return I.hubWk === 'last' || I.hubWk === 'all' ? I.hubWk : 'cur'; } // C4: a phone that never chose shows the current week; a stored All is kept
 function _hubSetWk(v) { _ik().hubWk = v; try { localStorage.setItem('yap_hub_wk', v); } catch (e) {} _ikDraw(); }
 function _hubBodyHtml() {
   const I = _ik(), st = _ikSt(), M = _hubM(), q = String(I.hubQ || '').trim(), row = (f) => _hubFamRow(f, M.fams.indexOf(f));
@@ -16395,7 +16398,8 @@ async function _hubBulkOpen(kind, wk, cw) {
   const title = type === 'intakeText' ? `Text ${n} parent${n === 1 ? '' : 's'}?` : kind === 'approve' ? `Approve ${n} form${n === 1 ? '' : 's'} to profiles?` : type === 'consentSave' ? `Save ${n} consent${n === 1 ? '' : 's'} to Elvanto?` : `Save ${n} famil${n === 1 ? 'y' : 'ies'} to Elvanto?`;
   modal(`<div class="mo-title">${esc(title)}</div>`
     + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
-    + (type === 'intakeText' ? `<div class="ik-line">${esc('Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
+    + (type === 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
+    + (type !== 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. ' + (type === 'consentSave' && kind !== 'approve' ? 'Records consent for ' + n + '. ' : '') + IK_UNDO)}</div>` : '')
     + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent' || it.assume) ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
     + `<p class="lk-sub lk-mt">${esc(skipped.length ? 'Not included (open them to see why): ' + skipped.join(', ') + '.' : '')}</p>`
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSaveAllGo()">${esc((type === 'intakeText' ? 'Send ' : 'Save ') + n)}</button></div>`);
@@ -16455,6 +16459,7 @@ function _cwSheet() {
     + (look.length ? `<div class="ik-line"><b>${esc('Needs a look')}</b></div>` + look.slice(0, 8).map((x) => line(x.name + ': ' + x.why)).join('') + (look.length > 8 ? `<div class="ik-line">${esc('and ' + (look.length - 8) + ' more')}</div>` : '') : '')
     + _arSheetHtml(w) + lines.map(line).join('')
     + (w.mode === 'intake' && n ? `<div class="ik-line">${esc("Elvanto sends each consent text. They can't be recalled.")}</div>` : '')
+    + (n ? `<div class="ik-line">${esc('Writes to Elvanto. ' + (w.mode === 'consent' ? 'Records consent for ' + n + '. ' : '') + IK_UNDO)}</div>` : '') // C5: n = the consent rows in a consent Run
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">${n ? 'Cancel' : 'Close'}</button>`
     + (n ? `<button type="button" class="btn btn-primary" onclick="_cwRun()">Run</button>` : `<span class="lk-d">Nothing to run</span>`) + '</div>');
 }
@@ -16525,7 +16530,7 @@ function _ikTextOpen() {
   const I = _ik(), det = I.det, s = det && _ikTextStep(det.detail);
   if (!s || _ikTextBlock(det, I.list, _ikSt())) return;
   I.sheet = { type: 'intakeText', key: det.row.key, keys: [s.key], one: false };
-  modal(_ikSheetHtml('Text the parent?', [{ text: _ikStepText(s) }], "Elvanto sends the consent text. It can't be recalled.", 'Send'));
+  modal(_ikSheetHtml('Text the parent?', [{ text: _ikStepText(s) }], "Writes to Elvanto. Elvanto sends the consent text. It can't be recalled.", 'Send'));
 }
 function _hubUnlinkIdx(pid) { return (_hubRows('unlinked') || []).findIndex((r) => r && r.linked && (r.linked.personId === pid || (r.linkedIds || []).includes(pid))); }
 // The rare actions for one child (also on the flow card).
@@ -17043,6 +17048,7 @@ function _ikBlkOpen(i, bi, decision) {
   _ik().blkAsk = { sub: f.subId, bi, decision, personId: ap ? _ikBlkPid(b) : b.personId };
   modal('<div class="mo-title">' + esc((ap ? 'Approve ' : 'Decline ') + b.name + ' in Elvanto?') + '</div>'
     + '<div class="ik-line">' + esc(ap ? "Approves this name's part of the form in Elvanto. The other names on it are not changed." : "Declines this name's part of the form in Elvanto. The other names on it are not changed.") + '</div>'
+    + '<div class="ik-line">' + esc('Writes to Elvanto. ' + IK_UNDO) + '</div>'
     + '<p class="lk-sub">' + esc('Form: ' + _ikFormName(f.name) + (f.submitted ? ', filled in ' + _lkDay(f.submitted) : '')) + '</p>'
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikBlkGo()">' + esc(ap ? 'Approve' : 'Decline') + '</button></div>',
     () => { _ik().blkAsk = null; });

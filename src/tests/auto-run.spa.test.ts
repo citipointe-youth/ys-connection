@@ -7,7 +7,7 @@ const D = '2026-12-11';
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const ST = ['esc', '_navRoute', '_setupSet', '_arTimes', '_arSel', '_arLastLine', '_arSetHtml', '_arSheetHtml', '_arSkip', '_arAsk', '_icJs', '_hubBulkAt', '_cwHeld', '_cwCounts', '_cwLook', '_cwOpen', '_cwSheet'];
 const AR_REC = HTML.match(/^const _AR_REC = [^\n]*;/m)![0];
-const SRC = AR_REC + '\n' + ST.map((n) => extractFn(HTML, n)).join('\n');
+const SRC = AR_REC + '\n' + HTML.match(/^const IK_UNDO = .*?;/m)![0] + '\n' + ST.map((n) => extractFn(HTML, n)).join('\n');
 
 function env(o: { draft?: any; hub?: any; kids?: any[]; post?: any; get?: any; getErr?: boolean } = {}) {
   const calls = { modal: [] as string[], posts: [] as any[], gets: [] as string[], toasts: [] as string[], errs: [] as string[], loads: 0, closed: 0, go: [] as string[] };
