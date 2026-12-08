@@ -2000,3 +2000,77 @@ describe('My car (MC-1 to MC-8)', () => {
     expect(extractFn(html, '_busPollTick')).not.toMatch(/trip|date=/i);
   });
 });
+
+// A-23 (bus simplify): Log a lift on another day (LL-1).
+describe('Log a lift sheet (LL-1)', () => {
+  const FN = ['busLogLift', '_busLlChips', 'busLlSearch', 'busLlAdd', 'busLlDrop', 'busSaveLift', '_busShortName', '_once', 'esc', 'fmtDay', '_lkAddDays'];
+  type Opts = { me?: string | null; res?: unknown; fail?: string; hits?: unknown[] };
+  const mk = (o: Opts = {}) => loadFns(FN,
+    `const BUS = { ll: null, view: { leaders: [{ id: 'L1', name: 'Jess Tran' }, { id: 'L2', name: "Sam O'Neil <b>" }] } };
+     const _inFlight = new Set(); let __sent = [], __modal = [], __toasts = [], __closed = 0, __gets = [];
+     const els = {}; let _busLlT = null;
+     const document = { getElementById: (id) => els[id] || (els[id] = { value: '', innerHTML: '' }) };
+     function getMyLeaderId() { return ${JSON.stringify(o.me === undefined ? 'L1' : o.me)}; }
+     function _busToday() { return '2026-12-08'; } function _busFmt(d) { return d; } function _siteDay() { return '2026-12-08'; }
+     function modal(h) { __modal.push(h); } function closeModal() { __closed++; } function toast(m) { __toasts.push(m); }
+     function busy(btn, work) { return Promise.resolve().then(work); }
+     async function _busSend(m, p, b) { __sent.push([m, p, b]); ${o.fail ? `throw new Error(${JSON.stringify(o.fail)});` : ''} return ${JSON.stringify(o.res || { ok: true, runVehicleId: 'rv', skipped: [] })}; }
+     async function _busGet(p, q) { __gets.push([p, q]); return ${JSON.stringify(o.hits || [])}; }
+     function __set(id, v) { els[id] = { value: v, innerHTML: '' }; } function __el(id) { return els[id]; }
+     function __s() { return { sent: __sent, modal: __modal, toasts: __toasts, closed: __closed, gets: __gets, ll: BUS.ll }; }`,
+    [...FN, '__s', '__set', '__el']);
+  const hit = (n: string, id: string | null, extra: Record<string, unknown> = {}) => ({ kind: 'student', id: id || 'g1', studentId: id || undefined, guestId: id ? undefined : 'g1', name: n, grade: 9, gender: 'female', ...extra });
+  it('the sheet: Day date input from 14 days back to today, Students, Who drove (I am first), Note, Save', () => {
+    const f = mk(); f.busLogLift(); const h = f.__s().modal[0];
+    for (const w of ['Log a lift', '>Day<', '>Students<', '>Who drove<', '>Note<', '>Save<', '>Cancel<', '<option value="">I am</option>']) expect(h, w).toContain(w);
+    expect(h).toContain('type="date"'); expect(h).toContain('min="2026-11-24"'); expect(h).toContain('max="2026-12-08"'); expect(h).toContain('value="2026-12-07"');
+    expect(h).toContain('Sam O&#39;Neil &lt;b&gt;'); expect(h).not.toContain('<b>');
+    expect(h).not.toMatch(/Kids|kid|rider|person|adult/i);
+    const g = mk({ me: null }); g.busLogLift(); expect(g.__s().modal[0]).toContain('<option value="">Choose who drove</option>');
+  });
+  it('search shows students only (a walk-in guest is left out), a tap adds a chip, chips drop by index, 15 is the cap', async () => {
+    const f = mk({ hits: [hit("D'Arcy <i> Lee", 's1'), hit('Walk In', null)] }); f.busLogLift();
+    vi.useFakeTimers(); f.busLlSearch('Da'); vi.advanceTimersByTime(300); vi.useRealTimers(); await new Promise((r) => setTimeout(r, 0));
+    expect(f.__s().gets[0]).toEqual(['/bus/search', 'q=Da']);
+    const hits = f.__el('ll-hits').innerHTML; expect(hits).toContain('D&#39;Arcy &lt;i&gt; Lee'); expect(hits).not.toContain('Walk In'); expect(hits).toContain('busLlAdd(0)');
+    f.busLlAdd(0); expect(f.__s().ll.students).toEqual([{ id: 's1', name: "D'Arcy <i> Lee" }]);
+    expect(f.__el('ll-chips').innerHTML).toContain('D&#39;Arcy L'); expect(f.__el('ll-chips').innerHTML).toContain('busLlDrop(0)');
+    expect(f.__el('ll-chips').innerHTML).not.toContain('<i>');
+    f.busLlDrop(0); expect(f.__s().ll.students).toEqual([]);
+    for (let i = 0; i < 15; i++) { f.__s().ll.hits = [{ studentId: 'x' + i, name: 'S' + i }]; f.busLlAdd(0); }
+    f.__s().ll.hits = [{ studentId: 'x99', name: 'S99' }]; f.busLlAdd(0);
+    expect(f.__s().ll.students).toHaveLength(15); expect(f.__s().toasts).toContain('A lift can hold 15 students at most');
+  });
+  it('a one-letter query makes no call', async () => {
+    const f = mk(); f.busLogLift(); f.busLlSearch('D'); expect(f.__s().gets).toEqual([]);
+  });
+  it('Save with no student says "Add at least one student." and posts nothing', async () => {
+    const f = mk(); f.busLogLift(); await f.busSaveLift({ nodeType: 1 });
+    expect(f.__s().toasts).toEqual(['Add at least one student.']); expect(f.__s().sent).toEqual([]);
+  });
+  it('Save posts /bus/lift-log with date, studentIds, the driver only when chosen and a trimmed note; toast and close', async () => {
+    const f = mk(); f.busLogLift(); const d = f.__s().ll;
+    d.students.push({ id: 's1', name: 'Zara K' }, { id: 's2', name: 'Eli W' });
+    f.__set('ll-date', '2026-12-01'); f.__set('ll-driver', ''); f.__set('ll-note', '  Dropped at the station  ');
+    await f.busSaveLift({ nodeType: 1 });
+    expect(f.__s().sent).toEqual([['POST', '/bus/lift-log', { date: '2026-12-01', studentIds: ['s1', 's2'], note: 'Dropped at the station' }]]);
+    expect(f.__s().toasts).toEqual(['Lift logged · Tue 1 Dec · 2 students']); expect(f.__s().closed).toBe(1); expect(f.__s().ll).toBeNull();
+    const g = mk(); g.busLogLift(); g.__s().ll.students.push({ id: 's1', name: 'Zara K' }); g.__set('ll-date', '2026-12-01'); g.__set('ll-driver', 'L2');
+    await g.busSaveLift({ nodeType: 1 });
+    expect(g.__s().sent[0][2]).toEqual({ date: '2026-12-01', studentIds: ['s1'], driverLeaderId: 'L2' }); expect(g.__s().toasts).toEqual(['Lift logged · Tue 1 Dec · 1 student']);
+  });
+  it('a student already in another car is named back and not counted; a server refusal keeps the sheet open', async () => {
+    const f = mk({ res: { ok: true, runVehicleId: 'rv', skipped: [{ name: 'Zara Kingsley', car: 'Frogs Van' }] } }); f.busLogLift();
+    f.__s().ll.students.push({ id: 's1', name: 'Zara K' }, { id: 's2', name: 'Eli W' }); f.__set('ll-date', '2026-12-01');
+    await f.busSaveLift({ nodeType: 1 });
+    expect(f.__s().toasts[0]).toBe('Lift logged · Tue 1 Dec · 1 student. Already in another car that night: Zara K (Frogs Van)');
+    const g = mk({ fail: 'Use the Board for tonight' }); g.busLogLift(); g.__s().ll.students.push({ id: 's1', name: 'Zara K' }); g.__set('ll-date', '2026-12-08');
+    await g.busSaveLift({ nodeType: 1 });
+    expect(g.__s().closed).toBe(0); expect(g.__s().toasts).toEqual([]); expect(g.__s().ll).not.toBeNull();
+  });
+  it('the stub is gone; the More menu and My car both open the sheet', () => {
+    const html = loadIndexHtml();
+    expect(html).not.toContain('Log a lift is coming');
+    expect(extractFn(html, 'busMore')).toContain('busLogLift()'); expect(extractFn(html, '_busMyCarHtml')).toContain('busLogLift()');
+  });
+});
