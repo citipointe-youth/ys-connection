@@ -248,7 +248,7 @@ describe('Y2-8 Home stops repainting for the Bus tile', () => {
     await fns.busRefresh();
     expect(calls.renderHome).toBe(0);
     expect(calls.setApp).toBe(0);
-    expect(hosts['bus']!.outerHTML).toContain('2 riders');
+    expect(hosts['bus']!.outerHTML).toContain('2 students');
     expect(hosts['bus']!.outerHTML).toContain('data-home="bus"');
   });
   it('a landed _busLoadPending calls neither, and fills the New people host', async () => {

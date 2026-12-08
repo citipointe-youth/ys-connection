@@ -142,7 +142,7 @@ const HANDLER_ALLOW = new Set([
   'g.id', 'r.id', 'to[x.kind]', // CA module: g.id is co-<grade><f/m>, r.id is lg<n> or a UUID (lane C section 3); to = a fixed table
   // Whole handler bodies built from code, never data
   'act', 'click', 'on', 'js' /* _ikClBlocksHtml: built from _icJs and numbers */, 'opts.click(s)', '_navClick(it)', "here && m.id === 'new-youth' ? '' : m.open",
-  'resetText', "_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : ''",
+  'resetText', "v && v.driving ? \"BUS.tab='mycar';\" : ''" /* A-16 Home tile: fixed string chosen by whether you drive */, "_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : ''",
   // phoneLink cleans its own (quote and backslash stripped, then escaped; _smsHref encodes ')
   'd', 'fn', '_smsHref(d, defaultMsg)', '_smsHref(d, _fillSmsTemplate(customTpl, firstName))',
   // A nested template is one value to this scan: these were read by hand (ids only)

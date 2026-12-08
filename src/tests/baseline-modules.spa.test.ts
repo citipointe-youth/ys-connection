@@ -129,11 +129,11 @@ async function homeFor(role: string) {
 }
 
 // ---------- BL1c: Bus page tabs, consent chips ----------
-const BUS_FNS = ['renderBus', '_busOn', '_busPickTab', '_modOn'];
+const BUS_FNS = ['renderBus', '_busOn', '_modOn', '_busSwitchHtml', '_busSummaryHtml'];
 async function busFor(role: string, canCoordinate: boolean) {
-  const BUS = { view: { run: { undoUntil: null, readOnly: false, serviceDate: '2026-10-23', lastChangeBy: null }, canCoordinate, google: { state: 'on' } }, tab: 'roster' };
+  const BUS = { view: { run: { undoUntil: null, readOnly: false, serviceDate: '2026-10-23', lastChangeBy: null }, canCoordinate, google: { state: 'on' }, vehicles: [], riders: [], driving: null, summary: { students: 0, needCar: 0, seatsLeft: 0 } }, tab: null };
   CAPTURE.out = '';
-  await runIn(BUS_FNS, baseEnv(role, { BUS, _busStartPoll: () => {}, _busHeadDate: () => '2026-10-23', fmtDay: () => 'd', _busTripDate: () => '2026-10-23' }), 'await renderBus();');
+  await runIn(BUS_FNS, baseEnv(role, { BUS, _busStartPoll: () => {}, fmtDay: () => 'd', getMyLeaderId: () => 'L1' }), 'await renderBus();');
   return keys(CAPTURE.out);
 }
 const CHIP_FNS = ['_busConsentChip', '_busPickupChip', '_busConsentHintHtml', '_busChipRow', '_modOn'];

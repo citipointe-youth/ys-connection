@@ -68,11 +68,11 @@ describe('menu tap opens the landing screen', () => {
     expect(w.env.LINK.gid).toBe('g1');
     expect(w.env.LINK.rf).toBe(ed);
   });
-  it('Bus: a sub-screen (route analysis) -> the first tab', () => {
+  it('Bus: any sub-screen -> the landing is re-chosen (tab null)', () => {
     const w = world('home');
     Object.assign(w.env.BUS, { tab: 'analysis', carsOpen: true });
     w.go('bus');
-    expect(w.env.BUS).toMatchObject({ tab: 'roster', carsOpen: false });
+    expect(w.env.BUS).toMatchObject({ tab: null, carsOpen: false });
   });
   it('Back after a menu tap still returns to the screen before it', () => {
     const w = world('home');
