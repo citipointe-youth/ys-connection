@@ -197,6 +197,10 @@ export interface BusExtraCarsCar {
   label: string; extra: boolean; riders: number; driveMinutes: number; finishAt: string; // finishAt = 'HH:mm' local
   stops: BusExtraCarsStop[];
 }
+/** SG-6 Suggest moves: single-student moves into an existing car, best first. Nothing is stored. */
+export interface BusSuggestMove { riderId: ID; name: string; grade: number | null; fromCarId: ID; toCarId: ID; toCarName: string;
+  savedMin: number; nearName: string; nearMin: number }
+export interface BusSuggestView { version: number; moves: BusSuggestMove[]; unavailable?: true; reason?: string }
 export interface BusExtraCarsView {
   count: number; seats: number;
   before: { longestMin: number; totalMin: number; unassigned: number };

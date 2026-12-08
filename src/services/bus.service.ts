@@ -6,7 +6,7 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisable
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { brisbaneToday, effectiveCheckState, serviceDay } from './link-rules';
 import { newest } from './console-health';
-import { canTake, fillSeats, isFillTarget, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
+import { canTake, aloneAfter, fillSeats, isFillTarget, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
   type MapImage, type MapMarker, type MapPath } from './routing/routing-provider';
@@ -22,7 +22,7 @@ import { createLogger } from '../utils/logger';
 import type { MinistryConfig } from '../core/ministry-config';
 import type { BusRun, BusRunRider, BusRunVehicle, BusRunVehicleWrite, BusRunVehicleView, BusRiderView, BusSearchHit, BusGender, BusConsentForm,
   BusLeaderView, BusAddress, BusRunView, MyCarView, PendingGuestView, BusOwnCar, BusVehicle, BusGenerateResult,
-  BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind, BusWarning, BusCarLogView, BusMyLogsView } from '../core/entities/bus';
+  BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind, BusWarning, BusCarLogView, BusMyLogsView, BusSuggestView, BusSuggestMove } from '../core/entities/bus';
 
 // tripDate (BUS-1): optional ?date= for the own-car / my-car endpoints (Trip logging); see tripRunIfAny.
 export interface BusCtx { actor: Actor; asLeaderId: string | null; localNow: string; tripDate?: string | null }
@@ -86,6 +86,7 @@ export interface BusService {
   unassignAll(ctx: BusCtx): Promise<{ unassigned: number }>;
   fillEmptySeats(ctx: BusCtx): Promise<{ placed: number; undoUntil: string | null }>;
   analysis(ctx: BusCtx): Promise<BusAnalysisView>;
+  suggest(ctx: BusCtx): Promise<BusSuggestView>;
   extraCars(ctx: BusCtx, input: unknown): Promise<BusExtraCarsView>;
   analysisMap(ctx: BusCtx): Promise<MapImage>;
   pastRunMap(ctx: BusCtx, runId: string): Promise<MapImage>;
@@ -995,7 +996,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   // R3 re-solves tonight's placements (every rider fixed to their car) to get legs + polylines —
   // nothing is stored (Google terms), so this is cached per run version for the map call that follows.
   interface AnalysisSolve { key: string; cars: BusRunVehicle[]; riders: BusRunRider[]; problem: SolveProblem; result: SolveResult;
-    secsByRoute?: number[][] } // I5: the per-car skip-leg matrix, cached alongside the solve itself (same run version)
+    secsByRoute?: number[][]; pairSecs?: Map<string, number> } // I5: the per-car skip-leg matrix, cached alongside the solve itself (same run version)
   // Task 4: was a single module-level slot (lastAnalysis), which thrashed when two different
   // runs (or two settings-driven keys for the same run) were analysed concurrently — the second
   // request's cache write clobbered the first's, so re-opening analysis for the first run paid
@@ -1015,6 +1016,15 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return skips.map((p) => (p ? secs[i++]! : 0));
     }));
   }
+  async function ensureSkipSecs(a: AnalysisSolve, churchPlaceId: string, signal: AbortSignal): Promise<number[][]> {
+    if (a.secsByRoute) return a.secsByRoute;
+    const routeSkips = a.result.routes.map((route) =>
+      skipPairs(route.stops.map((s) => a.problem.stops[s]!.point.placeId), churchPlaceId, a.problem.vehicles[route.vehicle]!.end?.placeId ?? null));
+    try { return (a.secsByRoute = await carSkipSecs(routeSkips, signal)); }
+    catch (err) { throw routingFailedFor(err, ANALYSIS_FAILED, badPlaceCtxOf(a, churchPlaceId)); }
+  }
+  const badPlaceCtxOf = (a: AnalysisSolve, churchPlaceId: string): BadPlaceContext => ({ riders: a.riders,
+    cars: a.cars.map((car) => ({ name: car.name, endPlaceId: endPlaceOf(car.endsAt, car.endsPlaceId, churchPlaceId) })), churchPlaceId });
   async function analysisSolve(c: MinistryConfig, run: BusRun, signal: AbortSignal): Promise<AnalysisSolve> {
     const b = c.busMinistry;
     // M6: a Bus-settings change (church, leave time, target route length) doesn't bump the run
@@ -2167,16 +2177,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // I5: one small matrix per car (its own distinct skip-leg origins/destinations), not
       // every car's legs mixed into shared 25-pair chunks — and cached on the solve itself,
       // so re-opening analysis for the same run version doesn't pay Google again.
-      if (!a.secsByRoute) {
-        const routeSkips = a.result.routes.map((route) =>
-          skipPairs(route.stops.map((s) => a.problem.stops[s]!.point.placeId), b.churchPlaceId, a.problem.vehicles[route.vehicle]!.end?.placeId ?? null));
-        try {
-          a.secsByRoute = await carSkipSecs(routeSkips, signal);
-        } catch (err) {
-          throw routingFailedFor(err, ANALYSIS_FAILED, { riders: a.riders,
-            cars: a.cars.map((car) => ({ name: car.name, endPlaceId: endPlaceOf(car.endsAt, car.endsPlaceId, b.churchPlaceId) })), churchPlaceId: b.churchPlaceId });
-        }
-      }
+      await ensureSkipSecs(a, b.churchPlaceId, signal);
       const cars = a.result.routes.map((route, k) => {
         const v = a.cars[route.vehicle]!;
         const d = detours(route.legsSec, a.secsByRoute![k]!);
@@ -2190,6 +2191,89 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return { version: run.version, detourMin: b.detourMin, detourPct: b.detourPct, cars,
         unassigned: (await ridingOf(run.id)).filter((r) => !r.runVehicleId).length,
         longestMin: Math.max(0, ...cars.map((x) => x.routeMin)), totalMin: sum(cars.map((x) => x.routeMin)) };
+    },
+    // SG-1..SG-5: on tap, nothing stored. Top-5 detour students x every target-car stop (+ church and car ends) go through two pair lists.
+    async suggest(ctx) {
+      const c = await gate(ctx, 'bus:use');
+      const b = c.busMinistry;
+      const run = await ensureRun(ctx, c);
+      const out: BusSuggestView = { version: run.version, moves: [] };
+      if (!b.churchPlaceId) return { ...out, unavailable: true, reason: NO_CHURCH };
+      try {
+        const signal = routingDeadline();
+        const a = await analysisSolve(c, run, signal);
+        const secs = await ensureSkipSecs(a, b.churchPlaceId, signal);
+        const views = new Map((await vehicleViews(run.id)).map((v) => [v.id, v]));
+        const riding = await ridingOf(run.id);
+        const count = new Map<string, number>();
+        for (const r of riding) if (r.runVehicleId) count.set(r.runVehicleId, (count.get(r.runVehicleId) ?? 0) + 1);
+        const routeOf = new Map(a.result.routes.map((r, k) => [a.cars[r.vehicle]!.id, { r, k }]));
+        const totalSec = new Map(a.cars.map((car) => [car.id, routeOf.get(car.id)?.r.totalSec ?? 0]));
+        const targets = a.cars.filter((car) => isFillTarget(views.get(car.id)!));
+        // Students: top-detour, not pinned, in a fill-target car holding more than one student.
+        const cand: { rider: BusRunRider; car: BusRunVehicle; detour: number }[] = [];
+        for (const car of targets) {
+          const rt = routeOf.get(car.id);
+          if (!rt || (count.get(car.id) ?? 0) < 2) continue;
+          const d = detours(rt.r.legsSec, secs[rt.k]!);
+          rt.r.stops.forEach((s, i) => { const rider = a.riders[s]!; if (!rider.pinned && d[i]! > 0) cand.push({ rider, car, detour: d[i]! }); });
+        }
+        cand.sort((x, y) => y.detour - x.detour);
+        const endOf = (car: BusRunVehicle) => endPlaceOf(car.endsAt, car.endsPlaceId, b.churchPlaceId);
+        const points = [...new Set([b.churchPlaceId, ...targets.flatMap((car) => [...(routeOf.get(car.id)?.r.stops ?? []).map((s) => a.riders[s]!.snapPlaceId!), endOf(car) ?? ''])])].filter(Boolean);
+        // ponytail: 125 students x points per list is Google's element budget; fewer students rather than fewer points.
+        const keep = cand.slice(0, Math.min(5, Math.floor(125 / Math.max(1, points.length))));
+        if (!keep.length) return out;
+        const pair = (from: string, to: string) => ({ from: { placeId: from }, to: { placeId: to } });
+        if (!a.pairSecs) {
+          const into = keep.flatMap((k) => points.map((p) => pair(k.rider.snapPlaceId!, p)));          // student-major
+          const outOf = points.flatMap((p) => keep.map((k) => pair(p, k.rider.snapPlaceId!)));          // point-major
+          const [r1, r2] = [await routing.matrix(into, signal), await routing.matrix(outOf, signal)];
+          a.pairSecs = new Map([...into.map((p, i) => [p.from.placeId + '>' + p.to.placeId, r1[i]!] as const), ...outOf.map((p, i) => [p.from.placeId + '>' + p.to.placeId, r2[i]!] as const)]);
+        }
+        const t = (from: string, to: string) => a.pairSecs!.get(from + '>' + to) ?? 0;
+        // Greedy, each pick applied to the route totals before the next; a car used by a pick (either end) is not used again,
+        // so a later row never sees a stale route, a taken last seat or a second student leaving the same car.
+        const used = new Set<string>(), moved = new Set<string>();
+        for (let n = 0; n < b.suggestMax; n++) {
+          let best: (BusSuggestMove & { alone: boolean; srcSec: number; dstSec: number }) | null = null;
+          const maxNow = Math.max(0, ...totalSec.values());
+          for (const k of keep) {
+            if (moved.has(k.rider.id) || used.has(k.car.id)) continue;
+            const src = views.get(k.car.id)!, from = k.rider.snapPlaceId!;
+            for (const dst of targets) {
+              if (dst.id === k.car.id || used.has(dst.id)) continue;
+              const dv = views.get(dst.id)!, dn = count.get(dst.id) ?? 0;
+              if (!canTake(dv, k.rider.snapGender, dn)) continue;
+              const rt = routeOf.get(dst.id), stops = (rt?.r.stops ?? []).map((s) => a.riders[s]!), end = endOf(dst);
+              for (let p = 0; p <= stops.length; p++) {
+                const prev = p === 0 ? b.churchPlaceId : stops[p - 1]!.snapPlaceId!, next = p === stops.length ? end : stops[p]!.snapPlaceId!;
+                const old = stops.length === 0 ? 0 : (rt!.r.legsSec[p] ?? 0);
+                const ins = t(prev, from) + (next ? t(from, next) : 0) - old;
+                const newMax = Math.max(...[...totalSec].map(([id, s]) => (id === k.car.id ? s - k.detour : id === dst.id ? s + ins : s)));
+                const savedMin = Math.round((maxNow - newMax) / 60);
+                if (savedMin < b.suggestMinSaveMin) continue;
+                const alone = aloneAfter(src, (count.get(k.car.id) ?? 0) - 1) || aloneAfter(dv, dn + 1);
+                if (best && (Number(alone) > Number(best.alone) || (alone === best.alone && savedMin <= best.savedMin))) continue;
+                const near = [stops[p - 1], stops[p]].filter((x): x is BusRunRider => !!x)
+                  .map((x) => ({ name: x.snapName, sec: Math.min(t(from, x.snapPlaceId!), t(x.snapPlaceId!, from)) })).sort((x, y) => x.sec - y.sec)[0];
+                best = { riderId: k.rider.id, name: k.rider.snapName, grade: k.rider.snapGrade, fromCarId: k.car.id, toCarId: dst.id, toCarName: dst.name,
+                  savedMin, nearName: near?.name ?? '', nearMin: near ? Math.round(near.sec / 60) : 0, alone,
+                  srcSec: totalSec.get(k.car.id)! - k.detour, dstSec: totalSec.get(dst.id)! + ins };
+              }
+            }
+          }
+          if (!best) break;
+          const { alone: _a, srcSec, dstSec, ...move } = best;
+          out.moves.push(move);
+          totalSec.set(move.fromCarId, srcSec); totalSec.set(move.toCarId, dstSec);
+          used.add(move.fromCarId); used.add(move.toCarId); moved.add(move.riderId);
+        }
+        return out;
+      } catch (err) {
+        if (err instanceof AppError) return { ...out, moves: [], unavailable: true, reason: err.message };
+        throw err;
+      }
     },
     async extraCars(ctx, input) {
       const c = await gateAnalysisView(ctx); // read-only "Try +N cars" what-if, part of route analysis

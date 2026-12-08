@@ -823,6 +823,7 @@
   "GET /bus/riders/:id/addresses",
   "GET /bus/run",
   "GET /bus/run/cars",
+  "GET /bus/run/suggest",
   "GET /bus/run/version",
   "GET /bus/search",
   "GET /connections",
