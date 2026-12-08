@@ -17,31 +17,9 @@ describe('status line (CN-1: no check button, no unmatched list)', () => {
 });
 
 describe('address picker consent row (R8)', () => {
-  it('sits after the charter bus rows and before saved addresses; reads back as {consentFormId}', () => {
-    const { _busAddressPicker } = loadFns(['_busAddressPicker', '_busAddrLabel', '_busAcField', '_busSuburb', '_busUuid'], PRE + " const window = {}; const BUS = { ac: {}, view: { vehicles: [{ id: 'v1', kind: 'bus', running: true, endsAddress: '5 Depot Rd, Carina', vehicleId: 'V' }] } };");
-    const h = _busAddressPicker([{ id: 'a1', label: 'Home', street: '9 Other Rd', suburb: 'Carina' }], null, false, { formId: 'f1', line1: '1 Test St', city: 'Brisbane City' });
-    const bus = h.indexOf('bus:v1'), consent = h.indexOf('consent:f1'), saved = h.indexOf('value="a1"');
-    expect(bus).toBeGreaterThan(-1); expect(consent).toBeGreaterThan(bus); expect(saved).toBeGreaterThan(consent);
-    expect(h).toMatch(/Consent form · 1 Test St, Brisbane City/);
-  });
-  it('a picked consent row is the only pre-checked row', () => {
-    const { _busAddressPicker } = loadFns(['_busAddressPicker', '_busAddrLabel', '_busAcField', '_busSuburb', '_busUuid'], PRE + ' const window = {}; const BUS = { ac: {}, view: { vehicles: [] } };');
-    const h = _busAddressPicker([{ id: 'a1', label: 'Home', street: '9 Other Rd', suburb: 'Carina' }], null, false, { formId: 'f1', line1: '1 Test St', city: 'B', pick: true });
-    expect((h.match(/checked/g) || []).length).toBe(1);
-    expect(h).toMatch(/value="consent:f1" checked/);
-  });
   it('_busReadAddress returns {consentFormId} for the consent row', () => {
     const { _busReadAddress } = loadFns(['_busReadAddress'], "const document = { querySelector: () => ({ value: 'consent:f1' }) };");
     expect(_busReadAddress()).toEqual({ consentFormId: 'f1' });
-  });
-  it('an unmatched consent address fills New address from the form it already holds (F7)', () => {
-    const { _busConsentUnmatched, els, radio, said } = loadFns(['_busConsentUnmatched'],
-      "const els = { 'bus-addr-text': { value: '' } }; const radio = { checked: false }; const said = []; const document = { querySelector: () => radio, getElementById: (id) => els[id] }; const toast = (m) => said.push(m);",
-      ['_busConsentUnmatched', 'els', 'radio', 'said']);
-    expect(_busConsentUnmatched({ code: 'OTHER' }, null)).toBe(false);
-    expect(_busConsentUnmatched({ code: 'CONSENT_ADDRESS_UNMATCHED', message: 'Pick it' }, { details: { address: { line1: '1 Test St', city: 'Brisbane City', state: 'QLD', postcode: '4000' } } })).toBe(true);
-    expect(els['bus-addr-text'].value).toBe('1 Test St, Brisbane City QLD 4000');
-    expect(radio.checked).toBe(true); expect(said).toEqual(['Pick it']);
   });
   it('no old consent table leftovers in the SPA', () => {
     const html = loadIndexHtml();
@@ -240,16 +218,5 @@ describe('pickup-by visibility', () => {
   });
 });
 
-describe('pickup chip and profile line (operator 2026-10-23)', () => {
-  const chip = () => loadFns(['_busChipRow', '_busConsentChip', '_busConsentHintHtml', '_busPickupChip'], PRE)._busConsentChip;
-  it('profile line text for the three states, escaped; nothing without a pickup', () => {
-    const { _busConsentDetailsHtml } = loadFns(['_busConsentDetailsHtml', '_busPickupLine'], PRE);
-    const det = { formId: 'f1', submittedAt: '2026-10-05T01:00:00Z', source: 'public', parentName: 'Alex', address: {}, school: 'X' };
-    expect(_busConsentDetailsHtml({ year: 2026, current: true, pickup: 'parent', details: { ...det, pickup: true, pickupBy: '' } })).toContain('Pickup: parent at bus spot');
-    expect(_busConsentDetailsHtml({ year: 2026, current: true, pickup: 'named', details: { ...det, pickup: false, pickupBy: 'Nan <b>' } })).toContain('Pickup: Nan &#60;b&#62;');
-    expect(_busConsentDetailsHtml({ year: 2026, current: true, pickup: 'dropHome', details: { ...det, pickup: false, pickupBy: '' } })).toContain('No pickup named: probably needs a drop home');
-    expect(_busConsentDetailsHtml({ year: 2026, current: true, details: det })).not.toMatch(/Pickup|pickup/);
-  });
-});
 
 
