@@ -65,6 +65,8 @@ export interface BusService {
   saveCarLog(ctx: BusCtx, input: unknown): Promise<MyCarView>;
   /** L7 G2-5/G2-10: door ids of tonight's recent riders not yet riding or asked. Ids only. Empty off a bus night. */
   liftCandidates(ctx: BusCtx): Promise<{ personIds: string[] }>;
+  /** S3: the newest home address of ONE student or guest, for the confirm sheet. No view logging (accepted, CI-12). */
+  liftAddress(ctx: BusCtx, q: { personId?: string; studentId?: string; guestId?: string }): Promise<LiftAddressView>;
   /** Claim (no `lift`): `ask` true for exactly one caller per student per night. Yes (`lift: true`): tonight's Unassigned. */
   lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true; placed?: 'car' | 'needs'; carName?: string }>;
   pendingGuests(ctx: BusCtx): Promise<PendingGuestView[]>;
@@ -95,6 +97,9 @@ export interface BusService {
   consentSubmit(ctx: BusCtx, input: unknown): Promise<Awaited<ReturnType<BusConsentSender['sendBusConsent']>>>;
 }
 
+/** S3 / 12.2: what the address-confirm sheet reads. `address` = the newest HOME address (a bus drop-off row is never offered). */
+export interface LiftAddressView { name: string; grade: number | null; gender: BusGender;
+  address: { id: string; label: string; address: string; placeId: string | null } | null; checkedIn: boolean }
 export interface BusConsentStatus { year: number; lastChecked: string; lastNew: number; checking: boolean; canCheck: boolean;
   unmatched: { name: string; submittedAt: string }[] | null }
 /** F4 (pre-flight): structural, so this lane needs no NewYouthService type; Task 10 wires the real one. */
@@ -1638,8 +1643,34 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await touch(ctx, run);
       return svc.myCar(ctx);
     },
+    async liftAddress(ctx, q) {
+      await gate(ctx, 'bus:lift');
+      const door = ctx.actor.role === 'checkin'; // CI-6: the door login reads only a student checked in tonight, by person id
+      if (door && (q.studentId || q.guestId)) throw new ForbiddenError('Check them in first');
+      if ([q.personId, q.studentId, q.guestId].filter(Boolean).length !== 1) throw new BadRequestError('Choose one student');
+      let personId = q.personId ?? null, studentId = q.studentId ?? null;
+      if (personId) { // the door's link id -> its matched student
+        studentId = (await ext.link?.roster())?.find((r) => r.personId === personId && r.active && r.studentId)?.studentId ?? null;
+        if (!studentId) { if (door) throw new ForbiddenError('Check them in first'); throw new NotFoundError('Student not found'); }
+      } else if (studentId && ext.link) personId = (await ext.link.roster()).find((r) => r.studentId === studentId && r.active)?.personId ?? null;
+      const checkedIn = personId ? await checkedInTonight(ctx, personId) : false;
+      if (door && !checkedIn) throw new ForbiddenError('Check them in first');
+      const owner = studentId ? { studentId } : { guestId: q.guestId! };
+      let who: { name: string; grade: number | null; gender: BusGender };
+      if (studentId) {
+        const st = await students.findById(studentId);
+        if (!st) throw new NotFoundError('Student not found');
+        who = { name: `${st.firstName} ${st.lastName}`, grade: st.grade, gender: genderOf(st.gender) };
+      } else {
+        const g = await bus.getGuest(q.guestId!);
+        if (!g) throw new NotFoundError('Person not found');
+        who = { name: `${g.firstName} ${g.lastName}`, grade: g.grade, gender: g.gender };
+      }
+      const home = latestHome(await bus.listAddresses(owner));
+      return { ...who, address: home ? { id: home.id, label: home.label, address: home.address, placeId: home.placeId } : null, checkedIn };
+    },
     async liftCandidates(ctx) {
-      const c = await gate(ctx, 'bus:use');
+      const c = await gate(ctx, 'bus:lift'); // CI-4: the check-in login may ask who is still to be asked
       const night = await liftNight(ctx, c);
       if (!night) return { personIds: [] };
       const asked = new Set((await bus.listLiftAsks(night.run.id)).map((a) => a.studentId));
@@ -1673,9 +1704,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       };
       // Review S4: already riding tonight (an earlier yes, or a coordinator placed them) -> done, the row is not touched.
       const riding = night.tonight.find((r) => r.studentId === studentId && !r.notRiding);
+      // CI-5: a recent rider, or anyone checked in tonight (the Request drop home door step). The check-in login meets this
+      // fence BEFORE the already-riding early return, so it never learns the car of a student who is not checked in.
+      if ((!riding || ctx.actor.role === 'checkin') && !night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
       if (riding) return placedOf(riding);
-      // CI-5: a recent rider, or anyone checked in tonight (the Request drop home door step).
-      if (!night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
       if (lockActive(run)) throw lockConflict(run);
       // AL-6: no address in the body = the newest saved one (none: placed bare, Fix address).
       const addressId = v.addressId ?? (v.newAddress ? undefined : (await bus.listAddresses({ studentId }))[0]?.id);
