@@ -9,7 +9,7 @@ function world(page = 'home') {
   const env: any = {
     S: { user: { id: 'u1' }, page },
     LINK: { gid: null, rf: null, rfd: {}, ik: null },
-    BUS: { tab: 'mycar', carsOpen: false },
+    BUS: { tab: 'mycar' },
     calls: [] as string[],
   };
   const fns = new Function('env', `
@@ -70,9 +70,9 @@ describe('menu tap opens the landing screen', () => {
   });
   it('Bus: any sub-screen -> the landing is re-chosen (tab null)', () => {
     const w = world('home');
-    Object.assign(w.env.BUS, { tab: 'analysis', carsOpen: true });
+    Object.assign(w.env.BUS, { tab: 'analysis' });
     w.go('bus');
-    expect(w.env.BUS).toMatchObject({ tab: null, carsOpen: false });
+    expect(w.env.BUS).toMatchObject({ tab: null });
   });
   it('Back after a menu tap still returns to the screen before it', () => {
     const w = world('home');

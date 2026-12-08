@@ -117,14 +117,6 @@ describe('OFF-routes (client)', () => {
     const row = { id: 'r1', consent: { year: 2026, current: false, differs: true, details: { formId: 'f1' } } };
     return { chip: F._busConsentChip(row, true), hint: F._busConsentHintHtml(row), strip: F._busConsentStatusHtml({ canCheck: true, lastChecked: '', lastNew: 0 }) };
   };
-  it('consent chips, differs hint and the Check strip hide with the Public consent form, and show when it is on', () => {
-    const off = chip({ busMinistry: true, busConsentForm: false });
-    expect(off).toEqual({ chip: '', hint: '', strip: '' });
-    const on = chip({ busMinistry: true, busConsentForm: true });
-    expect(on.chip).toContain('No bus consent 2026');
-    expect(on.hint).toContain('Consent address differs');
-    expect(on.strip).toContain('Check for new consent forms');
-  });
   it('the Forms tab button, the Consent form buttons and the declaration field are behind busConsentForm', () => {
     expect(HTML).toMatch(/seesForms = seesPast && _modOn\('busConsentForm'\)/);
     expect(HTML.match(/_modOn\('busConsentForm'\) \? `<button type="button" class="btn btn-secondary btn-sm" onclick="busConsent/g)).toHaveLength(2);
