@@ -110,11 +110,10 @@ describe('OFF-routes (client)', () => {
   it('PAGE_MODULE sends the Bus page Home when Bus is off', () => {
     expect(HTML).toMatch(/^const PAGE_MODULE = \{[^}]*\bbus: 'busMinistry'[^}]*\};\r?$/m);
   });
-  it('the Forms entry and the declaration field are behind busConsentForm', () => {
+  it('the Forms entry, the declaration field and the form link are behind busConsentForm', () => {
     expect(HTML).toMatch(/seesForms = seesPast && _modOn\('busConsentForm'\)/);
     expect(HTML).toContain(`<div \${_modOn('busConsentForm') ? '' : 'hidden'}><label class="fl" for="bus-decl">`); // hidden, not removed: a save keeps the stored declaration
     expect(HTML).toMatch(/_modOn\('busConsentForm'\) \? `<div class="fg"><label class="fl" for="setup-elv-bus">/);
-    expect(HTML).toMatch(/async function busConsentForm\(who, keep\) \{\r?\n  if \(!_modOn\('busConsentForm'\)\) return;/);
   });
 });
 

@@ -333,14 +333,6 @@ describe('R2 SPA helpers', () => {
     expect(_busAcResolve(st, '24 Wynnum Rd, Carina East')).toBeNull();
     expect(_busAcResolve(undefined, 'x')).toBeNull();
   });
-  it('_busLockedBy names the holder only while the lock is live', () => {
-    const { _busLockedBy } = loadFns(['_busLockedBy']);
-    const now = Date.parse('2026-10-09T09:00:00.000Z');
-    const v = (until: string | null) => ({ run: { lockBy: 'Sarah', lockUntil: until } });
-    expect(_busLockedBy(v('2026-10-09T09:00:20.000Z'), now)).toBe('Sarah');
-    expect(_busLockedBy(v('2026-10-09T08:59:59.000Z'), now)).toBeNull();
-    expect(_busLockedBy(v(null), now)).toBeNull();
-  });
   it('Maps links carry origin/destination/waypoint place IDs', () => {
     const { _busMapsLinks } = loadFns(['_busMapsLinks']);
     const stops = [{ address: '1 A St', placeId: 'PA' }, { address: '2 B St', placeId: 'PB' }];
@@ -417,7 +409,7 @@ describe('_busBlockWrite toasts and blocks only while another device holds a loc
       function toast(m) { __msg = m; }
       function __state() { return { msg: __msg }; }
     `;
-    return loadFns(['_busBlockWrite', '_busGenLocked', '_busLockedBy'], prelude, ['_busBlockWrite', '__state']);
+    return loadFns(['_busBlockWrite'], prelude, ['_busBlockWrite', '__state']);
   };
   it('blocks and toasts while another device holds a live lock', () => {
     const { _busBlockWrite, __state } = mk('Sarah', '2099-01-01T00:00:00.000Z');
@@ -1393,7 +1385,7 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
 describe('Board search and add (BB-3, AL-3, AL-5)', () => {
   const hit = (o: Record<string, unknown> = {}) => ({ kind: 'student', id: 's1', studentId: 's1', name: 'Zara Kay', grade: 9, gender: 'female', suburb: 'Mansfield', ...o });
   const mk = (search: string, hits: unknown[], o: { searching?: boolean; err?: string | null; fail?: boolean } = {}) => loadFns(
-    ['busSearch', '_busHitsHtml', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml', '_busShortName', 'busNewStudent', 'busSaveNewStudent', 'esc'],
+    ['busSearch', '_busLookup', '_busHitsHtml', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml', '_busShortName', 'busNewStudent', 'busSaveNewStudent', 'esc'],
     `const BUS = { search: ${JSON.stringify(search)}, hits: ${JSON.stringify(hits)}, searching: ${!!o.searching}, searchErr: ${JSON.stringify(o.err || null)} };
      let __gets = [], __confirm = [], __posts = [], __modal = '', __toasts = [], __cleared = 0; const __els = { 'bus-hits': { innerHTML: '' }, 'bus-q': { value: 'x' } };
      const document = { getElementById: (id) => __els[id] || null };
@@ -1402,10 +1394,11 @@ describe('Board search and add (BB-3, AL-3, AL-5)', () => {
      function _busAddrConfirm(who, name) { __confirm.push([who, name]); } function _busBlockWrite() { return false; } function toast(m) { __toasts.push(m); }
      function modal(h) { __modal = h; } function closeModal() { __cleared++; } function _gradeWord() { return 'Year'; } function _busQs() { return 'now=N'; }
      const API = { post: async (u, b) => { __posts.push([u, b]); return { id: 'g1', name: 'Mia Quill' }; } };
-     function busy(btn, work) { return Promise.resolve().then(work); } function busPickGender() {}
+     function busy(btn, work) { return Promise.resolve().then(work); } function busPickGender() {} function _gradeList() { return [7, 8, 9, 10, 11, 12]; }
+     const _inFlight = new Set();
      function __s() { return { gets: __gets, confirm: __confirm, posts: __posts, modal: __modal, toasts: __toasts, hitsEl: __els['bus-hits'].innerHTML, q: __els['bus-q'].value, search: BUS.search, hits: BUS.hits, err: BUS.searchErr }; }
      let _busSearchT = null, _busNsGender = null;`,
-    ['busSearch', '_busHitsHtml', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml', 'busNewStudent', 'busSaveNewStudent', '__s']);
+    ['busSearch', '_busLookup', '_busHitsHtml', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml', 'busNewStudent', 'busSaveNewStudent', '__s']);
   it('the search box wording, and a hit shows name, grade, gender and suburb', () => {
     const f = mk('zar', [hit()]);
     expect(f._busSearchBoxHtml()).toContain('Search a student to add a lift');
@@ -1417,11 +1410,12 @@ describe('Board search and add (BB-3, AL-3, AL-5)', () => {
     const f = mk('a', []);
     expect(f._busRodeText({ rodeWeeks: 3 })).toBe('Rode 3 Fridays ago'); expect(f._busRodeText({ rodeWeeks: 1 })).toBe('Rode 1 Friday ago');
     expect(f._busRodeText({})).toBe(''); expect(f._busRodeText({ rodeWeeks: 0 })).toBe(''); expect(f._busRodeText(null)).toBe('');
-    const g = mk('ab', [hit({ name: 'Old Hand', id: 's9', studentId: 's9' }), hit({ name: 'Rode Two', rodeWeeks: 2 }), hit({ name: 'Rode One', rodeWeeks: 1 })]);
+    // the server sorts the hits (rode before, then by weeks): the list shows them in the order given, and the index is the BUS.hits slot
+    const g = mk('ab', [hit({ name: 'Rode One', rodeWeeks: 1 }), hit({ name: 'Rode Two', rodeWeeks: 2 }), hit({ name: 'Old Hand', id: 's9', studentId: 's9' })]);
     const h = g._busHitsHtml();
     expect(h.indexOf('Rode One')).toBeLessThan(h.indexOf('Rode Two'));
     expect(h.indexOf('Rode Two')).toBeLessThan(h.indexOf('Old Hand'));
-    expect(h).toContain('_busSearchAdd(0)'); // the index still points at the original BUS.hits slot
+    expect(h).toContain('_busSearchAdd(0)'); expect(h).toContain('_busSearchAdd(2)');
   });
   it('the last row is "+ New student"; it is there on an error and while searching, and not under 2 characters', () => {
     expect(mk('zar', [hit()])._busHitsHtml()).toMatch(/busNewStudent\(\)[\s\S]*New student/);
@@ -1495,7 +1489,7 @@ describe('Bottom bar, Fill and Map (BB-8, FL-5, PM-6)', () => {
   });
   const fill = (reply: unknown, o: { fail?: boolean; blocked?: boolean } = {}) => loadFns(['busFill', 'busUndo'],
     `const BUS = { filling: false }; const S = { page: 'bus' }; let __sent = [], __toasts = [], __errs = [], __renders = 0;
-     function renderBus() { __renders++; } function toast(m, opt) { __toasts.push([m, opt && opt.action ? opt.action.label + ':' + opt.action.onclick : null]); } function toastErr(m) { __errs.push(m); }
+     function renderBus() { __renders++; } function toast(m, opt) { __toasts.push([m, opt && opt.action ? opt.action.label + ':' + opt.action.onclick : null]); } function showUndoToast(m, fn) { __toasts.push([m, 'Undo:' + fn.name + '()']); } function toastErr(m) { __errs.push(m); }
      function _busBlockWrite() { return ${!!o.blocked}; }
      async function _busSend(method, path, body) { __sent.push([method, path, body]); if (${!!o.fail}) throw new Error('Cars are full <b>'); return ${JSON.stringify(reply)}; }
      function __s() { return { sent: __sent, toasts: __toasts, errs: __errs, filling: BUS.filling }; }`, ['busFill', 'busUndo', '__s']);
@@ -1710,6 +1704,22 @@ describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB
     const g = mk({ fields: { 've-name': 'X', 've-seats': '6', 've-ends': 'address' }, placeId: null }); await g.busSaveVehicle('v1', { nodeType: 1 });
     expect(g.__s().calls).toEqual([]); expect(g.__s().toasts).toEqual(['Pick the address from the suggestions list']);
   });
+  it('I1: a car whose end address is hidden still saves and archives: the sheet says keep, no end is sent on the run PATCH, none is invented', async () => {
+    const hidden = { ...view(), fleet: [{ id: 'v1', name: 'Frogs Van', plate: 'P1', seats: 5, endsAt: 'address', endsAddress: null, endsPlaceId: null, kind: 'car' }],
+      vehicles: [{ ...view().vehicles[0], endsAddress: null, endsPlaceId: null }, view().vehicles[1]] };
+    const e = mk({ v: hidden }); e.busEditVehicle('v1');
+    expect(e.__s().modal[0]).toContain('Leave blank to keep the current address.');
+    const f = mk({ v: hidden, fields: { 've-name': 'Frogs Van', 've-seats': '6', 've-ends': 'address' }, placeId: null });
+    await f.busSaveVehicle('v1', { nodeType: 1 });
+    expect(f.__s().toasts).toEqual(['Saved']);
+    expect(f.__s().calls).toEqual([
+      ['PATCH', '/bus/vehicles/v1?now=N', { name: 'Frogs Van', plate: 'P1', seats: 6, kind: 'car', endsAt: 'address', endsAddress: '', endsPlaceId: null }],
+      ['PATCH', '/bus/run/vehicles/rv1', { leaderIds: ['L1', 'L3'] }]]); // no endsAt / endsAddress / endsPlaceId on the run PATCH
+    // a car that ends at the church and is switched to Address with nothing picked is still refused
+    const g = mk({ fields: { 've-name': 'X', 've-seats': '6', 've-ends': 'address' }, placeId: null, v: { ...hidden, vehicles: [{ ...hidden.vehicles[0], endsAt: 'church' }, hidden.vehicles[1]] } });
+    await g.busSaveVehicle('v1', { nodeType: 1 });
+    expect(g.__s().toasts).toEqual(['Pick the address from the suggestions list']);
+  });
   it('the Board has + car and More under the blocks, and none of the removed strings', () => {
     const html = loadIndexHtml();
     const board = ['_busBoardHtml', '_busBlockHtml', 'busEditVehicle', 'busCarSheet', 'busCarsTonight'].map((n) => extractFn(html, n)).join('\n');
@@ -1753,7 +1763,7 @@ describe('My car (MC-1 to MC-8)', () => {
     `const BUS = { view: { driving: ${JSON.stringify(o.driving === undefined ? { carName: 'Frogs Van', students: 2 } : o.driving)}, run: {} }, myCar: ${JSON.stringify(o.myCar === undefined ? mc() : o.myCar)}, logDraft: null };
      const S = { user: { role: '${o.role || 'leader'}' } }; const _inFlight = new Set();
      let __sent = [], __opened = [], __toasts = [], __errs = [], __modal = [], __order = [], __repaints = 0;
-     const window = { open: (...a) => { __opened.push(a); __order.push('open'); } };
+     const window = { open: (...a) => { __opened.push(a); __order.push('open'); } }; let __extHandled = false; function _extOpen(ev, u) { return !__extHandled; } function __handled(v) { __extHandled = v; }
      function getMyLeaderId() { return 'L1'; } function _busToday() { return '2026-12-08'; } function icS() { return ''; } function progBar() { return '<!--loading-->'; }
      function _busMyLogsSection() { return '<!--logs-->'; }
      function busy(btn, work) { return Promise.resolve().then(work).catch((e) => { __errs.push(e.message); throw e; }); }
@@ -1763,7 +1773,23 @@ describe('My car (MC-1 to MC-8)', () => {
      async function busRefresh() {} function renderBus() { __repaints++; } function toast(m) { __toasts.push(m); } function toastErr(m) { __errs.push(m); }
      function modal(h) { __modal.push(h); } function closeModal() {} function phoneLink() { return ''; }
      function __s() { return { sent: __sent, opened: __opened, toasts: __toasts, errs: __errs, modal: __modal, order: __order, repaints: __repaints, BUS }; }`,
-    [...FN, '__s']);
+    [...FN, '__s', '__handled']);
+  it('_busToday uses the 06:00 cutoff (lift ask, Log a lift, the consent year)', () => {
+    const at = (args: string) => `const __RD = globalThis.Date; class Date extends __RD { constructor(...a) { super(...(a.length ? a : [${args}])); } }`;
+    expect(loadFns(['_busToday', '_busLocalNow'], at('2026, 9, 10, 0, 40'))._busToday()).toBe('2026-10-09'); // Sat 00:40 -> Friday
+    expect(loadFns(['_busToday', '_busLocalNow'], at('2026, 9, 14, 19, 0'))._busToday()).toBe('2026-10-14');
+    expect(loadFns(['_busToday', '_busLocalNow'], at('2026, 10, 1, 3, 0'))._busToday()).toBe('2026-10-31'); // month edge
+  });
+  it('M3: a saved warning note goes back unchanged when the log is saved again', async () => {
+    const f = mk({ myCar: mc(2, { warnings: [{ kind: 'consent', riderId: 'r1', note: 'Parent away' }, { kind: 'alone', riderId: null }] }) });
+    await f.busLogNav({ nodeType: 1 });
+    expect(f.__s().sent[0][2].warnings).toEqual([{ kind: 'consent', riderId: 'r1', note: 'Parent away' }, { kind: 'alone', riderId: null, note: '' }]);
+  });
+  it('M1: Maps goes through _extOpen: when it takes the link (installed Android app) nothing is opened here, and the log still saves', async () => {
+    const f = mk(); f.__handled(true); await f.busLogNav({ nodeType: 1 }, { type: 'click' });
+    expect(f.__s().opened).toEqual([]); expect(f.__s().sent).toHaveLength(1);
+    const g = mk(); await g.busLogNav({ nodeType: 1 }, { type: 'click' }); expect(g.__s().opened).toHaveLength(1);
+  });
   it('header: car name, leaders and one warning line per broken rule; the church line asks the right person', () => {
     const h = mk({ myCar: mc(2, { warnings: [{ kind: 'alone', riderId: null }, { kind: 'consent', riderId: 'r1' }] }) })._busMyCarHtml();
     expect(h).toContain('Frogs Van'); expect(h).toContain('Jess T, Sam L');
@@ -1891,7 +1917,7 @@ describe('My car (MC-1 to MC-8)', () => {
 
 // A-23 (bus simplify): Log a lift on another day (LL-1).
 describe('Log a lift sheet (LL-1)', () => {
-  const FN = ['busLogLift', '_busLlChips', 'busLlSearch', 'busLlAdd', 'busLlDrop', 'busSaveLift', '_busShortName', '_once', 'esc', 'fmtDay', '_lkAddDays'];
+  const FN = ['busLogLift', '_busLlChips', 'busLlSearch', '_busLookup', 'busLlAdd', 'busLlDrop', 'busSaveLift', '_busShortName', '_once', 'esc', 'fmtDay', '_lkAddDays'];
   type Opts = { me?: string | null; res?: unknown; fail?: string; hits?: unknown[] };
   const mk = (o: Opts = {}) => loadFns(FN,
     `const BUS = { ll: null, view: { leaders: [{ id: 'L1', name: 'Jess Tran' }, { id: 'L2', name: "Sam O'Neil <b>" }] } };

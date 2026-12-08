@@ -1260,9 +1260,12 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         if (dup && dup.name !== v.name) throw new ConflictError('This save id is already used. Save again.');
         if (dup) return hideEnds(dup);
       }
-      assertRealPlaceId(v.endsPlaceId, v.endsAt === 'address'); // Task 2: required only when this save actually picks "ends at an address"
       const prior = v.id ? await bus.getVehicle(v.id) : null;
       if (v.id && !prior) throw new NotFoundError('Vehicle not found');
+      // I1: hideEnds blanks another driver's end address on every list, so a rename, seats change or Archive sent back by the SPA carries a blank end.
+      // A blank end on a car that already ends at an address means "unchanged"; a real change always carries a picked address.
+      if (prior && v.endsAt === 'address' && prior.endsAt === 'address' && !v.endsPlaceId && !v.endsAddress) { v.endsAddress = prior.endsAddress; v.endsPlaceId = prior.endsPlaceId; }
+      assertRealPlaceId(v.endsPlaceId, v.endsAt === 'address'); // Task 2: required only when this save actually picks "ends at an address"
       const kind = v.kind ?? prior?.kind ?? 'car';
       if (kind === 'bus' && c.modules.busCharter !== 'on' && !v.archived) throw new BadRequestError('Charter bus is off');
       if (kind === 'bus' && !(v.endsAt === 'address' && v.endsPlaceId)) throw new BadRequestError(BUS_NEEDS_DROP);
