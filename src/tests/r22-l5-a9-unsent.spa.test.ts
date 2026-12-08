@@ -1,5 +1,7 @@
 // Round 2026-10-22 admin lane L5, A9: Unsent new people copy safety, and its own heading (Problems tab).
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadFns } from './helpers/extract-fn';
 
 function env(rows: unknown[], tab = 'problems') {
@@ -30,6 +32,16 @@ describe('A9 Unsent copy', () => {
   });
   it('a form-changed row with no adder still reads plainly', () => {
     expect(env([])._usRowHtml({ ...ROW, host: '' })).toContain('Ask the leader who added them for their details');
+  });
+  it('L3-5 (C9): a failed row shows "Elvanto said: {detail}" through esc(); the help line says to check the parent', () => {
+    const e = env([]);
+    const h = e._usRowHtml({ ...ROW, reason: 'failed', detail: 'Sample Dummyton already exists' });
+    expect(h).toContain('Elvanto said: Sample Dummyton already exists');
+    expect(h).toContain('Check the parent in Elvanto, then Retry.');
+    expect(e._usRowHtml({ ...ROW, reason: 'failed', detail: null })).not.toContain('Elvanto said');
+    expect(e._usRowHtml({ ...ROW, reason: 'failed', detail: null })).toContain('Check the parent in Elvanto, then Retry.');
+    expect(e._usRowHtml({ ...ROW, reason: 'unconfirmed' })).not.toContain('Check the parent');
+    expect(readFileSync(join(__dirname, '../../public/index.html'), 'utf8')).toContain('Elvanto said: ${esc(r.detail)}'); // the real source escapes it
   });
   it('the help line warns that deleting loses the details, under a heading', () => {
     const f = env([ROW]);

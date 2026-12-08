@@ -5,7 +5,7 @@ import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const FNS = ['esc', '_navRoute', '_hubBulkAt', '_cwHeld', '_cwCounts', '_cwLook', '_cwOpen', '_cwSheet', '_cwRun', '_cwNext', '_arSheetHtml', '_icJs'];
-const BODY = FNS.map((n) => extractFn(HTML, n)).join('\n');
+const BODY = HTML.match(/^const IK_UNDO = .*?;/m)![0] + '\n' + FNS.map((n) => extractFn(HTML, n)).join('\n');
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const D = '2026-11-27';
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -141,7 +141,7 @@ describe('consentweek: Run', () => {
 });
 
 describe('consentweek: _hubBulkOpen auto (the Run was the confirm)', () => {
-  const B = extractFn(HTML, '_hubBulkOpen');
+  const B = HTML.match(/^const IK_UNDO = .*?;/m)![0] + '\n' + extractFn(HTML, '_hubBulkOpen');
   function run(items: any[]) {
     const calls = { modal: 0, go: 0, fresh: [] as string[] };
     const I: any = { hub: { lists: {} }, resend: {} };

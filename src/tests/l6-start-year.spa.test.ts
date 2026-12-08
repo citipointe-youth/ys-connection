@@ -23,11 +23,29 @@ describe('L6 Start of year', () => {
     const h = mk()._startYearHtml();
     expect(h).toContain('Start of year');
     expect(h).toContain('Elvanto moves students up a grade and graduates Year 12s by itself. These are the human jobs.');
-    for (const l of ["Check each leader's grades", 'Remove leaders who have left', 'Change the four Junior/Senior passwords', 'ID checks due this term:']) expect(h).toContain(l);
+    for (const l of ["Check each leader's grades", 'Remove leaders who have left', 'Change the four Junior/Senior passwords', 'ID checks due this term (Intentional Discipleship):']) expect(h).toContain(l);
     expect(h).toContain('onclick="showQuadPasswords()"');
     expect(h).toContain("go('idchecks')");
     expect(h).toContain('Bus consent resets on 1 January by itself.');
     expect(h).toContain('0 of 4 done');
+  });
+  it('L3-8 (C13): the help line, and the phrase Intentional Discipleship appears once on the whole page', () => {
+    expect(mk()._startYearHtml()).toContain('Ticks are kept on this phone.');
+    expect(HTML.match(/Intentional Discipleship/g)).toHaveLength(1);
+    expect(HTML).not.toMatch(/Blue Card/i);
+  });
+  it('L3-8 (C13): the count is the list rows that are not on track, for the same login; a login with no ticks is a plain 0', () => {
+    const { _icDueText } = loadFns(['_icDueText']);
+    const rows = [{ status: 'overdue' }, { status: 'never' }, { status: 'dueSoon' }, { status: 'onTrack' }, { status: 'onTrack' }];
+    expect(_icDueText({ leaders: rows })).toBe('3');
+    expect(_icDueText({ leaders: rows.slice(3) })).toBe('0');
+    expect(_icDueText({ leaders: [] })).toBe('0'); // M3: a plain 0, no extra copy
+    expect(_icDueText(null)).toBe('0');
+  });
+  it('L3-8 (C13): Start of year reads through _icGet (no 30 s cached list) and the shared helper', () => {
+    const src = extractFn(HTML, 'renderAdminView');
+    expect(src).toContain("_icGet('/id-checks').then(");
+    expect(src).toContain('_icDueText(d)');
   });
   it('ID Checks off: three rows; Junior/Senior off: no passwords row', () => {
     expect(mk({ ic: false })._startYearHtml()).toContain('0 of 3 done');

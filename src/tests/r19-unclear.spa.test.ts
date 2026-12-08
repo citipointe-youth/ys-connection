@@ -24,19 +24,22 @@ describe('CY-A1 admin Landed / Not landed on an unclear row', () => {
     f._lkAdmUnclearOpen('a1', true);
     const o = f.__o();
     expect(o.modal).toContain('Check in · Amy Adams');
+    expect(o.modal).toContain('Is it in Elvanto?');
+    expect(o.modal).toContain('Marks it Saved. Nothing is sent.');
     expect(o.modal).toContain('_lkAdmUnclearGo()');
     expect(o.posts).toHaveLength(0);
     await f._lkAdmUnclearGo();
     expect(posted).toEqual(['/link/admin/unclear/a1', { landed: true }]);
     expect(o.reloads).toBe(1);
-    expect(o.toast).toMatch(/Saved/);
+    expect(o.toast).toBe('Marked: in Elvanto');
   });
 
   it('Not landed posts landed:false; a 409 shows the server message and still reloads', async () => {
     (globalThis as any).__post = async () => { throw Object.assign(new Error('This is no longer waiting for a check.'), { status: 409 }); };
     const f = env();
     f._lkAdmUnclearOpen('a1', false);
-    expect(f.__o().modal).toMatch(/Not landed/);
+    expect(f.__o().modal).toContain('Not in Elvanto: send again');
+    expect(f.__o().modal).not.toMatch(/Not landed/);
     await f._lkAdmUnclearGo();
     expect(f.__o().posts[0]).toEqual(['/link/admin/unclear/a1', { landed: false }]);
     expect(f.__o().toast).toBe('This is no longer waiting for a check.');
@@ -51,8 +54,9 @@ describe('CY-A1 admin Landed / Not landed on an unclear row', () => {
     const h = _lkAdmStatusHtml();
     expect(h).toContain(`_lkAdmUnclearOpen('a1',true)`);
     expect(h).toContain(`_lkAdmUnclearOpen('a1',false)`);
-    expect(h).toMatch(/>Landed</);
-    expect(h).toMatch(/>Not landed</);
+    expect(h).toContain("It's in Elvanto</button>");
+    expect(h).toContain('Not in Elvanto: send again</button>');
+    expect(h).not.toMatch(/>Landed<|>Not landed</);
   });
 
   it('an older unclear row (not in the today list) still gets both buttons, and the load asks for status=unclear', async () => {

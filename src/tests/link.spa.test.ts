@@ -2426,7 +2426,7 @@ describe('F4.2 admin page', () => {
       { personId: P(531), name: 'No Grade', grade: null, kind: 'student', match: 'none', studentId: null, candidates: [], noCreate: 'badData' },
     ];
     const out = strip(h.fns._lkAdmMatchHtml());
-    expect(out).toContain('No gender in Elvanto. Set it there, or use Match.');
+    expect(out).toContain('No gender in Elvanto. Set it there.');
     expect(out).toContain('No grade or name in Elvanto. Set it there, or use Match.');
     expect(out).not.toContain('Create all');
   });
@@ -2561,6 +2561,21 @@ describe('impeccable #9 check-in with no service: one message, no broken-looking
     h.get().LINK.services = [{ ...SVC, ymd: h.fns._lkSvcDay() }];
     expect(h.fns._lkPickFoot()).toContain('Use this service');
   });
+  it('L3-5 (C9): with no current or default service, Use this service opens with the newest row picked and enabled', () => {
+    const h = makeEnv();
+    h.get().LINK.services = [{ ...SVC, serviceTimeId: P(701), ymd: h.fns._lkSvcDay() }, { ...SVC, serviceTimeId: P(702), ymd: '2020-01-01' }];
+    h.get().LINK.svc = null; h.get().LINK.defaultSvc = null;
+    h.fns._lkPickService();
+    expect(h.get().LINK.pickSel).toBe(P(701));
+    expect(h.fns._lkPickFoot()).not.toContain('disabled');
+    expect(h.fns._lkPickHtml()).toContain('lk-opt on');
+    h.get().LINK.svc = P(999); // a service no longer in the list: not selected either
+    h.fns._lkPickService();
+    expect(h.get().LINK.pickSel).toBe(P(701));
+    h.get().LINK.svc = P(702);
+    h.fns._lkPickService();
+    expect(h.get().LINK.pickSel).toBe(P(702)); // a real current service still wins
+  });
   it('the page does not open the sheet by itself and drops the empty Pick card when there are no services', () => {
     expect(extractFn(html, 'renderLinkCheckin')).toContain('if ((LINK.services || []).length) _lkPickService(); return; }');
     expect(extractFn(html, '_lkPaintDoor')).toContain("${s || (LINK.services || []).length ? `<div class=\"card lk-svc\">");
@@ -2605,5 +2620,61 @@ describe('ys-ui-diff-review M1 / M2: the toast Undo acts only on its own tap', (
     h.get().LINK.people[SVC.serviceTimeId].people[0] = ava({ mine: false, action: { id: P(88), type: 'checkIn', status: 'pending', reason: null } });
     h.fns._lkToastUndo();
     expect(h.fns._lkQGet()).toEqual([]);
+  });
+});
+
+describe('L3-4 (C8): Several possible shows one telling fact and the Elvanto profile link', () => {
+  const ELV = 'https://example.elvanto.com.au';
+  const mk = (cands: any[], extra: any = {}) => {
+    const h = makeEnv({ role: 'admin' });
+    h.get().S.settings.ministryConfig.elvanto = { baseUrl: ELV + '/' };
+    h.get().LINK.adm.mf = 'ambiguous';
+    h.get().LINK.adm.roster = [{ personId: P(600), name: 'Sample Dummyton', grade: 9, kind: 'student', match: 'ambiguous', studentId: null, candidates: cands, ...extra }];
+    return h;
+  };
+  const C = (n: number, dob: string | null, grade = 9) => ({ studentId: P(610 + n), name: 'Sample Dummyton', grade, gender: 'female', dob });
+  it('candidates that differ by day and month show the day and month only (never the year)', () => {
+    const out = strip(mk([C(1, '2011-03-14'), C(2, '2011-07-02')]).fns._lkAdmMatchHtml());
+    expect(out).toContain('In YS: Sample Dummyton · born 14 Mar');
+    expect(out).toContain('In YS: Sample Dummyton · born 2 Jul');
+    expect(out).not.toMatch(/2011/);
+    expect(out).not.toMatch(/Grade 9 · born/);
+  });
+  it('candidates sharing a day and month (or with no birth date) show the grade instead', () => {
+    const same = strip(mk([C(1, '2011-03-14', 9), C(2, '2012-03-14', 8)]).fns._lkAdmMatchHtml());
+    expect(same).toContain('In YS: Sample Dummyton · Grade 9');
+    expect(same).toContain('In YS: Sample Dummyton · Grade 8');
+    expect(same).not.toMatch(/born|201\d/);
+    const none = strip(mk([C(1, null, 9), C(2, '2011-07-02', 8)]).fns._lkAdmMatchHtml());
+    expect(none).toContain('· Grade 9');
+    expect(none).not.toMatch(/born|2011/);
+  });
+  it('the row has an Open in Elvanto link built as the no-consent list builds it; none without a base URL', () => {
+    const h = mk([C(1, '2011-03-14'), C(2, '2011-07-02')]);
+    const out = h.fns._lkAdmMatchHtml();
+    expect(out).toContain('href="' + ELV + '/admin/people/person/?id=' + P(600) + '"');
+    expect(out).toContain('target="_blank"');
+    expect(out).toContain('rel="noopener"');
+    expect(out).toContain('Open in Elvanto');
+    h.get().S.settings.ministryConfig.elvanto = { baseUrl: '' };
+    expect(h.fns._lkAdmMatchHtml()).not.toContain('Open in Elvanto');
+    h.get().S.settings.ministryConfig.elvanto = { baseUrl: 'http://insecure.example' };
+    expect(h.fns._lkAdmMatchHtml()).not.toContain('Open in Elvanto');
+  });
+  it('the Unmatched tab keeps its candidate line as before', () => {
+    const h = mk([C(1, '2011-03-14')]);
+    h.get().LINK.adm.mf = 'none';
+    h.get().LINK.adm.roster[0].match = 'none';
+    expect(strip(h.fns._lkAdmMatchHtml())).toContain('In YS: Sample Dummyton · Grade 9 · born 2011-03-14');
+  });
+  it('Not a YS student yet: Safe to Create when Create is offered; Create all stays', () => {
+    const h = makeEnv({ role: 'admin' });
+    h.get().LINK.adm.roster = [{ personId: P(620), name: 'Sample Dummyton', grade: 8, kind: 'student', match: 'none', studentId: null, candidates: [], create: true }];
+    const out = strip(h.fns._lkAdmMatchHtml());
+    expect(out).toContain('Not a YS student yet. Safe to Create; they show once they attend.');
+    expect(out).toContain('Create all (1)');
+    h.get().LINK.adm.roster[0].create = false;
+    h.get().LINK.adm.roster[0].noCreate = 'noGender';
+    expect(strip(h.fns._lkAdmMatchHtml())).not.toContain('Safe to Create');
   });
 });

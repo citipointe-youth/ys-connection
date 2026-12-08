@@ -166,6 +166,20 @@ describe('T4 no grade login', () => {
     expect(run('quad')).not.toBe('');
     expect(run('grade')).toBe('');
   });
+  it('L3-7 (C12): the helper takes the login role; admin Reset password on a shared login shows it, a leader does not', () => {
+    const HTML2 = loadIndexHtml();
+    const warn = new Function(`var S = { user: { role: 'admin' } }; ${extractFn(HTML2, '_sharedPwWarn')} return _sharedPwWarn;`)();
+    expect(warn()).toBe(''); // default = the signed-in role
+    expect(warn('quad')).toContain('Everyone using this login is signed out. They need the new password.');
+    expect(warn('leader')).toBe('');
+    const sheet = (role: string) => { let out = ''; new Function('out', `var _adminData = { users: [{ id: 'u1', role: '${role}', displayName: 'Sample Dummyton' }] }; var S = { user: { role: 'admin' } };
+      const modal = (h) => out(h), esc = (s) => String(s); ${extractFn(HTML2, '_sharedPwWarn')} ${extractFn(HTML2, 'showSetPassword')} showSetPassword('u1');`)((h: string) => { out = h; }); return out; };
+    expect(sheet('quad')).toContain('Everyone using this login is signed out.');
+    expect(sheet('leader')).not.toContain('signed out');
+  });
+  it('L3-7 (C12): the Connect page title is "Connect"', () => {
+    expect(extractFn(loadIndexHtml(), 'renderConnectView')).toContain('<div class="ph-title">Connect ${helpTip(');
+  });
 });
 
 describe('T5 scope', () => {
