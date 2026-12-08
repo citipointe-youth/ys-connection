@@ -107,6 +107,14 @@ describe('status, check and prefill', () => {
     try { expect((await t.svc.consentCheck(t.ctx('admin'))).id).not.toBe(a.id); } finally { vi.useRealTimers(); }
     expect((await t.link.listActions({ types: ['busConsentCheck'], statuses: ['pending'] }))).toHaveLength(1);
   });
+  it('CN-2: a leader login queues exactly one check; a second call inside 10 minutes queues none', async () => {
+    const t = await withLink();
+    await claimWith(t.link, { busConsentCheck: 'live' });
+    const a = await t.svc.consentCheck(juniorOf(t));
+    expect((await t.svc.consentCheck(juniorOf(t))).id).toBe(a.id);
+    expect((await t.svc.consentCheck(t.ctx('admin'))).id).toBe(a.id);
+    expect((await t.link.listActions({ types: ['busConsentCheck'], statuses: ['pending'] }))).toHaveLength(1);
+  });
   it('check refuses LINK_UNAVAILABLE when no console lists busConsentCheck; any Bus login may check (CN-2)', async () => {
     const t = await withLink();
     await expect(t.svc.consentCheck(t.ctx('admin'))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' });
