@@ -10,8 +10,8 @@ const rule = (sel: string) => {
 };
 
 describe('L3 calm chrome', () => {
-  it('no decorative gradients (masks and the iridescent layer excepted)', () => {
-    const lines = style.split('\n').filter((l) => l.includes('linear-gradient(') && !/mask-image/.test(l) && !/body::before/.test(l));
+  it('no decorative gradients (masks, the iridescent layer and the matrix scroll cue excepted)', () => {
+    const lines = style.split('\n').filter((l) => l.includes('linear-gradient(') && !/mask-image/.test(l) && !/body::before/.test(l) && !/\.ic-mx::after/.test(l)); // the ID Checks matrix scroll cue is functional, not decorative
     expect(lines).toEqual([]);
   });
   it('no accent glows', () => {
