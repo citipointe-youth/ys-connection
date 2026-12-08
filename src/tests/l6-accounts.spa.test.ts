@@ -57,3 +57,15 @@ describe('L6 Accounts', () => {
     expect(s).toContain('A Junior/Senior login needs a group.');
   });
 });
+
+describe('AR-1 Retired is folded', () => {
+  it('the Retired group is a native details with the count in its summary, no open attribute and no JS state; rows unchanged inside', () => {
+    const v = extractFn(HTML, 'renderAdminView');
+    expect(v).toContain('<details class="role-group"><summary class="role-group-header">Retired (${retired.length})</summary>${retired.map(_accRowHtml).join(\'\')}</details>');
+    expect(v).not.toMatch(/<details class="role-group"[^>]*\bopen\b/);
+    expect(f._accRowHtml(user({ role: 'grade', status: 'inactive' }))).toContain('Retired');
+  });
+  it('the other role groups stay open divs', () => {
+    expect(extractFn(HTML, 'renderAdminView')).toContain('<div class="role-group">');
+  });
+});
