@@ -167,6 +167,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .hdr-brand{display:flex;align-items:center;gap:9px}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;height:56px}
 .hdr-meta{display:flex;align-items:center;gap:10px}
+.door-who{font-size:13px;color:#fff;padding:0 0 10px}.door-who b{font-weight:700}.door-lnk{color:#fff;text-decoration:underline;font-size:13px;padding:6px 2px;min-height:0}
 .hdr-tt{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.2}
 .role-line{font-size:var(--f-13);font-weight:600;color:rgba(255,255,255,.72);background:none;border:0;padding:0;font-family:inherit;white-space:nowrap;cursor:pointer;position:relative} /* L3 DS-Q4: a plain line under the title, no pill */
 .btn-icon{border:0;font-family:inherit;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;flex-shrink:0}
@@ -1360,18 +1361,20 @@ const API = (() => {
   // user-supplied fields (see esc()) plus the page CSP. If that ever changes,
   // move to an httpOnly cookie. (See CLAUDE.md → Security notes.)
   let _t = _lsGet('yap_token') || null;
-  const hdr = () => ({ 'Content-Type': 'application/json', ...(_t ? { Authorization: `Bearer ${_t}` } : {}) });
+  // CI-W1: the door login's requests carry its typed name (URI-encoded); dn = the name a queued tap was stamped with. Other roles: never.
+  const hdr = (dn) => { const n = S.user && S.user.role === 'checkin' ? (dn != null && dn !== '' ? dn : _doorName()) : '';
+    return { 'Content-Type': 'application/json', ...(_t ? { Authorization: `Bearer ${_t}` } : {}), ...(n ? { 'X-Door-Name': encodeURIComponent(n) } : {}) }; };
   const _del = new Map(); // path -> the DELETE in flight
   // quiet: a background call (the link queue flush, status and 60 s refresh) never shows the loading bar (APP-75).
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
-  async function r(method, path, body, timeoutMs, quiet, keepalive) {
+  async function r(method, path, body, timeoutMs, quiet, keepalive, doorName) {
     if (!quiet) _npStart();
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
     try {
       let res;
       try {
-        res = await fetch(path, { method, headers: hdr(), signal: ac.signal, keepalive: !!keepalive, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        res = await fetch(path, { method, headers: hdr(doorName), signal: ac.signal, keepalive: !!keepalive, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       } catch (networkErr) {
         // fetch itself rejected — no response came back at all. Covers Safari's "Load
         // failed", Chrome's "Failed to fetch", Firefox's "NetworkError when attempting
@@ -1480,7 +1483,7 @@ const API = (() => {
       }
       return Promise.all(jobs);
     },
-    post: (p, b, timeoutMs, quiet, keepalive) => r('POST', p, b, timeoutMs, quiet, keepalive),
+    post: (p, b, timeoutMs, quiet, keepalive, doorName) => r('POST', p, b, timeoutMs, quiet, keepalive, doorName),
     patch: (p, b) => r('PATCH', p, b),
     put: (p, b, timeoutMs, quiet, keepalive) => r('PUT', p, b, timeoutMs, quiet, keepalive),
     // BRK-18: a second tap on the same row while its DELETE is running shares it, instead of answering "not found".
@@ -2180,6 +2183,7 @@ function _previewBannerHtml(u) {
 function _initShell() {
   const u = S.user;
   if (!u) return;
+  const door = _isDoor();
   const items = navItems();
   const bn = bottomNavItems();
   const dlinks = items.map(it => `<button type="button" data-nav-page="${it.id}"${it.action ? ' aria-haspopup="dialog"' : ''} onclick="${_navClick(it)}">${icN(it.ic)}<span class="nav-lbl"> ${esc(it.label)}</span></button>`).join('');
@@ -2189,17 +2193,18 @@ function _initShell() {
       ${_previewStash ? _previewBannerHtml(u) : ''}
       <div class="hdr-top">
         <div class="hdr-brand" id="hdr-brand"><span id="hdr-brand-ic">${_hdrBrandHtml()}</span><div class="hdr-tt"><h1>${esc(appName())}</h1>${roleBadge(u)}</div></div>
-        <div class="hdr-meta">
+        ${door ? '' : `<div class="hdr-meta">
           ${_bellBtn()}
           <button type="button" class="btn-icon" onclick="doLogout()" title="Sign out" aria-label="Sign out">${icN('logout')}</button>
-        </div>
+        </div>`}
       </div>
-      <nav class="desk-nav">${dlinks}</nav>
+      ${door ? _doorLineHtml() : `<nav class="desk-nav">${dlinks}</nav>`}
     </div>
     <main id="page-main" class="pg"></main>
-    <nav class="bot-nav">${mlinks}</nav>`;
+    ${door ? '' : `<nav class="bot-nav">${mlinks}</nav>`}`;
   _shellReady = true;
   _positionNprog();
+  if (door) return; // CI-R2: no Home reads, no bell: those routes are closed to this login
   _prefetch();
   _bellLoad(); // L4 T12: the bell's own quiet read, with the prefetch
 }
@@ -3290,7 +3295,7 @@ function _leaderEditable(l, u = S.user) {
 }
 // Fixed role labels (not per-deployment configurable, §5.2). Quad logins and quad oversight keep their own richer
 // badges (the quad name) — see roleBadge/roleBadgeInner below.
-const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Leader', quad: 'Junior/Senior' };
+const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Leader', quad: 'Junior/Senior', checkin: 'Check-in' };
 function _roleLabel(role) {
   return _ROLE_LABEL_DEFAULTS[role] || (role.charAt(0).toUpperCase() + role.slice(1));
 }
@@ -3299,6 +3304,7 @@ const ROLE_TIPS = {
   leader: () => `${_roleLabel('leader')} — sees and follows up only their own connected students`,
   oversight: (u) => _isQO(u) ? `${quadLabel(u.quad)} oversight: manages its own group, plus ID checks for leaders given to it` : `${_roleLabel('oversight')} — full ministry access, can import data`,
   admin: () => `${_roleLabel('admin')} — full access including settings and accounts`,
+  checkin: () => `${_roleLabel('checkin')} — the door phone: checks students in, adds new people and requests drop-home lifts`,
 };
 function roleBadge(u) {
   if (!u) return '';
@@ -3314,6 +3320,7 @@ function _roleDesc(role, u) { // u: this login; left out when describing the rol
       : 'Sees every student and leader. Can import data.',
     admin: 'Sees everything. Also manages accounts and settings.',
     leader: 'Sees only the students connected to its linked leader.',
+    checkin: 'The shared door login. Checks students in, adds new people and requests drop-home lifts. Signs in on youth nights from 4 pm only.',
   }[role] || '';
 }
 // The header badge is a button (a hover tooltip does not work on a phone): tap it to read what this login can see.
@@ -3337,6 +3344,7 @@ function roleBadgeInner(u) {
 // Not authentication: a convenience so a leader sharing a grade/quad login can
 // default their views (My Students, Home follow-up) to their own students.
 function getMyLeaderId() {
+  if (S.user && S.user.role === 'checkin') return null; // CI-R7: the door login has no "I am"; its name is the typed door name
   // A junior-leader login is permanently bound to its own leader record (§5.2) —
   // not the per-device "I am…" choice grade/quad logins use.
   if (S.user && S.user.role === 'leader' && S.user.leaderId) return S.user.leaderId;
@@ -4131,15 +4139,63 @@ function _drop(id) { const el = document.getElementById(id); if (el) el.classLis
 // ============================================================
 // AUTH
 // ============================================================
+// CI-R2: the door login (role checkin) is locked to Check-in (and New person); the page to bounce to, or null.
+function _isDoor() { return !!S.user && S.user.role === 'checkin'; }
+function _doorBounce(page) { return page === 'link-checkin' || page === 'new-youth' ? null : 'link-checkin'; }
+// CI-R4: the name typed on this phone for tonight (this tab only, D8); '' until it is asked. A phone that refuses
+// sessionStorage keeps it in memory for this load.
+let _doorMem = '';
+function _doorName() { try { return String(sessionStorage.getItem('yap_door_name') || ''); } catch (e) { return _doorMem; } }
+function _doorNameSet(n) { _doorMem = n; try { if (n) sessionStorage.setItem('yap_door_name', n); else sessionStorage.removeItem('yap_door_name'); } catch (e) {} }
+// The name step's check, as the server's NewNamesSchema.displayName: 1-60 characters, no < or >, no control or hidden characters.
+function _doorNameCheck(first, last) {
+  const f = String(first || '').trim().replace(/\s+/g, ' '), l = String(last || '').trim().replace(/\s+/g, ' ');
+  if (!f) return { err: 'Enter your first name.' };
+  if (!l) return { err: 'Enter your last name.' };
+  const n = f + ' ' + l;
+  if (n.length > 60) return { err: 'That name is too long (60 characters at most).' };
+  if (/[<>\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(n)) return { err: 'That name has a character that is not allowed.' };
+  return { name: n };
+}
+// CI-R4: after the password, one card: "Your name". Same shell as the new-password card.
+function renderDoorName(err) {
+  _shellReady = false;
+  document.getElementById('app').innerHTML = _authCardHtml('<h1>Your name</h1>', `
+        <div id="dn-err">${err ? `<div class="alert al-err">${esc(err)}</div>` : ''}</div>
+        <form id="dnform">
+          <div class="fg"><label class="fl" for="dn-first">First name</label><input class="fi" id="dn-first" name="given-name" autocomplete="off" autocapitalize="words" maxlength="40" required></div>
+          <div class="fg"><label class="fl" for="dn-last">Last name</label><input class="fi" id="dn-last" name="family-name" autocomplete="off" autocapitalize="words" maxlength="40" required></div>
+          <button class="btn btn-primary btn-full" type="submit">Continue</button>
+        </form>`);
+  document.getElementById('dnform')?.addEventListener('submit', (e) => { e.preventDefault(); submitDoorName(); });
+  _positionNprog();
+}
+function submitDoorName() {
+  const c = _doorNameCheck(document.getElementById('dn-first')?.value, document.getElementById('dn-last')?.value);
+  if (c.err) { const el = document.getElementById('dn-err'); if (el) el.innerHTML = `<div class="alert al-err">${esc(c.err)}</div>`; return; }
+  _doorNameSet(c.name);
+  render();
+}
+// CI-R3: "Checking in as Jess T · Change · Sign out", under the header.
+function _doorLineHtml() {
+  return `<div class="door-who" id="door-who">Checking in as <b>${esc(_doorName())}</b> · <button type="button" class="door-lnk" onclick="_doorNameChange()">Change</button> · <button type="button" class="door-lnk" onclick="doLogout()">Sign out</button></div>`;
+}
+function _doorNameChange() { _doorNameSet(''); render(); }
 async function render() {
   _settingsRetry(); // QA 23
   if (!S.user) { _lkSoftReset(); /*LINK: no login, no names in memory */ if (S.page === 'setup') renderSetup(); else renderLogin(); return; }
   if (S.user.mustChangePassword) { renderMustChangePassword(); return; }
+  if (_isDoor() && !_doorName()) { renderDoorName(); return; } // CI-R4: nothing is written under no name
   if (!_shellReady) _initShell();
   _updateNavActive();
   const p = S.page;
   /*BUS-HOOK*/ if (p !== 'bus') _busStopPoll();
   _lkBoot(); /*LINK*/
+  // CI-R2: the door login reaches Check-in and its New person form only; any other page lands on Check-in.
+  if (_isDoor()) {
+    if (_doorBounce(p)) { go(_doorBounce(p)); return; }
+    if (p === 'link-checkin' && !_modOn('checkin')) { setApp(`<div class="card"><p>Check-in is switched off. Ask your admin.</p></div>`); return; }
+  }
   // Junior leaders can only reach their own slim set of pages (§5.2) — bounce any
   // other route home (defence-in-depth; the server also scopes/403s their data).
   if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin') { go('home'); return; }
@@ -4429,6 +4485,7 @@ async function doLogin() {
   try {
     const res = await API.post('/auth/login', { email, password, deviceId: _deviceId(), deviceLabel: _deviceLabel(navigator.userAgent) });
     API.setToken(res.token); S.user = res.user;
+    _doorNameSet(''); // CI-R4: every sign-in asks the name again (a new person may hold the phone)
     _iamNewLogin(res.user.id); // a different login than the last one starts with no "I am"
     _ikQLogin(); /*LINK: RV-I-M2/ruling 8 */
     _vgSnap(); // R5: every login starts on the remembered "I am" leader's own grades
@@ -4513,13 +4570,20 @@ function _busLogoutReset() {
 function _sharedPwWarn(r = S.user && S.user.role) { // C12: the role of the login whose password changes
   return r === 'quad' ? '<div class="alert al-warn">Everyone using this login is signed out. They need the new password.</div>' : '';
 }
+// The login-page card shared by the must-change-password and door-name screens: logo + heading, the body, Sign Out.
+function _authCardHtml(head, body) {
+  return `<div class="login-pg">
+      <div class="login-card">
+        <div class="login-logo"><div class="login-badge">${brandMark(42, '#fff')}</div>${head}</div>
+        ${body}
+        <button class="btn btn-secondary btn-full" style="margin-top:8px" onclick="doLogout()">Sign Out</button>
+      </div>
+    </div>`;
+}
 function renderMustChangePassword() {
   _shellReady = false;
   Cache.clear();
-  document.getElementById('app').innerHTML = `
-    <div class="login-pg">
-      <div class="login-card">
-        <div class="login-logo"><div class="login-badge">${brandMark(42, '#fff')}</div><h1>Set a New Password</h1><p>This account's password must be changed before continuing</p></div>
+  document.getElementById('app').innerHTML = _authCardHtml(`<h1>Set a New Password</h1><p>This account's password must be changed before continuing</p>`, `
         ${_sharedPwWarn()}
         <div id="mcperr"></div>
         <form id="mcpform">
@@ -4528,10 +4592,7 @@ function renderMustChangePassword() {
           <div class="fg"><label class="fl" for="mcp-new">New Password (min 8 chars)</label><input class="fi" id="mcp-new" name="new-password" type="password" placeholder="New password" autocomplete="new-password"></div>
           <div class="fg"><label class="fl" for="mcp-new2">Confirm New Password</label><input class="fi" id="mcp-new2" name="new-password-confirm" type="password" placeholder="Confirm new password" autocomplete="new-password"></div>
           <button class="btn btn-primary btn-full" type="submit">Set Password &amp; Continue</button>
-        </form>
-        <button class="btn btn-secondary btn-full" style="margin-top:8px" onclick="doLogout()">Sign Out</button>
-      </div>
-    </div>`;
+        </form>`);
   document.getElementById('mcpform')?.addEventListener('submit', e => { e.preventDefault(); submitMustChangePassword(); });
   _positionNprog();
 }
@@ -8095,7 +8156,7 @@ async function renderTonight() {
 // L6 AD-Q1: one Accounts row: name, username, status, then Preview / Edit / Reset password (labels from 1024, icons below).
 function _accRowHtml(u) {
   const g = _loginGender(u), gc = g === 'female' ? ' acct-girls' : g === 'male' ? ' acct-boys' : '';
-  const live = ['admin', 'oversight', 'quad', 'leader'].includes(u.role), nm = esc(u.displayName);
+  const live = ['admin', 'oversight', 'quad', 'leader', 'checkin'].includes(u.role), nm = esc(u.displayName);
   const btn = (click, ic, label, aria) => `<button class="btn btn-ghost btn-sm" onclick="${click}" aria-label="${aria}"><span class="acc-ic">${icS(ic)}</span><span class="acc-lbl">${label}</span></button>`;
   const acts = !live ? '' : ((u.role === 'quad' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
     + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
@@ -8144,11 +8205,12 @@ async function renderAdminView(settings, users, history) {
     // whole section here even if inactive accounts of that role still exist —
     // settings.service.ts's role-disable also bulk-deactivates them, but the
     // section itself is gated on the toggle, not on "any accounts left".
-    const roleOrder = ['admin','oversight','quad','leader'];
+    const roleOrder = ['admin','oversight','quad','leader','checkin'];
     const roleLabels = {
       admin: _roleLabel('admin'), oversight: _roleLabel('oversight'),
       quad: _roleLabel('quad') + ' Logins',
       leader: _roleLabel('leader') + 's',
+      checkin: _roleLabel('checkin') + ' logins',
     };
     const rolesEnabled = (settings.ministryConfig && settings.ministryConfig.roles && settings.ministryConfig.roles.enabled) || {};
     const grouped = {};
@@ -9697,6 +9759,7 @@ function _accRoleOptions(selected) {
   if (en.oversight) roles.push('oversight');
   roles.push('admin');
   if (en.leader) roles.push('leader');
+  roles.push('checkin'); // CI-R1 (D9): always on offer, like Admin; the Check-in module and Bus switches still apply
   // Ensure the current role is present even if it's since been disabled.
   if (selected && !roles.includes(selected)) roles.unshift(selected);
   return roles.map(r => `<option value="${r}" ${r===selected?'selected':''}>${esc(_roleLabel(r))}</option>`).join('');
@@ -11367,11 +11430,12 @@ function _navSig() { return navItems().map(it => it.id + '|' + (it.action || '')
 // The host is the self-identified "I am" leader (ledger 22); a junior leader login uses its bound leader.
 // Elvanto's "host" field gets the leader's name. Nothing is stored for it on the device.
 function _nyHost() {
+  if (S.user && S.user.role === 'checkin') return _doorName(); // CI-R7: no "I am" picker; the server stamps "<name> (check-in login)" over it
   if (!getMyLeaderId()) return '';
   return _lkMyName() || (S.user && S.user.role === 'leader' ? String(S.user.displayName || '') : '');
 }
 function _nyHostHtml() {
-  const n = _nyHost(), bound = !!S.user && S.user.role === 'leader';
+  const n = _nyHost(), bound = !!S.user && (S.user.role === 'leader' || S.user.role === 'checkin');
   return `<div class="lk-svc-t">${n ? 'Host: ' + esc(n) : 'Host: Who are you?'}</div>`
     + (bound && n ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="_nyPickHost()">${n ? 'Change' : 'Pick'}</button>`);
 }
@@ -12200,7 +12264,7 @@ function _lkUuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 3 | 8)).toString(16); });
 }
 function _lkPush(item, soon) {
-  try { const q = _lkQGet(); q.push(Object.assign({ v: 1, _at: new Date().toISOString() }, item)); _lkQSet(q); } catch (e) {}
+  try { const q = _lkQGet(); q.push(Object.assign({ v: 1, _at: new Date().toISOString() }, S.user && S.user.role === 'checkin' ? { _dn: _doorName() } : {}, item)); _lkQSet(q); } catch (e) {} // CI-W3: a door tap keeps the name typed when it was made
   if (soon) _lkSchedule(300);
   _lkRefreshView();
 }
@@ -12241,13 +12305,13 @@ function _lkSending(svc, pid) {
 function _lkMerge(serverPeople, queue, svc) {
   const last = {};
   (queue || []).forEach((it) => {
-    if (it.kind === 'action' && (it.type === 'checkIn' || it.type === 'checkOut') && it.payload && it.payload.serviceTimeId === svc) last[it.payload.personId] = { id: it.id, type: it.type };
-    else if (it.kind === 'undo' && it._s === svc && it._p) last[it._p] = { id: it.newId, type: 'checkOut' };
+    if (it.kind === 'action' && (it.type === 'checkIn' || it.type === 'checkOut') && it.payload && it.payload.serviceTimeId === svc) last[it.payload.personId] = { id: it.id, type: it.type, at: it._at };
+    else if (it.kind === 'undo' && it._s === svc && it._p) last[it._p] = { id: it.newId, type: 'checkOut', at: it._at };
   });
   return (serverPeople || []).map((p) => {
     const q = p.personId ? last[p.personId] : null;
     return q ? Object.assign({}, p, { checkedIn: q.type === 'checkIn', mine: true, queued: true,
-      action: { id: q.id, type: q.type, status: 'queued', reason: null } }) : p;
+      action: Object.assign({ id: q.id, type: q.type, status: 'queued', reason: null }, q.at ? { at: q.at } : {}) }) : p; // CI-R5: a tap still on this phone shows its tap time
   });
 }
 // Write a server answer into the cached lists, so the row keeps it until the next refresh. mine comes from the
@@ -12268,14 +12332,16 @@ function _lkFlush() {
   const q = _lkQGet();
   if (!q.length || !S.user) return Promise.resolve(true);
   const uid = S.user.id; // the answer is for this login's queue only (a preview or a new login may come in between)
-  const items = q.slice(0, 50);
+  // CI-W3: one batch per stamped door name: the leading run of items with the same name goes now, the rest on the next flush.
+  const door = S.user.role === 'checkin', dn = door ? q[0]._dn || '' : '';
+  const run = door ? q.findIndex((x) => (x._dn || '') !== dn) : -1, items = (run < 0 ? q : q.slice(0, run)).slice(0, 50);
   LINK.inflight = {};
   items.forEach((it) => { if (it.kind === 'action') LINK.inflight[it.id] = true; });
   // _at (the tap time, B8 / T-39) goes as queuedAt; sentAt lets the server map the phone clock onto its own.
   const send = items.map((it) => { const o = {}; Object.keys(it).forEach((k) => { if (k[0] !== '_') o[k] = it[k]; }); if (it._at) o.queuedAt = it._at; return o; });
   let device;
   try { device = { id: _deviceId() || 'unknown', label: _deviceLabel(navigator.userAgent) }; } catch (e) { device = { id: 'unknown', label: 'Unknown device' }; }
-  const p = API.post('/link/batch', { device, sentAt: new Date().toISOString(), items: send }, 20000, true)
+  const p = API.post('/link/batch', { device, sentAt: new Date().toISOString(), items: send }, 20000, true, false, dn)
     .then((res) => { if (!S.user || S.user.id !== uid) return false; _lkResults(items, (res && res.results) || []); return true; },
       (err) => {
         if (!S.user || S.user.id !== uid) return false;
@@ -12748,6 +12814,59 @@ async function renderLinkCheckin() {
 function _lkFirstTimeBtn() {
   return _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-first" onclick="nyOpen()">+ First time here</button>` : '';
 }
+// CI-R6: "Request drop home", under "+ First time here", for every login on Check-in while Bus is on. It opens a name
+// search in a sheet; a pick goes to the one address sheet (S1, _busAddrConfirm). Someone not checked in is offered
+// the check-in first. No per-row Lift button on the door list.
+function _lkDropHomeBtn() {
+  return _busOn() && _lkSvc() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-drop" onclick="_lkDropHomeOpen()">Request drop home</button>` : '';
+}
+function _lkDropHomeList(q) {
+  const d = LINK.people[LINK.svc], t = String(q || '').trim();
+  if (!d || !t) return '<p class="lk-hint">Type a name.</p>';
+  const all = _lkMerge(d.people || [], _lkQGet(), LINK.svc).filter((p) => p.personId && !p.leader);
+  const hits = _lkFilter(all, { search: t }).slice(0, 20);
+  return hits.map((p) => `<div class="li lk-row" role="button" tabindex="0" onclick="_lkDropHome(${_icJs(p.personId)})"><span class="lk-chip">${p.grade != null ? esc(_gradeWord() + ' ' + p.grade) : '–'}</span><div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div></div>${p.checkedIn ? '<span class="lk-d">Checked in</span>' : ''}</div>`).join('') || '<p class="lk-hint">Nobody here by that name.</p>';
+}
+function _lkDropHomeFind(v) { const el = document.getElementById('dh-list'); if (el) el.innerHTML = _lkDropHomeList(v); }
+function _lkDropHomeOpen() {
+  modal(`<div class="mo-title">Request drop home</div>
+    <div class="sbar"><input class="lk-big" id="dh-q" type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_lkDropHomeFind(this.value)"></div>
+    <div id="dh-list" class="lk-list">${_lkDropHomeList('')}</div>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
+  setTimeout(() => { const i = document.getElementById('dh-q'); if (i && i.focus) i.focus(); }, 60);
+}
+// A pick: checked in goes straight to the address sheet; not checked in asks "Check <name> in too?" first (asked = it was asked).
+// No goes on to the address sheet and the server decides ("Check them in first" if it will not lift them).
+function _lkDropHome(pid, asked) {
+  const d = LINK.people[LINK.svc], p = d && _lkMerge(d.people || [], _lkQGet(), LINK.svc).find((x) => x.personId === pid);
+  if (!p) return;
+  if (!p.checkedIn && !asked) {
+    modal(`<div class="mo-title">${esc('Check ' + (p.name || 'them') + ' in too?')}</div>
+      <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="_lkDropHome(${_icJs(pid)}, true)">No</button>
+        <button type="button" class="btn btn-primary" onclick="_lkDropIn(${_icJs(pid)})">Yes</button></div>`);
+    return;
+  }
+  closeModal();
+  const nm = p.name || 'They';
+  _busAddrConfirm({ personId: pid }, nm, (out) => {
+    LINK.dh = { pid, name: nm };
+    toast(`${nm} added · ${out && out.placed === 'car' && out.carName ? out.carName : 'Needs a car'}`, { action: { label: 'Undo', onclick: '_lkDropUndo()' } });
+  });
+}
+// Yes: the check-in is queued as any door tap and sent before the lift is asked (the server lifts only someone checked in).
+async function _lkDropIn(pid) {
+  closeModal();
+  _lkCheck(pid, 'checkIn');
+  try { await _lkDrain(6000); } catch (e) {}
+  _lkDropHome(pid, true);
+}
+// CI-10: Undo takes back this login's own lift (tonight; the server refuses once it was moved by hand).
+async function _lkDropUndo() {
+  const t = LINK.dh; LINK.dh = null;
+  if (!t) return;
+  try { await API.post('/bus/lift?' + _busQs(), { personId: t.pid, undo: true }); toast(t.name + ': lift request taken back'); }
+  catch (e) { toast(e.message); }
+}
 function _lkPaintDoor() {
   const s = _lkSvc();
   // T7: the search bar is the screen. Nothing is listed until someone types; the leaders button sits at the bottom.
@@ -12755,14 +12874,14 @@ function _lkPaintDoor() {
   // L5 IP-X3 / LT-Q2: from 1024 the door is two columns, "Checked in · N" on the right (#lk-side); below, one column.
   setApp(shell(`<div class="lk-svc-strip">${_lkPh('Check-in', 'lk-svc-title')}
     ${s || (LINK.services || []).length ? `<div class="card lk-svc"><div class="lk-svc-t">${s ? esc(_lkSvcLabel(s)) : 'Pick a service'}${s ? _lkNotToday(s) : ''}</div>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button></div>` : ''}</div>
+      ${_isDoor() ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button>`}</div>` : ''}</div>
     <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
     ${_lkNoTonight()}
-    <div class="lk-door"><div>${_lkFirstTimeBtn()}
+    <div class="lk-door"><div>${_lkFirstTimeBtn()}${_lkDropHomeBtn()}
     ${s ? `${_lkSearchHtml()}
       <div id="lk-list" class="lk-list">${_lkListHtml()}</div>` : ''}</div>
     <div class="lk-door-side" id="lk-side">${s && _lkDoorWide() ? _lkDoneHtml() : ''}
-      ${s && !_lkCapOff('checkIn') ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
+      ${s && !_lkCapOff('checkIn') && !_isDoor() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
   _lkDoorRefocus(); // L5 LT-X3: a fine pointer types straight away
 }
 // L5 FL-Q4 / LT-X3: the door search, painted before the list. Fine pointer: Esc clears, / focuses, Enter does nothing (Y-?3 A).
@@ -12805,6 +12924,17 @@ function _lkFilter(list, q) {
     return toks.every((t) => n.indexOf(t) >= 0);
   });
 }
+// CI-R5: newest check-in first by ActionView.at; a row without a time sorts after every row with one (stable, so the old order holds).
+function _doorAtCmp(a, b) {
+  const ta = Date.parse(a.action && a.action.at), tb = Date.parse(b.action && b.action.at), ha = isFinite(ta), hb = isFinite(tb);
+  return ha && hb ? tb - ta : ha ? -1 : hb ? 1 : 0;
+}
+// CI-R5: a door row's second line: the gender (the grade is the chip) and, on a checked-in row, the time it was stored.
+function _doorMetaHtml(p) {
+  const g = p.gender === 'female' ? 'Girl' : p.gender === 'male' ? 'Boy' : '', at = p.checkedIn && p.action && p.action.at ? _lkTime(p.action.at) : '';
+  const t = [g, at].filter(Boolean).join(' · ');
+  return t ? `<div class="lk-d">${esc(t)}</div>` : '';
+}
 // The door list split in two, after the queue merge and the filters (null while it loads).
 function _lkLists() {
   const d = LINK.people[LINK.svc];
@@ -12820,7 +12950,9 @@ function _lkLists() {
   const sa = LINK.seenAt || (LINK.seenAt = {}), first = !sa[LINK.svc], seen = sa[LINK.svc] || (sa[LINK.svc] = {}), now = Date.now(), inNow = {};
   done.forEach((p) => { inNow[p.personId] = 1; if (seen[p.personId] == null) seen[p.personId] = first ? 0 : now; });
   Object.keys(seen).forEach((id) => { if (!inNow[id]) delete seen[id]; }); // checked out: a new check-in counts as new
-  done.sort((a, b) => (seen[b.personId] - seen[a.personId]) || String(a.name || '').localeCompare(String(b.name || '')));
+  const byNew = (a, b) => (seen[b.personId] - seen[a.personId]) || String(a.name || '').localeCompare(String(b.name || ''));
+  // CI-R5: the door's list is newest first by the stored time (rows without one last), then this phone's order
+  done.sort(S.user && S.user.role === 'checkin' ? (a, b) => _doorAtCmp(a, b) || byNew(a, b) : byNew);
   return { due: String(LINK.q.search || '').trim() ? _lkFilter(all, LINK.q) : [], done };
 }
 // T7: matches while typing, then Checked in. R2-G6 (operator ruling): it starts closed with the 3 most recent rows and
@@ -12844,7 +12976,7 @@ function _lkDoneHtml(l) {
   const sv = (LINK.services || []).find((x) => x.serviceTimeId === LINK.svc);
   const stale = !!hm && !!sv && sv.ymd === _lkSvcDay() && Date.now() - Date.parse(at) > 600000;
   const asOf = !hm || !_lkBoss() ? '' : stale ? `<span class="chip c-warn">${icS('alert')} ${esc('Kiosk check-ins as of ' + hm)}</span>` : `<span class="lk-asof">${esc('Kiosk check-ins as of ' + hm)}</span>`;
-  return `<div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
+  return `<div class="lk-done"><div class="lk-done-h"><span>${(S.user && S.user.role === 'checkin') ? `Signed in tonight (${n})` : `Checked in · ${n}`}</span>${asOf}</div>
     <div id="lk-done-rows" class="lk-list">${_lkDoneRowsHtml(l)}</div>
     ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${_npTonightHtml()}</div>`; // L5 CI-?5
 }
@@ -12889,7 +13021,7 @@ function _lkRowHtml(p) {
   if (p.checkedIn && !waiting) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm"${nf} onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
   else if (!p.checkedIn && !undo && canIn) btn = `<button type="button" class="btn btn-primary btn-sm"${nf} onclick="event.stopPropagation();_lkCheck('${pid}','checkIn')">Check in</button>`;
   const tap = !p.checkedIn && !undo && canIn ? ` role="button"${nf} onclick="_lkCheck('${pid}','checkIn')"` : '';
-  return `<div class="li lk-row"${tap}>${chip}<div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div>${lineHtml}</div>${btn}</div>`;
+  return `<div class="li lk-row"${tap}>${chip}<div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div>${(S.user && S.user.role === 'checkin') ? _doorMetaHtml(p) : ''}${lineHtml}</div>${btn}</div>`;
 }
 // A tap: instant. Tapping a person who still has an item in the queue removes it (nothing is sent).
 function _lkCheck(pid, type) {
@@ -14503,7 +14635,7 @@ async function renderLinkFlows() {
 // New person: only the host picker's leaders list loads here. The first-timer check-in tick is gone (T11):
 // the student has no Elvanto profile until intake approves, so there is nobody to check in.
 function _nyLinkLoad() {
-  if (!_nyOn()) return;
+  if (!_nyOn() || _isDoor()) return; // CI-R7: the door login has no leader list (the route is closed to it)
   if (!LINK.ldrs) API.get('/leaders').then((ls) => { LINK.ldrs = Array.isArray(ls) ? ls : []; _nyHostDraw(); }, () => {});
 }
 // ── Elvanto link admin page (F4.2; spec §11.4 second bullet, §6.3). link:admin = admin only (T9). ──
@@ -18321,8 +18453,8 @@ async function _busAddrConfirm(who, name, onSaved) {
           out = v ? { placed: 'car', carName: v.name } : { placed: 'needs' };
         }
         if (_stillSheet(hs)) closeModal();
-        toast(`${nm} added · ${out.placed === 'car' && out.carName ? out.carName : 'Needs a car'}`);
-        if (onSaved) onSaved(out);
+        if (onSaved) onSaved(out); // the caller says what happened (Request drop home adds Undo)
+        else toast(`${nm} added · ${out.placed === 'car' && out.carName ? out.carName : 'Needs a car'}`);
       },
     };
     modal(`<div class="mo-title">Confirm ${esc(nm)}'s address</div>${saved}${fresh}

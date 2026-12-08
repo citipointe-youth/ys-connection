@@ -228,7 +228,9 @@ export function makeNewYouthService(
       if (!EF.elvantoReady(settings.ministryConfig)) throw new AppError('ELVANTO_NOT_SET', "New person isn't set up here yet. Ask your admin.", 409);
       const elv = settings.ministryConfig.elvanto;
 
-      const parsed = Schema.safeParse(input);
+      // CI-R7: the door login cannot type another person's name as the host; the adapter already made displayName "<door name> (check-in login)".
+      const body = actor.role === 'checkin' && input && typeof input === 'object' ? { ...input, host: actor.displayName } : input;
+      const parsed = Schema.safeParse(body);
       if (!parsed.success) {
         const field = String(parsed.error.issues[0]?.path[0] ?? 'request');
         throw new BadRequestError(`Check the ${LABELS[field] ?? 'details'}`);

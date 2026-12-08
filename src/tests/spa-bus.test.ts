@@ -1073,9 +1073,7 @@ describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
 });
 
 // S1 (bus simplify, L0-6): one address-confirm sheet; later lanes append their callers to S1_CALLERS.
-const S1_CALLERS = ['_busLiftAsk', '_busSearchAdd', 'busSaveNewStudent'];
-// Students-tab adds Lane A deletes; until then they post a rider with an address of their own.
-const LEGACY_RIDER_POSTS = ['busSavePast', 'busAdd', 'busBulkSave', 'busSaveNewPerson'];
+const S1_CALLERS = ['_busLiftAsk', '_busSearchAdd', 'busSaveNewStudent', '_lkDropHome']; // _lkDropHome: B-15, the door's Request drop home
 describe('S1 address confirm', () => {
   const html = loadIndexHtml();
   const bus = html.slice(html.indexOf('/* ── BUS MODULE ── */'), html.indexOf('/* ── END BUS MODULE ── */'));
@@ -1089,12 +1087,12 @@ describe('S1 address confirm', () => {
   it('every S1 caller calls _busAddrConfirm', () => {
     for (const n of S1_CALLERS) expect(extractFn(html, n), n).toContain('_busAddrConfirm(');
   });
-  it('only _busAddrConfirm posts a lift or a Board add (the claim in _busLiftAsk and the legacy adds aside)', () => {
+  it('only _busAddrConfirm posts a lift or a Board add (the claim in _busLiftAsk aside)', () => {
     const hits: string[] = [];
     for (const n of fnNames) {
       const body = stripComments(extractFn(html, n));
-      if (/API\.post\(\s*'\/bus\/lift/.test(body) && !['_busAddrConfirm', '_busLiftAsk'].includes(n)) hits.push(n);
-      if (/(API\.post\(|_busSend\('POST',)\s*'\/bus\/riders[?']/.test(body) && n !== '_busAddrConfirm' && !LEGACY_RIDER_POSTS.includes(n)) hits.push(n);
+      if (/API\.post\(\s*'\/bus\/lift/.test(body) && !['_busAddrConfirm', '_busLiftAsk', '_lkDropUndo'].includes(n)) hits.push(n); // _lkDropUndo (B-15, CI-10): the door's Undo posts {undo:true}, never an add
+      if (/(API\.post\(|_busSend\('POST',)\s*'\/bus\/riders[?']/.test(body) && n !== '_busAddrConfirm') hits.push(n);
     }
     expect(hits).toEqual([]);
     // the claim carries no `lift` field: the ask only, never a name-only add
@@ -1133,7 +1131,13 @@ describe('S1 address confirm', () => {
     await f.__s().BUS.addrC.go(btn());
     const s = f.__s();
     expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1', lift: true, addressId: 'a1' }]]);
-    expect([s.closed, s.toasts, done]).toEqual([1, ['Zara added · Needs a car'], [{ placed: 'needs', carName: undefined }]]);
+    expect([s.closed, s.toasts, done]).toEqual([1, [], [{ placed: 'needs', carName: undefined }]]); // B-15 M-5: a caller that asks for the result words the toast itself
+  });
+  it('without a callback the toast names the need', async () => {
+    const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null });
+    await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    await f.__s().BUS.addrC.go(btn());
+    expect(f.__s().toasts).toEqual(['Zara added · Needs a car']);
   });
   it('a studentId posts the rider add with the new address, never without one', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, "{ newAddress: { label: '', address: '2 Test Rd', placeId: 'P2' } }");

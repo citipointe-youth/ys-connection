@@ -6,9 +6,11 @@ import type { Actor, User, SafeUser } from '../core/entities/user';
 import { MAX_LOGIN_HISTORY, MAX_LOGIN_DEVICES } from '../core/entities/user';
 import type { LoginDevice } from '../core/entities/user';
 import { USER_ROLES, type Grade, type Quad } from '../core/types/enums';
-import { UnauthorizedError, SetupIncompleteError } from '../core/errors/app-error';
+import { AppError, UnauthorizedError, SetupIncompleteError } from '../core/errors/app-error';
 import { LoginInputSchema } from '../core/validation/auth.schema';
 import { quadGenderOf } from './access-control';
+import { addDays, brisbaneHHMM, brisbaneToday, instantOf, weekdayOf } from './link-rules';
+import type { ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 
 // A quad login's (and quad oversight's) gender scope comes from its quad; anything else is null = no gender restriction.
 export function deriveActorGender(user: User): 'male' | 'female' | null {
@@ -143,16 +145,28 @@ export function recordDevice(
 // Y5 (SPEC #5): one message for every refused sign-in, so it never says which part was wrong, plus the next step.
 const LOGIN_ERROR = 'Wrong username or password. Ask your admin to reset it.';
 
-export function makeAuthService(users: IUserRepository, opts: { userTtlMs?: number } = {}): AuthService {
+/** CI-A1/A2: the door login's sign-in window (youth night, local 16:00-23:59) and when its token ends (next local midnight).
+ *  Always the server clock and structure.timeZone, never a phone's `localNow`. null = closed. Midnight is a wall-clock instant
+ *  (instantOf), so a daylight-saving day is 23 or 25 hours long, not a fixed 24. */
+export function checkinWindow(nowMs: number, s: { timeZone: string; serviceDayOfWeek: number }): { expiresAt: number } | null {
+  const day = brisbaneToday(new Date(nowMs), s.timeZone);
+  if (weekdayOf(day) !== s.serviceDayOfWeek || brisbaneHHMM(new Date(nowMs).toISOString(), s.timeZone) < '16:00') return null;
+  return { expiresAt: instantOf(addDays(day, 1), '00:00', s.timeZone) };
+}
+const CHECKIN_CLOSED = () => new AppError('CHECKIN_CLOSED', 'Check-in opens on youth nights from 4 pm.', 403);
+
+export function makeAuthService(users: IUserRepository,
+  opts: { userTtlMs?: number; now?: () => number; settings?: Pick<ISettingsRepository, 'getSettings'> } = {}): AuthService {
+  const now = opts.now ?? Date.now; // tests drive the clock; production is Date.now
   // F5 (review 2026-10-16): tokens stay stateless, but each request re-reads the account through a small per-instance
   // cache, so a deactivation, demotion or password reset bites within USER_TTL instead of at the 12 h expiry.
   const USER_TTL = opts.userTtlMs ?? 60_000;
   const recent = new Map<string, { user: User | null; at: number }>();
   async function currentUser(id: string, force = false): Promise<User | null> {
     const hit = recent.get(id);
-    if (!force && hit && Date.now() - hit.at < USER_TTL) return hit.user;
+    if (!force && hit && now() - hit.at < USER_TTL) return hit.user;
     const user = (await users.findById(id)) ?? null;
-    recent.set(id, { user, at: Date.now() });
+    recent.set(id, { user, at: now() });
     return user;
   }
   return {
@@ -175,6 +189,16 @@ export function makeAuthService(users: IUserRepository, opts: { userTtlMs?: numb
       // (e.g. inactive, before a reactivation) copy. ponytail: per-instance only; another instance may lag <= 60 s.
       recent.delete(fresh.id);
 
+      // CI-A1/A2: the door login, only after the password is right (the wrong-password error stays uniform). No settings
+      // wired = closed (fail closed). Checked before the login-history write, so a refused sign-in leaves no trace.
+      let expiresAt = now() + TOKEN_TTL_MS;
+      if (fresh.role === 'checkin') {
+        const structure = (await opts.settings?.getSettings())?.ministryConfig.structure;
+        const win = structure ? checkinWindow(now(), structure) : null;
+        if (!win) throw CHECKIN_CLOSED();
+        expiresAt = win.expiresAt;
+      }
+
       // Login activity tracking (ported from the Youth Camp Platform, 2026-09-20): a short
       // per-account history so the admin can see who hasn't logged in yet. Fail-open — a
       // write failure here must never block or fail an otherwise-successful login. Uses the
@@ -189,13 +213,13 @@ export function makeAuthService(users: IUserRepository, opts: { userTtlMs?: numb
         // Never let a tracking failure block a successful login.
       }
 
-      const token = signSession(toActor(fresh), Date.now() + TOKEN_TTL_MS, passwordFingerprint(fresh.passwordHash));
+      const token = signSession(toActor(fresh), expiresAt, passwordFingerprint(fresh.passwordHash));
       return { token, user: toSafeUser(fresh) };
     },
 
     async resolveToken(token: string) {
       const session = parseSession(token);
-      if (!session || Date.now() > session.expiresAt) return null;
+      if (!session || now() > session.expiresAt) return null;
       // F5: the account is re-read (cached 60 s). A fingerprint mismatch forces one uncached read, so the token
       // POST /accounts/me/password hands back works at once while this instance's cache still holds the old hash.
       let user = await currentUser(session.userId);
@@ -218,7 +242,7 @@ export function makeAuthService(users: IUserRepository, opts: { userTtlMs?: numb
       if (!usable(user)) return null;
       recent.delete(userId); // F5: as in login
       const actor = actorOverrides ? { ...toActor(user), ...actorOverrides } : toActor(user);
-      return signSession(actor, Date.now() + (ttlMs ?? TOKEN_TTL_MS), passwordFingerprint(user.passwordHash));
+      return signSession(actor, now() + (ttlMs ?? TOKEN_TTL_MS), passwordFingerprint(user.passwordHash));
     },
   };
 }

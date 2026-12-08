@@ -17,7 +17,7 @@ function door(o: { svc: boolean; online?: boolean }) {
     function _lkTop() { return LINK.status.console.online ? '' : '<div class="lk-alert">offline</div>'; }
     function _lkSvc() { return LINK.svc ? { ymd: '2026-12-04' } : null; } function _lkSvcLabel() { return 'Fri'; } function _lkNotToday() { return ''; }
     function _lkNoTonight() { return ''; } function _lkListHtml() { return '<p>list</p>'; } function _lkCapOff() { return false; }
-    function _nyOn() { return true; } function icS() { return ''; } function esc(s) { return String(s); }
+    function _nyOn() { return true; } function _isDoor() { return false; } function _lkDropHomeBtn() { return ''; } function icS() { return ''; } function esc(s) { return String(s); }
     function get() { return out; }
   `, ['_lkPaintDoor', 'get']);
   f._lkPaintDoor();

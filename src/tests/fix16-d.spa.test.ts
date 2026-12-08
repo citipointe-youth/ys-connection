@@ -4,7 +4,7 @@ import { loadFns } from './helpers/extract-fn';
 
 describe('F-02(a) door: a double tap checks in one person and keeps the row in place', () => {
   const prelude = `
-    let LINK = { svc: 'S', people: { S: { people: [
+    var S = { user: { role: 'quad' } }; let LINK = { svc: 'S', people: { S: { people: [
       { personId: 'tom', name: 'Tom LDummyton', checkedIn: false },
       { personId: 'pat', name: 'Pat LDummyton', checkedIn: false }] } }, q: { search: 'ldummyton' }, refusals: {} };
     let Q = [];
@@ -153,7 +153,7 @@ describe('F-13 the pill', () => {
 
 describe('F-28 a past service is read-only for check-out', () => {
   const prelude = `
-    let LINK = { svc: 'S', services: [], refusals: {} };
+    var S = { user: { role: 'quad' } }; let LINK = { svc: 'S', services: [], refusals: {} };
     function _lkSvcDay() { return '2026-10-16'; }
     function _lkCapOff() { return false; }
     function _lkStatusTone() { return ''; }
@@ -245,7 +245,7 @@ describe('F-19 the admin status: an error with no status shows Try again, not Lo
 
 describe('F-02 r1: holds are per row', () => {
   const prelude = `
-    let LINK = { svc: 'S', people: { S: { people: [] } }, q: { search: '' }, refusals: {} };
+    var S = { user: { role: 'quad' } }; let LINK = { svc: 'S', people: { S: { people: [] } }, q: { search: '' }, refusals: {} };
     let Q = []; const pushed = [];
     function _lkSvc() { return { serviceTimeId: 'S', serviceId: 'SV' }; }
     function _lkQGet() { return Q.slice(); }
@@ -271,7 +271,7 @@ describe('F-02 r1: holds are per row', () => {
     } finally { vi.useRealTimers(); }
   });
   it('the Undo button is held only on the tapped row', () => {
-    const f = loadFns(['_lkRowHtml'], `let LINK = { svc: 'S', refusals: {} }; function _gradeWord() { return 'Grade'; } function _lkCapOff() { return false; } function _lkStatusTone() { return ''; }
+    const f = loadFns(['_lkRowHtml'], `var S = { user: { role: 'quad' } }; let LINK = { svc: 'S', refusals: {} }; function _gradeWord() { return 'Grade'; } function _lkCapOff() { return false; } function _lkStatusTone() { return ''; }
       function _lkStatusHtml() { return ''; } function _lkLastSeen() { return ''; } function esc(s) { return String(s); } function _lkSvcDay() { return '2026-10-16'; }`, ['_lkRowHtml']);
     const row = f._lkRowHtml({ personId: 'b', name: 'B', grade: 9, checkedIn: true, queued: true, action: { status: 'queued', type: 'checkIn' } });
     expect(row).toContain("LINK.doorHeld==='b'");

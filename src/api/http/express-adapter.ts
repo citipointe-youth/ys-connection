@@ -7,13 +7,14 @@ import type { AuthService } from '../../services/auth.service';
 import { resolveContext } from '../middleware/auth.middleware';
 import { errorResponse } from '../middleware/error.middleware';
 import { categoryForCode, type ErrorLogService } from '../../services/error-log.service';
-import { AppError, UnauthorizedError, MustChangePasswordError } from '../../core/errors/app-error';
+import { AppError, BadRequestError, UnauthorizedError, ForbiddenError, MustChangePasswordError } from '../../core/errors/app-error';
 import { createLogger } from '../../utils/logger';
 import { RateLimiter } from '../../utils/rate-limiter';
 import { withTimeout } from '../../utils/timeout';
 import { requestContext, type CancellableQuery } from '../../utils/request-context';
 import { generateId } from '../../utils/id';
 import { LinkOff } from '../../core/errors/link-errors';
+import { NewNamesSchema } from '../../services/account.service';
 
 const logger = createLogger('http');
 
@@ -80,6 +81,26 @@ function checkBearer(header: string | undefined, token: string): void {
   if (!timingSafeEqual(sha256(given), sha256(token)) || !given) throw new UnauthorizedError();
 }
 
+/**
+ * CI-W1: who is at the door. A `checkin` login is shared, so the SPA sends the person's name (URI-encoded) in `X-Door-Name`
+ * and every writer records "<name> (check-in login)" instead of the shared account's name. Same rules as a new account's
+ * display name (1-60 chars, no hidden or markup characters). Missing on a write, undecodable (URIError) or invalid is a
+ * 400 "Enter your name", never a 500. Other roles never call this, so for them the header is ignored.
+ * `POST /auth/logout` is exempt from "missing": signing out from the name step must work.
+ */
+function withDoorName(ctx: NonNullable<HttpRequest['ctx']>, header: string | string[] | undefined, route: { method: string; path: string }): NonNullable<HttpRequest['ctx']> {
+  const need = new BadRequestError('Enter your name');
+  if (header === undefined) {
+    if (route.method === 'GET' || route.path === '/auth/logout') return ctx;
+    throw need;
+  }
+  let name: string;
+  try { name = typeof header === 'string' ? decodeURIComponent(header) : ''; } catch { throw need; }
+  const parsed = NewNamesSchema.safeParse({ displayName: name });
+  if (!parsed.success || !parsed.data.displayName) throw need;
+  return { ...ctx, displayName: `${parsed.data.displayName} (check-in login)` };
+}
+
 export function createApp(routes: Route[], authService: AuthService, health?: () => Promise<Record<string, unknown>>,
   errorLog?: Pick<ErrorLogService, 'record'>): Express {
   const app = express();
@@ -114,7 +135,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
       res.setHeader('Access-Control-Allow-Origin', origin ?? '*');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Door-Name');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     if (req.method === 'OPTIONS') { res.sendStatus(204); return; }
     next();
@@ -174,6 +195,10 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           ctx = await resolveContext(req.headers['authorization'], authService, route.auth);
           if (route.auth && !ctx) throw new UnauthorizedError();
           if (ctx?.mustChangePassword && !route.allowMustChangePassword) throw new MustChangePasswordError();
+          if (route.auth && ctx?.role === 'checkin') { // the public routes (auth: false) have no session to fence
+            if (!route.allowCheckin) throw new ForbiddenError();
+            ctx = withDoorName(ctx, req.headers['x-door-name'], route);
+          }
         }
 
         const httpReq: HttpRequest = {
