@@ -469,6 +469,8 @@ html{-webkit-tap-highlight-color:transparent}
 .toast-act{pointer-events:auto;background:none;border:0;color:#93c5fd;font:inherit;font-weight:600;padding:4px 6px;margin:-4px -6px -4px 4px;min-height:32px;cursor:pointer}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 @media(min-width:1024px){#toast{bottom:calc(24px + var(--kb,0px));max-width:480px}}
+/* Gate F1 (bus simplify): on a phone a sheet sits at the bottom, so a toast (door "Checked in X, Undo") goes to the top instead of covering the sheet. */
+@media(max-width:599.98px){body:has(#mo-overlay:not(.out)) #toast{bottom:auto;top:calc(var(--safe-t) + 12px)}}
 .sw-upd{position:fixed;top:calc(var(--safe-t) + 8px);left:50%;transform:translateX(-50%);z-index:400;background:var(--accent);color:#fff;border:none;border-radius:22px;padding:10px 18px;min-height:44px;font:inherit;font-size:14px;font-weight:700;box-shadow:var(--sh-2);cursor:pointer;max-width:calc(100vw - 32px)}
 
 /* Desktop table */
@@ -3304,7 +3306,7 @@ const ROLE_TIPS = {
   leader: () => `${_roleLabel('leader')} — sees and follows up only their own connected students`,
   oversight: (u) => _isQO(u) ? `${quadLabel(u.quad)} oversight: manages its own group, plus ID checks for leaders given to it` : `${_roleLabel('oversight')} — full ministry access, can import data`,
   admin: () => `${_roleLabel('admin')} — full access including settings and accounts`,
-  checkin: () => `${_roleLabel('checkin')} — the door phone: checks students in, adds new people and requests drop-home lifts`,
+  checkin: () => `${_roleLabel('checkin')} — the door phone: checks students in, adds new students and requests drop-home lifts`,
 };
 function roleBadge(u) {
   if (!u) return '';
@@ -3320,7 +3322,7 @@ function _roleDesc(role, u) { // u: this login; left out when describing the rol
       : 'Sees every student and leader. Can import data.',
     admin: 'Sees everything. Also manages accounts and settings.',
     leader: 'Sees only the students connected to its linked leader.',
-    checkin: 'The shared door login. Checks students in, adds new people and requests drop-home lifts. Signs in on youth nights from 4 pm only.',
+    checkin: 'The shared door login. Checks students in, adds new students and requests drop-home lifts. Signs in on youth nights from 4 pm only.',
   }[role] || '';
 }
 // The header badge is a button (a hover tooltip does not work on a phone): tap it to read what this login can see.

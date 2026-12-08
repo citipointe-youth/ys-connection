@@ -2073,3 +2073,9 @@ describe('Bus words guard and dead strings (A-25)', () => {
     expect(calls.size).toBeGreaterThan(20);
   });
 });
+
+describe('Gate F1: the door toast does not cover a phone sheet', () => {
+  it('moves #toast to the top while a sheet is open below 600 px', () => {
+    expect(loadIndexHtml()).toMatch(/@media\(max-width:599\.98px\)\{body:has\(#mo-overlay:not\(\.out\)\) #toast\{bottom:auto;top:/);
+  });
+});
