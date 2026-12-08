@@ -138,6 +138,8 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
 
 // L1 (G1-20, VA-B7): quad oversight (oversight with a quad) loses the ministry-wide CSV import and with it the
 // Connection Audit (IA-80).
+/** The shared door-tablet login (role `checkin`): the one place that names it. */
+export const isDoor = (a: { role: string }): boolean => a.role === 'checkin';
 export function can(actor: Actor, action: Action): boolean {
   if (action === 'import:run' && isQuadOversight(actor)) return false;
   return ROLE_PERMISSIONS[actor.role]?.has(action) ?? false;

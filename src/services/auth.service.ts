@@ -8,7 +8,7 @@ import type { LoginDevice } from '../core/entities/user';
 import { USER_ROLES, type Grade, type Quad } from '../core/types/enums';
 import { AppError, UnauthorizedError, SetupIncompleteError } from '../core/errors/app-error';
 import { LoginInputSchema } from '../core/validation/auth.schema';
-import { quadGenderOf } from './access-control';
+import { isDoor, quadGenderOf } from './access-control';
 import { addDays, brisbaneHHMM, brisbaneToday, instantOf, weekdayOf } from './link-rules';
 import type { ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 
@@ -107,7 +107,7 @@ export function toActor(user: User): Actor {
 export function toSafeUser(user: User): SafeUser {
   const { passwordHash: _pw, ...safe } = user;
   // the shared door login must not hand every door phone's device ids and sign-in times to whoever holds it
-  if (user.role === 'checkin') { delete safe.loginDevices; delete safe.loginHistory; }
+  if (isDoor(user)) { delete safe.loginDevices; delete safe.loginHistory; }
   return safe as SafeUser;
 }
 
@@ -194,7 +194,7 @@ export function makeAuthService(users: IUserRepository,
       // CI-A1/A2: the door login, only after the password is right (the wrong-password error stays uniform). No settings
       // wired = closed (fail closed). Checked before the login-history write, so a refused sign-in leaves no trace.
       let expiresAt = now() + TOKEN_TTL_MS;
-      if (fresh.role === 'checkin') {
+      if (isDoor(fresh)) {
         const structure = (await opts.settings?.getSettings())?.ministryConfig.structure;
         const win = structure ? checkinWindow(now(), structure) : null;
         if (!win) throw CHECKIN_CLOSED();
