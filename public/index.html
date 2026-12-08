@@ -17618,7 +17618,7 @@ function _busBoardHtml() {
   const cars = (v.vehicles || []).filter((rv) => rv.running && (v.busCharter || rv.kind !== 'bus'));
   const need = riders.filter((r) => !r.runVehicleId || !cars.some((rv) => rv.id === r.runVehicleId));
   const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs)).join('');
-  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${_busBarHtml(v, suburbs)}`;
+  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${v.run.readOnly ? '' : `<div class="bus-links"><button type="button" class="btn btn-ghost btn-sm" onclick="busCarSheet()">+ car</button><button type="button" class="btn btn-ghost btn-sm" onclick="busMore()">More</button></div>`}${_busBarHtml(v, suburbs)}`;
 }
 // BB-6: tapping a chip opens the move tray: one button per running car, a full car greyed, "Needs a car" last. Ids only go through onclick.
 function busChipTap(riderId) {
@@ -17721,7 +17721,50 @@ async function busMap() {
   const el = document.getElementById('bus-map'); if (!el) return;
   el.outerHTML = u ? `<img class="an-map" src="${esc(u)}" alt="Map of tonight's cars">` : `<div class="an-map an-map-empty">Map unavailable</div>`;
 }
-function busCarSheet() { busEditVehicle(null); } // A-21 replaces it with the Add a car sheet
+// BB-10: "+ car". Name, Seats for students, Last stop (optional), Leader. Two calls in order: the car (POST /bus/vehicles), then its leader
+// (PATCH /bus/run/vehicles/:id). If the second fails the car stays and the sheet offers Retry on the leader only.
+function busCarSheet() {
+  const leaders = ((BUS.view && BUS.view.leaders) || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const opt = (l) => `<option value="${esc(l.id)}">${esc(l.name)}${l.gender === 'female' ? ' · female' : l.gender === 'male' ? ' · male' : ''}</option>`;
+  modal(`<div class="mo-title">Add a car</div>
+    <div class="fg"><label class="fl" for="ac-name">Name</label><input class="fi" id="ac-name" autocomplete="off"></div>
+    <div class="fg"><label class="fl" for="ac-seats">Seats for students</label><input class="fi" id="ac-seats" type="number" min="1" max="60" value="4"></div>
+    <div class="fg"><label class="fl" for="ac-last">Last stop (optional)</label>${_busAcField('ac-last', '', null, 'Street address, suburb')}</div>
+    <div class="fg"><label class="fl" for="ac-leader">Leader</label><select class="fs" id="ac-leader"><option value="">No leader yet</option>${leaders.map(opt).join('')}</select></div>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="busSaveNewCar(this)">Add car</button></div>`);
+}
+async function busSaveNewCar(btn) {
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  const name = val('ac-name'), seats = Number(val('ac-seats')), last = _busAcValue('ac-last'), leaderId = val('ac-leader');
+  if (!name) { toast('Give the car a name'); return; }
+  if (!Number.isInteger(seats) || seats < 1 || seats > 60) { toast('Seats must be 1 to 60'); return; }
+  if (last.address && !last.placeId) { toast('Pick the address from the suggestions list'); return; }
+  const body = { name, plate: null, seats, kind: 'car', endsAt: last.address ? 'address' : 'church', endsAddress: last.address || null, endsPlaceId: last.address ? last.placeId : null };
+  return _once(btn, async () => {
+    let saved;
+    try { saved = await API.post('/bus/vehicles?' + _busQs(), { ...body, requestId: _reqId(btn, body) }); await busRefresh(); }
+    catch (e) { toastErr(e.message); return; }
+    if (!leaderId) { closeModal(); toast(`${saved.name} added`); return; }
+    await _busCarLeader(saved.id, saved.name, leaderId);
+  });
+}
+// The leader call on its own: the Retry button runs this again and never posts a second car.
+async function _busCarLeader(vehicleId, carName, leaderId) {
+  const rv = ((BUS.view && BUS.view.vehicles) || []).find((x) => x.vehicleId === vehicleId);
+  try {
+    if (!rv) throw new Error("The car is not on tonight's board yet");
+    await _busSend('PATCH', '/bus/run/vehicles/' + rv.id, { leaderIds: [leaderId] });
+    closeModal(); toast(`${carName} added`);
+  } catch (e) {
+    modal(`<div class="mo-title">${esc(carName)} added</div>
+      <div class="alert al-warn">${icS('alert')} The leader was not saved. ${esc(e.message || '')}</div>
+      <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+        <button type="button" class="btn btn-primary" onclick="busRetryCarLeader('${esc(vehicleId)}','${esc(leaderId)}')">Retry leader</button></div>`);
+    BUS.carRetry = { vehicleId, carName, leaderId };
+  }
+}
+function busRetryCarLeader(vehicleId, leaderId) { const r = BUS.carRetry; if (r && r.vehicleId === vehicleId && r.leaderId === leaderId) _busCarLeader(vehicleId, r.carName, leaderId); }
 // BB-1/BB-12: "I'm driving tonight" asks which car, then puts "I am" on it as a leader. Unset "I am": the name pick first.
 function busDrivingSheet() {
   if (!getMyLeaderId()) { _lkIamPick(() => { BUS.myCar = null; busRefresh().then(busDrivingSheet); }); return; }
@@ -17737,12 +17780,12 @@ async function busDriveCar(runVehicleId) {
   try { await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { leaderIds: [...new Set([...rv.leaderIds, me])] }); BUS.tab = 'mycar'; closeModal(); renderBus(); }
   catch (e) { toastErr(e.message); }
 }
-// The ... menu: Past, Forms and Bus settings by who may see them (A-21 adds Cars tonight and Log a lift).
+// BB-15: the More menu. Everyone: Cars tonight, Log a lift on another day. Admin and oversight: Past, Forms; admin: Bus settings.
 function busMore() {
   const u = S.user, admin = u.role === 'admin', boss = admin || u.role === 'oversight';
   const row = (label, fn) => `<button type="button" class="li bus-move" onclick="closeModal();${fn}"><span class="li-body">${esc(label)}</span></button>`;
   modal(`<div class="mo-title">More</div>
-    ${boss ? row('Past', 'busOpenPast()') : ''}${boss && _modOn('busConsentForm') ? row('Forms', 'busOpenForms()') : ''}${admin ? row('Bus settings', 'busSettings()') : ''}`);
+    ${row('Cars tonight', 'busCarsTonight()')}${row('Log a lift on another day', 'busLogLift()')}${boss ? row('Past', 'busOpenPast()') : ''}${boss && _modOn('busConsentForm') ? row('Forms', 'busOpenForms()') : ''}${admin ? row('Bus settings', 'busSettings()') : ''}`);
 }
 
 // T7: "All cars (n)" sits collapsed at the bottom of My car. Open state lives in BUS.carsOpen so the 10 s
@@ -18484,6 +18527,28 @@ function _busMapsLinks(stops, church, car, churchPlaceId, fromHere) {
 }
 
 async function busRunVeh(id, patch) { try { await _busSend('PATCH', '/bus/run/vehicles/' + id, patch); } catch (e) { toastErr(e.message); busRefresh(); } }
+// BB-14: Cars tonight. Every car on tonight's run with its on/off switch; a car that is off lives only here. Turning one on pulls back
+// the students it carried last time, or says it needs a leader first.
+function busCarsTonight() {
+  const v = BUS.view, ro = !!v.run.readOnly;
+  const rows = (v.vehicles || []).filter((x) => x.kind !== 'bus').map((x) => `<div class="li"><span class="car-dot" style="background:${_busCarColour(x.colourIndex)}"></span>
+    <div class="li-body"><div class="li-title">${esc(x.name)}</div><div class="li-sub">${esc((x.leaderNames || []).join(', ') || 'No leader yet')}</div></div>
+    <label class="swtch${x.running ? ' on' : ''}"><input type="checkbox" ${x.running ? 'checked' : ''} ${ro ? 'disabled' : ''} aria-label="${esc(x.name + ' is running tonight')}" onchange="busCarTonight(this,'${x.id}',this.checked)"></label></div>`).join('');
+  modal(`<div class="mo-title">Cars tonight</div>${rows || '<div class="card-sub">No cars yet.</div>'}
+    <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
+}
+async function busCarTonight(checkbox, runVehicleId, running) {
+  if (!running && _busRidersOnCar(runVehicleId) > 0) { busToggleVeh(checkbox, runVehicleId, false); return; } // its students go back to Needs a car: ask first
+  try {
+    const res = await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { running });
+    const rv = BUS.view.vehicles.find((x) => x.id === runVehicleId);
+    if (res && res.note) toast(res.note);
+    else if (res && res.pulledBack) toast(`${res.pulledBack} student${res.pulledBack === 1 ? '' : 's'} back in ${rv ? rv.name : 'the car'}`);
+  } catch (e) { toastErr(e.message); }
+  if (document.getElementById('mo-overlay')) busCarsTonight();
+}
+// A-23 replaces this with the Log a lift sheet.
+function busLogLift() { toast('Log a lift is coming'); }
 // Task 2: turning a running car off would otherwise silently bounce its riders back to
 // Unassigned — confirm first when it actually has riders, reusing .mo-actions. Re-checks the
 // checkbox immediately (the modal is about to cover it anyway) so the UI doesn't show "off"
@@ -18539,64 +18604,53 @@ function _busEndsAtField(prefix, endsAt, endsAddress, tonightOnly, endsPlaceId, 
     <div id="${prefix}-ends-wrap" ${endsAt === 'address' ? '' : 'hidden'}>${_busAcField(prefix + '-ends-addr', endsAddress || '', endsPlaceId || null, 'Street address, suburb')}</div>
     ${tonightOnly === undefined ? '' : `<label class="cbx-row"><input type="checkbox" id="${prefix}-tonight" ${checked ? 'checked' : ''}> Tonight only</label>`}</div>`;
 }
+// BB-10 (D4): the pencil sheet. Name, seats, Ends at and the leaders on tonight's car. No charter tick (CB-4).
 function busEditVehicle(vehicleId) {
-  const v = BUS.view, f = vehicleId ? v.fleet.find((x) => x.id === vehicleId) : { name: '', plate: '', seats: 8, endsAt: 'church', endsAddress: '', kind: 'car' };
-  const rv = vehicleId ? v.vehicles.find((x) => x.vehicleId === vehicleId) : null;
-  // Task 7: a run vehicle's endsAt/endsAddress can differ from the fleet default as tonight's
-  // own override (busSaveVehicle's tonightOnly PATCH below) — pre-fill from THAT, not the fleet
-  // default, and start "Tonight only" checked, so opening Edit vehicle doesn't show (and risk
-  // silently dropping) the wrong ends-at.
-  const tonightOverride = !!(rv && (rv.endsAt !== f.endsAt || rv.endsAddress !== f.endsAddress));
-  const endsAt = tonightOverride ? rv.endsAt : f.endsAt, endsAddress = tonightOverride ? rv.endsAddress : f.endsAddress;
-  const endsPlaceId = tonightOverride ? rv.endsPlaceId : f.endsPlaceId;
-  modal(`<div class="mo-title">${vehicleId ? 'Edit vehicle' : 'Add vehicle'}</div>
-    <div class="fg"><input class="fi" id="ve-name" placeholder="Name" value="${esc(f.name)}"></div>
-    <div class="fg" style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label class="fl" for="ve-seats">Seats</label>
-      <input class="fi" id="ve-seats" type="number" min="1" max="60" value="${f.seats}"></div>
-      <div style="flex:1;min-width:0"><label class="fl" for="ve-plate">Plate (optional)</label><input class="fi" id="ve-plate" value="${esc(f.plate || '')}"></div></div>
-    <label class="cbx-row"><input type="checkbox" id="ve-bus" ${f.kind === 'bus' ? 'checked' : ''} onchange="_busVeBusTick(this.checked)"> Charter bus: drops everyone at one address</label>    ${_busEndsAtField('ve', endsAt, endsAddress, rv ? false : undefined, endsPlaceId, tonightOverride)}
+  const v = BUS.view, f = (v.fleet || []).find((x) => x.id === vehicleId), rv = (v.vehicles || []).find((x) => x.vehicleId === vehicleId);
+  if (!f || !rv) return;
+  const leaders = (v.leaders || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const rows = leaders.map((l) => {
+    const other = v.vehicles.find((x) => x.running && x.id !== rv.id && x.leaderIds.includes(l.id));
+    return `<label class="cbx-row" data-name="${esc(String(l.name).toLowerCase())}"><input type="checkbox" value="${esc(l.id)}" ${rv.leaderIds.includes(l.id) ? 'checked' : ''}> ${l.gender === 'female' ? icS('genderF') : l.gender === 'male' ? icS('genderM') : ''} ${esc(l.name)}${other ? ` <span class="card-sub">on ${esc(other.name)}</span>` : ''}</label>`;
+  }).join('');
+  modal(`<div class="mo-title">Edit ${esc(rv.name)}</div>
+    <div class="fg"><label class="fl" for="ve-name">Name</label><input class="fi" id="ve-name" value="${esc(rv.name)}"></div>
+    <div class="fg"><label class="fl" for="ve-seats">Seats for students</label><input class="fi" id="ve-seats" type="number" min="1" max="60" value="${esc(String(rv.seats))}"></div>
+    ${_busEndsAtField('ve', rv.endsAt, rv.endsAddress, undefined, rv.endsPlaceId)}
+    <div class="fg"><div class="fl">Leaders</div>
+      <div class="sbar"><span class="si">${icS('search')}</span><input type="search" placeholder="Search leaders" aria-label="Search leaders" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_busFilterChecks('ve-leaders', this.value)"></div>
+      <div class="bus-checks" id="ve-leaders">${rows}</div></div>
     <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="busSaveVehicle(${vehicleId ? `'${vehicleId}'` : 'null'}, this)">Save</button></div>
-    ${vehicleId ? `<button class="btn btn-ghost btn-full bus-danger" onclick="busConfirmArchiveVehicle('${vehicleId}')">Archive vehicle</button>` : ''}`);
+      <button type="button" class="btn btn-primary" onclick="busSaveVehicle('${esc(vehicleId)}', this)">Save</button></div>
+    <button type="button" class="btn btn-ghost btn-full bus-danger" onclick="busConfirmArchiveVehicle('${esc(vehicleId)}')">Archive car</button>`, null, { boxClass: 'bus-fill' });
 }
-// Review E9: ticking Charter bus sets Ends at → Address and focuses the address, so the first Save works.
-function _busVeBusTick(on) {
-  const sel = document.getElementById('ve-ends'); if (!on || !sel) return;
-  sel.value = 'address';
-  const wrap = document.getElementById('ve-ends-wrap'); if (wrap) wrap.hidden = false;
-  const inp = document.getElementById('ve-ends-addr'); if (inp) inp.focus();
-}
+// The fleet car carries the name, seats and Ends at over to later nights; tonight's car gets the same Ends at and the leaders.
 async function busSaveVehicle(vehicleId, btn) {
   const val = (id) => document.getElementById(id).value;
-  const endsAt = val('ve-ends'), ends = _busAcValue('ve-ends-addr');
+  const v = BUS.view, f = (v.fleet || []).find((x) => x.id === vehicleId), rv = (v.vehicles || []).find((x) => x.vehicleId === vehicleId);
+  if (!f || !rv) return;
+  const name = val('ve-name').trim(), seats = Number(val('ve-seats')), endsAt = val('ve-ends'), ends = _busAcValue('ve-ends-addr');
+  if (!name) { toast('Give the car a name'); return; }
+  if (!Number.isInteger(seats) || seats < 1 || seats > 60) { toast('Seats must be 1 to 60'); return; }
   if (endsAt === 'address' && !ends.placeId) { toast('Pick the address from the suggestions list'); return; }
-  const busEl = document.getElementById('ve-bus'), kind = busEl && busEl.checked ? 'bus' : 'car'; // BUS-2
-  if (kind === 'bus' && endsAt !== 'address') { toast('A bus needs its drop-off address'); return; }
   const endsAddress = endsAt === 'address' ? ends.address : null, endsPlaceId = endsAt === 'address' ? ends.placeId : null;
-  const tonight = document.getElementById('ve-tonight'), tonightOnly = !!(tonight && tonight.checked);
+  const leaderIds = [...document.querySelectorAll('#ve-leaders input:checked')].map((i) => i.value);
   return _once(btn, async () => { try {
-    const f = vehicleId ? BUS.view.fleet.find((x) => x.id === vehicleId) : null;
-    const base = { name: val('ve-name').trim(), plate: val('ve-plate').trim() || null, seats: Number(val('ve-seats')), kind };
-    const saved = await API[vehicleId ? 'patch' : 'post']((vehicleId ? '/bus/vehicles/' + vehicleId : '/bus/vehicles') + '?' + _busQs(),
-      tonightOnly && f ? { ...base, endsAt: f.endsAt, endsAddress: f.endsAddress, endsPlaceId: f.endsPlaceId } : { ...base, endsAt, endsAddress, endsPlaceId, ...(vehicleId ? {} : { requestId: _reqId(btn, [base, endsAt, endsAddress]) }) });
-    await busRefresh();
-    // Leaders on tonight's car are set from the car card (busEditCarLeaders), not here.
-    const rv = BUS.view.vehicles.find((x) => x.vehicleId === saved.id);
-    if (rv && tonightOnly) await _busSend('PATCH', '/bus/run/vehicles/' + rv.id, { endsAt, endsAddress, endsPlaceId });
+    await API.patch('/bus/vehicles/' + vehicleId + '?' + _busQs(), { name, plate: f.plate || null, seats, kind: f.kind || 'car', endsAt, endsAddress, endsPlaceId });
+    await _busSend('PATCH', '/bus/run/vehicles/' + rv.id, { endsAt, endsAddress, endsPlaceId, leaderIds });
     closeModal(); toast('Saved');
   } catch (e) { toastErr(e.message); } });
 }
-// Task 2: archiving a vehicle currently running with riders would bounce them to Unassigned
-// just like turning it off — confirm first when it has riders.
+// Archiving a car that is carrying students sends them back to Needs a car, so ask first when it has any.
 function busConfirmArchiveVehicle(id) {
   const f = BUS.view.fleet.find((x) => x.id === id);
   const rv = BUS.view.vehicles.find((x) => x.vehicleId === id);
   const n = rv ? _busRidersOnCar(rv.id) : 0;
   if (n > 0) {
     modal(`<div class="mo-title">Archive ${esc(f.name)}?</div>
-      <div class="card-sub" style="margin-bottom:14px">Its ${n} rider${n === 1 ? '' : 's'} go back to Unassigned.</div>
+      <div class="card-sub" style="margin-bottom:14px">${n === 1 ? 'Its 1 student goes' : `Its ${n} students go`} back to Needs a car.</div>
       <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-danger" onclick="busArchiveVehicle('${id}')">Archive</button></div>`);
+      <button class="btn btn-danger" onclick="busArchiveVehicle('${esc(id)}')">Archive</button></div>`);
     return;
   }
   busArchiveVehicle(id);
