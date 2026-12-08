@@ -16,6 +16,7 @@ import {
   InMemoryLifegroupRepository,
   InMemoryLifegroupWeekRepository,
   InMemoryLifegroupAttendanceRepository,
+  InMemoryLifegroupLeaderAttendanceRepository,
   InMemoryImportRepository,
   InMemorySettingsRepository,
   InMemoryAuditRepository,
@@ -39,6 +40,7 @@ import {
   SupabaseLifegroupRepository,
   SupabaseLifegroupWeekRepository,
   SupabaseLifegroupAttendanceRepository,
+  SupabaseLifegroupLeaderAttendanceRepository,
   SupabaseImportRepository,
   SupabaseSettingsRepository,
   SupabaseAuditRepository,
@@ -62,6 +64,7 @@ import type {
   ILifegroupRepository,
   ILifegroupWeekRepository,
   ILifegroupAttendanceRepository,
+  ILifegroupLeaderAttendanceRepository,
   IImportRepository,
   ISettingsRepository,
   IAuditRepository,
@@ -140,6 +143,7 @@ export interface Repositories {
   lifegroups: ILifegroupRepository;
   lifegroupWeeks: ILifegroupWeekRepository;
   lifegroupAttendance: ILifegroupAttendanceRepository;
+  lifegroupLeaderAttendance: ILifegroupLeaderAttendanceRepository;
   imports: IImportRepository;
   settings: ISettingsRepository;
   audit: IAuditRepository;
@@ -244,6 +248,9 @@ export async function buildContainer(): Promise<Container> {
   const lifegroupAttendance: ILifegroupAttendanceRepository = useSupabase
     ? new SupabaseLifegroupAttendanceRepository(sql)
     : new InMemoryLifegroupAttendanceRepository();
+  const lifegroupLeaderAttendance: ILifegroupLeaderAttendanceRepository = useSupabase
+    ? new SupabaseLifegroupLeaderAttendanceRepository(sql)
+    : new InMemoryLifegroupLeaderAttendanceRepository();
   const imports: IImportRepository = useSupabase
     ? new SupabaseImportRepository(sql)
     : new InMemoryImportRepository();
@@ -284,6 +291,7 @@ export async function buildContainer(): Promise<Container> {
     dedupeReads(lifegroups, 'lifegroups', ['findAll']);
     dedupeReads(lifegroupWeeks, 'lifegroupWeeks', ['findAll']);
     dedupeReads(lifegroupAttendance, 'lifegroupAttendance', ['findAll']);
+    dedupeReads(lifegroupLeaderAttendance, 'lifegroupLeaderAttendance', ['findAll']);
     dedupeReads(settings, 'settings', ['getSettings']);
     dedupeReads(link, 'link', ['roster', 'services', 'groups', 'flows', 'mirrorState', 'listConsoles']);
   }
@@ -291,7 +299,7 @@ export async function buildContainer(): Promise<Container> {
   const repos: Repositories = {
     users, students, leaders, prayers, notices, connections,
     serviceSessions, serviceAttendance,
-    lifegroups, lifegroupWeeks, lifegroupAttendance,
+    lifegroups, lifegroupWeeks, lifegroupAttendance, lifegroupLeaderAttendance,
     imports, settings, audit, connectionAudits, bus, link, errorLog: errorLogRepo, idChecks,
   };
 
@@ -299,7 +307,7 @@ export async function buildContainer(): Promise<Container> {
   await Promise.all([
     users.init(), students.init(), leaders.init(), prayers.init(), notices.init(), noticePush.init(), connections.init(),
     serviceSessions.init(), serviceAttendance.init(),
-    lifegroups.init(), lifegroupWeeks.init(), lifegroupAttendance.init(),
+    lifegroups.init(), lifegroupWeeks.init(), lifegroupAttendance.init(), lifegroupLeaderAttendance.init(),
     imports.init(), settings.init(), audit.init(), connectionAudits.init(), bus.init(), idChecks.init(), newPeopleRepo.init(),
   ]);
 
