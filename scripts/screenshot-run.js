@@ -111,6 +111,14 @@ async function seedIdChecks(tok) {
   console.log(`seed: ${ICL.length} ID Checks leaders ticked for ${ids.length} logins`);
 
   // IC-DISC-A SEED
+  // Five finished checks with gift picks (admin is ticked for all of them), so the editor's Last time line and the Gifts tab have data.
+  const PICKS = [[['helps', 'mercy'], ['teaching'], ['prophecy', 'healing']], [['leadership'], ['evangelism', 'faith'], []], [['shepherding'], [], ['tongues']], [['administration', 'giving'], ['wisdom'], ['other']], [['prophecy'], ['intercession'], ['discernment']]];
+  const dayAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  for (let i = 0; i < PICKS.length && i < ICL.length; i++) {
+    const [p1, p2, p3] = PICKS[i];
+    const ans = { gifts01: { asked: true, note: '', picks: p1 }, gifts02: { asked: p2.length > 0, note: '', picks: p2 }, gifts03: { asked: p3.length > 0, note: '', picks: p3 } };
+    await call('/id-checks/entries/' + require('crypto').randomUUID(), 'PUT', { leaderId: ICL[i].id, kind: 'check', heldOn: dayAgo(14 + i), finished: true, content: { answers: ans, nextTime: '' } }, tok);
+  }
 
   // ── lane B seed below (three untouched lines between the markers) ──
 
@@ -158,6 +166,8 @@ const SCREENS = [
   ['ld-lg', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); }],
 
   // IC-DISC-A SCREENS
+  ['ld-editor-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await p.evaluate((id) => _icOpenLeader(id), ICL[0] && ICL[0].id); await p.waitForTimeout(1200); await ev(p, "_icNew('check')"); await p.waitForTimeout(800); await ev(p, "_icPick('gifts01', 'teaching')"); await ev(p, "_icGiftOpen('gifts01')"); await ev(p, "document.getElementById('ic-s-gifts').classList.add('open'); document.getElementById('ic-s-gifts').scrollIntoView()"); }],
+  ['ld-gifts-filtered', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); await p.waitForTimeout(800); await ev(p, "_icSetGroup('g79')"); }],
 
   // ── lane B screens below (three untouched lines between the markers) ──
 
