@@ -50,7 +50,12 @@ export function makeBusController(deps: { bus: BusService }) {
     setDropped: (r: HttpRequest) => b.setDropped(ctxOf(r), p(r, 'id'), r.body),
     setElsewhere: (r: HttpRequest) => b.setElsewhere(ctxOf(r), p(r, 'id'), r.body),
     saveCarLog: (r: HttpRequest) => b.saveCarLog(ctxOf(r), r.body),
-    liftCandidates: (r: HttpRequest) => b.liftCandidates(ctxOf(r)),
+    // S3: with an id, one student's address for the confirm sheet; with none, the old { personIds }.
+    liftCandidates: (r: HttpRequest) => {
+      const q = (k: string) => (r.query[k] ? String(r.query[k]) : undefined);
+      const [personId, studentId, guestId] = [q('personId'), q('studentId'), q('guestId')];
+      return personId || studentId || guestId ? b.liftAddress(ctxOf(r), { personId, studentId, guestId }) : b.liftCandidates(ctxOf(r));
+    },
     lift: (r: HttpRequest) => b.lift(ctxOf(r), r.body),
     consentStatus: (r: HttpRequest) => b.consentStatus(ctxOf(r)),
     consentSubmit: (r: HttpRequest) => b.consentSubmit(ctxOf(r), r.body),

@@ -7,6 +7,7 @@ import { generateId } from '../utils/id';
 import type { BusCtx } from '../services/bus.service';
 import type { BusRunRider } from '../core/entities/bus';
 import type { Actor } from '../core/entities/user';
+import { makeBusController } from '../api/controllers/bus.controller';
 
 const TONIGHT = '2026-10-09', WED = '2026-10-14T19:00';
 const NAMES = ['Jess', 'Tranfake', 'Sam', 'Odefake', 'Riley', 'Kimfake', 'Mia', 'Leefake'];
@@ -345,6 +346,18 @@ describe('S2 POST /bus/lift: address, carry-over, undo', () => {
     await w.services(['p3']);
     expect(await w.svc.lift(w.me, { personId: 'p3', lift: true })).toEqual({ ok: true, placed: 'needs' });
   });
+  it('checkin login + already-riding student who is not checked in: 400, no car name; checked in: sees the placement', async () => {
+    const w = await lw();
+    await w.ride('s2');
+    await w.addr('ad2', 's2');
+    await w.svc.lift(w.me, { personId: 'p2', lift: true, addressId: 'ad2' }); // a coordinator-side yes puts them in Frogs Van
+    const door = { ...w.ctx('checkin', null), actor: { ...w.ctx('checkin').actor, leaderId: null } } as BusCtx;
+    const out = await w.svc.lift(door, { personId: 'p2', lift: true }).catch((e) => e);
+    expect(out).toMatchObject({ statusCode: 400, message: 'Check them in first' });
+    expect(JSON.stringify(out)).not.toContain('Frogs Van');
+    await w.services(['p2']);
+    expect(await w.svc.lift(door, { personId: 'p2', lift: true })).toMatchObject({ ok: true, placed: 'car' });
+  });
   it('a pending check-in counts (accepted risk Q2)', async () => {
     const w = await lw();
     await w.link.insertAction({ id: generateId(), type: 'checkIn', payload: { personId: 'p4', serviceTimeId: 'st1' }, note: null, dedupeKey: 'k1',
@@ -380,5 +393,66 @@ describe('S2 POST /bus/lift: address, carry-over, undo', () => {
     const [row] = await w.tonightRows('s1');
     await w.svc.moveRider(w.admin, row!.id, { runVehicleId: w.a });
     await expect(w.svc.lift(w.me, { personId: 'p1', undo: true })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe('S3 GET /bus/lift address read', () => {
+  async function aw() {
+    const w = await world();
+    const services = (personIds: string[]) => w.link.replaceMirror('services', [{ serviceTimeId: 'st1', serviceId: 'sv1', name: 'Youth', startsAt: `${TONIGHT}T09:00:00.000Z`,
+      ymd: TONIGHT, rooms: [], checkedIn: personIds.map((personId) => ({ personId, roomId: 'r1' })) }] as never, { takenAt: '2026-10-09T08:00:00.000Z', consoleId: 'c1' });
+    const addr = (id: string, studentId: string, at: string, over: Record<string, unknown> = {}) => w.bus.saveAddress({ id, studentId, guestId: null, label: 'Home',
+      address: `${id} Sample St, Testville`, placeId: `fake:${id}`, lastUsedAt: at, createdAt: at, ...over } as never);
+    const door = { ...w.ctx('checkin', null), actor: { ...w.ctx('checkin').actor, leaderId: null } } as BusCtx;
+    return { ...w, services, addr, door };
+  }
+  it('personId resolves to its student; the newest HOME address wins over a later bus drop-off', async () => {
+    const w = await aw();
+    await w.addr('old', 's1', '2026-09-01T00:00:00.000Z');
+    await w.addr('new', 's1', '2026-10-01T00:00:00.000Z');
+    await w.addr('bus', 's1', '2026-10-05T00:00:00.000Z', { label: 'Bus drop off', vehicleId: 'V1' });
+    expect(await w.svc.liftAddress(w.me, { personId: 'p1' })).toEqual({ name: 'Jess Tranfake', grade: 9, gender: 'female',
+      address: { id: 'new', label: 'Home', address: 'new Sample St, Testville', placeId: 'fake:new' }, checkedIn: false });
+  });
+  it('a student with no address, and a guest with none: address null', async () => {
+    const w = await aw();
+    expect((await w.svc.liftAddress(w.me, { personId: 'p2' })).address).toBeNull();
+    const g = await w.svc.createGuest(w.admin, { firstName: 'Zoe', lastName: 'Dummyton', grade: 8, gender: 'female', phone: null });
+    expect(await w.svc.liftAddress(w.me, { guestId: g.id })).toMatchObject({ name: 'Zoe Dummyton', grade: 8, gender: 'female', address: null, checkedIn: false });
+  });
+  it('checkin login: checked in (a pending check-in too) gets the address; not checked in, studentId and guestId forms: 403', async () => {
+    const w = await aw();
+    await w.addr('a1', 's1', '2026-10-01T00:00:00.000Z'); await w.addr('a2', 's2', '2026-10-01T00:00:00.000Z');
+    await w.services(['p1']);
+    expect(await w.svc.liftAddress(w.door, { personId: 'p1' })).toMatchObject({ address: { id: 'a1' }, checkedIn: true });
+    await w.link.insertAction({ id: generateId(), type: 'checkIn', payload: { personId: 'p2', serviceTimeId: 'st1' }, note: null, dedupeKey: 'k2',
+      serviceDate: TONIGHT, studentId: null, personId: 'p2', createdBy: 'u1', leaderId: null, leaderName: 'x' } as never);
+    expect(await w.svc.liftAddress(w.door, { personId: 'p2' })).toMatchObject({ address: { id: 'a2' }, checkedIn: true }); // pending: accepted risk
+    await expect(w.svc.liftAddress(w.door, { personId: 'p3' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(w.svc.liftAddress(w.door, { personId: 'nobody' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(w.svc.liftAddress(w.door, { studentId: 's1' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(w.svc.liftAddress(w.door, { guestId: 'g1' })).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it('a leader login reads any student by studentId (PM-3); checkedIn reflects tonight', async () => {
+    const w = await aw();
+    await w.addr('a1', 's1', '2026-10-01T00:00:00.000Z');
+    await w.services(['p1']);
+    const jr: BusCtx = { actor: { id: 'u-jr', role: 'leader', displayName: 'JR', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor, asLeaderId: null, localNow: FRI_7PM };
+    expect(await w.svc.liftAddress(jr, { studentId: 's1' })).toMatchObject({ address: { id: 'a1' }, checkedIn: true });
+    expect((await w.svc.liftAddress(jr, { studentId: 's2' })).checkedIn).toBe(false);
+    await expect(w.svc.liftAddress(jr, {})).rejects.toMatchObject({ statusCode: 400 });
+    await expect(w.svc.liftAddress(jr, { studentId: 'nope' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('the route: no id returns { personIds } (also for a checkin login); with an id it returns the address', async () => {
+    const w = await aw();
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    await w.addr('a1', 's1', '2026-10-01T00:00:00.000Z');
+    const ctl = makeBusController({ bus: w.svc });
+    const req = (ctx: Actor, query: Record<string, string>) => ({ ctx, query: { now: new Date().toISOString().slice(0, 16), ...query }, params: {}, body: undefined }) as never;
+    // the request clock is "now", so a bus night is not guaranteed: only the shape is pinned here
+    expect(await ctl.liftCandidates(req(w.door.actor, {}))).toHaveProperty('personIds');
+    await w.services(['p1']);
+    expect(await w.svc.liftCandidates(w.door)).toEqual({ personIds: ['p1'] }); // the check-in login may ask the old form
+    await expect(ctl.liftCandidates(req(w.door.actor, { studentId: 's1' }))).rejects.toMatchObject({ statusCode: 403 });
   });
 });
