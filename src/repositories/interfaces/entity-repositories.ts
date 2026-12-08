@@ -240,6 +240,8 @@ export interface IBusRepository {
   insertLiftAskIfAbsent(runId: string, studentId: string, claim?: string | null): Promise<boolean>; // true: inserted, or this claim's own unanswered row
   /** Upsert: the row ends with needsLift true whether or not an ask existed. */
   setLiftNeeded(runId: string, studentId: string): Promise<void>;
+  /** CI-10 undo: needsLift back to false; the ask row stays (the door is not asked again tonight). No row: no-op. */
+  clearLiftNeeded(runId: string, studentId: string): Promise<void>;
 }
 
 

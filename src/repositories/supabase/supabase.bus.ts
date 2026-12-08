@@ -319,4 +319,7 @@ export class SupabaseBusRepository implements IBusRepository {
     await this.sql`insert into bus_lift_asks (run_id, student_id, needs_lift) values (${runId}, ${studentId}, true)
       on conflict (run_id, student_id) do update set needs_lift = true`;
   }
+  async clearLiftNeeded(runId: string, studentId: string) {
+    await this.sql`update bus_lift_asks set needs_lift = false where run_id = ${runId} and student_id = ${studentId}`;
+  }
 }

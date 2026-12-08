@@ -4,7 +4,7 @@ import { generateId } from '../utils/id';
 import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
-import { brisbaneToday } from './link-rules';
+import { brisbaneToday, effectiveCheckState } from './link-rules';
 import { newest } from './console-health';
 import { canTake, guardCarOf, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
@@ -66,7 +66,7 @@ export interface BusService {
   /** L7 G2-5/G2-10: door ids of tonight's recent riders not yet riding or asked. Ids only. Empty off a bus night. */
   liftCandidates(ctx: BusCtx): Promise<{ personIds: string[] }>;
   /** Claim (no `lift`): `ask` true for exactly one caller per student per night. Yes (`lift: true`): tonight's Unassigned. */
-  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true }>;
+  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true; placed?: 'car' | 'needs'; carName?: string }>;
   pendingGuests(ctx: BusCtx): Promise<PendingGuestView[]>;
   linkGuest(ctx: BusCtx, guestId: string, input: unknown): Promise<void>;
   dismissGuest(ctx: BusCtx, guestId: string): Promise<void>;
@@ -100,7 +100,7 @@ export interface BusConsentStatus { year: number; lastChecked: string; lastNew: 
 /** F4 (pre-flight): structural, so this lane needs no NewYouthService type; Task 10 wires the real one. */
 export type BusConsentSender = { sendBusConsent(actor: Actor, input: unknown): Promise<{ result: 'sent' | 'failed' | 'unconfirmed' | 'skipped';
   dropoff: string | null; queued?: boolean; repeat?: boolean }> };
-export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles' | 'roster'>; newYouth?: BusConsentSender }
+export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles' | 'roster' | 'services' | 'mirrorState'>; newYouth?: BusConsentSender }
 type ConsentFn = (who: { studentId: string | null; guestId: string | null }, at?: Pick<BusRunRider, 'snapAddress' | 'runVehicleId'>) => BusConsentView;
 
 /** BUS-2: one mapper for the three saved-address lists. A bus row (vehicleId) reads as "Bus drop off" — never a street. */
@@ -174,7 +174,10 @@ const MyCarStopsIn = z.object({ riderIds: z.array(z.string()), removeIds: z.arra
 const LinkIn = z.object({ studentId: z.string().min(1) });
 const DroppedIn = z.object({ dropped: z.boolean(), at: z.string().datetime().optional() });
 const ElsewhereIn = z.object({ note: z.string().trim().max(200).nullable() });
-const LiftIn = z.object({ personId: z.string().min(1).max(40), lift: z.literal(true).optional(), claim: z.string().min(8).max(64).optional() });
+// S2 (12.1): addressId / newAddress / undo are optional; `lift` stays z.literal(true) (a lift:false body is a 400 and is never sent).
+const LiftIn = z.object({ personId: z.string().min(1).max(40), lift: z.literal(true).optional(), claim: z.string().min(8).max(64).optional(),
+  addressId: z.string().min(1).max(80).optional(), newAddress: NewAddress.optional(), undo: z.literal(true).optional() })
+  .refine((v) => !(v.addressId && v.newAddress), 'Choose an address');
 const CarLogIn = z.object({
   note: z.string().trim().max(500).default(''),
   warnings: z.array(z.object({ kind: z.enum(['alone', 'female', 'consent']), riderId: z.string().nullable().default(null),
@@ -657,6 +660,19 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const inCar = riding.filter((r) => r.runVehicleId === view.id);
     if (!canTake(guardCarOf(view), genderOf(s.gender), inCar.length)) return none;
     return { runVehicleId: view.id, stopOrder: inCar.reduce((m, r) => Math.max(m, r.stopOrder ?? 0), 0) + 1, carName: view.name };
+  }
+  /** CI-5/CI-6: is this Elvanto person checked in to any service dated today (the bus night's own date)? Any state effectiveCheckState
+   *  counts, pending included (accepted risk, Q2). */
+  async function checkedInTonight(ctx: BusCtx, personId: string): Promise<boolean> {
+    if (!ext.link) return false;
+    const today = localDay(ctx.localNow);
+    const [services, mirrors] = await Promise.all([ext.link.services(), ext.link.mirrorState()]);
+    const mirrorTakenAt = mirrors.find((m) => m.kind === 'services')?.takenAt ?? null;
+    for (const svc of services.filter((x) => x.ymd === today)) {
+      const rows = await ext.link.listActions({ personId, serviceTimeId: svc.serviceTimeId, types: ['checkIn', 'checkOut'], serviceDateFrom: svc.ymd, serviceDateTo: svc.ymd });
+      if (effectiveCheckState({ mirrorIn: svc.checkedIn.some((x) => x.personId === personId), mirrorTakenAt, rows }).in) return true;
+    }
+    return false;
   }
   /** L7 lift popup: tonight's run and who may be asked. null off a bus night or with no door link (checked before ensureRun). */
   async function liftNight(ctx: BusCtx, c: MinistryConfig) {
@@ -1630,28 +1646,49 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return { personIds: night.roster.filter((r) => night.isCandidate(r.studentId!) && !asked.has(r.studentId!)).map((r) => r.personId) };
     },
     async lift(ctx, input) {
-      // G2-10 (L7-9): bus:use on purpose (the door may be a junior login); narrow write, nothing about the student comes back.
-      const c = await gate(ctx, 'bus:use');
+      // G2-10 (L7-9) / S4: bus:lift on purpose (the door may be a junior or check-in login); narrow write, nothing about the student comes back.
+      const c = await gate(ctx, 'bus:lift');
       const v = parseIn(LiftIn, input);
       const night = await liftNight(ctx, c);
       const studentId = night?.roster.find((r) => r.personId === v.personId)?.studentId ?? null;
-      const notListed = () => { if (v.lift) throw new BadRequestError('Not on the lift list'); return { ask: false }; };
+      const notListed = () => { if (v.lift || v.undo) throw new BadRequestError('Not on the lift list'); return { ask: false }; };
       if (!night || !studentId) return notListed();
       const { run } = night;
+      if (v.undo) { // CI-10: tonight only, the same login's own lift, not hand-moved (carry-over may already have put it in a car)
+        const row = night.tonight.find((r) => r.studentId === studentId && !r.notRiding);
+        if (!row) throw new BadRequestError('Nothing to undo');
+        if (row.addedBy !== await whoLabel(ctx)) throw new ForbiddenError('That lift was added by someone else');
+        if (row.pinned) throw new BadRequestError('Already moved by hand');
+        if (lockActive(run)) throw lockConflict(run);
+        await bus.saveRunRider({ ...row, ...OFF_CAR, notRiding: true });
+        await bus.clearLiftNeeded(run.id, studentId);
+        await bus.setUndo(run.id, null, null); // as removeRider: a since-removed rider makes the pre-generate snapshot stale
+        await touch(ctx, run);
+        return { ok: true as const };
+      }
       if (!v.lift) return night.isCandidate(studentId) ? { ask: await bus.insertLiftAskIfAbsent(run.id, studentId, v.claim ?? null) } : { ask: false };
+      const placedOf = async (r: BusRunRider) => {
+        const rv = r.runVehicleId ? (await bus.listRunVehicles(run.id)).find((x) => x.id === r.runVehicleId) : undefined;
+        return rv ? { ok: true as const, placed: 'car' as const, carName: rv.name } : { ok: true as const, placed: 'needs' as const };
+      };
       // Review S4: already riding tonight (an earlier yes, or a coordinator placed them) -> done, the row is not touched.
-      if (night.tonight.some((r) => r.studentId === studentId && !r.notRiding)) return { ok: true as const };
-      if (!night.isCandidate(studentId)) return notListed();
+      const riding = night.tonight.find((r) => r.studentId === studentId && !r.notRiding);
+      if (riding) return placedOf(riding);
+      // CI-5: a recent rider, or anyone checked in tonight (the Request drop home door step).
+      if (!night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
       if (lockActive(run)) throw lockConflict(run);
-      const addressId = (await bus.listAddresses({ studentId }))[0]?.id; // newest lastUsedAt first; none = placed bare (Fix address)
-      try { await placeRider(ctx, run, { studentId, ...(addressId ? { addressId } : {}) }); } catch (e) {
+      // AL-6: no address in the body = the newest saved one (none: placed bare, Fix address).
+      const addressId = v.addressId ?? (v.newAddress ? undefined : (await bus.listAddresses({ studentId }))[0]?.id);
+      const where = { studentId, ...(addressId ? { addressId } : {}), ...(v.newAddress ? { newAddress: v.newAddress } : {}) };
+      let rider: BusRunRider;
+      try { rider = await placeRider(ctx, run, where, { carryOver: true }); } catch (e) {
         // Design 5.2 (review-L7 #2): a bus row with that bus off and no home address = placed bare, not refused.
         if (!(e instanceof NoBusNoHomeError)) throw e;
-        await placeRider(ctx, run, { studentId });
+        rider = await placeRider(ctx, run, { studentId }, { carryOver: true });
       }
       await bus.setLiftNeeded(run.id, studentId);
       await touch(ctx, run);
-      return { ok: true as const };
+      return placedOf(rider);
     },
     async pendingGuests(ctx) {
       await gate(ctx, 'bus:analysis');
