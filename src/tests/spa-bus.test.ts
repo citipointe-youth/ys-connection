@@ -575,7 +575,7 @@ describe('_busBlockWrite toasts and blocks only while Generate/lock is active (T
 describe('no preferred grades in bus setup', () => {
   it('the vehicle sheet and the leader pool sheet render no grade choices', () => {
     const prelude = `
-      const BUS = { ac: {}, view: { fleet: [{ id: 'v1', name: 'Van', plate: '', seats: 8, prefGrades: [9], endsAt: 'church', endsAddress: '', kind: 'car' }], vehicles: [],
+      const BUS = { ac: {}, view: { fleet: [{ id: 'v1', name: 'Van', plate: '', seats: 8, prefGrades: [9], endsAt: 'church', endsAddress: '', kind: 'car' }], vehicles: [{ id: 'rv1', vehicleId: 'v1', name: 'Van', seats: 8, endsAt: 'church', leaderIds: [] }],
         leaders: [{ id: 'L1', name: 'Amy', gender: 'female', inPool: true, prefGrades: [9, 10] }] } };
       function esc(s) { return String(s); }
       function icS() { return ''; }
@@ -586,11 +586,11 @@ describe('no preferred grades in bus setup', () => {
       function modal(h) { __m.push(h); }
       function __state() { return __m; }`;
     const f = loadFns(['busEditVehicle', 'busEditPoolSheet', '_busEndsAtField', '_busAcField', '_busUuid'], prelude, ['busEditVehicle', 'busEditPoolSheet', '__state']);
-    f.busEditVehicle('v1'); f.busEditVehicle(null); f.busEditPoolSheet();
+    f.busEditVehicle('v1'); f.busEditPoolSheet();
     const sheets = f.__state() as string[];
-    expect(sheets).toHaveLength(3);
+    expect(sheets).toHaveLength(2);
     for (const h of sheets) expect(h).not.toMatch(/Preferred grades|Prefers|ve-grades|id="pg-|Year \d/);
-    expect(sheets[2]).toContain('Amy');
+    expect(sheets[1]).toContain('Amy');
     expect(loadIndexHtml()).not.toMatch(/busSetLeaderGrades|_busPrefGradesChip|Preferred grades/);
   });
 });
@@ -801,7 +801,7 @@ describe('busConfirmArchiveVehicle confirms only when the car has riders (Task 2
     const { busConfirmArchiveVehicle, __state } = mk(2);
     busConfirmArchiveVehicle('v1');
     expect(__state().modalHtml).toContain('Archive Van A?');
-    expect(__state().modalHtml).toContain('Its 2 riders go back to Unassigned.');
+    expect(__state().modalHtml).toContain('Its 2 students go back to Needs a car.');
     expect(__state().patched).toBeNull();
   });
   it('archives immediately when the car is empty', async () => {
@@ -1018,36 +1018,6 @@ describe('busRunVeh calls busRefresh() on failure so a rejected toggle snaps bac
 // Task 7: a run vehicle's endsAt/endsAddress can differ from the fleet default as a
 // tonight-only override — Edit vehicle must pre-fill from THAT, not silently show (and risk
 // reverting) the fleet default, and start the checkbox checked.
-describe('busEditVehicle pre-fills from the run vehicle when it has a tonight-only override (Task 7)', () => {
-  const mk = (rv: unknown) => {
-    const prelude = `
-      const BUS = { ac: {}, view: { fleet: [{ id: 'v1', name: 'Van A', plate: '', seats: 8, prefGrades: [], endsAt: 'church', endsAddress: '' }],
-        vehicles: [${JSON.stringify(rv)}], leaders: [] } };
-      function esc(s) { return String(s); }
-      function icS(k) { return ''; }
-      function _gradeWord() { return 'Year'; }
-      const window = {};
-      let __modal = null;
-      function modal(h) { __modal = h; }
-      function __state() { return { modalHtml: __modal }; }
-    `;
-    return loadFns(['busEditVehicle', '_busEndsAtField', '_busAcField', '_busUuid'], prelude, ['busEditVehicle', '__state']);
-  };
-  it('pre-fills the override address and checks "Tonight only" when rv differs from the fleet default', () => {
-    const { busEditVehicle, __state } = mk({ id: 'rv1', vehicleId: 'v1', endsAt: 'address', endsAddress: '9 Temp St', endsPlaceId: 'PT' });
-    busEditVehicle('v1');
-    const html = __state().modalHtml;
-    expect(html).toContain('value="9 Temp St"');
-    expect(html).toMatch(/id="ve-tonight" checked/);
-  });
-  it('shows the fleet default unchecked when there is no override', () => {
-    const { busEditVehicle, __state } = mk({ id: 'rv1', vehicleId: 'v1', endsAt: 'church', endsAddress: '' });
-    busEditVehicle('v1');
-    const html = __state().modalHtml;
-    expect(html).not.toContain('value="9 Temp St"');
-    expect(html).not.toMatch(/id="ve-tonight" checked/);
-  });
-});
 
 // Task 8: the header Analysis button gets an active/pressed style, and the analysis body
 // gets a quick way back to Routes.
@@ -1573,60 +1543,6 @@ describe('BUS-2 Car setup', () => {
     expect(cars(view({ endsAddress: null }))).not.toContain('Drop-off:');
     expect(h).not.toContain("You're driving");
     expect(cars({ ...view(), run: { serviceDate: '2026-10-23' } }, 'L1')).toContain("You're driving Charter tonight — open");
-  });
-  const sheet = (fleetKind?: string) => {
-    const { busEditVehicle, __state } = loadFns(['busEditVehicle', '_busEndsAtField', '_busAcField', '_busUuid'], `
-      const BUS = { ac: {}, view: { fleet: [{ id: 'v1', name: 'Charter', plate: '', seats: 20, prefGrades: [], endsAt: 'address', endsAddress: '9 Hall St', endsPlaceId: 'P', ${fleetKind ? `kind: '${fleetKind}'` : ''} }], vehicles: [], leaders: [] } };
-      function esc(s) { return String(s); }
-      function icS(k) { return ''; }
-      function _gradeWord() { return 'Year'; }
-      const window = {};
-      let __modal = null;
-      function modal(h) { __modal = h; }
-      function __state() { return __modal; }`, ['busEditVehicle', '__state']);
-    busEditVehicle(fleetKind === undefined ? null : 'v1');
-    return __state() as string;
-  };
-  it('vehicle sheet has the Charter bus checkbox, ticked only for a bus', () => {
-    expect(sheet('bus')).toMatch(/id="ve-bus" checked/);
-    expect(sheet('car')).toContain('id="ve-bus"');
-    expect(sheet('car')).not.toMatch(/id="ve-bus" checked/);
-    expect(sheet()).not.toMatch(/id="ve-bus" checked/); // Add vehicle defaults to a car
-  });
-  it('ticking Charter bus sets Ends at to Address; unticking leaves it', () => {
-    const els: Record<string, any> = { 've-ends': { value: 'church' }, 've-ends-wrap': { hidden: true }, 've-ends-addr': { focus() {} } };
-    const { _busVeBusTick } = loadFns(['_busVeBusTick'], 'const document = { getElementById: (id) => globalThis.__els[id] };');
-    (globalThis as any).__els = els;
-    _busVeBusTick(true);
-    expect(els['ve-ends'].value).toBe('address');
-    expect(els['ve-ends-wrap'].hidden).toBe(false);
-    els['ve-ends'].value = 'church';
-    _busVeBusTick(false);
-    expect(els['ve-ends'].value).toBe('church');
-    delete (globalThis as any).__els;
-  });
-  it('busSaveVehicle sends kind, and refuses a bus without a drop-off address', async () => {
-    const run = async (bus: boolean, ends: string) => {
-      const { busSaveVehicle, __calls } = loadFns(['busSaveVehicle', '_once', '_reqId'], `const _inFlight = new Set(); function _lkUuid() { return 'u'; }
-        const els = { 've-name': { value: 'Charter' }, 've-plate': { value: '' }, 've-seats': { value: '20' }, 've-ends': { value: '${ends}' }, 've-bus': { checked: ${bus} } };
-        const document = { getElementById: (id) => els[id] || null, querySelectorAll: () => [] };
-        const BUS = { view: { fleet: [], vehicles: [] } };
-        let __c = [], __t = [];
-        function _busAcValue() { return { address: '9 Hall St', placeId: 'P' }; }
-        function _busQs() { return ''; }
-        const API = { post: async (u, b) => { __c.push(b); return { id: 'v1' }; } };
-        async function busRefresh() {}
-        function closeModal() {}
-        function toast(m) { __t.push(m); }
-        function __calls() { return { calls: __c, toasts: __t }; }`, ['busSaveVehicle', '__calls']);
-      await busSaveVehicle(null);
-      return __calls();
-    };
-    expect((await run(true, 'address')).calls[0]).toMatchObject({ kind: 'bus', endsAt: 'address', endsPlaceId: 'P' });
-    expect((await run(false, 'church')).calls[0]).toMatchObject({ kind: 'car' });
-    const refused = await run(true, 'church');
-    expect(refused.calls).toEqual([]);
-    expect(refused.toasts[0]).toMatch(/drop-off address/);
   });
   // rel19 C1: the server reads a missing kind as 'car', so EVERY vehicle write must carry it or a bus is demoted.
   it('every PATCH of an existing bus carries kind (edit, tonight-only edit, archive)', async () => {
@@ -2835,5 +2751,131 @@ describe('Suggest moves sheet (SG-1, SG-2, SG-5)', () => {
     const h = f._busSuggestHtml(); expect(h).toContain("busSuggestMove('r1')"); expect(h).not.toMatch(/onclick="[^"]*O'Neil/);
     const ro = loadFns(['busSuggest'], `const BUS = { view: { run: { readOnly: true } } }; let n = 0; async function _busGet() { n++; return {}; } function modal() { n++; } function __n() { return n; }`, ['busSuggest', '__n']);
     await ro.busSuggest(); expect(ro.__n()).toBe(0);
+  });
+});
+
+// A-21 (bus simplify): "+ car", the pencil sheet, the More menu and Cars tonight (BB-9, BB-10, BB-14, BB-15).
+describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB-15)', () => {
+  const leaders = [{ id: 'L1', name: 'Jess Tran', gender: 'female' }, { id: 'L2', name: "Sam O'Neil <b>", gender: 'male' }, { id: 'L3', name: 'No Gender', gender: null }];
+  const view = (over: Record<string, unknown> = {}) => ({ run: { readOnly: false }, leaders,
+    fleet: [{ id: 'v1', name: 'Frogs Van', plate: 'P1', seats: 5, endsAt: 'church', kind: 'car' }],
+    vehicles: [{ id: 'rv1', vehicleId: 'v1', name: 'Frogs Van', kind: 'car', running: true, seats: 5, capacity: 5, endsAt: 'address', endsAddress: '9 Hall St', endsPlaceId: 'P', leaderIds: ['L1'], leaderNames: ['Jess T'], colourIndex: 0 },
+      { id: 'rv2', vehicleId: 'v2', name: 'YA Van', kind: 'car', running: false, seats: 4, capacity: 4, leaderIds: [], leaderNames: [], colourIndex: 1 }],
+    riders: [], ...over });
+  const FN = ['busCarSheet', 'busSaveNewCar', '_busCarLeader', 'busRetryCarLeader', 'busEditVehicle', 'busSaveVehicle', 'busMore', 'busCarsTonight', 'busCarTonight', '_busRidersOnCar', '_busEndsAtField', '_busAcField', '_busUuid', '_once', '_reqId', 'esc'];
+  const mk = (o: { v?: unknown; user?: unknown; fields?: Record<string, string>; placeId?: string | null; patchFail?: boolean; patchReply?: unknown; modules?: string } = {}) => loadFns(FN,
+    `const BUS = { ac: {}, carRetry: null, view: ${JSON.stringify(o.v || view())} };
+     const S = { user: ${JSON.stringify(o.user || { role: 'admin' })}, settings: { ministryConfig: { modules: { busConsentForm: '${o.modules || 'on'}' } } } };
+     const _inFlight = new Set(); function _lkUuid() { return 'req1'; }
+     const __f = ${JSON.stringify(o.fields || {})};
+     const document = { getElementById: (id) => (id in __f ? { value: __f[id] } : id === 'mo-overlay' ? {} : null), querySelectorAll: () => [{ value: 'L1' }, { value: 'L3' }] };
+     let __calls = [], __modal = [], __toasts = [], __errs = [], __closed = 0;
+     function icS() { return ''; } function icN() { return ''; } function _busCarColour() { return '#000'; } function _busQs() { return 'now=N'; }
+     function _busAcValue() { return { address: ${JSON.stringify((o.fields || {})['ac-last-addr'] || '')}, placeId: ${JSON.stringify(o.placeId ?? null)} }; }
+     function modal(h) { __modal.push(h); } function closeModal() { __closed++; } function toast(m) { __toasts.push(m); } function toastErr(m) { __errs.push(m); }
+     const window = {}; function busy(btn, work) { return Promise.resolve().then(work); } async function busRefresh() {} function busToggleVeh() { __calls.push(['toggleVeh']); } function busToggleSuburbs() {}
+     const API = { post: async (u, b) => { __calls.push(['POST', u, b]); return { id: 'v9', name: b.name }; }, patch: async (u, b) => { __calls.push(['PATCH', u, b]); return {}; } };
+     let __patchFail = ${!!o.patchFail};
+     async function _busSend(m, p, b) { __calls.push([m, p, b]); if (__patchFail) throw new Error('Leader not saved <b>'); return ${JSON.stringify(o.patchReply || {})}; }
+     function __s() { return { calls: __calls, modal: __modal, toasts: __toasts, errs: __errs, closed: __closed, retry: BUS.carRetry }; }
+     function __fixFail(v) { __patchFail = v; }`,
+    [...FN, '__s', '__fixFail']);
+  it('Add a car sheet: the four fields with the exact words; leaders carry their gender; names are escaped', () => {
+    const f = mk(); f.busCarSheet();
+    const h = f.__s().modal[0];
+    for (const w of ['Add a car', 'Name', 'Seats for students', 'Last stop (optional)', 'Leader', 'No leader yet', 'Jess Tran · female', 'No Gender<']) expect(h, w).toContain(w);
+    expect(h).toContain('Sam O&#39;Neil &lt;b&gt; · male'); expect(h).not.toContain('<b>');
+    expect(h).not.toMatch(/Charter|plate|Plate/);
+  });
+  it('+ car with a leader is two calls in order: POST /bus/vehicles (a car, with a request id), then PATCH the run car {leaderIds}', async () => {
+    const v = view({ vehicles: [...view().vehicles, { id: 'rv9', vehicleId: 'v9', name: 'Codeman Car', running: true, leaderIds: [] }] });
+    const f = mk({ v, fields: { 'ac-name': ' Codeman Car ', 'ac-seats': '4', 'ac-leader': 'L1' } });
+    await f.busSaveNewCar({ nodeType: 1 });
+    const c = f.__s().calls;
+    expect(c[0][0]).toBe('POST'); expect(c[0][1]).toBe('/bus/vehicles?now=N');
+    expect(c[0][2]).toMatchObject({ name: 'Codeman Car', seats: 4, kind: 'car', endsAt: 'church', endsAddress: null, endsPlaceId: null, requestId: 'req1' });
+    expect(c[1]).toEqual(['PATCH', '/bus/run/vehicles/rv9', { leaderIds: ['L1'] }]);
+    expect(f.__s().toasts).toEqual(['Codeman Car added']); expect(f.__s().closed).toBe(1);
+  });
+  it('+ car with no leader is one call; a last stop needs a picked address; empty name or silly seats stop early', async () => {
+    const a = mk({ fields: { 'ac-name': 'Van', 'ac-seats': '6', 'ac-leader': '' } }); await a.busSaveNewCar({ nodeType: 1 });
+    expect(a.__s().calls.map((c: unknown[]) => c[0])).toEqual(['POST']);
+    const b = mk({ fields: { 'ac-name': 'Van', 'ac-seats': '6', 'ac-leader': '', 'ac-last-addr': '1 A St' }, placeId: null }); await b.busSaveNewCar({ nodeType: 1 });
+    expect(b.__s().calls).toEqual([]); expect(b.__s().toasts).toEqual(['Pick the address from the suggestions list']);
+    const c = mk({ fields: { 'ac-name': 'Van', 'ac-seats': '6', 'ac-leader': '', 'ac-last-addr': '1 A St' }, placeId: 'PX' }); await c.busSaveNewCar({ nodeType: 1 });
+    expect(c.__s().calls[0][2]).toMatchObject({ endsAt: 'address', endsAddress: '1 A St', endsPlaceId: 'PX' });
+    for (const fields of [{ 'ac-name': '', 'ac-seats': '4' }, { 'ac-name': 'V', 'ac-seats': '0' }, { 'ac-name': 'V', 'ac-seats': '99' }, { 'ac-name': 'V', 'ac-seats': 'x' }]) {
+      const d = mk({ fields: { 'ac-leader': '', ...fields } }); await d.busSaveNewCar({ nodeType: 1 }); expect(d.__s().calls).toEqual([]);
+    }
+  });
+  it('the leader call failing leaves exactly one car and shows Retry on the leader only; Retry sends the PATCH again, never a second car', async () => {
+    const v = view({ vehicles: [...view().vehicles, { id: 'rv9', vehicleId: 'v9', name: 'Codeman Car', running: true, leaderIds: [] }] });
+    const f = mk({ v, patchFail: true, fields: { 'ac-name': 'Codeman Car', 'ac-seats': '4', 'ac-leader': 'L2' } });
+    await f.busSaveNewCar({ nodeType: 1 });
+    const posts = () => f.__s().calls.filter((c: unknown[]) => c[0] === 'POST');
+    expect(posts()).toHaveLength(1);
+    const sheet = f.__s().modal[f.__s().modal.length - 1];
+    expect(sheet).toContain('Codeman Car added'); expect(sheet).toContain('The leader was not saved'); expect(sheet).toContain('Leader not saved &lt;b&gt;');
+    expect(sheet).toContain("busRetryCarLeader('v9','L2')"); expect(sheet).toContain('Retry leader');
+    expect(f.__s().closed).toBe(0);
+    f.__fixFail(false);
+    f.busRetryCarLeader('v9', 'L2'); await new Promise((r) => setTimeout(r, 0));
+    expect(posts()).toHaveLength(1);
+    expect(f.__s().calls.filter((c: unknown[]) => c[0] === 'PATCH')).toHaveLength(2);
+    expect(f.__s().toasts).toEqual(['Codeman Car added']);
+  });
+  it('a car that has not reached the board yet also offers Retry instead of throwing', async () => {
+    const f = mk({ fields: { 'ac-name': 'Ghost', 'ac-seats': '4', 'ac-leader': 'L1' } });
+    await f.busSaveNewCar({ nodeType: 1 });
+    expect(f.__s().modal[f.__s().modal.length - 1]).toContain('Retry leader');
+  });
+  it('the pencil sheet holds name, seats, Ends at and leader checkboxes; no charter tick, no plate, no Tonight only', () => {
+    const f = mk(); f.busEditVehicle('v1');
+    const h = f.__s().modal[0];
+    for (const w of ['id="ve-name"', 'id="ve-seats"', 'id="ve-ends"', 'id="ve-leaders"', 'Jess Tran', 'Archive car']) expect(h, w).toContain(w);
+    expect(h).toMatch(/value="L1" checked/); expect(h).not.toMatch(/value="L2" checked/);
+    expect(h).not.toMatch(/ve-bus|Charter|ve-plate|ve-tonight|Tonight only/);
+    expect(h).toContain('Sam O&#39;Neil &lt;b&gt;'); expect(h).toContain("busSaveVehicle('v1', this)");
+    mk().busEditVehicle('nope'); // unknown id: no throw
+  });
+  it('Save patches the fleet car, then tonight\'s car with Ends at and the ticked leaders', async () => {
+    const f = mk({ fields: { 've-name': 'Frogs Van 2', 've-seats': '6', 've-ends': 'church' } });
+    await f.busSaveVehicle('v1', { nodeType: 1 });
+    expect(f.__s().calls).toEqual([
+      ['PATCH', '/bus/vehicles/v1?now=N', { name: 'Frogs Van 2', plate: 'P1', seats: 6, kind: 'car', endsAt: 'church', endsAddress: null, endsPlaceId: null }],
+      ['PATCH', '/bus/run/vehicles/rv1', { endsAt: 'church', endsAddress: null, endsPlaceId: null, leaderIds: ['L1', 'L3'] }]]);
+    const g = mk({ fields: { 've-name': 'X', 've-seats': '6', 've-ends': 'address' }, placeId: null }); await g.busSaveVehicle('v1', { nodeType: 1 });
+    expect(g.__s().calls).toEqual([]); expect(g.__s().toasts).toEqual(['Pick the address from the suggestions list']);
+  });
+  it('the Board has + car and More under the blocks, and none of the removed strings', () => {
+    const html = loadIndexHtml();
+    const board = ['_busBoardHtml', '_busBlockHtml', 'busEditVehicle', 'busCarSheet', 'busCarsTonight'].map((n) => extractFn(html, n)).join('\n');
+    expect(board).toContain('busCarSheet()'); expect(board).toContain('busMore()');
+    for (const s of ['Leader pool', 'Own cars', 'more leader', 'Charter bus', 've-bus', 'seats for youth', 'busEditPoolSheet']) expect(board, s).not.toContain(s);
+  });
+  it('More: everyone sees Cars tonight and Log a lift on another day; admin and oversight also Past and Forms; only admin Bus settings', () => {
+    const rows = (role: string, modules = 'on') => { const f = mk({ user: { role }, modules }); f.busMore(); return f.__s().modal[0] as string; };
+    for (const role of ['leader', 'quad', 'oversight', 'admin']) { const h = rows(role); expect(h).toContain('Cars tonight'); expect(h).toContain('Log a lift on another day'); }
+    expect(rows('leader')).not.toMatch(/Past|Forms|Bus settings/); expect(rows('quad')).not.toMatch(/Past|Forms|Bus settings/);
+    const ov = rows('oversight'); expect(ov).toContain('>Past<'); expect(ov).toContain('>Forms<'); expect(ov).not.toContain('Bus settings');
+    expect(rows('admin')).toContain('Bus settings');
+    expect(rows('admin', 'off')).not.toContain('>Forms<');
+  });
+  it('Cars tonight lists every car with its switch; the switch PATCHes {running}; the server note and pull-back are shown', async () => {
+    const f = mk(); f.busCarsTonight();
+    const h = f.__s().modal[0];
+    expect(h).toContain('Cars tonight'); expect(h).toContain('Frogs Van'); expect(h).toContain('YA Van'); expect(h).toContain("busCarTonight(this,'rv2',this.checked)");
+    expect(h).toMatch(/swtch on"><input type="checkbox" checked/);
+    const on = mk({ patchReply: { note: 'Add a leader first' } }); await on.busCarTonight({}, 'rv2', true);
+    expect(on.__s().calls[0]).toEqual(['PATCH', '/bus/run/vehicles/rv2', { running: true }]); expect(on.__s().toasts).toEqual(['Add a leader first']);
+    const pb = mk({ patchReply: { pulledBack: 2 } }); await pb.busCarTonight({}, 'rv2', true);
+    expect(pb.__s().toasts).toEqual(['2 students back in YA Van']);
+    const one = mk({ patchReply: { pulledBack: 1 } }); await one.busCarTonight({}, 'rv2', true); expect(one.__s().toasts).toEqual(['1 student back in YA Van']);
+  });
+  it('turning a car with students off asks first (the Board confirm), and a past night disables the switches', async () => {
+    const v = view({ riders: [{ id: 'r1', runVehicleId: 'rv1' }] });
+    const f = mk({ v }); await f.busCarTonight({}, 'rv1', false);
+    expect(f.__s().calls).toEqual([['toggleVeh']]);
+    const ro = mk({ v: view({ run: { readOnly: true } }) }); ro.busCarsTonight(); expect(ro.__s().modal[0]).toContain('disabled');
   });
 });
