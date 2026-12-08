@@ -30,11 +30,11 @@ describe('reserved blocks and shared css (T0.2)', () => {
 // ── T0.3: labels, three tabs, group bar, initials chips ──
 import { extractFn } from './helpers/extract-fn';
 
-const FNS = ['esc', '_icTabsHtml', '_icGroupBar', '_icFrame', '_icChips', '_icMine', '_icSetGroup', '_icSetTab', '_icListHtml', '_icJs', '_isQO', '_seesAll'];
+const FNS = ['esc', '_icTabsHtml', '_icGroupBar', '_icFrame', '_icChips', '_icMine', '_icSetGroup', '_icSetTab', '_icListHtml', '_icRows', '_icMergeIa78', '_icQuadsOf', '_icJs', '_isQO', '_seesAll'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 function load(user: Record<string, unknown>) {
   const calls: string[] = [];
-  const env = { S: { user }, fmtDay: (v: string) => v, _icRepaint: () => calls.push('repaint'), renderIdCheckGifts() {}, renderIdCheckLifegroups() {} };
+  const env = { S: { user }, quadGrades: () => [], quadGender: () => null, fmtDay: (v: string) => v, _icRepaint: () => calls.push('repaint'), renderIdCheckGifts() {}, renderIdCheckLifegroups() {} };
   const src = [...new Set(FNS)].map((n) => extractFn(HTML, n)).join('\n');
   const f = new Function('__env', `with (__env) { ${CONSTS}\n${src}\n return { _IC, ${FNS.join(', ')} }; }`)(env) as Record<string, any>;
   return { f, calls, env };
