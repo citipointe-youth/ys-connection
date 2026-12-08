@@ -154,6 +154,9 @@ export function buildRoutes(services: Services): Route[] {
     // ----- ID Checks (spec 2026-10-30 §7.5; tick-only, network-only in sw.js) -----
     // archived/delete and archived/attach are fixed paths, registered before any :id route.
     { method: 'GET',    path: '/id-checks',                  auth: true, handler: (r) => idCheck.list(r) },
+    { method: 'GET',    path: '/id-checks/overview',         auth: true, handler: (r) => idCheck.overview(r) },
+    { method: 'GET',    path: '/id-checks/gifts',            auth: true, handler: (r) => idCheck.gifts(r) },
+    { method: 'GET',    path: '/id-checks/lifegroups',       auth: true, handler: (r) => idCheck.lifegroups(r) },
     { method: 'GET',    path: '/id-checks/access',           auth: true, handler: (r) => idCheck.grid(r) },
     { method: 'PUT',    path: '/id-checks/access',           auth: true, scope: role('idcheck:assign'), handler: (r) => idCheck.setAccess(r) },
     { method: 'GET',    path: '/id-checks/archived',         auth: true, handler: (r) => idCheck.archived(r) },

@@ -2,7 +2,7 @@
 // answers 404 the same way, so the API never confirms who has records. Notes never go to any log (a privacy test pins
 // this file), and validation issues are rewritten so they never carry a submitted value.
 import { z } from 'zod';
-import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget } from './access-control';
+import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, leaderInScope, leaderQuads, type StructureScope } from './access-control';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
 import { ID_CHECK_KEYS, ID_CHECK_SECTIONS, type IdCheckSection } from '../core/id-check-questions';
 import type {
@@ -11,6 +11,7 @@ import type {
 import type { IdCheckEntry, IdCheckTick } from '../core/entities/id-check';
 import type { Leader } from '../core/entities/leader';
 import type { Actor } from '../core/entities/user';
+import type { Quad } from '../core/types/enums';
 import { BadRequestError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -46,11 +47,24 @@ export type IdCheckListRow = {
   id: string; name: string; gender: string | null; grades: number[]; lastCheckOn: string | null; dueOn: string;
   status: IdCheckStatus; inProgress: { entryId: string; authorName: string; mine: boolean } | null;
 };
+export type OverviewRow = {
+  id: string; name: string; gender: string | null; grades: number[]; groups: Quad[]; ticked: boolean;
+  lastCheckOn: string | null; dueOn: string; status: IdCheckStatus; inProgress: boolean;
+  oversight: { userId: string; initials: string; name: string }[];
+};
 export type IdCheckGridRow = { id: string; name: string; gender: string | null; grades: number[] };
+
+/** First letter of the first and last word, upper-cased; one letter for one word; '?' for empty. */
+export function initialsOf(displayName: string): string {
+  const w = displayName.trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return '?';
+  return (w[0]![0]! + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase();
+}
 
 export interface IdCheckService {
   list(a: Actor): Promise<{ leaders: IdCheckListRow[]; questions: readonly IdCheckSection[];
     rhythm: { cycleStart: string; intervalMonths: number }; today: string }>;
+  overview(a: Actor): Promise<{ leaders: OverviewRow[]; rhythm: { cycleStart: string; intervalMonths: number }; today: string; viewerQuad: Quad | null }>;
   leader(a: Actor, leaderId: string): Promise<{ leader: { id: string; name: string }; entries: (IdCheckEntry & { mine: boolean })[] }>;
   upsert(a: Actor, id: string, body: unknown): Promise<{ updatedAt: string; finished: boolean }>;
   remove(a: Actor, id: string): Promise<void>;
@@ -59,6 +73,14 @@ export interface IdCheckService {
   archived(a: Actor): Promise<{ name: string; count: number; lastOn: string }[]>;
   archivedDelete(a: Actor, body: unknown): Promise<{ deleted: number }>;
   archivedAttach(a: Actor, body: unknown): Promise<{ moved: number }>;
+
+  // ── IC-GIFTS (lane A) interface ──
+
+  gifts(a: Actor): Promise<unknown>;
+
+  // ── IC-LG (lane B) interface ──
+
+  lifegroups(a: Actor, q: unknown): Promise<unknown>;
 }
 
 export function makeIdCheckService(deps: {
@@ -103,6 +125,18 @@ export function makeIdCheckService(deps: {
     return new Map([...m].map(([k, v]) => [k, [...v].sort((x, y) => x - y)]));
   }
 
+  /** The one leader-scope check for the overview, gifts and lifegroups routes: no `extra`, so no IA-78 tick exception. */
+  const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope) =>
+    leaderInScope(a, l, structure);
+  /** Connected-student grades unioned with Leader.grades (a leader with no students yet still shows). */
+  const withGrades = (l: Leader, g: Map<string, number[]>) =>
+    ({ id: l.id, gender: l.gender, grades: [...new Set([...(g.get(l.id) ?? []), ...l.grades])].sort((x, y) => x - y) });
+  /** Active leaders in the caller's scope, each with its working grades. Scope first, then anything else. */
+  async function scopedActive(a: Actor, cfg: { structure: StructureScope }) {
+    const g = await gradesByLeader();
+    return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g) })).filter(({ w }) => inScope(a, w, cfg.structure));
+  }
+
   return {
     async list(a) {
       const cfg = await assertOn();
@@ -122,6 +156,29 @@ export function makeIdCheckService(deps: {
           inProgress: p ? { entryId: p.id, authorName: p.authorName, mine: p.authorId === a.id } : null };
       });
       return { leaders: sortRows(rows), questions: ID_CHECK_SECTIONS, rhythm: { cycleStart, intervalMonths }, today };
+    },
+
+    async overview(a) {
+      const cfg = await assertOn();
+      assertCan(a, 'idcheck:use');
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: cfg.structure.timeZone }).format(now());
+      const { cycleStart, intervalMonths } = cfg.idChecks;
+      const active = await scopedActive(a, cfg);
+      const ids = active.map(({ l }) => l.id);
+      const [last, open, ticks, users] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), repo.ticks(), deps.users.findAll()]);
+      const mine = new Set(ticks.filter((t) => t.userId === a.id).map((t) => t.leaderId));
+      const targets = new Map(users.filter(isIdCheckTickTarget).map((u) => [u.id, u.displayName]));
+      const rows = active.map(({ l, w }): OverviewRow => {
+        const lastOn = last.get(l.id) ?? null;
+        const due = dueOn(today, cycleStart, intervalMonths, lastOn);
+        const ticked = mine.has(l.id);
+        const oversight = ticks.filter((t) => t.leaderId === l.id && targets.has(t.userId))
+          .map((t) => ({ userId: t.userId, initials: initialsOf(targets.get(t.userId)!), name: targets.get(t.userId)! }))
+          .sort((x, y) => x.name.localeCompare(y.name));
+        return { id: l.id, name: l.fullName, gender: l.gender, grades: w.grades, groups: leaderQuads(w, cfg.structure), ticked,
+          lastCheckOn: lastOn, dueOn: due, status: statusOf(today, due, lastOn), inProgress: ticked && open.has(l.id), oversight };
+      });
+      return { leaders: sortRows(rows), rhythm: { cycleStart, intervalMonths }, today, viewerQuad: (a.quad as Quad | null) ?? null };
     },
 
     async leader(a, leaderId) {
@@ -205,6 +262,22 @@ export function makeIdCheckService(deps: {
       const l = await activeLeader(d.leaderId);
       if (!l) throw notFound();
       return { moved: await repo.attachArchived(d.name, l.id, l.fullName) };
+    },
+
+    // ── IC-GIFTS (lane A) ──
+
+    async gifts(a) {
+      await assertOn();
+      assertCan(a, 'idcheck:use');
+      throw new NotFoundError('Not built yet');
+    },
+
+    // ── IC-LG (lane B) ──
+
+    async lifegroups(a, _q) {
+      await assertOn();
+      assertCan(a, 'idcheck:use');
+      throw new NotFoundError('Not built yet');
     },
   };
 }
