@@ -24,7 +24,7 @@ describe('L4 T11 calm Home', () => {
     const hero = HOME.slice(HOME.indexOf('<div class="hero">'), HOME.indexOf('/*NEWP-HOOK*/'));
     expect(HOME).toContain("const gsb = _gsBar('home');"); expect(hero).toContain('gsb'); // L3-10: the call moved above the hero so the name can share its row
   });
-  it('L3-10: the hero row holds the chips then the name (right-aligned, ellipsis); no name when the login is not quad-scoped', () => {
+  it('L3-10: the hero row holds the name (ellipsis) then the chips; no name when the login is not quad-scoped', () => {
     const f = loadFns(['_quadOf'], 'var S = { user: null };');
     const name = (u: any) => { const heroName = f._quadOf(u) ? 'NAME:' + u.displayName : ''; return heroName; };
     expect(name({ role: 'quad', quad: 'junior-girls', displayName: 'Junior Girls' })).toBe('NAME:Junior Girls');
@@ -33,8 +33,9 @@ describe('L4 T11 calm Home', () => {
     expect(name({ role: 'admin', quad: null, displayName: 'Sample Dummyton' })).toBe('');
     expect(name({ role: 'leader', displayName: 'Sample Dummyton' })).toBe('');
     const hero = HOME.slice(HOME.indexOf('const gsb = _gsBar'), HOME.indexOf('body += `<table'));
-    for (const css of ['margin:0 0 var(--s2) auto', 'min-width:0', 'flex:1 1 0', 'flex:none', 'text-align:right', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
-    expect(hero.indexOf('${gsb}')).toBeLessThan(hero.indexOf('${heroName}')); // chips first, name after
+    for (const css of ['margin:0 0 var(--s2)', 'min-width:0', 'flex:1 1 0', 'flex:none', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
+    expect(hero.indexOf('${heroName}')).toBeLessThan(hero.indexOf('${gsb}')); // name first, chips after (operator 8 Dec)
+    expect(hero).not.toContain('text-align:right');
     expect(hero).toContain(': gsb);'); // no chips and no name: the hero is as it was; chips only: just the chips
     expect(hero).not.toContain('icN('); // no icon
   });
