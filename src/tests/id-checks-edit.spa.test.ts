@@ -526,6 +526,7 @@ describe('gift picker (A7)', () => {
     expect((h.match(/class="ic-gp"/g) || []).length).toBe(3);
     expect(h).toContain('id="ic-gp-gifts01"');
     expect(h).toContain('Pick gifts');
+    expect(h).toContain('onclick="_icGiftOpen(&quot;gifts01&quot;)">Done</button>'); // a Done button closes the open panel
     expect(t.f._icEditHtml(gst({ questions: BANK }))).not.toContain('ic-gp');
     const picked = t.f._icEditHtml(gst({ content: { answers: { gifts01: { asked: true, note: '', picks: [G1, 'oldretired'] } }, nextTime: '' } }));
     expect(picked).toContain(`<span class="ic-gp-t ic-t-love">${gname(G1)}</span>`);
