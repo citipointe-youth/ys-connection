@@ -1,6 +1,8 @@
 // CI-7: the door login's /link/checkin and /link/actions carry no sensitive data and only tonight. CI-9 below.
 import { describe, it, expect } from 'vitest';
-import { door, actor, linkWorld, checkInItem, oneItem, ID, LAST_WEEK, TODAY, u, DEV, nid } from './helpers/checkin-link';
+import { door, actor, linkWorld, checkInItem, oneItem, ID, LAST_WEEK, TODAY, u, nid, NOW } from './helpers/checkin-link';
+
+const NOW_ISO = NOW.toISOString();
 
 const SECRET = ['0400000001', '0400000002', 'SECRET-NOTE', 'Sample Group', 'Cody', 'Codeman', 'Parent Pat', 'health-peanut'];
 
@@ -90,5 +92,40 @@ describe('CI-7 /link/actions for the checkin role', () => {
     await oneItem(w.svc, door(), checkInItem(ID.pAmy));
     const rows = await w.svc.listActions(actor(ID.admin, 'admin'), { serviceDate: TODAY });
     expect(rows.every((r) => typeof r.leaderName === 'string' && typeof r.login === 'string')).toBe(true);
+  });
+});
+
+describe('CI-9 leaders refused; CI-R5 ActionView.at', () => {
+  it('checkIn and checkOut for a roster leader id by checkin: refused FORBIDDEN, nothing stored; a leader login may still do it', async () => {
+    const w = await seeded();
+    const inn = checkInItem(ID.pCody);
+    const out = { kind: 'action', id: nid(), type: 'checkOut', payload: { serviceTimeId: ID.stTonight, personId: ID.pCody }, note: null, leaderId: null };
+    expect(await oneItem(w.svc, door(), inn)).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
+    expect(await oneItem(w.svc, door(), out)).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
+    expect(await w.link.listActions({ ids: [inn.id, out.id] })).toEqual([]);
+    expect(await oneItem(w.svc, actor(ID.leader, 'leader', { leaderId: ID.lCody }), checkInItem(ID.pCody))).toMatchObject({ outcome: 'saved' });
+  });
+  it('a leader pushed by name alone from a leaders room cannot be checked out by the door login', async () => {
+    const w = await seeded();
+    await w.link.replaceMirror('services', [{ serviceTimeId: ID.stTonight, serviceId: ID.svTonight, name: 'Youth', startsAt: '2026-10-16T08:30:00.000Z', ymd: TODAY,
+      rooms: [{ id: ID.room, name: 'Leaders Room' }], checkedIn: [{ personId: u(999), roomId: ID.room, firstName: 'Lena', lastName: 'Leaderton' }] }] as never,
+    { takenAt: '2026-10-16T08:30:00.000Z', consoleId: u(601) });
+    const out = { kind: 'action', id: nid(), type: 'checkOut', payload: { serviceTimeId: ID.stTonight, personId: u(999) }, note: null, leaderId: null };
+    expect(await oneItem(w.svc, door(), out)).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
+  });
+  it('firstTimerCheckIn carries no person id (strict payload): a leader id sent with it is refused, nothing stored', async () => {
+    const w = await seeded();
+    const ft = { kind: 'action', id: nid(), type: 'firstTimerCheckIn', note: null, leaderId: null,
+      payload: { serviceTimeId: ID.stTonight, serviceId: ID.svTonight, firstName: 'Eli', lastName: 'W', grade: 8, gender: 'male', personId: ID.pCody } };
+    expect(await oneItem(w.svc, door(), ft)).toMatchObject({ outcome: 'refused' });
+    expect(await w.link.listActions({ ids: [ft.id] })).toEqual([]);
+  });
+  it('ActionView.at: a new door check-in carries a time; a row without one has no at key', async () => {
+    const w = await seeded();
+    await oneItem(w.svc, door(), checkInItem(ID.pAmy));
+    const v = await w.svc.checkin(door(), ID.stTonight);
+    const amy = v.people!.find((p) => p.name === 'Amy Sample')!;
+    expect(amy.action!.at).toBe(NOW_ISO);
+    expect(v.people!.find((p) => p.name === 'Zara K')!.action).toBeNull(); // nothing to time
   });
 });
