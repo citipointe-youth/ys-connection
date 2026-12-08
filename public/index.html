@@ -2727,21 +2727,42 @@ function _icDueText(d) {
   const rows = (d && d.leaders) || [];
   return String(rows.filter((r) => r.status !== 'onTrack').length);
 }
+// The quads a leader shows under (client mirror of leaderQuads in access-control.ts): same gender and any grade in the quad's bracket.
+function _icQuadsOf(gender, grades) {
+  const gs = grades || [];
+  return Object.keys(_IC_GROUPS).filter((q) => quadGender(q) === gender && quadGrades(q).some((g) => gs.indexOf(g) >= 0));
+}
+// IA-78: a leader ticked for this quad oversight login but outside its quad is in GET /id-checks and not in the overview. It is
+// appended here (ID Checks tab only, always shown, ticked), with its group pill from its own gender and grades.
+function _icMergeIa78(ovLeaders, listLeaders) {
+  const have = new Set((ovLeaders || []).map((l) => l.id));
+  const extra = (listLeaders || []).filter((l) => !have.has(l.id)).map((l) => ({
+    id: l.id, name: l.name, gender: l.gender, grades: l.grades, groups: _icQuadsOf(l.gender, l.grades), ticked: true, lastCheckOn: l.lastCheckOn,
+    dueOn: l.dueOn, status: l.status, inProgress: !!l.inProgress, oversight: [], ia78: true,
+  }));
+  return (ovLeaders || []).concat(extra);
+}
+// Every row the ID Checks tab can show for the current group button.
+function _icRows(data) {
+  const rows = _icMergeIa78(_IC.ov && _IC.ov.leaders, data && data.leaders);
+  return rows.filter((l) => _IC.group === 'all' || l.ia78 || (l.groups || []).indexOf(_IC.group) >= 0);
+}
 function _icListHtml(data, isAdmin) {
-  const rows = (data && data.leaders) || [], rh = (data && data.rhythm) || {};
+  const rows = _icRows(data), rh = (data && data.rhythm) || (_IC.ov && _IC.ov.rhythm) || {};
   let h = '<p class="lk-d" style="margin:0 0 var(--s3)">Private catch-up checks and notes about leaders. Only the logins ticked for a leader can see the records about them.</p>';
   // No start date: due dates count from each leader's last check, and a leader never checked is simply due now.
   if (!rh.cycleStart) h += isAdmin
     ? `<div class="card" style="margin-bottom:var(--s3)"><div class="lk-d">No start date is set, so due dates count from each leader's last check.</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="_icSetStart()">Set the start date</button></div>`
     : '<p class="lk-d" style="margin:0 0 var(--s3)">No start date is set yet, so due dates count from each last check.</p>';
-  if (!rows.length) h += `<div class="card lk-d">${isAdmin ? 'No leaders are ticked for you yet. Use Assign leaders below.' : 'No leaders are ticked for you yet. Ask the admin.'}</div>`;
+  if (!rows.length) h += `<div class="card lk-d">${_IC.group === 'all' ? 'No leaders yet.' : 'No leaders in this group.'}</div>`;
   for (const [i, l] of rows.entries()) {
-    const due = !rh.cycleStart && !l.lastCheckOn ? 'Due now' : 'Due ' + fmtDay(l.dueOn);
-    const meta = (l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) + ' · ' : '') + due;
-    h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go" style="${_IC_BTN}" onclick="_icOpenLeader(${_icJs(l.id)})">${esc(l.name)}</button>`
-      + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div><div class="lk-d">${esc(meta)}</div></div>`;
+    const pills = (l.groups || []).map((g) => '<span class="ic-pill">' + esc(_IC_GROUPS[g] ? _IC_GROUPS[g].short : g) + '</span>').join(' ');
+    const lead = [pills, _icChips(l.id)].filter(Boolean).join(' '), meta = l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) : 'Never checked';
+    h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go ic-nm"${l.ticked ? '' : ' aria-disabled="true"'} onclick="_icOpenLeader(${_icJs(l.id)})">${l.ticked ? '' : '<span class="ic-lock" aria-hidden="true">🔒</span> '}${esc(l.name)}</button>`
+      + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div>`
+      + `<div class="lk-d">${lead}${lead ? ' ' : ''}${esc(meta)}</div></div>`;
   }
-  h += '<p class="lk-d" style="margin:var(--s3) 0 0">Showing leaders ticked for this login.</p>';
+  h += '<p class="lk-d" style="margin:var(--s3) 0 0">Notes need a tick. Rows with a lock are not ticked for you.</p>';
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
   return h;
 }
@@ -2794,16 +2815,21 @@ async function renderIdChecks() {
 }
 async function _icRenderTabIc() {
   const h = _here();
-  if (!_IC.data) setApp(shell(_icFrame(_skel(''))));
+  if (!_IC.data || !_IC.ov) setApp(shell(_icFrame(_skel(''))));
   else setApp(shell(_icFrame(_icListHtml(_IC.data, S.user.role === 'admin'))));
   let d;
-  try { d = await _icGet('/id-checks'); } catch (e) { if (_still(h) && _IC.tab === 'ic') setApp(shell(_icFrame(`<div class="card lk-d">${esc(e.message || 'Could not load.')}</div>`))); return; }
+  try { [d] = await Promise.all([_icGet('/id-checks'), _icLoadOv()]); } catch (e) { if (_still(h) && _IC.tab === 'ic') setApp(shell(_icFrame(`<div class="card lk-d">${esc(e.message || 'Could not load.')}</div>`))); return; }
   _IC.data = d;
   if (_still(h) && _IC.tab === 'ic') setApp(shell(_icFrame(_icListHtml(d, S.user.role === 'admin'))));
 }
 // Admin: open Youth Setup > Modules at the ID Checks start date field.
 function _icSetStart() { _setupOpen = { modules: true }; switchAdminTab('youthsetup', 'setup-idchecks-start'); }
-function _icOpenLeader(id) { _IC.leaderId = id; _IC.leader = null; go('idcheck-leader'); }
+// A locked row (not ticked for this login) only toasts: no call, no navigation (spec 4.2).
+function _icOpenLeader(id) {
+  const r = _icRows(_IC.data).find((x) => x.id === id);
+  if (r && !r.ticked) { toast('Notes need a tick for you. Ask the admin.'); return; }
+  _IC.leaderId = id; _IC.leader = null; go('idcheck-leader');
+}
 // "Last time" for one question: the newest OTHER check (finished or not) where it was ticked or has a note.
 function _icLastTime(entries, currentId, qKey) {
   const list = (entries || []).filter((e) => e.kind === 'check' && e.id !== currentId)

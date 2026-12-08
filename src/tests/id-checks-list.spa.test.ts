@@ -4,59 +4,139 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icLastTime', '_icEntryBody', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
-const CONSTS = ['_IC', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
+const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icQuadsOf', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
-  const scope = { fmtDay: (v: string) => 'D:' + v, icS: (k: string) => '<i>' + k + '</i>', S: { user: { id: 'u1', role: 'oversight' } }, ...env };
+  const bands: Record<string, number[]> = { g79: [7, 8, 9], b79: [7, 8, 9], g1012: [10, 11, 12], b1012: [10, 11, 12] };
+  const scope = { fmtDay: (v: string) => 'D:' + v, icS: (k: string) => '<i>' + k + '</i>', S: { user: { id: 'u1', role: 'oversight' } },
+    quadGrades: (q: string) => bands[q] || [], quadGender: (q: string) => (q[0] === 'g' ? 'female' : q[0] === 'b' ? 'male' : null), ...env };
   const src = FNS.map((n) => extractFn(HTML, n)).join('\n');
   return new Function('__env', `with (__env) { ${CONSTS}\n${src}\n return { ${FNS.join(', ')}, _IC }; }`)(scope) as Record<string, any>;
 }
 const F = load();
 
+// An overview row (GET /id-checks/overview) and a list row (GET /id-checks).
+const ov = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], groups: ['g79'], ticked: true, lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: false, oversight: [], ...o });
 const row = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: null, ...o });
 const list = (leaders: any[], cycleStart = '2026-10-01') => ({ leaders, questions: [], rhythm: { cycleStart, intervalMonths: 4 }, today: '2026-10-30' });
+/** Paint the list with these overview rows, the group button and the list reply. */
+function paint(ovRows: any[], opts: { group?: string; admin?: boolean; listRows?: any[]; cycleStart?: string; f?: Record<string, any> } = {}) {
+  const f = opts.f || F;
+  f._IC.ov = { leaders: ovRows, rhythm: { cycleStart: '2026-10-01', intervalMonths: 4 }, today: '2026-10-30', viewerQuad: null };
+  f._IC.group = opts.group || 'all';
+  return f._icListHtml(list(opts.listRows || [], opts.cycleStart ?? '2026-10-01'), !!opts.admin);
+}
 
-describe('list page', () => {
-  it('L3-8 (C13): the footer says the list is the leaders ticked for this login, with or without rows', () => {
-    expect(F._icListHtml(list([row()]), false)).toContain('Showing leaders ticked for this login.');
-    expect(F._icListHtml(list([]), true)).toContain('Showing leaders ticked for this login.');
+describe('list page (all leaders)', () => {
+  it('the footer explains the lock, and the old wording is gone', () => {
+    for (const admin of [false, true]) {
+      const h = paint([ov()], { admin });
+      expect(h).toContain('Notes need a tick. Rows with a lock are not ticked for you.');
+      expect(h).not.toContain('Showing leaders ticked for this login.');
+    }
+  });
+  it('the list body draws no heading of its own (the frame draws the one)', () => {
+    expect(paint([ov()])).not.toContain('class="sh"');
   });
   it('one pill per status', () => {
     const want: Record<string, string> = {
       overdue: '<span class="pill bad">Overdue</span>', dueSoon: '<span class="pill warn">Due soon</span>',
       never: '<span class="pill neutral">Never</span>', onTrack: '<span class="pill ok">On track</span>',
     };
-    for (const [st, pill] of Object.entries(want)) expect(F._icListHtml(list([row({ status: st })]), false), st).toContain(pill);
+    for (const [st, pill] of Object.entries(want)) expect(paint([ov({ status: st })]), st).toContain(pill);
   });
-  it('an unfinished check adds an In progress pill beside the status pill', () => {
-    const h = F._icListHtml(list([row({ status: 'overdue', inProgress: { entryId: 'e1', authorName: 'Codeman', mine: false } })]), false);
+  it('an open check adds In progress; the group pill and the Last check line show', () => {
+    const h = paint([ov({ status: 'overdue', inProgress: true })]);
     expect(h).toContain('<span class="pill bad">Overdue</span><span class="pill info">In progress</span>');
-    expect(F._icListHtml(list([row()]), false)).not.toContain('In progress');
+    expect(paint([ov()])).not.toContain('In progress');
+    expect(paint([ov()])).toContain('<span class="ic-pill">JG</span>');
+    expect(paint([ov()])).toContain('Last check D:2026-10-16');
+    expect(paint([ov({ lastCheckOn: null, status: 'never' })])).toContain('Never checked');
+    expect(paint([ov({ lastCheckOn: null })])).not.toContain('Last check');
+    expect(paint([ov()])).not.toContain('Due ');
   });
-  it('meta line: Last check and Due, no Last check part when never checked', () => {
-    expect(F._icListHtml(list([row()]), false)).toContain('Last check D:2026-10-16 · Due D:2027-02-15');
-    const h = F._icListHtml(list([row({ lastCheckOn: null, status: 'never' })]), false);
-    expect(h).toContain('>Due D:2027-02-15<');
-    expect(h).not.toContain('Last check');
+  it('a leader on two groups shows both pills; initials chips come from the overview, mine highlighted', () => {
+    const h = paint([ov({ groups: ['g79', 'g1012'], oversight: [{ userId: 'u1', initials: 'OC', name: 'Ovie Codeman' }, { userId: 'u2', initials: 'RD', name: 'Ree Dummyton' }] })]);
+    expect(h).toContain('<span class="ic-pill">JG</span> <span class="ic-pill">SG</span>');
+    expect(h).toContain('<span class="ic-chip me" title="Ovie Codeman">OC</span>');
+    expect(h).toContain('<span class="ic-chip" title="Ree Dummyton">RD</span>');
   });
-  it('empty states per role; Assign leaders only for an admin', () => {
-    const o = F._icListHtml(list([]), false), a = F._icListHtml(list([]), true);
-    expect(o).toContain('No leaders are ticked for you yet. Ask the admin.');
-    expect(a).toContain('No leaders are ticked for you yet. Use Assign leaders below.');
-    expect(o).not.toContain('Assign leaders');
-    expect(a).toMatch(/onclick="go\('idcheck-grid'\)">Assign leaders</);
+  it('ticked row opens; unticked row is aria-disabled with a lock', () => {
+    const h = paint([ov({ id: 'a', name: 'Ticked Sample' }), ov({ id: 'b', name: 'Locked Sample', ticked: false })]);
+    const [t, l] = h.split('<div class="card rc').slice(1);
+    expect(t).not.toContain('aria-disabled');
+    expect(t).not.toContain('ic-lock');
+    expect(l).toContain('aria-disabled="true"');
+    expect(l).toContain('ic-lock');
+    expect(l).toContain('onclick="_icOpenLeader(&quot;b&quot;)"'); // still fires the toast
+    expect(l).not.toContain("go('idcheck-leader')");
   });
-  it('no start date: a plain note for oversight, a Set the start date button for admin, never-checked reads Due now', () => {
-    const o = F._icListHtml(list([row(), row({ id: 'l2', lastCheckOn: null, status: 'never', dueOn: '2026-10-30' })], ''), false);
-    expect(o).toContain('No start date is set yet, so due dates count from each last check.');
-    expect(o).not.toContain('_icSetStart');
-    expect(o).toContain('>Due now<');
-    expect(o).toContain('Last check D:2026-10-16 · Due D:2027-02-15');
-    const a = F._icListHtml(list([row()], ''), true);
-    expect(a).toContain('onclick="_icSetStart()">Set the start date<');
-    expect(F._icListHtml(list([row()]), true)).not.toContain('start date');
-    expect(F._icListHtml(list([row({ lastCheckOn: null, status: 'never' })]), false)).toContain('>Due D:2027-02-15<');
+  it('name uses the ellipsis class (60 characters never wrap)', () => {
+    expect(paint([ov({ name: 'W'.repeat(60) })])).toContain('class="lk-nm rc-go ic-nm"');
+  });
+  it('group filter keeps only matching rows; a leader with no groups shows only under All', () => {
+    const rows = [ov({ id: 'a', name: 'Aaa', groups: ['g79'] }), ov({ id: 'b', name: 'Bbb', groups: ['b1012'] }), ov({ id: 'c', name: 'Ccc', groups: [] }), ov({ id: 'd', name: 'Ddd', groups: ['g79', 'g1012'] })];
+    const names = (g: string) => [...paint(rows, { group: g }).matchAll(/>(?:<span class="ic-lock"[^>]*>[^<]*<\/span> )?([ABCD]{1}[a-z]{2})<\/button>/g)].map((m) => m[1]);
+    expect(names('all')).toEqual(['Aaa', 'Bbb', 'Ccc', 'Ddd']);
+    expect(names('g79')).toEqual(['Aaa', 'Ddd']);
+    expect(names('g1012')).toEqual(['Ddd']);
+    expect(names('b79')).toEqual([]);
+  });
+  it('empty roster: a plain card, never undefined or NaN', () => {
+    expect(paint([])).toContain('No leaders yet.');
+    expect(paint([ov({ groups: ['b79'] })], { group: 'g79' })).toContain('No leaders in this group.');
+    for (const h of [paint([]), paint([ov()], { cycleStart: '' })]) { expect(h).not.toContain('undefined'); expect(h).not.toContain('NaN'); }
+  });
+  it('Assign leaders only for an admin', () => {
+    expect(paint([ov()], { admin: false })).not.toContain('Assign leaders');
+    expect(paint([ov()], { admin: true })).toMatch(/onclick="go\('idcheck-grid'\)">Assign leaders</);
+  });
+  it('no start date: a plain note for oversight, a Set the start date button for admin', () => {
+    expect(paint([ov()], { cycleStart: '' })).toContain('No start date is set yet, so due dates count from each last check.');
+    expect(paint([ov()], { cycleStart: '' })).not.toContain('_icSetStart');
+    expect(paint([ov()], { cycleStart: '', admin: true })).toContain('onclick="_icSetStart()">Set the start date<');
+    expect(paint([ov()], { admin: true })).not.toContain('start date');
+  });
+});
+
+describe('IA-78 merge', () => {
+  it('appends exactly the list leader missing from the overview, ticked, with its own group pill', () => {
+    const merged = F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' }), row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11], status: 'overdue', inProgress: { entryId: 'e', authorName: 'x', mine: true } })]);
+    expect(merged.map((r: any) => r.id)).toEqual(['a', 'z']);
+    expect(merged[1]).toMatchObject({ id: 'z', ticked: true, groups: ['b1012'], status: 'overdue', inProgress: true, ia78: true });
+    expect(F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' })])).toHaveLength(1);
+  });
+  it('the merged row shows on the ID Checks tab even though the quad oversight group button is another group', () => {
+    const h = paint([ov({ id: 'a', groups: ['g79'] })], { group: 'g79', listRows: [row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11] })] });
+    expect(h).toContain('Snr Sample');
+    expect(h).toContain('<span class="ic-pill">SB</span>');
+  });
+  it('a leader with no gender or grades gets no group pill', () => {
+    expect(F._icMergeIa78([], [row({ id: 'n', gender: null, grades: [] })])[0].groups).toEqual([]);
+  });
+});
+
+describe('_icOpenLeader', () => {
+  const run = (rows: any[], id: string) => {
+    const toasts: string[] = [], gos: string[] = [], calls: string[] = [];
+    const f = load({ toast: (m: string) => toasts.push(m), go: (p: string) => gos.push(p), API: { get: (p: string) => { calls.push(p); return Promise.resolve({}); } } });
+    f._IC.ov = { leaders: rows }; f._IC.data = list([]); f._IC.group = 'all';
+    f._icOpenLeader(id);
+    return { toasts, gos, calls, f };
+  };
+  it('a locked row toasts the exact text and makes no call and no navigation', () => {
+    const r = run([ov({ id: 'b', ticked: false })], 'b');
+    expect(r.toasts).toEqual(['Notes need a tick for you. Ask the admin.']);
+    expect(r.gos).toEqual([]);
+    expect(r.calls).toEqual([]);
+    expect(r.f._IC.leaderId).toBeNull();
+  });
+  it('a ticked row opens the leader page', () => {
+    const r = run([ov({ id: 'a' })], 'a');
+    expect(r.toasts).toEqual([]);
+    expect(r.gos).toEqual(['idcheck-leader']);
+    expect(r.f._IC.leaderId).toBe('a');
   });
 });
 
@@ -172,7 +252,7 @@ describe('escaping', () => {
   it('every name in the output goes through esc()', () => {
     const bad = '<b>x</b>';
     const outs = [
-      F._icListHtml(list([row({ name: bad })]), false),
+      (F._IC.ov = { leaders: [ov({ name: bad, oversight: [{ userId: 'u9', initials: bad, name: bad }] })] }, F._IC.group = 'all', F._icListHtml(list([]), false)),
       F._icLeaderHtml({ ...leaderData([chk({ authorName: bad, mine: false, authorId: 'u2', content: { answers: { faith01: { asked: true, note: bad } }, nextTime: bad } }), chk({ id: 'n', kind: 'note', content: { text: bad } })]), leader: { id: 'l1', name: bad } }, 'u1'),
     ];
     for (const h of outs) { expect(h).not.toContain(bad); expect(h).toContain('&lt;b&gt;x&lt;/b&gt;'); }
