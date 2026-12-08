@@ -8173,7 +8173,8 @@ async function renderAdminView(settings, users, history) {
     }
     // L6 N8: a stored role that no longer signs in (e.g. a Grade login) shows as Retired, with nothing to press.
     const retired = users.filter((u) => !roleOrder.includes(u.role));
-    if (retired.length) body += `<div class="role-group"><div class="role-group-header">Retired (${retired.length})</div>${retired.map(_accRowHtml).join('')}</div>`;
+    // AR-1: Retired starts folded; a native <details>, no open attribute, no state to keep.
+    if (retired.length) body += `<details class="role-group"><summary class="role-group-header">Retired (${retired.length})</summary>${retired.map(_accRowHtml).join('')}</details>`;
   }
 
   if (_adminTab === 'loginActivity') {
