@@ -211,3 +211,27 @@ describe('the block itself', () => {
     expect(block).not.toMatch(/'[^'\n]*\b\w+'[a-z]+\b[^'\n]*'/);
   });
 });
+
+describe('renderIdCheckLifegroups late replies (review S1)', () => {
+  it('drops a reply whose term no longer matches, however the fetches resolve', async () => {
+    const pending: Array<{ url: string; resolve: (v: unknown) => void }> = [];
+    const painted: string[] = [];
+    const env = {
+      S: { user: { role: 'admin' } }, _icMine: () => {}, _here: () => ({}), _still: () => true, _isQO: () => false,
+      setApp: (h: string) => painted.push(h), shell: (h: string) => h, _icFrame: (h: string) => h, _skel: () => 'skel',
+      _icLoadOv: () => Promise.resolve(null), esc: (s: string) => s,
+      _icGet: (url: string) => new Promise((resolve) => pending.push({ url, resolve })),
+      _icLgHtml: (d: { tag: string }) => 'matrix:' + d.tag,
+    };
+    const src = extractFn(HTML, 'renderIdCheckLifegroups');
+    const { _IC, renderIdCheckLifegroups } = new Function('__env', `with (__env) { ${CONSTS}\n${src}\n return { _IC, renderIdCheckLifegroups }; }`)(env) as any;
+    _IC.tab = 'lg'; _IC.group = 'all'; _IC.lg = { by: null, data: null };
+    _IC.lgTerm = 'previous'; const first = renderIdCheckLifegroups();
+    _IC.lgTerm = 'current'; const second = renderIdCheckLifegroups();
+    expect(pending.map((p) => p.url.includes('term=previous'))).toEqual([true, false]);
+    pending[1]!.resolve({ tag: 'current' }); await second; // the newest answers first
+    pending[0]!.resolve({ tag: 'previous' }); await first; // the stale one lands last
+    expect(painted[painted.length - 1]).toBe('matrix:current');
+    expect(_IC.lg.data.tag).toBe('current');
+  });
+});

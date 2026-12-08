@@ -89,7 +89,7 @@ export interface IdCheckService {
 export function makeIdCheckService(deps: {
   repo: IIdCheckRepository; leaders: ILeaderRepository; users: IUserRepository; connections: IConnectionRepository;
   students: IStudentRepository; settings: ISettingsRepository; now?: () => Date;
-  // Lane B (Lifegroups tab): optional so older constructions compile; lifegroups() throws 'not wired' when one is missing (the container passes all four).
+  // Lane B (Lifegroups tab): optional so older constructions compile; lifegroups() answers NotFoundError('Not built yet') when one is missing (the container passes all four).
   lifegroupLeaderAttendance?: ILifegroupLeaderAttendanceRepository; lifegroups?: ILifegroupRepository;
   lifegroupWeeks?: ILifegroupWeekRepository; sessions?: IServiceSessionRepository;
 }): IdCheckService {
