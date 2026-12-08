@@ -244,7 +244,7 @@ describe('S-1 / D7: the last refused result comes back from the server after you
     const h = await setup(); await pushed(h);
     const a = await h.link.insertAction(rep(G1));
     await finish(h, a.id, 'refused');
-    expect((await grp(h, G1)).lastRefused).toEqual({ id: a.id, type: 'submitReport', status: 'refused', reason: 'report-exists' });
+    expect((await grp(h, G1)).lastRefused).toEqual({ id: a.id, type: 'submitReport', status: 'refused', reason: 'report-exists', at: expect.any(String) });
     expect((await grp(h, G2)).lastRefused).toBeUndefined();
     const b = await h.link.insertAction(rep(G1, '2026-10-15'));
     await finish(h, b.id, 'sent');
