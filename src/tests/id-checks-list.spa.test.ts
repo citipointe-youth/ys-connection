@@ -32,7 +32,7 @@ describe('list page (all leaders)', () => {
   it('the footer explains the lock, and the old wording is gone', () => {
     for (const admin of [false, true]) {
       const h = paint([ov()], { admin });
-      expect(h).toContain('Notes need a tick. Rows with a lock are not ticked for you.');
+      expect(h).toContain(admin ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick. Rows with a lock are not ticked for you.');
       expect(h).not.toContain('Showing leaders ticked for this login.');
     }
   });
@@ -51,10 +51,10 @@ describe('list page (all leaders)', () => {
     expect(h).toContain('<span class="pill bad">Overdue</span><span class="pill info">In progress</span>');
     expect(paint([ov()])).not.toContain('In progress');
     expect(paint([ov()])).toContain('<span class="ic-pill">JG</span>');
-    expect(paint([ov()])).toContain('Last check D:2026-10-16');
-    expect(paint([ov({ lastCheckOn: null, status: 'never' })])).toContain('Never checked');
+    expect(paint([ov()])).toContain('Last check D:2026-10-16 · Due D:2027-02-15');
+    expect(paint([ov({ lastCheckOn: null, status: 'never' })])).toContain('Due now');
+    expect(paint([ov({ lastCheckOn: null, status: 'never' })])).not.toContain('Never checked');
     expect(paint([ov({ lastCheckOn: null })])).not.toContain('Last check');
-    expect(paint([ov()])).not.toContain('Due ');
   });
   it('a leader on two groups shows both pills; initials chips come from the overview, mine highlighted', () => {
     const h = paint([ov({ groups: ['g79', 'g1012'], oversight: [{ userId: 'u1', initials: 'OC', name: 'Ovie Codeman' }, { userId: 'u2', initials: 'RD', name: 'Ree Dummyton' }] })]);
@@ -84,7 +84,8 @@ describe('list page (all leaders)', () => {
     expect(names('b79')).toEqual([]);
   });
   it('empty roster: a plain card, never undefined or NaN', () => {
-    expect(paint([])).toContain('No leaders yet.');
+    expect(paint([], { admin: true })).toContain('No leaders yet.');
+    expect(paint([])).toContain('No leaders are ticked for you yet. Ask the admin.');
     expect(paint([ov({ groups: ['b79'] })], { group: 'g79' })).toContain('No leaders in this group.');
     for (const h of [paint([]), paint([ov()], { cycleStart: '' })]) { expect(h).not.toContain('undefined'); expect(h).not.toContain('NaN'); }
   });
@@ -131,6 +132,14 @@ describe('_icOpenLeader', () => {
     expect(r.gos).toEqual([]);
     expect(r.calls).toEqual([]);
     expect(r.f._IC.leaderId).toBeNull();
+  });
+  it('the admin is told to tick themselves, still no call and no navigation', () => {
+    const f = load({ S: { user: { id: 'u1', role: 'admin' } }, toast: (m: string) => toasts.push(m), go: (p: string) => gos.push(p) });
+    const toasts: string[] = [], gos: string[] = [];
+    f._IC.ov = { leaders: [ov({ id: 'b', ticked: false })] }; f._IC.data = list([]); f._IC.group = 'all';
+    f._icOpenLeader('b');
+    expect(toasts).toEqual(['Not ticked for you. Tick yourself in Assign leaders.']);
+    expect(gos).toEqual([]);
   });
   it('an id missing from the rows is treated as locked (fails closed)', () => {
     const r = run([ov({ id: 'a' })], 'nope');

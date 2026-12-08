@@ -130,9 +130,9 @@ describe('_icGiftsHtml', () => {
     for (const g of GIFTS) expect(h).toContain(g.name.replace('&', '&amp;'));
     for (const t of ['LOVE', 'WORD', 'POWER', 'OTHER']) expect(h).toContain('>' + t + '<');
   });
-  it('the footer is Held (P+S); a zero is plain: no red class, no missing label', () => {
+  it('the footer is Held (primary + secondary); a zero is plain: no red class, no missing label', () => {
     const h = html(OV, GL);
-    expect(h).toContain('Held (P+S)');
+    expect(h).toContain('Held (primary + secondary)');
     expect(h).not.toMatch(/ic-zero|missing|ic-lg-r|var\(--bad\)/);
     expect(h).toMatch(/<td>0<\/td>/);
   });

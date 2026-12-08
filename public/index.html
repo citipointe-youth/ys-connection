@@ -1186,11 +1186,14 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-chip{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 4px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700;line-height:1;vertical-align:middle}
 .ic-chip.me{background:var(--accent-tint);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .ic-chips{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
-.ic-pill{display:inline-block;padding:1px 6px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700}
+.ic-pill{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700}
 .ic-nm{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ic-lock{opacity:.6}
-.ic-mx{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;max-width:100%}
-.ic-mx table{min-width:max-content;border-collapse:separate;border-spacing:0}
+.ic-nm[aria-disabled]{color:var(--ink-3)}
+.ic-mx{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;max-width:100%;display:flex}
+.ic-mx::after{content:'';flex:0 0 14px;margin-left:-14px;position:sticky;right:0;pointer-events:none;z-index:2;background:linear-gradient(to left,var(--surface),transparent)} /* right-edge scroll cue: sticks to the visible edge */
+.ic-mx .ic-nm{font-size:var(--f-13);font-weight:600}
+.ic-mx table{flex:none;min-width:max-content;border-collapse:separate;border-spacing:0}
 .ic-mx th,.ic-mx td{padding:6px 8px;border-bottom:1px solid var(--line);font-size:var(--f-12);text-align:center;vertical-align:middle}
 .ic-mx th:first-child,.ic-mx td:first-child{position:sticky;left:0;z-index:1;width:132px;min-width:132px;max-width:132px;background:var(--surface);text-align:left}
 .ic-mx thead th{background:var(--surface);font-weight:700;color:var(--ink-2)}
@@ -1199,18 +1202,23 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-c-love{color:var(--ic-love)}.ic-c-word{color:var(--ic-word)}.ic-c-power{color:var(--ic-power)}.ic-c-other{color:var(--ic-other)}
 .ic-t-love{color:var(--ic-love);background:var(--ic-love-bg)}.ic-t-word{color:var(--ic-word);background:var(--ic-word-bg)}
 .ic-t-power{color:var(--ic-power);background:var(--ic-power-bg)}.ic-t-other{color:var(--ic-other);background:var(--ic-other-bg)}
-.ic-gm{display:inline-block;width:12px;height:12px;vertical-align:middle}
+.ic-gm{display:inline-block;width:16px;height:16px;vertical-align:middle}
+.ic-lg-g,.ic-lg-a,.ic-lg-r{box-shadow:inset 0 0 0 1px var(--surface)}
+.ic-lgx th:nth-child(2),.ic-lgx td:nth-child(2){border-right:2px solid var(--line)}
 .ic-lg-g{background:var(--ok-bg);color:var(--ok)}
 .ic-lg-a{background:var(--warn-bg);color:var(--warn)}
 .ic-lg-r{background:var(--bad-bg);color:var(--bad)}
 .ic-lg-visit{font-style:italic;color:var(--ink-2)}
 .ic-gp{margin:var(--s2) 0}
+.ic-gp-f::after{content:'';flex:none;margin-left:auto;width:7px;height:7px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(45deg) translateY(-2px)}
+.ic-gp-f[aria-expanded="true"]::after{transform:rotate(-135deg)}
 .ic-gp-f{display:flex;flex-wrap:wrap;gap:4px;align-items:center;width:100%;min-height:32px;padding:4px 8px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);text-align:left;cursor:pointer}
 .ic-gp-t{display:inline-block;padding:2px 8px;border-radius:999px;font-size:var(--f-12);font-weight:600}
 .ic-gp-panel{margin-top:var(--s2);padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
 .ic-gp-panel[hidden]{display:none}
 .ic-gp-h{margin:var(--s2) 0 4px;font-size:var(--f-12);font-weight:700;letter-spacing:.04em;color:var(--ink-2)}
 .ic-gp-c[aria-pressed="true"]{font-weight:600;border-color:currentColor}
+.ic-gp-c[aria-pressed="true"]::before{content:"\2713\a0"}
 .ic-gp-c:disabled{opacity:.55;cursor:default}
 .ic-gp-c .lk-d{margin-left:6px;font-size:var(--f-12)}
 .ic-gx .ic-th{max-height:none;padding:0;border:0;background:none;font:inherit;font-size:11px;font-weight:600;line-height:1.2;cursor:pointer}
@@ -1224,12 +1232,15 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-gby{margin:0 0 var(--s2)}
 .ic-lgctl{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
 .ic-lgctl .gs-seg{margin:var(--s1) 0}
+.ic-lgctl .gs-seg+.gs-seg{margin-left:var(--s4)}
 .ic-lgctl button:disabled{opacity:.45;cursor:default}
 .ic-lgn{display:block;max-width:100%;padding:0;border:0;background:none;font:inherit;font-size:var(--f-13);font-weight:600;color:var(--ink);text-align:left;cursor:pointer}
 .ic-lgs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:2px}
 .ic-lgc{min-width:84px}
 .ic-lgh{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:84px;padding:0;border:0;background:none;font:inherit;font-size:var(--f-12);font-weight:700;line-height:1.2;color:inherit;text-align:center;word-break:break-word;cursor:pointer}
 .ic-mx tfoot td{font-weight:600;color:var(--ink-2);border-bottom:0;background:var(--surface)}
+@media(min-width:600px){.ic-lgh{-webkit-line-clamp:3}}
+@media(min-width:1024px){.ic-mx th:first-child,.ic-mx td:first-child{width:220px;min-width:220px;max-width:220px}}
 /* ── END LEADERS DISCIPLESHIP CSS ── */
 </style>
 </head>
@@ -2763,15 +2774,15 @@ function _icListHtml(data, isAdmin) {
   if (!rh.cycleStart) h += isAdmin
     ? `<div class="card" style="margin-bottom:var(--s3)"><div class="lk-d">No start date is set, so due dates count from each leader's last check.</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="_icSetStart()">Set the start date</button></div>`
     : '<p class="lk-d" style="margin:0 0 var(--s3)">No start date is set yet, so due dates count from each last check.</p>';
-  if (!rows.length) h += `<div class="card lk-d">${_IC.group === 'all' ? 'No leaders yet.' : 'No leaders in this group.'}</div>`;
+  if (!rows.length) h += `<div class="card lk-d">${_IC.group !== 'all' ? 'No leaders in this group.' : isAdmin ? 'No leaders yet.' : 'No leaders are ticked for you yet. Ask the admin.'}</div>`;
   for (const [i, l] of rows.entries()) {
     const pills = (l.groups || []).map((g) => '<span class="ic-pill">' + esc(_IC_GROUPS[g] ? _IC_GROUPS[g].short : g) + '</span>').join(' ');
-    const lead = [pills, _icChips(l.id)].filter(Boolean).join(' '), meta = l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) : 'Never checked';
+    const lead = [pills, _icChips(l.id)].filter(Boolean).join(' '), meta = l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) + ' · Due ' + fmtDay(l.dueOn) : 'Due now';
     h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go ic-nm"${l.ticked ? '' : ' aria-disabled="true"'} onclick="_icOpenLeader(${_icJs(l.id)})">${l.ticked ? '' : '<span class="ic-lock" aria-hidden="true">🔒</span> '}${esc(l.name)}</button>`
       + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div>`
       + `<div class="lk-d" style="margin-top:var(--s1)">${lead}${lead ? ' ' : ''}${esc(meta)}</div></div>`;
   }
-  h += '<p class="lk-d" style="margin:var(--s3) 0 0">Notes need a tick. Rows with a lock are not ticked for you.</p>';
+  h += '<p class="lk-d" style="margin:var(--s3) 0 0">' + (isAdmin ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick. Rows with a lock are not ticked for you.') + '</p>';
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
   return h;
 }
@@ -2836,7 +2847,7 @@ function _icSetStart() { _setupOpen = { modules: true }; switchAdminTab('youthse
 // A locked row (not ticked for this login) only toasts: no call, no navigation (spec 4.2).
 function _icOpenLeader(id) {
   const r = _icRows(_IC.data).find((x) => x.id === id);
-  if (!r || !r.ticked) { toast('Notes need a tick for you. Ask the admin.'); return; }
+  if (!r || !r.ticked) { toast(S.user && S.user.role === 'admin' ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick for you. Ask the admin.'); return; }
   _IC.leaderId = id; _IC.leader = null; go('idcheck-leader');
 }
 // Gift names and groups come from the static list the server sends in GET /id-checks (one definition, no SPA copy).
@@ -2976,7 +2987,7 @@ function _icGiftInner(qKey, ans, open, last) {
         + ' onclick="_icPick(' + _icJs(qKey) + ', ' + _icJs(g.key) + ')">' + esc(g.name) + (blocked ? ' <span class="lk-d">' + esc(pair.word) + '</span>' : '') + '</button>';
     }
   }
-  return h + '</div>';
+  return h + '<button type="button" class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="_icGiftOpen(' + _icJs(qKey) + ')">Done</button></div>';
 }
 function _icGiftPaintAll(focusId) {
   const ed = _IC.ed;
@@ -3452,9 +3463,9 @@ function _icGiftGrp(key) {
 }
 // One dot: p filled, s half, k dashed circle; ring = a dashed ring around it. An empty label hides it from screen readers (the legend says it in words).
 function _icGiftSvg(state, ring, grp, label) {
-  const c = 'cx="6" cy="6" r="3"', st = 'fill="none" stroke="currentColor" stroke-width="1.2"';
+  const c = 'cx="6" cy="6" r="4.5"', st = 'fill="none" stroke="currentColor" stroke-width="1.4"';
   const body = state === 'p' ? '<circle ' + c + ' fill="currentColor"/>'
-    : state === 's' ? '<circle ' + c + ' ' + st + '/><path d="M6 3a3 3 0 0 1 0 6z" fill="currentColor"/>'
+    : state === 's' ? '<circle ' + c + ' ' + st + '/><path d="M6 1.5a4.5 4.5 0 0 1 0 9z" fill="currentColor"/>'
     : '<circle ' + c + ' ' + st + ' stroke-dasharray="2 1.5"/>';
   return '<svg class="ic-gm ic-c-' + grp + '" viewBox="0 0 12 12" ' + (label ? 'role="img" aria-label="' + label + '"' : 'aria-hidden="true"') + '>' + body
     + (ring ? '<circle cx="6" cy="6" r="5.3" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 1.5"/>' : '') + '</svg>';
@@ -3519,7 +3530,7 @@ function _icGiftsHtml(d) {
     t += '<tr' + cls + '><td>' + (r.p ? '<button type="button" class="lk-nm rc-go ic-nm" onclick="_icGiftBy(' + _icJs('leader') + ', ' + _icJs(r.id) + ')">' + esc(r.name) + '</button>' : '<span class="ic-nm">' + esc(r.name) + '</span>')
       + _icChips(r.id) + (r.p ? '' : '<div class="lk-d">no answers yet</div>') + '</td>' + v.cols.map((g) => '<td>' + _icGiftMark(r.p, g.key) + '</td>').join('') + '</tr>';
   }
-  t += '</tbody><tfoot><tr><td>Held (P+S)</td>' + v.cols.map((g) => '<td>' + held[g.key] + '</td>').join('') + '</tr></tfoot>';
+  t += '</tbody><tfoot><tr><td>Held (primary + secondary)</td>' + v.cols.map((g) => '<td>' + held[g.key] + '</td>').join('') + '</tr></tfoot>';
   return h + '<div class="ic-mx ic-gx"><table>' + t + '</table></div>';
 }
 function _icGiftPaint() { if (_IC.tab === 'gifts') setApp(shell(_icFrame(_icGiftsHtml(_IC.gfd)))); }
@@ -3589,9 +3600,9 @@ function _icLgHtml(data) {
       + _icLgTd(l.overall.attended, l.overall.met)
       + v.lifegroups.map((g) => byGroup[g.id] ? _icLgTd(byGroup[g.id].attended, byGroup[g.id].met) : '<td></td>').join('') + '</tr>';
   }
-  t += '</tbody><tfoot><tr><td>On roll / average</td><td></td>' + v.lifegroups.map((g) => '<td>' + esc(_icLgFoot(g)) + '</td>').join('') + '</tr></tfoot>';
-  h += '<div class="ic-mx"><table>' + t + '</table></div>';
-  h += '<p class="lk-d" style="margin:var(--s2) 0 0">Each cell is weeks attended / weeks the group met.' + (v.lifegroups.some((g) => g.visiting) ? ' Grey italic groups were visited from another group.' : '') + '</p>';
+  t += '</tbody><tfoot><tr><td>Leaders on roll / average at a meeting</td><td></td>' + v.lifegroups.map((g) => '<td>' + esc(_icLgFoot(g)) + '</td>').join('') + '</tr></tfoot>';
+  h += '<div class="ic-mx ic-lgx"><table>' + t + '</table></div>';
+  h += '<p class="lk-d" style="margin:var(--s2) 0 0">Each cell is weeks attended / weeks the group met. Footer: leaders on the roll / average leaders at a meeting.' + (v.lifegroups.some((g) => g.visiting) ? ' Grey italic groups were visited from another group.' : '') + '</p>';
   return h;
 }
 // One matrix cell: attended/met, coloured; empty when the group never met while the leader was on the roll.
