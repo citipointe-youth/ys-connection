@@ -2183,10 +2183,12 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         // M1: a second coordinator or a double tap may have changed things since the plan: lock, seats and leaders are read again per write.
         const fresh = await bus.getRunByDate(run.serviceDate);
         if (fresh && lockActive(fresh)) throw lockConflict(fresh);
-        const car = (await bus.listRunVehicles(run.id)).find((x) => x.id === p.carId);
-        if (!car || !car.running || car.locked || car.leaderIds.length < 1 || (await ridingOf(run.id)).filter((x) => x.runVehicleId === car.id).length >= capacityOf(car.seats, car.leaderIds.length)) continue;
-        const r = await bus.getRunRider(p.studentId); // a pick's id is the rider row id
+        const r = await bus.getRunRider(p.riderId);
         if (!r || r.runId !== run.id || r.notRiding || r.droppedAt || shown.has(r.runVehicleId ?? '')) continue; // no longer in Needs a car
+        // N1: the same guard as the plan (seat, known leader, girl rule, own/locked/bus), read again from the live car
+        const [now, there] = await Promise.all([vehicleViews(run.id), ridingOf(run.id)]);
+        const view = now.find((x) => x.id === p.carId);
+        if (!view || !canTake(view, r.snapGender, there.filter((x) => x.runVehicleId === view.id).length)) continue;
         let row = r;
         if (rvs.some((x) => x.id === r.runVehicleId && isBus(x))) { // off a hidden bus: back to the home address, or skip with none
           const owner = r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! };

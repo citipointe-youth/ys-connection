@@ -141,11 +141,11 @@ type FillCar = GuardCar & { id: string; sort: number; riderGenders: BusGender[] 
 /** Girls first, then the rest; youngest grade first (null last), then name. Each placement is applied virtually before the next.
  *  Per student the car is chosen by: no "1 leader alone with 1 student", then most same-gender students, then most free seats,
  *  then `sort`. No candidate = the student is left out of the result. Placed students are never inputs (they cannot move). */
-export function fillSeats(cars: FillCar[], students: FillStudent[], cap = 50): { studentId: string; carId: string }[] {
+export function fillSeats(cars: FillCar[], students: FillStudent[], cap = 50): { riderId: string; carId: string }[] {
   const state = cars.map((c) => ({ c, genders: [...c.riderGenders] }));
   const rank = (s: FillStudent) => (s.gender === 'female' ? 0 : 1);
   const order = [...students].sort((a, b) => rank(a) - rank(b) || (a.grade ?? 99) - (b.grade ?? 99) || a.name.localeCompare(b.name));
-  const out: { studentId: string; carId: string }[] = [];
+  const out: { riderId: string; carId: string }[] = [];
   for (const s of order) {
     if (out.length >= cap) break;
     const same = (x: (typeof state)[number]) => x.genders.filter((g) => g === s.gender).length;
@@ -155,7 +155,7 @@ export function fillSeats(cars: FillCar[], students: FillStudent[], cap = 50): {
     })[0];
     if (!best) continue;
     best.genders.push(s.gender);
-    out.push({ studentId: s.id, carId: best.c.id });
+    out.push({ riderId: s.id, carId: best.c.id });
   }
   return out;
 }

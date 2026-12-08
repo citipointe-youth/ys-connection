@@ -200,21 +200,21 @@ describe('FL-3 fillSeats', () => {
     expect(fillSeats([car('A')], [])).toEqual([]);
   });
   it('a girl never goes to a car without a female leader; she stays out of the result', () => {
-    expect(fillSeats([car('A', { eligibility: { female: false } })], [st('g', 'female', 9), st('b', 'male', 9)])).toEqual([{ studentId: 'b', carId: 'A' }]);
+    expect(fillSeats([car('A', { eligibility: { female: false } })], [st('g', 'female', 9), st('b', 'male', 9)])).toEqual([{ riderId: 'b', carId: 'A' }]);
   });
   it('null gender and null grade never throw; null grade goes last; girls first, youngest first, then name', () => {
     const r = fillSeats([car('A', { capacity: 2 })], [st('x', null, null), st('b', 'male', 8, 'Bo'), st('g', 'female', 10), st('a', 'male', 8, 'Al')]);
-    expect(r.map((p) => p.studentId)).toEqual(['g', 'a']); // two seats: the girl, then the youngest guy by name
-    expect(fillSeats([car('A')], [st('x', null, null)])).toEqual([{ studentId: 'x', carId: 'A' }]);
+    expect(r.map((p) => p.riderId)).toEqual(['g', 'a']); // two seats: the girl, then the youngest guy by name
+    expect(fillSeats([car('A')], [st('x', null, null)])).toEqual([{ riderId: 'x', carId: 'A' }]);
   });
   it('avoids a single leader alone with one student when another car works', () => {
     const r = fillSeats([car('A', { leaderIds: ['L1'], sort: 0 }), car('B', { leaderIds: ['L2'], sort: 1, riderGenders: ['male', 'male'] })], [st('s', 'male', 9)]);
-    expect(r).toEqual([{ studentId: 's', carId: 'B' }]);
+    expect(r).toEqual([{ riderId: 's', carId: 'B' }]);
   });
   it('prefers the same-gender car, then most free seats, then sort', () => {
-    expect(fillSeats([car('A', { riderGenders: ['female'] }), car('B', { riderGenders: ['male'] })], [st('s', 'male', 9)])).toEqual([{ studentId: 's', carId: 'B' }]);
-    expect(fillSeats([car('A', { capacity: 3, riderGenders: ['male'] }), car('B', { capacity: 5, riderGenders: ['male'] })], [st('s', 'male', 9)])).toEqual([{ studentId: 's', carId: 'B' }]);
-    expect(fillSeats([car('A', { sort: 2 }), car('B', { sort: 1 })], [st('s', 'male', 9)])).toEqual([{ studentId: 's', carId: 'B' }]);
+    expect(fillSeats([car('A', { riderGenders: ['female'] }), car('B', { riderGenders: ['male'] })], [st('s', 'male', 9)])).toEqual([{ riderId: 's', carId: 'B' }]);
+    expect(fillSeats([car('A', { capacity: 3, riderGenders: ['male'] }), car('B', { capacity: 5, riderGenders: ['male'] })], [st('s', 'male', 9)])).toEqual([{ riderId: 's', carId: 'B' }]);
+    expect(fillSeats([car('A', { sort: 2 }), car('B', { sort: 1 })], [st('s', 'male', 9)])).toEqual([{ riderId: 's', carId: 'B' }]);
   });
   it('applies each placement before the next and stops at the cap', () => {
     const many = Array.from({ length: 60 }, (_, i) => st('s' + String(i).padStart(2, '0'), 'male', 9));

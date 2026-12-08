@@ -191,6 +191,19 @@ describe('Fill empty seats', () => {
     expect(out.placed).toBe(0);
     expect(await carOf(f, s1.id)).toBe(a); expect(await carOf(f, s2.id)).toBeNull();
   });
+  it('N1: a girl is not written into a car whose female leader left since the plan', async () => {
+    const f = await busFixture();
+    const a = await f.car('Van', 8, ['L1', 'L2']);
+    const g = await f.rider('s1');
+    const real = f.bus.getRunByDate.bind(f.bus);
+    let calls = 0; // call 1 is the gate, call 2 is the first write
+    f.bus.getRunByDate = async (d: string) => {
+      if (++calls === 2) { const run = (await real(d))!; const rv = (await f.bus.listRunVehicles(run.id)).find((x) => x.id === a)!; await f.bus.saveRunVehicle({ ...rv, leaderIds: ['L1', 'L4'] }); }
+      return real(d);
+    };
+    expect((await f.svc.fillEmptySeats(f.admin)).placed).toBe(0);
+    expect(await carOf(f, g.id)).toBeNull();
+  });
   it('M2: Undo puts a re-homed hidden-bus student back on the bus with the bus address, not their home', async () => {
     const f = await busFixture();
     await f.car('Van', 8, ['L1', 'L2']);
