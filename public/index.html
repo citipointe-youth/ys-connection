@@ -1212,6 +1212,10 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-gp-c{display:inline-flex;align-items:center;min-height:32px;margin:0 8px 8px 0;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .ic-gp-c[aria-pressed="true"]{font-weight:600;border-color:currentColor}
 /* IC-GIFTS CSS */
+.ic-gp-c.ic-c-love{color:var(--ic-love)}.ic-gp-c.ic-c-word{color:var(--ic-word)}.ic-gp-c.ic-c-power{color:var(--ic-power)}.ic-gp-c.ic-c-other{color:var(--ic-other)}
+.ic-gp-c.ic-t-love{background:var(--ic-love-bg)}.ic-gp-c.ic-t-word{background:var(--ic-word-bg)}.ic-gp-c.ic-t-power{background:var(--ic-power-bg)}.ic-gp-c.ic-t-other{background:var(--ic-other-bg)}
+.ic-gp-c:disabled{opacity:.55;cursor:default}
+.ic-gp-c .lk-d{margin-left:6px;font-size:var(--f-12)}
 
 /* ── lane A only: keep three untouched lines between the two sub-blocks ── */
 
@@ -2830,15 +2834,32 @@ function _icOpenLeader(id) {
   if (r && !r.ticked) { toast('Notes need a tick for you. Ask the admin.'); return; }
   _IC.leaderId = id; _IC.leader = null; go('idcheck-leader');
 }
-// "Last time" for one question: the newest OTHER check (finished or not) where it was ticked or has a note.
+// Gift names and groups come from the static list the server sends in GET /id-checks (one definition, no SPA copy).
+function _icGifts() { return (_IC.data && _IC.data.gifts) || []; }
+// A retired or unknown key still prints, as the raw key.
+function _icGiftName(key) { const g = _icGifts().find((x) => x.key === key); return g ? g.name : String(key); }
+function _icPicksText(keys) { return (keys || []).map(_icGiftName).join(', '); }
+// Coloured tags for picked gift keys; an unknown key prints raw in the grey OTHER colour.
+function _icGiftTags(keys) {
+  return (keys || []).map((k) => {
+    const g = _icGifts().find((x) => x.key === k), grp = g && ['love', 'word', 'power'].indexOf(g.group) >= 0 ? g.group : 'other';
+    return '<span class="ic-gp-t ic-t-' + grp + '">' + esc(g ? g.name : k) + '</span>';
+  }).join(' ');
+}
+// "Last time" for one question: the newest OTHER check (finished or not) where it was ticked, has a note or has gift picks.
 function _icLastTime(entries, currentId, qKey) {
   const list = (entries || []).filter((e) => e.kind === 'check' && e.id !== currentId)
     .sort((a, b) => (b.heldOn || '').localeCompare(a.heldOn || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   for (const e of list) {
     const a = ((e.content || {}).answers || {})[qKey];
-    if (a && (a.asked || (a.note || '').trim())) return { on: e.heldOn, note: a.note || '', asked: !!a.asked };
+    if (a && (a.asked || (a.note || '').trim() || (a.picks || []).length)) return { on: e.heldOn, note: a.note || '', asked: !!a.asked, picks: a.picks || [] };
   }
   return null;
+}
+// The editor's Last time line: the picks by name, then the note; a bare tick reads Asked.
+function _icLastLine(last) {
+  const parts = [_icPicksText(last.picks), (last.note || '').trim()].filter(Boolean);
+  return 'Last time (' + fmtDay(last.on) + '): ' + (parts.join('\n') || 'Asked');
 }
 // One entry's content in full (read only): a check's next-time notes first, then each asked question by section.
 function _icEntryBody(e, questions) {
@@ -2847,10 +2868,13 @@ function _icEntryBody(e, questions) {
   let h = (c.nextTime || '').trim() ? `<div class="lk-d" style="font-weight:600">Notes for next time</div><div style="white-space:pre-wrap;margin-bottom:var(--s3)">${esc(c.nextTime)}</div>` : '';
   const ans = c.answers || {};
   for (const sec of questions || []) {
-    const qs = sec.questions.filter((q) => ans[q.key] && (ans[q.key].asked || (ans[q.key].note || '').trim()));
+    const qs = sec.questions.filter((q) => ans[q.key] && _icAnswered(ans[q.key]));
     if (!qs.length) continue;
     h += `<div class="lk-d" style="font-weight:600;margin-top:var(--s2)">${esc(_icSectionTitle(sec))}</div>`;
-    for (const q of qs) h += `<div style="margin:var(--s1) 0"><div>${esc(q.text)}</div><div class="lk-d" style="white-space:pre-wrap">${(ans[q.key].note || '').trim() ? esc(ans[q.key].note) : 'Asked'}</div></div>`;
+    for (const q of qs) {
+      const a = ans[q.key], picks = a.picks || [], noted = !!(a.note || '').trim();
+      h += `<div style="margin:var(--s1) 0"><div>${esc(q.text)}</div>${picks.length ? '<div>' + _icGiftTags(picks) + '</div>' : ''}${noted || !picks.length ? `<div class="lk-d" style="white-space:pre-wrap">${noted ? esc(a.note) : 'Asked'}</div>` : ''}</div>`;
+    }
   }
   return h || '<div class="lk-d">Nothing noted.</div>';
 }
@@ -2928,7 +2952,48 @@ function _icLetGo() { const ed = _IC.ed; if (!ed) return; ed.dead = true; clearT
 function _icEd(o) {
   return Object.assign({ uid: S.user.id, key: _icDraftKey(o.id), leaderId: _IC.leaderId, ver: 0, sentVer: 0, retryN: 0, timer: null, status: '', isNew: false, tok: Math.random().toString(36).slice(2) }, o);
 }
-function _icAnswered(a) { return !!a && (a.asked || !!(a.note || '').trim()); }
+function _icAnswered(a) { return !!a && (a.asked || !!(a.note || '').trim() || (a.picks || []).length > 0); }
+// Gift picker (spec 4.7/4.8): which other gift question a pick may not overlap, and the label that shows on it. Mirrors GIFT_QUESTION_ROLE (the server enforces it too).
+const _IC_GIFTQ = { gifts01: { other: 'gifts02', word: 'Already secondary' }, gifts02: { other: 'gifts01', word: 'Already primary' } };
+// The closed field (tags or Pick gifts) and the panel for one gift question. open = the panel shows. last = _icLastTime or null.
+function _icGiftInner(qKey, ans, open, last) {
+  const picks = ((ans || {})[qKey] || {}).picks || [], pair = _IC_GIFTQ[qKey], held = pair ? (((ans || {})[pair.other] || {}).picks || []) : [], gifts = _icGifts();
+  let h = last ? '<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s1)">' + esc(_icLastLine(last)) + '</div>' : '';
+  h += '<button type="button" class="ic-gp-f" id="ic-gf-' + esc(qKey) + '" aria-expanded="' + !!open + '" onclick="_icGiftOpen(' + _icJs(qKey) + ')">' + (picks.length ? _icGiftTags(picks) : 'Pick gifts') + '</button>';
+  h += '<div class="ic-gp-panel"' + (open ? '' : ' hidden') + '>';
+  for (const [grp, title] of [['love', 'LOVE'], ['word', 'WORD'], ['power', 'POWER'], ['other', 'OTHER']]) {
+    const gs = gifts.filter((g) => g.group === grp && (!g.retired || picks.indexOf(g.key) >= 0)); // a retired gift shows only where it is picked
+    if (!gs.length) continue;
+    h += '<div class="ic-gp-h">' + title + '</div>';
+    for (const g of gs) {
+      const on = picks.indexOf(g.key) >= 0, blocked = !on && held.indexOf(g.key) >= 0;
+      h += '<button type="button" class="ic-gp-c ic-c-' + grp + (on ? ' ic-t-' + grp : '') + '" id="ic-gc-' + esc(qKey) + '-' + esc(g.key) + '" aria-pressed="' + on + '"' + (blocked ? ' disabled' : '')
+        + ' onclick="_icPick(' + _icJs(qKey) + ', ' + _icJs(g.key) + ')">' + esc(g.name) + (blocked ? ' <span class="lk-d">' + esc(pair.word) + '</span>' : '') + '</button>';
+    }
+  }
+  return h + '</div>';
+}
+function _icGiftPaintAll(focusId) {
+  const ed = _IC.ed;
+  if (!ed || typeof document === 'undefined' || !document.querySelectorAll) return;
+  document.querySelectorAll('.ic-gp[data-q]').forEach((el) => {
+    const q = el.getAttribute('data-q');
+    el.innerHTML = _icGiftInner(q, ed.content.answers, ed.gpOpen === q, _icLastTime(((_IC.leader || {}).entries) || [], ed.id, q));
+  });
+  const f = focusId && document.getElementById(focusId);
+  if (f && f.focus) f.focus();
+}
+function _icGiftOpen(qKey) { const ed = _IC.ed; if (!ed || ed.done) return; ed.gpOpen = ed.gpOpen === qKey ? null : qKey; _icGiftPaintAll('ic-gf-' + qKey); }
+// Toggle one gift in a question's picks. Picking ticks Asked like a note does; unticking Asked never clears picks; a gift held in the other of primary/secondary is refused here too.
+function _icPick(qKey, giftKey) {
+  const ed = _IC.ed; if (!ed || ed.done) return;
+  const pair = _IC_GIFTQ[qKey], list = ((ed.content.answers[qKey] || {}).picks || []).slice(), i = list.indexOf(giftKey);
+  if (i < 0 && pair && (((ed.content.answers[pair.other] || {}).picks) || []).indexOf(giftKey) >= 0) return;
+  if (i >= 0) list.splice(i, 1); else list.push(giftKey);
+  const a = _icAns(ed, qKey); a.picks = list;
+  if (list.length && !a.asked) { a.asked = true; const cb = document.getElementById('ic-a-' + qKey); if (cb) cb.checked = true; }
+  _icTouch(ed); _icGiftPaintAll('ic-gc-' + qKey + '-' + giftKey);
+}
 // A check can be finished only once something is asked or noted: an untouched check is never stored as finished.
 function _icHasContent(c) { c = c || {}; return Object.values(c.answers || {}).some(_icAnswered) || !!String(c.nextTime || '').trim(); }
 function _icNew(kind) {
@@ -2983,7 +3048,8 @@ function _icEditHtml(st) {
           <label style="display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;flex:0 0 auto"><input type="checkbox" id="ic-a-${k}"${a.asked ? ' checked' : ''} onchange="_icAsk(${_icJs(q.key)}, this.checked)">Asked</label>
           <button type="button" style="flex:1;min-width:0;text-align:left;${B};background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer" onclick="_icOpenQ(${_icJs(q.key)})"><span style="display:flex;align-items:center;gap:var(--s2)"><span style="flex:1;min-width:0">${esc(q.text)}${last ? ' <span class="pill neutral">Last time</span>' : ''}</span><span style="color:var(--ink-3);flex:none">${icS('chevr')}</span></span></button>
         </div>
-        <div id="ic-q-${k}"${(a.note || '').trim() ? '' : ' hidden'}>${last ? `<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s2)">Last time (${esc(fmtDay(last.on))}): ${esc(last.note.trim() || 'Asked')}</div>` : ''}<textarea class="ft" rows="3" maxlength="4000" aria-label="Note" oninput="_icNote(${_icJs(q.key)}, this.value)">${esc(a.note || '')}</textarea></div>
+        ${q.hint ? `<div class="lk-d">${esc(q.hint)}</div>` : ''}${q.picks ? `<div class="ic-gp" id="ic-gp-${k}" data-q="${k}">${_icGiftInner(q.key, ans, st.gpOpen === q.key, last)}</div>` : ''}
+        <div id="ic-q-${k}"${(a.note || '').trim() ? '' : ' hidden'}>${last && !q.picks ? `<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s2)">${esc(_icLastLine(last))}</div>` : ''}<textarea class="ft" rows="3" maxlength="4000" aria-label="Note" oninput="_icNote(${_icJs(q.key)}, this.value)">${esc(a.note || '')}</textarea></div>
       </div>`;
     }
     h += '</div></div>';
@@ -3296,16 +3362,17 @@ const _ICX = { id: null, sections: null, busy: false };
 // The answered questions of one check, as [{ sec, qs: [{ key, text, note }] }]: bank order, a key that is not in the bank prints as the key.
 function _icExportAnswered(entry, sections) {
   const a = (entry.content && entry.content.answers) || {}, seen = new Set(), out = [];
-  const asked = k => { const x = a[k]; return !!x && (x.asked || String(x.note || '').trim() !== ''); };
+  const asked = k => { const x = a[k]; return !!x && (x.asked || String(x.note || '').trim() !== '' || (x.picks || []).length > 0); };
+  const names = k => (a[k].picks || []).map(_icGiftName); // an unknown or retired key prints as the key
   for (const sec of sections || []) {
     const qs = [];
-    for (const q of sec.questions || []) { seen.add(q.key); if (asked(q.key)) qs.push({ key: q.key, text: q.text, note: String(a[q.key].note || '').trim() }); }
+    for (const q of sec.questions || []) { seen.add(q.key); if (asked(q.key)) qs.push({ key: q.key, text: q.text, note: String(a[q.key].note || '').trim(), picks: names(q.key) }); }
     out.push({ sec, qs });
   }
   for (const k of Object.keys(a)) {
     if (seen.has(k) || !asked(k)) continue;
     const home = out.find(o => o.sec.key === k.replace(/\d+$/, '')) || (out.push({ sec: { key: '', title: 'OTHER', subtitle: '', questions: [] }, qs: [] }), out[out.length - 1]);
-    home.qs.push({ key: k, text: k, note: String(a[k].note || '').trim() });
+    home.qs.push({ key: k, text: k, note: String(a[k].note || '').trim(), picks: names(k) });
   }
   return out.filter(o => o.qs.length);
 }
@@ -3320,7 +3387,7 @@ function _icExportText(leader, entries, sections) {
     L.push('== Check, ' + head + ' (' + (e.finished ? 'Finished' : 'In progress') + ') ==');
     for (const o of _icExportAnswered(e, sections)) {
       L.push(_icSectionTitle(o.sec));
-      for (const q of o.qs) { L.push('- ' + q.text + ' [Asked]'); if (q.note) L.push(...q.note.split('\n').map(s => '  ' + s)); }
+      for (const q of o.qs) { L.push('- ' + q.text + ' [Asked]'); if (q.picks.length) L.push('  Gifts: ' + q.picks.join(', ')); if (q.note) L.push(...q.note.split('\n').map(s => '  ' + s)); }
     }
     const nt = String((e.content && e.content.nextTime) || '').trim();
     if (nt) L.push('Notes for next time:', nt);
@@ -3333,7 +3400,7 @@ function _icExportRows(leader, entries, sections) {
   for (const e of _icExportSorted(entries)) {
     if (e.kind === 'note') { rows.push([e.heldOn, 'Note', '', e.authorName, '', '', '', String((e.content && e.content.text) || '')]); continue; }
     const st = e.finished ? 'Finished' : 'In progress';
-    for (const o of _icExportAnswered(e, sections)) for (const q of o.qs) rows.push([e.heldOn, 'Check', st, e.authorName, o.sec.title, q.text, 'Yes', q.note]);
+    for (const o of _icExportAnswered(e, sections)) for (const q of o.qs) rows.push([e.heldOn, 'Check', st, e.authorName, o.sec.title, q.text, 'Yes', (q.picks.length ? 'Gifts: ' + q.picks.join(', ') + (q.note ? '\n' : '') : '') + q.note]);
     const nt = String((e.content && e.content.nextTime) || '').trim();
     if (nt) rows.push([e.heldOn, 'Check', st, e.authorName, '', 'Notes for next time', '', nt]);
   }

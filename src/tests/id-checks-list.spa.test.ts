@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icQuadsOf', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icQuadsOf', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
@@ -203,7 +203,7 @@ describe('_icLastTime', () => {
       chk({ id: 'mid', heldOn: '2026-05-01', finished: false, content: ans({ asked: true, note: '' }) }),
       chk({ id: 'cur', heldOn: '2026-10-01', content: ans({ asked: true, note: 'current' }) }),
     ];
-    expect(F._icLastTime(es, 'cur', 'faith01')).toEqual({ on: '2026-05-01', note: '', asked: true });
+    expect(F._icLastTime(es, 'cur', 'faith01')).toEqual({ on: '2026-05-01', note: '', asked: true, picks: [] });
   });
   it('skips the current entry, notes, and an answer that is neither ticked nor noted; null when none', () => {
     const es = [
@@ -214,7 +214,30 @@ describe('_icLastTime', () => {
     expect(F._icLastTime(es, 'cur', 'faith01')).toBeNull();
     expect(F._icLastTime([], 'cur', 'faith01')).toBeNull();
     es.push(chk({ id: 'ok', heldOn: '2026-08-01', content: ans({ asked: false, note: 'kept' }) }));
-    expect(F._icLastTime(es, 'cur', 'faith01')).toEqual({ on: '2026-08-01', note: 'kept', asked: false });
+    expect(F._icLastTime(es, 'cur', 'faith01')).toEqual({ on: '2026-08-01', note: 'kept', asked: false, picks: [] });
+    es.unshift(chk({ id: 'pk', heldOn: '2026-09-15', content: ans({ asked: false, note: '', picks: ['helps'] }) }));
+    expect(F._icLastTime(es, 'cur', 'faith01')).toEqual({ on: '2026-09-15', note: '', asked: false, picks: ['helps'] }); // a picks-only answer counts
+  });
+});
+
+describe('read view shows picks as tags above the note (A7)', () => {
+  const qs = [{ key: 'gifts', title: 'GIFTS', subtitle: '', questions: [{ key: 'gifts01', text: 'Primary?', picks: true }] }];
+  const gifts = [{ key: 'helps', name: 'Helps / serving', group: 'love' }];
+  const body = (a: any) => { F._IC.data = { gifts }; return F._icEntryBody(chk({ finished: true, content: { answers: { gifts01: a }, nextTime: '' } }), qs); };
+  it('picks as tags, Asked only when neither picks nor note', () => {
+    const h = body({ asked: true, note: '', picks: ['helps', 'gone'] });
+    expect(h).toContain('<span class="ic-gp-t ic-t-love">Helps / serving</span>');
+    expect(h).toContain('<span class="ic-gp-t ic-t-other">gone</span>');
+    expect(h).not.toContain('>Asked<');
+    expect(body({ asked: true, note: '' })).toContain('>Asked<');
+    expect(body({ asked: false, note: '', picks: ['helps'] })).toContain('Helps / serving'); // picks alone make it answered
+    expect(body({ asked: true, note: 'A note', picks: ['helps'] })).toContain('A note');
+  });
+  it('a gift name with markup is escaped', () => {
+    F._IC.data = { gifts: [{ key: 'helps', name: '<b>x</b>', group: 'love' }] };
+    const h = F._icEntryBody(chk({ finished: true, content: { answers: { gifts01: { asked: true, note: '', picks: ['helps'] } }, nextTime: '' } }), qs);
+    expect(h).not.toContain('<b>x</b>');
+    expect(h).toContain('&lt;b&gt;x&lt;/b&gt;');
   });
 });
 

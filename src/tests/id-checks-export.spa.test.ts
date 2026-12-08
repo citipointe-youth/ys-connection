@@ -16,7 +16,8 @@ const ENTRIES = [E.fin, E.prog, E.note];
 const PRELUDE = `var S = { user: { displayName: 'Tom Admin' } };
   function _siteDay() { return '2026-10-30'; } function fmtDay(v) { return 'D:' + v; }
   function _icSectionTitle(sec) { return sec.subtitle ? sec.title + ' – ' + sec.subtitle : sec.title; }`;
-const fns = () => loadFns(['_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows'], PRELUDE);
+const GIFTLIST = [{ key: 'helps', name: 'Helps / serving', group: 'love' }, { key: 'mercy', name: 'Mercy', group: 'love' }];
+const fns = () => loadFns(['_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText'], PRELUDE + '\nvar _IC = { data: { gifts: ' + JSON.stringify(GIFTLIST) + ' } };');
 // loadFns appends the real _siteDay (it overrides the prelude stub), so pin the clock to 30 Oct (site day).
 // Module level, not beforeAll: describe bodies build their text at collection time.
 vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-30T02:00:00Z') });
@@ -78,8 +79,8 @@ describe('the sheet and the download', () => {
       __icget: (p: string) => { calls.get.push(p); return opts.get(p); },
       __modal: (h: string) => calls.modal.push(h), __toast: (m: string) => calls.toast.push(m), __text: (...a: any[]) => calls.text.push(a), __close: () => calls.close.push(1), __X: XLSX,
     });
-    const f = loadFns(['_icExportOpen', '_icExportGo', '_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows'], `${PRELUDE}
-      const _ICX = { id: null, sections: null, busy: false };
+    const f = loadFns(['_icExportOpen', '_icExportGo', '_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText'], `${PRELUDE}
+      const _IC = { data: { gifts: [] } }; const _ICX = { id: null, sections: null, busy: false };
       const API = { fresh: globalThis.__icget }; const _icGet = () => { throw new Error('export must not use the cached read'); }; const modal = globalThis.__modal; const toast = globalThis.__toast; const closeModal = globalThis.__close;
       const _downloadText = (...a) => globalThis.__text(...a); const _ensureXlsx = async () => {}; const XLSX = globalThis.__X;`, ['_icExportOpen', '_icExportGo']);
     return { f, calls };
@@ -152,5 +153,30 @@ describe('source hygiene', () => {
   it('has no console call and makes no server call but the GETs', () => {
     expect(block).not.toMatch(/console\./);
     expect(block).not.toMatch(/API\.(post|put|patch|del)|fetch\(/);
+  });
+});
+
+describe('gift picks in the export (A7)', () => {
+  const G = { id: 'e9', leaderId: 'l1', kind: 'check', heldOn: '2026-10-27', finished: true, authorName: 'Oversight One', createdAt: '2026-10-27T01:00:00Z',
+    content: { answers: { gifts01: { asked: false, note: '', picks: ['helps', 'mercy'] }, gifts02: { asked: true, note: 'Tends to say yes', picks: ['gone'] }, gifts03: { asked: true, note: 'Just a note' } }, nextTime: '' } };
+  it('text: a Gifts line before the note; a picks-only answer is answered; an unknown key prints raw', () => {
+    const t = fns()._icExportText(LEADER, [G], ID_CHECK_SECTIONS);
+    expect(t).toContain('- What primary gifts do you believe God has given you? [Asked]\n  Gifts: Helps / serving, Mercy\n');
+    expect(t).toContain('[Asked]\n  Gifts: gone\n  Tends to say yes');
+    expect(t).toContain('GIFTS – what God has given them');
+    expect(t).toContain('Just a note');
+    expect(t).not.toContain('Gifts: \n');
+  });
+  it('excel: the note cell starts with the Gifts line', () => {
+    const rows: any[][] = fns()._icExportRows(LEADER, [G], ID_CHECK_SECTIONS);
+    expect(rows.find((r) => String(r[5]).startsWith('What primary'))![7]).toBe('Gifts: Helps / serving, Mercy');
+    expect(rows.find((r) => String(r[5]).startsWith('What secondary'))![7]).toBe('Gifts: gone\nTends to say yes');
+    expect(rows.find((r) => String(r[5]).startsWith('What gifts are'))![7]).toBe('Just a note');
+  });
+  it('the Answered twin counts picks alone', () => {
+    const only = { ...G, content: { answers: { gifts01: { asked: false, note: '', picks: ['helps'] } }, nextTime: '' } };
+    const out = fns()._icExportAnswered(only, ID_CHECK_SECTIONS);
+    expect(out.map((o: any) => o.sec.key)).toEqual(['gifts']);
+    expect(out[0].qs[0].picks).toEqual(['Helps / serving']);
   });
 });

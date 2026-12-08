@@ -2,12 +2,14 @@
 // draft restore only for the same login, logout sends, then clears, "Last time" and retired questions. Fake timers, stubbed API.put.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
+import { GIFTS } from '../core/spiritual-gifts';
+import { ID_CHECK_SECTIONS } from '../core/id-check-questions';
 
 const HTML = loadIndexHtml();
 const FNS = ['esc', '_icJs', '_icDraftDropIf', '_icLetGo', '_icWaitFlying', '_icSectionTitle', '_icLastTime', '_icMine', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icEd', '_icAnswered', '_icHasContent',
   '_icNew', '_icEdit', '_autosaveLine', '_icStatusText', '_icEditHtml', 'renderIdCheckEdit', '_icTouch', '_icSet', '_icAns', '_icAsk', '_icNote', '_icSchedule',
-  '_icPaint', '_icFlush', '_icFinish', '_icClose', '_icWire', '_icResendDrafts', '_icClearLocal', '_icLogout', '_logoutLostText'];
-const CONSTS = ['_IC', '_IC_BTN', '_IC_BACKOFF'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
+  '_icPaint', '_icFlush', '_icPick', '_icGiftOpen', '_icGiftInner', '_icGiftPaintAll', '_icGiftName', '_icGifts', '_icPicksText', '_icLastLine', '_icGiftTags', '_icFinish', '_icClose', '_icWire', '_icResendDrafts', '_icClearLocal', '_icLogout', '_logoutLostText'];
+const CONSTS = ['_IC', '_IC_BTN', '_IC_BACKOFF', '_IC_GIFTQ'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 const BANK = [{ key: 'faith', title: 'FAITH', subtitle: 'their walk with God', questions: [{ key: 'faith01', text: 'How is it going?' }, { key: 'faith02', text: 'Old question', retired: true }] }];
 
@@ -22,7 +24,7 @@ function setup(user = 'u1', store = new Map<string, string>()) {
     fmtDay: (v: string) => 'D:' + v, _siteDay: () => '2026-10-30', _siteHHMM: () => '14:14', icS: () => '', _lkUuid: () => 'e1',
     shell: (x: string) => x, setApp: (x: string) => { html = x; }, go: (p: string) => pages.push(p), navBack: () => pages.push('back'),
     toast: (m: string) => toasts.push(m), _here: () => ({}), _still: () => true,
-    document: { getElementById: (id: string) => (id === 'ic-status' ? status : null), addEventListener: () => {} },
+    document: { getElementById: (id: string) => (id === 'ic-status' ? status : null), addEventListener: () => {}, querySelectorAll: () => [] },
     window: { addEventListener: () => {} },
     localStorage: {
       get length() { return store.size; }, key: (i: number) => [...store.keys()][i] ?? null,
@@ -34,7 +36,7 @@ function setup(user = 'u1', store = new Map<string, string>()) {
   const src = FNS.map((n) => extractFn(HTML, n)).join('\n');
   const f = new Function('__env', `with (__env) { ${CONSTS}\n${src}\n return { _IC, ${FNS.join(', ')} }; }`)(env) as Record<string, any>;
   f._IC.uid = user; f._IC.leaderId = 'l1';
-  f._IC.data = { questions: BANK };
+  f._IC.data = { questions: BANK, gifts: GIFTS };
   f._IC.leader = { leader: { id: 'l1', name: 'Sample Dummyton' }, entries: [] };
   return { f, env, puts, pages, toasts, store, status, html: () => html };
 }
@@ -498,5 +500,129 @@ describe('Y1 fix round 1', () => {
     await doLogout();
     expect(sheet.removed).toBe(true);
     expect(known.S.reauth).toBe(false);
+  });
+});
+
+// ── Leaders Discipleship A7: the gift picker in the editor ──
+const GQ = ID_CHECK_SECTIONS.find((x) => x.key === 'gifts')!;
+const [G1, G2, G3] = GIFTS.map((g) => g.key) as [string, string, string];
+const gname = (k: string) => GIFTS.find((g) => g.key === k)!.name;
+const gst = (over: Record<string, any> = {}) => ({ id: 'e1', kind: 'check', heldOn: '2026-10-30', finished: false, isNew: true, leaderName: 'Sample Dummyton', entries: [], questions: [...BANK, GQ], content: { answers: {}, nextTime: '' }, ...over });
+
+describe('gift picker (A7)', () => {
+  it('a question with a hint prints it as a lk-d line, escaped; one without prints none', () => {
+    const t = setup();
+    const h = t.f._icEditHtml(gst());
+    expect(h).toContain(`<div class="lk-d">${GQ.questions[0]!.hint!.replace("'", "&#39;")}</div>`);
+    expect(h).toContain('<div class="lk-d">Weaker, still more, specific season.</div>');
+    expect(t.f._icEditHtml(gst({ questions: BANK }))).not.toContain('class="lk-d">How');
+    const bad = t.f._icEditHtml(gst({ questions: [{ key: 'faith', title: 'F', subtitle: '', questions: [{ key: 'faith01', text: 'Q', hint: '<b>x</b>' }] }] }));
+    expect(bad).not.toContain('<b>x</b>');
+    expect(bad).toContain('&lt;b&gt;x&lt;/b&gt;');
+  });
+  it('only picks questions get a picker; the closed field says Pick gifts, or shows coloured tags', () => {
+    const t = setup();
+    const h = t.f._icEditHtml(gst());
+    expect((h.match(/class="ic-gp"/g) || []).length).toBe(3);
+    expect(h).toContain('id="ic-gp-gifts01"');
+    expect(h).toContain('Pick gifts');
+    expect(t.f._icEditHtml(gst({ questions: BANK }))).not.toContain('ic-gp');
+    const picked = t.f._icEditHtml(gst({ content: { answers: { gifts01: { asked: true, note: '', picks: [G1, 'oldretired'] } }, nextTime: '' } }));
+    expect(picked).toContain(`<span class="ic-gp-t ic-t-love">${gname(G1)}</span>`);
+    expect(picked).toContain('<span class="ic-gp-t ic-t-other">oldretired</span>'); // an unknown key prints raw
+  });
+  it('the panel lists chips under LOVE / WORD / POWER / OTHER, keys through _icJs, hidden until opened', () => {
+    const t = setup();
+    const closed = t.f._icGiftInner('gifts01', {}, false, null);
+    expect(closed).toContain('class="ic-gp-panel" hidden');
+    for (const g of ['LOVE', 'WORD', 'POWER', 'OTHER']) expect(closed).toContain(`>${g}</div>`);
+    expect(closed).toContain(`onclick="_icPick(&quot;gifts01&quot;, &quot;${G1}&quot;)"`);
+    expect((closed.match(/<button type="button" class="ic-gp-c/g) || []).length).toBe(GIFTS.length);
+    expect(t.f._icGiftInner('gifts01', {}, true, null)).not.toContain('class="ic-gp-panel" hidden');
+    expect(t.f._icGiftInner('gifts01', { gifts01: { picks: [G1] } }, false, null)).toContain('aria-pressed="true"');
+  });
+  it('a retired gift is hidden from the panel unless picked; markup in a gift name is escaped', () => {
+    const t = setup();
+    t.f._IC.data.gifts = [{ key: 'a', name: 'Alpha', group: 'love' }, { key: 'b', name: '<b>Beta</b>', group: 'word', retired: true }, { key: 'c', name: 'Gamma', group: 'power' }];
+    const h = t.f._icGiftInner('gifts03', {}, true, null);
+    expect(h).not.toContain('Beta');
+    const p = t.f._icGiftInner('gifts03', { gifts03: { picks: ['b'] } }, true, null);
+    expect(p).toContain('&lt;b&gt;Beta&lt;/b&gt;');
+    expect(p).not.toContain('<b>Beta</b>');
+  });
+  it('picking toggles, ticks Asked once, and goes through the autosave PUT', async () => {
+    const t = setup();
+    t.f._icNew('check');
+    t.f._icPick('gifts01', G1);
+    expect(t.f._IC.ed.content.answers.gifts01).toEqual({ asked: true, note: '', picks: [G1] });
+    t.f._icPick('gifts01', G2);
+    t.f._icPick('gifts01', G1);
+    expect(t.f._IC.ed.content.answers.gifts01.picks).toEqual([G2]);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(t.puts).toHaveLength(1);
+    expect(t.puts[0]!.body.content.answers.gifts01).toEqual({ asked: true, note: '', picks: [G2] });
+    expect(JSON.parse(t.store.get('ysc.ic.u1.e1')!).content.answers.gifts01.picks).toEqual([G2]);
+  });
+  it('unticking Asked never clears picks, and a note typed after keeps them', () => {
+    const t = setup();
+    t.f._icNew('check');
+    t.f._icPick('gifts03', G1);
+    t.f._icAsk('gifts03', false);
+    expect(t.f._IC.ed.content.answers.gifts03).toEqual({ asked: false, note: '', picks: [G1] });
+    t.f._icPick('gifts03', G2); // picking again ticks Asked
+    expect(t.f._IC.ed.content.answers.gifts03.asked).toBe(true);
+    t.f._icNote('gifts03', 'Prefers not to say');
+    expect(t.f._IC.ed.content.answers.gifts03.picks).toEqual([G1, G2]);
+  });
+  it('primary and secondary disable each other with the fixed labels; seeking never disables', () => {
+    const t = setup();
+    const ans = { gifts01: { picks: [G1] }, gifts02: { picks: [G2] }, gifts03: { picks: [G1, G2] } };
+    const p2 = t.f._icGiftInner('gifts02', ans, true, null), p1 = t.f._icGiftInner('gifts01', ans, true, null), p3 = t.f._icGiftInner('gifts03', ans, true, null);
+    expect(p2).toMatch(new RegExp(`<button type="button" class="ic-gp-c[^>]*\\bdisabled\\b[^>]*onclick="_icPick\\(&quot;gifts02&quot;, &quot;${G1}&quot;\\)">${gname(G1)}`));
+    expect(p2).toContain('Already primary');
+    expect(p1).toContain('Already secondary');
+    expect(p3).not.toContain('disabled');
+    expect(p3).not.toContain('Already');
+  });
+  it('a stale tap on a gift held in the other list changes nothing', () => {
+    const t = setup();
+    t.f._icNew('check');
+    t.f._icPick('gifts01', G1);
+    t.f._icPick('gifts02', G1);
+    expect(t.f._IC.ed.content.answers.gifts02).toBeUndefined();
+    t.f._icPick('gifts03', G1);
+    expect(t.f._IC.ed.content.answers.gifts03.picks).toEqual([G1]);
+  });
+  it('one panel open at a time', () => {
+    const t = setup();
+    t.f._icNew('check');
+    t.f._icGiftOpen('gifts01');
+    expect(t.f._IC.ed.gpOpen).toBe('gifts01');
+    t.f._icGiftOpen('gifts02');
+    expect(t.f._IC.ed.gpOpen).toBe('gifts02');
+    t.f._icGiftOpen('gifts02');
+    expect(t.f._IC.ed.gpOpen).toBeNull();
+    const h = t.f._icEditHtml(gst({ gpOpen: 'gifts02' }));
+    expect((h.match(/class="ic-gp-panel"(?! hidden)/g) || []).length).toBe(1);
+  });
+  it('a draft saved before picks existed reads as an empty list, no throw', () => {
+    const t = setup();
+    const h = t.f._icEditHtml(gst({ content: { answers: { gifts01: { asked: true, note: 'old note' } }, nextTime: '' } }));
+    expect(h).toContain('Pick gifts');
+    expect(h).not.toContain('undefined');
+  });
+  it('Answered counts picks only; Finish unlocks on picks alone', () => {
+    const t = setup();
+    expect(t.f._icAnswered({ asked: false, note: '', picks: [G1] })).toBe(true);
+    expect(t.f._icAnswered({ asked: false, note: '  ', picks: [] })).toBe(false);
+    expect(t.f._icAnswered({ asked: false, note: '' })).toBe(false);
+  });
+  it('Last time prints the picks by name, then the note; a picks-only answer counts', () => {
+    const t = setup();
+    const prev = { id: 'p', kind: 'check', heldOn: '2026-09-01', updatedAt: '2026-09-01T00:00:00Z', content: { answers: { gifts01: { asked: false, note: '', picks: [G1, G2] } } } };
+    const h = t.f._icEditHtml(gst({ entries: [prev] }));
+    expect(h).toContain(`Last time (D:2026-09-01): ${gname(G1)}, ${gname(G2)}`);
+    const withNote = { ...prev, content: { answers: { gifts01: { asked: true, note: 'Mostly serving', picks: [G1] } } } };
+    expect(t.f._icEditHtml(gst({ entries: [withNote] }))).toContain(`Last time (D:2026-09-01): ${gname(G1)}\nMostly serving`);
   });
 });
