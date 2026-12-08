@@ -58,6 +58,7 @@ export function makeBusController(deps: { bus: BusService }) {
       return personId || studentId || guestId ? b.liftAddress(ctxOf(r), { personId, studentId, guestId }) : b.liftCandidates(ctxOf(r));
     },
     lift: (r: HttpRequest) => b.lift(ctxOf(r), r.body),
+    logLift: (r: HttpRequest) => b.logLift(ctxOf(r), r.body),
     consentStatus: (r: HttpRequest) => b.consentStatus(ctxOf(r)),
     consentSubmit: (r: HttpRequest) => b.consentSubmit(ctxOf(r), r.body),
     consentCheck: (r: HttpRequest) => b.consentCheck(ctxOf(r)),

@@ -916,6 +916,7 @@
   "POST /bus/guests/:id/dismiss",
   "POST /bus/guests/:id/link",
   "POST /bus/lift",
+  "POST /bus/lift-log",
   "POST /bus/my-car/log",
   "POST /bus/riders",
   "POST /bus/riders/:id/dropped",
