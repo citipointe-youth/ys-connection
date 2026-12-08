@@ -658,9 +658,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   const hasLogLine = (v: BusRunVehicle, riding: BusRunRider[]) => !!v.loggedAt || (v.running && riding.some((r) => r.runVehicleId === v.id));
 
   /** The runs in the RECENT_RIDE_DAYS before this run (that night itself excluded) with their riders and cars, read once. */
-  async function rideHistory(run: BusRun) {
-    const from = addDays(run.serviceDate, -RECENT_RIDE_DAYS);
-    const runs = (await bus.listRuns()).filter((r) => r.serviceDate >= from && r.serviceDate < run.serviceDate);
+  async function rideHistory(serviceDate: string) {
+    const from = addDays(serviceDate, -RECENT_RIDE_DAYS);
+    const runs = (await bus.listRuns()).filter((r) => r.serviceDate >= from && r.serviceDate < serviceDate);
     const ids = runs.map((r) => r.id);
     const [riders, vehicles] = await Promise.all([bus.listRunRidersOf(ids), bus.listRunVehiclesOf(ids)]);
     return { runs, riders, vehicles };
@@ -668,14 +668,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   type RideHistory = Awaited<ReturnType<typeof rideHistory>>;
   const ridesOf = (h: RideHistory, fleetOnly = false) => latestRides(h.runs, h.riders, h.vehicles, fleetOnly);
   /** L7: each person's latest ride in the RECENT_RIDE_DAYS before this run (that night itself excluded). */
-  async function recentRides(run: BusRun) { return ridesOf(await rideHistory(run)); }
+  async function recentRides(serviceDate: string) { return ridesOf(await rideHistory(serviceDate)); }
   /** AL-4 carry-over: the fleet car this student last rode in, if it still takes them tonight (S5 guard). Unpinned, last stop,
    *  no reorderCar (no solve; the driver uses Optimise). A walk-in guest, a first-timer or anything failing the guard: Needs a car. */
   async function carryOverCar(run: BusRun, who: { studentId: string | null; guestId: string | null; wasGuest: boolean; gender: BusGender }, hist?: RideHistory):
     Promise<{ runVehicleId: string | null; stopOrder: number | null }> {
     const none = { runVehicleId: null, stopOrder: null };
     if (!who.studentId || who.guestId || who.wasGuest) return none;
-    const last = ridesOf(hist ?? await rideHistory(run), true).get(`s:${who.studentId}`);
+    const last = ridesOf(hist ?? await rideHistory(run.serviceDate), true).get(`s:${who.studentId}`);
     if (!last?.fleetVehicleId) return none;
     const [views, riding] = await Promise.all([vehicleViews(run.id), ridingOf(run.id)]);
     const view = views.find((v) => v.vehicleId === last.fleetVehicleId);
@@ -725,7 +725,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   async function liftNight(ctx: BusCtx, c: MinistryConfig) {
     if (!ext.link || !isServiceDay(localDay(ctx.localNow), c.structure.serviceDayOfWeek)) return null;
     const run = await ensureRun(ctx, c);
-    const [hist, tonight, roster] = await Promise.all([rideHistory(run), bus.listRunRiders(run.id), ext.link.roster()]);
+    const [hist, tonight, roster] = await Promise.all([rideHistory(run.serviceDate), bus.listRunRiders(run.id), ext.link.roster()]);
     const recent = ridesOf(hist);
     const riding = new Set(tonight.filter((r) => !r.notRiding && r.studentId).map((r) => r.studentId!));
     return { run, hist, tonight, roster: roster.filter((r) => r.active && r.studentId),
@@ -924,7 +924,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   /** Builds the fleet solve for Generate / Fit in (and R3's "Try +N cars"). Reads only. */
   async function prepareFleet(c: MinistryConfig, run: BusRun, mode: 'all' | 'fit'): Promise<FleetPrep> {
     const b = c.busMinistry;
-    const [rvs, riders, all, recent] = await Promise.all([bus.listRunVehicles(run.id), ridingOf(run.id), leaders.findAll(), recentRides(run)]);
+    const [rvs, riders, all, recent] = await Promise.all([bus.listRunVehicles(run.id), ridingOf(run.id), leaders.findAll(), recentRides(run.serviceDate)]);
     const genderBy = new Map(all.map((l) => [l.id, genderOf(l.gender)]));
     const known = (ids: string[]) => ids.filter((id) => genderBy.has(id));
     // I11: a locked car is left out of the solve like an own car — its riders, stop order and leaders stay as they are.
@@ -1161,10 +1161,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const c = await gate(ctx, 'bus:use');
       if (q.trim().length < 2) return [];
       const serviceDate = currentRunDate(ctx.localNow, c.structure.serviceDayOfWeek); // no run needed: a search never creates tonight's run
-      const run = { serviceDate } as BusRun; // rideHistory reads only serviceDate
-      const [recent, cv, addrs] = await Promise.all([recentRides(run), consentCtx(ctx, c), bus.listAllAddresses()]);
+      const [recent, cv, addrs] = await Promise.all([recentRides(serviceDate), consentCtx(ctx, c), bus.listAllAddresses()]);
       const home = (key: string) => latestHome(addrs.filter((a) => riderKey(a) === key));
-      const weeks = (key: string) => { const d = recent.get(key)?.date; return d ? Math.max(1, Math.floor((Date.parse(run.serviceDate) - Date.parse(d)) / (7 * 86_400_000))) : undefined; };
+      const weeks = (key: string) => { const d = recent.get(key)?.date; return d ? Math.max(1, Math.floor((Date.parse(serviceDate) - Date.parse(d)) / (7 * 86_400_000))) : undefined; };
       const newestFirst = (a: { key: string; name: string }, b: { key: string; name: string }) =>
         (recent.get(b.key)?.date ?? '').localeCompare(recent.get(a.key)?.date ?? '') || a.name.localeCompare(b.name);
       const hit = (kind: 'student' | 'guest', id: string, name: string, grade: number | null, gender: BusGender, key: string): BusSearchHit => {
@@ -1311,7 +1310,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (v.running === true && !rv.running && !isBus(rv) && rv.vehicleId && !rv.ownerLeaderId) {
         if (!(await vehicleViews(run.id)).find((x) => x.id === id)!.leaderIds.length) note = 'Add a leader first';
         else {
-          const hist = await rideHistory(run), last = ridesOf(hist, true);
+          const hist = await rideHistory(run.serviceDate), last = ridesOf(hist, true);
           const back = (await ridingOf(run.id)).filter((r) => !r.runVehicleId && !r.pinned && !r.droppedAt && r.studentId
             && last.get(`s:${r.studentId}`)?.fleetVehicleId === rv.vehicleId).sort((a, b) => a.snapName.localeCompare(b.snapName));
           for (const r of back) {
