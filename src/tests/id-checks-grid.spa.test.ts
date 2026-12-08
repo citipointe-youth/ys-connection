@@ -244,7 +244,7 @@ describe('the page', () => {
 });
 
 describe('Full Reset line (L6 AD-X1: doFullReset)', () => {
-  const KEPT = 'ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, ID Checks.';
+  const KEPT = 'ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, Leaders Discipleship.';
   const body = (idChecks: 'on' | 'off') => {
     let b = '';
     const g = new Function('__c', `const S = { settings: { ministryConfig: { modules: { idChecks: '${idChecks}' } } }, user: { role: 'admin' } };

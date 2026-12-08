@@ -1,6 +1,6 @@
 // Screenshot run + layout lint (layout round, Dec 2026; cut down from the camp app's). One memory-mode instance of THIS
-// worktree (port 4296; only 4296-4298, never 4300/4310), admin login, phone widths 390 and 430.
-// node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
+// worktree (--port=4296|4297|4298, default 4296; never 4300/4310), admin login (--login=admin|qo), widths 390,430 (--widths=390,430,820,1280).
+// node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width] [--port=N] [--login=admin|qo] [--widths=a,b]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
 // Files: <screen>-<width>.png, index.json, layout-lint.json. The server is stopped by PID at the end / on error.
 // Hard data is fictional (Sample, Dummyton, Codeman), memory mode only, added through the API after login.
 process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || 'C:/Users/ThomasPC/AppData/Local/ms-playwright';
@@ -14,8 +14,15 @@ const ROOT = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const OUT = (args.find((a) => !a.startsWith('--')) || 'C:/Users/ThomasPC/wt/ys-layout-shots/after/').replace(/\\/g, '/').replace(/\/?$/, '/');
-const PORT = 4296, B = `http://127.0.0.1:${PORT}`;
-const WIDTHS = { 390: 844, 430: 932 };
+const argOf = (n) => (args.find((a) => a.startsWith('--' + n + '=')) || '').slice(n.length + 3);
+const PORT = Number(argOf('port')) || 4296, B = `http://127.0.0.1:${PORT}`;
+if (PORT < 4296 || PORT > 4298) throw new Error('--port must be 4296, 4297 or 4298');
+const LOGIN = argOf('login') || 'admin';
+if (!['admin', 'qo'].includes(LOGIN)) throw new Error('--login must be admin or qo');
+const LOGIN_EMAIL = LOGIN === 'qo' ? 'oversightjuniorgirls' : 'admin'; // the seeded quad oversight demo login (g79), same demo password
+const WIDTHS = { 390: 844, 430: 932, 820: 1180, 1280: 800 }; // phone, phone, iPad (touch), PC (mouse)
+const WIDTH_LIST = (argOf('widths') || '390,430').split(',').map(Number);
+if (WIDTH_LIST.some((w) => !WIDTHS[w])) throw new Error('--widths takes 390, 430, 820, 1280');
 const SYNC = 'screenshot-run-sync-token-not-real-0123456789';
 const index = [], lint = [];
 let proc, PW = null, HARD = [];
@@ -49,7 +56,7 @@ async function seed() {
   const st = await call('/settings', 'GET', null, tok);
   const mc = (st && st.ministryConfig) || {};
   // newYouthForms needs Elvanto forms set up, so New person stays off; Check-in follows it (missing = newYouthForms).
-  await call('/settings', 'PATCH', { ministryConfig: { ...mc, modules: { ...(mc.modules || {}), busMinistry: true, notices: 'on', checkin: 'on' } } }, tok);
+  await call('/settings', 'PATCH', { ministryConfig: { ...mc, modules: { ...(mc.modules || {}), busMinistry: true, notices: 'on', checkin: 'on', idChecks: 'on' } } }, tok);
   const all = await call('/students', 'GET', null, tok);
   const g8 = (Array.isArray(all) ? all : []).filter((s) => s.grade === 8 && (s.svcAttended > 0 || s.prevSvcAttended > 0));
   const names = [
@@ -79,11 +86,39 @@ async function seed() {
   const ro = await call('/link/admin/roster', 'GET', null, tok);
   const rows = Array.isArray(ro) ? ro : (ro && ro.rows) || [];
   console.log(`seed: ${HARD.length} hard students, roster matched ${rows.filter((x) => x.studentId).length}/${rows.length}`);
+  await seedIdChecks(tok);
   return Date.now();
+}
+// Leaders Discipleship (Dec 2026): 8 fictional leaders, two per group, ticked for the admin and for the g79 quad oversight login.
+// ICL = [{ id, name, quad }] for the lanes' seeds. A 60-character unbroken name and a markup name exercise the matrices.
+let ICL = [];
+async function seedIdChecks(tok) {
+  const spec = [
+    ['Gina Sample', 'female', [9], 'g79'], ['Gwen-Dummyton-Codeman-Sample-Dummyton-Codeman-Sample-Dummyton-Cod', 'female', [8], 'g79'],
+    ['Sam Dummyton', 'male', [9], 'b79'], ['<b>Sample</b> Codeman', 'male', [7], 'b79'],
+    ['Sue Codeman', 'female', [11], 'g1012'], ['Sally Dummyton', 'female', [12], 'g1012'],
+    ['Stan Sample', 'male', [11], 'b1012'], ['Sid Codeman', 'male', [10], 'b1012'],
+  ];
+  ICL = [];
+  for (const [fullName, gender, grades, quad] of spec) {
+    const L = await call('/leaders', 'POST', { fullName, gender, grades }, tok);
+    if (L && L.id) ICL.push({ id: L.id, name: fullName, quad });
+  }
+  const users = await call('/accounts/users', 'GET', null, tok);
+  const list = Array.isArray(users) ? users : (users && users.users) || [];
+  const ids = [list.find((u) => u.email === 'admin'), list.find((u) => u.email === 'oversightjuniorgirls')].filter(Boolean).map((u) => u.id);
+  for (const userId of ids) await call('/id-checks/access', 'PUT', { userId, leaderIds: ICL.map((l) => l.id), on: true }, tok);
+  console.log(`seed: ${ICL.length} ID Checks leaders ticked for ${ids.length} logins`);
+
+  // IC-DISC-A SEED
+
+  // ── lane B seed below (three untouched lines between the markers) ──
+
+  // IC-DISC-B SEED
 }
 async function login(page) {
   await page.goto(B, { waitUntil: 'networkidle' });
-  await page.fill('#lemail', 'admin'); await page.fill('#lpw', PW);
+  await page.fill('#lemail', LOGIN_EMAIL); await page.fill('#lpw', PW);
   await page.evaluate(() => doLogin());
   await page.waitForTimeout(2000);
 }
@@ -118,17 +153,30 @@ const SCREENS = [
   // Auto run (7 Dec): the two timers under "New youth & consent" (intake switched on in the draft only; the consentweek sheet needs
   // Elvanto forms + a console plan, so it is covered by auto-run.spa.test.ts, not a shot).
   ['admin-autorun', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "_setupSet('modules.intakeAdmin', 'on'); _setupSet('autoRun.save.at', '19:45')"); await p.waitForTimeout(600); await ev(p, "(document.getElementById('ar-save') || document.body).scrollIntoView({ block: 'center' })"); }],
+  ['ld-ic', (p) => ev(p, "go('idchecks')")],
+  ['ld-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); }],
+  ['ld-lg', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); }],
+
+  // IC-DISC-A SCREENS
+
+  // ── lane B screens below (three untouched lines between the markers) ──
+
+  // IC-DISC-B SCREENS
+
   ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
 ];
 
 async function runWidth(browser, w, which) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: WIDTHS[w] }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const touch = w <= 1024; // 1280 is the PC: mouse, no touch emulation
+  const ctx = await browser.newContext({ viewport: { width: w, height: WIDTHS[w] }, deviceScaleFactor: 2, isMobile: touch, hasTouch: touch });
   const page = await ctx.newPage();
   // 7 Dec: headless Chromium matches (pointer:fine) even with isMobile/hasTouch, so the desktop min-heights applied and the
   // shots did not match an iPhone (the admin tabs were 32 px here, ~20 on the phone). CDP touch emulation makes it coarse.
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  if (!(await page.evaluate(() => matchMedia('(pointer:coarse)').matches))) throw new Error('touch emulation did not give (pointer:coarse)');
+  if (touch) {
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    if (!(await page.evaluate(() => matchMedia('(pointer:coarse)').matches))) throw new Error('touch emulation did not give (pointer:coarse)');
+  }
   try {
     await login(page);
     for (const [screen, fn] of SCREENS) {
@@ -151,8 +199,8 @@ async function runWidth(browser, w, which) {
     start(); await waitUp(); const t0 = await seed();
     await new Promise((r) => setTimeout(r, Math.max(0, 62000 - (Date.now() - t0)))); // dnc.ts caches contact states 60 s
     browser = await chromium.launch();
-    for (const w of Object.keys(WIDTHS).map(Number)) {
-      if (oWidth && String(w) !== oWidth) continue;
+    for (const w of (oWidth ? [Number(oWidth)] : WIDTH_LIST)) {
+      if (!WIDTHS[w]) throw new Error('unknown width ' + w);
       await wrap(`width ${w}`, () => runWidth(browser, w, oScreens ? oScreens.split(',') : null));
     }
   } finally {
