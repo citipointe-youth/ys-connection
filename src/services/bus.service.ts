@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { can, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
+import { can, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { brisbaneToday, effectiveCheckState, serviceDay } from './link-rules';
@@ -309,11 +309,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     if (required && !placeId) throw new BadRequestError('Pick the address from the suggestions list');
   }
 
-  /** Module gate (no visibility setting since 2026-10-09 — every login sees Bus) + coordinator elevation. Returns the effective permission check. */
+  /** Module gate (no visibility setting since 2026-10-09 — every login sees Bus). Returns the settings. */
   async function gate(ctx: BusCtx, action: Action): Promise<MinistryConfig> {
     const c = await cfg();
     if (!c.modules.busMinistry) throw new ModuleDisabledError('Bus Ministry');
-    if (!allowed(ctx, c, action)) throw new ForbiddenError(`Role '${ctx.actor.role}' cannot perform '${action}'`);
+    if (!can(ctx.actor, action)) throw new ForbiddenError(`Role '${ctx.actor.role}' cannot perform '${action}'`);
     return c;
   }
   /** Public consent form module (modules.busConsentForm, resolved off when Bus or Live Elvanto link is off): chips, Forms tab, check, prefill, submit. */
@@ -348,9 +348,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     // CI-3: the door login never self-identifies, so ?as= cannot lend it a coordinator's reach (and its label is its door name).
     if (ctx.actor.role === 'checkin') return null;
     return ctx.actor.role === 'leader' ? ctx.actor.leaderId ?? null : ctx.asLeaderId;
-  }
-  function allowed(ctx: BusCtx, c: MinistryConfig, action: Action): boolean {
-    return can(ctx.actor, action); // PM-2: coordinatorLeaderIds no longer elevates anyone (the key stays in the schema)
   }
 
   async function whoLabel(ctx: BusCtx): Promise<string> {
@@ -458,7 +455,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   async function consentCtx(ctx: BusCtx, c: MinistryConfig, runId?: string): Promise<ConsentFn> {
     if (!c.modules.busConsentForm) return () => ({ year: 0, current: false }); // module off: no chip, no details, no forms read
     // PM-4: the form's contents never ride a Board view (details stripped below); oversight/admin still get the pickup + differs hints computed from it.
-    const full = allowed(ctx, c, 'bus:analysis'), coord = full && allowed(ctx, c, 'bus:coordinate');
+    const full = can(ctx.actor, 'bus:analysis'), coord = full && can(ctx.actor, 'bus:coordinate');
     const [forms, rvs] = await Promise.all([bus.listConsentForms(),
       coord && runId ? bus.listRunVehicles(runId) : Promise.resolve([] as BusRunVehicle[])]);
     const onBus = new Set(rvs.filter(isBus).map((v) => v.id));
@@ -826,7 +823,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   // every time that address is used to add/update a rider, so in practice it tracks the same
   // moment. Ties (never-ridden-again addresses created at the same time) break on name.
   async function pastRidersList(ctx: BusCtx, c: MinistryConfig, riders: BusRunRider[], cv: ConsentFn): Promise<BusPastRiderView[]> {
-    if (!allowed(ctx, c, 'bus:analysis')) return []; // PM-2: Past riders is oversight/admin only
+    if (!can(ctx.actor, 'bus:analysis')) return []; // PM-2: Past riders is oversight/admin only
     const onRun = new Set(riders.map(riderKey));
     const [addresses, guests, allStudents, forms] = await Promise.all([bus.listAllAddresses(), bus.listGuests(), students.findAll(), bus.listConsentForms()]);
     const guestById = new Map(guests.map((g) => [g.id, g]));
@@ -1543,7 +1540,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     },
     async consentStatus(ctx) {
       const c = await gateConsent(ctx, 'bus:use');
-      const coord = allowed(ctx, c, 'bus:analysis'); // CN-3: the unmatched-forms list is oversight/admin only
+      const coord = can(ctx.actor, 'bus:analysis'); // CN-3: the unmatched-forms list is oversight/admin only
       const open = ext.link ? (await ext.link.listActions({ types: ['busConsentCheck'], statuses: ['pending', 'claimed'] }))
         .filter((r) => Date.now() - Date.parse(r.createdAt) < CHECK_STALE_MS) : [];
       const forms = coord ? await bus.listConsentForms() : [];
@@ -1557,7 +1554,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return queueCheck(ctx);
     },
     async consentForms(ctx) { // consent hub (2026-10-23): Bus > Forms, coordinators and admins (names only, never a parent's details)
-      const c = await gateConsent(ctx, 'bus:analysis'); // PM-5(c)
+      await gateConsent(ctx, 'bus:analysis'); // PM-5(c)
       return { rows: (await bus.listConsentForms()).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
         .map((f) => ({ name: `${f.first} ${f.last}`.trim(), submittedAt: f.submittedAt, year: f.year, matched: !!(f.studentId || f.guestId) })) };
     },
@@ -1574,7 +1571,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const sex = s ? s.gender : g!.gender;
       const base = { first: s ? s.firstName : g!.firstName, last: s ? s.lastName : g!.lastName, grade: s ? s.grade : g!.grade,
         gender: sex === 'female' ? 'f' : sex === 'male' ? 'm' : '', declaration: c.busMinistry.consentDeclaration };
-      if (!allowed(ctx, c, 'bus:analysis')) return base; // R7/PM-5: app basics only; a parent's details are for oversight and admin
+      if (!can(ctx.actor, 'bus:analysis')) return base; // R7/PM-5: app basics only; a parent's details are for oversight and admin
       const mark = await dnc.forActor(ctx.actor);
       const f = latestForm(await bus.listConsentForms(), who);
       const home = !f ? latestHome(await bus.listAddresses(who.studentId ? { studentId: who.studentId } : { guestId: who.guestId! })) : undefined;
@@ -1876,7 +1873,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new BadRequestError('Bad from date');
       const today = currentRunDate(ctx.localNow, c.structure.serviceDayOfWeek);
       const floor = from || (() => { const d = new Date(`${today}T00:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() - 1); return d.toISOString().slice(0, 10); })();
-      const canEdit = allowed(ctx, c, 'bus:analysis');
+      const canEdit = can(ctx.actor, 'bus:analysis');
       const past = (await bus.listRuns()).filter((r) => r.serviceDate < today); // newest first
       const windowRuns = past.filter((r) => r.serviceDate >= floor);
       const dateOf = new Map(past.map((r) => [r.id, r.serviceDate]));
@@ -1996,7 +1993,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return { ok: true };
     },
     async autocomplete(ctx, q, session) {
-      const c = await gate(ctx, 'bus:lift');
+      await gate(ctx, 'bus:lift');
       const input = q.trim();
       if (input.length < 3 || input.length > 120) return [];
       const token = SESSION_RE.test(session) ? session : generateId();
