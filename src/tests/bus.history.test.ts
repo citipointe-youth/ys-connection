@@ -403,3 +403,15 @@ describe('L7 fixer: past car logs', () => {
     expect((await f.svc.myLogs(f.at('quad', '2026-10-14T19:00', 'L1'))).logs.map((l) => l.note)).toEqual(['Trip']);
   });
 });
+
+describe('BB-16 history car rows carry logged', () => {
+  it('a car with students and no log reads logged:false; saving a log flips it', async () => {
+    const f = await fixture();
+    const rv = await f.car('Van', 8, ['L1']);
+    const a = await f.rider('s1');
+    await f.svc.moveRider(f.admin, a.id, { runVehicleId: rv });
+    expect((await f.svc.history(f.at('admin', WK2))).logs.map((l) => l.logged)).toEqual([false]);
+    await f.svc.saveCarLog(f.ctx('quad', 'L1'), {});
+    expect((await f.svc.history(f.at('admin', WK2))).logs.map((l) => l.logged)).toEqual([true]);
+  });
+});

@@ -1087,3 +1087,43 @@ describe('search ranking and rodeWeeks (BB-3)', () => {
     expect(await bus.getRunByDate('2026-10-09')).toBeNull();
   });
 });
+
+describe('Board summary, driving and No log (BB-2, BB-12, BB-16, D7)', () => {
+  const at = (t: Awaited<ReturnType<typeof withFleet>>, localNow: string, role = 'admin', as: string | null = null): BusCtx => ({ ...t.ctx(role, as), localNow });
+  it('summary matches the lists; seats left floors each car at 0 and ignores the charter bus', async () => {
+    const t = await withFleet(); // Big Bus: 3 seats, 1 leader = capacity 2; 3 students need a car
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 3, needCar: 3, seatsLeft: 2 });
+    await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 3, needCar: 2, seatsLeft: 1 });
+    await t.svc.moveRider(t.ctx('admin'), t.b.id, { runVehicleId: t.rvId });
+    await t.bus.saveRunRider({ ...(await t.bus.getRunRider(t.c.id))!, runVehicleId: t.rvId, stopOrder: 3 }); // over capacity (a leader left, say)
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 3, needCar: 0, seatsLeft: 0 }); // floored, not -1
+    const v = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Charter', seats: 40, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Carina', endsPlaceId: 'fake:hall' });
+    const bus = (await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.vehicleId === v.id)!;
+    await t.svc.updateRunVehicle(t.ctx('admin'), bus.id, { leaderIds: ['L2'] });
+    expect((await t.svc.getRun(t.ctx('admin'))).summary.seatsLeft).toBe(0);
+  });
+  it('zero students and "everyone has a car" read as 0 needCar', async () => {
+    const t = await setup();
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 0, needCar: 0, seatsLeft: 0 });
+  });
+  it('driving: the caller\'s own running car, else null', async () => {
+    const t = await withFleet();
+    await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
+    expect((await t.svc.getRun(t.ctx('quad', 'L1'))).driving).toEqual({ carName: 'Big Bus', students: 1 });
+    expect((await t.svc.getRun(t.ctx('quad', 'L2'))).driving).toBeNull();
+    expect((await t.svc.getRun(t.ctx('admin'))).driving).toBeNull();
+  });
+  it('noLog: false at 21:59, true at 22:00 and at 01:00 the next morning; false once logged or with no students', async () => {
+    const t = await withFleet();
+    const second = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Empty', seats: 4, endsAt: 'church' });
+    await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
+    const big = async (n: string) => (await t.svc.getRun(at(t, n))).vehicles.find((v) => v.id === t.rvId)!.noLog;
+    expect(await big('2026-10-09T21:59')).toBe(false);
+    expect(await big('2026-10-09T22:00')).toBe(true);
+    expect(await big('2026-10-10T01:00')).toBe(true);
+    expect((await t.svc.getRun(at(t, '2026-10-09T22:00'))).vehicles.find((v) => v.vehicleId === second.id)!.noLog).toBe(false);
+    await t.svc.saveCarLog(t.ctx('quad', 'L1'), {});
+    expect(await big('2026-10-09T22:00')).toBe(false);
+  });
+});
