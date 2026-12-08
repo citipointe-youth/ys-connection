@@ -265,7 +265,7 @@ export function leaderInScope(actor: Actor, leader: { id: string; gender: string
 /**
  * Leaders Discipleship (spec 3.4): the quads a leader shows under, from gender and grades (connected-student grades
  * unioned with Leader.grades is the caller's job). No gender or no grades = [] (All only). Agrees with leaderInScope
- * for quad oversight (a test pins it).
+ * for quad oversight under a strict genderPolicy; the id-check service's inScope adds this rule so it agrees under every policy (a test pins both).
  */
 export function leaderQuads(leader: { gender: string | null; grades: readonly number[] }, structure?: StructureScope): Quad[] {
   return QUADS.filter((q) => quadGenderOf(q) === normGender(leader.gender) && quadGradesOf(q, structure).some((g) => leader.grades.includes(g)));

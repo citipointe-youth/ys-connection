@@ -147,6 +147,19 @@ describe('(b) quad oversight gets only its group', () => {
   });
 });
 
+describe('(b2) a soft genderPolicy does not widen a quad login (S2)', () => {
+  it('g79 under soft policy gets no Jnr Guys leader from gifts or the overview', async () => {
+    await settings.updateSettings({ ministryConfig: MinistryConfigSchema.parse({ modules: { idChecks: 'on' }, structure: { genderPolicy: 'soft' } }) });
+    const girl = await addLeader('Gina Sample', 'female', [8]);
+    const guy = await addLeader('Gus Sample', 'male', [8]);
+    for (const l of [girl, guy]) await repo.upsert({ id: randomUUID(), leaderId: l.id, leaderName: l.fullName, kind: 'check', heldOn: '2026-10-01', finished: true,
+      authorId: ov2.id, authorName: 'x', createdAt: T, updatedAt: T, content: { answers: answers([A]), nextTime: '' } });
+    expect((await svc.gifts(qoG79)).leaders.map((l) => l.leaderId)).toEqual([girl.id]);
+    expect((await svc.overview(qoG79)).leaders.map((l) => l.id)).toEqual([girl.id]);
+    expect((await svc.gifts(admin)).leaders).toHaveLength(2);
+  });
+});
+
 describe('(c) detail, editor and export still 404 for a non-ticked leader, over HTTP', () => {
   let srv: Awaited<ReturnType<typeof startMemoryServer>>;
   afterAll(async () => { await srv?.close(); });
@@ -184,6 +197,16 @@ describe('(c) detail, editor and export still 404 for a non-ticked leader, over 
     same([await del(eLead), await del(randomUUID()), await del(eOff)]);
     expect((await get(lead.id)).body.message ?? (await get(lead.id)).body.error).toContain('Leader not found');
     expect(JSON.stringify((await del(eLead)).body)).toContain('Entry not found');
+    // IA-78 over HTTP: a quad oversight login ticked for an out-of-quad leader
+    const snr = await c.repos.leaders.save({ id: randomUUID(), fullName: 'Sue Codeman', gender: 'female', grades: [11], active: true, createdByGrade: null, smsTemplate: null, createdAt: T, updatedAt: T } as Leader);
+    const qo = users.find((u) => u.email === 'oversightjuniorguys')!;
+    await c.repos.idChecks.setTicks(qo.id, [snr.id], true);
+    const qoOv = await srv.as('oversightjuniorguys', 'GET', '/id-checks/overview');
+    expect(qoOv.status).toBe(200);
+    expect(qoOv.body.leaders.some((l: { id: string }) => l.id === snr.id)).toBe(false);
+    const qoList = await srv.as('oversightjuniorguys', 'GET', '/id-checks');
+    expect(qoList.body.leaders.map((l: { id: string }) => l.id)).toContain(snr.id);
+    expect((await srv.as('oversightjuniorguys', 'GET', `/id-checks/leaders/${snr.id}`)).status).toBe(200);
     // a quad login and the module off
     expect((await srv.as('juniorguys', 'GET', '/id-checks/gifts')).status).toBe(403);
   });

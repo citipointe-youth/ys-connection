@@ -75,7 +75,7 @@ describe('overview: admin and all-quad oversight', () => {
     expect(r.today).toBe('2026-10-30');
     expect(r.rhythm.intervalMonths).toBeGreaterThan(0);
   });
-  it('unticked row: inProgress false, no author name, no entry id', async () => {
+  it('unticked row: inProgress false, no author key, no entry id, no note text', async () => {
     const a = await addLeader('Gina Sample', 'female', [9]);
     await tick(ov1, [a]);
     const entryId = randomUUID();
@@ -83,12 +83,19 @@ describe('overview: admin and all-quad oversight', () => {
     const row = (await svc.overview(admin)).leaders[0]!;
     expect(row.ticked).toBe(false);
     expect(row.inProgress).toBe(false);
+    expect(Object.keys(row)).not.toContain('authorName');
     const s = JSON.stringify(row);
     expect(s).not.toContain(entryId);
     expect(s).not.toContain('Sample private note');
     // ticked caller gets the boolean
     await tick(admin, [a]);
     expect((await svc.overview(admin)).leaders[0]!.inProgress).toBe(true);
+    expect(typeof (await svc.overview(admin)).leaders[0]!.inProgress).toBe('boolean');
+  });
+  it('list() rows carry grades unioned with Leader.grades (N3)', async () => {
+    const a = await addLeader('Gina Sample', 'female', [9]);
+    await tick(ov1, [a]);
+    expect((await svc.list(ov1)).leaders[0]!.grades).toEqual([9]);
   });
   it('lastCheckOn is the newest finished check', async () => {
     const a = await addLeader('Gina Sample', 'female', [9]);

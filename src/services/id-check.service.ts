@@ -2,7 +2,7 @@
 // answers 404 the same way, so the API never confirms who has records. Notes never go to any log (a privacy test pins
 // this file), and validation issues are rewritten so they never carry a submitted value.
 import { z } from 'zod';
-import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, leaderInScope, leaderQuads, type StructureScope } from './access-control';
+import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, leaderInScope, leaderQuads, seesAll, type StructureScope } from './access-control';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
 import { ID_CHECK_KEYS, ID_CHECK_SECTIONS, type IdCheckSection } from '../core/id-check-questions';
 import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE, type GiftDef } from '../core/spiritual-gifts';
@@ -67,6 +67,12 @@ export type GiftLeaderRow = { leaderId: string; primary: string[]; secondary: st
 export type IdCheckGridRow = { id: string; name: string; gender: string | null; grades: number[] };
 
 /** First letter of the first and last word, upper-cased; one letter for one word; '?' for empty. */
+/**
+ * The one leader-scope check for the overview, gifts and lifegroups routes (D3, strict quad rule): no `extra`, so no IA-78
+ * tick exception, and a cohort-scoped login sees exactly the leaders that show under its quad, whatever genderPolicy says.
+ */
+export const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope) =>
+  leaderInScope(a, l, structure) && (seesAll(a) || leaderQuads(l, structure).includes(a.quad as Quad));
 export function initialsOf(displayName: string): string {
   const w = displayName.trim().split(/\s+/).filter(Boolean);
   if (!w.length) return '?';
@@ -137,9 +143,6 @@ export function makeIdCheckService(deps: {
     return new Map([...m].map(([k, v]) => [k, [...v].sort((x, y) => x - y)]));
   }
 
-  /** The one leader-scope check for the overview, gifts and lifegroups routes: no `extra`, so no IA-78 tick exception. */
-  const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope) =>
-    leaderInScope(a, l, structure);
   /** Connected-student grades unioned with Leader.grades (a leader with no students yet still shows). */
   const withGrades = (l: Leader, g: Map<string, number[]>) =>
     ({ id: l.id, gender: l.gender, grades: [...new Set([...(g.get(l.id) ?? []), ...l.grades])].sort((x, y) => x - y) });
@@ -163,7 +166,7 @@ export function makeIdCheckService(deps: {
         const lastOn = last.get(l.id) ?? null;
         const due = dueOn(today, cycleStart, intervalMonths, lastOn);
         const p = open.get(l.id);
-        return { id: l.id, name: l.fullName, gender: l.gender, grades: grades.get(l.id) ?? [], lastCheckOn: lastOn, dueOn: due,
+        return { id: l.id, name: l.fullName, gender: l.gender, grades: withGrades(l, grades).grades, lastCheckOn: lastOn, dueOn: due,
           status: statusOf(today, due, lastOn),
           inProgress: p ? { entryId: p.id, authorName: p.authorName, mine: p.authorId === a.id } : null };
       });

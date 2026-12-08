@@ -117,11 +117,11 @@ describe('state reset and frame (T0.3 e)', () => {
   it('_icMine clears tab, group, ov and the tab state on a login change', () => {
     const { f, env } = load(ADMIN);
     f._icMine();
-    Object.assign(f._IC, { tab: 'lg', group: 'b79', ov: { leaders: [] }, lgTerm: 'last', lgSort: 'overall' });
+    Object.assign(f._IC, { tab: 'lg', group: 'b79', ov: { leaders: [] }, gfd: { gifts: [], leaders: [] }, lgTerm: 'last', lgSort: 'overall' });
     f._icMine(); expect(f._IC.tab).toBe('lg');
     env.S.user = { id: 'u-other', role: 'admin' };
     f._icMine();
-    expect(f._IC).toMatchObject({ tab: 'ic', group: 'all', ov: null, lgTerm: 'current', lgSort: 'name', gf: { by: null }, lg: { by: null } });
+    expect(f._IC).toMatchObject({ tab: 'ic', group: 'all', ov: null, gfd: null, lgTerm: 'current', lgSort: 'name', gf: { by: null }, lg: { by: null } });
   });
   it('a quad oversight login starts in its own group', () => {
     const { f } = load(QO);
