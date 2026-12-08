@@ -206,4 +206,25 @@ describe('Fill empty seats', () => {
     expect(after.runVehicleId).toBe(busRv);
     expect(after.address).toBe(before.address); expect(after.placeId).toBe(before.placeId); expect(after.addressId).toBe(before.addressId);
   });
+  it('I2: an address fixed after Fill survives Undo', async () => {
+    const f = await busFixture();
+    await f.car('Van', 8, ['L1', 'L2']);
+    const s1 = await f.rider('s1'); const s2 = await f.rider('s2');
+    await f.svc.fillEmptySeats(f.admin);
+    await f.svc.updateRider(f.admin, s1.id, { newAddress: { label: '', address: '5 Fixed St, Carina QLD', placeId: 'fake:fixed' } });
+    await f.svc.undo(f.admin).catch(() => undefined); // the snapshot may be cleared by the edit; either way the address stays
+    expect((await f.rows()).find((r) => r.id === s1.id)!.address).toBe('5 Fixed St, Carina QLD');
+    void s2;
+  });
+  it('I2: Fill snapshots addresses only for riders it re-homes off a hidden bus', async () => {
+    const f = await busFixture();
+    await f.car('Van', 8, ['L1', 'L2']);
+    const busRv = await addBus(f);
+    const hid = await hiddenBusStudent(f, 's2', busRv);
+    await f.rider('s3');
+    await charterOff(f);
+    await f.svc.fillEmptySeats(f.admin);
+    const snap = (await f.bus.getRunByDate((await f.svc.getRun(f.admin)).run.serviceDate))!.undoSnapshot!;
+    expect(snap.filter((e) => e.snapAddress !== undefined).map((e) => e.riderId)).toEqual([hid.id]);
+  });
 });

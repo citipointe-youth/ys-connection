@@ -1219,6 +1219,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const seat = busPatch(r, addr, await bus.listRunVehicles(run.id), await bus.listAddresses(owner)); // BUS-2
       if (!seat) throw new NoBusNoHomeError(NO_BUS_NO_HOME);
       const saved = await bus.saveRunRider({ ...r, addressId: addr.id, ...seat });
+      if (run.undoSnapshot?.some((e) => e.riderId === riderId && e.snapAddress !== undefined)) await bus.setUndo(run.id, null, null); // I2: Undo would put the old address back
       const rv = saved.runVehicleId ? (await bus.listRunVehicles(run.id)).find((x) => x.id === saved.runVehicleId && x.running) : undefined;
       if (rv) await reorderCar(c, run, rv); // a new address can change the best stop order
       await touch(ctx, run);
@@ -2171,7 +2172,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (!picks.length) return { placed: 0, undoUntil: null };
       const rvs = await bus.listRunVehicles(run.id);
       const undoUntil = new Date(Date.now() + UNDO_MS).toISOString();
-      await bus.setUndo(run.id, riding.map((r) => ({ riderId: r.id, runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned, addressId: r.addressId, snapAddress: r.snapAddress, snapPlaceId: r.snapPlaceId })), undoUntil);
+      // I2: address fields only for riders on a bus (the ones Fill may re-home); an address fixed since must not be reverted by Undo
+      const onBus = new Set(rvs.filter(isBus).map((x) => x.id));
+      await bus.setUndo(run.id, riding.map((r) => ({ riderId: r.id, runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned,
+        ...(r.runVehicleId && onBus.has(r.runVehicleId) ? { addressId: r.addressId, snapAddress: r.snapAddress, snapPlaceId: r.snapPlaceId } : {}) })), undoUntil);
       const nextStop = new Map<string, number>();
       let placed = 0;
       for (const p of picks) {
