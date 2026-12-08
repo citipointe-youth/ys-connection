@@ -50,12 +50,13 @@ describe('generate', () => {
 
   // Prod 2026-10-06: riders moved to Unassigned by hand were silently skipped, so Generate "worked" but placed no one.
   // Owner 2026-10-06: moving someone to Unassigned unpins them, so the next Generate / Fit in places them again.
-  it('a rider moved to Unassigned by hand is unpinned and re-placed by Fit in', async () => {
+  it('a rider moved to Unassigned by hand is pinned (D11), kept by Fit in and re-placed by Generate all', async () => {
     const f = await busFixture();
     const a = await f.car('Van A', 8, ['L1', 'L2']);
     const jess = await f.rider('s1');
-    expect(await f.svc.moveRider(f.admin, jess.id, { runVehicleId: null })).toMatchObject({ runVehicleId: null, pinned: false });
-    expect(await f.svc.generate(f.admin, { mode: 'fit' })).toMatchObject({ placed: 1, unassigned: 0 });
+    expect(await f.svc.moveRider(f.admin, jess.id, { runVehicleId: null })).toMatchObject({ runVehicleId: null, pinned: true });
+    expect(await f.svc.generate(f.admin, { mode: 'fit' })).toMatchObject({ placed: 0, unassigned: 1 }); // a hand move is final under Fit in (D11)
+    expect(await f.svc.generate(f.admin, { mode: 'all' })).toMatchObject({ placed: 1, unassigned: 0 }); // Generate all re-places them
     expect((await f.svc.getRun(f.admin)).riders[0]).toMatchObject({ runVehicleId: a, pinned: false });
   });
 
