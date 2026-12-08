@@ -178,3 +178,102 @@ describe('lift: yes', () => {
     for (const n of NAMES) expect(JSON.stringify(out)).not.toContain(n);
   });
 });
+
+describe('AL-4 carry-over on add (S5)', () => {
+  const LAST_FRI = '2026-10-02', T = '2026-01-01T00:00:00.000Z';
+  async function cw() {
+    const w = await world();
+    const a = await w.car('Frogs Van', 8, ['L1', 'L2']); // mixed leaders: takes a girl
+    const fleetOf = async (rvId: string) => (await w.svc.getRun(w.admin)).vehicles.find((v) => v.id === rvId)!.vehicleId!;
+    /** A past ride: `studentId` sat in a run vehicle built from fleet vehicle `vehicleId` (null = own car). */
+    async function ride(date: string, studentId: string, vehicleId: string | null, kind: 'car' | 'bus' = 'car') {
+      const { run } = await w.bus.insertRunIfAbsent({ id: generateId(), serviceDate: date, version: 0, availablePoolLeaderIds: [], lockBy: null,
+        lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T });
+      const rv = await w.bus.saveRunVehicle({ id: generateId(), runId: run.id, vehicleId, ownerLeaderId: vehicleId ? null : 'L1', name: 'Old', seats: 8,
+        plate: null, running: true, leaderIds: ['L1'], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false, leaderSnap: [], kind });
+      await w.bus.saveRunRider({ id: generateId(), runId: run.id, studentId, guestId: null, addressId: null, runVehicleId: rv.id, stopOrder: 1,
+        pinned: false, addedBy: 'x', addedAt: T, snapName: 'Casey Sample', snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null,
+        droppedAt: null, droppedBy: null, notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
+    }
+    const add = (sid: string) => w.svc.addRider(w.admin, { studentId: sid, newAddress: { label: 'Home', address: `${sid} Test St, Testville`, placeId: `fake:${sid}` } });
+    return { ...w, a, fleetOf, ride, add };
+  }
+  it('fits: placed in the car they last rode, unpinned, last stop', async () => {
+    const w = await cw();
+    await w.ride(LAST_FRI, 's2', await w.fleetOf(w.a));
+    await w.ride(LAST_FRI, 's3', await w.fleetOf(w.a));
+    await w.add('s3');
+    const r = await w.add('s2');
+    expect(r).toMatchObject({ runVehicleId: w.a, stopOrder: 2, pinned: false });
+  });
+  it('car off, full, girl without a female leader, no known leader, own car, locked: Needs a car', async () => {
+    const w = await cw();
+    const fleet = await w.fleetOf(w.a);
+    await w.ride(LAST_FRI, 's2', fleet); await w.ride(LAST_FRI, 's1', fleet);
+    await w.svc.updateRunVehicle(w.admin, w.a, { running: false });
+    expect((await w.add('s2')).runVehicleId).toBeNull();
+    await w.svc.updateRunVehicle(w.admin, w.a, { running: true, locked: true } as never);
+    await w.svc.removeRider(w.admin, (await w.tonightRows('s2'))[0]!.id);
+    expect((await w.add('s2')).runVehicleId).toBeNull(); // locked
+    await w.svc.updateRunVehicle(w.admin, w.a, { locked: false } as never);
+    await w.svc.updateRunVehicle(w.admin, w.a, { leaderIds: ['L1'] }); // male-only: girl s1 refused, boy s2 fine
+    expect((await w.add('s1')).runVehicleId).toBeNull();
+    await w.svc.updateRunVehicle(w.admin, w.a, { leaderIds: [] });
+    await w.svc.removeRider(w.admin, (await w.tonightRows('s2'))[0]!.id);
+    expect((await w.add('s2')).runVehicleId).toBeNull(); // zero known leaders
+  });
+  it('a leader no longer on the roster does not count as a known leader', async () => {
+    const w = await cw();
+    await w.ride(LAST_FRI, 's2', await w.fleetOf(w.a));
+    await w.svc.updateRunVehicle(w.admin, w.a, { leaderIds: ['L1'] });
+    await w.leaders.delete('L1');
+    expect((await w.add('s2')).runVehicleId).toBeNull();
+  });
+  it('full car: Needs a car', async () => {
+    const w = await cw();
+    const small = await w.car('YA Van', 3, ['L3']); // capacity 2
+    const fleet = await w.fleetOf(small);
+    for (const s of ['s2', 's3']) await w.ride(LAST_FRI, s, fleet);
+    await w.ride(LAST_FRI, 's1', fleet);
+    expect((await w.add('s2')).runVehicleId).toBe(small);
+    expect((await w.add('s3')).runVehicleId).toBe(small);
+    expect((await w.add('s1')).runVehicleId).toBeNull();
+  });
+  it('own-car and bus rides never carry over; first-timer and walk-in guest: Needs a car', async () => {
+    const w = await cw();
+    await w.ride(LAST_FRI, 's2', null);
+    await w.ride(LAST_FRI, 's3', 'V-bus', 'bus');
+    expect((await w.add('s2')).runVehicleId).toBeNull();
+    expect((await w.add('s3')).runVehicleId).toBeNull();
+    expect((await w.add('s4')).runVehicleId).toBeNull(); // never rode
+    const g = await w.svc.createGuest(w.admin, { firstName: 'Zoe', lastName: 'Dummyton', grade: 8, gender: 'female', phone: null });
+    const gr = await w.svc.addRider(w.admin, { guestId: g.id, newAddress: { label: 'Home', address: '5 Test St, Testville', placeId: 'fake:g' } });
+    expect(gr.runVehicleId).toBeNull();
+  });
+  it('consent missing: still placed', async () => {
+    const w = await cw();
+    await w.ride(LAST_FRI, 's2', await w.fleetOf(w.a));
+    const r = await w.add('s2');
+    expect(r.runVehicleId).toBe(w.a);
+    expect(r.consent.current).toBe(false);
+  });
+  it('already riding elsewhere: untouched; revived from notRiding: carried over', async () => {
+    const w = await cw();
+    const other = await w.car('Other Van', 8, ['L3', 'L4']);
+    await w.ride(LAST_FRI, 's2', await w.fleetOf(w.a));
+    const first = await w.add('s2'); // carried into Frogs Van
+    await w.svc.moveRider(w.admin, first.id, { runVehicleId: other });
+    expect((await w.add('s2')).runVehicleId).toBe(other); // re-added: untouched
+    await w.svc.removeRider(w.admin, first.id);
+    expect((await w.add('s2'))).toMatchObject({ id: first.id, runVehicleId: w.a, pinned: false });
+  });
+  it('a later own-car ride does not change the carry-over car; the last fleet car deleted: Needs a car, no throw', async () => {
+    const w = await cw();
+    await w.ride(LAST_FRI, 's2', await w.fleetOf(w.a));
+    await w.ride('2026-10-03', 's2', null); // newer, own car (Saturday log)
+    expect((await w.add('s2')).runVehicleId).toBe(w.a);
+    const w2 = await cw();
+    await w2.ride(LAST_FRI, 's2', 'V-deleted');
+    expect((await w2.add('s2')).runVehicleId).toBeNull();
+  });
+});
