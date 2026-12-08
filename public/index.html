@@ -3288,7 +3288,7 @@ function _leaderEditable(l, u = S.user) {
 }
 // Fixed role labels (not per-deployment configurable, §5.2). Quad logins and quad oversight keep their own richer
 // badges (the quad name) — see roleBadge/roleBadgeInner below.
-const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Leader', quad: 'Junior/Senior' };
+const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Leader', quad: 'Junior/Senior', checkin: 'Check-in' };
 function _roleLabel(role) {
   return _ROLE_LABEL_DEFAULTS[role] || (role.charAt(0).toUpperCase() + role.slice(1));
 }
@@ -3297,6 +3297,7 @@ const ROLE_TIPS = {
   leader: () => `${_roleLabel('leader')} — sees and follows up only their own connected students`,
   oversight: (u) => _isQO(u) ? `${quadLabel(u.quad)} oversight: manages its own group, plus ID checks for leaders given to it` : `${_roleLabel('oversight')} — full ministry access, can import data`,
   admin: () => `${_roleLabel('admin')} — full access including settings and accounts`,
+  checkin: () => `${_roleLabel('checkin')} — the door phone: checks students in, adds new people and requests drop-home lifts`,
 };
 function roleBadge(u) {
   if (!u) return '';
@@ -3312,6 +3313,7 @@ function _roleDesc(role, u) { // u: this login; left out when describing the rol
       : 'Sees every student and leader. Can import data.',
     admin: 'Sees everything. Also manages accounts and settings.',
     leader: 'Sees only the students connected to its linked leader.',
+    checkin: 'The shared door login. Checks students in, adds new people and requests drop-home lifts. Signs in on youth nights from 4 pm only.',
   }[role] || '';
 }
 // The header badge is a button (a hover tooltip does not work on a phone): tap it to read what this login can see.
@@ -8083,7 +8085,7 @@ async function renderTonight() {
 // L6 AD-Q1: one Accounts row: name, username, status, then Preview / Edit / Reset password (labels from 1024, icons below).
 function _accRowHtml(u) {
   const g = _loginGender(u), gc = g === 'female' ? ' acct-girls' : g === 'male' ? ' acct-boys' : '';
-  const live = ['admin', 'oversight', 'quad', 'leader'].includes(u.role), nm = esc(u.displayName);
+  const live = ['admin', 'oversight', 'quad', 'leader', 'checkin'].includes(u.role), nm = esc(u.displayName);
   const btn = (click, ic, label, aria) => `<button class="btn btn-ghost btn-sm" onclick="${click}" aria-label="${aria}"><span class="acc-ic">${icS(ic)}</span><span class="acc-lbl">${label}</span></button>`;
   const acts = !live ? '' : ((u.role === 'quad' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
     + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
@@ -8132,11 +8134,12 @@ async function renderAdminView(settings, users, history) {
     // whole section here even if inactive accounts of that role still exist —
     // settings.service.ts's role-disable also bulk-deactivates them, but the
     // section itself is gated on the toggle, not on "any accounts left".
-    const roleOrder = ['admin','oversight','quad','leader'];
+    const roleOrder = ['admin','oversight','quad','leader','checkin'];
     const roleLabels = {
       admin: _roleLabel('admin'), oversight: _roleLabel('oversight'),
       quad: _roleLabel('quad') + ' Logins',
       leader: _roleLabel('leader') + 's',
+      checkin: _roleLabel('checkin') + ' logins',
     };
     const rolesEnabled = (settings.ministryConfig && settings.ministryConfig.roles && settings.ministryConfig.roles.enabled) || {};
     const grouped = {};
@@ -9685,6 +9688,7 @@ function _accRoleOptions(selected) {
   if (en.oversight) roles.push('oversight');
   roles.push('admin');
   if (en.leader) roles.push('leader');
+  roles.push('checkin'); // CI-R1 (D9): always on offer, like Admin; the Check-in module and Bus switches still apply
   // Ensure the current role is present even if it's since been disabled.
   if (selected && !roles.includes(selected)) roles.unshift(selected);
   return roles.map(r => `<option value="${r}" ${r===selected?'selected':''}>${esc(_roleLabel(r))}</option>`).join('');
