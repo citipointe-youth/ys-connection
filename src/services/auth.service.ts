@@ -106,6 +106,8 @@ export function toActor(user: User): Actor {
 
 export function toSafeUser(user: User): SafeUser {
   const { passwordHash: _pw, ...safe } = user;
+  // the shared door login must not hand every door phone's device ids and sign-in times to whoever holds it
+  if (user.role === 'checkin') { delete safe.loginDevices; delete safe.loginHistory; }
   return safe as SafeUser;
 }
 
