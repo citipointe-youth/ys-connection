@@ -66,6 +66,7 @@ export interface BusService {
   /** L7 G2-5/G2-10: door ids of tonight's recent riders not yet riding or asked. Ids only. Empty off a bus night. */
   liftCandidates(ctx: BusCtx): Promise<{ personIds: string[] }>;
   /** S3: the newest home address of ONE student or guest, for the confirm sheet. No view logging (accepted, CI-12). */
+  logLift(ctx: BusCtx, input: unknown): Promise<{ ok: true; runVehicleId: string; skipped: { name: string; car: string }[] }>;
   liftAddress(ctx: BusCtx, q: { personId?: string; studentId?: string; guestId?: string }): Promise<LiftAddressView>;
   /** Claim (no `lift`): `ask` true for exactly one caller per student per night. Yes (`lift: true`): tonight's Unassigned. */
   lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true; placed?: 'car' | 'needs'; carName?: string }>;
@@ -185,6 +186,8 @@ const ElsewhereIn = z.object({ note: z.string().trim().max(200).nullable() });
 const LiftIn = z.object({ personId: z.string().min(1).max(40), lift: z.literal(true).optional(), claim: z.string().min(8).max(64).optional(),
   addressId: z.string().min(1).max(80).optional(), newAddress: NewAddress.optional(), undo: z.literal(true).optional() })
   .refine((v) => !(v.addressId && v.newAddress), 'Choose an address');
+const LiftLogIn = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Bad date'), studentIds: z.array(z.string().min(1).max(80)).min(1, 'Add at least one student').max(15),
+  driverLeaderId: z.string().min(1).max(80).optional(), note: z.string().trim().max(500).default('') });
 const CarLogIn = z.object({
   note: z.string().trim().max(500).default(''),
   warnings: z.array(z.object({ kind: z.enum(['alone', 'female', 'consent']), riderId: z.string().nullable().default(null),
@@ -1691,6 +1694,48 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         carLog: { note: v.note, riderIds, warnings, savedAt: nowIso(), savedBy: by } });
       await touch(ctx, run);
       return svc.myCar(ctx);
+    },
+    // LL-2: log a lift on another day. One own-car run vehicle "Lift" for the driver on that date (a second log merges into the
+    // driver's car), no address and no stops; students already in another car that date are skipped and named back.
+    async logLift(ctx, input) {
+      const c = await gate(ctx, 'bus:use');
+      const v = parseIn(LiftLogIn, input);
+      const dow = c.structure.serviceDayOfWeek, today = localDay(ctx.localNow);
+      if (Number.isNaN(Date.parse(v.date + 'T00:00:00Z'))) throw new BadRequestError('Bad date');
+      if (v.date < addDays(today, -14) || v.date > today) throw new BadRequestError('Pick a date in the last 14 days');
+      if (v.date === currentRunDate(ctx.localNow, dow)) throw new BadRequestError('Use the Board for tonight');
+      const driver = v.driverLeaderId ?? selfLeaderId(ctx);
+      if (!driver) throw new BadRequestError('Choose who drove');
+      if (!(await leaders.findById(driver))) throw new NotFoundError('Leader not found');
+      const ids = [...new Set(v.studentIds)];
+      for (const id of ids) if (!(await students.findById(id))) throw new NotFoundError('Student not found');
+      const run = await tripRunForWrite({ ...ctx, tripDate: v.date }, c);
+      if (lockActive(run)) throw lockConflict(run);
+      const rvs = await bus.listRunVehicles(run.id);
+      const prior = rvs.find((x) => x.ownerLeaderId === driver);
+      const rows = await ridingOf(run.id);
+      const skipped: { name: string; car: string }[] = [];
+      const placed: BusRunRider[] = [];
+      for (const sid of ids) {
+        const have = rows.find((r) => r.studentId === sid);
+        const other = have?.runVehicleId && have.runVehicleId !== prior?.id ? rvs.find((x) => x.id === have.runVehicleId) : undefined;
+        if (have && other) { skipped.push({ name: have.snapName, car: other.name }); continue; }
+        placed.push(have ?? await placeRider(ctx, run, { studentId: sid }));
+      }
+      const onCar = rows.filter((r) => r.runVehicleId === prior?.id && !placed.some((p) => p.id === r.id)).length + placed.length;
+      if (!prior && !placed.length) throw new BadRequestError('Not saved. ' + skipped.map((s) => `${s.name}: already in ${s.car}`).join('; '));
+      if (onCar > capacityOf(prior?.seats ?? 16, 1)) throw new BadRequestError('That car is full');
+      const rv = await saveRV({ id: prior?.id ?? generateId(), runId: run.id, vehicleId: null, ownerLeaderId: driver, name: prior?.name ?? 'Lift',
+        seats: prior?.seats ?? 16, plate: prior?.plate ?? null, running: true, leaderIds: [driver], endsAt: prior?.endsAt ?? 'last_drop', endsAddress: prior?.endsAddress ?? null,
+        endsPlaceId: prior?.endsPlaceId ?? null, colourIndex: prior?.colourIndex ?? rvs.length, leaderSnap: prior?.leaderSnap, locked: prior?.locked ?? false });
+      for (const r of placed) await bus.saveRunRider({ ...r, runVehicleId: rv.id, stopOrder: r.stopOrder, pinned: true });
+      const riderIds = (await ridingOf(run.id)).filter((r) => r.runVehicleId === rv.id).map((r) => r.id);
+      const view = (await vehicleViews(run.id)).find((x) => x.id === rv.id)!;
+      const raw = (await bus.listRunVehicles(run.id)).find((x) => x.id === rv.id)!, by = await whoLabel(ctx);
+      await bus.saveCarLog(rv.id, { loggedAt: raw.loggedAt ?? nowIso(), loggedBy: raw.loggedAt ? raw.loggedBy : by,
+        carLog: { note: v.note || raw.carLog?.note || '', riderIds, warnings: (await liveWarnings(ctx, c, run, view)).map((w) => ({ ...w, note: null })), savedAt: nowIso(), savedBy: by } });
+      await touch(ctx, run);
+      return { ok: true, runVehicleId: rv.id, skipped };
     },
     async liftAddress(ctx, q) {
       await gate(ctx, 'bus:lift');

@@ -312,3 +312,62 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
     expect(await w.bus.getRunRider(gr.id)).toMatchObject({ studentId: 's3', guestId: null });
   });
 });
+
+describe('LL-2 log a lift on another day', () => {
+  const WED = '2026-10-07'; // two days before tonight's bus night (Fri 2026-10-09)
+  const hist = (f: Awaited<ReturnType<typeof busFixture>>) => f.svc.history({ ...f.admin, localNow: '2026-10-16T19:00' });
+  it('shows in history as a car log named Lift, with no stops or address; lastChangeBy is the caller', async () => {
+    const f = await busFixture();
+    const out = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1', 's2'], note: 'Home from the movies' });
+    expect(out).toMatchObject({ ok: true, skipped: [] });
+    const log = (await hist(f)).logs.find((l) => l.date === WED)!;
+    expect(log).toMatchObject({ car: 'Lift', leaders: ['Tom'], logged: true, note: 'Home from the movies' });
+    expect(log.riderIds).toHaveLength(2);
+    const run = (await f.bus.getRunByDate(WED))!;
+    expect(run.lastChangeBy).toBe('Tom');
+    expect((await f.bus.listRunRiders(run.id)).every((r) => r.stopOrder === null && r.snapAddress === '')).toBe(true);
+  });
+  it('a second log by the same driver on the date merges into that car; a different driver gets their own', async () => {
+    const f = await busFixture();
+    const a = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1'] });
+    const b = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s2', 's1'], note: 'Second' });
+    expect(b.runVehicleId).toBe(a.runVehicleId);
+    const c = await f.svc.logLift(f.ctx('quad', 'L2'), { date: WED, studentIds: ['s3'] });
+    expect(c.runVehicleId).not.toBe(a.runVehicleId);
+    const logs = (await hist(f)).logs.filter((l) => l.date === WED);
+    expect(logs).toHaveLength(2);
+    expect(logs.find((l) => l.runVehicleId === a.runVehicleId)).toMatchObject({ note: 'Second' });
+    expect(logs.find((l) => l.runVehicleId === a.runVehicleId)!.riderIds).toHaveLength(2);
+  });
+  it('a student already in another car that date is skipped and named back, never moved', async () => {
+    const f = await busFixture();
+    const l1 = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1'] });
+    const out = await f.svc.logLift(f.ctx('quad', 'L2'), { date: WED, studentIds: ['s1', 's2'] });
+    expect(out.skipped).toEqual([{ name: 'Jess Tranfake', car: 'Lift' }]);
+    const run = (await f.bus.getRunByDate(WED))!;
+    const rows = await f.bus.listRunRiders(run.id);
+    expect(rows.find((r) => r.studentId === 's1')!.runVehicleId).toBe(l1.runVehicleId);
+    expect(rows.find((r) => r.studentId === 's2')!.runVehicleId).toBe(out.runVehicleId);
+    await expect(f.svc.logLift(f.ctx('quad', 'L3'), { date: WED, studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 }); // nobody left, nothing saved
+  });
+  it('validation: 16 students, no students, bad dates, tonight, nobody named as driver', async () => {
+    const f = await busFixture();
+    const me = f.ctx('quad', 'L1');
+    await expect(f.svc.logLift(me, { date: WED, studentIds: Array.from({ length: 16 }, (_, i) => 's' + i) })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: WED, studentIds: [] })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: '2026-09-20', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: '2026-10-10', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: '2026-10-09', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400, message: 'Use the Board for tonight' });
+    await expect(f.svc.logLift(f.admin, { date: WED, studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 }); // no "I am"
+    await expect(f.svc.logLift(me, { date: WED, studentIds: ['nope'] })).rejects.toMatchObject({ statusCode: 404 });
+    expect(await f.bus.getRunByDate(WED)).toBeNull(); // nothing created by a refused call
+    await expect(f.svc.logLift(f.admin, { date: WED, studentIds: ['s1'], driverLeaderId: 'L2' })).resolves.toMatchObject({ ok: true }); // a named driver
+  });
+  it('a lift never touches tonight\'s Board', async () => {
+    const f = await busFixture();
+    await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1'] });
+    const v = await f.svc.getRun(f.admin);
+    expect(v.vehicles.some((x) => x.name === 'Lift')).toBe(false);
+    expect(v.riders).toHaveLength(0);
+  });
+});
