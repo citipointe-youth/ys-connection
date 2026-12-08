@@ -1359,18 +1359,20 @@ const API = (() => {
   // user-supplied fields (see esc()) plus the page CSP. If that ever changes,
   // move to an httpOnly cookie. (See CLAUDE.md → Security notes.)
   let _t = _lsGet('yap_token') || null;
-  const hdr = () => ({ 'Content-Type': 'application/json', ...(_t ? { Authorization: `Bearer ${_t}` } : {}) });
+  // CI-W1: the door login's requests carry its typed name (URI-encoded); dn = the name a queued tap was stamped with. Other roles: never.
+  const hdr = (dn) => { const n = S.user && S.user.role === 'checkin' ? (dn != null && dn !== '' ? dn : _doorName()) : '';
+    return { 'Content-Type': 'application/json', ...(_t ? { Authorization: `Bearer ${_t}` } : {}), ...(n ? { 'X-Door-Name': encodeURIComponent(n) } : {}) }; };
   const _del = new Map(); // path -> the DELETE in flight
   // quiet: a background call (the link queue flush, status and 60 s refresh) never shows the loading bar (APP-75).
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
-  async function r(method, path, body, timeoutMs, quiet, keepalive) {
+  async function r(method, path, body, timeoutMs, quiet, keepalive, doorName) {
     if (!quiet) _npStart();
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
     try {
       let res;
       try {
-        res = await fetch(path, { method, headers: hdr(), signal: ac.signal, keepalive: !!keepalive, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        res = await fetch(path, { method, headers: hdr(doorName), signal: ac.signal, keepalive: !!keepalive, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       } catch (networkErr) {
         // fetch itself rejected — no response came back at all. Covers Safari's "Load
         // failed", Chrome's "Failed to fetch", Firefox's "NetworkError when attempting
@@ -1479,7 +1481,7 @@ const API = (() => {
       }
       return Promise.all(jobs);
     },
-    post: (p, b, timeoutMs, quiet, keepalive) => r('POST', p, b, timeoutMs, quiet, keepalive),
+    post: (p, b, timeoutMs, quiet, keepalive, doorName) => r('POST', p, b, timeoutMs, quiet, keepalive, doorName),
     patch: (p, b) => r('PATCH', p, b),
     put: (p, b, timeoutMs, quiet, keepalive) => r('PUT', p, b, timeoutMs, quiet, keepalive),
     // BRK-18: a second tap on the same row while its DELETE is running shares it, instead of answering "not found".
@@ -4137,17 +4139,56 @@ function _drop(id) { const el = document.getElementById(id); if (el) el.classLis
 // CI-R2: the door login (role checkin) is locked to Check-in (and New person); the page to bounce to, or null.
 function _isDoor() { return !!S.user && S.user.role === 'checkin'; }
 function _doorBounce(page) { return page === 'link-checkin' || page === 'new-youth' ? null : 'link-checkin'; }
-// CI-R4: the name typed on this phone for tonight (this tab only, D8); '' until it is asked.
-function _doorName() { try { return String(sessionStorage.getItem('yap_door_name') || ''); } catch (e) { return ''; } }
+// CI-R4: the name typed on this phone for tonight (this tab only, D8); '' until it is asked. A phone that refuses
+// sessionStorage keeps it in memory for this load.
+let _doorMem = '';
+function _doorName() { try { return String(sessionStorage.getItem('yap_door_name') || ''); } catch (e) { return _doorMem; } }
+function _doorNameSet(n) { _doorMem = n; try { if (n) sessionStorage.setItem('yap_door_name', n); else sessionStorage.removeItem('yap_door_name'); } catch (e) {} }
+// The name step's check, as the server's NewNamesSchema.displayName: 1-60 characters, no < or >, no control or hidden characters.
+function _doorNameCheck(first, last) {
+  const f = String(first || '').trim().replace(/\s+/g, ' '), l = String(last || '').trim().replace(/\s+/g, ' ');
+  if (!f) return { err: 'Enter your first name.' };
+  if (!l) return { err: 'Enter your last name.' };
+  const n = f + ' ' + l;
+  if (n.length > 60) return { err: 'That name is too long (60 characters at most).' };
+  if (/[<>\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(n)) return { err: 'That name has a character that is not allowed.' };
+  return { name: n };
+}
+// CI-R4: after the password, one card: "Your name". Same shell as the new-password card.
+function renderDoorName(err) {
+  _shellReady = false;
+  document.getElementById('app').innerHTML = `
+    <div class="login-pg">
+      <div class="login-card">
+        <div class="login-logo"><div class="login-badge">${brandMark(42, '#fff')}</div><h1>Your name</h1></div>
+        <div id="dn-err">${err ? `<div class="alert al-err">${esc(err)}</div>` : ''}</div>
+        <form id="dnform">
+          <div class="fg"><label class="fl" for="dn-first">First name</label><input class="fi" id="dn-first" name="given-name" autocomplete="off" autocapitalize="words" maxlength="40" required></div>
+          <div class="fg"><label class="fl" for="dn-last">Last name</label><input class="fi" id="dn-last" name="family-name" autocomplete="off" autocapitalize="words" maxlength="40" required></div>
+          <button class="btn btn-primary btn-full" type="submit">Continue</button>
+        </form>
+        <button class="btn btn-secondary btn-full" style="margin-top:8px" onclick="doLogout()">Sign Out</button>
+      </div>
+    </div>`;
+  document.getElementById('dnform')?.addEventListener('submit', (e) => { e.preventDefault(); submitDoorName(); });
+  _positionNprog();
+}
+function submitDoorName() {
+  const c = _doorNameCheck(document.getElementById('dn-first')?.value, document.getElementById('dn-last')?.value);
+  if (c.err) { const el = document.getElementById('dn-err'); if (el) el.innerHTML = `<div class="alert al-err">${esc(c.err)}</div>`; return; }
+  _doorNameSet(c.name);
+  render();
+}
 // CI-R3: "Checking in as Jess T · Change · Sign out", under the header.
 function _doorLineHtml() {
   return `<div class="door-who" id="door-who">Checking in as <b>${esc(_doorName())}</b> · <button type="button" class="door-lnk" onclick="_doorNameChange()">Change</button> · <button type="button" class="door-lnk" onclick="doLogout()">Sign out</button></div>`;
 }
-function _doorNameChange() { try { sessionStorage.removeItem('yap_door_name'); } catch (e) {} render(); }
+function _doorNameChange() { _doorNameSet(''); render(); }
 async function render() {
   _settingsRetry(); // QA 23
   if (!S.user) { _lkSoftReset(); /*LINK: no login, no names in memory */ if (S.page === 'setup') renderSetup(); else renderLogin(); return; }
   if (S.user.mustChangePassword) { renderMustChangePassword(); return; }
+  if (_isDoor() && !_doorName()) { renderDoorName(); return; } // CI-R4: nothing is written under no name
   if (!_shellReady) _initShell();
   _updateNavActive();
   const p = S.page;
@@ -4447,6 +4488,7 @@ async function doLogin() {
   try {
     const res = await API.post('/auth/login', { email, password, deviceId: _deviceId(), deviceLabel: _deviceLabel(navigator.userAgent) });
     API.setToken(res.token); S.user = res.user;
+    _doorNameSet(''); // CI-R4: every sign-in asks the name again (a new person may hold the phone)
     _iamNewLogin(res.user.id); // a different login than the last one starts with no "I am"
     _ikQLogin(); /*LINK: RV-I-M2/ruling 8 */
     _vgSnap(); // R5: every login starts on the remembered "I am" leader's own grades
@@ -12299,7 +12341,7 @@ function _lkUuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 3 | 8)).toString(16); });
 }
 function _lkPush(item, soon) {
-  try { const q = _lkQGet(); q.push(Object.assign({ v: 1, _at: new Date().toISOString() }, item)); _lkQSet(q); } catch (e) {}
+  try { const q = _lkQGet(); q.push(Object.assign({ v: 1, _at: new Date().toISOString() }, S.user && S.user.role === 'checkin' ? { _dn: _doorName() } : {}, item)); _lkQSet(q); } catch (e) {} // CI-W3: a door tap keeps the name typed when it was made
   if (soon) _lkSchedule(300);
   _lkRefreshView();
 }
@@ -12367,14 +12409,16 @@ function _lkFlush() {
   const q = _lkQGet();
   if (!q.length || !S.user) return Promise.resolve(true);
   const uid = S.user.id; // the answer is for this login's queue only (a preview or a new login may come in between)
-  const items = q.slice(0, 50);
+  // CI-W3: one batch per stamped door name: the leading run of items with the same name goes now, the rest on the next flush.
+  const door = S.user.role === 'checkin', dn = door ? q[0]._dn || '' : '';
+  const items = (door ? q.filter((it, i) => q.slice(0, i + 1).every((x) => (x._dn || '') === dn)) : q).slice(0, 50);
   LINK.inflight = {};
   items.forEach((it) => { if (it.kind === 'action') LINK.inflight[it.id] = true; });
   // _at (the tap time, B8 / T-39) goes as queuedAt; sentAt lets the server map the phone clock onto its own.
   const send = items.map((it) => { const o = {}; Object.keys(it).forEach((k) => { if (k[0] !== '_') o[k] = it[k]; }); if (it._at) o.queuedAt = it._at; return o; });
   let device;
   try { device = { id: _deviceId() || 'unknown', label: _deviceLabel(navigator.userAgent) }; } catch (e) { device = { id: 'unknown', label: 'Unknown device' }; }
-  const p = API.post('/link/batch', { device, sentAt: new Date().toISOString(), items: send }, 20000, true)
+  const p = API.post('/link/batch', { device, sentAt: new Date().toISOString(), items: send }, 20000, true, false, dn)
     .then((res) => { if (!S.user || S.user.id !== uid) return false; _lkResults(items, (res && res.results) || []); return true; },
       (err) => {
         if (!S.user || S.user.id !== uid) return false;
