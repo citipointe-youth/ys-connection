@@ -1216,6 +1216,15 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-gp-c.ic-t-love{background:var(--ic-love-bg)}.ic-gp-c.ic-t-word{background:var(--ic-word-bg)}.ic-gp-c.ic-t-power{background:var(--ic-power-bg)}.ic-gp-c.ic-t-other{background:var(--ic-other-bg)}
 .ic-gp-c:disabled{opacity:.55;cursor:default}
 .ic-gp-c .lk-d{margin-left:6px;font-size:var(--f-12)}
+.ic-gx .ic-th{max-height:none;padding:0;border:0;background:none;font:inherit;font-size:11px;font-weight:600;line-height:1.2;cursor:pointer}
+.ic-gx .ic-gh{padding:0;border:0;background:none;font:inherit;font-weight:700;letter-spacing:.04em;cursor:pointer}
+.ic-gx .ic-gt{width:26px;min-width:26px;padding:6px 2px;vertical-align:bottom}
+.ic-gx tfoot td{border-top:2px solid var(--line);font-weight:700}
+.ic-gx tr.ic-hl td{background:var(--accent-tint)}
+.ic-gx tr.ic-na td:first-child{color:var(--ink-3)}
+.ic-lgd{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 var(--s2);font-size:var(--f-12);color:var(--ink-2)}
+.ic-lgd span{display:inline-flex;align-items:center;gap:4px}
+.ic-gby{margin:0 0 var(--s2)}
 
 /* ── lane A only: keep three untouched lines between the two sub-blocks ── */
 
@@ -3440,7 +3449,92 @@ async function _icExportGo(kind) {
 // ── Leaders Gifts tab (lane A fills the block below) ──
 
 /*IC-GIFTS*/
-function renderIdCheckGifts() { setApp(shell(_icFrame('<div class="card lk-d">Leaders Gifts is being built.</div>'))); }
+// The group a gift column is coloured by; an unknown key is OTHER.
+function _icGiftGrp(key) {
+  const g = ((_IC.gfd && _IC.gfd.gifts) || _icGifts()).find((x) => x.key === key);
+  return g && g.group ? g.group : 'other';
+}
+// One dot: p filled, s half, k dashed circle; ring = a dashed ring around it. An empty label hides it from screen readers (the legend says it in words).
+function _icGiftSvg(state, ring, grp, label) {
+  const c = 'cx="6" cy="6" r="3"', st = 'fill="none" stroke="currentColor" stroke-width="1.2"';
+  const body = state === 'p' ? '<circle ' + c + ' fill="currentColor"/>'
+    : state === 's' ? '<circle ' + c + ' ' + st + '/><path d="M6 3a3 3 0 0 1 0 6z" fill="currentColor"/>'
+    : '<circle ' + c + ' ' + st + ' stroke-dasharray="2 1.5"/>';
+  return '<svg class="ic-gm ic-c-' + grp + '" viewBox="0 0 12 12" ' + (label ? 'role="img" aria-label="' + label + '"' : 'aria-hidden="true"') + '>' + body
+    + (ring ? '<circle cx="6" cy="6" r="5.3" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 1.5"/>' : '') + '</svg>';
+}
+function _icGiftIn(p, list, key) { return !!p && (p[list] || []).indexOf(key) >= 0; }
+// Spec 5.2: primary wins over secondary, secondary over seeking; held and seeking more draws the ring.
+function _icGiftMark(p, key) {
+  const inP = _icGiftIn(p, 'primary', key), inS = _icGiftIn(p, 'secondary', key), inK = _icGiftIn(p, 'seeking', key);
+  if (!inP && !inS && !inK) return '';
+  const ring = (inP || inS) && inK;
+  return _icGiftSvg(inP ? 'p' : inS ? 's' : 'k', ring, _icGiftGrp(key), (inP ? 'Primary' : inS ? 'Secondary' : 'Seeking') + (ring ? ', seeking more' : ''));
+}
+// Overview leaders in the chosen group, joined to their picks by leader id: leaders with answers by name, then those with none by name.
+function _icGiftJoin(ovLeaders, giftLeaders, group) {
+  const m = new Map((giftLeaders || []).map((g) => [g.leaderId, g]));
+  const rows = (ovLeaders || []).filter((l) => group === 'all' || (l.groups || []).indexOf(group) >= 0).map((l) => ({ id: l.id, name: l.name, p: m.get(l.id) || null }));
+  const byName = (a, b) => String(a.name).localeCompare(String(b.name));
+  return rows.filter((r) => r.p).sort(byName).concat(rows.filter((r) => !r.p).sort(byName));
+}
+// Rows and columns for the tap filter (spec 5.3). A retired gift column shows only where a shown leader holds it.
+function _icGiftView(rows, gifts, by) {
+  const any = (p, k) => _icGiftIn(p, 'primary', k) || _icGiftIn(p, 'secondary', k) || _icGiftIn(p, 'seeking', k);
+  let r = rows, c = gifts;
+  if (by && by.kind === 'leader') { r = rows.filter((x) => x.id === by.id); c = gifts.filter((g) => r.some((x) => any(x.p, g.key))); }
+  else if (by && by.kind === 'gift') {
+    const rank = (p) => (_icGiftIn(p, 'primary', by.id) ? 0 : _icGiftIn(p, 'secondary', by.id) ? 1 : 2);
+    r = rows.filter((x) => any(x.p, by.id)).sort((a, b) => rank(a.p) - rank(b.p) || String(a.name).localeCompare(String(b.name)));
+  } else if (by && by.kind === 'group') c = gifts.filter((g) => g.group === by.id);
+  return { rows: r, cols: c.filter((g) => !g.retired || r.some((x) => any(x.p, g.key))) };
+}
+// Primary + secondary holders per gift among the rows shown (leaders with no answers hold nothing).
+function _icGiftHeld(rows, gifts) {
+  const h = {};
+  for (const g of gifts) h[g.key] = rows.filter((r) => _icGiftIn(r.p, 'primary', g.key) || _icGiftIn(r.p, 'secondary', g.key)).length;
+  return h;
+}
+function _icGiftBy(kind, id) {
+  const b = _IC.gf.by;
+  _IC.gf.by = b && b.kind === kind && b.id === id ? null : { kind, id };
+  _icGiftPaint();
+}
+function _icGiftClear() { _IC.gf.by = null; _icGiftPaint(); }
+function _icGiftsHtml(d) {
+  const gifts = (d && d.gifts) || [], all = _icGiftJoin(_IC.ov && _IC.ov.leaders, d && d.leaders, _IC.group), by = _IC.gf.by;
+  if (!all.length) return '<div class="card lk-d">' + (_IC.group === 'all' ? 'No leaders yet.' : 'No leaders in this group.') + '</div>';
+  const v = _icGiftView(all, gifts, by), held = _icGiftHeld(v.rows, v.cols), GROUPS = [['love', 'LOVE'], ['word', 'WORD'], ['power', 'POWER'], ['other', 'OTHER']];
+  let h = all.some((r) => r.p) ? '' : '<p class="lk-d">No gift answers yet. Fill in the Gifts section of an ID check and they show here.</p>';
+  h += '<div class="ic-lgd"><span>' + _icGiftSvg('p', false, 'other', '') + ' Primary</span><span>' + _icGiftSvg('s', false, 'other', '') + ' Secondary</span><span>' + _icGiftSvg('k', false, 'other', '') + ' Seeking</span><span>' + _icGiftSvg('p', true, 'other', '') + ' Has it, seeking more</span></div>';
+  if (by) {
+    const name = by.kind === 'leader' ? (all.find((r) => r.id === by.id) || {}).name : by.kind === 'gift' ? (gifts.find((g) => g.key === by.id) || {}).name : (GROUPS.find((x) => x[0] === by.id) || [])[1];
+    h += '<div class="ic-gby"><button type="button" class="btn btn-secondary btn-sm" onclick="_icGiftClear()">Showing: ' + esc(name || '') + ' \u2715</button></div>';
+  }
+  if (!v.rows.length) return h + '<div class="card lk-d">Nobody matches this view.</div>';
+  let t = '<thead><tr><th></th>';
+  for (const [grp, title] of GROUPS) {
+    const n = v.cols.filter((g) => g.group === grp).length;
+    if (n) t += '<th colspan="' + n + '"><button type="button" class="ic-gh ic-c-' + grp + '" onclick="_icGiftBy(' + _icJs('group') + ', ' + _icJs(grp) + ')">' + title + '</button></th>';
+  }
+  t += '</tr><tr><th>Leader</th>' + v.cols.map((g) => '<th class="ic-gt"><button type="button" class="ic-th ic-c-' + g.group + '" onclick="_icGiftBy(' + _icJs('gift') + ', ' + _icJs(g.key) + ')">' + esc(g.name) + '</button></th>').join('') + '</tr></thead><tbody>';
+  for (const r of v.rows) {
+    const cls = !r.p ? ' class="ic-na"' : by && by.kind === 'leader' && by.id === r.id ? ' class="ic-hl"' : '';
+    t += '<tr' + cls + '><td>' + (r.p ? '<button type="button" class="lk-nm rc-go ic-nm" onclick="_icGiftBy(' + _icJs('leader') + ', ' + _icJs(r.id) + ')">' + esc(r.name) + '</button>' : '<span class="ic-nm">' + esc(r.name) + '</span>')
+      + _icChips(r.id) + (r.p ? '' : '<div class="lk-d">no answers yet</div>') + '</td>' + v.cols.map((g) => '<td>' + _icGiftMark(r.p, g.key) + '</td>').join('') + '</tr>';
+  }
+  t += '</tbody><tfoot><tr><td>Held (P+S)</td>' + v.cols.map((g) => '<td>' + held[g.key] + '</td>').join('') + '</tr></tfoot>';
+  return h + '<div class="ic-mx ic-gx"><table>' + t + '</table></div>';
+}
+function _icGiftPaint() { if (_IC.tab === 'gifts') setApp(shell(_icFrame(_icGiftsHtml(_IC.gfd)))); }
+async function renderIdCheckGifts() {
+  const h = _here();
+  if (_IC.gfd && _IC.ov) _icGiftPaint(); else setApp(shell(_icFrame(_skel(''))));
+  let d, ov;
+  try { [d, ov] = await Promise.all([_icGet('/id-checks/gifts'), _icLoadOv()]); } catch (e) { if (_still(h) && _IC.tab === 'gifts') setApp(shell(_icFrame('<div class="card lk-d">' + esc(e.message || 'Could not load.') + '</div>'))); return; }
+  _IC.gfd = d; _IC.ov = ov;
+  if (_still(h)) _icGiftPaint();
+}
 /*IC-GIFTS-END*/
 
 // ── Lifegroups tab (lane B fills the block below) ──
