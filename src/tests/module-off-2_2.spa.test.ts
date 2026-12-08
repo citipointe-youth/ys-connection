@@ -110,16 +110,8 @@ describe('OFF-routes (client)', () => {
   it('PAGE_MODULE sends the Bus page Home when Bus is off', () => {
     expect(HTML).toMatch(/^const PAGE_MODULE = \{[^}]*\bbus: 'busMinistry'[^}]*\};\r?$/m);
   });
-  const chip = (modules: Record<string, unknown>, role = 'admin') => {
-    const F = loadFns(['_modOn', 'esc', '_busConsentChip', '_busPickupChip', '_busConsentHintHtml', '_busConsentStatusHtml'],
-      `var S = ${JSON.stringify({ user: { role }, settings: { ministryConfig: { modules } } })}; const icS = (k) => '<i ' + k + '>'; const fmtDay = (v) => String(v).slice(0, 10);`,
-      ['_busConsentChip', '_busConsentHintHtml', '_busConsentStatusHtml']);
-    const row = { id: 'r1', consent: { year: 2026, current: false, differs: true, details: { formId: 'f1' } } };
-    return { chip: F._busConsentChip(row, true), hint: F._busConsentHintHtml(row), strip: F._busConsentStatusHtml({ canCheck: true, lastChecked: '', lastNew: 0 }) };
-  };
-  it('the Forms tab button, the Consent form buttons and the declaration field are behind busConsentForm', () => {
+  it('the Forms entry and the declaration field are behind busConsentForm', () => {
     expect(HTML).toMatch(/seesForms = seesPast && _modOn\('busConsentForm'\)/);
-    expect(HTML.match(/_modOn\('busConsentForm'\) \? `<button type="button" class="btn btn-secondary btn-sm" onclick="busConsent/g)).toHaveLength(2);
     expect(HTML).toContain(`<div \${_modOn('busConsentForm') ? '' : 'hidden'}><label class="fl" for="bus-decl">`); // hidden, not removed: a save keeps the stored declaration
     expect(HTML).toMatch(/_modOn\('busConsentForm'\) \? `<div class="fg"><label class="fl" for="setup-elv-bus">/);
     expect(HTML).toMatch(/async function busConsentForm\(who, keep\) \{\r?\n  if \(!_modOn\('busConsentForm'\)\) return;/);

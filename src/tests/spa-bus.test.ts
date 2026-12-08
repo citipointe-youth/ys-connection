@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
+import { buildContainer } from '../container';
+import { buildRoutes } from '../api/http/router';
 import { BUS_CAR_COLOURS, chipOrder } from '../services/bus-logic';
 
 // A-22: the SPA sends no ?date= (tonight only); busRefresh still needs the local-day helpers.
@@ -321,24 +323,6 @@ describe('SPA escaping (final re-review)', () => {
   it('declares esc() exactly once, so the quote-escaping version is the one bound at runtime', () => {
     expect(loadIndexHtml().match(/function esc\(/g)).toHaveLength(1);
   });
-  it('_busAddressPicker shows the suburb from /bus/search results', () => {
-    const prelude = 'const BUS = { ac: {} }; const window = {};';
-    const { _busAddressPicker } = loadFns(['_busAddressPicker', '_busAddrLabel', '_busSuburb', 'esc', '_busAcField', '_busUuid'], prelude);
-    expect(_busAddressPicker([{ id: 'a1', label: 'Home', suburb: 'Carina' }])).toContain('Home · Carina');
-  });
-  it('_busAddressPicker falls back to the street when the saved address has no label', () => {
-    const prelude = 'const BUS = { ac: {} }; const window = {};';
-    const { _busAddressPicker } = loadFns(['_busAddressPicker', '_busAddrLabel', '_busSuburb', 'esc', '_busAcField', '_busUuid'], prelude);
-    expect(_busAddressPicker([{ id: 'a1', label: '', street: '3 Lindsay Court', suburb: 'Cornubia' }])).toContain('3 Lindsay Court · Cornubia');
-  });
-  it('BUS-1 B6: a saved label is escaped once (picker and trip sheet), not twice', () => {
-    const prelude = 'const BUS = { ac: {} }; const window = {};';
-    const f = loadFns(['_busAddressPicker', '_busAddrLabel', '_busSuburb', 'esc', '_busAcField', '_busUuid'], prelude);
-    expect(f._busAddrLabel({ label: "Mum's", suburb: 'Carina' })).toBe("Mum's · Carina");
-    const html = f._busAddressPicker([{ id: 'a1', label: "<b>Mum's</b>", suburb: 'Carina' }]);
-    expect(html).toContain('&lt;b&gt;Mum&#39;s&lt;/b&gt; · Carina');
-    expect(html).not.toContain('&amp;');
-  });
 });
 
 describe('R2 SPA helpers', () => {
@@ -349,14 +333,13 @@ describe('R2 SPA helpers', () => {
     expect(_busAcResolve(st, '24 Wynnum Rd, Carina East')).toBeNull();
     expect(_busAcResolve(undefined, 'x')).toBeNull();
   });
-  it('_busLockedBy names the holder only while the lock is live and not our own generate', () => {
+  it('_busLockedBy names the holder only while the lock is live', () => {
     const { _busLockedBy } = loadFns(['_busLockedBy']);
     const now = Date.parse('2026-10-09T09:00:00.000Z');
     const v = (until: string | null) => ({ run: { lockBy: 'Sarah', lockUntil: until } });
-    expect(_busLockedBy(v('2026-10-09T09:00:20.000Z'), now, false)).toBe('Sarah');
-    expect(_busLockedBy(v('2026-10-09T08:59:59.000Z'), now, false)).toBeNull();
-    expect(_busLockedBy(v('2026-10-09T09:00:20.000Z'), now, true)).toBeNull();
-    expect(_busLockedBy(v(null), now, false)).toBeNull();
+    expect(_busLockedBy(v('2026-10-09T09:00:20.000Z'), now)).toBe('Sarah');
+    expect(_busLockedBy(v('2026-10-09T08:59:59.000Z'), now)).toBeNull();
+    expect(_busLockedBy(v(null), now)).toBeNull();
   });
   it('Maps links carry origin/destination/waypoint place IDs', () => {
     const { _busMapsLinks } = loadFns(['_busMapsLinks']);
@@ -426,55 +409,29 @@ describe('R19-U14 flow S11/S13 wording', () => {
 });
 
 
-describe('_busBlockWrite toasts and blocks only while Generate/lock is active (Task 13)', () => {
-  const mk = (generating: boolean, lockBy: string | null, lockUntil: string | null) => {
+describe('_busBlockWrite toasts and blocks only while another device holds a lock (Task 13)', () => {
+  const mk = (lockBy: string | null, lockUntil: string | null) => {
     const prelude = `
-      const BUS = { generating: ${generating}, view: { run: { lockBy: ${JSON.stringify(lockBy)}, lockUntil: ${JSON.stringify(lockUntil)} } } };
+      const BUS = { view: { run: { lockBy: ${JSON.stringify(lockBy)}, lockUntil: ${JSON.stringify(lockUntil)} } } };
       let __msg = null;
       function toast(m) { __msg = m; }
       function __state() { return { msg: __msg }; }
     `;
     return loadFns(['_busBlockWrite', '_busGenLocked', '_busLockedBy'], prelude, ['_busBlockWrite', '__state']);
   };
-  it('blocks and toasts while BUS.generating is true', () => {
-    const { _busBlockWrite, __state } = mk(true, null, null);
+  it('blocks and toasts while another device holds a live lock', () => {
+    const { _busBlockWrite, __state } = mk('Sarah', '2099-01-01T00:00:00.000Z');
     expect(_busBlockWrite()).toBe(true);
-    expect(__state().msg).toBe('Routes are being generated — try again in a moment');
+    expect(__state().msg).toBe('The cars are being set up. Try again in a moment');
   });
-  it('blocks while another device holds a live lock', () => {
-    const { _busBlockWrite } = mk(false, 'Sarah', '2099-01-01T00:00:00.000Z');
-    expect(_busBlockWrite()).toBe(true);
-  });
-  it('does not block when nothing is generating/locked', () => {
-    const { _busBlockWrite, __state } = mk(false, null, null);
+  it('does not block when nothing is locked', () => {
+    const { _busBlockWrite, __state } = mk(null, null);
     expect(_busBlockWrite()).toBe(false);
     expect(__state().msg).toBeNull();
   });
 });
 
 // B1 (2026-10-20, operator): preferred grades are gone from the vehicle and leader pool sheets.
-describe('no preferred grades in bus setup', () => {
-  it('the vehicle sheet and the leader pool sheet render no grade choices', () => {
-    const prelude = `
-      const BUS = { ac: {}, view: { fleet: [{ id: 'v1', name: 'Van', plate: '', seats: 8, prefGrades: [9], endsAt: 'church', endsAddress: '', kind: 'car' }], vehicles: [{ id: 'rv1', vehicleId: 'v1', name: 'Van', seats: 8, endsAt: 'church', leaderIds: [] }],
-        leaders: [{ id: 'L1', name: 'Amy', gender: 'female', inPool: true, prefGrades: [9, 10] }] } };
-      function esc(s) { return String(s); }
-      function icS() { return ''; }
-      function _gradeList() { return [7, 8, 9, 10, 11, 12]; }
-      function _gradeWord() { return 'Year'; }
-      const window = {};
-      let __m = [];
-      function modal(h) { __m.push(h); }
-      function __state() { return __m; }`;
-    const f = loadFns(['busEditVehicle', 'busEditPoolSheet', '_busEndsAtField', '_busAcField', '_busUuid'], prelude, ['busEditVehicle', 'busEditPoolSheet', '__state']);
-    f.busEditVehicle('v1'); f.busEditPoolSheet();
-    const sheets = f.__state() as string[];
-    expect(sheets).toHaveLength(2);
-    for (const h of sheets) expect(h).not.toMatch(/Preferred grades|Prefers|ve-grades|id="pg-|Year \d/);
-    expect(sheets[1]).toContain('Amy');
-    expect(loadIndexHtml()).not.toMatch(/busSetLeaderGrades|_busPrefGradesChip|Preferred grades/);
-  });
-});
 
 // Route preview per car (Task 3): reuses My car's own _busMapsLinks helper; hidden for an
 // empty car; opens directly for a single link, offers a small sheet for several.
@@ -654,36 +611,6 @@ describe('busRunVeh calls busRefresh() on failure so a rejected toggle snaps bac
 
 // Task D (owner, 2026-10-08): deleting the CURRENT address reopens the edit sheet (the server
 // unassigned the rider); a non-current delete just removes its row, as before.
-describe('Task D: busDeleteAddress reopens the sheet for the current address', () => {
-  it('reopens busEditRider when the deleted address was the rider\'s current one', async () => {
-    const prelude = `
-      const BUS = { view: { riders: [{ id: 'r1', addressId: 'a1' }] } };
-      const document = { querySelector: () => null, getElementById: () => null };
-      async function _busSend() {}
-      let __reopened = null;
-      function busEditRider(id) { __reopened = id; }
-      function toast() {}
-      function __state() { return { reopened: __reopened }; }
-    `;
-    const { busDeleteAddress, __state } = loadFns(['busDeleteAddress'], prelude, ['busDeleteAddress', '__state']);
-    await busDeleteAddress('r1', 'a1');
-    expect(__state().reopened).toBe('r1');
-  });
-  it('just removes the row for a non-current address, without reopening', async () => {
-    const prelude = `
-      const BUS = { view: { riders: [{ id: 'r1', addressId: 'a1' }] } };
-      let __removed = false;
-      const document = { querySelector: () => null, getElementById: () => ({ remove: () => { __removed = true; } }) };
-      async function _busSend() {}
-      function busEditRider() { throw new Error('must not reopen'); }
-      function toast() {}
-      function __state() { return { removed: __removed }; }
-    `;
-    const { busDeleteAddress, __state } = loadFns(['busDeleteAddress'], prelude, ['busDeleteAddress', '__state']);
-    await busDeleteAddress('r1', 'old');
-    expect(__state().removed).toBe(true);
-  });
-});
 
 describe('past history helpers', () => {
   it('_busPeople aggregates per person, skips not-riding, flags regular/new/guest', () => {
@@ -780,36 +707,6 @@ describe('BUS-2 Car setup', () => {
 });
 
 // BUS-2: "Bus drop off: <address>" in the address picker (only while a bus runs) + rider labels.
-describe('BUS-2 picker', () => {
-  const pre = `const BUS = { ac: {}, view: { vehicles: [{ id: 'rv9', vehicleId: 'v9', kind: 'bus', running: true, endsAddress: '9 Hall St, Carina QLD' }] } }; const window = {};`;
-  const fns = ['_busAddressPicker', '_busAddrLabel', '_busSuburb', 'esc', '_busAcField', '_busUuid'];
-  it('offers the running bus; pre-selects it when it was their last choice', () => {
-    const { _busAddressPicker } = loadFns(fns, pre);
-    const h = _busAddressPicker([{ id: 'a1', vehicleId: 'v9', label: 'Bus drop off' }, { id: 'a2', vehicleId: null, label: 'Home', suburb: 'Carina' }]);
-    expect(h).toMatch(/value="bus:rv9" checked/);
-    expect(h).toContain('Bus drop off · 9 Hall St'); // review E8: one "Label · street · suburb" format
-    expect(h).not.toContain('value="a1"'); // the bus row is not listed twice
-    expect(h).not.toMatch(/value="a2" checked/);
-  });
-  it('offers the bus unticked when their last choice was a home address', () => {
-    const { _busAddressPicker } = loadFns(fns, pre);
-    const h = _busAddressPicker([{ id: 'a2', vehicleId: null, label: 'Home' }]);
-    expect(h).toContain('value="bus:rv9"'); expect(h).not.toMatch(/value="bus:rv9" checked/); expect(h).toMatch(/value="a2" checked/);
-  });
-  it('bus not running tonight → no bus option; falls back to the first home address', () => {
-    const { _busAddressPicker } = loadFns(fns, pre.replace('running: true', 'running: false'));
-    const h = _busAddressPicker([{ id: 'a1', vehicleId: 'v9' }, { id: 'a2', vehicleId: null, label: 'Home' }]);
-    expect(h).not.toContain('bus:rv9'); expect(h).toMatch(/value="a2" checked/);
-  });
-  it('own-car picker never offers the bus', () => {
-    const { _busAddressPicker } = loadFns(fns, pre);
-    expect(_busAddressPicker([], null, true)).not.toContain('bus:');
-  });
-  it('_busReadAddress returns busRunVehicleId for the bus option', () => {
-    const { _busReadAddress } = loadFns(['_busReadAddress'], `const document = { querySelector: () => ({ value: 'bus:rv9' }) };`);
-    expect(_busReadAddress()).toEqual({ busRunVehicleId: 'rv9' });
-  });
-});
 
 // BUS-2: bus on Assign, the Move sheet, Maps links and My car.
 describe('BUS-2 assign + move + maps', () => {
@@ -854,15 +751,6 @@ describe('BUS-2 assign + move + maps', () => {
 // rel19 C1: the Bus header names the day you're looking at — the trip's day on Trip logging.
 
 
-describe('review E10: over-full bus toast', () => {
-  const load = (riders: number) => loadFns(['_busOverMsg'], `const BUS = { view: { vehicles: [{ id: 'rv9', name: 'Charter', capacity: 2 }],
-    riders: Array.from({ length: ${riders} }, () => ({ runVehicleId: 'rv9' })) } };`)._busOverMsg;
-  it('names the bus and the overflow; nothing at or under capacity or off the bus', () => {
-    expect(load(4)({ busRunVehicleId: 'rv9' })).toBe('. Charter is over by 2');
-    expect(load(2)({ busRunVehicleId: 'rv9' })).toBe('');
-    expect(load(4)({ addressId: 'a1' })).toBe('');
-  });
-});
 
 describe('review E11: turning a bus off names riders with no home address', () => {
   it('lists them in the confirm', () => {
@@ -2108,5 +1996,50 @@ describe('Bus settings and the Charter bus switch', () => {
   it('no consent banner, check button or unmatched list on the Board', () => {
     const html = loadIndexHtml(), board = extractFn(html, '_busBoardHtml') + extractFn(html, 'renderBus');
     expect(board).not.toMatch(/_busConsentStatusHtml|Check for new consent|couldn/);
+  });
+});
+
+// A-25 (bus simplify): the words guard (PM-8 SPA half), removed strings, routes the SPA calls.
+describe('Bus words guard and dead strings (A-25)', () => {
+  const html = loadIndexHtml();
+  const mod = html.slice(html.indexOf('/* ── BUS MODULE ── */'), html.indexOf('/* ── END BUS MODULE ── */'));
+  // String literals of a source text, comments left out. Identifiers are never literals, so r.riders and riderIds do not count.
+  const lits = (src: string) => {
+    const s = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+    return [...s.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
+  };
+  // What a leader reads: markup, ${...} holes and path-like words are dropped.
+  const prose = (l: string) => l.replace(/\$\{[^}]*\}/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\S*\/\S*/g, ' ');
+  const NEW_SCREENS = ['_busBarHtml', '_busBlockHtml', '_busBoardHtml', '_busCarLeader', '_busCarWarns', '_busConsentAuto', '_busKChip', '_busLlChips', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml',
+    '_busSgDraw', '_busSgSentence', '_busSuggestHtml', '_busSummaryHtml', '_busSwitchHtml', '_busUnmatchedLoad', '_busWarnText', 'busAllHome', 'busCarTonight', 'busCarsTonight', 'busChipTap', 'busDriveCar',
+    'busDrivingSheet', 'busEditStops', 'busFill', 'busLlAdd', 'busLlDrop', 'busLlSearch', 'busLogLift', 'busLogNav', 'busLogNote', 'busMore', 'busNewStudent', 'busRetryCarLeader', 'busSaveLift', 'busSaveNewCar',
+    'busSaveNewStudent', 'busSuggest', 'busSuggestHide', 'busSuggestMove', 'busToggleSuburbs', 'busUndo', '_busMyCarHtml', 'busMoveStop', 'busOptimiseMyCar', 'busToggleDropped', 'busMove', 'busEditVehicle',
+    'busToggleVeh', '_busHitsHtml', 'busSearch', '_busMyLogsSection'];
+  const bad = (src: string) => lits(src).map(prose).filter((t) => /\b(kid|rider|person|adult)s?\b/i.test(t));
+  it('the guard sees a bad word (canary) and the new screens say student and leader only', () => {
+    expect(bad("toast('Add a kid'); const x = r.riders; fetch('/bus/riders/' + id); // an adult in a comment")).toEqual(['Add a kid']);
+    for (const n of NEW_SCREENS) expect(bad(extractFn(html, n)), n).toEqual([]);
+  });
+  it('the removed Bus words are gone from the module (Past may still show Dropped elsewhere as stored history)', () => {
+    const all = lits(mod).map((l) => l.replace(/\$\{[^}]*\}/g, ' '));
+    for (const w of [/\bPin\b/, /\bLock\b/, /\bRoutes\b/, /\bAll cars\b/, /\bRemove trip\b/, /\bMy car only\b/, /\bGenerate all\b/, /\bFit in\b/, /\bCharter bus\b/, /Check for new consent forms/, /couldn.?t match/i]) {
+      expect(all.filter((l) => w.test(l)), String(w)).toEqual([]);
+    }
+    expect(mod).not.toMatch(/LEGACY_RIDER_POSTS|canRoster|_busLiftSheet/);
+  });
+  it('every /bus/ path the module calls is a route the server has', async () => {
+    const { services } = await buildContainer();
+    const norm = (p: string) => p.replace(/:\w+/g, ':p');
+    const have = new Set(buildRoutes(services).map((r) => norm(r.path)).filter((p) => p.startsWith('/bus')));
+    const calls = new Set<string>();
+    // 'a/' + id + '/b' and `a/${id}/b`: a hole or an expression becomes :p
+    for (const m of mod.matchAll(/(['"`])(\/bus(?:\/[^'"`?]*)?)\1((?:\s*\+\s*[^+;,]+?\s*\+\s*(['"`])[^'"`]*\4)*)(\s*\+\s*[A-Za-z_][\w.()]*)?/g)) {
+      let p = m[2]!.replace(/\$\{[^}]*\}/g, ':p');
+      const tails = [...(m[3] || '').matchAll(/\+\s*[^+;,]+?\s*\+\s*(['"`])([^'"`]*)\1/g)].map((x) => ':p' + x[2]!.split('?')[0]);
+      p = p.replace(/\/$/, m[5] || tails.length ? '/' : '') + tails.join('') + (m[5] && !tails.length ? ':p' : '');
+      calls.add(norm(p));
+    }
+    for (const p of calls) expect(have.has(p), p).toBe(true);
+    expect(calls.size).toBeGreaterThan(20);
   });
 });

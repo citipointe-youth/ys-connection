@@ -11162,7 +11162,7 @@ window.CA=CA;
 // writing BUS.view/BUS.pending or repainting, so a stale response from a previous session can't
 // land after the session that started it has ended (review fix round 2, finding 1).
 const BUS = { view: null, myCar: null, pending: null, version: -1, tab: null, iamAsked: false, search: '', hits: [], pollTimer: null, loading: null, loadingAs: null, pendingLoading: null, failed: false, gen: 0, pendingRepaint: false,
-  ac: {}, acHits: {}, generating: false, routeMin: {}, undoTimer: null, searching: false, searchErr: null,
+  ac: {}, acHits: {}, routeMin: {}, undoTimer: null, searching: false, searchErr: null,
   hist: null, histErr: '', histSub: 'nights', histPeople: [],
   analysis: null, analysisErr: '', mapUrl: null, extra: null, extraSeats: 8, trying: false,
   // L7: My car note draft ({ as, note, base }), My past car logs ({ as, logs }), the door's lift popup (per night, ids only).
@@ -11245,20 +11245,6 @@ function _busSuburb(address) {
   if (parts.length < 2) return String(address || '').trim();
   return parts[1].replace(/\s+[A-Z]{2,3}\s+\d{4}$/, '').trim();
 }
-function _busPickupLine(c) {
-  const d = (c && c.details) || {};
-  if (!c || !c.current || !c.pickup) return '';
-  return c.pickup === 'parent' ? 'Pickup: parent at bus spot' : c.pickup === 'named' ? 'Pickup: ' + (d.pickupBy || '') : 'No pickup named: probably needs a drop home';
-}
-function _busConsentDetailsHtml(c) {
-  const d = c && c.details; if (!d) return '';
-  const sch = d.school; // row() escapes
-  const a = d.address || {}, addr = [a.line1, a.line2 && a.line2 !== '-' ? a.line2 : '', a.city, a.state, a.postcode].filter(Boolean).join(', ');
-  const row = (k, v) => v ? `<div class="lk-d"><b>${esc(k)}</b> ${esc(v)}</div>` : '';
-  return `<div class="card bus-consent">${row('Consent', fmtDay(d.submittedAt, true))}${row(d.source === 'app' ? 'Filed from the app by' : 'Filed by', d.source === 'app' ? (d.filedBy || 'a leader') : 'a parent')}
-    ${row('Parent', d.parentName)}${row('Parent phone', d.parentPhone)}${row('Address', addr)}
-    ${_busPickupLine(c) ? `<div class="lk-d">${esc(_busPickupLine(c))}</div>` : ''}${row('School', sch)}</div>`;
-}
 function _busConsentStatusHtml(st) {
   if (!st || !_modOn('busConsentForm')) return '';
   const last = st.lastChecked ? 'Last checked ' + fmtDay(st.lastChecked, true) + ' · ' + st.lastNew + ' new' : 'Never checked';
@@ -11278,7 +11264,7 @@ async function _busConsentAuto() {
   } catch (e) { /* quiet */ }
 }
 // Grade chip shaded by gender (soft pink/blue, neutral if unknown) — replaces the
-// separate gender icon next to a grade chip on Tonight/Routes.
+// separate gender icon next to a grade chip on the Board.
 function _busGradeChip(grade, gender) {
   if (!grade) return '';
   const cls = gender === 'female' ? 'c-girl' : gender === 'male' ? 'c-boy' : 'c-neutral';
@@ -17386,7 +17372,7 @@ function _busHomeUpdate() {
   if (c) c.outerHTML = _busNewPeopleCard();
   return true;
 }
-// New-people admin card is defined in the Car setup / Routes / My car section below
+// New-people admin card is defined in the Car setup / My car section below
 // (it needs BUS.pending, populated lazily) but is called from the Home hooks above.
 function _busNewPeopleCard() {
   if (!BUS.view || BUS.view.pendingNewPeople == null || BUS.view.pendingNewPeople === 0) return '<div data-home="bus-np"></div>';
@@ -17889,36 +17875,6 @@ function _busAcValue(id) {
   const el = document.getElementById(id), text = el ? el.value.trim() : '';
   return { address: text, placeId: _busAcResolve(BUS.ac[id], text) };
 }
-// A blank label shouldn't hide/blank-render a saved address — fall back to the street
-// part, then the suburb, before the generic "Saved" (server will default label to the
-// street part going forward; this just covers rows saved before that).
-// A custom label ("Mum's") never hides the number/street (owner, 2026-10-07).
-// Returns plain text: callers esc() it (BUS-1 B6: it used to be pre-escaped, so the trip sheet double-escaped).
-function _busAddrLabel(a) {
-  const sub = a.suburb || _busSuburb(a.address);
-  const parts = [...new Set([a.label, a.street, sub].filter(Boolean))];
-  return parts.length ? parts.join(' · ') : 'Saved';
-}
-// del = { riderId, currentId }: the edit-rider sheet can forget any saved address, including
-// tonight's current one (Task D, owner 2026-10-08) — deleting that one unassigns the rider
-// server-side, and busDeleteAddress reopens this sheet so it stays consistent.
-// BUS-2: a running bus is offered as "Bus drop off · street · suburb" (never in the own-car picker: noBus).
-// Their bus row (vehicleId set) is never listed as a plain address; when it was their last
-// choice and that bus runs tonight, the bus option is pre-selected.
-function _busAddressPicker(addresses, del, noBus, consent) {
-  const buses = noBus ? [] : ((BUS.view && BUS.view.vehicles) || []).filter((x) => x.kind === 'bus' && x.running && x.endsAddress);
-  const last = addresses[0], busPick = last && last.vehicleId ? buses.find((x) => x.vehicleId === last.vehicleId) : null;
-  const busRows = buses.map((x) => `<label class="radio-row"><input type="radio" name="bus-addr" value="bus:${esc(x.id)}" ${x === busPick ? 'checked' : ''}><span style="flex:1">${esc(_busAddrLabel({ label: 'Bus drop off', street: x.endsAddress.split(',')[0].trim(), address: x.endsAddress }))}</span></label>`).join(''); // review E8: same "Label · street · suburb" as the rows below
-  addresses = addresses.filter((a) => !a.vehicleId);
-  // R8: the current consent form's address sits after the bus rows and before the saved ones; nothing else is pre-checked when it is the pick.
-  const consentRow = consent ? `<label class="radio-row"><input type="radio" name="bus-addr" value="consent:${esc(consent.formId)}" ${consent.pick ? 'checked' : ''}><span style="flex:1">${esc('Consent form · ' + consent.line1 + ', ' + consent.city)}</span></label>` : '';
-  const consentPick = !!(consent && consent.pick);
-  const saved = busRows + consentRow + addresses.map((a, i) => `<label class="radio-row" id="bus-addr-row-${a.id}"><input type="radio" name="bus-addr" value="${a.id}" ${i === 0 && !busPick && !consentPick ? 'checked' : ''}>
-      <span style="flex:1">${esc(_busAddrLabel(a))}</span>${del ? `<button type="button" class="btn-icon bus-danger" aria-label="Delete this address" onclick="event.preventDefault();busDeleteAddress('${del.riderId}','${a.id}')">${icS('trash')}</button>` : ''}</label>`).join('');
-  return `${saved}<label class="radio-row"><input type="radio" name="bus-addr" value="new" ${addresses.length || busPick || consentPick ? '' : 'checked'}><span>New address</span></label>
-    <div class="fg">${_busAcField('bus-addr-text', '', null, 'Start typing a street address')}
-      <input class="fi" id="bus-addr-label" placeholder="Label, e.g. Mum's" style="margin-top:8px"></div>`;
-}
 // optional (BUS-1 trip riders): an empty New address means "no address" ({}); typed text still needs a pick.
 function _busReadAddress(optional) {
   const pick = (document.querySelector('input[name="bus-addr"]:checked') || {}).value;
@@ -17932,29 +17888,6 @@ function _busReadAddress(optional) {
   // — but SOME suggestion must have been picked, or we can't geocode it at all.
   if (!a.placeId) { toast('Pick the address from the suggestions list'); return null; }
   return { newAddress: { label: document.getElementById('bus-addr-label').value.trim(), address: a.address, placeId: a.placeId } };
-}
-function busPick(i) {
-  const h = BUS.hits[i];
-  // F21: consent details and the Consent form button, for a student who is not on the bus yet.
-  modal(`<div class="mo-title">${esc(h.name)}${h.grade ? ` · Y${h.grade}` : ''}</div>${_busConsentDetailsHtml(h.consent)}
-    ${_modOn('busConsentForm') ? `<button type="button" class="btn btn-secondary btn-sm" onclick="busConsentHit(${i})">Consent form</button>` : ''}
-    ${_busAddressPicker(h.addresses, null, false, _busConsentPickerRow(h.consent))}
-    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="busAdd(${i})">Add</button></div>`);
-}
-function busConsentHit(i) { const h = BUS.hits[i]; if (h) busConsentForm(h.kind === 'student' ? { studentId: h.id } : { guestId: h.id }); }
-// The picker's consent row: only for a current form with details (redacted views carry none).
-function _busConsentPickerRow(c, pick) {
-  const d = c && c.current && c.details;
-  return d && d.address ? { formId: d.formId, line1: d.address.line1, city: d.address.city, pick: !!pick } : null;
-}
-async function busAdd(i) {
-  if (_busBlockWrite()) return;
-  const h = BUS.hits[i], a = _busReadAddress(); if (!a) return;
-  try {
-    await _busSend('POST', '/bus/riders', { ...(h.kind === 'student' ? { studentId: h.id } : { guestId: h.id }), ...a });
-    closeModal(); BUS.search = ''; BUS.hits = []; toast(`${h.name} added${_busOverMsg(a)}`); renderBus();
-  } catch (e) { if (!_busConsentUnmatched(e, h.consent)) toastErr(e.message); }
 }
 let _busBulkT = null;
 let _busNpGender = null;
@@ -17971,52 +17904,6 @@ function busPickGender(btn, g) {
     const lbl = b.querySelector('.bus-gender-lbl');
     if (lbl) lbl.textContent = (sel ? '✓ ' : '') + lbl.dataset.label;
   });
-}
-async function busEditRider(id, pick) {
-  const r = BUS.view.riders.find((x) => x.id === id); if (!r || BUS.view.run.readOnly) return;
-  let addrs;
-  try { addrs = await _busGet('/bus/riders/' + id + '/addresses'); } catch (e) { toastErr(e.message); return; }
-  modal(`<div class="mo-title">${esc(r.name)}</div>${_busConsentDetailsHtml(r.consent)}
-    ${_modOn('busConsentForm') ? `<button type="button" class="btn btn-secondary btn-sm" onclick="busConsentForm({ riderId: '${esc(id)}' })">Consent form</button>` : ''}
-    ${_busAddressPicker(addrs, { riderId: id, currentId: r.addressId }, false, _busConsentPickerRow(r.consent, r.consent && r.consent.details && pick === 'consent:' + r.consent.details.formId))}
-    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="busSaveRider('${id}')">Save</button></div>`);
-}
-// Two-tap confirm (no native confirm() — matches the rest of the app).
-async function busDeleteAddress(riderId, addressId) {
-  const btn = document.querySelector('#bus-addr-row-' + addressId + ' .bus-danger');
-  if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Delete?'; btn.style.width = 'auto'; btn.style.padding = '0 10px'; return; }
-  // Task D (owner, 2026-10-08): deleting the CURRENT address unassigns the rider server-side —
-  // reopen the edit sheet afterwards (_busSend already refreshed BUS.view) so it reflects that,
-  // instead of just removing the row as if nothing else changed.
-  const wasCurrent = (BUS.view.riders.find((x) => x.id === riderId) || {}).addressId === addressId;
-  try {
-    await _busSend('DELETE', '/bus/riders/' + riderId + '/addresses/' + addressId);
-    toast('Address deleted');
-    if (wasCurrent) busEditRider(riderId);
-    else document.getElementById('bus-addr-row-' + addressId)?.remove();
-  } catch (e) { toastErr(e.message); }
-}
-async function busSaveRider(id) {
-  const a = _busReadAddress(); if (!a) return;
-  try {
-    await _busSend('PATCH', '/bus/riders/' + id, a); closeModal();
-    const over = _busOverMsg(a); if (over) toast('Saved' + over);
-  } catch (e) { const r = BUS.view.riders.find((x) => x.id === id) || {}; if (!_busConsentUnmatched(e, r.consent)) toastErr(e.message); }
-}
-// F7: the consent address could not be found. Switch the sheet to "New address", pre-filled from the form's address, and stay.
-function _busConsentUnmatched(e, c) {
-  if (!e || e.code !== 'CONSENT_ADDRESS_UNMATCHED') return false;
-  const a = (c && c.details && c.details.address) || {}, text = [a.line1, [a.city, a.state, a.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  const nw = document.querySelector('input[name="bus-addr"][value="new"]'); if (nw) nw.checked = true;
-  const t = document.getElementById('bus-addr-text'); if (t) t.value = text;
-  toastErr(e.message); return true;
-}
-// Review E10: a bus is never full, so whoever puts a student on an over-full bus is told (BUS.view is already refreshed).
-function _busOverMsg(a) {
-  const id = a && a.busRunVehicleId, rv = id && ((BUS.view && BUS.view.vehicles) || []).find((x) => x.id === id);
-  const n = rv ? BUS.view.riders.filter((r) => r.runVehicleId === id).length - rv.capacity : 0;
-  return n > 0 ? `. ${rv.name} is over by ${n}` : '';
 }
 // ── Bus consent form (the leader files it for the parent) ──
 function _bcFormHtml(p) {
@@ -18166,7 +18053,7 @@ async function busSaveSettings() {
   catch (e) { toastErr(e.message); }
 }
 
-// ── Car setup / Routes / My car (Task 7) ──
+// ── Car setup / My car (Task 7) ──
 // fromHere (My car): no origin, so Google starts from the phone's location and shows Start —
 // an explicit origin opens a preview with no Start button (owner, 2026-10-08).
 function _busMapsLinks(stops, church, car, churchPlaceId, fromHere) {
@@ -18322,28 +18209,6 @@ function busToggleVeh(checkbox, runVehicleId, running) {
   }
   busRunVeh(runVehicleId, { running });
 }
-async function busSetPool() {
-  const ids = [...document.querySelectorAll('.bus-pool input:checked')].map((i) => i.value);
-  try { await _busSend('PATCH', '/bus/run/pool', { availableLeaderIds: ids }); } catch (e) { toastErr(e.message); }
-}
-// "Edit pool" sheet — the standing willing-to-do-drop-homes flag per leader (BusLeaderView.inPool),
-// separate from tonight's availability ticked above (busSetPool/availablePoolLeaderIds).
-// B1 (2026-10-20): preferred grades were removed here and from the vehicle sheet.
-function busEditPoolSheet() {
-  const v = BUS.view;
-  const row = (l) => `<div class="cbx-row" style="display:block">
-      <label style="display:flex;align-items:center;gap:10px"><input type="checkbox" ${l.inPool ? 'checked' : ''} onchange="busSetInPool('${l.id}',this.checked)">
-      ${l.gender === 'female' ? icS('genderF') : l.gender === 'male' ? icS('genderM') : ''} ${esc(l.name)}</label></div>`;
-  // Sort by name here (display-only) so ticking someone into the pool can't bump them
-  // to the top of the list — whatever order the server returns leaders in, this list
-  // stays alphabetical.
-  modal(`<div class="mo-title">Leader pool</div>
-    <div class="bus-checks">${v.leaders.slice().sort((a, b) => a.name.localeCompare(b.name)).map(row).join('')}</div>
-    <button class="btn btn-secondary btn-full" onclick="closeModal()">Done</button>`, null, { boxClass: 'bus-fill' });
-}
-async function busSetInPool(leaderId, inPool) {
-  try { await _busSend('PATCH', '/bus/leader-prefs/' + leaderId, { inPool }); busEditPoolSheet(); } catch (e) { toastErr(e.message); }
-}
 function _busEndsAtField(prefix, endsAt, endsAddress, tonightOnly, endsPlaceId, checked) {
   // R19-U9: one section on the spacing tokens: 8px select -> address, 16px to the next section.
   return `<div class="bus-fsec"><label class="fl" for="${prefix}-ends">Ends at</label>
@@ -18424,18 +18289,17 @@ async function busMove(riderId, runVehicleId) {
   try {
     const res = await _busSend('POST', '/bus/riders/' + riderId + '/move', { runVehicleId });
     _busClearRouteMin(oldId, runVehicleId); closeModal();
-    if (res && res.reordered === false) toast("Moved — couldn't re-optimise the route (Google unreachable). Use Optimise route on My car.");
+    if (res && res.reordered === false) toast("Moved. Google could not be reached, so the route was not re-optimised. Use Optimise in Edit stops.");
   } catch (e) { toastErr(e.message); }
 }
 
-function _busLockedBy(v, nowMs, generating) {
+function _busLockedBy(v, nowMs) {
   const until = v.run.lockUntil ? Date.parse(v.run.lockUntil) : 0;
-  return !generating && v.run.lockBy && until > nowMs ? v.run.lockBy : null;
+  return v.run.lockBy && until > nowMs ? v.run.lockBy : null;
 }
-// Task 13: Generate (ours or another device's lock) blocks WRITES, not the whole screen —
-// search/Past riders stay visible and browsable; only the actual save calls below check this.
-function _busGenLocked() { return !!(BUS.view && (BUS.generating || _busLockedBy(BUS.view, Date.now(), BUS.generating))); }
-function _busBlockWrite() { if (_busGenLocked()) { toast('Routes are being generated — try again in a moment'); return true; } return false; }
+// A lock another device holds (an old phone still on Generate) blocks WRITES, not the whole screen: the Board stays visible; only the save calls check this.
+function _busGenLocked() { return !!(BUS.view && _busLockedBy(BUS.view, Date.now())); }
+function _busBlockWrite() { if (_busGenLocked()) { toast('The cars are being set up. Try again in a moment'); return true; } return false; }
 
 
 
