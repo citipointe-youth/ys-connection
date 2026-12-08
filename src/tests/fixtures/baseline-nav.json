@@ -978,6 +978,7 @@
   "busMinistry": true,
   "newYouthForms": "on",
   "newPersonEarly": "off",
+  "busCharter": "off",
   "prayers": true,
   "notices": "off",
   "birthdayAlerts": "off",
