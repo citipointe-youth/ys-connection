@@ -33,7 +33,7 @@ describe('L4 T11 calm Home', () => {
     expect(name({ role: 'admin', quad: null, displayName: 'Sample Dummyton' })).toBe('');
     expect(name({ role: 'leader', displayName: 'Sample Dummyton' })).toBe('');
     const hero = HOME.slice(HOME.indexOf('const gsb = _gsBar'), HOME.indexOf('body += `<table'));
-    for (const css of ['margin:0 0 var(--s2) auto', 'min-width:0', 'flex:0 20 auto', 'flex:1 1 auto', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
+    for (const css of ['margin:0 0 var(--s2) auto', 'min-width:0', 'flex:1 1 0', 'flex:none', 'text-align:right', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
     expect(hero.indexOf('${gsb}')).toBeLessThan(hero.indexOf('${heroName}')); // chips first, name after
     expect(hero).toContain(': gsb);'); // no chips and no name: the hero is as it was; chips only: just the chips
     expect(hero).not.toContain('icN('); // no icon
