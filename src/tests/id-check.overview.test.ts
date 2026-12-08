@@ -160,8 +160,8 @@ describe('overview: gates', () => {
       expect(await code(svc.overview({ ...ov1, role, quad: role === 'quad' ? 'b79' : null }))).toBe('FORBIDDEN');
     }
   });
-  it('stubs answer 404 after the module check', async () => {
-    expect(await code(svc.gifts(admin))).toBe('NOT_FOUND');
+  it('the gifts route is live after the module check; the lifegroups stub still answers 404', async () => {
+    expect(await code(svc.gifts(admin))).toBe('OK');
     expect(await code(svc.lifegroups(admin, {}))).toBe('NOT_FOUND');
     await setModule(false);
     expect(await code(svc.gifts(admin))).toBe('MODULE_DISABLED');
