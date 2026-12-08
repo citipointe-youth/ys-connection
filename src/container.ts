@@ -337,7 +337,7 @@ export async function buildContainer(): Promise<Container> {
     newYouth: { sendBusConsent: (actor, input) => newYouth.sendBusConsent(actor, input) } });
   const importService = makeImportService(students, serviceSessions, serviceAttendance, imports, settings, lifegroups, lifegroupWeeks, lifegroupAttendance, leaders, useSupabase ? sql : null,
     (kind) => afterImport(kind),
-    async () => groupIdsByName(await link.groups()));
+    async () => groupIdsByName(await link.groups()), lifegroupLeaderAttendance);
   const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off());
   const account = makeAccountService(users, settings, notices);
   const admin = makeAdminService(
@@ -345,6 +345,7 @@ export async function buildContainer(): Promise<Container> {
     serviceSessions, serviceAttendance,
     lifegroups, lifegroupWeeks, lifegroupAttendance,
     imports, audit, connectionAudits, link, { repo: newPeopleRepo, notices }, // L5 IA-115
+    lifegroupLeaderAttendance,
   );
   // Always live (owner 2026-10-12: the ELVANTO_FORMS_LIVE gate was removed; test sends are deleted in Elvanto).
   // Local dev and preview deployments send real forms too.

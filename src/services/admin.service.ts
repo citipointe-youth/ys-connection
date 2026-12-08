@@ -12,6 +12,7 @@ import type {
   ILifegroupRepository,
   ILifegroupWeekRepository,
   ILifegroupAttendanceRepository,
+  ILifegroupLeaderAttendanceRepository,
   IImportRepository,
   IAuditRepository,
   IConnectionAuditRepository,
@@ -75,6 +76,8 @@ export function makeAdminService(
   link: Pick<ILinkRepository, 'roster' | 'setMatches'>,
   /** L5 IA-115: Full Reset also empties the new person tables (memory and Postgres alike) and their named feed rows. */
   newPeople: { repo: Pick<INewPersonRepository, 'findAll' | 'deleteAll'>; notices: Pick<INoticeRepository, 'deleteByRef'> },
+  /** Leaders Discipleship: leader marks cascade from lifegroups in Postgres; this empties the in-memory twin (optional so older callers compile). */
+  lifegroupLeaderAttendance?: ILifegroupLeaderAttendanceRepository,
 ): AdminService {
   // Wipe all attendance/connection data in FK-safe order (children before
   // parents). Each call is a single bulk DELETE, so this stays well within the
@@ -84,6 +87,7 @@ export function makeAdminService(
     await connections.deleteAll();
     await serviceAttendance.deleteAll();
     await lifegroupAttendance.deleteAll();
+    await lifegroupLeaderAttendance?.deleteAll();
     await serviceSessions.deleteAll();
     await lifegroupWeeks.deleteAll();
     await lifegroups.deleteAll();
@@ -128,6 +132,7 @@ export function makeAdminService(
       // are ordered children-before-parents (sessions/weeks before their imports).
       await serviceAttendance.deleteAll();
       await lifegroupAttendance.deleteAll();
+      await lifegroupLeaderAttendance?.deleteAll();
       await serviceSessions.deleteAll();
       await lifegroupWeeks.deleteAll();
       await lifegroups.deleteAll();
