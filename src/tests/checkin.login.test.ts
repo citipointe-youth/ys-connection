@@ -26,6 +26,15 @@ async function world(structure: { timeZone?: string; serviceDayOfWeek?: number }
 const FRI_6PM = '2026-10-09T08:00:00Z', FRI_359PM = '2026-10-09T05:59:00Z', FRI_4PM = '2026-10-09T06:00:00Z', FRI_2359 = '2026-10-09T13:59:00Z';
 
 describe('CI-A2 sign-in window', () => {
+  it('I1: the login reply carries no device ids or sign-in times for the door login', async () => {
+    const w = await world();
+    w.at(FRI_6PM);
+    await w.auth.login({ email: 'door', password: PW, deviceId: 'dev-1234567890' });
+    const again = await w.auth.login({ email: 'door', password: PW, deviceId: 'dev-1234567890' });
+    expect(again.user).not.toHaveProperty('loginDevices');
+    expect(again.user).not.toHaveProperty('loginHistory');
+  });
+
   it('right password: 15:59 refused CHECKIN_CLOSED, 16:00 and 23:59 in; Thursday refused', async () => {
     const w = await world();
     w.at(FRI_359PM);
