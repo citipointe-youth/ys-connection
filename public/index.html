@@ -4176,7 +4176,7 @@ function submitDoorName() {
   _doorNameSet(c.name);
   render();
 }
-// CI-R3: "Checking in as Jess T · Change · Sign out", under the header.
+// CI-R3: "Checking in as Sample T · Change · Sign out", under the header.
 function _doorLineHtml() {
   return `<div class="door-who" id="door-who">Checking in as <b>${esc(_doorName())}</b> · <button type="button" class="door-lnk" onclick="_doorNameChange()">Change</button> · <button type="button" class="door-lnk" onclick="doLogout()">Sign out</button></div>`;
 }
@@ -17929,7 +17929,7 @@ function _busHitsHtml() {
   return `<div class="card bus-hits">${status}${rows}
     <div class="li" onclick="busNewStudent()"><div class="li-body"><div class="li-title">${icS('plus')} New student</div></div></div></div>`;
 }
-// A tapped hit goes to the one confirm sheet (S1). The sheet toasts "Zara K added · Needs a car"; nothing here posts a rider.
+// A tapped hit goes to the one confirm sheet (S1). The sheet toasts "Dummyton K added · Needs a car"; nothing here posts a rider.
 function _busSearchAdd(i) {
   const h = (BUS.hits || [])[i]; if (!h) return;
   BUS.search = ''; BUS.hits = [];

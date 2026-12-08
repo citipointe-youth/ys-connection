@@ -36,17 +36,17 @@ const post = (path: string, token: string, headers: Record<string, string>, body
 const logRows = async () => world.link.listLog({ from: '2026-01-01', to: '2027-01-01', limit: 100 });
 
 describe('CI-W1 X-Door-Name', () => {
-  it('Jess%20T: the door check-in is logged under "Jess T (check-in login)"', async () => {
+  it('Sample%20T: the door check-in is logged under "Sample T (check-in login)"', async () => {
     const item = checkInItem();
-    const r = await post('/link/batch', 'door', { 'x-door-name': 'Jess%20T' }, { device: DEV, items: [item] });
+    const r = await post('/link/batch', 'door', { 'x-door-name': 'Sample%20T' }, { device: DEV, items: [item] });
     expect(r.status).toBe(200);
     const rows = (await logRows()).filter((x) => x.event === 'checkIn');
-    expect(rows.map((x) => x.leaderName)).toEqual(['Jess T (check-in login)']);
+    expect(rows.map((x) => x.leaderName)).toEqual(['Sample T (check-in login)']);
     const outbox = await world.link.getAction(item.id);
-    expect(outbox!.leaderName).toBe('Jess T (check-in login)');
+    expect(outbox!.leaderName).toBe('Sample T (check-in login)');
   });
   it('a leader token with the header (even an undecodable one) keeps its own name: the header is ignored', async () => {
-    for (const hv of ['Jess%20T', '%E0%A4%A']) {
+    for (const hv of ['Sample%20T', '%E0%A4%A']) {
       const r = await post('/link/batch', 'leader', { 'x-door-name': hv }, { device: DEV, items: [checkInItem(ID.pBen)] });
       expect(r.status).toBe(200);
     }
@@ -69,15 +69,15 @@ describe('CI-W1 X-Door-Name', () => {
     expect((await post('/link/batch', 'door', { 'x-door-name': encodeURIComponent('<b>x') }, { device: DEV, items: [checkInItem(ID.pZara)] })).status).toBe(400);
   });
   it('a non-ASCII name works end to end', async () => {
-    const r = await post('/link/batch', 'door', { 'x-door-name': encodeURIComponent('Zoë H') }, { device: DEV, items: [checkInItem(ID.pZara)] });
+    const r = await post('/link/batch', 'door', { 'x-door-name': encodeURIComponent('Sämple H') }, { device: DEV, items: [checkInItem(ID.pZara)] });
     expect(r.status).toBe(200);
-    expect((await logRows()).map((x) => x.leaderName)).toContain('Zoë H (check-in login)');
+    expect((await logRows()).map((x) => x.leaderName)).toContain('Sämple H (check-in login)');
   });
   it('reads need no name; sign-out works without one; an unflagged route is still 403 before the name is looked at', async () => {
     const get = await fetch(`${base}/link/status`, { headers: { authorization: 'Bearer door' } });
     expect(get.status).toBe(200);
     expect((await post('/auth/logout', 'door', {})).status).toBe(200);
-    expect((await post('/link/other', 'door', { 'x-door-name': 'Jess%20T' })).status).toBe(403);
+    expect((await post('/link/other', 'door', { 'x-door-name': 'Sample%20T' })).status).toBe(403);
   });
 });
 
@@ -90,10 +90,10 @@ describe('CI-W1 the door name reaches Bus', () => {
     await link.replaceMirror('services', ['2026-10-09', server].map((ymd, i) => ({ serviceTimeId: `st${i}`, serviceId: `sv${i}`, name: 'Youth', startsAt: `${ymd}T09:00:00.000Z`,
       ymd, rooms: [], checkedIn: [{ personId: 'p1', roomId: 'r1' }] })) as never, { takenAt: '2026-10-09T08:00:00.000Z', consoleId: 'c1' });
     const g = await busFixture({ link });
-    const ctx = { ...g.ctx('checkin', null), actor: { ...g.ctx('checkin').actor, displayName: 'Jess T (check-in login)', leaderId: null } } as BusCtx;
+    const ctx = { ...g.ctx('checkin', null), actor: { ...g.ctx('checkin').actor, displayName: 'Sample T (check-in login)', leaderId: null } } as BusCtx;
     const res = await g.svc.lift(ctx, { personId: 'p1', lift: true, newAddress: { label: 'Home', address: '1 Sample St, Dummyton', placeId: 'fake:s1' } });
     expect(res).toMatchObject({ ok: true });
-    expect((await g.svc.getRun(g.admin)).run.lastChangeBy).toBe('Jess T (check-in login)');
+    expect((await g.svc.getRun(g.admin)).run.lastChangeBy).toBe('Sample T (check-in login)');
   });
 });
 

@@ -48,11 +48,11 @@ describe('B-12 the door login is locked to Check-in (CI-R2, CI-R3)', () => {
     expect(nav._navItemsBase({ role: 'checkin' })).toEqual([]);
   });
   it('the header line reads "Checking in as <name> · Change · Sign out", name escaped', () => {
-    const store: Record<string, string> = { yap_door_name: 'Jess T' };
+    const store: Record<string, string> = { yap_door_name: 'Sample T' };
     const f = loadFns(['_doorName', '_doorLineHtml'], `var esc = (s) => String(s).replace(/</g, '&lt;'); var sessionStorage = { getItem: (k) => store[k] || null };`.replace('store', 'globalThis.__ss'), ['_doorName', '_doorLineHtml']);
     (globalThis as any).__ss = store;
     const h = f._doorLineHtml();
-    expect(h.replace(/<[^>]+>/g, '')).toBe('Checking in as Jess T · Change · Sign out');
+    expect(h.replace(/<[^>]+>/g, '')).toBe('Checking in as Sample T · Change · Sign out');
     expect(h).toContain('_doorNameChange()');
     expect(h).toContain('doLogout()');
     store.yap_door_name = '<b>x';
@@ -77,22 +77,22 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
   it('an empty first or last name blocks Continue; a good one is joined; markup and 61 characters are refused', () => {
     const f = loadFns(['_doorNameCheck']);
     expect(f._doorNameCheck('', 'T').err).toBeTruthy();
-    expect(f._doorNameCheck('Jess', '  ').err).toBeTruthy();
-    expect(f._doorNameCheck(' Jess ', ' T ')).toEqual({ name: 'Jess T' });
+    expect(f._doorNameCheck('Sample', '  ').err).toBeTruthy();
+    expect(f._doorNameCheck(' Sample ', ' T ')).toEqual({ name: 'Sample T' });
     expect(f._doorNameCheck('<b>', 'T').err).toBeTruthy();
     expect(f._doorNameCheck('a'.repeat(30), 'b'.repeat(30)).err).toBeTruthy(); // 61 with the space
     expect(f._doorNameCheck('a'.repeat(29), 'b'.repeat(30)).name).toHaveLength(60);
-    expect(f._doorNameCheck('Jess​', 'T').err).toBeTruthy();
-    for (let c = 0x2060; c <= 0x2069; c++) expect(f._doorNameCheck('Jess' + String.fromCharCode(c), 'T').err, c.toString(16)).toBeTruthy(); // the server's whole hidden-character range
+    expect(f._doorNameCheck('Sample​', 'T').err).toBeTruthy();
+    for (let c = 0x2060; c <= 0x2069; c++) expect(f._doorNameCheck('Sample' + String.fromCharCode(c), 'T').err, c.toString(16)).toBeTruthy(); // the server's whole hidden-character range
   });
   it('Continue stores the name (sessionStorage yap_door_name, with a memory fallback) and Change clears it', () => {
     const ss: Record<string, string> = {};
     const f = loadFns(['_doorName', '_doorNameSet', '_doorNameChange'], `var _doorMem = ''; var render = () => { globalThis.__rendered = (globalThis.__rendered || 0) + 1; };
       var sessionStorage = { getItem: (k) => globalThis.__ss[k] ?? null, setItem: (k, v) => { globalThis.__ss[k] = v; }, removeItem: (k) => { delete globalThis.__ss[k]; } };`);
     (globalThis as any).__ss = ss;
-    f._doorNameSet('Jess T');
-    expect(ss.yap_door_name).toBe('Jess T');
-    expect(f._doorName()).toBe('Jess T');
+    f._doorNameSet('Sample T');
+    expect(ss.yap_door_name).toBe('Sample T');
+    expect(f._doorName()).toBe('Sample T');
     f._doorNameChange();
     expect(f._doorName()).toBe('');
     expect((globalThis as any).__rendered).toBeGreaterThan(0);
@@ -109,9 +109,9 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
   });
   it('the API wrapper adds X-Door-Name (URI-encoded) for the checkin role only', () => {
     const m = HTML.match(/const hdr = \(dn\) => \{[\s\S]*?\n(?=  const _del)/)![0];
-    const run = (user: unknown, dn?: string) => new Function('S', '_doorName', '_t', `${m}; return hdr(${dn === undefined ? '' : JSON.stringify(dn)});`)({ user }, () => 'Jess T', 'tok');
-    expect(run({ role: 'checkin' })['X-Door-Name']).toBe('Jess%20T');
-    expect(run({ role: 'checkin' }, 'Zoë H')['X-Door-Name']).toBe(encodeURIComponent('Zoë H'));
+    const run = (user: unknown, dn?: string) => new Function('S', '_doorName', '_t', `${m}; return hdr(${dn === undefined ? '' : JSON.stringify(dn)});`)({ user }, () => 'Sample T', 'tok');
+    expect(run({ role: 'checkin' })['X-Door-Name']).toBe('Sample%20T');
+    expect(run({ role: 'checkin' }, 'Sämple H')['X-Door-Name']).toBe(encodeURIComponent('Sämple H'));
     expect(run({ role: 'leader' })['X-Door-Name']).toBeUndefined();
     expect(run(null)['X-Door-Name']).toBeUndefined();
   });
@@ -124,13 +124,13 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
       var API = { post: (p, b, t, q, k, dn) => { globalThis.__posts.push({ body: b, dn }); return Promise.resolve({ results: [] }); } };`;
     const f = loadFns(['_lkPush', '_lkFlush'], prelude);
     (globalThis as any).__posts = posts; (globalThis as any).__q = [];
-    (globalThis as any).__now = 'Jess T'; f._lkPush({ kind: 'action', id: 'a1', type: 'checkIn', payload: {} });
+    (globalThis as any).__now = 'Sample T'; f._lkPush({ kind: 'action', id: 'a1', type: 'checkIn', payload: {} });
     (globalThis as any).__now = 'Sam K'; f._lkPush({ kind: 'action', id: 'a2', type: 'checkIn', payload: {} });
     (globalThis as any).__now = 'Sam K'; f._lkPush({ kind: 'action', id: 'a3', type: 'checkIn', payload: {} });
-    expect((globalThis as any).__q.map((x: any) => x._dn)).toEqual(['Jess T', 'Sam K', 'Sam K']);
+    expect((globalThis as any).__q.map((x: any) => x._dn)).toEqual(['Sample T', 'Sam K', 'Sam K']);
     await f._lkFlush();
     expect(posts).toHaveLength(1);
-    expect(posts[0]!.dn).toBe('Jess T');
+    expect(posts[0]!.dn).toBe('Sample T');
     expect(posts[0]!.body.items.map((i: any) => i.id)).toEqual(['a1']);
     expect(posts[0]!.body.items[0]).not.toHaveProperty('_dn'); // underscore fields stay on the phone
     (globalThis as any).__q = (globalThis as any).__q.slice(1);
@@ -179,13 +179,13 @@ describe('B-14 signed-in list, student row, new person host (CI-R5, CI-R7)', () 
     expect(q.action).not.toHaveProperty('at');
   });
   it('_nyHost is the door name for checkin with no "I am" picker; leaders unchanged', () => {
-    const f = loadFns(['_nyHost', '_nyHostHtml'], `var esc = (s) => String(s); var S = { user: { role: 'checkin' } }; var _doorName = () => 'Jess T'; var _lkMyName = () => 'Real Leader';
+    const f = loadFns(['_nyHost', '_nyHostHtml'], `var esc = (s) => String(s); var S = { user: { role: 'checkin' } }; var _doorName = () => 'Sample T'; var _lkMyName = () => 'Real Leader';
       var getMyLeaderId = () => null;`);
-    expect(f._nyHost()).toBe('Jess T');
+    expect(f._nyHost()).toBe('Sample T');
     const h = f._nyHostHtml();
-    expect(h).toContain('Host: Jess T');
+    expect(h).toContain('Host: Sample T');
     expect(h).not.toContain('_nyPickHost');
-    const g = loadFns(['_nyHost'], `var S = { user: { role: 'leader', displayName: 'Lee' } }; var _doorName = () => 'Jess T'; var _lkMyName = () => 'Real Leader'; var getMyLeaderId = () => 'L1';`);
+    const g = loadFns(['_nyHost'], `var S = { user: { role: 'leader', displayName: 'Lee' } }; var _doorName = () => 'Sample T'; var _lkMyName = () => 'Real Leader'; var getMyLeaderId = () => 'L1';`);
     expect(g._nyHost()).toBe('Real Leader');
   });
   it('getMyLeaderId is null for the door login whatever the device remembers', () => {
@@ -217,17 +217,17 @@ describe('B-15 Request drop home (CI-R6, CI-10)', () => {
   });
   it('the sheet is a name search over the door list (students only), 20 hits at most, names escaped, ids passed not names', () => {
     const f = loadFns(['_lkDropHomeList'], `var esc = (s) => String(s).replace(/</g, '&lt;'); var _icJs = (v) => JSON.stringify(String(v)); var _gradeWord = () => 'Grade';
-      var LINK = { svc: 's1', people: { s1: { people: [{ personId: 'p1', name: 'Zara K', grade: 8, checkedIn: false }, { personId: 'p2', name: 'Cody Codeman', leader: true }, { personId: 'p3', name: '<b>Zara</b>', grade: 9, checkedIn: true }] } } };
+      var LINK = { svc: 's1', people: { s1: { people: [{ personId: 'p1', name: 'Dummyton K', grade: 8, checkedIn: false }, { personId: 'p2', name: 'Cody Codeman', leader: true }, { personId: 'p3', name: '<b>Dummyton</b>', grade: 9, checkedIn: true }] } } };
       var _lkQGet = () => []; var _lkMerge = (a) => a; var _lkFilter = (list, q) => list.filter((p) => p.name.toLowerCase().indexOf(q.search.toLowerCase()) >= 0);`);
     expect(f._lkDropHomeList('')).toContain('Type a name');
-    const h = f._lkDropHomeList('zara');
+    const h = f._lkDropHomeList('dummy');
     expect(h).toContain('_lkDropHome("p1")');
-    expect(h).toContain('Zara K');
-    expect(h).toContain('&lt;b>Zara&lt;/b>');
+    expect(h).toContain('Dummyton K');
+    expect(h).toContain('&lt;b>Dummyton&lt;/b>');
     expect(h).not.toContain('Codeman');
     expect(f._lkDropHomeList('zzz')).toContain('Nobody here');
   });
-  it('a pick goes to _busAddrConfirm; not checked in asks "Check Zara K in too?" first (Yes checks in then lifts, No lifts only if the server allows)', () => {
+  it('a pick goes to _busAddrConfirm; not checked in asks "Check Dummyton K in too?" first (Yes checks in then lifts, No lifts only if the server allows)', () => {
     const src = extractFn(HTML, '_lkDropHome');
     expect(src).toContain('_busAddrConfirm({ personId: pid }, nm,');
     expect(src).toContain("'Check ' + (p.name || 'them') + ' in too?'");
@@ -239,7 +239,7 @@ describe('B-15 Request drop home (CI-R6, CI-10)', () => {
   it('behaviour: checked in -> sheet at once; not checked in -> question; No continues; Yes checks in first', async () => {
     const calls: string[] = [];
     const prelude = `var esc = (s) => String(s); var _icJs = (v) => JSON.stringify(String(v)); var LINK = { svc: 's1', people: { s1: { people: [
-        { personId: 'in1', name: 'Amy Sample', checkedIn: true }, { personId: 'out1', name: 'Zara K', checkedIn: false }] } } };
+        { personId: 'in1', name: 'Amy Sample', checkedIn: true }, { personId: 'out1', name: 'Dummyton K', checkedIn: false }] } } };
       var _lkQGet = () => []; var _lkMerge = (a) => a; var closeModal = () => globalThis.__c.push('close');
       var modal = (h) => globalThis.__c.push('modal:' + h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
       var _busAddrConfirm = (who, nm) => globalThis.__c.push('confirm:' + who.personId + ':' + nm); var _lkCheck = (p, t) => globalThis.__c.push('check:' + p + ':' + t);
@@ -251,13 +251,13 @@ describe('B-15 Request drop home (CI-R6, CI-10)', () => {
     calls.length = 0;
     f._lkDropHome('out1');
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain('Check Zara K in too?');
+    expect(calls[0]).toContain('Check Dummyton K in too?');
     calls.length = 0;
     f._lkDropHome('out1', true); // No
-    expect(calls).toEqual(['close', 'confirm:out1:Zara K']);
+    expect(calls).toEqual(['close', 'confirm:out1:Dummyton K']);
     calls.length = 0;
     await f._lkDropIn('out1'); // Yes
-    expect(calls).toEqual(['close', 'check:out1:checkIn', 'drain', 'close', 'confirm:out1:Zara K']);
+    expect(calls).toEqual(['close', 'check:out1:checkIn', 'drain', 'close', 'confirm:out1:Dummyton K']);
   });
   it('one toast only: _busAddrConfirm leaves the message to its caller when it is given one', () => {
     const src = extractFn(HTML, '_busAddrConfirm');
@@ -268,13 +268,13 @@ describe('B-15 Request drop home (CI-R6, CI-10)', () => {
     const src = extractFn(HTML, '_lkDropHome');
     expect(src).toContain("action: { label: 'Undo', onclick: '_lkDropUndo()' }");
     const posts: unknown[][] = [], toasts: string[] = [];
-    const f = loadFns(['_lkDropUndo'], `var LINK = { dh: { pid: 'p1', name: 'Zara K' } }; var _busQs = () => 'now=x';
+    const f = loadFns(['_lkDropUndo'], `var LINK = { dh: { pid: 'p1', name: 'Dummyton K' } }; var _busQs = () => 'now=x';
       var API = { post: async (u, b) => { globalThis.__p.push([u, b]); if (globalThis.__fail) throw new Error('Nothing to undo'); return { ok: true }; } };
       var toast = (m) => globalThis.__t.push(m);`);
     (globalThis as any).__p = posts; (globalThis as any).__t = toasts; (globalThis as any).__fail = false;
     await f._lkDropUndo();
     expect(posts).toEqual([['/bus/lift?now=x', { personId: 'p1', undo: true }]]);
-    expect(toasts).toEqual(['Zara K: lift request taken back']);
+    expect(toasts).toEqual(['Dummyton K: lift request taken back']);
     await f._lkDropUndo(); // already used: nothing sent
     expect(posts).toHaveLength(1);
   });
