@@ -167,6 +167,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .hdr-brand{display:flex;align-items:center;gap:9px}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;height:56px}
 .hdr-meta{display:flex;align-items:center;gap:10px}
+.door-who{font-size:13px;color:#fff;padding:0 0 10px}.door-who b{font-weight:700}.door-lnk{color:#fff;text-decoration:underline;font-size:13px;padding:6px 2px;min-height:0}
 .hdr-tt{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.2}
 .role-line{font-size:var(--f-13);font-weight:600;color:rgba(255,255,255,.72);background:none;border:0;padding:0;font-family:inherit;white-space:nowrap;cursor:pointer;position:relative} /* L3 DS-Q4: a plain line under the title, no pill */
 .btn-icon{border:0;font-family:inherit;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;flex-shrink:0}
@@ -2178,6 +2179,7 @@ function _previewBannerHtml(u) {
 function _initShell() {
   const u = S.user;
   if (!u) return;
+  const door = _isDoor();
   const items = navItems();
   const bn = bottomNavItems();
   const dlinks = items.map(it => `<button type="button" data-nav-page="${it.id}"${it.action ? ' aria-haspopup="dialog"' : ''} onclick="${_navClick(it)}">${icN(it.ic)}<span class="nav-lbl"> ${esc(it.label)}</span></button>`).join('');
@@ -2187,17 +2189,18 @@ function _initShell() {
       ${_previewStash ? _previewBannerHtml(u) : ''}
       <div class="hdr-top">
         <div class="hdr-brand" id="hdr-brand"><span id="hdr-brand-ic">${_hdrBrandHtml()}</span><div class="hdr-tt"><h1>${esc(appName())}</h1>${roleBadge(u)}</div></div>
-        <div class="hdr-meta">
+        ${door ? '' : `<div class="hdr-meta">
           ${_bellBtn()}
           <button type="button" class="btn-icon" onclick="doLogout()" title="Sign out" aria-label="Sign out">${icN('logout')}</button>
-        </div>
+        </div>`}
       </div>
-      <nav class="desk-nav">${dlinks}</nav>
+      ${door ? _doorLineHtml() : `<nav class="desk-nav">${dlinks}</nav>`}
     </div>
     <main id="page-main" class="pg"></main>
-    <nav class="bot-nav">${mlinks}</nav>`;
+    ${door ? '' : `<nav class="bot-nav">${mlinks}</nav>`}`;
   _shellReady = true;
   _positionNprog();
+  if (door) return; // CI-R2: no Home reads, no bell: those routes are closed to this login
   _prefetch();
   _bellLoad(); // L4 T12: the bell's own quiet read, with the prefetch
 }
@@ -4131,6 +4134,16 @@ function _drop(id) { const el = document.getElementById(id); if (el) el.classLis
 // ============================================================
 // AUTH
 // ============================================================
+// CI-R2: the door login (role checkin) is locked to Check-in (and New person); the page to bounce to, or null.
+function _isDoor() { return !!S.user && S.user.role === 'checkin'; }
+function _doorBounce(page) { return page === 'link-checkin' || page === 'new-youth' ? null : 'link-checkin'; }
+// CI-R4: the name typed on this phone for tonight (this tab only, D8); '' until it is asked.
+function _doorName() { try { return String(sessionStorage.getItem('yap_door_name') || ''); } catch (e) { return ''; } }
+// CI-R3: "Checking in as Jess T · Change · Sign out", under the header.
+function _doorLineHtml() {
+  return `<div class="door-who" id="door-who">Checking in as <b>${esc(_doorName())}</b> · <button type="button" class="door-lnk" onclick="_doorNameChange()">Change</button> · <button type="button" class="door-lnk" onclick="doLogout()">Sign out</button></div>`;
+}
+function _doorNameChange() { try { sessionStorage.removeItem('yap_door_name'); } catch (e) {} render(); }
 async function render() {
   _settingsRetry(); // QA 23
   if (!S.user) { _lkSoftReset(); /*LINK: no login, no names in memory */ if (S.page === 'setup') renderSetup(); else renderLogin(); return; }
@@ -4140,6 +4153,11 @@ async function render() {
   const p = S.page;
   /*BUS-HOOK*/ if (p !== 'bus') _busStopPoll();
   _lkBoot(); /*LINK*/
+  // CI-R2: the door login reaches Check-in and its New person form only; any other page lands on Check-in.
+  if (_isDoor()) {
+    if (_doorBounce(p)) { go(_doorBounce(p)); return; }
+    if (p === 'link-checkin' && !_modOn('checkin')) { setApp(`<div class="card"><p>Check-in is switched off. Ask your admin.</p></div>`); return; }
+  }
   // Junior leaders can only reach their own slim set of pages (§5.2) — bounce any
   // other route home (defence-in-depth; the server also scopes/403s their data).
   if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin') { go('home'); return; }
@@ -12836,14 +12854,14 @@ function _lkPaintDoor() {
   // L5 IP-X3 / LT-Q2: from 1024 the door is two columns, "Checked in · N" on the right (#lk-side); below, one column.
   setApp(shell(`<div class="lk-svc-strip">${_lkPh('Check-in', 'lk-svc-title')}
     ${s || (LINK.services || []).length ? `<div class="card lk-svc"><div class="lk-svc-t">${s ? esc(_lkSvcLabel(s)) : 'Pick a service'}${s ? _lkNotToday(s) : ''}</div>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button></div>` : ''}</div>
+      ${_isDoor() ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button>`}</div>` : ''}</div>
     <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
     ${_lkNoTonight()}
     <div class="lk-door"><div>${_lkFirstTimeBtn()}
     ${s ? `${_lkSearchHtml()}
       <div id="lk-list" class="lk-list">${_lkListHtml()}</div>` : ''}</div>
     <div class="lk-door-side" id="lk-side">${s && _lkDoorWide() ? _lkDoneHtml() : ''}
-      ${s && !_lkCapOff('checkIn') ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
+      ${s && !_lkCapOff('checkIn') && !_isDoor() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
   _lkDoorRefocus(); // L5 LT-X3: a fine pointer types straight away
 }
 // L5 FL-Q4 / LT-X3: the door search, painted before the list. Fine pointer: Esc clears, / focuses, Enter does nothing (Y-?3 A).
