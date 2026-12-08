@@ -28,63 +28,34 @@ const coordinators = async (w: Awaited<ReturnType<typeof world>>, ids: string[])
   await w.settings.updateSettings({ ministryConfig: { ...cur, busMinistry: { ...cur.busMinistry, coordinatorLeaderIds: ids } } });
 };
 
-describe('SY-03: a junior leader cannot put itself on a fleet car', () => {
-  it('leaderIds change is 403 and the car is unchanged; other Car setup patches still work', async () => {
+// PM-1 reverses SY-03 and SY-04: every login coordinates, so a leader login sets a car's leaders and fills its own car from any student.
+describe('PM-1 (was SY-03): a leader login sets the leaders of a fleet car', () => {
+  it('leaderIds change works for a leader login; the quad login too', async () => {
     const w = await world();
-    await expect(w.svc.updateRunVehicle(jr(), w.rv, { leaderIds: ['L1', 'L3'] })).rejects.toMatchObject({ statusCode: 403 });
-    expect((await w.svc.getRun(w.admin)).vehicles.find((v) => v.id === w.rv)!.leaderIds).toEqual(['L1']);
-    expect((await w.svc.myCar(jr())).vehicle).toBeNull();
-    await expect(w.svc.updateRunVehicle(jr(), w.rv, { running: true })).resolves.toBeTruthy();
-  });
-  it('grade login and a junior coordinator still set leaders', async () => {
-    const w = await world();
+    expect((await w.svc.updateRunVehicle(jr(), w.rv, { leaderIds: ['L1', 'L3'] })).leaderIds).toEqual(['L1', 'L3']);
+    expect((await w.svc.myCar(jr())).vehicle).not.toBeNull();
     expect((await w.svc.updateRunVehicle(w.ctx('quad'), w.rv, { leaderIds: ['L1', 'L2'] })).leaderIds).toEqual(['L1', 'L2']);
-    await coordinators(w, ['L3']);
-    expect((await w.svc.updateRunVehicle(jr(), w.rv, { leaderIds: ['L3'] })).leaderIds).toEqual(['L3']);
   });
 });
 
-describe('SY-04: own-car save by a junior leader takes only its own riders', () => {
-  it('an Unassigned rider who is not its student is refused; nothing is saved', async () => {
+describe('PM-1 (was SY-04): own-car save by a leader login takes any rider and any student', () => {
+  it('an Unassigned rider who is not its student is accepted', async () => {
     const w = await world();
-    await expect(w.svc.saveOwnCar(jr(), { car, riderIds: [w.a.id] })).rejects.toMatchObject({ statusCode: 403 });
-    expect(await w.ownCarOf('L3')).toBeUndefined();
-    expect((await w.bus.getRunRider(w.a.id))!.runVehicleId).toBeNull();
+    const own = await w.svc.saveOwnCar(jr(), { car, riderIds: [w.a.id] });
+    expect((await w.bus.getRunRider(w.a.id))!.runVehicleId).toBe(own.id);
   });
-  it('newRiders.studentId outside its connected students is refused before anything is created', async () => {
+  it('newRiders.studentId outside its connected students is accepted', async () => {
     const w = await world();
-    for (const studentId of ['s1', 's4']) {
-      await expect(w.svc.saveOwnCar(jr(), { car, riderIds: [], newRiders: [{ studentId }] })).rejects.toMatchObject({ statusCode: 403 });
-    }
+    await w.svc.saveOwnCar(jr(), { car, riderIds: [], newRiders: [{ studentId: 's4' }] });
     const run = (await w.svc.getRun(w.admin)).run;
-    expect((await w.bus.listRunRiders(run.id)).some((r) => r.studentId === 's4')).toBe(false);
-    expect(await w.ownCarOf('L3')).toBeUndefined();
+    expect((await w.bus.listRunRiders(run.id)).some((r) => r.studentId === 's4')).toBe(true);
   });
-  it('its own students (riderIds or newRiders) and riders already in its car are accepted', async () => {
-    const w = await world();
-    const own = await w.svc.saveOwnCar(jr(), { car, riderIds: [w.b.id] });
-    // a coordinator puts s1 into the junior's car; the junior can re-save its car with them in it
-    await w.svc.moveRider(w.admin, w.a.id, { runVehicleId: own.id });
-    await expect(w.svc.saveOwnCar(jr(), { car, riderIds: [w.b.id, w.a.id] })).resolves.toBeTruthy();
-    // newRiders with its own student also works (fresh login, s2 not yet on the run)
-    const w2 = await world();
-    await w2.svc.removeRider(w2.admin, w2.b.id);
-    await expect(w2.svc.saveOwnCar(jr(), { car, riderIds: [], newRiders: [{ studentId: 's2' }] })).resolves.toBeTruthy();
-  });
-  it('grade/quad logins are unchanged: any rider, any student', async () => {
-    const w = await world();
-    const own = await w.svc.saveOwnCar(w.ctx('quad', 'L2'), { car, riderIds: [w.a.id], newRiders: [{ studentId: 's4' }] });
-    expect((await w.svc.myCar(w.ctx('quad', 'L2'))).stops.map((s) => s.studentId).sort()).toEqual(['s1', 's4']);
-    expect(own.ownerLeaderId).toBe('L2');
-  });
-  it('the own-car draft never pre-ticks a rider the junior could not save', async () => {
+  it('the own-car draft pre-ticks every rider the leader drove last time', async () => {
     const w = await world();
     const run = (await w.svc.getRun(w.admin)).run;
     const riders = await w.bus.listRunRiders(run.id);
     await w.bus.saveLeaderPrefs({ id: 'L3', inPool: false, ownCar: null, prefGrades: [], lastOwnRiderKeys: riders.map(riderKey) });
-    expect((await w.svc.myCar(jr())).ownCarDraft!.riderIds).toEqual([w.b.id]);
-    await w.bus.saveLeaderPrefs({ id: 'L2', inPool: false, ownCar: null, prefGrades: [], lastOwnRiderKeys: riders.map(riderKey) });
-    expect((await w.svc.myCar(w.ctx('quad', 'L2'))).ownCarDraft!.riderIds.sort()).toEqual([w.a.id, w.b.id].sort());
+    expect((await w.svc.myCar(jr())).ownCarDraft!.riderIds.sort()).toEqual([w.a.id, w.b.id].sort());
   });
 });
 
@@ -206,7 +177,7 @@ describe('L7 3.5: the car log never leaves through shared views', () => {
     }
     const redacted = (await w.svc.getRun(jr())).riders.find((r) => r.id === w.a.id)!;
     expect(redacted.droppedElsewhere).toBeNull();
-    await expect(w.svc.setElsewhere(jr(), w.a.id, { note: 'x' })).rejects.toMatchObject({ statusCode: 403 }); // fable #2: not its car
+    await expect(w.svc.setElsewhere(jr(), w.a.id, { note: null })).resolves.toBeTruthy(); // PM-1: any login, any car
     expect((await w.svc.setElsewhere(jr(FRI_7PM, null, 'L1'), w.a.id, { note: 'secret place' })).droppedElsewhere).toBeNull(); // its car: reply still redacted
     expect((await w.rows()).find((r) => r.id === w.a.id)!.droppedElsewhere).toBe('secret place'); // stored; the view hides it from everyone
   });

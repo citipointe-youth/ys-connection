@@ -168,17 +168,17 @@ const ALL_ROLES = ['leader', 'quad', 'oversight', 'admin'] as const;
 const simpleCfg = (simple: boolean) => ({ logins: { simple } });
 
 describe('RBAC — canWithConfig (Simple logins)', () => {
-  it('quad loses bus:coordinate only while Simple logins is on', () => {
-    expect(canWithConfig(actor('quad', { quad: 'b1012' }), 'bus:coordinate', simpleCfg(true))).toBe(false);
+  it('PM-2: a quad keeps bus:coordinate with Simple logins on (the exception is gone)', () => {
+    expect(canWithConfig(actor('quad', { quad: 'b1012' }), 'bus:coordinate', simpleCfg(true))).toBe(true);
     expect(canWithConfig(actor('quad', { quad: 'b1012' }), 'bus:coordinate', simpleCfg(false))).toBe(true);
   });
 
-  it('equals can() for every role × action × simple, except quad + bus:coordinate + simple', () => {
+  it('equals can() for every role × action × simple', () => {
     for (const role of ALL_ROLES) {
       for (const action of ALL_ACTIONS) {
         for (const simple of [true, false]) {
           const a = actor(role, { quad: role === 'quad' ? 'g79' : undefined });
-          const expected = role === 'quad' && action === 'bus:coordinate' && simple ? false : can(a, action);
+          const expected = can(a, action);
           expect(canWithConfig(a, action, simpleCfg(simple)), `${role} ${action} simple=${simple}`).toBe(expected);
         }
       }
@@ -262,5 +262,14 @@ describe('S4 / D10: bus:lift and the checkin role', () => {
     for (const x of ['student:read', 'bus:use', 'bus:roster', 'bus:coordinate', 'bus:analysis', 'leader:write', 'connection:write', 'admin:manage'] as const) {
       expect(can(a, x), x).toBe(false);
     }
+  });
+});
+
+describe('PM-1: Bus permission matrix, four roles x five actions', () => {
+  const BUS = ['bus:use', 'bus:roster', 'bus:coordinate', 'bus:lift', 'bus:analysis'] as const;
+  it.each(['leader', 'quad', 'oversight', 'admin'] as const)('%s', (role) => {
+    const a = actor(role, { quad: role === 'quad' ? 'g79' : undefined });
+    const held = BUS.filter((x) => can(a, x));
+    expect(held).toEqual(role === 'oversight' || role === 'admin' ? [...BUS] : ['bus:use', 'bus:roster', 'bus:coordinate', 'bus:lift']);
   });
 });

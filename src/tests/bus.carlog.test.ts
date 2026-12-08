@@ -247,11 +247,11 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
   });
   it('fable #2: a junior login writes only on its own car, and each write leaves an edit row naming who', async () => {
     const w = await world();
-    await expect(w.svc.setElsewhere(jr('L1'), w.b.id, { note: null })).rejects.toMatchObject({ statusCode: 403 }); // b is on L2's car
+    await expect(w.svc.setElsewhere(jr('L1'), w.b.id, { note: null })).resolves.toBeTruthy(); // PM-1: b is on L2's car, any login may mark it
     await w.svc.setElsewhere(jr('L1'), w.a.id, { note: 'Corner shop' });
     const run = (await w.svc.getRun(w.admin)).run;
     const edits = await w.bus.listRunEdits([run.id]);
-    expect(edits.map((e) => [e.by, e.detail])).toEqual([['Tom', 'Jess Tranfake: dropped elsewhere set']]);
+    expect(edits.map((e) => [e.by, e.detail]).sort()).toEqual([['Tom', 'Jess Tranfake: dropped elsewhere set'], ['Tom', 'Sam Odefake: dropped elsewhere cleared']]); // PM-1: the first write on L2's car is allowed and logged too
     expect(JSON.stringify(edits)).not.toContain('Corner shop');
   });
   it('fable #3: a save made from an older log is refused (409) and the newer log stays', async () => {

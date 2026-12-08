@@ -269,14 +269,14 @@ describe('generate', () => {
     expect((await f.svc.getRun(f.admin)).riders.map((r) => r.name)).toEqual(['Sam Odefake']);
   });
 
-  it('needs a church pin and a running car; grade logins cannot generate', async () => {
+  it('needs a church pin and a running car; every login can generate (PM-1)', async () => {
     const noChurch = await busFixture({ churchPlaceId: '' });
     await expect(noChurch.svc.generate(noChurch.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 400 });
     const f = await busFixture();
     await f.rider('s1');
     await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 400, message: 'Turn on at least one car in Car setup' });
     await f.car('Van', 8, ['L1', 'L2']);
-    await expect(f.svc.generate(f.ctx('leader'), { mode: 'all' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.generate(f.ctx('leader'), { mode: 'all' })).resolves.toBeTruthy();
     await expect(f.svc.generate(f.ctx('quad'), { mode: 'all' })).resolves.toBeTruthy();
   });
 
