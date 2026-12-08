@@ -1,3 +1,43 @@
+# SHIP-READY: Leaders Discipleship round (8 Dec 2026)
+
+Branch `feat/leaders-disc` (worktree `C:\Users\ThomasPC\wt\ys-disc`). Ship: `bash scripts/ship.sh feat/leaders-disc` (Thomas ships; not run by Claude). SW `ysc-v206`, migration **`0071_lifegroup_leader_attendance`** (adds one table; `LATEST_MIGRATION` 0071).
+**Snapshot prod first** (the migration adds a table).
+**Rollback:** Vercel Instant Rollback to the build of master `0dfb8a32` (ysc-v205), then promote by hand (auto-promote stops after a rollback). The new table is additive and is simply left unused.
+
+## What ships
+- **ID Checks renamed Leaders Discipleship** (More menu, Setup toggle), with three tabs and a Jnr/Snr group bar (`All · Jnr Girls · Jnr Guys · Snr Girls · Snr Guys`; a quad oversight login sees only its own group).
+- **ID Checks tab:** every in-scope active leader (not only ticked ones) with group pill, oversight initials chips, status, last check and due date. Notes stay tick-only: an unticked row is locked (admin: "Tick yourself in Assign leaders").
+- **Leaders Gifts tab:** the final 20 gifts (5 LOVE, 5 WORD, 9 POWER, 1 OTHER). The check editor gains a GIFTS section with gift pickers (primary, secondary, seeking). The matrix has full rotated headers and plain zeros in the Held row. `GET /id-checks/gifts` is the one non-ticked decrypt: scope first, picks only, never notes.
+- **Lifegroups tab:** leader attendance per lifegroup for This term / Last term, Overall, a "missed last N" flag at 3+, Jnr/Snr visitors. The group import now keeps the "(leader)" rows' weekly marks in the new table ('-' = not on the roll, skipped).
+- **D6:** quad oversight scope is strict (gender + bracket) on the three new routes under every gender policy. **D8:** a leader tagged only in a Junior/Senior-named group gets that bracket's grades from the import.
+- New routes (GET, oversight + admin, module on): `/id-checks/overview`, `/id-checks/gifts`, `/id-checks/lifegroups`.
+
+## Gates (once, after the final merge)
+- Full gate: tsc 0, vitest all pass, SPA syntax ok at the final commit (counts in STATUS.md).
+- Lane reviews: A + Task 0 deep Opus (0B/2S/8N, fixed), B deep Sonnet (0B/2S/6N, fixed). Spec §10 a-g tests present and passing.
+- `/code-review high`: 1 important fixed (D8 leader grades from bracket-named groups), 5 nits fixed.
+- Thermonuclear 0M/5S/8N and ponytail (10 items, about -39 lines): applied, except the LATER list in `docs/areas/open-items.md`.
+- PII scan: no real data; flagged fictional first names and two test notes replaced.
+- Screenshots at 390/430/820/1280 as admin and quad oversight: no sideways page scroll, matrices scroll inside their box, lint 0 after fixes.
+- Impeccable 2M/9S/6N: both Musts and most Shoulds fixed; the rest LATER in open-items.
+
+## Prod data (count-only, 8 Dec)
+2026 group report: 50 distinct leaders tagged "(leader)", 2 in groups of both brackets (visitors will show, rarely); 2 of 19 groups are Junior/Senior-named with no grade (D8).
+
+## After the push
+1. Build log shows `Database up to date`; `/sw.js` line 1 = `ysc-v206`; `/health` `schema.current` = 0071.
+2. `curl` `GET /id-checks/overview`, `/id-checks/gifts`, `/id-checks/lifegroups` -> JSON 401.
+
+## First checks after the next lifegroup import
+- `lifegroup_leader_attendance` has rows (count-only query) and the Lifegroups tab shows This term with leaders and plausible x/y cells.
+- The leaders of the two Junior/Senior-named groups now show a group pill on the ID Checks tab.
+- A quad oversight login sees only its group on all three tabs.
+
+## Owed
+- Phone look in Safari: Lifegroups header two-line clamp (`.ic-lgh`), the three tabs, the gift picker.
+
+---
+
 # SHIP-READY: Bus simplify round (8 Dec 2026)
 
 Branch `feat/bus-simplify`. Ship: `bash scripts/ship.sh feat/bus-simplify`. SW `ysc-v205`, no migration (latest stays `0070`).

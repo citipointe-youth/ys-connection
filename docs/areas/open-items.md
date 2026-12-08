@@ -100,9 +100,12 @@
 
 ## Leaders Discipleship round (8 Dec 2026, SW `ysc-v206`, migration `0071`)
 - **Phone look owed (Safari):** the two-line lifegroup header clamp (`.ic-lgh`, `-webkit-box`) on the Lifegroups tab; also the three tabs and the gift dropdown on a real phone.
-- **Gift list owner:** Thomas supplied the final 20 gifts at the gate (5 LOVE, 5 WORD, 9 POWER, 1 OTHER). Keys are permanent; a change of the list is his call. A retired gift stays in `GIFTS` with `retired: true`.
+- **Gift list owner:** Thomas supplied the final 20 gifts at the gate (5 LOVE, 5 WORD, 9 POWER, 1 OTHER). Keys are permanent; a change of the list is his call. There is no `retired` flag (ponytail gate): to drop a gift, keep its key out of `GIFTS`; stored picks with an unknown key print the raw key in the read view and are dropped from the matrix.
 - **Leader null mark outcome:** a `null` ('-') in a leader's cell is read as not on the roll and skipped, not a miss (data check 8 Dec, D2/D5). Revisit only if a leader's real miss ever arrives as '-'.
 - **Visitor count (count-only prod query, 8 Dec 2026):** 50 distinct leaders tagged "(leader)" in the 2026 group report; 2 appear in groups of both brackets (0 groups of unknown bracket). Visitors will show, rarely.
 - **Accepted:** the Lifegroups window follows the service terms, so "Last term" is empty when the report starts this term and the newest group week can fall outside (`docs/areas/connection-audit-import.md`); the footer "weeks met" cannot count a week where no leader had a mark (`ponytail:` in `leader-lifegroups.ts`); `giftPicks` decrypts every check of the in-scope leaders, so add a side table written by `upsert` if it slows.
+- **Leader grades from bracket-named groups (D8, 8 Dec):** a leader tagged only in a Junior/Senior-named group (no "Grade N"; 2 of 19 groups in 2026) now gets that bracket's grades from the import, as a "Grade N" group already gave its grade. Those leaders now also carry grades on other screens (leader pickers, quad logins).
+- **Impeccable LATER (not done this round):** fold the "no answers yet" leaders into one expandable line and/or a sticky matrix header (S2); SVG lock instead of the emoji (N1); tabs styled apart from the group filter (N2); the ⚠ repeats the "missed last N" pill (N3); two-column ID Checks cards at >=1024 (N5); Gifts matrix uses only ~55% width at 1280 (N6).
+- **Thermo LATER:** list/overview row code near-duplicate (S5, not a net deletion); the table lint waiver stays global (N7).
 - **Not built (out of scope):** editing leader attendance in the app, a push or feed item for the missed-3 flag, any leader-facing view.
 - **Rollback:** Vercel Instant Rollback; the `lifegroup_leader_attendance` table is left unused.
