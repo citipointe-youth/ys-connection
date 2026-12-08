@@ -230,4 +230,23 @@ describe('SG-3 skip matrix (characterisation)', () => {
     // Jess: 600+300−400 = 500s = 8 min; Sam: 300+900−1000 = 200s = 3 min
     expect(a.cars[0]!.riders.map((r) => [r.name, r.detourMin])).toEqual([['Jess Tranfake', 8], ['Sam Odefake', 3]]);
   });
+
+  it('I3: with the charter off the hidden bus is left out of the solve, and flipping the switch busts the cache', async () => {
+    const rec = recordingRouting();
+    const f = await busFixture({ routing: rec.provider });
+    const van = await f.car('Van', 8, ['L1', 'L2']);
+    const v = await f.svc.saveVehicle(f.admin, { name: 'Charter', seats: 10, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Carina QLD', endsPlaceId: 'fake:hall' });
+    const bus = (await f.svc.getRun(f.admin)).vehicles.find((x) => x.vehicleId === v.id)!;
+    await f.svc.updateRunVehicle(f.admin, bus.id, { leaderIds: ['L1'] });
+    const [a, b] = [await f.rider('s2'), await f.rider('s3')];
+    await f.svc.moveRider(f.admin, a.id, { runVehicleId: van });
+    await f.svc.moveRider(f.admin, b.id, { runVehicleId: bus.id });
+    await f.svc.analysis(f.admin);
+    expect(rec.calls.solve.at(-1)!.vehicles).toHaveLength(2);
+    const cur = (await f.settings.getSettings()).ministryConfig;
+    await f.settings.updateSettings({ ministryConfig: { ...cur, modules: { ...cur.modules, busCharter: 'off' } } });
+    await f.svc.analysis(f.admin);
+    expect(rec.calls.solve).toHaveLength(2);
+    expect(rec.calls.solve.at(-1)!.vehicles).toHaveLength(1);
+  });
 });

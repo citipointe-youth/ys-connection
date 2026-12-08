@@ -1048,11 +1048,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const b = c.busMinistry;
     // M6: a Bus-settings change (church, leave time, target route length) doesn't bump the run
     // version, so without these in the key a warm instance would keep serving the old solve/map.
-    const key = `${run.id}:${run.version}:${b.churchPlaceId}:${b.leaveTime}:${b.targetRouteMin}`;
+    const key = `${run.id}:${run.version}:${b.churchPlaceId}:${b.leaveTime}:${b.targetRouteMin}:${c.modules.busCharter}`; // I3: the charter switch decides which cars take part
     const cached = analysisCache.get(key);
     if (cached) return cached;
     if (!b.churchPlaceId) throw new BadRequestError(NO_CHURCH);
-    const cars = (await bus.listRunVehicles(run.id)).filter((v) => v.running);
+    const cars = (await bus.listRunVehicles(run.id)).filter((v) => v.running && (c.modules.busCharter === 'on' || !isBus(v)));
     const riders = (await ridingOf(run.id)).filter((r) => r.snapPlaceId && r.runVehicleId && cars.some((v) => v.id === r.runVehicleId));
     const problem: SolveProblem = { startIso: leaveIso(run.serviceDate, b.leaveTime), targetRouteMin: b.targetRouteMin, polylines: true,
       vehicles: cars.map((v) => {
