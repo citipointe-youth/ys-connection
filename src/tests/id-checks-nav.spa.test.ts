@@ -22,8 +22,8 @@ describe('ID Checks More entry', () => {
       expect(Object.values(n).flat(), r).not.toContain('idchecks');
     }
   });
-  it('the entry is labelled ID Checks and opens go(idchecks)', () => {
-    expect(HTML).toMatch(/id:'idchecks', ic:'id', label:'ID Checks', mbl:'ID Checks', open:"go\('idchecks'\)"/);
+  it('the entry is labelled Leaders Discipleship and opens go(idchecks)', () => {
+    expect(HTML).toMatch(/id:'idchecks', ic:'id', label:'Leaders Discipleship', mbl:'Leaders Discipleship', open:"go\('idchecks'\)"/);
   });
 });
 

@@ -2715,7 +2715,8 @@ function _icClearLocal() {
 }
 // ── List + leader pages (Task 13) ──
 // _IC: the list reply (questions, rhythm), the open leader and its entries, and the open editor (ed, Task 14).
-const _IC = { data: null, leaderId: null, leader: null, ed: null, flying: {} };
+const _IC_GROUPS = { g79: { label: 'Jnr Girls', short: 'JG' }, b79: { label: 'Jnr Guys', short: 'JB' }, g1012: { label: 'Snr Girls', short: 'SG' }, b1012: { label: 'Snr Guys', short: 'SB' } };
+const _IC = { data: null, leaderId: null, leader: null, ed: null, flying: {}, tab: 'ic', group: 'all', ov: null, gf: { by: null }, lg: { by: null }, lgTerm: 'current', lgSort: 'name' };
 const _IC_PILL = { overdue: '<span class="pill bad">Overdue</span>', dueSoon: '<span class="pill warn">Due soon</span>', never: '<span class="pill neutral">Never</span>', onTrack: '<span class="pill ok">On track</span>' };
 const _IC_BTN = 'min-height:44px';
 // An id or key inside an onclick attribute: a JS string literal, HTML-escaped, so no value can break out of the call.
@@ -2728,7 +2729,7 @@ function _icDueText(d) {
 }
 function _icListHtml(data, isAdmin) {
   const rows = (data && data.leaders) || [], rh = (data && data.rhythm) || {};
-  let h = '<div class="sh">ID Checks</div><p class="lk-d" style="margin:0 0 var(--s3)">Private catch-up checks and notes about leaders. Only the logins ticked for a leader can see the records about them.</p>';
+  let h = '<p class="lk-d" style="margin:0 0 var(--s3)">Private catch-up checks and notes about leaders. Only the logins ticked for a leader can see the records about them.</p>';
   // No start date: due dates count from each leader's last check, and a leader never checked is simply due now.
   if (!rh.cycleStart) h += isAdmin
     ? `<div class="card" style="margin-bottom:var(--s3)"><div class="lk-d">No start date is set, so due dates count from each leader's last check.</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="_icSetStart()">Set the start date</button></div>`
@@ -2745,16 +2746,60 @@ function _icListHtml(data, isAdmin) {
   return h;
 }
 // State painted from memory belongs to the login that loaded it: a different login on this phone starts empty.
-function _icMine() { const u = S.user ? S.user.id : null; if (_IC.uid !== u) Object.assign(_IC, { uid: u, data: null, leaderId: null, leader: null, ed: null }); }
+function _icMine() {
+  const u = S.user ? S.user.id : null;
+  if (_IC.uid === u) return;
+  Object.assign(_IC, { uid: u, data: null, leaderId: null, leader: null, ed: null, tab: 'ic', group: 'all', ov: null, gf: { by: null }, lg: { by: null }, lgTerm: 'current', lgSort: 'name' });
+  if (_isQO()) _IC.group = S.user.quad; // quad oversight lives in its own group
+}
+// Leaders Discipleship shell: three tabs, the Jnr/Snr group bar and the oversight initials, shared by every tab.
+function _icTabsHtml() {
+  const t = [['ic', 'ID Checks'], ['gifts', 'Leaders Gifts'], ['lg', 'Lifegroups']];
+  return '<div class="gs-seg view">' + t.map(([k, l]) => '<button type="button" aria-pressed="' + (_IC.tab === k) + '" onclick="_icSetTab(' + _icJs(k) + ')">' + l + '</button>').join('') + '</div>';
+}
+function _icGroupBar(viewerQuad) {
+  if (_isQO()) {
+    const g = _IC_GROUPS[viewerQuad || S.user.quad];
+    return g ? '<p class="lk-d" style="margin:0 0 var(--s2)">' + esc(g.label) + ' only (your group).</p>' : '';
+  }
+  if (!_seesAll()) return '';
+  const codes = ['all'].concat(Object.keys(_IC_GROUPS));
+  return '<div class="gs-seg ic-bar">' + codes.map((c) => '<button type="button" aria-pressed="' + (_IC.group === c) + '" onclick="_icSetGroup(' + _icJs(c) + ')">' + (c === 'all' ? 'All' : _IC_GROUPS[c].label) + '</button>').join('') + '</div>';
+}
+function _icFrame(inner) { return '<div class="sh">Leaders Discipleship</div>' + _icTabsHtml() + _icGroupBar(_IC.ov && _IC.ov.viewerQuad) + inner; }
+// Initials chips for one leader, from the overview ticks; your own chip is highlighted.
+function _icChips(leaderId) {
+  const l = ((_IC.ov && _IC.ov.leaders) || []).find((x) => x.id === leaderId);
+  const o = (l && l.oversight) || [];
+  if (!o.length) return '';
+  const me = S.user && S.user.id;
+  return '<span class="ic-chips">' + o.map((c) => '<span class="ic-chip' + (c.userId === me ? ' me' : '') + '" title="' + esc(c.name) + '">' + esc(c.initials) + '</span>').join('') + '</span>';
+}
+async function _icLoadOv() { if (!_IC.ov) _IC.ov = await _icGet('/id-checks/overview'); return _IC.ov; }
+function _icSetTab(t) { if (['ic', 'gifts', 'lg'].indexOf(t) < 0) return; _IC.tab = t; _icRepaint(); }
+function _icSetGroup(code) {
+  if (_isQO()) code = S.user.quad;
+  else if (code !== 'all' && !_IC_GROUPS[code]) return;
+  _IC.group = code; _icRepaint();
+}
+function _icRepaint() {
+  if (_IC.tab === 'gifts') renderIdCheckGifts();
+  else if (_IC.tab === 'lg') renderIdCheckLifegroups();
+  else _icRenderTabIc();
+}
 async function renderIdChecks() {
   _icMine(); _icLetGo();
+  _IC.ov = null; // every visit to the page reads a fresh overview (a finished check or a new tick changes it)
+  _icRepaint();
+}
+async function _icRenderTabIc() {
   const h = _here();
-  if (!_IC.data) setApp(shell(_skel('ID Checks')));
-  else setApp(shell(_icListHtml(_IC.data, S.user.role === 'admin')));
+  if (!_IC.data) setApp(shell(_icFrame(_skel(''))));
+  else setApp(shell(_icFrame(_icListHtml(_IC.data, S.user.role === 'admin'))));
   let d;
-  try { d = await _icGet('/id-checks'); } catch (e) { if (_still(h)) setApp(shell(`<div class="sh">ID Checks</div><div class="card lk-d">${esc(e.message || 'Could not load.')}</div>`)); return; }
+  try { d = await _icGet('/id-checks'); } catch (e) { if (_still(h) && _IC.tab === 'ic') setApp(shell(_icFrame(`<div class="card lk-d">${esc(e.message || 'Could not load.')}</div>`))); return; }
   _IC.data = d;
-  if (_still(h)) setApp(shell(_icListHtml(d, S.user.role === 'admin')));
+  if (_still(h) && _IC.tab === 'ic') setApp(shell(_icFrame(_icListHtml(d, S.user.role === 'admin'))));
 }
 // Admin: open Youth Setup > Modules at the ID Checks start date field.
 function _icSetStart() { _setupOpen = { modules: true }; switchAdminTab('youthsetup', 'setup-idchecks-start'); }
@@ -3302,13 +3347,13 @@ async function _icExportGo(kind) {
 // ── Leaders Gifts tab (lane A fills the block below) ──
 
 /*IC-GIFTS*/
-function renderIdCheckGifts() {}
+function renderIdCheckGifts() { setApp(shell(_icFrame('<div class="card lk-d">Leaders Gifts is being built.</div>'))); }
 /*IC-GIFTS-END*/
 
 // ── Lifegroups tab (lane B fills the block below) ──
 
 /*IC-LG*/
-function renderIdCheckLifegroups() {}
+function renderIdCheckLifegroups() { setApp(shell(_icFrame('<div class="card lk-d">Lifegroups is being built.</div>'))); }
 /*IC-LG-END*/
 /* ── END ID CHECKS ── */
 
@@ -4044,7 +4089,7 @@ function moreItems() {
   if (_busOn()) xs.push({ id:'bus', ic:'bus', label:L('busMinistry'), open:"go('bus')" });
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
-  if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'idchecks', ic:'id', label:'ID Checks', mbl:'ID Checks', open:"go('idchecks')" });
+  if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'idchecks', ic:'id', label:'Leaders Discipleship', mbl:'Leaders Discipleship', open:"go('idchecks')" });
   // nyOpen never wipes a send that is still in flight.
   // L5 CI-X1: with Check-in on, New person is reached from the door ("+ First time here"), not More.
   if (_nyOn() && !_linkOn('checkin')) xs.push({ id:'new-youth', ic:'plus', label:'New person', open:'nyOpen()' });
@@ -8683,7 +8728,7 @@ function _startYearHtml() {
 // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
 function doFullReset() {
   const t = 'Permanently deletes all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved bus addresses for students, My car settings for leaders and flow assignments. Bus guests keep their addresses. Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms). Accounts are kept. This cannot be undone.'
-    + (_modOn('idChecks') ? ' ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, ID Checks.' : '')
+    + (_modOn('idChecks') ? ' ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, Leaders Discipleship.' : '')
     + (_busOn() ? ' Bus Ministry past nights are kept as a safeguarding record.' : '');
   confirmType({title:'Full Reset?', word:'RESET', danger:true, body:t, onConfirm:_fullResetGo});
 }
@@ -9177,7 +9222,7 @@ function _youthSetupBody(settings, users) {
     ${mv('busMinistry') ? _setupSw('busCharter', 'Charter bus', 'One bus to a single drop-off.', mv('busCharter') === 'on', "_setupSet('modules.busCharter', this.checked ? 'on' : 'off')", _setupNeed(md, 'busCharter'), true) : ''}
     ${_setupSw('busConsentForm', 'Public consent form', 'Parents fill in the bus consent form on Elvanto.', mv('busConsentForm') !== false, "_setupSet('modules.busConsentForm', this.checked)", _setupNeed(md, 'busConsentForm'), true)}
     ${_setupNoticesHtml(md, style)}
-    ${_setupSw('idchecks', 'ID Checks', "A record of each leader's ID check, with a reminder when the next one is due.", mv('idChecks') === 'on', "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')")}
+    ${_setupSw('idchecks', 'Leaders Discipleship', "A record of each leader's ID check, with a reminder when the next one is due.", mv('idChecks') === 'on', "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')")}
     ${mv('idChecks') === 'on' ? `<div class="fg"><label class="fl" for="setup-idchecks-start">First check cycle starts</label><input type="date" class="fi" id="setup-idchecks-start" value="${esc(String((cfg.idChecks || {}).cycleStart || ''))}" onchange="_setupSet('idChecks.cycleStart', this.value)"></div>
     <div class="fg"><label class="fl" for="setup-idchecks-months">Months between checks</label><input type="number" class="fi" id="setup-idchecks-months" min="1" max="12" value="${esc(String((cfg.idChecks || {}).intervalMonths || 6))}" onchange="_setupSet('idChecks.intervalMonths', Math.min(12, Math.max(1, parseInt(this.value, 10) || 6)))"></div>` : ''}
     ${_setupElvantoModulesHtml(md)}
