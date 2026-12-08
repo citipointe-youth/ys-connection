@@ -12893,6 +12893,59 @@ async function renderLinkCheckin() {
 function _lkFirstTimeBtn() {
   return _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-first" onclick="nyOpen()">+ First time here</button>` : '';
 }
+// CI-R6: "Request drop home", under "+ First time here", for every login on Check-in while Bus is on. It opens a name
+// search in a sheet; a pick goes to the one address sheet (S1, _busAddrConfirm). Someone not checked in is offered
+// the check-in first. No per-row Lift button on the door list.
+function _lkDropHomeBtn() {
+  return _busOn() && _lkSvc() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-drop" onclick="_lkDropHomeOpen()">Request drop home</button>` : '';
+}
+function _lkDropHomeList(q) {
+  const d = LINK.people[LINK.svc], t = String(q || '').trim();
+  if (!d || !t) return '<p class="lk-hint">Type a name.</p>';
+  const all = _lkMerge(d.people || [], _lkQGet(), LINK.svc).filter((p) => p.personId && !p.leader);
+  const hits = _lkFilter(all, { search: t }).slice(0, 20);
+  return hits.map((p) => `<div class="li lk-row" role="button" tabindex="0" onclick="_lkDropHome(${_icJs(p.personId)})"><span class="lk-chip">${p.grade != null ? esc(_gradeWord() + ' ' + p.grade) : '–'}</span><div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div></div>${p.checkedIn ? '<span class="lk-d">Checked in</span>' : ''}</div>`).join('') || '<p class="lk-hint">Nobody here by that name.</p>';
+}
+function _lkDropHomeFind(v) { const el = document.getElementById('dh-list'); if (el) el.innerHTML = _lkDropHomeList(v); }
+function _lkDropHomeOpen() {
+  modal(`<div class="mo-title">Request drop home</div>
+    <div class="sbar"><input class="lk-big" id="dh-q" type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_lkDropHomeFind(this.value)"></div>
+    <div id="dh-list" class="lk-list">${_lkDropHomeList('')}</div>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
+  setTimeout(() => { const i = document.getElementById('dh-q'); if (i && i.focus) i.focus(); }, 60);
+}
+// A pick: checked in goes straight to the address sheet; not checked in asks "Check <name> in too?" first (asked = it was asked).
+// No goes on to the address sheet and the server decides ("Check them in first" if it will not lift them).
+function _lkDropHome(pid, asked) {
+  const d = LINK.people[LINK.svc], p = d && _lkMerge(d.people || [], _lkQGet(), LINK.svc).find((x) => x.personId === pid);
+  if (!p) return;
+  if (!p.checkedIn && !asked) {
+    modal(`<div class="mo-title">${esc('Check ' + (p.name || 'them') + ' in too?')}</div>
+      <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="_lkDropHome(${_icJs(pid)}, true)">No</button>
+        <button type="button" class="btn btn-primary" onclick="_lkDropIn(${_icJs(pid)})">Yes</button></div>`);
+    return;
+  }
+  closeModal();
+  const nm = p.name || 'They';
+  _busAddrConfirm({ personId: pid }, nm, (out) => {
+    LINK.dh = { pid, name: nm };
+    toast(`${nm} added · ${out && out.placed === 'car' && out.carName ? out.carName : 'Needs a car'}`, { action: { label: 'Undo', onclick: '_lkDropUndo()' } });
+  });
+}
+// Yes: the check-in is queued as any door tap and sent before the lift is asked (the server lifts only someone checked in).
+async function _lkDropIn(pid) {
+  closeModal();
+  _lkCheck(pid, 'checkIn');
+  try { await _lkDrain(6000); } catch (e) {}
+  _lkDropHome(pid, true);
+}
+// CI-10: Undo takes back this login's own lift (tonight; the server refuses once it was moved by hand).
+async function _lkDropUndo() {
+  const t = LINK.dh; LINK.dh = null;
+  if (!t) return;
+  try { await API.post('/bus/lift?' + _busQs(), { personId: t.pid, undo: true }); toast(t.name + ': lift request taken back'); }
+  catch (e) { toast(e.message); }
+}
 function _lkPaintDoor() {
   const s = _lkSvc();
   // T7: the search bar is the screen. Nothing is listed until someone types; the leaders button sits at the bottom.
@@ -12903,7 +12956,7 @@ function _lkPaintDoor() {
       ${_isDoor() ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkPickService()">${s ? 'Change' : 'Pick'}</button>`}</div>` : ''}</div>
     <div id="lk-top">${_lkTop(LK_DOOR_TYPES)}</div>
     ${_lkNoTonight()}
-    <div class="lk-door"><div>${_lkFirstTimeBtn()}
+    <div class="lk-door"><div>${_lkFirstTimeBtn()}${_lkDropHomeBtn()}
     ${s ? `${_lkSearchHtml()}
       <div id="lk-list" class="lk-list">${_lkListHtml()}</div>` : ''}</div>
     <div class="lk-door-side" id="lk-side">${s && _lkDoorWide() ? _lkDoneHtml() : ''}

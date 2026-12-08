@@ -200,3 +200,76 @@ describe('B-14 signed-in list, student row, new person host (CI-R5, CI-R7)', () 
     expect(g._nyEarlyOn()).toBe(false);
   });
 });
+
+describe('B-15 Request drop home (CI-R6, CI-10)', () => {
+  it('the button shows when Bus is on and a service is picked; under + First time here; the door row has no Lift button', () => {
+    const f = loadFns(['_lkDropHomeBtn'], `var _busOn = () => globalThis.__bus; var _lkSvc = () => ({ ymd: 'x' });`);
+    (globalThis as any).__bus = true;
+    expect(f._lkDropHomeBtn()).toContain('Request drop home');
+    expect(f._lkDropHomeBtn()).toContain('_lkDropHomeOpen()');
+    (globalThis as any).__bus = false;
+    expect(f._lkDropHomeBtn()).toBe('');
+    const door = extractFn(HTML, '_lkPaintDoor');
+    expect(door.indexOf('${_lkFirstTimeBtn()}${_lkDropHomeBtn()}')).toBeGreaterThan(0);
+    expect(extractFn(HTML, '_lkRowHtml')).not.toMatch(/Lift/);
+    expect(extractFn(HTML, '_lkRowHtml')).not.toContain('_busAddrConfirm');
+  });
+  it('the sheet is a name search over the door list (students only), 20 hits at most, names escaped, ids passed not names', () => {
+    const f = loadFns(['_lkDropHomeList'], `var esc = (s) => String(s).replace(/</g, '&lt;'); var _icJs = (v) => JSON.stringify(String(v)); var _gradeWord = () => 'Grade';
+      var LINK = { svc: 's1', people: { s1: { people: [{ personId: 'p1', name: 'Zara K', grade: 8, checkedIn: false }, { personId: 'p2', name: 'Cody Codeman', leader: true }, { personId: 'p3', name: '<b>Zara</b>', grade: 9, checkedIn: true }] } } };
+      var _lkQGet = () => []; var _lkMerge = (a) => a; var _lkFilter = (list, q) => list.filter((p) => p.name.toLowerCase().indexOf(q.search.toLowerCase()) >= 0);`);
+    expect(f._lkDropHomeList('')).toContain('Type a name');
+    const h = f._lkDropHomeList('zara');
+    expect(h).toContain('_lkDropHome("p1")');
+    expect(h).toContain('Zara K');
+    expect(h).toContain('&lt;b>Zara&lt;/b>');
+    expect(h).not.toContain('Codeman');
+    expect(f._lkDropHomeList('zzz')).toContain('Nobody here');
+  });
+  it('a pick goes to _busAddrConfirm; not checked in asks "Check Zara K in too?" first (Yes checks in then lifts, No lifts only if the server allows)', () => {
+    const src = extractFn(HTML, '_lkDropHome');
+    expect(src).toContain('_busAddrConfirm({ personId: pid }, nm,');
+    expect(src).toContain("'Check ' + (p.name || 'them') + ' in too?'");
+    expect(src).toContain('_lkDropIn(');
+    const yes = extractFn(HTML, '_lkDropIn');
+    expect(yes.indexOf("_lkCheck(pid, 'checkIn')")).toBeLessThan(yes.indexOf('_lkDrain('));
+    expect(yes.indexOf('_lkDrain(')).toBeLessThan(yes.indexOf('_lkDropHome(pid, true)'));
+  });
+  it('behaviour: checked in -> sheet at once; not checked in -> question; No continues; Yes checks in first', async () => {
+    const calls: string[] = [];
+    const prelude = `var esc = (s) => String(s); var _icJs = (v) => JSON.stringify(String(v)); var LINK = { svc: 's1', people: { s1: { people: [
+        { personId: 'in1', name: 'Amy Sample', checkedIn: true }, { personId: 'out1', name: 'Zara K', checkedIn: false }] } } };
+      var _lkQGet = () => []; var _lkMerge = (a) => a; var closeModal = () => globalThis.__c.push('close');
+      var modal = (h) => globalThis.__c.push('modal:' + h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+      var _busAddrConfirm = (who, nm) => globalThis.__c.push('confirm:' + who.personId + ':' + nm); var _lkCheck = (p, t) => globalThis.__c.push('check:' + p + ':' + t);
+      var _lkDrain = async () => { globalThis.__c.push('drain'); return true; }; var toast = () => {};`;
+    const f = loadFns(['_lkDropHome', '_lkDropIn'], prelude);
+    (globalThis as any).__c = calls;
+    f._lkDropHome('in1');
+    expect(calls).toEqual(['close', 'confirm:in1:Amy Sample']);
+    calls.length = 0;
+    f._lkDropHome('out1');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('Check Zara K in too?');
+    calls.length = 0;
+    f._lkDropHome('out1', true); // No
+    expect(calls).toEqual(['close', 'confirm:out1:Zara K']);
+    calls.length = 0;
+    await f._lkDropIn('out1'); // Yes
+    expect(calls).toEqual(['close', 'check:out1:checkIn', 'drain', 'close', 'confirm:out1:Zara K']);
+  });
+  it('the confirm toast offers Undo, which posts {personId, undo: true}; the server answer is shown', async () => {
+    const src = extractFn(HTML, '_lkDropHome');
+    expect(src).toContain("action: { label: 'Undo', onclick: '_lkDropUndo()' }");
+    const posts: unknown[][] = [], toasts: string[] = [];
+    const f = loadFns(['_lkDropUndo'], `var LINK = { dh: { pid: 'p1', name: 'Zara K' } }; var _busQs = () => 'now=x';
+      var API = { post: async (u, b) => { globalThis.__p.push([u, b]); if (globalThis.__fail) throw new Error('Nothing to undo'); return { ok: true }; } };
+      var toast = (m) => globalThis.__t.push(m);`);
+    (globalThis as any).__p = posts; (globalThis as any).__t = toasts; (globalThis as any).__fail = false;
+    await f._lkDropUndo();
+    expect(posts).toEqual([['/bus/lift?now=x', { personId: 'p1', undo: true }]]);
+    expect(toasts).toEqual(['Zara K: lift request taken back']);
+    await f._lkDropUndo(); // already used: nothing sent
+    expect(posts).toHaveLength(1);
+  });
+});
