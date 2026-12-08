@@ -135,6 +135,7 @@ export interface BusRunView {
   availablePoolLeaderIds: ID[];
   fleet: BusVehicle[];
   canCoordinate: boolean;
+  fillable: number;                  // FL-2: how many Needs-a-car students Fill would place now (0 = button disabled)
   busCharter: boolean;               // CB-3: false = kind:'bus' vehicles are hidden and their riders show in Needs a car
   pendingNewPeople: number | null;   // null unless oversight/admin
   pastRiders: BusPastRiderView[];    // [] unless bus:roster; the most recent 100 (saved address or a current matched consent form), by first name then last name

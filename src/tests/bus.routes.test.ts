@@ -57,3 +57,11 @@ describe('L7 routes', () => {
     expect(routes.some((x) => `${x.method} ${x.path}` === 'GET /bus/my-logs' && x.auth)).toBe(true); // L7 T7
   });
 });
+
+describe('FL-1 route', () => {
+  it('registers POST /bus/run/fill (authenticated)', async () => {
+    const { services } = await buildContainer();
+    const r = buildRoutes(services).find((x) => x.method === 'POST' && x.path === '/bus/run/fill');
+    expect(r?.auth).toBe(true);
+  });
+});
