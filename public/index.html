@@ -4500,7 +4500,7 @@ function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = n
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.sg = null; BUS.view = null; BUS.myCar = null; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; _busStopPoll();
-  BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.ll = null; BUS.lift = { day: null, ids: null, wait: [] };
+  BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.ll = null; BUS.autoAt = 0; BUS.lift = { day: null, ids: null, wait: [] };
   BUS.tab = null; BUS.iamAsked = false;
 }
 
@@ -8067,6 +8067,15 @@ function _tonightHtml(t, np) {
   const nyp = np ? `<details class="tn-grp"><summary>New people · ${Number(np.n)}</summary>${(np.names || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join('')}</details>` : '';
   return grp('Check-ins', t.checkins) + nyp + grp('Reports', t.reports) + grp('Flow steps', t.flows);
 }
+// CN-3: bus consent forms the console could not match to a student. A small card, admin only; nothing when there are none.
+async function _busUnmatchedLoad() {
+  const el = document.getElementById('bus-unm'); if (!el) return;
+  try {
+    const st = await _busGet('/bus/consent/status'), un = (st && st.unmatched) || [];
+    el.innerHTML = un.length ? `<details class="card"><summary>${esc("Bus consent forms we couldn't match: " + un.length)}</summary>
+      ${un.map((u) => `<div class="lk-d">${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}</div>`).join('')}</details>` : '';
+  } catch (e) { el.innerHTML = ''; }
+}
 async function _tonightLoad() {
   const el = document.getElementById('tonight');
   if (!el) return;
@@ -8179,7 +8188,7 @@ async function renderAdminView(settings, users, history) {
   // heading, or nothing), then the ways to the link page and Import.
   if (_adminTab === 'working') {
     const row = (click, label) => `<button class="btn btn-secondary btn-full" style="justify-content:space-between;text-align:left;margin-top:10px" onclick="${click}"><span>${label}</span><span aria-hidden="true">›</span></button>`;
-    body += '<div id="ah-status"></div><div id="lk-status"></div><div id="tonight"></div><div id="nc-mark"></div>' /*NOCONSENT-HOOK*/
+    body += '<div id="ah-status"></div><div id="lk-status"></div><div id="tonight"></div><div id="nc-mark"></div><div id="bus-unm"></div>' /*NOCONSENT-HOOK*/
       + '<div id="unsent-list"></div><div id="err-log">' + progBar('Loading') + '</div><div id="sys-check"></div>'
       + (_modOn('liveLink') ? row("go('link-admin')", 'Elvanto link: matching and activity') : '')
       + (_canImport(S.user) ? row("switchAdminTab('import')", 'Import a file') : '');
@@ -8189,6 +8198,7 @@ async function renderAdminView(settings, users, history) {
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
     _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad(); // L2-SPA T6: #nc-mark
+    if (_modOn('busConsentForm')) _busUnmatchedLoad(); // CN-3: #bus-unm, admin only (this page is)
     if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
     if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
   }
@@ -8839,13 +8849,13 @@ const MINISTRY_CONFIG_DEFAULTS_CLIENT = {
   structure: { cohortModel: 'grades-quads', gradeMin: 7, gradeMax: 12, gradeLabel: 'Grade', genderPolicy: 'strict', serviceDayOfWeek: 5,
     timeZone: 'Australia/Brisbane', consentCutoff: '09:00' }, // Y3a: the location's time zone and consent cut-off
   roles: { enabled: { oversight: true, grade: true, quad: true, leader: false } },
-  modules: { connectionAudit: true, lifegroups: true, exportGuides: 'elvanto', /*BUS-HOOK*/ busMinistry: false, /*NEW-YOUTH*/ newYouthForms: 'off', checkin: 'off', lifegroupReport: 'off', flows: 'off', intakeAdmin: 'off', idChecks: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off', flowHiddenStep: {}, prayers: true, liveLink: true, digest: true, camp: true, busConsentForm: true },
+  modules: { connectionAudit: true, lifegroups: true, exportGuides: 'elvanto', /*BUS-HOOK*/ busMinistry: false, busCharter: 'off', /*NEW-YOUTH*/ newYouthForms: 'off', checkin: 'off', lifegroupReport: 'off', flows: 'off', intakeAdmin: 'off', idChecks: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off', flowHiddenStep: {}, prayers: true, liveLink: true, digest: true, camp: true, busConsentForm: true },
   logins: { simple: false },
   import: { dateOrder: 'DMY', leaderTag: 'leader' },
   /*BUS-HOOK*/ // Mirrors src/core/ministry-config.ts's busMinistry block (Task 1) — not read by the
   /*BUS-HOOK*/ // generic Setup wizard (Bus settings has its own dedicated sheet, busSettings()), kept
   /*BUS-HOOK*/ // here purely so every module config block has a client-side mirror, same as the others.
-  /*BUS-HOOK*/ busMinistry: { churchAddress: '', churchPlaceId: '', leaveTime: '21:00', targetRouteMin: 45, prefWeightMin: 10, genderWeightMin: 120, detourMin: 10, detourPct: 20, coordinatorLeaderIds: [], consentDeclaration: 'Do you give permission for [child] to travel on the Youth Society bus to, from and during Friday nights at Citipointe Brisbane? Do you consent to the leaders arranging emergency medical, hospital or ambulance care if needed, at your cost? Do you release Citipointe from liability as set out in the full form? Do you agree to us contacting you with updates? The full terms and privacy policy are at citipointechurch.com.', consentLastChecked: '', consentLastNew: 0 },
+  /*BUS-HOOK*/ busMinistry: { churchAddress: '', churchPlaceId: '', leaveTime: '21:00', targetRouteMin: 45, prefWeightMin: 10, genderWeightMin: 120, detourMin: 10, detourPct: 20, suggestMinSaveMin: 5, suggestMax: 3, coordinatorLeaderIds: [], consentDeclaration: 'Do you give permission for [child] to travel on the Youth Society bus to, from and during Friday nights at Citipointe Brisbane? Do you consent to the leaders arranging emergency medical, hospital or ambulance care if needed, at your cost? Do you release Citipointe from liability as set out in the full form? Do you agree to us contacting you with updates? The full terms and privacy policy are at citipointechurch.com.', consentLastChecked: '', consentLastNew: 0 },
   elvanto: { baseUrl: '', studentFormId: '', parentFormId: '', location: '', locationQuestion: 'Citipointe Location', peopleFlowPrefix: '', consentFlowPrefix: '', state: '', fields: {}, options: {}, checkedAt: '', busConsentFormId: '' },
   idChecks: { cycleStart: '', intervalMonths: 6 }, // mirrors src/core/ministry-config.ts (ID Checks rhythm)
   autoRun: { save: { at: null, text: false, setAt: null }, record: { at: null, setAt: null } }, // mirrors src/core/ministry-config.ts (auto-run, Off)
@@ -9048,6 +9058,7 @@ function _youthSetupBody(settings, users) {
     ${_setupSw('lifegroups', lv('smallGroupPlural'), 'Small-group attendance and stats.', mv('lifegroups'), "_setupSet('modules.lifegroups', this.checked)")}
     ${_setupSw('prayers', 'Prayers', 'Prayer requests for students, or general ones. Saved prayers are kept when off.', mv('prayers') !== false, '_setupPrayersToggle(this)')}
     ${_setupSw('busMinistry', lv('busMinistry'), 'Plan drop-home car runs after the service.', mv('busMinistry'), "_setupSet('modules.busMinistry', this.checked)")}
+    ${mv('busMinistry') ? _setupSw('busCharter', 'Charter bus', 'One bus to a single drop-off.', mv('busCharter') === 'on', "_setupSet('modules.busCharter', this.checked ? 'on' : 'off')", _setupNeed(md, 'busCharter'), true) : ''}
     ${_setupSw('busConsentForm', 'Public consent form', 'Parents fill in the bus consent form on Elvanto.', mv('busConsentForm') !== false, "_setupSet('modules.busConsentForm', this.checked)", _setupNeed(md, 'busConsentForm'), true)}
     ${_setupNoticesHtml(md, style)}
     ${_setupSw('idchecks', 'ID Checks', "A record of each leader's ID check, with a reminder when the next one is due.", mv('idChecks') === 'on', "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')")}
@@ -9183,10 +9194,7 @@ function confirmSaveMinistrySetup() {
   let risky = '';
   if (diff.includes('logins.simple')) {
     if (draft.logins && draft.logins.simple) {
-      const coords = (saved.busMinistry && saved.busMinistry.coordinatorLeaderIds) || [];
-      const busOn = !!(draft.modules && draft.modules.busMinistry);
-      risky += `<div class="alert al-warn" style="margin-bottom:10px">This renames the 4 Junior/Senior logins to Junior Girls, Junior Guys, Senior Girls and Senior Guys.${busOn ? ' Junior/Senior logins stop coordinating Bus.' : ''}</div>`;
-      if (busOn && !coords.length) risky += `<div class="alert" style="margin-bottom:10px;background:var(--bad-bg);color:var(--bad)">No Bus coordinators are set. Only admin and oversight can run Bus.</div>`;
+      risky += `<div class="alert al-warn" style="margin-bottom:10px">This renames the 4 Junior/Senior logins to Junior Girls, Junior Guys, Senior Girls and Senior Guys.</div>`;
     } else {
       risky += `<div class="alert al-warn" style="margin-bottom:10px">This turns Junior/Senior logins off. The 4 Junior/Senior logins keep their names.</div>`;
     }
@@ -9263,7 +9271,7 @@ const _SETUP_ELVANTO = [
 ];
 function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server always sends each screen's own mode (resolveModules); no fallback
 // L6 AD-X3: only to grey a switch whose need is off (the server's module tree decides, and says why when it refuses a save).
-const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], newPersonEarly: ['newYouthForms'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
+const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], newPersonEarly: ['newYouthForms'], busCharter: ['busMinistry'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
 function _setupNeed(md, k) {
   const words = { busMinistry: 'Bus', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report', flows: 'Flow steps' };
   const v = (x) => (md[x] != null ? md[x] : MINISTRY_CONFIG_DEFAULTS_CLIENT.modules[x]);
@@ -9542,7 +9550,7 @@ function _dropLocationKeys(cfg) {
   if (cfg.modules && typeof cfg.modules === 'object') {
     const md = cfg.modules = { ...cfg.modules };
     for (const [k] of _SETUP_ELVANTO) delete md[k];
-    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; delete md.newPersonEarly; // R4a#1: New youth & consent too
+    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; delete md.newPersonEarly; delete md.busCharter; // R4a#1: New youth & consent too
     delete md.liveLink; // modular setup: per location like Intakes (Digest email, Camp and Public consent form are carried)
   }
   return cfg;
@@ -11254,28 +11262,20 @@ function _busConsentDetailsHtml(c) {
 function _busConsentStatusHtml(st) {
   if (!st || !_modOn('busConsentForm')) return '';
   const last = st.lastChecked ? 'Last checked ' + fmtDay(st.lastChecked, true) + ' · ' + st.lastNew + ' new' : 'Never checked';
-  const btn = st.canCheck ? `<button type="button" class="btn btn-secondary btn-sm" ${st.checking ? 'disabled' : ''} onclick="busConsentCheck()">${st.checking ? 'Checking…' : 'Check for new consent forms'}</button>` : '';
-  const un = st.unmatched && st.unmatched.length ? `<details class="card"><summary>${esc("Forms we couldn't match: " + st.unmatched.length)}</summary>
-    ${st.unmatched.map((u) => `<div class="lk-d">${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}</div>`).join('')}</details>` : '';
-  return `<div class="strip"><span class="lk-d">${esc(last)}</span>${btn}</div>${un}`;
+  return `<div class="strip"><span class="lk-d">${esc(last)}</span></div>`;
 }
-let _busConsentPoll = null;
-// Repaint like busRefresh does: only while Bus is showing, and not over a field being typed in.
-function _busConsentRepaint() { if (S.page === 'bus') { if (_busEditing()) BUS.pendingRepaint = true; else { BUS.pendingRepaint = false; renderBus(); } } }
-async function busConsentCheck() {
-  try { await _busSend('POST', '/bus/consent/check', {}); } catch (e) { toast(e.code === 'LINK_UNAVAILABLE' ? _lkSay("The console can't check right now. Try again later.", "Couldn't check just now. Try again later.") : e.message); return; }
-  BUS.consentStatus = Object.assign({}, BUS.consentStatus, { checking: true }); _busConsentRepaint();
-  const until = Date.now() + 180000; clearInterval(_busConsentPoll);
-  _busConsentPoll = setInterval(() => _busConsentPollTick(until), 5000);
-}
-async function _busConsentPollTick(until) {
-  let st = null; try { st = await _busGet('/bus/consent/status'); } catch { /* offline: still reach the timeout below */ }
-  if (st) { BUS.consentStatus = st; if (!st.checking) { clearInterval(_busConsentPoll); if (BUS.tab === 'forms') await busLoadForms(); _busConsentRepaint(); return; } }
-  if (S.page !== 'bus') { clearInterval(_busConsentPoll); return; }
-  if (Date.now() > until) {
-    clearInterval(_busConsentPoll); BUS.consentStatus = Object.assign({}, BUS.consentStatus, { checking: false });
-    toast(_lkSay("Console didn't respond, try again later", "Couldn't check just now. Try again later.")); _busConsentRepaint();
-  }
+// CN-2 (D6): the new-forms check runs by itself. On a Board load, only when Public consent form is on, today is the service day
+// and the last check is over 15 minutes old. A load on any other day makes no call. A failure is quiet; the next load tries again.
+function _busIsServiceDay() { return new Date(_siteDay(Date.now()) + 'T12:00:00Z').getUTCDay() === _serviceDow(); }
+async function _busConsentAuto() {
+  if (!_modOn('busConsentForm') || !_busIsServiceDay()) return;
+  if (BUS.autoAt && Date.now() - BUS.autoAt < 900000) return; // one look per 15 min, however often the Board repaints
+  BUS.autoAt = Date.now();
+  try {
+    const st = await _busGet('/bus/consent/status');
+    BUS.consentStatus = st;
+    if (st && !st.checking && !(Date.now() - (st.lastChecked ? Date.parse(st.lastChecked) : 0) < 900000)) await API.post('/bus/consent/check?' + _busQs(), {});
+  } catch (e) { /* quiet */ }
 }
 // Grade chip shaded by gender (soft pink/blue, neutral if unknown) — replaces the
 // separate gender icon next to a grade chip on Tonight/Routes.
@@ -17484,6 +17484,7 @@ async function renderBus() {
   const date = fmtDay(v.run.serviceDate);
   const last = BUS.tab === 'board' && v.run.lastChangeBy ? `Last change: ${esc(v.run.lastChangeBy)} · ${new Date(v.run.lastChangeAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
   const body = { board: _busBoardHtml, mycar: _busMyCarHtml, past: _busHistHtml, forms: _busFormsHtml }[BUS.tab]();
+  if (BUS.tab === 'board') _busConsentAuto(); // CN-2: a quiet call, never awaited
   // .ph/.ph-title/.ph-sub are the app's existing page-header pattern (see Connect Setup,
   // Prayers, Trends, etc.) — used here instead of inventing a parallel one.
   setApp(`<div class="pg bus-pg">
@@ -18131,12 +18132,13 @@ function _bcPickupShown() { const row = document.getElementById('bc-pickupby-row
 
 function busSettings() {
   const b = (S.settings.ministryConfig.busMinistry) || {};
-  const leaders = BUS.view.leaders;
   modal(`<div class="mo-title">Bus settings</div>
     <label class="fl">Church address</label>${_busAcField('bs-church', b.churchAddress || '', b.churchPlaceId || null, 'Street address, suburb')}
     ${b.churchAddress && !b.churchPlaceId ? `<div class="alert al-warn">${icS('pin')} Pick the church from the suggestions so routes can start there.</div>` : ''}
-    <label class="fl">Bus coordinators ${helpTip("Leaders who can set up cars and move riders from any login, once they've picked who they are.")}</label>
-    <div class="bus-checks">${leaders.map((l) => `<label class="cbx-row"><input type="checkbox" value="${l.id}" ${(b.coordinatorLeaderIds || []).includes(l.id) ? 'checked' : ''}> ${esc(l.name)}</label>`).join('')}</div>
+    <label class="fl" for="bs-min">Only suggest moves that save at least <span id="bs-min-n">${Number(b.suggestMinSaveMin || 5)}</span> min</label>
+    <input class="fi" id="bs-min" type="number" inputmode="numeric" min="1" max="60" step="1" value="${Number(b.suggestMinSaveMin || 5)}" oninput="document.getElementById('bs-min-n').textContent = this.value || ''">
+    <label class="fl" for="bs-max">Suggest at most this many moves</label>
+    <input class="fi" id="bs-max" type="number" inputmode="numeric" min="1" max="10" step="1" value="${Number(b.suggestMax || 3)}">
     <div ${_modOn('busConsentForm') ? '' : 'hidden'}><label class="fl" for="bus-decl">Bus consent declaration</label>
     <textarea class="fi" id="bus-decl" rows="6" maxlength="2000">${esc(b.consentDeclaration || MINISTRY_CONFIG_DEFAULTS_CLIENT.busMinistry.consentDeclaration)}</textarea>
     <div class="help-text">The leader reads this to the parent. [child] becomes the student's name.</div>
@@ -18155,10 +18157,11 @@ async function busGoogleCheck() {
   } catch (e) { el.innerHTML = `<div class="alert al-warn">${esc(e.message)}</div>`; }
 }
 async function busSaveSettings() {
-  const coordinatorLeaderIds = [...document.querySelectorAll('.bus-checks input:checked')].map((i) => i.value);
+  const num = (id, lo, hi, def) => { const n = Math.round(Number(document.getElementById(id).value)); return Number.isFinite(n) && n >= lo && n <= hi ? n : def; };
+  const suggestMinSaveMin = num('bs-min', 1, 60, 5), suggestMax = num('bs-max', 1, 10, 3);
   const church = _busAcValue('bs-church');
   if (church.address && !church.placeId) { toast('Pick the address from the suggestions list'); return; }
-  const patch = { ministryConfig: { busMinistry: { churchAddress: church.address, churchPlaceId: church.placeId || '', coordinatorLeaderIds, consentDeclaration: document.getElementById('bus-decl').value.trim() || MINISTRY_CONFIG_DEFAULTS_CLIENT.busMinistry.consentDeclaration } } };
+  const patch = { ministryConfig: { busMinistry: { churchAddress: church.address, churchPlaceId: church.placeId || '', suggestMinSaveMin, suggestMax, consentDeclaration: document.getElementById('bus-decl').value.trim() || MINISTRY_CONFIG_DEFAULTS_CLIENT.busMinistry.consentDeclaration } } };
   try { S.settings = await API.patch('/settings', patch); Cache.clear(); closeModal(); toast('Saved'); busRefresh(); }
   catch (e) { toastErr(e.message); }
 }
@@ -18675,7 +18678,7 @@ async function busOpenPast() {
   await busLoadHist();
   if (S.page === 'bus' && BUS.tab === 'past') renderBus();
 }
-// Consent hub (2026-10-23): Bus > Forms. The bus consent forms the console keeps fresh (every 30 min, and on Check for new consent forms),
+// Consent hub (2026-10-23): Bus > Forms. The bus consent forms the console keeps fresh (every 30 min, and on a Board load on the service day),
 // one row per child, searchable here. Coordinators and admins (the server says no to anyone else).
 async function busOpenForms() {
   BUS.tab = 'forms'; BUS.formsErr = '';

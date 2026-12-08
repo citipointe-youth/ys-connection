@@ -176,6 +176,8 @@
      "_setupPrayersToggle(this)",
      "#setup-busMinistry",
      "_setupSet('modules.busMinistry', this.checked)",
+     "#setup-busCharter",
+     "_setupSet('modules.busCharter', this.checked ? 'on' : 'off')",
      "#setup-busConsentForm",
      "_setupSet('modules.busConsentForm', this.checked)",
      "#setup-notices",
