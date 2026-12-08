@@ -21,7 +21,7 @@
 - New routes are GET, `auth: true`, no write `scope`, call `assertOn()` then `assertCan(a, 'idcheck:use')` first; no new `Action`, no `route-floor` `OPEN` entry, no regex edit in `vercel.json`/`sw.js` (prefix `id-checks` already registered).
 - Quad ids everywhere: `g79` Jnr Girls, `b79` Jnr Guys, `g1012` Snr Girls, `b1012` Snr Guys. Short labels `JG/JB/SG/SB`, buttons `All · Jnr Girls · Jnr Guys · Snr Girls · Snr Guys` on one line at 390 px.
 - Numbers at merge only: migration number (provisional `0071`), `LATEST_MIGRATION`, `public/sw.js` `CACHE` (`ysc-v205` now). Lanes never touch `sw.js`.
-- Gift list is a PLACEHOLDER (spec §5.8). Tests derive gift keys from `GIFTS`, never hard-code a name, so the swap changes one file plus one test constant.
+- Gift list is FINAL (spec §5.8, Thomas's gate 8 Dec: 20 gifts in four groups incl. OTHER). Tests still derive gift keys from `GIFTS`, never hard-code a name.
 - Never run `deploy`/`ship`, never apply migrations with the Supabase MCP, never touch prod. No ship step in this plan.
 
 ## Review Focus
@@ -92,7 +92,7 @@ Merge plan (real, not "never adjacent"): the lanes share `id-check.service.ts`, 
 - Test: `src/tests/id-checks-shell.spa.test.ts` (new; extended in 0.3)
 
 **Interfaces:**
-- Produces CSS (all new rules for the round, one commit, none inside `prefers-color-scheme`): tokens `--ic-love`, `--ic-word`, `--ic-power` (defined once on `:root`, reused by editor tags and matrix); `.ic-mx` (`overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%`, `table{min-width:max-content}`, first column sticky `left:0;width:132px;min-width:132px;background:var(--surface)`), `.ic-lg-g/.ic-lg-a/.ic-lg-r` cell colours, `.ic-lg-visit{font-style:italic;color:var(--muted)}`, `.ic-chip` (initials chip, `.ic-chip.me` highlighted), `.ic-seg` tab bar if no existing segmented class fits (first grep Trends/Students chips and the `.fc`, `.tbbtn`, `.gs-seg` classes and reuse), `.ic-gp` gift tags/panel/toggle chip (min-height 32px, gap 8px), `.ic-gm` dot mark, `.ic-zero` (red, bold), `.ic-lock`. Lane-specific tweaks later go in marked sub-blocks `/* IC-GIFTS CSS */` and `/* IC-LG CSS */` created empty here.
+- Produces CSS (all new rules for the round, one commit, none inside `prefers-color-scheme`): tokens `--ic-love`, `--ic-word`, `--ic-power`, `--ic-other` (neutral grey) (defined once on `:root`, reused by editor tags and matrix); `.ic-mx` (`overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%`, `table{min-width:max-content}`, first column sticky `left:0;width:132px;min-width:132px;background:var(--surface)`), `.ic-lg-g/.ic-lg-a/.ic-lg-r` cell colours, `.ic-lg-visit{font-style:italic;color:var(--muted)}`, `.ic-chip` (initials chip, `.ic-chip.me` highlighted), `.ic-seg` tab bar if no existing segmented class fits (first grep Trends/Students chips and the `.fc`, `.tbbtn`, `.gs-seg` classes and reuse), `.ic-gp` gift tags/panel/toggle chip (min-height 32px, gap 8px), `.ic-gm` dot mark, `.ic-lock`. Lane-specific tweaks later go in marked sub-blocks `/* IC-GIFTS CSS */` and `/* IC-LG CSS */` created empty here.
 - Produces reserved blocks `/*IC-GIFTS*/` + `function renderIdCheckGifts() {}` + `/*IC-GIFTS-END*/` and `/*IC-LG*/` + `function renderIdCheckLifegroups() {}` + `/*IC-LG-END*/`, in that order, between `/*IC-EXPORT*/` and `/* ── END ID CHECKS ── */`, with at least three untouched lines (blank, `// ──` comment, blank) between `/*IC-GIFTS-END*/` and `/*IC-LG*/`, between `/*IC-EXPORT*/` and `/*IC-GIFTS*/`, and between the two CSS sub-blocks.
 
 - [ ] **Step 1: Failing test** in `id-checks-shell.spa.test.ts` (`loadIndexHtml()`): markers appear in the order `/*IC-LIST*/ < /*IC-EDIT*/ < /*IC-GRID*/ < /*IC-EXPORT*/ < /*IC-GIFTS*/ < /*IC-GIFTS-END*/ < /*IC-LG*/ < /*IC-LG-END*/ < END ID CHECKS`; HTML contains `--ic-love`, `--ic-word`, `--ic-power`, `.ic-mx`, `.ic-lg-visit`; no `prefers-color-scheme` rule mentions `ic-`.
@@ -134,17 +134,17 @@ Merge plan (real, not "never adjacent"): the lanes share `id-check.service.ts`, 
 
 SPA code lives in `_icListHtml`/`_icOpenLeader` (`/*IC-LIST*/` region), the editor/export/read helpers (above `/*IC-EDIT*/`, `/*IC-EXPORT*/`) and the `IC-GIFTS` block. Server code lives in `core/spiritual-gifts.ts`, `id-check-questions.ts`, the id-check entity, `supabase.id-checks.ts`, the in-memory twin and the `// ── IC-GIFTS (lane A) ──` slot.
 
-### Task A1: gift module (GATE: Thomas's list)
+### Task A1: gift module (final list, gate passed 8 Dec)
 
 **Files:** Create `src/core/spiritual-gifts.ts`; Test `src/tests/spiritual-gifts.test.ts`.
 
-**Interfaces (produces, fixed by spec §5.8):** `type GiftGroup = 'love'|'word'|'power'`; `interface GiftDef { key: string; name: string; group: GiftGroup; retired?: true }`; `GIFTS: readonly GiftDef[]`; `GIFT_KEYS: ReadonlySet<string>`; `GIFT_BY_KEY: ReadonlyMap<string, GiftDef>`; `GIFT_QUESTION_ROLE = { gifts01: 'primary', gifts02: 'secondary', gifts03: 'seeking' } as const`; `type GiftPicks = { primary: string[]; secondary: string[]; seeking: string[] }`; `giftPicksOf(content: unknown): GiftPicks | null` (reads only `content.answers.gifts01|02|03.picks`, drops keys not in `GIFT_KEYS`, de-duplicates, removes from `secondary` anything in `primary`, `null` when all three are empty, never reads `note`, `asked`, `nextTime` or any other property).
+**Interfaces (produces, fixed by spec §5.8):** `type GiftGroup = 'love'|'word'|'power'|'other'`; `interface GiftDef { key: string; name: string; group: GiftGroup; retired?: true }`; `GIFTS: readonly GiftDef[]`; `GIFT_KEYS: ReadonlySet<string>`; `GIFT_BY_KEY: ReadonlyMap<string, GiftDef>`; `GIFT_QUESTION_ROLE = { gifts01: 'primary', gifts02: 'secondary', gifts03: 'seeking' } as const`; `type GiftPicks = { primary: string[]; secondary: string[]; seeking: string[] }`; `giftPicksOf(content: unknown): GiftPicks | null` (reads only `content.answers.gifts01|02|03.picks`, drops keys not in `GIFT_KEYS`, de-duplicates, removes from `secondary` anything in `primary`, `null` when all three are empty, never reads `note`, `asked`, `nextTime` or any other property).
 
-- [ ] **Step 1: Failing tests.** Keys unique, match `/^[a-z]+$/`, groups valid, `GIFTS.length === EXPECTED_COUNT` (a constant at the top of the test, edited at the gate). `giftPicksOf`: ignores notes and unknown keys, de-dups, secondary loses primary overlap, returns `null` for empty/garbage (`null`, `'x'`, `{}`, `{answers: 5}`), and a content object whose `note` is a getter that throws never triggers it. A retired gift still decodes.
+- [ ] **Step 1: Failing tests.** Keys unique, match `/^[a-z]+$/`, groups valid, `GIFTS.length === 20` and the group counts 4/6/9/1. `giftPicksOf`: ignores notes and unknown keys, de-dups, secondary loses primary overlap, returns `null` for empty/garbage (`null`, `'x'`, `{}`, `{answers: 5}`), and a content object whose `note` is a getter that throws never triggers it. A retired gift still decodes.
 - [ ] **Step 2:** `npx vitest run src/tests/spiritual-gifts.test.ts` -> FAIL.
-- [ ] **Step 3:** Implement with the draft list from spec §5.8 as PLACEHOLDER (20 gifts: 8 love, 6 word, 6 power; keys lower-case slugs). Put a top comment `PLACEHOLDER: Thomas replaces the list at the gate`.
+- [ ] **Step 3:** Implement with the FINAL list from spec §5.8 (keys and names exactly as there, in that order).
 - [ ] **Step 4:** Test -> PASS. `npx tsc --noEmit`.
-- [ ] **Step 5: GATE: Thomas's list.** Replace the contents of `GIFTS` (and `EXPECTED_COUNT` in the test) with Thomas's list; keys are permanent once shipped. Nothing else changes: the picks cap is `GIFTS.length` (A3), so grep for any numeric literal `20` near `picks` to prove no hard-coded limit is left (`grep -n "max(20)" src`: expect none). This step must be done before A7 and A8 start; A2-A6 do not depend on the names. If the gate has not happened when A6 finishes, stop and report.
+- [ ] **Step 5: gate already passed (8 Dec).** `grep -n "max(20)" src` expects none (picks cap is `GIFTS.length`).
 - [ ] **Step 6: Commit** `src/core/spiritual-gifts.ts src/tests/spiritual-gifts.test.ts` as `feat(disc): gift module`.
 
 ### Task A2: question bank (order, hints, gifts section) and old-test updates
@@ -209,7 +209,7 @@ SPA code lives in `_icListHtml`/`_icOpenLeader` (`/*IC-LIST*/` region), the edit
 - [ ] **Step 4:** run it plus `id-checks-nav.spa.test.ts`, `spa-xss-guard.test.ts`; `node scripts/check-spa-syntax.js` -> PASS.
 - [ ] **Step 5: Commit** `public/index.html src/tests/id-checks-list.spa.test.ts` as `feat(disc): id checks tab lists all leaders`.
 
-### Task A7: editor gift dropdown, answered/last-time/export/read view (after the gate)
+### Task A7: editor gift dropdown, answered/last-time/export/read view
 
 **Files:** Modify `public/index.html` (editor block above `/*IC-EDIT*/`, `_icAnswered`, `_icHasContent` path, `_icLastTime`, `_icEntryBody`, export block above `/*IC-EXPORT*/`: `_icExportAnswered`, `_icExportText`, `_icExportRows`); Test `src/tests/id-checks-edit.spa.test.ts`, `id-checks-export.spa.test.ts`.
 
@@ -228,7 +228,7 @@ SPA code lives in `_icListHtml`/`_icOpenLeader` (`/*IC-LIST*/` region), the edit
 
 **Interfaces:** `_icGiftMark(p: {primary,secondary,seeking}, key: string): string` per spec §5.2 (inline SVG 12 px; filled dot, half dot, dashed circle, dashed ring when held and seeking; fixed `aria-label` set; coloured by the gift's group; primary wins on conflict); `_icGiftView(rows, gifts, by): { rows; cols }` (by `{kind:'leader'|'gift'|'group', id}`; leader: cols where that leader has any role; gift: leaders with that gift, ordered primary 0, secondary 1, seeking 2 then name; group: that group's cols); `_icGiftBy(kind, id)` and `_icGiftClear()`; `_icGiftHeld(rows, gifts): Record<string, number>` (primary + secondary holders in the shown rows); `renderIdCheckGifts()` fetches `_icGet('/id-checks/gifts')` and `_icLoadOv()` in parallel, rows = overview leaders filtered by `_IC.group`, answered leaders by name then greyed `no answers yet` leaders by name; sticky 132 px name column with `_icChips`; legend above; footer `Held (P+S)`, a 0 gets `.ic-zero` and `aria-label="0, missing"`; the table is inside `.ic-mx`.
 
-- [ ] **Step 1: Failing tests (`loadFns`, gift keys from the live `GIFTS`):** every mark case and its aria-label; primary+seeking gives ring; `_icGiftView` for each `by` kind and ordering; held counts respect the group and tap filters and ignore the no-answers leaders; zero holders flagged; no-answer leaders sorted last with the label; empty roster and empty picks render plain text, no `NaN`/`undefined`; retired gift column hidden unless a shown leader holds it; names/initials escaped.
+- [ ] **Step 1: Failing tests (`loadFns`, gift keys from the live `GIFTS`):** every mark case and its aria-label; primary+seeking gives ring; `_icGiftView` for each `by` kind and ordering; held counts respect the group and tap filters and ignore the no-answers leaders; a zero count renders plain (no red, no "missing" label, gate ruling 8 Dec); gift headers render the full names (rotated/wrapped, smaller text); no-answer leaders sorted last with the label; empty roster and empty picks render plain text, no `NaN`/`undefined`; retired gift column hidden unless a shown leader holds it; names/initials escaped.
 - [ ] **Step 2:** `npx vitest run src/tests/id-checks-gifts.spa.test.ts` -> FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** run it plus `spa-xss-guard.test.ts`, `node scripts/check-spa-syntax.js` -> PASS.

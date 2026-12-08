@@ -3,7 +3,7 @@
 Status: **spec for the approved design** `docs/superpowers/specs/2026-12-08-leaders-discipleship-design.md` (APPROVED by Thomas, 8 Dec 2026). Every ruling sentence below is copied from the design word for word and is settled; the text under each is implementation detail only. If a detail here ever seems to fight a ruling, the ruling wins and the detail is wrong.
 Base: master 5dbad179 (SW `ysc-v205`, `LATEST_MIGRATION` `0070`). Data check (STATUS.md, step 1): leaders carry per-week Y/N marks in the pushed group report, like youth (79 leader rows, 71 with at least one Y, 79 with at least one N; no names read).
 
-**Build gate:** do not build §5 until Thomas has replaced the PLACEHOLDER gift list (§5.8). Everything else can be planned and built first; the list is one module, so §5 only waits on that file.
+**Build gate: PASSED 8 Dec 2026.** Thomas supplied the final gift list (§5.8) and two gate rulings (§5.1 headers, §5.4 no red). Where a gate ruling contradicts a design sentence below, the gate ruling wins.
 
 ## 0. Numbers that change at merge ("next free at merge")
 - Migration: `0071` is the next free number today; **use whatever is next free at merge** (`ls supabase/migrations/*.sql | tail -1`), and bump `LATEST_MIGRATION` in `src/core/schema-version.ts` to it (a test enforces it).
@@ -89,6 +89,7 @@ Same list as the design, with the exact seams found:
 
 ## 5. Leaders Gifts tab
 - 5.1 The matrix has leaders down the side (sticky name column with initials) and the 20 gifts across, under the group headings LOVE / WORD / POWER. Each group has its own colour.
+  - **Gate ruling (Thomas, 8 Dec):** four group headings LOVE / WORD / POWER / OTHER. Gift column headers show the **full names**, rotated or wrapped, smaller text allowed (no short labels).
   - Table in a horizontally scrolling wrapper; first column sticky at 132 px (`position: sticky; left: 0`, opaque background). Rows = overview leaders (from `_IC.ov`, filtered by `_IC.group`); columns = `gifts` from the Gifts reply, in list order, grouped by `group`. Group colours are three tokens (`--ic-love`, `--ic-word`, `--ic-power`) defined once and reused by the editor tags (4.7). No dark mode.
   - Every overview leader gets a row (so a leader with no picks still shows, 5.5); picks join by `leaderId`.
 - 5.2 **Cell marks are dots** (ruling): primary = filled dot, secondary = half-filled dot, seeking (only) = dashed empty circle. **Has it and seeking more** = the filled or half dot inside a dashed ring. This applies to both primary and secondary. There's a legend above the matrix.
@@ -96,7 +97,8 @@ Same list as the design, with the exact seams found:
 - 5.3 Taps: **leader name** shows only the columns for that leader's gifts (the row is highlighted). **Gift heading** shows only the leaders with that gift, sorted primary, then secondary, then seeking. **LOVE / WORD / POWER heading** shows only that group's columns. A "✕" chip clears it.
   - One state `_IC.gf = { by: null | { kind: 'leader' | 'gift' | 'group', id } }`, one active at a time; a new tap replaces it. Pure `_icGiftView(rows, gifts, by)` -> `{ rows, cols }` (testable with `extractFn`). Leader: cols = gifts where that leader has any role, rows = that leader. Gift: rows = leaders with the gift in any list, ordered by best role (`primary 0, secondary 1, seeking 2`) then name; cols all. Group: cols = that group's gifts. The chip shows the filter's name and calls `_icGiftClear()`.
 - 5.4 The footer row "Held (P+S)" counts each gift's primary and secondary holders in the current filter. A 0 is shown in red, because a missing gift is the point of the overview.
-  - `held[g]` = rows currently shown whose `primary` or `secondary` includes `g` (group filter and tap filter both apply). A 0 uses the existing "bad" red and bold, plus `aria-label="0, missing"` so colour is not the only signal.
+  - **Gate ruling (Thomas, 8 Dec) supersedes the red 0:** no red flag at all ("we aren't trying to have one in every category"). A 0 is plain, like any count; no `.ic-zero` class, no "missing" label.
+  - `held[g]` = rows currently shown whose `primary` or `secondary` includes `g` (group filter and tap filter both apply).
 - 5.5 Leaders with no gift answers yet sit at the bottom, greyed, labelled "no answers yet".
   - "No gift answers" = the Gifts reply has no item for the leader (5.6). Order: leaders with answers by name, then these by name. Their cells are empty and the footer ignores them.
 - 5.6 **Source:** each leader's **newest check with gift answers**, finished or in progress (ruling).
@@ -113,10 +115,13 @@ Same list as the design, with the exact seams found:
   - `docs/areas/security.md` names this as the single deliberate non-ticked decrypt.
   - SPA: `renderIdCheckGifts()` fetches `_icGet('/id-checks/gifts')` and `_IC.ov` (when absent) in parallel and joins by id.
 - 5.8 **Gift list:** the draft below is a placeholder. **Thomas replaces it at the gate after the plan is reviewed (see the build prompt). Don't build before that.** Gift keys are permanent once shipped (same rule as the question keys). Keep the list in one module (e.g. `src/core/spiritual-gifts.ts`) as `{ key, name, group: 'love'|'word'|'power' }`.
-  - Draft, LOVE: Serving, Helps, Giving, Mercy, Hospitality, Leadership, Administration, Shepherding.
-  - Draft, WORD: Teaching, Prophecy, Wisdom, Knowledge, Encouragement, Evangelism.
-  - Draft, POWER: Faith, Healing, Miracles, Discernment, Tongues, Interpretation.
-  - **PLACEHOLDER: the draft above is not final and Thomas replaces it.** Whatever he supplies, the module shape is fixed: `GiftGroup = 'love'|'word'|'power'`, `interface GiftDef { key: string; name: string; group: GiftGroup; retired?: true }`, `GIFTS: readonly GiftDef[]`, `GIFT_KEYS: ReadonlySet<string>`, `GIFT_BY_KEY`, `GIFT_QUESTION_ROLE`, `giftPicksOf`. Keys are lower-case ascii slugs of the name (`serving`, `helps`, ...). A core test asserts keys are unique, match `/^[a-z]+$/`, groups are valid, and `GIFTS.length` equals a test constant (so a changed count is a conscious edit). A retired gift stays in the list with `retired: true` (still decodes in old checks; hidden from the dropdown, and from the matrix unless a leader holds it).
+  - **FINAL LIST (Thomas, gate 8 Dec 2026; replaces the draft).** Order as listed = dropdown and column order. Key = permanent.
+    - LOVE: `administration` Administration / guidance; `helps` Helps / serving; `mercy` Mercy; `giving` Giving.
+    - WORD: `teaching` Teaching; `exhortation` Exhortation / encouragement; `apostleship` Apostleship / pioneering; `leadership` Leadership; `shepherding` Shepherding / pastoral care; `evangelism` Evangelism.
+    - POWER: `prophecy` Prophecy; `tongues` Tongues; `interpretation` Interpretation; `intercession` Prayer / intercession; `faith` Faith; `discernment` Discernment of spirits; `wisdom` Words of wisdom / knowledge; `healing` Healing; `miracles` Miracles.
+    - OTHER: `other` Other (other areas God supernaturally empowers in unexpected ways). One chip in its own fourth group, picked like any gift (primary / secondary / seeking); what it is goes in the note, which stays tick-only, so non-ticked viewers see only "Other".
+    - 4 + 6 + 9 + 1 = 20. Module shape: `GiftGroup = 'love'|'word'|'power'|'other'`, a fourth colour token `--ic-other` (neutral grey), a fourth group heading OTHER in the dropdown and matrix (tappable like the others).
+  - Module shape: `GiftGroup = 'love'|'word'|'power'|'other'`, `interface GiftDef { key: string; name: string; group: GiftGroup; retired?: true }`, `GIFTS: readonly GiftDef[]`, `GIFT_KEYS: ReadonlySet<string>`, `GIFT_BY_KEY`, `GIFT_QUESTION_ROLE`, `giftPicksOf`. Keys are exactly the ones in the final list above. A core test asserts keys are unique, match `/^[a-z]+$/`, groups are valid, and `GIFTS.length` equals a test constant (so a changed count is a conscious edit). A retired gift stays in the list with `retired: true` (still decodes in old checks; hidden from the dropdown, and from the matrix unless a leader holds it).
   - The static `GIFTS` list ships to the SPA in the `gifts` field of `GET /id-checks` (editor) and `GET /id-checks/gifts` (matrix): one definition, no SPA copy to keep in sync.
 
 ## 6. Lifegroups tab
