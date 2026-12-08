@@ -2969,7 +2969,7 @@ function _icEd(o) {
   return Object.assign({ uid: S.user.id, key: _icDraftKey(o.id), leaderId: _IC.leaderId, ver: 0, sentVer: 0, retryN: 0, timer: null, status: '', isNew: false, tok: Math.random().toString(36).slice(2) }, o);
 }
 function _icAnswered(a) { return !!a && (a.asked || !!(a.note || '').trim() || (a.picks || []).length > 0); }
-// Gift picker (spec 4.7/4.8): which other gift question a pick may not overlap, and the label that shows on it. Mirrors GIFT_QUESTION_ROLE (the server enforces it too).
+// Gift picker (spec 4.7/4.8): which other gift question a pick may not overlap, and the label that shows on it. Mirrors picksOk in id-check.service.ts (the server enforces it too).
 const _IC_GIFTQ = { gifts01: { other: 'gifts02', word: 'Already secondary' }, gifts02: { other: 'gifts01', word: 'Already primary' } };
 // The closed field (tags or Pick gifts) and the panel for one gift question. open = the panel shows. last = _icLastTime or null.
 function _icGiftInner(qKey, ans, open, last) {
