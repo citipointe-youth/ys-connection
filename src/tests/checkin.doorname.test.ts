@@ -96,3 +96,26 @@ describe('CI-W1 the door name reaches Bus', () => {
     expect((await g.svc.getRun(g.admin)).run.lastChangeBy).toBe('Jess T (check-in login)');
   });
 });
+
+describe('CI-W2 cancel and undo rows keep the door name', () => {
+  it('cancel and undo by checkin log the door name, not null; another role keeps its own leader name', async () => {
+    const w = await linkWorld();
+    const d = door('Sam K (check-in login)');
+    const a = checkInItem(ID.pAmy);
+    await oneItem(w.svc, d, a);
+    expect(await oneItem(w.svc, d, { kind: 'cancel', id: a.id, leaderId: null })).toMatchObject({ outcome: 'cancelled' });
+    const b = checkInItem(ID.pBen);
+    await oneItem(w.svc, d, b);
+    const un = await oneItem(w.svc, d, { kind: 'undo', id: b.id, leaderId: null, newId: nid() });
+    expect(un.outcome).toBe('cancelled'); // still pending: undo cancels it
+    const rows = await w.link.listLog({ from: '2026-01-01', to: '2027-01-01', limit: 100 });
+    expect(rows.filter((x) => x.event === 'cancel' || x.event === 'undo').map((x) => x.leaderName)).toEqual(['Sam K (check-in login)', 'Sam K (check-in login)']);
+    // a leader login: unchanged (its bound leader's name)
+    const l = actor(ID.leader, 'leader', { leaderId: ID.lCody });
+    const c = checkInItem(ID.pZara);
+    await oneItem(w.svc, l, c);
+    await oneItem(w.svc, l, { kind: 'cancel', id: c.id, leaderId: ID.lCody });
+    const after = await w.link.listLog({ from: '2026-01-01', to: '2027-01-01', limit: 100 });
+    expect(after.filter((x) => x.event === 'cancel' && x.userId === ID.leader).map((x) => x.leaderName)).toEqual(['Cody Codeman']);
+  });
+});

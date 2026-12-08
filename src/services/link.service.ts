@@ -519,6 +519,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       targetId: null, targetName: null, outboxId: null, ...p };
   }
   const leaderName = async (c: Ctx, id: string | null) => (id ? (await c.leaders()).find((l) => l.id === id)?.fullName ?? null : null);
+  /** CI-W2: a cancel / undo row names the "I am" leader; the door login has none, so its row carries the door name instead of null. */
+  const whoName = async (c: Ctx, id: string | null) => (await leaderName(c, id)) ?? (c.actor.role === 'checkin' ? c.actor.displayName : null);
 
   /** "I am" (spec §2.2): a junior leader login always uses its bound leader; required for the three note types.
    *  F1 (review 2026-10-16): every other login may only act as a leader inside leaderInScope — the same rule as the
@@ -1047,7 +1049,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         message: 'Too late: this has already been picked up.' };
     })();
     const me = await iAm(c, leaderId);
-    const log = await logRow(c, device, { event: 'cancel', leaderId: me, leaderName: await leaderName(c, me),
+    const log = await logRow(c, device, { event: 'cancel', leaderId: me, leaderName: await whoName(c, me),
       targetKind: 'action', targetId: id, outboxId: id, outcome: outcomeText(res) });
     return { res, log };
   }
@@ -1073,7 +1075,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       return { ...out.res, id, kind: 'undo' };
     })();
     const me = await iAm(c, leaderId);
-    const log = await logRow(c, device, { event: 'undo', leaderId: me, leaderName: await leaderName(c, me),
+    const log = await logRow(c, device, { event: 'undo', leaderId: me, leaderName: await whoName(c, me),
       targetKind: 'action', targetId: id, outboxId, outcome: outcomeText(res) });
     return { res, log };
   }
