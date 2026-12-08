@@ -27,7 +27,7 @@ async function mk() {
   const t = await setup();
   const link = new InMemoryLinkRepository();
   const newYouth = { sendBusConsent: async () => ({ result: 'sent' as const, dropoff: null }) };
-  const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, t.connections, undefined, { link, newYouth });
+  const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, undefined, { link, newYouth });
   const set = async (modules: Record<string, unknown>) => {
     const c = (await t.settings.getSettings()).ministryConfig;
     await t.settings.updateSettings({ ministryConfig: mergeMinistryConfig(c, { modules }) });

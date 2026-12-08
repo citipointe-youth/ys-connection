@@ -12,7 +12,7 @@ import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggesti
   type MapImage, type MapMarker, type MapPath } from './routing/routing-provider';
 import { decodePolyline, thinPolyline } from './routing/polyline';
 import { markerLabel, ROUTE_MAX_INTERMEDIATES } from './routing/google-requests';
-import type { IBusRepository, IStudentRepository, ILeaderRepository, ISettingsRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
+import type { IBusRepository, IStudentRepository, ILeaderRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import { LinkOpenDuplicate, LinkUnavailable } from '../core/errors/link-errors';
 import { consentView, latestForm, sameAddress } from './bus-consent';
@@ -293,7 +293,7 @@ function parseIn<T>(schema: { parse: (v: unknown) => T }, input: unknown): T {
 
 export function makeBusService(bus: IBusRepository, students: IStudentRepository,
   leaders: ILeaderRepository, settingsRepo: ISettingsRepository,
-  routing: RoutingProvider = new FakeRoutingProvider(), connections?: IConnectionRepository,
+  routing: RoutingProvider = new FakeRoutingProvider(),
   dnc: Dnc = makeDnc(), ext: BusServiceExt = {}): BusService { // R1: optional; absent = nobody is DNC
 
   async function cfg(): Promise<MinistryConfig> { return (await settingsRepo.getSettings()).ministryConfig; }
@@ -322,18 +322,13 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     if (!c.modules.busConsentForm) throw new ModuleDisabledError('Public consent form');
     return c;
   }
-  /** Route analysis is read-only for every Bus login except a junior leader on "My car only":
-   *  the map pins sit on real home addresses, so that login doesn't get it (2026-10-15). */
+  /** Route analysis is read-only for every Bus login except a `leader` (the map pins sit on real home addresses; kept for round 2, A-3). */
   async function gateAnalysisView(ctx: BusCtx): Promise<MinistryConfig> {
     const c = await gate(ctx, 'bus:use');
     if (ctx.actor.role === 'leader') throw new ForbiddenError('Route analysis is for leaders with a quad login or above'); // kept for round 2 (A-3: a leader coordinates now)
     return c;
   }
-  /** A junior `leader` login that isn't a coordinator: "My car only" (spec §4) — riders reach it suburb-only. */
-  function isRedactedLeader(ctx: BusCtx, c: MinistryConfig): boolean {
-    return ctx.actor.role === 'leader' && !allowed(ctx, c, 'bus:coordinate');
-  }
-  /** The suburb-only rider a "My car only" login gets (name + suburb; no ids, place or street). */
+  /** The suburb-only rider every login gets on the Board (PM-4) (name + suburb; no ids, place or street). */
   function redactRider(r: BusRiderView): BusRiderView {
     return { id: r.id, studentId: null, guestId: null, addressId: null,
       runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned,
@@ -343,15 +338,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: null, // L7: free text may hold an address
       ...(r.noHome !== undefined ? { noHome: r.noHome } : {}) } as BusRiderView;
   }
-  /** F4 (review 2026-10-16): a driver's end address is their home. A "My car only" leader gets it blanked
-   *  on every car but its own (grade/quad logins keep it: Car setup is open to them). */
+  /** F4 (review 2026-10-16): a driver's end address is their home. Hidden on every car but your own. */
   function hideEnds<T extends { endsAddress: string | null; endsPlaceId: string | null }>(v: T, own = false): T {
     // PM-4: a driver's end address is their home: hidden on every car but your own. A charter bus drop-off is a venue, not a home (CB-3 shows it).
     return !own && (v as { kind?: VehicleKind }).kind !== 'bus' ? { ...v, endsAddress: null, endsPlaceId: null } : v;
-  }
-  /** The junior leader's own connected students (search, own-car save, draft). */
-  async function myStudentIds(ctx: BusCtx): Promise<Set<string>> {
-    return new Set(ctx.actor.leaderId && connections ? (await connections.findByLeader(ctx.actor.leaderId)).map((x) => x.studentId) : []);
   }
   function selfLeaderId(ctx: BusCtx): string | null {
     // A junior-leader login is locked to its own record; everyone else self-identifies (spoofable by design — spec §4).
@@ -563,7 +553,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       inPool: prefBy.get(l.id)?.inPool ?? false,
       prefGrades: prefBy.get(l.id)?.prefGrades ?? [] }));
     const seesPending = can(ctx.actor, 'bus:analysis');
-    const canCoordinate = allowed(ctx, c, 'bus:coordinate');
     const cv = await consentCtx(ctx, c, run.id);
     const charter = c.modules.busCharter === 'on';
     // CB-3: charter off hides the buses and shows their riders in Needs a car (view only, no data changes).
@@ -587,10 +576,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
           && !latestHome(all.filter((a) => (r.studentId ? a.studentId === r.studentId : a.guestId === r.guestId)))) r.noHome = true;
       }
     }
-    // I1: a 'leader' login who isn't a self-identified coordinator gets "My car only" per
-    // spec §4 — strip every rider's street address/place/consent note/who-recorded-it (name +
-    // suburb only; this is also what their read-only Assign shows). Leaders + fleet stay:
-    // Car setup is open to every Bus login since 2026-10-15 and they hold no student data.
+    // PM-4: every login gets the suburb-only rider (redactRider); leaders + fleet stay (Car setup is open to every Bus login).
     const me = selfLeaderId(ctx);
     return {
       run: { id: run.id, serviceDate: run.serviceDate, version: run.version, readOnly: isPast(run, ctx, c),
@@ -598,7 +584,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       vehicles: vehicles.filter((v) => !hidden.has(v.id)).map((v) => hideEnds(v, !!me && (v.ownerLeaderId === me || v.leaderIds.includes(me)))),
       riders: riderViews.map(redactRider), // PM-4: every login
       leaders: leaderViews, availablePoolLeaderIds: run.availablePoolLeaderIds,
-      fleet: fleet.filter((v) => !v.archived && (charter || v.kind !== 'bus')).map((v) => hideEnds(v)), canCoordinate, busCharter: charter, fillable,
+      fleet: fleet.filter((v) => !v.archived && (charter || v.kind !== 'bus')).map((v) => hideEnds(v)), canCoordinate: true, busCharter: charter, fillable,
       summary: { students: riders.length, needCar: plan.need.length,
         seatsLeft: shownCars.filter((v) => !isBus(v)).reduce((n, v) => n + Math.max(0, v.capacity - onCount(v.id)), 0) },
       driving: mine ? { carName: mine.name, students: onCount(mine.id) } : null,
@@ -1307,8 +1293,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     async updateRunVehicle(ctx, id, input) {
       const c = await gate(ctx, 'bus:use'); // 2026-10-15: Car setup is open to every Bus login
       const v = parseIn(UpdateRunVehicle, input);
-      // I11: Car setup stays bus:use, but only a coordinator can tick or untick Lock.
-      if (v.locked !== undefined && !allowed(ctx, c, 'bus:coordinate')) throw new ForbiddenError('Only a leader who coordinates the bus can lock a car');
       if (v.running === false) v.locked = false; // a car turned off is not locked; it starts fresh if turned back on
       assertRealPlaceId(v.endsPlaceId, v.endsAt === 'address'); // Task 2: required only when this patch sets "ends at an address"
       const run = await writableRun(ctx, c);
@@ -1389,15 +1373,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const skipped: { name: string; car: string }[] = [];
       // Fail fast BEFORE creating any guest/rider, so a rejected save leaves nothing behind.
       for (const id of v.riderIds) if (!riders.some((r) => r.id === id)) throw new NotFoundError('Student not found');
-      if (isRedactedLeader(ctx, c)) {
-        // SY-04: My car shows full addresses + phones, so a "My car only" login takes only riders already in its
-        // car or its own connected students (as search() offers); walk-in guests stay open (search lists them).
-        const mine = await myStudentIds(ctx);
-        const ok = (r?: BusRunRider) => !!r && ((!!prior && r.runVehicleId === prior.id) || (!!r.studentId && mine.has(r.studentId)));
-        const refuse = () => new ForbiddenError('You can only add your own students to your car');
-        for (const id of v.riderIds) if (!ok(riders.find((r) => r.id === id))) throw refuse();
-        for (const nr of v.newRiders) if (nr.studentId && !mine.has(nr.studentId) && !ok(riders.find((r) => r.studentId === nr.studentId))) throw refuse();
-      }
       if (v.riderIds.length + v.newRiders.length > capacityOf(v.car.seats, 1)) throw new BadRequestError(`${v.car.name} only has ${capacityOf(v.car.seats, 1)} seats`);
       const newRiderIds: string[] = [];
       for (const nr of v.newRiders) {
@@ -1661,11 +1636,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
       // Fable #1: a finished bus night is closed, as saveCarLog (review S1).
       if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That bus night is finished');
-      // Fable #2 (IA-proposed): a coordinator any car; anyone else (a junior login) only a rider on their own car.
-      if (!allowed(ctx, c, 'bus:coordinate')) {
-        const me = selfLeaderId(ctx), rv = (await bus.listRunVehicles(run.id)).find((x) => x.id === r.runVehicleId);
-        if (!me || !rv || !(rv.ownerLeaderId === me || rv.leaderIds.includes(me))) throw new ForbiddenError('Only a leader on this car can change that');
-      }
       // No address row, snapAddress and Dropped off unchanged (G2-12). The edit row names who; never the text (it may hold an address).
       const saved = await bus.saveRunRider({ ...r, droppedElsewhere: v.note || null });
       await bus.insertRunEdit({ id: generateId(), runId: run.id, at: nowIso(), by: await whoLabel(ctx), detail: `${r.snapName}: dropped elsewhere ${saved.droppedElsewhere ? 'set' : 'cleared'}` });
@@ -1698,10 +1668,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (me && !vehicle) {
         const p = await bus.getLeaderPrefs(me);
         const tonight = await ridingOf(run.id);
-        const mine = isRedactedLeader(ctx, c) ? await myStudentIds(ctx) : null; // SY-04: pre-tick only what saveOwnCar takes
         ownCarDraft = { car: p?.ownCar ?? null,
-          riderIds: tonight.filter((r) => !r.runVehicleId && p?.lastOwnRiderKeys.includes(riderKey(r))
-            && (!mine || (!!r.studentId && mine.has(r.studentId)))).map((r) => r.id) }; // review B
+          riderIds: tonight.filter((r) => !r.runVehicleId && p?.lastOwnRiderKeys.includes(riderKey(r))).map((r) => r.id) }; // review B
       }
       let log: MyCarView['log'] = null, warnings: MyCarView['warnings'] = [];
       if (vehicle) { // vehicleViews strips the log (3.5): the raw row for the driver's own car

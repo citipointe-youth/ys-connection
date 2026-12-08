@@ -21,7 +21,7 @@ async function mk(result: 'sent' | 'failed' | 'unconfirmed', opts: { repeat?: bo
   const sent: unknown[] = [];
   const newYouth = { sendBusConsent: async (_a: unknown, i: unknown) => { sent.push(i);
     return { result, dropoff: result === 'sent' ? 'Carindale bus stop' : null, ...(opts.repeat ? { repeat: true } : {}) }; } };
-  const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, opts.routing, undefined, undefined, { link, newYouth });
+  const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, opts.routing, undefined, { link, newYouth });
   return { ...t, svc, link, sent };
 }
 const consentForm = (over: Partial<BusConsentForm> = {}): BusConsentForm => ({ id: 'f1', submissionId: 'b5c10000-0000-4000-8000-000000000001', childIndex: 0,
