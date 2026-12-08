@@ -19,4 +19,5 @@ Brief: `C:\dev\leaders-disc\PROMPT-build.md`. Design: `docs/superpowers/specs/20
 ## Next
 - Step 2 DONE: spec + 2 reviews (Opus 0B/6S/4N, Sonnet 1B/9S/7N) applied. Conflicts: visitor pool not scope-filtered (Sonnet S4 over Opus S1); cells trimmed to returned columns, overall/flag/footers from all rows.
 - Step 3 DONE: plan (Task 0 x3, A x8, B x6, M, D; 7 reviewers) + Sonnet review (0B/11S/9N) applied; S8/N7 rejected (thermo gate + iPad/PC widths required by brief).
-- Step 4 GATE: waiting on Thomas for the final 20 gifts + LOVE/WORD/POWER groups. Then swap into spec §5.8 + plan A1, commit, build.
+- Step 4 GATE PASSED 8 Dec: Thomas's list in spec §5.8 + plan A1 (4 LOVE, 6 WORD, 9 POWER, 1 OTHER = 20). Gate rulings: 'Other' = one chip in its own OTHER group, detail in the tick-only note; gift headers = full names rotated/wrapped, small text OK; NO red 0 anywhere in the Held row. Spelling normalised: Evangelism, Prophecy (the gift).
+- Step 5 NEXT: build in a fresh /max session from C:\dev\leaders-disc\PROMPT-build-2.md.
