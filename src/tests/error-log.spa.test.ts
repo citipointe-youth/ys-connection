@@ -1,5 +1,6 @@
 // Error log tab (Part 1 rework 2026-10-17), SPA side: the REAL functions from public/index.html (extract-and-run).
 import { describe, it, expect, vi } from 'vitest';
+import { TEXT, CLIENT } from '../services/error-log-text';
 import { loadIndexHtml, extractFn, SITE_TIME_SRC } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
@@ -94,6 +95,11 @@ describe('Error log tab', () => {
     expect(out).not.toContain('Nothing to do; phones retry.');
     expect(out).not.toContain('FYI (');
     expect(rows).toHaveLength(2);
+  });
+  it('L3-3 review I3: a "Nothing to do" row that goes on "if" stays visible (REQUEST_TIMEOUT, OTHER, SERVICE_UNAVAILABLE); a plain one is hidden', () => {
+    const rows = ['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE'].map((c) => row({ id: c, tier: 'fyi', line2: (TEXT[c] ?? CLIENT[c])![2] }))
+      .concat([row({ id: 'plain', tier: 'fyi', line2: 'Nothing to do.' })]);
+    expect(f._elVisible(rows, false).map((r: any) => r.id)).toEqual(['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE']);
   });
   it('L3-3 (C7): a row whose code is a setup code carries the grey "Setup issue" tag; others do not', () => {
     for (const code of ['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-update-failed']) {

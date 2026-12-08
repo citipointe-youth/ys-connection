@@ -203,7 +203,7 @@ describe('L3-5 (C9): refusalDetail, the first error text of a refused form', () 
   const page = (inner: string) => inner + '<form><input type="hidden" name="save" value="1"></form>';
   it('takes the text of the error block, tags and entities stripped', () => {
     expect(EF.refusalDetail(page('<div class="alert alert-danger"><b>Sample Dummyton</b> already exists&nbsp;in Elvanto.</div>'))).toBe('Sample Dummyton already exists in Elvanto.');
-    expect(EF.refusalDetail(page('<ul class="errors"><li>Mobile is not valid</li><li>Other</li></ul>'))).toBe('Mobile is not valid Other');
+    expect(EF.refusalDetail(page('<p class="error-message">Mobile is not valid</p>'))).toBe('Mobile is not valid');
   });
   it('is at most 120 characters', () => {
     expect(EF.refusalDetail(page('<div class="alert-danger">' + 'x'.repeat(300) + '</div>'))!.length).toBe(120);
@@ -212,6 +212,10 @@ describe('L3-5 (C9): refusalDetail, the first error text of a refused form', () 
     expect(EF.refusalDetail(studentHtml)).toBeNull();
     expect(EF.refusalDetail(page('<div class="alert alert-danger">  </div>'))).toBeNull();
     expect(EF.refusalDetail('')).toBeNull();
+    // M2: wrappers that merely contain an error class, and a bare field label, are not an Elvanto reason
+    expect(EF.refusalDetail(page('<ul class="errors"><li>Mobile is not valid</li></ul>'))).toBeNull();
+    expect(EF.refusalDetail(page('<div class="has-error">Mobile</div>'))).toBeNull();
+    expect(EF.refusalDetail(page('<div class="alert-danger">Mob</div>'))).toBeNull();
   });
   it('classifyPost is unchanged: still the plain outcome word', () => {
     expect(EF.classifyPost('student', { status: 200, location: null, body: page('<div class="alert alert-danger">Nope</div>') })).toBe('failed');

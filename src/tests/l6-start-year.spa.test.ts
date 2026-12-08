@@ -34,13 +34,13 @@ describe('L6 Start of year', () => {
     expect(HTML.match(/Intentional Discipleship/g)).toHaveLength(1);
     expect(HTML).not.toMatch(/Blue Card/i);
   });
-  it('L3-8 (C13): the count is the list rows that are not on track, for the same login; a login with no ticks says why', () => {
+  it('L3-8 (C13): the count is the list rows that are not on track, for the same login; a login with no ticks is a plain 0', () => {
     const { _icDueText } = loadFns(['_icDueText']);
     const rows = [{ status: 'overdue' }, { status: 'never' }, { status: 'dueSoon' }, { status: 'onTrack' }, { status: 'onTrack' }];
     expect(_icDueText({ leaders: rows })).toBe('3');
     expect(_icDueText({ leaders: rows.slice(3) })).toBe('0');
-    expect(_icDueText({ leaders: [] })).toBe('0 (no leaders ticked for this login)');
-    expect(_icDueText(null)).toBe('0 (no leaders ticked for this login)');
+    expect(_icDueText({ leaders: [] })).toBe('0'); // M3: a plain 0, no extra copy
+    expect(_icDueText(null)).toBe('0');
   });
   it('L3-8 (C13): Start of year reads through _icGet (no 30 s cached list) and the shared helper', () => {
     const src = extractFn(HTML, 'renderAdminView');

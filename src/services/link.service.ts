@@ -247,7 +247,7 @@ export const RECHECK_TEXT = { checking: 'Checking Elvanto…', saved: 'Saved in 
   'not-saved': 'Not saved in Elvanto. Send it again from the app if it is still needed.',
   // F1 (2026-10-22): a check-in in no room (see sync.service result): done, never "send it again".
   noRoom: 'Not in a room in Elvanto now. They may have been checked out, so nothing is sent. If they are still here, check them in at the door.',
-  unclear: (why: string) => `Still unclear: ${why} Check it in Elvanto, then tap Landed or Not landed.` } as const;
+  unclear: (why: string) => `Still unclear: ${why} Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again.` } as const;
 
 export interface LinkServiceDeps {
   link: ILinkRepository; settings: ISettingsRepository; students: IStudentRepository; leaders: ILeaderRepository;
@@ -641,7 +641,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // 1. T10: the item's own screen must be usable (the batch envelope only checks that one is); X19: intake = admin + module
     // Rev 6: the Consents screen's two types = intake's gate; removeFromFlowStep = the flows screen + admin/oversight.
     if (it.type === 'recheck') throw new BadRequestError('Use Check again in Admin > Elvanto link.'); // L7: admin route only
-    if (it.type === 'unclearMark') throw new BadRequestError('Use Landed / Not landed in Admin > Elvanto link.'); // rev 27: the server queues it (resolveUnclear), never a phone
+    if (it.type === 'unclearMark') throw new BadRequestError("Use It's in Elvanto or Not in Elvanto: send again, in Admin > Elvanto link."); // rev 27: the server queues it (resolveUnclear), never a phone
     const intake = isIntakeType(it.type);
     const consentType = isConsentType(it.type);
     if (intake) intakeGate(c.actor, c.settings);

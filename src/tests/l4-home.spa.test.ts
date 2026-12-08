@@ -18,7 +18,7 @@ describe('L4 T11 calm Home', () => {
     expect(HOME).toContain('<div class="hero">');
     // L3-10: the name shows only for a quad-scoped login, behind _quadOf( (42240976 removed it for everyone).
     expect(HOME.split('u.displayName')).toHaveLength(2);
-    expect(HOME).toContain('const heroName = _quadOf(u) ? `<div');
+    expect(HOME).toContain('const heroName = quad ? `<div');
     expect(HOME).toContain("${esc(u.displayName)}</div>` : '';");
     expect(HOME).toMatch(/onclick="go\('trends'\)"[^>]*>Trends ›<\/button>/); // T1: text button beside Prev term
     const hero = HOME.slice(HOME.indexOf('<div class="hero">'), HOME.indexOf('/*NEWP-HOOK*/'));
@@ -33,7 +33,7 @@ describe('L4 T11 calm Home', () => {
     expect(name({ role: 'admin', quad: null, displayName: 'Sample Dummyton' })).toBe('');
     expect(name({ role: 'leader', displayName: 'Sample Dummyton' })).toBe('');
     const hero = HOME.slice(HOME.indexOf('const gsb = _gsBar'), HOME.indexOf('body += `<table'));
-    for (const css of ['margin:0 0 var(--s2) auto', 'min-width:0', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
+    for (const css of ['margin:0 0 var(--s2) auto', 'min-width:0', 'flex:0 20 auto', 'flex:1 1 auto', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
     expect(hero.indexOf('${gsb}')).toBeLessThan(hero.indexOf('${heroName}')); // chips first, name after
     expect(hero).toContain(': gsb);'); // no chips and no name: the hero is as it was; chips only: just the chips
     expect(hero).not.toContain('icN('); // no icon
