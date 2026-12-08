@@ -39,7 +39,7 @@ afterAll(() => { server.close(); });
 beforeEach(() => spy.mockClear());
 
 const call = (r: Route) => fetch(base + r.path.replace(/:\w+/g, 'x'),
-  { method: r.method, headers: { authorization: 'Bearer door', 'content-type': 'application/json' }, body: r.method === 'GET' ? undefined : '{}' });
+  { method: r.method, headers: { authorization: 'Bearer door', 'x-door-name': 'Jess%20T', 'content-type': 'application/json' }, body: r.method === 'GET' ? undefined : '{}' });
 
 describe('CI-1 checkin route allowlist (real adapter, spied handlers)', () => {
   it('the explicit auth:false list matches buildRoutes', () => {
