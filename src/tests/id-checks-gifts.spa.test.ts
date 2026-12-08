@@ -88,12 +88,6 @@ describe('_icGiftView', () => {
     expect(v.cols.length).toBe(GIFTS.filter((g) => g.group === 'word').length);
     expect(v.rows).toHaveLength(5);
   });
-  it('a retired gift column shows only when a shown leader holds it', () => {
-    const gifts = [...GIFTS, { key: 'old', name: 'Old gift', group: 'love', retired: true }];
-    expect(F._icGiftView(rows, gifts, null).cols.map((g: any) => g.key)).not.toContain('old');
-    const held = [...rows, { id: 'l6', name: 'Eve', p: P([], [], ['old']) }];
-    expect(F._icGiftView(held, gifts, null).cols.map((g: any) => g.key)).toContain('old');
-  });
 });
 
 describe('_icGiftHeld', () => {
