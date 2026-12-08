@@ -58,7 +58,7 @@ describe('BUS-2 vehicle kind', () => {
     const p = rec.calls.solve.at(-1)!;
     expect(p.vehicles).toHaveLength(1); // the van only
     const v = await f.svc.getRun(f.admin);
-    expect(v.riders.find((r) => r.studentId === 's2')!.runVehicleId).toBe(carId);
+    expect((await f.rows()).find((r) => r.studentId === 's2')!.runVehicleId).toBe(carId);
     expect(v.vehicles.find((x) => x.id === rvId)!.kind).toBe('bus');
   });
   it('pool auto-fill still gives a bus a leader', async () => {
@@ -88,8 +88,8 @@ describe('BUS-2 bus drop-off choice', () => {
     const { rvId } = await busCar(f, 2, ['L1']); // capacity 1
     for (const s of ['s1', 's2']) await f.svc.addRider(f.admin, { studentId: s, busRunVehicleId: rvId });
     const v = await f.svc.getRun(f.admin);
-    const on = v.riders.filter((r) => r.runVehicleId === rvId);
-    expect(on).toHaveLength(2); // over capacity, nobody moved
+    expect(v.riders.filter((r) => r.runVehicleId === rvId)).toHaveLength(2); // over capacity, nobody moved
+    const on = (await f.rows()).filter((r) => r.runVehicleId === rvId);
     expect(on.every((r) => r.pinned && r.placeId === 'fake:hall' && r.address === DROP.endsAddress)).toBe(true);
   });
   it('a bus that is not running is refused', async () => {
@@ -109,7 +109,7 @@ describe('BUS-2 bus drop-off choice', () => {
     await f.rider('s1'); // home address first
     const { rvId } = await busCar(f);
     await tick();
-    await f.svc.updateRider(f.admin, (await f.svc.getRun(f.admin)).riders[0]!.id, { busRunVehicleId: rvId });
+    await f.svc.updateRider(f.admin, (await f.rows())[0]!.id, { busRunVehicleId: rvId });
     const next = { ...f.admin, localNow: NEXT };
     const past = (await f.svc.getRun(next)).pastRiders.find((p) => p.studentId === 's1')!;
     expect(past.suburb).toBe('Bus drop off');
@@ -122,14 +122,14 @@ describe('BUS-2 bus drop-off choice', () => {
     const f = await busFixture();
     await f.rider('s1');
     const { rvId } = await busCar(f);
-    const rid = (await f.svc.getRun(f.admin)).riders[0]!.id;
+    const rid = (await f.rows())[0]!.id;
     await f.svc.updateRider(f.admin, rid, { busRunVehicleId: rvId });
     const next = { ...f.admin, localNow: NEXT };
     const nextBus = (await f.svc.getRun(next)).vehicles.find((x) => x.kind === 'bus')!;
     await f.svc.updateRunVehicle(next, nextBus.id, { running: false });
     const past = (await f.svc.getRun(next)).pastRiders.find((p) => p.studentId === 's1')!;
     await f.svc.addRider(next, { studentId: 's1', addressId: past.addressId });
-    const r = (await f.svc.getRun(next)).riders[0]!;
+    const r = (await f.rows(next))[0]!;
     expect(r.runVehicleId).toBeNull();
     expect(r.placeId).toBe('fake:s1'); // home
     expect(r.addressId).toBe(past.addressId); // still the bus choice
@@ -148,24 +148,24 @@ describe('BUS-2 bus drop-off choice', () => {
     const f = await busFixture();
     await f.rider('s1');
     const { rvId } = await busCar(f);
-    const rid = (await f.svc.getRun(f.admin)).riders[0]!.id;
+    const rid = (await f.rows())[0]!.id;
     await f.svc.updateRider(f.admin, rid, { busRunVehicleId: rvId });
     await f.svc.updateRunVehicle(f.admin, rvId, { running: false });
     const van = await f.car('Van', 8, ['L2']);
     await f.svc.moveRider(f.admin, rid, { runVehicleId: van });
     await f.svc.updateRunVehicle(f.admin, van, { locked: true });
     await f.svc.updateRunVehicle(f.admin, rvId, { running: true });
-    expect((await f.svc.getRun(f.admin)).riders.find((r) => r.id === rid)!.runVehicleId).toBe(van);
+    expect((await f.rows()).find((r) => r.id === rid)!.runVehicleId).toBe(van);
   });
   it('review E11: a bus rider with no home address is flagged noHome (for the turn-off confirm)', async () => {
     const f = await busFixture();
     await f.rider('s1');
     const { rvId } = await busCar(f);
-    const rid = (await f.svc.getRun(f.admin)).riders[0]!.id;
+    const rid = (await f.rows())[0]!.id;
     await f.svc.updateRider(f.admin, rid, { busRunVehicleId: rvId });
-    await f.svc.addRider(f.admin, { studentId: 's3', busRunVehicleId: rvId });
+    const r3 = await f.svc.addRider(f.admin, { studentId: 's3', busRunVehicleId: rvId });
     const v = await f.svc.getRun(f.admin);
-    expect(v.riders.find((r) => r.studentId === 's3')!.noHome).toBe(true);
+    expect(v.riders.find((r) => r.id === r3.id)!.noHome).toBe(true);
     expect(v.riders.find((r) => r.id === rid)!.noHome).toBeUndefined();
   });
   it('review L6: a PATCH cannot clear a bus drop-off', async () => {
@@ -177,41 +177,38 @@ describe('BUS-2 bus drop-off choice', () => {
     const f = await busFixture();
     await f.rider('s1');
     const { rvId } = await busCar(f);
-    const rid = (await f.svc.getRun(f.admin)).riders[0]!.id;
+    const rid = (await f.rows())[0]!.id;
     await f.svc.updateRider(f.admin, rid, { busRunVehicleId: rvId });
     await f.svc.addRider(f.admin, { studentId: 's3', busRunVehicleId: rvId }); // no home address
     await f.svc.updateRunVehicle(f.admin, rvId, { running: false });
-    let v = await f.svc.getRun(f.admin);
-    expect(v.riders.find((r) => r.id === rid)).toMatchObject({ runVehicleId: null, placeId: 'fake:s1' });
-    expect(v.riders.find((r) => r.studentId === 's3')).toMatchObject({ runVehicleId: null, placeId: null });
+    let v = await f.rows();
+    expect(v.find((r) => r.id === rid)).toMatchObject({ runVehicleId: null, placeId: 'fake:s1' });
+    expect(v.find((r) => r.studentId === 's3')).toMatchObject({ runVehicleId: null, placeId: null });
     await f.svc.updateRunVehicle(f.admin, rvId, { running: true });
-    v = await f.svc.getRun(f.admin);
-    expect(v.riders.filter((r) => r.runVehicleId === rvId)).toHaveLength(2);
+    v = await f.rows();
+    expect(v.filter((r) => r.runVehicleId === rvId)).toHaveLength(2);
   });
   it('ends change re-snaps every bus rider', async () => {
     const f = await busFixture();
     const { rvId } = await busCar(f);
     await f.svc.addRider(f.admin, { studentId: 's1', busRunVehicleId: rvId });
     await f.svc.updateRunVehicle(f.admin, rvId, { endsAt: 'address', endsAddress: '1 Park Rd, Wynnum', endsPlaceId: 'fake:park' });
-    expect((await f.svc.getRun(f.admin)).riders[0]).toMatchObject({ placeId: 'fake:park', address: '1 Park Rd, Wynnum' });
+    expect((await f.rows())[0]).toMatchObject({ placeId: 'fake:park', address: '1 Park Rd, Wynnum' });
   });
   it('picking a home address takes them off the bus', async () => {
     const f = await busFixture();
     const { rvId } = await busCar(f);
     const r = await f.svc.addRider(f.admin, { studentId: 's1', busRunVehicleId: rvId });
     await f.svc.updateRider(f.admin, r.id, { newAddress: { label: '', address: '1 Home St, Carina', placeId: 'fake:home' } });
-    expect((await f.svc.getRun(f.admin)).riders[0]).toMatchObject({ runVehicleId: null, placeId: 'fake:home' });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: null, placeId: 'fake:home' });
   });
   it('address lists flag the bus row; junior search still has none', async () => {
     const f = await busFixture();
     const { rvId } = await busCar(f);
     const r = await f.svc.addRider(f.admin, { studentId: 's1', busRunVehicleId: rvId });
-    const hit = (await f.svc.search(f.admin, 'Jess'))[0]!;
-    expect(hit.addresses[0]).toMatchObject({ label: 'Bus drop off', suburb: 'Bus drop off', street: 'Bus drop off' });
-    expect(hit.addresses[0]!.vehicleId).toBeTruthy();
+    expect((await f.svc.search(f.admin, 'Jess'))[0]).not.toHaveProperty('addresses'); // PM-4: a hit never carries addresses
     expect((await f.svc.riderAddresses(f.admin, r.id))[0]!.vehicleId).toBeTruthy();
     expect((await f.svc.personAddresses(f.admin, { studentId: 's1' }))[0]!.label).toBe('Bus drop off');
-    expect((await f.svc.search(f.ctx('leader', 'L1'), 'Jess')).flatMap((h) => h.addresses)).toEqual([]);
   });
 });
 
@@ -222,26 +219,26 @@ describe('BUS-2 move + history', () => {
     const r = await f.rider('s2');
     await tick();
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: rvId });
-    const got = (await f.svc.getRun(f.admin)).riders[0]!;
+    const got = (await f.rows())[0]!;
     expect(got).toMatchObject({ runVehicleId: rvId, placeId: 'fake:hall', pinned: true });
-    expect((await f.svc.search(f.admin, 'Sam'))[0]!.addresses[0]!.label).toBe('Bus drop off');
+    expect((await f.svc.personAddresses(f.admin, { studentId: 's2' }))[0]!.label).toBe('Bus drop off');
   });
   it('Move off the bus goes back to the home address', async () => {
     const f = await busFixture();
     await f.rider('s1');
     const { rvId } = await busCar(f);
     const carId = await f.car('Van', 8, ['L2']);
-    const rid = (await f.svc.getRun(f.admin)).riders[0]!.id;
+    const rid = (await f.rows())[0]!.id;
     await f.svc.updateRider(f.admin, rid, { busRunVehicleId: rvId });
     await f.svc.moveRider(f.admin, rid, { runVehicleId: carId });
-    expect((await f.svc.getRun(f.admin)).riders[0]).toMatchObject({ runVehicleId: carId, placeId: 'fake:s1' });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: carId, placeId: 'fake:s1' });
   });
   it('R19-L5: a no-home bus rider moves to Unassigned with no address (row kept, no pin, Generate leaves them off the bus)', async () => {
     const f = await busFixture();
     const { rvId } = await busCar(f);
     const r3 = await f.svc.addRider(f.admin, { studentId: 's3', busRunVehicleId: rvId }); // no home address
     await f.svc.moveRider(f.admin, r3.id, { runVehicleId: null });
-    const got = () => f.svc.getRun(f.admin).then((v) => v.riders.find((x) => x.id === r3.id)!);
+    const got = () => f.rows().then((v) => v.find((x) => x.id === r3.id)!);
     expect(await got()).toMatchObject({ runVehicleId: null, addressId: null, address: '', placeId: null, pinned: false });
     await f.svc.generate(f.admin, { mode: 'all' });
     expect((await got()).runVehicleId).toBeNull();
@@ -252,7 +249,7 @@ describe('BUS-2 move + history', () => {
     const r3 = await f.svc.addRider(f.admin, { studentId: 's3', busRunVehicleId: rvId });
     const own = await f.svc.saveOwnCar(f.ctx('admin', 'L3'), { car: { name: "Amy's car", seats: 5, endsAt: 'last_drop' }, riderIds: [] });
     await f.svc.moveRider(f.admin, r3.id, { runVehicleId: own.id });
-    expect((await f.svc.getRun(f.admin)).riders.find((x) => x.id === r3.id)).toMatchObject({ runVehicleId: own.id, addressId: null, address: '', placeId: null });
+    expect((await f.rows()).find((x) => x.id === r3.id)).toMatchObject({ runVehicleId: own.id, addressId: null, address: '', placeId: null });
   });
   it('R19-S1 pin: Move onto the bus = bus row, drop-off snap, pinned, no stop, Undo cleared', async () => {
     const f = await busFixture();
@@ -264,7 +261,7 @@ describe('BUS-2 move + history', () => {
     expect((await f.svc.getRun(f.admin)).run.undoUntil).not.toBeNull();
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: rvId });
     const v = await f.svc.getRun(f.admin);
-    const got = v.riders.find((x) => x.id === r.id)!;
+    const got = (await f.rows()).find((x) => x.id === r.id)!;
     expect(got).toMatchObject({ runVehicleId: rvId, address: DROP.endsAddress, placeId: 'fake:hall', pinned: true, stopOrder: null });
     expect((await f.svc.riderAddresses(f.admin, r.id)).find((a) => a.id === got.addressId)!.vehicleId).toBeTruthy();
     expect(v.run.undoUntil).toBeNull();
@@ -272,22 +269,22 @@ describe('BUS-2 move + history', () => {
   it('R19-S1 pin: Move off the bus with a home → home row; Unassigned unpinned, a car pinned with a stop', async () => {
     const f = await busFixture();
     const r = await f.rider('s1');
-    const homeId = r.addressId;
+    const homeId = (await f.rows())[0]!.addressId;
     const { rvId } = await busCar(f);
     const carId = await f.car('Van', 8, ['L2']);
     await f.svc.updateRider(f.admin, r.id, { busRunVehicleId: rvId });
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: null });
-    expect((await f.svc.getRun(f.admin)).riders[0]).toMatchObject({ runVehicleId: null, addressId: homeId, placeId: 'fake:s1', pinned: false, stopOrder: null });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: null, addressId: homeId, placeId: 'fake:s1', pinned: false, stopOrder: null });
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: rvId });
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: carId });
-    expect((await f.svc.getRun(f.admin)).riders[0]).toMatchObject({ runVehicleId: carId, addressId: homeId, placeId: 'fake:s1', pinned: true, stopOrder: 1 });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: carId, addressId: homeId, placeId: 'fake:s1', pinned: true, stopOrder: 1 });
   });
   it('R19-S1 pin: Unpin a bus rider keeps them on the bus', async () => {
     const f = await busFixture();
     const { rvId } = await busCar(f);
     const r = await f.svc.addRider(f.admin, { studentId: 's1', busRunVehicleId: rvId });
     await f.svc.moveRider(f.admin, r.id, { unpin: true });
-    expect((await f.svc.getRun(f.admin)).riders[0]).toMatchObject({ runVehicleId: rvId, pinned: false, placeId: 'fake:hall' });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: rvId, pinned: false, placeId: 'fake:hall' });
   });
   it('Unassign all and Undo leave bus riders on the bus', async () => {
     const f = await busFixture();
@@ -295,7 +292,7 @@ describe('BUS-2 move + history', () => {
     await f.svc.addRider(f.admin, { studentId: 's1', busRunVehicleId: rvId });
     await f.svc.generate(f.admin, { mode: 'all' });
     await f.svc.unassignAll(f.admin);
-    expect((await f.svc.getRun(f.admin)).riders[0]!.runVehicleId).toBe(rvId);
+    expect((await f.rows())[0]!.runVehicleId).toBe(rvId);
   });
   it('Past marks the bus', async () => {
     const f = await busFixture();

@@ -39,8 +39,8 @@ export interface BusService {
   carsView(ctx: BusCtx): Promise<BusCarsView>;
   getVersion(ctx: BusCtx): Promise<{ runId: string | null; version: number }>;
   search(ctx: BusCtx, q: string): Promise<BusSearchHit[]>;
-  riderAddresses(ctx: BusCtx, riderId: string): Promise<BusSearchHit['addresses']>;
-  personAddresses(ctx: BusCtx, who: { studentId?: string; guestId?: string }): Promise<BusSearchHit['addresses']>;
+  riderAddresses(ctx: BusCtx, riderId: string): Promise<AddrOut[]>;
+  personAddresses(ctx: BusCtx, who: { studentId?: string; guestId?: string }): Promise<AddrOut[]>;
   deleteRiderAddress(ctx: BusCtx, riderId: string, addressId: string): Promise<void>;
   deletePastRider(ctx: BusCtx, who: { studentId?: string; guestId?: string }): Promise<void>;
   saveMyCarStops(ctx: BusCtx, input: unknown): Promise<BusRunVehicleView>;
@@ -111,6 +111,7 @@ type ConsentFn = (who: { studentId: string | null; guestId: string | null }, at?
 /** BUS-2: one mapper for the three saved-address lists. A bus row (vehicleId) reads as "Bus drop off" — never a street. */
 const addrOut = (a: BusAddress) => ({ id: a.id, label: a.label, suburb: a.vehicleId ? 'Bus drop off' : suburbOf(a.address),
   street: a.vehicleId ? 'Bus drop off' : streetOf(a.address), vehicleId: a.vehicleId ?? null });
+type AddrOut = ReturnType<typeof addrOut>;
 
 const NewAddress = z.object({ label: z.string().max(40).default(''), address: z.string().min(3).max(200), placeId: z.string().max(300).nullable().default(null) });
 // BUS-2: where = exactly one of a saved address, a new address, or a running bus ("Bus drop off").
@@ -240,6 +241,9 @@ function routingFailedFor(err: unknown, fallbackMessage: string, ctx: BadPlaceCo
   }
   return routingFailed(err, fallbackMessage);
 }
+/** PM-4: the Board is server-redacted for EVERY login: name + grade + gender + suburb, never a street, phone, parent or consent detail.
+ *  `isRedactedLeader` below stays only for the legacy own-car sites. */
+export const boardRedacted = (_ctx: BusCtx): boolean => true;
 const lockActive = (run: BusRun) => !!run.lockUntil && Date.parse(run.lockUntil) > Date.now();
 // Task 2: lock_by stores "<display name>#<random token>" per generate() call, not the bare
 // display name — so a stale generate's `finally` can only ever release the lock IT took, never a
@@ -328,13 +332,16 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     return { id: r.id, studentId: null, guestId: null, addressId: null,
       runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned,
       name: r.name, grade: r.grade, gender: r.gender, address: suburbOnly(r.address), placeId: null,
-      consent: { year: r.consent.year, current: r.consent.current },
-      droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: null } as BusRiderView; // L7: free text may hold an address
+      // pickup + differs are only ever set for an oversight/admin login (consentCtx); never the form's contents
+      consent: { year: r.consent.year, current: r.consent.current, ...(r.consent.pickup ? { pickup: r.consent.pickup } : {}), ...(r.consent.formId ? { formId: r.consent.formId } : {}), ...(r.consent.differs !== undefined ? { differs: r.consent.differs } : {}) },
+      droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: null, // L7: free text may hold an address
+      ...(r.noHome !== undefined ? { noHome: r.noHome } : {}) } as BusRiderView;
   }
   /** F4 (review 2026-10-16): a driver's end address is their home. A "My car only" leader gets it blanked
    *  on every car but its own (grade/quad logins keep it: Car setup is open to them). */
   function hideEnds<T extends { endsAddress: string | null; endsPlaceId: string | null }>(ctx: BusCtx, c: MinistryConfig, v: T, own = false): T {
-    return isRedactedLeader(ctx, c) && !own ? { ...v, endsAddress: null, endsPlaceId: null } : v;
+    // PM-4: a driver's end address is their home: hidden on every car but your own. A charter bus drop-off is a venue, not a home (CB-3 shows it).
+    return boardRedacted(ctx) && !own && (v as { kind?: VehicleKind }).kind !== 'bus' ? { ...v, endsAddress: null, endsPlaceId: null } : v;
   }
   /** The junior leader's own connected students (search, own-car save, draft). */
   async function myStudentIds(ctx: BusCtx): Promise<Set<string>> {
@@ -456,15 +463,16 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
    *  differs hint skip riders on a bus (their address is the bus drop-off, not home: pre-flight F16). */
   async function consentCtx(ctx: BusCtx, c: MinistryConfig, runId?: string): Promise<ConsentFn> {
     if (!c.modules.busConsentForm) return () => ({ year: 0, current: false }); // module off: no chip, no details, no forms read
-    const full = !isRedactedLeader(ctx, c), coord = allowed(ctx, c, 'bus:coordinate');
-    const [forms, mark, rvs] = await Promise.all([bus.listConsentForms(), dnc.forActor(ctx.actor),
+    // PM-4: the form's contents never ride a Board view (details stripped below); oversight/admin still get the pickup + differs hints computed from it.
+    const full = allowed(ctx, c, 'bus:analysis'), coord = full && allowed(ctx, c, 'bus:coordinate');
+    const [forms, rvs] = await Promise.all([bus.listConsentForms(),
       coord && runId ? bus.listRunVehicles(runId) : Promise.resolve([] as BusRunVehicle[])]);
     const onBus = new Set(rvs.filter(isBus).map((v) => v.id));
     const year = Number(ctx.localNow.slice(0, 4)); // R4: localNow is the phone's local time in the site zone
     return (who, at) => {
       const v = consentView(forms, who, year, full);
-      if (v.details) v.details = mark(v.details, who.studentId); // DNC: parentPhone -> null for a non-admin/oversight login
       if (coord && v.details && at && !(at.runVehicleId && onBus.has(at.runVehicleId))) v.differs = !!at.snapAddress.trim() && !sameAddress(v.details.address, at.snapAddress); // M2: no address saved = no hint
+      if (boardRedacted(ctx) && v.details) { v.formId = v.details.formId; delete v.details; } // PM-4
       return v;
     };
   }
@@ -561,13 +569,12 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     // spec §4 — strip every rider's street address/place/consent note/who-recorded-it (name +
     // suburb only; this is also what their read-only Assign shows). Leaders + fleet stay:
     // Car setup is open to every Bus login since 2026-10-15 and they hold no student data.
-    const redacted = isRedactedLeader(ctx, c);
     const me = selfLeaderId(ctx);
     return {
       run: { id: run.id, serviceDate: run.serviceDate, version: run.version, readOnly: isPast(run, ctx, c),
         lastChangeBy: run.lastChangeBy, lastChangeAt: run.lastChangeAt, lockBy: lockName(run.lockBy), lockUntil: run.lockUntil, undoUntil: run.undoUntil },
       vehicles: vehicles.map((v) => hideEnds(ctx, c, v, !!me && (v.ownerLeaderId === me || v.leaderIds.includes(me)))),
-      riders: redacted ? riderViews.map(redactRider) : riderViews,
+      riders: riderViews.map(redactRider), // PM-4: every login
       leaders: leaderViews, availablePoolLeaderIds: run.availablePoolLeaderIds,
       fleet: fleet.filter((v) => !v.archived).map((v) => hideEnds(ctx, c, v)), canCoordinate,
       pendingNewPeople: seesPending ? (await pendingGuestList()).length : null,
@@ -1096,29 +1103,30 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     // way, so this gate is simply widened rather than duplicating a second search method.
     // Actors without bus:roster (the junior `leader`) only see students they may access — a leader's
     // own connected students — and no street/address info; guests (walk-ins) stay searchable.
+    // PM-3/PM-4/BB-3: any Bus login searches any student or walk-in; a hit is name + grade + gender + suburb (+ rodeWeeks), never a street.
+    // Recent riders (last RECENT_RIDE_DAYS) rank first, newest ride first.
     async search(ctx, q) {
       const c = await gate(ctx, 'bus:use');
       if (q.trim().length < 2) return [];
-      const full = allowed(ctx, c, 'bus:roster');
-      let pool = (await students.findAll()).filter((s) => nameMatches(q, s.firstName, s.lastName));
-      if (!full) {
-        if (ctx.actor.role === 'leader') {
-          const mine = await myStudentIds(ctx);
-          pool = pool.filter((s) => mine.has(s.id));
-        } else pool = pool.filter((s) => canAccessStudent(ctx.actor, s.grade, s.gender, c.structure));
-      }
-      const cv = await consentCtx(ctx, c);
-      const addrsOf = async (who: { studentId: string } | { guestId: string }) =>
-        full ? (await bus.listAddresses(who)).map(addrOut) : [];
-      // Y3-2: `street` is always the decrypted address's street part — a display
-      // fallback for an address saved before the default-label fix, when `label` is still blank.
-      const studentHits = await Promise.all(pool.slice(0, 15).map(async (s): Promise<BusSearchHit> => ({
-        kind: 'student', id: s.id, name: `${s.firstName} ${s.lastName}`, grade: s.grade, gender: genderOf(s.gender), addresses: await addrsOf({ studentId: s.id }),
-        consent: cv({ studentId: s.id, guestId: null }) })));
-      const guestHits = await Promise.all((await bus.listGuests()).filter((g) => !g.linkedStudentId && nameMatches(q, g.firstName, g.lastName)).slice(0, 5)
-        .map(async (g): Promise<BusSearchHit> => ({ kind: 'guest', id: g.id, name: `${g.firstName} ${g.lastName}`, grade: g.grade, gender: g.gender, addresses: await addrsOf({ guestId: g.id }),
-          consent: cv({ studentId: null, guestId: g.id }) })));
-      return [...studentHits, ...guestHits];
+      const serviceDate = currentRunDate(ctx.localNow, c.structure.serviceDayOfWeek); // no run needed: a search never creates tonight's run
+      const run = { serviceDate } as BusRun; // rideHistory reads only serviceDate
+      const [recent, cv, addrs] = await Promise.all([recentRides(run), consentCtx(ctx, c), bus.listAllAddresses()]);
+      const home = (key: string) => latestHome(addrs.filter((a) => riderKey(a) === key));
+      const weeks = (key: string) => { const d = recent.get(key)?.date; return d ? Math.max(1, Math.floor((Date.parse(run.serviceDate) - Date.parse(d)) / (7 * 86_400_000))) : undefined; };
+      const newestFirst = (a: { key: string; name: string }, b: { key: string; name: string }) =>
+        (recent.get(b.key)?.date ?? '').localeCompare(recent.get(a.key)?.date ?? '') || a.name.localeCompare(b.name);
+      const hit = (kind: 'student' | 'guest', id: string, name: string, grade: number | null, gender: BusGender, key: string): BusSearchHit => {
+        const h = home(key), rodeWeeks = weeks(key);
+        return { kind, id, ...(kind === 'student' ? { studentId: id } : { guestId: id }), name, grade, gender, suburb: h ? suburbOf(h.address) : '',
+          ...(rodeWeeks ? { rodeWeeks } : {}), consent: cv(kind === 'student' ? { studentId: id, guestId: null } : { studentId: null, guestId: id }) };
+      };
+      const studentHits = (await students.findAll()).filter((s) => nameMatches(q, s.firstName, s.lastName))
+        .map((s) => ({ key: `s:${s.id}`, name: `${s.firstName} ${s.lastName}`, s })).sort(newestFirst).slice(0, 15)
+        .map((x) => hit('student', x.s.id, x.name, x.s.grade, genderOf(x.s.gender), x.key));
+      const guestHits = (await bus.listGuests()).filter((g) => !g.linkedStudentId && nameMatches(q, g.firstName, g.lastName))
+        .map((g) => ({ key: `g:${g.id}`, name: `${g.firstName} ${g.lastName}`, g })).sort(newestFirst).slice(0, 5)
+        .map((x) => hit('guest', x.g.id, x.name, x.g.grade, x.g.gender, x.key));
+      return [...studentHits, ...guestHits].sort((a, b) => Number(!!b.rodeWeeks) - Number(!!a.rodeWeeks) || (a.rodeWeeks ?? 0) - (b.rodeWeeks ?? 0));
     },
     async addRider(ctx, input) {
       const c = await gate(ctx, 'bus:roster');
@@ -1128,7 +1136,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is working off this run's current roster
       const rider = await placeRider(ctx, run, v, { carryOver: true }); // AL-4/AL-5
       await touch(ctx, run);
-      return riderView(rider, await consentCtx(ctx, c, rider.runId));
+      return redactRider(riderView(rider, await consentCtx(ctx, c, rider.runId))); // PM-4
     },
     async updateRider(ctx, riderId, input) {
       const c = await gate(ctx, 'bus:roster');
@@ -1145,7 +1153,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const rv = saved.runVehicleId ? (await bus.listRunVehicles(run.id)).find((x) => x.id === saved.runVehicleId && x.running) : undefined;
       if (rv) await reorderCar(c, run, rv); // a new address can change the best stop order
       await touch(ctx, run);
-      return riderView(saved, await consentCtx(ctx, c, saved.runId));
+      return redactRider(riderView(saved, await consentCtx(ctx, c, saved.runId))); // PM-4
     },
     async removeRider(ctx, riderId) {
       const c = await gate(ctx, 'bus:roster');
@@ -1175,7 +1183,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const v = parseIn(NewGuest, input);
       const g = await bus.saveGuest({ id: generateId(), firstName: v.firstName, lastName: v.lastName, grade: v.grade,
         gender: v.gender, phone: v.phone, linkedStudentId: null, dismissed: false, createdAt: nowIso(), lastRiddenAt: null });
-      return { kind: 'guest', id: g.id, name: `${g.firstName} ${g.lastName}`, grade: g.grade, gender: g.gender, addresses: [] };
+      return { kind: 'guest', id: g.id, guestId: g.id, name: `${g.firstName} ${g.lastName}`, grade: g.grade, gender: g.gender, suburb: '' };
     },
     async saveVehicle(ctx, input) {
       const c = await gate(ctx, 'bus:use'); // 2026-10-15: Car setup is open to every Bus login
@@ -1439,21 +1447,21 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         cur = await bus.saveRunRider({ ...r, ...(addr ? { addressId: addr.id, ...busPatch(r, addr, rvs, owned)! } : { addressId: null, ...NO_SEAT }) });
         if (ontoBus) {
           await bus.setUndo(run.id, null, null); await touch(ctx, run);
-          return { ...riderView(cur, await consentCtx(ctx, c, cur.runId)), reordered: true };
+          return { ...redactRider(riderView(cur, await consentCtx(ctx, c, cur.runId))), reordered: true };
         }
       }
       if (v.unpin) { // keeps the rider's current car/stop — works pinned-in-a-car or pinned-in-Unassigned
         const saved = await bus.saveRunRider({ ...r, pinned: false });
         await bus.setUndo(run.id, null, null); // I2: survive Undo like moveRider's other writes
         await touch(ctx, run);
-        return { ...riderView(saved, await consentCtx(ctx, c, saved.runId)), reordered: true };
+        return { ...redactRider(riderView(saved, await consentCtx(ctx, c, saved.runId))), reordered: true };
       }
       if (v.runVehicleId === null) {
         // Owner 2026-10-06: Unassigned is never pinned — the next Generate / Fit in places them again.
         const saved = await bus.saveRunRider({ ...cur, runVehicleId: null, stopOrder: null, pinned: false });
         await bus.setUndo(run.id, null, null); // I2: a hand-moved rider must survive a later Undo, not be reverted by it
         await touch(ctx, run);
-        return { ...riderView(saved, await consentCtx(ctx, c, saved.runId)), reordered: true };
+        return { ...redactRider(riderView(saved, await consentCtx(ctx, c, saved.runId))), reordered: true };
       }
       const rv = target;
       if (!rv) throw new NotFoundError('Car not found');
@@ -1470,7 +1478,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await bus.setUndo(run.id, null, null); // I2: see above
       await touch(ctx, run);
       const fresh = (await bus.getRunRider(saved.id)) ?? saved;
-      return { ...riderView(fresh, await consentCtx(ctx, c, fresh.runId)), reordered };
+      return { ...redactRider(riderView(fresh, await consentCtx(ctx, c, fresh.runId))), reordered };
     },
     async consentStatus(ctx) {
       const c = await gateConsent(ctx, 'bus:use');
@@ -1507,7 +1515,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const sex = s ? s.gender : g!.gender;
       const base = { first: s ? s.firstName : g!.firstName, last: s ? s.lastName : g!.lastName, grade: s ? s.grade : g!.grade,
         gender: sex === 'female' ? 'f' : sex === 'male' ? 'm' : '', declaration: c.busMinistry.consentDeclaration };
-      if (isRedactedLeader(ctx, c)) return base; // R7: a junior leader files with app basics only, never a parent's details
+      if (!allowed(ctx, c, 'bus:analysis')) return base; // R7/PM-5: app basics only; a parent's details are for oversight and admin
       const mark = await dnc.forActor(ctx.actor);
       const f = latestForm(await bus.listConsentForms(), who);
       const home = !f ? latestHome(await bus.listAddresses(who.studentId ? { studentId: who.studentId } : { guestId: who.guestId! })) : undefined;
@@ -1559,7 +1567,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         droppedBy: v.dropped ? await whoLabel(ctx) : null });
       await touch(ctx, run);
       const view = riderView(saved, await consentCtx(ctx, c, saved.runId));
-      return isRedactedLeader(ctx, c) ? redactRider(view) : view;
+      return redactRider(view); // PM-4
     },
     async setElsewhere(ctx, riderId, input) {
       const c = await gate(ctx, 'bus:use');
@@ -1579,7 +1587,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await bus.insertRunEdit({ id: generateId(), runId: run.id, at: nowIso(), by: await whoLabel(ctx), detail: `${r.snapName}: dropped elsewhere ${saved.droppedElsewhere ? 'set' : 'cleared'}` });
       await touch(ctx, run);
       const view = riderView(saved, await consentCtx(ctx, c, saved.runId));
-      return isRedactedLeader(ctx, c) ? redactRider(view) : view;
+      return redactRider(view); // PM-4
     },
     async myCar(ctx) {
       const c = await gate(ctx, 'bus:use');

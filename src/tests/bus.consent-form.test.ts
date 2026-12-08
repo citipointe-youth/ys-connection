@@ -98,7 +98,7 @@ describe('consent address Where option (R8)', () => {
     const t = await mk('sent');
     await t.bus.upsertConsentForms([consentForm()]);
     const r = await t.svc.addRider(t.ctx('admin'), { studentId: 's1', consentFormId: 'f1' });
-    expect(r.address).toMatch(/1 Test St/i);
+    expect((await t.bus.getRunRider(r.id))!.snapAddress).toMatch(/1 Test St/i); // PM-4: the reply carries the suburb only
     expect((await t.bus.listAddresses({ studentId: 's1' })).map((a) => a.label)).toEqual(['Consent form']);
   });
   it('updateRider takes it too', async () => {
@@ -106,7 +106,7 @@ describe('consent address Where option (R8)', () => {
     await t.bus.upsertConsentForms([consentForm()]);
     const r = await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '9 Other Rd, Carina', placeId: 'fake:9' } });
     const u = await t.svc.updateRider(t.ctx('admin'), r.id, { consentFormId: 'f1' });
-    expect(u.address).toMatch(/1 Test St/i);
+    expect((await t.bus.getRunRider(u.id))!.snapAddress).toMatch(/1 Test St/i);
   });
   it("a form that is not this person's refuses 404", async () => {
     const t = await mk('sent');
