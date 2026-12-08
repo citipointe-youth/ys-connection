@@ -29,7 +29,7 @@ function homeHarness(o: { hold?: string[]; role?: string; notices?: boolean; rea
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     _skel: () => '', /* L3 Y16: cold pages paint a skeleton */ _npStart: () => {}, _npDone: () => {}, _errReport: () => {}, _errRoute: () => '', _plainErr: (_m: any, _s: any, _c: any, said: string) => said,
     _validationText: () => null, _handleAuthExpired: () => {}, _moduleOffHit: () => {}, _moduleDisabledRefresh: () => {},
-    _lsGet: () => null, _isAuthExpired: () => false,
+    _lsGet: () => null, _isAuthExpired: () => false, _isDoor: () => false,
   };
   const apiSrc = o.realApi === false
     ? `const Cache = { get: () => null, getStale: () => null };\nconst API = { batch: (p) => { calls.batchPaths.push(p); return __batch(p); }, get: () => Promise.resolve(null) };`
