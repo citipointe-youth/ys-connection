@@ -4152,25 +4152,19 @@ function _doorNameCheck(first, last) {
   if (!l) return { err: 'Enter your last name.' };
   const n = f + ' ' + l;
   if (n.length > 60) return { err: 'That name is too long (60 characters at most).' };
-  if (/[<>\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(n)) return { err: 'That name has a character that is not allowed.' };
+  if (/[<>\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(n)) return { err: 'That name has a character that is not allowed.' };
   return { name: n };
 }
 // CI-R4: after the password, one card: "Your name". Same shell as the new-password card.
 function renderDoorName(err) {
   _shellReady = false;
-  document.getElementById('app').innerHTML = `
-    <div class="login-pg">
-      <div class="login-card">
-        <div class="login-logo"><div class="login-badge">${brandMark(42, '#fff')}</div><h1>Your name</h1></div>
+  document.getElementById('app').innerHTML = _authCardHtml('<h1>Your name</h1>', `
         <div id="dn-err">${err ? `<div class="alert al-err">${esc(err)}</div>` : ''}</div>
         <form id="dnform">
           <div class="fg"><label class="fl" for="dn-first">First name</label><input class="fi" id="dn-first" name="given-name" autocomplete="off" autocapitalize="words" maxlength="40" required></div>
           <div class="fg"><label class="fl" for="dn-last">Last name</label><input class="fi" id="dn-last" name="family-name" autocomplete="off" autocapitalize="words" maxlength="40" required></div>
           <button class="btn btn-primary btn-full" type="submit">Continue</button>
-        </form>
-        <button class="btn btn-secondary btn-full" style="margin-top:8px" onclick="doLogout()">Sign Out</button>
-      </div>
-    </div>`;
+        </form>`);
   document.getElementById('dnform')?.addEventListener('submit', (e) => { e.preventDefault(); submitDoorName(); });
   _positionNprog();
 }
@@ -4573,13 +4567,20 @@ function _busLogoutReset() {
 function _sharedPwWarn(r = S.user && S.user.role) { // C12: the role of the login whose password changes
   return r === 'quad' ? '<div class="alert al-warn">Everyone using this login is signed out. They need the new password.</div>' : '';
 }
+// The login-page card shared by the must-change-password and door-name screens: logo + heading, the body, Sign Out.
+function _authCardHtml(head, body) {
+  return `<div class="login-pg">
+      <div class="login-card">
+        <div class="login-logo"><div class="login-badge">${brandMark(42, '#fff')}</div>${head}</div>
+        ${body}
+        <button class="btn btn-secondary btn-full" style="margin-top:8px" onclick="doLogout()">Sign Out</button>
+      </div>
+    </div>`;
+}
 function renderMustChangePassword() {
   _shellReady = false;
   Cache.clear();
-  document.getElementById('app').innerHTML = `
-    <div class="login-pg">
-      <div class="login-card">
-        <div class="login-logo"><div class="login-badge">${brandMark(42, '#fff')}</div><h1>Set a New Password</h1><p>This account's password must be changed before continuing</p></div>
+  document.getElementById('app').innerHTML = _authCardHtml(`<h1>Set a New Password</h1><p>This account's password must be changed before continuing</p>`, `
         ${_sharedPwWarn()}
         <div id="mcperr"></div>
         <form id="mcpform">
@@ -4588,10 +4589,7 @@ function renderMustChangePassword() {
           <div class="fg"><label class="fl" for="mcp-new">New Password (min 8 chars)</label><input class="fi" id="mcp-new" name="new-password" type="password" placeholder="New password" autocomplete="new-password"></div>
           <div class="fg"><label class="fl" for="mcp-new2">Confirm New Password</label><input class="fi" id="mcp-new2" name="new-password-confirm" type="password" placeholder="Confirm new password" autocomplete="new-password"></div>
           <button class="btn btn-primary btn-full" type="submit">Set Password &amp; Continue</button>
-        </form>
-        <button class="btn btn-secondary btn-full" style="margin-top:8px" onclick="doLogout()">Sign Out</button>
-      </div>
-    </div>`;
+        </form>`);
   document.getElementById('mcpform')?.addEventListener('submit', e => { e.preventDefault(); submitMustChangePassword(); });
   _positionNprog();
 }
@@ -12413,7 +12411,7 @@ function _lkFlush() {
   const uid = S.user.id; // the answer is for this login's queue only (a preview or a new login may come in between)
   // CI-W3: one batch per stamped door name: the leading run of items with the same name goes now, the rest on the next flush.
   const door = S.user.role === 'checkin', dn = door ? q[0]._dn || '' : '';
-  const items = (door ? q.filter((it, i) => q.slice(0, i + 1).every((x) => (x._dn || '') === dn)) : q).slice(0, 50);
+  const run = door ? q.findIndex((x) => (x._dn || '') !== dn) : -1, items = (run < 0 ? q : q.slice(0, run)).slice(0, 50);
   LINK.inflight = {};
   items.forEach((it) => { if (it.kind === 'action') LINK.inflight[it.id] = true; });
   // _at (the tap time, B8 / T-39) goes as queuedAt; sentAt lets the server map the phone clock onto its own.
@@ -13029,8 +13027,9 @@ function _lkLists() {
   const sa = LINK.seenAt || (LINK.seenAt = {}), first = !sa[LINK.svc], seen = sa[LINK.svc] || (sa[LINK.svc] = {}), now = Date.now(), inNow = {};
   done.forEach((p) => { inNow[p.personId] = 1; if (seen[p.personId] == null) seen[p.personId] = first ? 0 : now; });
   Object.keys(seen).forEach((id) => { if (!inNow[id]) delete seen[id]; }); // checked out: a new check-in counts as new
-  done.sort((a, b) => (seen[b.personId] - seen[a.personId]) || String(a.name || '').localeCompare(String(b.name || '')));
-  if (S.user && S.user.role === 'checkin') done.sort(_doorAtCmp); // CI-R5: the door's list is newest first by the stored time; rows without one last
+  const byNew = (a, b) => (seen[b.personId] - seen[a.personId]) || String(a.name || '').localeCompare(String(b.name || ''));
+  // CI-R5: the door's list is newest first by the stored time (rows without one last), then this phone's order
+  done.sort(S.user && S.user.role === 'checkin' ? (a, b) => _doorAtCmp(a, b) || byNew(a, b) : byNew);
   return { due: String(LINK.q.search || '').trim() ? _lkFilter(all, LINK.q) : [], done };
 }
 // T7: matches while typing, then Checked in. R2-G6 (operator ruling): it starts closed with the 3 most recent rows and
@@ -19203,8 +19202,8 @@ async function _busAddrConfirm(who, name, onSaved) {
           out = v ? { placed: 'car', carName: v.name } : { placed: 'needs' };
         }
         if (_stillSheet(hs)) closeModal();
-        toast(`${nm} added · ${out.placed === 'car' && out.carName ? out.carName : 'Needs a car'}`);
-        if (onSaved) onSaved(out);
+        if (onSaved) onSaved(out); // the caller says what happened (Request drop home adds Undo)
+        else toast(`${nm} added · ${out.placed === 'car' && out.carName ? out.carName : 'Needs a car'}`);
       },
     };
     modal(`<div class="mo-title">Confirm ${esc(nm)}'s address</div>${saved}${fresh}

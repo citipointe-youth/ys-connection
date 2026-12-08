@@ -46,6 +46,17 @@ describe('CI-7 /link/checkin for the checkin role', () => {
     const v = await w.svc.checkin(door(), ID.stTonight);
     expect(json(v)).not.toContain('Leaderton');
   });
+  it('a checked-in adult (a roster "other", pushed by name) is left out for the door login, kept for a leader login', async () => {
+    const w = await seeded();
+    const meta = { takenAt: '2026-10-16T08:30:00.000Z', consoleId: u(601) };
+    const pAdult = u(998);
+    await w.link.replaceMirror('roster', [{ personId: pAdult, firstName: 'Pat', lastName: 'Parentson', gender: null, grade: null, kind: 'other' }] as never, meta);
+    await w.link.replaceMirror('services', [
+      { serviceTimeId: ID.stTonight, serviceId: ID.svTonight, name: 'Youth', startsAt: '2026-10-16T08:30:00.000Z', ymd: TODAY, rooms: [{ id: ID.room, name: 'Youth Program' }],
+        checkedIn: [{ personId: pAdult, roomId: ID.room, firstName: 'Pat', lastName: 'Parentson' }] }] as never, meta);
+    expect(json(await w.svc.checkin(door(), ID.stTonight))).not.toContain('Parentson');
+    expect(json(await w.svc.checkin(actor(ID.leader, 'leader', { leaderId: ID.lCody }), ID.stTonight))).toContain('Parentson');
+  });
   it("services are tonight's only; last week's id is 403 and its check-in never appears; an unknown id is 403 too", async () => {
     const w = await seeded();
     const v = await w.svc.checkin(door());

@@ -195,7 +195,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           ctx = await resolveContext(req.headers['authorization'], authService, route.auth);
           if (route.auth && !ctx) throw new UnauthorizedError();
           if (ctx?.mustChangePassword && !route.allowMustChangePassword) throw new MustChangePasswordError();
-          if (ctx?.role === 'checkin') {
+          if (route.auth && ctx?.role === 'checkin') { // the public routes (auth: false) have no session to fence
             if (!route.allowCheckin) throw new ForbiddenError();
             ctx = withDoorName(ctx, req.headers['x-door-name'], route);
           }

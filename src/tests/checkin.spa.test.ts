@@ -83,6 +83,7 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
     expect(f._doorNameCheck('a'.repeat(30), 'b'.repeat(30)).err).toBeTruthy(); // 61 with the space
     expect(f._doorNameCheck('a'.repeat(29), 'b'.repeat(30)).name).toHaveLength(60);
     expect(f._doorNameCheck('Jess​', 'T').err).toBeTruthy();
+    for (let c = 0x2060; c <= 0x2069; c++) expect(f._doorNameCheck('Jess' + String.fromCharCode(c), 'T').err, c.toString(16)).toBeTruthy(); // the server's whole hidden-character range
   });
   it('Continue stores the name (sessionStorage yap_door_name, with a memory fallback) and Change clears it', () => {
     const ss: Record<string, string> = {};
@@ -168,7 +169,7 @@ describe('B-14 signed-in list, student row, new person host (CI-R5, CI-R7)', () 
     expect(rows.sort(f._doorAtCmp).map((r) => r.n)).toEqual(['new', 'old', 'none1', 'none2']);
   });
   it('_lkLists sorts the door list with it, only for the door login', () => {
-    expect(extractFn(HTML, '_lkLists')).toContain('done.sort(_doorAtCmp);');
+    expect(extractFn(HTML, '_lkLists')).toContain('_doorAtCmp(a, b) || byNew(a, b)');
   });
   it('a queued tap shows its tap time (merge keeps _at as action.at)', () => {
     const f = loadFns(['_lkMerge']);
@@ -257,6 +258,11 @@ describe('B-15 Request drop home (CI-R6, CI-10)', () => {
     calls.length = 0;
     await f._lkDropIn('out1'); // Yes
     expect(calls).toEqual(['close', 'check:out1:checkIn', 'drain', 'close', 'confirm:out1:Zara K']);
+  });
+  it('one toast only: _busAddrConfirm leaves the message to its caller when it is given one', () => {
+    const src = extractFn(HTML, '_busAddrConfirm');
+    expect(src).toContain('if (onSaved) onSaved(out);');
+    expect(src).toMatch(/else toast\(`\$\{nm\} added/);
   });
   it('the confirm toast offers Undo, which posts {personId, undo: true}; the server answer is shown', async () => {
     const src = extractFn(HTML, '_lkDropHome');

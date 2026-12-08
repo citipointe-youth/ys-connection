@@ -1123,8 +1123,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const doorLogin = actor.role === 'checkin';
       const services = (await c.services()).filter((s) => !doorLogin || s.ymd === c.today);
       const svc = one ? services.find((s) => s.serviceTimeId === serviceTimeId) : undefined;
-      if (one && !svc && doorLogin) throw new ForbiddenError('Check-in is for tonight only.');
-      if (one && !svc) throw new BadRequestError('Pick a service from the list.');
+      if (one && !svc) throw doorLogin ? new ForbiddenError('Check-in is for tonight only.') : new BadRequestError('Pick a service from the list.');
       // APP-77: the service's own day narrows the outbox read to one day's rows (link_outbox_date_idx).
       const [roster, mirrors, rows, leaders] = await Promise.all([svc ? c.roster() : [], c.mirror(),
         svc ? d.link.listActions({ serviceTimeId, types: CHECK_TYPES, serviceDateFrom: svc.ymd, serviceDateTo: svc.ymd }) : [],
@@ -1153,7 +1152,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const byId = new Map(roster.map((r) => [r.personId, r]));
       const roomName = new Map(svc.rooms.map((r) => [r.id, r.name]));
       for (const x of svc.checkedIn) {
-        if (seen.has(x.personId) || !`${x.firstName ?? ''}${x.lastName ?? ''}`.trim()) continue;
+        if (seen.has(x.personId) || !`${x.firstName ?? ''}${x.lastName ?? ''}`.trim() || (doorLogin && byId.get(x.personId)?.kind === 'other')) continue; // CI-7: students only
         seen.add(x.personId);
         listed.push({ first: x.firstName ?? '', last: x.lastName ?? '', grade: byId.get(x.personId)?.grade ?? null, gender: byId.get(x.personId)?.gender ?? null,
           leader: /leader/i.test(roomName.get(x.roomId) ?? ''), personId: x.personId, noRoster: true });

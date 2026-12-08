@@ -2800,7 +2800,13 @@ describe('S1 address confirm', () => {
     await f.__s().BUS.addrC.go(btn());
     const s = f.__s();
     expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1', lift: true, addressId: 'a1' }]]);
-    expect([s.closed, s.toasts, done]).toEqual([1, ['Zara added · Needs a car'], [{ placed: 'needs', carName: undefined }]]);
+    expect([s.closed, s.toasts, done]).toEqual([1, [], [{ placed: 'needs', carName: undefined }]]); // B-15 M-5: a caller that asks for the result words the toast itself
+  });
+  it('without a callback the toast names the need', async () => {
+    const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null });
+    await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    await f.__s().BUS.addrC.go(btn());
+    expect(f.__s().toasts).toEqual(['Zara added · Needs a car']);
   });
   it('a studentId posts the rider add with the new address, never without one', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, "{ newAddress: { label: '', address: '2 Test Rd', placeId: 'P2' } }");

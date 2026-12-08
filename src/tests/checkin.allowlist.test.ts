@@ -58,6 +58,15 @@ describe('CI-1 checkin route allowlist (real adapter, spied handlers)', () => {
     }
   });
 
+  it('the auth:false routes are not fenced: a door token is not 403 and the handler runs (a reload still reads GET /settings)', async () => {
+    for (const r of real.filter((x) => !x.auth && !x.sync && !x.cron)) {
+      spy.mockClear();
+      const res = await call(r);
+      expect([label(r), res.status === 403]).toEqual([label(r), false]);
+      expect([label(r), spy.mock.calls.length]).toEqual([label(r), 1]);
+    }
+  });
+
   it('exactly the listed routes are flagged, and each reaches its handler', async () => {
     const flagged = real.filter((r) => r.auth && r.allowCheckin);
     expect(flagged.map(label).sort()).toEqual([...FLAGGED].sort());
