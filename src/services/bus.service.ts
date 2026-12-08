@@ -1004,6 +1004,17 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   const ANALYSIS_CACHE_MAX = 5;
   const analysisCache = new Map<string, AnalysisSolve>();
   const pastMapCache = new Map<string, MapImage>(); // finished images only, keyed by run version — editPastRider's touch() bumps it
+  /** SG-3: seconds for each car's skip pairs (see skipPairs; null = no leg = 0). One small matrix call per car, never every car's legs mixed;
+   *  shared by analysis() and Suggest. */
+  function carSkipSecs(routeSkips: ({ from: string; to: string } | null)[][], signal: AbortSignal): Promise<number[][]> {
+    return Promise.all(routeSkips.map(async (skips) => {
+      const real = skips.filter((p): p is { from: string; to: string } => !!p);
+      if (!real.length) return skips.map(() => 0);
+      const secs = await routing.matrix(real.map((p) => ({ from: { placeId: p.from }, to: { placeId: p.to } })), signal);
+      let i = 0;
+      return skips.map((p) => (p ? secs[i++]! : 0));
+    }));
+  }
   async function analysisSolve(c: MinistryConfig, run: BusRun, signal: AbortSignal): Promise<AnalysisSolve> {
     const b = c.busMinistry;
     // M6: a Bus-settings change (church, leave time, target route length) doesn't bump the run
@@ -2160,14 +2171,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         const routeSkips = a.result.routes.map((route) =>
           skipPairs(route.stops.map((s) => a.problem.stops[s]!.point.placeId), b.churchPlaceId, a.problem.vehicles[route.vehicle]!.end?.placeId ?? null));
         try {
-          a.secsByRoute = await Promise.all(routeSkips.map(async (skips) => {
-            const real = skips.filter((p): p is { from: string; to: string } => !!p);
-            if (!real.length) return skips.map(() => 0);
-            const pairs = real.map((p) => ({ from: { placeId: p.from }, to: { placeId: p.to } }));
-            const secs = await routing.matrix(pairs, signal);
-            let i = 0;
-            return skips.map((p) => (p ? secs[i++]! : 0));
-          }));
+          a.secsByRoute = await carSkipSecs(routeSkips, signal);
         } catch (err) {
           throw routingFailedFor(err, ANALYSIS_FAILED, { riders: a.riders,
             cars: a.cars.map((car) => ({ name: car.name, endPlaceId: endPlaceOf(car.endsAt, car.endsPlaceId, b.churchPlaceId) })), churchPlaceId: b.churchPlaceId });

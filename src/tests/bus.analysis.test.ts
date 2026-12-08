@@ -213,3 +213,21 @@ describe('VA-B1: analysis with no church', () => {
     expect(rec.calls.solve.length + rec.calls.matrix).toBe(0);
   });
 });
+
+// SG-3 characterisation: pins today's skip-pair order and detour numbers before the matrix helper is shared with Suggest.
+describe('SG-3 skip matrix (characterisation)', () => {
+  it('one matrix call per car with the skip pairs church→next and previous→church, mapped back onto each stop', async () => {
+    const rec = recordingRouting(stubRouting({
+      solve: async (p) => ({ skipped: [], routes: [{ vehicle: 0, stops: p.stops.map((_, i) => i), legsSec: [600, 300, 900], totalSec: 1800, polyline: null, legPolylines: [] }] }),
+      matrix: async (pairs) => pairs.map((_, i) => (i === 0 ? 400 : 1000)),
+    }));
+    const f = await busFixture({ routing: rec.provider });
+    const van = await f.car('Van', 8, ['L1', 'L2']);
+    await f.svc.moveRider(f.admin, (await f.rider('s1')).id, { runVehicleId: van });
+    await f.svc.moveRider(f.admin, (await f.rider('s2')).id, { runVehicleId: van });
+    const a = await f.svc.analysis(f.ctx('oversight'));
+    expect(rec.calls.matrixCalls.map((ps) => ps.map((p) => [p.from.placeId, p.to.placeId]))).toEqual([[['fake:church', 'fake:s2'], ['fake:s1', 'fake:church']]]);
+    // Jess: 600+300−400 = 500s = 8 min; Sam: 300+900−1000 = 200s = 3 min
+    expect(a.cars[0]!.riders.map((r) => [r.name, r.detourMin])).toEqual([['Jess Tranfake', 8], ['Sam Odefake', 3]]);
+  });
+});
