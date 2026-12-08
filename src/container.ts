@@ -304,7 +304,7 @@ export async function buildContainer(): Promise<Container> {
   ]);
 
   // ----- Services -----
-  const auth = makeAuthService(users);
+  const auth = makeAuthService(users, { settings });
   const dnc = makeDnc({ link, intake: intakeRepo, students, settings, // L5 (S7): a matched new person reads waiting until a mark
     newPeople: { waitingStudentIds: async () => new Set(await newPeopleRepo.matchedStudentIds()) } }); // R1/L2: one shared contact-state cache for every student read
   const student = makeStudentService(students, settings, connections, prayers, dnc,
