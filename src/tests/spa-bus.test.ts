@@ -2617,7 +2617,7 @@ describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
 });
 
 // S1 (bus simplify, L0-6): one address-confirm sheet; later lanes append their callers to S1_CALLERS.
-const S1_CALLERS = ['_busLiftAsk'];
+const S1_CALLERS = ['_busLiftAsk', '_busSearchAdd', 'busSaveNewStudent'];
 // Students-tab adds Lane A deletes; until then they post a rider with an address of their own.
 const LEGACY_RIDER_POSTS = ['busSavePast', 'busAdd', 'busBulkSave', 'busSaveNewPerson'];
 describe('S1 address confirm', () => {
@@ -2818,8 +2818,8 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
     eligibility: { female: true, male: true, unknown: false }, needsFemaleLeader: false, noLog: false, ...o });
   const stu = (id: string, name: string, o: Record<string, unknown> = {}) => ({ id, name, grade: 9, gender: 'male', address: 'Mansfield', runVehicleId: 'rv1', consent: { year: 2026, current: true }, ...o });
   const mk = (view: Record<string, unknown>, o: { suburbs?: boolean; consentOn?: boolean; store?: Record<string, string> | 'throw' } = {}) => loadFns(
-    ['_busBoardHtml', '_busBlockHtml', '_busKChip', '_busShortName', '_busCarWarns', '_busWarnText', '_busSuburbsOn', 'busToggleSuburbs', 'busChipTap', '_busChipOrder', '_busSuburb', '_busSummaryHtml', '_busCarColour', 'esc'],
-    `const BUS = { view: ${JSON.stringify({ run: { readOnly: false }, busCharter: false, summary: { students: 0, needCar: 0, seatsLeft: 0 }, ...view })}, suburbs: ${o.suburbs === undefined ? 'undefined' : o.suburbs} };
+    ['_busBoardHtml', '_busBlockHtml', '_busKChip', '_busShortName', '_busCarWarns', '_busWarnText', '_busSuburbsOn', 'busToggleSuburbs', 'busChipTap', '_busChipOrder', '_busSuburb', '_busSummaryHtml', '_busCarColour', '_busSearchBoxHtml', '_busHitsHtml', 'esc'],
+    `const BUS = { search: '', hits: [], view: ${JSON.stringify({ run: { readOnly: false }, busCharter: false, summary: { students: 0, needCar: 0, seatsLeft: 0 }, ...view })}, suburbs: ${o.suburbs === undefined ? 'undefined' : o.suburbs} };
      const BUS_CAR_COLOURS = ['#2563eb', '#db2777', '#059669'];
      const __store = ${JSON.stringify(o.store === 'throw' ? {} : o.store || {})}; let __renders = 0, __modal = '';
      const localStorage = ${o.store === 'throw' ? '{ getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } }' : '{ getItem: (k) => (k in __store ? __store[k] : null), setItem: (k, v) => { __store[k] = v; } }'};
@@ -2922,5 +2922,90 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
   it('a chip tap on a finished night opens nothing', () => {
     const f = mk({ run: { readOnly: true }, vehicles: [car()], riders: [stu('r1', 'Eli Wells')] }); f.busChipTap('r1');
     expect(f.__s().modal).toBe('');
+  });
+});
+
+// A-18 (bus simplify): search and add through the one confirm sheet (BB-3, AL-3, AL-5).
+describe('Board search and add (BB-3, AL-3, AL-5)', () => {
+  const hit = (o: Record<string, unknown> = {}) => ({ kind: 'student', id: 's1', studentId: 's1', name: 'Zara Kay', grade: 9, gender: 'female', suburb: 'Mansfield', ...o });
+  const mk = (search: string, hits: unknown[], o: { searching?: boolean; err?: string | null; fail?: boolean } = {}) => loadFns(
+    ['busSearch', '_busHitsHtml', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml', '_busShortName', 'busNewStudent', 'busSaveNewStudent', 'esc'],
+    `const BUS = { search: ${JSON.stringify(search)}, hits: ${JSON.stringify(hits)}, searching: ${!!o.searching}, searchErr: ${JSON.stringify(o.err || null)} };
+     let __gets = [], __confirm = [], __posts = [], __modal = '', __toasts = [], __cleared = 0; const __els = { 'bus-hits': { innerHTML: '' }, 'bus-q': { value: 'x' } };
+     const document = { getElementById: (id) => __els[id] || null };
+     function _serviceDayName() { return 'Friday'; } function icS(n) { return '<i ' + n + '>'; }
+     async function _busGet(p, q) { __gets.push([p, q]); if (${!!o.fail}) throw new Error('offline <b>'); return ${JSON.stringify(hits)}; }
+     function _busAddrConfirm(who, name) { __confirm.push([who, name]); } function _busBlockWrite() { return false; } function toast(m) { __toasts.push(m); }
+     function modal(h) { __modal = h; } function closeModal() { __cleared++; } function _gradeWord() { return 'Year'; } function _busQs() { return 'now=N'; }
+     const API = { post: async (u, b) => { __posts.push([u, b]); return { id: 'g1', name: 'Mia Quill' }; } };
+     function busy(btn, work) { return Promise.resolve().then(work); } function busPickGender() {}
+     function __s() { return { gets: __gets, confirm: __confirm, posts: __posts, modal: __modal, toasts: __toasts, hitsEl: __els['bus-hits'].innerHTML, q: __els['bus-q'].value, search: BUS.search, hits: BUS.hits, err: BUS.searchErr }; }
+     let _busSearchT = null, _busNsGender = null;`,
+    ['busSearch', '_busHitsHtml', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml', 'busNewStudent', 'busSaveNewStudent', '__s']);
+  it('the search box wording, and a hit shows name, grade, gender and suburb', () => {
+    const f = mk('zar', [hit()]);
+    expect(f._busSearchBoxHtml()).toContain('Search a student to add a lift');
+    const h = f._busHitsHtml();
+    expect(h).toContain('Zara Kay'); expect(h).toContain('Y9'); expect(h).toContain('Girl · Mansfield');
+    expect(h).toContain('_busSearchAdd(0)');
+  });
+  it('recent riders come first, "Rode 3 Fridays ago" / "Rode 1 Friday ago", none for no ride', () => {
+    const f = mk('a', []);
+    expect(f._busRodeText({ rodeWeeks: 3 })).toBe('Rode 3 Fridays ago'); expect(f._busRodeText({ rodeWeeks: 1 })).toBe('Rode 1 Friday ago');
+    expect(f._busRodeText({})).toBe(''); expect(f._busRodeText({ rodeWeeks: 0 })).toBe(''); expect(f._busRodeText(null)).toBe('');
+    const g = mk('ab', [hit({ name: 'Old Hand', id: 's9', studentId: 's9' }), hit({ name: 'Rode Two', rodeWeeks: 2 }), hit({ name: 'Rode One', rodeWeeks: 1 })]);
+    const h = g._busHitsHtml();
+    expect(h.indexOf('Rode One')).toBeLessThan(h.indexOf('Rode Two'));
+    expect(h.indexOf('Rode Two')).toBeLessThan(h.indexOf('Old Hand'));
+    expect(h).toContain('_busSearchAdd(0)'); // the index still points at the original BUS.hits slot
+  });
+  it('the last row is "+ New student"; it is there on an error and while searching, and not under 2 characters', () => {
+    expect(mk('zar', [hit()])._busHitsHtml()).toMatch(/busNewStudent\(\)[\s\S]*New student/);
+    expect(mk('zar', [], { err: 'No network' })._busHitsHtml()).toContain('New student');
+    expect(mk('zar', [], { searching: true })._busHitsHtml()).toContain('New student');
+    expect(mk('z', [hit()])._busHitsHtml()).toBe('');
+    expect(mk('', [])._busHitsHtml()).toBe('');
+    expect(mk('zar', [], { err: '<img src=x>' })._busHitsHtml()).not.toContain('<img');
+  });
+  it('empty and 1-character queries make no call; 2+ makes one, after the debounce', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = mk('', [hit()]);
+      f.busSearch(''); f.busSearch('z'); f.busSearch('  z '); await vi.advanceTimersByTimeAsync(400);
+      expect(f.__s().gets).toEqual([]);
+      f.busSearch('za'); f.busSearch('zar'); await vi.advanceTimersByTimeAsync(400);
+      expect(f.__s().gets).toEqual([['/bus/search', 'q=zar']]);
+      expect(f.__s().hitsEl).toContain('Zara Kay');
+    } finally { vi.useRealTimers(); }
+  });
+  it('a failed search shows the error (escaped) and keeps New student', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = mk('', [hit()], { fail: true });
+      f.busSearch('zar'); await vi.advanceTimersByTimeAsync(400);
+      expect(f.__s().hitsEl).toContain('offline &lt;b&gt;'); expect(f.__s().hitsEl).toContain('New student');
+      expect(f.__s().hits).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+  it('a tapped student hit calls _busAddrConfirm with the id and the short name; a guest hit uses guestId; the search is cleared', () => {
+    const f = mk('zar', [hit(), hit({ kind: 'guest', id: 'g7', guestId: 'g7', studentId: undefined, name: 'Walk Inn' })]);
+    f._busSearchAdd(0);
+    expect(f.__s().confirm).toEqual([[{ studentId: 's1' }, 'Zara K']]);
+    expect(f.__s().search).toBe(''); expect(f.__s().hits).toEqual([]); expect(f.__s().q).toBe(''); expect(f.__s().hitsEl).toBe('');
+    const g = mk('wal', [hit({ kind: 'guest', id: 'g7', guestId: 'g7', studentId: undefined, name: 'Walk Inn' })]);
+    g._busSearchAdd(0); expect(g.__s().confirm).toEqual([[{ guestId: 'g7' }, 'Walk I']]);
+    const h = mk('x', []); expect(() => h._busSearchAdd(5)).not.toThrow(); expect(h.__s().confirm).toEqual([]);
+  });
+  it('+ New student: name, gender and grade are needed; it posts a guest only (never /bus/riders), then opens the confirm sheet on the guest', async () => {
+    const f = mk('mia quill', []);
+    f.busNewStudent(); expect(f.__s().modal).toContain('New student'); expect(f.__s().modal).toContain('value="mia"'); expect(f.__s().modal).toContain('value="quill"');
+    // the sandbox has no form fields, so the empty-name guard is what runs here
+    await f.busSaveNewStudent({ getAttribute: () => null });
+    expect(f.__s().toasts).toEqual(['Name and gender are needed']); expect(f.__s().posts).toEqual([]);
+    const src = extractFn(loadIndexHtml(), 'busSaveNewStudent');
+    expect(src).toContain("'/bus/guests?'"); expect(src).not.toContain('/bus/riders'); expect(src).toContain('_busAddrConfirm({ guestId: g.id }');
+  });
+  it('the Board has no other path that adds a student: no /bus/riders post outside _busAddrConfirm in the new search code', () => {
+    for (const n of ['busSearch', '_busHitsHtml', '_busSearchAdd', 'busNewStudent', 'busSaveNewStudent']) expect(extractFn(loadIndexHtml(), n), n).not.toMatch(/\/bus\/riders/);
   });
 });
