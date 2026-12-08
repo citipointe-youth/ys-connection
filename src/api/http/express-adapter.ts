@@ -4,6 +4,7 @@ import { env, readLinkSyncToken } from '../../config/env';
 import { isProductionEnv } from '../../config/is-production';
 import { RawResponse, type Route, type HttpRequest } from './types';
 import type { AuthService } from '../../services/auth.service';
+import { isDoor } from '../../services/access-control';
 import { resolveContext } from '../middleware/auth.middleware';
 import { errorResponse } from '../middleware/error.middleware';
 import { categoryForCode, type ErrorLogService } from '../../services/error-log.service';
@@ -195,7 +196,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           ctx = await resolveContext(req.headers['authorization'], authService, route.auth);
           if (route.auth && !ctx) throw new UnauthorizedError();
           if (ctx?.mustChangePassword && !route.allowMustChangePassword) throw new MustChangePasswordError();
-          if (route.auth && ctx?.role === 'checkin') { // the public routes (auth: false) have no session to fence
+          if (route.auth && ctx && isDoor(ctx)) { // the public routes (auth: false) have no session to fence
             if (!route.allowCheckin) throw new ForbiddenError();
             ctx = withDoorName(ctx, req.headers['x-door-name'], route);
           }

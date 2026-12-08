@@ -7,7 +7,7 @@ import { AppError, BadRequestError, ModuleDisabledError, NotFoundError } from '.
 import type { IUnsentRepository, UnsentReason } from '../repositories/interfaces/unsent.repository';
 import { decryptField, encryptField } from '../utils/field-crypto';
 import { RateLimiter } from '../utils/rate-limiter';
-import { assertCan, canUseNewYouth } from './access-control';
+import { assertCan, canUseNewYouth, isDoor } from './access-control';
 import { gradeRange, type ElvantoConfig } from '../core/ministry-config';
 import * as EF from './elvanto-forms';
 import type { ErrorLogService } from './error-log.service';
@@ -229,7 +229,7 @@ export function makeNewYouthService(
       const elv = settings.ministryConfig.elvanto;
 
       // CI-R7: the door login cannot type another person's name as the host; the adapter already made displayName "<door name> (check-in login)".
-      const body = actor.role === 'checkin' && input && typeof input === 'object' ? { ...input, host: actor.displayName } : input;
+      const body = isDoor(actor) && input && typeof input === 'object' ? { ...input, host: actor.displayName } : input;
       const parsed = Schema.safeParse(body);
       if (!parsed.success) {
         const field = String(parsed.error.issues[0]?.path[0] ?? 'request');

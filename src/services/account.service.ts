@@ -3,7 +3,7 @@ import { HIDDEN_CHARS } from '../core/validation/text';
 import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
-import { assertCan, can } from './access-control';
+import { assertCan, can, isDoor } from './access-control';
 import type { IUserRepository, ISettingsRepository, INoticeRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
@@ -228,7 +228,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (!existing) throw new NotFoundError('User not found');
       // CI-A3: the door login (a shared login on a shared phone) never changes its own password, even with the flag set:
       // it must not mint a 12 h token or lock the door out. An admin changes it.
-      if (existing.role === 'checkin' || (existing.role === 'quad' && !existing.mustChangePassword)) {
+      if (isDoor(existing) || (existing.role === 'quad' && !existing.mustChangePassword)) {
         throw new AppError('SHARED_PASSWORD', 'Ask an admin or oversight to change this shared password.', 403);
       }
       if (!existing.passwordHash || !(await verifyPassword(currentPassword, existing.passwordHash))) {

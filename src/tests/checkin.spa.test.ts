@@ -109,7 +109,7 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
   });
   it('the API wrapper adds X-Door-Name (URI-encoded) for the checkin role only', () => {
     const m = HTML.match(/const hdr = \(dn\) => \{[\s\S]*?\n(?=  const _del)/)![0];
-    const run = (user: unknown, dn?: string) => new Function('S', '_doorName', '_t', `${m}; return hdr(${dn === undefined ? '' : JSON.stringify(dn)});`)({ user }, () => 'Sample T', 'tok');
+    const run = (user: unknown, dn?: string) => new Function('S', '_doorName', '_t', `${extractFn(HTML, '_isDoor')}; ${m}; return hdr(${dn === undefined ? '' : JSON.stringify(dn)});`)({ user }, () => 'Sample T', 'tok');
     expect(run({ role: 'checkin' })['X-Door-Name']).toBe('Sample%20T');
     expect(run({ role: 'checkin' }, 'Sämple H')['X-Door-Name']).toBe(encodeURIComponent('Sämple H'));
     expect(run({ role: 'leader' })['X-Door-Name']).toBeUndefined();
@@ -122,7 +122,7 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
       var _deviceId = () => 'd1'; var _deviceLabel = () => 'iPhone'; var navigator = { userAgent: 'x' };
       var _lkQSet = (q) => { globalThis.__q = q; }; var _lkQGet = () => globalThis.__q; var _lkRefreshView = () => {}; var _lkSchedule = () => {};
       var API = { post: (p, b, t, q, k, dn) => { globalThis.__posts.push({ body: b, dn }); return Promise.resolve({ results: [] }); } };`;
-    const f = loadFns(['_lkPush', '_lkFlush'], prelude);
+    const f = loadFns(['_lkPush', '_lkFlush', '_isDoor'], prelude);
     (globalThis as any).__posts = posts; (globalThis as any).__q = [];
     (globalThis as any).__now = 'Sample T'; f._lkPush({ kind: 'action', id: 'a1', type: 'checkIn', payload: {} });
     (globalThis as any).__now = 'Sam K'; f._lkPush({ kind: 'action', id: 'a2', type: 'checkIn', payload: {} });
@@ -179,19 +179,19 @@ describe('B-14 signed-in list, student row, new person host (CI-R5, CI-R7)', () 
     expect(q.action).not.toHaveProperty('at');
   });
   it('_nyHost is the door name for checkin with no "I am" picker; leaders unchanged', () => {
-    const f = loadFns(['_nyHost', '_nyHostHtml'], `var esc = (s) => String(s); var S = { user: { role: 'checkin' } }; var _doorName = () => 'Sample T'; var _lkMyName = () => 'Real Leader';
+    const f = loadFns(['_nyHost', '_nyHostHtml', '_isDoor'], `var esc = (s) => String(s); var S = { user: { role: 'checkin' } }; var _doorName = () => 'Sample T'; var _lkMyName = () => 'Real Leader';
       var getMyLeaderId = () => null;`);
     expect(f._nyHost()).toBe('Sample T');
     const h = f._nyHostHtml();
     expect(h).toContain('Host: Sample T');
     expect(h).not.toContain('_nyPickHost');
-    const g = loadFns(['_nyHost'], `var S = { user: { role: 'leader', displayName: 'Lee' } }; var _doorName = () => 'Sample T'; var _lkMyName = () => 'Real Leader'; var getMyLeaderId = () => 'L1';`);
+    const g = loadFns(['_nyHost', '_isDoor'], `var S = { user: { role: 'leader', displayName: 'Lee' } }; var _doorName = () => 'Sample T'; var _lkMyName = () => 'Real Leader'; var getMyLeaderId = () => 'L1';`);
     expect(g._nyHost()).toBe('Real Leader');
   });
   it('getMyLeaderId is null for the door login whatever the device remembers', () => {
-    const f = loadFns(['getMyLeaderId'], `var S = { user: { role: 'checkin' } }; var localStorage = { getItem: () => 'L-old' };`);
+    const f = loadFns(['getMyLeaderId', '_isDoor'], `var S = { user: { role: 'checkin' } }; var localStorage = { getItem: () => 'L-old' };`);
     expect(f.getMyLeaderId()).toBeNull();
-    const g = loadFns(['getMyLeaderId'], `var S = { user: { role: 'quad' } }; var localStorage = { getItem: () => 'L-old' };`);
+    const g = loadFns(['getMyLeaderId', '_isDoor'], `var S = { user: { role: 'quad' } }; var localStorage = { getItem: () => 'L-old' };`);
     expect(g.getMyLeaderId()).toBe('L-old');
   });
   it('newPersonEarly on/off: the form logic is the leaders\' (_nyEarlyOn reads the setting only, not the role)', () => {

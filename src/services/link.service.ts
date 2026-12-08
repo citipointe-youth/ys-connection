@@ -37,7 +37,7 @@ import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import { checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, revertRefusedMarks } from './link-intake.service';
 import {
-  can, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
+  can, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
 import {
@@ -523,7 +523,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   }
   const leaderName = async (c: Ctx, id: string | null) => (id ? (await c.leaders()).find((l) => l.id === id)?.fullName ?? null : null);
   /** CI-W2: a cancel / undo row names the "I am" leader; the door login has none, so its row carries the door name instead of null. */
-  const whoName = async (c: Ctx, id: string | null) => (await leaderName(c, id)) ?? (c.actor.role === 'checkin' ? c.actor.displayName : null);
+  const whoName = async (c: Ctx, id: string | null) => (await leaderName(c, id)) ?? (isDoor(c.actor) ? c.actor.displayName : null);
 
   /** "I am" (spec §2.2): a junior leader login always uses its bound leader; required for the three note types.
    *  F1 (review 2026-10-16): every other login may only act as a leader inside leaderInScope — the same rule as the
@@ -699,7 +699,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     let personId: string | null = null;
     let svc: LinkServiceRow | undefined;
     if (it.type === 'checkIn' || it.type === 'checkOut' || it.type === 'firstTimerCheckIn') {
-      svc = pickList(services, c.today).find((s) => s.serviceTimeId === p.serviceTimeId && (c.actor.role !== 'checkin' || s.ymd === c.today)); // CI-7: the door login writes for tonight only
+      svc = pickList(services, c.today).find((s) => s.serviceTimeId === p.serviceTimeId && (!isDoor(c.actor) || s.ymd === c.today)); // CI-7: the door login writes for tonight only
       if (!svc) throw new BadRequestError('Pick a service from the list.');
       if ('serviceId' in p && p.serviceId !== svc.serviceId) throw new BadRequestError('Pick a service from the list.');
       serviceDate = svc.ymd;
@@ -713,7 +713,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         else if (pushed) Object.assign(tgt, { kind: 'person', id: pushed.personId, name: `${pushed.firstName ?? ''} ${pushed.lastName ?? ''}`.trim() || null });
         if (!pushed && (!r || !r.active)) throw new BadRequestError('This person is not on the list. Reload.');
         // CI-9: the door login never checks a leader in or out (a roster leader, or one pushed by name alone from a leaders room).
-        if (c.actor.role === 'checkin' && ((r && r.kind === 'leader') || (pushed && /leader/i.test(svc.rooms.find((x) => x.id === pushed.roomId)?.name ?? ''))))
+        if (isDoor(c.actor) && ((r && r.kind === 'leader') || (pushed && /leader/i.test(svc.rooms.find((x) => x.id === pushed.roomId)?.name ?? ''))))
           throw new ForbiddenError('Leaders check in on their own phones.');
         // APP-31 (after APP-10): a parent or other adult is never checked in to the youth service; a check-out is
         // still allowed so an existing check-in can be undone.
@@ -1120,7 +1120,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const c = context(actor, await gate(actor, ['checkin', 'lifegroupReport'])); // T10: the report form picks its service here
       const one = typeof serviceTimeId === 'string' && serviceTimeId !== '';
       // CI-7: the door login sees tonight's service only, so every other id (last week's, an unknown one) is the same 403.
-      const doorLogin = actor.role === 'checkin';
+      const doorLogin = isDoor(actor);
       const services = (await c.services()).filter((s) => !doorLogin || s.ymd === c.today);
       const svc = one ? services.find((s) => s.serviceTimeId === serviceTimeId) : undefined;
       if (one && !svc) throw doorLogin ? new ForbiddenError('Check-in is for tonight only.') : new BadRequestError('Pick a service from the list.');
@@ -1171,7 +1171,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     },
 
     async listActions(actor, q) {
-      const c = context(actor, await gate(actor, (q as { type?: unknown } | undefined)?.type === 'phoneEdit' && actor.role !== 'checkin' ? 'phone' : 'any')); // L2 T19: own phone edits (createdBy below)
+      const c = context(actor, await gate(actor, (q as { type?: unknown } | undefined)?.type === 'phoneEdit' && !isDoor(actor) ? 'phone' : 'any')); // L2 T19: own phone edits (createdBy below)
       const Q = z.object({ ids: z.union([z.string(), z.array(z.string())]).optional(), serviceDate: Ymd.optional(),
         type: z.enum(ACTION_TYPES).optional(), status: z.literal('unclear').optional() }); // CY-A1: the admin card's unclear rows, any date
       const f = Q.parse(q ?? {});
@@ -1190,7 +1190,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         // B17: and every first-timer, for the "waiting over 1 hour" list (the name is the payload's own).
         for (const r of rows) if (r.status === 'unclear' || r.type === 'firstTimerCheckIn') names.set(r.id, (await targetOf(c, r)).name);
       }
-      const doorLogin = actor.role === 'checkin'; // CI-7: tonight's rows only, and no names of who did what
+      const doorLogin = isDoor(actor); // CI-7: tonight's rows only, and no names of who did what
       return rows.filter((r) => r.type !== 'recheck' && (!doorLogin || r.serviceDate === c.today)).map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
         ...(c.admin ? { detail: r.detail } : {}), createdAt: r.createdAt, resultAt: r.resultAt,
         ...(doorLogin ? {} : { leaderName: r.leaderName, login: logins.get(r.createdBy) ?? '' }), hasNote: r.hasNote === true, ...(names.has(r.id) ? { name: names.get(r.id) } : {}),
@@ -1201,7 +1201,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     async batch(actor, body) {
       // T10: each action item is checked against its own module; L2 T19: a batch of phone edits only needs no link module.
       const items0 = (body as { items?: unknown } | null)?.items;
-      const phoneOnly = actor.role !== 'checkin' && Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
+      const phoneOnly = !isDoor(actor) && Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
       const c = context(actor, await gate(actor, phoneOnly ? 'phone' : 'any'));
       const parsed = BatchBody.safeParse(body); // only a bad envelope fails the whole call
       if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400, { details: parsed.error.errors });
@@ -1230,7 +1230,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         }
         const it = pi.data;
         // CI-2: the door login's fence, before anything is read or written (an identity item carries leader ids).
-        if (c.actor.role === 'checkin' && (it.kind === 'identity' || (it.kind === 'action' && !DOOR_TYPES.includes(it.type)))) {
+        if (isDoor(c.actor) && (it.kind === 'identity' || (it.kind === 'action' && !DOOR_TYPES.includes(it.type)))) {
           results.push(refused(it.id, it.kind, new ForbiddenError('This login cannot do that.')));
           continue;
         }
