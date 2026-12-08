@@ -3,6 +3,10 @@
 import { describe, it, expect } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { busFixture } from './helpers/bus-fixtures';
+import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
+import { addDays } from '../services/bus-logic';
+import { serviceDay } from '../services/link-rules';
+import { generateId } from '../utils/id';
 import { mergeMinistryConfig } from '../core/ministry-config';
 import { createApp } from '../api/http/express-adapter';
 import { buildContainer } from '../container';
@@ -58,5 +62,28 @@ describe('CI-4 bus:lift', () => {
     for (const role of ['leader', 'quad', 'oversight', 'admin']) {
       expect(Array.isArray(await w.svc.autocomplete(w.ctx(role), '1 Sample', 'sess-1')), role).toBe(true);
     }
+  });
+});
+
+describe('CI-R6 the post-check-in prompt still fires for the door login (12.2)', () => {
+  it('a checkin check-in of a recent rider: POST /bus/lift {personId, claim} answers ask: true, once', async () => {
+    const TONIGHT = '2026-10-09', server = serviceDay(new Date(), 'Australia/Brisbane');
+    const link = new InMemoryLinkRepository();
+    await link.addRoster([{ personId: 'p1', firstName: 'Casey', lastName: 'Sample', gender: null, grade: 9, kind: 'student' as const }]);
+    await link.setMatches([{ personId: 'p1', studentId: 's1', match: 'manual' as const }]);
+    const f = await busFixture({ link });
+    const { run } = await f.bus.insertRunIfAbsent({ id: generateId(), serviceDate: addDays(TONIGHT, -7), version: 0, availablePoolLeaderIds: [], lockBy: null, lockUntil: null,
+      lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: '2026-01-01T00:00:00.000Z' });
+    await f.bus.saveRunRider({ id: generateId(), runId: run.id, studentId: 's1', guestId: null, addressId: null, runVehicleId: null, stopOrder: null, pinned: false, addedBy: 'x',
+      addedAt: '2026-01-01T00:00:00.000Z', snapName: 'Casey Sample', snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null, droppedAt: null, droppedBy: null,
+      notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
+    // the door check-in lands (mirrored on the phone night and the server day, as the other door tests do)
+    await link.replaceMirror('services', [TONIGHT, server].map((ymd, i) => ({ serviceTimeId: `st${i}`, serviceId: `sv${i}`, name: 'Youth', startsAt: `${ymd}T09:00:00.000Z`, ymd, rooms: [],
+      checkedIn: [{ personId: 'p1', roomId: 'r1' }] })) as never, { takenAt: '2026-10-09T08:00:00.000Z', consoleId: 'c1' });
+    const door = { ...f.ctx('checkin', null), actor: { ...f.ctx('checkin').actor, leaderId: null } } as BusCtx;
+    expect((await f.svc.liftCandidates(door)).personIds).toContain('p1');
+    expect(await f.svc.lift(door, { personId: 'p1', claim: 'tab-aaaa1111' })).toEqual({ ask: true });
+    expect(await f.svc.lift(door, { personId: 'p1', claim: 'tab-aaaa1111' })).toEqual({ ask: true }); // a lost reply asks again
+    expect(await f.svc.lift(door, { personId: 'p1', claim: 'tab-bbbb2222' })).toEqual({ ask: false }); // another phone: no second ask
   });
 });

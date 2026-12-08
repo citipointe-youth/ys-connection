@@ -2740,7 +2740,7 @@ describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
 });
 
 // S1 (bus simplify, L0-6): one address-confirm sheet; later lanes append their callers to S1_CALLERS.
-const S1_CALLERS = ['_busLiftAsk'];
+const S1_CALLERS = ['_busLiftAsk', '_lkDropHome']; // B-15: the door's Request drop home
 // Students-tab adds Lane A deletes; until then they post a rider with an address of their own.
 const LEGACY_RIDER_POSTS = ['busSavePast', 'busAdd', 'busBulkSave', 'busSaveNewPerson'];
 describe('S1 address confirm', () => {
@@ -2760,7 +2760,7 @@ describe('S1 address confirm', () => {
     const hits: string[] = [];
     for (const n of fnNames) {
       const body = stripComments(extractFn(html, n));
-      if (/API\.post\(\s*'\/bus\/lift/.test(body) && !['_busAddrConfirm', '_busLiftAsk'].includes(n)) hits.push(n);
+      if (/API\.post\(\s*'\/bus\/lift/.test(body) && !['_busAddrConfirm', '_busLiftAsk', '_lkDropUndo'].includes(n)) hits.push(n); // _lkDropUndo (B-15, CI-10): the door's Undo posts {undo:true}, never an add
       if (/(API\.post\(|_busSend\('POST',)\s*'\/bus\/riders[?']/.test(body) && n !== '_busAddrConfirm' && !LEGACY_RIDER_POSTS.includes(n)) hits.push(n);
     }
     expect(hits).toEqual([]);
