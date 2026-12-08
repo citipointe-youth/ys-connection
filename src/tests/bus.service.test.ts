@@ -238,7 +238,7 @@ describe('own-car newRiders (junior leader, bus:use only, 2026-10-07)', () => {
     const { bus, students, leaders, settings, ctx, svc: admin } = await setup();
     await admin.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
     const conns = new InMemoryConnectionRepository(); await conns.init();
-    const svc = makeBusService(bus, students, leaders, settings, undefined, conns);
+    const svc = makeBusService(bus, students, leaders, settings);
     expect(await svc.search(juniorLeaderCtx(), 'tran')).toHaveLength(1); // PM-3: any login finds any student
     await conns.save({ id: 'c1', studentId: 's1', leaderId: 'L1', assignedByRole: 'admin', createdAt: '2026-01-01T00:00:00.000Z' });
     const hits = await svc.search(juniorLeaderCtx(), 'tran');

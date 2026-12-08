@@ -14,7 +14,7 @@ const form = (over: Partial<BusConsentForm>): BusConsentForm => ({ id: 'f1', sub
 async function withLink() {
   const t = await setup();
   const link = new InMemoryLinkRepository();
-  const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, t.connections, undefined, { link });
+  const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, undefined, { link });
   return { ...t, svc, link };
 }
 const juniorOf = (t: Awaited<ReturnType<typeof withLink>>) => ({ ...t.ctx('leader'), actor: { ...t.ctx('leader').actor, leaderId: 'L1' } });
@@ -169,7 +169,7 @@ describe('DNC on consent details', () => {
     const dnc = { forActor: async () => <T extends object>(o: T, id: string | null | undefined) =>
       ({ ...o, dnc: id === 's1', contact: id === 's1' ? 'dnc' : 'unmarked', ...(id === 's1' && 'parentPhone' in o ? { parentPhone: null } : {}) }) as T & { dnc: boolean; contact: ContactState },
       ids: async () => new Set<string>(), contact: async () => { throw new Error('unused'); }, phonesFor: async () => false, ncMap: async () => new Map(), category: async () => null } satisfies Dnc;
-    const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, undefined, dnc, { link: new InMemoryLinkRepository() });
+    const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, dnc, { link: new InMemoryLinkRepository() });
     await t.bus.upsertConsentForms([form({})]);
     await svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
     const c = (await svc.getRun(t.ctx('quad'))).riders[0]!.consent; // PM-4: no details on the Board at all, DNC or not

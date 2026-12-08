@@ -174,7 +174,7 @@ describe('R1 DNC strip: bus My car', () => {
     const w = await world();
     const bus = new InMemoryBusRepository(); await bus.init();
     await w.settings.updateSettings({ ministryConfig: mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { busMinistry: true } }) });
-    const svc = makeBusService(bus, w.students, w.leaders, w.settings, undefined, w.conns, w.dnc);
+    const svc = makeBusService(bus, w.students, w.leaders, w.settings, undefined, w.dnc);
     const ctx = (role: string): BusCtx => ({ actor: actor(role), asLeaderId: 'L1', localNow: '2026-10-09T19:00' });
     const car = await svc.saveVehicle(ctx('admin'), { name: 'Big Bus', seats: 8, endsAt: 'church' });
     const rvId = (await svc.getRun(ctx('admin'))).vehicles.find((v) => v.vehicleId === car.id)!.id;
