@@ -8,7 +8,7 @@ import { ID_CHECK_SECTIONS } from '../core/id-check-questions';
 const HTML = loadIndexHtml();
 const FNS = ['esc', '_icJs', '_icDraftDropIf', '_icLetGo', '_icWaitFlying', '_icSectionTitle', '_icLastTime', '_icMine', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icEd', '_icAnswered', '_icHasContent',
   '_icNew', '_icEdit', '_autosaveLine', '_icStatusText', '_icEditHtml', 'renderIdCheckEdit', '_icTouch', '_icSet', '_icAns', '_icAsk', '_icNote', '_icSchedule',
-  '_icPaint', '_icFlush', '_icPick', '_icGiftOpen', '_icGiftInner', '_icGiftPaintAll', '_icGiftName', '_icGifts', '_icPicksText', '_icLastLine', '_icGiftTags', '_icFinish', '_icClose', '_icWire', '_icResendDrafts', '_icClearLocal', '_icLogout', '_logoutLostText'];
+  '_icPaint', '_icFlush', '_icPick', '_icGiftOpen', '_icGiftInner', '_icGiftPaintAll', '_icGiftName', '_icGifts', '_icPicksText', '_icLastLine', '_icGiftGrp', '_icGiftTags', '_icFinish', '_icClose', '_icWire', '_icResendDrafts', '_icClearLocal', '_icLogout', '_logoutLostText'];
 const CONSTS = ['_IC', '_IC_BTN', '_IC_BACKOFF', '_IC_GIFTQ'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 const BANK = [{ key: 'faith', title: 'FAITH', subtitle: 'their walk with God', questions: [{ key: 'faith01', text: 'How is it going?' }, { key: 'faith02', text: 'Old question', retired: true }] }];

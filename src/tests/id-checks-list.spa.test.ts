@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icQuadsOf', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icQuadsOf', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
@@ -130,6 +130,12 @@ describe('_icOpenLeader', () => {
     expect(r.toasts).toEqual(['Notes need a tick for you. Ask the admin.']);
     expect(r.gos).toEqual([]);
     expect(r.calls).toEqual([]);
+    expect(r.f._IC.leaderId).toBeNull();
+  });
+  it('an id missing from the rows is treated as locked (fails closed)', () => {
+    const r = run([ov({ id: 'a' })], 'nope');
+    expect(r.toasts).toEqual(['Notes need a tick for you. Ask the admin.']);
+    expect(r.gos).toEqual([]);
     expect(r.f._IC.leaderId).toBeNull();
   });
   it('a ticked row opens the leader page', () => {

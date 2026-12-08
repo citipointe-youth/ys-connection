@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GIFTS, GIFT_KEYS, GIFT_BY_KEY, GIFT_QUESTION_ROLE, giftPicksOf } from '../core/spiritual-gifts';
+import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE, giftPicksOf } from '../core/spiritual-gifts';
 
 describe('gift list', () => {
   it('keys are unique, lowercase letters, groups valid, 20 gifts split 5/5/9/1', () => {
@@ -13,7 +13,6 @@ describe('gift list', () => {
     const n = (grp: string) => GIFTS.filter((x) => x.group === grp).length;
     expect([n('love'), n('word'), n('power'), n('other')]).toEqual([5, 5, 9, 1]);
     expect(GIFT_KEYS.size).toBe(20);
-    expect(GIFT_BY_KEY.get('other')?.group).toBe('other');
   });
   it('question roles', () => {
     expect(GIFT_QUESTION_ROLE).toEqual({ gifts01: 'primary', gifts02: 'secondary', gifts03: 'seeking' });

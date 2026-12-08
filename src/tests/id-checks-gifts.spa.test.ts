@@ -52,6 +52,13 @@ describe('_icGiftMark', () => {
   });
 });
 
+describe('_icGiftsHtml leader filter outside the group (N2)', () => {
+  it('the Showing chip still names the leader when the group hides them', () => {
+    const h = html([ovl('l1', 'Amy Sample', ['g79']), ovl('l2', 'Bob Dummyton', ['b79'])], [gl('l2', P([A]))], { group: 'g79', by: { kind: 'leader', id: 'l2' } });
+    expect(h).toContain('Showing: Bob Dummyton');
+  });
+});
+
 describe('_icGiftView', () => {
   const rows = [
     { id: 'l1', name: 'Amy', p: P([A], [], [B]) },
@@ -194,7 +201,8 @@ describe('taps and render', () => {
   it('renderIdCheckGifts fetches the gifts reply and the overview, then paints once', async () => {
     const calls: string[] = [];
     const pg: string[] = [];
-    const f = load({ _icGet: (p: string) => { calls.push(p); return Promise.resolve(data([gl('l1', P([A]))])); }, _icLoadOv: () => Promise.resolve({ leaders: [ovl('l1', 'Sample Dummyton')] }), setApp: (h: string) => pg.push(h) });
+    // like the real _icLoadOv, the stub stores the overview itself
+    const f: any = load({ _icGet: (p: string) => { calls.push(p); return Promise.resolve(data([gl('l1', P([A]))])); }, _icLoadOv: () => Promise.resolve(f._IC.ov = { leaders: [ovl('l1', 'Sample Dummyton')] }), setApp: (h: string) => pg.push(h) });
     f._IC.tab = 'gifts';
     await f.renderIdCheckGifts();
     expect(calls).toEqual(['/id-checks/gifts']);

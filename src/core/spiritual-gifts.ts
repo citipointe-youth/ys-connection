@@ -30,7 +30,6 @@ export const GIFTS: readonly GiftDef[] = [
 ];
 
 export const GIFT_KEYS: ReadonlySet<string> = new Set(GIFTS.map((x) => x.key));
-export const GIFT_BY_KEY: ReadonlyMap<string, GiftDef> = new Map(GIFTS.map((x) => [x.key, x]));
 
 /** Which gift question holds which list. */
 export const GIFT_QUESTION_ROLE = { gifts01: 'primary', gifts02: 'secondary', gifts03: 'seeking' } as const;
