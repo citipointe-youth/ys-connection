@@ -2676,7 +2676,7 @@ function _icJs(v) { return esc(JSON.stringify(String(v))); }
 // The server lists only the leaders ticked for the caller (no admin short-cut), so a login with no ticks has an empty list.
 function _icDueText(d) {
   const rows = (d && d.leaders) || [];
-  return rows.length ? String(rows.filter((r) => r.status !== 'onTrack').length) : '0 (no leaders ticked for this login)';
+  return String(rows.filter((r) => r.status !== 'onTrack').length);
 }
 function _icListHtml(data, isAdmin) {
   const rows = (data && data.leaders) || [], rh = (data && data.rhythm) || {};
@@ -4931,7 +4931,7 @@ async function _renderHomeInner(stale, fromCache) {
   // IP-Q6: the stat columns stop growing at 420 px (D6).
   // L3-10: a Junior/Senior login (quad, or oversight on one quad) sees its own name on the chips row; every other login keeps the bare hero.
   const gsb = _gsBar('home');
-  const heroName = _quadOf(u) ? `<div style="margin:0 0 var(--s2) auto;min-width:0;max-width:60%;flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
+  const heroName = quad ? `<div style="margin:0 0 var(--s2) auto;min-width:0;flex:0 20 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
   let body = '<div class="hero">' + (heroName ? `<div style="display:flex;align-items:flex-start;gap:8px;min-width:0"><div style="flex:1 1 auto;min-width:0">${gsb}</div>${heroName}</div>` : gsb);
   body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
     + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
@@ -8322,7 +8322,8 @@ const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SA
 let _elRows = null, _elShowIgnored = false, _elSeenAt = 0, _elOpen = '', _elFyiOpen = false;
 // C7: a "Nothing to do" line asks the admin for nothing, so it is not drawn here (the server list and the Friday email keep it).
 function _elVisible(rows, showIgnored) {
-  return (rows || []).filter(r => (showIgnored || !r.ignored) && !/^Nothing to do/.test(r.line2 || ''));
+  // C7: a plain "Nothing to do" row is hidden; one that goes on "if it repeats" stays, so a repeating fyi still surfaces.
+  return (rows || []).filter(r => (showIgnored || !r.ignored) && (!/^Nothing to do/.test(r.line2 || '') || /\bif\b/i.test(r.line2)));
 }
 function _elIsNew(r, seenAt) { return !r.ignored && Date.parse(r.lastSeen) > seenAt; }
 function _elRowHtml(r, seenAt, open) {
@@ -15847,8 +15848,8 @@ function _ikVerdictHtml(d, a) {
     if (cands.length && v.verdict === 'same' && !v.chosen && v.linked) { q = sameLine; diffs = ''; }
     else if (cands.length) {
       q = 'Someone called ' + (who || 'this person') + ' may already be in Elvanto. Is it one of these?'; diffs = '';
-      // C9: admin only, name and grade. The contract carries no grade on a candidate yet, so age stands in until it does.
-      if (S.user && S.user.role === 'admin') sub = cands.map((c) => c.name + (c.grade != null ? ' · Grade ' + c.grade : c.age != null ? ' · age ' + c.age : ''));
+      // C9 (ruled): admin only, name only, and only when the buttons do not already name the candidates ("Yes, {name}, {age}"). No grade on a candidate in the contract yet.
+      if (S.user && S.user.role === 'admin' && !opts.some((o) => by[o])) sub = cands.map((c) => c.name);
     }
     else if (different) { q = 'Elvanto linked this form to someone else. Make a new profile, or fix the link in Elvanto.'; sub = linked; }
     else if (opts.length) { q = 'Is this the same ' + first + " who's already in Elvanto?" + arch; sub = linked; }

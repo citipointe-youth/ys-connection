@@ -477,19 +477,22 @@ describe('Form Approve & Consent review (spec 2026-10-14)', () => {
     expect(t).toContain('Before this family can be saved, answer the question below.');
     expect(t).not.toMatch(/D17|is linked to|active/);
   });
-  it('L3-5 (C9): Same person? lists each candidate as name and grade (age until the contract has grade), admin login only', () => {
-    const cand = (n: number, o: any = {}) => ({ id: P(20 + n), name: 'Sample Dummyton', age: 13, archived: false, verdict: 'unsure', diff: [], ...o });
-    const d = DETAIL({ status: 'needs-you', holds: [{ role: 'student', text: 'Same person?' }],
-      verdicts: [{ role: 'student', subId: P(1), verdict: 'unsure', chosen: null, options: [P(21), P(22), 'new'], linked: null, candidates: [cand(1, { grade: 9 }), cand(2)], diff: [] }] });
-    const row = { row: { key: P(1), status: 'needs-you', title: 'Sample Dummyton' } };
-    const admin = fam(d, row);
-    expect(admin).toContain('Is it one of these?');
-    expect(admin).toContain('Sample Dummyton · Grade 9');
-    expect(admin).toContain('Sample Dummyton · age 13');
-    const e = makeEnv({ role: 'oversight' });
-    const other = strip(e.fns._ikFamilyHtml(DET(row, d), LIST(), ST(), e.fns._ikSeed(d)));
-    expect(other).not.toContain('Sample Dummyton · Grade 9');
-    expect(other).not.toContain('Sample Dummyton · age 13');
+  it('L3-5 (C9, ruled): candidate name lines only when the buttons do not name them, admin only; never an age or grade', () => {
+    const cand = (n: number) => ({ id: P(20 + n), name: 'Sample Dummyton', age: 13, archived: false, verdict: 'unsure', diff: [] }); // the real payload: no grade
+    const mk = (options: string[]) => DETAIL({ status: 'needs-you', holds: [{ role: 'student', text: 'Same person?' }],
+      verdicts: [{ role: 'student', subId: P(1), verdict: 'unsure', chosen: null, options, linked: null, candidates: [cand(1), cand(2)], diff: [] }] });
+    const verdict = (role: string, d: any) => { const e = makeEnv({ role }); return e.fns._ikVerdictHtml(d, e.fns._ikSeed(d)) as string; };
+    // buttons name them ("Yes, {name}, {age}"): no extra lines
+    const named = verdict('admin', mk([P(21), P(22), 'new']));
+    expect(named).toContain('Is it one of these?');
+    expect(named).not.toContain('ik-line');
+    expect(strip(named)).toContain('Yes, Sample Dummyton, 13');
+    // the same/new case: the buttons do not say who, so the admin gets name lines (name only)
+    const plain = verdict('admin', mk(['same', 'new']));
+    expect((plain.match(/class="ik-line"/g) || []).length).toBe(2);
+    expect(strip(plain)).toContain('Sample Dummyton');
+    expect(plain).not.toMatch(/age 13|Grade/);
+    expect(verdict('oversight', mk(['same', 'new']))).not.toContain('ik-line');
   });
   it('I9b (R2-G7): a linked-profile hold says how to fix it in Elvanto, then Refresh', () => {
     for (const text of ['Linked profile unclear', "Linked to a profile the form page doesn't confirm"]) {

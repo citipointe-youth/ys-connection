@@ -118,6 +118,8 @@ const DEDUPE_MS = 2 * 60 * 1000;
 const RETRY_STALE_MS = 10 * 60 * 1000; // RV-S-m4: an admin retry runs well under a minute; an older unfinished claim was lost
 const UA = 'Mozilla/5.0 (compatible; YS-Connection)';
 export const UNSENT_KEEP_DAYS = 14;
+/** A kept send never carries an earlier or caller-supplied reason: `detail` is only ever Elvanto's own words from this attempt. */
+const stripDetail = (input: unknown): Record<string, unknown> => { const { detail: _old, ...rest } = input as Record<string, unknown>; return rest; };
 const unsentAad = (id: string) => `newperson_unsent.payload:${id}`;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -277,7 +279,7 @@ export function makeNewYouthService(
         await finish(held, null);
         // T10: Elvanto unreachable or its form changed. Nothing was posted, so the whole send is kept for the admin.
         if (live && e instanceof AppError && e.statusCode === 502
-          && await keep(retryId, e.code === 'ELVANTO_FORM_CHANGED' ? 'form-changed' : 'unreachable', { ...(input as object), send: data.send })
+          && await keep(retryId, e.code === 'ELVANTO_FORM_CHANGED' ? 'form-changed' : 'unreachable', { ...stripDetail(input), send: data.send })
           && !retryId) {
           await tellNewPeople(actor, data, reqId); // L5 decided 7: a kept send still makes the record
           throw new AppError(e.code, e.code === 'ELVANTO_FORM_CHANGED'
@@ -309,7 +311,7 @@ export function makeNewYouthService(
       const outs = { student, parent };
       if ([student, parent].some((o) => o === 'failed' || o === 'unconfirmed')) {
         const reason: UnsentReason = [student, parent].includes('unconfirmed') ? 'unconfirmed' : 'failed';
-        const { detail: _old, ...base } = input as Record<string, unknown>; // a resend's earlier reason is stale
+        const base = stripDetail(input);
         if (await keep(retryId, reason, { ...base, send: data.send.filter((f) => outs[f] !== 'sent'), ...(detail ? { detail } : {}) })) result.queued = true;
       } else await clear(retryId, data);
       // RV-S-M1: free the id only when nothing can have landed; a partial send answers its stored result on repeat.
