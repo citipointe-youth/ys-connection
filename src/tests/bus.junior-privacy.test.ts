@@ -137,15 +137,16 @@ describe("a junior's save cannot blank a stored end address", () => {
   const row = (e: { id: string; name: string; seats: number; endsAt: 'address' }, archived = false) =>
     ({ id: e.id, name: e.name, seats: e.seats, endsAt: e.endsAt, endsAddress: null, endsPlaceId: null, archived });
 
-  it('(A) echoing its redacted fleet row is refused and nothing changes', async () => {
+  it('(A) echoing its redacted fleet row saves without touching the stored address (A2 review I1: a rename must work)', async () => {
     const w = await setup();
-    await expect(w.svc.saveVehicle(jr(), row(w.echo as never))).rejects.toMatchObject({ statusCode: 400 });
+    await w.svc.saveVehicle(jr(), row(w.echo as never));
     await w.stillThere();
   });
-  it('(B) the same with archived is refused and nothing changes', async () => {
+  it('(B) the same with archived archives the car and keeps the stored address', async () => {
     const w = await setup();
-    await expect(w.svc.saveVehicle(jr(), row(w.echo as never, true))).rejects.toMatchObject({ statusCode: 400 });
-    await w.stillThere();
+    await w.svc.saveVehicle(jr(), row(w.echo as never, true));
+    const f = (await w.bus.listVehicles()).find((x) => x.id === w.fleet.id)!;
+    expect([f.archived, f.endsAddress, f.endsPlaceId]).toEqual([true, ADDR, 'fake:drv']);
   });
   it('(C) a run-car patch that nulls the address of a car ending at an address is refused', async () => {
     const w = await setup();
@@ -275,5 +276,19 @@ describe('PM-5(c): bus:analysis-only routes answer 403 below oversight', () => {
     const t = await setup();
     await expect(t.svc.analysisMap(jr())).rejects.toMatchObject({ statusCode: 400 }); // "Set the church address": past the gate
     await expect(t.svc.analysis(jr())).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
+
+// A2 review I1: the lists hide another driver's end address, so the SPA sends it back blank on a rename or Archive; that must not wipe it.
+describe('a blank end sent back for a car that already ends at an address keeps the stored address', () => {
+  it('rename and Archive leave endsAt, endsAddress and endsPlaceId alone; a real change still needs a picked address', async () => {
+    const f = await busFixture();
+    const v = await f.svc.saveVehicle(f.admin, { name: 'Tom car', seats: 5, endsAt: 'address', endsAddress: '12 Driver St, Testville QLD', endsPlaceId: 'fake:drv' });
+    await f.svc.saveVehicle(f.admin, { id: v.id, name: 'Tom car 2', seats: 6, endsAt: 'address', endsAddress: '', endsPlaceId: null });
+    expect(await f.bus.getVehicle(v.id)).toMatchObject({ name: 'Tom car 2', seats: 6, endsAt: 'address', endsAddress: '12 Driver St, Testville QLD', endsPlaceId: 'fake:drv' });
+    await f.svc.saveVehicle(f.admin, { id: v.id, name: 'Tom car 2', seats: 6, endsAt: 'address', endsAddress: null, endsPlaceId: null, archived: true });
+    expect(await f.bus.getVehicle(v.id)).toMatchObject({ archived: true, endsAt: 'address', endsPlaceId: 'fake:drv' });
+    const w = await f.svc.saveVehicle(f.admin, { name: 'New', seats: 4, endsAt: 'church' });
+    await expect(f.svc.saveVehicle(f.admin, { id: w.id, name: 'New', seats: 4, endsAt: 'address', endsAddress: null, endsPlaceId: null })).rejects.toMatchObject({ statusCode: 400 });
   });
 });
