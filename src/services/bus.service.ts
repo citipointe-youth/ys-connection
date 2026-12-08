@@ -1770,11 +1770,12 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // M3: both refusals come before any rider row is created, so a full car leaves nobody stranded in Needs a car on that date.
       const onCar = rows.filter((r) => r.runVehicleId === prior?.id && !take.some((x) => x.have?.id === r.id)).length + take.length;
       if (!prior && !take.length) throw new BadRequestError('Not saved. ' + skipped.map((s) => `${s.name}: already in ${s.car}`).join('; '));
-      if (onCar > capacityOf(prior?.seats ?? 16, 1)) throw new BadRequestError('That car is full');
+      const leaderIds = [...new Set([driver, ...(prior?.leaderIds ?? [])])]; // I4: a reused car keeps its co-leaders
+      if (onCar > capacityOf(prior?.seats ?? 16, leaderIds.length)) throw new BadRequestError('That car is full');
       const placed: BusRunRider[] = [];
       for (const x of take) placed.push(x.have ?? await placeRider(ctx, run, { studentId: x.sid }));
       const rv = await saveRV({ id: prior?.id ?? generateId(), runId: run.id, vehicleId: null, ownerLeaderId: driver, name: prior?.name ?? 'Lift',
-        seats: prior?.seats ?? 16, plate: prior?.plate ?? null, running: true, leaderIds: [driver], endsAt: prior?.endsAt ?? 'last_drop', endsAddress: prior?.endsAddress ?? null,
+        seats: prior?.seats ?? 16, plate: prior?.plate ?? null, running: true, leaderIds, endsAt: prior?.endsAt ?? 'last_drop', endsAddress: prior?.endsAddress ?? null,
         endsPlaceId: prior?.endsPlaceId ?? null, colourIndex: prior?.colourIndex ?? rvs.length, leaderSnap: prior?.leaderSnap, locked: prior?.locked ?? false });
       for (const r of placed) await bus.saveRunRider({ ...r, runVehicleId: rv.id, stopOrder: r.stopOrder, pinned: true });
       const riderIds = (await ridingOf(run.id)).filter((r) => r.runVehicleId === rv.id).map((r) => r.id);
