@@ -1179,6 +1179,44 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
   .bus-pg .btn-icon:hover{background:var(--surface-2);color:var(--ink)}
   .route-row.clickable:hover{background:var(--page)}
 }
+/* ── LEADERS DISCIPLESHIP CSS (shared: leaders discipleship css and reserved blocks) ── */
+:root{--ic-love:#be185d;--ic-word:#1d4ed8;--ic-power:#b45309;--ic-other:#475569;--ic-love-bg:#fce7f3;--ic-word-bg:#dbeafe;--ic-power-bg:#fef3c7;--ic-other-bg:#e2e8f0}
+.gs-seg.ic-bar{flex-wrap:nowrap}
+.gs-seg.ic-bar button{padding:0 8px;font-size:12px;min-width:0;white-space:nowrap}
+.ic-chip{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 4px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700;line-height:1;vertical-align:middle}
+.ic-chip.me{background:var(--accent-tint);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.ic-chips{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+.ic-pill{display:inline-block;padding:1px 6px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700}
+.ic-nm{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic-lock{opacity:.6}
+.ic-mx{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.ic-mx table{min-width:max-content;border-collapse:separate;border-spacing:0}
+.ic-mx th,.ic-mx td{padding:6px 8px;border-bottom:1px solid var(--line);font-size:var(--f-12);text-align:center;vertical-align:middle}
+.ic-mx th:first-child,.ic-mx td:first-child{position:sticky;left:0;z-index:1;width:132px;min-width:132px;max-width:132px;background:var(--surface);text-align:left}
+.ic-mx thead th{background:var(--surface);font-weight:700;color:var(--ink-2)}
+.ic-th{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;max-height:120px;overflow:hidden;text-overflow:ellipsis}
+.ic-c-love{color:var(--ic-love)}.ic-c-word{color:var(--ic-word)}.ic-c-power{color:var(--ic-power)}.ic-c-other{color:var(--ic-other)}
+.ic-t-love{color:var(--ic-love);background:var(--ic-love-bg)}.ic-t-word{color:var(--ic-word);background:var(--ic-word-bg)}
+.ic-t-power{color:var(--ic-power);background:var(--ic-power-bg)}.ic-t-other{color:var(--ic-other);background:var(--ic-other-bg)}
+.ic-gm{display:inline-block;width:12px;height:12px;vertical-align:middle}
+.ic-lg-g{background:var(--ok-bg);color:var(--ok)}
+.ic-lg-a{background:var(--warn-bg);color:var(--warn)}
+.ic-lg-r{background:var(--bad-bg);color:var(--bad)}
+.ic-lg-visit{font-style:italic;color:var(--ink-2)}
+.ic-gp{margin:var(--s2) 0}
+.ic-gp-f{display:flex;flex-wrap:wrap;gap:4px;align-items:center;width:100%;min-height:32px;padding:4px 8px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);text-align:left;cursor:pointer}
+.ic-gp-t{display:inline-block;padding:2px 8px;border-radius:999px;font-size:var(--f-12);font-weight:600}
+.ic-gp-panel{margin-top:var(--s2);padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.ic-gp-panel[hidden]{display:none}
+.ic-gp-h{margin:var(--s2) 0 4px;font-size:var(--f-12);font-weight:700;letter-spacing:.04em;color:var(--ink-2)}
+.ic-gp-c{display:inline-flex;align-items:center;min-height:32px;margin:0 8px 8px 0;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
+.ic-gp-c[aria-pressed="true"]{font-weight:600;border-color:currentColor}
+/* IC-GIFTS CSS */
+
+/* ── lane A only: keep three untouched lines between the two sub-blocks ── */
+
+/* IC-LG CSS */
+/* ── END LEADERS DISCIPLESHIP CSS ── */
 </style>
 </head>
 <body>
@@ -3260,6 +3298,18 @@ async function _icExportGo(kind) {
   finally { _ICX.busy = false; }
 }
 /*IC-EXPORT*/
+
+// ── Leaders Gifts tab (lane A fills the block below) ──
+
+/*IC-GIFTS*/
+function renderIdCheckGifts() {}
+/*IC-GIFTS-END*/
+
+// ── Lifegroups tab (lane B fills the block below) ──
+
+/*IC-LG*/
+function renderIdCheckLifegroups() {}
+/*IC-LG-END*/
 /* ── END ID CHECKS ── */
 
 // ============================================================
