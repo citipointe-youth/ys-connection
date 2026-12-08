@@ -1,7 +1,7 @@
 import type { Actor } from '../core/entities/user';
 import { gradeBands, groupScopeOf, type UserRole } from '../core/types/enums';
 import { ForbiddenError } from '../core/errors/app-error';
-import type { MinistryConfig, NewYouthMode } from '../core/ministry-config';
+import type { NewYouthMode } from '../core/ministry-config';
 
 // All actions in the system
 export type Action =
