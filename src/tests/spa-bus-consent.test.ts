@@ -7,10 +7,10 @@ import { MINISTRY_CONFIG_DEFAULTS, DEFAULT_CONSENT_DECLARATION } from '../core/m
 const PRE = "const esc = (s) => String(s == null ? '' : s).replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const icS = (n) => '<i data-i=\"' + n + '\"></i>'; const fmtDay = (v) => 'Mon 5 Oct';";
 
 describe('bus consent chip and details', () => {
-  it('current = green "Consent 2026"; not current = warning "No consent 2026"; never a blocking class', () => {
+  it('current = green "Consent 2026"; not current = warning "No bus consent 2026"; never a blocking class', () => {
     const { _busConsentChip } = loadFns(['_busChipRow', '_busConsentChip', '_busConsentHintHtml', '_busPickupChip'], PRE);
     expect(_busConsentChip({ consent: { year: 2026, current: true } })).toMatch(/pill ok[^]*Consent 2026/);
-    expect(_busConsentChip({ consent: { year: 2026, current: false } })).toMatch(/c-warn[^]*No consent 2026/);
+    expect(_busConsentChip({ consent: { year: 2026, current: false } })).toMatch(/c-warn[^]*No bus consent 2026/);
     expect(_busConsentChip({})).toBe('');
   });
   it('a coordinator tap on No consent opens the form; no tap by default', () => {

@@ -732,6 +732,11 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
 .bus-sum{font-size:13.5px;color:var(--ink-2);margin:0 2px 10px}.bus-sum b{color:var(--ink)}.bus-sum-ok{font-size:12.5px;margin-top:2px}
+.bus-subtog{margin:0 0 8px}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
+.bus-ldr{font-size:12.5px;color:var(--ink-2);margin:2px 0 0 18px}.bus-noldr{color:var(--warn)}.bus-wrow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
+.bus-wchip{display:inline-flex;align-items:center;gap:3px;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}.bus-wchip .ic-s{width:13px;height:13px}
+.bus-kchips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0 0}.bus-kchip{font:inherit;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 9px;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bus-kchip.F{border-color:#f9a8d4}.bus-kchip.M{border-color:#93c5fd}.bus-kchip small{color:var(--ink-3);font-weight:600}.bus-kchip.sub{border-radius:10px;text-align:left}.bus-ksub{display:block;font-weight:500;font-size:11.5px;line-height:1.2;color:var(--ink-2)}
 .bus-last{font-size:12px;color:color-mix(in srgb,var(--ink-2) 70%,var(--ink));margin:-6px 0 12px} /* R19-U14 #22: AA contrast */
 .bus-sec{margin:4px 2px 8px}
 .bus-sec-row{display:flex;align-items:center;gap:6px}.bus-sec-row .card-title{flex:1;min-width:0}
@@ -11253,7 +11258,7 @@ function _busConsentChip(r, tap) {
   if (c.current) return `<span class="pill ok bus-chip">${icS('check')}${esc('Consent ' + c.year)}</span>${_busPickupChip(c)}`;
   // R11: a warning, never a block. A coordinator's tap (tap=true, Students rows) opens the consent form.
   const go = tap && r.id ? ` role="button" onclick="event.stopPropagation();busConsentForm({riderId:'${esc(r.id)}'})"` : '';
-  return `<span class="chip c-warn bus-chip"${go}>${icS('alert')}${esc('No consent ' + c.year)}</span>`;
+  return `<span class="chip c-warn bus-chip"${go}>${icS('alert')}${esc('No bus consent ' + c.year)}</span>`;
 }
 // Operator 2026-10-23: who meets them at the bus spot. The server sends c.pickup to full-view logins only (R7), so a junior leader sees nothing.
 function _busPickupChip(c) {
@@ -17566,10 +17571,77 @@ async function renderBus() {
     ${last ? `<div class="bus-last">${last}</div>` : ''}
     ${body}</div>`);
 }
-// BB-1/BB-12: "I'm driving tonight" asks which car, then puts "I am" on it as a leader. Unset "I am": the name pick first.
-// A-16 stand-in: A-17 replaces it with the Board blocks.
-function _busBoardHtml() { return _busSummaryHtml(BUS.view) + _busCarsHtml(); }
+// A-17 (BB-4, BB-6, BB-7, BB-16 display): the Board. One block per car, "Needs a car" first. Chips are first name + last initial.
+// "Sam Lee" -> "Sam L"; one word stays as it is; a name that is empty or null never throws.
+function _busShortName(name) {
+  const p = String(name == null ? '' : name).trim().split(/\s+/).filter(Boolean);
+  return p.length < 2 ? (p[0] || '') : p[0] + ' ' + p[p.length - 1].charAt(0).toUpperCase();
+}
+// BB-7: the Suburbs toggle lives in localStorage (per device); off by default; a blocked store reads as off.
+function _busSuburbsOn() {
+  if (BUS.suburbs === undefined) { try { BUS.suburbs = localStorage.getItem('yap_bus_suburbs') === '1'; } catch (e) { BUS.suburbs = false; } }
+  return !!BUS.suburbs;
+}
+function busToggleSuburbs() {
+  BUS.suburbs = !_busSuburbsOn();
+  try { localStorage.setItem('yap_bus_suburbs', BUS.suburbs ? '1' : '0'); } catch (e) { /* private window: the toggle still works until reload */ }
+  renderBus();
+}
+// BB-16: the warnings of one car, as text. A bus has none (no leader rule). A girl is the only gender the rule looks at, so a null gender is never restricted.
+function _busCarWarns(rv, riders) {
+  if (rv.kind === 'bus') return [];
+  const out = [];
+  if ((rv.leaderIds || []).length === 1 && riders.length === 1) out.push(_busWarnText('alone'));
+  if (rv.needsFemaleLeader) out.push(_busWarnText('female'));
+  if (_modOn('busConsentForm')) for (const r of riders) { const c = r.consent; if (c && c.year && !c.current) out.push(_busWarnText('consent', c.year, r.name)); }
+  if (rv.noLog) out.push('No log');
+  return out;
+}
+function _busKChip(r, suburbs) {
+  const g = r.gender === 'female' ? ' F' : r.gender === 'male' ? ' M' : '';
+  const sub = suburbs && r.address ? `<span class="bus-ksub">${esc(_busSuburb(r.address))}</span>` : '';
+  return `<button type="button" class="bus-kchip${g}${suburbs ? ' sub' : ''}" aria-label="${esc('Move ' + r.name)}" onclick="busChipTap('${r.id}')">${esc(_busShortName(r.name))}${r.grade ? ` <small>Y${esc(String(r.grade))}</small>` : ''}${sub}</button>`;
+}
+function _busBlockHtml(v, rv, riders, suburbs) {
+  const chips = _busChipOrder(riders).map((r) => _busKChip(r, suburbs)).join('');
+  const warns = rv ? _busCarWarns(rv, riders).map((w) => `<span class="bus-wchip">${icS('alert')}${esc(w)}</span>`).join('') : '';
+  const wrow = warns ? `<div class="bus-wrow">${warns}</div>` : '';
+  if (!rv) return `<div class="veh-card bus-blk need"><div class="veh-top"><div class="veh-name">Needs a car</div><span class="bus-n">${riders.length}</span></div><div class="bus-kchips">${chips}</div></div>`;
+  const isBus = rv.kind === 'bus', over = isBus ? riders.length - rv.capacity : 0;
+  const n = isBus ? `${riders.length}${over > 0 ? ` · Over by ${over}` : ''}` : `${riders.length}/${rv.capacity}`;
+  const names = (rv.leaderNames || []).map((x) => esc(x)).join(', ');
+  const ldr = isBus ? '' : `<div class="bus-ldr">${names || '<span class="bus-noldr">No leader yet</span>'}</div>`;
+  const tools = isBus ? '' : `<label class="swtch on"><input type="checkbox" checked aria-label="${esc(rv.name + ' is running tonight')}" onchange="busToggleVeh(this,'${rv.id}',this.checked)"></label>
+      ${rv.vehicleId ? `<button type="button" class="btn-icon" aria-label="${esc('Edit ' + rv.name)}" onclick="busEditVehicle('${rv.vehicleId}')">${icS('edit')}</button>` : ''}`;
+  return `<div class="veh-card bus-blk"><div class="veh-top"><span class="car-dot" style="background:${isBus ? 'var(--ink-3)' : _busCarColour(rv.colourIndex)}"></span>
+      <div class="veh-name">${esc(rv.name)}</div><span class="bus-n">${esc(n)}</span>${tools}</div>${ldr}${wrow}<div class="bus-kchips">${chips}</div></div>`;
+}
+function _busBoardHtml() {
+  const v = BUS.view, suburbs = _busSuburbsOn();
+  const riders = v.riders || [];
+  const cars = (v.vehicles || []).filter((rv) => rv.running && (v.busCharter || rv.kind !== 'bus'));
+  const need = riders.filter((r) => !r.runVehicleId || !cars.some((rv) => rv.id === r.runVehicleId));
+  const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs)).join('');
+  const sub = riders.length ? `<button type="button" class="btn btn-ghost btn-sm bus-subtog" aria-pressed="${suburbs}" onclick="busToggleSuburbs()">${suburbs ? 'Hide suburbs' : 'Show suburbs'}</button>` : '';
+  return `${_busSummaryHtml(v)}${sub}<div class="bus-board">${blocks}</div>`;
+}
+// BB-6: tapping a chip opens the move tray: one button per running car, a full car greyed, "Needs a car" last. Ids only go through onclick.
+function busChipTap(riderId) {
+  const v = BUS.view, r = (v.riders || []).find((x) => x.id === riderId);
+  if (!r || v.run.readOnly) return;
+  const rows = (v.vehicles || []).filter((x) => x.running && x.id !== r.runVehicleId && (v.busCharter || x.kind !== 'bus')).map((x) => {
+    const left = x.capacity - v.riders.filter((y) => y.runVehicleId === x.id).length, isBus = x.kind === 'bus', full = !isBus && left <= 0;
+    const tag = isBus ? (left > 0 ? `${left} left` : `Over by ${1 - left}`) : full ? 'Full' : `${left} left`;
+    return `<button type="button" class="li bus-move" ${full ? 'disabled' : ''} onclick="busMove('${riderId}','${x.id}')"><span class="car-dot" style="background:${isBus ? 'var(--ink-3)' : _busCarColour(x.colourIndex)}"></span>
+      <span class="li-body">${esc(x.name)}</span><span class="chip ${full ? 'c-neutral' : 'c-accent'}">${esc(tag)}</span></button>`;
+  }).join('');
+  const where = r.address ? ` (${esc(_busSuburb(r.address))})` : '';
+  modal(`<div class="mo-title">Move ${esc(_busShortName(r.name))}${where} to:</div>${rows}
+    ${r.runVehicleId ? `<button type="button" class="li bus-move" onclick="busMove('${riderId}',null)"><span class="li-body">Needs a car</span></button>` : ''}
+    <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button></div>`);
+}
 function busCarSheet() { busEditVehicle(null); } // A-21 replaces it with the Add a car sheet
+// BB-1/BB-12: "I'm driving tonight" asks which car, then puts "I am" on it as a leader. Unset "I am": the name pick first.
 function busDrivingSheet() {
   if (!getMyLeaderId()) { _lkIamPick(() => { BUS.myCar = null; busRefresh().then(busDrivingSheet); }); return; }
   const v = BUS.view, cars = (v.vehicles || []).filter((x) => x.running && x.kind !== 'bus');
@@ -18319,7 +18391,7 @@ function busToggleVeh(checkbox, runVehicleId, running) {
       // Review E11: name the bus riders who have no home address to fall back to.
       const noHome = BUS.view.riders.filter((r) => r.runVehicleId === runVehicleId && r.noHome).map((r) => r.name);
       modal(`<div class="mo-title">Turn off ${esc(rv.name)}?</div>
-        <div class="card-sub" style="margin-bottom:14px">Its ${n} rider${n === 1 ? '' : 's'} go back to Unassigned${rv.kind === 'bus' ? ' at their home address' : ''}.${noHome.length
+        <div class="card-sub" style="margin-bottom:14px">${n === 1 ? 'Its 1 student goes' : `Its ${n} students go`} back to Needs a car${rv.kind === 'bus' ? ' at their home address' : ''}.${noHome.length
           ? ` ${esc(noHome.join(', '))} ${noHome.length === 1 ? 'has' : 'have'} no home address yet.` : ''}</div>
         <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
         <button class="btn btn-danger" onclick="closeModal();busRunVeh('${runVehicleId}',{running:false})">Turn off</button></div>`);
@@ -18984,7 +19056,7 @@ function _busCarLogHtml(mc) {
   const warns = (mc.warnings || []).map((w) => {
     const k = w.kind + ':' + (w.riderId || ''), note = d && k in d.warn ? d.warn[k] : w.note;
     const nm = names.get(w.riderId), yr = _busToday().slice(0, 4);
-    const text = w.kind === 'consent' ? (nm ? `${nm}: no bus consent ${yr}` : `No bus consent ${yr}`) : _busWarnText(w.kind);
+    const text = _busWarnText(w.kind, yr, nm);
     return `<div class="alert al-warn">${icS('alert')} ${esc(text)}${note == null
       ? ` <button type="button" class="btn btn-ghost btn-sm" onclick="busLogDraft('${k}', ''); renderBus()">Log info</button>`
       : `<textarea class="fi" rows="1" maxlength="300" placeholder="What was done about it" aria-label="What was done about it" oninput="busLogDraft('${k}', this.value)">${esc(note)}</textarea>`}</div>`;
@@ -19000,7 +19072,11 @@ function _busCarLogHtml(mc) {
     <button class="btn btn-primary btn-full" onclick="busSaveCarLog(this)">Save car log</button>
   </div>`;
 }
-function _busWarnText(kind) { return { alone: 'One leader alone with one rider', female: 'No female adult in the car' }[kind]; }
+// BB-16: one wording for every warning (Board, car log, Past). A consent warning names the student when it is given one.
+function _busWarnText(kind, year, name) {
+  if (kind === 'consent') return 'No bus consent ' + (year || '') + (name ? ': ' + _busShortName(name) : '');
+  return { alone: '1 leader alone with 1 student', female: 'Girl needs a female leader' }[kind];
+}
 // DS-Q20: the Saved tick comes from busy() on a confirmed reply; then the card's "Saved {time} by {name}" line is the
 // confirmation (no toast, WD-X3/F-25). A failure keeps the draft and busy shows the line under the button.
 async function busSaveCarLog(btn) {
@@ -19386,7 +19462,7 @@ function _busLogLines(g) {
   if (!g.loggedAt) return '<div class="card-sub">No car log</div>';
   const later = g.savedAt && new Date(g.savedAt) - new Date(g.loggedAt) > 60000
     ? ` · changed ${_busFmtTime(g.savedAt)}${g.savedBy && g.savedBy !== g.loggedBy ? ` by ${g.savedBy}` : ''}` : '';
-  const text = (k) => k === 'consent' ? `No bus consent ${String(g.date).slice(0, 4)}` : _busWarnText(k);
+  const text = (k) => _busWarnText(k, String(g.date).slice(0, 4));
   return `<div class="card-sub">${esc(`Car log saved ${_busFmtTime(g.loggedAt)} by ${g.loggedBy || ''}${later}`)}</div>
     ${g.note ? `<div class="card-sub">${esc(g.note)}</div>` : ''}
     ${(g.warnings || []).map((w) => `<div class="card-sub">${icS('alert')} ${esc(text(w.kind) + (w.name ? ': ' + w.name : '') + (w.note ? ' · ' + w.note : ''))}</div>`).join('')}`;

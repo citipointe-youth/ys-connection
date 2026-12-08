@@ -164,6 +164,35 @@ describe('vehicles + move', () => {
   });
 });
 
+describe('Board move rules (BB-6, BB-16)', () => {
+  it('a move into a full car is refused and nothing moves', async () => {
+    const t = await withFleet();
+    await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
+    await t.svc.moveRider(t.ctx('quad'), t.b.id, { runVehicleId: t.rvId });
+    await expect(t.svc.moveRider(t.ctx('quad'), t.c.id, { runVehicleId: t.rvId })).rejects.toThrow('Big Bus is full');
+    const v = await t.svc.getRun(t.ctx('admin'));
+    expect(v.riders.find((r) => r.id === t.c.id)!.runVehicleId).toBeNull();
+    expect(v.vehicles.find((x) => x.id === t.rvId)!.capacity).toBe(2);
+  });
+  it('a girl moved into a car with no female leader succeeds, and the car shows the warning flag', async () => {
+    const t = await withFleet(); // Big Bus has one leader, Tom (male); s1 Jess is a girl
+    const moved = await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
+    expect(moved.runVehicleId).toBe(t.rvId);
+    const car = (await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.id === t.rvId)!;
+    expect(car.needsFemaleLeader).toBe(true);
+    expect(car.eligibility.female).toBe(false);
+  });
+  it('a car with a female leader shows no such warning, and a boy never raises it', async () => {
+    const t = await withFleet();
+    await t.svc.moveRider(t.ctx('quad'), t.b.id, { runVehicleId: t.rvId }); // Sam, a boy
+    expect((await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.id === t.rvId)!.needsFemaleLeader).toBe(false);
+    await t.svc.moveRider(t.ctx('quad'), t.b.id, { runVehicleId: null });
+    await t.svc.updateRunVehicle(t.ctx('admin'), t.rvId, { leaderIds: ['L1', 'L2'] }); // 3 seats minus 2 leaders = 1 free
+    await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
+    expect((await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.id === t.rvId)!.needsFemaleLeader).toBe(false);
+  });
+});
+
 describe('my car', () => {
   it('shows only my car with student mobiles; a vanished student shows no phone', async () => {
     const t = await withFleet();
