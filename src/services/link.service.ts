@@ -27,7 +27,7 @@ import {
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
-import { dncFullyOn, type Dnc } from './dnc';
+import { contactState, dncFullyOn, phonesVisible, type Dnc } from './dnc';
 import { makeStudentService } from './student.service';
 import { gradeRange, hiddenStepsOf } from '../core/ministry-config';
 import { LINK_FEATURES } from '../core/module-tree';
@@ -1307,6 +1307,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // R1: admin/oversight keep a DO NOT CONTACT person's number (and see the banner); L1: quad oversight per row, its quad's only.
       const seesDnc = (f: LinkFlowRow) => { const r = f.personId ? byId.get(f.personId) : undefined;
         return canSeeDncPhones(actor, { grade: f.grade ?? r?.grade ?? null, gender: f.gender ?? r?.gender ?? null }, c.structure); };
+      const hideUnmarked = c.settings.ministryConfig.hideUnmarkedPhones; // L2: the same phone gate as the Students list (phonesVisible)
       const now = clock();
       const people = peopleFlowOf(flows, now, c.time.timeZone, peoplePrefix(c.settings));
       const cRows = flows.some((f) => isConsentStep(f, people)) ? await c.consentRows() : []; // R4: one light read, only with a step 0
@@ -1322,7 +1323,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           const consent = shownConsent(f, byId), dnc = isDnc(consent) || isDnc(f.personId ? byId.get(f.personId)?.consent : undefined);
           return { rowId: f.rowId, flowId: f.flowId, stepId: f.stepId, flowName: f.flowName, stepName: f.stepName,
             stepOrder: f.stepOrder, personId: f.personId, name: f.name, due: f.due, assignedTo: f.assignedTo, openAction: o ? view(o) : null,
-            grade: f.grade, gender: f.gender, mobile: dnc && !seesDnc(f) ? null : f.mobile, mobileIsParent: f.mobileIsParent, serviceVisits: f.serviceVisits ?? null,
+            grade: f.grade, gender: f.gender, mobile: phonesVisible(dnc ? 'dnc' : contactState({ flag: consent, nameDnc: false, notReceivedOn: (f.personId ? byId.get(f.personId)?.notReceivedOn : null) ?? null, pending: false, newWaiting: false }),
+              seesDnc(f) ? 'keep' : 'scoped', hideUnmarked) ? f.mobile : null, mobileIsParent: f.mobileIsParent, serviceVisits: f.serviceVisits ?? null,
             assignedLeaderId: l?.id ?? null, assignedLeaderName: l?.fullName ?? null, ...currentFields(currentOf(f, l, leaders), personOf),
             consent, dnc, consentStep: isConsentStep(f, people), ...consentWait(f, consent, cRows, now, people, c.time),
             ...refusedLast(o, done.filter((r) => (r.payload as { rowId?: string }).rowId === f.rowId)) };

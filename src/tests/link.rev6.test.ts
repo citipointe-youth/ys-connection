@@ -34,13 +34,13 @@ const nid = () => u(++idn);
 const ALL = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live',
   removeFromFlowStep: 'live', consentLookup: 'live', consentFix: 'live', consentLink: 'live' } as const;
 
-async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object } = {}) {
+async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object; hideUnmarkedPhones?: boolean } = {}) {
   const link = new InMemoryLinkRepository({ now: () => NOW });
   const intake = new InMemoryLinkIntakeRepository(() => NOW);
   const settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository(), leaders = new InMemoryLeaderRepository();
   const users = new InMemoryUserRepository(), sessions = new InMemoryServiceSessionRepository(), attendance = new InMemoryServiceAttendanceRepository();
   for (const r of [settings, students, leaders, users, sessions, attendance]) await r.init();
-  await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, elvanto: o.elvanto ?? brisbaneElvanto(), // Y2a: Brisbane's flow prefixes, injected
+  await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, hideUnmarkedPhones: o.hideUnmarkedPhones ?? false, elvanto: o.elvanto ?? brisbaneElvanto(), // Y2a: Brisbane's flow prefixes, injected
     modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, flows: 'on', intakeAdmin: o.intakeAdmin ?? 'on' } } } as never);
   for (const [id, email, role] of [[ADMIN_ID, 'admin', 'admin'], [DIR_ID, 'oversight', 'oversight'], [QUAD_ID, 'g79', 'quad']] as const) {
     await users.save({ id, email, displayName: `${email} name`, role, status: 'active', createdAt: T0, updatedAt: T0 } as never);
@@ -83,6 +83,18 @@ describe('rev 6: flow rows carry consent; DNC strips the number for non-admins (
     for (const a of [ADMIN, OVERSIGHT]) expect((await h.svc.flows(a)).rows.find((r) => r.rowId === FR_DNC)!.mobile).toBe('0400000001');
     expect((await h.svc.flows(QUAD)).rows.find((r) => r.rowId === FR_OK)).toMatchObject({ dnc: false, mobile: '0400000001' });
     expect((await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === FR_C_OK)!.consentStep).toBe(true);
+  });
+});
+
+describe('hideUnmarkedPhones on /link/flows (PII review M2)', () => {
+  it('quad gets no number on an unmarked row, ok rows keep theirs; admin and oversight are unchanged', async () => {
+    const h = await setup({ hideUnmarkedPhones: true });
+    const mob = async (a: Actor, id: string) => (await h.svc.flows(a)).rows.find((r) => r.rowId === id)!.mobile;
+    expect(await mob(QUAD, FR_C_UNK)).toBeNull();
+    expect(await mob(QUAD, FR_OK)).toBe('0400000001');
+    for (const a of [ADMIN, OVERSIGHT]) expect(await mob(a, FR_C_UNK)).toBe('0400000001');
+    const off = await setup();
+    expect((await off.svc.flows(QUAD)).rows.find((r) => r.rowId === FR_C_UNK)!.mobile).toBe('0400000001');
   });
 });
 
