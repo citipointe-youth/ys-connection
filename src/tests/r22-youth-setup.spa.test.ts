@@ -117,3 +117,22 @@ describe('B8-B12 and B9 Youth Setup layout', () => {
     for (const s of ['unchanged — the default', '(the current setup)']) expect(html).not.toContain(s);
   });
 });
+
+describe('L3-6 (C10) _setupRiskyDiff: auto-run', () => {
+  const { _setupRiskyDiff } = loadFns(['_setupRiskyDiff']);
+  const ar = (save: any, record: any) => ({ autoRun: { save, record } });
+  it('auto-save: its time or its text changing is risky; setAt and an unchanged value are not', () => {
+    const s = ar({ at: '19:45', text: false, setAt: 'x' }, { at: null });
+    expect(_setupRiskyDiff(s, ar({ at: '20:00', text: false, setAt: 'x' }, { at: null }))).toEqual(['autoRun.save']);
+    expect(_setupRiskyDiff(s, ar({ at: '19:45', text: true, setAt: 'x' }, { at: null }))).toEqual(['autoRun.save']);
+    expect(_setupRiskyDiff(s, ar({ at: null, text: false }, { at: null }))).toEqual(['autoRun.save']);
+    expect(_setupRiskyDiff(s, ar({ at: '19:45', text: false, setAt: 'y' }, { at: null }))).toEqual([]);
+    expect(_setupRiskyDiff({}, {})).toEqual([]);
+    expect(_setupRiskyDiff({}, ar({ at: null, text: false }, { at: null }))).toEqual([]);
+  });
+  it('auto-record: only its time counts', () => {
+    expect(_setupRiskyDiff({}, ar({ at: null }, { at: '07:30' }))).toEqual(['autoRun.record']);
+    expect(_setupRiskyDiff(ar({}, { at: '07:30', setAt: 'x' }), ar({}, { at: '07:30', setAt: 'y' }))).toEqual([]);
+    expect(_setupRiskyDiff(ar({}, { at: '07:30' }), ar({}, { at: '08:00' }))).toEqual(['autoRun.record']);
+  });
+});

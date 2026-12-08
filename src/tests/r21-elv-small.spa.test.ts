@@ -16,7 +16,7 @@ describe('T12 parent mobile needs fixing', () => {
     // as the console pushes it: IX.stepText's text, phoneFix's bare digits
     const d = { extras: [{ key: 'k1', action: 'setField', role: 'parent', field: 'mobile', value: '0412345678', state: 'todo', text: "Set Jane Smith's mobile to 0412 345 678" }] };
     const t = f._ikHoldText(h, d);
-    expect(t).toBe("The parent's mobile in Elvanto isn't a valid 04 number, so the consent text can't be sent. Press the Set mobile button below to use " + f.fmtPhone('0412345678') + ' from their form.');
+    expect(t).toBe("The parent's mobile in Elvanto isn't a valid 04 number, so the consent text can't be sent. Press Set mobile below to use " + f.fmtPhone('0412345678') + ' from their form.');
     expect(t).not.toContain('0412345678');
   });
   it('without it (the form has no valid number either): ask the parent', () => {

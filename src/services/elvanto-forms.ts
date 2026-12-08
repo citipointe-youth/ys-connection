@@ -326,3 +326,17 @@ export function classifyPost(form: FormKind, r: { status: number; location: stri
   if (r.body.includes('name="save"')) return 'failed'; // the form came back: Elvanto refused it
   return ok.marker ? 'unconfirmed' : 'sent';
 }
+
+/** C9: the first error text of a refused form (the page that came back with name="save"), tags stripped, 120 characters at most. null when the page
+ *  has no error block. Shown to the admin on the Unsent card only: it can hold a name, so it is never logged or pushed.
+ *  ponytail: class names are a best guess at Elvanto's error markup (alert-danger, alert-error, error-message); the first match's text is enough.
+ *  THOMAS-CHECK: the first live refusal is the real test of these names; with no match the card keeps the reason word. */
+export function refusalDetail(body: string): string | null {
+  const re = /<(div|p|span|li|ul|strong)\b[^>]*\bclass="[^"]*\b(?:alert-danger|alert-error|error-message)\b[^"]*"[^>]*>([\s\S]*?)<\/\1>/gi;
+  for (const m of body.matchAll(re)) {
+    const t = m[2]!.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#0?39;/g, "'")
+      .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim();
+    if (/[A-Za-z]{4}/.test(t)) return t.slice(0, 120); // a bare label such as "Mobile" is not a reason
+  }
+  return null;
+}

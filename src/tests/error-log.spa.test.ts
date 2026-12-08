@@ -1,9 +1,10 @@
 // Error log tab (Part 1 rework 2026-10-17), SPA side: the REAL functions from public/index.html (extract-and-run).
 import { describe, it, expect, vi } from 'vitest';
+import { TEXT, CLIENT } from '../services/error-log-text';
 import { loadIndexHtml, extractFn, SITE_TIME_SRC } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
-const EL_GROUPS_SRC = html.match(/^const EL_GROUPS = \[[\s\S]*?\];/m)![0];
+const EL_GROUPS_SRC = html.match(/^const EL_GROUPS = \[[\s\S]*?\];/m)![0] + "\n" + html.match(/^const EL_SETUP = .*$/m)![0];
 // _laFmtBrisbane stays: the real _laRelTime calls it for dates 7 or more days old.
 const NAMES = ['esc', 'fmtDay', '_laFmtBrisbane', '_laRelTime', '_elVisible', '_elIsNew', '_elRowHtml', '_elBodyHtml', '_errRoute', '_errReport'];
 
@@ -87,6 +88,27 @@ describe('Error log tab', () => {
     expect(f._elIsNew(row(), seen)).toBe(true);
     expect(f._elIsNew(row({ ignored: true }), seen)).toBe(false);
   });
+  it('L3-3 (C7): a row whose line2 starts "Nothing to do" is not drawn; the server list is unchanged', () => {
+    const rows = [row({ id: 'a' }), row({ id: 'n', line2: 'Nothing to do; phones retry.', tier: 'fyi' })];
+    expect(f._elVisible(rows, false).map((r: any) => r.id)).toEqual(['a']);
+    const out = f._elBodyHtml(rows, false, 0, '', false);
+    expect(out).not.toContain('Nothing to do; phones retry.');
+    expect(out).not.toContain('FYI (');
+    expect(rows).toHaveLength(2);
+  });
+  it('L3-3 review I3: a "Nothing to do" row that goes on "if" stays visible (REQUEST_TIMEOUT, OTHER, SERVICE_UNAVAILABLE); a plain one is hidden', () => {
+    const rows = ['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE'].map((c) => row({ id: c, tier: 'fyi', line2: (TEXT[c] ?? CLIENT[c])![2] }))
+      .concat([row({ id: 'plain', tier: 'fyi', line2: 'Nothing to do.' })]);
+    expect(f._elVisible(rows, false).map((r: any) => r.id)).toEqual(['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE']);
+  });
+  it('L3-3 (C7): a row whose code is a setup code carries the grey "Setup issue" tag; others do not', () => {
+    for (const code of ['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-update-failed']) {
+      const out = f._elRowHtml(row({ code }), 0, false);
+      expect(out, code).toContain('Setup issue');
+      expect(out, code).toMatch(/<span class="chip[^"]*"[^>]*>Setup issue<\/span>/);
+    }
+    for (const code of ['INTERNAL_ERROR', 'unclear', 'recon-checkins', 'ELVANTO_UNREACHABLE']) expect(f._elRowHtml(row({ code }), 0, false), code).not.toContain('Setup issue');
+  });
   it('header: Show ignored (n) only when n > 0, Clear FYI only with FYI rows; no Delete all, no privacy line', () => {
     const out = f._elBodyHtml([row({ tier: 'fyi' }), row({ id: 'i', ignored: true })], false, 0, '', false);
     expect(out).toContain('Show ignored (1)'); expect(out).toContain('Clear FYI');
@@ -148,5 +170,19 @@ describe('Error log polish (R8)', () => {
     const f = load();
     expect(f._errRoute('GET', '/x/deadbeefcafe/y')).toBe('GET /x/:id/y');
     expect(f._errRoute('GET', '/x/someLongTokenValueHere')).toBe('GET /x/:id');
+  });
+});
+
+describe('L3-3 (C7): Elvanto words', () => {
+  it('the unclear-save hold sends the admin to Admin > Elvanto link, not the console', () => {
+    expect(html).toContain(`'Unclear save — check in Elvanto': "Elvanto may or may not have saved a step here. Check it in Elvanto, then mark it in Admin > Elvanto link.",`);
+    expect(html).not.toMatch(/mark it in the console's Unclear saves/);
+  });
+  it("Tonight's own words stay: Not landed yet", () => {
+    expect(html).toContain("esc(r.reason || 'Not landed yet')");
+  });
+  it('the Landed / Not landed button and toast words are gone from the unclear flow', () => {
+    expect(html).toContain("toast(u.landed ? 'Marked: in Elvanto' : 'Marked: send again')");
+    expect(html).not.toMatch(/'Marked Saved'|'Marked Not landed'|Landed in Elvanto\?/);
   });
 });

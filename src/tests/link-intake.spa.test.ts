@@ -28,7 +28,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   // consent hub landing (2026-10-23)
   '_ikMisRow', '_hubPage', '_hubBodyHtml', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
   '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
-  '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
+  'fmtPhone', '_ikHoldRows', '_ikHoldLinks', '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
 const HTML = loadIndexHtml();
 const BODY = SITE_TIME_SRC + '\n' + FNS.map((n) => extractFn(HTML, n)).join('\n');
 const CONSTS = [/^const IK_FIX = \[[^\]]*\];/m, /^const IK_HOLD = \{[\s\S]*?\n\};/m, /^const IK_VERDICT_HOLDS = \[[^\]]*\];/m,
@@ -45,6 +45,7 @@ function makeEnv(e: Env = {}) {
   const calls = { posts: [] as any[], fresh: [] as string[], apps: [] as string[], gos: [] as string[], modals: [] as string[], toasts: [] as string[], closed: 0 };
   const ls = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, String(v)); }, removeItem: (k: string) => { storage.delete(k); } };
   const prelude = `
+    ${HTML.match(/^const IK_UNDO = .*?;/m)![0]}
     const S = { user: { id: 'u1', role: ${JSON.stringify(e.role ?? 'admin')} }, page: 'link-intake',
       settings: { ministryConfig: { modules: Object.assign({ newYouthForms: 'off' }, ${JSON.stringify(e.modules ?? { intakeAdmin: 'on' })}) } } };
     let LINK = _lkFresh();
@@ -476,6 +477,23 @@ describe('Form Approve & Consent review (spec 2026-10-14)', () => {
     expect(t).toContain('Before this family can be saved, answer the question below.');
     expect(t).not.toMatch(/D17|is linked to|active/);
   });
+  it('L3-5 (C9, ruled): candidate name lines only when the buttons do not name them, admin only; never an age or grade', () => {
+    const cand = (n: number) => ({ id: P(20 + n), name: 'Sample Dummyton', age: 13, archived: false, verdict: 'unsure', diff: [] }); // the real payload: no grade
+    const mk = (options: string[]) => DETAIL({ status: 'needs-you', holds: [{ role: 'student', text: 'Same person?' }],
+      verdicts: [{ role: 'student', subId: P(1), verdict: 'unsure', chosen: null, options, linked: null, candidates: [cand(1), cand(2)], diff: [] }] });
+    const verdict = (role: string, d: any) => { const e = makeEnv({ role }); return e.fns._ikVerdictHtml(d, e.fns._ikSeed(d)) as string; };
+    // buttons name them ("Yes, {name}, {age}"): no extra lines
+    const named = verdict('admin', mk([P(21), P(22), 'new']));
+    expect(named).toContain('Is it one of these?');
+    expect(named).not.toContain('ik-line');
+    expect(strip(named)).toContain('Yes, Sample Dummyton, 13');
+    // the same/new case: the buttons do not say who, so the admin gets name lines (name only)
+    const plain = verdict('admin', mk(['same', 'new']));
+    expect((plain.match(/class="ik-line"/g) || []).length).toBe(2);
+    expect(strip(plain)).toContain('Sample Dummyton');
+    expect(plain).not.toMatch(/age 13|Grade/);
+    expect(verdict('oversight', mk(['same', 'new']))).not.toContain('ik-line');
+  });
   it('I9b (R2-G7): a linked-profile hold says how to fix it in Elvanto, then Refresh', () => {
     for (const text of ['Linked profile unclear', "Linked to a profile the form page doesn't confirm"]) {
       const d = DETAIL({ status: 'needs-you', holds: [{ role: 'student', text }] });
@@ -643,7 +661,7 @@ describe('consent hub Refresh (R3 2026-10-30)', () => {
   it('asks the console for every listed date of each mode, not only the newest', async () => {
     const e = makeEnv(); const I = e.fns._ik();
     const o = { rows: [{ key: 'k', status: 'ready' }] }; // L2-SPA CH-Q4: only a list with an open row is asked
-    I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': o, 'intake|2026-10-23': o, 'intake|2026-10-30': o, 'consent|2026-10-16': o, 'consent|2026-11-06': o } };
+    I.hubWk = 'all'; I.hub = { snap: { live: true }, lists: { 'intake|2026-10-09': o, 'intake|2026-10-23': o, 'intake|2026-10-30': o, 'consent|2026-10-16': o, 'consent|2026-11-06': o } };
     await e.fns._hubRefresh();
     const asks = e.calls.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
     expect(asks).toEqual(['consent|2026-10-16', 'consent|2026-11-06', 'intake|2026-10-09', 'intake|2026-10-23', 'intake|2026-10-30']);
@@ -742,5 +760,59 @@ describe('consent hub: mismatch rows and lookups, called directly', () => {
     const x: any = { kind: 'mismatches', since: now };
     f._ikLkApply(x, { status: 'failed', reason: 'unreadable' }, now);
     expect(x.msg).toBe("Couldn't read the answer. Search again.");
+  });
+});
+
+// Admin handover L3-2 (C6): holds point at the thing to fix.
+describe('L3-2 hold links and Set mobile under the hold (C6)', () => {
+  const B = 'https://x.example/admin/';
+  const LKS = [['Student form · Fri 9 Oct', B + 'forms/form_submission/?id=1'], ['Student profile', B + 'people/person/?id=2'], ['Parent profile', B + 'people/person/?id=3'], ['Consent form', B + 'forms/form_submission/?id=4']];
+  const head = (d: any) => { const e = makeEnv(); return e.fns._ikHead(DET({}, d), ST(), d) as string; };
+  const holdDiv = (h: string, text: string) => { const m = new RegExp('<div class="lk-st [a-z]+">[^<]*' + text + '[^<]*</div>(<div class="lk-d">.*?</div>)?').exec(h); return m ? m[0] : ''; };
+  it('profile holds show the matching profile link under the hold', () => {
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }, { role: 'student', text: 'Saved before, not in Elvanto now' }, { role: 'student', text: 'Profile archived' }], links: LKS });
+    const h = head(d);
+    expect(holdDiv(h, 'mobile in Elvanto')).toContain('>Parent profile</a>');
+    expect(holdDiv(h, 'mobile in Elvanto')).toContain(B + 'people/person/?id=3');
+    expect(holdDiv(h, 'The console saved this before')).toContain('>Student profile</a>');
+    expect(holdDiv(h, 'This profile is archived')).toContain('>Student profile</a>');
+    expect(holdDiv(h, 'This profile is archived')).not.toContain('Parent profile');
+    expect(h).toContain('onclick="return _extOpen(event,this.href)"');
+  });
+  it('form holds show the form link: Waiting for parent form -> the student form, Late consent form -> the consent form', () => {
+    const d = DETAIL({ holds: [{ role: 'pair', text: 'Waiting for parent form' }, { role: 'student', text: 'Late consent form' }], links: LKS });
+    const h = head(d);
+    expect(holdDiv(h, 'No parent form yet')).toContain('>Student form</a>');
+    expect(holdDiv(h, 'The consent form came in after')).toContain('>Consent form</a>');
+  });
+  it('links come only from d.links: a missing link renders nothing, and a bad scheme never renders', () => {
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }, { role: 'student', text: 'Profile archived' }], links: [['Student profile', 'javascript:alert(1)']] });
+    const h = head(d);
+    expect(h).not.toContain('<a ');
+    expect(h).not.toContain('javascript:');
+    expect(holdDiv(h, 'This profile is archived')).not.toContain('<div class="lk-d">');
+  });
+  it('a link label is escaped', () => {
+    const d = DETAIL({ holds: [{ role: 'student', text: 'Profile archived' }], links: [['Student profile <b>x</b>', B + 'p']] });
+    expect(head(d)).not.toContain('<b>x</b>');
+  });
+  it('Set mobile also renders under "Parent mobile needs fixing", and the hold says Press Set mobile below', () => {
+    const extras = [{ key: 'k1', action: 'setField', role: 'parent', field: 'mobile', value: '0412345678', state: 'todo', text: "Set Jo Nguyen's mobile to 0412 345 678" }];
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }], extras, links: LKS });
+    const h = head(d), t = strip(h);
+    expect(t).toContain('Press Set mobile below to use 0412 345 678 from their form.');
+    expect(t).not.toContain('Press the Set mobile button');
+    expect(h).toMatch(/<button[^>]*onclick="_ikOneOpen\(0\)"[^>]*>Set mobile<\/button>/);
+    expect(h.indexOf('_ikOneOpen(0)')).toBeGreaterThan(h.indexOf('valid 04 number'));
+  });
+  it('no Set mobile extra: no button under the hold', () => {
+    const d = DETAIL({ holds: [{ role: 'parent', text: 'Parent mobile needs fixing' }], extras: [], links: LKS });
+    expect(head(d)).not.toContain('_ikOneOpen');
+  });
+  it('_ikNext adds the clear-at-next-check sentence after Fix in Elvanto, then Refresh', () => {
+    const e = makeEnv();
+    const d = DETAIL({ status: 'needs-you', holds: [{ role: 'student', text: 'Linked profile unclear' }] });
+    const t = e.fns._ikNext({ row: { status: 'needs-you' } }, d);
+    expect(t).toBe('Fix in Elvanto, then Refresh. Fixes in Elvanto clear here at the next check (a few minutes).');
   });
 });

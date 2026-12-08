@@ -53,6 +53,9 @@ export function loadFns(names: string[], prelude = '', returns: string[] = names
     body += '\n' + extractFn(src, '_modOn');
     if (!/\b(?:var|let|const) S\b/.test(prelude)) prelude = 'var S = {};\n' + prelude;
   }
+  // Admin handover C5: the shared confirm tail constant comes along with any function that uses it.
+  if (/\bIK_UNDO\b/.test(body) && !/\bIK_UNDO *=/.test(prelude)) prelude = src.match(/^const IK_UNDO = .*?;/m)![0] + '\n' + prelude;
+  if (/\bEL_SETUP\b/.test(body) && !/\bEL_SETUP *=/.test(prelude)) prelude = src.match(/^const EL_SETUP = .*$/m)![0] + '\n' + prelude;
   // Y4: the settings-file functions bring _dropLocationKeys and the Elvanto module list along.
   if (/\b_dropLocationKeys\(/.test(body) && !names.includes('_dropLocationKeys')) body += '\n' + extractFn(src, '_dropLocationKeys');
   // L6 T13: the Save bar's error lines and the save's state come along with the body or the save.

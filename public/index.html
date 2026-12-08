@@ -2672,6 +2672,12 @@ const _IC_PILL = { overdue: '<span class="pill bad">Overdue</span>', dueSoon: '<
 const _IC_BTN = 'min-height:44px';
 // An id or key inside an onclick attribute: a JS string literal, HTML-escaped, so no value can break out of the call.
 function _icJs(v) { return esc(JSON.stringify(String(v))); }
+// C13: the one due rule. Start of year counts what the list shows for this login: every row that is not on track.
+// The server lists only the leaders ticked for the caller (no admin short-cut), so a login with no ticks has an empty list.
+function _icDueText(d) {
+  const rows = (d && d.leaders) || [];
+  return String(rows.filter((r) => r.status !== 'onTrack').length);
+}
 function _icListHtml(data, isAdmin) {
   const rows = (data && data.leaders) || [], rh = (data && data.rhythm) || {};
   let h = '<div class="sh">ID Checks</div><p class="lk-d" style="margin:0 0 var(--s3)">Private catch-up checks and notes about leaders. Only the logins ticked for a leader can see the records about them.</p>';
@@ -2686,6 +2692,7 @@ function _icListHtml(data, isAdmin) {
     h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go" style="${_IC_BTN}" onclick="_icOpenLeader(${_icJs(l.id)})">${esc(l.name)}</button>`
       + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div><div class="lk-d">${esc(meta)}</div></div>`;
   }
+  h += '<p class="lk-d" style="margin:var(--s3) 0 0">Showing leaders ticked for this login.</p>';
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
   return h;
 }
@@ -4227,7 +4234,9 @@ function _setupChecklistHtml(st, opts) {
   };
   if (!opts.fold) return `<div class="card">${st.checks.map(row).join('')}</div>`;
   // r22 B7 (System check only): fix rows first, the ok and optional rows folded away.
-  const fixes = st.checks.filter((c) => c.state === 'fix'), rest = st.checks.filter((c) => c.state !== 'fix');
+  // C7: the env rows (SESSION_SECRET, key, origin, setup code, link token) have nothing to say unless they fail.
+  const ENV = ['sessionSecret', 'encryptionKey', 'appOrigin', 'setupCode', 'link'];
+  const fixes = st.checks.filter((c) => c.state === 'fix'), rest = st.checks.filter((c) => c.state !== 'fix' && !ENV.includes(c.id));
   return `<div class="card">${fixes.map(row).join('')}${rest.length ? `<details><summary style="cursor:pointer;padding:8px 0;font-weight:700">${fixes.length ? 'Show all checks' : 'Nothing to fix. Show all checks'}</summary>${rest.map(row).join('')}</details>` : ''}</div>`;
 }
 async function _loadSetupStatus() {
@@ -4498,8 +4507,7 @@ function _busLogoutReset() {
 // /accounts/me/password endpoint as the Connect Setup "Change Your Password"
 // modal (submitChangeOwnPassword), just as a blocking full page instead of a modal.
 // Y5 (SPEC #5): grade and quad logins are shared by a team, so a new password signs everyone on it out.
-function _sharedPwWarn() {
-  const r = S.user && S.user.role;
+function _sharedPwWarn(r = S.user && S.user.role) { // C12: the role of the login whose password changes
   return r === 'quad' ? '<div class="alert al-warn">Everyone using this login is signed out. They need the new password.</div>' : '';
 }
 function renderMustChangePassword() {
@@ -4921,7 +4929,10 @@ async function _renderHomeInner(stale, fromCache) {
   const row = (lbl, a, b) => `<tr><td style="font-size:var(--f-13);font-weight:700;padding:4px 0;white-space:nowrap">${lbl}</td><td style="text-align:center">${a}</td><td style="text-align:center">${b}</td></tr>`;
   const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
   // IP-Q6: the stat columns stop growing at 420 px (D6).
-  let body = '<div class="hero">' + _gsBar('home');
+  // L3-10: a Junior/Senior login (quad, or oversight on one quad) sees its own name on the chips row; every other login keeps the bare hero.
+  const gsb = _gsBar('home');
+  const heroName = quad ? `<div style="margin:0 0 var(--s2) auto;min-width:0;flex:0 20 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
+  let body = '<div class="hero">' + (heroName ? `<div style="display:flex;align-items:flex-start;gap:8px;min-width:0"><div style="flex:1 1 auto;min-width:0">${gsb}</div>${heroName}</div>` : gsb);
   body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
     + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
   const hb = 'background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px';
@@ -5575,7 +5586,7 @@ function renderConnectView() {
   let body = `
     <div class="ph">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <div class="ph-title">Connect Setup ${helpTip('Search and connect are limited to your grade and gender. You can add students from other grades, but only ones matching your gender.')}</div>
+        <div class="ph-title">Connect ${helpTip('Search and connect are limited to your grade and gender. You can add students from other grades, but only ones matching your gender.')}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
           ${canEdit?`<button class="btn btn-primary btn-sm" onclick="showAddLeader()">+ Add Leader</button>`:''}
           <button class="btn btn-secondary btn-sm" onclick="exportConnectCSV()" aria-label="Export connections to Excel">Export Excel</button>
@@ -8179,7 +8190,7 @@ async function renderAdminView(settings, users, history) {
     if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
   }
   if (_adminTab === 'startyear' && _modOn('idChecks')) { // L6 AD-X1: leaders not on track (overdue, never, due soon)
-    API.get('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = String(((d && d.leaders) || []).filter((r) => r.status !== 'onTrack').length); }).catch(() => {});
+    _icGet('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = _icDueText(d); }).catch(() => {}); // _icGet: never a cached list
   }
   const scrollEl = _adminScroll && document.getElementById(_adminScroll); // a Problems section, or a Youth Setup field (ID Checks start date)
   if (scrollEl) { const fld = scrollEl.tagName === 'INPUT'; scrollEl.scrollIntoView({ block: fld ? 'center' : 'start' }); if (fld) scrollEl.focus(); }
@@ -8306,15 +8317,20 @@ function _loginActivityBodyHtml(users) {
 // GET /admin/errors: rows carry tier + line1 + line2 (texts live in src/services/error-log-text.ts) and come sorted.
 // Three groups: Act now, Act later, FYI (closed). Tap an entry for Ignore / Delete. "New" = since this device last opened the tab.
 const EL_GROUPS = [['now', 'Act now', 'Nothing to act on now.'], ['later', 'Act later', 'Nothing here.'], ['fyi', 'FYI', 'Nothing here.']];
+// C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setup change get a grey "Setup issue" tag.
+const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed']);
 let _elRows = null, _elShowIgnored = false, _elSeenAt = 0, _elOpen = '', _elFyiOpen = false;
+// C7: a "Nothing to do" line asks the admin for nothing, so it is not drawn here (the server list and the Friday email keep it).
 function _elVisible(rows, showIgnored) {
-  return (rows || []).filter(r => showIgnored || !r.ignored);
+  // C7: a plain "Nothing to do" row is hidden; one that goes on "if it repeats" stays, so a repeating fyi still surfaces.
+  return (rows || []).filter(r => (showIgnored || !r.ignored) && (!/^Nothing to do/.test(r.line2 || '') || /\bif\b/i.test(r.line2)));
 }
 function _elIsNew(r, seenAt) { return !r.ignored && Date.parse(r.lastSeen) > seenAt; }
 function _elRowHtml(r, seenAt, open) {
   const id = esc(r.id);
   const n = Number(r.count) || 0;
   const meta = (_elIsNew(r, seenAt) ? '<span class="chip el-new">New</span>' : '')
+    + (EL_SETUP.has(r.code) ? '<span class="chip" style="background:var(--surface-2)">Setup issue</span>' : '')
     + (n > 1 && !r.counted ? `<span class="chip" style="background:var(--surface-2)">×${n}</span>` : '')
     + `<span class="el-when">${esc(Date.now() - Date.parse(r.lastSeen) > 1728e5 ? 'Last on ' + fmtDay(r.lastSeen) : _laRelTime(r.lastSeen))}</span>`; // 2+ days old: the date, so an old line is not read as today's
   const acts = open ? `<div class="rc-foot">
@@ -8461,6 +8477,8 @@ function _usRowHtml(r) {
     <div class="la-meta">${esc(US_REASON[r.reason] || r.reason)}${forms ? ' · ' + esc(forms) : ''}${r.host ? ' · added by ' + esc(r.host) : ''}</div>
     <div class="la-meta">Saved ${esc(_laFmtBrisbane(r.createdAt))}${r.updatedAt !== r.createdAt ? ' · last try ' + esc(_laRelTime(r.updatedAt)) : ''}</div>
     ${r.reason === 'unconfirmed' ? '<div class="alert al-warn">This may already be in Elvanto: check before retrying.</div>' : ''}
+    ${r.detail ? `<div class="la-meta">Elvanto said: ${esc(r.detail)}</div>` : ''}
+    ${r.reason === 'failed' ? '<div class="help-text">Check the parent in Elvanto, then Retry.</div>' : ''}
     ${r.reason === 'form-changed' ? `<div class="help-text">Retry works after the form fix. Ask ${r.host ? esc(r.host) : 'the leader who added them'} for their details, or enter them in Elvanto by hand.</div>` : ''}
     <div class="rc-foot">
       ${r.name ? (_usBusy.has(r.id) ? `<button class="btn btn-primary btn-sm" id="us-retry-${id}" disabled>Sending...</button>`
@@ -8512,7 +8530,7 @@ function _soyRows() {
   return [['grades', "Check each leader's grades", 'Open leaders', "go('leaders')"],
     ['left', 'Remove leaders who have left', 'Open leaders', "go('leaders')"],
     _cohortModel() === 'grades-quads' ? ['pw', 'Change the four Junior/Senior passwords', 'Change', 'showQuadPasswords()'] : null,
-    _modOn('idChecks') ? ['ic', 'ID checks due this term: <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
+    _modOn('idChecks') ? ['ic', 'ID checks due this term (Intentional Discipleship): <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
 }
 function _soyTicks(year) {
   try { const v = JSON.parse(localStorage.getItem('ysc.soy.' + year) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -8530,6 +8548,7 @@ function _startYearHtml() {
     ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1">
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
+    <p class="lk-sub">Ticks are kept on this phone.</p>
     ${_busOn() ? '<p class="lk-sub">Bus consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
 // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
@@ -9148,6 +9167,10 @@ function _setupRiskyDiff(saved, draft) {
   if (prayers(s) !== prayers(d)) out.push('modules.prayers');
   for (const k of ['oversight', 'quad', 'leader']) if (role(s, k) && !role(d, k)) out.push('roles.' + k);
   if (intake(s) && !intake(d)) out.push('modules.intakeAdmin');
+  // C10: auto-run writes to Elvanto with nobody tapping, so turning it on or moving its time or text asks first.
+  const ar = (c, k) => (c.autoRun && c.autoRun[k]) || {};
+  if ((ar(s, 'save').at || null) !== (ar(d, 'save').at || null) || !!ar(s, 'save').text !== !!ar(d, 'save').text) out.push('autoRun.save');
+  if ((ar(s, 'record').at || null) !== (ar(d, 'record').at || null)) out.push('autoRun.record');
   return out;
 }
 function confirmSaveMinistrySetup() {
@@ -9176,6 +9199,12 @@ function confirmSaveMinistrySetup() {
   }).filter(Boolean);
   if (offs.length) risky += red(`This switches off ${offs.length > 1 ? offs.slice(0, -1).join(', ') + ' and ' + offs[offs.length - 1] : offs[0]}. Turning the role back on does not switch them back on.`);
   if (diff.includes('modules.intakeAdmin')) risky += red('Turning Intakes off deletes waiting intake rows.');
+  const arS = (draft.autoRun && draft.autoRun.save) || {}, arR = (draft.autoRun && draft.autoRun.record) || {};
+  if (diff.includes('autoRun.save')) {
+    if (arS.at) risky += red(esc('Auto-save writes to Elvanto every Friday at ' + arS.at + ' with nobody tapping. ' + IK_UNDO + (arS.text ? ' It also texts parents.' : '')));
+    else if (((saved.autoRun || {}).save || {}).at) risky += '<div class="alert al-warn" style="margin-bottom:10px">Auto-save turns off.</div>';
+  }
+  if (diff.includes('autoRun.record') && arR.at) risky += red(esc('Auto-record records consent every Friday at ' + arR.at + ' with nobody tapping. ' + IK_UNDO));
   if (!risky) { saveMinistrySetup(false); return; } // VA-B4: no risk, no sheet
   modal(`<div class="mo-title">Save Youth Setup?</div>
     ${risky}
@@ -9766,6 +9795,7 @@ function showSetPassword(id) {
   modal(`
     <div class="mo-title">Reset Password</div>
     <p style="color:var(--ink-2);margin-bottom:14px">Set a new password for <strong>${esc(u ? u.displayName : 'this account')}</strong></p>
+    ${_sharedPwWarn(u && u.role)}
     <div id="uerr"></div>
     <div class="fg"><label class="fl" for="u-newpw">New Password (min 8 chars)</label><input class="fi" id="u-newpw" type="password" placeholder="New password"></div>
     <div style="display:flex;gap:8px">
@@ -9815,7 +9845,7 @@ function showQuadPasswords(onlyIds, then) {
 }
 function _quadPwHtml(qs) {
   if (!qs.length) return '<p class="lk-sub">No Junior/Senior logins.</p>';
-  return `<p class="lk-sub">Everyone on these logins is signed out.</p>${qs.map((u) => `<div class="fg"><label class="fl" for="qp-${u.id}">${esc(u.displayName)}</label>
+  return `${_sharedPwWarn('quad')}${qs.map((u) => `<div class="fg"><label class="fl" for="qp-${u.id}">${esc(u.displayName)}</label>
     <input class="fi" id="qp-${u.id}" type="password" autocomplete="new-password" placeholder="New password (min 8 chars)"><div id="qp-e-${u.id}"></div></div>`).join('')}
     <div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
     <button class="btn btn-primary" style="flex:1" onclick="busy(this, submitQuadPasswords)">Save</button></div>`;
@@ -13034,7 +13064,9 @@ function _lkUndo(pid, fromToast) { // the toast's Undo is deliberate: it may que
 // "Pick a service" sheet (mockup frame 2). then = 'leaders' opens the leader sheet after.
 function _lkPickService(then) {
   LINK.pickThen = then || null; LINK.pickAsk = false;
-  LINK.pickSel = LINK.svc || LINK.defaultSvc || null;
+  // C9: the row that is highlighted is the one Use this service takes: the current or default service, else the newest in the list.
+  const xs = LINK.services || [], has = (id) => xs.some((s) => s.serviceTimeId === id);
+  LINK.pickSel = [LINK.svc, LINK.defaultSvc].find((id) => id && has(id)) || (xs[0] && xs[0].serviceTimeId) || null;
   modal(`<div id="lk-pick">${_lkPickHtml()}</div><div class="bus-sheet-actions" id="lk-pick-foot">${_lkPickFoot()}</div>`);
 }
 function _lkPickHtml() {
@@ -14663,7 +14695,7 @@ function _lkAdmStatusHtml() {
     <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
       : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}</details>
     ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')} <span class="lk-d">${esc(_lkAge(a.createdAt))}</span><br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
-      ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">Landed</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not landed</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
+      ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">It's in Elvanto</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not in Elvanto: send again</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
 }
 // Matching: Unmatched / Several possible / Set by hand. Elvanto person in bold; YS candidates with grade and birth date.
@@ -14675,18 +14707,29 @@ function _lkAdmMatchHtml() {
   const WHY1 = { later: 'Same name in YS. It pairs by itself at the next update, or tap Match.',
     gender: 'Same name in YS, but the genders differ. Check the gender, then Match.',
     held: 'Same name in YS, already matched to another Elvanto profile (likely a duplicate).' };
-  const NOC = { noGender: 'No gender in Elvanto. Set it there, or use Match.', badData: 'No grade or name in Elvanto. Set it there, or use Match.' };
+  const NOC = { noGender: 'No gender in Elvanto. Set it there.', badData: 'No grade or name in Elvanto. Set it there, or use Match.' };
+  // C8: Several possible shows ONE fact that tells the candidates apart (day and month when those differ, else grade; never the year),
+  // and the Elvanto profile link, built as _ncMarkHtml builds it (admin only screen).
+  const mc = ((S.settings && S.settings.ministryConfig) || {}), base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dm = (d) => (/^\d{4}-\d{2}-\d{2}/.test(d || '') ? String(d).slice(5, 10) : '');
+  const fact = (cs, c) => {
+    const ds = cs.map((x) => dm(x.dob));
+    return ds.every((x) => x) && new Set(ds).size === ds.length ? 'born ' + Number(dm(c.dob).slice(3)) + ' ' + MON[Number(dm(c.dob).slice(0, 2)) - 1] : yr(c.grade);
+  };
   const row = (r) => {
     const pid = esc(r.personId), why1 = f === 'none' ? WHY1[r.why] || '' : '';
+    const prof = f === 'ambiguous' && /^https:\/\//i.test(base) ? `<a class="btn btn-secondary btn-sm" href="${esc(base + '/admin/people/person/?id=' + encodeURIComponent(r.personId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '';
     // L3 r2: not in YS Students, but Flows / Lifegroups show them (Elvanto's data), so they look like they are in YS.
     const seen1 = (r.seenIn || []).map((x) => (x === 'flow' ? 'Flows' : 'Lifegroups')).join(' and ');
-    const cands = f === 'manual' ? '' : (r.candidates || []).map((c) => `<div class="lk-kv lk-cand"><span>In YS: ${esc(c.name)} · ${esc(yr(c.grade))} · ${c.dob ? 'born ' + esc(c.dob) : 'no birth date'}</span>
+    const cs = r.candidates || [];
+    const cands = f === 'manual' ? '' : cs.map((c) => `<div class="lk-kv lk-cand"><span>In YS: ${esc(c.name)} · ${f === 'ambiguous' ? esc(fact(cs, c)) : esc(yr(c.grade)) + ' · ' + (c.dob ? 'born ' + esc(c.dob) : 'no birth date')}</span>
       <button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','${esc(c.studentId)}')">Match</button></div>`).join('');
     const acts = f === 'manual' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','')">${r.match === 'ignored' ? 'Undo' : 'Clear'}</button>`
       : (f === 'none' && r.create ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmCreate('${pid}')"${A.creating ? ' disabled' : ''}>Create</button>` : '')
         + `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmIgnore('${pid}')">Not in YS</button>`;
     return `<div class="lk-log-row"><div class="lk-log-top"><b>Elvanto: ${esc(r.name)}</b><span class="lk-d">${esc(yr(r.grade))}${r.match === 'ignored' ? ' · Not in YS' : ''}${r.active === false ? ' · No longer in Elvanto' : ''}</span></div>
-      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">Not a YS student yet.${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}<div class="lk-acts">${acts}</div></div>`;
+      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">Not a YS student yet.${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}<div class="lk-acts">${acts}${prof}</div></div>`;
   };
   // Round 2026-10-21 (L3): same names pair up by themselves (autoMatch), so say why someone is still listed. YS students
   // come mostly from attendance imports, so a new youth is usually in Elvanto (and in this list) before they are in YS.
@@ -14777,16 +14820,16 @@ async function _lkRecheck(id) {
   _LK_RC[id] = { state: 'unclear', text: 'The console has not answered yet. It may be busy. Tap Check again later.' };
   draw();
 }
-// CY-A1: the admin looked in Elvanto and says whether an unclear row landed. Landed = Saved; Not landed = refused,
+// CY-A1: the admin looked in Elvanto and says whether an unclear row landed. It's in Elvanto = Saved; Not in Elvanto = refused,
 // so the same action can be sent again. Either way the row stops blocking (POST /link/admin/unclear/:id).
 function _lkAdmUnclearOpen(id, landed) {
   const a = (LINK.adm.unclear || []).concat(LINK.adm.acts || []).find((x) => x.id === id);
   if (!a) return;
   LINK.adm.uAsk = { id, landed };
   const what = _lkVerb(a.type) + ' · ' + (a.name || 'Unknown person');
-  modal(`<div class="mo-title">${landed ? 'Landed in Elvanto?' : 'Not landed in Elvanto?'}</div><div class="lk-d">${esc(what)}</div>`
-    + `<div class="ik-line">${landed ? 'Marks it Saved. Nothing is sent.' : 'Marks it Not landed. Send it again from the app if it is still needed.'}</div>`
-    + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_lkAdmUnclearGo()">${landed ? 'Landed' : 'Not landed'}</button></div>`,
+  modal(`<div class="mo-title">Is it in Elvanto?</div><div class="lk-d">${esc(what)}</div>`
+    + `<div class="ik-line">${landed ? 'Marks it Saved. Nothing is sent.' : 'Marks it Not in Elvanto. Send it again from the app if it is still needed.'}</div>`
+    + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_lkAdmUnclearGo()">${landed ? "It's in Elvanto" : 'Not in Elvanto: send again'}</button></div>`,
     () => { LINK.adm.uAsk = null; });
 }
 async function _lkAdmUnclearGo() {
@@ -14794,7 +14837,7 @@ async function _lkAdmUnclearGo() {
   if (!u) return;
   LINK.adm.uAsk = null;
   closeModal();
-  try { await API.post('/link/admin/unclear/' + encodeURIComponent(u.id), { landed: u.landed }); toast(u.landed ? 'Marked Saved' : 'Marked Not landed'); }
+  try { await API.post('/link/admin/unclear/' + encodeURIComponent(u.id), { landed: u.landed }); toast(u.landed ? 'Marked: in Elvanto' : 'Marked: send again'); }
   catch (e) { toastErr(e.message || 'Could not save.'); }
   await _lkAdmLoadActs();
 }
@@ -15029,6 +15072,7 @@ function _ikNames(d) {
   return { student: _ikNm(F.student) || (parentOnly ? '' : full), parent: _ikNm(F.parent) || (sms ? sms.sms.name : '') || (parentOnly ? full : '') };
 }
 function _ikPoss(name, role) { return name ? name + "'s" : 'the ' + role + "'s"; }
+const IK_UNDO = "Can't be undone from the app."; // C5: the tail of every Writes to Elvanto confirm line
 const IK_HOLD = {
   'Approved but not linked': 'Form approved but not linked to anyone. Link it in Elvanto.',
   'Linked profile unclear': "Elvanto links this student form to a profile the console can't confirm. Open the Student form, then approve it to the right person or Unlink it in Elvanto, then Refresh.",
@@ -15061,7 +15105,7 @@ const IK_HOLD = {
   'Parent not texted yet. Finish intake for this family first.': "No parent has been texted about this student yet, so consent can't be assumed. Finish this family's intake first.",
   'Parent texted? No dated record. Check in Elvanto': "Every dated record of a parent text is from before this student's form (it may be a sibling's text), so consent isn't assumed. Check in Elvanto, or if you know a parent was texted, assume consent.",
   'Parent texted? Could not read the family. Check in Elvanto': "Couldn't read this student's family, so the console can't tell if a parent was texted. Consent isn't assumed. Check in Elvanto.",
-  'Unclear save — check in Elvanto': "Elvanto may or may not have saved a step here. Check it in Elvanto, then mark it in the console's Unclear saves.",
+  'Unclear save — check in Elvanto': "Elvanto may or may not have saved a step here. Check it in Elvanto, then mark it in Admin > Elvanto link.",
 };
 const IK_VERDICT_HOLDS = ['Same person?', 'Possible existing profile', 'Linked profile differs'];
 function _ikHoldText(h, d) {
@@ -15089,19 +15133,29 @@ function _ikHoldText(h, d) {
   if (t === 'Parent mobile needs fixing') { // T12 (2026-10-21): the plan's Set mobile extra fixes it from the parent's form
     const x = ((d && d.extras) || []).find((s) => s.action === 'setField' && s.field === 'mobile' && s.state !== 'done');
     return "The parent's mobile in Elvanto isn't a valid 04 number, so the consent text can't be sent. " + (x
-      ? 'Press the Set mobile button below to use ' + fmtPhone(x.value) + ' from their form.'
+      ? 'Press Set mobile below to use ' + fmtPhone(x.value) + ' from their form.'
       : "The parent's form has no valid 04 number either. Ask the parent for it, then fix it on their profile in Elvanto.");
   }
   if (t === 'Location/Demographic not on the form') return "Couldn't find Location and Demographic on " + _ikPoss(n.parent, 'parent') + ' profile form, so nothing will be changed there. Set them in Elvanto, then press Refresh.';
   return IK_HOLD[t] || t;
 }
-// Every hold as a sentence, minus the ones a question below already asks.
-function _ikHoldLines(d) {
+// Every hold as a sentence, minus the ones a question below already asks. _ikHoldRows keeps the hold beside its sentence.
+function _ikHoldRows(d) {
   const asked = ((d && d.verdicts) || []).map((v) => v.role), F = (d && d.forms) || {};
   return ((d && d.holds) || []).filter((h) => !(IK_VERDICT_HOLDS.includes(h.text) && asked.includes(h.role))).map((h) => {
     const pre = F.student && F.parent && (h.role === 'student' || h.role === 'parent') ? (h.role === 'student' ? 'Student: ' : 'Parent: ') : '';
-    return pre + _ikHoldText(h, d);
+    return { h, text: pre + _ikHoldText(h, d) };
   });
+}
+function _ikHoldLines(d) { return _ikHoldRows(d).map((r) => r.text); }
+// C6: the Elvanto link under a hold about a profile or a form, so the fix is one tap away. Links come only from d.links (no URL is built here);
+// no matching link = nothing drawn. Profile holds: the profile of the hold's role (no role: both). Form holds: the first form link that exists.
+function _ikHoldLinks(h, d) {
+  const t = String((h && h.text) || ''), ls = ((d && d.links) || []).filter((l) => Array.isArray(l) && /^https:\/\//.test(String(l[1] || '')));
+  const labs = ['Parent mobile needs fixing', 'Saved before, not in Elvanto now', 'Profile archived'].includes(t) ? (h.role === 'parent' ? ['Parent profile'] : h.role === 'student' ? ['Student profile'] : ['Student profile', 'Parent profile'])
+    : t === 'Waiting for parent form' ? ['Parent form', 'Student form'] : t === 'Late consent form' ? ['Consent form'] : [];
+  const hit = labs.map((lab) => ls.find((l) => String(l[0]).indexOf(lab) === 0)).filter(Boolean), out = /profile/.test(labs[0] || '') ? hit : hit.slice(0, 1);
+  return out.length ? `<div class="lk-d">${out.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener" onclick="return _extOpen(event,this.href)">${esc(String(l[0]).split(' · ')[0])}</a>`).join(' · ')}</div>` : '';
 }
 // The one status line at the top of a family (or a consent student).
 function _ikNext(det, d) {
@@ -15112,7 +15166,7 @@ function _ikNext(det, d) {
   // I9b: holds the phone can answer (a verdict, a parent-form pick, Keep as is); any other hold is fixed in Elvanto.
   const app = IK_VERDICT_HOLDS.concat(['Check the match', 'Siblings share one parent form', 'Waiting for parent form', 'Fix the flagged items', 'Picked profile no longer matches']);
   { const lt = hs.length === 1 && _hubLate(d); if (lt && lt.next) return lt.passed ? 'On hold in the console:' : 'On hold for the next check:'; }
-  if (hs.length && hs.every((h) => !app.includes(h.text))) return 'Fix in Elvanto, then Refresh:';
+  if (hs.length && hs.every((h) => !app.includes(h.text))) return 'Fix in Elvanto, then Refresh. Fixes in Elvanto clear here at the next check (a few minutes).';
   if (!_ikHoldLines(d).length) return 'Before this ' + who + ' can be saved, answer ' + (hs.filter((h) => IK_VERDICT_HOLDS.includes(h.text)).length > 1 ? 'both questions' : 'the question') + ' below.';
   return 'Before this ' + who + ' can be saved:';
 }
@@ -15125,7 +15179,7 @@ function _ikHoldReason(d) {
   if (t.includes('Fix the flagged items')) parts.push('fix the flagged answers');
   if (parts.length) { const s = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]; return s.charAt(0).toUpperCase() + s.slice(1) + ' first.'; }
   if (t.includes('Profile archived')) return 'Unarchive the profile first.';
-  { const lt = t.length === 1 && _hubLate(d); if (lt && lt.next) return lt.passed ? 'Check Elvanto, then press Assume consent anyway on the console PC.' : 'Wait for the ' + _lkDay(lt.fri) + ' check, or look in Elvanto.'; } // never points at the hold that is itself the reason
+  { const lt = t.length === 1 && _hubLate(d); if (lt && lt.next) return lt.passed ? "Check Elvanto. A late text can't be assumed from the app." : 'Wait for the ' + _lkDay(lt.fri) + ' check, or look in Elvanto.'; } // never points at the hold that is itself the reason
   if (!t.length) return '';
   return 'Sort the line' + (t.length > 1 ? 's' : '') + ' at the top first.'; // F-17: the hold itself is already at the top; never say it twice
 }
@@ -15563,9 +15617,10 @@ function _ikNameChanges(d) {
   });
   return out;
 }
-function _ikSheetHtml(title, steps, foot, go, warn) {
+function _ikSheetHtml(title, steps, foot, go, warn, writes) { // writes = the C5 "Writes to Elvanto" ik-line, above the buttons
   return `<div class="mo-title">${esc(title)}</div>` + (warn || []).map((w) => `<div class="ik-line ik-warn">${esc(w[0])}: ${esc(w[1])} ${icS('arrr')} ${esc(w[2])}</div>`).join('') + steps.map((s) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(s.text)}</span>${_ikTagHtml(_ikDTag(s))}</div>`).join('')
     + (foot ? `<p class="lk-sub lk-mt">${esc(foot)}</p>` : '')
+    + (writes ? `<div class="ik-line">${esc(writes)}</div>` : '')
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSheetGo()">${esc(go)}</button></div>`;
 }
 function _ikSaveOpen() {
@@ -15575,13 +15630,13 @@ function _ikSaveOpen() {
   I.sheet = { type: consent ? 'consentSave' : 'intakeSave', key: det.row.key, keys: steps.map((s) => s.key), one: false };
   modal(_ikSheetHtml(consent ? 'Save ' + det.row.title + ' to Elvanto?' : 'Save ' + det.row.title + "'s family to Elvanto?", steps,
     consent ? (det.detail.outcome === 'No reply: assume consent' ? _ikD26() : '') : '', 'Save',
-    consent ? [] : _ikNameChanges(det.detail)));
+    consent ? [] : _ikNameChanges(det.detail), 'Writes to Elvanto. ' + (consent ? 'Records consent for 1. ' : '') + IK_UNDO));
 }
 function _ikOneOpen(i) {
   const I = _ik(), det = I.det, s = det && _ikAlone(det.detail)[i];
   if (!s || _ikTextBlock(det, I.list, _ikSt())) return;
   I.sheet = { type: 'intakeSave', key: det.row.key, keys: [s.key], one: true };
-  modal(_ikSheetHtml('Save this one step to Elvanto?', [s], '', 'Save'));
+  modal(_ikSheetHtml('Save this one step to Elvanto?', [s], '', 'Save', [], 'Writes to Elvanto. ' + IK_UNDO));
 }
 // The step keys go verbatim as shown when the sheet opened (the console refuses a plan that moved since).
 async function _ikSheetGo() {
@@ -15664,7 +15719,11 @@ function _ikFamilyPage() {
 function _ikHead(det, st, d) {
   const row = det.row || {}, nx = d ? _ikNext(det, d) : '';
   return `<div class="card"><div class="lk-svc-t">${esc(row.title)}</div>` + (nx ? `<div class="lk-d">${esc(nx)}</div>` : '')
-    + (d ? _ikHoldLines(d) : []).map((t) => `<div class="lk-st ${t.includes('No parent form yet') ? 'wait' : 'bad'}">${esc(t)}</div>`).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
+    + (d ? _ikHoldRows(d) : []).map((r) => {
+      const sm = r.h.text === 'Parent mobile needs fixing' ? _ikAlone(d).findIndex((s) => s.action === 'setField' && s.field === 'mobile') : -1; // C6: Set mobile sits under its own hold too
+      return `<div class="lk-st ${r.text.includes('No parent form yet') ? 'wait' : 'bad'}">${esc(r.text)}</div>` + _ikHoldLinks(r.h, d)
+        + (sm >= 0 ? `<button type="button" class="btn btn-secondary btn-sm"${_ikTextBlock(det, _ik().list, st) ? ' disabled' : ''} onclick="_ikOneOpen(${Number(sm)})">Set mobile</button>` : '');
+    }).join('') + (d ? _ikStuckHtml(det, d) : '') + '</div>';
 }
 // Consent automation R3b (rev 25): "Check and save again" for a step the console saved before and Elvanto doesn't show now. Only
 // the writers that are safe to repeat; the console re-reads Elvanto first and sends once only if it is still missing. Same list as
@@ -15787,7 +15846,11 @@ function _ikVerdictHtml(d, a) {
     const different = !cands.length && (v.verdict === 'different' || opts.join() === 'new');
     let q, sub = '', diffs = _ikDiffHtml(v.diff);
     if (cands.length && v.verdict === 'same' && !v.chosen && v.linked) { q = sameLine; diffs = ''; }
-    else if (cands.length) { q = 'Someone called ' + (who || 'this person') + ' may already be in Elvanto. Is it one of these?'; diffs = ''; }
+    else if (cands.length) {
+      q = 'Someone called ' + (who || 'this person') + ' may already be in Elvanto. Is it one of these?'; diffs = '';
+      // C9 (ruled): admin only, name only, and only when the buttons do not already name the candidates ("Yes, {name}, {age}"). No grade on a candidate in the contract yet.
+      if (S.user && S.user.role === 'admin' && !opts.some((o) => by[o])) sub = cands.map((c) => c.name);
+    }
     else if (different) { q = 'Elvanto linked this form to someone else. Make a new profile, or fix the link in Elvanto.'; sub = linked; }
     else if (opts.length) { q = 'Is this the same ' + first + " who's already in Elvanto?" + arch; sub = linked; }
     else q = sameLine;
@@ -15795,7 +15858,7 @@ function _ikVerdictHtml(d, a) {
       : 'Yes, ' + _ikLinkedLine(by[o]) + (by[o] && by[o].archived ? ' (archived)' : '');
     const btns = q === sameLine ? '' : opts.map((o, oi) => different && o !== 'new' ? ''
       : `<button type="button" class="lk-opt${cur === o ? ' on' : ''}" onclick="_ikChoose(${vi},${oi})"><span class="lk-opt-t">${esc(label(o))}</span>${cur === o ? icS('tick') : ''}</button>`).join('');
-    return `<div class="card"><div>${esc(q)}</div>${sub ? `<div class="ik-line">${esc(sub)}</div>` : ''}${diffs}${btns ? `<div class="lk-mt">${btns}</div>` : ''}</div>`;
+    return `<div class="card"><div>${esc(q)}</div>${[].concat(sub || []).map((x) => `<div class="ik-line">${esc(x)}</div>`).join('')}${diffs}${btns ? `<div class="lk-mt">${btns}</div>` : ''}</div>`;
   }).join('');
 }
 function _ikSaveHtml(det, list, st, label, foot) {
@@ -16173,7 +16236,7 @@ async function _hubChoiceAsk(date, key, name, choice) {
   }
   I.choiceAsk = { date, key, choice };
   modal(`<div class="mo-title">${esc(X[1].replace('{n}', () => name || 'this student'))}</div>`
-    + `<div class="ik-line">${esc(X[2])}</div>` + (say ? `<div class="ik-line">${esc(say)}</div>` : '')
+    + `<div class="ik-line">${esc(X[2])}</div>` + (say ? `<div class="ik-line">${esc(say)}</div>` : '') + `<div class="ik-line">${esc('Writes to Elvanto. ' + IK_UNDO)}</div>`
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubChoiceGo()">Confirm</button></div>',
     () => { _ik().choiceAsk = null; });
 }
@@ -16218,6 +16281,7 @@ function _hubDeclAsk(mode, date, key, name) { // the card by its row, not by ind
   _ik().declAlso = { mode, date, key, sub: f ? f.subId : null, day: f ? f.submitted : null, flow, s0: false };
   modal(`<div class="mo-title">${esc('Decline ' + (name || 'this student') + '?')}</div>`
     + (f ? `<div class="ik-line">${esc('Also declines their consent form (filled in ' + _lkDay(f.submitted) + ').')}</div>` : '')
+    + `<div class="ik-line">${esc('Writes to Elvanto. ' + IK_UNDO)}</div>`
     + (flow ? '<label class="pe-row"><input type="checkbox" id="hub-s0" onchange="if(_ik().declAlso)_ik().declAlso.s0=this.checked"><span>Also take them off New People step 0?</span></label>' : '')
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-danger" onclick="_hubDeclAlsoGo()">Decline</button></div>',
     () => { _ik().declAlso = null; });
@@ -16307,7 +16371,7 @@ function _hubInWeek(ymd, wk, today) {
   const s = _lkAddDays(_lkWeekStart(today), wk === 'last' ? -7 : 0), d = String(ymd || '').slice(0, 10);
   return !!d && d >= s && d <= _lkAddDays(s, 6);
 }
-function _hubWk() { const I = _ik(); if (!I.hubWk) { try { I.hubWk = localStorage.getItem('yap_hub_wk'); } catch (e) {} } return I.hubWk === 'cur' || I.hubWk === 'last' ? I.hubWk : 'all'; }
+function _hubWk() { const I = _ik(); if (!I.hubWk) { try { I.hubWk = localStorage.getItem('yap_hub_wk'); } catch (e) {} } return I.hubWk === 'last' || I.hubWk === 'all' ? I.hubWk : 'cur'; } // C4: a phone that never chose shows the current week; a stored All is kept
 function _hubSetWk(v) { _ik().hubWk = v; try { localStorage.setItem('yap_hub_wk', v); } catch (e) {} _ikDraw(); }
 function _hubBodyHtml() {
   const I = _ik(), st = _ikSt(), M = _hubM(), q = String(I.hubQ || '').trim(), row = (f) => _hubFamRow(f, M.fams.indexOf(f));
@@ -16395,7 +16459,8 @@ async function _hubBulkOpen(kind, wk, cw) {
   const title = type === 'intakeText' ? `Text ${n} parent${n === 1 ? '' : 's'}?` : kind === 'approve' ? `Approve ${n} form${n === 1 ? '' : 's'} to profiles?` : type === 'consentSave' ? `Save ${n} consent${n === 1 ? '' : 's'} to Elvanto?` : `Save ${n} famil${n === 1 ? 'y' : 'ies'} to Elvanto?`;
   modal(`<div class="mo-title">${esc(title)}</div>`
     + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
-    + (type === 'intakeText' ? `<div class="ik-line">${esc('Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
+    + (type === 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
+    + (type !== 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. ' + (type === 'consentSave' && kind !== 'approve' ? 'Records consent for ' + n + '. ' : '') + IK_UNDO)}</div>` : '')
     + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent' || it.assume) ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
     + `<p class="lk-sub lk-mt">${esc(skipped.length ? 'Not included (open them to see why): ' + skipped.join(', ') + '.' : '')}</p>`
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikSaveAllGo()">${esc((type === 'intakeText' ? 'Send ' : 'Save ') + n)}</button></div>`);
@@ -16455,6 +16520,7 @@ function _cwSheet() {
     + (look.length ? `<div class="ik-line"><b>${esc('Needs a look')}</b></div>` + look.slice(0, 8).map((x) => line(x.name + ': ' + x.why)).join('') + (look.length > 8 ? `<div class="ik-line">${esc('and ' + (look.length - 8) + ' more')}</div>` : '') : '')
     + _arSheetHtml(w) + lines.map(line).join('')
     + (w.mode === 'intake' && n ? `<div class="ik-line">${esc("Elvanto sends each consent text. They can't be recalled.")}</div>` : '')
+    + (n ? `<div class="ik-line">${esc('Writes to Elvanto. ' + (w.mode === 'consent' ? 'Records consent for ' + n + '. ' : '') + IK_UNDO)}</div>` : '') // C5: n = the consent rows in a consent Run
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">${n ? 'Cancel' : 'Close'}</button>`
     + (n ? `<button type="button" class="btn btn-primary" onclick="_cwRun()">Run</button>` : `<span class="lk-d">Nothing to run</span>`) + '</div>');
 }
@@ -16525,7 +16591,7 @@ function _ikTextOpen() {
   const I = _ik(), det = I.det, s = det && _ikTextStep(det.detail);
   if (!s || _ikTextBlock(det, I.list, _ikSt())) return;
   I.sheet = { type: 'intakeText', key: det.row.key, keys: [s.key], one: false };
-  modal(_ikSheetHtml('Text the parent?', [{ text: _ikStepText(s) }], "Elvanto sends the consent text. It can't be recalled.", 'Send'));
+  modal(_ikSheetHtml('Text the parent?', [{ text: _ikStepText(s) }], "Writes to Elvanto. Elvanto sends the consent text. It can't be recalled.", 'Send'));
 }
 function _hubUnlinkIdx(pid) { return (_hubRows('unlinked') || []).findIndex((r) => r && r.linked && (r.linked.personId === pid || (r.linkedIds || []).includes(pid))); }
 // The rare actions for one child (also on the flow card).
@@ -17043,6 +17109,7 @@ function _ikBlkOpen(i, bi, decision) {
   _ik().blkAsk = { sub: f.subId, bi, decision, personId: ap ? _ikBlkPid(b) : b.personId };
   modal('<div class="mo-title">' + esc((ap ? 'Approve ' : 'Decline ') + b.name + ' in Elvanto?') + '</div>'
     + '<div class="ik-line">' + esc(ap ? "Approves this name's part of the form in Elvanto. The other names on it are not changed." : "Declines this name's part of the form in Elvanto. The other names on it are not changed.") + '</div>'
+    + '<div class="ik-line">' + esc('Writes to Elvanto. ' + IK_UNDO) + '</div>'
     + '<p class="lk-sub">' + esc('Form: ' + _ikFormName(f.name) + (f.submitted ? ', filled in ' + _lkDay(f.submitted) : '')) + '</p>'
     + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikBlkGo()">' + esc(ap ? 'Approve' : 'Decline') + '</button></div>',
     () => { _ik().blkAsk = null; });

@@ -133,7 +133,7 @@ describe('L7: the console answer', () => {
     await h.result([{ id, outcome: 'refused', reason: 'console-cannot-read', detail: "The console couldn't read Elvanto." }]);
     expect(await h.link.getAction(h.a.id)).toMatchObject({ status: 'unclear' });
     expect(await h.svc.recheckState(ADMIN, id)).toMatchObject({ state: 'unclear',
-      text: "Still unclear: The console couldn't read Elvanto. Check it in Elvanto, then tap Landed or Not landed." });
+      text: "Still unclear: The console couldn't read Elvanto. Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again." });
     expect(h.recorded).toEqual([]);
     // and the admin may ask again
     expect((await h.svc.recheckUnclear(ADMIN, h.a.id)).id).not.toBe(id);

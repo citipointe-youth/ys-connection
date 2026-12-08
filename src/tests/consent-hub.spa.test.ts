@@ -107,7 +107,7 @@ describe('landing', () => {
      const _ikClRow = (f, i) => '<div class="unl">' + i + '</div>'; const _ikMisRow = (m, i) => '<div class="mis">' + i + '</div>';
      const _usRows = [{ id: 'u1' }];`, // _siteDay / _siteInstant / _consentCutoff: loadFns brings the real site-time helpers itself
     ['_hubSnapApply', '_hubBodyHtml', '_ikLk']);
-  const I = { hub: { lists: { 'intake|2026-10-16': { date: '2026-10-16', rows: [{ key: P(101), status: 'needs-you', title: 'Ava Sample', reason: 'Check the match', outcome: '', hasText: false, personId: null, family: null, actions: [] }] } }, flows: [] }, fixes: {}, hubQ: '' };
+  const I = { hub: { lists: { 'intake|2026-10-16': { date: '2026-10-16', rows: [{ key: P(101), status: 'needs-you', title: 'Ava Sample', reason: 'Check the match', outcome: '', hasText: false, personId: null, family: null, actions: [] }] } }, flows: [] }, fixes: {}, hubQ: '', hubWk: 'all' };
   it('Needs action counts families, unlinked forms, loose mismatches and unsent forms; stage groups show counts', () => {
     const F2 = env(I);
     F2._hubSnapApply({ live: true, kinds: { unlinked: { rows: [{ subId: P(5) }], total: 1, takenAt: 't' }, mismatches: { rows: [{ personId: P(77) }], total: 1, takenAt: 't' }, forms: null } });
@@ -445,5 +445,97 @@ describe('late-text hold: the app and the console agree which consent week it is
     expect(fam.title).toBe('April Taylor England & Bella Marcus');
     expect(fam.kids.map((c: any) => c.name)).toEqual(['April Taylor England', 'Bella Marcus']);
     expect(fam.kids.map((c: any) => c.name.split(' ')[0])).toEqual(['April', 'Bella']);
+  });
+});
+
+// Admin handover L3-1 (C4 hub week default, C5 confirm copy, C3 hub late-hold copy).
+describe('L3-1 hub week default (C4)', () => {
+  const wk = (stored: string | null) => { (globalThis as any).__stored = stored; return loadFns(['_hubWk'], `const __I = {}; const _ik = () => __I; const localStorage = { getItem: () => globalThis.__stored };`)._hubWk(); };
+  it("_hubWk() defaults to 'cur'; a stored 'all' or 'last' is kept", () => {
+    expect(wk(null)).toBe('cur');
+    expect(wk('junk')).toBe('cur');
+    expect(wk('all')).toBe('all');
+    expect(wk('last')).toBe('last');
+    expect(wk('cur')).toBe('cur');
+  });
+});
+
+describe('L3-1 confirm copy (C5)', () => {
+  const W = 'Writes to Elvanto.', U = "Can't be undone from the app.";
+  const lines = (h: string) => [...h.matchAll(/<div class="ik-line[^"]*">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+  const base = `var __m = ''; const modal = (h) => { __m = h; }; const closeModal = () => {}; const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const icS = () => ''; const _lkDay = (d) => d; const _ikTagHtml = () => ''; const _ikDTag = () => null; const _ikD26 = () => ''; const _icJs = (x) => JSON.stringify(x);`;
+  const IK_UNDO = (HTML.match(/^const IK_UNDO = .*?;/m)?.[0] ?? "");
+  it('IK_UNDO is the one shared constant', () => { expect(IK_UNDO).toBe(`const IK_UNDO = "Can't be undone from the app.";`); });
+  it('Save all consents and Save all families (bulk confirm)', async () => {
+    const go = async (kind: string, items: any[]) => {
+      (globalThis as any).__r = { items, skipped: [] };
+      const F = loadFns(['_hubBulkOpen'], `${base}${IK_UNDO}\nconst I = { saBusy: false, hub: {}, resend: {} }; const _ik = () => I, _ikDraw = () => {}, _here = () => ({}), _still = () => true, toast = () => {};
+        const API = { fresh: () => Promise.resolve(globalThis.__r) }; const _ikSaveAllGo = () => {}, _ikSaveAllGroups = () => '', _ikSkipToast = () => '', _ikSkipLabel = () => ''; const __get = () => __m;`, ['_hubBulkOpen', '__get']);
+      await F._hubBulkOpen(kind);
+      return lines(F.__get());
+    };
+    const it2 = [{ key: 'a', title: 'Sample Dummyton' }, { key: 'b', title: 'Ava Dummyton' }];
+    expect(await go('consent', it2)).toContain(`${W} Records consent for 2. ${U}`);
+    expect(await go('save', it2)).toContain(`${W} ${U}`);
+    expect(await go('approve', it2)).toContain(`${W} ${U}`);
+    expect((await go('approve', it2)).join('|')).not.toContain('Records consent');
+    expect((await go('text', it2)).join('|')).toContain(`${W} Each one sends the consent text`);
+    expect((await go('text', it2)).join('|')).toContain("They can't be recalled.");
+  });
+  it('single save sheets: consent says Records consent for 1, family and one step do not', () => {
+    const open = (fn: string, I: any) => {
+      const F = loadFns(['_ikSheetHtml', fn], `${base}${IK_UNDO}\nconst I = ${JSON.stringify(I)}; const _ik = () => I; const _ikSt = () => ({}); const _ikSaveBlock = () => ''; const _ikTextBlock = () => '';
+        const _ikTodo = () => [{ key: 'k1', text: 'Step' }]; const _ikAlone = () => [{ key: 'k1', text: 'Step' }]; const _ikNameChanges = () => []; const _ikTextStep = () => ({ key: 'k1', text: 'T' }); const _ikStepText = () => 'T'; const __get = () => __m;`, [fn, '__get']);
+      F[fn](0);
+      return lines(F.__get());
+    };
+    const det = { row: { key: 'r', title: 'Sample Dummyton' }, detail: { outcome: '' } };
+    expect(open('_ikSaveOpen', { tab: 'consent', det, list: {} })).toContain(`${W} Records consent for 1. ${U}`);
+    expect(open('_ikSaveOpen', { tab: 'intake', det, list: {} })).toContain(`${W} ${U}`);
+    expect(open('_ikOneOpen', { tab: 'intake', det, list: {} })).toContain(`${W} ${U}`);
+  });
+  it('This week sheet Run: consent mode names the consent rows, intake mode does not', () => {
+    const sheet = (mode: string) => {
+      const F = loadFns(['_cwSheet'], `${base}${IK_UNDO}\nconst I = { cw: { mode: '${mode}', date: '2026-12-04' } }; const _ik = () => I;
+        const _cwCounts = () => ({ save: 2, text: 1, record: 3, assume: 1, move: 4, held: 0, holds: {}, unclear: 0, nearPurge: 0 }); const _cwLook = () => []; const _arSheetHtml = () => ''; const __get = () => __m;`, ['_cwSheet', '__get']);
+      F._cwSheet();
+      return lines(F.__get());
+    };
+    expect(sheet('consent')).toContain(`${W} Records consent for 4. ${U}`);
+    expect(sheet('intake')).toContain(`${W} ${U}`);
+    expect(sheet('intake').join('|')).not.toContain('Records consent');
+  });
+  it('Decline, Approve/Decline in Elvanto and the Inactive choices confirm', async () => {
+    const decl = loadFns(['_hubDeclAsk'], `${base}${IK_UNDO}\nconst I = {}; const _ik = () => I; const _hubDeclForm = () => ({ subId: 's', submitted: '2026-12-01' }); const _hubM = () => ({ fams: [] }); const _lkCanRemove = () => false; const _hubDeclAll = () => {}; const __get = () => __m;`, ['_hubDeclAsk', '__get']);
+    decl._hubDeclAsk('intake', '2026-12-04', 'k', 'Sample Dummyton');
+    expect(lines(decl.__get())).toContain(`${W} ${U}`);
+    for (const dec of ['approve', 'decline']) {
+      const blk = loadFns(['_ikBlkOpen'], `${base}${IK_UNDO}\nconst I = {}; const _ik = () => I; const _ikLk = () => ({ res: { rows: [{ subId: 's', name: 'Form', blocks: [{ i: 0, name: 'Sample Dummyton', personId: 'p' }] }] } }); const _ikBlkPid = () => 'p'; const _ikFormName = (n) => n; const __get = () => __m;`, ['_ikBlkOpen', '__get']);
+      blk._ikBlkOpen(0, 0, dec);
+      expect(lines(blk.__get())).toContain(`${W} ${U}`);
+    }
+    const ch = loadFns(['_hubChoiceAsk'], `${base}${IK_UNDO}\n${HTML.match(/^const HUB_CHOICE = \{[\s\S]*?^\};$/m)![0]}\nconst I = {}; const _ik = () => I; const API = { fresh: () => Promise.resolve({ detail: { consent: 'x' } }) }; const __get = () => __m;`, ['_hubChoiceAsk', '__get']);
+    await ch._hubChoiceAsk('2026-12-04', 'k', 'Sample Dummyton', 'visitor');
+    const l = lines(ch.__get());
+    expect(l).toHaveLength(3);
+    expect(l[2]).toBe(`${W} ${U}`);
+    await ch._hubChoiceAsk('2026-12-04', 'k', 'Sample Dummyton', 'addToStep0');
+    expect(lines(ch.__get())).toHaveLength(2);
+  });
+  it('the single Text the parent sheet also says it writes to Elvanto', () => {
+    const F = loadFns(['_ikSheetHtml', '_ikTextOpen'], `${base}${IK_UNDO}\nconst I = { det: { row: { key: 'r' }, detail: {} }, list: {} }; const _ik = () => I; const _ikSt = () => ({}); const _ikTextBlock = () => ''; const _ikTextStep = () => ({ key: 'k' }); const _ikStepText = () => 'T'; const __get = () => __m;`, ['_ikTextOpen', '__get']);
+    F._ikTextOpen();
+    expect(F.__get()).toContain("Writes to Elvanto. Elvanto sends the consent text. It can't be recalled.");
+  });
+});
+
+describe('L3-1 late hold copy (C3 hub)', () => {
+  it("the passed late hold says a late text can't be assumed from the app; the not-passed text is unchanged", () => {
+    const mk = (passed: boolean) => loadFns(['_ikHoldReason'], `const IK_VERDICT_HOLDS = []; const _hubLate = () => ({ next: true, passed: ${passed}, fri: '2026-11-20' }); const _lkDay = () => 'Fri 20 Nov';`)._ikHoldReason({ holds: [{ text: 'Parent texted late (14/11/2026)? Check in Elvanto' }] });
+    const passed = mk(true);
+    expect(passed).toBe("Check Elvanto. A late text can't be assumed from the app.");
+    expect(passed).not.toMatch(/console|clears/i);
+    expect(mk(false)).toBe('Wait for the Fri 20 Nov check, or look in Elvanto.');
   });
 });

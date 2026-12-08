@@ -1,7 +1,7 @@
 // Error-log rework Part 1 (2026-10-17): the fixed two-line texts. Rules, not lists: every refusal reason and every
 // action type is covered, nothing tells "the developer", no placeholder survives.
 import { describe, it, expect } from 'vitest';
-import { TEXT, CLIENT, textFor, ERROR_TIERS, CONSOLE_HEALTH_CODES } from '../services/error-log-text';
+import { TEXT, CLIENT, textFor, ERROR_TIERS, CONSOLE_HEALTH_CODES, SETUP_CODES } from '../services/error-log-text';
 import { ACTION_TYPES, REASONS } from '../core/link-contract';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
@@ -131,7 +131,8 @@ describe('error-log-text', () => {
     const advSecs = grab(extractFn(html, '_youthSetupBody'), /<div class="sh" style="margin:16px 0 8px">([^<$]+)<\/div>/g);
     const linkStatus = extractFn(html, '_lkAdmStatusHtml');
     const linkSecs = grab(linkStatus + extractFn(html, '_lkAdmMatchHtml'), /lk-sec">([^<$]+)/g);
-    const PATHS = [...adminTabs.map((t) => `Admin > ${t}`), ...linkSecs.map((t) => `Admin > Elvanto link > ${t}`),
+    const PATHS = [...adminTabs.map((t) => `Admin > ${t}`), ...problemSecs.map((t) => `Admin > Is it working? > ${t}`), // L3-5: the sections sit under Is it working?
+       ...linkSecs.map((t) => `Admin > Elvanto link > ${t}`),
       ...cards.map((t) => `Admin > Youth Setup > ${t}`), ...advSecs.map((t) => `Admin > Youth Setup > Advanced (set once) > ${t}`), ...more.map((t) => `More > ${t}`)].sort((a, b) => b.length - a.length);
 
     it('the label arrays are the SPA nav: Admin and More are nav slots; Youth Setup and Elvanto link are Admin tabs', () => {
@@ -170,14 +171,14 @@ describe('error-log-text', () => {
       expect(TEXT.ELVANTO_FORM_CHANGED![2]).toBe('Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from Admin > Unsent new people.');
       expect(extractFn(html, '_setupElvCardHtml')).toContain("s.busy ? 'Checking…' : 'Check forms'");
       const fix = textFor('link', 'unclear', 'checkIn', null, 1, true).line2;
-      expect(fix).toBe('Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap Landed or Not landed there.'); // L7 (2026-10-21)
+      expect(fix).toBe("Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again there."); // L7 (2026-10-21); L3-3 words
       expect(textFor('link', 'lease-lost', 'checkIn', null, 1, true).line2).toBe(fix);
       // YSREL2 fix: no Check again (type not re-checkable, or the console does not list recheck live) = the old wording.
-      const old = "Check it in Elvanto, then tap Landed or Not landed in Admin > Elvanto link, or on the console's Services, Lifegroups or Flows page.";
+      const old = "Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again in Admin > Elvanto link.";
       expect(textFor('link', 'unclear', 'checkIn', null).line2).toBe(old);
       expect(textFor('link', 'lease-lost', 'intakeSave', null, 1, true).line2).toBe(old);
-      expect(linkStatus).toContain(',true)">Landed</button>');
-      expect(linkStatus).toContain(',false)">Not landed</button>');
+      expect(linkStatus).toContain(",true)\">It's in Elvanto</button>");
+      expect(linkStatus).toContain(",false)\">Not in Elvanto: send again</button>");
     });
 
     it('engineer-only steps end "Tell the person who set up the console."', () => {
@@ -235,5 +236,23 @@ describe('rev 32: console health codes', () => {
   });
   it('the three pushed codes point at Admin > Is it working?', () => {
     for (const c of ['console-friday-failed', 'console-friday-missing', 'console-mail-failed']) expect(TEXT[c]![2]).toContain('Admin > Is it working?');
+  });
+});
+
+describe('L3-3 (C7): no console page names, Setup issue codes', () => {
+  it('no fix line names a console page (the page is Admin > Elvanto link)', () => {
+    for (const [code, e] of Object.entries(TEXT)) expect(e[2], code).not.toMatch(/›|console's (Services|Lifegroups|Flows|Unclear|Advanced)|Unclear saves/);
+    expect(TEXT['locked']![2]).toBe('Turn that type on in Admin > Youth Setup > Modules.');
+    expect(TEXT['pending-24h']![2]).not.toMatch(/Advanced/);
+    expect(TEXT['claimed-1h']![2]).not.toMatch(/Advanced/);
+  });
+  it('SETUP_CODES: the Vercel env codes plus the five console-* codes, each a known code', () => {
+    expect([...SETUP_CODES].sort()).toEqual(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', ...CONSOLE_HEALTH_CODES].sort());
+    for (const c of SETUP_CODES) expect(TEXT[c], c).toBeDefined();
+  });
+  it('the SPA mirror of SETUP_CODES matches the server list', () => {
+    const m = loadIndexHtml().match(/^const EL_SETUP = new Set\(\[([^\]]*)\]\)/m);
+    expect(m).not.toBeNull();
+    expect(m![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, '')).filter(Boolean).sort()).toEqual([...SETUP_CODES].sort());
   });
 });

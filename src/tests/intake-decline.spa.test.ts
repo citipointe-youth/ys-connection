@@ -26,7 +26,7 @@ function env(I: any, o: { post?: (b: any) => any; fresh?: any } = {}) {
   ['_hubFamilies', '_hubModel', '_hubDeclAsk', '_hubDeclAll', '_hubUndoAll', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubDeclBtn', '_hubDeclHtml', '_hubBodyHtml', '_hubMarkRow', '_hubProg', '_hubRefresh', '_hubReasons', '_ikQSlot', '_ik', '_hubM', '_ikClDeclBtn', '_ikLk']);
   return { F, calls, I: F._ik() };
 }
-const hub = (rows: any[], extra: any = {}) => ({ hub: { lists: { 'intake|2026-10-16': { date: '2026-10-16', rows } }, flows: [] }, hubQ: '', fixes: {}, ...extra });
+const hub = (rows: any[], extra: any = {}) => ({ hub: { lists: { 'intake|2026-10-16': { date: '2026-10-16', rows } }, flows: [] }, hubQ: '', fixes: {}, hubWk: 'all', ...extra });
 const CUT = (y: string) => Date.parse(y + 'T06:30:00+10:00');
 
 describe('Decline / Undo', () => {

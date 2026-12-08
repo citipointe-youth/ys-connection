@@ -16,10 +16,27 @@ describe('L4 T11 calm Home', () => {
   it('flat hero, Trends icon-only, grade control inside the hero', () => {
     expect(HOME).not.toContain('linear-gradient(150deg');
     expect(HOME).toContain('<div class="hero">');
-    expect(HOME).not.toContain('u.displayName');
+    // L3-10: the name shows only for a quad-scoped login, behind _quadOf( (42240976 removed it for everyone).
+    expect(HOME.split('u.displayName')).toHaveLength(2);
+    expect(HOME).toContain('const heroName = quad ? `<div');
+    expect(HOME).toContain("${esc(u.displayName)}</div>` : '';");
     expect(HOME).toMatch(/onclick="go\('trends'\)"[^>]*>Trends ›<\/button>/); // T1: text button beside Prev term
     const hero = HOME.slice(HOME.indexOf('<div class="hero">'), HOME.indexOf('/*NEWP-HOOK*/'));
-    expect(hero).toContain("_gsBar('home')");
+    expect(HOME).toContain("const gsb = _gsBar('home');"); expect(hero).toContain('gsb'); // L3-10: the call moved above the hero so the name can share its row
+  });
+  it('L3-10: the hero row holds the chips then the name (right-aligned, ellipsis); no name when the login is not quad-scoped', () => {
+    const f = loadFns(['_quadOf'], 'var S = { user: null };');
+    const name = (u: any) => { const heroName = f._quadOf(u) ? 'NAME:' + u.displayName : ''; return heroName; };
+    expect(name({ role: 'quad', quad: 'junior-girls', displayName: 'Junior Girls' })).toBe('NAME:Junior Girls');
+    expect(name({ role: 'oversight', quad: 'senior-guys', displayName: 'Sample Dummyton' })).toBe('NAME:Sample Dummyton');
+    expect(name({ role: 'oversight', quad: null, displayName: 'Sample Dummyton' })).toBe('');
+    expect(name({ role: 'admin', quad: null, displayName: 'Sample Dummyton' })).toBe('');
+    expect(name({ role: 'leader', displayName: 'Sample Dummyton' })).toBe('');
+    const hero = HOME.slice(HOME.indexOf('const gsb = _gsBar'), HOME.indexOf('body += `<table'));
+    for (const css of ['margin:0 0 var(--s2) auto', 'min-width:0', 'flex:0 20 auto', 'flex:1 1 auto', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
+    expect(hero.indexOf('${gsb}')).toBeLessThan(hero.indexOf('${heroName}')); // chips first, name after
+    expect(hero).toContain(': gsb);'); // no chips and no name: the hero is as it was; chips only: just the chips
+    expect(hero).not.toContain('icN('); // no icon
   });
   it('slot under hero, then the attention line', () => {
     const i = HOME.indexOf('/*NEWP-HOOK*/');

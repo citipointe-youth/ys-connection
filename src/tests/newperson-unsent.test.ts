@@ -29,7 +29,7 @@ const INPUT = {
 };
 
 /** POSTs answer from `posts` in order ('ok' | 'fail' | 'down'); GETs answer `getStatus`. */
-function fakeFetch(posts: ('ok' | 'fail' | 'down')[], getStatus = 200) {
+function fakeFetch(posts: ('ok' | 'fail' | 'down' | 'refused')[], getStatus = 200) {
   const fn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if ((init?.method ?? 'GET') === 'GET') {
@@ -38,19 +38,20 @@ function fakeFetch(posts: ('ok' | 'fail' | 'down')[], getStatus = 200) {
     const p = posts.shift() ?? 'ok';
     if (p === 'ok') return new Response('<p>OK-TEST</p>', { status: 200 });
     if (p === 'down') return new Response('', { status: 500 });
+    if (p === 'refused') return new Response('<div class="alert alert-danger"><b>Sample Dummyton</b> already exists</div><form><input name="save"></form>', { status: 200 });
     return new Response('<form><input name="save"></form>', { status: 200 });
   });
   return fn as unknown as typeof fetch;
 }
 
-async function setup(posts: ('ok' | 'fail' | 'down')[], getStatus = 200) {
+async function setup(posts: ('ok' | 'fail' | 'down' | 'refused')[], getStatus = 200) {
   const settings = new InMemorySettingsRepository();
   await settings.init();
   await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, elvanto: BRIS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newYouthForms: 'on' } } } as any);
   const unsent = new InMemoryUnsentRepository();
   const errorLog = { record: vi.fn(async () => {}) };
   const svc = makeNewYouthService(settings, { fetchFn: fakeFetch(posts, getStatus), live: true, unsent, errorLog });
-  return { svc, unsent, errorLog };
+  return { svc, unsent, errorLog, settings };
 }
 
 const KEY_VARS = ['FIELD_ENCRYPTION_KEY', 'FIELD_ENCRYPTION_KEY_ID'] as const;
@@ -77,6 +78,52 @@ describe('InMemoryUnsentRepository', () => {
     expect((await r.list()).map((x) => x.id)).toEqual(['b']);
     expect(await r.remove('b')).toBe(true);
     expect(await r.remove('b')).toBe(false);
+  });
+});
+
+describe('L3-5 (C9): the Elvanto reason on the unsent row', () => {
+  it('a refused form keeps its first error text in the ENCRYPTED payload and shows it to the admin only', async () => {
+    const { svc, unsent, errorLog } = await setup(['ok', 'refused']);
+    const res = await svc.send(GRADE, INPUT);
+    expect(res).toMatchObject({ parent: 'failed', queued: true });
+    expect(JSON.stringify(res)).not.toContain('Dummyton');
+    const [row] = await unsent.list();
+    expect(isEncrypted(row!.payload)).toBe(true);
+    expect(row!.payload).not.toContain('Dummyton');
+    expect((await svc.unsentList(ADMIN)).rows[0]).toMatchObject({ reason: 'failed', detail: 'Sample Dummyton already exists' });
+    for (const c of errorLog.record.mock.calls) expect(JSON.stringify(c)).not.toMatch(/Dummyton|already exists/);
+  });
+  it('no error text, or a different outcome: no detail; a resend that fails differently drops the old one', async () => {
+    const a = await setup(['ok', 'fail']);
+    await a.svc.send(GRADE, INPUT);
+    expect((await a.svc.unsentList(ADMIN)).rows[0]!.detail).toBeNull();
+    const b = await setup(['refused', 'down', 'down']);
+    await b.svc.send(GRADE, INPUT);
+    const [row] = await b.unsent.list();
+    expect((await b.svc.unsentList(ADMIN)).rows[0]!.detail).toBe('Sample Dummyton already exists');
+    await b.svc.unsentRetry(ADMIN, row!.id, { confirm: true }); // both forms now go out unconfirmed
+    const after = (await b.svc.unsentList(ADMIN)).rows[0]!;
+    expect(after.reason).toBe('unconfirmed');
+    expect(after.detail).toBeNull();
+  });
+});
+
+describe('L3-5 review M1: a stale or spoofed detail never rides a keep path', () => {
+  it('a resend kept as unreachable drops the earlier Elvanto reason', async () => {
+    const a = await setup(['ok', 'refused']);
+    await a.svc.send(GRADE, INPUT);
+    const [row] = await a.unsent.list();
+    expect((await a.svc.unsentList(ADMIN)).rows[0]!.detail).toBe('Sample Dummyton already exists');
+    const down = makeNewYouthService(a.settings, { fetchFn: fakeFetch([], 500), live: true, unsent: a.unsent, errorLog: a.errorLog });
+    await down.unsentRetry(ADMIN, row!.id, { confirm: true }).catch(() => {}); // refused with 502 once kept
+    const after = (await down.unsentList(ADMIN)).rows[0]!;
+    expect(after.reason).toBe('unreachable');
+    expect(after.detail).toBeNull();
+  });
+  it('a detail key in the leader request body is dropped when the send is kept', async () => {
+    const { svc } = await setup([], 500);
+    await svc.send(GRADE, { ...INPUT, detail: 'Fake reason' } as any).catch(() => {});
+    expect((await svc.unsentList(ADMIN)).rows[0]!.detail).toBeNull();
   });
 });
 

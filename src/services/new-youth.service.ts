@@ -28,6 +28,8 @@ export interface NewYouthResult {
 export interface UnsentView {
   id: string; reason: UnsentReason; createdAt: string; updatedAt: string;
   forms: string[]; name: string | null; host: string | null; grade: string | null;
+  /** C9: Elvanto's first error text for a refused form (admin only; may hold a name). */
+  detail: string | null;
 }
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -116,6 +118,8 @@ const DEDUPE_MS = 2 * 60 * 1000;
 const RETRY_STALE_MS = 10 * 60 * 1000; // RV-S-m4: an admin retry runs well under a minute; an older unfinished claim was lost
 const UA = 'Mozilla/5.0 (compatible; YS-Connection)';
 export const UNSENT_KEEP_DAYS = 14;
+/** A kept send never carries an earlier or caller-supplied reason: `detail` is only ever Elvanto's own words from this attempt. */
+const stripDetail = (input: unknown): Record<string, unknown> => { const { detail: _old, ...rest } = input as Record<string, unknown>; return rest; };
 const unsentAad = (id: string) => `newperson_unsent.payload:${id}`;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -275,7 +279,7 @@ export function makeNewYouthService(
         await finish(held, null);
         // T10: Elvanto unreachable or its form changed. Nothing was posted, so the whole send is kept for the admin.
         if (live && e instanceof AppError && e.statusCode === 502
-          && await keep(retryId, e.code === 'ELVANTO_FORM_CHANGED' ? 'form-changed' : 'unreachable', { ...(input as object), send: data.send })
+          && await keep(retryId, e.code === 'ELVANTO_FORM_CHANGED' ? 'form-changed' : 'unreachable', { ...stripDetail(input), send: data.send })
           && !retryId) {
           await tellNewPeople(actor, data, reqId); // L5 decided 7: a kept send still makes the record
           throw new AppError(e.code, e.code === 'ELVANTO_FORM_CHANGED'
@@ -287,8 +291,15 @@ export function makeNewYouthService(
 
       if (!live) return { student: 'skipped', parent: 'skipped', dryRun: true };
 
-      const student: EF.Outcome = data.send.includes('student') ? await post(elv, 'student', sBody) : 'skipped';
-      const parent: EF.Outcome = !data.send.includes('parent') || student === 'failed' ? 'skipped' : await post(elv, 'parent', pBody);
+      // C9: Elvanto's own reason for a refusal (first error text), kept only in the encrypted unsent payload.
+      let detail: string | null = null;
+      const send1 = async (form: EF.FormKind, b: URLSearchParams): Promise<EF.Outcome> => {
+        const r = await postRaw(elv, form, b);
+        if (r.outcome === 'failed') detail ??= EF.refusalDetail(r.body);
+        return r.outcome;
+      };
+      const student: EF.Outcome = data.send.includes('student') ? await send1('student', sBody) : 'skipped';
+      const parent: EF.Outcome = !data.send.includes('parent') || student === 'failed' ? 'skipped' : await send1('parent', pBody);
       const result: NewYouthResult = { student, parent, dryRun: false, ref };
       // T3: an unconfirmed or rejected send goes to the admin Error log (form + outcome only, never the person).
       for (const [form, o] of [['STUDENT', student], ['PARENT', parent]] as const) {
@@ -300,7 +311,8 @@ export function makeNewYouthService(
       const outs = { student, parent };
       if ([student, parent].some((o) => o === 'failed' || o === 'unconfirmed')) {
         const reason: UnsentReason = [student, parent].includes('unconfirmed') ? 'unconfirmed' : 'failed';
-        if (await keep(retryId, reason, { ...(input as object), send: data.send.filter((f) => outs[f] !== 'sent') })) result.queued = true;
+        const base = stripDetail(input);
+        if (await keep(retryId, reason, { ...base, send: data.send.filter((f) => outs[f] !== 'sent'), ...(detail ? { detail } : {}) })) result.queued = true;
       } else await clear(retryId, data);
       // RV-S-M1: free the id only when nothing can have landed; a partial send answers its stored result on repeat.
       if ([student, parent].some((o) => o === 'sent' || o === 'unconfirmed')) { recent.set(key, { at: now, result }); await finish(held, result); }
@@ -390,7 +402,8 @@ export function makeNewYouthService(
       return { rows: (await readAll()).map(({ input: i, ...r }) => ({ ...r,
         forms: Array.isArray(i?.send) ? i.send.map(String) : [],
         name: i ? (i.kind === 'busConsent' ? `${String(i.first ?? '')} ${String(i.last ?? '')}` : `${String(i.firstName ?? '')} ${String(i.lastName ?? '')}`).trim() : null,
-        host: i && i.kind !== 'busConsent' ? String(i.host ?? '') : null, grade: i ? String(i.grade ?? '') : null })) };
+        host: i && i.kind !== 'busConsent' ? String(i.host ?? '') : null, grade: i ? String(i.grade ?? '') : null,
+        detail: i && typeof i.detail === 'string' && i.detail ? i.detail.slice(0, 120) : null })) };
     },
 
     async unsentRetry(actor, id, body) {
