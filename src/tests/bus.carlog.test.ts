@@ -321,7 +321,7 @@ describe('LL-2 log a lift on another day', () => {
     const out = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1', 's2'], note: 'Home from the movies' });
     expect(out).toMatchObject({ ok: true, skipped: [] });
     const log = (await hist(f)).logs.find((l) => l.date === WED)!;
-    expect(log).toMatchObject({ car: 'Lift', leaders: ['Tom'], logged: true, note: 'Home from the movies' });
+    expect(log).toMatchObject({ car: 'Lift', leaders: ['Tom'], loggedAt: expect.any(String), note: 'Home from the movies' });
     expect(log.riderIds).toHaveLength(2);
     const run = (await f.bus.getRunByDate(WED))!;
     expect(run.lastChangeBy).toBe('Tom');
@@ -338,6 +338,19 @@ describe('LL-2 log a lift on another day', () => {
     expect(logs).toHaveLength(2);
     expect(logs.find((l) => l.runVehicleId === a.runVehicleId)).toMatchObject({ note: 'Second' });
     expect(logs.find((l) => l.runVehicleId === a.runVehicleId)!.riderIds).toHaveLength(2);
+  });
+  it('M3: a calendar-invalid date is a 400; a merge that overflows the car creates no rider rows', async () => {
+    const f = await busFixture();
+    const me = f.ctx('quad', 'L1');
+    const march = { ...me, localNow: '2026-03-05T19:00' };
+    await expect(f.svc.logLift(march, { date: '2026-02-30', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400, message: 'Bad date' });
+    const proto = (await f.students.findById('s1'))!;
+    const ids = Array.from({ length: 15 }, (_, i) => 'x' + i);
+    for (const id of [...ids, 'late']) await f.students.save({ ...proto, id });
+    await f.svc.logLift(me, { date: WED, studentIds: ids });
+    await expect(f.svc.logLift(me, { date: WED, studentIds: ['late'] })).rejects.toMatchObject({ statusCode: 400, message: 'That car is full' });
+    const run = (await f.bus.getRunByDate(WED))!;
+    expect((await f.bus.listRunRiders(run.id)).some((r) => r.studentId === 'late')).toBe(false);
   });
   it('a student already in another car that date is skipped and named back, never moved', async () => {
     const f = await busFixture();

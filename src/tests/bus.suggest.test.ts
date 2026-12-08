@@ -123,6 +123,7 @@ describe('Suggest moves (SG-1 to SG-6)', () => {
       return n;
     };
     const lists = rec.calls.matrixCalls.slice(2);
+    for (const l of lists) expect(l.filter((p) => p.from.placeId === p.to.placeId)).toEqual([]); // M4: no self pairs
     expect(lists.reduce((s, l) => s + elements(l), 0)).toBeLessThanOrEqual(250);
     // a second tap on the same run version pays Google nothing more
     rec.calls.matrixCalls.length = 0; rec.calls.solve.length = 0;
@@ -137,5 +138,32 @@ describe('Suggest moves (SG-1 to SG-6)', () => {
     await f.svc.moveRider(f.admin, (await f.rider('s3')).id, { runVehicleId: a });
     await f.svc.moveRider(f.admin, (await f.rider('s4')).id, { runVehicleId: b });
     expect((await f.svc.suggest(f.admin)).moves).toEqual([]);
+  });
+  it('I1: a Google failure on the pair lists is unavailable, not an error', async () => {
+    const { f, rec } = await world();
+    const orig = rec.provider.matrix.bind(rec.provider);
+    let n = 0;
+    rec.provider.matrix = async (pairs, s) => { if (++n > 2) throw new Error('boom'); return orig(pairs, s); }; // the two skip matrices pass, the lists fail
+    const out = await ask(f);
+    expect(out).toMatchObject({ moves: [], unavailable: true });
+    expect(out.reason).toBeTruthy();
+  });
+
+  it('M5: a night too big to check is unavailable with a reason, never an empty list', async () => {
+    const f = await busFixture({ routing: stubRouting({
+      matrix: async (pairs) => pairs.map((p) => (p.from.placeId === p.to.placeId ? 0 : 600)),
+      solve: async (p) => ({ skipped: [], routes: p.vehicles.map((_v, vi) => {
+        const idx = p.stops.map((s, i) => (s.allowedVehicles?.[0] === vi ? i : -1)).filter((i) => i >= 0);
+        return idx.length ? { vehicle: vi, stops: idx, legsSec: idx.map(() => 900).concat(0), totalSec: idx.length * 900, polyline: null, legPolylines: [] } : null;
+      }).filter((r): r is NonNullable<typeof r> => !!r) }),
+    }) });
+    const cars = [await f.car('Van A', 60, ['L1']), await f.car('Van B', 60, ['L2']), await f.car('Van C', 60, ['L3'])];
+    const proto = (await f.students.findById('s1'))!;
+    for (let i = 0; i < 130; i++) await f.students.save({ ...proto, id: 'b' + i });
+    for (let i = 0; i < 130; i++) await f.svc.moveRider(f.admin, (await f.rider('b' + i)).id, { runVehicleId: cars[i % 3]! }); // 130 stops: over the 125-element list budget
+    for (const r of await f.bus.listRunRiders((await f.svc.getRun(f.admin)).run.id)) await f.bus.saveRunRider({ ...r, pinned: false }); // hand moves pin; Suggest only looks at planned students
+    const out = await f.svc.suggest(f.admin);
+    expect(out).toMatchObject({ moves: [], unavailable: true });
+    expect(out.reason).toMatch(/too many/i);
   });
 });

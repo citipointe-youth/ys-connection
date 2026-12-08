@@ -148,9 +148,9 @@ export function fillSeats(cars: FillCar[], students: FillStudent[], cap = 50): {
   const out: { studentId: string; carId: string }[] = [];
   for (const s of order) {
     if (out.length >= cap) break;
+    const same = (x: (typeof state)[number]) => x.genders.filter((g) => g === s.gender).length;
     const best = state.filter((x) => canTake(x.c, s.gender, x.genders.length)).sort((a, b) => {
       const alone = Number(aloneAfter(a.c, a.genders.length + 1)) - Number(aloneAfter(b.c, b.genders.length + 1));
-      const same = (x: typeof a) => x.genders.filter((g) => g === s.gender).length;
       return alone || same(b) - same(a) || (b.c.capacity - b.genders.length) - (a.c.capacity - a.genders.length) || a.c.sort - b.c.sort;
     })[0];
     if (!best) continue;

@@ -139,4 +139,71 @@ describe('Fill empty seats', () => {
     expect(row.runVehicleId).not.toBe(bus.id);
     expect(row.address).toContain('s2 Test St');
   });
+  const charterOff = async (f: F) => {
+    const cur = (await f.settings.getSettings()).ministryConfig;
+    await f.settings.updateSettings({ ministryConfig: { ...cur, modules: { ...cur.modules, busCharter: 'off' } } });
+  };
+  const hiddenBusStudent = async (f: F, id: string, busRv: string) => {
+    const s = await f.rider(id);
+    await f.svc.moveRider(f.admin, s.id, { runVehicleId: busRv });
+    return s;
+  };
+  const addBus = async (f: F) => {
+    const v = await f.svc.saveVehicle(f.admin, { name: 'Charter', seats: 10, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Carina QLD', endsPlaceId: 'fake:hall' });
+    const bus = (await f.svc.getRun(f.admin)).vehicles.find((x) => x.vehicleId === v.id)!;
+    await f.svc.updateRunVehicle(f.admin, bus.id, { leaderIds: ['L1'] });
+    return bus.id;
+  };
+  it('I3: charter off, a hidden-bus student with no home address is left out of the count, the placement and the seat they would have taken', async () => {
+    const f = await busFixture();
+    await f.car('Van', 3, ['L1', 'L2']); // capacity 1
+    const busRv = await addBus(f);
+    const a = await hiddenBusStudent(f, 's1', busRv); // no home after the next line
+    await f.bus.deleteAddressesOf({ studentId: 's1' });
+    const b = await f.rider('s2'); // plain Needs a car, behind a in the order only if a took the seat
+    await charterOff(f);
+    const run = await f.svc.getRun(f.admin);
+    expect(run.summary.needCar).toBe(2); // both read as Needs a car on the Board
+    expect(run.fillable).toBe(1); // but only the one Fill can seat
+    const out = await f.svc.fillEmptySeats(f.admin);
+    expect(out.placed).toBe(run.fillable);
+    expect(await carOf(f, b.id)).toBeTruthy();
+    expect((await f.rows()).find((r) => r.id === a.id)!.runVehicleId).toBe(busRv);
+  });
+  it('M1: a live lock taken between the plan and a write stops the write with the lock conflict', async () => {
+    const f = await busFixture();
+    await f.car('Van', 8, ['L1', 'L2']);
+    await f.rider('s1'); await f.rider('s2');
+    const run = (await f.svc.getRun(f.admin)).run;
+    const real = f.bus.listRunVehicles.bind(f.bus);
+    let calls = 0;
+    f.bus.listRunVehicles = async (id: string) => { if (++calls === 2) await f.bus.tryLock(run.id, 'Sarah', new Date().toISOString(), new Date(Date.now() + 30_000).toISOString()); return real(id); };
+    await expect(f.svc.fillEmptySeats(f.admin)).rejects.toMatchObject({ statusCode: 409 });
+  });
+  it('M1: a car that filled up since the plan takes nobody more', async () => {
+    const f = await busFixture();
+    const a = await f.car('Van', 3, ['L1', 'L2']); // capacity 1
+    const s1 = await f.rider('s1'); const s2 = await f.rider('s2');
+    const real = f.bus.getRunByDate.bind(f.bus);
+    let once = false;
+    f.bus.getRunByDate = async (d: string) => { if (!once) { once = true; await f.svc.moveRider(f.admin, s1.id, { runVehicleId: a }); } return real(d); };
+    const out = await f.svc.fillEmptySeats(f.admin);
+    expect(out.placed).toBe(0);
+    expect(await carOf(f, s1.id)).toBe(a); expect(await carOf(f, s2.id)).toBeNull();
+  });
+  it('M2: Undo puts a re-homed hidden-bus student back on the bus with the bus address, not their home', async () => {
+    const f = await busFixture();
+    await f.car('Van', 8, ['L1', 'L2']);
+    const busRv = await addBus(f);
+    const s = await hiddenBusStudent(f, 's2', busRv);
+    const before = (await f.rows()).find((r) => r.id === s.id)!;
+    await charterOff(f);
+    expect((await f.svc.fillEmptySeats(f.admin)).placed).toBe(1);
+    const mid = (await f.rows()).find((r) => r.id === s.id)!;
+    expect(mid.runVehicleId).not.toBe(busRv); expect(mid.address).toContain('s2 Test St');
+    await f.svc.undo(f.admin);
+    const after = (await f.rows()).find((r) => r.id === s.id)!;
+    expect(after.runVehicleId).toBe(busRv);
+    expect(after.address).toBe(before.address); expect(after.placeId).toBe(before.placeId); expect(after.addressId).toBe(before.addressId);
+  });
 });

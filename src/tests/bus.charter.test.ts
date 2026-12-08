@@ -329,6 +329,20 @@ describe('CB-1 / CB-3 charter switch', () => {
     expect(on.riders.find((x) => x.id === r.id)!.runVehicleId).toBe(rvId); // view only: the data never changed
     expect(on.vehicles.some((v) => v.kind === 'bus')).toBe(true);
   });
+  it('I2: off: the cars list hides the bus and counts its students as unassigned; on: back', async () => {
+    const f = await busFixture();
+    const { rvId } = await busCar(f);
+    await f.car('Van', 8, ['L2', 'L3']);
+    await f.svc.moveRider(f.admin, (await f.rider('s1')).id, { runVehicleId: rvId });
+    expect((await f.svc.carsView(f.admin)).cars.map((c) => c.name).sort()).toEqual(['Charter', 'Van']);
+    await setCharter(f, 'off');
+    const off = await f.svc.carsView(f.admin);
+    expect(off.cars.map((c) => c.name)).toEqual(['Van']);
+    expect(off.unassigned).toBe(1);
+    expect(off.unassigned).toBe((await f.svc.getRun(f.admin)).summary.needCar);
+    await setCharter(f, 'on');
+    expect((await f.svc.carsView(f.admin)).unassigned).toBe(0);
+  });
   it('off: saving a bus is a 400 "Charter bus is off"; a car still saves', async () => {
     const f = await busFixture();
     await setCharter(f, 'off');

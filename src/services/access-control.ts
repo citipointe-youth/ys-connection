@@ -185,12 +185,6 @@ export function receivesNoticePush(u: { role: UserRole; quad?: string | null; st
   return cohortScoped(u) && !!u.quad && recipients.includes(u.quad);
 }
 
-// can() with the config-dependent exceptions. ROLE_PERMISSIONS stays static; there are none today
-// (PM-2: the quad Simple-logins exception for bus:coordinate is gone; the signature stays for callers).
-export function canWithConfig(actor: Actor, action: Action, _cfg: Pick<MinistryConfig, 'logins'>): boolean {
-  return can(actor, action);
-}
-
 // The off / admin / on module mode (newYouthForms): 'on' = everyone, 'admin' = the
 // admin login only, 'off' = nobody. Used by New person and the link screens (T10).
 // L6 AD-?2 A: the schema reads a stored 'admin' as 'on', so the admin branch below is unreachable (kept for the contract type).
