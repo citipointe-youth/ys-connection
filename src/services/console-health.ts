@@ -44,7 +44,7 @@ export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
   const m = h.mail;
   if (m && m.ok === false && ok(m.at) !== null && (m.since == null || ok(m.since) !== null)) {
     codes['console-mail-failed'] = true;
-    keys.mail = `mail:${m.since ?? m.at}`; // the console always stamps since on a failure; at is only a fallback
+    keys.mail = `mail:${m.since ?? 'no-since'}`; // the console always stamps since on a failure; a null since pushes once (at changes every claim)
   }
   const dg = h.digest, dAt = dg ? ok(dg.at) : null;
   if (dg && dAt !== null && dg.outcome === 'failed' && t - dAt <= DIGEST_WINDOW_MS) codes['console-digest-failed'] = true;

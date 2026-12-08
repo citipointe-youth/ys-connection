@@ -96,10 +96,10 @@ describe('Error log tab', () => {
     expect(out).not.toContain('FYI (');
     expect(rows).toHaveLength(2);
   });
-  it('L3-3 review I3: a "Nothing to do" row that goes on "if" stays visible (REQUEST_TIMEOUT, OTHER, SERVICE_UNAVAILABLE); a plain one is hidden', () => {
-    const rows = ['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE'].map((c) => row({ id: c, tier: 'fyi', line2: (TEXT[c] ?? CLIENT[c])![2] }))
+  it('L3-3 review I3: a "Nothing to do" row that goes on "if" or "unless" stays visible (REQUEST_TIMEOUT, OTHER, SERVICE_UNAVAILABLE, NETWORK, HTTP_403); a plain one is hidden', () => {
+    const rows = ['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE', 'NETWORK', 'HTTP_403'].map((c) => row({ id: c, tier: 'fyi', line2: (TEXT[c] ?? CLIENT[c])![2] }))
       .concat([row({ id: 'plain', tier: 'fyi', line2: 'Nothing to do.' })]);
-    expect(f._elVisible(rows, false).map((r: any) => r.id)).toEqual(['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE']);
+    expect(f._elVisible(rows, false).map((r: any) => r.id)).toEqual(['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE', 'NETWORK', 'HTTP_403']);
   });
   it('L3-3 (C7): a row whose code is a setup code carries the grey "Setup issue" tag; others do not', () => {
     for (const code of ['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-update-failed']) {

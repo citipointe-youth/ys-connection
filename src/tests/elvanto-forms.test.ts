@@ -205,6 +205,9 @@ describe('L3-5 (C9): refusalDetail, the first error text of a refused form', () 
     expect(EF.refusalDetail(page('<div class="alert alert-danger"><b>Sample Dummyton</b> already exists&nbsp;in Elvanto.</div>'))).toBe('Sample Dummyton already exists in Elvanto.');
     expect(EF.refusalDetail(page('<p class="error-message">Mobile is not valid</p>'))).toBe('Mobile is not valid');
   });
+  it('G-seam 7: an escaped entity is decoded once (&amp;lt; stays the text "&lt;")', () => {
+    expect(EF.refusalDetail(page('<div class="alert-danger">Error: use &amp;lt;b&amp;gt; and A &amp;amp; B &lt;ok&gt;</div>'))).toBe('Error: use &lt;b&gt; and A &amp; B <ok>');
+  });
   it('is at most 120 characters', () => {
     expect(EF.refusalDetail(page('<div class="alert-danger">' + 'x'.repeat(300) + '</div>'))!.length).toBe(120);
   });
