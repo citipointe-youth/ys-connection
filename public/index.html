@@ -732,7 +732,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
 .bus-sum{font-size:13.5px;color:var(--ink-2);margin:0 2px 10px}.bus-sum b{color:var(--ink)}.bus-sum-ok{font-size:12.5px;margin-top:2px}
-.bus-subtog{margin:0 0 8px}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
+.bus-sbar{margin:0 0 6px}.bus-subtog{margin:0 0 8px}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
 .bus-ldr{font-size:12.5px;color:var(--ink-2);margin:2px 0 0 18px}.bus-noldr{color:var(--warn)}.bus-wrow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
 .bus-wchip{display:inline-flex;align-items:center;gap:3px;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}.bus-wchip .ic-s{width:13px;height:13px}
 .bus-kchips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0 0}.bus-kchip{font:inherit;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 9px;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -17623,7 +17623,7 @@ function _busBoardHtml() {
   const need = riders.filter((r) => !r.runVehicleId || !cars.some((rv) => rv.id === r.runVehicleId));
   const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs)).join('');
   const sub = riders.length ? `<button type="button" class="btn btn-ghost btn-sm bus-subtog" aria-pressed="${suburbs}" onclick="busToggleSuburbs()">${suburbs ? 'Hide suburbs' : 'Show suburbs'}</button>` : '';
-  return `${_busSummaryHtml(v)}${sub}<div class="bus-board">${blocks}</div>`;
+  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}${sub}<div class="bus-board">${blocks}</div>`;
 }
 // BB-6: tapping a chip opens the move tray: one button per running car, a full car greyed, "Needs a car" last. Ids only go through onclick.
 function busChipTap(riderId) {
@@ -17839,6 +17839,13 @@ async function busSavePast(i) {
   finally { BUS.addingPast = false; }
 }
 
+// A-18 (BB-3, AL-3, AL-5): the Board search. Any student or walk-in; recent riders first. A tap opens the one confirm sheet
+// (_busAddrConfirm); "+ New student" makes a walk-in and goes straight to the same sheet's place pick. Fewer than 2 characters makes no call.
+function _busSearchBoxHtml() {
+  return `<div class="sbar bus-sbar"><span class="si">${icS('search')}</span>
+    <input id="bus-q" aria-label="Search a student to add a lift" placeholder="Search a student to add a lift" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+      value="${esc(BUS.search)}" oninput="busSearch(this.value)"></div><div id="bus-hits">${_busHitsHtml()}</div>`;
+}
 let _busSearchT = null;
 function busSearch(q) {
   BUS.search = q;
@@ -17848,22 +17855,68 @@ function busSearch(q) {
   const el0 = document.getElementById('bus-hits'); if (el0) el0.innerHTML = _busHitsHtml();
   if (!active) { BUS.hits = []; return; }
   _busSearchT = setTimeout(async () => {
-    try { BUS.hits = await _busGet('/bus/search', 'q=' + encodeURIComponent(q)); }
-    catch (e) { BUS.hits = []; BUS.searchErr = e.message || "Can't reach the server — check your internet"; }
-    BUS.searching = false;
+    let hits = [], err = null;
+    try { hits = await _busGet('/bus/search', 'q=' + encodeURIComponent(q.trim())); }
+    catch (e) { err = e.message || "Can't reach the server. Check your internet"; }
+    if (BUS.search !== q) return; // a newer keystroke owns the list
+    BUS.hits = err ? [] : hits; BUS.searchErr = err; BUS.searching = false;
     const el = document.getElementById('bus-hits'); if (el) el.innerHTML = _busHitsHtml();
   }, 250);
 }
+// "Rode 3 Fridays ago": the weekday is the service day from config, never hard-coded.
+function _busRodeText(h) {
+  const n = h && h.rodeWeeks; if (!n || n < 1) return '';
+  return `Rode ${n} ${_serviceDayName()}${n === 1 ? '' : 's'} ago`;
+}
 function _busHitsHtml() {
-  if (BUS.search.trim().length < 2) return '';
-  // A slow/failed search must still say so AND still offer "New Person" below — a leader
-  // searching on a bad connection shouldn't be stuck with no path forward.
+  if (String(BUS.search || '').trim().length < 2) return '';
+  // A slow or failed search still offers "+ New student": a leader on a bad connection is never stuck.
   const status = BUS.searching
     ? `<div class="li"><div class="spin" style="margin-right:8px"></div><div class="li-body"><div class="li-title">Searching…</div></div></div>`
     : BUS.searchErr ? `<div class="li"><div class="li-body"><div class="li-title">${esc(BUS.searchErr)}</div></div></div>` : '';
-  const rows = BUS.hits.map((h, i) => `<div class="li" onclick="busPick(${i})"><div class="li-body"><div class="li-title">${esc(h.name)} ${h.grade ? `<span class="chip c-neutral">Y${h.grade}</span>` : ''}</div>${_busChipRow(h)}</div>${icS('chevr')}</div>`).join('');
+  const hits = (BUS.hits || []).map((h, i) => ({ h, i })).sort((a, b) => (a.h.rodeWeeks ? 0 : 1) - (b.h.rodeWeeks ? 0 : 1) || (a.h.rodeWeeks || 0) - (b.h.rodeWeeks || 0) || a.i - b.i);
+  const rows = hits.map(({ h, i }) => {
+    const meta = [h.gender === 'female' ? 'Girl' : h.gender === 'male' ? 'Guy' : '', h.suburb, _busRodeText(h)].filter(Boolean).join(' · ');
+    return `<div class="li" onclick="_busSearchAdd(${i})"><div class="li-body"><div class="li-title">${esc(h.name)}${h.grade ? ` <span class="chip c-neutral">Y${esc(String(h.grade))}</span>` : ''}</div>
+      ${meta ? `<div class="li-sub">${esc(meta)}</div>` : ''}</div>${icS('chevr')}</div>`;
+  }).join('');
   return `<div class="card bus-hits">${status}${rows}
-    <div class="li" onclick="busNewPerson()"><div class="li-body"><div class="li-title">${icS('plus')} New Person: "${esc(BUS.search.trim())}"</div></div></div></div>`;
+    <div class="li" onclick="busNewStudent()"><div class="li-body"><div class="li-title">${icS('plus')} New student</div></div></div></div>`;
+}
+// A tapped hit goes to the one confirm sheet (S1). The sheet toasts "Zara K added · Needs a car"; nothing here posts a rider.
+function _busSearchAdd(i) {
+  const h = (BUS.hits || [])[i]; if (!h) return;
+  BUS.search = ''; BUS.hits = [];
+  const box = document.getElementById('bus-q'); if (box) box.value = '';
+  const el = document.getElementById('bus-hits'); if (el) el.innerHTML = '';
+  _busAddrConfirm(h.kind === 'guest' ? { guestId: h.guestId || h.id } : { studentId: h.studentId || h.id }, _busShortName(h.name));
+}
+// "+ New student": a walk-in guest (name, gender, grade). The address is picked on the confirm sheet, which opens on the place pick for a guest.
+let _busNsGender = null;
+function busNewStudent() {
+  _busNsGender = null;
+  const parts = String(BUS.search || '').trim().split(/\s+/);
+  const grades = (typeof _gradeList === 'function' ? _gradeList() : [7, 8, 9, 10, 11, 12]);
+  modal(`<div class="mo-title">New student</div>
+    <div class="fg"><input class="fi" id="ns-first" placeholder="First name" value="${esc(parts[0] || '')}"></div>
+    <div class="fg"><input class="fi" id="ns-last" placeholder="Last name" value="${esc(parts.slice(1).join(' '))}"></div>
+    <div class="fg"><select class="fs" id="ns-grade"><option value="">${esc(_gradeWord())}</option>${grades.map((g) => `<option value="${g}">${esc(_gradeWord())} ${g}</option>`).join('')}</select></div>
+    <div class="fg bus-gender">
+      <button type="button" class="btn btn-secondary" onclick="busPickGender(this,'female');_busNsGender='female'">${icS('genderF')} <span class="bus-gender-lbl" data-label="Girl">Girl</span></button>
+      <button type="button" class="btn btn-secondary" onclick="busPickGender(this,'male');_busNsGender='male'">${icS('genderM')} <span class="bus-gender-lbl" data-label="Guy">Guy</span></button></div>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="busSaveNewStudent(this)">Next: address</button></div>`);
+}
+async function busSaveNewStudent(btn) {
+  if (_busBlockWrite()) return;
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  const firstName = val('ns-first'), lastName = val('ns-last'), gradeV = val('ns-grade');
+  if (!firstName || !lastName || !_busNsGender) { toast('Name and gender are needed'); return; }
+  if (btn && btn.getAttribute('aria-busy') === 'true') return;
+  let g;
+  try { g = await busy(btn, () => API.post('/bus/guests?' + _busQs(), { firstName, lastName, grade: gradeV ? Number(gradeV) : null, gender: _busNsGender, phone: null }), { done: null }); } catch (e) { return; } // busy drew the error line
+  _busNsGender = null; closeModal(); BUS.search = ''; BUS.hits = [];
+  _busAddrConfirm({ guestId: g.id }, _busShortName(g.name)); // the server's tidied name; no address yet, so the place pick opens first
 }
 
 // ── Address autocomplete (R2): Google suggestions via our server only; the place ID is kept
