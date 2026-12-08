@@ -264,3 +264,38 @@ describe('PM-4: no street, mobile or parent phone on any Board response, for eve
   });
   void setupActor;
 });
+
+// A-2 / PM-2, PM-5(c), PM-6: addresses, history, past riders and forms are for oversight and admin only; the map is for everyone.
+describe('PM-5(c): bus:analysis-only routes answer 403 below oversight', () => {
+  for (const role of ['leader', 'quad']) {
+    it(`${role}: address reads, past-rider and address deletes, forms and history are refused; the run carries no pastRiders`, async () => {
+      const t = await setup();
+      const c = t.ctx(role), admin = t.ctx('admin');
+      const r = await t.svc.addRider(admin, { studentId: 's1', newAddress: { address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:w' } });
+      const addr = (await t.svc.riderAddresses(admin, r.id))[0]!;
+      await t.svc.removeRider(admin, r.id);
+      expect((await t.svc.getRun(admin)).pastRiders.map((p) => p.studentId)).toContain('s1');
+      const refused = { statusCode: 403 };
+      await expect(t.svc.riderAddresses(c, r.id)).rejects.toMatchObject(refused);
+      await expect(t.svc.personAddresses(c, { studentId: 's1' })).rejects.toMatchObject(refused);
+      await expect(t.svc.deleteRiderAddress(c, r.id, addr.id)).rejects.toMatchObject(refused);
+      await expect(t.svc.deletePastRider(c, { studentId: 's1' })).rejects.toMatchObject(refused);
+      await expect(t.svc.consentForms(c)).rejects.toMatchObject(refused);
+      await expect(t.svc.history(c)).rejects.toMatchObject(refused);
+      expect((await t.svc.getRun(c)).pastRiders).toEqual([]);
+      expect(await t.bus.getAddress(addr.id)).not.toBeNull(); // nothing was deleted
+    });
+  }
+  it('oversight and admin keep them', async () => {
+    const t = await setup();
+    const c = t.ctx('oversight');
+    await expect(t.svc.personAddresses(c, { studentId: 's1' })).resolves.toEqual([]);
+    await expect(t.svc.consentForms(c)).resolves.toBeTruthy();
+    await expect(t.svc.history(c)).resolves.toBeTruthy();
+  });
+  it('PM-6: the map is open to a leader login (past the gate), the analysis view is not', async () => {
+    const t = await setup();
+    await expect(t.svc.analysisMap(jr())).rejects.toMatchObject({ statusCode: 400 }); // "Set the church address": past the gate
+    await expect(t.svc.analysis(jr())).rejects.toMatchObject({ statusCode: 403 });
+  });
+});

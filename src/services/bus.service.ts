@@ -792,7 +792,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   // every time that address is used to add/update a rider, so in practice it tracks the same
   // moment. Ties (never-ridden-again addresses created at the same time) break on name.
   async function pastRidersList(ctx: BusCtx, c: MinistryConfig, riders: BusRunRider[], cv: ConsentFn): Promise<BusPastRiderView[]> {
-    if (!allowed(ctx, c, 'bus:roster')) return [];
+    if (!allowed(ctx, c, 'bus:analysis')) return []; // PM-2: Past riders is oversight/admin only
     const onRun = new Set(riders.map(riderKey));
     const [addresses, guests, allStudents, forms] = await Promise.all([bus.listAllAddresses(), bus.listGuests(), students.findAll(), bus.listConsentForms()]);
     const guestById = new Map(guests.map((g) => [g.id, g]));
@@ -1045,7 +1045,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     // The edit-rider sheet's saved addresses, by rider — the current one first. (Was a name
     // search, which missed riders past the 5-guest cap or with a common name.)
     async riderAddresses(ctx, riderId) {
-      await gate(ctx, 'bus:roster');
+      await gate(ctx, 'bus:analysis'); // PM-5(c): a street is for oversight and admin
       const r = await bus.getRunRider(riderId);
       if (!r) throw new NotFoundError('Rider not found');
       const addrs = await bus.listAddresses(r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! });
@@ -1058,7 +1058,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     // auto-assigned again — Generate/Fit in/Try +N cars all skip a rider with no snapPlaceId,
     // same as the existing "no map pin" case). A past run's rider has no live state to update.
     async deleteRiderAddress(ctx, riderId, addressId) {
-      const c = await gate(ctx, 'bus:roster');
+      const c = await gate(ctx, 'bus:analysis'); // PM-2: an unlogged destructive write, no longer on the Board
       const r = await bus.getRunRider(riderId);
       if (!r) throw new NotFoundError('Rider not found');
       const a = await bus.getAddress(addressId);
@@ -1077,7 +1077,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     // guest too (same reasoning removeRider uses for an orphaned walk-in). Refused if they're on
     // tonight's run — that's not what this button is for.
     async deletePastRider(ctx, who) {
-      const c = await gate(ctx, 'bus:roster');
+      const c = await gate(ctx, 'bus:analysis'); // PM-2
       if (!who.studentId === !who.guestId) throw new BadRequestError('Give a studentId or a guestId');
       const run = await ensureRun(ctx, c);
       const onTonight = (await ridingOf(run.id)).some((r) => (who.studentId ? r.studentId === who.studentId : r.guestId === who.guestId));
@@ -1090,7 +1090,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     },
     // Past riders' "confirm address" sheet — a person's saved addresses, most recently used first.
     async personAddresses(ctx, who) {
-      await gate(ctx, 'bus:roster');
+      await gate(ctx, 'bus:analysis'); // PM-5(c)
       if (!who.studentId === !who.guestId) throw new BadRequestError('Give a studentId or a guestId');
       const addrs = await bus.listAddresses(who.studentId ? { studentId: who.studentId } : { guestId: who.guestId! });
       return addrs.sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? ''))
@@ -1497,8 +1497,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return queueCheck(ctx);
     },
     async consentForms(ctx) { // consent hub (2026-10-23): Bus > Forms, coordinators and admins (names only, never a parent's details)
-      const c = await gateConsent(ctx, 'bus:use');
-      if (!(allowed(ctx, c, 'bus:coordinate') || ctx.actor.role === 'admin')) throw new ForbiddenError('Only bus coordinators and admins can see consent forms');
+      const c = await gateConsent(ctx, 'bus:analysis'); // PM-5(c)
       return { rows: (await bus.listConsentForms()).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
         .map((f) => ({ name: `${f.first} ${f.last}`.trim(), submittedAt: f.submittedAt, year: f.year, matched: !!(f.studentId || f.guestId) })) };
     },
@@ -2177,7 +2176,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return img;
     },
     async analysisMap(ctx) {
-      const c = await gateAnalysisView(ctx);
+      const c = await gate(ctx, 'bus:use'); // PM-6: the map is for every login; its pins carry stop numbers only, never a name or street
       const run = await ensureRun(ctx, c);
       const signal = routingDeadline();
       const a = await analysisSolve(c, run, signal);

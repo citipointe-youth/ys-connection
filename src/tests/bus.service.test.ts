@@ -559,7 +559,7 @@ describe('Task 2: new-address paths reject a missing placeId', () => {
   it('an existing saved address (by addressId) still works with no re-pick required', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st' } });
-    const [saved] = await svc.riderAddresses(ctx('quad'), r.id);
+    const [saved] = await svc.riderAddresses(ctx('admin'), r.id);
     await expect(svc.updateRider(ctx('quad'), r.id, { addressId: saved!.id })).resolves.toBeTruthy();
   });
   it('a fleet vehicle set to end at an address with no placeId is rejected; other end modes need none', async () => {
@@ -589,14 +589,14 @@ describe('Y3-2: a blank address label stays blank', () => {
   it('a new address saved with a blank label is stored with label "" and still shows its street', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:1' } });
-    const hit = (await svc.riderAddresses(ctx('quad'), r.id))[0]!;
+    const hit = (await svc.riderAddresses(ctx('admin'), r.id))[0]!;
     expect(hit.label).toBe('');
     expect(hit.street).toBe('24 Wynnum Rd');
   });
   it('an explicit label is kept as-is, not overridden by the street default', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum\'s place', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:1' } });
-    expect((await svc.riderAddresses(ctx('quad'), r.id))[0]!.label).toBe("Mum's place");
+    expect((await svc.riderAddresses(ctx('admin'), r.id))[0]!.label).toBe("Mum's place");
   });
 });
 
@@ -658,7 +658,7 @@ describe('riderAddresses — the edit sheet loads by rider, not by name search',
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: '', address: '3 Lindsay Ct, Cornubia QLD 4130, Australia', placeId: 'fake:3-lindsay-ct-cornubia-qld-' } });
-    const addrs = await svc.riderAddresses(ctx('quad'), r.id);
+    const addrs = await svc.riderAddresses(ctx('admin'), r.id);
     expect(addrs.map((a) => a.street)).toEqual(['3 Lindsay Ct', '24 Wynnum Rd']);
     expect(addrs[0]!.label).toBe(''); // Y3-2: stays blank; `street` carries the line
   });
@@ -669,10 +669,10 @@ describe('deleteRiderAddress — edit sheet forgets a saved address', () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: '', address: '3 Lindsay Ct, Cornubia QLD 4130, Australia', placeId: 'fake:3-lindsay-ct-cornubia-qld-' } });
-    const [current, old] = await svc.riderAddresses(ctx('quad'), r.id);
-    await expect(svc.deleteRiderAddress(ctx('quad'), r.id, 'nope')).rejects.toMatchObject({ statusCode: 404 });
-    await svc.deleteRiderAddress(ctx('quad'), r.id, old!.id);
-    expect((await svc.riderAddresses(ctx('quad'), r.id)).map((a) => a.id)).toEqual([current!.id]);
+    const [current, old] = await svc.riderAddresses(ctx('admin'), r.id);
+    await expect(svc.deleteRiderAddress(ctx('admin'), r.id, 'nope')).rejects.toMatchObject({ statusCode: 404 });
+    await svc.deleteRiderAddress(ctx('admin'), r.id, old!.id);
+    expect((await svc.riderAddresses(ctx('admin'), r.id)).map((a) => a.id)).toEqual([current!.id]);
   });
   // Task D (owner, 2026-10-08): deleting the CURRENT address is now allowed — the rider stays on
   // tonight's run but with no place at all, and is taken out of any car. A later Generate must
@@ -681,8 +681,8 @@ describe('deleteRiderAddress — edit sheet forgets a saved address', () => {
     const t = await withFleet();
     const moved = await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
     expect(moved.runVehicleId).toBe(t.rvId);
-    const current = (await t.svc.riderAddresses(t.ctx('quad'), t.a.id))[0]!;
-    await t.svc.deleteRiderAddress(t.ctx('quad'), t.a.id, current.id);
+    const current = (await t.svc.riderAddresses(t.ctx('admin'), t.a.id))[0]!;
+    await t.svc.deleteRiderAddress(t.ctx('admin'), t.a.id, current.id);
     const v = await t.svc.getRun(t.ctx('admin'));
     const after = v.riders.find((r) => r.id === t.a.id)!;
     expect(after).toMatchObject({ addressId: null, placeId: null, address: '', runVehicleId: null, stopOrder: null, pinned: false });
@@ -691,10 +691,10 @@ describe('deleteRiderAddress — edit sheet forgets a saved address', () => {
   it('is blocked by an active lock, like other rider writes', async () => {
     const { svc, bus, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
-    const addr = (await svc.riderAddresses(ctx('quad'), r.id))[0]!;
+    const addr = (await svc.riderAddresses(ctx('admin'), r.id))[0]!;
     const runId = (await svc.getRun(ctx('admin'))).run.id;
     await bus.tryLock(runId, 'someone#tok', new Date().toISOString(), new Date(Date.now() + 60_000).toISOString());
-    await expect(svc.deleteRiderAddress(ctx('quad'), r.id, addr.id)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(svc.deleteRiderAddress(ctx('admin'), r.id, addr.id)).rejects.toMatchObject({ statusCode: 409 });
   });
 });
 
@@ -786,7 +786,7 @@ describe('Task C: deletePastRider — trash a Past riders row', () => {
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
     await svc.removeRider(ctx('quad'), r.id);
     expect((await svc.getRun(ctx('admin'))).pastRiders.map((p) => p.studentId)).toEqual(['s1']);
-    await svc.deletePastRider(ctx('quad'), { studentId: 's1' });
+    await svc.deletePastRider(ctx('admin'), { studentId: 's1' });
     expect((await svc.getRun(ctx('admin'))).pastRiders).toEqual([]);
     expect(await bus.listAddresses({ studentId: 's1' })).toHaveLength(0);
   });
@@ -795,17 +795,17 @@ describe('Task C: deletePastRider — trash a Past riders row', () => {
     const g = await svc.createGuest(ctx('quad'), { firstName: 'Harper', lastName: 'Ng', grade: 8, gender: 'female', phone: null });
     const r = await svc.addRider(ctx('quad'), { guestId: g.id, newAddress: { address: '3 C St, Wynnum', placeId: 'fake:3-c-st' } });
     await svc.removeRider(ctx('quad'), r.id);
-    await svc.deletePastRider(ctx('quad'), { guestId: g.id });
+    await svc.deletePastRider(ctx('admin'), { guestId: g.id });
     expect(await bus.getGuest(g.id)).toBeNull();
   });
   it('refuses (400) when the person is on tonight\'s run', async () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
-    await expect(svc.deletePastRider(ctx('quad'), { studentId: 's1' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(svc.deletePastRider(ctx('admin'), { studentId: 's1' })).rejects.toMatchObject({ statusCode: 400 });
   });
   it('needs exactly one of studentId/guestId', async () => {
     const { svc, ctx } = await setup();
-    await expect(svc.deletePastRider(ctx('quad'), {})).rejects.toMatchObject({ statusCode: 400 });
+    await expect(svc.deletePastRider(ctx('admin'), {})).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 
@@ -814,9 +814,9 @@ describe('personAddresses — Past riders confirm sheet', () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Dad', address: '3 Lindsay Ct, Cornubia QLD 4130, Australia', placeId: 'fake:3-lindsay-ct-cornubia-qld-' } });
-    const addrs = await svc.personAddresses(ctx('quad'), { studentId: 's1' });
+    const addrs = await svc.personAddresses(ctx('admin'), { studentId: 's1' });
     expect(addrs.map((a) => a.label).sort()).toEqual(['Dad', 'Mum']);
-    await expect(svc.personAddresses(ctx('quad'), {})).rejects.toMatchObject({ statusCode: 400 });
+    await expect(svc.personAddresses(ctx('admin'), {})).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 
