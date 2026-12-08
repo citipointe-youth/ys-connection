@@ -2758,3 +2758,82 @@ describe('Bottom bar, Fill and Map (BB-8, FL-5, PM-6)', () => {
     expect(html).not.toMatch(/\/bus\/run\/generate|\/bus\/analysis\/extra-cars|\/bus\/run\/unassign/);
   });
 });
+
+// A-20 (bus simplify): the Suggest sheet (SG-1, SG-2, SG-5, M9).
+describe('Suggest moves sheet (SG-1, SG-2, SG-5)', () => {
+  const mv = (o: Record<string, unknown> = {}) => ({ riderId: 'r1', name: 'Eli Wells', grade: 9, fromCarId: 'rv1', toCarId: 'rv2', toCarName: 'YA Van', savedMin: 9, nearName: 'Zoe Hart', nearMin: 3, ...o });
+  const mk = (reply: unknown, o: { fail?: boolean; moveFail?: boolean; version?: number } = {}) => loadFns(
+    ['busSuggest', '_busSuggestHtml', '_busSgSentence', '_busSgDraw', 'busSuggestHide', 'busSuggestMove', '_busShortName', 'esc'],
+    `const BUS = { sg: null, view: { run: { readOnly: false, version: ${o.version ?? 5} }, riders: [{ id: 'r1', gender: 'male' }, { id: 'r2', gender: 'female' }, { id: 'r3', gender: null }] } };
+     let __gets = 0, __sent = [], __modal = '', __errs = [], __box = { innerHTML: '' }, __blocked = false;
+     const document = { getElementById: (id) => (id === 'bus-sg' ? __box : null) };
+     function icS(n) { return '<i ' + n + '>'; } function modal(h) { __modal = h; __box.innerHTML = h.includes('id="bus-sg">') ? '' : ''; }
+     function closeModal() {} function toastErr(m) { __errs.push(m); } function _busBlockWrite() { return __blocked; }
+     async function _busGet(p) { __gets++; if (${!!o.fail}) throw new Error('offline <b>'); return ${JSON.stringify(reply)}; }
+     async function _busSend(m, p, b) { __sent.push([m, p, b]); if (${!!o.moveFail}) throw new Error('Car is full'); BUS.view.run.version++; return {}; }
+     function __s() { return { gets: __gets, sent: __sent, modal: __modal, html: __box.innerHTML, errs: __errs, sg: BUS.sg }; }
+     function __bump() { BUS.view.run.version++; }`,
+    ['busSuggest', '_busSuggestHtml', '_busSgSentence', 'busSuggestHide', 'busSuggestMove', '__s', '__bump']);
+  it('one GET per tap; the sheet says Suggest moves and "Nothing moves until you tap Move."', async () => {
+    const f = mk({ version: 5, moves: [mv()] });
+    await f.busSuggest();
+    expect(f.__s().gets).toBe(1); expect(f.__s().modal).toContain('Suggest moves');
+    expect(f.__s().html).toContain('Nothing moves until you tap Move.');
+  });
+  it('the row reads "Move Eli W to YA Van: saves ~9 min. He lives 3 min from Zoe H."; She for a girl; They for no gender', () => {
+    const f = mk({ version: 5, moves: [] });
+    expect(f._busSgSentence(mv())).toBe('Move <b>Eli W</b> to YA Van: saves ~9 min. He lives 3 min from Zoe H.');
+    expect(f._busSgSentence(mv({ riderId: 'r2' }))).toContain('She lives 3 min from Zoe H.');
+    expect(f._busSgSentence(mv({ riderId: 'r3' }))).toContain('They live 3 min from Zoe H.');
+    expect(f._busSgSentence(mv({ riderId: 'nobody' }))).toContain('They live');
+  });
+  it('M9: no near student (or no distance) drops the second sentence', () => {
+    const f = mk({ version: 5, moves: [] });
+    for (const o of [{ nearName: '' }, { nearName: null }, { nearMin: null }, { nearMin: undefined }]) {
+      const s = f._busSgSentence(mv(o)); expect(s).toBe('Move <b>Eli W</b> to YA Van: saves ~9 min.'); expect(s).not.toContain('lives');
+    }
+  });
+  it('names with an apostrophe, 60+ characters or markup are escaped in the sentence', () => {
+    const f = mk({ version: 5, moves: [] });
+    const long = 'A'.repeat(70);
+    const s = f._busSgSentence(mv({ name: "D'Arcy Lee", toCarName: '<img src=x onerror=alert(1)>', nearName: `Zed ${long}` }));
+    expect(s).not.toContain('<img'); expect(s).toContain('&lt;img'); expect(s).toContain('D&#39;Arcy L'); expect(s).toContain('Zed A');
+    expect(s).not.toContain(long);
+  });
+  it('empty: "Looks good, no big savings."; unavailable shows the reason and never "Looks good"', async () => {
+    const e = mk({ version: 5, moves: [] }); await e.busSuggest(); expect(e.__s().html).toContain('Looks good, no big savings.');
+    const u = mk({ version: 5, moves: [], unavailable: true, reason: 'Set the church address in Bus settings first' }); await u.busSuggest();
+    expect(u.__s().html).toContain('Set the church address in Bus settings first'); expect(u.__s().html).not.toContain('Looks good');
+    const u2 = mk({ version: 5, moves: [], unavailable: true }); await u2.busSuggest();
+    expect(u2.__s().html).not.toContain('Looks good'); expect(u2.__s().html).toContain('not available');
+    const x = mk(null, { fail: true }); await x.busSuggest();
+    expect(x.__s().html).toContain('offline &lt;b&gt;'); expect(x.__s().html).not.toContain('Looks good');
+  });
+  it('copy never promises a number of moves', () => {
+    const src = extractFn(loadIndexHtml(), '_busSuggestHtml') + extractFn(loadIndexHtml(), 'busSuggest');
+    expect(src).not.toMatch(/\b(3|three) (moves|suggestions)\b/i);
+  });
+  it('Move posts /bus/riders/:id/move with the target car, then disables the other rows; X hides one locally', async () => {
+    const f = mk({ version: 5, moves: [mv(), mv({ riderId: 'r2', name: 'Zara Kay', toCarId: 'rv3', toCarName: 'Frogs Van' }), mv({ riderId: 'r3', name: 'Jess Tran' })] });
+    await f.busSuggest();
+    f.busSuggestHide('r3');
+    expect(f._busSuggestHtml()).not.toContain('Jess T');
+    await f.busSuggestMove('r1');
+    expect(f.__s().sent).toEqual([['POST', '/bus/riders/r1/move', { runVehicleId: 'rv2' }]]);
+    const h = f._busSuggestHtml();
+    expect(h).toContain('Moved'); expect(h).toContain('The board changed');
+    expect(h).toMatch(/disabled[^>]*onclick="busSuggestMove\('r2'\)"/);
+    expect(h).toContain("busSuggestHide('r2')");
+  });
+  it('Move failure shows the error once and keeps the rows enabled', async () => {
+    const f = mk({ version: 5, moves: [mv()] }, { moveFail: true });
+    await f.busSuggest(); await f.busSuggestMove('r1');
+    expect(f.__s().errs).toEqual(['Car is full']); expect(f._busSuggestHtml()).not.toMatch(/disabled/);
+  });
+  it('ids only go through onclick, never names; a past night opens nothing', async () => {
+    const f = mk({ version: 5, moves: [mv({ name: "O'Neil <b>" })] }); await f.busSuggest();
+    const h = f._busSuggestHtml(); expect(h).toContain("busSuggestMove('r1')"); expect(h).not.toMatch(/onclick="[^"]*O'Neil/);
+    const ro = loadFns(['busSuggest'], `const BUS = { view: { run: { readOnly: true } } }; let n = 0; async function _busGet() { n++; return {}; } function modal() { n++; } function __n() { return n; }`, ['busSuggest', '__n']);
+    await ro.busSuggest(); expect(ro.__n()).toBe(0);
+  });
+});

@@ -732,7 +732,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
 .bus-sum{font-size:13.5px;color:var(--ink-2);margin:0 2px 10px}.bus-sum b{color:var(--ink)}.bus-sum-ok{font-size:12.5px;margin-top:2px}
-.bus-sbar{margin:0 0 6px}.bus-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}.bus-bar .btn{flex:1 1 auto}.bus-bar-fill{flex:2 1 160px!important}.bus-bar .btn.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent)}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
+.bus-sbar{margin:0 0 6px}.bus-sg-row .li-body{white-space:normal;font-size:var(--f-13)}.bus-sg-foot{margin-top:8px}.bus-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}.bus-bar .btn{flex:1 1 auto}.bus-bar-fill{flex:2 1 160px!important}.bus-bar .btn.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent)}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
 .bus-ldr{font-size:12.5px;color:var(--ink-2);margin:2px 0 0 18px}.bus-noldr{color:var(--warn)}.bus-wrow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
 .bus-wchip{display:inline-flex;align-items:center;gap:3px;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}.bus-wchip .ic-s{width:13px;height:13px}
 .bus-kchips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0 0}.bus-kchip{font:inherit;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 9px;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4499,7 +4499,7 @@ function _sessionDrop() {
 function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
-  /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
+  /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.sg = null; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
   BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.ocDraft = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.lift = { day: null, ids: null, wait: [] };
   BUS.tab = null; BUS.iamAsked = false;
 }
@@ -17655,7 +17655,55 @@ async function busFill() {
   finally { BUS.filling = false; if (S.page === 'bus') renderBus(); }
 }
 async function busUndo() { try { await _busSend('POST', '/bus/run/undo'); toast('Undone'); } catch (e) { toastErr(e.message); } }
-function busSuggest() { toast('Suggest moves is coming'); } // A-20 replaces it
+// SG-1/SG-2/SG-5: Suggest moves. One GET per tap; nothing moves until the leader taps Move. A tap on Move re-fetches the Board, which bumps
+// the run version, so the other rows (worked out for the old version) are disabled. X hides a row on this device only.
+function _busSgSentence(m) {
+  const r = ((BUS.view && BUS.view.riders) || []).find((x) => x.id === m.riderId);
+  const who = r && r.gender === 'female' ? 'She lives' : r && r.gender === 'male' ? 'He lives' : 'They live';
+  const near = m.nearName && m.nearMin != null && Number.isFinite(Number(m.nearMin)) ? ` ${who} ${Number(m.nearMin)} min from ${esc(_busShortName(m.nearName))}.` : ''; // M9: no near student, no second sentence
+  return `Move <b>${esc(_busShortName(m.name))}</b> to ${esc(m.toCarName)}: saves ~${Number(m.savedMin)} min.${near}`;
+}
+function _busSuggestHtml() {
+  const sg = BUS.sg; if (!sg) return '';
+  let body;
+  if (sg.loading) body = '<div class="card-sub">Working out moves…</div>';
+  else if (sg.err) body = `<div class="alert al-warn">${icS('alert')} ${esc(sg.err)}</div>`;
+  else if (sg.unavailable) body = `<div class="alert al-warn">${icS('alert')} ${esc(sg.reason || 'Suggestions are not available right now.')}</div>`;
+  else if (!sg.moves.length) body = '<div class="card-sub">Looks good, no big savings.</div>';
+  else {
+    const rows = sg.moves.filter((m) => !sg.hidden[m.riderId]);
+    const stale = BUS.view && BUS.view.run.version !== sg.version;
+    body = rows.length ? rows.map((m) => {
+      const done = sg.moved === m.riderId;
+      return `<div class="li bus-sg-row"><div class="li-body">${_busSgSentence(m)}</div>${done ? '<span class="chip c-success">Moved</span>'
+        : `<button type="button" class="btn btn-primary btn-sm" ${stale || sg.moving ? 'disabled' : ''} onclick="busSuggestMove('${m.riderId}')">Move</button>
+           <button type="button" class="btn-icon" aria-label="Hide this suggestion" onclick="busSuggestHide('${m.riderId}')">${icS('xmark')}</button>`}</div>`;
+    }).join('') + (stale ? '<div class="card-sub">The board changed. Tap Suggest moves again for fresh ideas.</div>' : '') : '<div class="card-sub">No more suggestions.</div>';
+  }
+  return `${body}<div class="card-sub bus-sg-foot">Nothing moves until you tap Move.</div>`;
+}
+function _busSgDraw() { const el = document.getElementById('bus-sg'); if (el) el.innerHTML = _busSuggestHtml(); }
+async function busSuggest() {
+  if (!BUS.view || BUS.view.run.readOnly) return;
+  const sg = BUS.sg = { loading: true, moves: [], hidden: {}, moved: null, moving: false, version: null };
+  modal(`<div class="mo-title">Suggest moves</div><div id="bus-sg">${_busSuggestHtml()}</div>
+    <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`, () => { BUS.sg = null; });
+  try {
+    const r = await _busGet('/bus/run/suggest');
+    if (BUS.sg !== sg) return;
+    sg.loading = false; sg.moves = r.moves || []; sg.version = r.version; sg.unavailable = !!r.unavailable; sg.reason = r.reason || '';
+  } catch (e) { if (BUS.sg !== sg) return; sg.loading = false; sg.err = e.message || "Can't reach the server. Check your internet"; }
+  _busSgDraw();
+}
+function busSuggestHide(riderId) { if (BUS.sg) { BUS.sg.hidden[riderId] = true; _busSgDraw(); } }
+async function busSuggestMove(riderId) {
+  const sg = BUS.sg, m = sg && sg.moves.find((x) => x.riderId === riderId);
+  if (!m || sg.moving || _busBlockWrite()) return;
+  sg.moving = true; _busSgDraw();
+  try { await _busSend('POST', '/bus/riders/' + riderId + '/move', { runVehicleId: m.toCarId }); sg.moved = riderId; }
+  catch (e) { toastErr(e.message); }
+  finally { sg.moving = false; if (BUS.sg === sg) _busSgDraw(); }
+}
 // BB-8: Map. Open to every login. <img> cannot send the bearer token and the CSP allows data: (not blob:), so the bytes are fetched
 // and handed to the image as a data: URL. The Google key never reaches the browser.
 async function _busFetchMap() {
