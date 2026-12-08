@@ -143,3 +143,60 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
     expect(extractFn(HTML, 'doLogin')).toContain('esc(e.message)');
   });
 });
+
+describe('B-14 signed-in list, student row, new person host (CI-R5, CI-R7)', () => {
+  const PRE14 = `var esc = (s) => String(s).replace(/</g, '&lt;'); var S = { user: { role: 'checkin' } }; var _isDoor = () => true;
+    var _lkTime = (iso) => 'T:' + iso.slice(11, 16);`;
+  it('the door row carries name, grade (chip), gender and the checked-in time; no "who checked in"', () => {
+    const f = loadFns(['_doorMetaHtml'], PRE14);
+    expect(f._doorMetaHtml({ gender: 'female', checkedIn: true, action: { at: '2026-10-16T09:12:00.000Z' } })).toBe('<div class="lk-d">Girl · T:09:12</div>');
+    expect(f._doorMetaHtml({ gender: 'male', checkedIn: false })).toBe('<div class="lk-d">Boy</div>');
+    expect(f._doorMetaHtml({ gender: null, checkedIn: true, action: {} })).toBe('');
+    const row = extractFn(HTML, '_lkRowHtml');
+    expect(row).toContain("_doorMetaHtml(p) : ''}");
+    expect(row).not.toContain('leaderName');
+  });
+  it('"Signed in tonight (N)" for the door login; "Checked in · N" for everyone else', () => {
+    const d = extractFn(HTML, '_lkDoneHtml');
+    expect(d).toContain('Signed in tonight (${n})');
+    expect(d).toContain('Checked in · ${n}');
+    expect(d).not.toContain('leaderName');
+  });
+  it('newest first by at; rows without at come last, in their old order', () => {
+    const f = loadFns(['_doorAtCmp']);
+    const rows = [{ n: 'none1' }, { n: 'old', action: { at: '2026-10-16T08:00:00Z' } }, { n: 'none2', action: {} }, { n: 'new', action: { at: '2026-10-16T09:30:00Z' } }];
+    expect(rows.sort(f._doorAtCmp).map((r) => r.n)).toEqual(['new', 'old', 'none1', 'none2']);
+  });
+  it('_lkLists sorts the door list with it, only for the door login', () => {
+    expect(extractFn(HTML, '_lkLists')).toContain('done.sort(_doorAtCmp);');
+  });
+  it('a queued tap shows its tap time (merge keeps _at as action.at)', () => {
+    const f = loadFns(['_lkMerge']);
+    const [p] = f._lkMerge([{ personId: 'p1' }], [{ kind: 'action', id: 'a1', type: 'checkIn', payload: { serviceTimeId: 's', personId: 'p1' }, _at: '2026-10-16T09:00:00.000Z' }], 's');
+    expect(p.action.at).toBe('2026-10-16T09:00:00.000Z');
+    const [q] = f._lkMerge([{ personId: 'p1' }], [{ kind: 'action', id: 'a2', type: 'checkIn', payload: { serviceTimeId: 's', personId: 'p1' } }], 's');
+    expect(q.action).not.toHaveProperty('at');
+  });
+  it('_nyHost is the door name for checkin with no "I am" picker; leaders unchanged', () => {
+    const f = loadFns(['_nyHost', '_nyHostHtml'], `var esc = (s) => String(s); var S = { user: { role: 'checkin' } }; var _doorName = () => 'Jess T'; var _lkMyName = () => 'Real Leader';
+      var getMyLeaderId = () => null;`);
+    expect(f._nyHost()).toBe('Jess T');
+    const h = f._nyHostHtml();
+    expect(h).toContain('Host: Jess T');
+    expect(h).not.toContain('_nyPickHost');
+    const g = loadFns(['_nyHost'], `var S = { user: { role: 'leader', displayName: 'Lee' } }; var _doorName = () => 'Jess T'; var _lkMyName = () => 'Real Leader'; var getMyLeaderId = () => 'L1';`);
+    expect(g._nyHost()).toBe('Real Leader');
+  });
+  it('getMyLeaderId is null for the door login whatever the device remembers', () => {
+    const f = loadFns(['getMyLeaderId'], `var S = { user: { role: 'checkin' } }; var localStorage = { getItem: () => 'L-old' };`);
+    expect(f.getMyLeaderId()).toBeNull();
+    const g = loadFns(['getMyLeaderId'], `var S = { user: { role: 'quad' } }; var localStorage = { getItem: () => 'L-old' };`);
+    expect(g.getMyLeaderId()).toBe('L-old');
+  });
+  it('newPersonEarly on/off: the form logic is the leaders\' (_nyEarlyOn reads the setting only, not the role)', () => {
+    const f = loadFns(['_nyEarlyOn'], `var S = { settings: { ministryConfig: { modules: { newPersonEarly: 'on' } } }, user: { role: 'checkin' } }; var _nyOn = () => true;`);
+    expect(f._nyEarlyOn()).toBe(true);
+    const g = loadFns(['_nyEarlyOn'], `var S = { settings: { ministryConfig: { modules: { newPersonEarly: 'off' } } }, user: { role: 'checkin' } }; var _nyOn = () => true;`);
+    expect(g._nyEarlyOn()).toBe(false);
+  });
+});
