@@ -5,6 +5,7 @@ import { toIso } from './client';
 import type { IIdCheckRepository } from '../interfaces/entity-repositories';
 import type { IdCheckEntry, IdCheckTick } from '../../core/entities/id-check';
 import { maybeEncrypt, maybeDecrypt } from '../../utils/field-crypto';
+import { giftPicksOf, type GiftPicks } from '../../core/spiritual-gifts';
 
 const aad = (id: string) => 'id_check_entries:content:' + id;
 const ymd = (v: unknown): string => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
@@ -32,6 +33,14 @@ export function fromRow(r: Record<string, unknown>): IdCheckEntry {
     createdAt: toIso(r['created_at']),
     updatedAt: toIso(r['updated_at']),
   };
+}
+
+/**
+ * Gift picks of one stored row, or null. The bare catch wraps decrypt, JSON.parse and giftPicksOf together and never binds,
+ * logs or rethrows: legacy plaintext passes maybeDecrypt straight through and V8's JSON.parse message quotes its input.
+ */
+export function giftPicksFromRow(r: { id: string; content: string }): GiftPicks | null {
+  try { return giftPicksOf(JSON.parse(maybeDecrypt(r.content, aad(r.id))!)); } catch { return null; }
 }
 
 export class SupabaseIdCheckRepository implements IIdCheckRepository {
@@ -75,6 +84,20 @@ export class SupabaseIdCheckRepository implements IIdCheckRepository {
   }
   async deleteEntry(id: string): Promise<void> {
     await this.sql`delete from id_check_entries where id = ${id}`;
+  }
+  // ponytail: decrypts the checks of every in-scope leader until each has a hit (~80 leaders x a few); if it slows, add a side table written by upsert.
+  async giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>> {
+    const out = new Map<string, GiftPicks & { checkedOn: string }>();
+    if (!leaderIds.length) return out;
+    const rows = await this.sql`select id, leader_id, held_on, content from id_check_entries
+      where leader_id = any(${leaderIds}::uuid[]) and kind = 'check' order by leader_id, held_on desc, updated_at desc`;
+    for (const r of rows) {
+      const lid = r['leader_id'] as string;
+      if (out.has(lid)) continue; // newest hit already found: no further decrypt for this leader
+      const p = giftPicksFromRow({ id: r['id'] as string, content: r['content'] as string });
+      if (p) out.set(lid, { ...p, checkedOn: ymd(r['held_on']) }); // the parsed content is already gone: only picks are kept
+    }
+    return out;
   }
 
   async ticks(): Promise<IdCheckTick[]> {

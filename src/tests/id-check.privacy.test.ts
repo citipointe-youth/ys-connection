@@ -33,8 +33,9 @@ describe('ID Checks privacy', () => {
         .test(readFileSync(join(SRC, r), 'utf8')));
     expect(hits).toEqual([]);
   });
-  it('the controller and service never log', () => {
-    for (const f of ['api/controllers/id-check.controller.ts', 'services/id-check.service.ts']) {
+  it('the controller, service, both repos and the gift module never log', () => {
+    for (const f of ['api/controllers/id-check.controller.ts', 'services/id-check.service.ts', 'repositories/supabase/supabase.id-checks.ts',
+      'repositories/in-memory/id-checks.repository.ts', 'core/spiritual-gifts.ts']) {
       const code = readFileSync(join(SRC, f), 'utf8');
       expect(code, f).not.toMatch(/console\./);
       expect(code, f).not.toMatch(/errorLog/);
