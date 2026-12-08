@@ -87,7 +87,7 @@ describe('lift: yes', () => {
     await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
     for (const [id, at] of [['a-old', '2026-09-01T00:00:00.000Z'], ['a-new', '2026-10-01T00:00:00.000Z']] as const)
       await w.bus.saveAddress({ id, studentId: 's1', guestId: null, label: 'Home', address: `${id} Sample St, Testville`, placeId: `fake:${id}`, lastUsedAt: at, createdAt: at });
-    expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toEqual({ ok: true });
+    expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toMatchObject({ ok: true }); // S2: placed / carName are additive
     const [row, ...more] = await w.tonightRows('s1');
     expect(more).toEqual([]);
     expect(row).toMatchObject({ runVehicleId: null, addressId: 'a-new', notRiding: false });
@@ -119,7 +119,7 @@ describe('lift: yes', () => {
     await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
     await w.bus.saveAddress({ id: 'a-bus', studentId: 's1', guestId: null, label: 'Bus drop off', address: '9 Hall St, Testville', placeId: 'fake:hall',
       lastUsedAt: '2026-10-05T00:00:00.000Z', createdAt: '2026-10-05T00:00:00.000Z', vehicleId: v.id });
-    expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toEqual({ ok: true });
+    expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toMatchObject({ ok: true }); // S2: placed / carName are additive
     expect(await w.tonightRows('s1')).toMatchObject([{ runVehicleId: null, addressId: null, snapAddress: '' }]);
   });
   it('review-L7-T5 #2: a revived rider whose newest address is a running bus lands on the bus', async () => {
@@ -136,7 +136,7 @@ describe('lift: yes', () => {
   });
   it('not a candidate: 400; lock held: 409; a junior leader login may say yes', async () => {
     const w = await world();
-    await expect(w.svc.lift(w.me, { personId: 'p3', lift: true })).rejects.toMatchObject({ statusCode: 400, message: 'Not on the lift list' });
+    await expect(w.svc.lift(w.me, { personId: 'p3', lift: true })).rejects.toMatchObject({ statusCode: 400, message: 'Check them in first' });
     await expect(w.svc.lift({ ...w.me, localNow: WED }, { personId: 'p1', lift: true })).rejects.toMatchObject({ statusCode: 400 });
     await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
     await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2', id: generateId() });
@@ -146,7 +146,7 @@ describe('lift: yes', () => {
     await w.bus.releaseLock(run.id, 'Someone#x');
     const jr: BusCtx = { actor: { id: 'u-jr', role: 'leader', displayName: 'JR', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor,
       asLeaderId: null, localNow: FRI_7PM };
-    expect(await w.svc.lift(jr, { personId: 'p2', lift: true })).toEqual({ ok: true });
+    expect(await w.svc.lift(jr, { personId: 'p2', lift: true })).toMatchObject({ ok: true }); // S2: placed / carName are additive
   });
   it('a student taken off earlier tonight is revived: one row, droppedElsewhere cleared', async () => {
     const w = await world();
@@ -168,7 +168,7 @@ describe('lift: yes', () => {
     await w.svc.moveRider(w.admin, row!.id, { runVehicleId: van });
     await w.bus.saveAddress({ id: 'a2', studentId: 's1', guestId: null, label: 'Other', address: '2 Sample St, Testville', placeId: 'fake:a2',
       lastUsedAt: '2026-10-08T00:00:00.000Z', createdAt: '2026-10-08T00:00:00.000Z' });
-    expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toEqual({ ok: true });
+    expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toMatchObject({ ok: true }); // S2: placed / carName are additive
     expect(await w.tonightRows('s1')).toMatchObject([{ id: row!.id, runVehicleId: van, addressId: 'a1', snapAddress: row!.snapAddress }]);
   });
   it('no response names a student', async () => {
@@ -275,5 +275,110 @@ describe('AL-4 carry-over on add (S5)', () => {
     const w2 = await cw();
     await w2.ride(LAST_FRI, 's2', 'V-deleted');
     expect((await w2.add('s2')).runVehicleId).toBeNull();
+  });
+});
+
+describe('S2 POST /bus/lift: address, carry-over, undo', () => {
+  const LAST_FRI = '2026-10-02', T = '2026-01-01T00:00:00.000Z';
+  async function lw() {
+    const w = await world();
+    const a = await w.car('Frogs Van', 8, ['L1', 'L2']);
+    const fleet = (await w.svc.getRun(w.admin)).vehicles.find((v) => v.id === a)!.vehicleId!;
+    const ride = async (sid: string) => {
+      const { run } = await w.bus.insertRunIfAbsent({ id: generateId(), serviceDate: LAST_FRI, version: 0, availablePoolLeaderIds: [], lockBy: null,
+        lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T });
+      const rv = (await w.bus.listRunVehicles(run.id))[0] ?? await w.bus.saveRunVehicle({ id: generateId(), runId: run.id, vehicleId: fleet, ownerLeaderId: null, name: 'Old', seats: 8,
+        plate: null, running: true, leaderIds: ['L1'], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false, leaderSnap: [], kind: 'car' });
+      await w.bus.saveRunRider({ id: generateId(), runId: run.id, studentId: sid, guestId: null, addressId: null, runVehicleId: rv.id, stopOrder: 1,
+        pinned: false, addedBy: 'x', addedAt: T, snapName: 'Casey Sample', snapGrade: 9, snapGender: 'male', snapAddress: '', snapPlaceId: null,
+        droppedAt: null, droppedBy: null, notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
+    };
+    /** Tonight's service mirror with these people checked in. */
+    const services = async (personIds: string[]) => w.link.replaceMirror('services', [{ serviceTimeId: 'st1', serviceId: 'sv1', name: 'Youth', startsAt: `${TONIGHT}T09:00:00.000Z`,
+      ymd: TONIGHT, rooms: [], checkedIn: personIds.map((personId) => ({ personId, roomId: 'r1' })) }] as never, { takenAt: '2026-10-09T08:00:00.000Z', consoleId: 'c1' });
+    const addr = (id: string, studentId: string, label = 'Home') => w.bus.saveAddress({ id, studentId, guestId: null, label, address: `${id} Sample St, Testville`, placeId: `fake:${id}`,
+      lastUsedAt: '2026-10-01T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' });
+    return { ...w, a, ride, services, addr };
+  }
+  it('old body: ok + carry-over placed, with carName', async () => {
+    const w = await lw();
+    await w.ride('s2'); await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2' });
+    await w.addr('ad2', 's2');
+    expect(await w.svc.lift(w.me, { personId: 'p2', lift: true })).toEqual({ ok: true, placed: 'car', carName: 'Frogs Van' });
+    expect((await w.tonightRows('s2'))[0]).toMatchObject({ runVehicleId: w.a, pinned: false });
+  });
+  it('no fleet history: placed needs', async () => {
+    const w = await lw();
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2' });
+    expect(await w.svc.lift(w.me, { personId: 'p2', lift: true })).toEqual({ ok: true, placed: 'needs' });
+  });
+  it('addressId: owned = used; another student address refused', async () => {
+    const w = await lw();
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2', id: generateId() });
+    await w.addr('ad1a', 's1'); await w.addr('ad1b', 's1'); await w.addr('ad2', 's2');
+    await w.svc.lift(w.me, { personId: 'p1', lift: true, addressId: 'ad1a' });
+    expect((await w.tonightRows('s1'))[0]).toMatchObject({ addressId: 'ad1a', snapAddress: 'ad1a Sample St, Testville' });
+    await expect(w.svc.lift(w.me, { personId: 'p2', lift: true, addressId: 'ad1b' })).rejects.toMatchObject({ statusCode: 404 });
+    expect(await w.tonightRows('s2')).toEqual([]);
+  });
+  it('newAddress: saved as the student address and read back next week; both address forms refused; no place id refused', async () => {
+    const w = await lw();
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    await w.svc.lift(w.me, { personId: 'p1', lift: true, newAddress: { label: 'Home', address: '9 New St, Testville', placeId: 'ChIJreal1' } });
+    expect((await w.tonightRows('s1'))[0]).toMatchObject({ snapAddress: '9 New St, Testville', snapPlaceId: 'ChIJreal1' });
+    expect((await w.bus.listAddresses({ studentId: 's1' }))[0]).toMatchObject({ address: '9 New St, Testville', placeId: 'ChIJreal1' });
+    await expect(w.svc.lift(w.me, { personId: 'p1', lift: true, newAddress: { label: '', address: '9 New St, Testville' } as never, addressId: 'x' }))
+      .rejects.toMatchObject({ statusCode: 400 }); // both = refused
+    await expect(w.svc.lift(w.me, { personId: 'p3', lift: true, newAddress: { label: '', address: '1 X St, Testville', placeId: null } }))
+      .rejects.toMatchObject({ statusCode: 400 }); // no real place id (also: p3 is not checked in)
+  });
+  it('a bare new address (no place id) is refused for a checked-in student', async () => {
+    const w = await lw();
+    await w.services(['p3']);
+    await expect(w.svc.lift(w.me, { personId: 'p3', lift: true, newAddress: { label: '', address: '1 X St, Testville', placeId: null } }))
+      .rejects.toMatchObject({ statusCode: 400, message: 'Pick the address from the suggestions list' });
+  });
+  it('checked in tonight but never rode: accepted, placed needs; not checked in and no rides: 400', async () => {
+    const w = await lw();
+    await expect(w.svc.lift(w.me, { personId: 'p3', lift: true })).rejects.toMatchObject({ statusCode: 400, message: 'Check them in first' });
+    await w.services(['p3']);
+    expect(await w.svc.lift(w.me, { personId: 'p3', lift: true })).toEqual({ ok: true, placed: 'needs' });
+  });
+  it('a pending check-in counts (accepted risk Q2)', async () => {
+    const w = await lw();
+    await w.link.insertAction({ id: generateId(), type: 'checkIn', payload: { personId: 'p4', serviceTimeId: 'st1' }, note: null, dedupeKey: 'k1',
+      serviceDate: TONIGHT, studentId: null, personId: 'p4', createdBy: 'u1', leaderId: null, leaderName: 'x' } as never);
+    await w.services([]);
+    expect(await w.svc.lift(w.me, { personId: 'p4', lift: true })).toMatchObject({ ok: true });
+  });
+  it('gate is bus:lift: leader, quad and checkin may call it', async () => {
+    const w = await lw();
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2', id: generateId() });
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's3', id: generateId() });
+    for (const [role, p] of [['leader', 'p1'], ['quad', 'p2'], ['checkin', 'p3']] as const) {
+      const ctx = { ...w.ctx(role, null), actor: { ...w.ctx(role).actor, leaderId: role === 'leader' ? 'L3' : null } } as BusCtx;
+      expect(await w.svc.lift(ctx, { personId: p, lift: true }), role).toMatchObject({ ok: true });
+    }
+  });
+  it('undo: a car-placed lift by the same login is removed and the ask cleared; the pinned one, another login, and not-tonight are refused', async () => {
+    const w = await lw();
+    await w.ride('s2'); await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2' });
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1', id: generateId() });
+    await w.svc.lift(w.me, { personId: 'p2', lift: true });
+    const run = (await w.svc.getRun(w.admin)).run;
+    expect(await w.bus.listLiftAsks(run.id)).toEqual([{ studentId: 's2', needsLift: true }]);
+    await expect(w.svc.lift(w.ctx('quad', 'L2'), { personId: 'p2', undo: true })).rejects.toMatchObject({ statusCode: 403 }); // another label
+    await expect(w.svc.lift({ ...w.me, localNow: WED }, { personId: 'p2', undo: true })).rejects.toMatchObject({ statusCode: 400 });
+    expect(await w.svc.lift(w.me, { personId: 'p2', undo: true })).toEqual({ ok: true });
+    expect(await w.tonightRows('s2')).toMatchObject([{ notRiding: true, runVehicleId: null }]);
+    expect(await w.bus.listLiftAsks(run.id)).toEqual([{ studentId: 's2', needsLift: false }]);
+    await expect(w.svc.lift(w.me, { personId: 'p2', undo: true })).rejects.toMatchObject({ statusCode: 400 }); // nothing left
+    // a hand move pins the row: no undo
+    await w.svc.lift(w.me, { personId: 'p1', lift: true });
+    const [row] = await w.tonightRows('s1');
+    await w.svc.moveRider(w.admin, row!.id, { runVehicleId: w.a });
+    await expect(w.svc.lift(w.me, { personId: 'p1', undo: true })).rejects.toMatchObject({ statusCode: 400 });
   });
 });

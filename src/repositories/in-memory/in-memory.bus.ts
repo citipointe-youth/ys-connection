@@ -149,4 +149,8 @@ export class InMemoryBusRepository implements IBusRepository {
     const k = `${runId}:${studentId}`;
     this.liftAsks.set(k, { runId, studentId, needsLift: true, claim: this.liftAsks.get(k)?.claim ?? null });
   }
+  async clearLiftNeeded(runId: string, studentId: string) {
+    const a = this.liftAsks.get(`${runId}:${studentId}`);
+    if (a) a.needsLift = false;
+  }
 }
