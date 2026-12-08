@@ -84,8 +84,8 @@ export function buildRoutes(services: Services): Route[] {
 
     // ----- Auth -----
     { method: 'POST', path: '/auth/login',  auth: false, handler: (r) => auth.login(r) },
-    { method: 'GET',  path: '/auth/me',     auth: true,  allowMustChangePassword: true, handler: (r) => auth.me(r) },
-    { method: 'POST', path: '/auth/logout', auth: true,  allowMustChangePassword: true, scope: svc('own session'), handler: (r) => auth.logout(r) },
+    { method: 'GET',  path: '/auth/me',     auth: true, allowCheckin: true,  allowMustChangePassword: true, handler: (r) => auth.me(r) },
+    { method: 'POST', path: '/auth/logout', auth: true, allowCheckin: true,  allowMustChangePassword: true, scope: svc('own session'), handler: (r) => auth.logout(r) },
 
     // ----- Overview -----
     { method: 'GET', path: '/overview', auth: true, handler: (r) => overview.stats(r) },
@@ -96,15 +96,15 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'POST',  path: '/settings/elvanto-check', auth: true, scope: role('admin:manage'), handler: (r) => settings.elvantoCheck(r) },
 
     // ----- New youth forms (submits Citipointe's public Elvanto connect forms) -----
-    { method: 'POST', path: '/intake/new-youth', auth: true, scope: ruling('CI-X1: the door, any grade and gender'), handler: (r) => newYouth.send(r) },
+    { method: 'POST', path: '/intake/new-youth', auth: true, allowCheckin: true, scope: ruling('CI-X1: the door, any grade and gender'), handler: (r) => newYouth.send(r) },
 
     // ----- L5 new people (G1): literal paths before :id. The service holds every record to its quads (5.3-5.8). -----
-    { method: 'POST',   path: '/intake/new-people',            auth: true, scope: ruling('CI-X1: the door, any grade and gender'), handler: (r) => newPerson.early(r) },
-    { method: 'GET',    path: '/intake/new-people',            auth: true, handler: (r) => newPerson.summary(r) },
+    { method: 'POST',   path: '/intake/new-people',            auth: true, allowCheckin: true, scope: ruling('CI-X1: the door, any grade and gender'), handler: (r) => newPerson.early(r) },
+    { method: 'GET',    path: '/intake/new-people',            auth: true, allowCheckin: true, handler: (r) => newPerson.summary(r) },
     { method: 'GET',    path: '/intake/new-people/stats',      auth: true, handler: (r) => newPerson.stats(r) },
     { method: 'GET',    path: '/intake/new-people/unmatched',  auth: true, handler: (r) => newPerson.unmatched(r) },
     { method: 'GET',    path: '/intake/new-people/:id',        auth: true, handler: (r) => newPerson.card(r) },
-    { method: 'DELETE', path: '/intake/new-people/:id',        auth: true, scope: svc('the creating login, while early'), handler: (r) => newPerson.discard(r) },
+    { method: 'DELETE', path: '/intake/new-people/:id',        auth: true, allowCheckin: true, scope: svc('the creating login, while early'), handler: (r) => newPerson.discard(r) },
     { method: 'POST',   path: '/intake/new-people/:id/accept', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.accept(r) },
     { method: 'POST',   path: '/intake/new-people/:id/let-go', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.letGo(r) },
     { method: 'POST',   path: '/intake/new-people/:id/assign', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.assign(r) },
@@ -243,8 +243,8 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/bus/my-car',               auth: true, handler: (r) => busCtl.myCar(r) },
     { method: 'GET',    path: '/bus/my-logs',              auth: true, handler: (r) => busCtl.myLogs(r) },
     { method: 'POST',   path: '/bus/my-car/log',           auth: true, scope: ruling("G2-7: the driver's own car; its riders are of any quad"), handler: (r) => busCtl.saveCarLog(r) },
-    { method: 'GET',    path: '/bus/lift',                 auth: true, handler: (r) => busCtl.liftCandidates(r) },
-    { method: 'POST',   path: '/bus/lift',                 auth: true, scope: ruling('G2-10: the popup goes to the person checking in, any quad; narrow write, no student data back'), handler: (r) => busCtl.lift(r) },
+    { method: 'GET',    path: '/bus/lift',                 auth: true, allowCheckin: true, handler: (r) => busCtl.liftCandidates(r) },
+    { method: 'POST',   path: '/bus/lift',                 auth: true, allowCheckin: true, scope: ruling('G2-10: the popup goes to the person checking in, any quad; narrow write, no student data back'), handler: (r) => busCtl.lift(r) },
     { method: 'POST',   path: '/bus/riders',               auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.addRider(r) },
     { method: 'PATCH',  path: '/bus/riders/:id',           auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.updateRider(r) },
     { method: 'GET',    path: '/bus/riders/:id/addresses', auth: true, handler: (r) => busCtl.riderAddresses(r) },
@@ -268,8 +268,8 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'PATCH',  path: '/bus/leader-prefs/:leaderId', auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.setLeaderPrefs(r) },
     { method: 'PATCH',  path: '/bus/runs/:id/riders/:riderId', auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.editPastRider(r) },
     { method: 'GET',    path: '/bus/history',              auth: true, handler: (r) => busCtl.history(r) },
-    { method: 'GET',    path: '/bus/places/autocomplete', auth: true, handler: (r) => busCtl.autocomplete(r) },
-    { method: 'GET',    path: '/bus/places/details',      auth: true, handler: (r) => busCtl.placeDetails(r) },
+    { method: 'GET',    path: '/bus/places/autocomplete', auth: true, allowCheckin: true, handler: (r) => busCtl.autocomplete(r) },
+    { method: 'GET',    path: '/bus/places/details',      auth: true, allowCheckin: true, handler: (r) => busCtl.placeDetails(r) },
     { method: 'POST',   path: '/bus/run/generate',        auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.generate(r) },
     { method: 'POST',   path: '/bus/run/undo',            auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.undo(r) },
     { method: 'POST',   path: '/bus/run/unassign-all',    auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.unassignAll(r) },
@@ -279,11 +279,11 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/bus/analysis/map',        auth: true, handler: (r) => busCtl.analysisMap(r) },
 
     // ----- Elvanto link: leaders + admin (session) -----
-    { method: 'GET',    path: '/link/status',             auth: true, handler: (r) => linkCtl.status(r) },
-    { method: 'GET',    path: '/link/checkin',            auth: true, handler: (r) => linkCtl.checkin(r) },
-    { method: 'GET',    path: '/link/actions',            auth: true, handler: (r) => linkCtl.listActions(r) },
+    { method: 'GET',    path: '/link/status',             auth: true, allowCheckin: true, handler: (r) => linkCtl.status(r) },
+    { method: 'GET',    path: '/link/checkin',            auth: true, allowCheckin: true, handler: (r) => linkCtl.checkin(r) },
+    { method: 'GET',    path: '/link/actions',            auth: true, allowCheckin: true, handler: (r) => linkCtl.listActions(r) },
     { method: 'GET',    path: '/link/tonight',            auth: true, scope: svc('admin and oversight; quad oversight by canAccessStudent'), handler: (r) => linkCtl.tonight(r) }, // L6 CI-X3
-    { method: 'POST',   path: '/link/batch',              auth: true, scope: svc('per item in link.service (groupVisible, flowRowVisible, leaderInScope)'), handler: (r) => linkCtl.batch(r) },
+    { method: 'POST',   path: '/link/batch',              auth: true, allowCheckin: true, scope: svc('per item in link.service (groupVisible, flowRowVisible, leaderInScope)'), handler: (r) => linkCtl.batch(r) },
     { method: 'GET',    path: '/link/lifegroups',         auth: true, handler: (r) => linkCtl.lifegroups(r) },
     { method: 'GET',    path: '/link/lifegroups/:groupId/members', auth: true, handler: (r) => linkCtl.groupMembers(r) }, // T5/T6
     { method: 'GET',    path: '/link/youth',              auth: true, handler: (r) => linkCtl.youth(r) }, // T6 picker

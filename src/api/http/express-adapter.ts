@@ -7,7 +7,7 @@ import type { AuthService } from '../../services/auth.service';
 import { resolveContext } from '../middleware/auth.middleware';
 import { errorResponse } from '../middleware/error.middleware';
 import { categoryForCode, type ErrorLogService } from '../../services/error-log.service';
-import { AppError, UnauthorizedError, MustChangePasswordError } from '../../core/errors/app-error';
+import { AppError, UnauthorizedError, ForbiddenError, MustChangePasswordError } from '../../core/errors/app-error';
 import { createLogger } from '../../utils/logger';
 import { RateLimiter } from '../../utils/rate-limiter';
 import { withTimeout } from '../../utils/timeout';
@@ -174,6 +174,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           ctx = await resolveContext(req.headers['authorization'], authService, route.auth);
           if (route.auth && !ctx) throw new UnauthorizedError();
           if (ctx?.mustChangePassword && !route.allowMustChangePassword) throw new MustChangePasswordError();
+          if (ctx?.role === 'checkin' && !route.allowCheckin) throw new ForbiddenError();
         }
 
         const httpReq: HttpRequest = {
