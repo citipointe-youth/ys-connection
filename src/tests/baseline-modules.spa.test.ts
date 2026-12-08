@@ -128,7 +128,7 @@ async function homeFor(role: string) {
   return { body: keys(body), flows: keys(flowsHost.innerHTML), attn: boss ? { slot: !!attn.slot, lines: attn.lines, reads: paths } : null };
 }
 
-// ---------- BL1c: Bus page tabs, consent chips ----------
+// ---------- BL1c: Bus page tabs ----------
 const BUS_FNS = ['renderBus', '_busOn', '_modOn', '_busSwitchHtml', '_busSummaryHtml'];
 async function busFor(role: string, canCoordinate: boolean) {
   const BUS = { view: { run: { undoUntil: null, readOnly: false, serviceDate: '2026-10-23', lastChangeBy: null }, canCoordinate, google: { state: 'on' }, vehicles: [], riders: [], driving: null, summary: { students: 0, needCar: 0, seatsLeft: 0 } }, tab: null };
@@ -136,25 +136,6 @@ async function busFor(role: string, canCoordinate: boolean) {
   await runIn(BUS_FNS, baseEnv(role, { BUS, _busStartPoll: () => {}, fmtDay: () => 'd', getMyLeaderId: () => 'L1' }), 'await renderBus();');
   return keys(CAPTURE.out);
 }
-const CHIP_FNS = ['_busConsentChip', '_busPickupChip', '_busConsentHintHtml', '_busChipRow', '_modOn'];
-async function chipKeys() {
-  const rows: Record<string, any> = {
-    current_parent: { id: 'r1', consent: { year: 2026, current: true, pickup: 'parent' } },
-    current_named: { id: 'r1', consent: { year: 2026, current: true, pickup: 'named' } },
-    current_dropHome: { id: 'r1', consent: { year: 2026, current: true, pickup: 'dropHome' } },
-    not_current: { id: 'r1', consent: { year: 2026, current: false } },
-    differs: { id: 'r1', consent: { year: 2026, current: true, differs: true, details: { formId: 'f1' } } },
-    none: { id: 'r1', consent: null },
-  };
-  const attrs = (h: string) => [...h.matchAll(/class="([^"]+)"|on(?:click|change)="(?:event\.stopPropagation\(\);)?([A-Za-z_.]+)/g)].map((m) => m[1] ? `.${m[1]}` : `${m[2]}()`);
-  const out: Record<string, any> = {};
-  for (const [k, r] of Object.entries(rows)) {
-    const h = await runIn(CHIP_FNS, baseEnv('admin'), `return { tap: _busChipRow(${JSON.stringify(r)}, true, true), plain: _busChipRow(${JSON.stringify(r)}, false, false) };`);
-    out[k] = { tap: attrs(h.tap), plain: attrs(h.plain) };
-  }
-  return out;
-}
-
 // ---------- BL1d: Youth Setup cards, Admin tabs, error-log groups ----------
 // A top-level `const NAME = [...];` array of index.html, evaluated.
 const constOf = (name: string) => { const a = HTML.indexOf('\nconst ' + name + ' = ') + name.length + 10; return new Function('return ' + HTML.slice(a, HTML.indexOf('];', a) + 1))(); };
@@ -186,7 +167,6 @@ async function compute() {
   BL1.roles.admin.adminTabs = constOf('ADMIN_TABS').map(([id, label]: string[]) => ({ id, label }));
   BL1.roles.admin.youthSetup = await youthSetupKeys();
   BL1.roles['leader (bus coordinator)'] = { bus: await busFor('leader', true) };
-  BL1.shared.busConsentChips = await chipKeys();
   BL1.shared.errorLog = {
     groups: await errorLogKeys(), categories: [...ERROR_CATEGORIES], tiers: [...ERROR_TIERS], serverCodes: tierOf(TEXT), clientCodes: tierOf(CLIENT),
   };
