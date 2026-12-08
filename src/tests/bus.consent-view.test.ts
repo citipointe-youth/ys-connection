@@ -24,12 +24,14 @@ const claimWith = (link: InMemoryLinkRepository, caps: Record<string, string>) =
   max: 0, leaseSeconds: 300, cutoffDays: 3, leaseLostMs: 3_600_000, swept: [] });
 
 describe('consent status on Bus views (R7, R11)', () => {
-  it('a rider with a current form is green with details for admin; a junior leader gets {year, current} only', async () => {
+  it('a rider with a current form is green; admin gets the pickup hint, never the details (PM-4); a junior leader gets {year, current} only', async () => {
     const t = await withLink();
     await t.bus.upsertConsentForms([form({})]);
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '9 Other Rd, Carina', placeId: 'fake:1' } });
     const admin = (await t.svc.getRun(t.ctx('admin'))).riders[0]!.consent;
-    expect(admin).toMatchObject({ year: 2026, current: true, details: { parentName: 'Alex Tranfake', parentPhone: '0400000003' } });
+    expect(admin).toMatchObject({ year: 2026, current: true, pickup: 'parent' });
+    expect(JSON.stringify(admin)).not.toContain('Alex Tranfake'); // PM-4: the form's contents are not on the Board
+    expect(admin).not.toHaveProperty('details');
     const junior = (await t.svc.getRun(juniorOf(t))).riders[0]!.consent;
     expect(junior).toEqual({ year: 2026, current: true });
   });
@@ -50,7 +52,7 @@ describe('consent status on Bus views (R7, R11)', () => {
     await t.bus.upsertConsentForms([form({})]);
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City QLD 4000, Australia', placeId: 'fake:1' } });
     expect((await t.svc.getRun(t.ctx('admin'))).riders[0]!.consent.differs).toBe(false);
-    expect((await t.svc.getRun(t.ctx('leader'))).riders[0]!.consent).not.toHaveProperty('differs');
+    expect((await t.svc.getRun(t.ctx('quad'))).riders[0]!.consent).not.toHaveProperty('differs'); // only oversight/admin (bus:analysis)
   });
   it('M2: a rider with no address saved (blank snap) gets no differs hint', async () => {
     const t = await withLink();
@@ -72,14 +74,15 @@ describe('consent status on Bus views (R7, R11)', () => {
     expect(r.consent.current).toBe(true);
     expect(r.consent).not.toHaveProperty('differs');
   });
-  it('past riders carry the chip too; details only for a full-view login, none for a junior leader (R7)', async () => {
+  it('past riders carry the chip too; no details for anyone (PM-4)', async () => {
     const t = await withLink();
     await t.bus.upsertConsentForms([form({})]);
     const r = await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '9 Other Rd, Carina', placeId: 'fake:1' } });
     const s2 = await t.svc.addRider(t.ctx('admin'), { studentId: 's2', newAddress: { label: 'Home', address: '8 Other Rd, Carina', placeId: 'fake:2' } });
     await t.svc.removeRider(t.ctx('admin'), r.id); await t.svc.removeRider(t.ctx('admin'), s2.id);
     const past = (await t.svc.getRun(t.ctx('admin'))).pastRiders;
-    expect(past.find((p) => p.studentId === 's1')!.consent).toMatchObject({ year: 2026, current: true, details: { parentName: 'Alex Tranfake' } });
+    expect(past.find((p) => p.studentId === 's1')!.consent).toMatchObject({ year: 2026, current: true });
+    expect(JSON.stringify(past)).not.toContain('Alex Tranfake');
     expect(past.find((p) => p.studentId === 's2')!.consent).toEqual({ year: 2026, current: false });
     expect(past.every((p) => !('differs' in p.consent))).toBe(true); // no rider address to compare on a past row
     const junior = (await t.svc.getRun(juniorOf(t))).pastRiders; // a junior leader has no roster write, so no past list at all
@@ -142,9 +145,9 @@ describe('status, check and prefill', () => {
     const t = await withLink();
     await t.students.save({ ...(await t.students.findById('s1'))!, parentPhone: '0400000009' });
     await t.bus.upsertConsentForms([form({})]);
-    const g8 = { ...t.ctx('quad'), actor: actor('quad', { quad: 'b79' }) }; // s1 is a grade 9 girl
+    const g8 = { ...t.ctx('quad'), actor: actor('oversight', { quad: 'b79' }) }; // s1 is a grade 9 girl; PM-5: the full prefill is bus:analysis (oversight/admin) only
     expect(await t.svc.consentPrefill(g8, { studentId: 's1' })).toMatchObject({ mobile: null, parentPhone: '0400000003', parentName: 'Alex Tranfake' });
-    const g9 = { ...t.ctx('quad'), actor: actor('quad', { quad: 'g79' }) };
+    const g9 = { ...t.ctx('quad'), actor: actor('oversight', { quad: 'g79' }) };
     expect(await t.svc.consentPrefill(g9, { studentId: 's1' })).toMatchObject({ mobile: '0412345678', parentPhone: '0400000009' });
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
     expect(await t.svc.consentPrefill(g8, { studentId: 's1' })).toMatchObject({ mobile: '0412345678', parentPhone: '0400000009' });
@@ -152,7 +155,7 @@ describe('status, check and prefill', () => {
 });
 
 describe('DNC on consent details', () => {
-  it('a DNC student: the parent phone in the details goes through the DNC mark', async () => {
+  it('a DNC student: the Board carries no consent details (PM-4)', async () => {
     const t = await setup();
     const dnc = { forActor: async () => <T extends object>(o: T, id: string | null | undefined) =>
       ({ ...o, dnc: id === 's1', contact: id === 's1' ? 'dnc' : 'unmarked', ...(id === 's1' && 'parentPhone' in o ? { parentPhone: null } : {}) }) as T & { dnc: boolean; contact: ContactState },
@@ -160,8 +163,8 @@ describe('DNC on consent details', () => {
     const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, undefined, dnc, { link: new InMemoryLinkRepository() });
     await t.bus.upsertConsentForms([form({})]);
     await svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
-    const d = (await svc.getRun(t.ctx('quad'))).riders[0]!.consent.details!;
-    expect([d.parentName, d.parentPhone]).toEqual(['Alex Tranfake', null]);
+    const c = (await svc.getRun(t.ctx('quad'))).riders[0]!.consent; // PM-4: no details on the Board at all, DNC or not
+    expect(c).toEqual({ year: 2026, current: true });
   });
 });
 
@@ -176,7 +179,8 @@ describe('R7 junior redaction on My car and search (Review Focus 3, fix round 1)
     const r = await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
     await t.svc.moveRider(t.ctx('admin'), r.id, { runVehicleId: rv.id });
     const admin = (await t.svc.myCar(t.ctx('admin', 'L1'))).stops[0]!.consent;
-    expect(admin.details).toMatchObject({ parentName: 'Alex Tranfake' }); // the same car, a full login: details present
+    expect(admin).toMatchObject({ year: 2026, current: true }); // PM-4: no details for a full login either
+    expect(admin).not.toHaveProperty('details');
     const stop = (await t.svc.myCar(juniorOf(t))).stops[0]!;
     expect(stop.consent).toEqual({ year: 2026, current: true });
     const json = JSON.stringify(stop.consent);
@@ -203,10 +207,10 @@ describe('operator 2026-10-23: pickup state from the current form (R7: full-view
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
     return (await t.svc.getRun(ctx ? ctx(t) : t.ctx('admin'))).riders[0]!.consent;
   };
-  it('Yes = parent; No with a name = named (pickupBy in details only); No and blank = dropHome', async () => {
+  it('Yes = parent; No with a name = named (no details); No and blank = dropHome', async () => {
     expect((await pickupOf({ pickup: true })).pickup).toBe('parent');
     const named = await pickupOf({ pickup: false, pickupBy: 'Nan Tranfake' });
-    expect(named.pickup).toBe('named'); expect(named.details!.pickupBy).toBe('Nan Tranfake');
+    expect(named.pickup).toBe('named'); expect(named).not.toHaveProperty('details'); // PM-4: the name stays in the form
     expect((await pickupOf({ pickup: false, pickupBy: '  ' })).pickup).toBe('dropHome');
   });
   it('no current-year form: no pickup field', async () => {

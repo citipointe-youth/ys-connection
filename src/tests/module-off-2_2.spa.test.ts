@@ -85,7 +85,7 @@ describe('OFF-api', () => {
   it('Public consent form on: the same pick adds the rider at the form address', async () => {
     const t = await withS2Form();
     const r = await pick(t);
-    expect(r).toMatchObject({ studentId: 's2' });
+    expect(r).toMatchObject({ name: 'Sam Odefake' }); // PM-4: the reply carries no studentId
   });
   it('Public consent form off: the new-person service refuses to send the bus form', async () => {
     const repo = new InMemorySettingsRepository();

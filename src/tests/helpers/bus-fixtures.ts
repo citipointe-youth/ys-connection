@@ -93,5 +93,12 @@ export async function busFixture(opts: { routing?: RoutingProvider; churchPlaceI
     }
     return svc.addRider(admin, { studentId, newAddress: { label: 'Home', address: `${studentId} Test St, Testville`, placeId } });
   }
-  return { svc, bus, students, leaders, settings, connections, ctx, admin, car, rider };
+  /** PM-4: the Board view is redacted for every login, so a test that needs the raw row (ids, snapped address, place) reads tonight's riders here. */
+  async function rows(c: BusCtx = admin) {
+    const run = (await svc.getRun(c)).run;
+    return (await bus.listRunRiders(run.id)).filter((r) => !r.notRiding).map((r) => ({ id: r.id, studentId: r.studentId, guestId: r.guestId, addressId: r.addressId,
+      runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned, name: r.snapName, grade: r.snapGrade, gender: r.snapGender,
+      address: r.snapAddress, placeId: r.snapPlaceId, droppedAt: r.droppedAt, droppedBy: r.droppedBy, droppedElsewhere: r.droppedElsewhere }));
+  }
+  return { svc, bus, students, leaders, settings, connections, ctx, admin, car, rider, rows };
 }

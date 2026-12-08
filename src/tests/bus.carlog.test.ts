@@ -22,17 +22,17 @@ describe('setElsewhere', () => {
     const w = await world();
     const before = { addrs: (await w.bus.listAddresses({ studentId: 's1' })).length, r: (await w.bus.getRunRider(w.a.id))! };
     const v = await w.svc.setElsewhere(w.me, w.a.id, { note: 'At the park on Sample St' });
-    expect(v.droppedElsewhere).toBe('At the park on Sample St');
+    expect(v.droppedElsewhere).toBeNull(); // PM-4: the Board reply is redacted for every login; the note is stored
     const after = (await w.bus.getRunRider(w.a.id))!;
     expect([after.droppedElsewhere, after.snapAddress, after.droppedAt]).toEqual(['At the park on Sample St', before.r.snapAddress, before.r.droppedAt]);
     expect((await w.bus.listAddresses({ studentId: 's1' })).length).toBe(before.addrs);
     expect((await w.svc.setElsewhere(w.me, w.a.id, { note: null })).droppedElsewhere).toBeNull();
     expect((await w.bus.getRunRider(w.a.id))!.droppedElsewhere).toBeNull();
   });
-  it('any Bus login, any car; getRun carries droppedElsewhere', async () => {
+  it('any Bus login, any car; the note is stored', async () => {
     const w = await world();
     await w.svc.setElsewhere(w.me, w.b.id, { note: 'Corner shop' }); // b is on L2's car
-    expect((await w.svc.getRun(w.admin)).riders.find((r) => r.id === w.b.id)!.droppedElsewhere).toBe('Corner shop');
+    expect((await w.bus.getRunRider(w.b.id))!.droppedElsewhere).toBe('Corner shop'); // PM-4: the Board view no longer carries the free text
   });
   it('an unknown rider is 404; an over-long note is 400', async () => {
     const w = await world();
@@ -86,7 +86,7 @@ describe('saveCarLog', () => {
     const mine = spy.mock.calls.length;
     spy.mockClear();
     await w.svc.saveCarLog(w.me, { note: 'n' });
-    expect(spy).toHaveBeenCalledTimes(mine + 2); // mine + 3 before the view and the raw row shared one read
+    expect(spy).toHaveBeenCalledTimes(mine + 1); // mine + 3 before the view and the raw row shared one read (PM-4: one fewer redaction lookup)
   });
   it('not on any car: 404; no "I am": 400', async () => {
     const w = await world();

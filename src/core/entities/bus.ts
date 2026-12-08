@@ -91,7 +91,8 @@ export interface BusConsentSubmit { id: ID; studentId: ID | null; guestId: ID | 
 /** Operator 2026-10-23: who meets them at the bus spot, from the current form. Full-view logins only (R7: never a junior leader).
  *  parent = pickup Yes; named = No with a name in pickupBy; dropHome = no one named (No and blank, or unanswered). */
 export type BusConsentPickup = 'parent' | 'named' | 'dropHome';
-export interface BusConsentView { year: number; current: boolean; details?: BusConsentDetails; differs?: boolean; pickup?: BusConsentPickup }
+// PM-4: `details` (the form's contents) is never on a Board view; `formId` (an opaque id, oversight/admin only) lets the consent-address pick name the form.
+export interface BusConsentView { year: number; current: boolean; details?: BusConsentDetails; formId?: ID; differs?: boolean; pickup?: BusConsentPickup }
 export interface BusConsentDetails { formId: ID; submittedAt: ISODateString; source: 'app' | 'public'; filedBy: string | null;
   parentName: string; parentPhone: string | null; address: BusConsentData['address']; pickup: boolean | null; pickupBy: string; school: string }
 
@@ -142,11 +143,10 @@ export interface BusRunView {
   onCarLeaders: { id: ID; name: string }[];
 }
 export interface BusSearchHit {
-  kind: 'student' | 'guest'; id: ID; name: string; grade: number | null; gender: BusGender;
-  // Labels + suburb only (spec I2) — never the full saved street address. `street` (Task 3) is
-  // the decrypted address's street part, always populated so the SPA can fall back to it when
-  // `label` is blank on an address saved before the default-label fix.
-  addresses: { id: ID; label: string; suburb: string; street: string; vehicleId: ID | null }[];
+  kind: 'student' | 'guest'; id: ID; studentId?: ID; guestId?: ID; name: string; grade: number | null; gender: BusGender;
+  // PM-4 / BB-3: the suburb of the newest home address ('' when none) and, for a recent rider, whole weeks since the last ride (min 1).
+  // Never a street, a phone or an address list (S1 reads the one address through GET /bus/lift).
+  suburb: string; rodeWeeks?: number;
   consent?: BusConsentView;
 }
 export interface MyCarView {
