@@ -67,6 +67,8 @@ const isConsentType = (t: ActionType) => (CONSENT_TYPES as readonly string[]).in
 const LOOKUP_Q_MAX = 60;
 const DOOR_Q_MIN = 2;
 const CHECK_TYPES: ActionType[] = ['checkIn', 'checkOut'];
+/** CI-2: the only action types the door login (role `checkin`) may queue; cancel and undo items are also allowed, identity and the rest are not. */
+const DOOR_TYPES: ActionType[] = ['checkIn', 'checkOut', 'firstTimerCheckIn', 'doorSearch'];
 const MEMBER_TYPES: ActionType[] = ['addGroupMember', 'removeGroupMember']; // T6 (contract X18)
 const OPEN: Status[] = ['pending', 'claimed', 'unclear'];
 const LOG_EVENTS = [...ACTION_TYPES, 'identity', 'cancel', 'undo', 'resolve'] as const;
@@ -94,7 +96,8 @@ const ITEM_KINDS = ['action', 'cancel', 'undo', 'identity'] as const;
 // ---------------------------------------------------------------- public shapes
 
 export interface Device { id: string | null; label: string | null }
-export interface ActionView { id: string; type: ActionType; status: Status; reason: string | null }
+/** `at` (CI-R5): when the row was stored, for the door's "Signed in tonight" time; absent on a row that has none. */
+export interface ActionView { id: string; type: ActionType; status: Status; reason: string | null; at?: string }
 export type ItemKind = 'action' | 'cancel' | 'undo' | 'identity';
 export type ItemOutcome = 'saved' | 'replay' | 'duplicate' | 'refused' | 'cancelled' | 'too-late' | 'logged';
 /** One item's result in a /link/batch reply (spec §9.1). */
@@ -130,7 +133,7 @@ export interface CheckinLeader { leaderId: string; name: string; personId: strin
 export interface CheckinView { today: string; services: ServiceView[]; defaultServiceTimeId: string | null;
   people?: CheckinPerson[]; leaders?: CheckinLeader[] }
 export interface ActionListRow { id: string; type: ActionType; status: Status; reason: string | null; detail?: string | null;
-  createdAt: string; resultAt: string | null; leaderName: string; login: string; hasNote: boolean;
+  createdAt: string; resultAt: string | null; /** Absent for the door login (CI-7). */ leaderName?: string; login?: string; hasNote: boolean;
   /** B3 / T-7, B17: the person (or group / flow row) of an `unclear` row or a first-timer, for link:admin only. */
   name?: string | null;
   /** C-1 (F-37): 'failed' = a sent remove whose Elvanto note was not saved; missing otherwise. */
@@ -268,7 +271,7 @@ export interface LinkServiceDeps {
 // ---------------------------------------------------------------- helpers
 
 const fullName = (r: { firstName: string; lastName: string }) => `${r.firstName} ${r.lastName}`.trim();
-const view = (r: OutboxRow): ActionView => ({ id: r.id, type: r.type, status: r.status, reason: r.reason });
+const view = (r: OutboxRow): ActionView => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, ...(r.createdAt ? { at: r.createdAt } : {}) });
 /** S-1 / D7: `{lastRefused}` = of one group's / row's final rows (newest first) the newest, when it was refused and no
  *  row is open (a later sent or cancelled one clears it, RV-S-m3); otherwise `{}`, so the key is absent (the SPA hides the line). */
 const refusedLast = (open: OutboxRow | undefined, rows: OutboxRow[]): { lastRefused?: ActionView } =>
@@ -519,6 +522,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       targetId: null, targetName: null, outboxId: null, ...p };
   }
   const leaderName = async (c: Ctx, id: string | null) => (id ? (await c.leaders()).find((l) => l.id === id)?.fullName ?? null : null);
+  /** CI-W2: a cancel / undo row names the "I am" leader; the door login has none, so its row carries the door name instead of null. */
+  const whoName = async (c: Ctx, id: string | null) => (await leaderName(c, id)) ?? (c.actor.role === 'checkin' ? c.actor.displayName : null);
 
   /** "I am" (spec §2.2): a junior leader login always uses its bound leader; required for the three note types.
    *  F1 (review 2026-10-16): every other login may only act as a leader inside leaderInScope — the same rule as the
@@ -694,7 +699,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     let personId: string | null = null;
     let svc: LinkServiceRow | undefined;
     if (it.type === 'checkIn' || it.type === 'checkOut' || it.type === 'firstTimerCheckIn') {
-      svc = pickList(services, c.today).find((s) => s.serviceTimeId === p.serviceTimeId);
+      svc = pickList(services, c.today).find((s) => s.serviceTimeId === p.serviceTimeId && (c.actor.role !== 'checkin' || s.ymd === c.today)); // CI-7: the door login writes for tonight only
       if (!svc) throw new BadRequestError('Pick a service from the list.');
       if ('serviceId' in p && p.serviceId !== svc.serviceId) throw new BadRequestError('Pick a service from the list.');
       serviceDate = svc.ymd;
@@ -707,6 +712,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (r) Object.assign(tgt, { kind: 'person', id: r.personId, name: fullName(r) });
         else if (pushed) Object.assign(tgt, { kind: 'person', id: pushed.personId, name: `${pushed.firstName ?? ''} ${pushed.lastName ?? ''}`.trim() || null });
         if (!pushed && (!r || !r.active)) throw new BadRequestError('This person is not on the list. Reload.');
+        // CI-9: the door login never checks a leader in or out (a roster leader, or one pushed by name alone from a leaders room).
+        if (c.actor.role === 'checkin' && ((r && r.kind === 'leader') || (pushed && /leader/i.test(svc.rooms.find((x) => x.id === pushed.roomId)?.name ?? ''))))
+          throw new ForbiddenError('Leaders check in on their own phones.');
         // APP-31 (after APP-10): a parent or other adult is never checked in to the youth service; a check-out is
         // still allowed so an existing check-in can be undone.
         if (it.type === 'checkIn' && r!.kind === 'other') throw new BadRequestError('Only youth and leaders can be checked in here.');
@@ -1047,7 +1055,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         message: 'Too late: this has already been picked up.' };
     })();
     const me = await iAm(c, leaderId);
-    const log = await logRow(c, device, { event: 'cancel', leaderId: me, leaderName: await leaderName(c, me),
+    const log = await logRow(c, device, { event: 'cancel', leaderId: me, leaderName: await whoName(c, me),
       targetKind: 'action', targetId: id, outboxId: id, outcome: outcomeText(res) });
     return { res, log };
   }
@@ -1073,7 +1081,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       return { ...out.res, id, kind: 'undo' };
     })();
     const me = await iAm(c, leaderId);
-    const log = await logRow(c, device, { event: 'undo', leaderId: me, leaderName: await leaderName(c, me),
+    const log = await logRow(c, device, { event: 'undo', leaderId: me, leaderName: await whoName(c, me),
       targetKind: 'action', targetId: id, outboxId, outcome: outcomeText(res) });
     return { res, log };
   }
@@ -1111,9 +1119,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     async checkin(actor, serviceTimeId) {
       const c = context(actor, await gate(actor, ['checkin', 'lifegroupReport'])); // T10: the report form picks its service here
       const one = typeof serviceTimeId === 'string' && serviceTimeId !== '';
-      const services = await c.services();
+      // CI-7: the door login sees tonight's service only, so every other id (last week's, an unknown one) is the same 403.
+      const doorLogin = actor.role === 'checkin';
+      const services = (await c.services()).filter((s) => !doorLogin || s.ymd === c.today);
       const svc = one ? services.find((s) => s.serviceTimeId === serviceTimeId) : undefined;
-      if (one && !svc) throw new BadRequestError('Pick a service from the list.');
+      if (one && !svc) throw doorLogin ? new ForbiddenError('Check-in is for tonight only.') : new BadRequestError('Pick a service from the list.');
       // APP-77: the service's own day narrows the outbox read to one day's rows (link_outbox_date_idx).
       const [roster, mirrors, rows, leaders] = await Promise.all([svc ? c.roster() : [], c.mirror(),
         svc ? d.link.listActions({ serviceTimeId, types: CHECK_TYPES, serviceDateFrom: svc.ymd, serviceDateTo: svc.ymd }) : [],
@@ -1142,13 +1152,15 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const byId = new Map(roster.map((r) => [r.personId, r]));
       const roomName = new Map(svc.rooms.map((r) => [r.id, r.name]));
       for (const x of svc.checkedIn) {
-        if (seen.has(x.personId) || !`${x.firstName ?? ''}${x.lastName ?? ''}`.trim()) continue;
+        if (seen.has(x.personId) || !`${x.firstName ?? ''}${x.lastName ?? ''}`.trim() || (doorLogin && byId.get(x.personId)?.kind === 'other')) continue; // CI-7: students only
         seen.add(x.personId);
         listed.push({ first: x.firstName ?? '', last: x.lastName ?? '', grade: byId.get(x.personId)?.grade ?? null, gender: byId.get(x.personId)?.gender ?? null,
           leader: /leader/i.test(roomName.get(x.roomId) ?? ''), personId: x.personId, noRoster: true });
       }
-      out.people = listed.sort((a, b) => cmp(a.last, b.last) || cmp(a.first, b.first))
+      // CI-7: the door login gets students only (a leader row, or a checked-in leader pushed by name alone, is left out)
+      out.people = (doorLogin ? listed.filter((p) => !p.leader) : listed).sort((a, b) => cmp(a.last, b.last) || cmp(a.first, b.first))
         .map((p) => ({ personId: p.personId, name: `${p.first} ${p.last}`.trim(), grade: p.grade, gender: p.gender, leader: p.leader, ...(p.noRoster ? { noRoster: true as const } : {}), ...state(p.personId) }));
+      if (doorLogin) return out;
       const personOf = rosterPersonMatcher(roster, leaders);
       out.leaders = leaders.filter((l) => l.active).sort((a, b) => cmp(a.fullName, b.fullName)).map((l) => {
         const personId = personOf(l);
@@ -1159,7 +1171,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     },
 
     async listActions(actor, q) {
-      const c = context(actor, await gate(actor, (q as { type?: unknown } | undefined)?.type === 'phoneEdit' ? 'phone' : 'any')); // L2 T19: own phone edits (createdBy below)
+      const c = context(actor, await gate(actor, (q as { type?: unknown } | undefined)?.type === 'phoneEdit' && actor.role !== 'checkin' ? 'phone' : 'any')); // L2 T19: own phone edits (createdBy below)
       const Q = z.object({ ids: z.union([z.string(), z.array(z.string())]).optional(), serviceDate: Ymd.optional(),
         type: z.enum(ACTION_TYPES).optional(), status: z.literal('unclear').optional() }); // CY-A1: the admin card's unclear rows, any date
       const f = Q.parse(q ?? {});
@@ -1178,9 +1190,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         // B17: and every first-timer, for the "waiting over 1 hour" list (the name is the payload's own).
         for (const r of rows) if (r.status === 'unclear' || r.type === 'firstTimerCheckIn') names.set(r.id, (await targetOf(c, r)).name);
       }
-      return rows.filter((r) => r.type !== 'recheck').map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
-        ...(c.admin ? { detail: r.detail } : {}), createdAt: r.createdAt, resultAt: r.resultAt, leaderName: r.leaderName,
-        login: logins.get(r.createdBy) ?? '', hasNote: r.hasNote === true, ...(names.has(r.id) ? { name: names.get(r.id) } : {}),
+      const doorLogin = actor.role === 'checkin'; // CI-7: tonight's rows only, and no names of who did what
+      return rows.filter((r) => r.type !== 'recheck' && (!doorLogin || r.serviceDate === c.today)).map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
+        ...(c.admin ? { detail: r.detail } : {}), createdAt: r.createdAt, resultAt: r.resultAt,
+        ...(doorLogin ? {} : { leaderName: r.leaderName, login: logins.get(r.createdBy) ?? '' }), hasNote: r.hasNote === true, ...(names.has(r.id) ? { name: names.get(r.id) } : {}),
         ...(r.status === 'sent' && r.detail === NOTE_FAILED_DETAIL ? { note: 'failed' as const } : {}),
         ...(c.admin && fixKeyOf(r) ? { fixKey: fixKeyOf(r)! } : {}) }));
     },
@@ -1188,7 +1201,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     async batch(actor, body) {
       // T10: each action item is checked against its own module; L2 T19: a batch of phone edits only needs no link module.
       const items0 = (body as { items?: unknown } | null)?.items;
-      const phoneOnly = Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
+      const phoneOnly = actor.role !== 'checkin' && Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
       const c = context(actor, await gate(actor, phoneOnly ? 'phone' : 'any'));
       const parsed = BatchBody.safeParse(body); // only a bad envelope fails the whole call
       if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400, { details: parsed.error.errors });
@@ -1216,6 +1229,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           continue;
         }
         const it = pi.data;
+        // CI-2: the door login's fence, before anything is read or written (an identity item carries leader ids).
+        if (c.actor.role === 'checkin' && (it.kind === 'identity' || (it.kind === 'action' && !DOOR_TYPES.includes(it.type)))) {
+          results.push(refused(it.id, it.kind, new ForbiddenError('This login cannot do that.')));
+          continue;
+        }
         try {
           let out: { res: ItemResult; log: LinkLogRow | null };
           if (it.kind === 'action') {

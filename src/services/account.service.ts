@@ -226,7 +226,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') throw new BadRequestError('Enter your current password and a new password');
       const existing = await users.findById(actor.id);
       if (!existing) throw new NotFoundError('User not found');
-      if (existing.role === 'quad' && !existing.mustChangePassword) {
+      // CI-A3: the door login (a shared login on a shared phone) never changes its own password, even with the flag set:
+      // it must not mint a 12 h token or lock the door out. An admin changes it.
+      if (existing.role === 'checkin' || (existing.role === 'quad' && !existing.mustChangePassword)) {
         throw new AppError('SHARED_PASSWORD', 'Ask an admin or oversight to change this shared password.', 403);
       }
       if (!existing.passwordHash || !(await verifyPassword(currentPassword, existing.passwordHash))) {

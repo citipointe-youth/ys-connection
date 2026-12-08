@@ -24,6 +24,18 @@ function make(opts: { silentFor?: number; run?: () => Promise<unknown> } = {}) {
   return { me, runs, recorded, lists: () => lists, tick: (ms: number) => { now += ms; } };
 }
 
+describe('GET /auth/me for the shared door login', () => {
+  it('carries no device list or sign-in history; another role keeps them', async () => {
+    const full = { id: 'u1', status: 'active', displayName: 'Door', passwordHash: 'h', loginDevices: [{ id: 'dev-1', label: 'iPhone' }], loginHistory: ['2026-12-08T08:00:00Z'] };
+    const ctl = (role: string) => makeAuthController({ auth: {} as never, users: { findById: async () => ({ ...full, role }) } as never, silentCheck: async () => {} });
+    const door = await ctl('checkin').me({ ctx: { id: 'u1', role: 'checkin' } } as never);
+    expect(door).not.toHaveProperty('loginDevices');
+    expect(door).not.toHaveProperty('loginHistory');
+    expect(door).not.toHaveProperty('passwordHash');
+    expect(await ctl('quad').me({ ctx: { id: 'u1', role: 'quad' } } as never)).toHaveProperty('loginDevices');
+  });
+});
+
 describe('GET /auth/me silent check', () => {
   it('admin at 7 h silent -> one alert run of silent', async () => {
     const m = make();

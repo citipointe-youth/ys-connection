@@ -50,7 +50,7 @@ describe('T1 role predicates', () => {
 
 describe('T2 route guards', () => {
   const HTML = loadIndexHtml();
-  const PRED = ['_isQO', '_seesAll', '_quadOf', '_canImport'].map((n) => extractFn(HTML, n)).join('\n');
+  const PRED = ['_isQO', '_seesAll', '_quadOf', '_canImport', '_isDoor'].map((n) => extractFn(HTML, n)).join('\n');
   async function runRender(user: any, page: string) {
     const calls: string[] = [];
     const run = new Function('calls', `
@@ -387,7 +387,7 @@ describe('T8 accounts', () => {
   });
   it('accounts list: no grade group, preview and group line for quad oversight', () => {
     const src = extractFnRaw(HTML, 'renderAdminView');
-    expect(src).toContain("const roleOrder = ['admin','oversight','quad','leader'];");
+    expect(src).toContain("const roleOrder = ['admin','oversight','quad','leader','checkin'];");
     const row = extractFnRaw(HTML, '_accRowHtml'); // L6 AD-Q1: the row is its own function
     expect(row).toContain("(u.role === 'quad' || _isQO(u)) && u.status === 'active'");
     expect(row).toContain("esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')");
