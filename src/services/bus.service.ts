@@ -4,9 +4,9 @@ import { generateId } from '../utils/id';
 import { can, canWithConfig, canAccessStudent, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
-import { brisbaneToday, effectiveCheckState } from './link-rules';
+import { brisbaneToday, effectiveCheckState, serviceDay } from './link-rules';
 import { newest } from './console-health';
-import { canTake, guardCarOf, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
+import { canTake, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
   type MapImage, type MapMarker, type MapPath } from './routing/routing-provider';
@@ -642,35 +642,39 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   /** A car shows a log line when it has a saved log (even turned off later: review-L7 #1), or is running and carried riders. */
   const hasLogLine = (v: BusRunVehicle, riding: BusRunRider[]) => !!v.loggedAt || (v.running && riding.some((r) => r.runVehicleId === v.id));
 
-  /** L7: each person's latest ride in the RECENT_RIDE_DAYS before this run (that night itself excluded). */
-  async function recentRides(run: BusRun, fleetOnly = false): Promise<Map<string, { date: string; fleetVehicleId: string | null }>> {
+  /** The runs in the RECENT_RIDE_DAYS before this run (that night itself excluded) with their riders and cars, read once. */
+  async function rideHistory(run: BusRun) {
     const from = addDays(run.serviceDate, -RECENT_RIDE_DAYS);
     const runs = (await bus.listRuns()).filter((r) => r.serviceDate >= from && r.serviceDate < run.serviceDate);
     const ids = runs.map((r) => r.id);
     const [riders, vehicles] = await Promise.all([bus.listRunRidersOf(ids), bus.listRunVehiclesOf(ids)]);
-    return latestRides(runs, riders, vehicles, fleetOnly);
+    return { runs, riders, vehicles };
   }
+  type RideHistory = Awaited<ReturnType<typeof rideHistory>>;
+  const ridesOf = (h: RideHistory, fleetOnly = false) => latestRides(h.runs, h.riders, h.vehicles, fleetOnly);
+  /** L7: each person's latest ride in the RECENT_RIDE_DAYS before this run (that night itself excluded). */
+  async function recentRides(run: BusRun) { return ridesOf(await rideHistory(run)); }
   /** AL-4 carry-over: the fleet car this student last rode in, if it still takes them tonight (S5 guard). Unpinned, last stop,
    *  no reorderCar (no solve; the driver uses Optimise). A walk-in guest, a first-timer or anything failing the guard: Needs a car. */
-  async function carryOverCar(ctx: BusCtx, run: BusRun, who: { studentId: string | null; guestId: string | null; wasGuest: boolean }):
-    Promise<{ runVehicleId: string | null; stopOrder: number | null; carName?: string }> {
+  async function carryOverCar(run: BusRun, who: { studentId: string | null; guestId: string | null; wasGuest: boolean; gender: BusGender }, hist?: RideHistory):
+    Promise<{ runVehicleId: string | null; stopOrder: number | null }> {
     const none = { runVehicleId: null, stopOrder: null };
     if (!who.studentId || who.guestId || who.wasGuest) return none;
-    const last = (await recentRides(run, true)).get(`s:${who.studentId}`);
-    const s = last?.fleetVehicleId ? await students.findById(who.studentId) : null;
-    if (!last?.fleetVehicleId || !s) return none;
+    const last = ridesOf(hist ?? await rideHistory(run), true).get(`s:${who.studentId}`);
+    if (!last?.fleetVehicleId) return none;
     const [views, riding] = await Promise.all([vehicleViews(run.id), ridingOf(run.id)]);
     const view = views.find((v) => v.vehicleId === last.fleetVehicleId);
     if (!view) return none; // that car was deleted or is not a run vehicle tonight
     const inCar = riding.filter((r) => r.runVehicleId === view.id);
-    if (!canTake(guardCarOf(view), genderOf(s.gender), inCar.length)) return none;
-    return { runVehicleId: view.id, stopOrder: inCar.reduce((m, r) => Math.max(m, r.stopOrder ?? 0), 0) + 1, carName: view.name };
+    if (!canTake(view, who.gender, inCar.length)) return none;
+    return { runVehicleId: view.id, stopOrder: inCar.reduce((m, r) => Math.max(m, r.stopOrder ?? 0), 0) + 1 };
   }
   /** CI-5/CI-6: is this Elvanto person checked in to any service dated today (the bus night's own date)? Any state effectiveCheckState
    *  counts, pending included (accepted risk, Q2). */
   async function checkedInTonight(ctx: BusCtx, personId: string): Promise<boolean> {
     if (!ext.link) return false;
-    const today = localDay(ctx.localNow);
+    // M-4: the door login's "tonight" is the server's service day, never its phone's clock.
+    const today = ctx.actor.role === 'checkin' ? serviceDay(new Date(), (await cfg()).structure.timeZone) : localDay(ctx.localNow);
     const [services, mirrors] = await Promise.all([ext.link.services(), ext.link.mirrorState()]);
     const mirrorTakenAt = mirrors.find((m) => m.kind === 'services')?.takenAt ?? null;
     for (const svc of services.filter((x) => x.ymd === today)) {
@@ -683,9 +687,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   async function liftNight(ctx: BusCtx, c: MinistryConfig) {
     if (!ext.link || !isServiceDay(localDay(ctx.localNow), c.structure.serviceDayOfWeek)) return null;
     const run = await ensureRun(ctx, c);
-    const [recent, tonight, roster] = await Promise.all([recentRides(run), bus.listRunRiders(run.id), ext.link.roster()]);
+    const [hist, tonight, roster] = await Promise.all([rideHistory(run), bus.listRunRiders(run.id), ext.link.roster()]);
+    const recent = ridesOf(hist);
     const riding = new Set(tonight.filter((r) => !r.notRiding && r.studentId).map((r) => r.studentId!));
-    return { run, tonight, roster: roster.filter((r) => r.active && r.studentId),
+    return { run, hist, tonight, roster: roster.filter((r) => r.active && r.studentId),
       isCandidate: (studentId: string) => recent.has(`s:${studentId}`) && !riding.has(studentId) };
   }
 
@@ -694,7 +699,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   // does. Caller already gated/locked/parsed; this is pure write logic, no touch() (caller's job).
   async function placeRider(ctx: BusCtx, run: BusRun,
     v: { studentId?: string; guestId?: string; addressId?: string; newAddress?: { label: string; address: string; placeId: string | null }; busRunVehicleId?: string },
-    opts: { carryOver?: boolean } = {}): Promise<BusRunRider> {
+    opts: { carryOver?: boolean; hist?: RideHistory } = {}): Promise<BusRunRider> {
     let name: string, grade: number | null, gender: BusGender;
     if (v.studentId) {
       const s = await students.findById(v.studentId);
@@ -717,7 +722,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       ? { ...OFF_CAR, notRiding: false, noShow: false, droppedAt: null, droppedBy: null, droppedElsewhere: null, addedBy: await whoLabel(ctx), addedAt: nowIso() } : {});
     // AL-4: only a new or revived row, and never when busPatch already seated them on a bus.
     const carry = opts.carryOver && (!existing || existing.notRiding) && !(seat as Partial<Seat>).runVehicleId
-      ? await carryOverCar(ctx, run, { studentId: v.studentId ?? null, guestId: v.guestId ?? null, wasGuest: !!existing?.wasGuest }) : null;
+      ? await carryOverCar(run, { studentId: v.studentId ?? null, guestId: v.guestId ?? null, wasGuest: !!existing?.wasGuest, gender }, opts.hist) : null;
     const patch = { studentId: v.studentId ?? null, guestId: v.guestId ?? null,
       snapName: name, snapGrade: grade, snapGender: gender,
       ...(addr ? { addressId: addr.id, ...seat } : {}),
@@ -1688,7 +1693,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (v.undo) { // CI-10: tonight only, the same login's own lift, not hand-moved (carry-over may already have put it in a car)
         const row = night.tonight.find((r) => r.studentId === studentId && !r.notRiding);
         if (!row) throw new BadRequestError('Nothing to undo');
-        if (row.addedBy !== await whoLabel(ctx)) throw new ForbiddenError('That lift was added by someone else');
+        if (row.addedBy !== await whoLabel(ctx)) { // M-2: the door login gets one answer, so undo never tells it who is riding
+          if (ctx.actor.role === 'checkin') throw new BadRequestError('Nothing to undo');
+          throw new ForbiddenError('That lift was added by someone else');
+        }
         if (row.pinned) throw new BadRequestError('Already moved by hand');
         if (lockActive(run)) throw lockConflict(run);
         await bus.saveRunRider({ ...row, ...OFF_CAR, notRiding: true });
@@ -1707,16 +1715,19 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // CI-5: a recent rider, or anyone checked in tonight (the Request drop home door step). The check-in login meets this
       // fence BEFORE the already-riding early return, so it never learns the car of a student who is not checked in.
       if ((!riding || ctx.actor.role === 'checkin') && !night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
-      if (riding) return placedOf(riding);
+      if (riding) { // a Change address on someone already placed still saves the address for future weeks; the row is not touched
+        if (v.newAddress) await resolveAddress({ studentId }, { newAddress: v.newAddress }, run);
+        return placedOf(riding);
+      }
       if (lockActive(run)) throw lockConflict(run);
       // AL-6: no address in the body = the newest saved one (none: placed bare, Fix address).
       const addressId = v.addressId ?? (v.newAddress ? undefined : (await bus.listAddresses({ studentId }))[0]?.id);
       const where = { studentId, ...(addressId ? { addressId } : {}), ...(v.newAddress ? { newAddress: v.newAddress } : {}) };
       let rider: BusRunRider;
-      try { rider = await placeRider(ctx, run, where, { carryOver: true }); } catch (e) {
+      try { rider = await placeRider(ctx, run, where, { carryOver: true, hist: night.hist }); } catch (e) {
         // Design 5.2 (review-L7 #2): a bus row with that bus off and no home address = placed bare, not refused.
         if (!(e instanceof NoBusNoHomeError)) throw e;
-        rider = await placeRider(ctx, run, { studentId }, { carryOver: true });
+        rider = await placeRider(ctx, run, { studentId }, { carryOver: true, hist: night.hist });
       }
       await bus.setLiftNeeded(run.id, studentId);
       await touch(ctx, run);

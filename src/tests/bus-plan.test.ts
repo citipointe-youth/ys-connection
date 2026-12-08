@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { autoFillPool, riderCost, endPlaceOf, leaveIso, buildFleetProblem, buildSingleProblem, placementsFrom, skipPairs, detours, HISTORY_WEIGHT_MIN, isFillTarget, canTake, aloneAfter, guardCarOf, type GuardCar, type FleetCar } from '../services/bus-plan';
+import { autoFillPool, riderCost, endPlaceOf, leaveIso, buildFleetProblem, buildSingleProblem, placementsFrom, skipPairs, detours, HISTORY_WEIGHT_MIN, isFillTarget, canTake, aloneAfter, type GuardCar, type FleetCar } from '../services/bus-plan';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 
 const W = { targetRouteMin: 45, genderWeightMin: 120, prefWeightMin: 10 };
@@ -159,12 +159,12 @@ describe('BUS-2 autoFillPool', () => {
 
 describe('S5 placement guard', () => {
   const car = (o: Partial<GuardCar> = {}): GuardCar => ({ running: true, vehicleId: 'V1', kind: 'car', ownerLeaderId: null, locked: false,
-    capacity: 4, female: true, leaderIds: ['L1'], ...o });
+    capacity: 4, eligibility: { female: true }, leaderIds: ['L1'], ...o });
   it('girl needs a female leader; null gender is never restricted', () => {
     expect(canTake(car(), 'female', 0)).toBe(true);
-    expect(canTake(car({ female: false }), 'female', 0)).toBe(false);
-    expect(canTake(car({ female: false }), 'male', 0)).toBe(true);
-    expect(canTake(car({ female: false }), null, 0)).toBe(true);
+    expect(canTake(car({ eligibility: { female: false } }), 'female', 0)).toBe(false);
+    expect(canTake(car({ eligibility: { female: false } }), 'male', 0)).toBe(true);
+    expect(canTake(car({ eligibility: { female: false } }), null, 0)).toBe(true);
   });
   it('needs a known leader and a free seat, even for a null gender', () => {
     expect(canTake(car({ leaderIds: [] }), 'male', 0)).toBe(false);
@@ -188,11 +188,5 @@ describe('S5 placement guard', () => {
     expect(aloneAfter(car({ leaderIds: ['L1', 'L2'] }), 1)).toBe(false);
     expect(aloneAfter(car(), 2)).toBe(false);
     expect(aloneAfter(car({ leaderIds: [] }), 1)).toBe(false);
-  });
-  it('guardCarOf reads a view: a stale leader id is already dropped, kind defaults to car', () => {
-    const view = { id: 'RV1', runId: 'R', vehicleId: 'V1', ownerLeaderId: null, name: 'Frogs Van', seats: 6, plate: null, running: true,
-      leaderIds: ['L1'], leaderNames: ['Zara K'], capacity: 5, eligibility: { female: true, male: false, unknown: false }, locked: false,
-      needsFemaleLeader: false } as never;
-    expect(guardCarOf(view)).toEqual({ running: true, vehicleId: 'V1', kind: 'car', ownerLeaderId: null, locked: false, capacity: 5, female: true, leaderIds: ['L1'] });
   });
 });

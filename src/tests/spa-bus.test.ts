@@ -2740,7 +2740,7 @@ describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
 });
 
 // S1 (bus simplify, L0-6): one address-confirm sheet; later lanes append their callers to S1_CALLERS.
-export const S1_CALLERS = ['_busLiftAsk'];
+const S1_CALLERS = ['_busLiftAsk'];
 // Students-tab adds Lane A deletes; until then they post a rider with an address of their own.
 const LEGACY_RIDER_POSTS = ['busSavePast', 'busAdd', 'busBulkSave', 'busSaveNewPerson'];
 describe('S1 address confirm', () => {
@@ -2770,17 +2770,19 @@ describe('S1 address confirm', () => {
     expect(confirm).toContain("API.post('/bus/lift?'");
     expect(confirm).toContain("API.post('/bus/riders?'");
   });
-  const mk = (address: object | null, extra = '') => loadFns(['_busAddrConfirm', '_busAddrChange', 'esc'], `
+  const mk = (address: object | null, extra = '', replies = '[]') => loadFns(['_busAddrConfirm', '_busAddrChange', 'esc'], `
     const BUS = { ac: {}, acHits: {}, addrC: null, addrOpening: false }; let __sheet = null, __posts = [], __toasts = [], __gets = [], __closed = 0;
-    const API = { post: async (u, b) => { __posts.push([u, b]); return { ok: true, placed: 'needs' }; } };
+    const __replies = ${replies}; const API = { post: async (u, b) => { __posts.push([u, b]); const e = __replies.shift(); if (e) throw e; return { ok: true, placed: 'needs' }; } };
     async function _busGet(p, q) { __gets.push([p, q]); return { name: 'Server <Name>', grade: 9, gender: 'female', checkedIn: true, address: ${JSON.stringify(address)} }; }
     function _busQs() { return 'now=N'; } function _busUuid() { return 'u'; } function _busBlockWrite() { return false; }
     function _busAcField(id) { BUS.ac[id] = {}; return '<input id="' + id + '">'; }
     function _busReadAddress() { return ${extra || "{ addressId: 'a1' }"}; }
-    function busy(btn, work) { return Promise.resolve().then(work); } function busRefresh() {} function _lkDoorRefocus() {}
+    function busy(btn, work) { btn.b = true; return Promise.resolve().then(work).finally(() => { btn.b = false; }); } function busRefresh() {} function _lkDoorRefocus() {}
+    let __same = true; function _here() { return { mo: __sheet }; } function _still() { return __same; } function _stillSheet() { return __same; }
+    function __set(v) { __same = v; }
     function modal(h) { __sheet = h; } function closeModal() { __closed++; } function toast(m) { __toasts.push(m); } function toastErr(m) { __toasts.push('ERR ' + m); }
-    function __s() { return { sheet: __sheet, posts: __posts, toasts: __toasts, gets: __gets, closed: __closed, BUS }; }`, ['_busAddrConfirm', '__s']);
-  const btn = { getAttribute: () => null };
+    function __s() { return { sheet: __sheet, posts: __posts, toasts: __toasts, gets: __gets, closed: __closed, BUS }; }`, ['_busAddrConfirm', '__s', '__set']);
+  const btn = () => ({ b: false, getAttribute(k: string) { return k === 'aria-busy' && this.b ? 'true' : null; } });
   it('reads S3 for exactly the one id, pre-picks the home address as a radio, escapes the name in the title', async () => {
     const f = mk({ id: 'a1', label: 'Home', address: '1 Sample St, Dummyton', placeId: 'P' });
     await f._busAddrConfirm({ personId: 'p1' }, "O'Brien <b>Dummyton");
@@ -2795,7 +2797,7 @@ describe('S1 address confirm', () => {
   it('Confirm for a personId posts the lift with the address id; the toast names the need', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); const done: unknown[] = [];
     await f._busAddrConfirm({ personId: 'p1' }, 'Zara', (r: unknown) => done.push(r));
-    await f.__s().BUS.addrC.go(btn);
+    await f.__s().BUS.addrC.go(btn());
     const s = f.__s();
     expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1', lift: true, addressId: 'a1' }]]);
     expect([s.closed, s.toasts, done]).toEqual([1, ['Zara added · Needs a car'], [{ placed: 'needs', carName: undefined }]]);
@@ -2803,9 +2805,37 @@ describe('S1 address confirm', () => {
   it('a studentId posts the rider add with the new address, never without one', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, "{ newAddress: { label: '', address: '2 Test Rd', placeId: 'P2' } }");
     await f._busAddrConfirm({ studentId: 's1' }, 'Zara');
-    await f.__s().BUS.addrC.go(btn);
+    await f.__s().BUS.addrC.go(btn());
     expect(f.__s().gets[0]).toEqual(['/bus/lift', 'studentId=s1']);
     expect(f.__s().posts).toEqual([['/bus/riders?now=N', { studentId: 's1', newAddress: { label: '', address: '2 Test Rd', placeId: 'P2' } }]]);
+  });
+  it('a double tap on Confirm sends one POST', async () => {
+    const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    const b = btn(); const p = f.__s().BUS.addrC.go(b); f.__s().BUS.addrC.go(b); await p;
+    expect(f.__s().posts).toHaveLength(1);
+  });
+  it('a 409 (Generate running) is tried once more after 5 s; a plain failure sends once and keeps the sheet', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, undefined, "[Object.assign(new Error('busy'), { status: 409 })]");
+      await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+      const p = f.__s().BUS.addrC.go(btn());
+      await vi.advanceTimersByTimeAsync(4900); expect(f.__s().posts).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(200); await p;
+      expect([f.__s().posts.length, f.__s().closed, f.__s().toasts]).toEqual([2, 1, ['Zara added · Needs a car']]);
+    } finally { vi.useRealTimers(); }
+    const g = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, undefined, "[new Error('x')]");
+    await g._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    await g.__s().BUS.addrC.go(btn());
+    expect([g.__s().posts.length, g.__s().closed, g.__s().toasts]).toEqual([1, 0, []]); // busy drew the error line; the sheet stays
+  });
+  it('a late reply (they moved on): the read opens no sheet; a save does not close the new sheet', async () => {
+    const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null });
+    f.__set(false); await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    expect(f.__s().sheet).toBeNull();
+    const g = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); await g._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    g.__set(false); await g.__s().BUS.addrC.go(btn());
+    expect([g.__s().closed, g.__s().toasts]).toEqual([0, ['Zara added · Needs a car']]); // the add still happened, and says so
   });
   it('address null (a guest, or no address on file): the place pick opens directly, no radio of an empty address', async () => {
     const f = mk(null); await f._busAddrConfirm({ guestId: 'g1' }, 'Zara');
@@ -2816,9 +2846,9 @@ describe('S1 address confirm', () => {
     expect(h).not.toContain('Change address');
     expect(h).not.toContain(' hidden>');
   });
-  it('a failed read toasts the error and opens no sheet; a failed save keeps the sheet', async () => {
+  it('a failed read toasts the error and opens no sheet', async () => {
     const f = loadFns(['_busAddrConfirm', 'esc'], `
-      const BUS = {}; let __sheet = null, __t = [];
+      const BUS = {}; let __sheet = null, __t = []; function _here() { return {}; }
       async function _busGet() { throw new Error('nope'); } function modal(h) { __sheet = h; } function toastErr(m) { __t.push(m); }
       function __s() { return { sheet: __sheet, t: __t }; }`, ['_busAddrConfirm', '__s']);
     await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
