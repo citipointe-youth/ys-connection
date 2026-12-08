@@ -133,3 +133,29 @@ export function canTake(car: GuardCar, gender: BusGender, riderCount: number): b
 export function aloneAfter(car: GuardCar, riderCount: number): boolean {
   return car.leaderIds.length === 1 && riderCount === 1;
 }
+
+// ── FL-3 Fill empty seats: greedy, pure, no routing call ─────────────────────────────────────────────────
+export interface FillStudent { id: string; gender: BusGender; grade: number | null; name: string }
+type FillCar = GuardCar & { id: string; sort: number; riderGenders: BusGender[] };
+
+/** Girls first, then the rest; youngest grade first (null last), then name. Each placement is applied virtually before the next.
+ *  Per student the car is chosen by: no "1 leader alone with 1 student", then most same-gender students, then most free seats,
+ *  then `sort`. No candidate = the student is left out of the result. Placed students are never inputs (they cannot move). */
+export function fillSeats(cars: FillCar[], students: FillStudent[], cap = 50): { studentId: string; carId: string }[] {
+  const state = cars.map((c) => ({ c, genders: [...c.riderGenders] }));
+  const rank = (s: FillStudent) => (s.gender === 'female' ? 0 : 1);
+  const order = [...students].sort((a, b) => rank(a) - rank(b) || (a.grade ?? 99) - (b.grade ?? 99) || a.name.localeCompare(b.name));
+  const out: { studentId: string; carId: string }[] = [];
+  for (const s of order) {
+    if (out.length >= cap) break;
+    const best = state.filter((x) => canTake(x.c, s.gender, x.genders.length)).sort((a, b) => {
+      const alone = Number(aloneAfter(a.c, a.genders.length + 1)) - Number(aloneAfter(b.c, b.genders.length + 1));
+      const same = (x: typeof a) => x.genders.filter((g) => g === s.gender).length;
+      return alone || same(b) - same(a) || (b.c.capacity - b.genders.length) - (a.c.capacity - a.genders.length) || a.c.sort - b.c.sort;
+    })[0];
+    if (!best) continue;
+    best.genders.push(s.gender);
+    out.push({ studentId: s.id, carId: best.c.id });
+  }
+  return out;
+}

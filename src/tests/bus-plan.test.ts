@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { autoFillPool, riderCost, endPlaceOf, leaveIso, buildFleetProblem, buildSingleProblem, placementsFrom, skipPairs, detours, HISTORY_WEIGHT_MIN, isFillTarget, canTake, aloneAfter, type GuardCar, type FleetCar } from '../services/bus-plan';
+import { autoFillPool, riderCost, endPlaceOf, leaveIso, buildFleetProblem, buildSingleProblem, placementsFrom, skipPairs, detours, HISTORY_WEIGHT_MIN, isFillTarget, canTake, aloneAfter, fillSeats, type GuardCar, type FleetCar } from '../services/bus-plan';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 
 const W = { targetRouteMin: 45, genderWeightMin: 120, prefWeightMin: 10 };
@@ -188,5 +188,40 @@ describe('S5 placement guard', () => {
     expect(aloneAfter(car({ leaderIds: ['L1', 'L2'] }), 1)).toBe(false);
     expect(aloneAfter(car(), 2)).toBe(false);
     expect(aloneAfter(car({ leaderIds: [] }), 1)).toBe(false);
+  });
+});
+
+describe('FL-3 fillSeats', () => {
+  const car = (id: string, o: Partial<GuardCar & { sort: number; riderGenders: ('male' | 'female' | null)[] }> = {}) => ({ id, sort: 0, riderGenders: [] as ('male' | 'female' | null)[],
+    running: true, vehicleId: 'V' + id, kind: 'car' as const, ownerLeaderId: null, locked: false, capacity: 4, eligibility: { female: true }, leaderIds: ['L1', 'L2'], ...o });
+  const st = (id: string, gender: 'male' | 'female' | null, grade: number | null, name = id) => ({ id, gender, grade, name });
+  it('empty inputs give []', () => {
+    expect(fillSeats([], [st('a', 'male', 9)])).toEqual([]);
+    expect(fillSeats([car('A')], [])).toEqual([]);
+  });
+  it('a girl never goes to a car without a female leader; she stays out of the result', () => {
+    expect(fillSeats([car('A', { eligibility: { female: false } })], [st('g', 'female', 9), st('b', 'male', 9)])).toEqual([{ studentId: 'b', carId: 'A' }]);
+  });
+  it('null gender and null grade never throw; null grade goes last; girls first, youngest first, then name', () => {
+    const r = fillSeats([car('A', { capacity: 2 })], [st('x', null, null), st('b', 'male', 8, 'Bo'), st('g', 'female', 10), st('a', 'male', 8, 'Al')]);
+    expect(r.map((p) => p.studentId)).toEqual(['g', 'a']); // two seats: the girl, then the youngest guy by name
+    expect(fillSeats([car('A')], [st('x', null, null)])).toEqual([{ studentId: 'x', carId: 'A' }]);
+  });
+  it('avoids a single leader alone with one student when another car works', () => {
+    const r = fillSeats([car('A', { leaderIds: ['L1'], sort: 0 }), car('B', { leaderIds: ['L2'], sort: 1, riderGenders: ['male', 'male'] })], [st('s', 'male', 9)]);
+    expect(r).toEqual([{ studentId: 's', carId: 'B' }]);
+  });
+  it('prefers the same-gender car, then most free seats, then sort', () => {
+    expect(fillSeats([car('A', { riderGenders: ['female'] }), car('B', { riderGenders: ['male'] })], [st('s', 'male', 9)])).toEqual([{ studentId: 's', carId: 'B' }]);
+    expect(fillSeats([car('A', { capacity: 3, riderGenders: ['male'] }), car('B', { capacity: 5, riderGenders: ['male'] })], [st('s', 'male', 9)])).toEqual([{ studentId: 's', carId: 'B' }]);
+    expect(fillSeats([car('A', { sort: 2 }), car('B', { sort: 1 })], [st('s', 'male', 9)])).toEqual([{ studentId: 's', carId: 'B' }]);
+  });
+  it('applies each placement before the next and stops at the cap', () => {
+    const many = Array.from({ length: 60 }, (_, i) => st('s' + String(i).padStart(2, '0'), 'male', 9));
+    expect(fillSeats([car('A', { capacity: 100 })], many)).toHaveLength(50);
+    expect(fillSeats([car('A', { capacity: 2 })], many)).toHaveLength(2);
+  });
+  it('a bus, an own car and a locked car are never targets', () => {
+    expect(fillSeats([car('A', { kind: 'bus' }), car('B', { ownerLeaderId: 'L9' }), car('C', { locked: true })], [st('s', 'male', 9)])).toEqual([]);
   });
 });
