@@ -339,6 +339,17 @@ describe('LL-2 log a lift on another day', () => {
     expect(logs.find((l) => l.runVehicleId === a.runVehicleId)).toMatchObject({ note: 'Second' });
     expect(logs.find((l) => l.runVehicleId === a.runVehicleId)!.riderIds).toHaveLength(2);
   });
+  it('I4: a second log into a car with co-leaders keeps them and sizes the seats from all of them', async () => {
+    const f = await busFixture();
+    const me = f.ctx('quad', 'L1');
+    const a = await f.svc.logLift(me, { date: WED, studentIds: ['s1'] });
+    const run = (await f.bus.getRunByDate(WED))!;
+    const raw = (await f.bus.listRunVehicles(run.id)).find((x) => x.id === a.runVehicleId)!;
+    await f.bus.saveRunVehicle({ ...raw, leaderIds: ['L1', 'L2'], seats: 4 }); // capacity 2
+    await f.svc.logLift(me, { date: WED, studentIds: ['s1'] });
+    expect((await f.bus.listRunVehicles(run.id)).find((x) => x.id === a.runVehicleId)!.leaderIds).toEqual(['L1', 'L2']);
+    await expect(f.svc.logLift(me, { date: WED, studentIds: ['s2', 's3'] })).rejects.toMatchObject({ statusCode: 400, message: 'That car is full' });
+  });
   it('M3: a calendar-invalid date is a 400; a merge that overflows the car creates no rider rows', async () => {
     const f = await busFixture();
     const me = f.ctx('quad', 'L1');
