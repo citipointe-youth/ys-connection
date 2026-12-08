@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, leaderInScope, leaderQuads, type StructureScope } from './access-control';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
 import { ID_CHECK_KEYS, ID_CHECK_SECTIONS, type IdCheckSection } from '../core/id-check-questions';
-import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE } from '../core/spiritual-gifts';
+import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE, type GiftDef } from '../core/spiritual-gifts';
 import type {
   IIdCheckRepository, ILeaderRepository, IUserRepository, IConnectionRepository, IStudentRepository, ISettingsRepository,
 } from '../repositories/interfaces/entity-repositories';
@@ -63,6 +63,7 @@ export type OverviewRow = {
   lastCheckOn: string | null; dueOn: string; status: IdCheckStatus; inProgress: boolean;
   oversight: { userId: string; initials: string; name: string }[];
 };
+export type GiftLeaderRow = { leaderId: string; primary: string[]; secondary: string[]; seeking: string[]; checkedOn: string };
 export type IdCheckGridRow = { id: string; name: string; gender: string | null; grades: number[] };
 
 /** First letter of the first and last word, upper-cased; one letter for one word; '?' for empty. */
@@ -73,7 +74,7 @@ export function initialsOf(displayName: string): string {
 }
 
 export interface IdCheckService {
-  list(a: Actor): Promise<{ leaders: IdCheckListRow[]; questions: readonly IdCheckSection[];
+  list(a: Actor): Promise<{ leaders: IdCheckListRow[]; questions: readonly IdCheckSection[]; gifts: readonly GiftDef[];
     rhythm: { cycleStart: string; intervalMonths: number }; today: string }>;
   overview(a: Actor): Promise<{ leaders: OverviewRow[]; rhythm: { cycleStart: string; intervalMonths: number }; today: string; viewerQuad: Quad | null }>;
   leader(a: Actor, leaderId: string): Promise<{ leader: { id: string; name: string }; entries: (IdCheckEntry & { mine: boolean })[] }>;
@@ -87,7 +88,7 @@ export interface IdCheckService {
 
   // ── IC-GIFTS (lane A) interface ──
 
-  gifts(a: Actor): Promise<unknown>;
+  gifts(a: Actor): Promise<{ gifts: readonly GiftDef[]; leaders: GiftLeaderRow[] }>;
 
   // ── IC-LG (lane B) interface ──
 
@@ -166,7 +167,7 @@ export function makeIdCheckService(deps: {
           status: statusOf(today, due, lastOn),
           inProgress: p ? { entryId: p.id, authorName: p.authorName, mine: p.authorId === a.id } : null };
       });
-      return { leaders: sortRows(rows), questions: ID_CHECK_SECTIONS, rhythm: { cycleStart, intervalMonths }, today };
+      return { leaders: sortRows(rows), questions: ID_CHECK_SECTIONS, gifts: GIFTS, rhythm: { cycleStart, intervalMonths }, today };
     },
 
     async overview(a) {
@@ -277,10 +278,21 @@ export function makeIdCheckService(deps: {
 
     // ── IC-GIFTS (lane A) ──
 
+    /**
+     * Picks only, for every in-scope active leader, ticked or not (spec 5.7, the one deliberate non-ticked decrypt). Scope first,
+     * then decrypt: giftPicks only ever sees ids from scopedActive. No tickedFor/seenLeader here; the repo type cannot carry a note.
+     */
     async gifts(a) {
-      await assertOn();
+      const cfg = await assertOn();
       assertCan(a, 'idcheck:use');
-      throw new NotFoundError('Not built yet');
+      const ids = (await scopedActive(a, cfg)).map(({ l }) => l.id);
+      const picks = await repo.giftPicks(ids);
+      const out: GiftLeaderRow[] = [];
+      for (const id of ids) {
+        const p = picks.get(id);
+        if (p) out.push({ leaderId: id, primary: p.primary, secondary: p.secondary, seeking: p.seeking, checkedOn: p.checkedOn });
+      }
+      return { gifts: GIFTS, leaders: out };
     },
 
     // ── IC-LG (lane B) ──
