@@ -67,6 +67,8 @@ const isConsentType = (t: ActionType) => (CONSENT_TYPES as readonly string[]).in
 const LOOKUP_Q_MAX = 60;
 const DOOR_Q_MIN = 2;
 const CHECK_TYPES: ActionType[] = ['checkIn', 'checkOut'];
+/** CI-2: the only action types the door login (role `checkin`) may queue; cancel and undo items are also allowed, identity and the rest are not. */
+const DOOR_TYPES: ActionType[] = ['checkIn', 'checkOut', 'firstTimerCheckIn', 'doorSearch'];
 const MEMBER_TYPES: ActionType[] = ['addGroupMember', 'removeGroupMember']; // T6 (contract X18)
 const OPEN: Status[] = ['pending', 'claimed', 'unclear'];
 const LOG_EVENTS = [...ACTION_TYPES, 'identity', 'cancel', 'undo', 'resolve'] as const;
@@ -1190,7 +1192,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     async batch(actor, body) {
       // T10: each action item is checked against its own module; L2 T19: a batch of phone edits only needs no link module.
       const items0 = (body as { items?: unknown } | null)?.items;
-      const phoneOnly = Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
+      const phoneOnly = actor.role !== 'checkin' && Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
       const c = context(actor, await gate(actor, phoneOnly ? 'phone' : 'any'));
       const parsed = BatchBody.safeParse(body); // only a bad envelope fails the whole call
       if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400, { details: parsed.error.errors });
@@ -1218,6 +1220,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           continue;
         }
         const it = pi.data;
+        // CI-2: the door login's fence, before anything is read or written (an identity item carries leader ids).
+        if (c.actor.role === 'checkin' && (it.kind === 'identity' || (it.kind === 'action' && !DOOR_TYPES.includes(it.type)))) {
+          results.push(refused(it.id, it.kind, new ForbiddenError('This login cannot do that.')));
+          continue;
+        }
         try {
           let out: { res: ItemResult; log: LinkLogRow | null };
           if (it.kind === 'action') {
