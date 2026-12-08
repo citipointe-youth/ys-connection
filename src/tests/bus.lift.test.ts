@@ -98,6 +98,20 @@ describe('lift: yes', () => {
     const run = (await w.svc.getRun(w.admin)).run;
     expect(await w.bus.listLiftAsks(run.id)).toEqual([{ studentId: 's1', needsLift: true }]); // no ask row first: still set (N2)
   });
+  it('I5: no address in the body = the newest HOME address, never a newer "Bus drop off" row', async () => {
+    const w = await world();
+    const v = await w.svc.saveVehicle(w.admin, { name: 'Charter', seats: 10, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Testville', endsPlaceId: 'fake:hall' });
+    const busRv = (await w.svc.getRun(w.admin)).vehicles.find((x) => x.vehicleId === v.id)!;
+    await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
+    await w.bus.saveAddress({ id: 'a-home', studentId: 's1', guestId: null, label: 'Home', address: '1 Sample St, Testville', placeId: 'fake:home',
+      lastUsedAt: '2026-09-01T00:00:00.000Z', createdAt: '2026-09-01T00:00:00.000Z' });
+    await w.bus.saveAddress({ id: 'a-bus', studentId: 's1', guestId: null, label: 'Bus drop off', address: '9 Hall St, Testville', placeId: 'fake:hall',
+      lastUsedAt: '2026-10-05T00:00:00.000Z', createdAt: '2026-10-05T00:00:00.000Z', vehicleId: v.id });
+    await w.svc.lift(w.me, { personId: 'p1', lift: true });
+    const row = (await w.tonightRows('s1'))[0]!;
+    expect(row.runVehicleId).not.toBe(busRv.id);
+    expect(row.addressId).toBe('a-home');
+  });
   it('no saved address: placed bare', async () => {
     const w = await world();
     await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
@@ -105,14 +119,14 @@ describe('lift: yes', () => {
     await w.svc.lift(w.me, { personId: 'p1', lift: true });
     expect(await w.tonightRows('s1')).toMatchObject([{ runVehicleId: null, addressId: null, snapAddress: '' }]);
   });
-  it('a "Bus drop off" newest address lands them on the running bus', async () => {
+  it('an explicitly chosen "Bus drop off" address lands them on the running bus (I5: never the default)', async () => {
     const w = await world();
     const v = await w.svc.saveVehicle(w.admin, { name: 'Charter', seats: 10, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Testville', endsPlaceId: 'fake:hall' });
     const busRv = (await w.svc.getRun(w.admin)).vehicles.find((x) => x.vehicleId === v.id)!;
     await w.pastRide(addDays(TONIGHT, -7), { studentId: 's1' });
     await w.bus.saveAddress({ id: 'a-bus', studentId: 's1', guestId: null, label: 'Bus drop off', address: '9 Hall St, Testville', placeId: 'fake:hall',
       lastUsedAt: '2026-10-05T00:00:00.000Z', createdAt: '2026-10-05T00:00:00.000Z', vehicleId: v.id });
-    await w.svc.lift(w.me, { personId: 'p1', lift: true });
+    await w.svc.lift(w.me, { personId: 'p1', lift: true, addressId: 'a-bus' });
     expect((await w.tonightRows('s1'))[0]!.runVehicleId).toBe(busRv.id);
   });
   it('review-L7 #2: a "Bus drop off" address with that bus not running and no home address: placed bare', async () => {
@@ -126,7 +140,7 @@ describe('lift: yes', () => {
     expect(await w.svc.lift(w.me, { personId: 'p1', lift: true })).toMatchObject({ ok: true }); // S2: placed / carName are additive
     expect(await w.tonightRows('s1')).toMatchObject([{ runVehicleId: null, addressId: null, snapAddress: '' }]);
   });
-  it('review-L7-T5 #2: a revived rider whose newest address is a running bus lands on the bus', async () => {
+  it('review-L7-T5 #2: a revived rider who is given a running bus address lands on the bus', async () => {
     const w = await world();
     const v = await w.svc.saveVehicle(w.admin, { name: 'Charter', seats: 10, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Testville', endsPlaceId: 'fake:hall' });
     const busRv = (await w.svc.getRun(w.admin)).vehicles.find((x) => x.vehicleId === v.id)!;
@@ -135,7 +149,7 @@ describe('lift: yes', () => {
     await w.svc.removeRider(w.admin, r.id);
     await w.bus.saveAddress({ id: 'a-bus', studentId: 's1', guestId: null, label: 'Bus drop off', address: '9 Hall St, Testville', placeId: 'fake:hall',
       lastUsedAt: '2099-01-01T00:00:00.000Z', createdAt: '2026-10-08T00:00:00.000Z', vehicleId: v.id }); // newer than the rider's home
-    await w.svc.lift(w.me, { personId: 'p1', lift: true });
+    await w.svc.lift(w.me, { personId: 'p1', lift: true, addressId: 'a-bus' });
     expect(await w.tonightRows('s1')).toMatchObject([{ id: r.id, notRiding: false, runVehicleId: busRv.id }]);
   });
   it('not a candidate: 400; lock held: 409; a junior leader login may say yes', async () => {
