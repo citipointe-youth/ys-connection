@@ -48,6 +48,8 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'prayer:write',
     'bus:use',
     'bus:lift',
+    'bus:roster',      // PM-1: every login has every Bus operational permission
+    'bus:coordinate',
     'intake:write',
     'link:use',
   ]),
@@ -183,11 +185,9 @@ export function receivesNoticePush(u: { role: UserRole; quad?: string | null; st
   return cohortScoped(u) && !!u.quad && recipients.includes(u.quad);
 }
 
-// can() with the config-dependent exceptions. ROLE_PERMISSIONS stays static; the only
-// exception today: while Simple logins is on, a quad login does not coordinate Bus
-// (a coordinatorLeaderIds pick still elevates it, in bus.service allowed()).
-export function canWithConfig(actor: Actor, action: Action, cfg: Pick<MinistryConfig, 'logins'>): boolean {
-  if (action === 'bus:coordinate' && actor.role === 'quad' && cfg.logins.simple) return false;
+// can() with the config-dependent exceptions. ROLE_PERMISSIONS stays static; there are none today
+// (PM-2: the quad Simple-logins exception for bus:coordinate is gone; the signature stays for callers).
+export function canWithConfig(actor: Actor, action: Action, _cfg: Pick<MinistryConfig, 'logins'>): boolean {
   return can(actor, action);
 }
 

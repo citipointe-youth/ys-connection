@@ -37,11 +37,11 @@ describe('run lifecycle', () => {
 });
 
 describe('roster', () => {
-  it('grade login can add; leader login cannot', async () => {
+  it('every login can add (PM-1)', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '24 Wynnum Rd, Carina QLD 4152, Australia' , placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     expect(r.name).toBe('Jess Tranfake');
-    await expect(svc.addRider(ctx('leader'), { studentId: 's2', newAddress: { address: '1 A St, Bulimba' , placeId: 'fake:1-a-st-bulimba' } })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.addRider(ctx('leader'), { studentId: 's2', newAddress: { address: '1 A St, Bulimba' , placeId: 'fake:1-a-st-bulimba' } })).resolves.toBeTruthy();
   });
   it('adding the same student twice updates instead of duplicating', async () => {
     const t = await setup(); const { svc, ctx } = t;
@@ -156,12 +156,10 @@ describe('vehicles + move', () => {
     expect(m2.stopOrder).toBe(2);
     await expect(t.svc.moveRider(t.ctx('quad'), t.c.id, { runVehicleId: t.rvId })).rejects.toThrow('Big Bus is full');
   });
-  it('grade login cannot move; a self-identified coordinator can', async () => {
+  it('every login can move a rider (PM-1)', async () => {
     const t = await withFleet();
-    await expect(t.svc.moveRider(t.ctx('leader'), t.a.id, { runVehicleId: t.rvId })).rejects.toMatchObject({ statusCode: 403 });
-    const s = await t.settings.getSettings();
-    await t.settings.updateSettings({ ministryConfig: { ...s.ministryConfig, busMinistry: { ...s.ministryConfig.busMinistry, coordinatorLeaderIds: ['L2'] } } });
-    await expect(t.svc.moveRider(t.ctx('quad', 'L2'), t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
+    await expect(t.svc.moveRider(t.ctx('leader'), t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
+    await expect(t.svc.moveRider(t.ctx('quad', 'L2'), t.a.id, { runVehicleId: null })).resolves.toBeTruthy();
   });
 });
 
@@ -352,7 +350,7 @@ describe('createGuest input validation (C2)', () => {
 });
 
 describe('leader role sees "My car only" on the shared run view (I1)', () => {
-  it('a non-coordinating leader gets suburb-only addresses and a bare consent flag; leaders + fleet stay for Car setup', async () => {
+  it('a leader gets suburb-only addresses and a bare consent flag; leaders + fleet stay for Car setup', async () => {
     const t = await withFleet();
     const leaderCtx: BusCtx = { actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM };
     const v = await t.svc.getRun(leaderCtx);
@@ -365,7 +363,7 @@ describe('leader role sees "My car only" on the shared run view (I1)', () => {
     expect(Object.keys(ridden.consent).sort()).toEqual(['current', 'year']);
     expect(v.leaders.map((l) => l.id).sort()).toEqual(['L1', 'L2']);
     expect(v.fleet.map((f) => f.name)).toEqual(['Big Bus']);
-    expect(v.canCoordinate).toBe(false);
+    expect(v.canCoordinate).toBe(true); // PM-1
   });
   it("F4/PM-4: no login gets drivers' end addresses (fleet + tonight's cars), except a car it is on", async () => {
     const t = await withFleet(); // Big Bus has L1 on it
@@ -820,21 +818,21 @@ describe('personAddresses — Past riders confirm sheet', () => {
   });
 });
 
-describe('quad loses bus:coordinate under Simple logins (October rework E2)', () => {
+describe('PM-2: Simple logins no longer takes bus:coordinate from a quad', () => {
   async function simple(t: Awaited<ReturnType<typeof withFleet>>, on: boolean, coordinatorLeaderIds: string[] = []) {
     const cur = (await t.settings.getSettings()).ministryConfig;
     await t.settings.updateSettings({ ministryConfig: { ...cur, logins: { ...cur.logins, simple: on },
       busMinistry: { ...cur.busMinistry, coordinatorLeaderIds, churchAddress: '1 Church St, Testville', churchPlaceId: 'fake:church' } } });
   }
-  it('Simple on, quad with no as=: cannot coordinate, Generate 403, drop-off on another car still ok', async () => {
+  it('Simple on, quad with no as=: coordinates, Generate works, drop-off on another car still ok', async () => {
     const t = await withFleet();
     await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
     await simple(t, true);
-    expect((await t.svc.getRun(t.ctx('quad'))).canCoordinate).toBe(false);
-    await expect(t.svc.generate(t.ctx('quad'), { mode: 'all' })).rejects.toMatchObject({ statusCode: 403 });
+    expect((await t.svc.getRun(t.ctx('quad'))).canCoordinate).toBe(true);
+    await expect(t.svc.generate(t.ctx('quad'), { mode: 'all' })).resolves.toBeTruthy();
     await expect(t.svc.setDropped(t.ctx('quad'), t.a.id, { dropped: true })).resolves.toBeTruthy();
   });
-  it('Simple on, quad as a coordinator leader: coordinates', async () => {
+  it('Simple on, quad as a leader with a coordinatorLeaderIds pick: coordinates (the pick changes nothing)', async () => {
     const t = await withFleet();
     await simple(t, true, ['L2']);
     expect((await t.svc.getRun(t.ctx('quad', 'L2'))).canCoordinate).toBe(true);
@@ -862,18 +860,17 @@ describe('quad loses bus:coordinate under Simple logins (October rework E2)', ()
 // Past nights and route edits; route analysis is for everyone except a junior "My car only" leader.
 describe('permission split (2026-10-15)', () => {
   const junior = (leaderId = 'L1'): BusCtx => ({ actor: actor('leader', { leaderId }), asLeaderId: null, localNow: FRI_7PM });
-  it('a bus:use non-coordinator can do Car setup writes but not route edits', async () => {
+  it('a leader login can do Car setup writes and route edits (PM-1)', async () => {
     const t = await withFleet();
     const j = junior();
-    expect((await t.svc.getRun(j)).canCoordinate).toBe(false);
+    expect((await t.svc.getRun(j)).canCoordinate).toBe(true);
     const van = await t.svc.saveVehicle(j, { name: 'Van', seats: 8, endsAt: 'church' });
     expect(van.name).toBe('Van');
     await expect(t.svc.setPool(j, { availableLeaderIds: ['L2'] })).resolves.toBeUndefined();
     await expect(t.svc.setLeaderPrefs(j, 'L2', { inPool: true })).resolves.toBeUndefined();
-    await expect(t.svc.generate(j, { mode: 'all' })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.moveRider(j, t.a.id, { runVehicleId: t.rvId })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.unassignAll(j)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.undo(j)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(t.svc.moveRider(j, t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
+    await expect(t.svc.unassignAll(j)).resolves.toBeDefined();
+    await expect(t.svc.undo(j)).rejects.toThrow('Nothing to undo'); // past the gate
   });
   it('any Bus login can mark a drop-off on a car it is not on', async () => {
     const t = await withFleet();
@@ -881,7 +878,7 @@ describe('permission split (2026-10-15)', () => {
     const d = await t.svc.setDropped(junior('L2'), t.a.id, { dropped: true });
     expect(d.droppedBy).toBe('Sarah');
   });
-  it('route analysis: 403 for a redacted junior leader, ok for a grade login; a junior coordinator gets it', async () => {
+  it('route analysis view: 403 for a leader login (kept until round 2), ok for a quad login; the pick no longer elevates', async () => {
     const t = await withFleet();
     const church = async (coordinatorLeaderIds: string[]) => {
       const cur = (await t.settings.getSettings()).ministryConfig;
@@ -892,16 +889,13 @@ describe('permission split (2026-10-15)', () => {
     await expect(t.svc.extraCars(junior(), { count: 1, seats: 6 })).rejects.toMatchObject({ statusCode: 403 });
     await expect(t.svc.analysis(t.ctx('quad'))).resolves.toBeTruthy();
     await church(['L1']);
-    await expect(t.svc.analysis(junior('L1'))).resolves.toBeTruthy();
+    await expect(t.svc.analysis(junior('L1'))).rejects.toMatchObject({ statusCode: 403 });
   });
-  it("removing another leader's own car (?owner=) is coordinator-only; own car stays open", async () => {
+  it("removing another leader's own car (?owner=) is open to every Bus login (PM-2)", async () => {
     const t = await withFleet();
     await t.svc.saveOwnCar(t.ctx('quad', 'L2'), { car: { name: "Sarah's car", seats: 5, endsAt: 'church' }, riderIds: [t.c.id] });
     const sarahs = async () => (await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.ownerLeaderId === 'L2');
-    await expect(t.svc.removeOwnCar(t.ctx('leader', 'L1'), 'L2')).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.removeOwnCar(junior('L1'), 'L2')).rejects.toMatchObject({ statusCode: 403 });
-    expect(await sarahs()).toBeTruthy();
-    await t.svc.removeOwnCar(t.ctx('quad'), 'L2'); // quad = bus:coordinate
+    await t.svc.removeOwnCar(junior('L1'), 'L2');
     expect(await sarahs()).toBeUndefined();
     await t.svc.saveOwnCar(t.ctx('quad', 'L2'), { car: { name: "Sarah's car", seats: 5, endsAt: 'church' }, riderIds: [] });
     await t.svc.removeOwnCar(t.ctx('quad', 'L2'), 'L2'); // naming yourself is not "another"

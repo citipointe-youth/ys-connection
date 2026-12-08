@@ -107,21 +107,22 @@ describe('status, check and prefill', () => {
     try { expect((await t.svc.consentCheck(t.ctx('admin'))).id).not.toBe(a.id); } finally { vi.useRealTimers(); }
     expect((await t.link.listActions({ types: ['busConsentCheck'], statuses: ['pending'] }))).toHaveLength(1);
   });
-  it('check refuses LINK_UNAVAILABLE when no console lists busConsentCheck; a non-coordinator leader is FORBIDDEN', async () => {
+  it('check refuses LINK_UNAVAILABLE when no console lists busConsentCheck; any Bus login may check (CN-2)', async () => {
     const t = await withLink();
     await expect(t.svc.consentCheck(t.ctx('admin'))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' });
     await claimWith(t.link, {});
     await expect(t.svc.consentCheck(t.ctx('admin'))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' });
-    await expect(t.svc.consentCheck(juniorOf(t))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(t.svc.consentCheck(juniorOf(t))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' }); // allowed: it got as far as the console
   });
-  it('status lists unmatched forms for coordinators only', async () => {
+  it('status lists unmatched forms for oversight and admin only (CN-3); every login can check', async () => {
     const t = await withLink();
     await t.bus.upsertConsentForms([form({ studentId: null, first: 'Nobody', last: 'Known' })]);
     const s = await t.svc.consentStatus(t.ctx('admin'));
     expect(s).toMatchObject({ year: 2026, lastChecked: '', lastNew: 0, checking: false, canCheck: true });
     expect(s.unmatched).toEqual([{ name: 'Nobody Known', submittedAt: '2026-10-05T01:00:00.000Z' }]);
     const j = await t.svc.consentStatus(juniorOf(t));
-    expect([j.unmatched, j.canCheck]).toEqual([null, false]);
+    expect(j.unmatched).toBeNull();
+    expect((await t.svc.consentStatus(t.ctx('quad'))).unmatched).toBeNull();
   });
   it('prefill: app data + the latest form (any year); a junior leader gets name, grade, gender only', async () => {
     const t = await withLink();

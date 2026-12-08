@@ -320,7 +320,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
    *  the map pins sit on real home addresses, so that login doesn't get it (2026-10-15). */
   async function gateAnalysisView(ctx: BusCtx): Promise<MinistryConfig> {
     const c = await gate(ctx, 'bus:use');
-    if (isRedactedLeader(ctx, c)) throw new ForbiddenError('Route analysis is for coordinators and staff logins');
+    if (ctx.actor.role === 'leader') throw new ForbiddenError('Route analysis is for leaders with a quad login or above'); // kept for round 2 (A-3: a leader coordinates now)
     return c;
   }
   /** A junior `leader` login that isn't a coordinator: "My car only" (spec §4) — riders reach it suburb-only. */
@@ -352,10 +352,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     return ctx.actor.role === 'leader' ? ctx.actor.leaderId ?? null : ctx.asLeaderId;
   }
   function allowed(ctx: BusCtx, c: MinistryConfig, action: Action): boolean {
-    if (canWithConfig(ctx.actor, action, c)) return true;
-    const me = selfLeaderId(ctx);
-    const coordinator = !!me && c.busMinistry.coordinatorLeaderIds.includes(me);
-    return coordinator && (action === 'bus:use' || action === 'bus:roster' || action === 'bus:coordinate');
+    return canWithConfig(ctx.actor, action, c); // PM-2: coordinatorLeaderIds no longer elevates anyone (the key stays in the schema)
   }
 
   async function whoLabel(ctx: BusCtx): Promise<string> {
@@ -1363,10 +1360,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return { ...(await vehicleViews(run.id)).find((x) => x.id === rv.id)!, skipped };
     },
     async removeOwnCar(ctx, ownerLeaderId) {
-      let c = await gate(ctx, 'bus:use');
-      // Removing ANOTHER leader's own car (Car setup's trash button) is a coordinator action.
-      const other = !!ownerLeaderId && ownerLeaderId !== selfLeaderId(ctx);
-      if (other) c = await gate(ctx, 'bus:coordinate');
+      const c = await gate(ctx, 'bus:use');
+      const other = !!ownerLeaderId && ownerLeaderId !== selfLeaderId(ctx); // PM-2: every Bus login may remove another leader's car
       const me = other ? ownerLeaderId : selfLeaderId(ctx);
       const run = await tripRunForWrite(ctx, c);
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is working off this run's current roster
@@ -1482,18 +1477,17 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     },
     async consentStatus(ctx) {
       const c = await gateConsent(ctx, 'bus:use');
-      const coord = allowed(ctx, c, 'bus:coordinate') || ctx.actor.role === 'admin';
+      const coord = allowed(ctx, c, 'bus:analysis'); // CN-3: the unmatched-forms list is oversight/admin only
       const open = ext.link ? (await ext.link.listActions({ types: ['busConsentCheck'], statuses: ['pending', 'claimed'] }))
         .filter((r) => Date.now() - Date.parse(r.createdAt) < CHECK_STALE_MS) : [];
       const forms = coord ? await bus.listConsentForms() : [];
       return { year: Number(ctx.localNow.slice(0, 4)), lastChecked: c.busMinistry.consentLastChecked, lastNew: c.busMinistry.consentLastNew,
-        checking: open.length > 0, canCheck: coord && !!ext.link,
+        checking: open.length > 0, canCheck: !!ext.link, // CN-2: any Bus login may queue a check
         unmatched: coord ? forms.filter((f) => !f.studentId && !f.guestId).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
           .map((f) => ({ name: `${f.first} ${f.last}`, submittedAt: f.submittedAt })) : null };
     },
     async consentCheck(ctx) {
-      const c = await gateConsent(ctx, 'bus:use');
-      if (!(allowed(ctx, c, 'bus:coordinate') || ctx.actor.role === 'admin')) throw new ForbiddenError('Only bus coordinators and admins can check for consent forms');
+      await gateConsent(ctx, 'bus:use'); // CN-2: any Bus login
       return queueCheck(ctx);
     },
     async consentForms(ctx) { // consent hub (2026-10-23): Bus > Forms, coordinators and admins (names only, never a parent's details)

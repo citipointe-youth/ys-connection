@@ -162,9 +162,10 @@ describe('Bus Lock (I11): PATCH, Unassign all, Undo, car off, manual moves', () 
   }
   type W = Awaited<ReturnType<typeof setup>>;
   const carOf = async (f: W, id: string) => (await f.svc.getRun(f.admin)).riders.find((r) => r.id === id)!.runVehicleId;
-  it('only a coordinator can tick Lock (403 otherwise); Car setup writes stay open', async () => {
+  it('every login can tick Lock (PM-1); Car setup writes stay open', async () => {
     const f = await setup();
-    await expect(f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: true })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: true })).resolves.toBeTruthy();
+    await f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: false });
     await expect(f.svc.updateRunVehicle(f.ctx('quad'), f.a, { leaderIds: ['L1', 'L2'] })).resolves.toBeTruthy();
     expect(await f.svc.updateRunVehicle(f.ctx('quad', 'L1'), f.a, { locked: true })).toMatchObject({ locked: true });
     expect((await f.svc.getRun(f.admin)).vehicles.find((x) => x.id === f.a)!.locked).toBe(true);
