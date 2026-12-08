@@ -96,7 +96,8 @@ const ITEM_KINDS = ['action', 'cancel', 'undo', 'identity'] as const;
 // ---------------------------------------------------------------- public shapes
 
 export interface Device { id: string | null; label: string | null }
-export interface ActionView { id: string; type: ActionType; status: Status; reason: string | null }
+/** `at` (CI-R5): when the row was stored, for the door's "Signed in tonight" time; absent on a row that has none. */
+export interface ActionView { id: string; type: ActionType; status: Status; reason: string | null; at?: string }
 export type ItemKind = 'action' | 'cancel' | 'undo' | 'identity';
 export type ItemOutcome = 'saved' | 'replay' | 'duplicate' | 'refused' | 'cancelled' | 'too-late' | 'logged';
 /** One item's result in a /link/batch reply (spec §9.1). */
@@ -270,7 +271,7 @@ export interface LinkServiceDeps {
 // ---------------------------------------------------------------- helpers
 
 const fullName = (r: { firstName: string; lastName: string }) => `${r.firstName} ${r.lastName}`.trim();
-const view = (r: OutboxRow): ActionView => ({ id: r.id, type: r.type, status: r.status, reason: r.reason });
+const view = (r: OutboxRow): ActionView => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, ...(r.createdAt ? { at: r.createdAt } : {}) });
 /** S-1 / D7: `{lastRefused}` = of one group's / row's final rows (newest first) the newest, when it was refused and no
  *  row is open (a later sent or cancelled one clears it, RV-S-m3); otherwise `{}`, so the key is absent (the SPA hides the line). */
 const refusedLast = (open: OutboxRow | undefined, rows: OutboxRow[]): { lastRefused?: ActionView } =>
@@ -711,6 +712,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (r) Object.assign(tgt, { kind: 'person', id: r.personId, name: fullName(r) });
         else if (pushed) Object.assign(tgt, { kind: 'person', id: pushed.personId, name: `${pushed.firstName ?? ''} ${pushed.lastName ?? ''}`.trim() || null });
         if (!pushed && (!r || !r.active)) throw new BadRequestError('This person is not on the list. Reload.');
+        // CI-9: the door login never checks a leader in or out (a roster leader, or one pushed by name alone from a leaders room).
+        if (c.actor.role === 'checkin' && ((r && r.kind === 'leader') || (pushed && /leader/i.test(svc.rooms.find((x) => x.id === pushed.roomId)?.name ?? ''))))
+          throw new ForbiddenError('Leaders check in on their own phones.');
         // APP-31 (after APP-10): a parent or other adult is never checked in to the youth service; a check-out is
         // still allowed so an existing check-in can be undone.
         if (it.type === 'checkIn' && r!.kind === 'other') throw new BadRequestError('Only youth and leaders can be checked in here.');
