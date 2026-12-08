@@ -14,6 +14,7 @@ import type {
   LifegroupRollRow,
   LifegroupWeek,
   LifegroupAttendance,
+  LifegroupLeaderAttendance,
   ImportRecord,
 } from '../../core/entities/attendance';
 import type { AppSettings, AdminAuditEntry } from '../../core/entities/settings';
@@ -268,4 +269,12 @@ export interface IIdCheckRepository {
   attachArchived(name: string, leaderId: string, leaderName: string): Promise<number>;
   /** Gift picks only (spec 2026-12-08 §5.6-5.7): newest check with picks per leader. The one reader of content for a non-ticked viewer; it can never return a note. */
   giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>>;
+}
+
+// ── Leaders Discipleship, lane B ──
+export interface ILifegroupLeaderAttendanceRepository {
+  init(): Promise<void>;
+  saveMany(rows: LifegroupLeaderAttendance[]): Promise<void>;
+  deleteAll(): Promise<void>;
+  findAll(): Promise<LifegroupLeaderAttendance[]>;
 }

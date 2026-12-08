@@ -9,6 +9,7 @@ import {
   InMemoryLifegroupRepository,
   InMemoryLifegroupWeekRepository,
   InMemoryLifegroupAttendanceRepository,
+  InMemoryLifegroupLeaderAttendanceRepository,
   InMemoryLeaderRepository,
 } from '../repositories/in-memory';
 import type { Actor } from '../core/entities/user';
@@ -56,13 +57,15 @@ async function buildHarness() {
   const lifegroupWeeks = new InMemoryLifegroupWeekRepository();
   const lifegroupAttendance = new InMemoryLifegroupAttendanceRepository();
   const leaders = new InMemoryLeaderRepository();
+  const lifegroupLeaderAttendance = new InMemoryLifegroupLeaderAttendanceRepository();
   await Promise.all([
+    lifegroupLeaderAttendance.init(),
     students.init(), sessions.init(), attendance.init(), imports.init(), settings.init(),
     lifegroups.init(), lifegroupWeeks.init(), lifegroupAttendance.init(), leaders.init(),
   ]);
   await settings.updateSettings({ serviceMinAttendance: 1 });
 
-  const repos = { students, sessions, attendance, imports, lifegroups, lifegroupWeeks, lifegroupAttendance, leaders };
+  const repos = { students, sessions, attendance, imports, lifegroups, lifegroupWeeks, lifegroupAttendance, leaders, lifegroupLeaderAttendance };
   vi.mocked(bindImportRepos).mockReturnValue(repos as any);
 
   // Fake transactional sql client: begin() snapshots every repo this import
@@ -83,7 +86,7 @@ async function buildHarness() {
   const service = makeImportService(
     students, sessions, attendance, imports, settings,
     lifegroups, lifegroupWeeks, lifegroupAttendance, leaders,
-    fakeSql as any,
+    fakeSql as any, undefined, undefined, lifegroupLeaderAttendance,
   );
   return { service, repos };
 }
@@ -164,5 +167,27 @@ describe('Import atomicity — kill mid-import leaves prior data intact', () => 
     const afterLifegroups = await repos.lifegroups.findAll();
     expect(afterLifegroups).toHaveLength(1);
     expect(afterLifegroups[0]!.fullName).toBe('Grade 9 Girls Lifegroup');
+  });
+
+  it('group import: a failed second import leaves the old leader marks in place', async () => {
+    const { service, repos } = await buildHarness();
+    const payload = (name: string) => ({
+      groups: [{
+        name, meetings: ['2026-02-06'],
+        members: [
+          { first_name: 'Ava', last_name: 'Okafor', attendance: [true] },
+          { first_name: 'Codeman (leader)', last_name: 'Dummyton', attendance: [true] },
+        ],
+      }],
+    });
+    await service.importGroupCsv(actor(), payload('Grade 9 Girls Lifegroup'), 'first-group.csv');
+    const before = await repos.lifegroupLeaderAttendance.findAll();
+    expect(before).toHaveLength(1);
+
+    const spy = vi.spyOn(repos.lifegroupLeaderAttendance, 'saveMany').mockRejectedValueOnce(new Error('simulated crash on leader marks'));
+    await expect(service.importGroupCsv(actor(), payload('Grade 10 Girls Lifegroup'), 'second-group.csv')).rejects.toThrow('simulated crash on leader marks');
+    spy.mockRestore();
+
+    expect(await repos.lifegroupLeaderAttendance.findAll()).toEqual(before);
   });
 });

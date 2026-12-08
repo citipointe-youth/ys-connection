@@ -5,6 +5,7 @@ import type {
   ILifegroupRepository,
   ILifegroupWeekRepository,
   ILifegroupAttendanceRepository,
+  ILifegroupLeaderAttendanceRepository,
   IImportRepository,
 } from '../interfaces/entity-repositories';
 import type {
@@ -14,6 +15,7 @@ import type {
   LifegroupRollRow,
   LifegroupWeek,
   LifegroupAttendance,
+  LifegroupLeaderAttendance,
   ImportRecord,
 } from '../../core/entities/attendance';
 import { chunk } from './bulk';
@@ -468,6 +470,48 @@ export class SupabaseLifegroupAttendanceRepository implements ILifegroupAttendan
 
   async deleteAll(): Promise<void> {
     await this.sql`truncate table lifegroup_attendance cascade`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SupabaseLifegroupLeaderAttendanceRepository (Leaders Discipleship, migration 0071)
+// ---------------------------------------------------------------------------
+
+export class SupabaseLifegroupLeaderAttendanceRepository implements ILifegroupLeaderAttendanceRepository {
+  constructor(private sql: SqlClient) {}
+
+  async init(): Promise<void> {
+    // No-op: Supabase table already exists
+  }
+
+  async findAll(): Promise<LifegroupLeaderAttendance[]> {
+    const rows = await this.sql`select leader_id, lifegroup_id, week_start, attended from lifegroup_leader_attendance`;
+    return rows.map((r) => ({
+      leaderId: r['leader_id'] as string,
+      lifegroupId: r['lifegroup_id'] as string,
+      weekStart: dateOnly(r['week_start']),
+      attended: r['attended'] as boolean,
+    }));
+  }
+
+  async saveMany(records: LifegroupLeaderAttendance[]): Promise<void> {
+    for (const batch of chunk(records)) {
+      await this.sql`
+        insert into lifegroup_leader_attendance ${this.sql(
+          batch.map((r) => ({
+            leader_id:    r.leaderId,
+            lifegroup_id: r.lifegroupId,
+            week_start:   r.weekStart,
+            attended:     r.attended,
+          })),
+        )}
+        on conflict (leader_id, lifegroup_id, week_start) do update set attended = excluded.attended
+      `;
+    }
+  }
+
+  async deleteAll(): Promise<void> {
+    await this.sql`truncate table lifegroup_leader_attendance`;
   }
 }
 
