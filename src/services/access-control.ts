@@ -24,6 +24,7 @@ export type Action =
   | 'bus:use'                 // open Bus Ministry, My car
   | 'bus:roster'              // add/edit/remove riders, New Person
   | 'bus:coordinate'          // route edits on Assign (Generate/Move/Undo), removing another's own car
+  | 'bus:lift'                // request a drop home for a checked-in student (every role incl. checkin, D10)
   | 'bus:analysis'            // Past nights, new-people linking (route analysis is bus:coordinate)
   | 'intake:write'            // New youth screen: submit the Elvanto connect forms
   | 'link:use'                // Elvanto link: check-in, actions, batch, lifegroups, flows, status
@@ -46,6 +47,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'prayer:read',
     'prayer:write',
     'bus:use',
+    'bus:lift',
     'intake:write',
     'link:use',
   ]),
@@ -61,6 +63,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'prayer:read',
     'prayer:write',
     'bus:use',
+    'bus:lift',
     'bus:roster',
     'bus:coordinate',
     'intake:write',
@@ -83,6 +86,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'notice:write',
     'notice:alerts',
     'bus:use',
+    'bus:lift',
     'bus:roster',
     'bus:coordinate',
     'bus:analysis',
@@ -90,6 +94,12 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'link:use',
     'link:flowRemove',
     'idcheck:use',
+  ]),
+  // checkin (D10): the door tablet login. Exactly these three, nothing else; the route allowlist (CI-1) is the real fence.
+  checkin: new Set<Action>([
+    'link:use',
+    'intake:write',
+    'bus:lift',
   ]),
   // admin — everything including back-office management
   admin: new Set<Action>([
@@ -110,6 +120,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'notice:alerts',
     'prayer:import',
     'bus:use',
+    'bus:lift',
     'bus:roster',
     'bus:coordinate',
     'bus:analysis',
