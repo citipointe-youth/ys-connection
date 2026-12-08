@@ -1179,7 +1179,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
   .bus-pg .btn-icon:hover{background:var(--surface-2);color:var(--ink)}
   .route-row.clickable:hover{background:var(--page)}
 }
-/* ── LEADERS DISCIPLESHIP CSS (shared: leaders discipleship css and reserved blocks) ── */
+/* ── LEADERS DISCIPLESHIP CSS ── */
 :root{--ic-love:#be185d;--ic-word:#1d4ed8;--ic-power:#b45309;--ic-other:#475569;--ic-love-bg:#fce7f3;--ic-word-bg:#dbeafe;--ic-power-bg:#fef3c7;--ic-other-bg:#e2e8f0}
 .gs-seg.ic-bar{flex-wrap:nowrap}
 .gs-seg.ic-bar button{padding:0 8px;font-size:12px;min-width:0;white-space:nowrap}
@@ -1194,6 +1194,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-mx th,.ic-mx td{padding:6px 8px;border-bottom:1px solid var(--line);font-size:var(--f-12);text-align:center;vertical-align:middle}
 .ic-mx th:first-child,.ic-mx td:first-child{position:sticky;left:0;z-index:1;width:132px;min-width:132px;max-width:132px;background:var(--surface);text-align:left}
 .ic-mx thead th{background:var(--surface);font-weight:700;color:var(--ink-2)}
+.ic-gp-c{display:inline-flex;align-items:center;min-height:32px;margin:0 8px 8px 0;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .ic-th{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;max-height:120px;overflow:hidden;text-overflow:ellipsis}
 .ic-c-love{color:var(--ic-love)}.ic-c-word{color:var(--ic-word)}.ic-c-power{color:var(--ic-power)}.ic-c-other{color:var(--ic-other)}
 .ic-t-love{color:var(--ic-love);background:var(--ic-love-bg)}.ic-t-word{color:var(--ic-word);background:var(--ic-word-bg)}
@@ -1209,11 +1210,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-gp-panel{margin-top:var(--s2);padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
 .ic-gp-panel[hidden]{display:none}
 .ic-gp-h{margin:var(--s2) 0 4px;font-size:var(--f-12);font-weight:700;letter-spacing:.04em;color:var(--ink-2)}
-.ic-gp-c{display:inline-flex;align-items:center;min-height:32px;margin:0 8px 8px 0;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .ic-gp-c[aria-pressed="true"]{font-weight:600;border-color:currentColor}
-/* IC-GIFTS CSS */
-.ic-gp-c.ic-c-love{color:var(--ic-love)}.ic-gp-c.ic-c-word{color:var(--ic-word)}.ic-gp-c.ic-c-power{color:var(--ic-power)}.ic-gp-c.ic-c-other{color:var(--ic-other)}
-.ic-gp-c.ic-t-love{background:var(--ic-love-bg)}.ic-gp-c.ic-t-word{background:var(--ic-word-bg)}.ic-gp-c.ic-t-power{background:var(--ic-power-bg)}.ic-gp-c.ic-t-other{background:var(--ic-other-bg)}
 .ic-gp-c:disabled{opacity:.55;cursor:default}
 .ic-gp-c .lk-d{margin-left:6px;font-size:var(--f-12)}
 .ic-gx .ic-th{max-height:none;padding:0;border:0;background:none;font:inherit;font-size:11px;font-weight:600;line-height:1.2;cursor:pointer}
@@ -1225,10 +1222,6 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-lgd{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 var(--s2);font-size:var(--f-12);color:var(--ink-2)}
 .ic-lgd span{display:inline-flex;align-items:center;gap:4px}
 .ic-gby{margin:0 0 var(--s2)}
-
-/* ── lane A only: keep three untouched lines between the two sub-blocks ── */
-
-/* IC-LG CSS */
 .ic-lgctl{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
 .ic-lgctl .gs-seg{margin:var(--s1) 0}
 .ic-lgctl button:disabled{opacity:.45;cursor:default}
@@ -2748,17 +2741,12 @@ function _icDueText(d) {
   const rows = (d && d.leaders) || [];
   return String(rows.filter((r) => r.status !== 'onTrack').length);
 }
-// The quads a leader shows under (client mirror of leaderQuads in access-control.ts): same gender and any grade in the quad's bracket.
-function _icQuadsOf(gender, grades) {
-  const gs = grades || [];
-  return Object.keys(_IC_GROUPS).filter((q) => quadGender(q) === gender && quadGrades(q).some((g) => gs.indexOf(g) >= 0));
-}
 // IA-78: a leader ticked for this quad oversight login but outside its quad is in GET /id-checks and not in the overview. It is
-// appended here (ID Checks tab only, always shown, ticked), with its group pill from its own gender and grades.
+// appended here (ID Checks tab only, always shown, ticked), with the group pill the server computed for it.
 function _icMergeIa78(ovLeaders, listLeaders) {
   const have = new Set((ovLeaders || []).map((l) => l.id));
   const extra = (listLeaders || []).filter((l) => !have.has(l.id)).map((l) => ({
-    id: l.id, name: l.name, gender: l.gender, grades: l.grades, groups: _icQuadsOf(l.gender, l.grades), ticked: true, lastCheckOn: l.lastCheckOn,
+    id: l.id, name: l.name, gender: l.gender, grades: l.grades, groups: l.groups || [], ticked: true, lastCheckOn: l.lastCheckOn,
     dueOn: l.dueOn, status: l.status, inProgress: !!l.inProgress, oversight: [], ia78: true,
   }));
   return (ovLeaders || []).concat(extra);
@@ -2781,7 +2769,7 @@ function _icListHtml(data, isAdmin) {
     const lead = [pills, _icChips(l.id)].filter(Boolean).join(' '), meta = l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) : 'Never checked';
     h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go ic-nm"${l.ticked ? '' : ' aria-disabled="true"'} onclick="_icOpenLeader(${_icJs(l.id)})">${l.ticked ? '' : '<span class="ic-lock" aria-hidden="true">🔒</span> '}${esc(l.name)}</button>`
       + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div>`
-      + `<div class="lk-d">${lead}${lead ? ' ' : ''}${esc(meta)}</div></div>`;
+      + `<div class="lk-d" style="margin-top:var(--s1)">${lead}${lead ? ' ' : ''}${esc(meta)}</div></div>`;
   }
   h += '<p class="lk-d" style="margin:var(--s3) 0 0">Notes need a tick. Rows with a lock are not ticked for you.</p>';
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
@@ -2818,7 +2806,7 @@ function _icChips(leaderId) {
   return '<span class="ic-chips">' + o.map((c) => '<span class="ic-chip' + (c.userId === me ? ' me' : '') + '" title="' + esc(c.name) + '">' + esc(c.initials) + '</span>').join('') + '</span>';
 }
 async function _icLoadOv() { if (!_IC.ov) _IC.ov = await _icGet('/id-checks/overview'); return _IC.ov; }
-function _icSetTab(t) { if (['ic', 'gifts', 'lg'].indexOf(t) < 0) return; _IC.tab = t; _icRepaint(); }
+function _icSetTab(t) { _IC.tab = t; _icRepaint(); }
 function _icSetGroup(code) {
   if (_isQO()) code = S.user.quad;
   else if (code !== 'all' && !_IC_GROUPS[code]) return;
@@ -2829,7 +2817,7 @@ function _icRepaint() {
   else if (_IC.tab === 'lg') renderIdCheckLifegroups();
   else _icRenderTabIc();
 }
-async function renderIdChecks() {
+function renderIdChecks() {
   _icMine(); _icLetGo();
   _IC.ov = null; // every visit to the page reads a fresh overview (a finished check or a new tick changes it)
   _icRepaint();
@@ -2853,7 +2841,7 @@ function _icOpenLeader(id) {
 }
 // Gift names and groups come from the static list the server sends in GET /id-checks (one definition, no SPA copy).
 function _icGifts() { return (_IC.data && _IC.data.gifts) || []; }
-// A retired or unknown key still prints, as the raw key.
+// An unknown key still prints, as the raw key.
 function _icGiftName(key) { const g = _icGifts().find((x) => x.key === key); return g ? g.name : String(key); }
 function _icPicksText(keys) { return (keys || []).map(_icGiftName).join(', '); }
 // Coloured tags for picked gift keys; an unknown key prints raw in the grey OTHER colour.
@@ -2979,7 +2967,7 @@ function _icGiftInner(qKey, ans, open, last) {
   h += '<button type="button" class="ic-gp-f" id="ic-gf-' + esc(qKey) + '" aria-expanded="' + !!open + '" onclick="_icGiftOpen(' + _icJs(qKey) + ')">' + (picks.length ? _icGiftTags(picks) : 'Pick gifts') + '</button>';
   h += '<div class="ic-gp-panel"' + (open ? '' : ' hidden') + '>';
   for (const [grp, title] of [['love', 'LOVE'], ['word', 'WORD'], ['power', 'POWER'], ['other', 'OTHER']]) {
-    const gs = gifts.filter((g) => g.group === grp && (!g.retired || picks.indexOf(g.key) >= 0)); // a retired gift shows only where it is picked
+    const gs = gifts.filter((g) => g.group === grp);
     if (!gs.length) continue;
     h += '<div class="ic-gp-h">' + title + '</div>';
     for (const g of gs) {
@@ -3063,7 +3051,7 @@ function _icEditHtml(st) {
       h += `<div style="border-top:1px solid var(--line);padding:var(--s2) 0">
         <div style="display:flex;align-items:center;gap:var(--s2)">
           <label style="display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;flex:0 0 auto"><input type="checkbox" id="ic-a-${k}"${a.asked ? ' checked' : ''} onchange="_icAsk(${_icJs(q.key)}, this.checked)">Asked</label>
-          <button type="button" style="flex:1;min-width:0;text-align:left;${B};background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer" onclick="_icOpenQ(${_icJs(q.key)})"><span style="display:flex;align-items:center;gap:var(--s2)"><span style="flex:1;min-width:0">${esc(q.text)}${last ? ' <span class="pill neutral">Last time</span>' : ''}</span><span style="color:var(--ink-3);flex:none">${icS('chevr')}</span></span></button>
+          <button type="button" class="ic-qb" style="flex:1;min-width:0;text-align:left;${B};background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer" onclick="_icOpenQ(${_icJs(q.key)})"><span style="display:flex;align-items:center;gap:var(--s2)"><span style="flex:1;min-width:0">${esc(q.text)}${last ? ' <span class="pill neutral">Last time</span>' : ''}</span><span style="color:var(--ink-3);flex:none">${icS('chevr')}</span></span></button>
         </div>
         ${q.hint ? `<div class="lk-d">${esc(q.hint)}</div>` : ''}${q.picks ? `<div class="ic-gp" id="ic-gp-${k}" data-q="${k}">${_icGiftInner(q.key, ans, st.gpOpen === q.key, last)}</div>` : ''}
         <div id="ic-q-${k}"${(a.note || '').trim() ? '' : ' hidden'}>${last && !q.picks ? `<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s2)">${esc(_icLastLine(last))}</div>` : ''}<textarea class="ft" rows="3" maxlength="4000" aria-label="Note" oninput="_icNote(${_icJs(q.key)}, this.value)">${esc(a.note || '')}</textarea></div>
@@ -3380,7 +3368,7 @@ const _ICX = { id: null, sections: null, busy: false };
 function _icExportAnswered(entry, sections) {
   const a = (entry.content && entry.content.answers) || {}, seen = new Set(), out = [];
   const asked = k => { const x = a[k]; return !!x && (x.asked || String(x.note || '').trim() !== '' || (x.picks || []).length > 0); };
-  const names = k => (a[k].picks || []).map(_icGiftName); // an unknown or retired key prints as the key
+  const names = k => (a[k].picks || []).map(_icGiftName); // an unknown key prints as the key
   for (const sec of sections || []) {
     const qs = [];
     for (const q of sec.questions || []) { seen.add(q.key); if (asked(q.key)) qs.push({ key: q.key, text: q.text, note: String(a[q.key].note || '').trim(), picks: names(q.key) }); }
@@ -3454,7 +3442,7 @@ async function _icExportGo(kind) {
 }
 /*IC-EXPORT*/
 
-// ── Leaders Gifts tab (lane A fills the block below) ──
+// ── Leaders Gifts tab ──
 
 /*IC-GIFTS*/
 // The group a gift column is coloured by; an unknown key is OTHER.
@@ -3486,7 +3474,7 @@ function _icGiftJoin(ovLeaders, giftLeaders, group) {
   const byName = (a, b) => String(a.name).localeCompare(String(b.name));
   return rows.filter((r) => r.p).sort(byName).concat(rows.filter((r) => !r.p).sort(byName));
 }
-// Rows and columns for the tap filter (spec 5.3). A retired gift column shows only where a shown leader holds it.
+// Rows and columns for the tap filter (spec 5.3).
 function _icGiftView(rows, gifts, by) {
   const any = (p, k) => _icGiftIn(p, 'primary', k) || _icGiftIn(p, 'secondary', k) || _icGiftIn(p, 'seeking', k);
   let r = rows, c = gifts;
@@ -3495,7 +3483,7 @@ function _icGiftView(rows, gifts, by) {
     const rank = (p) => (_icGiftIn(p, 'primary', by.id) ? 0 : _icGiftIn(p, 'secondary', by.id) ? 1 : 2);
     r = rows.filter((x) => any(x.p, by.id)).sort((a, b) => rank(a.p) - rank(b.p) || String(a.name).localeCompare(String(b.name)));
   } else if (by && by.kind === 'group') c = gifts.filter((g) => g.group === by.id);
-  return { rows: r, cols: c.filter((g) => !g.retired || r.some((x) => any(x.p, g.key))) };
+  return { rows: r, cols: c };
 }
 // Primary + secondary holders per gift among the rows shown (leaders with no answers hold nothing).
 function _icGiftHeld(rows, gifts) {
@@ -3538,14 +3526,14 @@ function _icGiftPaint() { if (_IC.tab === 'gifts') setApp(shell(_icFrame(_icGift
 async function renderIdCheckGifts() {
   const h = _here();
   if (_IC.gfd && _IC.ov) _icGiftPaint(); else setApp(shell(_icFrame(_skel(''))));
-  let d, ov;
-  try { [d, ov] = await Promise.all([_icGet('/id-checks/gifts'), _icLoadOv()]); } catch (e) { if (_still(h) && _IC.tab === 'gifts') setApp(shell(_icFrame('<div class="card lk-d">' + esc(e.message || 'Could not load.') + '</div>'))); return; }
+  let d;
+  try { [d] = await Promise.all([_icGet('/id-checks/gifts'), _icLoadOv()]); } catch (e) { if (_still(h) && _IC.tab === 'gifts') setApp(shell(_icFrame('<div class="card lk-d">' + esc(e.message || 'Could not load.') + '</div>'))); return; }
   _IC.gfd = d;
   if (_still(h)) _icGiftPaint();
 }
 /*IC-GIFTS-END*/
 
-// ── Lifegroups tab (lane B fills the block below) ──
+// ── Lifegroups tab ──
 
 /*IC-LG*/
 // Cell colour from attended/met: green at 0.75 and over, amber at 0.5, else red; no weeks met = no colour. The numbers always print too.
@@ -3585,11 +3573,10 @@ function _icLgHtml(data) {
   let h = '<div class="ic-lgctl">' + seg([['current', 'This term'], ['previous', 'Last term', !terms.previous]], _IC.lgTerm, '_icLgTerm')
     + seg([['name', 'Name'], ['lowest', 'Lowest first']], _IC.lgSort, '_icLgSortBy') + '</div>';
   if (win) h += '<p class="lk-d" style="margin:0 0 var(--s2)">' + esc(fmtDay(win.startDate) + ' to ' + fmtDay(win.endDate)) + '</p>';
-  const by = _IC.lg && _IC.lg.by, v = _icLgView(data, by);
-  if (by && v !== data) {
-    const nm = by.kind === 'leader' ? v.leaders[0].name : v.lifegroups[0].name;
-    h += '<div class="gs-seg"><button type="button" aria-pressed="true" onclick="_icLgClear()">' + esc(nm) + ' ✕</button></div>';
-  }
+  const by = _IC.lg && _IC.lg.by;
+  const hit = by && (by.kind === 'leader' ? data.leaders : data.lifegroups).find((x) => (x.leaderId || x.id) === by.id); // a filter whose target left the data shows the full view
+  const v = hit ? _icLgView(data, by) : data;
+  if (hit) h += '<div class="gs-seg"><button type="button" aria-pressed="true" onclick="_icLgClear()">' + esc(hit.name) + ' ✕</button></div>';
   if (!v.leaders.length) return h + '<div class="card lk-d">No leader attendance for this term yet. Leader marks arrive with the next lifegroup import.</div>';
   let t = '<thead><tr><th>Leader</th><th>Overall</th>' + v.lifegroups.map((g) => '<th class="ic-lgc' + (g.visiting ? ' ic-lg-visit' : '') + '"><button type="button" class="ic-lgh" title="' + esc(g.name) + '" onclick="_icLgBy(' + _icJs('lifegroup') + ', ' + _icJs(g.id) + ')">' + esc(g.name) + '</button></th>').join('') + '</tr></thead><tbody>';
   for (const l of _icLgSort(v.leaders, _IC.lgSort)) {
@@ -3610,9 +3597,13 @@ function _icLgHtml(data) {
 // One matrix cell: attended/met, coloured; empty when the group never met while the leader was on the roll.
 function _icLgTd(att, met) { return met ? '<td class="' + _icLgCls(att, met) + '">' + esc(att) + '/' + esc(met) + '</td>' : '<td></td>'; }
 function _icLgPaint() { if (_IC.tab === 'lg' && _IC.lg.data) setApp(shell(_icFrame(_icLgHtml(_IC.lg.data)))); }
-function _icLgBy(kind, id) { _IC.lg.by = { kind, id }; _icLgPaint(); }
+function _icLgBy(kind, id) { // the same tap again turns the filter off, as the gift matrix does
+  const b = _IC.lg.by;
+  _IC.lg.by = b && b.kind === kind && b.id === id ? null : { kind, id };
+  _icLgPaint();
+}
 function _icLgClear() { _IC.lg.by = null; _icLgPaint(); }
-function _icLgSortBy(mode) { if (mode !== 'name' && mode !== 'lowest') return; _IC.lgSort = mode; _icLgPaint(); }
+function _icLgSortBy(mode) { _IC.lgSort = mode; _icLgPaint(); }
 function _icLgTerm(t) {
   if (t !== 'current' && !(t === 'previous' && _IC.lg.data && _IC.lg.data.terms && _IC.lg.data.terms.previous)) return;
   _IC.lgTerm = t; renderIdCheckLifegroups();
@@ -3626,7 +3617,7 @@ async function renderIdCheckLifegroups() {
   const key = _IC.lgTerm + '|' + g; // a reply for another term or group than the one now chosen is dropped
   const stale = () => !_still(h) || _IC.tab !== 'lg' || key !== _IC.lgTerm + '|' + (_isQO() ? S.user.quad : _IC.group);
   try {
-    [d] = await Promise.all([_icGet('/id-checks/lifegroups?term=' + encodeURIComponent(_IC.lgTerm) + '&group=' + encodeURIComponent(g)), _icLoadOv().catch(() => null)]);
+    [d] = await Promise.all([_icGet('/id-checks/lifegroups?term=' + encodeURIComponent(_IC.lgTerm) + '&group=' + encodeURIComponent(g)), _icLoadOv()]);
   } catch (e) {
     if (!stale()) setApp(shell(_icFrame('<div class="card lk-d">' + esc(e.message || 'Could not load.') + '</div>')));
     return;

@@ -12,6 +12,8 @@ function layoutLint() {
     { rule: 'overlap', sel: 'button\\.srow-ic \\| .*button\\.srow\\b', why: 'YS: the call icon sits over the row on purpose, in the empty 40 px last grid column the row keeps for it (7 Dec: first seen once the hard students had numbers)' },
     { rule: 'wrap', sel: 'th\\.ic-lgc[^|]*> button\\.ic-lgh', why: 'YS Lifegroups matrix: a lifegroup name heads its column and wraps to two lines (clamped) on purpose; (g) still checks for mid-word breaks' },
     { rule: 'tight', sel: 'table > t(head|body|foot)', why: 'YS: the sections of one table touch by nature; the rows inside are still checked' },
+    { rule: 'tight', sel: 'tr\\.ic-na', why: 'YS Gifts matrix: adjacent table rows touch by nature (0 px between row boxes); the cells inside are still checked' },
+    { rule: 'wrap', sel: 'button\\.ic-qb', why: 'YS ID check editor: a long gift question wraps to 3 lines beside its Asked box at phone width on purpose; (g) still checks for mid-word breaks' },
     { rule: 'gap', sel: '> div\\.sh$', why: 'YS: a section heading (.sh) takes the --s5 (24 px) section space above it by design' },
   ];
   const out = [];

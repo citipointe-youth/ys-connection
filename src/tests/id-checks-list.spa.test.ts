@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icQuadsOf', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
@@ -18,7 +18,7 @@ const F = load();
 
 // An overview row (GET /id-checks/overview) and a list row (GET /id-checks).
 const ov = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], groups: ['g79'], ticked: true, lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: false, oversight: [], ...o });
-const row = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: null, ...o });
+const row = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], groups: ['g79'], lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: null, ...o });
 const list = (leaders: any[], cycleStart = '2026-10-01') => ({ leaders, questions: [], rhythm: { cycleStart, intervalMonths: 4 }, today: '2026-10-30' });
 /** Paint the list with these overview rows, the group button and the list reply. */
 function paint(ovRows: any[], opts: { group?: string; admin?: boolean; listRows?: any[]; cycleStart?: string; f?: Record<string, any> } = {}) {
@@ -102,18 +102,18 @@ describe('list page (all leaders)', () => {
 
 describe('IA-78 merge', () => {
   it('appends exactly the list leader missing from the overview, ticked, with its own group pill', () => {
-    const merged = F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' }), row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11], status: 'overdue', inProgress: { entryId: 'e', authorName: 'x', mine: true } })]);
+    const merged = F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' }), row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11], groups: ['b1012'], status: 'overdue', inProgress: { entryId: 'e', authorName: 'x', mine: true } })]);
     expect(merged.map((r: any) => r.id)).toEqual(['a', 'z']);
     expect(merged[1]).toMatchObject({ id: 'z', ticked: true, groups: ['b1012'], status: 'overdue', inProgress: true, ia78: true });
     expect(F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' })])).toHaveLength(1);
   });
   it('the merged row shows on the ID Checks tab even though the quad oversight group button is another group', () => {
-    const h = paint([ov({ id: 'a', groups: ['g79'] })], { group: 'g79', listRows: [row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11] })] });
+    const h = paint([ov({ id: 'a', groups: ['g79'] })], { group: 'g79', listRows: [row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11], groups: ['b1012'] })] });
     expect(h).toContain('Snr Sample');
     expect(h).toContain('<span class="ic-pill">SB</span>');
   });
   it('a leader with no gender or grades gets no group pill', () => {
-    expect(F._icMergeIa78([], [row({ id: 'n', gender: null, grades: [] })])[0].groups).toEqual([]);
+    expect(F._icMergeIa78([], [row({ id: 'n', gender: null, grades: [], groups: [] })])[0].groups).toEqual([]);
   });
 });
 

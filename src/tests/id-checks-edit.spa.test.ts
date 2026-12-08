@@ -541,11 +541,9 @@ describe('gift picker (A7)', () => {
     expect(t.f._icGiftInner('gifts01', {}, true, null)).not.toContain('class="ic-gp-panel" hidden');
     expect(t.f._icGiftInner('gifts01', { gifts01: { picks: [G1] } }, false, null)).toContain('aria-pressed="true"');
   });
-  it('a retired gift is hidden from the panel unless picked; markup in a gift name is escaped', () => {
+  it('markup in a gift name is escaped', () => {
     const t = setup();
-    t.f._IC.data.gifts = [{ key: 'a', name: 'Alpha', group: 'love' }, { key: 'b', name: '<b>Beta</b>', group: 'word', retired: true }, { key: 'c', name: 'Gamma', group: 'power' }];
-    const h = t.f._icGiftInner('gifts03', {}, true, null);
-    expect(h).not.toContain('Beta');
+    t.f._IC.data.gifts = [{ key: 'a', name: 'Alpha', group: 'love' }, { key: 'b', name: '<b>Beta</b>', group: 'word' }, { key: 'c', name: 'Gamma', group: 'power' }];
     const p = t.f._icGiftInner('gifts03', { gifts03: { picks: ['b'] } }, true, null);
     expect(p).toContain('&lt;b&gt;Beta&lt;/b&gt;');
     expect(p).not.toContain('<b>Beta</b>');

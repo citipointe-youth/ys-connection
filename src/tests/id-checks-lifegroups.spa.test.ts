@@ -104,17 +104,26 @@ describe('terms and taps', () => {
     expect(f._IC.lgTerm).toBe('previous');
     expect(calls).toEqual(['fetch']);
   });
-  it('_icLgBy and _icLgClear set and clear the filter; _icLgSortBy only accepts the two modes', () => {
+  it('_icLgBy and _icLgClear set and clear the filter; _icLgSortBy sets the sort mode', () => {
     const { f, calls } = load();
     f._icLgBy('leader', 'l1');
     expect(f._IC.lg.by).toEqual({ kind: 'leader', id: 'l1' });
     f._icLgClear();
     expect(f._IC.lg.by).toBeNull();
-    f._icLgSortBy('nonsense');
-    expect(f._IC.lgSort).toBe('name');
     f._icLgSortBy('lowest');
     expect(f._IC.lgSort).toBe('lowest');
     expect(calls.filter((c) => c === 'paint').length).toBe(3);
+  });
+  it('tapping the same leader or group again turns the filter off; another one switches', () => {
+    const { f } = load();
+    f._icLgBy('leader', 'l1');
+    f._icLgBy('leader', 'l1');
+    expect(f._IC.lg.by).toBeNull();
+    f._icLgBy('lifegroup', 'A');
+    f._icLgBy('lifegroup', 'B');
+    expect(f._IC.lg.by).toEqual({ kind: 'lifegroup', id: 'B' });
+    f._icLgBy('leader', 'B');
+    expect(f._IC.lg.by).toEqual({ kind: 'leader', id: 'B' });
   });
 });
 
