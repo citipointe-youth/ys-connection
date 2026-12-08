@@ -11,7 +11,7 @@ function apiKit(fetchImpl: (path: string) => Promise<unknown>) {
   // eslint-disable-next-line no-new-func
   const kit = new Function('fetch', `
     const _npStart = () => {}, _npDone = () => {}, _errReport = () => {}, _plainErr = (m, s, c, said) => said, _lsGet = () => 'tok';
-    const _errRoute = () => '', _handleAuthExpired = () => {}, S = {};
+    const _errRoute = () => '', _handleAuthExpired = () => {}, S = {}, _isDoor = () => false;
     ${section}\n${api}\n${cache}\nreturn { API, Cache };`)(fetchStub);
   return { ...kit, fetchStub } as { API: any; Cache: any; fetchStub: typeof fetchStub };
 }
