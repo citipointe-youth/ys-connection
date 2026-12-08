@@ -34,7 +34,7 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 | Error log / reconcile / console health | `error-log.service.ts`, `error-log-text.ts`, `reconcile.service.ts`, `console-health.ts`, `health-alert.ts` (rev 32) | `docs/areas/error-log-reconcile.md` |
 | Notices / prayers | `notice.service.ts`, `prayer.service.ts` | `docs/areas/notices-prayers.md` |
 | DB / persistence | `src/repositories/supabase/`, `supabase/migrations/`, `src/core/schema-version.ts` | `supabase/migrations/CLAUDE.md`, `docs/areas/env-prod-db.md` |
-| ID Checks | `id-check.service.ts`, `id-check-rhythm.ts`, `supabase.id-checks.ts`, SPA `/*IC-LIST*/`..`/*IC-GRID*/` | `docs/areas/id-checks.md` |
+| Leaders Discipleship (ID Checks, Gifts, Lifegroups tabs) | `id-check.service.ts`, `id-check-rhythm.ts`, `spiritual-gifts.ts`, `leader-lifegroups.ts`, `supabase.id-checks.ts`, SPA `/*IC-LIST*/`..`/*IC-GRID*/`, `/*IC-GIFTS*/`, `/*IC-LG*/` | `docs/areas/id-checks.md` |
 | Encryption | `src/utils/field-crypto.ts` (only called in `supabase.students.ts`) | `docs/areas/security.md` |
 | Ship / deploy | `scripts/ship.sh`, `DEPLOY.md`, `.github/workflows/ci.yml` | `docs/areas/release.md` |
 
@@ -42,12 +42,12 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 
 **Deploy / ship**
 - Pushing `master` IS a release: Vercel auto-promotes every master build and the build applies migrations. Ship only with `/ship` = `bash scripts/ship.sh <branch>` (`--dry-run` = preflight). Never ship Fri 17:30-20:00 or Sun 10:00-12:00 (site time); any other time is fine.
-- Any change under `public/` needs a bumped `public/sw.js` `const CACHE = 'ysc-vN'` (next free number; now `ysc-v205`); ship.sh refuses otherwise.
+- Any change under `public/` needs a bumped `public/sw.js` `const CACHE = 'ysc-vN'` (next free number; now `ysc-v206`); ship.sh refuses otherwise.
 - After a push: build log shows `Database up to date — …`; `/sw.js` line 1 shows the new `ysc-vN`; `/health` `schema.current` matches. Snapshot prod first when a migration adds tables. Roll back = Vercel Instant Rollback (then auto-promote stops until a build is promoted by hand).
 - Link contract (`LINK_REV` 32: rev 32 adds the claim's `health` block and `POST /sync/texts`; capabilities are read tolerantly: unknown types dropped, missing = off, a console may omit types; push rows stay strict): bump `LINK_REV` in `core/link-contract.ts`; ship YS first, then the console; frozen fixtures in `src/tests/fixtures/elvanto-link/` (11.1 keeps byte copies). `MIN_CONSOLE_REV` (12) rises only once every console runs the new rev.
 - New writers ship live: no practice/shadow stage, no operator first-click lock (operator 2026-10-15). Claude still never writes to live Elvanto or the prod DB itself, never applies migrations with the Supabase MCP, and never tests destructive admin actions against prod (use `PERSISTENCE=memory`).
 
-**Migrations**: next free is `0071` (round 2026-12: `0070` `link_console.health` + `'health'` in the `prompt_sends` kind check, `0069` `auto_runs`, `0068` `students.parent_name`, `0067` roster `category`, `0062` outbox `claimed_at`, `0063` notices feed, `0064` `dnc_since` + `phoneEdit`, `0065` L5 new person, `0066` L7 bus car log; check `ls supabase/migrations/*.sql | tail -1`); 4-digit, additive only, never edit a shipped file, no `create index concurrently`, bump `LATEST_MIGRATION` in `src/core/schema-version.ts` (a test enforces it). 3-digit numbers in old docs are folded into `0001`.
+**Migrations**: next free is `0072` (round 2026-12: `0071` `lifegroup_leader_attendance` (leader marks from the group report), `0070` `link_console.health` + `'health'` in the `prompt_sends` kind check, `0069` `auto_runs`, `0068` `students.parent_name`, `0067` roster `category`, `0062` outbox `claimed_at`, `0063` notices feed, `0064` `dnc_since` + `phoneEdit`, `0065` L5 new person, `0066` L7 bus car log; check `ls supabase/migrations/*.sql | tail -1`); 4-digit, additive only, never edit a shipped file, no `create index concurrently`, bump `LATEST_MIGRATION` in `src/core/schema-version.ts` (a test enforces it). 3-digit numbers in old docs are folded into `0001`.
 
 **New top-level API route**: register in all three of `router.ts`, `vercel.json` `routes[]` regex, `public/sw.js` `API_RE` (`route-registration.test.ts` checks), then `curl` it after deploy for a JSON 401.
 
