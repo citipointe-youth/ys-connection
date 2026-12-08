@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
-import { BUS_CAR_COLOURS } from '../services/bus-logic';
+import { BUS_CAR_COLOURS, chipOrder } from '../services/bus-logic';
 
 // BUS-1: the my-car / own-car calls carry ?date= from these helpers.
 const TRIP = ['_busTripQs', '_busTripDate', '_busToday', '_busLocalNow'];
@@ -2853,5 +2853,15 @@ describe('S1 address confirm', () => {
       function __s() { return { sheet: __sheet, t: __t }; }`, ['_busAddrConfirm', '__s']);
     await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
     expect([f.__s().sheet, f.__s().t]).toEqual([null, ['nope']]);
+  });
+});
+
+// BB-5: the client chip order matches the server's
+describe('_busChipOrder (BB-5)', () => {
+  it('returns the same order as chipOrder for a shared fixture', () => {
+    const fx = [{ name: 'Sam L', gender: 'male', grade: 9 }, { name: 'Zoe H', gender: 'female', grade: 10 }, { name: 'Zara K', gender: 'female', grade: 8 }, { name: 'Eli W', gender: 'male', grade: 8 }, { name: 'Jess T', gender: 'female', grade: null }, { name: 'Amy Q', gender: 'female', grade: 8 }, { name: 'Kit Z', gender: null, grade: 7 }, { name: 'Bob B', gender: 'male', grade: null }] as any[];
+    const f = loadFns(['_busChipOrder']);
+    expect(f._busChipOrder(fx).map((x: any) => x.name)).toEqual(chipOrder(fx).map((x) => x.name));
+    expect(f._busChipOrder([{ name: 'B', gender: null, grade: null }, { name: 'A', gender: null, grade: null }]).map((x: any) => x.name)).toEqual(['A', 'B']);
   });
 });
