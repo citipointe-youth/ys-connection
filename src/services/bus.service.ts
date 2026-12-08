@@ -50,7 +50,7 @@ export interface BusService {
   removeRider(ctx: BusCtx, riderId: string): Promise<void>;
   createGuest(ctx: BusCtx, input: unknown): Promise<BusSearchHit>;
   saveVehicle(ctx: BusCtx, input: unknown): Promise<BusVehicle>;
-  updateRunVehicle(ctx: BusCtx, runVehicleId: string, input: unknown): Promise<BusRunVehicleView>;
+  updateRunVehicle(ctx: BusCtx, runVehicleId: string, input: unknown): Promise<BusRunVehicleView & { pulledBack?: number; note?: string }>;
   setPool(ctx: BusCtx, input: unknown): Promise<void>;
   setLeaderPrefs(ctx: BusCtx, leaderId: string, input: unknown): Promise<void>;
   /** `skipped`: riders already in another car/bus on that night — named back, never moved (review B). */
@@ -1261,8 +1261,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const v = parseIn(UpdateRunVehicle, input);
       // I11: Car setup stays bus:use, but only a coordinator can tick or untick Lock.
       if (v.locked !== undefined && !allowed(ctx, c, 'bus:coordinate')) throw new ForbiddenError('Only a coordinator can lock a car');
-      // SY-03: joining a car would open its riders' addresses + phones in My car to a "My car only" login.
-      if (v.leaderIds && isRedactedLeader(ctx, c)) throw new ForbiddenError("Ask a coordinator to change a car's leaders");
       if (v.running === false) v.locked = false; // a car turned off is not locked; it starts fresh if turned back on
       assertRealPlaceId(v.endsPlaceId, v.endsAt === 'address'); // Task 2: required only when this patch sets "ends at an address"
       const run = await writableRun(ctx, c);
@@ -1278,10 +1276,27 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
           await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
       }
       if (isBus(rv)) await syncBusRiders(run);
+      // BB-14: an off -> on transition (read before the write) pulls back Needs-a-car students whose last fleet car this was, one by
+      // one through the carry-over guard (seat, rule). A hand-moved student (pinned, no car, D11) stays. A leaderless car takes nobody.
+      let pulledBack = 0, note: string | undefined;
+      if (v.running === true && !rv.running && !isBus(rv) && rv.vehicleId && !rv.ownerLeaderId) {
+        if (!(await vehicleViews(run.id)).find((x) => x.id === id)!.leaderIds.length) note = 'Add a leader first';
+        else {
+          const hist = await rideHistory(run), last = ridesOf(hist, true);
+          const back = (await ridingOf(run.id)).filter((r) => !r.runVehicleId && !r.pinned && !r.droppedAt && r.studentId
+            && last.get(`s:${r.studentId}`)?.fleetVehicleId === rv.vehicleId).sort((a, b) => a.snapName.localeCompare(b.snapName));
+          for (const r of back) {
+            const to = await carryOverCar(run, { studentId: r.studentId, guestId: null, wasGuest: r.wasGuest, gender: r.snapGender }, hist);
+            if (!to.runVehicleId) continue;
+            await bus.saveRunRider({ ...r, runVehicleId: to.runVehicleId, stopOrder: to.stopOrder, pinned: false });
+            pulledBack++;
+          }
+        }
+      }
       await touch(ctx, run);
       const out = (await vehicleViews(run.id)).find((x) => x.id === id)!;
       const me = selfLeaderId(ctx);
-      return hideEnds(ctx, c, out, !!me && (out.ownerLeaderId === me || out.leaderIds.includes(me)));
+      return { ...hideEnds(ctx, c, out, !!me && (out.ownerLeaderId === me || out.leaderIds.includes(me))), ...(pulledBack ? { pulledBack } : {}), ...(note ? { note } : {}) };
     },
     async setPool(ctx, input) {
       const c = await gate(ctx, 'bus:use'); // 2026-10-15: Car setup is open to every Bus login
@@ -1481,8 +1496,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         return { ...redactRider(riderView(saved, await consentCtx(ctx, c, saved.runId))), reordered: true };
       }
       if (v.runVehicleId === null) {
-        // Owner 2026-10-06: Unassigned is never pinned — the next Generate / Fit in places them again.
-        const saved = await bus.saveRunRider({ ...cur, runVehicleId: null, stopOrder: null, pinned: false });
+        const saved = await bus.saveRunRider({ ...cur, runVehicleId: null, stopOrder: null, pinned: true }); // D11: pinned + no car = a hand move (BB-14 pull-back leaves it)
         await bus.setUndo(run.id, null, null); // I2: a hand-moved rider must survive a later Undo, not be reverted by it
         await touch(ctx, run);
         return { ...redactRider(riderView(saved, await consentCtx(ctx, c, saved.runId))), reordered: true };

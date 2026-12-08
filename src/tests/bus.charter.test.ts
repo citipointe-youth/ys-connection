@@ -233,13 +233,13 @@ describe('BUS-2 move + history', () => {
     await f.svc.moveRider(f.admin, rid, { runVehicleId: carId });
     expect((await f.rows())[0]).toMatchObject({ runVehicleId: carId, placeId: 'fake:s1' });
   });
-  it('R19-L5: a no-home bus rider moves to Unassigned with no address (row kept, no pin, Generate leaves them off the bus)', async () => {
+  it('R19-L5: a no-home bus rider moves to Unassigned with no address (row kept, pinned as a hand move (D11), Generate leaves them off the bus)', async () => {
     const f = await busFixture();
     const { rvId } = await busCar(f);
     const r3 = await f.svc.addRider(f.admin, { studentId: 's3', busRunVehicleId: rvId }); // no home address
     await f.svc.moveRider(f.admin, r3.id, { runVehicleId: null });
     const got = () => f.rows().then((v) => v.find((x) => x.id === r3.id)!);
-    expect(await got()).toMatchObject({ runVehicleId: null, addressId: null, address: '', placeId: null, pinned: false });
+    expect(await got()).toMatchObject({ runVehicleId: null, addressId: null, address: '', placeId: null, pinned: true });
     await f.svc.generate(f.admin, { mode: 'all' });
     expect((await got()).runVehicleId).toBeNull();
   });
@@ -274,7 +274,7 @@ describe('BUS-2 move + history', () => {
     const carId = await f.car('Van', 8, ['L2']);
     await f.svc.updateRider(f.admin, r.id, { busRunVehicleId: rvId });
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: null });
-    expect((await f.rows())[0]).toMatchObject({ runVehicleId: null, addressId: homeId, placeId: 'fake:s1', pinned: false, stopOrder: null });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: null, addressId: homeId, placeId: 'fake:s1', pinned: true, stopOrder: null });
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: rvId });
     await f.svc.moveRider(f.admin, r.id, { runVehicleId: carId });
     expect((await f.rows())[0]).toMatchObject({ runVehicleId: carId, addressId: homeId, placeId: 'fake:s1', pinned: true, stopOrder: 1 });
