@@ -138,6 +138,12 @@ describe('sync.service claim', () => {
     await svc.claim({ ...fx('claim-request-rev32.json'), health: undefined, linkRev: 31, max: 0 });
     expect((await link.listConsoles())[0]!.health).toEqual(fx('claim-request-rev32.json').health);
   });
+  it('G-seam 4: a claim whose health is {} (every member malformed) keeps the last good report', async () => {
+    const { svc, link } = await setup();
+    await svc.claim({ ...fx('claim-request-rev32.json'), max: 0 });
+    await svc.claim({ ...fx('claim-request-rev32.json'), health: {}, max: 0 });
+    expect((await link.listConsoles())[0]!.health).toEqual(fx('claim-request-rev32.json').health);
+  });
   it('leases one row per type; reply parses; raw note; by.login = users.email; by.leaderName = snapshot', async () => {
     const { svc, link } = await setup();
     for (const r of claimRes.rows) await link.insertAction(rowFromFixture(r));

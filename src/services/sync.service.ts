@@ -176,7 +176,7 @@ export function makeSyncService(d: SyncDeps) {
       const claimed = await d.link.claim({
         console: { consoleId: req.consoleId, label: req.consoleLabel, contractVersion: req.contractVersion,
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,
-          capabilities, linkRev, ...(req.health ? { health: req.health } : {}) },
+          capabilities, linkRev, ...(req.health && Object.values(req.health).some((v) => v !== undefined) ? { health: req.health } : {}) },
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
       });
       await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
@@ -253,14 +253,15 @@ export function makeSyncService(d: SyncDeps) {
       return { contractVersion: LINK_CONTRACT_VERSION, names: [...new Set(names)] };
     },
 
-    /** Rev 32 (A-?3): one entry per sent intakeText (the app's own parent text): the step-1 row from its key and the site day it was sent.
+    /** Rev 32: one entry per sent intakeText (the app's own parent text): the step-1 row from its key and the site day it was sent.
      *  The window is the outbox as it stands (intake rows are deleted after 14 days); newest first, capped at 200. Ids and days only. */
     async texts(body: unknown): Promise<z.infer<typeof TextsResponse>> {
       parseBody(TextsRequest, body);
       const tz = (await d.settings.getSettings()).ministryConfig.structure.timeZone;
       const out: { row: string; at: number }[] = [];
       for (const r of await d.link.listActions({ types: ['intakeText'], statuses: ['sent'] })) {
-        const row = typeof (r.payload as { key?: unknown }).key === 'string' ? /^complete:parent:(.+)$/.exec((r.payload as { key: string }).key)?.[1] : undefined;
+        const key = (r.payload as { key?: unknown }).key;
+        const row = typeof key === 'string' ? /^complete:parent:(.+)$/.exec(key)?.[1] : undefined;
         const at = r.resultAt ? Date.parse(r.resultAt) : NaN;
         if (row && row.length <= 200 && Number.isFinite(at)) out.push({ row, at }); // malformed key / no result time: skipped, never a 500
       }
