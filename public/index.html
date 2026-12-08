@@ -732,7 +732,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
 .bus-sum{font-size:13.5px;color:var(--ink-2);margin:0 2px 10px}.bus-sum b{color:var(--ink)}.bus-sum-ok{font-size:12.5px;margin-top:2px}
-.bus-sbar{margin:0 0 6px}.bus-subtog{margin:0 0 8px}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
+.bus-sbar{margin:0 0 6px}.bus-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}.bus-bar .btn{flex:1 1 auto}.bus-bar-fill{flex:2 1 160px!important}.bus-bar .btn.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent)}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
 .bus-ldr{font-size:12.5px;color:var(--ink-2);margin:2px 0 0 18px}.bus-noldr{color:var(--warn)}.bus-wrow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
 .bus-wchip{display:inline-flex;align-items:center;gap:3px;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}.bus-wchip .ic-s{width:13px;height:13px}
 .bus-kchips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0 0}.bus-kchip{font:inherit;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 9px;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -827,8 +827,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-ac-list:empty{display:none}
 .li.bus-ac-item{width:100%;text-align:left;font-size:13px;gap:8px;min-height:44px}
 .li.bus-ac-item .li-body{white-space:normal;word-break:break-word}
-.bus-undo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;
-  background:var(--navy);color:#fff;border-radius:var(--r-sm);padding:6px 6px 6px 14px;font-size:13px}
 /* ── R3: Route analysis — map above the list on phones, beside it at ≥768px ── */
 .bus-an{display:grid;gap:12px}
 @media(min-width:1024px){.bus-an{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.an-mapcol{position:sticky;top:12px}}
@@ -875,8 +873,6 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .mo-box:has(.sbar input:focus) > .bus-sheet-actions{position:static;box-shadow:none}
 .mo-box > .bus-sheet-actions{margin-top:12px}
 /* I11 Bus Lock: checkbox in an Assign car header */
-.bus-lock-chk{display:flex;align-items:center;gap:4px;font-size:13px;min-height:40px;padding:0 4px;cursor:pointer}
-.bus-lock-chk input{width:20px;height:20px}
 /* ── END BUS MODULE CSS ── */
 /* LINK CSS (Elvanto link screens; no gender colours anywhere) */
 /* L3 DS-X5/DS-Q6: the one status line, a dot and text. wait / send (dot pulses) / ok / bad (a button when it retries). */
@@ -4503,7 +4499,7 @@ function _sessionDrop() {
 function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
-  /*BUS-HOOK*/ BUS.gen++; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
+  /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
   BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.ocDraft = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.lift = { day: null, ids: null, wait: [] };
   BUS.tab = null; BUS.iamAsked = false;
 }
@@ -17622,8 +17618,7 @@ function _busBoardHtml() {
   const cars = (v.vehicles || []).filter((rv) => rv.running && (v.busCharter || rv.kind !== 'bus'));
   const need = riders.filter((r) => !r.runVehicleId || !cars.some((rv) => rv.id === r.runVehicleId));
   const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs)).join('');
-  const sub = riders.length ? `<button type="button" class="btn btn-ghost btn-sm bus-subtog" aria-pressed="${suburbs}" onclick="busToggleSuburbs()">${suburbs ? 'Hide suburbs' : 'Show suburbs'}</button>` : '';
-  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}${sub}<div class="bus-board">${blocks}</div>`;
+  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${_busBarHtml(v, suburbs)}`;
 }
 // BB-6: tapping a chip opens the move tray: one button per running car, a full car greyed, "Needs a car" last. Ids only go through onclick.
 function busChipTap(riderId) {
@@ -17639,6 +17634,44 @@ function busChipTap(riderId) {
   modal(`<div class="mo-title">Move ${esc(_busShortName(r.name))}${where} to:</div>${rows}
     ${r.runVehicleId ? `<button type="button" class="li bus-move" onclick="busMove('${riderId}',null)"><span class="li-body">Needs a car</span></button>` : ''}
     <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button></div>`);
+}
+// BB-8: the sticky bar. N on Fill is the server's v.fillable (0 = disabled; always 0 on a past night). The Suburbs toggle lives here (per device).
+function _busBarHtml(v, suburbs) {
+  const ro = !!v.run.readOnly, n = ro || BUS.filling ? 0 : (v.fillable || 0);
+  return `<div class="bus-bar"><button type="button" class="btn btn-primary btn-sm bus-bar-fill" ${n ? '' : 'disabled'} onclick="busFill()">Fill empty seats (${n})</button>
+    <button type="button" class="btn btn-secondary btn-sm" ${ro ? 'disabled' : ''} onclick="busSuggest()">Suggest moves</button>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="busMap()">Map</button>
+    <button type="button" class="btn btn-secondary btn-sm${suburbs ? ' on' : ''}" aria-pressed="${suburbs}" onclick="busToggleSuburbs()">Suburbs</button></div>`;
+}
+// FL-1/FL-2: Fill places the waiting students into free seats. "3 placed" with Undo (the server keeps 2 minutes of undo).
+async function busFill() {
+  if (BUS.filling || _busBlockWrite()) return;
+  BUS.filling = true; renderBus();
+  try {
+    const res = await _busSend('POST', '/bus/run/fill', {});
+    const n = res && res.placed || 0;
+    if (n) toast(`${n} placed`, { action: { label: 'Undo', onclick: 'busUndo()' } }); else toast('No one could be placed');
+  } catch (e) { toastErr(e.message); }
+  finally { BUS.filling = false; if (S.page === 'bus') renderBus(); }
+}
+async function busUndo() { try { await _busSend('POST', '/bus/run/undo'); toast('Undone'); } catch (e) { toastErr(e.message); } }
+function busSuggest() { toast('Suggest moves is coming'); } // A-20 replaces it
+// BB-8: Map. Open to every login. <img> cannot send the bearer token and the CSP allows data: (not blob:), so the bytes are fetched
+// and handed to the image as a data: URL. The Google key never reaches the browser.
+async function _busFetchMap() {
+  const res = await fetch('/bus/analysis/map?' + _busQs(), { headers: API.token ? { Authorization: 'Bearer ' + API.token } : {}, signal: AbortSignal.timeout(20000) });
+  if (res.status === 401) { _handleAuthExpired(); throw new Error('Session expired'); }
+  if (!res.ok) throw new Error('Map unavailable');
+  const blob = await res.blob();
+  return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
+}
+async function busMap() {
+  modal(`<div class="mo-title">Map</div><div id="bus-map" class="an-map an-map-empty">Loading map…</div>
+    <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
+  let u = '';
+  try { u = await _busFetchMap(); } catch (e) { u = ''; }
+  const el = document.getElementById('bus-map'); if (!el) return;
+  el.outerHTML = u ? `<img class="an-map" src="${esc(u)}" alt="Map of tonight's cars">` : `<div class="an-map an-map-empty">Map unavailable</div>`;
 }
 function busCarSheet() { busEditVehicle(null); } // A-21 replaces it with the Add a car sheet
 // BB-1/BB-12: "I'm driving tonight" asks which car, then puts "I am" on it as a leader. Unset "I am": the name pick first.
@@ -18402,33 +18435,6 @@ function _busMapsLinks(stops, church, car, churchPlaceId, fromHere) {
   });
 }
 
-// Routes page: per-car route preview, reusing My car's own _busMapsLinks helper. The Routes
-// view itself has no churchAddress/churchPlaceId — BUS.myCar carries it (busRefresh() always
-// fetches /bus/my-car alongside /bus/run), so it's already warm by the time this tab renders.
-function busOpenCarRoute(runVehicleId) {
-  const v = BUS.view, rv = v.vehicles.find((x) => x.id === runVehicleId);
-  if (!rv) return;
-  // Task 1: BUS.myCar still being null just means it hasn't loaded yet (busRefresh() always
-  // fetches it alongside /bus/run) — don't tell the leader to go fix a setting that's
-  // actually fine. Only say "set the church address" once it HAS loaded and is genuinely empty.
-  if (!BUS.myCar) { toast('Still loading — try again in a moment'); return; }
-  const church = BUS.myCar.churchAddress;
-  if (!church) { toast(S.user && S.user.role === 'admin' ? 'Set the church address in Bus settings' : 'Ask an admin to set the church address'); return; }
-  const stops = v.riders.filter((r) => r.runVehicleId === runVehicleId).sort((a, b) => (a.stopOrder ?? 0) - (b.stopOrder ?? 0));
-  if (!stops.length) return;
-  const links = _busMapsLinks(stops, church, rv, BUS.myCar.churchPlaceId);
-  if (links.length === 1) { window.open(links[0].url, '_blank', 'noopener'); return; }
-  // Task 1: a plain wrapper div, not bare siblings of .mo-box — the app-wide sticky rule
-  // `.mo-box > .btn-primary.btn-full` only matches a DIRECT child, so without the wrapper
-  // every link here (>9 stops = 2+ links) stuck to the bottom on top of each other.
-  modal(`<div class="mo-title">${esc(rv.name)} route</div>
-    <div>${links.map((l) => `<a class="btn btn-primary btn-full" style="margin-bottom:8px" href="${l.url}" target="_blank" rel="noopener">${icS('map')} ${esc(l.label)}</a>`).join('')}</div>`);
-}
-// I11: Lock per car per night. The run-vehicle id comes from data-rv (no person id in the handler).
-function busLockCar(el) {
-  if (_busBlockWrite()) { el.checked = !el.checked; return; }
-  busRunVeh(el.dataset.rv, { locked: el.checked });
-}
 async function busRunVeh(id, patch) { try { await _busSend('PATCH', '/bus/run/vehicles/' + id, patch); } catch (e) { toastErr(e.message); busRefresh(); } }
 // Task 2: turning a running car off would otherwise silently bounce its riders back to
 // Unassigned — confirm first when it actually has riders, reusing .mo-actions. Re-checks the
@@ -18668,31 +18674,9 @@ async function busRemoveOwnCarFor(runVehicleId) {
   catch (e) { toastErr(e.message); }
 }
 
-function busMoveSheet(riderId) {
-  const v = BUS.view, r = v.riders.find((x) => x.id === riderId);
-  const rows = v.vehicles.filter((x) => x.running).map((x) => {
-    const n = v.riders.filter((y) => y.runVehicleId === x.id && y.id !== riderId).length, left = x.capacity - n;
-    const isBus = x.kind === 'bus'; // BUS-2: a bus is never full (over capacity = warning) and has no gender rule
-    const genderOk = isBus || !r.gender || x.eligibility[r.gender];
-    const why = isBus ? (left <= 0 ? 'Over capacity' : `${left} left`) : left <= 0 ? 'full' : !genderOk ? (r.gender === 'female' ? 'Boys only' : 'Girls only') : `${left} left`;
-    // Girl into a car with no female leader: first tap arms (warning only, placement still allowed).
-    const warn = !isBus && r.gender === 'female' && !x.eligibility.female && left > 0;
-    return `<button class="li bus-move" ${left <= 0 && !isBus ? 'disabled' : ''} onclick="${warn ? `busMoveArm(this,'${riderId}','${x.id}')` : `busMove('${riderId}','${x.id}')`}">
-      <span class="car-dot" style="background:${_busCarColour(x.colourIndex)}"></span><span class="li-body">${esc(x.name)}</span>
-      <span class="chip ${!genderOk && left > 0 ? 'c-warn' : 'c-neutral'}">${why}</span></button>`;
-  }).join('');
-  modal(`<div class="mo-title">Move ${esc(r.name)} to…</div>${rows}
-    <button class="li bus-move" onclick="busMove('${riderId}',null)"><span class="li-body">Unassigned</span></button>
-    ${r.pinned ? `<button class="li bus-move" onclick="busUnpin('${riderId}')"><span class="li-body">Unpin — let Generate place them</span></button>` : ''}`);
-}
 // Clears any now-stale route minutes (the server doesn't re-time a car just because one
 // rider moved) for both the car the rider left and the car they landed in.
 function _busClearRouteMin(oldId, newId) { delete BUS.routeMin[oldId]; delete BUS.routeMin[newId]; }
-function busMoveArm(btn, riderId, runVehicleId) {
-  if (btn.dataset.armed === '1') return busMove(riderId, runVehicleId);
-  btn.dataset.armed = '1';
-  btn.querySelector('.chip').textContent = 'No female leader — tap again to place anyway';
-}
 async function busMove(riderId, runVehicleId) {
   const oldId = (BUS.view.riders.find((x) => x.id === riderId) || {}).runVehicleId;
   try {
@@ -18701,12 +18685,7 @@ async function busMove(riderId, runVehicleId) {
     if (res && res.reordered === false) toast("Moved — couldn't re-optimise the route (Google unreachable). Use Optimise route on My car.");
   } catch (e) { toastErr(e.message); }
 }
-async function busUnpin(riderId) {
-  const carId = (BUS.view.riders.find((x) => x.id === riderId) || {}).runVehicleId;
-  try { await _busSend('POST', '/bus/riders/' + riderId + '/move', { unpin: true }); _busClearRouteMin(carId, carId); closeModal(); } catch (e) { toastErr(e.message); }
-}
 
-function _busFitCount(v) { return v.riders.filter((r) => !r.runVehicleId && !r.pinned && r.placeId).length; }
 function _busLockedBy(v, nowMs, generating) {
   const until = v.run.lockUntil ? Date.parse(v.run.lockUntil) : 0;
   return !generating && v.run.lockBy && until > nowMs ? v.run.lockBy : null;
@@ -18715,109 +18694,7 @@ function _busLockedBy(v, nowMs, generating) {
 // search/Past riders stay visible and browsable; only the actual save calls below check this.
 function _busGenLocked() { return !!(BUS.view && (BUS.generating || _busLockedBy(BUS.view, Date.now(), BUS.generating))); }
 function _busBlockWrite() { if (_busGenLocked()) { toast('Routes are being generated — try again in a moment'); return true; } return false; }
-function _busRoutesHead() {
-  const v = BUS.view;
-  if (v.run.readOnly || !v.canCoordinate || !v.riders.length) return '';
-  const lock = _busLockedBy(v, Date.now(), BUS.generating), busy = !!lock || BUS.generating;
-  const fleet = new Set(v.vehicles.filter((x) => x.running && x.vehicleId).map((x) => x.id));
-  const anyPlaced = v.riders.some((r) => r.runVehicleId && fleet.has(r.runVehicleId));
-  const fitN = _busFitCount(v);
-  const label = BUS.generating ? 'Working out routes…' : !anyPlaced ? 'Generate routes' : `Fit in ${fitN} waiting rider${fitN === 1 ? '' : 's'}`;
-  const primary = (!anyPlaced || fitN || BUS.generating)
-    ? `<button class="btn btn-primary" ${busy ? 'disabled' : ''} onclick="busGenerate('${anyPlaced ? 'fit' : 'all'}')">${icS('route')} ${label}</button>`
-    : '<span style="flex:1"></span>';
-  const kebab = anyPlaced ? `<button class="btn-icon" aria-label="More route options" ${busy ? 'disabled' : ''} onclick="busRoutesMenu()">${icN('kebab')}</button>` : '';
-  const unBtn = anyPlaced ? `<button class="btn btn-secondary btn-sm" ${busy ? 'disabled' : ''} onclick="busUnassignAllSheet()">Unassign all</button>` : '';
-  return `${lock ? `<div class="alert al-warn bus-lock">${icS('alert')} ${esc(lock)} is generating routes…</div>` : ''}<div class="bus-gen">${primary}${unBtn}${kebab}</div>`;
-}
-function busUnassignAllSheet() {
-  modal(`<div class="mo-title">Unassign everyone?</div>
-    <div class="card-sub" style="margin-bottom:14px">Everyone except pinned riders, locked cars and leaders' own cars goes back to Unassigned. You can undo for 2 minutes.</div>
-    <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-    <button class="btn btn-primary" onclick="busUnassignAll()">Unassign all</button></div>`);
-}
-async function busUnassignAll() {
-  if (_busBlockWrite()) return;
-  closeModal();
-  try { const r = await _busSend('POST', '/bus/run/unassign-all'); BUS.routeMin = {}; toast(r.unassigned ? `${r.unassigned} unassigned` : 'No one to unassign'); }
-  catch (e) { toastErr(e.message); }
-}
-function busRoutesMenu() {
-  modal(`<div class="mo-title">Re-generate all routes?</div>
-    <div class="card-sub" style="margin-bottom:14px">Everyone except pinned riders and locked cars is re-planned. You can undo for 2 minutes.</div>
-    <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-    <button class="btn btn-primary" onclick="busGenerate('all')">Re-generate all</button></div>`);
-}
-async function busGenerate(mode) {
-  if (BUS.generating) return;
-  closeModal();
-  BUS.generating = true; renderBus();
-  try {
-    const res = await API.post('/bus/run/generate?' + _busQs(), { mode }, 59000); // Vercel maxDuration 60 s
-    BUS.routeMin = res.routeMin || {};
-    const notes = [res.unassigned ? `${res.unassigned} still unassigned` : '', res.noAddressPin ? `${res.noAddressPin} need a map pin` : '',
-      res.noFemaleLeader ? `${res.noFemaleLeader} ${res.noFemaleLeader === 1 ? 'girl needs' : 'girls need'} a car with a female leader` : ''].filter(Boolean);
-    toast(notes.length ? notes.join(' · ') : 'Routes ready', 4000);
-  } catch (e) { toastErr(e.message || 'Could not work out routes', 6000); }
-  finally { BUS.generating = false; await busRefresh(); }
-}
-function _busUndoBar() {
-  const v = BUS.view;
-  if (v.run.readOnly || !v.canCoordinate || !v.run.undoUntil || Date.parse(v.run.undoUntil) <= Date.now()) return '';
-  const locked = !!_busLockedBy(v, Date.now(), BUS.generating); // Task 5: disabled while another device holds the lock
-  return `<div class="bus-undo" role="status"><span>Routes updated</span><button class="btn btn-secondary btn-sm" ${locked ? 'disabled' : ''} onclick="busUndo()">Undo</button></div>`;
-}
-async function busUndo() { try { await _busSend('POST', '/bus/run/undo'); BUS.routeMin = {}; toast('Undone'); } catch (e) { toastErr(e.message); } }
 
-function _busRoutesHtml() {
-  const v = BUS.view;
-  const ro = v.run.readOnly || !v.canCoordinate; // non-coordinators see Assign read-only (2026-10-15)
-  const unassigned = v.riders.filter((r) => !r.runVehicleId);
-  const unRows = unassigned.map((r) => `<div class="route-row">
-    <div class="route-main"><div class="route-name">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)} ${r.pinned ? _busPinnedIcon() : ''}</div>
-      <div class="route-sub">${esc(_busSuburb(r.address))} ${_busPinChip(r)}</div>${_busChipRow(r)}</div>
-    ${ro ? '' : `${r.placeId ? '' : `<button class="btn btn-secondary btn-sm" onclick="busEditRider('${r.id}')">Fix address</button>`}
-      <button class="btn btn-secondary btn-sm" onclick="busMoveSheet('${r.id}')">Move</button>`}
-  </div>`).join('');
-  const unHead = unassigned.length
-    ? `<span class="card-title" style="display:flex;align-items:center;gap:6px"><span class="chip c-warn">${icS('alert')} Unassigned (${unassigned.length})</span></span>`
-    : `<span class="card-title" style="display:flex;align-items:center;gap:6px;color:var(--ok)">${icS('check')} Unassigned (0) · All placed</span>`;
-  const carCards = v.vehicles.filter((rv) => rv.running).map((rv) => {
-    const riders = v.riders.filter((r) => r.runVehicleId === rv.id).sort((a, b) => (a.stopOrder ?? 0) - (b.stopOrder ?? 0));
-    const min = BUS.routeMin[rv.id];
-    const isBus = rv.kind === 'bus', over = riders.length - rv.capacity; // BUS-2: no gender rule, no stop order, no Lock
-    const busChips = isBus ? _busBusChips(over) : '';
-    const warn = !riders.length || isBus ? '' : rv.eligibility.unknown ? `<span class="chip c-warn">${icS('alert')} Leader gender unknown</span>`
-      : riders.some((r) => r.gender && !rv.eligibility[r.gender]) ? `<span class="chip c-warn">${icS('alert')} Gender mismatch</span>` : '';
-    // Owner rule (2026-10): a girl may only be auto-placed with ≥1 female leader on the
-    // car. Server-computed per car (rv.needsFemaleLeader) — true when the car holds a
-    // girl rider and no female leader. Replaces the old client-side "Only 1 girl" chip.
-    const needsFemaleLeaderChip = !isBus && rv.needsFemaleLeader ? `<span class="chip c-warn">${icS('alert')} No female leader</span>` : '';
-    const rows = riders.map((r, i) => `<div class="route-row${ro ? '' : ' clickable'}"${ro ? '' : ` onclick="busMoveSheet('${r.id}')"`}>
-      ${isBus ? '' : `<div class="stop-num">${i + 1}</div>`}
-      <div class="route-main"><div class="route-name">${esc(r.name)} ${r.pinned && !isBus ? _busPinnedIcon() : ''}</div>
-      <div class="route-sub">${esc(_busWhere(r))} ${_busPinChip(r)}</div>${_busChipRow(r)}</div>
-    </div>`).join('');
-    // Route preview: reuses the same _busMapsLinks helper My car uses. Hidden for an empty car.
-    const routeBtn = riders.length ? `<button class="btn-icon" aria-label="Route for ${esc(rv.name)}" onclick="event.stopPropagation();busOpenCarRoute('${rv.id}')">${icS('map')}</button>` : '';
-    // I11: Lock (fleet cars only; own cars are already left alone). Coordinators tick it; read-only viewers see a chip.
-    const lockCtl = !rv.vehicleId || isBus ? '' : ro ? (rv.locked ? `<span class="chip c-neutral">${icS('lock')} Locked</span>` : '')
-      : `<label class="bus-lock-chk" onclick="event.stopPropagation()"><input type="checkbox"${rv.locked ? ' checked' : ''} aria-label="Lock ${esc(rv.name)}" title="Generate and Unassign all leave this car alone" onchange="busLockCar(this)" data-rv="${esc(rv.id)}"> Lock</label>`;
-    return `<div class="card drop open">
-      <div class="drop-head" onclick="this.parentElement.classList.toggle('open')">
-        <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="car-dot" style="background:${_busCarColour(rv.colourIndex)}"></span>
-        <span class="card-title">${esc(rv.name)} · ${riders.length}/${rv.capacity}${min != null ? ` · ${min} min drive` : ''}</span>${rv.leaderNames.map((n) => `<span class="chip c-neutral">${icS('users')} ${esc(n)}</span>`).join('')}${busChips}${warn}${needsFemaleLeaderChip}</span>
-        <span style="display:flex;align-items:center;gap:4px;flex-shrink:0">${lockCtl}${routeBtn}<span class="drop-chev">${icS('chevr')}</span></span>
-      </div>
-      <div class="drop-body" style="margin-top:8px">${rows || '<div class="card-sub">No riders assigned.</div>'}</div>
-    </div>`;
-  }).join('');
-  return `${_busRoutesHead()}${_busUndoBar()}<div class="card drop open">
-    <div class="drop-head" onclick="this.parentElement.classList.toggle('open')">${unHead}<span class="drop-chev">${icS('chevr')}</span></div>
-    <div class="drop-body" style="margin-top:8px">${unRows || '<div class="card-sub">All placed — no action needed.</div>'}</div>
-  </div>
-  <div class="bus-routes">${carCards}</div>`;
-}
 
 // The sheet's in-progress draft lives in BUS.ocDraft, not BUS.myCar (a background refresh replaces
 // BUS.myCar, which would drop queued riders while the address picker is open). keep=true when
@@ -19292,83 +19169,6 @@ function _busEmcCarDetails() {
   busOwnCarSheet(true);
 }
 
-// ── Route analysis (R3, oversight/admin) ──
-async function busOpenAnalysis() {
-  BUS.tab = 'analysis'; BUS.analysis = null; BUS.analysisErr = ''; BUS.mapUrl = null;
-  renderBus();
-  try { BUS.analysis = await _busGet('/bus/analysis'); }
-  catch (e) { BUS.analysisErr = e.message || 'Could not work out routes'; }
-  if (S.page === 'bus' && BUS.tab === 'analysis') renderBus();
-  if (BUS.analysis && BUS.analysis.cars.length) _busLoadMap(); // VA-B1: no church or nobody placed: no map request
-}
-// <img> cannot send the bearer token and the CSP allows data: (not blob:), so fetch the bytes
-// and hand the image a data: URL. The Google key never reaches the browser.
-async function _busLoadMap() {
-  try {
-    const res = await fetch('/bus/analysis/map?' + _busQs(), { headers: API.token ? { Authorization: 'Bearer ' + API.token } : {}, signal: AbortSignal.timeout(20000) });
-    if (res.status === 401) { _handleAuthExpired(); throw new Error('Session expired'); }
-    if (!res.ok) throw new Error('Map unavailable');
-    const blob = await res.blob();
-    BUS.mapUrl = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
-  } catch { BUS.mapUrl = ''; }
-  if (S.page === 'bus' && BUS.tab === 'analysis') renderBus();
-}
-function _busExtraLine(x) {
-  return `+${x.count} car${x.count === 1 ? '' : 's'}, ${x.seats} seats: longest drive ${x.after.longestMin} min (now ${x.before.longestMin}) · unassigned ${x.after.unassigned} (now ${x.before.unassigned})`;
-}
-function _busExtraCarsHtml(x) {
-  if (!x.cars.length) return '';
-  const rows = x.cars.map((c) => `<details class="an-extra-car">
-    <summary>${esc(c.label)}${c.extra ? ' <span class="chip c-accent">Extra</span>' : ''} · ${c.riders} rider${c.riders === 1 ? '' : 's'} · ${c.driveMinutes} min drive · finish ~${esc(c.finishAt)} (drive time)</summary>
-    ${c.stops.map((s, i) => `<div class="an-row"><div class="an-name">${i + 1}. ${esc(s.name)}</div><div class="an-val">${esc(s.suburb)}</div><div class="an-val">${esc(s.arriveAt)}</div></div>`).join('')}
-  </details>`).join('');
-  return `${rows}<div class="card-sub" style="margin-top:4px">Extra cars assume a female leader. Times are drive time only — allow about 1 min per drop-off.</div>`;
-}
-async function busTryCars(count) {
-  const seats = Number((document.getElementById('an-seats') || {}).value) || 8;
-  BUS.extraSeats = seats; BUS.trying = true; renderBus();
-  try {
-    const res = await API.post('/bus/analysis/extra-cars?' + _busQs(), { count, seats }, 30000);
-    BUS.extra = [res, ...(BUS.extra || [])].slice(0, 4);
-  } catch (e) { toastErr(e.message || 'Could not try that', 4000); }
-  finally { BUS.trying = false; if (S.page === 'bus' && BUS.tab === 'analysis') renderBus(); }
-}
-function _busAnalysisHtml() {
-  // Task 8: a quick way back to Routes without using the tab bar.
-  const back = `<div style="margin-bottom:10px"><a class="bus-hit" onclick="BUS.tab='routes';renderBus()" style="color:var(--accent);cursor:pointer;font-size:var(--f-13)">‹ Back to Assign</a></div>`;
-  if (BUS.analysisErr) return `${back}<div class="alert al-warn">${icS('alert')} ${esc(BUS.analysisErr)}</div>`;
-  const a = BUS.analysis;
-  if (!a) return `${back}<div class="card-sub">Working out routes…</div>`;
-  if (a.setup === 'church') return `${back}<div class="alert al-warn">${S.user && S.user.role === 'admin' ? 'Set the church address in Bus settings' : 'Ask an admin to set the church address'}</div>`;
-  const stale = a.version !== BUS.version
-    ? `<div class="alert al-warn bus-lock">${icS('alert')} Routes have changed since this was worked out. <button class="btn btn-secondary btn-sm" onclick="busOpenAnalysis()">Refresh</button></div>` : '';
-  if (!a.cars.length) return `${back}${stale}<div class="card-sub">No routes yet. Place riders in Assign first.</div>`;
-  const max = Math.max(1, ...a.cars.flatMap((c) => c.riders.map((r) => r.detourMin)));
-  const cars = a.cars.map((c) => `<div class="card">
-    <div class="card-title" style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span class="car-dot" style="background:${_busCarColour(c.colourIndex)}"></span>${esc(c.name)} · ${c.routeMin} min drive</div>
-    ${c.riders.map((r) => `<div class="an-row">
-      <div class="an-name">${r.stop}. ${esc(r.name)}</div>
-      <div class="an-bar"><span class="${r.flagged ? 'warn' : ''}" style="width:${Math.round((r.detourMin / max) * 100)}%"></span></div>
-      <div class="an-val${r.flagged ? ' warn' : ''}">${r.flagged ? icS('alert') : ''}+${r.detourMin} min</div></div>`).join('')}
-  </div>`).join('');
-  const map = BUS.mapUrl === null ? `<div class="an-map an-map-empty">Loading map…</div>`
-    : BUS.mapUrl ? `<img class="an-map" src="${esc(BUS.mapUrl)}" alt="Map of tonight's routes">` : `<div class="an-map an-map-empty">Map unavailable</div>`;
-  const tries = (BUS.extra || []).map((x) => `<div class="an-line">${esc(_busExtraLine(x))}${_busExtraCarsHtml(x)}</div>`).join('');
-  return `${back}${stale}<div class="bus-an">
-    <div class="an-mapcol">${map}</div>
-    <div>
-      <div class="card-sub" style="margin-bottom:10px">Longest drive ${a.longestMin} min · total drive ${a.totalMin} min${a.unassigned ? ` · ${a.unassigned} unassigned` : ''}.
-        Amber = a detour of ${a.detourMin}+ min or ${a.detourPct}%+ of the car's time.</div>
-      ${cars}
-      <div class="card"><div class="card-title">Try more cars</div>
-        <div class="an-try"><label class="fl" for="an-seats" style="margin:0">Seats each</label>
-          <input class="fi" id="an-seats" type="number" min="3" max="15" value="${esc(BUS.extraSeats || 8)}">
-          <button class="btn btn-secondary btn-sm" ${BUS.trying ? 'disabled' : ''} onclick="busTryCars(1)">Try +1 car</button>
-          <button class="btn btn-secondary btn-sm" ${BUS.trying ? 'disabled' : ''} onclick="busTryCars(2)">Try +2 cars</button></div>
-        ${tries}</div>
-    </div></div>`;
-}
-
 // ── Past nights (history page, 2026-10-09) ──
 // GET /bus/history: { canEdit, nights, rides }. Cached in BUS.hist; refetched when the page opens and after an edit.
 function _busHDate(iso, long) {
@@ -19456,7 +19256,7 @@ function _busFormsListHtml() {
     + `<div class="lk-d">${esc('Filled in ' + fmtDay(r.submittedAt))}</div></div>`).join('');
 }
 function _busFormsHtml() {
-  let back = `<div style="margin-bottom:10px"><button type="button" class="btn btn-ghost btn-sm" style="color:var(--accent);padding-left:0" onclick="BUS.tab='routes';renderBus()">${icS('chevl')} Back</button></div>`;
+  let back = `<div style="margin-bottom:10px"><button type="button" class="btn btn-ghost btn-sm" style="color:var(--accent);padding-left:0" onclick="BUS.tab='board';renderBus()">${icS('chevl')} Back</button></div>`;
   // Modular setup: with Intakes off the Consents hub has no More entry, so the admin reaches it from here.
   const hub = _hubModuleOn() && !_ikModuleOn() ? `<button type="button" class="btn btn-secondary btn-full" style="justify-content:space-between;margin-bottom:10px" onclick="go('link-intake')"><span>Consents: link forms to students</span><span aria-hidden="true">›</span></button>` : '';
   back += hub;
@@ -19467,7 +19267,7 @@ function _busFormsHtml() {
     + `<div id="bus-forms-list">${_busFormsListHtml()}</div>`;
 }
 function _busHistHtml() {
-  const back = `<div style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px"><a class="bus-hit" onclick="BUS.tab='routes';renderBus()" style="color:var(--accent);cursor:pointer;font-size:var(--f-13)">‹ Back to Assign</a>
+  const back = `<div style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px"><a class="bus-hit" onclick="BUS.tab='board';renderBus()" style="color:var(--accent);cursor:pointer;font-size:var(--f-13)">‹ Back to Board</a>
     ${BUS.hist && BUS.hist.nights.length ? `<button class="btn btn-secondary btn-sm" onclick="busExportHist()">Export</button>` : ''}</div>`;
   if (BUS.histErr && !BUS.hist) return `${back}<div class="alert al-warn">${icS('alert')} ${esc(BUS.histErr)}</div>`;
   const h = BUS.hist;
