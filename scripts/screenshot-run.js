@@ -1,6 +1,6 @@
 // Screenshot run + layout lint (layout round, Dec 2026; cut down from the camp app's). One memory-mode instance of THIS
-// worktree (--port=4296|4297|4298, default 4296; never 4300/4310), admin login (--login=admin|qo), widths 390,430 (--widths=390,430,820,1280).
-// node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width] [--port=N] [--login=admin|qo] [--widths=a,b]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
+// worktree (port 4296), admin login (--login=admin|qo), widths 390,430 (--widths=390,430,820,1280).
+// node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width] [--login=admin|qo] [--widths=a,b]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
 // Files: <screen>-<width>.png, index.json, layout-lint.json. The server is stopped by PID at the end / on error.
 // Hard data is fictional (Sample, Dummyton, Codeman), memory mode only, added through the API after login.
 process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || 'C:/Users/ThomasPC/AppData/Local/ms-playwright';
@@ -15,8 +15,7 @@ const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const OUT = (args.find((a) => !a.startsWith('--')) || 'C:/Users/ThomasPC/wt/ys-layout-shots/after/').replace(/\\/g, '/').replace(/\/?$/, '/');
 const argOf = (n) => (args.find((a) => a.startsWith('--' + n + '=')) || '').slice(n.length + 3);
-const PORT = Number(argOf('port')) || 4296, B = `http://127.0.0.1:${PORT}`;
-if (PORT < 4296 || PORT > 4298) throw new Error('--port must be 4296, 4297 or 4298');
+const PORT = 4296, B = `http://127.0.0.1:${PORT}`;
 const LOGIN = argOf('login') || 'admin';
 if (!['admin', 'qo'].includes(LOGIN)) throw new Error('--login must be admin or qo');
 const LOGIN_EMAIL = LOGIN === 'qo' ? 'oversightjuniorgirls' : 'admin'; // the seeded quad oversight demo login (g79), same demo password
@@ -90,14 +89,14 @@ async function seed() {
   return Date.now();
 }
 // Leaders Discipleship (Dec 2026): 8 fictional leaders, two per group, ticked for the admin and for the g79 quad oversight login.
-// ICL = [{ id, name, quad }] for the lanes' seeds. A 60-character unbroken name and a markup name exercise the matrices.
+// ICL = [{ id, name, quad }] for the seeds. A 60-character unbroken name and a markup name exercise the matrices.
 let ICL = [];
 async function seedIdChecks(tok) {
   const spec = [
-    ['Gina Sample', 'female', [9], 'g79'], ['Gwen-Dummyton-Codeman-Sample-Dummyton-Codeman-Sample-Dummyton-Cod', 'female', [8], 'g79'],
+    ['Gina Sample', 'female', [9], 'g79'], ['Ovie-Dummyton-Codeman-Sample-Dummyton-Codeman-Sample-Dummyton-Cod', 'female', [8], 'g79'],
     ['Sam Dummyton', 'male', [9], 'b79'], ['<b>Sample</b> Codeman', 'male', [7], 'b79'],
-    ['Sue Codeman', 'female', [11], 'g1012'], ['Sally Dummyton', 'female', [12], 'g1012'],
-    ['Stan Sample', 'male', [11], 'b1012'], ['Sid Codeman', 'male', [10], 'b1012'],
+    ['Sue Codeman', 'female', [11], 'g1012'], ['Bea Dummyton', 'female', [12], 'g1012'],
+    ['Abe Sample', 'male', [11], 'b1012'], ['Gus Codeman', 'male', [10], 'b1012'],
   ];
   ICL = [];
   for (const [fullName, gender, grades, quad] of spec) {
@@ -110,7 +109,6 @@ async function seedIdChecks(tok) {
   for (const userId of ids) await call('/id-checks/access', 'PUT', { userId, leaderIds: ICL.map((l) => l.id), on: true }, tok);
   console.log(`seed: ${ICL.length} ID Checks leaders ticked for ${ids.length} logins`);
 
-  // IC-DISC-A SEED
   // Five finished checks with gift picks (admin is ticked for all of them), so the editor's Last time line and the Gifts tab have data.
   const PICKS = [[['helps', 'mercy'], ['teaching'], ['prophecy', 'healing']], [['leadership'], ['evangelism', 'faith'], []], [['shepherding'], [], ['tongues']], [['administration', 'giving'], ['wisdom'], ['other']], [['prophecy'], ['intercession'], ['discernment']]];
   const dayAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
@@ -120,19 +118,17 @@ async function seedIdChecks(tok) {
     await call('/id-checks/entries/' + require('crypto').randomUUID(), 'PUT', { leaderId: ICL[i].id, kind: 'check', heldOn: dayAgo(14 + i), finished: true, content: { answers: ans, nextTime: '' } }, tok);
   }
 
-  // ── lane B seed below (three untouched lines between the markers) ──
 
-  // IC-DISC-B SEED
-  // Lifegroups tab (lane B): one group import, 12 lifegroups x 10 Fridays, leaders from ICL tagged "(leader)". Gina ends on 3 misses (flagged);
-  // Sue (Snr girls) also turns up at a Jnr girls group (a visitor under g79); Gwen is the 60-character name; <b>Sample</b> is the markup name.
+  // Lifegroups tab: one group import, 12 lifegroups x 10 Fridays, leaders from ICL tagged "(leader)". Gina ends on 3 misses (flagged);
+  // Sue (Snr girls) also turns up at a Jnr girls group (a visitor under g79); Ovie is the 60-character name; <b>Sample</b> is the markup name.
   {
     const weeks = Array.from({ length: 10 }, (_, i) => new Date(Date.UTC(2026, 2, 6 + 7 * i)).toISOString().slice(0, 10));
     const nm = (q) => (ICL.find((l) => l.name.startsWith(q)) || {}).name;
     const plan = [
-      ['Junior Girls - Sample Alpha', ['Gina', 'Gwen']], ['Junior Girls - Sample Beta', ['Gina', 'Sue']], ['Junior Girls - Sample Gamma', ['Gwen']],
+      ['Junior Girls - Sample Alpha', ['Gina', 'Ovie']], ['Junior Girls - Sample Beta', ['Gina', 'Sue']], ['Junior Girls - Sample Gamma', ['Ovie']],
       ['Junior Guys - Dummyton Alpha', ['Sam', '<b>']], ['Junior Guys - Dummyton Beta', ['Sam']], ['Junior Guys - Dummyton Gamma', ['<b>']],
-      ['Senior Girls - Codeman Alpha', ['Sue', 'Sally']], ['Senior Girls - Codeman Beta', ['Sally']], ['Senior Girls - Codeman Gamma', ['Sue']],
-      ['Senior Guys - Sample Alpha', ['Stan', 'Sid']], ['Senior Guys - Sample Beta', ['Stan']], ['Senior Guys - Sample Gamma', ['Sid']],
+      ['Senior Girls - Codeman Alpha', ['Sue', 'Bea']], ['Senior Girls - Codeman Beta', ['Bea']], ['Senior Girls - Codeman Gamma', ['Sue']],
+      ['Senior Guys - Sample Alpha', ['Abe', 'Gus']], ['Senior Guys - Sample Beta', ['Abe']], ['Senior Guys - Sample Gamma', ['Gus']],
     ];
     const groups = plan.map(([name, who], gi) => ({
       name, meetings: weeks,
@@ -141,7 +137,7 @@ async function seedIdChecks(tok) {
         ...who.map((q, li) => {
           const att = weeks.map((_, wi) => {
             if (q === 'Gina') return wi < 7;                    // last 3 weeks missed: flagged
-            if (q === 'Gwen') return wi % 2 === 0;              // about half
+            if (q === 'Ovie') return wi % 2 === 0;              // about half
             if (q === 'Sue' && gi === 1) return wi % 3 === 0;   // a visitor at a Jnr group, now and then
             if (wi < 2 && li === 1) return null;                // not on the roll for the first two weeks
             return (wi * 3 + gi + li) % 5 !== 0;
@@ -194,13 +190,10 @@ const SCREENS = [
   ['ld-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); }],
   ['ld-lg', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); }],
 
-  // IC-DISC-A SCREENS
   ['ld-editor-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await p.evaluate((id) => _icOpenLeader(id), ICL[0] && ICL[0].id); await p.waitForTimeout(1200); await ev(p, "_icNew('check')"); await p.waitForTimeout(800); await ev(p, "_icPick('gifts01', 'teaching')"); await ev(p, "_icGiftOpen('gifts01')"); await ev(p, "document.getElementById('ic-s-gifts').classList.add('open'); document.getElementById('ic-s-gifts').scrollIntoView()"); }],
   ['ld-gifts-filtered', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); await p.waitForTimeout(800); await ev(p, "_icSetGroup('g79')"); }],
 
-  // ── lane B screens below (three untouched lines between the markers) ──
 
-  // IC-DISC-B SCREENS
   ['ld-lg-visitor', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_IC.group = 'g79'; _icSetTab('lg')"); }],
   ['ld-lg-filtered', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); await p.waitForTimeout(1500); await ev(p, "_icLgBy('leader', _IC.lg.data.leaders[0].leaderId); _icLgSortBy('lowest')"); }],
 

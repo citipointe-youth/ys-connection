@@ -1,7 +1,7 @@
 // Leaders Discipleship T0.1: leaderQuads, initialsOf, and the agreement with leaderInScope (spec 3.4). Fictional names only.
 import { describe, it, expect } from 'vitest';
-import { leaderInScope, leaderQuads } from '../services/access-control';
-import { initialsOf, inScope } from '../services/id-check.service';
+import { inScope, leaderInScope, leaderQuads } from '../services/access-control';
+import { initialsOf } from '../services/id-check.service';
 import { QUADS } from '../core/types/enums';
 import type { Actor } from '../core/entities/user';
 
@@ -24,7 +24,7 @@ describe('initialsOf', () => {
     expect(initialsOf('Sample')).toBe('S');
     expect(initialsOf('  ')).toBe('?');
     expect(initialsOf('')).toBe('?');
-    expect(initialsOf('Anna Bea Codeman')).toBe('AC');
+    expect(initialsOf('Abe Bea Codeman')).toBe('AC');
     expect(initialsOf('anna codeman')).toBe('AC');
   });
 });

@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   InMemoryLeaderRepository, InMemoryUserRepository, InMemoryConnectionRepository, InMemoryStudentRepository,
-  InMemorySettingsRepository,
+  InMemorySettingsRepository, InMemoryLifegroupRepository, InMemoryLifegroupWeekRepository, InMemoryServiceSessionRepository,
+  InMemoryLifegroupLeaderAttendanceRepository,
 } from '../repositories/in-memory/in-memory.repositories';
 import { InMemoryIdCheckRepository } from '../repositories/in-memory/id-checks.repository';
 import { makeIdCheckService, type IdCheckService } from '../services/id-check.service';
@@ -34,7 +35,9 @@ async function refusal(answers: Record<string, unknown>) {
 beforeEach(async () => {
   leaders = new InMemoryLeaderRepository(); users = new InMemoryUserRepository(); settings = new InMemorySettingsRepository();
   repo = new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
-  svc = makeIdCheckService({ repo, leaders, users, connections: new InMemoryConnectionRepository(), students: new InMemoryStudentRepository(), settings, now: () => NOW });
+  svc = makeIdCheckService({ repo, leaders, users, connections: new InMemoryConnectionRepository(), students: new InMemoryStudentRepository(), settings, now: () => NOW,
+    lifegroupLeaderAttendance: new InMemoryLifegroupLeaderAttendanceRepository(), lifegroups: new InMemoryLifegroupRepository(),
+    lifegroupWeeks: new InMemoryLifegroupWeekRepository(), sessions: new InMemoryServiceSessionRepository() });
   admin = actorOf(await addUser('Admin Sample', 'admin'));
   ov = actorOf(await addUser('Ovie Codeman', 'oversight'));
   other = actorOf(await addUser('Ree Dummyton', 'oversight'));

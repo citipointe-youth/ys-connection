@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, quadGenderOf } from './access-control';
+import { assertCan, quadGenderOf, quadGradesOf } from './access-control';
 import { invalidateTrendsCache } from './trends.service';
 import { invalidateLgStatsCache } from './lifegroup-stats.service';
 import { invalidateOverviewCache } from './overview.service';
@@ -703,7 +703,10 @@ export function makeImportService(
             // Accumulate grade focus: a leader appearing in more than one grade's
             // lifegroup gets every grade assigned.
             const grades = lead.grades as unknown as number[];
-            if (gGrade != null && !grades.includes(gGrade)) { grades.push(gGrade); grades.sort((a, b) => a - b); }
+            // A "Junior/Senior Girls" group name has no grade: the quad's bracket stands in so quad oversight still sees the leader (CR1).
+            const add = gGrade != null ? [gGrade] : gQuad ? quadGradesOf(gQuad, settings.ministryConfig.structure) : [];
+            for (const g of add) if (!grades.includes(g)) grades.push(g);
+            grades.sort((a, b) => a - b);
             if (!lead.gender && gGender) lead.gender = gGender;
             leaderMembers.push({ lead, member });
             continue; // leaders are not youth attendees
@@ -735,16 +738,12 @@ export function makeImportService(
         const groupRan = youthMembers.some((m) => m.attendance.some((a) => a === true));
         if (groupRan) {
           for (const { lead, member } of leaderMembers) {
-            const weekMark = new Map<string, boolean>();
             for (let i = 0; i < member.attendance.length; i++) {
               const w = weekOfIdx[i];
               const a = member.attendance[i];
               if (!w || a === null || a === undefined || !weeksRan.has(w)) continue;
-              weekMark.set(w, (weekMark.get(w) ?? false) || a === true); // two meetings in one week bucket: attended if any
-            }
-            for (const [w, att] of weekMark) {
-              const k = `${lead.id}|${lifegroup.id}|${w}`;
-              leaderMarkRows.set(k, { leaderId: lead.id, lifegroupId: lifegroup.id, weekStart: w, attended: (leaderMarkRows.get(k)?.attended ?? false) || att }); // same person tagged twice: OR
+              const k = `${lead.id}|${lifegroup.id}|${w}`; // two meetings in one week bucket, or the same person tagged twice: attended if any
+              leaderMarkRows.set(k, { leaderId: lead.id, lifegroupId: lifegroup.id, weekStart: w, attended: (leaderMarkRows.get(k)?.attended ?? false) || a === true });
             }
           }
         }

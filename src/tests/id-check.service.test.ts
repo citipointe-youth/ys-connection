@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   InMemoryLeaderRepository, InMemoryUserRepository, InMemoryConnectionRepository, InMemoryStudentRepository,
-  InMemorySettingsRepository,
+  InMemorySettingsRepository, InMemoryLifegroupRepository, InMemoryLifegroupWeekRepository, InMemoryServiceSessionRepository,
+  InMemoryLifegroupLeaderAttendanceRepository,
 } from '../repositories/in-memory/in-memory.repositories';
 import { InMemoryIdCheckRepository } from '../repositories/in-memory/id-checks.repository';
 import { makeIdCheckService, type IdCheckService } from '../services/id-check.service';
@@ -14,7 +15,7 @@ import type { Student } from '../core/entities/student';
 import { errorResponse } from '../api/middleware/error.middleware';
 
 const NOW = new Date('2026-10-30T02:00:00Z'); // Fri 30 Oct in Brisbane
-const SECRET = 'Sample private note about Dummyton money';
+const SECRET = 'SECRETNOTE-service about Dummyton money';
 const T = '2026-01-01T00:00:00.000Z';
 
 let leaders: InMemoryLeaderRepository, users: InMemoryUserRepository, conns: InMemoryConnectionRepository;
@@ -58,7 +59,9 @@ beforeEach(async () => {
   leaders = new InMemoryLeaderRepository(); users = new InMemoryUserRepository(); conns = new InMemoryConnectionRepository();
   students = new InMemoryStudentRepository(); settings = new InMemorySettingsRepository();
   repo = new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
-  svc = makeIdCheckService({ repo, leaders, users, connections: conns, students, settings, now: () => NOW });
+  svc = makeIdCheckService({ repo, leaders, users, connections: conns, students, settings, now: () => NOW,
+    lifegroupLeaderAttendance: new InMemoryLifegroupLeaderAttendanceRepository(), lifegroups: new InMemoryLifegroupRepository(),
+    lifegroupWeeks: new InMemoryLifegroupWeekRepository(), sessions: new InMemoryServiceSessionRepository() });
   admin = actorOf(await addUser('Admin Sample', 'admin'));
   ov1 = actorOf(await addUser('Ovie Codeman', 'oversight'));
   ov2 = actorOf(await addUser('Ree Dummyton', 'oversight'));
@@ -117,7 +120,7 @@ describe('tick-only access', () => {
     expect(r.rhythm).toEqual({ cycleStart: '2026-07-01', intervalMonths: 6 });
     expect(r.questions.length).toBe(7);
     expect(r.leaders.map((l) => l.name)).toEqual(['Gina Sample', 'Sample Dummyton']);
-    expect(r.leaders[0]).toEqual({ id: girl.id, name: 'Gina Sample', gender: 'female', grades: [8, 9], lastCheckOn: null,
+    expect(r.leaders[0]).toEqual({ id: girl.id, name: 'Gina Sample', gender: 'female', grades: [8, 9], groups: ['g79'], lastCheckOn: null,
       dueOn: '2026-09-01', status: 'overdue', inProgress: null });
   });
 });

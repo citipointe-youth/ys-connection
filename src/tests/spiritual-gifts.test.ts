@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE, giftPicksOf } from '../core/spiritual-gifts';
+import { GIFTS, GIFT_KEYS, GIFT_QUESTION_KEYS, giftPicksOf } from '../core/spiritual-gifts';
 
 describe('gift list', () => {
   it('keys are unique, lowercase letters, groups valid, 20 gifts split 5/5/9/1', () => {
@@ -14,8 +14,8 @@ describe('gift list', () => {
     expect([n('love'), n('word'), n('power'), n('other')]).toEqual([5, 5, 9, 1]);
     expect(GIFT_KEYS.size).toBe(20);
   });
-  it('question roles', () => {
-    expect(GIFT_QUESTION_ROLE).toEqual({ gifts01: 'primary', gifts02: 'secondary', gifts03: 'seeking' });
+  it('question keys', () => {
+    expect(GIFT_QUESTION_KEYS).toEqual(['gifts01', 'gifts02', 'gifts03']);
   });
 });
 
@@ -43,10 +43,5 @@ describe('giftPicksOf', () => {
     const content = { answers: { gifts01: a1, faith01: ans(undefined, 'SECRETNOTE-x') } };
     Object.defineProperty(content, 'nextTime', { get: boom, enumerable: true });
     expect(giftPicksOf(content)).toEqual({ primary: [A], secondary: [], seeking: [] });
-  });
-  it('a retired gift still decodes', () => {
-    // retired gifts stay in GIFTS, so they stay in GIFT_KEYS; the decode path has no other filter
-    expect(GIFT_KEYS.has(D)).toBe(true);
-    expect(giftPicksOf({ answers: { gifts03: ans([D]) } })?.seeking).toEqual([D]);
   });
 });

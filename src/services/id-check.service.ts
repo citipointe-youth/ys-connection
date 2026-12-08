@@ -2,12 +2,12 @@
 // answers 404 the same way, so the API never confirms who has records. Notes never go to any log (a privacy test pins
 // this file), and validation issues are rewritten so they never carry a submitted value.
 import { z } from 'zod';
-import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, isQuadOversight, leaderInScope, leaderQuads, seesAll, type StructureScope } from './access-control';
-import { buildLeaderLifegroups, LgQuery } from './leader-lifegroups';
-import { computeTerms, inRange, saturdayOf } from './terms';
+import { assertCan, can, canSeeIdChecks, inScope, isIdCheckTickTarget, isQuadOversight, leaderQuads, type StructureScope } from './access-control';
+import { buildLeaderLifegroups, LgQuery, type LgReply } from './leader-lifegroups';
+import { computeTerms, inRange, saturdayOf, type Terms } from './terms';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
 import { ID_CHECK_KEYS, ID_CHECK_SECTIONS, type IdCheckSection } from '../core/id-check-questions';
-import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE, type GiftDef } from '../core/spiritual-gifts';
+import { GIFTS, GIFT_KEYS, GIFT_QUESTION_KEYS, type GiftDef } from '../core/spiritual-gifts';
 import type {
   IIdCheckRepository, ILeaderRepository, IUserRepository, IConnectionRepository, IStudentRepository, ISettingsRepository,
   ILifegroupLeaderAttendanceRepository, ILifegroupRepository, ILifegroupWeekRepository, IServiceSessionRepository,
@@ -25,7 +25,7 @@ const Answer = z.object({ asked: z.boolean(), note: z.string().max(4000), picks:
 const picksOk = (answers: Record<string, z.infer<typeof Answer>>): boolean => {
   for (const [k, a] of Object.entries(answers)) {
     if (a.picks === undefined) continue;
-    if (!Object.prototype.hasOwnProperty.call(GIFT_QUESTION_ROLE, k)) return false;
+    if (!GIFT_QUESTION_KEYS.includes(k)) return false;
     if (new Set(a.picks).size !== a.picks.length || !a.picks.every((x) => GIFT_KEYS.has(x))) return false;
   }
   const primary = answers.gifts01?.picks ?? [];
@@ -59,7 +59,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 export type IdCheckListRow = {
   id: string; name: string; gender: string | null; grades: number[]; lastCheckOn: string | null; dueOn: string;
-  status: IdCheckStatus; inProgress: { entryId: string; authorName: string; mine: boolean } | null;
+  status: IdCheckStatus; groups: Quad[]; inProgress: { entryId: string; authorName: string; mine: boolean } | null;
 };
 export type OverviewRow = {
   id: string; name: string; gender: string | null; grades: number[]; groups: Quad[]; ticked: boolean;
@@ -70,12 +70,6 @@ export type GiftLeaderRow = { leaderId: string; primary: string[]; secondary: st
 export type IdCheckGridRow = { id: string; name: string; gender: string | null; grades: number[] };
 
 /** First letter of the first and last word, upper-cased; one letter for one word; '?' for empty. */
-/**
- * The one leader-scope check for the overview, gifts and lifegroups routes (D3, strict quad rule): no `extra`, so no IA-78
- * tick exception, and a cohort-scoped login sees exactly the leaders that show under its quad, whatever genderPolicy says.
- */
-export const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope) =>
-  leaderInScope(a, l, structure) && (seesAll(a) || leaderQuads(l, structure).includes(a.quad as Quad));
 export function initialsOf(displayName: string): string {
   const w = displayName.trim().split(/\s+/).filter(Boolean);
   if (!w.length) return '?';
@@ -94,22 +88,15 @@ export interface IdCheckService {
   archived(a: Actor): Promise<{ name: string; count: number; lastOn: string }[]>;
   archivedDelete(a: Actor, body: unknown): Promise<{ deleted: number }>;
   archivedAttach(a: Actor, body: unknown): Promise<{ moved: number }>;
-
-  // ── IC-GIFTS (lane A) interface ──
-
   gifts(a: Actor): Promise<{ gifts: readonly GiftDef[]; leaders: GiftLeaderRow[] }>;
-
-  // ── IC-LG (lane B) interface ──
-
-  lifegroups(a: Actor, q: unknown): Promise<unknown>;
+  lifegroups(a: Actor, q: unknown): Promise<{ terms: Terms; viewerQuad: Quad | null } & LgReply>;
 }
 
 export function makeIdCheckService(deps: {
   repo: IIdCheckRepository; leaders: ILeaderRepository; users: IUserRepository; connections: IConnectionRepository;
   students: IStudentRepository; settings: ISettingsRepository; now?: () => Date;
-  // Lane B (Lifegroups tab): optional so older constructions compile; lifegroups() answers NotFoundError('Not built yet') when one is missing (the container passes all four).
-  lifegroupLeaderAttendance?: ILifegroupLeaderAttendanceRepository; lifegroups?: ILifegroupRepository;
-  lifegroupWeeks?: ILifegroupWeekRepository; sessions?: IServiceSessionRepository;
+  lifegroupLeaderAttendance: ILifegroupLeaderAttendanceRepository; lifegroups: ILifegroupRepository;
+  lifegroupWeeks: ILifegroupWeekRepository; sessions: IServiceSessionRepository;
 }): IdCheckService {
   const { repo, leaders } = deps;
   const now = deps.now ?? (() => new Date());
@@ -158,48 +145,52 @@ export function makeIdCheckService(deps: {
     return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g) })).filter(({ w }) => inScope(a, w, cfg.structure));
   }
 
+  /** Today in the ministry time zone and the rhythm math of one leader row: shared by the list and the overview so the two screens cannot diverge. */
+  const rhythmFor = (cfg: { structure: StructureScope & { timeZone: string }; idChecks: { cycleStart: string; intervalMonths: number } }) => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: cfg.structure.timeZone }).format(now());
+    const { cycleStart, intervalMonths } = cfg.idChecks;
+    return { today, rhythm: { cycleStart, intervalMonths }, row: (lastOn: string | null) => {
+      const due = dueOn(today, cycleStart, intervalMonths, lastOn);
+      return { lastCheckOn: lastOn, dueOn: due, status: statusOf(today, due, lastOn) };
+    } };
+  };
+
   return {
     async list(a) {
       const cfg = await assertOn();
       assertCan(a, 'idcheck:use');
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: cfg.structure.timeZone }).format(now());
-      const { cycleStart, intervalMonths } = cfg.idChecks;
+      const { today, rhythm, row } = rhythmFor(cfg);
       const ticked = new Set((await repo.ticks()).filter((t) => t.userId === a.id).map((t) => t.leaderId));
       const mine = (await leaders.findActive()).filter((l) => ticked.has(l.id)); // own ticks only: no admin short-cut
       const ids = mine.map((l) => l.id);
       const [last, open, grades] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), gradesByLeader()]);
       const rows = mine.map((l): IdCheckListRow => {
-        const lastOn = last.get(l.id) ?? null;
-        const due = dueOn(today, cycleStart, intervalMonths, lastOn);
         const p = open.get(l.id);
-        return { id: l.id, name: l.fullName, gender: l.gender, grades: withGrades(l, grades).grades, lastCheckOn: lastOn, dueOn: due,
-          status: statusOf(today, due, lastOn),
+        const w = withGrades(l, grades);
+        return { id: l.id, name: l.fullName, gender: l.gender, grades: w.grades, groups: leaderQuads(w, cfg.structure), ...row(last.get(l.id) ?? null),
           inProgress: p ? { entryId: p.id, authorName: p.authorName, mine: p.authorId === a.id } : null };
       });
-      return { leaders: sortRows(rows), questions: ID_CHECK_SECTIONS, gifts: GIFTS, rhythm: { cycleStart, intervalMonths }, today };
+      return { leaders: sortRows(rows), questions: ID_CHECK_SECTIONS, gifts: GIFTS, rhythm, today };
     },
 
     async overview(a) {
       const cfg = await assertOn();
       assertCan(a, 'idcheck:use');
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: cfg.structure.timeZone }).format(now());
-      const { cycleStart, intervalMonths } = cfg.idChecks;
+      const { today, rhythm, row } = rhythmFor(cfg);
       const active = await scopedActive(a, cfg);
       const ids = active.map(({ l }) => l.id);
       const [last, open, ticks, users] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), repo.ticks(), deps.users.findAll()]);
       const mine = new Set(ticks.filter((t) => t.userId === a.id).map((t) => t.leaderId));
       const targets = new Map(users.filter(isIdCheckTickTarget).map((u) => [u.id, u.displayName]));
       const rows = active.map(({ l, w }): OverviewRow => {
-        const lastOn = last.get(l.id) ?? null;
-        const due = dueOn(today, cycleStart, intervalMonths, lastOn);
         const ticked = mine.has(l.id);
         const oversight = ticks.filter((t) => t.leaderId === l.id && targets.has(t.userId))
           .map((t) => ({ userId: t.userId, initials: initialsOf(targets.get(t.userId)!), name: targets.get(t.userId)! }))
           .sort((x, y) => x.name.localeCompare(y.name));
         return { id: l.id, name: l.fullName, gender: l.gender, grades: w.grades, groups: leaderQuads(w, cfg.structure), ticked,
-          lastCheckOn: lastOn, dueOn: due, status: statusOf(today, due, lastOn), inProgress: ticked && open.has(l.id), oversight };
+          ...row(last.get(l.id) ?? null), inProgress: ticked && open.has(l.id), oversight };
       });
-      return { leaders: sortRows(rows), rhythm: { cycleStart, intervalMonths }, today, viewerQuad: (a.quad as Quad | null) ?? null };
+      return { leaders: sortRows(rows), rhythm, today, viewerQuad: a.quad ?? null };
     },
 
     async leader(a, leaderId) {
@@ -285,8 +276,6 @@ export function makeIdCheckService(deps: {
       return { moved: await repo.attachArchived(d.name, l.id, l.fullName) };
     },
 
-    // ── IC-GIFTS (lane A) ──
-
     /**
      * Picks only, for every in-scope active leader, ticked or not (spec 5.7, the one deliberate non-ticked decrypt). Scope first,
      * then decrypt: giftPicks only ever sees ids from scopedActive. No tickedFor/seenLeader here; the repo type cannot carry a note.
@@ -304,22 +293,19 @@ export function makeIdCheckService(deps: {
       return { gifts: GIFTS, leaders: out };
     },
 
-    // ── IC-LG (lane B) ──
-
     async lifegroups(a, rawQ) {
       const cfg = await assertOn();
       assertCan(a, 'idcheck:use');
       const q = parse(LgQuery, rawQ ?? {}) as z.infer<typeof LgQuery>; // defaults applied (parse's T is the input type)
-      const { lifegroupLeaderAttendance: marks, lifegroups: groupRepo, lifegroupWeeks: weekRepo, sessions: sessionRepo } = deps;
-      if (!marks || !groupRepo || !weekRepo || !sessionRepo) throw new NotFoundError('Not built yet'); // unwired (tests only): the container passes all four
-      const Q: Quad | null = isQuadOversight(a) ? (a.quad as Quad) : q.group === 'all' ? null : q.group; // quad oversight: its own quad, the param is ignored
+      const viewerQuad = a.quad ?? null;
+      const Q: Quad | null = isQuadOversight(a) ? viewerQuad : q.group === 'all' ? null : q.group; // quad oversight: its own quad, the param is ignored
       const [allRows, lifegroups, active, settings, sess, lgWeeks, grades] = await Promise.all([
-        marks.findAll(), groupRepo.findAll(), leaders.findActive(), deps.settings.getSettings(), sessionRepo.findAll(), weekRepo.findAll(), gradesByLeader(),
+        deps.lifegroupLeaderAttendance.findAll(), deps.lifegroups.findAll(), leaders.findActive(), deps.settings.getSettings(),
+        deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(),
       ]);
       // Terms exactly as lifegroup-stats.service: valid service weeks, else the lifegroup week rows.
       const svcDates = sess.filter((x) => x.isValid).map((x) => saturdayOf(x.sessionDate, cfg.structure.serviceDayOfWeek));
       const terms = computeTerms(svcDates.length ? svcDates : lgWeeks.map((w) => w.weekStart), settings.termGapDays);
-      const viewerQuad = (a.quad as Quad | null) ?? null;
       const range = terms[q.term];
       if (!range) return { terms, viewerQuad, lifegroups: [], leaders: [] };
       // Active leaders only, before any count; names come only from here. Pool = all active (visitors can be out of scope); own = the scoped roster.
