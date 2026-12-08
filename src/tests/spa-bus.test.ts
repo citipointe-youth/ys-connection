@@ -833,7 +833,7 @@ const BUS = { view: { pastRiders: ${JSON.stringify(pastRiders)} }, pastOpen: tru
     expect(h).toContain('<span class="chip c-girl">Y9</span>');
     expect(h).toContain('<span class="chip c-boy">Y8</span>');
     expect(h).toMatch(/pill ok[^<]*Consent 2026/);
-    expect(h).toMatch(/c-warn[^<]*No consent 2026/);
+    expect(h).toMatch(/c-warn[^<]*No bus consent 2026/);
     expect(h).not.toContain('onclick="event.stopPropagation();busConsentForm'); // no rider id on a past row: no tap
     expect(h).toContain('Sam &lt;b>');
   });
@@ -949,7 +949,7 @@ describe('busToggleVeh confirms turning off a car only when it has riders (Task 
     busToggleVeh(checkbox, 'rv1', false);
     expect(checkbox.checked).toBe(true);
     expect(__state().modalHtml).toContain('Turn off Van A?');
-    expect(__state().modalHtml).toContain('Its 3 riders go back to Unassigned.');
+    expect(__state().modalHtml).toContain('Its 3 students go back to Needs a car.');
     expect(__state().sent).toEqual([]); // not sent yet — waiting on confirm
   });
   it('turns off immediately with no confirm when the car is empty', async () => {
@@ -2060,7 +2060,7 @@ describe('review E11: turning a bus off names riders with no home address', () =
         { runVehicleId: 'rv9', name: 'Amelia', noHome: true }, { runVehicleId: 'rv9', name: 'Sophia' }, { runVehicleId: 'rv9', name: 'Isabella', noHome: true }] } };`,
       ['busToggleVeh', '__get']);
     f.busToggleVeh({ checked: false }, 'rv9', false);
-    expect(f.__get()).toContain('Its 3 riders go back to Unassigned at their home address. Amelia, Isabella have no home address yet.');
+    expect(f.__get()).toContain('Its 3 students go back to Needs a car at their home address. Amelia, Isabella have no home address yet.');
   });
 });
 
@@ -2121,7 +2121,7 @@ describe('VA-B1: Routes empty states', () => {
 
 // L7 T10 (G2-1/2/3/11/12, review S2, Review Focus 1/3): My car's Car log card and Dropped elsewhere.
 describe('L7 T10 car log card', () => {
-  const CL = ['_busCarLogHtml', '_busLogDraftOf', 'busLogDraft', '_busWarnText', 'esc', '_busFmtTime'];
+  const CL = ['_busCarLogHtml', '_busLogDraftOf', 'busLogDraft', '_busWarnText', '_busShortName', 'esc', '_busFmtTime'];
   const mcOf = (over = '') => `{ vehicle: { id: 'rv1' }, stops: [{ id: 's1', name: 'Sample Dummyton' }, { id: 's2', name: '<img src=x onerror=alert(1)>' }],
     log: null, warnings: [], ${over} }`;
   const card = (mc: string, draft = 'null', me = 'L1') => loadFns(CL, `
@@ -2150,9 +2150,9 @@ describe('L7 T10 car log card', () => {
     const w = "warnings: [{ kind: 'alone', riderId: null, note: null }, { kind: 'female', riderId: null, note: null }, { kind: 'consent', riderId: 's2', note: null }],";
     const f = card(mcOf(w)); const h = f._busCarLogHtml(f.__b().myCar);
     expect(h.match(/class="alert al-warn"/g)).toHaveLength(3);
-    expect(h).toContain('One leader alone with one rider');
-    expect(h).toContain('No female adult in the car');
-    expect(h).toContain('&lt;img src=x onerror=alert(1)&gt;: no bus consent 2026');
+    expect(h).toContain('1 leader alone with 1 student');
+    expect(h).toContain('Girl needs a female leader');
+    expect(h).toContain('No bus consent 2026: &lt;img O'); // short name: first name + last initial, escaped
     expect(h).not.toContain('<img');
     expect(h.match(/Log info/g)).toHaveLength(3);
     expect(h).not.toContain('maxlength="300"');
@@ -2296,7 +2296,7 @@ describe('L7 T10 shared phone (Review Focus 1)', () => {
 // L7 T11 (G2-9, review S2): car logs in Past and "My past car logs" on My car.
 describe('L7 T11 Past car logs', () => {
   const T = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const past = (logs: string, rides?: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+  const past = (logs: string, rides?: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busShortName', '_busFmtTime', 'esc'], `
     let __m = ''; function modal(h) { __m = h; } function icS() { return '[!]'; } function _busCarColour() { return '#000'; }
     function _busNotLogged() { return 0; } function _busHDate(d) { return d; } function _busPastMapHtml() { return ''; } function fmtDay(d) { return d; }
     function _busGradeChip() { return ''; } function _busSuburb(a) { return a || ''; }
@@ -2312,7 +2312,7 @@ describe('L7 T11 Past car logs', () => {
     expect(m).not.toContain('changed');
     expect(m).toContain('Note &lt;img&gt;');
     expect(m).toContain('No bus consent 2026: Sample Dummyton · rang &lt;b&gt;');
-    expect(m).toContain('One leader alone with one rider');
+    expect(m).toContain('1 leader alone with 1 student');
     expect(m).not.toContain('<img'); expect(m).not.toContain('<i>');
   });
   it('"changed {time} by {savedBy}" when saved again over a minute later by someone else', () => {
@@ -2587,7 +2587,7 @@ describe('L7 fixer: shared phone and lift', () => {
 });
 
 describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
-  const past = (logs: string, rides: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+  const past = (logs: string, rides: string) => loadFns(['busPastNight', '_busRideRow', '_busLogLines', '_busWarnText', '_busShortName', '_busFmtTime', 'esc'], `
     let __m = '', __col = []; function modal(h) { __m = h; } function icS() { return ''; } function _busCarColour(i) { __col.push(i); return '#000'; }
     function _busNotLogged() { return 0; } function _busHDate(d) { return d; } function _busPastMapHtml() { return ''; } function fmtDay(d) { return d; }
     function _busGradeChip() { return ''; } function _busSuburb(a) { return a || ''; }
@@ -2607,7 +2607,7 @@ describe('L7 fixer: past logs read as saved (fable #7, review-L7 #5)', () => {
     g.busPastNight('n1'); expect(g.__m_().col).toEqual([5]);
   });
   it('My past car log sheet marks a rider moved or added after the log', () => {
-    const f = loadFns(['busMyLogSheet', '_busLogLines', '_busWarnText', '_busFmtTime', 'esc'], `
+    const f = loadFns(['busMyLogSheet', '_busLogLines', '_busWarnText', '_busShortName', '_busFmtTime', 'esc'], `
       const BUS = { myLogs: { logs: [{ date: 'd', car: 'Van', loggedAt: null, warnings: [], riders: [{ name: 'A', grade: 9, since: 'moved' }, { name: 'B', grade: 9, since: 'added' }, { name: 'C', grade: 9, since: null }] }] } };
       let __m = ''; function modal(h) { __m = h; } function fmtDay(d) { return d; } function icS() { return ''; } function __m_() { return __m; }`, ['busMyLogSheet', '__m_']);
     f.busMyLogSheet(0);
@@ -2809,5 +2809,118 @@ describe('Board shell (BB-1, BB-2, BB-12, BB-13)', () => {
     const lead = more('leader'); lead.busMore(); expect(lead.__h()).not.toMatch(/Past|Forms|Bus settings/);
     const ov = more('oversight'); ov.busMore(); expect(ov.__h()).toMatch(/Past/); expect(ov.__h()).not.toContain('Bus settings');
     const ad = more('admin'); ad.busMore(); expect(ad.__h()).toContain('Bus settings'); expect(ad.__h()).toContain('Forms');
+  });
+});
+
+// A-17 (bus simplify): Board blocks, chips, suburbs toggle, move tray, warning chips (BB-4, BB-6, BB-7, BB-16, CN-4).
+describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
+  const car = (o: Record<string, unknown> = {}) => ({ id: 'rv1', vehicleId: 'v1', name: 'Frogs Van', running: true, kind: 'car', capacity: 6, colourIndex: 1, leaderIds: ['L1', 'L2'], leaderNames: ['Zara K', 'Jess T'],
+    eligibility: { female: true, male: true, unknown: false }, needsFemaleLeader: false, noLog: false, ...o });
+  const stu = (id: string, name: string, o: Record<string, unknown> = {}) => ({ id, name, grade: 9, gender: 'male', address: 'Mansfield', runVehicleId: 'rv1', consent: { year: 2026, current: true }, ...o });
+  const mk = (view: Record<string, unknown>, o: { suburbs?: boolean; consentOn?: boolean; store?: Record<string, string> | 'throw' } = {}) => loadFns(
+    ['_busBoardHtml', '_busBlockHtml', '_busKChip', '_busShortName', '_busCarWarns', '_busWarnText', '_busSuburbsOn', 'busToggleSuburbs', 'busChipTap', '_busChipOrder', '_busSuburb', '_busSummaryHtml', '_busCarColour', 'esc'],
+    `const BUS = { view: ${JSON.stringify({ run: { readOnly: false }, busCharter: false, summary: { students: 0, needCar: 0, seatsLeft: 0 }, ...view })}, suburbs: ${o.suburbs === undefined ? 'undefined' : o.suburbs} };
+     const BUS_CAR_COLOURS = ['#2563eb', '#db2777', '#059669'];
+     const __store = ${JSON.stringify(o.store === 'throw' ? {} : o.store || {})}; let __renders = 0, __modal = '';
+     const localStorage = ${o.store === 'throw' ? '{ getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } }' : '{ getItem: (k) => (k in __store ? __store[k] : null), setItem: (k, v) => { __store[k] = v; } }'};
+     const S = { user: { role: 'admin' }, settings: { ministryConfig: { modules: { busConsentForm: ${o.consentOn === false ? 'false' : 'true'} } } } };
+     function renderBus() { __renders++; } function icS(n) { return '<i ' + n + '>'; } function modal(h) { __modal = h; } function closeModal() {}
+     function __s() { return { store: __store, renders: __renders, modal: __modal, suburbs: BUS.suburbs }; }`,
+    ['_busBoardHtml', '_busShortName', '_busCarWarns', '_busWarnText', '_busSuburbsOn', 'busToggleSuburbs', 'busChipTap', '_busKChip', '__s']);
+
+  it('Needs a car first, then cars; a block shows dot, name, n/seats, leaders, switch, pencil and chips', () => {
+    const f = mk({ vehicles: [car(), car({ id: 'rv2', name: 'YA Van', colourIndex: 2 })], riders: [stu('r1', 'Eli Wells'), stu('r2', 'Zoe Hart', { runVehicleId: null, gender: 'female' })] });
+    const h = f._busBoardHtml();
+    expect(h.indexOf('Needs a car')).toBeLessThan(h.indexOf('Frogs Van'));
+    expect(h.indexOf('Frogs Van')).toBeLessThan(h.indexOf('YA Van'));
+    expect(h).toContain('1/6');
+    expect(h).toContain('Zara K, Jess T');
+    expect(h).toContain('class="car-dot"');
+    expect(h).toContain('class="swtch on"');
+    expect(h).toContain("busEditVehicle('v1')");
+    expect(h).toContain('Eli W');
+  });
+  it('a zero-student night draws no Needs a car block; zero cars with students keeps them under Needs a car; zero everything does not throw', () => {
+    expect(mk({ vehicles: [car()], riders: [], summary: { students: 0, needCar: 0, seatsLeft: 6 } })._busBoardHtml()).not.toContain('Needs a car');
+    const only = mk({ vehicles: [], riders: [stu('r1', 'Eli Wells', { runVehicleId: null })], summary: { students: 1, needCar: 1, seatsLeft: 0 } })._busBoardHtml();
+    expect(only).toContain('Needs a car'); expect(only).toContain('Eli W');
+    expect(() => mk({ vehicles: [], riders: [] })._busBoardHtml()).not.toThrow();
+    expect(mk({ vehicles: [], riders: [] })._busBoardHtml()).toContain('No students yet.');
+  });
+  it('chip reads "Sam L Y9", girls pink outline, guys blue, unknown none; ordered by chipOrder; null grade last; null gender never throws', () => {
+    const f = mk({ vehicles: [car()], riders: [stu('b', 'Sam Lee', { grade: 9 }), stu('g', 'Zoe Hart', { gender: 'female', grade: 10 }), stu('n', 'Pat Quill', { gender: null, grade: null }), stu('b2', 'Ari Fox', { grade: null })] });
+    const h = f._busBoardHtml();
+    expect(h).toContain('Sam L <small>Y9</small>');
+    expect(h).toMatch(/bus-kchip F"[^>]*>Zoe H/);
+    expect(h).toMatch(/bus-kchip M"[^>]*>Sam L/);
+    expect(h).toMatch(/class="bus-kchip"[^>]*>Pat Q/);
+    expect(h.indexOf('Zoe H')).toBeLessThan(h.indexOf('Sam L'));
+    expect(h.indexOf('Sam L')).toBeLessThan(h.indexOf('Ari F'));
+    expect(h.indexOf('Ari F')).toBeLessThan(h.indexOf('Pat Q'));
+    expect(f._busShortName('')).toBe(''); expect(f._busShortName(null)).toBe(''); expect(f._busShortName('Cher')).toBe('Cher'); expect(f._busShortName('  Mary  Jane  Watson ')).toBe('Mary W');
+  });
+  it('warning chips use the exact words; the old strings are gone from the module', () => {
+    const f = mk({ vehicles: [car({ leaderIds: ['L1'], needsFemaleLeader: true, noLog: true, eligibility: { female: false, male: true, unknown: false } })],
+      riders: [stu('r1', 'Eli Wells', { gender: 'female', consent: { year: 2026, current: false } })] });
+    const h = f._busBoardHtml();
+    expect(h).toContain('1 leader alone with 1 student');
+    expect(h).toContain('Girl needs a female leader');
+    expect(h).toContain('No bus consent 2026: Eli W');
+    expect(h).toContain('No log');
+    const bus = loadIndexHtml().split('/* ── BUS MODULE ── */')[1]!.split('/* ── END BUS MODULE ── */')[0]!;
+    for (const old of ['One leader alone with one rider', 'No female adult in the car', 'No consent 2026', 'no bus consent']) expect(bus, old).not.toContain(old);
+    expect(bus).not.toMatch(/'No consent ' \+/);
+  });
+  it('no warnings on a clean car; a bus has none; consent off hides the consent warning; a missing consent year is not a warning', () => {
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells'), stu('r2', 'Sam Lee')] })._busBoardHtml()).not.toContain('bus-wchip');
+    expect(mk({ busCharter: true, vehicles: [car({ kind: 'bus', leaderIds: ['L1'], needsFemaleLeader: true, capacity: 40 })], riders: [stu('r1', 'Eli Wells')] })._busBoardHtml()).not.toContain('bus-wchip');
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { consent: { year: 2026, current: false } })] }, { consentOn: false })._busBoardHtml()).not.toContain('No bus consent');
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { consent: { year: 0, current: false } })] })._busBoardHtml()).not.toContain('No bus consent');
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { consent: null })] })._busBoardHtml()).not.toContain('No bus consent');
+  });
+  it('charter block only with busCharter on; "Over by N" only when N > 0', () => {
+    const bus = (n: number) => mk({ busCharter: true, vehicles: [car({ id: 'rv9', kind: 'bus', name: 'Charter', capacity: 2, leaderIds: [], leaderNames: [] })], riders: Array.from({ length: n }, (_, i) => stu('r' + i, 'Eli W' + i, { runVehicleId: 'rv9' })) })._busBoardHtml();
+    expect(bus(2)).toContain('Charter'); expect(bus(2)).not.toContain('Over by');
+    expect(bus(3)).toContain('Over by 1');
+    expect(bus(0)).not.toContain('Over by');
+    expect(mk({ busCharter: false, vehicles: [car({ id: 'rv9', kind: 'bus', name: 'Charter' })], riders: [] })._busBoardHtml()).not.toContain('Charter');
+  });
+  it('suburbs: off by default, persisted in yap_bus_suburbs, a blocked store reads as off', () => {
+    const rs = [stu('r1', 'Eli Wells')];
+    expect(mk({ vehicles: [car()], riders: rs })._busBoardHtml()).not.toContain('bus-ksub');
+    expect(mk({ vehicles: [car()], riders: rs }, { store: { yap_bus_suburbs: '1' } })._busBoardHtml()).toContain('<span class="bus-ksub">Mansfield</span>');
+    const f = mk({ vehicles: [car()], riders: rs }); f.busToggleSuburbs();
+    expect(f.__s().store.yap_bus_suburbs).toBe('1'); expect(f.__s().renders).toBe(1);
+    f.busToggleSuburbs(); expect(f.__s().store.yap_bus_suburbs).toBe('0');
+    const b = mk({ vehicles: [car()], riders: rs }, { store: 'throw' });
+    expect(b._busSuburbsOn()).toBe(false);
+    expect(() => b.busToggleSuburbs()).not.toThrow();
+    expect(b.__s().suburbs).toBe(true);
+    expect(extractFn(loadIndexHtml(), '_busSuburbsOn')).toContain('try {');
+  });
+  it('move tray: title with suburb, a button per running car with seats left, a full car greyed, Needs a car, Cancel; ids not names in onclick', () => {
+    const f = mk({ vehicles: [car(), car({ id: 'rv2', name: 'YA Van', capacity: 1 }), car({ id: 'rv3', name: 'Dummy Van', running: false })],
+      riders: [stu('r1', "D'Arcy Wells", { runVehicleId: 'rv1' }), stu('r2', 'Eli Wells', { runVehicleId: 'rv2' })] });
+    f.busChipTap('r1');
+    const m = f.__s().modal;
+    expect(m).toContain('Move D&#39;Arcy W (Mansfield) to:');
+    expect(m).toContain('YA Van'); expect(m).toContain('Full'); expect(m).toMatch(/disabled[^>]*onclick="busMove\('r1','rv2'\)"/);
+    expect(m).not.toContain('Dummy Van'); expect(m).not.toContain('Frogs Van'); // off car and the car it is already in
+    expect(m).toContain("busMove('r1',null)"); expect(m).toContain('Needs a car'); expect(m).toContain('Cancel');
+    expect(m).not.toContain("D'Arcy Wells"); expect(m).not.toMatch(/onclick="[^"]*Sam/);
+    const g = mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { runVehicleId: null })] }); g.busChipTap('r1');
+    expect(g.__s().modal).toContain('Frogs Van'); expect(g.__s().modal).toContain('6 left'); expect(g.__s().modal).not.toContain('busMove(\'r1\',null)');
+  });
+  it('apostrophe and 60+ character names are escaped in chips, blocks and the tray title', () => {
+    const long = 'A'.repeat(70) + ' <b>Q</b>';
+    const f = mk({ vehicles: [car({ name: "O'Brien <i>Van</i>", leaderNames: ['<script>x</script> K'] })], riders: [stu('r1', "D'Arcy " + long)] });
+    const h = f._busBoardHtml();
+    expect(h).not.toContain('<i>Van</i>'); expect(h).not.toContain('<script>'); expect(h).not.toContain('<b>Q</b>');
+    expect(h).toContain("busChipTap('r1')");
+    f.busChipTap('r1'); expect(f.__s().modal).not.toContain('<b>');
+  });
+  it('a chip tap on a finished night opens nothing', () => {
+    const f = mk({ run: { readOnly: true }, vehicles: [car()], riders: [stu('r1', 'Eli Wells')] }); f.busChipTap('r1');
+    expect(f.__s().modal).toBe('');
   });
 });

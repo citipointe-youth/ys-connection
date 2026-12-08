@@ -121,7 +121,7 @@ describe('OFF-routes (client)', () => {
     const off = chip({ busMinistry: true, busConsentForm: false });
     expect(off).toEqual({ chip: '', hint: '', strip: '' });
     const on = chip({ busMinistry: true, busConsentForm: true });
-    expect(on.chip).toContain('No consent 2026');
+    expect(on.chip).toContain('No bus consent 2026');
     expect(on.hint).toContain('Consent address differs');
     expect(on.strip).toContain('Check for new consent forms');
   });
