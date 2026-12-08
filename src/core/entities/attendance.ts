@@ -72,3 +72,11 @@ export interface ImportRecord {
   importedAt: ISODateString;
   importedBy: string;
 }
+
+// A leader's mark for one lifegroup week, from the group report (Leaders Discipleship, spec §6.2).
+export interface LifegroupLeaderAttendance {
+  leaderId: string;
+  lifegroupId: string;
+  weekStart: string;
+  attended: boolean;
+}

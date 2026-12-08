@@ -15,6 +15,7 @@ import type {
   LifegroupRollRow,
   LifegroupWeek,
   LifegroupAttendance,
+  LifegroupLeaderAttendance,
   ImportRecord,
 } from '../../core/entities/attendance';
 import type { AppSettings, AdminAuditEntry } from '../../core/entities/settings';
@@ -36,6 +37,7 @@ import type {
   ILifegroupRepository,
   ILifegroupWeekRepository,
   ILifegroupAttendanceRepository,
+  ILifegroupLeaderAttendanceRepository,
   IImportRepository,
   ISettingsRepository,
   IAuditRepository,
@@ -403,6 +405,29 @@ export class InMemoryLifegroupAttendanceRepository
 
   async deleteAll(): Promise<void> {
     this.store = [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Lifegroup leader attendance (Leaders Discipleship)
+// ---------------------------------------------------------------------------
+export class InMemoryLifegroupLeaderAttendanceRepository implements ILifegroupLeaderAttendanceRepository {
+  private store = new Map<string, LifegroupLeaderAttendance>();
+
+  async init(): Promise<void> {
+    this.store = new Map();
+  }
+
+  async findAll(): Promise<LifegroupLeaderAttendance[]> {
+    return [...this.store.values()].map((r) => ({ ...r }));
+  }
+
+  async saveMany(rows: LifegroupLeaderAttendance[]): Promise<void> {
+    for (const r of rows) this.store.set(`${r.leaderId}|${r.lifegroupId}|${r.weekStart}`, { ...r });
+  }
+
+  async deleteAll(): Promise<void> {
+    this.store = new Map();
   }
 }
 

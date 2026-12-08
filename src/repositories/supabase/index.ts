@@ -9,6 +9,7 @@ export {
   SupabaseLifegroupRepository,
   SupabaseLifegroupWeekRepository,
   SupabaseLifegroupAttendanceRepository,
+  SupabaseLifegroupLeaderAttendanceRepository,
   SupabaseImportRepository,
 } from './supabase.attendance';
 export {

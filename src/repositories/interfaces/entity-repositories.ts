@@ -14,6 +14,7 @@ import type {
   LifegroupRollRow,
   LifegroupWeek,
   LifegroupAttendance,
+  LifegroupLeaderAttendance,
   ImportRecord,
 } from '../../core/entities/attendance';
 import type { AppSettings, AdminAuditEntry } from '../../core/entities/settings';
@@ -265,4 +266,12 @@ export interface IIdCheckRepository {
   archivedGroups(): Promise<{ name: string; count: number; lastOn: string }[]>;
   deleteArchived(name: string): Promise<number>;
   attachArchived(name: string, leaderId: string, leaderName: string): Promise<number>;
+}
+
+// ── Leaders Discipleship, lane B ──
+export interface ILifegroupLeaderAttendanceRepository {
+  init(): Promise<void>;
+  saveMany(rows: LifegroupLeaderAttendance[]): Promise<void>;
+  deleteAll(): Promise<void>;
+  findAll(): Promise<LifegroupLeaderAttendance[]>;
 }
