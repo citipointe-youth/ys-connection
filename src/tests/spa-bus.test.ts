@@ -1328,7 +1328,7 @@ describe('Board shell (BB-1, BB-2, BB-12, BB-13)', () => {
       const BUS = { view: ${JSON.stringify(view)}, tab: ${JSON.stringify(o.tab ?? null)}, iamAsked: ${!!o.asked}, failed: false, undoTimer: null };
       const S = { page: 'bus', user: { role: '${o.role ?? 'leader'}' }, settings: { ministryConfig: { modules: { busConsentForm: true }, structure: { timeZone: 'Australia/Brisbane' } } } };
       let __html = '', __picks = 0; const document = { querySelector: () => (${!!o.modal} ? {} : null) };
-      function _busOn() { return true; } function _busStartPoll() {} function _busEditing() { return false; } function getMyLeaderId() { return ${JSON.stringify(o.iam === undefined ? 'L1' : o.iam)}; }
+      function _busOn() { return true; } function _busStartPoll() {} function _busConsentAuto() {} function _busEditing() { return false; } function getMyLeaderId() { return ${JSON.stringify(o.iam === undefined ? 'L1' : o.iam)}; }
       function _lkIamPick() { __picks++; } function setApp(h) { __html = h; } function L() { return 'Bus Ministry'; } function icN() { return ''; } function icS() { return ''; } function icEmpty() { return ''; }
       function _modOn() { return true; } function go() {} function _busBoardHtml() { return '<!--BOARD-->'; } function _busMyCarHtml() { return '<!--MYCAR-->'; }
       function _busHistHtml() { return '<!--PAST-->'; } function _busFormsHtml() { return '<!--FORMS-->'; } function busRefresh() {}
@@ -2072,5 +2072,41 @@ describe('Log a lift sheet (LL-1)', () => {
     const html = loadIndexHtml();
     expect(html).not.toContain('Log a lift is coming');
     expect(extractFn(html, 'busMore')).toContain('busLogLift()'); expect(extractFn(html, '_busMyCarHtml')).toContain('busLogLift()');
+  });
+});
+
+// A-24 (bus simplify): charter switch, Suggest settings, no coordinator picker (CB-2, CB-4, CN-1, PM-2 UI).
+describe('Bus settings and the Charter bus switch', () => {
+  it('Setup > Modules has the Charter bus switch, only with Bus on, and the client mirrors carry the keys', () => {
+    const html = loadIndexHtml();
+    expect(html).toContain("mv('busMinistry') ? _setupSw('busCharter', 'Charter bus', 'One bus to a single drop-off.'");
+    expect(html).toMatch(/_SETUP_NEEDS = \{[^\n]*busCharter: \['busMinistry'\]/);
+    expect(html).toContain('delete md.busCharter');
+    expect(html).toMatch(/busMinistry: false, busCharter: 'off'/);
+    expect(html).toMatch(/suggestMinSaveMin: 5, suggestMax: 3/);
+  });
+  it('the Bus settings sheet has the two Suggest numbers with the live label and no coordinator picker; Save sends them, not coordinatorLeaderIds', () => {
+    const html = loadIndexHtml(), sheet = extractFn(html, 'busSettings'), save = extractFn(html, 'busSaveSettings');
+    expect(sheet).toContain('Only suggest moves that save at least <span id="bs-min-n">');
+    expect(sheet).toContain('id="bs-min"'); expect(sheet).toContain('id="bs-max"'); expect(sheet).toContain('min="1" max="60"'); expect(sheet).toContain('min="1" max="10"');
+    expect(sheet).not.toMatch(/coordinator/i); expect(save).not.toContain('coordinatorLeaderIds');
+    expect(save).toContain('suggestMinSaveMin, suggestMax');
+  });
+  it('Save clamps a bad Suggest number to its default and never posts a value out of range', async () => {
+    const f = loadFns(['busSaveSettings'], `
+      const vals = { 'bs-min': '0', 'bs-max': '11', 'bus-decl': ' ' }; let sent = null;
+      const document = { getElementById: (id) => ({ value: vals[id] }) };
+      const MINISTRY_CONFIG_DEFAULTS_CLIENT = { busMinistry: { consentDeclaration: 'D' } };
+      function _busAcValue() { return { address: '', placeId: '' }; } function toast() {} function toastErr() {} function closeModal() {} function busRefresh() {}
+      const Cache = { clear() {} }; const S = {}; const API = { patch: async (p, b) => { sent = b; return {}; } };
+      function __sent() { return sent; } function __set(k, v) { vals[k] = v; }`, ['busSaveSettings', '__sent', '__set']);
+    await f.busSaveSettings();
+    expect(f.__sent().ministryConfig.busMinistry).toMatchObject({ suggestMinSaveMin: 5, suggestMax: 3 });
+    f.__set('bs-min', '12'); f.__set('bs-max', '7'); await f.busSaveSettings();
+    expect(f.__sent().ministryConfig.busMinistry).toMatchObject({ suggestMinSaveMin: 12, suggestMax: 7 });
+  });
+  it('no consent banner, check button or unmatched list on the Board', () => {
+    const html = loadIndexHtml(), board = extractFn(html, '_busBoardHtml') + extractFn(html, 'renderBus');
+    expect(board).not.toMatch(/_busConsentStatusHtml|Check for new consent|couldn/);
   });
 });

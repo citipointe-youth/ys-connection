@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadFns, loadIndexHtml } from './helpers/extract-fn';
@@ -7,13 +7,12 @@ import { MINISTRY_CONFIG_DEFAULTS, DEFAULT_CONSENT_DECLARATION } from '../core/m
 const PRE = "const esc = (s) => String(s == null ? '' : s).replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const icS = (n) => '<i data-i=\"' + n + '\"></i>'; const fmtDay = (v) => 'Mon 5 Oct';";
 
 
-describe('check button and status line', () => {
-  it('never checked / last checked with new count / checking disables the button / unmatched line', () => {
+describe('status line (CN-1: no check button, no unmatched list)', () => {
+  it('never checked / last checked with new count; no button and no unmatched list whatever the status holds', () => {
     const { _busConsentStatusHtml } = loadFns(['_busConsentStatusHtml'], PRE);
     expect(_busConsentStatusHtml({ lastChecked: '', lastNew: 0, checking: false, canCheck: true, unmatched: [] })).toMatch(/Never checked/);
     const h = _busConsentStatusHtml({ lastChecked: '2026-10-23T04:00:20Z', lastNew: 2, checking: true, canCheck: true, unmatched: [{ name: 'Nobody Known', submittedAt: '2026-10-21T00:00:00Z' }] });
-    expect(h).toMatch(/2 new/); expect(h).toMatch(/Checking/); expect(h).toMatch(/disabled/); expect(h).toMatch(/Forms we couldn.{1,6}t match: 1/);
-    expect(_busConsentStatusHtml({ lastChecked: '', lastNew: 0, checking: false, canCheck: false, unmatched: null })).not.toMatch(/button/);
+    expect(h).toMatch(/2 new/); expect(h).not.toMatch(/button|Check for new|couldn.{1,6}t match|Nobody/);
   });
 });
 
@@ -106,9 +105,8 @@ describe('declaration editor and client defaults', () => {
     // eslint-disable-next-line no-new-func
     const client = new Function(`${block}\nreturn MINISTRY_CONFIG_DEFAULTS_CLIENT;`)();
     expect(client.busMinistry.consentDeclaration).toBe(DEFAULT_CONSENT_DECLARATION);
-    // ponytail: the SPA batch mirrors suggestMinSaveMin / suggestMax into the client constant; until then compare without them.
-    const { suggestMinSaveMin: _a, suggestMax: _b, ...serverBus } = MINISTRY_CONFIG_DEFAULTS.busMinistry;
-    expect(client.busMinistry).toEqual(serverBus);
+    expect(client.busMinistry).toEqual(MINISTRY_CONFIG_DEFAULTS.busMinistry); // M7: the suggest keys are mirrored too
+    expect(client.modules.busCharter).toBe(MINISTRY_CONFIG_DEFAULTS.modules.busCharter);
     expect(client.elvanto.busConsentFormId).toBe(MINISTRY_CONFIG_DEFAULTS.elvanto.busConsentFormId);
   });
   it('Youth Setup has the Bus consent form link input (F11)', () => {
@@ -117,35 +115,37 @@ describe('declaration editor and client defaults', () => {
 });
 
 describe('fix round 1', () => {
-  const POLL = (page: string, editing = false) => `
-    const S = { page: '${page}' }; const BUS = { consentStatus: null, pendingRepaint: false }; const calls = { render: 0, toast: [], get: 0 };
-    let reply = { checking: true }, offline = false, tmr = null, _busConsentPoll = null;
-    const setInterval = (f) => { calls.intervals = (calls.intervals || 0) + 1; tmr = f; return calls.intervals; }; const clearInterval = () => { calls.cleared = (calls.cleared || 0) + 1; tmr = null; };
-    const renderBus = () => { calls.render++; }; const _busEditing = () => ${editing}; const toast = (m) => calls.toast.push(m);
-    const _busSend = async () => ({}); const _busGet = async () => { calls.get++; if (offline) throw new Error('x'); return reply; };`;
-  const NAMES = ['_busConsentRepaint', 'busConsentCheck', '_busConsentPollTick'];
-  const RET = [...NAMES, 'calls', 'BUS', 'S', '_pollSet'];
-  const load = (page: string, editing = false) => loadFns(NAMES, POLL(page, editing) + ' const _pollSet = (o) => { if (o.reply) reply = o.reply; if ("offline" in o) offline = o.offline; };', RET);
-  it('stops polling and repaints once checking is false', async () => {
-    const f = load('bus'); f._pollSet({ reply: { checking: false, lastNew: 1 } });
-    await f._busConsentPollTick(Date.now() + 1000);
-    expect(f.calls.cleared).toBe(1); expect(f.calls.render).toBe(1); expect(f.BUS.consentStatus.lastNew).toBe(1);
+  // CN-2 (D6): the quiet check on a Board load.
+  const FRI = new Date('2026-12-04T00:00:00Z'); // Friday 10:00 in Brisbane
+  const AUTO = (o: { on?: boolean; day?: number; status?: any; fail?: boolean } = {}) => loadFns(['_busConsentAuto', '_busIsServiceDay'],
+    `const BUS = { autoAt: 0, consentStatus: null }; const calls = { gets: [], posts: [] };
+     var S = { settings: { ministryConfig: { modules: { busConsentForm: ${o.on === false ? 'false' : 'true'} }, structure: { serviceDayOfWeek: ${o.day == null ? 5 : o.day}, timeZone: 'Australia/Brisbane' } } } };
+     const _busQs = () => 'now=x'; const API = { post: async (u) => { calls.posts.push(u); return {}; } };
+     const _busGet = async (p) => { calls.gets.push(p); ${o.fail ? 'throw new Error("x");' : ''} return ${JSON.stringify(o.status || { lastChecked: '2026-12-03T00:00:00Z', checking: false })}; };`,
+    ['_busConsentAuto', 'calls', 'BUS']);
+  it('a service-day Board load with an old last check queues one check, and a second load inside 15 minutes asks nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(FRI); const f = AUTO(); await f._busConsentAuto(); await f._busConsentAuto();
+    expect(f.calls.gets).toEqual(['/bus/consent/status']); expect(f.calls.posts).toEqual(['/bus/consent/check?now=x']); vi.useRealTimers();
   });
-  it('times out with the toast, even while offline, and re-enables the button', async () => {
-    const f = load('bus'); f._pollSet({ offline: true });
-    await f._busConsentPollTick(Date.now() - 1);
-    expect(f.calls.toast).toEqual(["Couldn't check just now. Try again later."]); // plain pass: no role = non-boss expect(f.BUS.consentStatus.checking).toBe(false); expect(f.calls.cleared).toBe(1);
+  it('no call when the form is off, when it is not the service day, when checked under 15 minutes ago, or while a check runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(FRI);
+    for (const f of [AUTO({ on: false }), AUTO({ day: 3 })]) { await f._busConsentAuto(); expect(f.calls.gets).toEqual([]); expect(f.calls.posts).toEqual([]); }
+    const g = AUTO({ status: { lastChecked: new Date().toISOString(), checking: false } }); await g._busConsentAuto(); expect(g.calls.posts).toEqual([]);
+    const h = AUTO({ status: { lastChecked: '', checking: true } }); await h._busConsentAuto(); expect(h.calls.posts).toEqual([]); vi.useRealTimers();
   });
-  it('two taps leave one live interval; a tap off the Bus page does not repaint', async () => {
-    const f = load('bus'); await f.busConsentCheck(); await f.busConsentCheck();
-    expect(f.calls.intervals).toBe(2); expect(f.calls.cleared).toBe(2); // each tap clears the previous before setting its own
-    const g = load('home'); await g.busConsentCheck();
-    expect(g.calls.render).toBe(0);
-    await g._busConsentPollTick(Date.now() + 1000); expect(g.calls.cleared).toBeGreaterThan(1);
+  it('a failed status read is quiet', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(FRI); const f = AUTO({ fail: true }); await expect(f._busConsentAuto()).resolves.toBeUndefined(); expect(f.calls.posts).toEqual([]); vi.useRealTimers();
   });
-  it('typing in a field defers the repaint', async () => {
-    const f = load('bus', true); await f.busConsentCheck();
-    expect(f.calls.render).toBe(0); expect(f.BUS.pendingRepaint).toBe(true);
+  it('the Board load calls it only on the board tab; the manual check button and its poll are gone', () => {
+    const html = loadIndexHtml();
+    expect(html).toContain("if (BUS.tab === 'board') _busConsentAuto();");
+    for (const w of ['busConsentCheck()', '_busConsentPollTick', 'Check for new consent forms']) expect(html, w).not.toContain(w);
+  });
+  it('Admin carries the unmatched card, filled from the status, admin page only', () => {
+    const html = loadIndexHtml();
+    expect(html).toContain('<div id="bus-unm"></div>'); expect(html).toContain("_modOn('busConsentForm')) _busUnmatchedLoad()");
+    const { _busUnmatchedLoad, el } = loadFns(['_busUnmatchedLoad'], "const esc = (s) => String(s).replace(/</g, '&lt;'); const fmtDay = () => '1 Dec'; const el = { innerHTML: '' }; const document = { getElementById: () => el }; const _busGet = async () => ({ unmatched: [{ name: '<i>Zed', submittedAt: 'x' }] });", ['_busUnmatchedLoad', 'el']);
+    return _busUnmatchedLoad().then(() => { expect(el.innerHTML).toContain("couldn't match: 1"); expect(el.innerHTML).toContain('&lt;i>Zed'); });
   });
   it('a late _bcRelookup reply is dropped when the sheet was replaced (house late-reply rule)', async () => {
     let sheet: any = { id: 1 };

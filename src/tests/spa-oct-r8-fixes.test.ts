@@ -154,7 +154,7 @@ describe('T10 grade chips are 40 px touch targets', () => {
 });
 
 describe('R8 SPA minors', () => {
-  it('the confirm hides the Bus coordinator lines while Bus is off', () => {
+  it('the Junior/Senior confirm has no Bus coordinator lines (PM-1: every login coordinates)', () => {
     const run = (bus: boolean) => {
       const f = loadFns(['_setupRiskyDiff', 'confirmSaveMinistrySetup'], `
         let _adminData = { settings: { ministryConfig: { modules: { busMinistry: ${bus} } } }, users: [{ role: 'quad', status: 'active' }] };
@@ -163,8 +163,7 @@ describe('R8 SPA minors', () => {
       f.confirmSaveMinistrySetup();
       return f.__h();
     };
-    expect(run(false)).not.toMatch(/Bus/);
-    expect(run(true)).toMatch(/No Bus coordinators are set/);
+    expect(run(false)).not.toMatch(/Bus/); expect(run(true)).not.toMatch(/coordinat/);
     expect(run(false)).toContain('This renames the 4 Junior/Senior logins');
   });
   it('a stale /prayers MODULE_DISABLED only goes home from the prayers page', async () => {
