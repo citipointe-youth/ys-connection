@@ -10,7 +10,12 @@ Brief: `C:\dev\leaders-disc\PROMPT-build.md`. Design: `docs/superpowers/specs/20
 - Import payload `group.members[].attendance` (boolean|null per meeting) is the same for leader rows; import drops it at `import.service.ts:702`.
 
 ## Decisions log
-- (none yet)
+- D1 Missed-in-a-row (§6.5) counts within the selected term only, same window as every other count on the tab.
+- D2 Leader cell values in real reports are only Y / N / '-' (count-only query: '-' 10859, Y 797, N 589; no blanks). '-' arrives as null = not on the roll that week, so skipped (not a miss). Spec's choice confirmed by data.
+- D3 New routes use the strict quad rule (design §3.4); the IA-78 exception (quad oversight reads ticked out-of-quad leaders) stays only on the old tick-gated /id-checks routes.
+- D5 (spec review B1) Count-only query per report section, 2026: in weeks the leader's own group met (a youth Y/N that week), leader cells are Y 783 / N 588 / '-' 256; 0 of the 256 '-' fall between a leader's first and last mark (all are before joining or after leaving). Skip rule kept: null = not on the roll.
+- D4 New table keys on week_start (lifegroup_weeks rows exist only where a youth attended).
 
 ## Next
-- Step 2 spec.
+- Step 2 DONE: spec + 2 reviews (Opus 0B/6S/4N, Sonnet 1B/9S/7N) applied. Conflicts: visitor pool not scope-filtered (Sonnet S4 over Opus S1); cells trimmed to returned columns, overall/flag/footers from all rows.
+- Step 3: plan.
