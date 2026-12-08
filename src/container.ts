@@ -353,7 +353,8 @@ export async function buildContainer(): Promise<Container> {
   const errorLog = makeErrorLogService({ repo: errorLogRepo, link, settings, auditFeed: () => connectionAudit.checkFeed() });
   const connectionAudit = makeConnectionAuditService(connectionAudits, settings, { link, errorLog,
     consentRows: () => intakeRepo.rows('consent') }); // consent audit B: get() reads a failed read as [] (link.service lets it throw)
-  const idCheck = makeIdCheckService({ repo: idChecks, leaders, users, connections, students, settings });
+  const idCheck = makeIdCheckService({ repo: idChecks, leaders, users, connections, students, settings,
+    lifegroupLeaderAttendance, lifegroups, lifegroupWeeks, sessions: serviceSessions });
   const notice = makeNoticeService(notices, settings, undefined, { subs: noticePush, users, leaders, errorLog });
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const autoRuns = useSupabase ? new SupabaseAutoRunRepository(sql) : new InMemoryAutoRunRepository();
