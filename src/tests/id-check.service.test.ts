@@ -115,7 +115,7 @@ describe('tick-only access', () => {
     const r = await svc.list(ov1);
     expect(r.today).toBe('2026-10-30');
     expect(r.rhythm).toEqual({ cycleStart: '2026-07-01', intervalMonths: 6 });
-    expect(r.questions.length).toBe(6);
+    expect(r.questions.length).toBe(7);
     expect(r.leaders.map((l) => l.name)).toEqual(['Gina Sample', 'Sample Dummyton']);
     expect(r.leaders[0]).toEqual({ id: girl.id, name: 'Gina Sample', gender: 'female', grades: [8, 9], lastCheckOn: null,
       dueOn: '2026-09-01', status: 'overdue', inProgress: null });
