@@ -214,18 +214,25 @@ describe('PM-4: no street, mobile or parent phone on any Board response, for eve
     const rv = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Van', seats: 6, endsAt: 'address', endsAddress: '9 Hidden St, Manly', endsPlaceId: 'fake:hid' });
     return { ...t, rvId: (await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.vehicleId === rv.id)!.id };
   }
-  for (const role of ['admin', 'oversight', 'quad']) {
+  for (const role of ['admin', 'oversight', 'quad', 'leader']) {
     it(`${role}: run, search, cars and the rider write replies hold no street, mobile or parent phone`, async () => {
       const t = await seeded();
-      const c = t.ctx(role);
+      const c = role === 'leader' ? { ...t.ctx(role, 'L1'), actor: setupActor(role, { leaderId: 'L1' }) } : t.ctx(role);
       const out: unknown[] = [];
       const r = await t.svc.addRider(c, { studentId: 's1', newAddress: { label: 'Home', address: `${STREET}, Carina QLD 4152, Australia`, placeId: 'fake:w' } });
       out.push(r, await t.svc.updateRider(c, r.id, { addressId: (await rawRiders(t))[0]!.addressId! }),
         await t.svc.moveRider(c, r.id, { runVehicleId: t.rvId }), await t.svc.getRun(c), await t.svc.search(c, 'Jess'), await t.svc.carsView(c));
+      // I4: the round's new writers and the Suggest read; a login that is refused (403) has nothing to leak, so a refusal is skipped.
+      const tryIt = async (fn: () => Promise<unknown>) => { try { return await fn(); } catch { return null; } };
+      out.push(await tryIt(() => t.svc.fillEmptySeats(c)), await tryIt(() => t.svc.updateRunVehicle(c, t.rvId, { leaderIds: ['L2'] })),
+        await tryIt(() => t.svc.logLift(c, { date: '2026-10-07', studentIds: ['s2'], driverLeaderId: 'L2' })), await tryIt(() => t.svc.suggest(c)));
       const json = JSON.stringify(out);
       for (const secret of [STREET, MOBILE, PARENT, 'Alex Tranfake', 'Example High', '9 Hidden St']) expect(json).not.toContain(secret);
       expect([r.studentId, r.guestId, r.addressId, r.placeId]).toEqual([null, null, null, null]); // redactRider
       expect(JSON.stringify((await t.svc.getRun(c)).riders)).toContain('Carina'); // the suburb is what stays
+      await t.svc.removeRider(t.ctx('admin'), r.id); // the student is now a Past rider: that list and the run must be clean too
+      const after = JSON.stringify([await t.svc.getRun(c), await t.svc.getRun(t.ctx('admin'))]);
+      for (const secret of [STREET, MOBILE, PARENT, 'Alex Tranfake', 'Example High', '9 Hidden St']) expect(after).not.toContain(secret);
     });
   }
   it('consentPrefill is basics only below bus:analysis; oversight and admin keep the full form', async () => {

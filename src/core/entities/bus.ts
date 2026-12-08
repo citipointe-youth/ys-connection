@@ -28,7 +28,8 @@ export interface BusAddress {
   lastUsedAt: ISODateString; createdAt: ISODateString;
   vehicleId?: ID | null; // BUS-2: set = this person's "Bus drop off" choice for that fleet bus
 }
-export interface BusUndoEntry { riderId: ID; runVehicleId: ID | null; stopOrder: number | null; pinned: boolean }
+/** The address fields are written only by Fill (it can move a hidden-bus student to their home address); Undo puts them back when present. */
+export interface BusUndoEntry { riderId: ID; runVehicleId: ID | null; stopOrder: number | null; pinned: boolean; addressId?: ID | null; snapAddress?: string; snapPlaceId?: string | null }
 export interface BusRun {
   id: ID; serviceDate: string; version: number; availablePoolLeaderIds: ID[];
   lockBy: string | null; lockUntil: ISODateString | null;
@@ -72,7 +73,6 @@ export interface BusCarLog {
 export interface BusCarLogView {                  // one per running car that had riders, logged or not
   runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[]; colour: number;
   riderIds: ID[];                                     // the riders it was saved with (fable #7); [] with no log
-  logged: boolean;                                    // BB-16: loggedAt != null (Past marks a car with students and no log "No log")
   loggedAt: ISODateString | null; loggedBy: string | null; savedAt: ISODateString | null; savedBy: string | null; note: string;
   warnings: { kind: BusWarningKind; name: string | null; note: string | null }[];   // name = rider snapName for 'consent'
 }
