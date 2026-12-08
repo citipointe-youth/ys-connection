@@ -2,6 +2,7 @@
 // (leaderId null) and its ticks are ignored: the same result as Postgres's SET NULL / CASCADE.
 import type { IIdCheckRepository } from '../interfaces/entity-repositories';
 import type { IdCheckEntry, IdCheckTick } from '../../core/entities/id-check';
+import { giftPicksOf, type GiftPicks } from '../../core/spiritual-gifts';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const newestFirst = (a: IdCheckEntry, b: IdCheckEntry) =>
@@ -59,6 +60,16 @@ export class InMemoryIdCheckRepository implements IIdCheckRepository {
     return (await this.findEntry(e.id))!;
   }
   async deleteEntry(id: string): Promise<void> { this.entries.delete(id); }
+
+  async giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>> {
+    const want = new Set(leaderIds), m = new Map<string, GiftPicks & { checkedOn: string }>();
+    for (const e of (await this.all()).sort(newestFirst)) {
+      if (!e.leaderId || !want.has(e.leaderId) || e.kind !== 'check' || m.has(e.leaderId)) continue;
+      const p = giftPicksOf(e.content);
+      if (p) m.set(e.leaderId, { ...p, checkedOn: e.heldOn });
+    }
+    return m;
+  }
 
   async ticks(): Promise<IdCheckTick[]> {
     const out: IdCheckTick[] = [];

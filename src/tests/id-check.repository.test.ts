@@ -91,6 +91,24 @@ function suite(it: Case, make: () => Promise<Harness>) {
       .toEqual([{ name: 'Ree Dummyton', count: 2, lastOn: '2026-10-09' }]);
   });
 
+  it('giftPicks: newest check with picks wins, a newer pick-free check and notes never hide it, empty ids = empty map, no note comes back', async () => {
+    const { repo, leader } = await make();
+    const [L, M] = [await leader(), await leader()];
+    const withPicks = (heldOn: string, picks: string[], over: Partial<IdCheckEntry> = {}) => entry({ leaderId: L, heldOn,
+      content: { answers: { faith01: { asked: true, note: SECRET }, gifts01: { asked: true, note: SECRET, picks } }, nextTime: SECRET }, ...over });
+    await repo.upsert(withPicks('2026-08-01', ['helps']));
+    await repo.upsert(withPicks('2026-09-01', ['mercy']));
+    await repo.upsert(entry({ leaderId: L, heldOn: '2026-10-01' })); // newer check, no picks
+    await repo.upsert(entry({ leaderId: L, heldOn: '2026-10-02', kind: 'note', content: { text: SECRET } }));
+    await repo.upsert(entry({ leaderId: M }));
+    const got = await repo.giftPicks([L, M]);
+    expect([...got.keys()]).toEqual([L]);
+    expect(got.get(L)).toEqual({ primary: ['mercy'], secondary: [], seeking: [], checkedOn: '2026-09-01' });
+    expect(Object.keys(got.get(L)!).sort()).toEqual(['checkedOn', 'primary', 'secondary', 'seeking']);
+    expect(JSON.stringify([...got])).not.toContain(SECRET);
+    expect((await repo.giftPicks([])).size).toBe(0);
+  });
+
   it('setTicks on and off for a whole column; deleteEntry', async () => {
     const { repo, leader, user } = await make();
     const [A, B, U] = [await leader(), await leader(), await user()];

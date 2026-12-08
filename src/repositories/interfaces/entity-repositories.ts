@@ -19,6 +19,7 @@ import type {
 import type { AppSettings, AdminAuditEntry } from '../../core/entities/settings';
 import type { ConnectionAudit, StoredAuditSource } from '../../core/entities/connection-audit';
 import type { Grade, UserRole } from '../../core/types/enums';
+import type { GiftPicks } from '../../core/spiritual-gifts';
 import type {
   BusVehicle,
   BusLeaderPrefs,
@@ -265,4 +266,6 @@ export interface IIdCheckRepository {
   archivedGroups(): Promise<{ name: string; count: number; lastOn: string }[]>;
   deleteArchived(name: string): Promise<number>;
   attachArchived(name: string, leaderId: string, leaderName: string): Promise<number>;
+  /** Gift picks only (spec 2026-12-08 §5.6-5.7): newest check with picks per leader. The one reader of content for a non-ticked viewer; it can never return a note. */
+  giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>>;
 }
