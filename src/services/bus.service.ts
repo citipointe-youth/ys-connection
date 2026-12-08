@@ -538,6 +538,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         // A finished night names who drove from the snapshot, so a since-deleted leader still shows.
         leaderNames: past ? leaderNamesOf(v, new Map(all.map((l) => [l.id, l.fullName]))) : leaderIds.map((id) => byId.get(id)!.fullName),
         needsFemaleLeader: hasGirl && !eligibility.female && !isBus(v), // BUS-2: no gender rule on a bus
+        noLog: false, // buildView sets it (needs the clock)
       };
     });
   }
@@ -557,7 +558,16 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const charter = c.modules.busCharter === 'on';
     // CB-3: charter off hides the buses and shows their riders in Needs a car (view only, no data changes).
     const hidden = new Set(charter ? [] : vehicles.filter(isBus).map((v) => v.id));
-    const fillable = isPast(run, ctx, c) ? 0 : fillPlan(vehicles, riders, charter).picks.length;
+    const plan = fillPlan(vehicles, riders, charter);
+    const fillable = isPast(run, ctx, c) ? 0 : plan.picks.length;
+    // D7: over = an earlier day, or tonight from 22:00 (and until 06:00, when localDay still reads the previous evening).
+    const hour = Number(ctx.localNow.slice(11, 13) || '12'), day = localDay(ctx.localNow);
+    const over = run.serviceDate < day || (run.serviceDate === day && (hour >= 22 || hour < 6));
+    const onCount = (id: string) => riders.filter((r) => r.runVehicleId === id).length;
+    for (const v of vehicles) v.noLog = over && v.running && !v.loggedAt && onCount(v.id) > 0;
+    const shownCars = vehicles.filter((v) => plan.shown.has(v.id));
+    const meId = selfLeaderId(ctx);
+    const mine = meId ? shownCars.find((v) => v.ownerLeaderId === meId || v.leaderIds.includes(meId)) : undefined;
     const riderViews = riders.map((r) => riderView(r, cv)).map((r) => (r.runVehicleId && hidden.has(r.runVehicleId) ? { ...r, runVehicleId: null } : r));
     const busIds = new Set(vehicles.filter(isBus).map((v) => v.id));
     if (riderViews.some((r) => r.runVehicleId && busIds.has(r.runVehicleId))) {
@@ -579,6 +589,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       riders: riderViews.map(redactRider), // PM-4: every login
       leaders: leaderViews, availablePoolLeaderIds: run.availablePoolLeaderIds,
       fleet: fleet.filter((v) => !v.archived && (charter || v.kind !== 'bus')).map((v) => hideEnds(ctx, c, v)), canCoordinate, busCharter: charter, fillable,
+      summary: { students: riders.length, needCar: plan.need.length,
+        seatsLeft: shownCars.filter((v) => !isBus(v)).reduce((n, v) => n + Math.max(0, v.capacity - onCount(v.id)), 0) },
+      driving: mine ? { carName: mine.name, students: onCount(mine.id) } : null,
       pendingNewPeople: seesPending ? (await pendingGuestList()).length : null,
       pastRiders: isPast(run, ctx, c) ? [] : await pastRidersList(ctx, c, riders, cv),
       onCarLeaders: await onCarLeaderList(run.id),
@@ -642,7 +655,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   function carLogView(run: BusRun, v: BusRunVehicle, rows: BusRunRider[], live: Map<string, string>): BusCarLogView {
     const l = v.carLog, nameOf = new Map(rows.map((r) => [r.id, r.snapName]));
     return { runId: run.id, date: run.serviceDate, runVehicleId: v.id, car: isBus(v) ? `${v.name} (bus)` : v.name, leaders: leaderNamesOf(v, live),
-      colour: v.colourIndex, riderIds: l?.riderIds ?? [],
+      colour: v.colourIndex, riderIds: l?.riderIds ?? [], logged: !!v.loggedAt,
       loggedAt: v.loggedAt, loggedBy: v.loggedBy, savedAt: l?.savedAt ?? null, savedBy: l?.savedBy ?? null, note: l?.note ?? '',
       warnings: (l?.warnings ?? []).map((w) => ({ kind: w.kind, name: w.riderId ? nameOf.get(w.riderId) ?? null : null, note: w.note })) };
   }
@@ -686,7 +699,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const cars = vehicles.filter(isFillTarget).map((v) => ({ ...v, id: v.id, sort: v.colourIndex,
       riderGenders: riders.filter((r) => r.runVehicleId === v.id).map((r) => r.snapGender) }));
     const picks = fillSeats(cars, need.map((r) => ({ id: r.id, gender: r.snapGender, grade: r.snapGrade, name: r.snapName })));
-    return { shown, picks };
+    return { shown, picks, need };
   }
   /** CI-5/CI-6: is this Elvanto person checked in to any service dated today (the bus night's own date)? Any state effectiveCheckState
    *  counts, pending included (accepted risk, Q2). */

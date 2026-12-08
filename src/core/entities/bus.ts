@@ -72,6 +72,7 @@ export interface BusCarLog {
 export interface BusCarLogView {                  // one per running car that had riders, logged or not
   runId: ID; date: string; runVehicleId: ID; car: string; leaders: string[]; colour: number;
   riderIds: ID[];                                     // the riders it was saved with (fable #7); [] with no log
+  logged: boolean;                                    // BB-16: loggedAt != null (Past marks a car with students and no log "No log")
   loggedAt: ISODateString | null; loggedBy: string | null; savedAt: ISODateString | null; savedBy: string | null; note: string;
   warnings: { kind: BusWarningKind; name: string | null; note: string | null }[];   // name = rider snapName for 'consent'
 }
@@ -105,6 +106,7 @@ export interface BusRunVehicleView extends Omit<BusRunVehicle, 'carLog' | 'logge
   // leaderIds — replaces the old "Only 1 girl" chip (that rule is gone; this is its hand-placement
   // equivalent, since Move/Fit-in don't enforce the hard female-leader constraint).
   needsFemaleLeader: boolean;
+  noLog: boolean; // D7: running, has students, no car log, and the night is over (Board only; false on other views)
 }
 export interface BusRiderView {
   id: ID; studentId: ID | null; guestId: ID | null; addressId: ID | null;
@@ -135,6 +137,8 @@ export interface BusRunView {
   availablePoolLeaderIds: ID[];
   fleet: BusVehicle[];
   canCoordinate: boolean;
+  summary: { students: number; needCar: number; seatsLeft: number }; // BB-2, from the same lists as fillable
+  driving: { carName: string; students: number } | null;             // BB-12: the caller's own running car, if any
   fillable: number;                  // FL-2: how many Needs-a-car students Fill would place now (0 = button disabled)
   busCharter: boolean;               // CB-3: false = kind:'bus' vehicles are hidden and their riders show in Needs a car
   pendingNewPeople: number | null;   // null unless oversight/admin
