@@ -16,6 +16,7 @@ describe('bus config defaults', () => {
       detourMin: 10, detourPct: 20, coordinatorLeaderIds: [],
       // bus consent (spec 2026-10-22): the drafted declaration is the one deliberate default (G1 approves it)
       consentDeclaration: DEFAULT_CONSENT_DECLARATION, consentLastChecked: '', consentLastNew: 0,
+      suggestMinSaveMin: 5, suggestMax: 3, // SG-1
     });
   });
   it('merges a partial busMinistry patch', () => {

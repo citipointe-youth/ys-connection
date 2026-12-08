@@ -553,7 +553,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const seesPending = can(ctx.actor, 'bus:analysis');
     const canCoordinate = allowed(ctx, c, 'bus:coordinate');
     const cv = await consentCtx(ctx, c, run.id);
-    const riderViews = riders.map((r) => riderView(r, cv));
+    const charter = c.modules.busCharter === 'on';
+    // CB-3: charter off hides the buses and shows their riders in Needs a car (view only, no data changes).
+    const hidden = new Set(charter ? [] : vehicles.filter(isBus).map((v) => v.id));
+    const riderViews = riders.map((r) => riderView(r, cv)).map((r) => (r.runVehicleId && hidden.has(r.runVehicleId) ? { ...r, runVehicleId: null } : r));
     const busIds = new Set(vehicles.filter(isBus).map((v) => v.id));
     if (riderViews.some((r) => r.runVehicleId && busIds.has(r.runVehicleId))) {
       const all = await bus.listAllAddresses();
@@ -570,10 +573,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     return {
       run: { id: run.id, serviceDate: run.serviceDate, version: run.version, readOnly: isPast(run, ctx, c),
         lastChangeBy: run.lastChangeBy, lastChangeAt: run.lastChangeAt, lockBy: lockName(run.lockBy), lockUntil: run.lockUntil, undoUntil: run.undoUntil },
-      vehicles: vehicles.map((v) => hideEnds(ctx, c, v, !!me && (v.ownerLeaderId === me || v.leaderIds.includes(me)))),
+      vehicles: vehicles.filter((v) => !hidden.has(v.id)).map((v) => hideEnds(ctx, c, v, !!me && (v.ownerLeaderId === me || v.leaderIds.includes(me)))),
       riders: riderViews.map(redactRider), // PM-4: every login
       leaders: leaderViews, availablePoolLeaderIds: run.availablePoolLeaderIds,
-      fleet: fleet.filter((v) => !v.archived).map((v) => hideEnds(ctx, c, v)), canCoordinate,
+      fleet: fleet.filter((v) => !v.archived && (charter || v.kind !== 'bus')).map((v) => hideEnds(ctx, c, v)), canCoordinate, busCharter: charter,
       pendingNewPeople: seesPending ? (await pendingGuestList()).length : null,
       pastRiders: isPast(run, ctx, c) ? [] : await pastRidersList(ctx, c, riders, cv),
       onCarLeaders: await onCarLeaderList(run.id),
@@ -1194,6 +1197,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const prior = v.id ? await bus.getVehicle(v.id) : null;
       if (v.id && !prior) throw new NotFoundError('Vehicle not found');
       const kind = v.kind ?? prior?.kind ?? 'car';
+      if (kind === 'bus' && c.modules.busCharter !== 'on' && !v.archived) throw new BadRequestError('Charter bus is off');
       if (kind === 'bus' && !(v.endsAt === 'address' && v.endsPlaceId)) throw new BadRequestError(BUS_NEEDS_DROP);
       const saved = await bus.saveVehicle({ id: v.id ?? v.requestId ?? generateId(), name: v.name, plate: v.plate, seats: v.seats,
         prefGrades: v.prefGrades, endsAt: v.endsAt, endsAddress: v.endsAddress, endsPlaceId: v.endsPlaceId,

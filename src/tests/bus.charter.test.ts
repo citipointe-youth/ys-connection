@@ -302,3 +302,41 @@ describe('BUS-2 move + history', () => {
     expect(h.rides[0]!.car).toBe('Charter (bus)');
   });
 });
+
+describe('CB-1 / CB-3 charter switch', () => {
+  async function setCharter(f: Awaited<ReturnType<typeof busFixture>>, v: 'on' | 'off') {
+    const cur = (await f.settings.getSettings()).ministryConfig;
+    await f.settings.updateSettings({ ministryConfig: { ...cur, modules: { ...cur.modules, busCharter: v } } });
+  }
+  it('defaults: off, suggestMinSaveMin 5, suggestMax 3', async () => {
+    const { MINISTRY_CONFIG_DEFAULTS: D } = await import('../core/ministry-config');
+    expect([D.modules.busCharter, D.busMinistry.suggestMinSaveMin, D.busMinistry.suggestMax]).toEqual(['off', 5, 3]);
+  });
+  it('off: buses vanish from the run and fleet, their riders show Needs a car; on: they come back', async () => {
+    const f = await busFixture();
+    const { rvId } = await busCar(f);
+    const r = await f.rider('s1');
+    await f.svc.moveRider(f.admin, r.id, { runVehicleId: rvId });
+    expect((await f.svc.getRun(f.admin)).busCharter).toBe(true);
+    await setCharter(f, 'off');
+    const off = await f.svc.getRun(f.admin);
+    expect(off.busCharter).toBe(false);
+    expect(off.vehicles.some((v) => v.kind === 'bus')).toBe(false);
+    expect(off.fleet.some((v) => v.kind === 'bus')).toBe(false);
+    expect(off.riders.find((x) => x.id === r.id)!.runVehicleId).toBeNull();
+    await setCharter(f, 'on');
+    const on = await f.svc.getRun(f.admin);
+    expect(on.riders.find((x) => x.id === r.id)!.runVehicleId).toBe(rvId); // view only: the data never changed
+    expect(on.vehicles.some((v) => v.kind === 'bus')).toBe(true);
+  });
+  it('off: saving a bus is a 400 "Charter bus is off"; a car still saves', async () => {
+    const f = await busFixture();
+    await setCharter(f, 'off');
+    await expect(f.svc.saveVehicle(f.admin, { name: 'Charter', seats: 10, kind: 'bus', ...DROP })).rejects.toMatchObject({ statusCode: 400, message: 'Charter bus is off' });
+    await expect(f.svc.saveVehicle(f.admin, { name: 'Van', seats: 8, endsAt: 'church' })).resolves.toBeTruthy();
+  });
+  it('a bus is never a Fill / carry-over target', async () => {
+    const { isFillTarget } = await import('../services/bus-plan');
+    expect(isFillTarget({ running: true, vehicleId: 'v', kind: 'bus', ownerLeaderId: null, locked: false, leaderIds: ['L1'], capacity: 9, eligibility: { female: true, male: true } } as never)).toBe(false);
+  });
+});
