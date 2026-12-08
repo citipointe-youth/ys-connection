@@ -1,8 +1,8 @@
 // Spiritual gifts for the ID check gifts section (spec 2026-12-08 §5.8, final list, Thomas's gate 8 Dec 2026).
-// Keys are permanent once shipped (same rule as the question keys): re-word the name, never the key. A dropped gift stays
-// with retired: true so old checks still decode. Order here = dropdown and matrix column order.
+// Keys are permanent once shipped (same rule as the question keys): re-word the name, never the key. A dropped gift
+// stays in the list (old checks still decode). Order here = dropdown and matrix column order.
 export type GiftGroup = 'love' | 'word' | 'power' | 'other';
-export interface GiftDef { key: string; name: string; group: GiftGroup; retired?: true }
+export interface GiftDef { key: string; name: string; group: GiftGroup }
 
 const g = (group: GiftGroup, key: string, name: string): GiftDef => ({ key, name, group });
 
@@ -31,8 +31,8 @@ export const GIFTS: readonly GiftDef[] = [
 
 export const GIFT_KEYS: ReadonlySet<string> = new Set(GIFTS.map((x) => x.key));
 
-/** Which gift question holds which list. */
-export const GIFT_QUESTION_ROLE = { gifts01: 'primary', gifts02: 'secondary', gifts03: 'seeking' } as const;
+/** The three gift questions (primary, secondary, seeking). */
+export const GIFT_QUESTION_KEYS: readonly string[] = ['gifts01', 'gifts02', 'gifts03'];
 export type GiftPicks = { primary: string[]; secondary: string[]; seeking: string[] };
 
 const known = (v: unknown): string[] => {

@@ -271,6 +271,13 @@ export function leaderQuads(leader: { gender: string | null; grades: readonly nu
   return QUADS.filter((q) => quadGenderOf(q) === normGender(leader.gender) && quadGradesOf(q, structure).some((g) => leader.grades.includes(g)));
 }
 
+/**
+ * The one leader-scope check for the ID Checks overview, gifts and lifegroups routes (D3, strict quad rule): no `extra`, so no IA-78
+ * tick exception, and a cohort-scoped login sees exactly the leaders that show under its quad, whatever genderPolicy says.
+ */
+export const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope) =>
+  leaderInScope(a, l, structure) && (seesAll(a) || leaderQuads(l, structure).includes(a.quad as Quad));
+
 /** F-01: refuse (403) a leader outside leaderInScope. */
 export function assertLeaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope, extra?: ReadonlySet<string>): void {
   if (!leaderInScope(actor, leader, structure, extra)) throw new ForbiddenError('This leader is not one of yours');
@@ -470,7 +477,6 @@ export function canAccessGeneralPrayer(
   return true;
 }
 
-// ── Leaders Discipleship, lane B ──
 /**
  * Spec 6.10: the quads a lifegroup is for, from its name only. groupScopeOf(name).quads when it has any, else (a "Grade 9-10" name:
  * grades set, quads empty) the quads of those genders whose band holds one of those grades. A name with no grade and no

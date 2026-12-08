@@ -271,7 +271,6 @@ export interface IIdCheckRepository {
   giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>>;
 }
 
-// ── Leaders Discipleship, lane B ──
 export interface ILifegroupLeaderAttendanceRepository {
   init(): Promise<void>;
   saveMany(rows: LifegroupLeaderAttendance[]): Promise<void>;

@@ -64,7 +64,7 @@ beforeEach(async () => {
     lifegroupLeaderAttendance: marks, lifegroups: lgs, lifegroupWeeks: weeks, sessions });
   admin = actorOf(await addUser('Admin Sample', 'admin'));
   ov = actorOf(await addUser('Ovie Codeman', 'oversight'));
-  qoG79 = actorOf(await addUser('Quin Sample', 'oversight', 'g79'));
+  qoG79 = actorOf(await addUser('Sam Sample', 'oversight', 'g79'));
   await settings.updateSettings({ ministryConfig: MinistryConfigSchema.parse({ modules: { idChecks: 'on' } }) });
 });
 
@@ -73,7 +73,7 @@ describe('lifegroups service: quad oversight scope (b)', () => {
     const J = await addGroup('Junior Girls - Sample'), S = await addGroup('Senior Girls - Sample');
     await seedSessions(CUR);
     const viaGrades = await addLeader('Gina Sample', 'female', [9]);
-    const viaStudent = await addLeader('Gwen Dummyton', 'female', []);
+    const viaStudent = await addLeader('Ree Dummyton', 'female', []);
     await students.save({ id: 's1', firstName: 'Kid', lastName: 'Codeman', gender: 'female', grade: 8, graduatedAt: null } as any);
     await conns.save({ id: 'c1', studentId: 's1', leaderId: viaStudent.id, assignedByRole: 'admin', createdAt: T });
     const snrGuy = await addLeader('Sam Codeman', 'male', [11]);
@@ -82,7 +82,7 @@ describe('lifegroups service: quad oversight scope (b)', () => {
     await mark(snrGuy, S, CUR[0]!, true); await mark(bare, S, CUR[0]!, true);
     const r = await lg(qoG79, { group: 'b79' });
     expect(r.viewerQuad).toBe('g79');
-    expect(r.leaders.map((l: any) => l.name).sort()).toEqual(['Gina Sample', 'Gwen Dummyton']);
+    expect(r.leaders.map((l: any) => l.name).sort()).toEqual(['Gina Sample', 'Ree Dummyton']);
     const all = await lg(admin);
     expect(all.leaders.map((l: any) => l.name)).toContain('Nobody Sample'); // present under All for admin
     const b79 = await lg(admin, { group: 'b79' });
@@ -92,10 +92,10 @@ describe('lifegroups service: quad oversight scope (b)', () => {
   it('a Snr leader attending a Jnr group shows to g79 as a visitor with the visited column', async () => {
     const J = await addGroup('Junior Girls - Sample'), S = await addGroup('Senior Girls - Sample');
     await seedSessions(CUR);
-    const own = await addLeader('Gina Sample', 'female', [9]), snr = await addLeader('Sally Codeman', 'female', [11]);
+    const own = await addLeader('Gina Sample', 'female', [9]), snr = await addLeader('Sue Sample', 'female', [11]);
     await mark(own, J, CUR[0]!, true); await mark(snr, J, CUR[0]!, true); await mark(snr, S, CUR[0]!, true);
     const r = await lg(qoG79);
-    expect(r.leaders.find((l: any) => l.name === 'Sally Codeman')).toMatchObject({ visitor: true, groups: ['g1012'] });
+    expect(r.leaders.find((l: any) => l.name === 'Sue Sample')).toMatchObject({ visitor: true, groups: ['g1012'] });
     expect(r.lifegroups.map((g: any) => [g.name, g.visiting])).toEqual([['Junior Girls - Sample', false], ['Senior Girls - Sample', true]]);
   });
 

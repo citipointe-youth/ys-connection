@@ -158,11 +158,11 @@ describe('source hygiene', () => {
 
 describe('gift picks in the export (A7)', () => {
   const G = { id: 'e9', leaderId: 'l1', kind: 'check', heldOn: '2026-10-27', finished: true, authorName: 'Oversight One', createdAt: '2026-10-27T01:00:00Z',
-    content: { answers: { gifts01: { asked: false, note: '', picks: ['helps', 'mercy'] }, gifts02: { asked: true, note: 'Tends to say yes', picks: ['gone'] }, gifts03: { asked: true, note: 'Just a note' } }, nextTime: '' } };
+    content: { answers: { gifts01: { asked: false, note: '', picks: ['helps', 'mercy'] }, gifts02: { asked: true, note: 'SECRETNOTE-export', picks: ['gone'] }, gifts03: { asked: true, note: 'Just a note' } }, nextTime: '' } };
   it('text: a Gifts line before the note; a picks-only answer is answered; an unknown key prints raw', () => {
     const t = fns()._icExportText(LEADER, [G], ID_CHECK_SECTIONS);
     expect(t).toContain('- What primary gifts do you believe God has given you? [Asked]\n  Gifts: Helps / serving, Mercy\n');
-    expect(t).toContain('[Asked]\n  Gifts: gone\n  Tends to say yes');
+    expect(t).toContain('[Asked]\n  Gifts: gone\n  SECRETNOTE-export');
     expect(t).toContain('GIFTS – what God has given them');
     expect(t).toContain('Just a note');
     expect(t).not.toContain('Gifts: \n');
@@ -170,7 +170,7 @@ describe('gift picks in the export (A7)', () => {
   it('excel: the note cell starts with the Gifts line', () => {
     const rows: any[][] = fns()._icExportRows(LEADER, [G], ID_CHECK_SECTIONS);
     expect(rows.find((r) => String(r[5]).startsWith('What primary'))![7]).toBe('Gifts: Helps / serving, Mercy');
-    expect(rows.find((r) => String(r[5]).startsWith('What secondary'))![7]).toBe('Gifts: gone\nTends to say yes');
+    expect(rows.find((r) => String(r[5]).startsWith('What secondary'))![7]).toBe('Gifts: gone\nSECRETNOTE-export');
     expect(rows.find((r) => String(r[5]).startsWith('What gifts are'))![7]).toBe('Just a note');
   });
   it('the Answered twin counts picks alone', () => {

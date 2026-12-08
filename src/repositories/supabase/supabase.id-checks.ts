@@ -85,7 +85,7 @@ export class SupabaseIdCheckRepository implements IIdCheckRepository {
   async deleteEntry(id: string): Promise<void> {
     await this.sql`delete from id_check_entries where id = ${id}`;
   }
-  // ponytail: decrypts the checks of every in-scope leader until each has a hit (~80 leaders x a few); if it slows, add a side table written by upsert.
+  // ponytail: the query fetches every check's content for the in-scope leaders (~80 leaders x a few); only the decrypt below stops early per leader. If it slows, add a side table written by upsert.
   async giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>> {
     const out = new Map<string, GiftPicks & { checkedOn: string }>();
     if (!leaderIds.length) return out;
@@ -93,7 +93,7 @@ export class SupabaseIdCheckRepository implements IIdCheckRepository {
       where leader_id = any(${leaderIds}::uuid[]) and kind = 'check' order by leader_id, held_on desc, updated_at desc`;
     for (const r of rows) {
       const lid = r['leader_id'] as string;
-      if (out.has(lid)) continue; // newest hit already found: no further decrypt for this leader
+      if (out.has(lid)) continue; // newest hit already found: skip the decrypt for this leader's older checks
       const p = giftPicksFromRow({ id: r['id'] as string, content: r['content'] as string });
       if (p) out.set(lid, { ...p, checkedOn: ymd(r['held_on']) }); // the parsed content is already gone: only picks are kept
     }

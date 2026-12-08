@@ -4,7 +4,8 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   InMemoryLeaderRepository, InMemoryUserRepository, InMemoryConnectionRepository, InMemoryStudentRepository,
-  InMemorySettingsRepository,
+  InMemorySettingsRepository, InMemoryLifegroupRepository, InMemoryLifegroupWeekRepository, InMemoryServiceSessionRepository,
+  InMemoryLifegroupLeaderAttendanceRepository,
 } from '../repositories/in-memory/in-memory.repositories';
 import { InMemoryIdCheckRepository } from '../repositories/in-memory/id-checks.repository';
 import { makeIdCheckService, type IdCheckService } from '../services/id-check.service';
@@ -55,11 +56,13 @@ beforeEach(async () => {
   leaders = new InMemoryLeaderRepository(); users = new InMemoryUserRepository(); conns = new InMemoryConnectionRepository();
   students = new InMemoryStudentRepository(); settings = new InMemorySettingsRepository();
   repo = new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
-  svc = makeIdCheckService({ repo, leaders, users, connections: conns, students, settings, now: () => NOW });
+  svc = makeIdCheckService({ repo, leaders, users, connections: conns, students, settings, now: () => NOW,
+    lifegroupLeaderAttendance: new InMemoryLifegroupLeaderAttendanceRepository(), lifegroups: new InMemoryLifegroupRepository(),
+    lifegroupWeeks: new InMemoryLifegroupWeekRepository(), sessions: new InMemoryServiceSessionRepository() });
   admin = actorOf(await addUser('Admin Sample', 'admin'));
   ov1 = actorOf(await addUser('Ovie Codeman', 'oversight'));
   ov2 = actorOf(await addUser('Ree Dummyton', 'oversight'));
-  qoG79 = actorOf(await addUser('Quin Sample', 'oversight', 'g79'));
+  qoG79 = actorOf(await addUser('Sam Sample', 'oversight', 'g79'));
   await setModule(true);
 });
 
@@ -118,7 +121,7 @@ describe('(a) a non-ticked viewer gets picks only', () => {
     expect(r.gifts).toEqual(GIFTS);
   });
   it('scope first, then decrypt: a quad oversight login causes giftPicks on in-scope ids only', async () => {
-    const mine = await addLeader('Gina Sample', 'female', [9]), snr = await addLeader('Sally Dummyton', 'female', [11]), guy = await addLeader('Gus Codeman', 'male', [9]);
+    const mine = await addLeader('Gina Sample', 'female', [9]), snr = await addLeader('Sue Dummyton', 'female', [11]), guy = await addLeader('Gus Codeman', 'male', [9]);
     const noGender = await addLeader('Alex Codeman', null, [9]);
     const spy = vi.spyOn(repo, 'giftPicks');
     await svc.gifts(qoG79);
@@ -131,9 +134,9 @@ describe('(a) a non-ticked viewer gets picks only', () => {
 describe('(b) quad oversight gets only its group', () => {
   it('g79 sees g79 leaders, incl. connected-student-only and Leader.grades-only; ?group is irrelevant', async () => {
     const viaGrades = await addLeader('Gina Sample', 'female', [8]);
-    const viaStudent = await addLeader('Gwen Dummyton', 'female', []);
+    const viaStudent = await addLeader('Ree Sample', 'female', []);
     await connect(viaStudent, 9);
-    const snrGirl = await addLeader('Sally Codeman', 'female', [11]);
+    const snrGirl = await addLeader('Sue Sample', 'female', [11]);
     const jnrGuy = await addLeader('Gus Sample', 'male', [8]);
     const noGender = await addLeader('Alex Codeman', null, [9]);
     const noGrades = await addLeader('Gail Dummyton', 'female', []);
@@ -167,7 +170,7 @@ describe('(c) detail, editor and export still 404 for a non-ticked leader, over 
     srv = await startMemoryServer({ idChecks: 'on' });
     const { c } = srv;
     const lead = await c.repos.leaders.save({ id: randomUUID(), fullName: 'Gina Sample', gender: 'female', grades: [9], active: true, createdByGrade: null, smsTemplate: null, createdAt: T, updatedAt: T } as Leader);
-    const off = await c.repos.leaders.save({ id: randomUUID(), fullName: 'Ina Codeman', gender: 'female', grades: [9], active: false, createdByGrade: null, smsTemplate: null, createdAt: T, updatedAt: T } as Leader);
+    const off = await c.repos.leaders.save({ id: randomUUID(), fullName: 'Abe Codeman', gender: 'female', grades: [9], active: false, createdByGrade: null, smsTemplate: null, createdAt: T, updatedAt: T } as Leader);
     const missing = randomUUID();
     const users = await c.repos.users.findAll();
     const oversight = users.find((u) => u.email === 'oversight')!, oversight2 = users.find((u) => u.email === 'oversight2')!;

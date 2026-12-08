@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { makeImportService } from '../services/import.service';
 import { makeAdminService } from '../services/admin.service';
 import { saturdayOf } from '../services/terms';
+import { leaderQuads } from '../services/access-control';
 import {
   InMemoryStudentRepository, InMemoryServiceSessionRepository, InMemoryServiceAttendanceRepository,
   InMemoryImportRepository, InMemorySettingsRepository, InMemoryLifegroupRepository, InMemoryLifegroupWeekRepository,
@@ -122,6 +123,25 @@ describe('group import keeps leader marks', () => {
     expect((await a.r.lifegroupAttendance.findAll()).length).toBe((await b.r.lifegroupAttendance.findAll()).length);
     expect((await marks(a.r)).length).toBe(2);
     expect((await marks(b.r)).length).toBe(0);
+  });
+});
+
+describe('leader grades from group names (CR1)', () => {
+  it('a leader only in a Junior-named group gets that bracket grades, so leaderQuads sees the quad', async () => {
+    const { r, svc } = await harness();
+    await svc.importGroupCsv(DIR, { groups: [{ name: 'Junior Girls - Sample', meetings: [D1],
+      members: [youth([true]), lead('Codeman', [true])] }] }, 'g.csv');
+    const l = (await r.leaders.findAll()).find((x) => x.fullName === 'Codeman Dummyton')!;
+    expect([...l.grades]).toEqual([7, 8, 9]);
+    expect(leaderQuads(l)).toEqual(['g79']);
+  });
+
+  it('a leader in a Grade N group keeps just that grade', async () => {
+    const { r, svc } = await harness();
+    await svc.importGroupCsv(DIR, { groups: [{ name: 'Grade 9 Girls - Sample', meetings: [D1],
+      members: [youth([true]), lead('Codeman', [true])] }] }, 'g.csv');
+    const l = (await r.leaders.findAll()).find((x) => x.fullName === 'Codeman Dummyton')!;
+    expect([...l.grades]).toEqual([9]);
   });
 });
 

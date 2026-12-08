@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   InMemoryLeaderRepository, InMemoryUserRepository, InMemoryConnectionRepository, InMemoryStudentRepository,
-  InMemorySettingsRepository,
+  InMemorySettingsRepository, InMemoryLifegroupRepository, InMemoryLifegroupWeekRepository, InMemoryServiceSessionRepository,
+  InMemoryLifegroupLeaderAttendanceRepository,
 } from '../repositories/in-memory/in-memory.repositories';
 import { InMemoryIdCheckRepository } from '../repositories/in-memory/id-checks.repository';
 import { makeIdCheckService, type IdCheckService } from '../services/id-check.service';
@@ -43,7 +44,7 @@ async function setModule(on: boolean) {
 }
 const tick = (who: Actor, ls: Leader[], on = true) => svc.setAccess(admin, { userId: who.id, leaderIds: ls.map((l) => l.id), on });
 const check = (leaderId: string, heldOn: string, finished: boolean) => ({
-  leaderId, kind: 'check', heldOn, finished, content: { answers: { faith01: { asked: true, note: 'Sample private note' } }, nextTime: '' },
+  leaderId, kind: 'check', heldOn, finished, content: { answers: { faith01: { asked: true, note: 'SECRETNOTE-overview' } }, nextTime: '' },
 });
 const code = (p: Promise<unknown>) => p.then(() => 'OK', (e) => errorResponse(e).body.code);
 
@@ -51,12 +52,14 @@ beforeEach(async () => {
   leaders = new InMemoryLeaderRepository(); users = new InMemoryUserRepository(); conns = new InMemoryConnectionRepository();
   students = new InMemoryStudentRepository(); settings = new InMemorySettingsRepository();
   repo = new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
-  svc = makeIdCheckService({ repo, leaders, users, connections: conns, students, settings, now: () => NOW });
+  svc = makeIdCheckService({ repo, leaders, users, connections: conns, students, settings, now: () => NOW,
+    lifegroupLeaderAttendance: new InMemoryLifegroupLeaderAttendanceRepository(), lifegroups: new InMemoryLifegroupRepository(),
+    lifegroupWeeks: new InMemoryLifegroupWeekRepository(), sessions: new InMemoryServiceSessionRepository() });
   admin = actorOf(await addUser('Admin Sample', 'admin'));
   ov1 = actorOf(await addUser('Ovie Codeman', 'oversight'));
   ov2 = actorOf(await addUser('Ree Dummyton', 'oversight'));
-  qoG79 = actorOf(await addUser('Quin Sample', 'oversight', 'g79'));
-  qoB1012 = actorOf(await addUser('Quentin Dummyton', 'oversight', 'b1012'));
+  qoG79 = actorOf(await addUser('Sam Sample', 'oversight', 'g79'));
+  qoB1012 = actorOf(await addUser('Abe Dummyton', 'oversight', 'b1012'));
   await setModule(true);
 });
 
@@ -86,7 +89,7 @@ describe('overview: admin and all-quad oversight', () => {
     expect(Object.keys(row)).not.toContain('authorName');
     const s = JSON.stringify(row);
     expect(s).not.toContain(entryId);
-    expect(s).not.toContain('Sample private note');
+    expect(s).not.toContain('SECRETNOTE-overview');
     // ticked caller gets the boolean
     await tick(admin, [a]);
     expect((await svc.overview(admin)).leaders[0]!.inProgress).toBe(true);
@@ -139,7 +142,7 @@ describe('overview: quad oversight', () => {
     const sg = await addLeader('Sue Codeman', 'female', [11]);
     const noGender = await addLeader('Alex Codeman', null, [9]);
     const noGrades = await addLeader('Bea Codeman', 'female', []);
-    const viaStudent = await addLeader('Con Dummyton', 'female', []);
+    const viaStudent = await addLeader('Bea Dummyton', 'female', []);
     await connect(viaStudent, 8);
     const r = await svc.overview(qoG79);
     expect(r.viewerQuad).toBe('g79');
@@ -167,9 +170,8 @@ describe('overview: gates', () => {
       expect(await code(svc.overview({ ...ov1, role, quad: role === 'quad' ? 'b79' : null }))).toBe('FORBIDDEN');
     }
   });
-  it('the gifts route is live after the module check; the lifegroups stub still answers 404', async () => {
+  it('the gifts route is live after the module check', async () => {
     expect(await code(svc.gifts(admin))).toBe('OK');
-    expect(await code(svc.lifegroups(admin, {}))).toBe('NOT_FOUND');
     await setModule(false);
     expect(await code(svc.gifts(admin))).toBe('MODULE_DISABLED');
   });
