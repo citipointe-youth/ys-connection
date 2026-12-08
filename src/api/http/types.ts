@@ -29,6 +29,8 @@ interface RouteBase {
   // everything else 403s (MUST_CHANGE_PASSWORD) until the password is changed.
   // Only /auth/me, /auth/logout, and /accounts/me/password should ever need this.
   allowMustChangePassword?: boolean;
+  // CI-1: the door login (role `checkin`) reaches only routes that carry this flag; every other `auth: true` route is 403 for it.
+  allowCheckin?: true;
   // The console's /sync routes: no session. The adapter checks `Authorization: Bearer <LINK_SYNC_TOKEN>` instead
   // (exact, timing-safe) and calls the handler with ctx === null. Use with auth: false.
   sync?: true;
