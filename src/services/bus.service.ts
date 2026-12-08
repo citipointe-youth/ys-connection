@@ -342,6 +342,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
   function selfLeaderId(ctx: BusCtx): string | null {
     // A junior-leader login is locked to its own record; everyone else self-identifies (spoofable by design — spec §4).
+    // CI-3: the door login never self-identifies, so ?as= cannot lend it a coordinator's reach (and its label is its door name).
+    if (ctx.actor.role === 'checkin') return null;
     return ctx.actor.role === 'leader' ? ctx.actor.leaderId ?? null : ctx.asLeaderId;
   }
   function allowed(ctx: BusCtx, c: MinistryConfig, action: Action): boolean {
@@ -1890,7 +1892,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return { ok: true };
     },
     async autocomplete(ctx, q, session) {
-      const c = await gate(ctx, 'bus:use');
+      const c = await gate(ctx, 'bus:lift');
       const input = q.trim();
       if (input.length < 3 || input.length > 120) return [];
       const token = SESSION_RE.test(session) ? session : generateId();
@@ -1899,7 +1901,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     },
     // Operator 2026-10-23: the consent form sheet's Address search fills the five lines from the picked place.
     async placeDetails(ctx, placeId, session) {
-      await gate(ctx, 'bus:use');
+      await gate(ctx, 'bus:lift');
       if (!PLACE_ID_RE.test(placeId)) throw new BadRequestError('Pick the address from the suggestions list');
       const token = SESSION_RE.test(session) ? session : generateId();
       try { return await routing.addressDetails(placeId, token, routingDeadline()); }
