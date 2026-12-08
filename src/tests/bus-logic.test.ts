@@ -191,8 +191,8 @@ describe('L7 T2: carWarnings, latestRides, retentionCutoff', () => {
 describe('chipOrder (BB-5)', () => {
   const r = (name: string, gender: 'male' | 'female' | null, grade: number | null) => ({ name, gender, grade });
   it('girls first, then guys, then unknown; youngest first; null grade last; then name', () => {
-    const out = chipOrder([r('Sam L', 'male', 9), r('Zoe H', 'female', 10), r('Zara K', 'female', 8), r('Eli W', 'male', 8), r('Jess T', 'female', null), r('Amy Q', 'female', 8), r('Kit Z', null, 7), r('Bob B', 'male', null)]);
-    expect(out.map((x) => x.name)).toEqual(['Amy Q', 'Zara K', 'Zoe H', 'Jess T', 'Eli W', 'Sam L', 'Bob B', 'Kit Z']);
+    const out = chipOrder([r('Sam L', 'male', 9), r('Sample H', 'female', 10), r('Dummyton K', 'female', 8), r('Dummyton W', 'male', 8), r('Sample T', 'female', null), r('Amy Q', 'female', 8), r('Kit Z', null, 7), r('Bob B', 'male', null)]);
+    expect(out.map((x) => x.name)).toEqual(['Amy Q', 'Dummyton K', 'Sample H', 'Sample T', 'Dummyton W', 'Sam L', 'Bob B', 'Kit Z']);
   });
   it('never throws on null gender or null grade, and does not mutate the input', () => {
     const inp = [r('B', null, null), r('A', null, null)];

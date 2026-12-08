@@ -27,7 +27,7 @@ export const nid = () => u(++idn);
 
 export const actor = (id: string, role: string, o: Partial<Actor> = {}): Actor => busActor(role, { id, displayName: `${role} login`, gender: null, ...o });
 /** The door login as the adapter hands it to a service: displayName already carries the door name (CI-W1). */
-export const door = (name = 'Jess T (check-in login)') => actor(ID.door, 'checkin', { displayName: name });
+export const door = (name = 'Sample T (check-in login)') => actor(ID.door, 'checkin', { displayName: name });
 
 const CAPS: Capabilities = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live' };
 const person = (personId: string, firstName: string, lastName: string, gender: 'male' | 'female' | null, grade: number | null, kind: 'student' | 'leader' | 'other') =>
@@ -51,7 +51,7 @@ export async function linkWorld() {
     createdAt: T0, updatedAt: T0 } as never);
   const meta = { takenAt: '2026-10-16T08:00:00.000Z', consoleId: u(601) };
   await link.replaceMirror('roster', [person(ID.pAmy, 'Amy', 'Sample', 'female', 9, 'student'), person(ID.pBen, 'Ben', 'Dummyton', 'male', 8, 'student'),
-    person(ID.pZara, 'Zara', 'K', null, null, 'student'), person(ID.pCody, 'Cody', 'Codeman', 'male', null, 'leader')], meta);
+    person(ID.pZara, 'Dummyton', 'K', null, null, 'student'), person(ID.pCody, 'Cody', 'Codeman', 'male', null, 'leader')], meta);
   await link.setMatches([{ personId: ID.pAmy, studentId: ID.sAmy, match: 'auto' }]);
   await link.replaceMirror('services', [
     { serviceTimeId: ID.stTonight, serviceId: ID.svTonight, name: 'Youth', startsAt: '2026-10-16T08:30:00.000Z', ymd: TODAY,

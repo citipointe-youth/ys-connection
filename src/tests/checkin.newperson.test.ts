@@ -14,7 +14,7 @@ const BRIS = brisbaneElvanto();
 const studentHtml = readFileSync(join(__dirname, 'fixtures/elvanto-student-form.html'), 'utf8');
 const parentHtml = readFileSync(join(__dirname, 'fixtures/elvanto-parent-form.html'), 'utf8');
 const HOST_FIELD = 'submissions[0][forms_custom_field][70d2227e-1a78-47c0-be6d-4fd8ddc12735]';
-const DOOR: Actor = { id: 'a-door', role: 'checkin' as never, displayName: 'Jess T (check-in login)', grade: null as never, quad: null as never };
+const DOOR: Actor = { id: 'a-door', role: 'checkin' as never, displayName: 'Sample T (check-in login)', grade: null as never, quad: null as never };
 const LEADER: Actor = { id: 'a-leader', role: 'leader' as never, displayName: 'L', grade: null as never, quad: null as never };
 const INPUT = {
   host: 'Real Leader', firstName: 'ALEX', lastName: 'sample', dob: '2012-04-03', gender: 'f', grade: '8', school: 'CCC', mobile: '+61 412 345 678',
@@ -41,11 +41,11 @@ async function posted(actor: Actor, input: object) {
 
 describe('CI-R7 server stamps the new-person host', () => {
   it('a checkin actor: body host "Real Leader" is posted as the door name', async () => {
-    expect((await posted(DOOR, INPUT)).get(HOST_FIELD)).toBe('Jess T (check-in login)');
+    expect((await posted(DOOR, INPUT)).get(HOST_FIELD)).toBe('Sample T (check-in login)');
   });
   it('a checkin actor with no host in the body still posts the door name', async () => {
     const { host: _h, ...rest } = INPUT;
-    expect((await posted(DOOR, rest)).get(HOST_FIELD)).toBe('Jess T (check-in login)');
+    expect((await posted(DOOR, rest)).get(HOST_FIELD)).toBe('Sample T (check-in login)');
   });
   it('a leader actor: the host is unchanged', async () => {
     expect((await posted(LEADER, INPUT)).get(HOST_FIELD)).toBe('Real Leader');

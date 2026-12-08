@@ -30,7 +30,7 @@ describe('CI-7 /link/checkin for the checkin role', () => {
     const v = await w.svc.checkin(door(), ID.stTonight);
     expect(v).not.toHaveProperty('leaders');
     expect(v.people!.every((p) => p.leader === false)).toBe(true);
-    expect(v.people!.map((p) => p.name).sort()).toEqual(['Amy Sample', 'Ben Dummyton', 'Zara K']);
+    expect(v.people!.map((p) => p.name).sort()).toEqual(['Amy Sample', 'Ben Dummyton', 'Dummyton K']);
     for (const p of v.people!) expect(Object.keys(p).sort()).toEqual(['action', 'checkedIn', 'gender', 'grade', 'leader', 'mine', 'name', 'personId']);
     for (const s of SECRET) expect(json(v), s).not.toContain(s);
     // the control: a leader login does get the leader rows
@@ -87,11 +87,11 @@ describe('CI-7 /link/actions for the checkin role', () => {
   it("carries no leaderName, no login, and nothing from other nights or other kinds of row's names", async () => {
     const w = await seeded();
     const item = checkInItem(ID.pAmy);
-    await oneItem(w.svc, door('Jess T (check-in login)'), item);
+    await oneItem(w.svc, door('Sample T (check-in login)'), item);
     const rows = await w.svc.listActions(door(), { serviceDate: TODAY });
     expect(rows.map((r) => r.id)).toEqual([item.id]);
     for (const r of rows) { expect(r).not.toHaveProperty('leaderName'); expect(r).not.toHaveProperty('login'); }
-    for (const s of [...SECRET, 'Jess T', 'Old Door Name']) expect(json(rows), s).not.toContain(s);
+    for (const s of [...SECRET, 'Sample T', 'Old Door Name']) expect(json(rows), s).not.toContain(s);
     // last week's row, asked for by date or by id, never comes back
     expect(await w.svc.listActions(door(), { serviceDate: LAST_WEEK })).toEqual([]);
     const old = (await w.link.listActions({ serviceDateFrom: LAST_WEEK, serviceDateTo: LAST_WEEK }))[0]!;
@@ -127,7 +127,7 @@ describe('CI-9 leaders refused; CI-R5 ActionView.at', () => {
   it('firstTimerCheckIn carries no person id (strict payload): a leader id sent with it is refused, nothing stored', async () => {
     const w = await seeded();
     const ft = { kind: 'action', id: nid(), type: 'firstTimerCheckIn', note: null, leaderId: null,
-      payload: { serviceTimeId: ID.stTonight, serviceId: ID.svTonight, firstName: 'Eli', lastName: 'W', grade: 8, gender: 'male', personId: ID.pCody } };
+      payload: { serviceTimeId: ID.stTonight, serviceId: ID.svTonight, firstName: 'Dummyton', lastName: 'W', grade: 8, gender: 'male', personId: ID.pCody } };
     expect(await oneItem(w.svc, door(), ft)).toMatchObject({ outcome: 'refused' });
     expect(await w.link.listActions({ ids: [ft.id] })).toEqual([]);
   });
@@ -137,6 +137,6 @@ describe('CI-9 leaders refused; CI-R5 ActionView.at', () => {
     const v = await w.svc.checkin(door(), ID.stTonight);
     const amy = v.people!.find((p) => p.name === 'Amy Sample')!;
     expect(amy.action!.at).toBe(NOW_ISO);
-    expect(v.people!.find((p) => p.name === 'Zara K')!.action).toBeNull(); // nothing to time
+    expect(v.people!.find((p) => p.name === 'Dummyton K')!.action).toBeNull(); // nothing to time
   });
 });

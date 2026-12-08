@@ -1127,7 +1127,7 @@ describe('S1 address confirm', () => {
   });
   it('Confirm for a personId posts the lift with the address id; the toast names the need', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); const done: unknown[] = [];
-    await f._busAddrConfirm({ personId: 'p1' }, 'Zara', (r: unknown) => done.push(r));
+    await f._busAddrConfirm({ personId: 'p1' }, 'Codeman', (r: unknown) => done.push(r));
     await f.__s().BUS.addrC.go(btn());
     const s = f.__s();
     expect(s.posts).toEqual([['/bus/lift?now=N', { personId: 'p1', lift: true, addressId: 'a1' }]]);
@@ -1135,19 +1135,19 @@ describe('S1 address confirm', () => {
   });
   it('without a callback the toast names the need', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null });
-    await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    await f._busAddrConfirm({ personId: 'p1' }, 'Codeman');
     await f.__s().BUS.addrC.go(btn());
-    expect(f.__s().toasts).toEqual(['Zara added · Needs a car']);
+    expect(f.__s().toasts).toEqual(['Codeman added · Needs a car']);
   });
   it('a studentId posts the rider add with the new address, never without one', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, "{ newAddress: { label: '', address: '2 Test Rd', placeId: 'P2' } }");
-    await f._busAddrConfirm({ studentId: 's1' }, 'Zara');
+    await f._busAddrConfirm({ studentId: 's1' }, 'Codeman');
     await f.__s().BUS.addrC.go(btn());
     expect(f.__s().gets[0]).toEqual(['/bus/lift', 'studentId=s1']);
     expect(f.__s().posts).toEqual([['/bus/riders?now=N', { studentId: 's1', newAddress: { label: '', address: '2 Test Rd', placeId: 'P2' } }]]);
   });
   it('a double tap on Confirm sends one POST', async () => {
-    const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); await f._busAddrConfirm({ personId: 'p1' }, 'Codeman');
     const b = btn(); const p = f.__s().BUS.addrC.go(b); f.__s().BUS.addrC.go(b); await p;
     expect(f.__s().posts).toHaveLength(1);
   });
@@ -1155,27 +1155,27 @@ describe('S1 address confirm', () => {
     vi.useFakeTimers();
     try {
       const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, undefined, "[Object.assign(new Error('busy'), { status: 409 })]");
-      await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+      await f._busAddrConfirm({ personId: 'p1' }, 'Codeman');
       const p = f.__s().BUS.addrC.go(btn());
       await vi.advanceTimersByTimeAsync(4900); expect(f.__s().posts).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(200); await p;
-      expect([f.__s().posts.length, f.__s().closed, f.__s().toasts]).toEqual([2, 1, ['Zara added · Needs a car']]);
+      expect([f.__s().posts.length, f.__s().closed, f.__s().toasts]).toEqual([2, 1, ['Codeman added · Needs a car']]);
     } finally { vi.useRealTimers(); }
     const g = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }, undefined, "[new Error('x')]");
-    await g._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    await g._busAddrConfirm({ personId: 'p1' }, 'Codeman');
     await g.__s().BUS.addrC.go(btn());
     expect([g.__s().posts.length, g.__s().closed, g.__s().toasts]).toEqual([1, 0, []]); // busy drew the error line; the sheet stays
   });
   it('a late reply (they moved on): the read opens no sheet; a save does not close the new sheet', async () => {
     const f = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null });
-    f.__set(false); await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    f.__set(false); await f._busAddrConfirm({ personId: 'p1' }, 'Codeman');
     expect(f.__s().sheet).toBeNull();
-    const g = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); await g._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    const g = mk({ id: 'a1', label: '', address: '1 Sample St', placeId: null }); await g._busAddrConfirm({ personId: 'p1' }, 'Codeman');
     g.__set(false); await g.__s().BUS.addrC.go(btn());
-    expect([g.__s().closed, g.__s().toasts]).toEqual([0, ['Zara added · Needs a car']]); // the add still happened, and says so
+    expect([g.__s().closed, g.__s().toasts]).toEqual([0, ['Codeman added · Needs a car']]); // the add still happened, and says so
   });
   it('address null (a guest, or no address on file): the place pick opens directly, no radio of an empty address', async () => {
-    const f = mk(null); await f._busAddrConfirm({ guestId: 'g1' }, 'Zara');
+    const f = mk(null); await f._busAddrConfirm({ guestId: 'g1' }, 'Codeman');
     const h = f.__s().sheet as string;
     expect(f.__s().gets[0]).toEqual(['/bus/lift', 'guestId=g1']);
     expect(h).toContain('id="bus-addr-text"');
@@ -1188,7 +1188,7 @@ describe('S1 address confirm', () => {
       const BUS = {}; let __sheet = null, __t = []; function _here() { return {}; }
       async function _busGet() { throw new Error('nope'); } function modal(h) { __sheet = h; } function toastErr(m) { __t.push(m); }
       function __s() { return { sheet: __sheet, t: __t }; }`, ['_busAddrConfirm', '__s']);
-    await f._busAddrConfirm({ personId: 'p1' }, 'Zara');
+    await f._busAddrConfirm({ personId: 'p1' }, 'Codeman');
     expect([f.__s().sheet, f.__s().t]).toEqual([null, ['nope']]);
   });
 });
@@ -1196,7 +1196,7 @@ describe('S1 address confirm', () => {
 // BB-5: the client chip order matches the server's
 describe('_busChipOrder (BB-5)', () => {
   it('returns the same order as chipOrder for a shared fixture', () => {
-    const fx = [{ name: 'Sam L', gender: 'male', grade: 9 }, { name: 'Zoe H', gender: 'female', grade: 10 }, { name: 'Zara K', gender: 'female', grade: 8 }, { name: 'Eli W', gender: 'male', grade: 8 }, { name: 'Jess T', gender: 'female', grade: null }, { name: 'Amy Q', gender: 'female', grade: 8 }, { name: 'Kit Z', gender: null, grade: 7 }, { name: 'Bob B', gender: 'male', grade: null }] as any[];
+    const fx = [{ name: 'Sam L', gender: 'male', grade: 9 }, { name: 'Sample H', gender: 'female', grade: 10 }, { name: 'Dummyton K', gender: 'female', grade: 8 }, { name: 'Dummyton W', gender: 'male', grade: 8 }, { name: 'Sample T', gender: 'female', grade: null }, { name: 'Amy Q', gender: 'female', grade: 8 }, { name: 'Kit Z', gender: null, grade: 7 }, { name: 'Bob B', gender: 'male', grade: null }] as any[];
     const f = loadFns(['_busChipOrder']);
     expect(f._busChipOrder(fx).map((x: any) => x.name)).toEqual(chipOrder(fx).map((x) => x.name));
     expect(f._busChipOrder([{ name: 'B', gender: null, grade: null }, { name: 'A', gender: null, grade: null }]).map((x: any) => x.name)).toEqual(['A', 'B']);
@@ -1274,7 +1274,7 @@ describe('Board shell (BB-1, BB-2, BB-12, BB-13)', () => {
 
 // A-17 (bus simplify): Board blocks, chips, suburbs toggle, move tray, warning chips (BB-4, BB-6, BB-7, BB-16, CN-4).
 describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
-  const car = (o: Record<string, unknown> = {}) => ({ id: 'rv1', vehicleId: 'v1', name: 'Frogs Van', running: true, kind: 'car', capacity: 6, colourIndex: 1, leaderIds: ['L1', 'L2'], leaderNames: ['Zara K', 'Jess T'],
+  const car = (o: Record<string, unknown> = {}) => ({ id: 'rv1', vehicleId: 'v1', name: 'Frogs Van', running: true, kind: 'car', capacity: 6, colourIndex: 1, leaderIds: ['L1', 'L2'], leaderNames: ['Dummyton K', 'Sample T'],
     eligibility: { female: true, male: true, unknown: false }, needsFemaleLeader: false, noLog: false, ...o });
   const stu = (id: string, name: string, o: Record<string, unknown> = {}) => ({ id, name, grade: 9, gender: 'male', address: 'Mansfield', runVehicleId: 'rv1', consent: { year: 2026, current: true }, ...o });
   const mk = (view: Record<string, unknown>, o: { suburbs?: boolean; consentOn?: boolean; store?: Record<string, string> | 'throw' } = {}) => loadFns(
@@ -1289,64 +1289,64 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
     ['_busBoardHtml', '_busShortName', '_busCarWarns', '_busWarnText', '_busSuburbsOn', 'busToggleSuburbs', 'busChipTap', '_busKChip', '__s']);
 
   it('Needs a car first, then cars; a block shows dot, name, n/seats, leaders, switch, pencil and chips', () => {
-    const f = mk({ vehicles: [car(), car({ id: 'rv2', name: 'YA Van', colourIndex: 2 })], riders: [stu('r1', 'Eli Wells'), stu('r2', 'Zoe Hart', { runVehicleId: null, gender: 'female' })] });
+    const f = mk({ vehicles: [car(), car({ id: 'rv2', name: 'YA Van', colourIndex: 2 })], riders: [stu('r1', 'Dummyton Wells'), stu('r2', 'Sample Hart', { runVehicleId: null, gender: 'female' })] });
     const h = f._busBoardHtml();
     expect(h.indexOf('Needs a car')).toBeLessThan(h.indexOf('Frogs Van'));
     expect(h.indexOf('Frogs Van')).toBeLessThan(h.indexOf('YA Van'));
     expect(h).toContain('1/6');
-    expect(h).toContain('Zara K, Jess T');
+    expect(h).toContain('Dummyton K, Sample T');
     expect(h).toContain('class="car-dot"');
     expect(h).toContain('class="swtch on"');
     expect(h).toContain("busEditVehicle('v1')");
-    expect(h).toContain('Eli W');
+    expect(h).toContain('Dummyton W');
   });
   it('a zero-student night draws no Needs a car block; zero cars with students keeps them under Needs a car; zero everything does not throw', () => {
     expect(mk({ vehicles: [car()], riders: [], summary: { students: 0, needCar: 0, seatsLeft: 6 } })._busBoardHtml()).not.toContain('Needs a car');
-    const only = mk({ vehicles: [], riders: [stu('r1', 'Eli Wells', { runVehicleId: null })], summary: { students: 1, needCar: 1, seatsLeft: 0 } })._busBoardHtml();
-    expect(only).toContain('Needs a car'); expect(only).toContain('Eli W');
+    const only = mk({ vehicles: [], riders: [stu('r1', 'Dummyton Wells', { runVehicleId: null })], summary: { students: 1, needCar: 1, seatsLeft: 0 } })._busBoardHtml();
+    expect(only).toContain('Needs a car'); expect(only).toContain('Dummyton W');
     expect(() => mk({ vehicles: [], riders: [] })._busBoardHtml()).not.toThrow();
     expect(mk({ vehicles: [], riders: [] })._busBoardHtml()).toContain('No students yet.');
   });
   it('chip reads "Sam L Y9", girls pink outline, guys blue, unknown none; ordered by chipOrder; null grade last; null gender never throws', () => {
-    const f = mk({ vehicles: [car()], riders: [stu('b', 'Sam Lee', { grade: 9 }), stu('g', 'Zoe Hart', { gender: 'female', grade: 10 }), stu('n', 'Pat Quill', { gender: null, grade: null }), stu('b2', 'Ari Fox', { grade: null })] });
+    const f = mk({ vehicles: [car()], riders: [stu('b', 'Sam Lee', { grade: 9 }), stu('g', 'Sample Hart', { gender: 'female', grade: 10 }), stu('n', 'Pat Quill', { gender: null, grade: null }), stu('b2', 'Ari Fox', { grade: null })] });
     const h = f._busBoardHtml();
     expect(h).toContain('Sam L <small>Y9</small>');
-    expect(h).toMatch(/bus-kchip F"[^>]*>Zoe H/);
+    expect(h).toMatch(/bus-kchip F"[^>]*>Sample H/);
     expect(h).toMatch(/bus-kchip M"[^>]*>Sam L/);
     expect(h).toMatch(/class="bus-kchip"[^>]*>Pat Q/);
-    expect(h.indexOf('Zoe H')).toBeLessThan(h.indexOf('Sam L'));
+    expect(h.indexOf('Sample H')).toBeLessThan(h.indexOf('Sam L'));
     expect(h.indexOf('Sam L')).toBeLessThan(h.indexOf('Ari F'));
     expect(h.indexOf('Ari F')).toBeLessThan(h.indexOf('Pat Q'));
     expect(f._busShortName('')).toBe(''); expect(f._busShortName(null)).toBe(''); expect(f._busShortName('Cher')).toBe('Cher'); expect(f._busShortName('  Mary  Jane  Watson ')).toBe('Mary W');
   });
   it('warning chips use the exact words; the old strings are gone from the module', () => {
     const f = mk({ vehicles: [car({ leaderIds: ['L1'], needsFemaleLeader: true, noLog: true, eligibility: { female: false, male: true, unknown: false } })],
-      riders: [stu('r1', 'Eli Wells', { gender: 'female', consent: { year: 2026, current: false } })] });
+      riders: [stu('r1', 'Dummyton Wells', { gender: 'female', consent: { year: 2026, current: false } })] });
     const h = f._busBoardHtml();
     expect(h).toContain('1 leader alone with 1 student');
     expect(h).toContain('Girl needs a female leader');
-    expect(h).toContain('No bus consent 2026: Eli W');
+    expect(h).toContain('No bus consent 2026: Dummyton W');
     expect(h).toContain('No log');
     const bus = loadIndexHtml().split('/* ── BUS MODULE ── */')[1]!.split('/* ── END BUS MODULE ── */')[0]!;
     for (const old of ['One leader alone with one rider', 'No female adult in the car', 'No consent 2026', 'no bus consent']) expect(bus, old).not.toContain(old);
     expect(bus).not.toMatch(/'No consent ' \+/);
   });
   it('no warnings on a clean car; a bus has none; consent off hides the consent warning; a missing consent year is not a warning', () => {
-    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells'), stu('r2', 'Sam Lee')] })._busBoardHtml()).not.toContain('bus-wchip');
-    expect(mk({ busCharter: true, vehicles: [car({ kind: 'bus', leaderIds: ['L1'], needsFemaleLeader: true, capacity: 40 })], riders: [stu('r1', 'Eli Wells')] })._busBoardHtml()).not.toContain('bus-wchip');
-    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { consent: { year: 2026, current: false } })] }, { consentOn: false })._busBoardHtml()).not.toContain('No bus consent');
-    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { consent: { year: 0, current: false } })] })._busBoardHtml()).not.toContain('No bus consent');
-    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { consent: null })] })._busBoardHtml()).not.toContain('No bus consent');
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Dummyton Wells'), stu('r2', 'Sam Lee')] })._busBoardHtml()).not.toContain('bus-wchip');
+    expect(mk({ busCharter: true, vehicles: [car({ kind: 'bus', leaderIds: ['L1'], needsFemaleLeader: true, capacity: 40 })], riders: [stu('r1', 'Dummyton Wells')] })._busBoardHtml()).not.toContain('bus-wchip');
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Dummyton Wells', { consent: { year: 2026, current: false } })] }, { consentOn: false })._busBoardHtml()).not.toContain('No bus consent');
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Dummyton Wells', { consent: { year: 0, current: false } })] })._busBoardHtml()).not.toContain('No bus consent');
+    expect(mk({ vehicles: [car()], riders: [stu('r1', 'Dummyton Wells', { consent: null })] })._busBoardHtml()).not.toContain('No bus consent');
   });
   it('charter block only with busCharter on; "Over by N" only when N > 0', () => {
-    const bus = (n: number) => mk({ busCharter: true, vehicles: [car({ id: 'rv9', kind: 'bus', name: 'Charter', capacity: 2, leaderIds: [], leaderNames: [] })], riders: Array.from({ length: n }, (_, i) => stu('r' + i, 'Eli W' + i, { runVehicleId: 'rv9' })) })._busBoardHtml();
+    const bus = (n: number) => mk({ busCharter: true, vehicles: [car({ id: 'rv9', kind: 'bus', name: 'Charter', capacity: 2, leaderIds: [], leaderNames: [] })], riders: Array.from({ length: n }, (_, i) => stu('r' + i, 'Dummyton W' + i, { runVehicleId: 'rv9' })) })._busBoardHtml();
     expect(bus(2)).toContain('Charter'); expect(bus(2)).not.toContain('Over by');
     expect(bus(3)).toContain('Over by 1');
     expect(bus(0)).not.toContain('Over by');
     expect(mk({ busCharter: false, vehicles: [car({ id: 'rv9', kind: 'bus', name: 'Charter' })], riders: [] })._busBoardHtml()).not.toContain('Charter');
   });
   it('suburbs: off by default, persisted in yap_bus_suburbs, a blocked store reads as off', () => {
-    const rs = [stu('r1', 'Eli Wells')];
+    const rs = [stu('r1', 'Dummyton Wells')];
     expect(mk({ vehicles: [car()], riders: rs })._busBoardHtml()).not.toContain('bus-ksub');
     expect(mk({ vehicles: [car()], riders: rs }, { store: { yap_bus_suburbs: '1' } })._busBoardHtml()).toContain('<span class="bus-ksub">Mansfield</span>');
     const f = mk({ vehicles: [car()], riders: rs }); f.busToggleSuburbs();
@@ -1360,7 +1360,7 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
   });
   it('move tray: title with suburb, a button per running car with seats left, a full car greyed, Needs a car, Cancel; ids not names in onclick', () => {
     const f = mk({ vehicles: [car(), car({ id: 'rv2', name: 'YA Van', capacity: 1 }), car({ id: 'rv3', name: 'Dummy Van', running: false })],
-      riders: [stu('r1', "D'Arcy Wells", { runVehicleId: 'rv1' }), stu('r2', 'Eli Wells', { runVehicleId: 'rv2' })] });
+      riders: [stu('r1', "D'Arcy Wells", { runVehicleId: 'rv1' }), stu('r2', 'Dummyton Wells', { runVehicleId: 'rv2' })] });
     f.busChipTap('r1');
     const m = f.__s().modal;
     expect(m).toContain('Move D&#39;Arcy W (Mansfield) to:');
@@ -1368,7 +1368,7 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
     expect(m).not.toContain('Dummy Van'); expect(m).not.toContain('Frogs Van'); // off car and the car it is already in
     expect(m).toContain("busMove('r1',null)"); expect(m).toContain('Needs a car'); expect(m).toContain('Cancel');
     expect(m).not.toContain("D'Arcy Wells"); expect(m).not.toMatch(/onclick="[^"]*Sam/);
-    const g = mk({ vehicles: [car()], riders: [stu('r1', 'Eli Wells', { runVehicleId: null })] }); g.busChipTap('r1');
+    const g = mk({ vehicles: [car()], riders: [stu('r1', 'Dummyton Wells', { runVehicleId: null })] }); g.busChipTap('r1');
     expect(g.__s().modal).toContain('Frogs Van'); expect(g.__s().modal).toContain('6 left'); expect(g.__s().modal).not.toContain('busMove(\'r1\',null)');
   });
   it('apostrophe and 60+ character names are escaped in chips, blocks and the tray title', () => {
@@ -1380,14 +1380,14 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
     f.busChipTap('r1'); expect(f.__s().modal).not.toContain('<b>');
   });
   it('a chip tap on a finished night opens nothing', () => {
-    const f = mk({ run: { readOnly: true }, vehicles: [car()], riders: [stu('r1', 'Eli Wells')] }); f.busChipTap('r1');
+    const f = mk({ run: { readOnly: true }, vehicles: [car()], riders: [stu('r1', 'Dummyton Wells')] }); f.busChipTap('r1');
     expect(f.__s().modal).toBe('');
   });
 });
 
 // A-18 (bus simplify): search and add through the one confirm sheet (BB-3, AL-3, AL-5).
 describe('Board search and add (BB-3, AL-3, AL-5)', () => {
-  const hit = (o: Record<string, unknown> = {}) => ({ kind: 'student', id: 's1', studentId: 's1', name: 'Zara Kay', grade: 9, gender: 'female', suburb: 'Mansfield', ...o });
+  const hit = (o: Record<string, unknown> = {}) => ({ kind: 'student', id: 's1', studentId: 's1', name: 'Dummyton Kay', grade: 9, gender: 'female', suburb: 'Mansfield', ...o });
   const mk = (search: string, hits: unknown[], o: { searching?: boolean; err?: string | null; fail?: boolean } = {}) => loadFns(
     ['busSearch', '_busLookup', '_busHitsHtml', '_busRodeText', '_busSearchAdd', '_busSearchBoxHtml', '_busShortName', 'busNewStudent', 'busSaveNewStudent', 'esc'],
     `const BUS = { search: ${JSON.stringify(search)}, hits: ${JSON.stringify(hits)}, searching: ${!!o.searching}, searchErr: ${JSON.stringify(o.err || null)} };
@@ -1407,7 +1407,7 @@ describe('Board search and add (BB-3, AL-3, AL-5)', () => {
     const f = mk('zar', [hit()]);
     expect(f._busSearchBoxHtml()).toContain('Search a student to add a lift');
     const h = f._busHitsHtml();
-    expect(h).toContain('Zara Kay'); expect(h).toContain('Y9'); expect(h).toContain('Girl · Mansfield');
+    expect(h).toContain('Dummyton Kay'); expect(h).toContain('Y9'); expect(h).toContain('Girl · Mansfield');
     expect(h).toContain('_busSearchAdd(0)');
   });
   it('recent riders come first, "Rode 3 Fridays ago" / "Rode 1 Friday ago", none for no ride', () => {
@@ -1437,7 +1437,7 @@ describe('Board search and add (BB-3, AL-3, AL-5)', () => {
       expect(f.__s().gets).toEqual([]);
       f.busSearch('za'); f.busSearch('zar'); await vi.advanceTimersByTimeAsync(400);
       expect(f.__s().gets).toEqual([['/bus/search', 'q=zar']]);
-      expect(f.__s().hitsEl).toContain('Zara Kay');
+      expect(f.__s().hitsEl).toContain('Dummyton Kay');
     } finally { vi.useRealTimers(); }
   });
   it('a failed search shows the error (escaped) and keeps New student', async () => {
@@ -1452,7 +1452,7 @@ describe('Board search and add (BB-3, AL-3, AL-5)', () => {
   it('a tapped student hit calls _busAddrConfirm with the id and the short name; a guest hit uses guestId; the search is cleared', () => {
     const f = mk('zar', [hit(), hit({ kind: 'guest', id: 'g7', guestId: 'g7', studentId: undefined, name: 'Walk Inn' })]);
     f._busSearchAdd(0);
-    expect(f.__s().confirm).toEqual([[{ studentId: 's1' }, 'Zara K']]);
+    expect(f.__s().confirm).toEqual([[{ studentId: 's1' }, 'Dummyton K']]);
     expect(f.__s().search).toBe(''); expect(f.__s().hits).toEqual([]); expect(f.__s().q).toBe(''); expect(f.__s().hitsEl).toBe('');
     const g = mk('wal', [hit({ kind: 'guest', id: 'g7', guestId: 'g7', studentId: undefined, name: 'Walk Inn' })]);
     g._busSearchAdd(0); expect(g.__s().confirm).toEqual([[{ guestId: 'g7' }, 'Walk I']]);
@@ -1538,7 +1538,7 @@ describe('Bottom bar, Fill and Map (BB-8, FL-5, PM-6)', () => {
 
 // A-20 (bus simplify): the Suggest sheet (SG-1, SG-2, SG-5, M9).
 describe('Suggest moves sheet (SG-1, SG-2, SG-5)', () => {
-  const mv = (o: Record<string, unknown> = {}) => ({ riderId: 'r1', name: 'Eli Wells', grade: 9, fromCarId: 'rv1', toCarId: 'rv2', toCarName: 'YA Van', savedMin: 9, nearName: 'Zoe Hart', nearMin: 3, ...o });
+  const mv = (o: Record<string, unknown> = {}) => ({ riderId: 'r1', name: 'Dummyton Wells', grade: 9, fromCarId: 'rv1', toCarId: 'rv2', toCarName: 'YA Van', savedMin: 9, nearName: 'Sample Hart', nearMin: 3, ...o });
   const mk = (reply: unknown, o: { fail?: boolean; moveFail?: boolean; version?: number } = {}) => loadFns(
     ['busSuggest', '_busSuggestHtml', '_busSgSentence', '_busSgDraw', 'busSuggestHide', 'busSuggestMove', '_busShortName', 'esc'],
     `const BUS = { sg: null, view: { run: { readOnly: false, version: ${o.version ?? 5} }, riders: [{ id: 'r1', gender: 'male' }, { id: 'r2', gender: 'female' }, { id: 'r3', gender: null }] } };
@@ -1557,17 +1557,17 @@ describe('Suggest moves sheet (SG-1, SG-2, SG-5)', () => {
     expect(f.__s().gets).toBe(1); expect(f.__s().modal).toContain('Suggest moves');
     expect(f.__s().html).toContain('Nothing moves until you tap Move.');
   });
-  it('the row reads "Move Eli W to YA Van: saves ~9 min. He lives 3 min from Zoe H."; She for a girl; They for no gender', () => {
+  it('the row reads "Move Dummyton W to YA Van: saves ~9 min. He lives 3 min from Sample H."; She for a girl; They for no gender', () => {
     const f = mk({ version: 5, moves: [] });
-    expect(f._busSgSentence(mv())).toBe('Move <b>Eli W</b> to YA Van: saves ~9 min. He lives 3 min from Zoe H.');
-    expect(f._busSgSentence(mv({ riderId: 'r2' }))).toContain('She lives 3 min from Zoe H.');
-    expect(f._busSgSentence(mv({ riderId: 'r3' }))).toContain('They live 3 min from Zoe H.');
+    expect(f._busSgSentence(mv())).toBe('Move <b>Dummyton W</b> to YA Van: saves ~9 min. He lives 3 min from Sample H.');
+    expect(f._busSgSentence(mv({ riderId: 'r2' }))).toContain('She lives 3 min from Sample H.');
+    expect(f._busSgSentence(mv({ riderId: 'r3' }))).toContain('They live 3 min from Sample H.');
     expect(f._busSgSentence(mv({ riderId: 'nobody' }))).toContain('They live');
   });
   it('M9: no near student (or no distance) drops the second sentence', () => {
     const f = mk({ version: 5, moves: [] });
     for (const o of [{ nearName: '' }, { nearName: null }, { nearMin: null }, { nearMin: undefined }]) {
-      const s = f._busSgSentence(mv(o)); expect(s).toBe('Move <b>Eli W</b> to YA Van: saves ~9 min.'); expect(s).not.toContain('lives');
+      const s = f._busSgSentence(mv(o)); expect(s).toBe('Move <b>Dummyton W</b> to YA Van: saves ~9 min.'); expect(s).not.toContain('lives');
     }
   });
   it('names with an apostrophe, 60+ characters or markup are escaped in the sentence', () => {
@@ -1591,10 +1591,10 @@ describe('Suggest moves sheet (SG-1, SG-2, SG-5)', () => {
     expect(src).not.toMatch(/\b(3|three) (moves|suggestions)\b/i);
   });
   it('Move posts /bus/riders/:id/move with the target car, then disables the other rows; X hides one locally', async () => {
-    const f = mk({ version: 5, moves: [mv(), mv({ riderId: 'r2', name: 'Zara Kay', toCarId: 'rv3', toCarName: 'Frogs Van' }), mv({ riderId: 'r3', name: 'Jess Tran' })] });
+    const f = mk({ version: 5, moves: [mv(), mv({ riderId: 'r2', name: 'Dummyton Kay', toCarId: 'rv3', toCarName: 'Frogs Van' }), mv({ riderId: 'r3', name: 'Sample Tran' })] });
     await f.busSuggest();
     f.busSuggestHide('r3');
-    expect(f._busSuggestHtml()).not.toContain('Jess T');
+    expect(f._busSuggestHtml()).not.toContain('Sample T');
     await f.busSuggestMove('r1');
     expect(f.__s().sent).toEqual([['POST', '/bus/riders/r1/move', { runVehicleId: 'rv2' }]]);
     const h = f._busSuggestHtml();
@@ -1617,10 +1617,10 @@ describe('Suggest moves sheet (SG-1, SG-2, SG-5)', () => {
 
 // A-21 (bus simplify): "+ car", the pencil sheet, the More menu and Cars tonight (BB-9, BB-10, BB-14, BB-15).
 describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB-15)', () => {
-  const leaders = [{ id: 'L1', name: 'Jess Tran', gender: 'female' }, { id: 'L2', name: "Sam O'Neil <b>", gender: 'male' }, { id: 'L3', name: 'No Gender', gender: null }];
+  const leaders = [{ id: 'L1', name: 'Sample Tran', gender: 'female' }, { id: 'L2', name: "Sam O'Neil <b>", gender: 'male' }, { id: 'L3', name: 'No Gender', gender: null }];
   const view = (over: Record<string, unknown> = {}) => ({ run: { readOnly: false }, leaders,
     fleet: [{ id: 'v1', name: 'Frogs Van', plate: 'P1', seats: 5, endsAt: 'church', kind: 'car' }],
-    vehicles: [{ id: 'rv1', vehicleId: 'v1', name: 'Frogs Van', kind: 'car', running: true, seats: 5, capacity: 5, endsAt: 'address', endsAddress: '9 Hall St', endsPlaceId: 'P', leaderIds: ['L1'], leaderNames: ['Jess T'], colourIndex: 0 },
+    vehicles: [{ id: 'rv1', vehicleId: 'v1', name: 'Frogs Van', kind: 'car', running: true, seats: 5, capacity: 5, endsAt: 'address', endsAddress: '9 Hall St', endsPlaceId: 'P', leaderIds: ['L1'], leaderNames: ['Sample T'], colourIndex: 0 },
       { id: 'rv2', vehicleId: 'v2', name: 'YA Van', kind: 'car', running: false, seats: 4, capacity: 4, leaderIds: [], leaderNames: [], colourIndex: 1 }],
     riders: [], ...over });
   const FN = ['busCarSheet', 'busSaveNewCar', '_busCarLeader', 'busRetryCarLeader', 'busEditVehicle', 'busSaveVehicle', 'busMore', 'busCarsTonight', 'busCarTonight', '_busRidersOnCar', '_busEndsAtField', '_busAcField', '_busUuid', '_once', '_reqId', 'esc'];
@@ -1644,7 +1644,7 @@ describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB
   it('Add a car sheet: the four fields with the exact words; leaders carry their gender; names are escaped', () => {
     const f = mk(); f.busCarSheet();
     const h = f.__s().modal[0];
-    for (const w of ['Add a car', 'Name', 'Seats for students', 'Last stop (optional)', 'Leader', 'No leader yet', 'Jess Tran · female', 'No Gender<']) expect(h, w).toContain(w);
+    for (const w of ['Add a car', 'Name', 'Seats for students', 'Last stop (optional)', 'Leader', 'No leader yet', 'Sample Tran · female', 'No Gender<']) expect(h, w).toContain(w);
     expect(h).toContain('Sam O&#39;Neil &lt;b&gt; · male'); expect(h).not.toContain('<b>');
     expect(h).not.toMatch(/Charter|plate|Plate/);
   });
@@ -1693,7 +1693,7 @@ describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB
   it('the pencil sheet holds name, seats, Ends at and leader checkboxes; no charter tick, no plate, no Tonight only', () => {
     const f = mk(); f.busEditVehicle('v1');
     const h = f.__s().modal[0];
-    for (const w of ['id="ve-name"', 'id="ve-seats"', 'id="ve-ends"', 'id="ve-leaders"', 'Jess Tran', 'Archive car']) expect(h, w).toContain(w);
+    for (const w of ['id="ve-name"', 'id="ve-seats"', 'id="ve-ends"', 'id="ve-leaders"', 'Sample Tran', 'Archive car']) expect(h, w).toContain(w);
     expect(h).toMatch(/value="L1" checked/); expect(h).not.toMatch(/value="L2" checked/);
     expect(h).not.toMatch(/ve-bus|Charter|ve-plate|ve-tonight|Tonight only/);
     expect(h).toContain('Sam O&#39;Neil &lt;b&gt;'); expect(h).toContain("busSaveVehicle('v1', this)");
@@ -1760,7 +1760,7 @@ describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB
 // A-22 (bus simplify): My car (MC-1 to MC-8).
 describe('My car (MC-1 to MC-8)', () => {
   const stop = (i: number, over: Record<string, unknown> = {}) => ({ id: `r${i}`, name: `Sample ${String.fromCharCode(64 + i)}`, address: `${i} Test Rd, Dummyton QLD`, placeId: `P${i}`, mobile: '0400 000 00' + i, droppedAt: null, grade: 9, ...over });
-  const mc = (n = 2, over: Record<string, unknown> = {}) => ({ vehicle: { id: 'rv1', name: 'Frogs Van', kind: 'car', leaderIds: ['L1', 'L2'], leaderNames: ['Jess T', 'Sam L'], endsAt: 'church', seats: 5 },
+  const mc = (n = 2, over: Record<string, unknown> = {}) => ({ vehicle: { id: 'rv1', name: 'Frogs Van', kind: 'car', leaderIds: ['L1', 'L2'], leaderNames: ['Sample T', 'Sam L'], endsAt: 'church', seats: 5 },
     stops: Array.from({ length: n }, (_, i) => stop(i + 1)), warnings: [], log: null, churchAddress: '1 Church St, Dummyton QLD', churchPlaceId: 'PC', ...over });
   const FN = ['_busMyCarHtml', '_busLogDraftOf', 'busLogNote', '_busWarnText', '_busShortName', 'busLogNav', 'busAllHome', 'busToggleDropped', 'busEditStops', 'busMoveStop', 'busOptimiseMyCar', '_busMapsLinks', '_busSuburb', '_once', '_busFmtTime', 'dncChip', 'esc'];
   const mk = (o: { myCar?: unknown; driving?: unknown; role?: string; failOn?: number; status?: number; logs?: boolean } = {}) => loadFns(FN,
@@ -1773,7 +1773,7 @@ describe('My car (MC-1 to MC-8)', () => {
      function busy(btn, work) { return Promise.resolve().then(work).catch((e) => { __errs.push(e.message); throw e; }); }
      async function _busSend(m, p, b, q) { __order.push('send'); __sent.push([m, p, b, q]); const n = __sent.length;
        if (${o.failOn || 0} === n) { const e = new Error('Server said no'); e.status = ${o.status || 400}; throw e; }
-       if (p === '/bus/my-car/log') { BUS.myCar = { ...BUS.myCar, log: { savedAt: '2026-12-08T09:31:00', savedBy: 'Jess T', note: b.note, stale: false } }; return BUS.myCar; } return { optimised: true }; }
+       if (p === '/bus/my-car/log') { BUS.myCar = { ...BUS.myCar, log: { savedAt: '2026-12-08T09:31:00', savedBy: 'Sample T', note: b.note, stale: false } }; return BUS.myCar; } return { optimised: true }; }
      async function busRefresh() {} function renderBus() { __repaints++; } function toast(m) { __toasts.push(m); } function toastErr(m) { __errs.push(m); }
      function modal(h) { __modal.push(h); } function closeModal() {} function phoneLink() { return ''; }
      function __s() { return { sent: __sent, opened: __opened, toasts: __toasts, errs: __errs, modal: __modal, order: __order, repaints: __repaints, BUS }; }`,
@@ -1796,7 +1796,7 @@ describe('My car (MC-1 to MC-8)', () => {
   });
   it('header: car name, leaders and one warning line per broken rule; the church line asks the right person', () => {
     const h = mk({ myCar: mc(2, { warnings: [{ kind: 'alone', riderId: null }, { kind: 'consent', riderId: 'r1' }] }) })._busMyCarHtml();
-    expect(h).toContain('Frogs Van'); expect(h).toContain('Jess T, Sam L');
+    expect(h).toContain('Frogs Van'); expect(h).toContain('Sample T, Sam L');
     expect(h).toContain('1 leader alone with 1 student'); expect(h).toContain('No bus consent 2026: Sample A');
     expect(mk({ myCar: mc(2, { churchAddress: null }), role: 'admin' })._busMyCarHtml()).toContain('Set the church address in Bus settings');
     expect(mk({ myCar: mc(2, { churchAddress: null }) })._busMyCarHtml()).toContain('Ask an admin to set the church address');
@@ -1924,7 +1924,7 @@ describe('Log a lift sheet (LL-1)', () => {
   const FN = ['busLogLift', '_busLlChips', 'busLlSearch', '_busLookup', 'busLlAdd', 'busLlDrop', 'busSaveLift', '_busShortName', '_once', 'esc', 'fmtDay', '_lkAddDays'];
   type Opts = { me?: string | null; res?: unknown; fail?: string; hits?: unknown[] };
   const mk = (o: Opts = {}) => loadFns(FN,
-    `const BUS = { ll: null, view: { leaders: [{ id: 'L1', name: 'Jess Tran' }, { id: 'L2', name: "Sam O'Neil <b>" }] } };
+    `const BUS = { ll: null, view: { leaders: [{ id: 'L1', name: 'Sample Tran' }, { id: 'L2', name: "Sam O'Neil <b>" }] } };
      const _inFlight = new Set(); let __sent = [], __modal = [], __toasts = [], __closed = 0, __gets = [];
      const els = {}; let _busLlT = null;
      const document = { getElementById: (id) => els[id] || (els[id] = { value: '', innerHTML: '' }) };
@@ -1968,21 +1968,21 @@ describe('Log a lift sheet (LL-1)', () => {
   });
   it('Save posts /bus/lift-log with date, studentIds, the driver only when chosen and a trimmed note; toast and close', async () => {
     const f = mk(); f.busLogLift(); const d = f.__s().ll;
-    d.students.push({ id: 's1', name: 'Zara K' }, { id: 's2', name: 'Eli W' });
+    d.students.push({ id: 's1', name: 'Dummyton K' }, { id: 's2', name: 'Dummyton W' });
     f.__set('ll-date', '2026-12-01'); f.__set('ll-driver', ''); f.__set('ll-note', '  Dropped at the station  ');
     await f.busSaveLift({ nodeType: 1 });
     expect(f.__s().sent).toEqual([['POST', '/bus/lift-log', { date: '2026-12-01', studentIds: ['s1', 's2'], note: 'Dropped at the station' }]]);
     expect(f.__s().toasts).toEqual(['Lift logged · Tue 1 Dec · 2 students']); expect(f.__s().closed).toBe(1); expect(f.__s().ll).toBeNull();
-    const g = mk(); g.busLogLift(); g.__s().ll.students.push({ id: 's1', name: 'Zara K' }); g.__set('ll-date', '2026-12-01'); g.__set('ll-driver', 'L2');
+    const g = mk(); g.busLogLift(); g.__s().ll.students.push({ id: 's1', name: 'Dummyton K' }); g.__set('ll-date', '2026-12-01'); g.__set('ll-driver', 'L2');
     await g.busSaveLift({ nodeType: 1 });
     expect(g.__s().sent[0][2]).toEqual({ date: '2026-12-01', studentIds: ['s1'], driverLeaderId: 'L2' }); expect(g.__s().toasts).toEqual(['Lift logged · Tue 1 Dec · 1 student']);
   });
   it('a student already in another car is named back and not counted; a server refusal keeps the sheet open', async () => {
-    const f = mk({ res: { ok: true, runVehicleId: 'rv', skipped: [{ name: 'Zara Kingsley', car: 'Frogs Van' }] } }); f.busLogLift();
-    f.__s().ll.students.push({ id: 's1', name: 'Zara K' }, { id: 's2', name: 'Eli W' }); f.__set('ll-date', '2026-12-01');
+    const f = mk({ res: { ok: true, runVehicleId: 'rv', skipped: [{ name: 'Dummyton K', car: 'Frogs Van' }] } }); f.busLogLift();
+    f.__s().ll.students.push({ id: 's1', name: 'Dummyton K' }, { id: 's2', name: 'Dummyton W' }); f.__set('ll-date', '2026-12-01');
     await f.busSaveLift({ nodeType: 1 });
-    expect(f.__s().toasts[0]).toBe('Lift logged · Tue 1 Dec · 1 student. Already in another car that night: Zara K (Frogs Van)');
-    const g = mk({ fail: 'Use the Board for tonight' }); g.busLogLift(); g.__s().ll.students.push({ id: 's1', name: 'Zara K' }); g.__set('ll-date', '2026-12-08');
+    expect(f.__s().toasts[0]).toBe('Lift logged · Tue 1 Dec · 1 student. Already in another car that night: Dummyton K (Frogs Van)');
+    const g = mk({ fail: 'Use the Board for tonight' }); g.busLogLift(); g.__s().ll.students.push({ id: 's1', name: 'Dummyton K' }); g.__set('ll-date', '2026-12-08');
     await g.busSaveLift({ nodeType: 1 });
     expect(g.__s().closed).toBe(0); expect(g.__s().toasts).toEqual([]); expect(g.__s().ll).not.toBeNull();
   });
