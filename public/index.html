@@ -19043,8 +19043,10 @@ async function _busAddrConfirm(who, name, onSaved) {
   BUS.addrOpening = true;
   try {
     const key = who.personId ? 'personId' : who.studentId ? 'studentId' : 'guestId';
+    const h = _here();
     let r;
     try { r = await _busGet('/bus/lift', key + '=' + encodeURIComponent(who[key])); } catch (e) { toastErr(e.message); return; }
+    if (!_still(h) || (h.mo && !_stillSheet(h))) return; // a slow reply: they have moved on, so no sheet over the new screen
     const nm = name || r.name || 'They', a = r.address;
     const saved = a ? `<label class="radio-row"><input type="radio" name="bus-addr" value="${esc(a.id)}" checked><span style="flex:1">${esc(a.label ? a.label + ' · ' + a.address : a.address)}</span></label>
       <button type="button" class="btn btn-secondary btn-sm" id="bus-addrc-chg" onclick="_busAddrChange()">Change address</button>` : '';
@@ -19055,6 +19057,7 @@ async function _busAddrConfirm(who, name, onSaved) {
       go: async (btn) => {
         if (btn.getAttribute('aria-busy') === 'true' || _busBlockWrite()) return;
         const ad = _busReadAddress(); if (!ad) return;
+        const hs = _here(); // this sheet: close it only if it is still the one showing
         const addr = ad.addressId ? { addressId: ad.addressId } : { newAddress: ad.newAddress };
         const send = () => who.personId ? API.post('/bus/lift?' + _busQs(), { personId: who.personId, lift: true, ...addr })
           : API.post('/bus/riders?' + _busQs(), { ...(who.studentId ? { studentId: who.studentId } : { guestId: who.guestId }), ...addr });
@@ -19066,7 +19069,7 @@ async function _busAddrConfirm(who, name, onSaved) {
           const v = res && res.runVehicleId && ((BUS.view && BUS.view.vehicles) || []).find((x) => x.id === res.runVehicleId);
           out = v ? { placed: 'car', carName: v.name } : { placed: 'needs' };
         }
-        closeModal();
+        if (_stillSheet(hs)) closeModal();
         toast(`${nm} added · ${out.placed === 'car' && out.carName ? out.carName : 'Needs a car'}`);
         if (onSaved) onSaved(out);
       },

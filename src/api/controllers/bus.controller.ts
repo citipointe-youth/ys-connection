@@ -21,6 +21,8 @@ function ctxOf(req: HttpRequest): BusCtx {
   return { actor: req.ctx, asLeaderId: as || null, localNow: now.slice(0, 16), tripDate };
 }
 
+const qs = (r: HttpRequest, k: string) => (r.query[k] ? String(r.query[k]) : undefined);
+
 export function makeBusController(deps: { bus: BusService }) {
   const b = deps.bus;
   const p = (req: HttpRequest, k: string) => req.params[k]!;
@@ -36,9 +38,9 @@ export function makeBusController(deps: { bus: BusService }) {
     search: (r: HttpRequest) => b.search(ctxOf(r), String(r.query['q'] ?? '')),
     riderAddresses: (r: HttpRequest) => b.riderAddresses(ctxOf(r), p(r, 'id')),
     deleteRiderAddress: async (r: HttpRequest) => { await b.deleteRiderAddress(ctxOf(r), p(r, 'id'), p(r, 'addressId')); return { ok: true }; },
-    personAddresses: (r: HttpRequest) => b.personAddresses(ctxOf(r), { studentId: r.query['studentId'] ? String(r.query['studentId']) : undefined, guestId: r.query['guestId'] ? String(r.query['guestId']) : undefined }),
+    personAddresses: (r: HttpRequest) => b.personAddresses(ctxOf(r), { studentId: qs(r, 'studentId'), guestId: qs(r, 'guestId') }),
     deletePastRider: async (r: HttpRequest) => {
-      await b.deletePastRider(ctxOf(r), { studentId: r.query['studentId'] ? String(r.query['studentId']) : undefined, guestId: r.query['guestId'] ? String(r.query['guestId']) : undefined });
+      await b.deletePastRider(ctxOf(r), { studentId: qs(r, 'studentId'), guestId: qs(r, 'guestId') });
       return { ok: true };
     },
     saveMyCarStops: (r: HttpRequest) => b.saveMyCarStops(ctxOf(r), r.body),
@@ -52,8 +54,7 @@ export function makeBusController(deps: { bus: BusService }) {
     saveCarLog: (r: HttpRequest) => b.saveCarLog(ctxOf(r), r.body),
     // S3: with an id, one student's address for the confirm sheet; with none, the old { personIds }.
     liftCandidates: (r: HttpRequest) => {
-      const q = (k: string) => (r.query[k] ? String(r.query[k]) : undefined);
-      const [personId, studentId, guestId] = [q('personId'), q('studentId'), q('guestId')];
+      const [personId, studentId, guestId] = [qs(r, 'personId'), qs(r, 'studentId'), qs(r, 'guestId')];
       return personId || studentId || guestId ? b.liftAddress(ctxOf(r), { personId, studentId, guestId }) : b.liftCandidates(ctxOf(r));
     },
     lift: (r: HttpRequest) => b.lift(ctxOf(r), r.body),
@@ -61,8 +62,7 @@ export function makeBusController(deps: { bus: BusService }) {
     consentSubmit: (r: HttpRequest) => b.consentSubmit(ctxOf(r), r.body),
     consentCheck: (r: HttpRequest) => b.consentCheck(ctxOf(r)),
     consentForms: (r: HttpRequest) => b.consentForms(ctxOf(r)),
-    consentPrefill: (r: HttpRequest) => b.consentPrefill(ctxOf(r), { riderId: r.query['riderId'] ? String(r.query['riderId']) : undefined,
-      studentId: r.query['studentId'] ? String(r.query['studentId']) : undefined, guestId: r.query['guestId'] ? String(r.query['guestId']) : undefined }),
+    consentPrefill: (r: HttpRequest) => b.consentPrefill(ctxOf(r), { riderId: qs(r, 'riderId'), studentId: qs(r, 'studentId'), guestId: qs(r, 'guestId') }),
     createGuest: (r: HttpRequest) => b.createGuest(ctxOf(r), r.body),
     pendingGuests: (r: HttpRequest) => b.pendingGuests(ctxOf(r)),
     linkGuest: async (r: HttpRequest) => { await b.linkGuest(ctxOf(r), p(r, 'id'), r.body); return { ok: true }; },

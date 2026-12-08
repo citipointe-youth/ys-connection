@@ -113,9 +113,9 @@ export function placementsFrom(result: SolveResult, stopRiderIds: string[], carI
 }
 
 // ── S5 placement guard: one rule for carry-over, Fill, Suggest and pull-back ─────────────────────────────
-/** A car as the guard sees it. `leaderIds` = KNOWN leaders only (vehicleViews drops ones no longer on the roster). */
-export interface GuardCar { running: boolean; vehicleId: string | null; kind: string; ownerLeaderId: string | null; locked: boolean;
-  capacity: number; female: boolean; leaderIds: string[] }
+/** A car as the guard sees it: a vehicleViews row (known leaders only, capacity net of leaders), never raw leaderIds. */
+export type GuardCar = Pick<BusRunVehicleView, 'running' | 'vehicleId' | 'kind' | 'ownerLeaderId' | 'locked' | 'capacity' | 'leaderIds'>
+  & { eligibility: { female: boolean } };
 
 /** Running fleet car that automation may use: not a bus, not a driver's own car, not locked. */
 export function isFillTarget(car: GuardCar): boolean {
@@ -126,16 +126,10 @@ export function isFillTarget(car: GuardCar): boolean {
  *  restricted by the girl rule (as carWarnings / buildFleetProblem), but still needs a known leader and a seat. */
 export function canTake(car: GuardCar, gender: BusGender, riderCount: number): boolean {
   if (!isFillTarget(car) || car.leaderIds.length < 1 || riderCount >= car.capacity) return false;
-  return gender !== 'female' || car.female;
+  return gender !== 'female' || car.eligibility.female;
 }
 
 /** The "1 leader alone with 1 student" warning. `riderCount` = students AFTER the change. */
 export function aloneAfter(car: GuardCar, riderCount: number): boolean {
   return car.leaderIds.length === 1 && riderCount === 1;
-}
-
-/** Built from vehicleViews output (known leaders, capacity net of leaders), never from raw leaderIds. */
-export function guardCarOf(v: BusRunVehicleView): GuardCar {
-  return { running: v.running, vehicleId: v.vehicleId, kind: v.kind ?? 'car', ownerLeaderId: v.ownerLeaderId, locked: v.locked,
-    capacity: v.capacity, female: v.eligibility.female, leaderIds: v.leaderIds };
 }
