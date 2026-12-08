@@ -183,23 +183,18 @@ const SCREENS = [
   ['checkin', (p) => ev(p, "go('link-checkin')")],
   ['console-link', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); }],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
-  // Auto run (7 Dec): the two timers under "New youth & consent" (intake switched on in the draft only; the consentweek sheet needs
-  // Elvanto forms + a console plan, so it is covered by auto-run.spa.test.ts, not a shot).
-  ['admin-autorun', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "_setupSet('modules.intakeAdmin', 'on'); _setupSet('autoRun.save.at', '19:45')"); await p.waitForTimeout(600); await ev(p, "(document.getElementById('ar-save') || document.body).scrollIntoView({ block: 'center' })"); }],
   ['ld-ic', (p) => ev(p, "go('idchecks')")],
   ['ld-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); }],
   ['ld-lg', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); }],
-
   ['ld-editor-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await p.evaluate((id) => _icOpenLeader(id), ICL[0] && ICL[0].id); await p.waitForTimeout(1200); await ev(p, "_icNew('check')"); await p.waitForTimeout(800); await ev(p, "_icPick('gifts01', 'teaching')"); await ev(p, "_icGiftOpen('gifts01')"); await ev(p, "document.getElementById('ic-s-gifts').classList.add('open'); document.getElementById('ic-s-gifts').scrollIntoView()"); }],
   ['ld-gifts-filtered', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); await p.waitForTimeout(800); await ev(p, "_icSetGroup('g79')"); }],
-
-
   ['ld-lg-visitor', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_IC.group = 'g79'; _icSetTab('lg')"); }],
   ['ld-lg-filtered', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); await p.waitForTimeout(1500); await ev(p, "_icLgBy('leader', _IC.lg.data.leaders[0].leaderId); _icLgSortBy('lowest')"); }],
-
+  // Auto run (7 Dec): the two timers under "New youth & consent" (intake switched on in the draft only; the consentweek sheet needs
+  // Elvanto forms + a console plan, so it is covered by auto-run.spa.test.ts, not a shot).
+  ['admin-autorun', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "_setupSet('modules.intakeAdmin', 'on'); _setupSet('autoRun.save.at', '19:45')"); await p.waitForTimeout(600); await ev(p, "(document.getElementById('ar-save') || document.body).scrollIntoView({ block: 'center' })"); }],
   ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
 ];
-
 async function runWidth(browser, w, which) {
   const touch = w <= 1024; // 1280 is the PC: mouse, no touch emulation
   const ctx = await browser.newContext({ viewport: { width: w, height: WIDTHS[w] }, deviceScaleFactor: 2, isMobile: touch, hasTouch: touch });
