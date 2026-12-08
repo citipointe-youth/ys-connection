@@ -1822,7 +1822,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         return placedOf(riding);
       }
       if (lockActive(run)) throw lockConflict(run);
-      // AL-6: no address in the body = the newest saved one (none: placed bare, Fix address).
+      // AL-6 + I5: no address in the body = the newest HOME address, never a Bus drop off row (none: placed bare, Fix address).
       const addressId = v.addressId ?? (v.newAddress ? undefined : latestHome(await bus.listAddresses({ studentId }))?.id); // I5: a "Bus drop off" row is never the default
       const where = { studentId, ...(addressId ? { addressId } : {}), ...(v.newAddress ? { newAddress: v.newAddress } : {}) };
       let rider: BusRunRider;
