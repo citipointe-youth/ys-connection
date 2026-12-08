@@ -1,5 +1,5 @@
 import type { Actor } from '../core/entities/user';
-import { gradeBands, groupScopeOf, type UserRole } from '../core/types/enums';
+import { gradeBands, groupScopeOf, QUADS, type Quad, type UserRole } from '../core/types/enums';
 import { ForbiddenError } from '../core/errors/app-error';
 import type { NewYouthMode } from '../core/ministry-config';
 
@@ -260,6 +260,15 @@ export function leaderInScope(actor: Actor, leader: { id: string; gender: string
   if (!cohortScoped(actor)) return false;
   if (extra?.has(leader.id)) return true; // IA-78: a leader ticked for quad oversight in ID Checks (reads only)
   return leader.gender != null && canAccessGender(actor, leader.gender, structure) && leader.grades.some((g) => canAccessGrade(actor, g, structure));
+}
+
+/**
+ * Leaders Discipleship (spec 3.4): the quads a leader shows under, from gender and grades (connected-student grades
+ * unioned with Leader.grades is the caller's job). No gender or no grades = [] (All only). Agrees with leaderInScope
+ * for quad oversight (a test pins it).
+ */
+export function leaderQuads(leader: { gender: string | null; grades: readonly number[] }, structure?: StructureScope): Quad[] {
+  return QUADS.filter((q) => quadGenderOf(q) === normGender(leader.gender) && quadGradesOf(q, structure).some((g) => leader.grades.includes(g)));
 }
 
 /** F-01: refuse (403) a leader outside leaderInScope. */

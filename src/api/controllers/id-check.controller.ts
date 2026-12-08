@@ -6,6 +6,9 @@ export function makeIdCheckController(deps: { idCheck: IdCheckService }) {
   const s = deps.idCheck;
   return {
     list: (req: AuthedRequest) => s.list(req.ctx),
+    overview: (req: AuthedRequest) => s.overview(req.ctx),
+    gifts: (req: AuthedRequest) => s.gifts(req.ctx),
+    lifegroups: (req: AuthedRequest) => s.lifegroups(req.ctx, req.query),
     leader: (req: AuthedRequest) => s.leader(req.ctx, req.params['id']!),
     upsert: (req: AuthedRequest) => s.upsert(req.ctx, req.params['id']!, req.body),
     async remove(req: AuthedRequest) { await s.remove(req.ctx, req.params['id']!); return { ok: true }; },
