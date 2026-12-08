@@ -731,6 +731,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-pg .drop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
+.bus-sum{font-size:13.5px;color:var(--ink-2);margin:0 2px 10px}.bus-sum b{color:var(--ink)}.bus-sum-ok{font-size:12.5px;margin-top:2px}
 .bus-last{font-size:12px;color:color-mix(in srgb,var(--ink-2) 70%,var(--ink));margin:-6px 0 12px} /* R19-U14 #22: AA contrast */
 .bus-sec{margin:4px 2px 8px}
 .bus-sec-row{display:flex;align-items:center;gap:6px}.bus-sec-row .card-title{flex:1;min-width:0}
@@ -1835,7 +1836,7 @@ function _navLanding(page) {
     _ikLeave();
     Object.assign(LINK.ik, { key: null, det: null, detErr: null, pick: null, date: null, list: null, saErr: {}, hubQ: '', hubFam: null, hubKid: 0 });
   }
-  if (page === 'bus') { BUS.tab = 'roster'; BUS.carsOpen = false; } // BUS-1: Students (Car setup for a junior leader via _busPickTab)
+  if (page === 'bus') { BUS.tab = null; BUS.carsOpen = false; } // BB-12: renderBus lands a driver on My car, everyone else on Board
 }
 // ── NAV HISTORY (S3, 2026-10-15) ── every screen change and sub-screen open pushes a lightweight snapshot + a
 // history entry; the header arrow, Android back and iPhone swipe-back all pop the same stack.
@@ -4499,6 +4500,7 @@ function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = n
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.view = null; BUS.myCar = null; BUS.cars = null; BUS.carsOpen = false; BUS.carsErr = false; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; BUS.tripDate = null; _busStopPoll();
   BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.ocDraft = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.lift = { day: null, ids: null, wait: [] };
+  BUS.tab = null; BUS.iamAsked = false;
 }
 
 // Full-page gate for accounts flagged mustChangePassword (seeded/admin-set
@@ -11150,7 +11152,7 @@ window.CA=CA;
 // (and still in flight when it happens) captures the gen at the start and checks it again before
 // writing BUS.view/BUS.pending or repainting, so a stale response from a previous session can't
 // land after the session that started it has ended (review fix round 2, finding 1).
-const BUS = { view: null, myCar: null, cars: null, carsOpen: false, carsErr: false, carsLoading: null, pending: null, version: -1, tab: 'roster', search: '', hits: [], pollTimer: null, loading: null, loadingAs: null, pendingLoading: null, failed: false, gen: 0, pendingRepaint: false,
+const BUS = { view: null, myCar: null, cars: null, carsOpen: false, carsErr: false, carsLoading: null, pending: null, version: -1, tab: null, iamAsked: false, search: '', hits: [], pollTimer: null, loading: null, loadingAs: null, pendingLoading: null, failed: false, gen: 0, pendingRepaint: false,
   ac: {}, acHits: {}, generating: false, routeMin: {}, undoTimer: null, searching: false, searchErr: null,
   hist: null, histErr: '', histSub: 'nights', histPeople: [],
   analysis: null, analysisErr: '', mapUrl: null, extra: null, extraSeats: 8, trying: false,
@@ -17435,13 +17437,14 @@ function _busHomeTile() {
   if (!_busOn()) return '';
   const v = BUS.view;
   const nCars = v ? v.vehicles.filter((x) => x.running).length : 0; // R19-U14 S11: "1 car", not "1 cars"
-  const count = v ? `${v.riders.length} rider${v.riders.length === 1 ? '' : 's'} · ${nCars} car${nCars === 1 ? '' : 's'}` : '';
+  const n = v ? (v.summary ? v.summary.students : v.riders.length) : 0, stu = (k) => `${k} student${k === 1 ? '' : 's'}`;
+  const count = !v ? '' : v.driving ? `You're driving ${v.driving.carName} · ${stu(v.driving.students)}` : `${stu(n)} · ${nCars} car${nCars === 1 ? '' : 's'}`; // BB-12
   // warm in background; busRefresh() now re-renders Home itself once it resolves (see its own
   // comment). !BUS.failed stops this from retrying on every Home re-render after a failed
   // attempt (module off / 404 / network) — busRefresh() clears the flag on its next success,
   // and doLogout() clears it so a fresh login always gets a clean retry.
   if (!v && !BUS.failed) busRefresh();
-  return `<div data-home="bus"><div class="bus-tile" onclick="go('bus')" role="button" tabindex="0">
+  return `<div data-home="bus"><div class="bus-tile" onclick="${v && v.driving ? "BUS.tab='mycar';" : ''}go('bus')" role="button" tabindex="0">
     <div class="bt-ic">${icN('bus')}</div><div class="bt-label">${esc(L('busMinistry'))}</div>
     <div class="bt-count">${esc(count)}</div></div></div>`;
 }
@@ -17509,7 +17512,21 @@ async function busDismissGuest(id) {
   catch (e) { toastErr(e.message); }
 }
 
-function _busPickTab(ids, tab, seesPast, seesAnalysis) { return ids.includes(tab) || (tab === 'analysis' && seesAnalysis) || (tab === 'past' && seesPast) ? tab : ids[0]; }
+// BB-2: "12 students · 3 need a car · 3 seats left". No students: "No students yet.". None need a car: "Everyone has a car." on its own line.
+function _busSummaryHtml(v) {
+  const s = v.summary || { students: (v.riders || []).length, needCar: 0, seatsLeft: 0 };
+  if (!s.students) return `<div class="bus-sum">No students yet.</div>`;
+  const need = s.needCar === 1 ? '<b>1</b> needs a car' : `<b>${s.needCar}</b> need a car`;
+  const left = `<b>${s.seatsLeft}</b> seat${s.seatsLeft === 1 ? '' : 's'} left`;
+  return `<div class="bus-sum"><b>${s.students}</b> student${s.students === 1 ? '' : 's'} · ${s.needCar ? need + ' · ' : ''}${left}${s.needCar ? '' : '<div class="bus-sum-ok">Everyone has a car.</div>'}</div>`;
+}
+// BB-1: the second half of the switch. A driver sees "My car"; anyone else sees the ask.
+function _busSwitchHtml(v) {
+  const on = (t) => (BUS.tab === t ? ' on' : '');
+  return `<div class="tbbar bus-switch"><button type="button" class="tbbtn${on('board')}" onclick="BUS.tab='board';renderBus()">Board</button>
+    ${v.driving ? `<button type="button" class="tbbtn${on('mycar')}" onclick="BUS.tab='mycar';renderBus()">My car</button>`
+      : `<button type="button" class="tbbtn${on('mycar')}" onclick="busDrivingSheet()">I'm driving tonight</button>`}</div>`;
+}
 async function renderBus() {
   if (!_busOn()) { go('home'); return; }
   if (!BUS.view) {
@@ -17529,36 +17546,50 @@ async function renderBus() {
   clearTimeout(BUS.undoTimer);
   const undoMs = BUS.view.run.undoUntil ? Date.parse(BUS.view.run.undoUntil) - Date.now() : 0;
   if (undoMs > 0) BUS.undoTimer = setTimeout(() => { if (S.page === 'bus' && !_busEditing()) renderBus(); }, undoMs + 500);
-  const v = BUS.view, u = S.user;
-  const canRoster = u.role !== 'leader' || v.canCoordinate;
-  const isAdmin = u.role === 'admin', seesPast = u.role === 'admin' || u.role === 'oversight';
-  // 2026-10-15: route analysis for every Bus login except a junior leader on "My car only"; Past stays oversight/admin.
-  const seesAnalysis = seesPast || v.canCoordinate || u.role !== 'leader';
-  const seesForms = (isAdmin || !!v.canCoordinate) && _modOn('busConsentForm'); // consent hub: Bus > Forms
-  const tabs = [
-    canRoster && { id: 'roster', label: 'Students' },
-    { id: 'cars', label: 'Car setup' }, // every Bus login (2026-10-15)
-    { id: 'routes', label: 'Assign' }, // read-only unless v.canCoordinate
-    { id: 'mycar', label: 'My car' }, // BUS-1 (2026-10-18): now last; 2026-10-19 operator: label back to "My car" (was "Trip logging")
-  ].filter(Boolean);
-  BUS.tab = BUS.tab === 'forms' && seesForms ? 'forms' : _busPickTab(tabs.map((t) => t.id), BUS.tab, seesPast, seesAnalysis);
-  const date = (BUS.tab === 'mycar' ? 'Trip day: ' : '') + fmtDay(_busHeadDate(v)); // My car logs a trip for any day (default today), the other tabs show the bus night
-  const tripOther = BUS.tab === 'mycar' && v.run.serviceDate !== _busTripDate(); // R19-U14 S9: it is the bus night's
-  const last = v.run.lastChangeBy && !tripOther ? `Last change: ${esc(v.run.lastChangeBy)} · ${new Date(v.run.lastChangeAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
-  const body = { roster: _busRosterHtml, cars: _busCarsHtml, routes: _busRoutesHtml, mycar: () => _busMyCarHtml() + _busAllCarsSection() + _busMyLogsSection(), analysis: _busAnalysisHtml, past: _busHistHtml, forms: _busFormsHtml }[BUS.tab]();
+  const v = BUS.view, u = S.user, isAdmin = u.role === 'admin';
+  // BB-13: Bus reads the device's "I am" (getMyLeaderId); unset, the "Who are you?" sheet opens once.
+  if (!getMyLeaderId() && !BUS.iamAsked && !document.querySelector('#modal-root .mo')) { BUS.iamAsked = true; _lkIamPick(() => { BUS.myCar = null; busRefresh(); }); }
+  // BB-12: a driver lands on My car, everyone else on Board (no login lands on Car setup). Past and Forms open from More.
+  const seesPast = u.role === 'admin' || u.role === 'oversight', seesForms = seesPast && _modOn('busConsentForm');
+  if (BUS.tab === 'past' && !seesPast || BUS.tab === 'forms' && !seesForms || !['board', 'mycar', 'past', 'forms'].includes(BUS.tab)) BUS.tab = v.driving ? 'mycar' : 'board';
+  const date = fmtDay(v.run.serviceDate);
+  const last = BUS.tab === 'board' && v.run.lastChangeBy ? `Last change: ${esc(v.run.lastChangeBy)} · ${new Date(v.run.lastChangeAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+  const body = { board: _busBoardHtml, mycar: _busMyCarHtml, past: _busHistHtml, forms: _busFormsHtml }[BUS.tab]();
   // .ph/.ph-title/.ph-sub are the app's existing page-header pattern (see Connect Setup,
   // Prayers, Trends, etc.) — used here instead of inventing a parallel one.
   setApp(`<div class="pg bus-pg">
     <div class="ph bus-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-      <div><div class="ph-title">${esc(L('busMinistry'))}</div><div class="ph-sub">${esc(date)}${v.run.readOnly ? ' · finished' : ''}</div></div>
-      <div class="bus-head-act">${seesAnalysis ? `<button class="btn btn-sm ${BUS.tab === 'analysis' ? 'btn-primary' : 'btn-secondary'}" onclick="busOpenAnalysis()" aria-label="Routes">${icS('route')}<span>Routes</span></button>` : ''}
-        ${seesPast ? `<button class="btn btn-sm ${BUS.tab === 'past' ? 'btn-primary' : 'btn-secondary'}" onclick="busOpenPast()">Past</button>` : ''}
-        ${seesForms ? `<button class="btn btn-sm ${BUS.tab === 'forms' ? 'btn-primary' : 'btn-secondary'}" onclick="busOpenForms()">Forms</button>` : ''}
-        ${isAdmin ? `<button class="btn-icon" aria-label="Bus settings" onclick="busSettings()">${icN('settings')}</button>` : ''}</div></div>
-    <div class="tbbar">${tabs.map((t) => `<button class="tbbtn ${BUS.tab === t.id ? 'on' : ''}" onclick="BUS.tab='${t.id}';renderBus()">${esc(t.label)}</button>`).join('')}</div>
+      <div><div class="ph-title">${esc('Bus · ' + date)}</div>${v.run.readOnly ? '<div class="ph-sub">finished</div>' : ''}</div>
+      <div class="bus-head-act"><button type="button" class="btn-icon" aria-label="More" onclick="busMore()">${icN('kebab')}</button></div></div>
+    ${_busSwitchHtml(v)}
     ${isAdmin && v.google && v.google.state !== 'on' ? `<div class="alert al-warn">${esc(v.google.text)}</div>` : ''}
     ${last ? `<div class="bus-last">${last}</div>` : ''}
     ${body}</div>`);
+}
+// BB-1/BB-12: "I'm driving tonight" asks which car, then puts "I am" on it as a leader. Unset "I am": the name pick first.
+// A-16 stand-in: A-17 replaces it with the Board blocks.
+function _busBoardHtml() { return _busSummaryHtml(BUS.view) + _busCarsHtml(); }
+function busCarSheet() { busEditVehicle(null); } // A-21 replaces it with the Add a car sheet
+function busDrivingSheet() {
+  if (!getMyLeaderId()) { _lkIamPick(() => { BUS.myCar = null; busRefresh().then(busDrivingSheet); }); return; }
+  const v = BUS.view, cars = (v.vehicles || []).filter((x) => x.running && x.kind !== 'bus');
+  const rows = cars.map((x) => `<button type="button" class="li bus-move" onclick="busDriveCar('${esc(x.id)}')"><span class="car-dot" style="background:${_busCarColour(x.colourIndex)}"></span>
+    <span class="li-body">${esc(x.name)}${x.leaderNames.length ? `<span class="li-sub">${esc(x.leaderNames.join(', '))}</span>` : ''}</span></button>`).join('');
+  modal(`<div class="mo-title">Which car are you driving?</div>${rows || '<div class="card-sub">No cars are running yet.</div>'}
+    <button type="button" class="btn btn-secondary btn-full" onclick="busCarSheet()">${icS('plus')} Add a car</button>`);
+}
+async function busDriveCar(runVehicleId) {
+  const me = getMyLeaderId(), rv = BUS.view.vehicles.find((x) => x.id === runVehicleId);
+  if (!me || !rv) return;
+  try { await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { leaderIds: [...new Set([...rv.leaderIds, me])] }); BUS.tab = 'mycar'; closeModal(); renderBus(); }
+  catch (e) { toastErr(e.message); }
+}
+// The ... menu: Past, Forms and Bus settings by who may see them (A-21 adds Cars tonight and Log a lift).
+function busMore() {
+  const u = S.user, admin = u.role === 'admin', boss = admin || u.role === 'oversight';
+  const row = (label, fn) => `<button type="button" class="li bus-move" onclick="closeModal();${fn}"><span class="li-body">${esc(label)}</span></button>`;
+  modal(`<div class="mo-title">More</div>
+    ${boss ? row('Past', 'busOpenPast()') : ''}${boss && _modOn('busConsentForm') ? row('Forms', 'busOpenForms()') : ''}${admin ? row('Bus settings', 'busSettings()') : ''}`);
 }
 
 // T7: "All cars (n)" sits collapsed at the bottom of My car. Open state lives in BUS.carsOpen so the 10 s
@@ -18871,45 +18902,11 @@ function _busDropAtIso(hhmm) {
   d.setHours(h, m, 0, 0);
   return d.toISOString();
 }
-// BUS-1 (operator 2026-10-18): "I am" is remembered without a page reload. busRefresh() re-fetches
-// /bus/run + /bus/my-car under the new as= (it drops an in-flight load made under the old one).
-// Its two UI entry points run _lkSwitchGuard first (unsent link actions warn before "I am" changes).
-function _busIdentityChanged(id) {
-  setMyLeaderId(id || null);
-  BUS.myCar = null; BUS.ocDraft = null; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false;
-  busRefresh();
-  renderBus();
-}
 function _busMyCarHtml() {
-  const v = BUS.view, mc = BUS.myCar;
-  let mine = getMyLeaderId();
-  // Bug fix: BUS.myCar was fetched (as part of busRefresh()) BEFORE an identity was chosen,
-  // so just re-rendering off the stale BUS.myCar showed "No car assigned." — clear it and go
-  // through busRefresh(), which re-fetches /bus/my-car with the new ?as= and repaints.
-  // "Which leader are you" must list leaders actually on a car this week, including ones
-  // outside this login's own RBAC scope — v.leaders (scoped) can't do that. Server-provided
-  // onCarLeaders covers it; fall back to v.leaders only if an older server hasn't shipped it.
-  // A leader not on a car yet must still be able to pick themselves (to add their own car
-  // tonight) — on-car leaders first, then everyone else this login can see.
-  const onCar = v.onCarLeaders || [];
-  // R19-U14 F7: a remembered "I am" that is no longer a leader (archived, reset) counts as not chosen.
-  if (mine && !onCar.some((l) => l.id === mine) && !v.leaders.some((l) => l.id === mine)) mine = null;
-  const others = v.leaders.filter((l) => !onCar.some((o) => o.id === l.id)).slice().sort((a, b) => a.name.localeCompare(b.name));
-  const pickerLeaders = [...onCar, ...others];
-  const opt = (l) => `<option value="${l.id}">${esc(l.name)}</option>`;
-  const myName = (pickerLeaders.find((l) => l.id === mine) || v.leaders.find((l) => l.id === mine) || {}).name || '';
-  const picker = mine
-    ? `<div class="mycar-id"><span class="fl">Who are you?</span> <b>${esc(myName)}</b> <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="_lkSwitchGuard(null).then((ok) => { if (ok) _busIdentityChanged(null); })">Not you?</button></div>`
-    : pickerLeaders.length
-      ? `<div class="mycar-id"><span class="fl">Who are you?</span> <select class="fs" style="flex:1;min-width:0" onchange="_lkSwitchGuard(this.value || null).then((ok) => { if (ok) _busIdentityChanged(this.value); else this.value = getMyLeaderId() || ''; })"><option value="">— Choose your name —</option>${onCar.length && others.length
-        ? `<optgroup label="On a car tonight">${onCar.map(opt).join('')}</optgroup><optgroup label="Not on a car yet">${others.map(opt).join('')}</optgroup>`
-        : pickerLeaders.map(opt).join('')}</select></div>`
-      : `<div class="card-sub">No leaders found.</div>`;
-  if (!mine) return picker;
-  // BUS-1: the Day a trip is logged for (default today; the server allows 14 back / 7 ahead).
-  const lim = (n) => { const d = new Date(_busToday() + 'T12:00:00'); d.setDate(d.getDate() + n); return _busLocalNow(d).slice(0, 10); };
-  const top = `${picker}<div class="mycar-id"><label class="fl" for="bus-trip-date">Day</label>
-    <input class="fi" type="date" id="bus-trip-date" style="flex:1;min-width:0" value="${_busTripDate()}" min="${lim(-14)}" max="${lim(7)}" onchange="busSetTripDate(this.value)"></div>`;
+  const v = BUS.view, mc = BUS.myCar, mine = getMyLeaderId(), top = '';
+  // BB-13: no Bus-owned "Who are you?" any more; the device's "I am" is read by renderBus (opens the pick once).
+  if (!v.driving) return `<div class="card" style="text-align:center;padding:22px 16px"><div class="card-title" style="margin-bottom:10px">You're not driving tonight.</div>
+    <button type="button" class="btn btn-primary" onclick="busDrivingSheet()">I'm driving tonight</button></div>`;
   if (!mc) return `${top}${progBar('Loading')}`;
   if (mc.vehicle) {
     const rv = mc.vehicle;

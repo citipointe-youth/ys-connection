@@ -126,7 +126,7 @@ describe('OFF-routes (client)', () => {
     expect(on.strip).toContain('Check for new consent forms');
   });
   it('the Forms tab button, the Consent form buttons and the declaration field are behind busConsentForm', () => {
-    expect(HTML).toMatch(/const seesForms = \(isAdmin \|\| !!v\.canCoordinate\) && _modOn\('busConsentForm'\)/);
+    expect(HTML).toMatch(/seesForms = seesPast && _modOn\('busConsentForm'\)/);
     expect(HTML.match(/_modOn\('busConsentForm'\) \? `<button type="button" class="btn btn-secondary btn-sm" onclick="busConsent/g)).toHaveLength(2);
     expect(HTML).toContain(`<div \${_modOn('busConsentForm') ? '' : 'hidden'}><label class="fl" for="bus-decl">`); // hidden, not removed: a save keeps the stored declaration
     expect(HTML).toMatch(/_modOn\('busConsentForm'\) \? `<div class="fg"><label class="fl" for="setup-elv-bus">/);
