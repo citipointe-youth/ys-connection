@@ -2,7 +2,7 @@
 // through Car setup (SY-03) or My car (SY-04), and a finished bus night is not rewritable
 // through ?date= by bus:use logins (SY-05 = CY-C2).
 import { describe, it, expect } from 'vitest';
-import { busFixture, FRI_7PM } from './helpers/bus-fixtures';
+import { busFixture, recordingRouting, FRI_7PM } from './helpers/bus-fixtures';
 import { riderKey } from '../services/bus-logic';
 import type { BusCtx } from '../services/bus.service';
 import type { Actor } from '../core/entities/user';
@@ -223,8 +223,8 @@ describe('PM-4: no street, mobile or parent phone on any Board response, for eve
       const r = await t.svc.addRider(c, { studentId: 's1', newAddress: { label: 'Home', address: `${STREET}, Carina QLD 4152, Australia`, placeId: 'fake:w' } });
       out.push(r, await t.svc.updateRider(c, r.id, { addressId: (await rawRiders(t))[0]!.addressId! }),
         await t.svc.moveRider(c, r.id, { runVehicleId: t.rvId }), await t.svc.getRun(c), await t.svc.search(c, 'Jess'), await t.svc.carsView(c));
-      // I4: the round's new writers and the Suggest read; a login that is refused (403) has nothing to leak, so a refusal is skipped.
-      const tryIt = async (fn: () => Promise<unknown>) => { try { return await fn(); } catch { return null; } };
+      // I4: the round's new writers and the Suggest read; a login that is refused (403) has nothing to leak, so only a 403 is skipped, so a setup error fails the test instead of silently skipping the check.
+      const tryIt = async (fn: () => Promise<unknown>) => { try { return await fn(); } catch (e) { if ((e as { statusCode?: number }).statusCode === 403) return null; throw e; } };
       out.push(await tryIt(() => t.svc.fillEmptySeats(c)), await tryIt(() => t.svc.updateRunVehicle(c, t.rvId, { leaderIds: ['L2'] })),
         await tryIt(() => t.svc.logLift(c, { date: '2026-10-07', studentIds: ['s2'], driverLeaderId: 'L2' })), await tryIt(() => t.svc.suggest(c)));
       const json = JSON.stringify(out);
@@ -271,6 +271,18 @@ describe('PM-5(c): bus:analysis-only routes answer 403 below oversight', () => {
     await expect(t.svc.personAddresses(c, { studentId: 's1' })).resolves.toEqual([]);
     await expect(t.svc.consentForms(c)).resolves.toBeTruthy();
     await expect(t.svc.history(c)).resolves.toBeTruthy();
+  });
+  it('PM-6: the pins a leader login gets carry a colour, a one-character label and lat/lng, no street text', async () => {
+    const rec = recordingRouting();
+    const f = await busFixture({ routing: rec.provider });
+    await f.car('Van', 8, ['L1', 'L2']);
+    await f.rider('s2'); await f.rider('s3');
+    await f.svc.generate(f.admin, { mode: 'all' });
+    await f.svc.analysisMap(jr());
+    const { markers } = rec.calls.map[0]!;
+    expect(markers.length).toBeGreaterThan(0);
+    expect(markers.every((m) => Object.keys(m).sort().join() === 'colour,label,lat,lng' && m.label.length === 1)).toBe(true);
+    expect(JSON.stringify(markers)).not.toMatch(/ St|Test St|Carina/);
   });
   it('PM-6: the map is open to a leader login (past the gate), the analysis view is not', async () => {
     const t = await setup();
