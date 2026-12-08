@@ -2,6 +2,7 @@
 // token ends at the next local midnight.
 import { describe, it, expect } from 'vitest';
 import { makeAuthService } from '../services/auth.service';
+import { makeAccountService } from '../services/account.service';
 import { InMemoryUserRepository, InMemorySettingsRepository } from '../repositories/in-memory';
 import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig } from '../core/ministry-config';
 import { hashPassword } from '../utils/crypto';
@@ -97,5 +98,18 @@ describe('CI-A1 midnight expiry', () => {
     expect(await w.auth.resolveToken(token)).toBeTruthy();
     w.at('2026-04-05T14:00:00.001Z');
     expect(await w.auth.resolveToken(token)).toBeNull();
+  });
+});
+
+describe('CI-A3 no self password change', () => {
+  it.each([false, true])('changeOwnPassword for a checkin actor (mustChangePassword %s) throws SHARED_PASSWORD and changes nothing', async (must) => {
+    const w = await world();
+    const u = (await w.users.findById('u-door'))!;
+    await w.users.save({ ...u, mustChangePassword: must });
+    const svc = makeAccountService(w.users, w.settings);
+    const actor = { id: 'u-door', role: 'checkin', displayName: 'Door', grade: null, quad: null, mustChangePassword: must } as never;
+    await expect(svc.changeOwnPassword(actor, PW, 'brand-new-pass-9')).rejects.toMatchObject({ code: 'SHARED_PASSWORD', statusCode: 403 });
+    const after = (await w.users.findById('u-door'))!;
+    expect([after.passwordHash, after.mustChangePassword]).toEqual([u.passwordHash, must]);
   });
 });
