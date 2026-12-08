@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { quadGradesOf } from '../services/access-control';
 import { computeQuad } from '../core/types/enums';
-import { can, assertCan, canAccessGrade, canAccessGender, canAccessStudent, canUseNewYouth, canUseIntakeAdmin, canWithConfig, modeAllows, canSetViewGrades, type Action } from '../services/access-control';
+import { can, assertCan, canAccessGrade, canAccessGender, canAccessStudent, canUseNewYouth, canUseIntakeAdmin, modeAllows, canSetViewGrades, type Action } from '../services/access-control';
 import { deriveActorGender } from '../services/auth.service';
 import type { Actor, User } from '../core/entities/user';
 import { ForbiddenError } from '../core/errors/app-error';
@@ -165,26 +165,6 @@ type _MissingAction = Exclude<Action, (typeof ALL_ACTIONS)[number]>;
 const _allActionsListed: [_MissingAction] extends [never] ? true : never = true;
 void _allActionsListed;
 const ALL_ROLES = ['leader', 'quad', 'oversight', 'admin'] as const;
-const simpleCfg = (simple: boolean) => ({ logins: { simple } });
-
-describe('RBAC — canWithConfig (Simple logins)', () => {
-  it('quad loses bus:coordinate only while Simple logins is on', () => {
-    expect(canWithConfig(actor('quad', { quad: 'b1012' }), 'bus:coordinate', simpleCfg(true))).toBe(false);
-    expect(canWithConfig(actor('quad', { quad: 'b1012' }), 'bus:coordinate', simpleCfg(false))).toBe(true);
-  });
-
-  it('equals can() for every role × action × simple, except quad + bus:coordinate + simple', () => {
-    for (const role of ALL_ROLES) {
-      for (const action of ALL_ACTIONS) {
-        for (const simple of [true, false]) {
-          const a = actor(role, { quad: role === 'quad' ? 'g79' : undefined });
-          const expected = role === 'quad' && action === 'bus:coordinate' && simple ? false : can(a, action);
-          expect(canWithConfig(a, action, simpleCfg(simple)), `${role} ${action} simple=${simple}`).toBe(expected);
-        }
-      }
-    }
-  });
-});
 
 describe('RBAC — modeAllows', () => {
   it.each(ALL_ROLES)('on: %s allowed', (role) => {
@@ -262,5 +242,14 @@ describe('S4 / D10: bus:lift and the checkin role', () => {
     for (const x of ['student:read', 'bus:use', 'bus:roster', 'bus:coordinate', 'bus:analysis', 'leader:write', 'connection:write', 'admin:manage'] as const) {
       expect(can(a, x), x).toBe(false);
     }
+  });
+});
+
+describe('PM-1: Bus permission matrix, four roles x five actions', () => {
+  const BUS = ['bus:use', 'bus:roster', 'bus:coordinate', 'bus:lift', 'bus:analysis'] as const;
+  it.each(['leader', 'quad', 'oversight', 'admin'] as const)('%s', (role) => {
+    const a = actor(role, { quad: role === 'quad' ? 'g79' : undefined });
+    const held = BUS.filter((x) => can(a, x));
+    expect(held).toEqual(role === 'oversight' || role === 'admin' ? [...BUS] : ['bus:use', 'bus:roster', 'bus:coordinate', 'bus:lift']);
   });
 });

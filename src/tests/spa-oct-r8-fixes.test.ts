@@ -68,76 +68,6 @@ describe('T3/T13 Youth Setup: Grade 6 never locks anything (2026-10-27: Login st
 
 // L6 AD-X1: T4 New Year Refresh tests removed with the wizard (Start of year: l6-start-year.spa.test.ts).
 
-describe('T5/T6/T7 All cars fetches its own list, only while the section is open', () => {
-  const PRE = (opts: { fail?: boolean; tab?: string; open?: boolean }) => `
-    const BUS = { cars: null, carsErr: false, carsLoading: null, carsOpen: ${!!opts.open}, tab: ${JSON.stringify(opts.tab ?? 'mycar')}, version: 1, pendingRepaint: false, view: null, loading: null, gen: 0 };
-    const S = { page: 'bus' }; const document = { hidden: false, getElementById() { return null; } };
-    const calls = []; let renders = 0;
-    async function _busGet(p) { calls.push(p); if (${!!opts.fail} && p === '/bus/run/cars') throw new Error('x'); if (p === '/bus/run/version') return { version: 1 }; return { cars: [], unassigned: 0 }; }
-    function renderBus() { renders++; } function _busEditing() { return false; } function busRefresh() { calls.push('busRefresh'); }
-    function esc(s) { return String(s); } function _busCarColour() { return '#000'; } function icS() { return ''; }
-    function __c() { return calls; } function __b() { return BUS; } function __r() { return renders; }`;
-
-  it('a failed fetch shows a tap-to-retry line, never an endless Loading', async () => {
-    const f = loadFns(['busCarsRefresh', '_busAllCarsHtml', 'progBar'], PRE({ fail: true, open: true }), ['busCarsRefresh', '_busAllCarsHtml', '__b']);
-    await f.busCarsRefresh();
-    expect(f.__b().carsErr).toBe(true);
-    const h = f._busAllCarsHtml();
-    expect(h).toContain("Couldn't load the cars. Tap to retry.");
-    expect(h).toContain('busCarsRefresh()');
-    expect(h).not.toContain('Loading');
-  });
-  it('a success stores the list and repaints the tab', async () => {
-    const f = loadFns(['busCarsRefresh'], PRE({ open: true }), ['busCarsRefresh', '__b', '__r']);
-    await f.busCarsRefresh();
-    expect(f.__b().cars).toEqual({ cars: [], unassigned: 0 });
-    expect(f.__r()).toBe(1);
-  });
-  it('showing the tab with no list starts a fetch', async () => {
-    const f = loadFns(['busCarsRefresh', '_busAllCarsHtml', 'progBar'], PRE({}), ['_busAllCarsHtml', '__c']);
-    expect(f._busAllCarsHtml()).toContain('Loading');
-    expect(f.__c()).toEqual(['/bus/run/cars']);
-  });
-  it('a poll tick fetches the cars only while the section is open (version check always)', async () => {
-    const f = loadFns(['busCarsRefresh', '_busPollTick'], PRE({ open: true }), ['_busPollTick', '__c', '__b']);
-    await f._busPollTick();
-    expect(f.__c()).toEqual(['/bus/run/cars', '/bus/run/version']);
-    f.__c().length = 0; f.__b().carsOpen = false;
-    await f._busPollTick();
-    expect(f.__c()).toEqual(['/bus/run/version']);
-  });
-  it('expanding fetches once; collapsing does not; the section stays open across a repaint', () => {
-    const f = loadFns(['busCarsRefresh', 'busCarsToggle', '_busAllCarsSection', '_busAllCarsHtml', 'progBar'], PRE({}), ['busCarsToggle', '_busAllCarsSection', '__c', '__b']);
-    expect(f._busAllCarsSection()).not.toContain(' open');
-    expect(f._busAllCarsSection()).not.toContain('Loading');
-    f.busCarsToggle(true);
-    expect(f.__c()).toEqual(['/bus/run/cars']);
-    expect(f._busAllCarsSection()).toMatch(/<details[^>]* open /);
-    f.busCarsToggle(true); // ontoggle fired by the repaint itself: no second fetch
-    expect(f.__c()).toEqual(['/bus/run/cars']);
-    f.busCarsToggle(false);
-    expect(f.__b().carsOpen).toBe(false);
-  });
-  it('busRefresh never fetches /bus/run/cars; renderBus has no All cars tab and appends the section to My car', () => {
-    const src = loadIndexHtml();
-    expect(extractFn(src, 'busRefresh')).not.toContain('/bus/run/cars');
-    const rb = extractFn(src, 'renderBus');
-    expect(rb).not.toContain('allcars');
-    expect(rb).toContain("mycar: () => _busMyCarHtml() + _busAllCarsSection()");
-  });
-  it('a null stop shows no number; long names sit in a block element so the ellipsis works', () => {
-    const f = loadFns(['_busAllCarsHtml', 'progBar'], `const BUS = { cars: { unassigned: 0, cars: [{ name: 'C', colourIndex: 0, leaderNames: [],
-      stops: [{ stop: null, name: 'Maximilian Throckmorton-Wellington', grade: 9, suburb: 'Carina', dropped: false }] }] } };
-      function esc(s) { return String(s); } function _busCarColour() { return '#000'; } function icS() { return ''; }`);
-    const h = f._busAllCarsHtml();
-    expect(h).not.toContain('null');
-    expect(h).toContain('<div class="li-title">Maximilian Throckmorton-Wellington</div>');
-  });
-  it('no cars running still shows how many riders are not on a car', () => {
-    const f = loadFns(['_busAllCarsHtml', 'progBar'], `const BUS = { cars: { unassigned: 3, cars: [] } }; function esc(s) { return String(s); }`);
-    expect(f._busAllCarsHtml()).toContain('3 not on a car yet.');
-  });
-});
 
 describe('T7/T8 grade filter repaints from the cache', () => {
   const PRE = (page: string) => `
@@ -224,7 +154,7 @@ describe('T10 grade chips are 40 px touch targets', () => {
 });
 
 describe('R8 SPA minors', () => {
-  it('the confirm hides the Bus coordinator lines while Bus is off', () => {
+  it('the Junior/Senior confirm has no Bus coordinator lines (PM-1: every login coordinates)', () => {
     const run = (bus: boolean) => {
       const f = loadFns(['_setupRiskyDiff', 'confirmSaveMinistrySetup'], `
         let _adminData = { settings: { ministryConfig: { modules: { busMinistry: ${bus} } } }, users: [{ role: 'quad', status: 'active' }] };
@@ -233,8 +163,7 @@ describe('R8 SPA minors', () => {
       f.confirmSaveMinistrySetup();
       return f.__h();
     };
-    expect(run(false)).not.toMatch(/Bus/);
-    expect(run(true)).toMatch(/No Bus coordinators are set/);
+    expect(run(false)).not.toMatch(/Bus/); expect(run(true)).not.toMatch(/coordinat/);
     expect(run(false)).toContain('This renames the 4 Junior/Senior logins');
   });
   it('a stale /prayers MODULE_DISABLED only goes home from the prayers page', async () => {

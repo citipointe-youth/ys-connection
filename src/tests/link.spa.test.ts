@@ -1240,15 +1240,12 @@ describe('F1 fix: "I am" switch guard (ledger 18)', () => {
     expect(h.fns._lkQGet().filter((i: any) => i.kind === 'action')).toHaveLength(1);
   });
   it('every UI entry point changes "I am" through the guard; setMyLeaderId itself stays synchronous', () => {
-    // setMyLeaderId is called only by _lkSwitchLeader and _busIdentityChanged (whose two handlers run the guard first),
+    // setMyLeaderId is called only by _lkSwitchLeader (Bus has no "I am" handler of its own, BB-13),
     // plus the rework's three admin-preview resets (enter, exit, exit on a stale preview), which are not "I am" choices.
-    expect(html.match(/setMyLeaderId\(/g)).toHaveLength(6);
+    expect(html.match(/setMyLeaderId\(/g)).toHaveLength(5);
     expect(html.match(/setMyLeaderId\(null\); _vgReset\(\);/g)).toHaveLength(3);
     expect(extractFn(html, '_lkSwitchLeader')).toContain('setMyLeaderId(');
-    expect(extractFn(html, '_busIdentityChanged')).toContain('setMyLeaderId(');
-    expect(html.match(/_busIdentityChanged\((this\.value|null)\)/g)).toHaveLength(2);
-    expect(html).toContain('onclick="_lkSwitchGuard(null).then((ok) => { if (ok) _busIdentityChanged(null); })"');
-    expect(html).toContain(`onchange="_lkSwitchGuard(this.value || null).then((ok) => { if (ok) _busIdentityChanged(this.value); else this.value = getMyLeaderId() || ''; })"`);
+    expect(html).not.toContain('_busIdentityChanged');
     expect(extractFn(html, 'setMyLeaderId')).not.toMatch(/async|await/);
     for (const fn of ['_homeNotYou', 'chooseHomeLeader', '_lkIamUse']) { // L4 T7: My Connections' Showing never sets the I am
       expect(extractFn(html, fn)).toContain('_lkSwitchLeader(');

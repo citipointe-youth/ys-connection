@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig, DEFAULT_CONSENT_DECLARATION } from '../core/ministry-config';
 import { can } from '../services/access-control';
 import type { Actor } from '../core/entities/user';
-import { currentRunDate, localDay, isServiceDay, addDays, eligibilityOf, capacityOf, nameMatches, suburbOf, riderKey, phoneKey, phoneMatches, suburbOnly, tidyName, carWarnings, latestRides, retentionCutoff, BUS_LOG_YEARS, RECENT_RIDE_DAYS } from '../services/bus-logic';
+import { currentRunDate, localDay, isServiceDay, addDays, eligibilityOf, capacityOf, nameMatches, suburbOf, riderKey, phoneKey, phoneMatches, suburbOnly, tidyName, carWarnings, chipOrder, latestRides, retentionCutoff, BUS_LOG_YEARS, RECENT_RIDE_DAYS } from '../services/bus-logic';
 
 const A = (role: string): Actor => ({ id: 'x', role: role as any, displayName: 'X', grade: null as any, quad: null as any });
 
@@ -16,6 +16,7 @@ describe('bus config defaults', () => {
       detourMin: 10, detourPct: 20, coordinatorLeaderIds: [],
       // bus consent (spec 2026-10-22): the drafted declaration is the one deliberate default (G1 approves it)
       consentDeclaration: DEFAULT_CONSENT_DECLARATION, consentLastChecked: '', consentLastNew: 0,
+      suggestMinSaveMin: 5, suggestMax: 3, // SG-1
     });
   });
   it('merges a partial busMinistry patch', () => {
@@ -28,8 +29,10 @@ describe('bus config defaults', () => {
 describe('bus RBAC', () => {
   it('matches the spec matrix', () => {
     expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:use'))).toEqual([true, true, true, true]);
-    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:roster'))).toEqual([false, true, true, true]);
-    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:coordinate'))).toEqual([false, true, true, true]);
+    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:roster'))).toEqual([true, true, true, true]); // PM-1
+    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:coordinate'))).toEqual([true, true, true, true]);
+    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:lift'))).toEqual([true, true, true, true]);
+    expect(can(A('checkin'), 'bus:use')).toBe(false); // the check-in login holds bus:lift only
     expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:analysis'))).toEqual([false, false, true, true]);
   });
 });
@@ -181,5 +184,20 @@ describe('L7 T2: carWarnings, latestRides, retentionCutoff', () => {
     expect(retentionCutoff('2029-10-09')).toBe('2026-10-09');
     expect(retentionCutoff('2028-02-29')).toBe('2025-02-28');
     expect(retentionCutoff('2029-03-01')).toBe('2026-03-01');
+  });
+});
+
+// BB-5: chip order
+describe('chipOrder (BB-5)', () => {
+  const r = (name: string, gender: 'male' | 'female' | null, grade: number | null) => ({ name, gender, grade });
+  it('girls first, then guys, then unknown; youngest first; null grade last; then name', () => {
+    const out = chipOrder([r('Sam L', 'male', 9), r('Zoe H', 'female', 10), r('Zara K', 'female', 8), r('Eli W', 'male', 8), r('Jess T', 'female', null), r('Amy Q', 'female', 8), r('Kit Z', null, 7), r('Bob B', 'male', null)]);
+    expect(out.map((x) => x.name)).toEqual(['Amy Q', 'Zara K', 'Zoe H', 'Jess T', 'Eli W', 'Sam L', 'Bob B', 'Kit Z']);
+  });
+  it('never throws on null gender or null grade, and does not mutate the input', () => {
+    const inp = [r('B', null, null), r('A', null, null)];
+    expect(chipOrder(inp).map((x) => x.name)).toEqual(['A', 'B']);
+    expect(inp.map((x) => x.name)).toEqual(['B', 'A']);
+    expect(chipOrder([])).toEqual([]);
   });
 });

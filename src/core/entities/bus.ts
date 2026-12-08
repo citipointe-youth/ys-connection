@@ -28,7 +28,8 @@ export interface BusAddress {
   lastUsedAt: ISODateString; createdAt: ISODateString;
   vehicleId?: ID | null; // BUS-2: set = this person's "Bus drop off" choice for that fleet bus
 }
-export interface BusUndoEntry { riderId: ID; runVehicleId: ID | null; stopOrder: number | null; pinned: boolean }
+/** The address fields are written only by Fill (it can move a hidden-bus student to their home address); Undo puts them back when present. */
+export interface BusUndoEntry { riderId: ID; runVehicleId: ID | null; stopOrder: number | null; pinned: boolean; addressId?: ID | null; snapAddress?: string; snapPlaceId?: string | null }
 export interface BusRun {
   id: ID; serviceDate: string; version: number; availablePoolLeaderIds: ID[];
   lockBy: string | null; lockUntil: ISODateString | null;
@@ -91,7 +92,8 @@ export interface BusConsentSubmit { id: ID; studentId: ID | null; guestId: ID | 
 /** Operator 2026-10-23: who meets them at the bus spot, from the current form. Full-view logins only (R7: never a junior leader).
  *  parent = pickup Yes; named = No with a name in pickupBy; dropHome = no one named (No and blank, or unanswered). */
 export type BusConsentPickup = 'parent' | 'named' | 'dropHome';
-export interface BusConsentView { year: number; current: boolean; details?: BusConsentDetails; differs?: boolean; pickup?: BusConsentPickup }
+// PM-4: `details` (the form's contents) is never on a Board view; `formId` (an opaque id, oversight/admin only) lets the consent-address pick name the form.
+export interface BusConsentView { year: number; current: boolean; details?: BusConsentDetails; formId?: ID; differs?: boolean; pickup?: BusConsentPickup }
 export interface BusConsentDetails { formId: ID; submittedAt: ISODateString; source: 'app' | 'public'; filedBy: string | null;
   parentName: string; parentPhone: string | null; address: BusConsentData['address']; pickup: boolean | null; pickupBy: string; school: string }
 
@@ -104,6 +106,7 @@ export interface BusRunVehicleView extends Omit<BusRunVehicle, 'carLog' | 'logge
   // leaderIds — replaces the old "Only 1 girl" chip (that rule is gone; this is its hand-placement
   // equivalent, since Move/Fit-in don't enforce the hard female-leader constraint).
   needsFemaleLeader: boolean;
+  noLog: boolean; // D7: running, has students, no car log, and the night is over (Board only; false on other views)
 }
 export interface BusRiderView {
   id: ID; studentId: ID | null; guestId: ID | null; addressId: ID | null;
@@ -134,6 +137,10 @@ export interface BusRunView {
   availablePoolLeaderIds: ID[];
   fleet: BusVehicle[];
   canCoordinate: boolean;
+  summary: { students: number; needCar: number; seatsLeft: number }; // BB-2, from the same lists as fillable
+  driving: { carName: string; students: number } | null;             // BB-12: the caller's own running car, if any
+  fillable: number;                  // FL-2: how many Needs-a-car students Fill would place now (0 = button disabled)
+  busCharter: boolean;               // CB-3: false = kind:'bus' vehicles are hidden and their riders show in Needs a car
   pendingNewPeople: number | null;   // null unless oversight/admin
   pastRiders: BusPastRiderView[];    // [] unless bus:roster; the most recent 100 (saved address or a current matched consent form), by first name then last name
   // Task 10 (owner): leaders on a car this week (any running vehicle's leaderIds + own-car
@@ -142,11 +149,10 @@ export interface BusRunView {
   onCarLeaders: { id: ID; name: string }[];
 }
 export interface BusSearchHit {
-  kind: 'student' | 'guest'; id: ID; name: string; grade: number | null; gender: BusGender;
-  // Labels + suburb only (spec I2) — never the full saved street address. `street` (Task 3) is
-  // the decrypted address's street part, always populated so the SPA can fall back to it when
-  // `label` is blank on an address saved before the default-label fix.
-  addresses: { id: ID; label: string; suburb: string; street: string; vehicleId: ID | null }[];
+  kind: 'student' | 'guest'; id: ID; studentId?: ID; guestId?: ID; name: string; grade: number | null; gender: BusGender;
+  // PM-4 / BB-3: the suburb of the newest home address ('' when none) and, for a recent rider, whole weeks since the last ride (min 1).
+  // Never a street, a phone or an address list (S1 reads the one address through GET /bus/lift).
+  suburb: string; rodeWeeks?: number;
   consent?: BusConsentView;
 }
 export interface MyCarView {
@@ -191,6 +197,10 @@ export interface BusExtraCarsCar {
   label: string; extra: boolean; riders: number; driveMinutes: number; finishAt: string; // finishAt = 'HH:mm' local
   stops: BusExtraCarsStop[];
 }
+/** SG-6 Suggest moves: single-student moves into an existing car, best first. Nothing is stored. */
+export interface BusSuggestMove { riderId: ID; name: string; grade: number | null; fromCarId: ID; toCarId: ID; toCarName: string;
+  savedMin: number; nearName: string; nearMin: number }
+export interface BusSuggestView { version: number; moves: BusSuggestMove[]; unavailable?: true; reason?: string }
 export interface BusExtraCarsView {
   count: number; seats: number;
   before: { longestMin: number; totalMin: number; unassigned: number };

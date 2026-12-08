@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { busFixture } from './helpers/bus-fixtures';
 import { makeBusService, type BusCtx } from '../services/bus.service';
 import { InMemoryBusRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemorySettingsRepository, InMemoryConnectionRepository } from '../repositories/in-memory';
 import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig } from '../core/ministry-config';
@@ -6,7 +7,7 @@ import type { Actor } from '../core/entities/user';
 import type { Student } from '../core/entities/student';
 import type { Leader } from '../core/entities/leader';
 import type { BusRunRider, BusGuest } from '../core/entities/bus';
-import { actor, student, leader, FRI_7PM, setup } from './helpers/bus-setup';
+import { actor, student, leader, FRI_7PM, setup, rawRiders } from './helpers/bus-setup';
 import type { RoutingProvider } from '../services/routing/routing-provider';
 
 describe('gate', () => {
@@ -37,26 +38,28 @@ describe('run lifecycle', () => {
 });
 
 describe('roster', () => {
-  it('grade login can add; leader login cannot', async () => {
+  it('every login can add (PM-1)', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '24 Wynnum Rd, Carina QLD 4152, Australia' , placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     expect(r.name).toBe('Jess Tranfake');
-    await expect(svc.addRider(ctx('leader'), { studentId: 's2', newAddress: { address: '1 A St, Bulimba' , placeId: 'fake:1-a-st-bulimba' } })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.addRider(ctx('leader'), { studentId: 's2', newAddress: { address: '1 A St, Bulimba' , placeId: 'fake:1-a-st-bulimba' } })).resolves.toBeTruthy();
   });
   it('adding the same student twice updates instead of duplicating', async () => {
-    const { svc, ctx } = await setup();
+    const t = await setup(); const { svc, ctx } = t;
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina' , placeId: 'fake:1-a-st-carina' } });
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: "Dad's", address: '9 B St, Cannon Hill' , placeId: 'fake:9-b-st-cannon-hill' } });
     const v = await svc.getRun(ctx('admin'));
     expect(v.riders).toHaveLength(1);
-    expect(v.riders[0]!.address).toBe('9 B St, Cannon Hill');
+    expect(v.riders[0]!.address).toBe(''); // PM-4: suburb only on the Board
+    expect((await rawRiders(t))[0]!.address).toBe('9 B St, Cannon Hill');
   });
   it('search returns minimal fields and saved address labels, newest first', async () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina' , placeId: 'fake:1-a-st-carina' } });
     const hits = await svc.search(ctx('quad'), 'tran');
     expect(hits[0]).toMatchObject({ kind: 'student', id: 's1', name: 'Jess Tranfake', grade: 9, gender: 'female' });
-    expect(hits[0]!.addresses[0]!.label).toBe('Home');
+    expect(hits[0]).toMatchObject({ suburb: 'Carina' });
+    expect(Object.keys(hits[0]!)).not.toContain('addresses'); // PM-4
     expect(Object.keys(hits[0]!)).not.toContain('mobile');
   });
   it('every write bumps the version and records who', async () => {
@@ -101,12 +104,13 @@ describe('roster', () => {
     const asAdmin: BusCtx = { actor: actor('admin'), asLeaderId: null, localNow: FRI_7PM };
 
     const r = await svc.addRider(asGrade, { studentId: 's1', newAddress: { address: 'Second St, Bulimba' , placeId: 'fake:second-st-bulimba' } });
-    expect(r.address).toBe('Second St, Bulimba');
+    expect(r.address).toBe(''); // PM-4: suburb only
 
     const v = await svc.getRun(asAdmin);
-    const mine = v.riders.filter((x) => x.studentId === 's1');
+    expect(v.riders).toHaveLength(1);
+    const mine = (await bus.listRunRiders(v.run.id)).filter((x) => x.studentId === 's1');
     expect(mine).toHaveLength(1);
-    expect(mine[0]!.address).toBe('Second St, Bulimba');
+    expect(mine[0]!.snapAddress).toBe('Second St, Bulimba');
   });
 });
 
@@ -153,12 +157,39 @@ describe('vehicles + move', () => {
     expect(m2.stopOrder).toBe(2);
     await expect(t.svc.moveRider(t.ctx('quad'), t.c.id, { runVehicleId: t.rvId })).rejects.toThrow('Big Bus is full');
   });
-  it('grade login cannot move; a self-identified coordinator can', async () => {
+  it('every login can move a rider (PM-1)', async () => {
     const t = await withFleet();
-    await expect(t.svc.moveRider(t.ctx('leader'), t.a.id, { runVehicleId: t.rvId })).rejects.toMatchObject({ statusCode: 403 });
-    const s = await t.settings.getSettings();
-    await t.settings.updateSettings({ ministryConfig: { ...s.ministryConfig, busMinistry: { ...s.ministryConfig.busMinistry, coordinatorLeaderIds: ['L2'] } } });
-    await expect(t.svc.moveRider(t.ctx('quad', 'L2'), t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
+    await expect(t.svc.moveRider(t.ctx('leader'), t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
+    await expect(t.svc.moveRider(t.ctx('quad', 'L2'), t.a.id, { runVehicleId: null })).resolves.toBeTruthy();
+  });
+});
+
+describe('Board move rules (BB-6, BB-16)', () => {
+  it('a move into a full car is refused and nothing moves', async () => {
+    const t = await withFleet();
+    await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
+    await t.svc.moveRider(t.ctx('quad'), t.b.id, { runVehicleId: t.rvId });
+    await expect(t.svc.moveRider(t.ctx('quad'), t.c.id, { runVehicleId: t.rvId })).rejects.toThrow('Big Bus is full');
+    const v = await t.svc.getRun(t.ctx('admin'));
+    expect(v.riders.find((r) => r.id === t.c.id)!.runVehicleId).toBeNull();
+    expect(v.vehicles.find((x) => x.id === t.rvId)!.capacity).toBe(2);
+  });
+  it('a girl moved into a car with no female leader succeeds, and the car shows the warning flag', async () => {
+    const t = await withFleet(); // Big Bus has one leader, Tom (male); s1 Jess is a girl
+    const moved = await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
+    expect(moved.runVehicleId).toBe(t.rvId);
+    const car = (await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.id === t.rvId)!;
+    expect(car.needsFemaleLeader).toBe(true);
+    expect(car.eligibility.female).toBe(false);
+  });
+  it('a car with a female leader shows no such warning, and a boy never raises it', async () => {
+    const t = await withFleet();
+    await t.svc.moveRider(t.ctx('quad'), t.b.id, { runVehicleId: t.rvId }); // Sam, a boy
+    expect((await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.id === t.rvId)!.needsFemaleLeader).toBe(false);
+    await t.svc.moveRider(t.ctx('quad'), t.b.id, { runVehicleId: null });
+    await t.svc.updateRunVehicle(t.ctx('admin'), t.rvId, { leaderIds: ['L1', 'L2'] }); // 3 seats minus 2 leaders = 1 free
+    await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
+    expect((await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.id === t.rvId)!.needsFemaleLeader).toBe(false);
   });
 });
 
@@ -203,17 +234,16 @@ describe('my car', () => {
 // straight into their OWN car via the same bus:use-gated saveOwnCar call (newRiders).
 describe('own-car newRiders (junior leader, bus:use only, 2026-10-07)', () => {
   const juniorLeaderCtx = (): BusCtx => ({ actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM });
-  it('search by a junior leader: only their connected students, no addresses; roster actors unchanged', async () => {
+  it('search by a junior leader: any student (PM-3), no addresses', async () => {
     const { bus, students, leaders, settings, ctx, svc: admin } = await setup();
     await admin.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
     const conns = new InMemoryConnectionRepository(); await conns.init();
     const svc = makeBusService(bus, students, leaders, settings, undefined, conns);
-    expect(await svc.search(juniorLeaderCtx(), 'tran')).toEqual([]); // not connected -> hidden
+    expect(await svc.search(juniorLeaderCtx(), 'tran')).toHaveLength(1); // PM-3: any login finds any student
     await conns.save({ id: 'c1', studentId: 's1', leaderId: 'L1', assignedByRole: 'admin', createdAt: '2026-01-01T00:00:00.000Z' });
     const hits = await svc.search(juniorLeaderCtx(), 'tran');
     expect(hits).toHaveLength(1);
-    expect(hits[0]!.addresses).toEqual([]);
-    expect((await svc.search(ctx('quad'), 'tran'))[0]!.addresses.length).toBe(1);
+    expect(hits[0]).not.toHaveProperty('addresses'); // PM-4: no address list for any login
   });
   it('saveOwnCar rejects an unknown leader id', async () => {
     const { svc, ctx } = await setup();
@@ -227,11 +257,10 @@ describe('own-car newRiders (junior leader, bus:use only, 2026-10-07)', () => {
     await expect(svc.getRun(ctx('admin'))).resolves.toBeTruthy();
   });
   it('a student + new address adds the rider to tonight and places them in the leader\'s own car', async () => {
-    const { svc, ctx } = await setup();
+    const t = await setup(); const { svc } = t;
     const own = await svc.saveOwnCar(juniorLeaderCtx(), { car: { name: "Tom's car", seats: 4, endsAt: 'church' }, riderIds: [],
       newRiders: [{ studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } }] });
-    const v = await svc.getRun(ctx('admin'));
-    const r = v.riders.find((x) => x.studentId === 's1');
+    const r = (await rawRiders(t)).find((x) => x.studentId === 's1');
     expect(r).toBeTruthy();
     expect(r!.runVehicleId).toBe(own.id);
   });
@@ -323,7 +352,7 @@ describe('drop-off record', () => {
 describe('Zod refine messages reach the user (M1)', () => {
   it('addRider surfaces the refine message, not generic "Validation failed"', async () => {
     const { svc, ctx } = await setup();
-    await expect(svc.addRider(ctx('quad'), {})).rejects.toMatchObject({ message: 'Choose a student or a new person' });
+    await expect(svc.addRider(ctx('quad'), {})).rejects.toMatchObject({ message: 'Choose a student or add a new student' });
   });
 });
 
@@ -351,7 +380,7 @@ describe('createGuest input validation (C2)', () => {
 });
 
 describe('leader role sees "My car only" on the shared run view (I1)', () => {
-  it('a non-coordinating leader gets suburb-only addresses and a bare consent flag; leaders + fleet stay for Car setup', async () => {
+  it('a leader gets suburb-only addresses and a bare consent flag; leaders + fleet stay for Car setup', async () => {
     const t = await withFleet();
     const leaderCtx: BusCtx = { actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM };
     const v = await t.svc.getRun(leaderCtx);
@@ -364,9 +393,9 @@ describe('leader role sees "My car only" on the shared run view (I1)', () => {
     expect(Object.keys(ridden.consent).sort()).toEqual(['current', 'year']);
     expect(v.leaders.map((l) => l.id).sort()).toEqual(['L1', 'L2']);
     expect(v.fleet.map((f) => f.name)).toEqual(['Big Bus']);
-    expect(v.canCoordinate).toBe(false);
+    expect(v.canCoordinate).toBe(true); // PM-1
   });
-  it("F4: a non-coordinating junior leader does not get drivers' end addresses (fleet + tonight's cars), except a car it is on", async () => {
+  it("F4/PM-4: no login gets drivers' end addresses (fleet + tonight's cars), except a car it is on", async () => {
     const t = await withFleet(); // Big Bus has L1 on it
     const van = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Van', seats: 8, endsAt: 'address', endsAddress: '5 Driver St, Manly', endsPlaceId: 'fake:5-driver-st' });
     const junior: BusCtx = { actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM };
@@ -374,9 +403,9 @@ describe('leader role sees "My car only" on the shared run view (I1)', () => {
     expect(v.fleet.find((f) => f.id === van.id)).toMatchObject({ endsAt: 'address', endsAddress: null, endsPlaceId: null });
     expect(v.vehicles.find((x) => x.vehicleId === van.id)).toMatchObject({ endsAddress: null, endsPlaceId: null });
     expect(v.vehicles.find((x) => x.id === t.rvId)!.leaderIds).toContain('L1'); // own car untouched (church end anyway)
-    const g = await t.svc.getRun(t.ctx('quad'));
-    expect(g.fleet.find((f) => f.id === van.id)!.endsAddress).toBe('5 Driver St, Manly'); // grade keeps it (Car setup)
-    expect(g.vehicles.find((x) => x.vehicleId === van.id)!.endsAddress).toBe('5 Driver St, Manly');
+    const g = await t.svc.getRun(t.ctx('quad')); // PM-4: every login is redacted on the Board
+    expect(g.fleet.find((f) => f.id === van.id)!.endsAddress).toBeNull();
+    expect(g.vehicles.find((x) => x.vehicleId === van.id)!.endsAddress).toBeNull();
   });
 });
 
@@ -385,10 +414,8 @@ describe('/bus/search returns labels + suburb only, never the full street addres
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '24 Wynnum Rd, Carina QLD 4152, Australia' , placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     const hits = await svc.search(ctx('quad'), 'tran');
-    // Task 3 (owner): `street` is a new, deliberate fallback field (the decrypted address's
-    // street part) — the raw, full stored `address` (incl. suburb/postcode) is still never sent.
-    expect(hits[0]!.addresses[0]).toEqual({ id: hits[0]!.addresses[0]!.id, label: 'Home', suburb: 'Carina', street: '24 Wynnum Rd', vehicleId: null });
-    expect(Object.keys(hits[0]!.addresses[0]!)).not.toContain('address');
+    expect(hits[0]).toMatchObject({ suburb: 'Carina' }); // PM-4: the suburb only; the street comes through GET /bus/lift (S3)
+    expect(JSON.stringify(hits)).not.toContain('Wynnum Rd');
   });
 });
 
@@ -560,7 +587,8 @@ describe('Task 2: new-address paths reject a missing placeId', () => {
   it('an existing saved address (by addressId) still works with no re-pick required', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st' } });
-    await expect(svc.updateRider(ctx('quad'), r.id, { addressId: r.addressId! })).resolves.toBeTruthy();
+    const [saved] = await svc.riderAddresses(ctx('admin'), r.id);
+    await expect(svc.updateRider(ctx('quad'), r.id, { addressId: saved!.id })).resolves.toBeTruthy();
   });
   it('a fleet vehicle set to end at an address with no placeId is rejected; other end modes need none', async () => {
     const { svc, ctx } = await setup();
@@ -589,16 +617,14 @@ describe('Y3-2: a blank address label stays blank', () => {
   it('a new address saved with a blank label is stored with label "" and still shows its street', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:1' } });
-    const hits = await svc.search(ctx('quad'), 'tran');
-    const hit = hits[0]!.addresses.find((a) => a.id === r.addressId)!;
+    const hit = (await svc.riderAddresses(ctx('admin'), r.id))[0]!;
     expect(hit.label).toBe('');
     expect(hit.street).toBe('24 Wynnum Rd');
   });
   it('an explicit label is kept as-is, not overridden by the street default', async () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum\'s place', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:1' } });
-    const hits = await svc.search(ctx('quad'), 'tran');
-    expect(hits[0]!.addresses.find((a) => a.id === r.addressId)!.label).toBe("Mum's place");
+    expect((await svc.riderAddresses(ctx('admin'), r.id))[0]!.label).toBe("Mum's place");
   });
 });
 
@@ -626,14 +652,14 @@ describe('Task 5: removing a rider fully deletes an orphaned guest', () => {
     expect(await bus.getGuest(g.id)).not.toBeNull(); // last week's row still references them
   });
   it('a linked guest (now a real student rider) is never deleted by removeRider', async () => {
-    const { svc, bus, ctx } = await setup();
+    const t = await setup(); const { svc, bus, ctx } = t;
     const g = await svc.createGuest(ctx('quad'), { firstName: 'Riley', lastName: 'Kimfake', grade: 10, gender: 'male', phone: '0400000000' });
     const r = await svc.addRider(ctx('quad'), { guestId: g.id, newAddress: { address: '3 C St, Wynnum', placeId: 'fake:3-c-st' } });
     await svc.linkGuestsAfterImport(); // links g -> s3, deletes the guest row via the existing linking path (I3)
     expect(await bus.getGuest(g.id)).toBeNull(); // already gone from linking, not from removeRider
-    const linkedRider = (await svc.getRun(ctx('admin'))).riders.find((x) => x.studentId === 's3')!;
+    const linkedRider = (await rawRiders(t)).find((x) => x.studentId === 's3')!;
     await svc.removeRider(ctx('quad'), linkedRider.id); // removing the now-student rider must not throw on a missing guest
-    expect((await svc.getRun(ctx('admin'))).riders.find((x) => x.studentId === 's3')).toBeUndefined();
+    expect((await rawRiders(t)).find((x) => x.studentId === 's3')).toBeUndefined();
     void r;
   });
 });
@@ -660,7 +686,7 @@ describe('riderAddresses — the edit sheet loads by rider, not by name search',
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: '', address: '3 Lindsay Ct, Cornubia QLD 4130, Australia', placeId: 'fake:3-lindsay-ct-cornubia-qld-' } });
-    const addrs = await svc.riderAddresses(ctx('quad'), r.id);
+    const addrs = await svc.riderAddresses(ctx('admin'), r.id);
     expect(addrs.map((a) => a.street)).toEqual(['3 Lindsay Ct', '24 Wynnum Rd']);
     expect(addrs[0]!.label).toBe(''); // Y3-2: stays blank; `street` carries the line
   });
@@ -671,10 +697,10 @@ describe('deleteRiderAddress — edit sheet forgets a saved address', () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: '', address: '3 Lindsay Ct, Cornubia QLD 4130, Australia', placeId: 'fake:3-lindsay-ct-cornubia-qld-' } });
-    const [current, old] = await svc.riderAddresses(ctx('quad'), r.id);
-    await expect(svc.deleteRiderAddress(ctx('quad'), r.id, 'nope')).rejects.toMatchObject({ statusCode: 404 });
-    await svc.deleteRiderAddress(ctx('quad'), r.id, old!.id);
-    expect((await svc.riderAddresses(ctx('quad'), r.id)).map((a) => a.id)).toEqual([current!.id]);
+    const [current, old] = await svc.riderAddresses(ctx('admin'), r.id);
+    await expect(svc.deleteRiderAddress(ctx('admin'), r.id, 'nope')).rejects.toMatchObject({ statusCode: 404 });
+    await svc.deleteRiderAddress(ctx('admin'), r.id, old!.id);
+    expect((await svc.riderAddresses(ctx('admin'), r.id)).map((a) => a.id)).toEqual([current!.id]);
   });
   // Task D (owner, 2026-10-08): deleting the CURRENT address is now allowed — the rider stays on
   // tonight's run but with no place at all, and is taken out of any car. A later Generate must
@@ -683,8 +709,8 @@ describe('deleteRiderAddress — edit sheet forgets a saved address', () => {
     const t = await withFleet();
     const moved = await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
     expect(moved.runVehicleId).toBe(t.rvId);
-    const current = (await t.svc.riderAddresses(t.ctx('quad'), t.a.id))[0]!;
-    await t.svc.deleteRiderAddress(t.ctx('quad'), t.a.id, current.id);
+    const current = (await t.svc.riderAddresses(t.ctx('admin'), t.a.id))[0]!;
+    await t.svc.deleteRiderAddress(t.ctx('admin'), t.a.id, current.id);
     const v = await t.svc.getRun(t.ctx('admin'));
     const after = v.riders.find((r) => r.id === t.a.id)!;
     expect(after).toMatchObject({ addressId: null, placeId: null, address: '', runVehicleId: null, stopOrder: null, pinned: false });
@@ -693,9 +719,10 @@ describe('deleteRiderAddress — edit sheet forgets a saved address', () => {
   it('is blocked by an active lock, like other rider writes', async () => {
     const { svc, bus, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
+    const addr = (await svc.riderAddresses(ctx('admin'), r.id))[0]!;
     const runId = (await svc.getRun(ctx('admin'))).run.id;
     await bus.tryLock(runId, 'someone#tok', new Date().toISOString(), new Date(Date.now() + 60_000).toISOString());
-    await expect(svc.deleteRiderAddress(ctx('quad'), r.id, r.addressId!)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(svc.deleteRiderAddress(ctx('admin'), r.id, addr.id)).rejects.toMatchObject({ statusCode: 409 });
   });
 });
 
@@ -754,7 +781,7 @@ describe('Task A: saveMyCarStops — "Edit my car" reorder/remove', () => {
     const own = await t.svc.saveOwnCar(t.ctx('quad', 'L2'), { car: { name: "Sarah's car", seats: 5, endsAt: 'church' },
       riderIds: [], newRiders: [{ studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } },
         { studentId: 's2', newAddress: { address: '2 B St, Bulimba', placeId: 'fake:2-b-st-bulimba' } }] });
-    const before = (await t.svc.getRun(t.ctx('admin'))).riders;
+    const before = await rawRiders(t);
     const r1 = before.find((r) => r.studentId === 's1')!, r2 = before.find((r) => r.studentId === 's2')!;
     await t.svc.saveMyCarStops(t.ctx('quad', 'L2'), { riderIds: [r2.id, r1.id], removeIds: [] });
     const v = await t.svc.getRun(t.ctx('admin'));
@@ -787,7 +814,7 @@ describe('Task C: deletePastRider — trash a Past riders row', () => {
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
     await svc.removeRider(ctx('quad'), r.id);
     expect((await svc.getRun(ctx('admin'))).pastRiders.map((p) => p.studentId)).toEqual(['s1']);
-    await svc.deletePastRider(ctx('quad'), { studentId: 's1' });
+    await svc.deletePastRider(ctx('admin'), { studentId: 's1' });
     expect((await svc.getRun(ctx('admin'))).pastRiders).toEqual([]);
     expect(await bus.listAddresses({ studentId: 's1' })).toHaveLength(0);
   });
@@ -796,17 +823,17 @@ describe('Task C: deletePastRider — trash a Past riders row', () => {
     const g = await svc.createGuest(ctx('quad'), { firstName: 'Harper', lastName: 'Ng', grade: 8, gender: 'female', phone: null });
     const r = await svc.addRider(ctx('quad'), { guestId: g.id, newAddress: { address: '3 C St, Wynnum', placeId: 'fake:3-c-st' } });
     await svc.removeRider(ctx('quad'), r.id);
-    await svc.deletePastRider(ctx('quad'), { guestId: g.id });
+    await svc.deletePastRider(ctx('admin'), { guestId: g.id });
     expect(await bus.getGuest(g.id)).toBeNull();
   });
   it('refuses (400) when the person is on tonight\'s run', async () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
-    await expect(svc.deletePastRider(ctx('quad'), { studentId: 's1' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(svc.deletePastRider(ctx('admin'), { studentId: 's1' })).rejects.toMatchObject({ statusCode: 400 });
   });
   it('needs exactly one of studentId/guestId', async () => {
     const { svc, ctx } = await setup();
-    await expect(svc.deletePastRider(ctx('quad'), {})).rejects.toMatchObject({ statusCode: 400 });
+    await expect(svc.deletePastRider(ctx('admin'), {})).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 
@@ -815,27 +842,27 @@ describe('personAddresses — Past riders confirm sheet', () => {
     const { svc, ctx } = await setup();
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Mum', address: '24 Wynnum Rd, Carina QLD 4152, Australia', placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Dad', address: '3 Lindsay Ct, Cornubia QLD 4130, Australia', placeId: 'fake:3-lindsay-ct-cornubia-qld-' } });
-    const addrs = await svc.personAddresses(ctx('quad'), { studentId: 's1' });
+    const addrs = await svc.personAddresses(ctx('admin'), { studentId: 's1' });
     expect(addrs.map((a) => a.label).sort()).toEqual(['Dad', 'Mum']);
-    await expect(svc.personAddresses(ctx('quad'), {})).rejects.toMatchObject({ statusCode: 400 });
+    await expect(svc.personAddresses(ctx('admin'), {})).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 
-describe('quad loses bus:coordinate under Simple logins (October rework E2)', () => {
+describe('PM-2: Simple logins no longer takes bus:coordinate from a quad', () => {
   async function simple(t: Awaited<ReturnType<typeof withFleet>>, on: boolean, coordinatorLeaderIds: string[] = []) {
     const cur = (await t.settings.getSettings()).ministryConfig;
     await t.settings.updateSettings({ ministryConfig: { ...cur, logins: { ...cur.logins, simple: on },
       busMinistry: { ...cur.busMinistry, coordinatorLeaderIds, churchAddress: '1 Church St, Testville', churchPlaceId: 'fake:church' } } });
   }
-  it('Simple on, quad with no as=: cannot coordinate, Generate 403, drop-off on another car still ok', async () => {
+  it('Simple on, quad with no as=: coordinates, Generate works, drop-off on another car still ok', async () => {
     const t = await withFleet();
     await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
     await simple(t, true);
-    expect((await t.svc.getRun(t.ctx('quad'))).canCoordinate).toBe(false);
-    await expect(t.svc.generate(t.ctx('quad'), { mode: 'all' })).rejects.toMatchObject({ statusCode: 403 });
+    expect((await t.svc.getRun(t.ctx('quad'))).canCoordinate).toBe(true);
+    await expect(t.svc.generate(t.ctx('quad'), { mode: 'all' })).resolves.toBeTruthy();
     await expect(t.svc.setDropped(t.ctx('quad'), t.a.id, { dropped: true })).resolves.toBeTruthy();
   });
-  it('Simple on, quad as a coordinator leader: coordinates', async () => {
+  it('Simple on, quad as a leader with a coordinatorLeaderIds pick: coordinates (the pick changes nothing)', async () => {
     const t = await withFleet();
     await simple(t, true, ['L2']);
     expect((await t.svc.getRun(t.ctx('quad', 'L2'))).canCoordinate).toBe(true);
@@ -863,18 +890,17 @@ describe('quad loses bus:coordinate under Simple logins (October rework E2)', ()
 // Past nights and route edits; route analysis is for everyone except a junior "My car only" leader.
 describe('permission split (2026-10-15)', () => {
   const junior = (leaderId = 'L1'): BusCtx => ({ actor: actor('leader', { leaderId }), asLeaderId: null, localNow: FRI_7PM });
-  it('a bus:use non-coordinator can do Car setup writes but not route edits', async () => {
+  it('a leader login can do Car setup writes and route edits (PM-1)', async () => {
     const t = await withFleet();
     const j = junior();
-    expect((await t.svc.getRun(j)).canCoordinate).toBe(false);
+    expect((await t.svc.getRun(j)).canCoordinate).toBe(true);
     const van = await t.svc.saveVehicle(j, { name: 'Van', seats: 8, endsAt: 'church' });
     expect(van.name).toBe('Van');
     await expect(t.svc.setPool(j, { availableLeaderIds: ['L2'] })).resolves.toBeUndefined();
     await expect(t.svc.setLeaderPrefs(j, 'L2', { inPool: true })).resolves.toBeUndefined();
-    await expect(t.svc.generate(j, { mode: 'all' })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.moveRider(j, t.a.id, { runVehicleId: t.rvId })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.unassignAll(j)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.undo(j)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(t.svc.moveRider(j, t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
+    await expect(t.svc.unassignAll(j)).resolves.toBeDefined();
+    await expect(t.svc.undo(j)).rejects.toThrow('Nothing to undo'); // past the gate
   });
   it('any Bus login can mark a drop-off on a car it is not on', async () => {
     const t = await withFleet();
@@ -882,7 +908,7 @@ describe('permission split (2026-10-15)', () => {
     const d = await t.svc.setDropped(junior('L2'), t.a.id, { dropped: true });
     expect(d.droppedBy).toBe('Sarah');
   });
-  it('route analysis: 403 for a redacted junior leader, ok for a grade login; a junior coordinator gets it', async () => {
+  it('route analysis view: 403 for a leader login (kept until round 2), ok for a quad login; the pick no longer elevates', async () => {
     const t = await withFleet();
     const church = async (coordinatorLeaderIds: string[]) => {
       const cur = (await t.settings.getSettings()).ministryConfig;
@@ -893,16 +919,13 @@ describe('permission split (2026-10-15)', () => {
     await expect(t.svc.extraCars(junior(), { count: 1, seats: 6 })).rejects.toMatchObject({ statusCode: 403 });
     await expect(t.svc.analysis(t.ctx('quad'))).resolves.toBeTruthy();
     await church(['L1']);
-    await expect(t.svc.analysis(junior('L1'))).resolves.toBeTruthy();
+    await expect(t.svc.analysis(junior('L1'))).rejects.toMatchObject({ statusCode: 403 });
   });
-  it("removing another leader's own car (?owner=) is coordinator-only; own car stays open", async () => {
+  it("removing another leader's own car (?owner=) is open to every Bus login (PM-2)", async () => {
     const t = await withFleet();
     await t.svc.saveOwnCar(t.ctx('quad', 'L2'), { car: { name: "Sarah's car", seats: 5, endsAt: 'church' }, riderIds: [t.c.id] });
     const sarahs = async () => (await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.ownerLeaderId === 'L2');
-    await expect(t.svc.removeOwnCar(t.ctx('leader', 'L1'), 'L2')).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.removeOwnCar(junior('L1'), 'L2')).rejects.toMatchObject({ statusCode: 403 });
-    expect(await sarahs()).toBeTruthy();
-    await t.svc.removeOwnCar(t.ctx('quad'), 'L2'); // quad = bus:coordinate
+    await t.svc.removeOwnCar(junior('L1'), 'L2');
     expect(await sarahs()).toBeUndefined();
     await t.svc.saveOwnCar(t.ctx('quad', 'L2'), { car: { name: "Sarah's car", seats: 5, endsAt: 'church' }, riderIds: [] });
     await t.svc.removeOwnCar(t.ctx('quad', 'L2'), 'L2'); // naming yourself is not "another"
@@ -1068,5 +1091,86 @@ describe('L7 T8: purgeOldRuns', () => {
     expect((await s.bus.listRunVehiclesOf([edge]))[0]!.carLog).toMatchObject({ note: 'n' });
     expect((await s.bus.listRunEdits([edge])).length).toBe(1);
     expect(await s.svc.purgeOldRuns(NOW)).toBe(0);
+  });
+});
+
+// A-1 / BB-3: search is name + grade + gender + suburb; recent riders first with whole weeks since the last ride (min 1).
+describe('search ranking and rodeWeeks (BB-3)', () => {
+  it('a student who rode 3 weeks ago ranks before a never-rode student; never-rode has no rodeWeeks; a week ago reads 1', async () => {
+    const t = await setup(); const { svc, ctx, students } = t;
+    for (const [id, first] of [['t1', 'Amy'], ['t2', 'Bob'], ['t3', 'Cal']] as const) await students.save(student(id, first, 'Rankfake', 10, 'male'));
+    const addr = (a: string) => ({ address: `${a}, Carina QLD 4152, Australia`, placeId: `fake:${a}` });
+    await svc.addRider(ctx('quad', null, '2026-09-18T19:00'), { studentId: 't1', newAddress: addr('2 B St') }); // 3 weeks before 2026-10-09
+    await svc.addRider(ctx('quad', null, '2026-10-02T19:00'), { studentId: 't2', newAddress: addr('3 C St') }); // 1 week before
+    const hits = await svc.search(ctx('quad'), 'rankfake'); // Amy rode 3 weeks ago, Bob 1 week ago, Cal never
+    expect(hits.map((h) => h.id)).toEqual(['t2', 't1', 't3']); // most recent first, never-rode last (not alphabetical)
+    expect(hits.map((h) => h.rodeWeeks)).toEqual([1, 3, undefined]);
+    expect(hits[0]).toMatchObject({ studentId: 't2', suburb: 'Carina', grade: 10, gender: 'male' });
+    expect(hits[2]).not.toHaveProperty('rodeWeeks');
+    expect(hits.every((h) => !('addresses' in h))).toBe(true);
+  });
+  it('a null grade and a null gender never throw; the run is not created by a search', async () => {
+    const t = await setup(); const { svc, ctx, students, bus } = t;
+    await students.save({ ...(await students.findById('s2'))!, grade: null as never, gender: null as never });
+    const hits = await svc.search(ctx('quad'), 'Odefake');
+    expect(hits).toHaveLength(1);
+    expect(await bus.getRunByDate('2026-10-09')).toBeNull();
+  });
+});
+
+describe('Board summary, driving and No log (BB-2, BB-12, BB-16, D7)', () => {
+  const at = (t: Awaited<ReturnType<typeof withFleet>>, localNow: string, role = 'admin', as: string | null = null): BusCtx => ({ ...t.ctx(role, as), localNow });
+  it('summary matches the lists; seats left floors each car at 0 and ignores the charter bus', async () => {
+    const t = await withFleet(); // Big Bus: 3 seats, 1 leader = capacity 2; 3 students need a car
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 3, needCar: 3, seatsLeft: 2 });
+    await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 3, needCar: 2, seatsLeft: 1 });
+    await t.svc.moveRider(t.ctx('admin'), t.b.id, { runVehicleId: t.rvId });
+    await t.bus.saveRunRider({ ...(await t.bus.getRunRider(t.c.id))!, runVehicleId: t.rvId, stopOrder: 3 }); // over capacity (a leader left, say)
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 3, needCar: 0, seatsLeft: 0 }); // floored, not -1
+    const v = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Charter', seats: 40, kind: 'bus', endsAt: 'address', endsAddress: '9 Hall St, Carina', endsPlaceId: 'fake:hall' });
+    const bus = (await t.svc.getRun(t.ctx('admin'))).vehicles.find((x) => x.vehicleId === v.id)!;
+    await t.svc.updateRunVehicle(t.ctx('admin'), bus.id, { leaderIds: ['L2'] });
+    expect((await t.svc.getRun(t.ctx('admin'))).summary.seatsLeft).toBe(0);
+  });
+  it('zero students and "everyone has a car" read as 0 needCar', async () => {
+    const t = await setup();
+    expect((await t.svc.getRun(t.ctx('admin'))).summary).toEqual({ students: 0, needCar: 0, seatsLeft: 0 });
+  });
+  it('driving: the caller\'s own running car, else null', async () => {
+    const t = await withFleet();
+    await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
+    expect((await t.svc.getRun(t.ctx('quad', 'L1'))).driving).toEqual({ carName: 'Big Bus', students: 1 });
+    expect((await t.svc.getRun(t.ctx('quad', 'L2'))).driving).toBeNull();
+    expect((await t.svc.getRun(t.ctx('admin'))).driving).toBeNull();
+  });
+  it('noLog: false at 21:59, true at 22:00 and at 01:00 the next morning; false once logged or with no students', async () => {
+    const t = await withFleet();
+    const second = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Empty', seats: 4, endsAt: 'church' });
+    await t.svc.moveRider(t.ctx('admin'), t.a.id, { runVehicleId: t.rvId });
+    const big = async (n: string) => (await t.svc.getRun(at(t, n))).vehicles.find((v) => v.id === t.rvId)!.noLog;
+    expect(await big('2026-10-09T21:59')).toBe(false);
+    expect(await big('2026-10-09T22:00')).toBe(true);
+    expect(await big('2026-10-10T01:00')).toBe(true);
+    expect((await t.svc.getRun(at(t, '2026-10-09T22:00'))).vehicles.find((v) => v.vehicleId === second.id)!.noLog).toBe(false);
+    await t.svc.saveCarLog(t.ctx('quad', 'L1'), {});
+    expect(await big('2026-10-09T22:00')).toBe(false);
+  });
+});
+
+// PM-8: the Board, My car, lift and Fill/Suggest paths speak of "student" and "leader" only. Source scan of every message
+// the bus service throws (new screens + reachable refusals); kept screens are a follow-up sweep, so this reads the thrown strings only.
+describe('PM-8 server wording', () => {
+  it('no thrown message or failure constant says kid, rider, person or adult', async () => {
+    const src = (await import('node:fs')).readFileSync('src/services/bus.service.ts', 'utf8');
+    const msgs = [...src.matchAll(/(?:BadRequest|NotFound|Forbidden|Conflict|App)Error\(\s*(['"`])((?:\.|(?!\1).)*)\1/g)].map((m) => m[2]!)
+      .concat([...src.matchAll(/^const (?:GENERATE_FAILED|ANALYSIS_FAILED|NO_CHURCH|SEARCH_FAILED) = (['"`])((?:\.|(?!\1).)*)\1/gm)].map((m) => m[2]!));
+    expect(msgs.length).toBeGreaterThan(30);
+    expect(msgs.filter((m) => /\b(kids?|riders?|person|people|adults?)\b/i.test(m))).toEqual([]);
+  });
+  it('the renamed refusals read as designed', async () => {
+    const f = await busFixture();
+    await expect(f.svc.moveRider(f.admin, 'nope', { runVehicleId: null })).rejects.toMatchObject({ message: 'Student not found' });
+    await expect(f.svc.addRider(f.admin, {})).rejects.toMatchObject({ message: 'Choose a student or add a new student' });
   });
 });

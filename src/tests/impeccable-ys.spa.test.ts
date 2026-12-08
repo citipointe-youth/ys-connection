@@ -124,7 +124,7 @@ describe('#8 form fields have accessible names', () => {
   });
   it('the Home "Choose your name" pick and the Bus add box have names', () => {
     expect(html).toContain('id="home-leader-pick" aria-label="Choose your name"');
-    expect(html).toContain('id="bus-q" aria-label="Add any student"');
+    expect(html).toContain('id="bus-q" aria-label="Search a student to add a lift"');
   });
 });
 
