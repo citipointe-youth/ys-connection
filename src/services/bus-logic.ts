@@ -128,10 +128,11 @@ export function carWarnings(car: { adults: number; femaleAdult: boolean; bus: bo
   return out;
 }
 
-/** Each rider's most recent ride (key riderKey()). fleetVehicleId = the fleet car when they rode in one (kind 'car'), else null. */
+/** Each rider's most recent ride (key riderKey()). fleetVehicleId = the fleet car when they rode in one (kind 'car'), else null.
+ *  `fleetOnly` (AL-4 carry-over): keep the newest ride IN a fleet car, so a later own-car or logged-lift ride never hides it. */
 export function latestRides(runs: { id: string; serviceDate: string }[],
   riders: Pick<BusRunRider, 'runId' | 'studentId' | 'guestId' | 'runVehicleId' | 'notRiding' | 'noShow'>[],
-  vehicles: Pick<BusRunVehicle, 'id' | 'vehicleId' | 'kind'>[]): Map<string, { date: string; fleetVehicleId: string | null }> {
+  vehicles: Pick<BusRunVehicle, 'id' | 'vehicleId' | 'kind'>[], fleetOnly = false): Map<string, { date: string; fleetVehicleId: string | null }> {
   const dateOf = new Map(runs.map((r) => [r.id, r.serviceDate]));
   const carOf = new Map(vehicles.map((v) => [v.id, v]));
   const out = new Map<string, { date: string; fleetVehicleId: string | null }>();
@@ -141,7 +142,9 @@ export function latestRides(runs: { id: string; serviceDate: string }[],
     const k = riderKey(r), prev = out.get(k);
     if (prev && prev.date >= date) continue;
     const v = r.runVehicleId ? carOf.get(r.runVehicleId) : undefined;
-    out.set(k, { date, fleetVehicleId: v && v.vehicleId && (v.kind ?? 'car') === 'car' ? v.vehicleId : null });
+    const fleetVehicleId = v && v.vehicleId && (v.kind ?? 'car') === 'car' ? v.vehicleId : null;
+    if (fleetOnly && !fleetVehicleId) continue;
+    out.set(k, { date, fleetVehicleId });
   }
   return out;
 }

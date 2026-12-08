@@ -6,7 +6,7 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisable
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { brisbaneToday } from './link-rules';
 import { newest } from './console-health';
-import { autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
+import { canTake, guardCarOf, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
   type MapImage, type MapMarker, type MapPath } from './routing/routing-provider';
@@ -635,12 +635,28 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   const hasLogLine = (v: BusRunVehicle, riding: BusRunRider[]) => !!v.loggedAt || (v.running && riding.some((r) => r.runVehicleId === v.id));
 
   /** L7: each person's latest ride in the RECENT_RIDE_DAYS before this run (that night itself excluded). */
-  async function recentRides(run: BusRun): Promise<Map<string, { date: string; fleetVehicleId: string | null }>> {
+  async function recentRides(run: BusRun, fleetOnly = false): Promise<Map<string, { date: string; fleetVehicleId: string | null }>> {
     const from = addDays(run.serviceDate, -RECENT_RIDE_DAYS);
     const runs = (await bus.listRuns()).filter((r) => r.serviceDate >= from && r.serviceDate < run.serviceDate);
     const ids = runs.map((r) => r.id);
     const [riders, vehicles] = await Promise.all([bus.listRunRidersOf(ids), bus.listRunVehiclesOf(ids)]);
-    return latestRides(runs, riders, vehicles);
+    return latestRides(runs, riders, vehicles, fleetOnly);
+  }
+  /** AL-4 carry-over: the fleet car this student last rode in, if it still takes them tonight (S5 guard). Unpinned, last stop,
+   *  no reorderCar (no solve; the driver uses Optimise). A walk-in guest, a first-timer or anything failing the guard: Needs a car. */
+  async function carryOverCar(ctx: BusCtx, run: BusRun, who: { studentId: string | null; guestId: string | null; wasGuest: boolean }):
+    Promise<{ runVehicleId: string | null; stopOrder: number | null; carName?: string }> {
+    const none = { runVehicleId: null, stopOrder: null };
+    if (!who.studentId || who.guestId || who.wasGuest) return none;
+    const last = (await recentRides(run, true)).get(`s:${who.studentId}`);
+    const s = last?.fleetVehicleId ? await students.findById(who.studentId) : null;
+    if (!last?.fleetVehicleId || !s) return none;
+    const [views, riding] = await Promise.all([vehicleViews(run.id), ridingOf(run.id)]);
+    const view = views.find((v) => v.vehicleId === last.fleetVehicleId);
+    if (!view) return none; // that car was deleted or is not a run vehicle tonight
+    const inCar = riding.filter((r) => r.runVehicleId === view.id);
+    if (!canTake(guardCarOf(view), genderOf(s.gender), inCar.length)) return none;
+    return { runVehicleId: view.id, stopOrder: inCar.reduce((m, r) => Math.max(m, r.stopOrder ?? 0), 0) + 1, carName: view.name };
   }
   /** L7 lift popup: tonight's run and who may be asked. null off a bus night or with no door link (checked before ensureRun). */
   async function liftNight(ctx: BusCtx, c: MinistryConfig) {
@@ -656,7 +672,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   // own-car's newRiders so a junior leader's own-car search adds someone the same way bus:roster
   // does. Caller already gated/locked/parsed; this is pure write logic, no touch() (caller's job).
   async function placeRider(ctx: BusCtx, run: BusRun,
-    v: { studentId?: string; guestId?: string; addressId?: string; newAddress?: { label: string; address: string; placeId: string | null }; busRunVehicleId?: string }): Promise<BusRunRider> {
+    v: { studentId?: string; guestId?: string; addressId?: string; newAddress?: { label: string; address: string; placeId: string | null }; busRunVehicleId?: string },
+    opts: { carryOver?: boolean } = {}): Promise<BusRunRider> {
     let name: string, grade: number | null, gender: BusGender;
     if (v.studentId) {
       const s = await students.findById(v.studentId);
@@ -677,9 +694,13 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     // Re-adding someone who was taken off tonight revives their "not riding" row (unique per run+person).
     const revive = async (r: BusRunRider) => (r.notRiding
       ? { ...OFF_CAR, notRiding: false, noShow: false, droppedAt: null, droppedBy: null, droppedElsewhere: null, addedBy: await whoLabel(ctx), addedAt: nowIso() } : {});
+    // AL-4: only a new or revived row, and never when busPatch already seated them on a bus.
+    const carry = opts.carryOver && (!existing || existing.notRiding) && !(seat as Partial<Seat>).runVehicleId
+      ? await carryOverCar(ctx, run, { studentId: v.studentId ?? null, guestId: v.guestId ?? null, wasGuest: !!existing?.wasGuest }) : null;
     const patch = { studentId: v.studentId ?? null, guestId: v.guestId ?? null,
       snapName: name, snapGrade: grade, snapGender: gender,
-      ...(addr ? { addressId: addr.id, ...seat } : {}) };
+      ...(addr ? { addressId: addr.id, ...seat } : {}),
+      ...(carry?.runVehicleId ? { runVehicleId: carry.runVehicleId, stopOrder: carry.stopOrder, pinned: false } : {}) };
     // T5 #2: revive before the seat, so a revived rider keeps the bus seat busPatch gave them.
     if (existing) return bus.saveRunRider({ ...existing, ...(await revive(existing)), ...patch });
     try {
@@ -1079,7 +1100,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const v = await consentWhere(p, p);
       const run = await writableRun(ctx, c);
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is working off this run's current roster
-      const rider = await placeRider(ctx, run, v);
+      const rider = await placeRider(ctx, run, v, { carryOver: true }); // AL-4/AL-5
       await touch(ctx, run);
       return riderView(rider, await consentCtx(ctx, c, rider.runId));
     },

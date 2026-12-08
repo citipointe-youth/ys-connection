@@ -164,6 +164,17 @@ describe('L7 T2: carWarnings, latestRides, retentionCutoff', () => {
     expect(m.get('g:g1')).toEqual({ date: '2026-10-09', fleetVehicleId: null });
     expect(m.get('s:s5')).toEqual({ date: '2026-10-02', fleetVehicleId: null });
   });
+  it('latestRides fleetOnly: a newer own-car ride after an older fleet ride returns the fleet car; default unchanged', () => {
+    const runs = [{ id: 'r1', serviceDate: '2026-10-02' }, { id: 'r2', serviceDate: '2026-10-09' }];
+    const vehicles = [{ id: 'f1', vehicleId: 'V1', kind: 'car' as const }, { id: 'own', vehicleId: null, kind: 'car' as const }, { id: 'bus', vehicleId: 'B1', kind: 'bus' as const }];
+    const r = (runId: string, studentId: string, runVehicleId: string | null) => ({ runId, studentId, guestId: null, runVehicleId, notRiding: false, noShow: false });
+    const rows = [r('r1', 's1', 'f1'), r('r2', 's1', 'own'), r('r1', 's2', 'bus'), r('r2', 's3', null)];
+    expect(latestRides(runs, rows, vehicles).get('s:s1')).toEqual({ date: '2026-10-09', fleetVehicleId: null });
+    const m = latestRides(runs, rows, vehicles, true);
+    expect(m.get('s:s1')).toEqual({ date: '2026-10-02', fleetVehicleId: 'V1' });
+    expect(m.has('s:s2')).toBe(false); // a bus ride is not a fleet car
+    expect(m.has('s:s3')).toBe(false); // no car at all
+  });
   it('retentionCutoff: same date three years back; 29 Feb clamps to 28 Feb', () => {
     expect(BUS_LOG_YEARS).toBe(3);
     expect(RECENT_RIDE_DAYS).toBe(56);
