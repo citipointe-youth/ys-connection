@@ -7,6 +7,7 @@ import {
   SupabaseLifegroupRepository,
   SupabaseLifegroupWeekRepository,
   SupabaseLifegroupAttendanceRepository,
+  SupabaseLifegroupLeaderAttendanceRepository,
   SupabaseImportRepository,
 } from './index';
 
@@ -18,10 +19,11 @@ export interface ImportRepoSet {
   lifegroups: SupabaseLifegroupRepository;
   lifegroupWeeks: SupabaseLifegroupWeekRepository;
   lifegroupAttendance: SupabaseLifegroupAttendanceRepository;
+  lifegroupLeaderAttendance: SupabaseLifegroupLeaderAttendanceRepository;
   imports: SupabaseImportRepository;
 }
 
-// Rebuilds the 8 repos the import service writes to, bound to a
+// Rebuilds the 9 repos the import service writes to, bound to a
 // transaction-scoped `tx` client (from sql.begin(async tx => ...)) instead of
 // the module-level shared one. Every Supabase repo class already takes its
 // client via the constructor (see container.ts) — this just calls the same
@@ -36,6 +38,7 @@ export function bindImportRepos(tx: SqlClient): ImportRepoSet {
     lifegroups: new SupabaseLifegroupRepository(tx),
     lifegroupWeeks: new SupabaseLifegroupWeekRepository(tx),
     lifegroupAttendance: new SupabaseLifegroupAttendanceRepository(tx),
+    lifegroupLeaderAttendance: new SupabaseLifegroupLeaderAttendanceRepository(tx),
     imports: new SupabaseImportRepository(tx),
   };
 }

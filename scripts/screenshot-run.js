@@ -123,6 +123,35 @@ async function seedIdChecks(tok) {
   // ── lane B seed below (three untouched lines between the markers) ──
 
   // IC-DISC-B SEED
+  // Lifegroups tab (lane B): one group import, 12 lifegroups x 10 Fridays, leaders from ICL tagged "(leader)". Gina ends on 3 misses (flagged);
+  // Sue (Snr girls) also turns up at a Jnr girls group (a visitor under g79); Gwen is the 60-character name; <b>Sample</b> is the markup name.
+  {
+    const weeks = Array.from({ length: 10 }, (_, i) => new Date(Date.UTC(2026, 2, 6 + 7 * i)).toISOString().slice(0, 10));
+    const nm = (q) => (ICL.find((l) => l.name.startsWith(q)) || {}).name;
+    const plan = [
+      ['Junior Girls - Sample Alpha', ['Gina', 'Gwen']], ['Junior Girls - Sample Beta', ['Gina', 'Sue']], ['Junior Girls - Sample Gamma', ['Gwen']],
+      ['Junior Guys - Dummyton Alpha', ['Sam', '<b>']], ['Junior Guys - Dummyton Beta', ['Sam']], ['Junior Guys - Dummyton Gamma', ['<b>']],
+      ['Senior Girls - Codeman Alpha', ['Sue', 'Sally']], ['Senior Girls - Codeman Beta', ['Sally']], ['Senior Girls - Codeman Gamma', ['Sue']],
+      ['Senior Guys - Sample Alpha', ['Stan', 'Sid']], ['Senior Guys - Sample Beta', ['Stan']], ['Senior Guys - Sample Gamma', ['Sid']],
+    ];
+    const groups = plan.map(([name, who], gi) => ({
+      name, meetings: weeks,
+      members: [
+        ...[1, 2].map((n) => ({ first_name: `Youth${gi}x${n}`, last_name: 'Sample', attendance: weeks.map((_, wi) => (wi + n + gi) % 4 !== 0) })),
+        ...who.map((q, li) => {
+          const att = weeks.map((_, wi) => {
+            if (q === 'Gina') return wi < 7;                    // last 3 weeks missed: flagged
+            if (q === 'Gwen') return wi % 2 === 0;              // about half
+            if (q === 'Sue' && gi === 1) return wi % 3 === 0;   // a visitor at a Jnr group, now and then
+            if (wi < 2 && li === 1) return null;                // not on the roll for the first two weeks
+            return (wi * 3 + gi + li) % 5 !== 0;
+          });
+          return { first_name: `${nm(q)} (leader)`, last_name: '(leader)', attendance: att };
+        }),
+      ],
+    }));
+    await call('/import/group-csv', 'POST', { groups, filename: 'ld-lg-seed.csv' }, tok);
+  }
 }
 async function login(page) {
   await page.goto(B, { waitUntil: 'networkidle' });
@@ -172,6 +201,8 @@ const SCREENS = [
   // ── lane B screens below (three untouched lines between the markers) ──
 
   // IC-DISC-B SCREENS
+  ['ld-lg-visitor', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_IC.group = 'g79'; _icSetTab('lg')"); }],
+  ['ld-lg-filtered', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); await p.waitForTimeout(1500); await ev(p, "_icLgBy('leader', _IC.lg.data.leaders[0].leaderId); _icLgSortBy('lowest')"); }],
 
   ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
 ];

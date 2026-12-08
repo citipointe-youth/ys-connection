@@ -12,6 +12,7 @@ import type {
   ILifegroupRepository,
   ILifegroupWeekRepository,
   ILifegroupAttendanceRepository,
+  ILifegroupLeaderAttendanceRepository,
   IImportRepository,
   ISettingsRepository,
 } from '../repositories/interfaces/entity-repositories';
@@ -30,7 +31,7 @@ import { isRealDob, saturdayOf } from './terms';
 import type { SqlClient } from '../repositories/supabase/client';
 import { bindImportRepos } from '../repositories/supabase/with-transaction';
 import { nameKey } from './name-key';
-import type { LifegroupRollRow } from '../core/entities/attendance';
+import type { LifegroupRollRow, LifegroupLeaderAttendance } from '../core/entities/attendance';
 
 // A "week" runs from the day after the service day through the service day — the
 // calendar week that contains that week's service. Map any meeting date to the
@@ -265,6 +266,8 @@ export function makeImportService(
   // Elvanto group id keyed by `name.trim().toLowerCase()` (from link_groups).
   // A failure gives every group a null id; it never fails the import.
   groupIds?: () => Promise<Map<string, string>>,
+  // Leaders Discipleship: the leader marks of a group report (spec §6.2). Optional so every older call site compiles; no repo = no leader rows.
+  lifegroupLeaderAttendance?: ILifegroupLeaderAttendanceRepository,
 ): ImportService {
   return {
     async listHistory(actor) {
@@ -649,6 +652,8 @@ export function makeImportService(
       const newLifegroups: Parameters<typeof lifegroupRepo.save>[0][] = [];
       const rollRows: LifegroupRollRow[] = []; // full youth roll (incl. zero-attendance members), for reconciliation
       const attendanceRecords: Parameters<typeof lifegroupAttendanceRepo.saveMany>[0] = [];
+      // Leader marks (Leaders Discipleship): key leaderId|lifegroupId|weekStart. Names never stored or logged.
+      const leaderMarkRows = new Map<string, LifegroupLeaderAttendance>();
       // studentId -> running grp totals (a student can be in more than one group)
       const grpByStudent = new Map<string, { obj: Parameters<typeof studentRepo.save>[0]; attended: number; total: number }>();
 
@@ -679,6 +684,7 @@ export function makeImportService(
 
         // Split roll into leaders ("(leader)" in the name) vs youth members.
         const youthMembers: typeof group.members = [];
+        const leaderMembers: { lead: { id: string }; member: typeof group.members[number] }[] = [];
         for (const member of group.members) {
           if (LEADER_RE.test(`${member.first_name} ${member.last_name}`)) {
             const cleanFirst = member.first_name.replace(LEADER_RE_G, ' ').replace(/\s+/g, ' ').trim();
@@ -699,6 +705,7 @@ export function makeImportService(
             const grades = lead.grades as unknown as number[];
             if (gGrade != null && !grades.includes(gGrade)) { grades.push(gGrade); grades.sort((a, b) => a - b); }
             if (!lead.gender && gGender) lead.gender = gGender;
+            leaderMembers.push({ lead, member });
             continue; // leaders are not youth attendees
           }
           youthMembers.push(member);
@@ -722,6 +729,25 @@ export function makeImportService(
         }
         const weeksRanList = [...weeksRan];
         const totalWeeksRan = weeksRanList.length;
+
+        // Leader marks: only weeks a youth made the group run, and only if some youth attended at all (the condition under which
+        // the youth path writes week rows). null/missing = not on the roll that week (STATUS D2/D5): skipped, never a miss.
+        const groupRan = youthMembers.some((m) => m.attendance.some((a) => a === true));
+        if (groupRan) {
+          for (const { lead, member } of leaderMembers) {
+            const weekMark = new Map<string, boolean>();
+            for (let i = 0; i < member.attendance.length; i++) {
+              const w = weekOfIdx[i];
+              const a = member.attendance[i];
+              if (!w || a === null || a === undefined || !weeksRan.has(w)) continue;
+              weekMark.set(w, (weekMark.get(w) ?? false) || a === true); // two meetings in one week bucket: attended if any
+            }
+            for (const [w, att] of weekMark) {
+              const k = `${lead.id}|${lifegroup.id}|${w}`;
+              leaderMarkRows.set(k, { leaderId: lead.id, lifegroupId: lifegroup.id, weekStart: w, attended: (leaderMarkRows.get(k)?.attended ?? false) || att }); // same person tagged twice: OR
+            }
+          }
+        }
 
         for (const member of youthMembers) {
           // Weeks this member actually attended (>=1 "true" that week). A member
@@ -839,14 +865,17 @@ export function makeImportService(
         lifegroupWeeks: ILifegroupWeekRepository; lifegroups: ILifegroupRepository;
         imports: IImportRepository; leaders: ILeaderRepository; students: IStudentRepository;
         lifegroupAttendance: ILifegroupAttendanceRepository;
+        lifegroupLeaderAttendance?: ILifegroupLeaderAttendanceRepository;
       }) => {
         await Promise.all([
           repos.lifegroupWeeks.deleteAll(),
           repos.lifegroups.deleteAll(),
+          repos.lifegroupLeaderAttendance?.deleteAll(), // Postgres also cascades from lifegroups; this serves the in-memory twin
         ]);
         await repos.imports.save({ id: importId, type: 'lifegroup', filename, fileHash: '', rowCount: 0, sessionsAdded: 0, studentsAdded: 0, studentsUpdated: 0, status: 'ok', errorMessage: null, importedAt: now, importedBy: actor.id });
         await repos.leaders.saveMany([...leadersToWrite.values()]);
         await repos.lifegroups.saveMany(newLifegroups);
+        if (repos.lifegroupLeaderAttendance && leaderMarkRows.size) await repos.lifegroupLeaderAttendance.saveMany([...leaderMarkRows.values()]);
         if (rollRows.length) await repos.lifegroups.saveRoll(rollRows);
         await repos.lifegroupWeeks.saveMany(weeksToCreate);
         await repos.students.saveMany(studentsToSave);
@@ -860,12 +889,14 @@ export function makeImportService(
           await writeGroupImport({
             lifegroupWeeks: r.lifegroupWeeks, lifegroups: r.lifegroups, imports: r.imports,
             leaders: r.leaders, students: r.students, lifegroupAttendance: r.lifegroupAttendance,
+            lifegroupLeaderAttendance: lifegroupLeaderAttendance ? r.lifegroupLeaderAttendance : undefined,
           });
         });
       } else {
         await writeGroupImport({
           lifegroupWeeks: lifegroupWeekRepo, lifegroups: lifegroupRepo, imports: importRepo,
           leaders: leaderRepo, students: studentRepo, lifegroupAttendance: lifegroupAttendanceRepo,
+          lifegroupLeaderAttendance,
         });
       }
 

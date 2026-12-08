@@ -2,12 +2,15 @@
 // answers 404 the same way, so the API never confirms who has records. Notes never go to any log (a privacy test pins
 // this file), and validation issues are rewritten so they never carry a submitted value.
 import { z } from 'zod';
-import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, leaderInScope, leaderQuads, seesAll, type StructureScope } from './access-control';
+import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, isQuadOversight, leaderInScope, leaderQuads, seesAll, type StructureScope } from './access-control';
+import { buildLeaderLifegroups, LgQuery } from './leader-lifegroups';
+import { computeTerms, inRange, saturdayOf } from './terms';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
 import { ID_CHECK_KEYS, ID_CHECK_SECTIONS, type IdCheckSection } from '../core/id-check-questions';
 import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE, type GiftDef } from '../core/spiritual-gifts';
 import type {
   IIdCheckRepository, ILeaderRepository, IUserRepository, IConnectionRepository, IStudentRepository, ISettingsRepository,
+  ILifegroupLeaderAttendanceRepository, ILifegroupRepository, ILifegroupWeekRepository, IServiceSessionRepository,
 } from '../repositories/interfaces/entity-repositories';
 import type { IdCheckEntry, IdCheckTick } from '../core/entities/id-check';
 import type { Leader } from '../core/entities/leader';
@@ -104,6 +107,9 @@ export interface IdCheckService {
 export function makeIdCheckService(deps: {
   repo: IIdCheckRepository; leaders: ILeaderRepository; users: IUserRepository; connections: IConnectionRepository;
   students: IStudentRepository; settings: ISettingsRepository; now?: () => Date;
+  // Lane B (Lifegroups tab): optional so older constructions compile; lifegroups() answers NotFoundError('Not built yet') when one is missing (the container passes all four).
+  lifegroupLeaderAttendance?: ILifegroupLeaderAttendanceRepository; lifegroups?: ILifegroupRepository;
+  lifegroupWeeks?: ILifegroupWeekRepository; sessions?: IServiceSessionRepository;
 }): IdCheckService {
   const { repo, leaders } = deps;
   const now = deps.now ?? (() => new Date());
@@ -300,10 +306,29 @@ export function makeIdCheckService(deps: {
 
     // ── IC-LG (lane B) ──
 
-    async lifegroups(a, _q) {
-      await assertOn();
+    async lifegroups(a, rawQ) {
+      const cfg = await assertOn();
       assertCan(a, 'idcheck:use');
-      throw new NotFoundError('Not built yet');
+      const q = parse(LgQuery, rawQ ?? {}) as z.infer<typeof LgQuery>; // defaults applied (parse's T is the input type)
+      const { lifegroupLeaderAttendance: marks, lifegroups: groupRepo, lifegroupWeeks: weekRepo, sessions: sessionRepo } = deps;
+      if (!marks || !groupRepo || !weekRepo || !sessionRepo) throw new NotFoundError('Not built yet'); // unwired (tests only): the container passes all four
+      const Q: Quad | null = isQuadOversight(a) ? (a.quad as Quad) : q.group === 'all' ? null : q.group; // quad oversight: its own quad, the param is ignored
+      const [allRows, lifegroups, active, settings, sess, lgWeeks, grades] = await Promise.all([
+        marks.findAll(), groupRepo.findAll(), leaders.findActive(), deps.settings.getSettings(), sessionRepo.findAll(), weekRepo.findAll(), gradesByLeader(),
+      ]);
+      // Terms exactly as lifegroup-stats.service: valid service weeks, else the lifegroup week rows.
+      const svcDates = sess.filter((x) => x.isValid).map((x) => saturdayOf(x.sessionDate, cfg.structure.serviceDayOfWeek));
+      const terms = computeTerms(svcDates.length ? svcDates : lgWeeks.map((w) => w.weekStart), settings.termGapDays);
+      const viewerQuad = (a.quad as Quad | null) ?? null;
+      const range = terms[q.term];
+      if (!range) return { terms, viewerQuad, lifegroups: [], leaders: [] };
+      // Active leaders only, before any count; names come only from here. Pool = all active (visitors can be out of scope); own = the scoped roster.
+      const pool = active.map((l) => ({ name: l.fullName, ...withGrades(l, grades) }));
+      const activeIds = new Set(pool.map((l) => l.id));
+      const own = new Set(pool.filter((l) => inScope(a, l, cfg.structure)).map((l) => l.id));
+      const rows = allRows.filter((r) => activeIds.has(r.leaderId) && inRange(r.weekStart, range));
+      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, q: Q, structure: cfg.structure });
+      return { terms, viewerQuad, ...built };
     },
   };
 }
