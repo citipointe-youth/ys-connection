@@ -158,7 +158,7 @@ const ALL_ACTIONS = [
   'student:read', 'student:read:sensitive', 'student:write', 'leader:read', 'leader:write',
   'connection:write', 'overview:read', 'atrisk:read', 'import:run', 'connection:import',
   'admin:manage', 'prayer:read', 'prayer:write', 'prayer:import', 'bus:use', 'bus:roster',
-  'bus:coordinate', 'bus:analysis', 'intake:write', 'link:use', 'link:admin', 'intake:admin', 'link:flowRemove', 'notice:write', 'notice:alerts',
+  'bus:coordinate', 'bus:lift', 'bus:analysis', 'intake:write', 'link:use', 'link:admin', 'intake:admin', 'link:flowRemove', 'notice:write', 'notice:alerts',
   'idcheck:use', 'idcheck:assign',
 ] as const satisfies readonly Action[];
 type _MissingAction = Exclude<Action, (typeof ALL_ACTIONS)[number]>;
@@ -248,5 +248,19 @@ describe('D9 / L6 AD-?2 A: a stored legacy shadow now reads as On', () => {
   it.each(ALL_ROLES)('%s', (role) => {
     expect(canUseNewYouth(actor(role), m.newYouthForms)).toBe(canUseNewYouth(actor(role), 'on'));
     for (const f of [m.checkin, m.lifegroupReport, m.flows]) expect(modeAllows(actor(role), f)).toBe(true);
+  });
+});
+
+describe('S4 / D10: bus:lift and the checkin role', () => {
+  it.each(['leader', 'quad', 'oversight', 'admin', 'checkin'])('%s has bus:lift', (role) => {
+    expect(can(actor(role, { quad: role === 'quad' ? 'g79' : undefined }), 'bus:lift')).toBe(true);
+  });
+  it('checkin holds exactly link:use, intake:write, bus:lift', () => {
+    const a = actor('checkin');
+    const held = ALL_ACTIONS.filter((x) => can(a, x));
+    expect([...held].sort()).toEqual(['bus:lift', 'intake:write', 'link:use']);
+    for (const x of ['student:read', 'bus:use', 'bus:roster', 'bus:coordinate', 'bus:analysis', 'leader:write', 'connection:write', 'admin:manage'] as const) {
+      expect(can(a, x), x).toBe(false);
+    }
   });
 });

@@ -27,7 +27,7 @@ export const CreateUserSchema = z.object({
   email: z.string().min(1),
   password: z.string().min(8).superRefine((pw, ctx) => { const m = passwordProblem(pw); if (m) ctx.addIssue({ code: 'custom', message: m }); }),
   // L1 (AD-X5): no Grade role. A stale form's grade/grades/gender keys are stripped by Zod.
-  role: z.enum(['leader', 'quad', 'oversight', 'admin']),
+  role: z.enum(['leader', 'quad', 'oversight', 'admin', 'checkin']),
   // For a `leader` (junior leader) account — the Leader record it is bound to.
   leaderId: z.string().nullable().optional(),
   // A Junior/Senior login's group; on an oversight login it makes quad oversight (L1, G1-20). Other roles store null.
