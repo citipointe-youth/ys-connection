@@ -166,7 +166,6 @@ export function makeNewYouthService(
       return { outcome: 'unconfirmed', body: '' }; // a timeout may still have landed in Elvanto: never auto-resend
     }
   }
-  const post = async (e: ElvantoConfig, form: EF.FormKind, body: URLSearchParams): Promise<EF.Outcome> => (await postRaw(e, form, body)).outcome;
 
   // ── T10 unsent queue. The payload is the submitted form, encrypted; nothing about it is ever logged. ──
   const purge = () => opts.unsent!.purgeBefore(new Date(Date.now() - UNSENT_KEEP_DAYS * 86_400_000).toISOString());

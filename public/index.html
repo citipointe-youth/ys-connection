@@ -8322,8 +8322,8 @@ const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SA
 let _elRows = null, _elShowIgnored = false, _elSeenAt = 0, _elOpen = '', _elFyiOpen = false;
 // C7: a "Nothing to do" line asks the admin for nothing, so it is not drawn here (the server list and the Friday email keep it).
 function _elVisible(rows, showIgnored) {
-  // C7: a plain "Nothing to do" row is hidden; one that goes on "if it repeats" stays, so a repeating fyi still surfaces.
-  return (rows || []).filter(r => (showIgnored || !r.ignored) && (!/^Nothing to do/.test(r.line2 || '') || /\bif\b/i.test(r.line2)));
+  // C7: a plain "Nothing to do" row is hidden; one that goes on "if it repeats" or "unless ..." stays, so a repeating fyi still surfaces.
+  return (rows || []).filter(r => (showIgnored || !r.ignored) && (!/^Nothing to do/.test(r.line2 || '') || /\b(if|unless)\b/i.test(r.line2)));
 }
 function _elIsNew(r, seenAt) { return !r.ignored && Date.parse(r.lastSeen) > seenAt; }
 function _elRowHtml(r, seenAt, open) {
