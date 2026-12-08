@@ -1,3 +1,4 @@
+import type { OnceKind } from '../../services/alert-run.service';
 import type { SqlClient } from './client';
 import { toIso } from './client';
 import type { INoticeRepository, INoticePushRepository, IAlertSendRepository } from '../interfaces/entity-repositories';
@@ -120,7 +121,7 @@ export class SupabaseAlertSendRepository implements IAlertSendRepository {
       on conflict do nothing returning leader_id`;
     return rows.length > 0;
   }
-  async claimOnce(kind: 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge' | 'health', key: string): Promise<boolean> {
+  async claimOnce(kind: OnceKind, key: string): Promise<boolean> {
     const rows = await this.sql`
       insert into prompt_sends (kind, key) values (${kind}, ${key})
       on conflict do nothing returning key`;

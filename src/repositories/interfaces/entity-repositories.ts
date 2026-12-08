@@ -1,3 +1,4 @@
+import type { OnceKind } from '../../services/alert-run.service';
 import type { IRepository } from './base.repository';
 import type { User } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
@@ -98,7 +99,7 @@ export type INoticePushRepository = IRepository<NoticePushSub>;
 export interface IAlertSendRepository {
   claim(kind: 'bday' | 'lgrem' | 'dnc' | 'newp_assign', key: string, leaderId: string): Promise<boolean>;
   /** Consent prompts: one claim per (kind, key) for every recipient (prompt_sends, 0058). */
-  claimOnce(kind: 'consentText' | 'consentRecord' | 'silent' | 'dnc_lift' | 'newp' | 'newp_nudge' | 'health', key: string): Promise<boolean>;
+  claimOnce(kind: OnceKind, key: string): Promise<boolean>;
   prune(before: Date): Promise<void>;
 }
 

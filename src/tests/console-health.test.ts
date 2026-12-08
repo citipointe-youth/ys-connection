@@ -41,12 +41,13 @@ describe('consoleHealthFlags', () => {
     expect(consoleHealthFlags(con({ lastFriday: fri('done', at) }, { lastSeenAt: ago(D + 1) }), NOW).codes).toEqual(none); // PC unseen 24 h: the silent alert's job
     expect(consoleHealthFlags(con({ lastFriday: fri('done', at) }, { lastSeenAt: ago(D) }), NOW).codes).toEqual(only('console-friday-missing'));
   });
-  it('mail-failed with key mail:${since}; ok true is quiet; since null falls back to at', () => {
+  it('mail-failed with key mail:${since}; ok true is quiet; since null has one fixed key whatever the at (G-seam 1)', () => {
     const since = ago(2 * D);
     expect(consoleHealthFlags(con({ mail: { ok: false, at: ago(H), code: 'auth', since } }), NOW)).toEqual({ codes: only('console-mail-failed'), keys: { mail: `mail:${since}` } });
     expect(consoleHealthFlags(con({ mail: { ok: true, at: ago(H), code: null, since: null } }), NOW).codes).toEqual(none);
-    const at = ago(H);
-    expect(consoleHealthFlags(con({ mail: { ok: false, at, code: 'other', since: null } }), NOW).keys).toEqual({ mail: `mail:${at}` });
+    const key = (at: string) => consoleHealthFlags(con({ mail: { ok: false, at, code: 'other', since: null } }), NOW).keys.mail;
+    expect(key(ago(H))).toBe('mail:no-since');
+    expect(key(ago(2 * H))).toBe(key(ago(H))); // two claims, two `at` values: the same once-key, so one push
   });
   it('digest-failed only within 8 days; update-failed whenever ok is false', () => {
     expect(consoleHealthFlags(con({ digest: { at: ago(8 * D), outcome: 'failed', code: 'NETWORK' } }), NOW).codes).toEqual(only('console-digest-failed'));
