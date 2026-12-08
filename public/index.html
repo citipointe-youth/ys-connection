@@ -4500,7 +4500,7 @@ function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = n
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.sg = null; BUS.view = null; BUS.myCar = null; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; _busStopPoll();
-  BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.lift = { day: null, ids: null, wait: [] };
+  BUS.hist = null; BUS.histPeople = null; BUS.analysis = null; BUS.forms = null; BUS.mapUrl = null; BUS.hits = []; BUS.search = ''; BUS.logDraft = null; BUS.myLogs = null; BUS.myLogsOpen = false; BUS.ll = null; BUS.lift = { day: null, ids: null, wait: [] };
   BUS.tab = null; BUS.iamAsked = false;
 }
 
@@ -18224,8 +18224,78 @@ async function busCarTonight(checkbox, runVehicleId, running) {
   } catch (e) { toastErr(e.message); }
   if (document.getElementById('mo-overlay')) busCarsTonight();
 }
-// A-23 replaces this with the Log a lift sheet.
-function busLogLift() { toast('Log a lift is coming'); }
+function busLogLift() {
+  const today = _busToday(), min = _lkAddDays(today, -14);
+  BUS.ll = { date: _lkAddDays(today, -1) < min ? today : _lkAddDays(today, -1), min, max: today, students: [], driver: '', note: '', q: '', hits: [], searching: false, err: null };
+  const d = BUS.ll, me = getMyLeaderId(), leaders = (BUS.view && BUS.view.leaders) || [];
+  const opts = (me ? '<option value="">I am</option>' : '<option value="">Choose who drove</option>')
+    + leaders.filter((l) => l.id !== me).map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+  modal(`<div class="mo-title">Log a lift</div>
+    <label class="fl" for="ll-date">Day</label>
+    <input class="fi" id="ll-date" type="date" min="${esc(d.min)}" max="${esc(d.max)}" value="${esc(d.date)}">
+    <label class="fl" for="ll-q">Students</label>
+    <div id="ll-chips" class="bus-kchips"></div>
+    <input class="fi" id="ll-q" aria-label="Search a student" placeholder="Search a student" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="busLlSearch(this.value)">
+    <div id="ll-hits"></div>
+    <label class="fl" for="ll-driver">Who drove</label>
+    <select class="fi" id="ll-driver">${opts}</select>
+    <label class="fl" for="ll-note">Note</label>
+    <textarea class="fi" id="ll-note" rows="2" maxlength="500"></textarea>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="busSaveLift(this)">Save</button></div>`);
+}
+function _busLlChips() {
+  const el = document.getElementById('ll-chips'); if (!el) return;
+  el.innerHTML = (BUS.ll.students || []).map((s, i) => `<button type="button" class="bus-kchip" aria-label="${esc('Remove ' + s.name)}" onclick="busLlDrop(${i})">${esc(_busShortName(s.name))} <small>×</small></button>`).join('');
+}
+let _busLlT = null;
+function busLlSearch(q) {
+  const d = BUS.ll; if (!d) return;
+  d.q = q; clearTimeout(_busLlT);
+  const draw = () => {
+    const el = document.getElementById('ll-hits'); if (!el) return;
+    const rows = d.searching ? '<div class="card-sub">Searching…</div>' : d.err ? `<div class="card-sub">${esc(d.err)}</div>`
+      : d.hits.map((h, i) => `<div class="li" onclick="busLlAdd(${i})"><div class="li-body"><div class="li-title">${esc(h.name)}${h.grade ? ` <span class="chip c-neutral">Y${esc(String(h.grade))}</span>` : ''}</div></div></div>`).join('')
+        || (q.trim().length >= 2 ? '<div class="card-sub">No students found.</div>' : '');
+    el.innerHTML = rows;
+  };
+  if (q.trim().length < 2) { d.hits = []; d.searching = false; d.err = null; draw(); return; }
+  d.searching = true; d.err = null; draw();
+  _busLlT = setTimeout(async () => {
+    let hits = [], err = null;
+    try { hits = (await _busGet('/bus/search', 'q=' + encodeURIComponent(q.trim()))).filter((h) => h.studentId); } // a lift is logged for students only
+    catch (e) { err = e.message || "Can't reach the server. Check your internet"; }
+    if (BUS.ll !== d || d.q !== q) return; // the sheet closed or a newer keystroke owns the list
+    d.hits = err ? [] : hits; d.err = err; d.searching = false; draw();
+  }, 250);
+}
+function busLlAdd(i) {
+  const d = BUS.ll, h = d && d.hits[i]; if (!h) return;
+  if (!d.students.some((s) => s.id === h.studentId)) {
+    if (d.students.length >= 15) { toast('A lift can hold 15 students at most'); return; }
+    d.students.push({ id: h.studentId, name: h.name });
+  }
+  d.q = ''; d.hits = []; const q = document.getElementById('ll-q'); if (q) q.value = '';
+  const el = document.getElementById('ll-hits'); if (el) el.innerHTML = '';
+  _busLlChips();
+}
+function busLlDrop(i) { const d = BUS.ll; if (!d) return; d.students.splice(i, 1); _busLlChips(); }
+function busSaveLift(btn) {
+  const d = BUS.ll; if (!d) return Promise.resolve();
+  const val = (id) => { const e = document.getElementById(id); return e ? String(e.value || '') : ''; };
+  d.date = val('ll-date'); d.driver = val('ll-driver'); d.note = val('ll-note').trim();
+  if (!d.students.length) { toast('Add at least one student.'); return Promise.resolve(); }
+  if (!d.date) { toast('Pick the day'); return Promise.resolve(); }
+  const body = { date: d.date, studentIds: d.students.map((s) => s.id) };
+  if (d.driver) body.driverLeaderId = d.driver;
+  if (d.note) body.note = d.note;
+  return _once(btn, async () => {
+    const res = await _busSend('POST', '/bus/lift-log', body); // a refusal reads "Use the Board for tonight", "Pick a date in the last 14 days", "Choose who drove"
+    const skipped = (res && res.skipped) || [], n = body.studentIds.length - skipped.length;
+    BUS.ll = null; closeModal();
+    toast(`Lift logged · ${fmtDay(d.date)} · ${n} student${n === 1 ? '' : 's'}${skipped.length ? '. Already in another car that night: ' + skipped.map((x) => _busShortName(x.name) + ' (' + x.car + ')').join(', ') : ''}`);
+  }).catch(() => {}); // busy drew the error line under Save
+}
 // Task 2: turning a running car off would otherwise silently bounce its riders back to
 // Unassigned — confirm first when it actually has riders, reusing .mo-actions. Re-checks the
 // checkbox immediately (the modal is about to cover it anyway) so the UI doesn't show "off"
