@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { assertCan, can, canSeeIdChecks, isIdCheckTickTarget, leaderInScope, leaderQuads, type StructureScope } from './access-control';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
 import { ID_CHECK_KEYS, ID_CHECK_SECTIONS, type IdCheckSection } from '../core/id-check-questions';
+import { GIFTS, GIFT_KEYS, GIFT_QUESTION_ROLE } from '../core/spiritual-gifts';
 import type {
   IIdCheckRepository, ILeaderRepository, IUserRepository, IConnectionRepository, IStudentRepository, ISettingsRepository,
 } from '../repositories/interfaces/entity-repositories';
@@ -16,7 +17,17 @@ import { BadRequestError, ForbiddenError, ModuleDisabledError, NotFoundError } f
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((v) => { const t = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; });
-const Answer = z.object({ asked: z.boolean(), note: z.string().max(4000) }).strict();
+const Answer = z.object({ asked: z.boolean(), note: z.string().max(4000), picks: z.array(z.string()).max(GIFTS.length).optional() }).strict();
+/** Gift picks (spec 4.8): only on the three gift questions, known keys, no duplicate in a list, never both primary and secondary. Fixed message, no value. */
+const picksOk = (answers: Record<string, z.infer<typeof Answer>>): boolean => {
+  for (const [k, a] of Object.entries(answers)) {
+    if (a.picks === undefined) continue;
+    if (!Object.prototype.hasOwnProperty.call(GIFT_QUESTION_ROLE, k)) return false;
+    if (new Set(a.picks).size !== a.picks.length || !a.picks.every((x) => GIFT_KEYS.has(x))) return false;
+  }
+  const primary = answers.gifts01?.picks ?? [];
+  return !(answers.gifts02?.picks ?? []).some((x) => primary.includes(x));
+};
 // Ids are strict UUIDs: entry ids are made by the phone and the SPA puts ids into inline onclick strings, so nothing
 // else may ever be stored or echoed (a refusal carries the fixed 'Invalid' message only).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/; // lower-case only: Postgres prints uuids lower-case and the content AAD is bound to the id string
@@ -26,7 +37,7 @@ const UpsertSchema = z.discriminatedUnion('kind', [
   z.object({ ...Base, kind: z.literal('check'), content: z.object({
     answers: z.record(z.string().refine((k) => ID_CHECK_KEYS.has(k), 'Unknown question'), Answer),
     nextTime: z.string().max(8000),
-  }).strict() }),
+  }).strict().refine((c) => picksOk(c.answers), 'Invalid') }),
   z.object({ ...Base, kind: z.literal('note'), content: z.object({ text: z.string().max(8000) }).strict() }),
 ]);
 const AccessSchema = z.object({ userId: Uuid, leaderIds: z.array(Uuid).min(1).max(500), on: z.boolean() });
