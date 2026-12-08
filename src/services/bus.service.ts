@@ -124,7 +124,7 @@ const oneWhere = (v: { addressId?: string; newAddress?: unknown; busRunVehicleId
   [v.addressId, v.newAddress, v.busRunVehicleId, v.consentFormId].filter((x) => x !== undefined).length === 1;
 const AddRider = z.object({
   studentId: z.string().min(1).optional(), guestId: z.string().min(1).optional(), ...Where,
-}).refine((v) => !!v.studentId !== !!v.guestId, 'Choose a student or a new person')
+}).refine((v) => !!v.studentId !== !!v.guestId, 'Choose a student or add a new student')
   .refine(oneWhere, 'Choose an address');
 const UpdateRider = z.object(Where).refine(oneWhere, 'Choose an address');
 const NAME_RE = /^[^<>"]+$/; // C2: no raw <, > or " — prevents stored XSS via phoneLink()'s onclick attribute
@@ -169,7 +169,7 @@ const LeaderPrefsIn = z.object({ inPool: z.boolean().optional(),
 const OwnCarNewRider = z.object({
   studentId: z.string().min(1).optional(), guestId: z.string().min(1).optional(), newPerson: NewGuest.optional(),
   addressId: z.string().min(1).optional(), newAddress: NewAddress.optional(),
-}).refine((v) => [v.studentId, v.guestId, v.newPerson].filter((x) => x !== undefined).length === 1, 'Choose a student or a new person')
+}).refine((v) => [v.studentId, v.guestId, v.newPerson].filter((x) => x !== undefined).length === 1, 'Choose a student or add a new student')
   .refine((v) => !(v.addressId && v.newAddress), 'Choose one address'); // BUS-1: none = no address (trip logging)
 const OwnCarIn = z.object({ car: z.object({ name: z.string().trim().min(1).max(40), seats: z.number().int().min(2).max(15),
   plate: z.string().max(12).nullable().default(null), ...EndsFields }), riderIds: z.array(z.string()),
@@ -211,7 +211,7 @@ const UNDO_MS = 120_000;
 const SESSION_RE = /^[A-Za-z0-9-]{8,36}$/;
 const PLACE_ID_RE = /^[A-Za-z0-9_:-]{1,300}$/; // Google place ids (and the fake provider's)
 const NO_CHURCH = 'Set the church address in Bus settings first';
-const GENERATE_FAILED = "Couldn't reach Google Maps — nothing changed. Try again, or move riders by hand.";
+const GENERATE_FAILED = "Couldn't reach Google Maps — nothing changed. Try again, or move students by hand.";
 const MAP_FAILED = 'Could not draw the map';
 const SEARCH_FAILED = 'Address search is unavailable right now — try again in a minute.';
 const ANALYSIS_FAILED = "Couldn't reach Google Maps — try again in a minute.";
@@ -485,7 +485,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     if (!(await cfg()).modules.busConsentForm) throw new ModuleDisabledError('Public consent form');
     const f = (await bus.listConsentForms()).find((x) => x.id === v.consentFormId
       && (owner.studentId ? x.studentId === owner.studentId : !!owner.guestId && x.guestId === owner.guestId));
-    if (!f) throw new NotFoundError('That consent form is not this person\'s');
+    if (!f) throw new NotFoundError('That consent form is not this student\'s');
     const a = f.data.address, text = `${a.line1}, ${a.city} ${a.state} ${a.postcode}`.replace(/\s+/g, ' ').trim();
     let hit: PlaceSuggestion | undefined;
     try { hit = (await routing.autocomplete(text, generateId(), routingDeadline()))[0]; } catch (err) { throw routingFailed(err, SEARCH_FAILED); }
@@ -743,7 +743,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       name = `${s.firstName} ${s.lastName}`; grade = s.grade; gender = genderOf(s.gender);
     } else {
       const g = await bus.getGuest(v.guestId!);
-      if (!g) throw new NotFoundError('Person not found');
+      if (!g) throw new NotFoundError('Student not found');
       name = `${g.firstName} ${g.lastName}`; grade = g.grade; gender = g.gender;
       await bus.saveGuest({ ...g, lastRiddenAt: nowIso() });
     }
@@ -862,7 +862,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
 
   async function linkOne(guestId: string, studentId: string): Promise<void> {
     const g = await bus.getGuest(guestId);
-    if (!g) throw new NotFoundError('Person not found');
+    if (!g) throw new NotFoundError('Student not found');
     if (!(await students.findById(studentId))) throw new NotFoundError('Student not found');
     await bus.reassignGuestAddresses(guestId, studentId);
     await bus.reassignGuestConsentForms(guestId, studentId);
@@ -1096,7 +1096,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     async riderAddresses(ctx, riderId) {
       await gate(ctx, 'bus:analysis'); // PM-5(c): a street is for oversight and admin
       const r = await bus.getRunRider(riderId);
-      if (!r) throw new NotFoundError('Rider not found');
+      if (!r) throw new NotFoundError('Student not found');
       const addrs = await bus.listAddresses(r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! });
       return addrs.sort((a, b) => Number(b.id === r.addressId) - Number(a.id === r.addressId))
         .map(addrOut);
@@ -1109,7 +1109,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     async deleteRiderAddress(ctx, riderId, addressId) {
       const c = await gate(ctx, 'bus:analysis'); // PM-2: an unlogged destructive write, no longer on the Board
       const r = await bus.getRunRider(riderId);
-      if (!r) throw new NotFoundError('Rider not found');
+      if (!r) throw new NotFoundError('Student not found');
       const a = await bus.getAddress(addressId);
       if (!a || (r.studentId ? a.studentId !== r.studentId : a.guestId !== r.guestId)) throw new NotFoundError('Address not found');
       if (r.addressId !== addressId) { await bus.deleteAddress(addressId); return; }
@@ -1193,7 +1193,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const run = await writableRun(ctx, c);
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is using this rider's current address/pin
       const r = await bus.getRunRider(riderId);
-      if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Rider not found');
+      if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
       const owner = r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! };
       const addr = await resolveAddress(owner, await consentWhere(v, owner), run);
       const seat = busPatch(r, addr, await bus.listRunVehicles(run.id), await bus.listAddresses(owner)); // BUS-2
@@ -1209,7 +1209,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const run = await writableRun(ctx, c);
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is working off this run's current roster
       const r = await bus.getRunRider(riderId);
-      if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Rider not found');
+      if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
       // Task 5 (owner): "New Person" is a guest, not a platform student. If this is their only
       // bus_run_riders row in ANY run (and they were never linked to a real student) it was a
       // mistaken entry: fully delete the row, the guest and their saved addresses so "Pending new
@@ -1284,7 +1284,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const c = await gate(ctx, 'bus:use'); // 2026-10-15: Car setup is open to every Bus login
       const v = parseIn(UpdateRunVehicle, input);
       // I11: Car setup stays bus:use, but only a coordinator can tick or untick Lock.
-      if (v.locked !== undefined && !allowed(ctx, c, 'bus:coordinate')) throw new ForbiddenError('Only a coordinator can lock a car');
+      if (v.locked !== undefined && !allowed(ctx, c, 'bus:coordinate')) throw new ForbiddenError('Only a leader who coordinates the bus can lock a car');
       if (v.running === false) v.locked = false; // a car turned off is not locked; it starts fresh if turned back on
       assertRealPlaceId(v.endsPlaceId, v.endsAt === 'address'); // Task 2: required only when this patch sets "ends at an address"
       const run = await writableRun(ctx, c);
@@ -1364,7 +1364,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const elsewhere = (r: BusRunRider) => rvs.find((x) => x.id === r.runVehicleId && x.id !== prior?.id);
       const skipped: { name: string; car: string }[] = [];
       // Fail fast BEFORE creating any guest/rider, so a rejected save leaves nothing behind.
-      for (const id of v.riderIds) if (!riders.some((r) => r.id === id)) throw new NotFoundError('Rider not found');
+      for (const id of v.riderIds) if (!riders.some((r) => r.id === id)) throw new NotFoundError('Student not found');
       if (isRedactedLeader(ctx, c)) {
         // SY-04: My car shows full addresses + phones, so a "My car only" login takes only riders already in its
         // car or its own connected students (as search() offers); walk-in guests stay open (search lists them).
@@ -1396,7 +1396,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // I6: validate BEFORE writing the car — the old order saved the car first and only
       // then checked capacity/rider ids, leaving a created-or-resized car behind on a 400/404.
       const byId = new Map(riders.map((r) => [r.id, r]));
-      for (const id of [...v.riderIds, ...newRiderIds]) if (!byId.has(id)) throw new NotFoundError('Rider not found');
+      for (const id of [...v.riderIds, ...newRiderIds]) if (!byId.has(id)) throw new NotFoundError('Student not found');
       const riderIds = [...new Set([...v.riderIds, ...newRiderIds])].filter((id) => {
         const r = byId.get(id)!, car = elsewhere(r);
         if (car) skipped.push({ name: r.snapName, car: car.name });
@@ -1496,7 +1496,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const run = await writableRun(ctx, c);
       if (lockActive(run)) throw lockConflict(run);
       const r = await bus.getRunRider(riderId);
-      if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Rider not found');
+      if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
       const rvs = await bus.listRunVehicles(run.id);
       const owner = r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! };
       const target = v.runVehicleId ? rvs.find((x) => x.id === v.runVehicleId && x.running) : null;
@@ -1567,11 +1567,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       let who = { studentId: q.studentId ?? null, guestId: q.studentId ? null : q.guestId ?? null };
       if (q.riderId) { // F6
         const r = await bus.getRunRider(q.riderId);
-        if (!r) throw new NotFoundError('Rider not found');
+        if (!r) throw new NotFoundError('Student not found');
         who = { studentId: r.studentId, guestId: r.studentId ? null : r.guestId };
       }
       const s = who.studentId ? await students.findById(who.studentId) : null, g = who.guestId ? await bus.getGuest(who.guestId) : null;
-      if (!s && !g) throw new NotFoundError('Person not found');
+      if (!s && !g) throw new NotFoundError('Student not found');
       const sex = s ? s.gender : g!.gender;
       const base = { first: s ? s.firstName : g!.firstName, last: s ? s.lastName : g!.lastName, grade: s ? s.grade : g!.grade,
         gender: sex === 'female' ? 'f' : sex === 'male' ? 'm' : '', declaration: c.busMinistry.consentDeclaration };
@@ -1596,7 +1596,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         guestId: typeof i.studentId === 'string' ? null : typeof i.guestId === 'string' ? i.guestId : null };
       if (typeof i.riderId === 'string') { // F6: a redacted junior view has no studentId/guestId
         const r = await bus.getRunRider(i.riderId);
-        if (!r) throw new NotFoundError('Rider not found');
+        if (!r) throw new NotFoundError('Student not found');
         who = { studentId: r.studentId, guestId: r.studentId ? null : r.guestId };
       }
       const r = await ext.newYouth.sendBusConsent(ctx.actor, input); // 4xx/5xx refusals throw before any POST: no audit row then
@@ -1621,7 +1621,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const v = parseIn(DroppedIn, input);
       const run = await tripRunIfAny(ctx, c);
       const r = await bus.getRunRider(riderId);
-      if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Rider not found');
+      if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
       // 2026-10-15 (operator): any Bus login can mark a drop-off on any car.
       const saved = await bus.saveRunRider({ ...r, droppedAt: v.dropped ? (v.at ?? nowIso()) : null,
         droppedBy: v.dropped ? await whoLabel(ctx) : null });
@@ -1634,7 +1634,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const v = parseIn(ElsewhereIn, input);
       const run = await tripRunIfAny(ctx, c);
       const r = await bus.getRunRider(riderId);
-      if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Rider not found');
+      if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
       // Fable #1: a finished bus night is closed, as saveCarLog (review S1).
       if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That bus night is finished');
       // Fable #2 (IA-proposed): a coordinator any car; anyone else (a junior login) only a rider on their own car.
@@ -1778,7 +1778,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         who = { name: `${st.firstName} ${st.lastName}`, grade: st.grade, gender: genderOf(st.gender) };
       } else {
         const g = await bus.getGuest(q.guestId!);
-        if (!g) throw new NotFoundError('Person not found');
+        if (!g) throw new NotFoundError('Student not found');
         who = { name: `${g.firstName} ${g.lastName}`, grade: g.grade, gender: g.gender };
       }
       const home = latestHome(await bus.listAddresses(owner));
@@ -1855,7 +1855,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     async dismissGuest(ctx, guestId) {
       await gate(ctx, 'bus:analysis');
       const g = await bus.getGuest(guestId);
-      if (!g) throw new NotFoundError('Person not found');
+      if (!g) throw new NotFoundError('Student not found');
       await bus.saveGuest({ ...g, dismissed: true });
     },
     async linkGuestsAfterImport() {
@@ -1970,7 +1970,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (!run) throw new NotFoundError('Night not found');
       if (!isPast(run, ctx, c)) throw new BadRequestError('Only finished nights can be edited');
       const r = await bus.getRunRider(riderId);
-      if (!r || r.runId !== run.id) throw new NotFoundError('Rider not found');
+      if (!r || r.runId !== run.id) throw new NotFoundError('Student not found');
       const cars = await bus.listRunVehicles(run.id);
       const carName = (id: string | null) => (id ? cars.find((x) => x.id === id)?.name ?? 'removed car' : 'Unassigned');
       const next = { ...r };

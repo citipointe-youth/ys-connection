@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { busFixture } from './helpers/bus-fixtures';
 import { makeBusService, type BusCtx } from '../services/bus.service';
 import { InMemoryBusRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemorySettingsRepository, InMemoryConnectionRepository } from '../repositories/in-memory';
 import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig } from '../core/ministry-config';
@@ -322,7 +323,7 @@ describe('drop-off record', () => {
 describe('Zod refine messages reach the user (M1)', () => {
   it('addRider surfaces the refine message, not generic "Validation failed"', async () => {
     const { svc, ctx } = await setup();
-    await expect(svc.addRider(ctx('quad'), {})).rejects.toMatchObject({ message: 'Choose a student or a new person' });
+    await expect(svc.addRider(ctx('quad'), {})).rejects.toMatchObject({ message: 'Choose a student or add a new student' });
   });
 });
 
@@ -1125,5 +1126,22 @@ describe('Board summary, driving and No log (BB-2, BB-12, BB-16, D7)', () => {
     expect((await t.svc.getRun(at(t, '2026-10-09T22:00'))).vehicles.find((v) => v.vehicleId === second.id)!.noLog).toBe(false);
     await t.svc.saveCarLog(t.ctx('quad', 'L1'), {});
     expect(await big('2026-10-09T22:00')).toBe(false);
+  });
+});
+
+// PM-8: the Board, My car, lift and Fill/Suggest paths speak of "student" and "leader" only. Source scan of every message
+// the bus service throws (new screens + reachable refusals); kept screens are a follow-up sweep, so this reads the thrown strings only.
+describe('PM-8 server wording', () => {
+  it('no thrown message or failure constant says kid, rider, person or adult', async () => {
+    const src = (await import('node:fs')).readFileSync('src/services/bus.service.ts', 'utf8');
+    const msgs = [...src.matchAll(/(?:BadRequest|NotFound|Forbidden|Conflict|App)Error\(\s*(['"`])((?:\.|(?!\1).)*)\1/g)].map((m) => m[2]!)
+      .concat([...src.matchAll(/^const (?:GENERATE_FAILED|ANALYSIS_FAILED|NO_CHURCH|SEARCH_FAILED) = (['"`])((?:\.|(?!\1).)*)\1/gm)].map((m) => m[2]!));
+    expect(msgs.length).toBeGreaterThan(30);
+    expect(msgs.filter((m) => /\b(kids?|riders?|person|people|adults?)\b/i.test(m))).toEqual([]);
+  });
+  it('the renamed refusals read as designed', async () => {
+    const f = await busFixture();
+    await expect(f.svc.moveRider(f.admin, 'nope', { runVehicleId: null })).rejects.toMatchObject({ message: 'Student not found' });
+    await expect(f.svc.addRider(f.admin, {})).rejects.toMatchObject({ message: 'Choose a student or add a new student' });
   });
 });
