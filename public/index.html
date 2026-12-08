@@ -3394,7 +3394,7 @@ function _icLgBadge(l) {
   return '<span class="ic-pill">' + esc(s || '?') + '</span>';
 }
 function _icLgHtml(data) {
-  const terms = data.terms || {}, win = terms[_IC.lgTerm] || terms.current;
+  const terms = data.terms || {}, win = terms[_IC.lgTerm];
   const seg = (items, on, fn) => '<div class="gs-seg">' + items.map(([k, label, off]) => '<button type="button"' + (off ? ' disabled' : '') + ' aria-pressed="' + (on === k) + '" onclick="' + fn + '(' + _icJs(k) + ')">' + label + '</button>').join('') + '</div>';
   let h = '<div class="ic-lgctl">' + seg([['current', 'This term'], ['previous', 'Last term', !terms.previous]], _IC.lgTerm, '_icLgTerm')
     + seg([['name', 'Name'], ['lowest', 'Lowest first']], _IC.lgSort, '_icLgSortBy') + '</div>';
@@ -3436,14 +3436,16 @@ async function renderIdCheckLifegroups() {
   const h = _here();
   setApp(shell(_icFrame(_skel(''))));
   let d;
+  const g = _isQO() ? S.user.quad : _IC.group; // quad oversight: the server ignores the param anyway
+  const key = _IC.lgTerm + '|' + g; // a reply for another term or group than the one now chosen is dropped
+  const stale = () => !_still(h) || _IC.tab !== 'lg' || key !== _IC.lgTerm + '|' + (_isQO() ? S.user.quad : _IC.group);
   try {
-    const g = _isQO() ? S.user.quad : _IC.group; // quad oversight: the server ignores the param anyway
     [d] = await Promise.all([_icGet('/id-checks/lifegroups?term=' + encodeURIComponent(_IC.lgTerm) + '&group=' + encodeURIComponent(g)), _icLoadOv().catch(() => null)]);
   } catch (e) {
-    if (_still(h) && _IC.tab === 'lg') setApp(shell(_icFrame('<div class="card lk-d">' + esc(e.message || 'Could not load.') + '</div>')));
+    if (!stale()) setApp(shell(_icFrame('<div class="card lk-d">' + esc(e.message || 'Could not load.') + '</div>')));
     return;
   }
-  if (!_still(h) || _IC.tab !== 'lg') return;
+  if (stale()) return;
   _IC.lg = { by: null, data: d };
   setApp(shell(_icFrame(_icLgHtml(d))));
 }

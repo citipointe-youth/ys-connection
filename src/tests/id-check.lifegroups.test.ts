@@ -13,6 +13,11 @@ import type { Actor, User } from '../core/entities/user';
 import type { Leader } from '../core/entities/leader';
 import { errorResponse } from '../api/middleware/error.middleware';
 import { startMemoryServer } from './helpers/memory-server';
+import { hashPassword } from '../utils/crypto';
+import type { AddressInfo } from 'node:net';
+import type { AuthService } from '../services/auth.service';
+import { createApp } from '../api/http/express-adapter';
+import { buildRoutes } from '../api/http/router';
 
 const NOW = new Date('2026-03-20T02:00:00Z');
 const T = '2026-01-01T00:00:00.000Z';
@@ -157,8 +162,10 @@ describe('lifegroups service: reply shape and validation (g)', () => {
     expect((bad as any).status).toBe(400);
     expect(JSON.stringify((bad as any).body)).not.toContain('zzz-echo');
     expect(((await svc.lifegroups(admin, { group: 'x9' }).catch((e) => errorResponse(e))) as any).status).toBe(400);
-    const quad = actorOf(await addUser('Quad Login', 'quad', 'g79'));
-    expect(await code(svc.lifegroups(quad, {}))).not.toBe('OK');
+    for (const role of ['quad', 'leader', 'checkin'] as const) {
+      const a = actorOf(await addUser(role + ' Login', role, role === 'quad' ? 'g79' : null));
+      expect(await code(svc.lifegroups(a, {})), role).toBe('FORBIDDEN');
+    }
     await settings.updateSettings({ ministryConfig: MinistryConfigSchema.parse({ modules: { idChecks: 'off' } }) });
     expect(((await svc.lifegroups(admin, {}).catch((e) => errorResponse(e))) as any).status).toBe(404);
   });
@@ -174,7 +181,17 @@ describe('GET /id-checks/lifegroups over HTTP', () => {
       expect((await srv.as('oversight', 'GET', '/id-checks/lifegroups')).status).toBe(200);
       expect((await srv.as('admin', 'GET', '/id-checks/lifegroups?term=previous&group=g79')).status).toBe(200);
       expect((await srv.as('admin', 'GET', '/id-checks/lifegroups?term=bad')).status).toBe(400);
-      expect((await srv.as('juniorgirls', 'GET', '/id-checks/lifegroups')).status).toBe(403);
+      // The seed has a quad login only; add a leader login. The door login cannot sign in outside a youth night, so it gets a stub session on the real routes.
+      await srv.c.repos.users.save({ id: randomUUID(), displayName: 'Leader Sample', email: 'leadersample', role: 'leader', status: 'active', grade: null, quad: null, passwordHash: await hashPassword(srv.pw), createdAt: T, updatedAt: T } as User);
+      for (const login of ['juniorgirls', 'leadersample']) {
+        expect((await srv.as(login, 'GET', '/id-checks/lifegroups')).status, login).toBe(403);
+      }
+      const door = { id: 'u-door', role: 'checkin', displayName: 'Door', grade: null, quad: null } as unknown as Actor;
+      const doorApp = createApp(buildRoutes(srv.c.services), { resolveToken: async (t: string) => (t === 'door' ? door : null) } as unknown as AuthService).listen(0);
+      try {
+        const res = await fetch(`http://127.0.0.1:${(doorApp.address() as AddressInfo).port}/id-checks/lifegroups`, { headers: { authorization: 'Bearer door' } });
+        expect(res.status, 'checkin').toBe(403);
+      } finally { doorApp.close(); }
       const r = await srv.as('oversightjuniorgirls', 'GET', '/id-checks/lifegroups?group=b79');
       expect(r.status).toBe(200);
       expect(r.body.viewerQuad).toBe('g79');
