@@ -4929,10 +4929,10 @@ async function _renderHomeInner(stale, fromCache) {
   const row = (lbl, a, b) => `<tr><td style="font-size:var(--f-13);font-weight:700;padding:4px 0;white-space:nowrap">${lbl}</td><td style="text-align:center">${a}</td><td style="text-align:center">${b}</td></tr>`;
   const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
   // IP-Q6: the stat columns stop growing at 420 px (D6).
-  // L3-10: a Junior/Senior login (quad, or oversight on one quad) sees its own name on the chips row; every other login keeps the bare hero.
+  // L3-10: a Junior/Senior login (quad, or oversight on one quad) sees its own name on the chips row, name first then the chips (operator 8 Dec); every other login keeps the bare hero.
   const gsb = _gsBar('home');
-  const heroName = quad ? `<div style="margin:0 0 var(--s2) auto;min-width:0;flex:1 1 0;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
-  let body = '<div class="hero">' + (heroName ? `<div style="display:flex;align-items:flex-start;gap:8px;min-width:0"><div style="flex:none">${gsb}</div>${heroName}</div>` : gsb);
+  const heroName = quad ? `<div style="margin:0 0 var(--s2);min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
+  let body = '<div class="hero">' + (heroName ? `<div style="display:flex;align-items:flex-start;gap:8px;min-width:0">${heroName}<div style="flex:none">${gsb}</div></div>` : gsb);
   body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
     + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
   const hb = 'background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px';
