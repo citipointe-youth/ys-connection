@@ -701,8 +701,9 @@ describe('L7 T6: last fleet car ridden', () => {
   it('V not running or locked tonight: no preference', async () => {
     const w = await world();
     await w.lastWeek('s2', await w.fleetOf(w.b));
-    await w.rider('s2');
+    // AL-4: lock B before the add, or the add itself would seat s2 in B (carry-over) and leave Generate nothing to route.
     await w.svc.updateRunVehicle(w.admin, w.b, { locked: true });
+    await w.rider('s2');
     await w.svc.generate(w.admin, { mode: 'all' });
     expect(w.costsFor('s2')).toEqual({});
     await w.svc.updateRunVehicle(w.admin, w.b, { locked: false, running: false });
