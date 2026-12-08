@@ -6,7 +6,7 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisable
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { brisbaneToday, effectiveCheckState, serviceDay } from './link-rules';
 import { newest } from './console-health';
-import { canTake, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
+import { canTake, fillSeats, isFillTarget, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
   type MapImage, type MapMarker, type MapPath } from './routing/routing-provider';
@@ -83,6 +83,7 @@ export interface BusService {
   generate(ctx: BusCtx, input: unknown): Promise<BusGenerateResult>;
   undo(ctx: BusCtx): Promise<void>;
   unassignAll(ctx: BusCtx): Promise<{ unassigned: number }>;
+  fillEmptySeats(ctx: BusCtx): Promise<{ placed: number; undoUntil: string | null }>;
   analysis(ctx: BusCtx): Promise<BusAnalysisView>;
   extraCars(ctx: BusCtx, input: unknown): Promise<BusExtraCarsView>;
   analysisMap(ctx: BusCtx): Promise<MapImage>;
@@ -556,6 +557,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const charter = c.modules.busCharter === 'on';
     // CB-3: charter off hides the buses and shows their riders in Needs a car (view only, no data changes).
     const hidden = new Set(charter ? [] : vehicles.filter(isBus).map((v) => v.id));
+    const fillable = isPast(run, ctx, c) ? 0 : fillPlan(vehicles, riders, charter).picks.length;
     const riderViews = riders.map((r) => riderView(r, cv)).map((r) => (r.runVehicleId && hidden.has(r.runVehicleId) ? { ...r, runVehicleId: null } : r));
     const busIds = new Set(vehicles.filter(isBus).map((v) => v.id));
     if (riderViews.some((r) => r.runVehicleId && busIds.has(r.runVehicleId))) {
@@ -576,7 +578,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       vehicles: vehicles.filter((v) => !hidden.has(v.id)).map((v) => hideEnds(ctx, c, v, !!me && (v.ownerLeaderId === me || v.leaderIds.includes(me)))),
       riders: riderViews.map(redactRider), // PM-4: every login
       leaders: leaderViews, availablePoolLeaderIds: run.availablePoolLeaderIds,
-      fleet: fleet.filter((v) => !v.archived && (charter || v.kind !== 'bus')).map((v) => hideEnds(ctx, c, v)), canCoordinate, busCharter: charter,
+      fleet: fleet.filter((v) => !v.archived && (charter || v.kind !== 'bus')).map((v) => hideEnds(ctx, c, v)), canCoordinate, busCharter: charter, fillable,
       pendingNewPeople: seesPending ? (await pendingGuestList()).length : null,
       pastRiders: isPast(run, ctx, c) ? [] : await pastRidersList(ctx, c, riders, cv),
       onCarLeaders: await onCarLeaderList(run.id),
@@ -675,6 +677,16 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const inCar = riding.filter((r) => r.runVehicleId === view.id);
     if (!canTake(view, who.gender, inCar.length)) return none;
     return { runVehicleId: view.id, stopOrder: inCar.reduce((m, r) => Math.max(m, r.stopOrder ?? 0), 0) + 1 };
+  }
+  /** FL-3: who Fill would place now. Pure over the view-level lists, so `fillable` (dry run) and the write agree.
+   *  Needs a car = not dropped and not on a car that is shown (a hidden charter bus counts as Needs a car, CB-3). */
+  function fillPlan(vehicles: BusRunVehicleView[], riders: BusRunRider[], charter: boolean) {
+    const shown = new Set(vehicles.filter((v) => v.running && (charter || !isBus(v))).map((v) => v.id));
+    const need = riders.filter((r) => !r.droppedAt && !r.notRiding && !shown.has(r.runVehicleId ?? ''));
+    const cars = vehicles.filter(isFillTarget).map((v) => ({ ...v, id: v.id, sort: v.colourIndex,
+      riderGenders: riders.filter((r) => r.runVehicleId === v.id).map((r) => r.snapGender) }));
+    const picks = fillSeats(cars, need.map((r) => ({ id: r.id, gender: r.snapGender, grade: r.snapGrade, name: r.snapName })));
+    return { shown, picks };
   }
   /** CI-5/CI-6: is this Elvanto person checked in to any service dated today (the bus night's own date)? Any state effectiveCheckState
    *  counts, pending included (accepted risk, Q2). */
@@ -2025,6 +2037,40 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       for (const r of out) await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
       await touch(ctx, run);
       return { unassigned: out.length };
+    },
+    // FL-1..FL-4: place Needs-a-car students into free seats. Snapshot first (Undo, 120 s), re-read each row at write time,
+    // stopOrder = max + 1, no reorderCar (the driver uses Optimise).
+    async fillEmptySeats(ctx) {
+      const c = await gate(ctx, 'bus:coordinate');
+      const run = await writableRun(ctx, c);
+      if (lockActive(run)) throw lockConflict(run);
+      const riding = await ridingOf(run.id);
+      const { picks, shown } = fillPlan(await vehicleViews(run.id, false, Promise.resolve(riding)), riding, c.modules.busCharter === 'on');
+      if (!picks.length) return { placed: 0, undoUntil: null };
+      const rvs = await bus.listRunVehicles(run.id);
+      const undoUntil = new Date(Date.now() + UNDO_MS).toISOString();
+      await bus.setUndo(run.id, riding.map((r) => ({ riderId: r.id, runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned })), undoUntil);
+      const nextStop = new Map<string, number>();
+      let placed = 0;
+      for (const p of picks) {
+        const r = await bus.getRunRider(p.studentId); // a pick's id is the rider row id
+        if (!r || r.runId !== run.id || r.notRiding || r.droppedAt || shown.has(r.runVehicleId ?? '')) continue; // no longer in Needs a car
+        let row = r;
+        if (rvs.some((x) => x.id === r.runVehicleId && isBus(x))) { // off a hidden bus: back to the home address, or skip with none
+          const owner = r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! };
+          const home = latestHome(await bus.listAddresses(owner));
+          if (!home) continue;
+          const addr = await resolveAddress(owner, { addressId: home.id }, run);
+          row = { ...r, addressId: addr.id, snapAddress: addr.address, snapPlaceId: addr.placeId };
+        }
+        const stop = nextStop.get(p.carId) ?? riding.filter((x) => x.runVehicleId === p.carId).reduce((m, x) => Math.max(m, x.stopOrder ?? 0), 0);
+        nextStop.set(p.carId, stop + 1);
+        await bus.saveRunRider({ ...row, runVehicleId: p.carId, stopOrder: stop + 1, pinned: false });
+        placed++;
+      }
+      if (!placed) { await bus.setUndo(run.id, run.undoSnapshot, run.undoUntil); return { placed: 0, undoUntil: null }; }
+      await touch(ctx, run);
+      return { placed, undoUntil };
     },
     async analysis(ctx) {
       const c = await gateAnalysisView(ctx);

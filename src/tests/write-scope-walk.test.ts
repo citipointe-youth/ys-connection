@@ -91,7 +91,7 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'POST /bus/vehicles': at('/bus/vehicles'), 'PATCH /bus/vehicles/:id': at(`/bus/vehicles/${X}`),
   'PATCH /bus/leader-prefs/:leaderId': at(`/bus/leader-prefs/${X}`), 'PATCH /bus/runs/:id/riders/:riderId': at(`/bus/runs/${X}/riders/${X}`),
   'POST /bus/run/generate': at('/bus/run/generate'), 'POST /bus/run/undo': at('/bus/run/undo'),
-  'POST /bus/run/unassign-all': at('/bus/run/unassign-all'), 'POST /bus/analysis/extra-cars': at('/bus/analysis/extra-cars'),
+  'POST /bus/run/unassign-all': at('/bus/run/unassign-all'), 'POST /bus/run/fill': at('/bus/run/fill'), 'POST /bus/analysis/extra-cars': at('/bus/analysis/extra-cars'),
 };
 
 const SCOPED = ['oversightjuniorguys', 'juniorguys', 'junior'] as const;

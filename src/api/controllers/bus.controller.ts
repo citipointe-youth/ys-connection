@@ -83,6 +83,7 @@ export function makeBusController(deps: { bus: BusService }) {
     generate: (r: HttpRequest) => b.generate(ctxOf(r), r.body),
     undo: async (r: HttpRequest) => { await b.undo(ctxOf(r)); return { ok: true }; },
     unassignAll: (r: HttpRequest) => b.unassignAll(ctxOf(r)),
+    fill: (r: HttpRequest) => b.fillEmptySeats(ctxOf(r)),
     analysis: (r: HttpRequest) => b.analysis(ctxOf(r)),
     extraCars: (r: HttpRequest) => b.extraCars(ctxOf(r), r.body),
     pastRunMap: async (r: HttpRequest) => { const img = await b.pastRunMap(ctxOf(r), p(r, 'runId')); return new RawResponse(img.contentType, img.bytes); },

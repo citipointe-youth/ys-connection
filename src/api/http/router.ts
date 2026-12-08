@@ -273,6 +273,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'POST',   path: '/bus/run/generate',        auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.generate(r) },
     { method: 'POST',   path: '/bus/run/undo',            auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.undo(r) },
     { method: 'POST',   path: '/bus/run/unassign-all',    auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.unassignAll(r) },
+    { method: 'POST',   path: '/bus/run/fill',           auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.fill(r) },
     { method: 'GET',    path: '/bus/analysis',            auth: true, handler: (r) => busCtl.analysis(r) },
     { method: 'POST',   path: '/bus/analysis/extra-cars', auth: true, scope: ruling('Bus module rules in bus.service; riders cross quads (G2-7)'), handler: (r) => busCtl.extraCars(r) },
     { method: 'GET',    path: '/bus/history/:runId/map', auth: true, handler: (r) => busCtl.pastRunMap(r) },
