@@ -156,3 +156,10 @@ export function retentionCutoff(today: string): string {
   if (d.getUTCMonth() !== m) d.setUTCDate(0);
   return d.toISOString().slice(0, 10);
 }
+
+/** BB-5: chip order on the Board. Girls, then guys, then unknown gender; youngest grade first, no grade last, then name.
+ *  The SPA's _busChipOrder mirrors this (spa-bus.test pins them equal). Returns a copy. */
+export function chipOrder<T extends { gender: BusGender; grade: number | null; name: string }>(riders: T[]): T[] {
+  const g = (x: T) => (x.gender === 'female' ? 0 : x.gender === 'male' ? 1 : 2);
+  return [...riders].sort((a, b) => g(a) - g(b) || (a.grade ?? 99) - (b.grade ?? 99) || a.name.localeCompare(b.name));
+}
