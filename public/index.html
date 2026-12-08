@@ -895,7 +895,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-sticky{position:sticky;top:var(--hdr-h,0px);z-index:50;background:var(--page);padding:6px 0;margin-top:-6px}
 .lk-sticky .sbar{margin-bottom:0}
 .ah-st{margin-bottom:var(--s3)}.ah-hd{font-weight:700;padding:10px 12px;border-radius:var(--r-sm);margin-bottom:var(--s2)}.ah-hd.ok{background:var(--ok-bg);color:#065f46}.ah-hd.warn{background:var(--warn-bg);color:#92400e}.ah-hd.bad{background:var(--bad-bg);color:#991b1b}.ah-hd.off{background:var(--surface-2);color:var(--ink-2)}
-.ah-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-2);line-height:1.35}.ah-dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px;background:#94a3b8}.ah-dot.ok{background:var(--ok)}.ah-dot.warn{background:#d97706}.ah-dot.bad{background:var(--bad)}
+.ah-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-2);line-height:1.35}.ah-row b{display:block}.ah-row>div{white-space:pre-line}.ah-dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px;background:#94a3b8}.ah-dot.ok{background:var(--ok)}.ah-dot.warn{background:#d97706}.ah-dot.bad{background:var(--bad)}
 .lk-sec{font-size:var(--f-12);font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0;margin:14px 2px 6px}
 .lk-row{padding:var(--s3) var(--s4);gap:var(--s3);margin-bottom:var(--s2)}
 .lk-row[role=button]{cursor:pointer}
@@ -9200,11 +9200,12 @@ function confirmSaveMinistrySetup() {
   if (offs.length) risky += red(`This switches off ${offs.length > 1 ? offs.slice(0, -1).join(', ') + ' and ' + offs[offs.length - 1] : offs[0]}. Turning the role back on does not switch them back on.`);
   if (diff.includes('modules.intakeAdmin')) risky += red('Turning Intakes off deletes waiting intake rows.');
   const arS = (draft.autoRun && draft.autoRun.save) || {}, arR = (draft.autoRun && draft.autoRun.record) || {};
+  const t12 = (hm) => { const h = Number(String(hm).slice(0, 2)); return isFinite(h) ? (h % 12 || 12) + String(hm).slice(2, 5) + (h < 12 ? ' am' : ' pm') : hm; }; // "19:45" -> "7:45 pm", as the rest of the app
   if (diff.includes('autoRun.save')) {
-    if (arS.at) risky += red(esc('Auto-save writes to Elvanto every Friday at ' + arS.at + ' with nobody tapping. ' + IK_UNDO + (arS.text ? ' It also texts parents.' : '')));
+    if (arS.at) risky += red(esc('Auto-save writes to Elvanto every Friday at ' + t12(arS.at) + ' with nobody tapping. ' + IK_UNDO + (arS.text ? ' It also texts parents.' : '')));
     else if (((saved.autoRun || {}).save || {}).at) risky += '<div class="alert al-warn" style="margin-bottom:10px">Auto-save turns off.</div>';
   }
-  if (diff.includes('autoRun.record') && arR.at) risky += red(esc('Auto-record records consent every Friday at ' + arR.at + ' with nobody tapping. ' + IK_UNDO));
+  if (diff.includes('autoRun.record') && arR.at) risky += red(esc('Auto-record records consent every Friday at ' + t12(arR.at) + ' with nobody tapping. ' + IK_UNDO));
   if (!risky) { saveMinistrySetup(false); return; } // VA-B4: no risk, no sheet
   modal(`<div class="mo-title">Save Youth Setup?</div>
     ${risky}
@@ -12166,7 +12167,7 @@ function _ahStatusHtml(st, attn, now) {
   if (attn) {
     // The offline line is the Church PC row; console-* error rows have their own rows above.
     const ls = _attnLines(Object.assign({}, attn, { errors: Math.max(0, (attn.errors || 0) - (attn.errorsConsole || 0)), offlineAt: null })).map((l) => l[0]);
-    rows.push(ls.length ? ['warn', 'Needs you', (ls.length === 1 ? '1 thing waiting.' : ls.length + ' things waiting.') + ' ' + ls.join(' '), ls.length]
+    rows.push(ls.length ? ['warn', 'Needs you', (ls.length === 1 ? '1 thing waiting.' : ls.length + ' things waiting.') + '\n' + ls.join('\n'), ls.length]
       : ['ok', 'Needs you', 'Nothing waiting.']);
   }
   // Offline PC: the report rows keep their last values but never read green (stale data is not good news).
@@ -12174,7 +12175,7 @@ function _ahStatusHtml(st, attn, now) {
   const bad = rows.filter((r) => r[0] === 'bad').length, warn = rows.filter((r) => r[0] === 'warn').reduce((n, r) => n + (r[3] || 1), 0);
   const hd = bad ? ['bad', 'Not working (' + bad + (bad === 1 ? ' problem)' : ' problems)')]
     : warn ? ['warn', warn + (warn === 1 ? ' thing for you' : ' things for you')]
-    : !seen ? ['off', "Can't tell. Waiting for the PC."] : !h ? ['off', "Can't tell yet. Waiting for the PC's first report."] : ['ok', 'All good'];
+    : !seen ? ['off', "Can't tell. Waiting for the PC."] : !h ? ['off', typeof st.consoleLinkRev === 'number' && st.consoleLinkRev < 32 ? "Can't tell yet. The console needs an update to report." : "Can't tell yet. Waiting for the PC's first report."] : ['ok', 'All good'];
   const row = (r) => `<div class="ah-row"><span class="ah-dot ${r[0]}" role="img" aria-label="${r[0] === 'ok' ? 'OK' : r[0] === 'off' ? 'Not known' : r[0] === 'warn' ? 'Needs a look' : 'Problem'}"></span><div><b>${esc(r[1])}</b> ${esc(r[2])}</div></div>`;
   const prob = rows.filter((r) => r[0] !== 'ok'), good = rows.filter((r) => r[0] === 'ok');
   const fold = good.length ? `<details><summary style="cursor:pointer;padding:8px 0;font-weight:700">${prob.length ? 'Show all checks (' + good.length + ' ok)' : 'Nothing to fix. Show all checks'}</summary>${good.map(row).join('')}</details>` : '';
@@ -16717,7 +16718,7 @@ function _ikSkipToast(whys, word) {
 }
 // UI review M3: one line per outcome saying what each save does in Elvanto, then the names (folded past 5).
 function _ikSaveAllGroups(items) {
-  const DO = { 'Contact allowed': ['', 'approve the form, then complete New People step 0: leaders can then contact them after the next sync, about 3 h'],
+  const DO = { 'Contact allowed': ['', 'approve the form, then complete New People step 0: leaders can then contact them after the next sync, about 3 hours'],
     'No contact': ['ik-chg-dnc', 'approve the form, then remove them from New People (DO NOT CONTACT)'],
     'No reply: assume consent': ['', 'mark consent not received, then complete New People step 0'],
     'Consent on file': ['', 'use the consent already on file (no parent text), then complete New People step 0'],

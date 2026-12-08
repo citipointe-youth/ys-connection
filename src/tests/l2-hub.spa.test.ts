@@ -301,7 +301,7 @@ describe('L2-SPA T11 sending copy and busy rules', () => {
   });
   it('CH-Q6: the Contact allowed group line names the next sync', () => {
     const f = loadFns(['esc', '_ikSaveAllGroups'], '', ['_ikSaveAllGroups']);
-    expect(f._ikSaveAllGroups([{ title: 'Sample Dummyton', outcome: 'Contact allowed' }])).toContain('leaders can then contact them after the next sync, about 3 h</div>');
+    expect(f._ikSaveAllGroups([{ title: 'Sample Dummyton', outcome: 'Contact allowed' }])).toContain('leaders can then contact them after the next sync, about 3 hours</div>');
   });
 });
 

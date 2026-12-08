@@ -78,7 +78,7 @@ describe('the five named states (spec 2.4)', () => {
     expect(header(html)).toBe('2 things for you'); expect(hdClass(html)).toBe('warn');
     const r = row(html, 'Needs you')!;
     expect(r).toMatchObject({ dot: 'warn', folded: false });
-    expect(r.text).toBe("2 things waiting. 1 new person wasn't sent. 1 unclear save. See Admin > Elvanto link.");
+    expect(r.text).toBe("2 things waiting.\n1 new person wasn't sent.\n1 unclear save. See Admin > Elvanto link.");
   });
 });
 
@@ -93,6 +93,11 @@ describe('header words', () => {
     expect(header(html)).toBe("Can't tell yet. Waiting for the PC's first report.");
     for (const l of ['Friday run', 'Alert email', 'Console version']) expect(row(html, l), l).toMatchObject({ dot: 'off', folded: false, text: 'Not reported yet.' });
     expect(row(html, 'Tuesday digest')).toBeUndefined();
+  });
+  it('M1: no health and the console rev is below 32: the header says the console needs an update; rev 32 or unknown keeps the wait text', () => {
+    expect(header(run({ ...stOf({ health: null }), consoleLinkRev: 31 }, attnOf()))).toBe("Can't tell yet. The console needs an update to report.");
+    expect(header(run({ ...stOf({ health: null }), consoleLinkRev: 32 }, attnOf()))).toBe("Can't tell yet. Waiting for the PC's first report.");
+    expect(header(run({ ...stOf({ health: null }), consoleLinkRev: null }, attnOf()))).toBe("Can't tell yet. Waiting for the PC's first report.");
   });
   it('health present, lastFriday null: "No Friday run yet." shown unfolded and the header stays All good', () => {
     const html = run(stOf({ health: { ...GOOD, lastFriday: null } }), attnOf());
@@ -147,7 +152,7 @@ describe('row copy (spec 2.3)', () => {
     expect(row(run(stOf(), attnOf()), 'Needs you')!.text).toBe('Nothing waiting.');
     expect(row(run(stOf(), null), 'Needs you')).toBeUndefined();
     expect(row(run(stOf(), attnOf({ errors: 2, errorsConsole: 2 })), 'Needs you')!.text).toBe('Nothing waiting.');
-    expect(row(run(stOf(), attnOf({ errors: 3, errorsConsole: 2 })), 'Needs you')!.text).toBe('1 thing waiting. 1 problem in the error log.');
+    expect(row(run(stOf(), attnOf({ errors: 3, errorsConsole: 2 })), 'Needs you')!.text).toBe('1 thing waiting.\n1 problem in the error log.');
   });
   it('_attnCounts returns errorsConsole: only the not-ignored now rows whose code starts console-; errors still counts them (Home unchanged)', () => {
     const g = loadFns(NAMES, `var S = { user: { role: 'admin' } };\n${CONSTS}`);
