@@ -172,7 +172,7 @@ function pwEnv(role: string) {
     const moreItems = () => [{ id: 'prayers', ic: 'pray', label: 'Prayers', open: "go('prayers')" }, { id: 'bus', ic: 'bus', label: 'Bus', open: "go('bus')" }];
     const brandMark = () => ''; const Cache = { clear() {} }; const _positionNprog = () => {}; let _shellReady = true;
     const document = { getElementById: (id) => (id === 'app' ? __app : { addEventListener() {} }) };
-    ${withPlain(['_sharedPwWarn', 'openMore', 'showChangeOwnPassword', 'renderMustChangePassword'].map((n) => extractFn(HTML, n)).join('\n'))}
+    ${withPlain(['_sharedPwWarn', '_authCardHtml', 'openMore', 'showChangeOwnPassword', 'renderMustChangePassword'].map((n) => extractFn(HTML, n)).join('\n'))}
     return { openMore, showChangeOwnPassword, renderMustChangePassword };`)((h: string) => { shown = h; }, app);
   return { fns, shown: () => shown, app };
 }

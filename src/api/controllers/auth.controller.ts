@@ -15,7 +15,10 @@ export function makeAuthController(deps: { auth: AuthService; users: IUserReposi
       const user = await deps.users.findById(req.ctx.id);
       if (!user) throw new UnauthorizedError();
       await deps.silentCheck(req.ctx.role);
-      return toSafeUser(user);
+      const safe = toSafeUser(user);
+      // the shared door login must not hand every door phone's device ids and sign-in times to whoever holds it
+      if (user.role === 'checkin') { delete safe.loginDevices; delete safe.loginHistory; }
+      return safe;
     },
 
     async logout(req: HttpRequest) {

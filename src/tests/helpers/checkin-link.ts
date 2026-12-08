@@ -7,6 +7,7 @@ import { InMemorySettingsRepository, InMemoryStudentRepository, InMemoryLeaderRe
 import { MINISTRY_CONFIG_DEFAULTS } from '../../core/ministry-config';
 import { RateLimiter } from '../../utils/rate-limiter';
 import type { Actor } from '../../core/entities/user';
+import { actor as busActor } from './bus-setup';
 import type { Capabilities } from '../../core/link-types';
 
 export const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -24,8 +25,7 @@ export const DEV = { id: 'dev-1', label: 'iPhone' };
 let idn = 9000;
 export const nid = () => u(++idn);
 
-export const actor = (id: string, role: string, o: Partial<Actor> = {}): Actor =>
-  ({ id, role: role as Actor['role'], displayName: `${role} login`, grade: null, quad: null, gender: null, leaderId: null, ...o });
+export const actor = (id: string, role: string, o: Partial<Actor> = {}): Actor => busActor(role, { id, displayName: `${role} login`, gender: null, ...o });
 /** The door login as the adapter hands it to a service: displayName already carries the door name (CI-W1). */
 export const door = (name = 'Jess T (check-in login)') => actor(ID.door, 'checkin', { displayName: name });
 
