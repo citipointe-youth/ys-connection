@@ -3342,6 +3342,7 @@ function roleBadgeInner(u) {
 // Not authentication: a convenience so a leader sharing a grade/quad login can
 // default their views (My Students, Home follow-up) to their own students.
 function getMyLeaderId() {
+  if (S.user && S.user.role === 'checkin') return null; // CI-R7: the door login has no "I am"; its name is the typed door name
   // A junior-leader login is permanently bound to its own leader record (§5.2) —
   // not the per-device "I am…" choice grade/quad logins use.
   if (S.user && S.user.role === 'leader' && S.user.leaderId) return S.user.leaderId;
@@ -11508,11 +11509,12 @@ function _navSig() { return navItems().map(it => it.id + '|' + (it.action || '')
 // The host is the self-identified "I am" leader (ledger 22); a junior leader login uses its bound leader.
 // Elvanto's "host" field gets the leader's name. Nothing is stored for it on the device.
 function _nyHost() {
+  if (S.user && S.user.role === 'checkin') return _doorName(); // CI-R7: no "I am" picker; the server stamps "<name> (check-in login)" over it
   if (!getMyLeaderId()) return '';
   return _lkMyName() || (S.user && S.user.role === 'leader' ? String(S.user.displayName || '') : '');
 }
 function _nyHostHtml() {
-  const n = _nyHost(), bound = !!S.user && S.user.role === 'leader';
+  const n = _nyHost(), bound = !!S.user && (S.user.role === 'leader' || S.user.role === 'checkin');
   return `<div class="lk-svc-t">${n ? 'Host: ' + esc(n) : 'Host: Who are you?'}</div>`
     + (bound && n ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="_nyPickHost()">${n ? 'Change' : 'Pick'}</button>`);
 }
@@ -12382,13 +12384,13 @@ function _lkSending(svc, pid) {
 function _lkMerge(serverPeople, queue, svc) {
   const last = {};
   (queue || []).forEach((it) => {
-    if (it.kind === 'action' && (it.type === 'checkIn' || it.type === 'checkOut') && it.payload && it.payload.serviceTimeId === svc) last[it.payload.personId] = { id: it.id, type: it.type };
-    else if (it.kind === 'undo' && it._s === svc && it._p) last[it._p] = { id: it.newId, type: 'checkOut' };
+    if (it.kind === 'action' && (it.type === 'checkIn' || it.type === 'checkOut') && it.payload && it.payload.serviceTimeId === svc) last[it.payload.personId] = { id: it.id, type: it.type, at: it._at };
+    else if (it.kind === 'undo' && it._s === svc && it._p) last[it._p] = { id: it.newId, type: 'checkOut', at: it._at };
   });
   return (serverPeople || []).map((p) => {
     const q = p.personId ? last[p.personId] : null;
     return q ? Object.assign({}, p, { checkedIn: q.type === 'checkIn', mine: true, queued: true,
-      action: { id: q.id, type: q.type, status: 'queued', reason: null } }) : p;
+      action: Object.assign({ id: q.id, type: q.type, status: 'queued', reason: null }, q.at ? { at: q.at } : {}) }) : p; // CI-R5: a tap still on this phone shows its tap time
   });
 }
 // Write a server answer into the cached lists, so the row keeps it until the next refresh. mine comes from the
@@ -12948,6 +12950,17 @@ function _lkFilter(list, q) {
     return toks.every((t) => n.indexOf(t) >= 0);
   });
 }
+// CI-R5: newest check-in first by ActionView.at; a row without a time sorts after every row with one (stable, so the old order holds).
+function _doorAtCmp(a, b) {
+  const ta = Date.parse(a.action && a.action.at), tb = Date.parse(b.action && b.action.at), ha = isFinite(ta), hb = isFinite(tb);
+  return ha && hb ? tb - ta : ha ? -1 : hb ? 1 : 0;
+}
+// CI-R5: a door row's second line: the gender (the grade is the chip) and, on a checked-in row, the time it was stored.
+function _doorMetaHtml(p) {
+  const g = p.gender === 'female' ? 'Girl' : p.gender === 'male' ? 'Boy' : '', at = p.checkedIn && p.action && p.action.at ? _lkTime(p.action.at) : '';
+  const t = [g, at].filter(Boolean).join(' · ');
+  return t ? `<div class="lk-d">${esc(t)}</div>` : '';
+}
 // The door list split in two, after the queue merge and the filters (null while it loads).
 function _lkLists() {
   const d = LINK.people[LINK.svc];
@@ -12964,6 +12977,7 @@ function _lkLists() {
   done.forEach((p) => { inNow[p.personId] = 1; if (seen[p.personId] == null) seen[p.personId] = first ? 0 : now; });
   Object.keys(seen).forEach((id) => { if (!inNow[id]) delete seen[id]; }); // checked out: a new check-in counts as new
   done.sort((a, b) => (seen[b.personId] - seen[a.personId]) || String(a.name || '').localeCompare(String(b.name || '')));
+  if (S.user && S.user.role === 'checkin') done.sort(_doorAtCmp); // CI-R5: the door's list is newest first by the stored time; rows without one last
   return { due: String(LINK.q.search || '').trim() ? _lkFilter(all, LINK.q) : [], done };
 }
 // T7: matches while typing, then Checked in. R2-G6 (operator ruling): it starts closed with the 3 most recent rows and
@@ -12987,7 +13001,7 @@ function _lkDoneHtml(l) {
   const sv = (LINK.services || []).find((x) => x.serviceTimeId === LINK.svc);
   const stale = !!hm && !!sv && sv.ymd === _lkSvcDay() && Date.now() - Date.parse(at) > 600000;
   const asOf = !hm || !_lkBoss() ? '' : stale ? `<span class="chip c-warn">${icS('alert')} ${esc('Kiosk check-ins as of ' + hm)}</span>` : `<span class="lk-asof">${esc('Kiosk check-ins as of ' + hm)}</span>`;
-  return `<div class="lk-done"><div class="lk-done-h"><span>Checked in · ${n}</span>${asOf}</div>
+  return `<div class="lk-done"><div class="lk-done-h"><span>${(S.user && S.user.role === 'checkin') ? `Signed in tonight (${n})` : `Checked in · ${n}`}</span>${asOf}</div>
     <div id="lk-done-rows" class="lk-list">${_lkDoneRowsHtml(l)}</div>
     ${n > 3 ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkDoneToggle(!LINK.doneOpen)">${LINK.doneOpen ? 'Show fewer' : 'Show all ' + n}</button>` : ''}${_npTonightHtml()}</div>`; // L5 CI-?5
 }
@@ -13032,7 +13046,7 @@ function _lkRowHtml(p) {
   if (p.checkedIn && !waiting) { if (!_lkCapOff('checkOut') && !past) btn += `<button type="button" class="btn btn-secondary btn-sm"${nf} onclick="event.stopPropagation();_lkCheck('${pid}','checkOut')">Check out</button>`; }
   else if (!p.checkedIn && !undo && canIn) btn = `<button type="button" class="btn btn-primary btn-sm"${nf} onclick="event.stopPropagation();_lkCheck('${pid}','checkIn')">Check in</button>`;
   const tap = !p.checkedIn && !undo && canIn ? ` role="button"${nf} onclick="_lkCheck('${pid}','checkIn')"` : '';
-  return `<div class="li lk-row"${tap}>${chip}<div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div>${lineHtml}</div>${btn}</div>`;
+  return `<div class="li lk-row"${tap}>${chip}<div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div>${(S.user && S.user.role === 'checkin') ? _doorMetaHtml(p) : ''}${lineHtml}</div>${btn}</div>`;
 }
 // A tap: instant. Tapping a person who still has an item in the queue removes it (nothing is sent).
 function _lkCheck(pid, type) {
@@ -14646,7 +14660,7 @@ async function renderLinkFlows() {
 // New person: only the host picker's leaders list loads here. The first-timer check-in tick is gone (T11):
 // the student has no Elvanto profile until intake approves, so there is nobody to check in.
 function _nyLinkLoad() {
-  if (!_nyOn()) return;
+  if (!_nyOn() || _isDoor()) return; // CI-R7: the door login has no leader list (the route is closed to it)
   if (!LINK.ldrs) API.get('/leaders').then((ls) => { LINK.ldrs = Array.isArray(ls) ? ls : []; _nyHostDraw(); }, () => {});
 }
 // ── Elvanto link admin page (F4.2; spec §11.4 second bullet, §6.3). link:admin = admin only (T9). ──
