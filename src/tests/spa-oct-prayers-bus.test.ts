@@ -128,68 +128,6 @@ function _navItemsBase() { return ${JSON.stringify(base(role))}; }`;
   });
 });
 
-describe('S2.3 Bus All cars', () => {
-  const PRE = `function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); } function _busCarColour(i) { return '#000'; } function icS() { return ''; }`;
-  const cars = {
-    serviceDate: '2026-10-09', version: 1, readOnly: false, unassigned: 2,
-    cars: [{
-      name: '<b>Car</b>', colourIndex: 0, leaderNames: ['<i>Lee</i>'],
-      stops: [
-        { stop: 1, name: '<b>Ann</b>', grade: 9, suburb: '<u>Carina</u>', dropped: true },
-        { stop: 2, name: 'Bo', grade: null, suburb: 'Camp Hill', dropped: false },
-      ],
-    }],
-  };
-  it('_busAllCarsHtml escapes names and suburbs, ticks dropped, and has no buttons', () => {
-    const g = loadFns(['_busAllCarsHtml', 'progBar'], `const BUS = { cars: ${JSON.stringify(cars)} }; ${PRE}`);
-    const h = g._busAllCarsHtml();
-    for (const raw of ['<b>', '<i>', '<u>']) expect(h).not.toContain(raw);
-    expect(h).toContain('&lt;b&gt;Car&lt;/b&gt;');
-    expect(h).toContain('&lt;b&gt;Ann&lt;/b&gt;');
-    expect(h).toContain('&lt;u&gt;Carina&lt;/u&gt;');
-    expect(h).toContain('&lt;i&gt;Lee&lt;/i&gt;');
-    expect(h).toContain('Camp Hill');
-    expect(h).toContain('bus-dropped-tick');
-    expect(h).not.toMatch(/<button|onclick/);
-  });
-  it('_busAllCarsHtml shows a loading line before the data arrives', () => {
-    const g = loadFns(['_busAllCarsHtml', 'progBar'], `const BUS = { cars: null, carsErr: false, carsLoading: null }; function busCarsRefresh() {} ${PRE}`);
-    expect(g._busAllCarsHtml()).toContain('Loading');
-  });
-  it('renderBus has no All cars tab (T7); the section is a collapsed <details> labelled All cars (n)', () => {
-    expect(extractFn(loadIndexHtml(), 'renderBus')).not.toContain("id: 'allcars'");
-    const g = loadFns(['_busAllCarsSection', '_busAllCarsHtml', 'progBar'], `const BUS = { carsOpen: true, cars: ${JSON.stringify(cars)} }; ${PRE}`);
-    const h = g._busAllCarsSection();
-    expect(h).toContain('<details');
-    expect(h).toContain('All cars (1)');
-    expect(h).toContain('&lt;b&gt;Ann&lt;/b&gt;');
-  });
-  it('busRefresh never fetches /bus/run/cars (All cars has its own fetch) and keeps it out of BUS.view', async () => {
-    const calls: string[] = [];
-    (globalThis as any).__bc = calls;
-    const pre = `const BUS = { view: null, myCar: null, loading: null, loadingAs: null, gen: 0, failed: false, routeMin: {}, tab: 'mycar', cars: null, version: -1 };
-const S = { user: null, page: 'x' };
-function getMyLeaderId() { return null; } function toast() {} function renderBus() {} function renderHome() {} function _busEditing() { return false; }
-async function _busGet(p) { globalThis.__bc.push(p); if (p === '/bus/run') return { run: { id: 'r', version: 1 } }; if (p === '/bus/run/cars') return { cars: [] }; return {}; }
-function __b() { return BUS; }`;
-    const f = loadFns(['busRefresh', '_busTripQs', '_busTripDate', '_busToday', '_busLocalNow'], pre, ['busRefresh', '__b']);
-    await f.busRefresh();
-    expect(calls).not.toContain('/bus/run/cars');
-    expect(f.__b().cars).toBeNull();
-    expect(f.__b().view.cars).toBeUndefined();
-    calls.length = 0;
-    f.__b().tab = 'mycar';
-    await f.busRefresh();
-    expect(calls).not.toContain('/bus/run/cars');
-  });
-  it('doLogout clears BUS.cars', () => {
-    expect(extractFn(loadIndexHtml(), '_viewDrop')).toContain('_busLogoutReset()');
-    expect(extractFn(loadIndexHtml(), '_busLogoutReset')).toMatch(/BUS\.cars = null/);
-  });
-  it('the cars view code never touches phones, streets or addresses', () => {
-    expect(extractFn(loadIndexHtml(), '_busAllCarsHtml')).not.toMatch(/phone|mobile|street|address|unit/i);
-  });
-});
 
 describe('S2.4 service worker', () => {
   it('CACHE moved off ysc-v89', () => {

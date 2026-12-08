@@ -85,13 +85,13 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'DELETE /bus/riders/:id/addresses/:addressId': at(`/bus/riders/${X}/addresses/${X}`), 'DELETE /bus/riders/:id': at(`/bus/riders/${X}`),
   'POST /bus/riders/:id/move': at(`/bus/riders/${X}/move`), 'POST /bus/riders/:id/dropped': at(`/bus/riders/${X}/dropped`),
   'POST /bus/riders/:id/elsewhere': at(`/bus/riders/${X}/elsewhere`), 'POST /bus/my-car/log': at('/bus/my-car/log'),
-  'POST /bus/lift': at('/bus/lift', { personId: 'x' }),
+  'POST /bus/lift': at('/bus/lift', { personId: 'x' }), 'POST /bus/lift-log': at('/bus/lift-log'),
   'POST /bus/consent/check': at('/bus/consent/check'), 'POST /bus/consent-form': at('/bus/consent-form'),
   'POST /bus/guests': at('/bus/guests'), 'POST /bus/guests/:id/link': at(`/bus/guests/${X}/link`), 'POST /bus/guests/:id/dismiss': at(`/bus/guests/${X}/dismiss`),
   'POST /bus/vehicles': at('/bus/vehicles'), 'PATCH /bus/vehicles/:id': at(`/bus/vehicles/${X}`),
   'PATCH /bus/leader-prefs/:leaderId': at(`/bus/leader-prefs/${X}`), 'PATCH /bus/runs/:id/riders/:riderId': at(`/bus/runs/${X}/riders/${X}`),
   'POST /bus/run/generate': at('/bus/run/generate'), 'POST /bus/run/undo': at('/bus/run/undo'),
-  'POST /bus/run/unassign-all': at('/bus/run/unassign-all'), 'POST /bus/analysis/extra-cars': at('/bus/analysis/extra-cars'),
+  'POST /bus/run/unassign-all': at('/bus/run/unassign-all'), 'POST /bus/run/fill': at('/bus/run/fill'), 'POST /bus/analysis/extra-cars': at('/bus/analysis/extra-cars'),
 };
 
 const SCOPED = ['oversightjuniorguys', 'juniorguys', 'junior'] as const;

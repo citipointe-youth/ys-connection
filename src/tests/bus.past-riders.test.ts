@@ -85,10 +85,10 @@ describe('past riders', () => {
       const f = await busFixture();
       await f.bus.upsertConsentForms([form({ studentId: 's3', first: 'Riley', last: 'Kimfake' })]);
       const p = (await f.svc.getRun(f.admin)).pastRiders[0]!;
-      await f.svc.addRider(f.admin, { studentId: p.studentId!, consentFormId: p.consent.details!.formId });
+      await f.svc.addRider(f.admin, { studentId: p.studentId!, consentFormId: p.consent.formId });
       const v = await f.svc.getRun(f.admin);
       expect(v.riders.map((r) => r.name)).toEqual(['Riley Kimfake']);
-      expect(v.riders[0]!.addressId).toBeTruthy();
+      expect((await f.rows())[0]!.addressId).toBeTruthy();
       expect(v.pastRiders).toEqual([]);
     });
   });

@@ -139,15 +139,10 @@
      }
     },
     "bus": [
-     "h:busMinistry",
-     "busOpenAnalysis()",
-     "busOpenPast()",
-     "busOpenForms()",
-     "busSettings()",
-     "h:Students",
-     "h:Car setup",
-     "h:Assign",
-     "h:My car"
+     "h:Bus · d",
+     "busMore()",
+     "h:Board",
+     "h:I'm driving tonight"
     ],
     "adminTabs": [
      {
@@ -181,6 +176,8 @@
      "_setupPrayersToggle(this)",
      "#setup-busMinistry",
      "_setupSet('modules.busMinistry', this.checked)",
+     "#setup-busCharter",
+     "_setupSet('modules.busCharter', this.checked ? 'on' : 'off')",
      "#setup-busConsentForm",
      "_setupSet('modules.busConsentForm', this.checked)",
      "#setup-notices",
@@ -416,13 +413,10 @@
      }
     },
     "bus": [
-     "h:busMinistry",
-     "busOpenAnalysis()",
-     "busOpenPast()",
-     "h:Students",
-     "h:Car setup",
-     "h:Assign",
-     "h:My car"
+     "h:Bus · d",
+     "busMore()",
+     "h:Board",
+     "h:I'm driving tonight"
     ]
    },
    "quad": {
@@ -510,12 +504,10 @@
      "attn": null
     },
     "bus": [
-     "h:busMinistry",
-     "busOpenAnalysis()",
-     "h:Students",
-     "h:Car setup",
-     "h:Assign",
-     "h:My car"
+     "h:Bus · d",
+     "busMore()",
+     "h:Board",
+     "h:I'm driving tonight"
     ]
    },
    "leader": {
@@ -573,90 +565,22 @@
      "attn": null
     },
     "bus": [
-     "h:busMinistry",
-     "h:Car setup",
-     "h:Assign",
-     "h:My car"
+     "h:Bus · d",
+     "busMore()",
+     "h:Board",
+     "h:I'm driving tonight"
     ]
    },
    "leader (bus coordinator)": {
     "bus": [
-     "h:busMinistry",
-     "busOpenAnalysis()",
-     "busOpenForms()",
-     "h:Students",
-     "h:Car setup",
-     "h:Assign",
-     "h:My car"
+     "h:Bus · d",
+     "busMore()",
+     "h:Board",
+     "h:I'm driving tonight"
     ]
    }
   },
   "shared": {
-   "busConsentChips": {
-    "current_parent": {
-     "tap": [
-      ".bus-chips",
-      ".pill ok bus-chip",
-      ".pill ok bus-chip"
-     ],
-     "plain": [
-      ".bus-chips",
-      ".pill ok bus-chip",
-      ".pill ok bus-chip"
-     ]
-    },
-    "current_named": {
-     "tap": [
-      ".bus-chips",
-      ".pill ok bus-chip",
-      ".pill ok bus-chip"
-     ],
-     "plain": [
-      ".bus-chips",
-      ".pill ok bus-chip",
-      ".pill ok bus-chip"
-     ]
-    },
-    "current_dropHome": {
-     "tap": [
-      ".bus-chips",
-      ".pill ok bus-chip",
-      ".chip c-warn bus-chip"
-     ],
-     "plain": [
-      ".bus-chips",
-      ".pill ok bus-chip",
-      ".chip c-warn bus-chip"
-     ]
-    },
-    "not_current": {
-     "tap": [
-      ".bus-chips",
-      ".chip c-warn bus-chip",
-      "busConsentForm()"
-     ],
-     "plain": [
-      ".bus-chips",
-      ".chip c-warn bus-chip"
-     ]
-    },
-    "differs": {
-     "tap": [
-      ".bus-chips",
-      ".pill ok bus-chip",
-      ".chip c-warn bus-chip bus-hit bus-differs",
-      "busEditRider()"
-     ],
-     "plain": [
-      ".bus-chips",
-      ".pill ok bus-chip"
-     ]
-    },
-    "none": {
-     "tap": [],
-     "plain": []
-    }
-   },
    "errorLog": {
     "groups": [
      "h:Error log",
@@ -823,6 +747,7 @@
   "GET /bus/riders/:id/addresses",
   "GET /bus/run",
   "GET /bus/run/cars",
+  "GET /bus/run/suggest",
   "GET /bus/run/version",
   "GET /bus/search",
   "GET /connections",
@@ -916,11 +841,13 @@
   "POST /bus/guests/:id/dismiss",
   "POST /bus/guests/:id/link",
   "POST /bus/lift",
+  "POST /bus/lift-log",
   "POST /bus/my-car/log",
   "POST /bus/riders",
   "POST /bus/riders/:id/dropped",
   "POST /bus/riders/:id/elsewhere",
   "POST /bus/riders/:id/move",
+  "POST /bus/run/fill",
   "POST /bus/run/generate",
   "POST /bus/run/my-car/optimise",
   "POST /bus/run/my-car/stops",
@@ -978,6 +905,7 @@
   "busMinistry": true,
   "newYouthForms": "on",
   "newPersonEarly": "off",
+  "busCharter": "off",
   "prayers": true,
   "notices": "off",
   "birthdayAlerts": "off",

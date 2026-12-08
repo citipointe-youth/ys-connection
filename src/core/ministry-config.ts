@@ -62,6 +62,8 @@ const ModulesSchema = z.object({
   newYouthForms: z.preprocess((v) => (v === true ? 'on' : v === false ? 'off' : unShadow(v)), MODE).default('off'),
   // L5 (G1-2): New person opens with grade and gender first and leaders hear at once. Needs New person (checked in the service).
   newPersonEarly: z.enum(['off', 'on']).default('off'),
+  // CB-1 (bus simplify): the Charter bus switch. Off = kind:'bus' vehicles are hidden from every view. Outside MODULE_TREE (byte-copied to the console).
+  busCharter: z.enum(['off', 'on']).default('off'),
   // Prayers module (October rework). On by default; when off every prayer route answers 404 and the data is kept.
   prayers: z.boolean().default(true),
   // Notices (2026-10-15): admin/oversight messages to the four quad logins. Off by default; off = every /notices route answers 404.
@@ -222,6 +224,9 @@ export const MinistryConfigSchema = z.object({
       detourMin: z.number().int().min(1).max(120).default(10),
       detourPct: z.number().int().min(1).max(100).default(20),
       coordinatorLeaderIds: z.array(z.string()).default([]),
+      // SG-1: Suggest moves. A move must save at least this many minutes of the longest drive; show at most suggestMax.
+      suggestMinSaveMin: z.number().int().min(1).max(60).default(5),
+      suggestMax: z.number().int().min(1).max(10).default(3),
       // Bus consent via the Elvanto form (spec 2026-10-22): the abbreviated declaration a leader reads out (Bus settings, admin),
       // and the last console check (written by the push, never by a phone).
       consentDeclaration: z.string().max(2000).default(DEFAULT_CONSENT_DECLARATION),

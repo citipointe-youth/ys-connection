@@ -22,17 +22,17 @@ describe('setElsewhere', () => {
     const w = await world();
     const before = { addrs: (await w.bus.listAddresses({ studentId: 's1' })).length, r: (await w.bus.getRunRider(w.a.id))! };
     const v = await w.svc.setElsewhere(w.me, w.a.id, { note: 'At the park on Sample St' });
-    expect(v.droppedElsewhere).toBe('At the park on Sample St');
+    expect(v.droppedElsewhere).toBeNull(); // PM-4: the Board reply is redacted for every login; the note is stored
     const after = (await w.bus.getRunRider(w.a.id))!;
     expect([after.droppedElsewhere, after.snapAddress, after.droppedAt]).toEqual(['At the park on Sample St', before.r.snapAddress, before.r.droppedAt]);
     expect((await w.bus.listAddresses({ studentId: 's1' })).length).toBe(before.addrs);
     expect((await w.svc.setElsewhere(w.me, w.a.id, { note: null })).droppedElsewhere).toBeNull();
     expect((await w.bus.getRunRider(w.a.id))!.droppedElsewhere).toBeNull();
   });
-  it('any Bus login, any car; getRun carries droppedElsewhere', async () => {
+  it('any Bus login, any car; the note is stored', async () => {
     const w = await world();
     await w.svc.setElsewhere(w.me, w.b.id, { note: 'Corner shop' }); // b is on L2's car
-    expect((await w.svc.getRun(w.admin)).riders.find((r) => r.id === w.b.id)!.droppedElsewhere).toBe('Corner shop');
+    expect((await w.bus.getRunRider(w.b.id))!.droppedElsewhere).toBe('Corner shop'); // PM-4: the Board view no longer carries the free text
   });
   it('an unknown rider is 404; an over-long note is 400', async () => {
     const w = await world();
@@ -86,7 +86,7 @@ describe('saveCarLog', () => {
     const mine = spy.mock.calls.length;
     spy.mockClear();
     await w.svc.saveCarLog(w.me, { note: 'n' });
-    expect(spy).toHaveBeenCalledTimes(mine + 2); // mine + 3 before the view and the raw row shared one read
+    expect(spy).toHaveBeenCalledTimes(mine + 1); // mine + 3 before the view and the raw row shared one read (PM-4: one fewer redaction lookup)
   });
   it('not on any car: 404; no "I am": 400', async () => {
     const w = await world();
@@ -247,11 +247,11 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
   });
   it('fable #2: a junior login writes only on its own car, and each write leaves an edit row naming who', async () => {
     const w = await world();
-    await expect(w.svc.setElsewhere(jr('L1'), w.b.id, { note: null })).rejects.toMatchObject({ statusCode: 403 }); // b is on L2's car
+    await expect(w.svc.setElsewhere(jr('L1'), w.b.id, { note: null })).resolves.toBeTruthy(); // PM-1: b is on L2's car, any login may mark it
     await w.svc.setElsewhere(jr('L1'), w.a.id, { note: 'Corner shop' });
     const run = (await w.svc.getRun(w.admin)).run;
     const edits = await w.bus.listRunEdits([run.id]);
-    expect(edits.map((e) => [e.by, e.detail])).toEqual([['Tom', 'Jess Tranfake: dropped elsewhere set']]);
+    expect(edits.map((e) => [e.by, e.detail]).sort()).toEqual([['Tom', 'Jess Tranfake: dropped elsewhere set'], ['Tom', 'Sam Odefake: dropped elsewhere cleared']]); // PM-1: the first write on L2's car is allowed and logged too
     expect(JSON.stringify(edits)).not.toContain('Corner shop');
   });
   it('fable #3: a save made from an older log is refused (409) and the newer log stays', async () => {
@@ -310,5 +310,77 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
     await w.svc.linkGuest(w.admin, g.id, { studentId: 's3' });
     expect(await w.bus.getRunRider(sr.id)).toBeNull();
     expect(await w.bus.getRunRider(gr.id)).toMatchObject({ studentId: 's3', guestId: null });
+  });
+});
+
+describe('LL-2 log a lift on another day', () => {
+  const WED = '2026-10-07'; // two days before tonight's bus night (Fri 2026-10-09)
+  const hist = (f: Awaited<ReturnType<typeof busFixture>>) => f.svc.history({ ...f.admin, localNow: '2026-10-16T19:00' });
+  it('shows in history as a car log named Lift, with no stops or address; lastChangeBy is the caller', async () => {
+    const f = await busFixture();
+    const out = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1', 's2'], note: 'Home from the movies' });
+    expect(out).toMatchObject({ ok: true, skipped: [] });
+    const log = (await hist(f)).logs.find((l) => l.date === WED)!;
+    expect(log).toMatchObject({ car: 'Lift', leaders: ['Tom'], loggedAt: expect.any(String), note: 'Home from the movies' });
+    expect(log.riderIds).toHaveLength(2);
+    const run = (await f.bus.getRunByDate(WED))!;
+    expect(run.lastChangeBy).toBe('Tom');
+    expect((await f.bus.listRunRiders(run.id)).every((r) => r.stopOrder === null && r.snapAddress === '')).toBe(true);
+  });
+  it('a second log by the same driver on the date merges into that car; a different driver gets their own', async () => {
+    const f = await busFixture();
+    const a = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1'] });
+    const b = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s2', 's1'], note: 'Second' });
+    expect(b.runVehicleId).toBe(a.runVehicleId);
+    const c = await f.svc.logLift(f.ctx('quad', 'L2'), { date: WED, studentIds: ['s3'] });
+    expect(c.runVehicleId).not.toBe(a.runVehicleId);
+    const logs = (await hist(f)).logs.filter((l) => l.date === WED);
+    expect(logs).toHaveLength(2);
+    expect(logs.find((l) => l.runVehicleId === a.runVehicleId)).toMatchObject({ note: 'Second' });
+    expect(logs.find((l) => l.runVehicleId === a.runVehicleId)!.riderIds).toHaveLength(2);
+  });
+  it('M3: a calendar-invalid date is a 400; a merge that overflows the car creates no rider rows', async () => {
+    const f = await busFixture();
+    const me = f.ctx('quad', 'L1');
+    const march = { ...me, localNow: '2026-03-05T19:00' };
+    await expect(f.svc.logLift(march, { date: '2026-02-30', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400, message: 'Bad date' });
+    const proto = (await f.students.findById('s1'))!;
+    const ids = Array.from({ length: 15 }, (_, i) => 'x' + i);
+    for (const id of [...ids, 'late']) await f.students.save({ ...proto, id });
+    await f.svc.logLift(me, { date: WED, studentIds: ids });
+    await expect(f.svc.logLift(me, { date: WED, studentIds: ['late'] })).rejects.toMatchObject({ statusCode: 400, message: 'That car is full' });
+    const run = (await f.bus.getRunByDate(WED))!;
+    expect((await f.bus.listRunRiders(run.id)).some((r) => r.studentId === 'late')).toBe(false);
+  });
+  it('a student already in another car that date is skipped and named back, never moved', async () => {
+    const f = await busFixture();
+    const l1 = await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1'] });
+    const out = await f.svc.logLift(f.ctx('quad', 'L2'), { date: WED, studentIds: ['s1', 's2'] });
+    expect(out.skipped).toEqual([{ name: 'Jess Tranfake', car: 'Lift' }]);
+    const run = (await f.bus.getRunByDate(WED))!;
+    const rows = await f.bus.listRunRiders(run.id);
+    expect(rows.find((r) => r.studentId === 's1')!.runVehicleId).toBe(l1.runVehicleId);
+    expect(rows.find((r) => r.studentId === 's2')!.runVehicleId).toBe(out.runVehicleId);
+    await expect(f.svc.logLift(f.ctx('quad', 'L3'), { date: WED, studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 }); // nobody left, nothing saved
+  });
+  it('validation: 16 students, no students, bad dates, tonight, nobody named as driver', async () => {
+    const f = await busFixture();
+    const me = f.ctx('quad', 'L1');
+    await expect(f.svc.logLift(me, { date: WED, studentIds: Array.from({ length: 16 }, (_, i) => 's' + i) })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: WED, studentIds: [] })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: '2026-09-20', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: '2026-10-10', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(f.svc.logLift(me, { date: '2026-10-09', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400, message: 'Use the Board for tonight' });
+    await expect(f.svc.logLift(f.admin, { date: WED, studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 }); // no "I am"
+    await expect(f.svc.logLift(me, { date: WED, studentIds: ['nope'] })).rejects.toMatchObject({ statusCode: 404 });
+    expect(await f.bus.getRunByDate(WED)).toBeNull(); // nothing created by a refused call
+    await expect(f.svc.logLift(f.admin, { date: WED, studentIds: ['s1'], driverLeaderId: 'L2' })).resolves.toMatchObject({ ok: true }); // a named driver
+  });
+  it('a lift never touches tonight\'s Board', async () => {
+    const f = await busFixture();
+    await f.svc.logLift(f.ctx('quad', 'L1'), { date: WED, studentIds: ['s1'] });
+    const v = await f.svc.getRun(f.admin);
+    expect(v.vehicles.some((x) => x.name === 'Lift')).toBe(false);
+    expect(v.riders).toHaveLength(0);
   });
 });

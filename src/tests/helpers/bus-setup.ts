@@ -27,7 +27,7 @@ export async function setup(opts: { moduleOn?: boolean; routing?: RoutingProvide
   const leaders = new InMemoryLeaderRepository(); const settings = new InMemorySettingsRepository();
   await Promise.all([bus.init(), students.init(), leaders.init(), settings.init()]);
   const cfg = mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, {
-    modules: { busMinistry: opts.moduleOn ?? true, busConsentForm: opts.moduleOn ?? true },
+    modules: { busMinistry: opts.moduleOn ?? true, busConsentForm: opts.moduleOn ?? true, busCharter: 'on' },
   });
   await settings.updateSettings({ ministryConfig: cfg });
   await students.save(student('s1', 'Jess', 'Tranfake', 9, 'female', '0412345678'));
@@ -41,4 +41,10 @@ export async function setup(opts: { moduleOn?: boolean; routing?: RoutingProvide
   const svc = makeBusService(bus, students, leaders, settings, opts.routing, connections);
   const ctx = (role: string, asLeaderId: string | null = null, localNow = FRI_7PM): BusCtx => ({ actor: actor(role), asLeaderId, localNow });
   return { svc, bus, students, leaders, settings, ctx, connections };
+}
+
+/** PM-4: the Board view is redacted for every login, so a test that needs a rider's stored ids, address or place reads the repo row. */
+export async function rawRiders(t: { svc: ReturnType<typeof makeBusService>; bus: InMemoryBusRepository; ctx: (role: string) => BusCtx }) {
+  const run = (await t.svc.getRun(t.ctx('admin'))).run;
+  return (await t.bus.listRunRiders(run.id)).filter((r) => !r.notRiding).map((r) => ({ ...r, address: r.snapAddress, placeId: r.snapPlaceId }));
 }

@@ -58,6 +58,7 @@ export function makeBusController(deps: { bus: BusService }) {
       return personId || studentId || guestId ? b.liftAddress(ctxOf(r), { personId, studentId, guestId }) : b.liftCandidates(ctxOf(r));
     },
     lift: (r: HttpRequest) => b.lift(ctxOf(r), r.body),
+    logLift: (r: HttpRequest) => b.logLift(ctxOf(r), r.body),
     consentStatus: (r: HttpRequest) => b.consentStatus(ctxOf(r)),
     consentSubmit: (r: HttpRequest) => b.consentSubmit(ctxOf(r), r.body),
     consentCheck: (r: HttpRequest) => b.consentCheck(ctxOf(r)),
@@ -83,7 +84,9 @@ export function makeBusController(deps: { bus: BusService }) {
     generate: (r: HttpRequest) => b.generate(ctxOf(r), r.body),
     undo: async (r: HttpRequest) => { await b.undo(ctxOf(r)); return { ok: true }; },
     unassignAll: (r: HttpRequest) => b.unassignAll(ctxOf(r)),
+    fill: (r: HttpRequest) => b.fillEmptySeats(ctxOf(r)),
     analysis: (r: HttpRequest) => b.analysis(ctxOf(r)),
+    suggest: (r: HttpRequest) => b.suggest(ctxOf(r)),
     extraCars: (r: HttpRequest) => b.extraCars(ctxOf(r), r.body),
     pastRunMap: async (r: HttpRequest) => { const img = await b.pastRunMap(ctxOf(r), p(r, 'runId')); return new RawResponse(img.contentType, img.bytes); },
     analysisMap: async (r: HttpRequest) => { const img = await b.analysisMap(ctxOf(r)); return new RawResponse(img.contentType, img.bytes); },

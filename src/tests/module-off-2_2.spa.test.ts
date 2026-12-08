@@ -85,7 +85,7 @@ describe('OFF-api', () => {
   it('Public consent form on: the same pick adds the rider at the form address', async () => {
     const t = await withS2Form();
     const r = await pick(t);
-    expect(r).toMatchObject({ studentId: 's2' });
+    expect(r).toMatchObject({ name: 'Sam Odefake' }); // PM-4: the reply carries no studentId
   });
   it('Public consent form off: the new-person service refuses to send the bus form', async () => {
     const repo = new InMemorySettingsRepository();
@@ -110,27 +110,10 @@ describe('OFF-routes (client)', () => {
   it('PAGE_MODULE sends the Bus page Home when Bus is off', () => {
     expect(HTML).toMatch(/^const PAGE_MODULE = \{[^}]*\bbus: 'busMinistry'[^}]*\};\r?$/m);
   });
-  const chip = (modules: Record<string, unknown>, role = 'admin') => {
-    const F = loadFns(['_modOn', 'esc', '_busConsentChip', '_busPickupChip', '_busConsentHintHtml', '_busConsentStatusHtml'],
-      `var S = ${JSON.stringify({ user: { role }, settings: { ministryConfig: { modules } } })}; const icS = (k) => '<i ' + k + '>'; const fmtDay = (v) => String(v).slice(0, 10);`,
-      ['_busConsentChip', '_busConsentHintHtml', '_busConsentStatusHtml']);
-    const row = { id: 'r1', consent: { year: 2026, current: false, differs: true, details: { formId: 'f1' } } };
-    return { chip: F._busConsentChip(row, true), hint: F._busConsentHintHtml(row), strip: F._busConsentStatusHtml({ canCheck: true, lastChecked: '', lastNew: 0 }) };
-  };
-  it('consent chips, differs hint and the Check strip hide with the Public consent form, and show when it is on', () => {
-    const off = chip({ busMinistry: true, busConsentForm: false });
-    expect(off).toEqual({ chip: '', hint: '', strip: '' });
-    const on = chip({ busMinistry: true, busConsentForm: true });
-    expect(on.chip).toContain('No consent 2026');
-    expect(on.hint).toContain('Consent address differs');
-    expect(on.strip).toContain('Check for new consent forms');
-  });
-  it('the Forms tab button, the Consent form buttons and the declaration field are behind busConsentForm', () => {
-    expect(HTML).toMatch(/const seesForms = \(isAdmin \|\| !!v\.canCoordinate\) && _modOn\('busConsentForm'\)/);
-    expect(HTML.match(/_modOn\('busConsentForm'\) \? `<button type="button" class="btn btn-secondary btn-sm" onclick="busConsent/g)).toHaveLength(2);
+  it('the Forms entry, the declaration field and the form link are behind busConsentForm', () => {
+    expect(HTML).toMatch(/seesForms = seesPast && _modOn\('busConsentForm'\)/);
     expect(HTML).toContain(`<div \${_modOn('busConsentForm') ? '' : 'hidden'}><label class="fl" for="bus-decl">`); // hidden, not removed: a save keeps the stored declaration
     expect(HTML).toMatch(/_modOn\('busConsentForm'\) \? `<div class="fg"><label class="fl" for="setup-elv-bus">/);
-    expect(HTML).toMatch(/async function busConsentForm\(who, keep\) \{\r?\n  if \(!_modOn\('busConsentForm'\)\) return;/);
   });
 });
 

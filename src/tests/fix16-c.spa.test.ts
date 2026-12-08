@@ -45,11 +45,6 @@ describe('fix16 lane C', () => {
     expect(fn('_renderHomeInner')).not.toContain('All students are connected');
   });
 
-  it('F-48(e): Bus "I am" never wraps', () => {
-    const src = fn('_busMyCarHtml');
-    expect(src.match(/<span class="fl">Who are you\?<\/span>/g)?.length).toBe(2);
-    expect(loadIndexHtml()).toMatch(/\.mycar-id > \.fl\{[^}]*white-space:nowrap/); // R19-U14 #16 label style
-  });
 
   describe('GAP-1: Check-in tile on Home on a service day', () => {
     const tile = (on: boolean, today: string, dow = 5, nav: any[] = []) => new Function('_linkOn', '_lkSvcDay', '_serviceDow', 'icN', 'esc', 'bottomNavItems',

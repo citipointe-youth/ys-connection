@@ -162,9 +162,10 @@ describe('Bus Lock (I11): PATCH, Unassign all, Undo, car off, manual moves', () 
   }
   type W = Awaited<ReturnType<typeof setup>>;
   const carOf = async (f: W, id: string) => (await f.svc.getRun(f.admin)).riders.find((r) => r.id === id)!.runVehicleId;
-  it('only a coordinator can tick Lock (403 otherwise); Car setup writes stay open', async () => {
+  it('every login can tick Lock (PM-1); Car setup writes stay open', async () => {
     const f = await setup();
-    await expect(f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: true })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: true })).resolves.toBeTruthy();
+    await f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: false });
     await expect(f.svc.updateRunVehicle(f.ctx('quad'), f.a, { leaderIds: ['L1', 'L2'] })).resolves.toBeTruthy();
     expect(await f.svc.updateRunVehicle(f.ctx('quad', 'L1'), f.a, { locked: true })).toMatchObject({ locked: true });
     expect((await f.svc.getRun(f.admin)).vehicles.find((x) => x.id === f.a)!.locked).toBe(true);
@@ -202,5 +203,73 @@ describe('Bus Lock (I11): PATCH, Unassign all, Undo, car off, manual moves', () 
     expect(await carOf(f, f.r2.id)).toBe(f.a);
     await f.svc.moveRider(f.admin, f.r2.id, { runVehicleId: f.b });
     expect(await carOf(f, f.r2.id)).toBe(f.b);
+  });
+});
+
+describe('BB-14 car on/off pull-back and the hand-move marker (D11)', () => {
+  const LAST_FRI = '2026-10-02', T0 = '2026-01-01T00:00:00.000Z';
+  async function pw() {
+    const f = await busFixture();
+    const a = await f.car('Frogs Van', 4, ['L1', 'L2']); // capacity 2
+    const fleet = (await f.svc.getRun(f.admin)).vehicles.find((v) => v.id === a)!.vehicleId!;
+    const { run } = await f.bus.insertRunIfAbsent({ id: generateId(), serviceDate: LAST_FRI, version: 0, availablePoolLeaderIds: [], lockBy: null,
+      lockUntil: null, lastChangeBy: null, lastChangeAt: null, undoSnapshot: null, undoUntil: null, createdAt: T0 });
+    const rv = await f.bus.saveRunVehicle({ id: generateId(), runId: run.id, vehicleId: fleet, ownerLeaderId: null, name: 'Old', seats: 8, plate: null,
+      running: true, leaderIds: ['L1'], endsAt: 'church', endsAddress: null, endsPlaceId: null, colourIndex: 0, locked: false, leaderSnap: [], kind: 'car' });
+    const ride = (studentId: string, gender: 'male' | 'female' = 'male') => f.bus.saveRunRider({ id: generateId(), runId: run.id, studentId, guestId: null,
+      addressId: null, runVehicleId: rv.id, stopOrder: 1, pinned: false, addedBy: 'x', addedAt: T0, snapName: 'Casey Sample', snapGrade: 9, snapGender: gender,
+      snapAddress: '', snapPlaceId: null, droppedAt: null, droppedBy: null, notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null });
+    return { ...f, a, ride };
+  }
+  const carOf = async (f: Awaited<ReturnType<typeof pw>>, id: string) => (await f.rows()).find((r) => r.id === id)!.runVehicleId;
+  it('on pulls back only the matching students, one by one, stopping at capacity, last stop, no solve', async () => {
+    const f = await pw();
+    for (const s of ['s2', 's3', 's4']) await f.ride(s, s === 's4' ? 'female' : 'male');
+    await f.svc.updateRunVehicle(f.admin, f.a, { running: false });
+    const [r2, r3, r4, r1] = [await f.rider('s2'), await f.rider('s3'), await f.rider('s4'), await f.rider('s1')];
+    const out = await f.svc.updateRunVehicle(f.admin, f.a, { running: true });
+    expect(out.pulledBack).toBe(2); // capacity 2
+    const rows = await f.rows();
+    const onA = rows.filter((r) => r.runVehicleId === f.a);
+    expect(onA.map((r) => r.stopOrder).sort()).toEqual([1, 2]);
+    expect(onA.every((r) => r.pinned === false)).toBe(true);
+    expect(await carOf(f, r1.id)).toBeNull(); // never rode it
+    void [r2, r3, r4];
+  });
+  it('a student hand-moved to Needs a car tonight is not pulled back; the hand move is pinned', async () => {
+    const f = await pw();
+    await f.ride('s2');
+    const r = await f.rider('s2'); // carry-over seats them: the car is running
+    expect(await carOf(f, r.id)).toBe(f.a);
+    await f.svc.moveRider(f.admin, r.id, { runVehicleId: null });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: null, pinned: true });
+    await f.svc.updateRunVehicle(f.admin, f.a, { running: false });
+    expect((await f.svc.updateRunVehicle(f.admin, f.a, { running: true })).pulledBack).toBeUndefined();
+    expect(await carOf(f, r.id)).toBeNull();
+  });
+  it('a PATCH with running:true on a running car pulls back nobody', async () => {
+    const f = await pw();
+    await f.ride('s2');
+    const r = await f.rider('s2');
+    await f.bus.saveRunRider({ ...(await f.bus.getRunRider(r.id))!, runVehicleId: null, stopOrder: null, pinned: false });
+    const out = await f.svc.updateRunVehicle(f.admin, f.a, { running: true });
+    expect(out.pulledBack).toBeUndefined();
+    expect(await carOf(f, r.id)).toBeNull();
+  });
+  it('a leaderless car pulls back nobody and says "Add a leader first"', async () => {
+    const f = await pw();
+    await f.ride('s2');
+    await f.svc.updateRunVehicle(f.admin, f.a, { running: false, leaderIds: [] });
+    const r = await f.rider('s2');
+    const out = await f.svc.updateRunVehicle(f.admin, f.a, { running: true });
+    expect([out.pulledBack, out.note]).toEqual([undefined, 'Add a leader first']);
+    expect(await carOf(f, r.id)).toBeNull();
+  });
+  it('off sends its students to Needs a car, unpinned with no stop', async () => {
+    const f = await pw();
+    const r = await f.rider('s3');
+    await f.svc.moveRider(f.admin, r.id, { runVehicleId: f.a });
+    await f.svc.updateRunVehicle(f.admin, f.a, { running: false });
+    expect((await f.rows())[0]).toMatchObject({ runVehicleId: null, stopOrder: null, pinned: false });
   });
 });
