@@ -290,6 +290,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 .la-detail{padding:2px 12px 10px;font-size:12px;color:var(--muted);line-height:1.6}
 .li-title{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .li-sub{font-size:12px;color:var(--ink-2);margin-top:2px}
+.mo-actions{display:flex;gap:8px;margin-top:var(--s3)}.mo-actions > .btn{flex:1;min-width:0} /* gate Impeccable M2: the shared sheet button row (Move, Suggest, Map, Edit stops, message template) */
 .li-right{display:flex;align-items:center;gap:4px;flex-shrink:0}
 
 /* Prayers — dense single list, not gapped cards, so a whole cohort fits on one screen */
@@ -17820,7 +17821,7 @@ function busDrivingSheet() {
   if (!getMyLeaderId()) { _lkIamPick(() => { BUS.myCar = null; busRefresh().then(busDrivingSheet); }); return; }
   const v = BUS.view, cars = (v.vehicles || []).filter((x) => x.running && x.kind !== 'bus');
   const rows = cars.map((x) => `<button type="button" class="li bus-move" onclick="busDriveCar('${esc(x.id)}')"><span class="car-dot" style="background:${_busCarColour(x.colourIndex)}"></span>
-    <span class="li-body">${esc(x.name)}${x.leaderNames.length ? `<span class="li-sub">${esc(x.leaderNames.join(', '))}</span>` : ''}</span></button>`).join('');
+    <span class="li-body">${esc(x.name)}${x.leaderNames.length ? `<span class="li-sub" style="display:block">${esc(x.leaderNames.join(', '))}</span>` : ''}</span></button>`).join('');
   modal(`<div class="mo-title">Which car are you driving?</div>${rows || '<div class="card-sub">No cars are running yet.</div>'}
     <button type="button" class="btn btn-secondary btn-full" onclick="busCarSheet()">${icS('plus')} Add a car</button>`);
 }
