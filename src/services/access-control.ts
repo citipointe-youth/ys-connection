@@ -469,3 +469,15 @@ export function canAccessGeneralPrayer(
   if (createdByGender != null && viewerGender != null && createdByGender !== viewerGender) return false;
   return true;
 }
+
+// ── Leaders Discipleship, lane B ──
+/**
+ * Spec 6.10: the quads a lifegroup is for, from its name only. groupScopeOf(name).quads when it has any, else (a "Grade 9-10" name:
+ * grades set, quads empty) the quads of those genders whose band holds one of those grades. A name with no grade and no
+ * Junior/Senior word falls to both bands, as lifegroupNameVisible already does.
+ */
+export function lifegroupQuads(name: string, structure?: StructureScope): Quad[] {
+  const sc = groupScopeOf(name);
+  if (sc.quads.length) return sc.quads;
+  return QUADS.filter((q) => (sc.genders as (string | null)[]).includes(quadGenderOf(q)) && quadGradesOf(q, structure).some((g) => sc.grades.includes(g)));
+}
