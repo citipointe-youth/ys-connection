@@ -186,6 +186,15 @@ describe('the matrix', () => {
   });
 });
 
+describe('T17: compact name column', () => {
+  it('names are 12 px and the frozen column is 108 px (180 px from 1024)', () => {
+    expect(HTML).toMatch(/\.ic-mx \.ic-nm\{font-size:var\(--f-12\)/);
+    expect(HTML).toMatch(/\.ic-lgn\{[^}]*font-size:var\(--f-12\)/);
+    expect(HTML).toMatch(/\.ic-mx th:first-child,\.ic-mx td:first-child\{[^}]*width:108px/);
+    expect(HTML).toMatch(/min-width:1024px\)\{\.ic-mx th:first-child,\.ic-mx td:first-child\{width:180px/);
+  });
+});
+
 describe('T15: short group names', () => {
   it('headers and the lifegroup filter chip go through lgDisplayName; the title keeps the full name', () => {
     const { f } = load();
