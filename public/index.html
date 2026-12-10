@@ -12439,7 +12439,7 @@ function _lkStatusText(row, lastSeen) {
   if (door && ['queued', 'pending', 'claimed'].includes(row.status) && row.reason !== 'awaiting-approval') return inT ? 'Checking in…' : 'Checking out…';
   if (door && row.status === 'sent') return inT ? 'Checked in' : 'Checked out';
   switch (row.status) {
-    case 'queued': return 'Waiting to send';
+    case 'queued': return row.late ? 'Adding ' + row.late + ' to the group, then sending…' : 'Waiting to send'; // T19
     case 'mirror': return 'Checked in'; // made at the door in Elvanto (L5 CI-Q3 keeps the verb)
     case 'pending': return row.reason === 'awaiting-approval' ? 'Waiting for the new-person form to be approved.' : 'Waiting to send';
     case 'claimed': return 'Sending…';
@@ -12689,9 +12689,18 @@ function _lkApply(svc, pid, act, mine) {
   }));
 }
 // One flush at a time; up to 50 items per POST; 20 s client timeout. Fields starting with _ stay on the phone.
-function _lkFlush() {
+function _lkFlush(settled) {
   if (LINK.flushing) return LINK.flushing;
-  const q = _lkQGet();
+  const hold = (it) => Array.isArray(it._late) && it._late.length > 0; // T19: a report waiting on an add's answer
+  if (!settled && _lkQGet().some(hold)) { // settle first (one read of those adds), then send what is ready; any still waiting look again in 5 s
+    LINK.flushing = _lkLateSettle().catch(() => {}).then(() => {
+      LINK.flushing = null;
+      if (_lkQGet().some(hold)) _lkSchedule(5000);
+      return _lkFlush(true);
+    });
+    return LINK.flushing;
+  }
+  const q = _lkQGet().filter((it) => !hold(it));
   if (!q.length || !S.user) return Promise.resolve(true);
   const uid = S.user.id; // the answer is for this login's queue only (a preview or a new login may come in between)
   // CI-W3: one batch per stamped door name: the leading run of items with the same name goes now, the rest on the next flush.
@@ -12714,6 +12723,40 @@ function _lkFlush() {
     .finally(() => { LINK.flushing = null; LINK.inflight = {}; });
   LINK.flushing = p;
   return p;
+}
+// T19 (10 Dec): a report that ticks someone whose add is still on its way waits on this phone (item._late = [{ pid, id (the add's
+// action id), name }], kept here: fields starting with _ never go). The add's answer decides: sent -> they are ticked in the report
+// (the console makes them a member on a new report, a named guest on an edit); refused / cancelled / gone (the add left the queue
+// without ever being posted) -> the report goes without them and says they could not be added; unclear, or the posted add still
+// unanswered 10 min after its post -> without them, "not added in time". An add still in the queue is never timed out. The server
+// also holds the report behind the add, so the order is the same there.
+async function _lkLateSettle() {
+  const q0 = _lkQGet(), ids = [], mid = (l) => (LINK.mres[l.id] && LINK.mres[l.id].id) || l.id;
+  q0.forEach((it) => { if (Array.isArray(it._late)) it._late.forEach((l) => { if (!q0.some((x) => x.id === l.id)) ids.push(mid(l)); }); }); // an add still in the queue has no answer yet
+  const st = {};
+  let read = false;
+  if (ids.length) {
+    try { ((await API.fresh('/link/actions?ids=' + ids.map(encodeURIComponent).join(','), true)) || []).forEach((a) => { st[a.id] = a; }); read = true; } catch (e) {}
+  }
+  const q = _lkQGet(), failed = [], slow = [];
+  q.forEach((it) => {
+    if (!Array.isArray(it._late) || !it._late.length) return;
+    it._late = it._late.filter((l) => {
+      if (q.some((x) => x.id === l.id)) return true; // not posted yet: it may be offline, nothing to time out
+      const m = LINK.mres[l.id], a = st[mid(l)], s = m && m.status !== 'pending' ? m.status : a && a.status;
+      if (s === 'sent') { if (it.payload.attendees.indexOf(l.pid) < 0) it.payload.attendees.push(l.pid); return false; }
+      if (s === 'refused' || s === 'cancelled') { failed.push(l.name); return false; }
+      if (!s && !m && read) { failed.push(l.name); return false; } // the server has no such add (taken out of the queue unsent)
+      const at = m && m.at ? m.at : a && a.createdAt ? Date.parse(a.createdAt) : Date.now(); // the post time, not the report tap
+      if (s === 'unclear' || Date.now() - at > 600000) { slow.push(l.name); return false; }
+      return true;
+    });
+  });
+  _lkQSet(q);
+  const say = [];
+  if (failed.length) say.push(failed.join(', ') + ' could not be added to the group');
+  if (slow.length) say.push(slow.join(', ') + (slow.length === 1 ? ' was' : ' were') + ' not added in time');
+  if (say.length) toast('Report sent without them: ' + say.join('; ') + '. Add them in Elvanto.', 7000);
 }
 // The switch went Off (or to Admin only for this login) mid-night: stop retrying, keep the queue, say so, refresh the
 // settings and leave the link page (APP-17). The next tap or a later boot tries again.
@@ -12830,7 +12873,7 @@ function _lkResults(items, results) {
   else if (say) toast(_lkSay(say, _lkTellAdmin(say, "Couldn't save. Try again.")), 5000);
   // A good batch with more left (none rate-limited, all answered) goes again in 300 ms: a 160-tap backlog drains in
   // about a second, not 15 s steps (B14 / APP-22).
-  if (left.length) _lkSchedule(rate || unanswered ? 15000 : 300);
+  if (left.some((it) => !(Array.isArray(it._late) && it._late.length))) _lkSchedule(rate || unanswered ? 15000 : 300); // T19: a held report waits on _lkFlush's own 5 s look
   // CI-B5: a refusal straight back from the batch (it never enters the poll) reopens the form on the open group
   if (S.page === 'link-groups' && LINK.gid && _lkRfRestore(LINK.gid)) _lkPaintGroups();
   _lkRefreshView();
@@ -13745,7 +13788,7 @@ function _lkGroupAct(g) {
   for (let i = q.length - 1; i >= 0; i--) {
     const it = q[i];
     if (it.kind === 'action' && (it.type === 'submitReport' || it.type === 'editReport') && it.payload && it.payload.groupId === g.groupId) {
-      return { id: it.id, type: it.type, status: 'queued', reason: null };
+      return Object.assign({ id: it.id, type: it.type, status: 'queued', reason: null }, Array.isArray(it._late) && it._late.length ? { late: it._late.map((l) => l.name).join(', ') } : {});
     }
   }
   return (LINK.gres && LINK.gres[g.groupId]) || g.openAction || g.lastRefused || null;
@@ -13882,7 +13925,8 @@ function _lkRfListHtml(g) {
       <span class="lk-box${on ? ' on' : ''}">${on ? icS('tick') : ''}</span><span class="lk-nm">${esc(r.fl)}${r.state === 'adding' ? '<small class="lk-addn">Added</small>' + _lkStatusHtml(r.change, _lkLastSeen()) : ''}</span>
       ${r.leader ? '<span class="lk-chip lead">Leader</span>' : ''}${rm ? `<button type="button" class="lk-more" aria-label="More options for ${esc(r.fl)}" onclick="event.stopPropagation();_lkRfMore('${pid}')">${icS('kebab')}</button>` : ''}</div></div>`;
   }).join('') || `<p class="lk-sub lk-pad">${ok ? 'No members.' : progBar('Loading')}</p>`;
-  return `<div class="lk-rl">${rows}</div>${canAdd ? `<button type="button" class="lk-addb" onclick="_lkMemPick('${esc(g.groupId)}')">${icS('plus')} Add student</button>` : ''}`;
+  const guest = f.mode === 'edit' && _lkRfRows(g).some((r) => r.state === 'adding' && f.ticks[r.personId]); // T19
+  return `<div class="lk-rl">${rows}</div>${guest ? `<div class="lk-alert warn">${icS('info')}<div>${esc('They are a guest on this report but will show up as selectable for the next report')}</div></div>` : ''}${canAdd ? `<button type="button" class="lk-addb" onclick="_lkMemPick('${esc(g.groupId)}')">${icS('plus')} Add student</button>` : ''}`;
 }
 function _lkRfBarText() {
   const f = LINK.rf, g = _lkGroup();
@@ -13954,7 +13998,7 @@ function _lkFormHtml() {
     <button type="button" class="lk-dnm${f.didNotMeet ? ' on' : ''}" role="switch" aria-checked="${!!f.didNotMeet}" onclick="_lkRfDnm()">Group didn't meet<i></i></button>
     ${body}
     <div class="card"><div class="lk-sec">${f.didNotMeet ? 'Reason (optional)' : 'Notes'}</div>
-      <textarea id="fl-note" class="fi" rows="${f.didNotMeet ? 2 : 4}" maxlength="1800" placeholder="${f.didNotMeet ? 'e.g. school camp' : 'Anything the team should know?'}" aria-label="${f.didNotMeet ? 'Reason' : 'Notes'}" oninput="_lkRfNote(this)">${esc(f.note)}</textarea>
+      <textarea id="fl-note" class="fi" rows="${f.didNotMeet ? 2 : 4}" maxlength="1800" placeholder="${f.didNotMeet ? 'e.g. school camp' : 'Please put first/last name of guests'}" aria-label="${f.didNotMeet ? 'Reason' : 'Notes'}" oninput="_lkRfNote(this)">${esc(f.note)}</textarea>
       <div class="lk-d lk-right" id="lk-rf-n">${_lkNoteCount(String(f.note || '').length)}</div>
       <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.rf.priv=this.checked"> Private?</label><p class="lk-d">Only staff see this note</p></div>
     ${f.err && !clash ? `<div class="lk-alert warn">${icS('info')}<div>${esc(f.err)}</div></div>` : ''}
@@ -14108,9 +14152,12 @@ function _lkReportSend() {
   else if (!f.didNotMeet && !f.svc) err = 'Pick a service, or pick No service.';
   if (err) { f.err = err; _lkPaintGroups(); return; }
   // A student whose add is still on its way is not in Elvanto's group yet: the console refuses the whole report for an unknown attendee.
-  const ticked = f.didNotMeet ? [] : _lkRfRows(g).filter((r) => f.ticks[r.personId]), late = ticked.filter((r) => r.state === 'adding').length;
-  const attendees = ticked.filter((r) => r.state !== 'adding').map((r) => r.personId);
-  if (late) toast(late + (late === 1 ? ' added student is' : ' added students are') + " not in Elvanto yet, so not marked here. Edit the report once they are.", 5000);
+  // T19: a student whose add has not landed yet is ticked once it does: the report waits here for the add (_lkLateSettle) and
+  // goes with them as a member (new report) or a named guest (edit); if the add fails it goes without them and the leader is told.
+  const ticked = f.didNotMeet ? [] : _lkRfRows(g).filter((r) => f.ticks[r.personId]);
+  const wait = ticked.filter((r) => r.state === 'adding' && r.change.status !== 'sent'); // an add already sent is a member now
+  const attendees = ticked.filter((r) => !wait.includes(r)).map((r) => r.personId);
+  const lateList = wait.map((r) => ({ pid: r.personId, id: r.change.id, name: r.fl }));
   const payload = { groupId: g.groupId, date: f.mode === 'edit' ? f.base.date : f.date, didNotMeet: !!f.didNotMeet, attendees, guests: f.guests || 0,
     notesPrivate: !!f.priv, serviceTimeId: f.didNotMeet || f.svc === 'none' ? null : f.svc };
   if (f.mode === 'edit') { payload.reportId = f.reportId; payload.base = f.base; }
@@ -14121,7 +14168,7 @@ function _lkReportSend() {
   (LINK.rfKept || (LINK.rfKept = {}))[g.groupId] = f; // L5 CI-B5
   LINK.rf = null;
   (LINK.sentAt || (LINK.sentAt = {}))[g.groupId] = { at: Date.now(), by: lid, date: payload.date };
-  _lkPush({ kind: 'action', id: _lkUuid(), type: f.mode === 'edit' ? 'editReport' : 'submitReport', payload, note, leaderId: lid }, true);
+  _lkPush(Object.assign({ kind: 'action', id: _lkUuid(), type: f.mode === 'edit' ? 'editReport' : 'submitReport', payload, note, leaderId: lid }, lateList.length ? { _late: lateList } : {}), true);
   _lkPaintGroups();
 }
 // Still on this phone: removed here (nothing sent). Sent and still pending: a cancel item.
@@ -14270,7 +14317,8 @@ function _lkYpAdd(pid) {
   p.at = Date.now(); p.just = pid;
   _lkMemQueue(p.gid, pid, 'addGroupMember', r.name);
   if (LINK.rf) { LINK.rf.ticks[pid] = true; LINK.rf.dirty = true; _lkRfDraw(); }
-  toast('Added ' + r.name + ' and ticked', 2000);
+  if (LINK.rf && LINK.rf.mode === 'edit') toast('They are a guest on this report but will show up as selectable for the next report', 6000); // T19: on an edit they go in as a guest
+  else toast('Added ' + r.name + ' and ticked', 2000);
   setTimeout(() => { if (LINK.yp === p && p.just === pid) { p.just = null; _lkYpDraw(); } }, 600);
 }
 // ── Flow steps (F3; spec §11.3) ──
