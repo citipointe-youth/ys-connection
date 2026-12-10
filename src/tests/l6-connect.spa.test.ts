@@ -157,6 +157,10 @@ describe('Connect filters and Upcoming Birthdays layout (10 Dec)', () => {
   it('a birthday is one tight row: name, Turns N and the date on line 1; leader and mobile on line 2', () => {
     const fn = extractFn(loadIndexHtml(), 'renderUpcomingBirthdays');
     expect(fn).toMatch(/class="bd-1"[^]*Turns \$\{turns\}[^]*bd-d[^]*class="bd-2"[^]*No leader connected[^]*Mobile:/);
+    // 10 Dec phone look: (Gr N) after the name and the leaders in 50% grey, no people icon (it pushed the leaders off the Mobile baseline).
+    expect(fn).toContain("<span class=\"bd-g\">${s.grade != null ? `(Gr ${esc(s.grade)})` : ''}</span>");
+    expect(fn).toContain("<span class=\"bd-l\">${ls.map(esc).join(', ')}</span>");
+    expect(fn).not.toMatch(/bd-l">\$\{icS/);
     expect(fn).not.toContain('class="li"');
   });
 });

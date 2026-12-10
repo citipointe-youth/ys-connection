@@ -6551,8 +6551,8 @@ async function renderUpcomingBirthdays() {
     const turns = birthYear > 1900 && when.getFullYear() > birthYear ? when.getFullYear() - birthYear : null; // BRK-14: never "Turns -973"
     const ls = leadersByStudent[s.id] || [];
     body += `<div class="bd-row">
-      <div class="bd-1"><span class="bd-n">${esc(s.firstName)} ${esc(s.lastName)}</span>${dncChip(s)}${turns != null ? `<span class="bd-t">Turns ${turns}</span>` : ''}<span class="bd-d">${f.weekday} ${f.day} ${f.month}</span></div>
-      <div class="bd-2">${ls.length ? `<span class="bd-l">${icS('users')}<span>${ls.map(esc).join(', ')}</span></span>` : `<span class="bd-none">No leader connected</span>`}${s.mobile ? `<span class="bd-m" onclick="event.stopPropagation()">Mobile: ${phoneLink(s.mobile, s.firstName)}</span>` : ''}</div>
+      <div class="bd-1"><span class="bd-n">${esc(s.firstName)} ${esc(s.lastName)}</span><span class="bd-g">${s.grade != null ? `(Gr ${esc(s.grade)})` : ''}</span>${dncChip(s)}${turns != null ? `<span class="bd-t">Turns ${turns}</span>` : ''}<span class="bd-d">${f.weekday} ${f.day} ${f.month}</span></div>
+      <div class="bd-2">${ls.length ? `<span class="bd-l">${ls.map(esc).join(', ')}</span>` : `<span class="bd-none">No leader connected</span>`}${s.mobile ? `<span class="bd-m" onclick="event.stopPropagation()">Mobile: ${phoneLink(s.mobile, s.firstName)}</span>` : ''}</div>
     </div>`;
   }
   setApp(shell(body));
@@ -19500,7 +19500,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v210';
+const BUILD = 'ysc-v211';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
