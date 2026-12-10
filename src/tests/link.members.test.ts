@@ -266,6 +266,21 @@ describe('T19 a report that ticks a student whose add has landed', () => {
   });
 });
 
+describe('editReport after a member left the group', () => {
+  it('accepts someone already on the report, still refuses a new non-member', async () => {
+    const h = await setup();
+    await h.link.replaceMirror('groups', [{ groupId: G9F, name: 'Grade 9 Girls', meets: 'Tue 6:30 PM', thisWeek: 'reported', history: [],
+      lastReport: { reportId: u(777), date: '2026-10-13', time: '18:30', didNotMeet: false, attendees: [P_AMY], guests: 0, serviceTimeId: null, editable: true, blocked: null },
+      members: [{ personId: P_TOM, name: 'Tom Ten', leader: false }, { personId: P_DANA, name: 'Dana Day', leader: true }], ...parseGroupName('Grade 9 Girls') }] as never,
+      { takenAt: '2026-10-16T08:30:00.000Z', consoleId: CONSOLE });
+    const ed = (attendees: string[]) => ({ kind: 'action', id: nid(), type: 'editReport', leaderId: L_DANA, note: null,
+      payload: { groupId: G9F, reportId: u(777), date: '2026-10-13', attendees, serviceTimeId: null, didNotMeet: false, guests: 0, notesPrivate: false,
+        base: { date: '2026-10-13', didNotMeet: false, attendees: [P_AMY], guests: 0, serviceTimeId: null } } });
+    expect((await one(h, ADMIN, ed([P_AMY, P_TOM]))).outcome).toBe('saved'); // Amy left the group but is on the report
+    expect(await one(h, ADMIN, ed([P_AMY, P_BEA]))).toMatchObject({ outcome: 'refused', code: 'BAD_REQUEST' }); // Bea was never on it
+  });
+});
+
 describe('T6 an older console (no member capabilities)', () => {
   it('new member changes are refused LINK_UNAVAILABLE', async () => {
     const h = await setup({ caps: OLD_CAPS });
