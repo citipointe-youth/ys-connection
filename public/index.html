@@ -12745,28 +12745,37 @@ function _lkFlush(settled) {
 }
 // T19 (10 Dec): a report that ticks someone whose add is still on its way waits on this phone (item._late = [{ pid, id (the add's
 // action id), name }], kept here: fields starting with _ never go). The add's answer decides: sent -> they are ticked in the report
-// (the console makes them a member on a new report, a named guest on an edit); refused / cancelled / unclear, or no answer in 10 min ->
-// the report goes without them and the leader is told. The server also holds the report behind the add, so the order is the same there.
+// (the console makes them a member on a new report, a named guest on an edit); refused / cancelled / gone (the add left the queue
+// without ever being posted) -> the report goes without them and says they could not be added; unclear, or the posted add still
+// unanswered 10 min after its post -> without them, "not added in time". An add still in the queue is never timed out. The server
+// also holds the report behind the add, so the order is the same there.
 async function _lkLateSettle() {
   const q0 = _lkQGet(), ids = [], mid = (l) => (LINK.mres[l.id] && LINK.mres[l.id].id) || l.id;
   q0.forEach((it) => { if (Array.isArray(it._late)) it._late.forEach((l) => { if (!q0.some((x) => x.id === l.id)) ids.push(mid(l)); }); }); // an add still in the queue has no answer yet
   const st = {};
+  let read = false;
   if (ids.length) {
-    try { ((await API.fresh('/link/actions?ids=' + ids.map(encodeURIComponent).join(','), true)) || []).forEach((a) => { st[a.id] = a.status; }); } catch (e) {}
+    try { ((await API.fresh('/link/actions?ids=' + ids.map(encodeURIComponent).join(','), true)) || []).forEach((a) => { st[a.id] = a; }); read = true; } catch (e) {}
   }
-  const q = _lkQGet(), lost = [];
+  const q = _lkQGet(), failed = [], slow = [];
   q.forEach((it) => {
     if (!Array.isArray(it._late) || !it._late.length) return;
-    const old = Date.now() - Date.parse(it._at) > 600000;
     it._late = it._late.filter((l) => {
-      const m = LINK.mres[l.id], s = m && m.status !== 'pending' ? m.status : st[mid(l)];
+      if (q.some((x) => x.id === l.id)) return true; // not posted yet: it may be offline, nothing to time out
+      const m = LINK.mres[l.id], a = st[mid(l)], s = m && m.status !== 'pending' ? m.status : a && a.status;
       if (s === 'sent') { if (it.payload.attendees.indexOf(l.pid) < 0) it.payload.attendees.push(l.pid); return false; }
-      if (s === 'refused' || s === 'cancelled' || s === 'unclear' || old) { lost.push(l.name); return false; }
+      if (s === 'refused' || s === 'cancelled') { failed.push(l.name); return false; }
+      if (!s && !m && read) { failed.push(l.name); return false; } // the server has no such add (taken out of the queue unsent)
+      const at = m && m.at ? m.at : a && a.createdAt ? Date.parse(a.createdAt) : Date.now(); // the post time, not the report tap
+      if (s === 'unclear' || Date.now() - at > 600000) { slow.push(l.name); return false; }
       return true;
     });
   });
   _lkQSet(q);
-  if (lost.length) toast('Report sent without ' + lost.join(', ') + ': they could not be added to the group. Add them in Elvanto.', 7000);
+  const say = [];
+  if (failed.length) say.push(failed.join(', ') + ' could not be added to the group');
+  if (slow.length) say.push(slow.join(', ') + (slow.length === 1 ? ' was' : ' were') + ' not added in time');
+  if (say.length) toast('Report sent without them: ' + say.join('; ') + '. Add them in Elvanto.', 7000);
 }
 // The switch went Off (or to Admin only for this login) mid-night: stop retrying, keep the queue, say so, refresh the
 // settings and leave the link page (APP-17). The next tap or a later boot tries again.

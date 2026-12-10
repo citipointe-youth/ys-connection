@@ -174,15 +174,48 @@ describe('T19 new report: the add lands first, then the report sends with them t
     const sent = h.calls.posts[h.calls.posts.length - 1].b.items[0];
     expect(sent.type).toBe('submitReport');
     expect(sent.payload.attendees).toEqual([P(61)]);
-    expect(h.calls.toasts.join('|')).toContain('Report sent without Zed Sample');
+    expect(h.calls.toasts.join('|')).toContain('Report sent without them: Zed Sample could not be added to the group');
   });
-  it('an add that never answers does not hold the report for ever (10 min)', async () => {
-    const h = adding('new', { post: async (_p: string, b: any) => ({ results: b.items.map((i: any) => answer(i.id, 'saved')) }), fresh: async (p: string) => [{ id: decodeURIComponent(p.split('ids=')[1]!), status: 'pending' }] });
+  it('a posted add that never answers holds the report for 10 min from its post (server createdAt), then it goes without them ("not added in time")', async () => {
+    let created = new Date().toISOString();
+    const h = adding('new', { post: async (_p: string, b: any) => ({ results: b.items.map((i: any) => answer(i.id, 'saved')) }),
+      fresh: async (p: string) => p.includes('/actions?') ? [{ id: decodeURIComponent(p.split('ids=')[1]!), status: 'pending', createdAt: created }] : members() });
     h.fns._lkReportSend();
     await h.fns._lkFlush();
-    const q = h.fns._lkQGet(); q.find((i: any) => i.type === 'submitReport')._at = new Date(Date.now() - 11 * 60000).toISOString(); h.fns._lkQSet(q);
+    await h.fns._lkFlush();
+    expect(sentTypes(h)).toEqual(['addGroupMember']);           // just posted: still held
+    created = new Date(Date.now() - 11 * 60000).toISOString();
     await h.fns._lkFlush();
     expect(sentTypes(h)).toEqual(['addGroupMember', 'submitReport']);
+    expect(h.calls.toasts.join('|')).toContain('Zed Sample was not added in time');
+  });
+  it('an add still queued (phone offline for 11 min) never times out: the report is held and the add goes first', async () => {
+    const h = adding('new', { post: async (_p: string, b: any) => ({ results: b.items.map((i: any) => answer(i.id, 'saved')) }), fresh: async () => [] });
+    h.fns._lkReportSend();
+    const q = h.fns._lkQGet(); q.forEach((i: any) => { i._at = new Date(Date.now() - 11 * 60000).toISOString(); }); h.fns._lkQSet(q);
+    await h.fns._lkFlush();
+    expect(sentTypes(h)).toEqual(['addGroupMember']);
+    expect(h.fns._lkQGet().map((i: any) => i.type)).toEqual(['submitReport']);
+    expect(h.fns._lkQGet()[0]._late).toHaveLength(1);
+    expect(h.calls.toasts.join('|')).not.toContain('Report sent without');
+  });
+  it('an add taken out of the queue unsent (Stop adding) releases the report at once, without them', async () => {
+    const h = adding('new', { post: async (_p: string, b: any) => ({ results: b.items.map((i: any) => answer(i.id, 'saved')) }), fresh: async () => [] });
+    h.fns._lkReportSend();
+    h.fns._lkQSet(h.fns._lkQGet().filter((i: any) => i.type !== 'addGroupMember'));
+    await h.fns._lkFlush();
+    expect(sentTypes(h)).toEqual(['submitReport']);
+    expect(h.calls.posts[0].b.items[0].payload.attendees).toEqual([P(61)]);
+    expect(h.calls.toasts.join('|')).toContain('could not be added to the group');
+  });
+  it('after a reload (queue kept, no mres) the held report resumes from the server answer', async () => {
+    const h = adding('new', { post: async (_p: string, b: any) => ({ results: b.items.map((i: any) => answer(i.id, 'saved')) }), fresh: async (p: string) => [{ id: decodeURIComponent(p.split('ids=')[1]!), status: 'sent' }] });
+    h.fns._lkReportSend();
+    h.fns._lkQSet(h.fns._lkQGet().filter((i: any) => i.type !== 'addGroupMember')); // the add was posted before the app closed
+    const L = h.get().LINK; Object.keys(L.mres).forEach((k) => delete L.mres[k]);
+    const q = h.fns._lkQGet(); q[0]._late[0].id = P(90); h.fns._lkQSet(q);
+    await h.fns._lkFlush();
+    expect(h.calls.posts[0].b.items[0].payload.attendees.sort()).toEqual([P(61), ADD].sort());
   });
   it('Undo on the waiting report removes it from the phone', () => {
     const h = adding();
