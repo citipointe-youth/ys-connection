@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 describe('#19 Terminology labels cannot carry markup', () => {
-  const world = (service: string) => `const DEFAULT_LABELS = { service: 'Youth' };
+  const world = (service: string) => `const DEFAULT_LABELS = { service: 'Youth' }; const _LEGACY_LABELS = {};
     const S = { settings: { ministryConfig: { labels: { service: ${JSON.stringify(service)} }, structure: { gradeLabel: ${JSON.stringify(service)} } } } };
     function _structure() { return S.settings.ministryConfig.structure; }`;
   it('a stored script label renders with no tag, keeps plain words and apostrophes', () => {

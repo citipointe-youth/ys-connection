@@ -76,7 +76,7 @@ describe('MC3: moduleProblems', () => {
     expect(moduleProblems({ ...ALL_ON, flows: 'off' })).toEqual(['Connection Audit needs Flows. Turn Connection Audit off first.']);
     expect(moduleProblems({ ...ALL_ON, newYouthForms: 'off' })).toEqual(['Intakes needs New person form. Turn Intakes off first.',
       'Connection Audit needs New person form. Turn Connection Audit off first.']);
-    expect(moduleProblems({ ...ALL_ON, busMinistry: false })).toEqual(['Public consent form needs Bus. Turn Public consent form off first.']);
+    expect(moduleProblems({ ...ALL_ON, busMinistry: false })).toEqual(['Public consent form needs Drop home. Turn Public consent form off first.']);
     expect(moduleProblems({ ...ALL_ON, liveLink: false, connectionAudit: false })).toEqual([
       'Public consent form needs Live Elvanto link. Turn Public consent form off first.',
       'New person form needs Live Elvanto link. Turn New person form off first.',
