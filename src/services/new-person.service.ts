@@ -346,9 +346,9 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       if (!from || !liveRow(rows, from.id)) throw new NotFoundError('Not on their way');
       if (from.id === to.id) return markedCard(actor, rec, quads);
       if (!liveRow(rows, to.id)) {
-        const row: NewPersonLeader = { newPersonId: id, leaderId: to.id, how: 'assign', // 'assign' lets a junior leader open the card it was told about byUser: actor.id, byRole: actor.role,
+        const row: NewPersonLeader = { newPersonId: id, leaderId: to.id, how: 'assign', byUser: actor.id, byRole: actor.role,
           createdAt: now.toISOString(), letGoAt: null, connectedAt: null };
-        await d.repo.saveLeader(row); // new row first: the record is never without a live leader mid-move
+        await d.repo.saveLeader(row); // new row first: the record is never without a live leader mid-move; how 'assign' lets a junior leader open the card it was told about
         const cur = (await d.repo.findById(id)) ?? rec;
         if (cur.studentId) await handOver(cur.studentId, [row], now);
         const { gradeLabel } = (await config()).structure;

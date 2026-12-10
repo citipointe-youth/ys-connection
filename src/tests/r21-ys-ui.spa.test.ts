@@ -119,7 +119,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
 });
 
 describe('L1-4 Setup leader search for Junior/Senior logins', () => {
-  const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ'], `
+  const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ', '_csLeaderShows'], `
     function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } /* L6 T15 */ 
     let html = '';
     const _aS = { students: [], allocs: {}, gf: new Set(), df: new Set(), lq: ${JSON.stringify(lq)},
