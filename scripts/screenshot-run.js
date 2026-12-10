@@ -185,7 +185,8 @@ const SCREENS = [
   // Admin health round (10 Dec): Is it working? rows (console-link above) and three of its sheets; Connect (sticky M/F filters), Birthdays.
   ...[['aw-log', 'log'], ['aw-sys', 'sys'], ['aw-pc', 'pc']].map(([n, k]) => [n, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); await p.waitForTimeout(1500); await ev(p, `_awOpen('${k}')`); }]),
   ['connect', (p) => ev(p, "go('leaders')")],
-  ['birthdays', (p) => ev(p, "go('birthdays')")],
+  // The seed has no birthdays in range: give the cached students one each over the next 7 weeks, then re-render.
+  ['birthdays', async (p) => { await ev(p, "go('birthdays')"); await p.waitForTimeout(1500); await ev(p, "{ const t = new Date(); Cache.set('/students', (Cache.getStale('/students') || []).map((s, i) => { const d = new Date(t.getFullYear() - 13 - (i % 5), t.getMonth(), t.getDate() + 1 + (i * 2) % 50); return { ...s, dateOfBirth: d.toISOString().slice(0, 10) }; })); renderUpcomingBirthdays(); }"); }],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
   ['ld-ic', (p) => ev(p, "go('idchecks')")],
   ['ld-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); }],

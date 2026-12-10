@@ -41,7 +41,7 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 - master sha: 1c33cd2 (fix/ys-1210)
 - last ship: 2026-12-10 12:14 EAST
 - migration: 0073
-- SW version: ysc-v209
+- SW version: ysc-v210
 - promote: auto (Vercel promotes every master build); check /health after the build
 - pending branches: chore/ship docs/nov-debug feat/bday-b1 feat/bday-b2 fix/pool-txn-mode round-2026-12 ux17/bus 
 <!-- /live -->
