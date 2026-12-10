@@ -2084,6 +2084,17 @@ describe('Gate F1: the door toast does not cover a phone sheet', () => {
   });
 });
 
+describe('T10 a blocked re-order says so (code review)', () => {
+  it('busMove: reorderLimit gives the limit toast, a plain false keeps the Google wording', async () => {
+    for (const [res, want] of [[{ reordered: false, reorderLimit: true }, 'monthly routing limit reached'], [{ reordered: false }, 'Google could not be reached']] as const) {
+      const f = loadFns(['busMove'], `var BUS = { view: { riders: [] }, routeMin: {} }; var __t = ''; function toast(m) { __t = m; } function toastErr() {} function closeModal() {}
+        function _busClearRouteMin() {} async function _busSend() { return ${JSON.stringify(res)}; } function __toast() { return __t; }`, ['busMove', '__toast']);
+      await f.busMove('r1', 'v1');
+      expect(f.__toast()).toContain(want);
+    }
+  });
+});
+
 describe('T10 Map over the routing limit (thermo M1)', () => {
   it('a 429 shows the server message in the Map modal, escaped, not "Map unavailable"', async () => {
     const f = loadFns(['_busFetchMap', 'busMap'], `

@@ -196,11 +196,11 @@ export class InMemoryLinkRepository implements ILinkRepository {
     return out;
   }
 
-  /** Per item, in order: applyOutcome on the stored row, then write it. No await between read and write, so no guard needed. */
   private declined = new Set<string>(); // T13: link_declined_leaders
   async declinedLeaders(): Promise<string[]> { return [...this.declined]; }
   async setLeaderDeclined(personId: string, declined: boolean): Promise<void> { if (declined) this.declined.add(personId); else this.declined.delete(personId); }
 
+  /** Per item, in order: applyOutcome on the stored row, then write it. No await between read and write, so no guard needed. */
   async claimCreate(personId: string): Promise<boolean> {
     const c0 = this.created.get(personId);
     if (c0?.studentId && this.studentExists && !(await this.studentExists(c0.studentId)) && this.created.get(personId) === c0) this.created.delete(personId);
