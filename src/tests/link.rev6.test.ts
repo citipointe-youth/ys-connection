@@ -24,7 +24,7 @@ const T0 = '2026-10-01T00:00:00.000Z';
 const ADMIN_ID = u(1), DIR_ID = u(2), QUAD_ID = u(3), L_DANA = u(301), CONSOLE = u(601);
 const P_DNC = u(101), P_OK = u(102), P_UNK = u(103), P_OK2 = u(104);
 const FLOW = u(511), NP = u(512), STEP1 = u(521), STEP0 = u(522);
-const FR_DNC = u(501), FR_OK = u(502), FR_C_OK = u(503), FR_C_UNK = u(504), FR_C_OK2 = u(505);
+const FR_DNC = u(501), FR_OK = u(502), FR_C_OK = u(503), FR_C_UNK = u(504), FR_C_OK2 = u(505), FR_C_WAIT = u(506);
 const actor = (id: string, role: string, o: Partial<Actor> = {}): Actor =>
   ({ id, role: role as Actor['role'], displayName: `${role} login`, grade: null, quad: null, gender: null, leaderId: null, ...o });
 const ADMIN = actor(ADMIN_ID, 'admin'), OVERSIGHT = actor(DIR_ID, 'oversight'), QUAD = actor(QUAD_ID, 'quad', { quad: 'g79' });
@@ -34,7 +34,7 @@ const nid = () => u(++idn);
 const ALL = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live',
   removeFromFlowStep: 'live', consentLookup: 'live', consentFix: 'live', consentLink: 'live' } as const;
 
-async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object; hideUnmarkedPhones?: boolean } = {}) {
+async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object; hideUnmarkedPhones?: boolean; dnc?: unknown } = {}) {
   const link = new InMemoryLinkRepository({ now: () => NOW });
   const intake = new InMemoryLinkIntakeRepository(() => NOW);
   const settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository(), leaders = new InMemoryLeaderRepository();
@@ -57,9 +57,10 @@ async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object; hideUnma
     row(FR_C_OK, NP, NPN, STEP0, 'Step 0 - wait', P_OK, 'ok'),
     row(FR_C_UNK, NP, NPN, STEP0, 'Step 0 - wait', P_UNK, 'unknown'),
     row(FR_C_OK2, NP, NPN, STEP0, 'Step 0 - wait', P_OK2, 'ok'),
+    { ...row(FR_C_WAIT, NP, NPN, STEP0, 'Step 0 - wait', P_UNK, 'unknown'), due: '2026-10-19', name: 'Waiting Kid' }, // T20a: inside its consent week
   ], { takenAt: '2026-10-16T08:00:00.000Z', consoleId: CONSOLE });
   const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
-    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => NOW, intake });
+    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => NOW, intake, ...(o.dnc ? { dnc: o.dnc } : {}) } as never);
   const sync = makeSyncService({ link, settings, students, users, now: () => NOW });
   const claim = (max = 20, caps: Record<string, string> = ALL) => sync.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC',
     consoleVersion: '1', inWindow: false, pollSeconds: 60, capabilities: caps, max, leaseSeconds: 300, linkRev: 12 });
@@ -563,5 +564,25 @@ describe('rev 10: the consent Friday counts from the parent-texted date (R8); Ma
     for (const f of [FB, FC, FE]) expect(by(f)).toMatchObject({ marking: true });
     expect(by(FA)).toMatchObject({ marking: false });
     expect(h.oc(await h.one(ADMIN, done(FB, P_B)))).toBe('duplicate'); // a second tap with a new id never queues twice
+  });
+});
+
+describe('T20a: a New People person inside the consent week shows no number on /link/flows (same waiting rule as the Students list)', () => {
+  it('a quad login gets mobile null and the row is not hidden; admin and oversight keep it; the unmarked default is unchanged', async () => {
+    const h = await setup();
+    const mob = async (a: Actor, id: string) => (await h.svc.flows(a)).rows.find((r) => r.rowId === id)!.mobile;
+    expect(await mob(QUAD, FR_C_WAIT)).toBeNull();
+    for (const a of [ADMIN, OVERSIGHT]) expect(await mob(a, FR_C_WAIT)).toBe('0400000001');
+    expect(await mob(QUAD, FR_C_UNK)).toBe('0400000001'); // no due date: not waiting, hideUnmarkedPhones stays off
+    expect(await mob(QUAD, FR_OK)).toBe('0400000001');
+  });
+  it('a new person the dnc reads as waiting (an L5 record in its week) shows no number, whatever the flow row says', async () => {
+    const stub = { phonesFor: async () => true, contact: async () => ({ state: 'waiting' }) };
+    const h = await setup({ dnc: stub });
+    await h.link.replaceMirror('roster', [{ personId: P_UNK, firstName: 'Sample', lastName: 'Kid', gender: 'female', grade: 8, kind: 'student' }] as never,
+      { takenAt: '2026-10-16T08:30:00.000Z', consoleId: CONSOLE });
+    await h.link.setMatches([{ personId: P_UNK, studentId: u(77), match: 'manual' }]);
+    expect((await h.svc.flows(QUAD)).rows.find((r) => r.rowId === FR_C_UNK)!.mobile).toBeNull();
+    expect((await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === FR_C_UNK)!.mobile).toBe('0400000001');
   });
 });
