@@ -2843,6 +2843,8 @@ function _icOpenLeader(id) {
 function _icGifts() { return (_IC.data && _IC.data.gifts) || []; }
 // An unknown key still prints, as the raw key.
 function _icGiftName(key) { const g = _icGifts().find((x) => x.key === key); return g ? g.name : String(key); }
+// A gift-update note's picks as [label, keys] rows (10 Dec); a plain note gives none.
+function _icNoteGifts(c) { const a = (c && c.answers) || {}; return [['Primary', 'gifts01'], ['Secondary', 'gifts02'], ['Seeking', 'gifts03']].map(([t, k]) => [t, (a[k] || {}).picks || []]).filter((x) => x[1].length); }
 function _icPicksText(keys) { return (keys || []).map(_icGiftName).join(', '); }
 // Coloured tags for picked gift keys; an unknown key prints raw in the grey OTHER colour.
 function _icGiftTags(keys) {
@@ -2853,7 +2855,7 @@ function _icGiftTags(keys) {
 }
 // "Last time" for one question: the newest OTHER check (finished or not) where it was ticked, has a note or has gift picks.
 function _icLastTime(entries, currentId, qKey) {
-  const list = (entries || []).filter((e) => e.kind === 'check' && e.id !== currentId)
+  const list = (entries || []).filter((e) => (e.kind === 'check' || (e.content && e.content.answers)) && e.id !== currentId) // a gift-update note counts (10 Dec)
     .sort((a, b) => (b.heldOn || '').localeCompare(a.heldOn || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   for (const e of list) {
     const a = ((e.content || {}).answers || {})[qKey];
@@ -2869,13 +2871,14 @@ function _icLastLine(last) {
 // One entry's content in full (read only): a check's next-time notes first, then each asked question by section.
 function _icEntryBody(e, questions) {
   const c = e.content || {};
-  if (e.kind === 'note') return `<div style="white-space:pre-wrap">${esc(c.text || '')}</div>`;
+  if (e.kind === 'note') return _icNoteGifts(c).map(([t, k]) => `<div><span class="lk-d">${t}:</span> ${_icGiftTags(k)}</div>`).join('') + `<div style="white-space:pre-wrap">${esc(c.text || '')}</div>`;
   let h = (c.nextTime || '').trim() ? `<div class="lk-d" style="font-weight:600">Notes for next time</div><div style="white-space:pre-wrap;margin-bottom:var(--s3)">${esc(c.nextTime)}</div>` : '';
   const ans = c.answers || {};
   for (const sec of questions || []) {
-    const qs = sec.questions.filter((q) => ans[q.key] && _icAnswered(ans[q.key]));
-    if (!qs.length) continue;
+    const qs = sec.questions.filter((q) => ans[q.key] && _icAnswered(ans[q.key])), sn = String((c.sections || {})[sec.key] || '').trim();
+    if (!qs.length && !sn) continue;
     h += `<div class="lk-d" style="font-weight:600;margin-top:var(--s2)">${esc(_icSectionTitle(sec))}</div>`;
+    if (sn) h += `<div style="white-space:pre-wrap;margin:var(--s1) 0">${esc(sn)}</div>`;
     for (const q of qs) {
       const a = ans[q.key], picks = a.picks || [], noted = !!(a.note || '').trim();
       h += `<div style="margin:var(--s1) 0"><div>${esc(q.text)}</div>${picks.length ? '<div>' + _icGiftTags(picks) + '</div>' : ''}${noted || !picks.length ? `<div class="lk-d" style="white-space:pre-wrap">${noted ? esc(a.note) : 'Asked'}</div>` : ''}</div>`;
@@ -2887,7 +2890,7 @@ function _icEntryBody(e, questions) {
 function _icHistCard(e, qs, userId, open) {
   const own = e.mine || e.authorId === userId, id = esc(e.id);
   const pill = e.kind === 'check' && !e.finished ? `<span class="pill info">${own ? 'In progress' : 'In progress (' + esc(e.authorName) + ')'}</span>` : '';
-  return `<div class="card rc drop${open ? ' open' : ''}" id="ic-h-${id}"><div class="drop-head" style="display:flex;align-items:center;gap:var(--s2);cursor:pointer;${_IC_BTN}" onclick="_drop(${_icJs('ic-h-' + e.id)})"><span class="drop-chev">${icS('chevr')}</span><div style="flex:1;min-width:0"><div class="lk-nm">${esc(fmtDay(e.heldOn))} · ${e.kind === 'check' ? 'Check' : 'Note'}</div><div class="lk-d">${esc(e.authorName)}</div></div>${pill}</div>
+  return `<div class="card rc drop${open ? ' open' : ''}" id="ic-h-${id}"><div class="drop-head" style="display:flex;align-items:center;gap:var(--s2);cursor:pointer;${_IC_BTN}" onclick="_drop(${_icJs('ic-h-' + e.id)})"><span class="drop-chev">${icS('chevr')}</span><div style="flex:1;min-width:0"><div class="lk-nm">${esc(fmtDay(e.heldOn))} · ${e.kind === 'check' ? 'Check' : (e.content || {}).answers ? 'Gift update' : 'Note'}</div><div class="lk-d">${esc(e.authorName)}</div></div>${pill}</div>
     <div class="drop-body" style="margin-top:var(--s2)">${_icEntryBody(e, qs)}</div>
     <div class="rc-foot" style="display:flex;gap:var(--s2);justify-content:flex-end">${own ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_icEdit(${_icJs(e.id)})">Edit</button>` : ''}<button type="button" class="btn btn-secondary btn-sm" id="ic-del-${id}" onclick="_icDelete(${_icJs(e.id)})">Delete</button></div></div>`;
 }
@@ -3000,7 +3003,7 @@ function _icPick(qKey, giftKey) {
   _icTouch(ed); _icGiftPaintAll('ic-gc-' + qKey + '-' + giftKey);
 }
 // A check can be finished only once something is asked or noted: an untouched check is never stored as finished.
-function _icHasContent(c) { c = c || {}; return Object.values(c.answers || {}).some(_icAnswered) || !!String(c.nextTime || '').trim(); }
+function _icHasContent(c) { c = c || {}; return Object.values(c.answers || {}).some(_icAnswered) || !!String(c.nextTime || '').trim() || Object.values(c.sections || {}).some((v) => !!String(v || '').trim()); }
 function _icNew(kind) {
   _icLetGo();
   _IC.ed = _icEd({ id: _lkUuid(), kind, heldOn: _siteDay(Date.now()), isNew: true, content: kind === 'check' ? { answers: {}, nextTime: '' } : { text: '' } });
@@ -3034,9 +3037,11 @@ function _icStatusText(ed) {
 function _icEditHtml(st) {
   const c = st.content, ans = c.answers || {}, B = _IC_BTN;
   const status = `<div id="ic-status" class="lk-d" aria-live="polite" style="margin:var(--s3) 0">${esc(_icStatusText(st))}</div>`;
-  let h = `<div class="sh">${st.kind === 'note' ? 'Note' : 'ID check'} · ${esc(st.leaderName || '')}</div>
+  const gq = st.kind === 'note' && c.answers ? ((st.questions || []).find((x) => x.key === 'gifts') || { questions: [] }).questions.filter((q) => q.picks) : [];
+  let h = `<div class="sh">${st.kind === 'note' ? (c.answers ? 'Gift update' : 'Note') : 'ID check'} · ${esc(st.leaderName || '')}</div>
     <div class="fg"><label class="fl" for="ic-date">Date</label><input type="date" class="fi" id="ic-date" style="${B}" value="${esc(st.heldOn)}" onchange="_icSet('heldOn', this.value)"></div>`;
   if (st.kind === 'note') {
+    for (const q of gq) h += `<div class="fg"><div class="fl">${esc(q.text)}</div><div class="ic-gp" id="ic-gp-${esc(q.key)}" data-q="${esc(q.key)}">${_icGiftInner(q.key, ans, st.gpOpen === q.key, null)}</div></div>`;
     return h + `<div class="fg"><label class="fl" for="ic-text">Note</label><textarea class="ft" id="ic-text" rows="8" maxlength="8000" oninput="_icSet('text', this.value)">${esc(c.text || '')}</textarea></div>
       ${status}<button type="button" class="btn btn-primary" style="${B}" data-ce onclick="_icClose(this)">Done</button>`;
   }
@@ -3044,7 +3049,7 @@ function _icEditHtml(st) {
     // A retired question shows only on an older check that already answered it.
     const qs = sec.questions.filter((q) => !q.retired || (!st.isNew && _icAnswered(ans[q.key])));
     if (!qs.length) continue;
-    const open = qs.some((q) => _icAnswered(ans[q.key]));
+    const sn = ((c.sections || {})[sec.key]) || '', open = !!sn.trim() || qs.some((q) => _icAnswered(ans[q.key]));
     h += `<div class="card drop${open ? ' open' : ''}" id="ic-s-${esc(sec.key)}"><div class="drop-head" style="display:flex;align-items:center;gap:var(--s2);cursor:pointer;${B}" onclick="_drop(${_icJs('ic-s-' + sec.key)})"><span class="drop-chev">${icS('chevr')}</span><b>${esc(_icSectionTitle(sec))}</b></div><div class="drop-body">`;
     for (const q of qs) {
       const a = ans[q.key] || { asked: false, note: '' }, k = esc(q.key), last = _icLastTime(st.entries, st.id, q.key);
@@ -3057,6 +3062,8 @@ function _icEditHtml(st) {
         <div id="ic-q-${k}"${(a.note || '').trim() ? '' : ' hidden'}>${last && !q.picks ? `<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s2)">${esc(_icLastLine(last))}</div>` : ''}<textarea class="ft" rows="3" maxlength="4000" aria-label="Note" oninput="_icNote(${_icJs(q.key)}, this.value)">${esc(a.note || '')}</textarea></div>
       </div>`;
     }
+    // 10 Dec (Thomas): a general comment for the whole section, always open (no Asked tick, no fold).
+    h += `<div style="border-top:1px solid var(--line);padding:var(--s2) 0"><label class="fl" for="ic-sn-${esc(sec.key)}">General comments</label><textarea class="ft" id="ic-sn-${esc(sec.key)}" rows="2" maxlength="4000" oninput="_icSecNote(${_icJs(sec.key)}, this.value)">${esc(sn)}</textarea></div>`;
     h += '</div></div>';
   }
   return h + `<div class="fg"><label class="fl" for="ic-next">Notes for next time</label><textarea class="ft" id="ic-next" rows="4" maxlength="8000" oninput="_icSet('nextTime', this.value)">${esc(c.nextTime || '')}</textarea></div>
@@ -3068,7 +3075,7 @@ function renderIdCheckEdit() {
   if (!ed || ed.uid !== S.user.id || ed.done) { go(_IC.leaderId ? 'idcheck-leader' : 'idchecks'); return; }
   _icWire();
   const L = _IC.leader || {};
-  setApp(shell('<div data-ce-box>' + _icEditHtml(Object.assign({}, ed, { questions: (_IC.data || {}).questions || [], entries: L.entries || [], leaderName: L.leader ? L.leader.name : '' })) + '</div>'));
+  setApp(shell('<div data-ce-box>' + _icEditHtml(Object.assign({}, ed, { questions: (_IC.data || {}).questions || [], entries: L.entries || [], leaderName: L.leader ? L.leader.name : ed.leaderName || '' })) + '</div>'));
 }
 function _icTouch(ed) {
   ed.ver++; _icDraftSave(ed); if (!ed.finishing && !ed.done) _icSchedule(ed);
@@ -3080,6 +3087,7 @@ function _icSet(f, v) {
   if (f === 'heldOn') { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; ed.heldOn = v; } else ed.content[f] = v;
   _icTouch(ed);
 }
+function _icSecNote(k, v) { const ed = _IC.ed; if (!ed || ed.done) return; (ed.content.sections || (ed.content.sections = {}))[k] = v; _icTouch(ed); }
 function _icAns(ed, k) { return ed.content.answers[k] || (ed.content.answers[k] = { asked: false, note: '' }); }
 function _icAsk(k, on) {
   const ed = _IC.ed; if (!ed || ed.done) return;
@@ -3377,14 +3385,14 @@ function _icExportAnswered(entry, sections) {
   for (const sec of sections || []) {
     const qs = [];
     for (const q of sec.questions || []) { seen.add(q.key); if (asked(q.key)) qs.push({ key: q.key, text: q.text, note: String(a[q.key].note || '').trim(), picks: names(q.key) }); }
-    out.push({ sec, qs });
+    out.push({ sec, qs, sn: String(((entry.content && entry.content.sections) || {})[sec.key] || '').trim() });
   }
   for (const k of Object.keys(a)) {
     if (seen.has(k) || !asked(k)) continue;
     const home = out.find(o => o.sec.key === k.replace(/\d+$/, '')) || (out.push({ sec: { key: '', title: 'OTHER', subtitle: '', questions: [] }, qs: [] }), out[out.length - 1]);
     home.qs.push({ key: k, text: k, note: String(a[k].note || '').trim(), picks: names(k) });
   }
-  return out.filter(o => o.qs.length);
+  return out.filter(o => o.qs.length || o.sn);
 }
 function _icExportSorted(entries) {
   return [...(entries || [])].sort((x, y) => String(y.heldOn).localeCompare(String(x.heldOn)) || String(y.createdAt || '').localeCompare(String(x.createdAt || '')));
@@ -3393,10 +3401,11 @@ function _icExportText(leader, entries, sections) {
   const L = ['ID checks: ' + leader.name, 'Exported ' + fmtDay(_siteDay(Date.now())) + ' by ' + ((S.user && S.user.displayName) || ''), ''];
   for (const e of _icExportSorted(entries)) {
     const head = fmtDay(e.heldOn) + ', ' + e.authorName;
-    if (e.kind === 'note') { L.push('== Note, ' + head + ' ==', String((e.content && e.content.text) || ''), ''); continue; }
+    if (e.kind === 'note') { L.push('== ' + ((e.content || {}).answers ? 'Gift update' : 'Note') + ', ' + head + ' ==', ..._icNoteGifts(e.content).map(([t, k]) => t + ': ' + _icPicksText(k)), String((e.content && e.content.text) || ''), ''); continue; }
     L.push('== Check, ' + head + ' (' + (e.finished ? 'Finished' : 'In progress') + ') ==');
     for (const o of _icExportAnswered(e, sections)) {
       L.push(_icSectionTitle(o.sec));
+      if (o.sn) L.push('General comments:', ...o.sn.split('\n').map(s => '  ' + s));
       for (const q of o.qs) { L.push('- ' + q.text + ' [Asked]'); if (q.picks.length) L.push('  Gifts: ' + q.picks.join(', ')); if (q.note) L.push(...q.note.split('\n').map(s => '  ' + s)); }
     }
     const nt = String((e.content && e.content.nextTime) || '').trim();
@@ -3408,9 +3417,9 @@ function _icExportText(leader, entries, sections) {
 function _icExportRows(leader, entries, sections) {
   const rows = [['Date', 'Kind', 'Status', 'Author', 'Section', 'Question', 'Asked', 'Note']];
   for (const e of _icExportSorted(entries)) {
-    if (e.kind === 'note') { rows.push([e.heldOn, 'Note', '', e.authorName, '', '', '', String((e.content && e.content.text) || '')]); continue; }
+    if (e.kind === 'note') { rows.push([e.heldOn, (e.content || {}).answers ? 'Gift update' : 'Note', '', e.authorName, '', '', '', _icNoteGifts(e.content).map(([t, k]) => t + ': ' + _icPicksText(k) + '\n').join('') + String((e.content && e.content.text) || '')]); continue; }
     const st = e.finished ? 'Finished' : 'In progress';
-    for (const o of _icExportAnswered(e, sections)) for (const q of o.qs) rows.push([e.heldOn, 'Check', st, e.authorName, o.sec.title, q.text, 'Yes', (q.picks.length ? 'Gifts: ' + q.picks.join(', ') + (q.note ? '\n' : '') : '') + q.note]);
+    for (const o of _icExportAnswered(e, sections)) for (const q of (o.sn ? [{ text: 'General comments', note: o.sn, picks: [] }] : []).concat(o.qs)) rows.push([e.heldOn, 'Check', st, e.authorName, o.sec.title, q.text, q.key ? 'Yes' : '', (q.picks.length ? 'Gifts: ' + q.picks.join(', ') + (q.note ? '\n' : '') : '') + q.note]);
     const nt = String((e.content && e.content.nextTime) || '').trim();
     if (nt) rows.push([e.heldOn, 'Check', st, e.authorName, '', 'Notes for next time', '', nt]);
   }
@@ -3502,6 +3511,18 @@ function _icGiftBy(kind, id) {
   _icGiftPaint();
 }
 function _icGiftClear() { _IC.gf.by = null; _icGiftPaint(); }
+// 10 Dec (Thomas): a quick gift update between ID checks = a note holding the leader's current picks (to edit) and a note.
+// Saving it makes it the newest gift source for the Gifts tab; Done goes back here. Notes stay tick-only.
+async function _icGiftUpdate(id) {
+  const l = ((_IC.ov && _IC.ov.leaders) || []).find((x) => x.id === id);
+  if (!l || !l.ticked) { toast(S.user && S.user.role === 'admin' ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick for you. Ask the admin.'); return; }
+  try { if (!_IC.data) _IC.data = await _icGet('/id-checks'); } catch (e) { toastErr(e.message || 'Could not load'); return; }
+  const p = ((_IC.gfd && _IC.gfd.leaders) || []).find((g) => g.leaderId === id) || {}, answers = {};
+  [['gifts01', p.primary], ['gifts02', p.secondary], ['gifts03', p.seeking]].forEach(([k, v]) => { if (v && v.length) answers[k] = { asked: true, note: '', picks: v.slice() }; });
+  _icLetGo(); _IC.leaderId = id; _IC.leader = null;
+  _IC.ed = _icEd({ id: _lkUuid(), kind: 'note', heldOn: _siteDay(Date.now()), isNew: true, leaderName: l.name, content: { text: '', answers } });
+  go('idcheck-edit');
+}
 function _icGiftsHtml(d) {
   const gifts = (d && d.gifts) || [], all = _icGiftJoin(_IC.ov && _IC.ov.leaders, d && d.leaders, _IC.group), by = _IC.gf.by;
   if (!all.length) return '<div class="card lk-d">' + (_isQO() ? 'No leaders are ticked for you yet. Ask the admin.' : _IC.group === 'all' ? 'No leaders yet.' : 'No leaders in this group.') + '</div>';
@@ -3509,7 +3530,8 @@ function _icGiftsHtml(d) {
   let h = '<div class="ic-lgd"><span>' + _icGiftSvg('p', false, 'other', '') + ' Primary</span><span>' + _icGiftSvg('s', false, 'other', '') + ' Secondary</span><span>' + _icGiftSvg('k', false, 'other', '') + ' Seeking</span><span>' + _icGiftSvg('p', true, 'other', '') + ' Has it, seeking more</span></div>';
   if (by) {
     const name = by.kind === 'leader' ? (((_IC.ov && _IC.ov.leaders) || []).find((r) => r.id === by.id) || {}).name : by.kind === 'gift' ? (gifts.find((g) => g.key === by.id) || {}).name : (GROUPS.find((x) => x[0] === by.id) || [])[1];
-    h += '<div class="ic-gby"><button type="button" class="btn btn-secondary btn-sm" onclick="_icGiftClear()">Showing: ' + esc(name || '') + ' \u2715</button></div>';
+    h += '<div class="ic-gby"><button type="button" class="btn btn-secondary btn-sm" onclick="_icGiftClear()">Showing: ' + esc(name || '') + ' \u2715</button>'
+      + (by.kind === 'leader' ? ' <button type="button" class="btn btn-primary btn-sm" onclick="_icGiftUpdate(' + _icJs(by.id) + ')">Add / edit gifts</button>' : '') + '</div>';
   }
   if (!v.rows.length) return h + '<div class="card lk-d">Nobody matches this view.</div>';
   let t = '<thead><tr><th></th>';
@@ -3520,7 +3542,7 @@ function _icGiftsHtml(d) {
   t += '</tr><tr><th>Leader</th>' + v.cols.map((g) => '<th class="ic-gt"><button type="button" class="ic-th ic-c-' + g.group + '" onclick="_icGiftBy(' + _icJs('gift') + ', ' + _icJs(g.key) + ')">' + esc(g.name) + '</button></th>').join('') + '</tr></thead><tbody>';
   for (const r of v.rows) {
     const cls = !r.p ? ' class="ic-na"' : by && by.kind === 'leader' && by.id === r.id ? ' class="ic-hl"' : '';
-    t += '<tr' + cls + '><td>' + (r.p ? '<button type="button" class="lk-nm rc-go ic-nm" onclick="_icGiftBy(' + _icJs('leader') + ', ' + _icJs(r.id) + ')">' + esc(r.name) + '</button>' : '<span class="ic-nm">' + esc(r.name) + '</span>')
+    t += '<tr' + cls + '><td>' + '<button type="button" class="lk-nm rc-go ic-nm" onclick="_icGiftBy(' + _icJs('leader') + ', ' + _icJs(r.id) + ')">' + esc(r.name) + '</button>'
       + '</td>' + v.cols.map((g) => '<td>' + _icGiftMark(r.p, g.key) + '</td>').join('') + '</tr>';
   }
   t += '</tbody><tfoot><tr><td>Held (primary + secondary)</td>' + v.cols.map((g) => '<td>' + held[g.key] + '</td>').join('') + '</tr></tfoot>';
@@ -19500,7 +19522,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v211';
+const BUILD = 'ysc-v212';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

@@ -36,12 +36,18 @@ const picksOk = (answers: Record<string, z.infer<typeof Answer>>): boolean => {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/; // lower-case only: Postgres prints uuids lower-case and the content AAD is bound to the id string
 const Uuid = z.string().regex(UUID_RE);
 const Base = { leaderId: Uuid, heldOn: day, finished: z.boolean() };
+const SECTION_KEYS: ReadonlySet<string> = new Set(ID_CHECK_SECTIONS.map((s) => s.key));
 const UpsertSchema = z.discriminatedUnion('kind', [
   z.object({ ...Base, kind: z.literal('check'), content: z.object({
     answers: z.record(z.string().refine((k) => ID_CHECK_KEYS.has(k), 'Unknown question'), Answer),
     nextTime: z.string().max(8000),
+    sections: z.record(z.string().refine((k) => SECTION_KEYS.has(k), 'Invalid'), z.string().max(4000)).optional(), // 10 Dec: one comment per section
   }).strict().refine((c) => picksOk(c.answers), 'Invalid') }),
-  z.object({ ...Base, kind: z.literal('note'), content: z.object({ text: z.string().max(8000) }).strict() }),
+  // 10 Dec: a gift update between checks = a note that may carry picks on the three gift questions (nothing else).
+  z.object({ ...Base, kind: z.literal('note'), content: z.object({
+    text: z.string().max(8000),
+    answers: z.record(z.string().refine((k) => GIFT_QUESTION_KEYS.includes(k), 'Invalid'), Answer).optional(),
+  }).strict().refine((c) => !c.answers || picksOk(c.answers), 'Invalid') }),
 ]);
 const AccessSchema = z.object({ userId: Uuid, leaderIds: z.array(Uuid).min(1).max(500), on: z.boolean() });
 const NameSchema = z.object({ name: z.string().max(200) });

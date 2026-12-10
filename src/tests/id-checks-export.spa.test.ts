@@ -180,3 +180,20 @@ describe('gift picks in the export (A7)', () => {
     expect(out[0].qs[0].picks).toEqual(['Helps / serving']);
   });
 });
+
+describe('section comments and gift updates in the export (10 Dec)', () => {
+  const sec = { id: 'e4', leaderId: 'l1', kind: 'check', heldOn: '2026-10-25', finished: true, authorName: 'Oversight One', createdAt: '2026-10-25T01:00:00Z',
+    content: { answers: {}, nextTime: '', sections: { faith: 'General faith word' } } };
+  const gup = { id: 'e5', leaderId: 'l1', kind: 'note', heldOn: '2026-10-26', finished: false, authorName: 'Oversight One', createdAt: '2026-10-26T01:00:00Z',
+    content: { text: 'Quick update', answers: { gifts01: { asked: true, note: '', picks: ['helps'] } } } };
+  it('text: the section comment under its section; a gift update with its picks', () => {
+    const t = fns()._icExportText(LEADER, [sec, gup], ID_CHECK_SECTIONS);
+    expect(t).toContain('General comments:\n  General faith word');
+    expect(t).toContain('== Gift update, D:2026-10-26, Oversight One ==\nPrimary: Helps / serving\nQuick update');
+  });
+  it('rows: a General comments row; a Gift update row', () => {
+    const r = fns()._icExportRows(LEADER, [sec, gup], ID_CHECK_SECTIONS);
+    expect(r).toContainEqual(['2026-10-25', 'Check', 'Finished', 'Oversight One', expect.any(String), 'General comments', '', 'General faith word']);
+    expect(r).toContainEqual(['2026-10-26', 'Gift update', '', 'Oversight One', '', '', '', 'Primary: Helps / serving\nQuick update']);
+  });
+});

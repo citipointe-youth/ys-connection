@@ -7,7 +7,7 @@ import { ID_CHECK_SECTIONS } from '../core/id-check-questions';
 
 const HTML = loadIndexHtml();
 const FNS = ['esc', '_icJs', '_icDraftDropIf', '_icLetGo', '_icWaitFlying', '_icSectionTitle', '_icLastTime', '_icMine', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icEd', '_icAnswered', '_icHasContent',
-  '_icNew', '_icEdit', '_autosaveLine', '_icStatusText', '_icEditHtml', 'renderIdCheckEdit', '_icTouch', '_icSet', '_icAns', '_icAsk', '_icNote', '_icSchedule',
+  '_icNew', '_icEdit', '_autosaveLine', '_icStatusText', '_icEditHtml', 'renderIdCheckEdit', '_icTouch', '_icSet', '_icAns', '_icSecNote', '_icGiftUpdate', '_icAsk', '_icNote', '_icSchedule',
   '_icPaint', '_icFlush', '_icPick', '_icGiftOpen', '_icGiftInner', '_icGiftPaintAll', '_icGiftName', '_icGifts', '_icPicksText', '_icLastLine', '_icGiftGrp', '_icGiftTags', '_icFinish', '_icClose', '_icWire', '_icResendDrafts', '_icClearLocal', '_icLogout', '_logoutLostText'];
 const CONSTS = ['_IC', '_IC_BTN', '_IC_BACKOFF', '_IC_GIFTQ'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
@@ -640,5 +640,42 @@ describe('T1: ticking Asked opens the note box', () => {
     t.f._icAsk('faith01', false);
     expect([box.hidden, focused]).toEqual([false, 2]);
     expect(t.f._IC.ed.content.answers.faith01.asked).toBe(false);
+  });
+});
+
+// 10 Dec (Thomas): a general comment per section, and a gift update (note + picks) from the Gifts tab.
+describe('section comments and gift updates', () => {
+  it('every section ends with an open General comments box; typing saves it under content.sections and enables Finish', async () => {
+    const t = setup();
+    t.f._icNew('check'); t.f.renderIdCheckEdit();
+    expect(t.html()).toContain('id="ic-sn-faith"');
+    expect(t.f._icHasContent(t.f._IC.ed.content)).toBe(false);
+    t.f._icSecNote('faith', 'All good overall');
+    expect(t.f._icHasContent(t.f._IC.ed.content)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(t.puts[0]!.body.content).toMatchObject({ answers: {}, sections: { faith: 'All good overall' } });
+  });
+  it('a section with only a comment opens folded open on resume', () => {
+    const t = setup();
+    t.f._icNew('check'); t.f._IC.ed.content.sections = { faith: 'x' };
+    t.f.renderIdCheckEdit();
+    expect(t.html()).toContain('class="card drop open" id="ic-s-faith"');
+  });
+  it('Add / edit gifts: refused when not ticked; ticked opens a gift-update note prefilled with the current picks', async () => {
+    const t = setup();
+    t.f._IC.ov = { leaders: [{ id: 'l2', name: 'Gina Sample', ticked: false }, { id: 'l3', name: 'Rae Codeman', ticked: true }] };
+    t.f._IC.gfd = { leaders: [{ leaderId: 'l3', primary: [GIFTS[0]!.key], secondary: [], seeking: [GIFTS[2]!.key] }] };
+    await t.f._icGiftUpdate('l2');
+    expect(t.toasts).toHaveLength(1); expect(t.pages).toEqual([]);
+    await t.f._icGiftUpdate('l3');
+    expect(t.pages).toEqual(['idcheck-edit']);
+    expect(t.f._IC.leaderId).toBe('l3');
+    expect(t.f._IC.ed).toMatchObject({ kind: 'note', leaderName: 'Rae Codeman', content: { text: '', answers: { gifts01: { picks: [GIFTS[0]!.key] }, gifts03: { picks: [GIFTS[2]!.key] } } } });
+    t.f._IC.data = { questions: ID_CHECK_SECTIONS, gifts: GIFTS };
+    t.f.renderIdCheckEdit();
+    expect(t.html()).toContain('Gift update');
+    expect(t.html()).toContain('Rae Codeman');
+    expect(t.html()).toContain('data-q="gifts02"');
+    expect(t.html()).not.toContain('ic-sn-');
   });
 });
