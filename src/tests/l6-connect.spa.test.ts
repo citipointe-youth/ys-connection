@@ -1,20 +1,20 @@
 // L6 T15 (AD-Q10, AD-X4 SPA): the January leader-grades banner and the Elvanto leaders missing from YS.
 import { describe, expect, it } from 'vitest';
-import { loadFns } from './helpers/extract-fn';
+import { loadFns, extractFn, loadIndexHtml } from './helpers/extract-fn';
 
 const JAN = Date.UTC(2027, 0, 15, 2), FEB = Date.UTC(2027, 1, 1, 2);
 function mk(role: string, store: Record<string, string> = {}) {
   (globalThis as any).__l6store = store;
-  return loadFns(['_newYearBanner', '_nybClose', '_missingLeadersHtml', '_missingLeaderAdd', '_loadMissingLeaders', '_missingLeaderDecline', '_missingToggleDeclined'], `
+  return loadFns(['_newYearBanner', '_nybClose', '_missingLeadersHtml', '_missingLeaderAdd', '_loadMissingLeaders', '_missingLeaderDecline', '_missingWhy', '_lkAdmDeclHtml', '_lkAdmLoadDecl', '_lkAdmUndecline'], `
     var S = { user: { role: '${role}' }, settings: { ministryConfig: { structure: { timeZone: 'Australia/Brisbane' }, modules: { liveLink: true } } } };
     var localStorage = { getItem: (k) => globalThis.__l6store[k] ?? null, setItem: (k, v) => { globalThis.__l6store[k] = v; } };
     var esc = (s) => String(s); function _icJs(v) { return esc(JSON.stringify(String(v))); } var _aS = { missing: null }; var __calls = [], __add = 0;
-    function _lkUuid() { return 'u1'; } function showAddLeader() { __add++; } function renderConnectView() {} function toast() {}
+    function _lkUuid() { return 'u1'; } function showAddLeader() { __add++; } function renderConnectView() {} function L(k) { return k === 'smallGroup' ? 'Lifegroup' : k; } function fmtDay(v) { return 'Fri ' + v; } var drawn = {}; function _lkAdmDraw(id, h) { drawn[id] = h; } function toast() {}
     var Cache = { del() {} }; async function renderConnect() {}
-    var API = { get: async (p) => { __calls.push(['GET', p]); return { rows: [{ personId: 'p1', firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 9 }, { personId: 'p2', firstName: 'Kim', lastName: 'Sample', gender: 'female', grade: null }], more: 0, declined: globalThis.__l6dec || [] }; },
+    var API = { fresh: async (p) => { __calls.push(['FRESH', p]); return { rows: [], more: 0, declined: globalThis.__l6dec || [] }; }, get: async (p) => { __calls.push(['GET', p]); return { rows: [{ personId: 'p1', firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 9, seen: { noGrade: false, flow: true, group: 'leader', checkin: null, category: null } }, { personId: 'p2', firstName: 'Kim', lastName: 'Sample', gender: 'female', grade: null, seen: { noGrade: true, flow: false, group: null, checkin: null, category: null } }], more: 0, declined: globalThis.__l6dec || [] }; },
       post: async (p, b) => { __calls.push(['POST', p, b]); return {}; } };
     function __st() { return { calls: __calls, add: __add, aS: _aS }; }`,
-  ['_newYearBanner', '_nybClose', '_missingLeadersHtml', '_missingLeaderAdd', '_loadMissingLeaders', '_missingLeaderDecline', '_missingToggleDeclined', '__st']);
+  ['_newYearBanner', '_nybClose', '_missingLeadersHtml', '_missingLeaderAdd', '_loadMissingLeaders', '_missingLeaderDecline', '_missingWhy', '_lkAdmDeclHtml', '_lkAdmLoadDecl', '_lkAdmUndecline', '__st']);
 }
 
 describe('L6 January banner', () => {
@@ -102,19 +102,26 @@ describe('T13 Decline an Elvanto leader', () => {
     expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/link/admin/leaders-missing/p1', { declined: true }]);
     expect(await f._missingLeaderDecline('gone', true)).toBe(false);
   });
-  it('Show declined (N) lists them with Undo; Undo posts declined false', async () => {
+  it('Connect has no Show declined and no "all handled" card: declined rows are not drawn there', async () => {
     (globalThis as any).__l6dec = DEC;
     try {
       const f = mk('admin'); await f._loadMissingLeaders();
-      expect(f._missingLeadersHtml()).toContain('Show declined (1)');
-      expect(f._missingLeadersHtml()).not.toContain('Sam Dummyton');
-      f._missingToggleDeclined();
       const h = f._missingLeadersHtml();
-      expect(h).toContain('Hide declined (1)');
+      expect(h).not.toContain('declined');
+      expect(h).not.toContain('Sam Dummyton');
+    } finally { delete (globalThis as any).__l6dec; }
+  });
+  it('Admin > Elvanto link: Declined Elvanto leaders (N) with Undo; Undo posts declined false and re-reads the list', async () => {
+    (globalThis as any).__l6dec = DEC;
+    try {
+      const f = mk('admin');
+      const h = f._lkAdmDeclHtml(DEC);
+      expect(h).toContain('Declined Elvanto leaders (1)');
       expect(h).toContain('Sam Dummyton');
-      expect(h).toContain('_missingLeaderDecline("p9", false))">Undo</button>');
-      await f._missingLeaderDecline('p9', false);
-      expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/link/admin/leaders-missing/p9', { declined: false }]);
+      expect(h).toContain('_lkAdmUndecline("p9"))">Undo</button>');
+      expect(f._lkAdmDeclHtml([])).toBe('');
+      await f._lkAdmUndecline('p9');
+      expect(f.__st().calls).toEqual([['POST', '/link/admin/leaders-missing/p9', { declined: false }], ['FRESH', '/link/admin/leaders-missing']]);
     } finally { delete (globalThis as any).__l6dec; }
   });
   it('the fold keeps its open state across the redraw that Decline and Show declined cause', async () => {
@@ -124,13 +131,32 @@ describe('T13 Decline an Elvanto leader', () => {
     f.__st().aS.mlOpen = true;
     expect(f._missingLeadersHtml()).toMatch(/<details[^>]* open>/);
   });
-  it('nobody missing but some declined: a slim line with Show declined, no fold', async () => {
+  it('only declined rows left: Connect draws nothing at all', async () => {
     const f = mk('admin'); await f._loadMissingLeaders();
     f.__st().aS.missing = { rows: [], more: 0, declined: DEC };
-    const h = f._missingLeadersHtml();
-    expect(h).not.toContain('<details');
-    expect(h).toContain('Show declined (1)');
-    f.__st().aS.missing = { rows: [], more: 0, declined: [] };
     expect(f._missingLeadersHtml()).toBe('');
+  });
+  it('each name carries a grey reason line from the server seen block', async () => {
+    const f = mk('admin'); await f._loadMissingLeaders();
+    const h = f._missingLeadersHtml();
+    expect(h).toContain('in Flows · leads a Lifegroup');
+    expect(h).toContain('No grade in Elvanto · From Elvanto&#39;s youth check-ins'.replace('&#39;', "'"));
+    expect(f._missingWhy({ seen: { noGrade: true, flow: false, group: 'member', checkin: '2026-12-04', category: 'Visitor' } }))
+      .toBe('No grade in Elvanto · in a Lifegroup · last check-in Fri 2026-12-04 · Category: Visitor');
+  });
+});
+
+describe('Connect filters and Upcoming Birthdays layout (10 Dec)', () => {
+  it('M / F chips share the grade chip row, and search + chips sit in one sticky block', () => {
+    const fn = extractFn(loadIndexHtml(), 'renderConnectView');
+    expect(fn).toContain('class="lk-sticky cs-sticky"');
+    expect(fn).toContain('<div class="filter-row cs-fr" role="group" aria-label="Filter by grade and gender">${gChips}${dChips}</div>');
+    expect(fn).toContain("g === 'male' ? 'M' : 'F'");
+    expect(fn).not.toContain('Gender:');
+  });
+  it('a birthday is one tight row: name, Turns N and the date on line 1; leader and mobile on line 2', () => {
+    const fn = extractFn(loadIndexHtml(), 'renderUpcomingBirthdays');
+    expect(fn).toMatch(/class="bd-1"[^]*Turns \$\{turns\}[^]*bd-d[^]*class="bd-2"[^]*No leader connected[^]*Mobile:/);
+    expect(fn).not.toContain('class="li"');
   });
 });

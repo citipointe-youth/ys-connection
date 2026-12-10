@@ -241,7 +241,10 @@ export interface TonightRow { id: string; type: ActionType; status: Status; name
 /** problems = refused, unclear, or still waiting (pending / claimed) after 15 minutes; at most 50, the rest counted in `more`. */
 export interface TonightGroup { n: number; problems: TonightRow[]; more: number }
 export interface TonightView { checkins: TonightGroup; reports: TonightGroup; flows: TonightGroup }
-export interface MissingLeader { personId: string; firstName: string; lastName: string; gender: string | null; grade: number | null }
+/** `seen` = why this person reads as a leader, from what YS holds: no grade, in a pushed Flows row, in a Lifegroup (as leader or member),
+ *  the latest check-in in the pushed services window (null = none there; the console keeps the 182-day history), the People Category. */
+export interface MissingLeaderSeen { noGrade: boolean; flow: boolean; group: 'leader' | 'member' | null; checkin: string | null; category: string | null }
+export interface MissingLeader { personId: string; firstName: string; lastName: string; gender: string | null; grade: number | null; seen: MissingLeaderSeen }
 const TONIGHT_TYPES = { checkins: ['checkIn', 'checkOut', 'firstTimerCheckIn'], reports: ['submitReport', 'editReport'],
   flows: ['completeStep', 'reassignStep', 'removeFromFlowStep'] } as const satisfies Record<string, readonly ActionType[]>;
 const TONIGHT_WAIT_MS = 15 * 60_000;
@@ -1528,7 +1531,14 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
       const hidden = new Set(await d.link.declinedLeaders()); // T13: Decline = hidden for good, kept server-side
       const miss = all.filter((r) => !hidden.has(r.personId));
-      const row = (r: (typeof all)[number]) => ({ personId: r.personId, firstName: r.firstName, lastName: r.lastName, gender: r.gender, grade: r.grade });
+      const [flows, groups, services] = await Promise.all([d.link.flows(), d.link.groups(), d.link.services()]);
+      const inFlow = new Set(flows.map((f) => f.personId));
+      const grp = new Map<string, 'leader' | 'member'>();
+      for (const g of groups) for (const m of g.members) if (m.leader || !grp.has(m.personId)) grp.set(m.personId, m.leader ? 'leader' : 'member');
+      const lastIn = new Map<string, string>();
+      for (const sv of services) for (const c of sv.checkedIn) if (sv.ymd > (lastIn.get(c.personId) ?? '')) lastIn.set(c.personId, sv.ymd);
+      const row = (r: (typeof all)[number]): MissingLeader => ({ personId: r.personId, firstName: r.firstName, lastName: r.lastName, gender: r.gender, grade: r.grade,
+        seen: { noGrade: r.grade == null, flow: inFlow.has(r.personId), group: grp.get(r.personId) ?? null, checkin: lastIn.get(r.personId) ?? null, category: r.category ?? null } });
       return { rows: miss.slice(0, L6_CAP).map(row), more: Math.max(0, miss.length - L6_CAP),
         declined: all.filter((r) => hidden.has(r.personId)).slice(0, L6_CAP).map(row) };
     },
