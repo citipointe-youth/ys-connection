@@ -646,7 +646,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   label[style*="flex"]:has(> input[type=checkbox]){min-height:44px;align-items:center} /* tick rows (Add Account grades, Youth Setup): the whole row is the tap target */
 }
 .ph-num{background:none;border:0;padding:0;font:inherit;color:var(--accent-press);font-weight:700;cursor:pointer;text-decoration:none} /* L3 LT-B4: phone number button, looks like the old link */
-@media(pointer:coarse){.ph-num{min-height:44px}}
+@media(pointer:coarse){.ph-num{min-height:44px}.fu-row .ph-num{min-height:32px}} /* T3: follow-up rows ~20% shorter (the 44px number button drove the row height) */
 /* L3 LT-B1: the desk nav wraps (no sideways scroll); 44 px on touch, hidden while the keyboard is up. */
 @media(pointer:coarse) and (min-width:1024px){.desk-nav>button{min-height:44px}html.kb .desk-nav{display:none}}
 @media(max-width:599.98px){
@@ -5048,9 +5048,16 @@ function _hGradeMini(label, studs, avgWk) {
     </div>
   </div>`;
 }
+// T2: a quad's lifegroups as one flat list: short name, "seen · weekly" (grades in the quad's order).
+function _hLgFlatRows(q, grades) {
+  const lgs = [];
+  for (const gr of grades) { const g = (q.grades || []).find(x => x.grade === gr); if (g) for (const lg of (g.lifegroups || [])) lgs.push(lg); }
+  if (!lgs.length) return `<div style="padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-12);color:var(--ink-3)">No lifegroups ran this term</div>`;
+  return lgs.map(lg => `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:0;font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${esc(lgDisplayName(lg.name))}</div><span style="font-size:var(--f-12);color:var(--ink-2);white-space:nowrap">${lg.current.uniqueAttenders} seen · ${lg.current.avgPerWeek} weekly</span></div>`).join('');
+}
 function _hAttTile(label, studs, avgWk, opts) {
   opts = opts || {};
-  const svcUniq = studs.filter(s => s.svcAttended > 0).length;
+  const svcUniq = opts.seen != null ? opts.seen : studs.filter(s => s.svcAttended > 0).length; // T2: the lifegroup tiles pass their own Seen
   const grpUniq = studs.filter(s => s.grpAttended > 0).length;
   // Group average = individuals from this scope attending a lifegroup each week
   // (weekly), supplied from /lifegroups/stats; falls back to 0 if absent.
@@ -5058,23 +5065,23 @@ function _hAttTile(label, studs, avgWk, opts) {
   const drop = !!opts.dropId;
   const borderStyle = opts.borderColor ? `--qc:${opts.borderColor};` : '';   // L3 DS-Q9: the quad colour is the title dot, not a stripe
   const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-2);font-weight:800">›</span>` : '';
-  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
+  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
     + `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center${opts.hideLifegroupRow ? '' : ';margin-bottom:3px'}">
-    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('service')}</div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${svcUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${avgWk}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);min-width:64px">${esc(opts.rowLabel || L('service'))}</div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${svcUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${avgWk}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
   </div>`
     + (opts.hideLifegroupRow ? '' : `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center">
     <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('smallGroupPlural')}</div>
-    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${grpUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
-    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${grpAvg}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${grpUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${grpAvg}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
   </div>`);
   if (drop) {
-    return `<div class="qcard drop" id="${opts.dropId}" style="padding:11px;${borderStyle}">`
+    return `<div class="qcard drop" id="${opts.dropId}" style="padding:7px 9px;${borderStyle}">`
       + `<div class="drop-head" style="cursor:pointer" onclick="_drop('${opts.dropId}')">${inner}</div>`
-      + `<div class="drop-body" style="margin-top:8px">${opts.gradeRows || ''}</div></div>`;
+      + `<div class="drop-body" style="margin-top:6px">${opts.gradeRows || ''}</div></div>`;
   }
-  return `<div class="qcard" style="padding:11px;${borderStyle}">${inner}</div>`;
+  return `<div class="qcard" style="padding:7px 9px;${borderStyle}">${inner}</div>`;
 }
 
 // /connections is only needed by the admin/oversight "Connection by Grade" bars
@@ -5173,7 +5180,7 @@ function _scopedWeeklyBirthdays(students) {
   const today = new Date();
   return students
     .filter(s => _hasAttended(s) && _isBirthdayInWeek(s.dateOfBirth, today))
-    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, parentName: s.parentName, dnc: !!s.dnc }))
+    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, parentName: s.parentName, grade: s.grade, dnc: !!s.dnc }))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
 function _revalidateHome() {
@@ -5390,8 +5397,9 @@ async function _renderHomeInner(stale, fromCache) {
       + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
   }
   body += `</div>`;
-  /*NEWP-HOOK*/ body += '<div id="np-slot"></div>' + _busNewPeopleCard();
-  body += _attnSlot(u);
+  // T5: tiles row, Follow Up, New people, Needs attention, then the rest (quad: Birthdays, Attendance, Connection; admin: Connection, Youth/Lifegroups by quad).
+  /*NEWP-HOOK*/ const np = '<div id="np-slot"></div>' + _busNewPeopleCard();
+  const attn = _attnSlot(u);
   /*BUS-HOOK*/ body += _homeTilesRow(u);
 
   if (stats && u.role === 'admin' && stats.ministryTotal === 0) {
@@ -5404,14 +5412,24 @@ async function _renderHomeInner(stale, fromCache) {
   }
   const followup = '<div id="home-flows"></div><div id="home-followup"></div>';
   const connTip = helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.');
+  // Admin/oversight keep their quick tiles (HC-X2 takes them off the quad Home only), straight under the tiles row.
+  if (!quad && stats && wide) {
+    const qa = _homeTiles(u);
+    if (qa.length) {
+      body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
+      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+      body += '</div>';
+    }
+  }
+  if (!quad) body += followup + np + attn;
   if (quad) {
-    // HC-X2: Follow Up comes up; from 1024 it sits left of Attendance by grade and Birthdays (Y-?5 B).
+    // T5: one column on a phone = Follow Up, New people, Needs attention, Birthdays, Attendance by grade; from 1024 the left column holds the first three, the right the last two (Y-?5 B).
     const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
     const bdays = _scopedWeeklyBirthdays(sc);
-    body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
-      + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
+    body += `<div class="home-grid"><div>${followup}${np}${attn}</div><div>`
+      + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', null, true)}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
-      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div></div></div>`;
+      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
     if (_cohorted() && vg.length) {
       body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
@@ -5426,13 +5444,6 @@ async function _renderHomeInner(stale, fromCache) {
       body += '</div>';
     }
   } else if (stats && wide) {
-    // Admin/oversight keep their quick tiles (HC-X2 takes them off the quad Home only).
-    const qa = _homeTiles(u);
-    if (qa.length) {
-      body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
-      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
-      body += '</div>';
-    }
     // Admin/oversight: Connection by grade (girls left, boys right; only students seen this term or last count).
     const grades = _gradeList().filter(gr => sc.some(s => s.grade === gr));
     if (_cohorted() && grades.length) {
@@ -5457,7 +5468,7 @@ async function _renderHomeInner(stale, fromCache) {
     // Youth by group: tap a group for its per-grade rows (youth only; lifegroups have their own section below).
     const vq = (stats.byQuad || []).filter(q => q.totalStudents > 0);
     if (vq.length) {
-      body += '<div class="sh">' + L('service') + ' by group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
+      body += '<div class="sh">' + L('service') + ' by quad</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
       for (const q of vq) {
         const qStud = sc.filter(s => s.quad === q.quad);
         if (gs && !qStud.length) continue; // review-L4 #4: a grade pick shows only the groups that hold it
@@ -5473,27 +5484,16 @@ async function _renderHomeInner(stale, fromCache) {
     if (lifegroupsOn && lgStats && !gs) { // review-L4 #4: byQuad is whole-group, so it hides while a grade is picked
       const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
       if (quads.length) {
-        body += '<div class="sh">' + L('smallGroupPlural') + ' by group</div><div style="margin-bottom:16px">';
+        body += '<div class="sh">' + L('smallGroupPlural') + ' by quad</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
         for (const q of quads) {
-          const qid = 'hlq-' + q.quad;
-          body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;padding:11px">
-            <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
-              <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
-              <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(quadLabel(q.quad))}</div>
-              <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
-            </div><div class="drop-body">`;
-          for (const gr of _hQuadGrades(q.quad)) {
-            const g = (q.grades || []).find(x => x.grade === gr);
-            if (g) body += _lgGradeBlock(g, false, _gsfx(quadGender(q.quad)), 'hlqg-' + q.quad + '-' + gr);
-          }
-          body += '</div></div>';
+          // T2: the quad's lifegroups as ONE flat list (short names), grade order.
+          const rows = _hLgFlatRows(q, _hQuadGrades(q.quad));
+          body += _hAttTile(quadLabel(q.quad), [], q.current.avgPerWeek, { dropId: 'hlq-' + q.quad, gradeRows: rows, hideLifegroupRow: true, seen: q.current.uniqueAttenders, rowLabel: L('smallGroupPlural'), borderColor: quadGender(q.quad) === 'female' ? 'var(--girl)' : null });
         }
         body += '</div>';
       }
     }
   }
-  // HC-?8 A: admin/oversight keep Follow Up at the bottom.
-  if (!quad) body += followup;
 
   setApp(shell(body));
   // Fill the follow-up container after the main paint (the div is now in the DOM).
@@ -5571,7 +5571,7 @@ async function renderHomeFollowup(fromCache) {
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
   if (_homeBirthdaysCtx !== null) {
     const birthdays = _homeBirthdaysCtx !== undefined ? _homeBirthdaysCtx : data.birthdays;
-    h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week');
+    h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week', null, true);
   }
   h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet', 'svc');
   h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Everyone was seen' : 'No lifegroup data yet', 'grp');
@@ -5630,7 +5630,8 @@ function _fridayLabel(iso) {
 // `stream` ('svc'/'grp') gives the youth vs lifegroup cards a faint distinct tint
 // so they're easier to tell apart at a glance; birthdays (no stream) stays plain white.
 const _FOLLOWUP_TINT = { svc: 'rgba(26,26,242,.04)', grp: 'rgba(16,185,129,.05)' };
-function _followupListHtml(title, items, emptyMsg, stream) {
+// showGrade (T4, Birthdays only): "Name (Gr 9)" after the name.
+function _followupListHtml(title, items, emptyMsg, stream, showGrade) {
   const bg = _FOLLOWUP_TINT[stream];
   let h = `<div class="card" style="padding:12px;margin-bottom:10px${bg ? `;background:${bg}` : ''}">
     <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);margin-bottom:6px">${title} (${items.length})</div>`;
@@ -5644,9 +5645,9 @@ function _followupListHtml(title, items, emptyMsg, stream) {
     // wide viewport. A low-opacity dark overlay reads consistently faint-but-
     // visible on white AND on the svc/grp tints alike (unlike a fixed hex, whose
     // contrast against those different backgrounds isn't independently tunable).
-    h += `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,23,42,.12)">
+    h += `<div class="fu-row" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,23,42,.12)">
       <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)} ${dncChip(s)}</div>
+        <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)}${showGrade && s.grade ? ` (Gr ${esc(s.grade)})` : ''} ${dncChip(s)}</div>
       </div>
       ${phone ? `<div style="font-size:var(--f-13);white-space:nowrap" onclick="event.stopPropagation()">${phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone)}</div>` : ''}
     </div>`;
@@ -7496,24 +7497,7 @@ function _lgGroupRow(lg, showPrev) {
     ${showPrev ? _lgPrevBits(lg.previous) : ''}
   </div>`;
 }
-// A grade block as a pre-rendered collapsible (.drop). `id` must be unique on the
-// page; the lifegroups are rendered hidden and toggled in-DOM (no re-render).
-function _lgGradeBlock(g, showPrev, gsfx, id) {
-  gsfx = gsfx || '';
-  let h = `<div class="drop" id="${id}">
-    <div class="drop-head row" style="cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('${id}')">
-      <span class="drop-chev" style="font-size:var(--f-12)">›</span>
-      <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(_gradeWord())} ${g.grade}${gsfx}</div>
-      <span style="font-size:var(--f-12);color:var(--ink-2)">${g.current.uniqueAttenders} seen · ${g.current.avgPerWeek} weekly</span>
-    </div>`;
-  if (showPrev && (g.previous.uniqueAttenders > 0 || g.previous.members > 0)) h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:0 0 4px 20px">prev term: ${g.previous.uniqueAttenders} seen · ${g.previous.avgPerWeek} weekly</div>`;
-  h += `<div class="drop-body">`;
-  if (g.lifegroups && g.lifegroups.length) for (const lg of g.lifegroups) h += _lgGroupRow(lg, showPrev);
-  else h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:4px 0 6px 20px">No lifegroups ran this term</div>`;
-  h += `</div></div>`;
-  return h;
-}
-// Same content as _lgGradeBlock but WITHOUT its own collapsible wrapper — for
+// One grade's lifegroups with no collapsible wrapper — for
 // nesting a grade's lifegroups directly inside an already-collapsible parent
 // (e.g. Trends' per-quad drop) so opening the parent goes straight to the
 // lifegroups instead of requiring a second click on a nested grade drop.
@@ -7690,7 +7674,7 @@ async function renderTrends() {
       }
     } else {
       // Oversight / admin: collapsible quad cards (current + previous term)
-      body += `<div class="sh">By Group</div>`;
+      body += `<div class="sh">By Quad</div>`;
       for (const q of byQuad) {
         if (!q.count) continue;
         const ql = students.filter(s => s.quad === q.quad);
@@ -7764,7 +7748,7 @@ async function renderTrends() {
       }
       body += '</div>';
 
-        body += `<div class="sh">By Group</div>`;
+        body += `<div class="sh">By Quad</div>`;
         const quads = (lgStats.byQuad || []);
         for (const q of quads) {
           const qid = 'tlq-' + q.quad;
