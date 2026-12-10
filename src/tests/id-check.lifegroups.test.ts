@@ -185,15 +185,15 @@ describe('lifegroups service: terms (e)', () => {
 });
 
 describe('lifegroups service: reply shape and validation (g)', () => {
-  it('a group attended 0 weeks is no cell and not in overall (T16); no note, entry id or initials key', async () => {
+  it('a group on the roll but attended 0 weeks keeps its cell and counts in overall (10 Dec ruling); no note, entry id or initials key', async () => {
     const J = await addGroup('Junior Girls - Sample'), S = await addGroup('Senior Girls - Sample');
     await seedSessions(CUR);
     const l = await addLeader('Gina Sample', 'female', [9]);
     await mark(l, J, CUR[0]!, true); await mark(l, S, CUR[1]!, false);
     await tick(qoG79, [l]);
     const r = await lg(qoG79);
-    expect(r.leaders[0].cells.map((c: any) => c.lifegroupId)).toEqual([J.id]);
-    expect(r.leaders[0].overall).toEqual({ met: 1, attended: 1 });
+    expect(r.leaders[0].cells.map((c: any) => c.lifegroupId).sort()).toEqual([J.id, S.id].sort());
+    expect(r.leaders[0].overall).toEqual({ met: 2, attended: 1 });
     const text = JSON.stringify(r);
     expect(text).not.toMatch(/"note"|"entryId"|"initials"|"oversight"/);
   });
