@@ -14,7 +14,7 @@ describe('New youth SPA', () => {
     expect(listOf('NY_CONDITIONS')).toEqual(LABELS.conditions);
   });
   it('bus consent result: one line, no parent step, no "undefined"', () => {
-    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Bus consent form was sent.'] }); // L3 WD-X1: four states
+    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Drop home consent form was sent.'] }); // L3 WD-X1: four states
     const w = nyMessage({ result: 'unconfirmed', dropoff: null, queued: true });
     expect(w.tone).toBe('warn');
     expect(w.lines.join(' ')).not.toMatch(/undefined|Student/);
@@ -315,7 +315,7 @@ const nyOnFn = (S: any) => new Function('S', `${extractFn(html, '_nyModeOf')}; $
 const NAV_FNS = ['_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '_linkOn', '_linkAdminOn', '_busOn', '_prayersOn', 'moreItems', '_navItemsBase', '_navSlots', 'navItems', 'bottomNavItems', '_navClick', 'openMore'];
 type NavFns = { navItems: () => any[]; bottomNavItems: () => any[]; _navClick: (it: any) => string; moreItems: () => any[]; openMore: () => void };
 const navFns = (S: any, modal: (h: string) => void = () => {}) => new Function('S', 'L', 'modal', 'icN', 'esc', `${withPlain(NAV_FNS.map((n) => extractFn(html, n)).join('\n'))}; return { navItems, bottomNavItems, _navClick, moreItems, openMore };`)(
-  S, (k: string) => (k === 'busMinistry' ? 'Bus Ministry' : k), modal, (k: string) => `<i ${k}>`, (x: string) => x,
+  S, (k: string) => (k === 'busMinistry' ? 'Drop Home Ministry' : k), modal, (k: string) => `<i ${k}>`, (x: string) => x,
 ) as NavFns;
 const ids = (xs: any[]) => xs.map((i) => i.id);
 // The Elvanto link entries share this switch (link.spa.test.ts covers them); these tests look at the rest.
@@ -418,8 +418,8 @@ describe('the More menu (in the Prayers slot)', () => {
     expect(shown).toContain('closeModal();nyOpen()');
     expect(shown).toContain('Cancel');
     expect(shown).not.toMatch(/nyReset/);
-    expect(shown.indexOf('Prayers')).toBeLessThan(shown.indexOf('Bus Ministry'));
-    expect(shown.indexOf('Bus Ministry')).toBeLessThan(shown.indexOf('New person'));
+    expect(shown.indexOf('Prayers')).toBeLessThan(shown.indexOf('Drop Home Ministry'));
+    expect(shown.indexOf('Drop Home Ministry')).toBeLessThan(shown.indexOf('New person'));
   });
   it('the sheet marks the page you are on', () => {
     let shown = '';
@@ -469,7 +469,7 @@ describe('"New person" is the name the host sees', () => {
   it('saving Youth Setup rebuilds the nav when the module state changed', () => {
     expect(extractFn(html, 'saveMinistrySetup')).toContain('_initShell()');
   });
-  it('Bus Ministry keeps its own New Person button', () => {
+  it('Drop Home Ministry keeps its own New Person button', () => {
     expect(html).toMatch(/New Person/);
   });
 });

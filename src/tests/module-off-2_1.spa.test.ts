@@ -161,8 +161,8 @@ describe('OFF-routes (client): a refused /prayers or /notices call never names t
     expect(r.refreshed).toBe(1);
   });
   it('any other path keeps its own message and does not refresh', () => {
-    const r = hit('/bus/run', 'Bus Ministry is disabled for this deployment');
-    expect(r.message).toBe('Bus Ministry is disabled for this deployment');
+    const r = hit('/bus/run', 'Drop Home Ministry is disabled for this deployment');
+    expect(r.message).toBe('Drop Home Ministry is disabled for this deployment');
     expect(r.refreshed).toBe(0);
   });
 });

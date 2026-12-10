@@ -59,7 +59,7 @@ describe('googleConfigStatus', () => {
   });
   it('status text', () => {
     expect(googleStatusText({ state: 'on', missing: [] })).toBe('Google: connected.');
-    expect(googleStatusText({ state: 'off', missing: [] })).toBe('Google: not set up. Bus uses test routes.');
+    expect(googleStatusText({ state: 'off', missing: [] })).toBe('Google: not set up. Drop home uses test routes.');
     expect(googleStatusText({ state: 'partial', missing: ['A', 'B'] })).toBe('Google: part set up. Missing: A, B.');
   });
 });

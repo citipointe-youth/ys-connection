@@ -143,7 +143,7 @@ describe('T9 the Bus nav slot label is raw (renderers escape it once) and short 
       function _navItemsBase() { return [{ id: 'home' }, { id: 'prayers' }]; }`);
     const slot = f._navSlots()[1];
     expect(slot.label).toBe('<img src=x onerror=alert(1)>'); // no pre-escape: _initShell, home quick actions and leader home esc() it once
-    expect(slot.mbl).toBe('Bus');
+    expect(slot.mbl).toBe('Drop home');
   });
 });
 

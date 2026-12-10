@@ -31,15 +31,15 @@ describe('Start of year and release notes', () => {
   it('SW bumped; reset text no longer promises to delete bus consents', () => {
     const html = loadIndexHtml();
     expect(html).not.toMatch(/deletes bus parent consents/);
-    expect(html).toContain('Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms).');
-    expect(html).toContain('Bus consent resets on 1 January by itself.'); // L6 AD-X1: Start of year footer
+    expect(html).toContain('Drop home consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms).');
+    expect(html).toContain('Drop home consent resets on 1 January by itself.'); // L6 AD-X1: Start of year footer
     expect(Number(readFileSync(join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8').match(/const CACHE = 'ysc-v(\d+)'/)![1])).toBeGreaterThanOrEqual(151); // later public/ changes bump it again
   });
 });
 
 // F5: the "client default = server default" pin landed at the Task 10 merge.
 describe('declaration editor and client defaults', () => {
-  it('Bus settings has the declaration textarea, a reset and the patch key; defaults carry the new keys', () => {
+  it('Drop home settings has the declaration textarea, a reset and the patch key; defaults carry the new keys', () => {
     const html = loadIndexHtml();
     expect(html).toContain('id="bus-decl"');
     expect(html).toContain('consentDeclaration: document.getElementById(\'bus-decl\').value.trim()');
@@ -56,7 +56,7 @@ describe('declaration editor and client defaults', () => {
     expect(client.modules.busCharter).toBe(MINISTRY_CONFIG_DEFAULTS.modules.busCharter);
     expect(client.elvanto.busConsentFormId).toBe(MINISTRY_CONFIG_DEFAULTS.elvanto.busConsentFormId);
   });
-  it('Youth Setup has the Bus consent form link input (F11)', () => {
+  it('Youth Setup has the Drop home consent form link input (F11)', () => {
     expect(loadIndexHtml()).toContain('setup-elv-bus');
   });
 });

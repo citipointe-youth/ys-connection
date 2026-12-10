@@ -125,7 +125,7 @@ export function makeSetupService(deps: {
           + hits.map((u) => `${u.displayName} (${u.email}${u.status === 'active' ? '' : ', inactive'})`).join(', ')
           + '. In Admin > Accounts, tap the key button on each one and set a new password.'));
       }
-      checks.push({ id: 'google', label: googleStatusText(googleConfigStatus(env as NodeJS.ProcessEnv)), state: 'optional', link: GUIDE_GOOGLE, linkLabel: 'Bus maps setup guide (optional, 30 min)' });
+      checks.push({ id: 'google', label: googleStatusText(googleConfigStatus(env as NodeJS.ProcessEnv)), state: 'optional', link: GUIDE_GOOGLE, linkLabel: 'Drop home maps setup guide (optional, 30 min)' });
       // Elvanto link (spec §10.1): never the value. readLinkSyncToken is the one rule (APP-39).
       const linkSet = readLinkSyncToken(env) !== undefined;
       const linkBlank = (env['LINK_SYNC_TOKEN'] ?? '').trim() === '';
