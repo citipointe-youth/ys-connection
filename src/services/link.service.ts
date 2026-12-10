@@ -231,7 +231,10 @@ export interface LinkService {
   /** L6 CI-X3: tonight's sends to Elvanto in three groups (admin and oversight; quad oversight its quad's rows only). */
   tonight(actor: Actor): Promise<TonightView>;
   /** L6 AD-X4: active Elvanto leaders with no YS leader of the same name (admin only), at most 50. */
-  leadersMissing(actor: Actor): Promise<{ rows: MissingLeader[]; more: number }>;
+  /** `declined` = the ones the admin hid for good (T13), still missing from YS; they are not in `rows`. */
+  leadersMissing(actor: Actor): Promise<{ rows: MissingLeader[]; more: number; declined: MissingLeader[] }>;
+  /** T13: admin only; hide (`{declined:true}`) or bring back (`false`) an Elvanto leader on the "not in YS" list. */
+  declineLeader(actor: Actor, personId: string, body: unknown): Promise<{ personId: string; declined: boolean }>;
 }
 
 export interface TonightRow { id: string; type: ActionType; status: Status; name: string | null; reason: string | null; createdAt: string }
@@ -1510,10 +1513,22 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const [roster, leaders] = await Promise.all([d.link.roster(), d.leaders.findAll()]);
       // By folded name against every YS leader, active or not (an inactive one is not "missing", it is archived).
       const have = new Set(leaders.map((l) => matchFold(l.fullName)));
-      const miss = roster.filter((r) => r.active && r.kind === 'leader' && !have.has(matchFold(`${r.firstName} ${r.lastName}`.trim())))
+      const all = roster.filter((r) => r.active && r.kind === 'leader' && !have.has(matchFold(`${r.firstName} ${r.lastName}`.trim())))
         .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
-      return { rows: miss.slice(0, L6_CAP).map((r) => ({ personId: r.personId, firstName: r.firstName, lastName: r.lastName,
-        gender: r.gender, grade: r.grade })), more: Math.max(0, miss.length - L6_CAP) };
+      const hidden = new Set(await d.link.declinedLeaders()); // T13: Decline = hidden for good, kept server-side
+      const miss = all.filter((r) => !hidden.has(r.personId));
+      const row = (r: (typeof all)[number]) => ({ personId: r.personId, firstName: r.firstName, lastName: r.lastName, gender: r.gender, grade: r.grade });
+      return { rows: miss.slice(0, L6_CAP).map(row), more: Math.max(0, miss.length - L6_CAP),
+        declined: all.filter((r) => hidden.has(r.personId)).slice(0, L6_CAP).map(row) };
+    },
+
+    async declineLeader(actor, personId, body) {
+      await gate(actor, 'admin');
+      const p = z.object({ declined: z.boolean() }).safeParse(body);
+      if (!p.success) throw new BadRequestError('Check the request');
+      if (!(await d.link.roster()).some((r) => r.personId === personId && r.kind === 'leader')) throw new NotFoundError();
+      await d.link.setLeaderDeclined(personId, p.data.declined, actor.id);
+      return { personId, declined: p.data.declined };
     },
 
     async rosterForMatching(actor, q) {

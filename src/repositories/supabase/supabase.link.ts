@@ -513,6 +513,15 @@ export class SupabaseLinkRepository implements ILinkRepository {
     });
   }
 
+  async declinedLeaders(): Promise<string[]> {
+    return (await this.sql`select person_id from link_declined_leaders`).map((x) => x['person_id'] as string);
+  }
+
+  async setLeaderDeclined(personId: string, declined: boolean, byUser: string | null): Promise<void> {
+    if (declined) await this.sql`insert into link_declined_leaders (person_id, declined_by) values (${personId}, ${byUser}) on conflict (person_id) do nothing`;
+    else await this.sql`delete from link_declined_leaders where person_id = ${personId}`;
+  }
+
   async claimCreate(personId: string): Promise<boolean> {
     // F1 review: a claim with no student after 5 minutes (a create that died mid-way) can be taken again.
     const r = await this.sql`insert into link_created_students (person_id) values (${personId})
