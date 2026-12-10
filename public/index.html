@@ -12263,28 +12263,45 @@ function _npClearPush(id) {
 function _npOpen(id) {
   _npClearPush(id); _npBanRestore();
   return _sheetLoad('<div class="mo-title">New person</div>', async () => {
-    try { return _npCardHtml(await API.fresh('/intake/new-people/' + id)); }
+    try { const c = await API.fresh('/intake/new-people/' + id); return _npCardHtml(c, await _npLeaders(c)); }
     catch (e) { if (e && e.status === 404) return '<p class="lk-sub">This person is no longer on the list.</p>'; throw e; }
   });
 }
 // G1-4 / G1-15: the first "is on their way", the others "is also on their way". Accept for the record's quad logins
 // (quad, quad oversight: the server's door rule) while this device's leader holds no live row.
-function _npCardHtml(c) {
+// T12: once this device's leader is on their way, the card lists the quad's leaders to move the connection to (the server re-checks).
+async function _npLeaders(c) {
+  const me = getMyLeaderId();
+  if (!me || !(c.onWay || []).some((o) => o.leaderId === me)) return [];
+  try { const p = await API.get('/leaders?pick=1'); return (Array.isArray(p) ? p : []).filter((l) => _npAssignable(l, c.quads) && _leaderEditable(l)); } catch (e) { return []; }
+}
+function _npCardHtml(c, leaders) {
   const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();
   const lines = ow.map((o, i) => `<p>${esc(o.name)} is ${i ? 'also ' : ''}on their way</p>`).join('');
   const can = !!q && (c.quads || []).includes(q) && !ow.some((o) => o.leaderId === me);
   return `<p data-np="${esc(c.id)}"><strong>${_npWho(c)}</strong>${dncChip(c) ? ' ' + dncChip(c) : ''}${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
-    ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">Accept</button>` : ''}`;
+    ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">I'm on my way…</button>` : ''}${!can && leaders && leaders.length && ow.some((o) => o.leaderId === me) ? `<div class="fg"><label class="fl" for="np-with">Connected with:</label><select class="fs" id="np-with" onchange="_npReassign(this,'${esc(c.id)}')">${leaders.map((l) => `<option value="${esc(l.id)}"${l.id === me ? ' selected' : ''}>${esc(l.fullName)}</option>`).join('')}</select></div>` : ''}`;
+}
+// T12: picking another leader moves my hand-over to them (one server call, no second connection); they hear by push. The Undo bar follows.
+function _npReassign(sel, id) {
+  const from = getMyLeaderId(), to = sel.value;
+  if (!from || !to || to === from) return;
+  sel.disabled = true;
+  return API.post('/intake/new-people/' + id + '/reassign', { fromLeaderId: from, leaderId: to }).then(async (c) => {
+    if (NP.ban && NP.ban.id === id) { NP.ban.leaderId = to; try { localStorage.setItem(_npBanKey(), JSON.stringify(NP.ban)); } catch (e) {} }
+    Cache.del('/intake/new-people'); _npHomeDraw();
+    _moFill(_npCardHtml(c, await _npLeaders(c)));
+  }, (e) => { sel.disabled = false; sel.value = from; toastErr((e && e.message) || 'Could not move. Try again.'); });
 }
 // No "I am" yet: the picker first, then the accept carries on (the card is reopened, the picker replaced it).
 function _npAccept(btn, id) {
   const leaderId = getMyLeaderId();
   if (!leaderId) { _lkIamPick(() => _npAccept(null, id)); return; }
   const go = () => API.post('/intake/new-people/' + id + '/accept', { leaderId });
-  return (btn ? busy(btn, go) : go()).then((c) => {
+  return (btn ? busy(btn, go) : go()).then(async (c) => {
     _npBanner(id, leaderId);
     Cache.del('/intake/new-people'); _npHomeDraw(); // step 7: Home's card is not stale after Accept
-    if (btn) _moFill(_npCardHtml(c)); else _npOpen(id);
+    if (btn) _moFill(_npCardHtml(c, await _npLeaders(c))); else _npOpen(id);
   }, (e) => { if (!btn) toastErr((e && e.message) || 'Could not accept. Try again.'); });
 }
 // L5-3: Let go only in the 3 min bar after Accept. Kept per login (ysc.npBan.<uid>): ids and a time, never a name.
@@ -12305,7 +12322,7 @@ function _npBanDraw() {
     return;
   }
   if (!el) { el = document.createElement('div'); el.id = 'np-ban'; el.className = 'np-ban'; document.body.appendChild(el); }
-  el.innerHTML = '<span style="flex:1">You are on your way.</span><button type="button" class="btn btn-secondary btn-sm" onclick="_npLetGo(this)">Let go</button>';
+  el.innerHTML = '<span style="flex:1">You are on your way.</span><button type="button" class="btn btn-secondary btn-sm" onclick="_npLetGo(this)">Undo</button>';
   _npBanDraw.t = setTimeout(_npBanDraw, left);
 }
 // L5 I1: logout drops the bar and every new-people read, so the next login on this phone sees none of it.
