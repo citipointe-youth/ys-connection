@@ -882,7 +882,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 /* L3 DS-X5/DS-Q6: the one status line, a dot and text. wait / send (dot pulses) / ok / bad (a button when it retries). */
 .st{display:inline-flex;align-items:center;gap:6px;font-size:var(--f-13);color:var(--ink-2);background:none;border:0;padding:0;font-family:inherit;text-align:left}
 .st::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
-.st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}
+.st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}.st-warn{color:var(--warn)}
 .st-ok::before{content:"\2713";width:auto;height:auto;background:none;border-radius:0;font-weight:700;line-height:1} /* step 7 CI-Q3: landed = tick */
 .st-send::before{animation:st-pulse 1s ease-in-out infinite alternate}
 @keyframes st-pulse{from{opacity:.3}to{opacity:1}}
@@ -11685,12 +11685,29 @@ function _busChipOrder(riders) {
   return [...riders].sort((a, b) => g(a) - g(b) || (a.grade == null ? 99 : a.grade) - (b.grade == null ? 99 : b.grade) || String(a.name).localeCompare(String(b.name)));
 }
 function _busFmtTime(iso) { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
-async function _busGet(path, extra) { return API.fresh(path + '?' + _busQs(extra)); }
+// T10: over the monthly free routing limit the server asks the admin first (ROUTING_LIMIT_CONFIRM); yes = the same call once more with
+// routingOverride=1. Every Bus call that can solve goes through these two (and _busFetchMap).
+async function _busRoutingRetry(e, again) {
+  if (!e || e.code !== 'ROUTING_LIMIT_CONFIRM' || !confirm(e.serverMessage || e.message)) throw e;
+  return again();
+}
+function _busOverride(extra) { return 'routingOverride=1' + (extra ? '&' + extra : ''); }
+async function _busGet(path, extra) {
+  try { return await API.fresh(path + '?' + _busQs(extra)); }
+  catch (e) { return _busRoutingRetry(e, () => API.fresh(path + '?' + _busQs(_busOverride(extra)))); }
+}
 async function _busSend(method, path, body, extra) {
-  const url = path + '?' + _busQs(extra);
-  const res = method === 'POST' ? await API.post(url, body || {}) : method === 'PATCH' ? await API.patch(url, body || {}) : await API.del(url);
+  const go = (x) => { const url = path + '?' + _busQs(x); return method === 'POST' ? API.post(url, body || {}) : method === 'PATCH' ? API.patch(url, body || {}) : API.del(url); };
+  let res;
+  try { res = await go(extra); } catch (e) { res = await _busRoutingRetry(e, () => go(_busOverride(extra))); }
   await busRefresh();
   return res;
+}
+// T10: admin-only header line, amber from 80 %, red from 100 % of the free 1,000.
+function _busRoutingLine(g) {
+  if (!g || typeof g.routingUsed !== 'number') return '';
+  const n = g.routingUsed, cls = n >= 1000 ? ' st-bad' : n >= 800 ? ' st-warn' : '';
+  return `<div class="ph-sub${cls}">Routing this month: ${esc(n.toLocaleString('en-AU'))} / 1,000 stops</div>`;
 }
 // Concurrent callers share ONE fetch via BUS.loading (set synchronously before any await, so a
 // second call made in the same tick — or while the first is still pending — sees it and returns
@@ -17955,6 +17972,7 @@ async function renderBus() {
     <div class="ph bus-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
       <div><div class="ph-title">${esc('Drop home · ' + date)}</div>${v.run.readOnly ? '<div class="ph-sub">finished</div>' : ''}</div>
       <div class="bus-head-act"><button type="button" class="btn-icon" aria-label="More" onclick="busMore()">${icN('kebab')}</button></div></div>
+    ${isAdmin ? _busRoutingLine(v.google) : ''}
     ${_busSwitchHtml(v)}
     ${isAdmin && v.google && v.google.state !== 'on' ? `<div class="alert al-warn">${esc(v.google.text)}</div>` : ''}
     ${last || BUS.tab === 'board' ? `<div class="bus-last"><span>${last}</span>${BUS.tab === 'board' ? _busSuburbsChipHtml() : ''}</div>` : ''}
@@ -18103,9 +18121,10 @@ async function busSuggestMove(riderId) {
 }
 // BB-8: Map. Open to every login. <img> cannot send the bearer token and the CSP allows data: (not blob:), so the bytes are fetched
 // and handed to the image as a data: URL. The Google key never reaches the browser.
-async function _busFetchMap() {
-  const res = await fetch('/bus/analysis/map?' + _busQs(), { headers: API.token ? { Authorization: 'Bearer ' + API.token } : {}, signal: AbortSignal.timeout(20000) });
+async function _busFetchMap(extra) {
+  const res = await fetch('/bus/analysis/map?' + _busQs(extra), { headers: API.token ? { Authorization: 'Bearer ' + API.token } : {}, signal: AbortSignal.timeout(20000) });
   if (res.status === 401) { _handleAuthExpired(); throw new Error('Session expired'); }
+  if (res.status === 409 && !extra) { const e = await res.json().catch(() => ({})); return _busRoutingRetry({ code: e.code, message: e.message }, () => _busFetchMap('routingOverride=1')); } // T10
   if (!res.ok) throw new Error('Map unavailable');
   const blob = await res.blob();
   return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });

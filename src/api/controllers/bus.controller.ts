@@ -18,7 +18,9 @@ function ctxOf(req: HttpRequest): BusCtx {
   const as = (req.query['as'] ?? body['as'] ?? null) as string | null;
   // BUS-1: ?date= (Trip logging) — query only; format + window are checked in the service (tripRun).
   const tripDate = req.query['date'] ? String(req.query['date']) : null;
-  return { actor: req.ctx, asLeaderId: as || null, localNow: now.slice(0, 16), tripDate };
+  // T10: ?routingOverride=1 lets one request past the monthly routing limit; the service honours it for admin only.
+  const routingOverride = String(req.query['routingOverride'] ?? body['routingOverride'] ?? '') === '1';
+  return { actor: req.ctx, asLeaderId: as || null, localNow: now.slice(0, 16), tripDate, routingOverride };
 }
 
 const qs = (r: HttpRequest, k: string) => (r.query[k] ? String(r.query[k]) : undefined);
@@ -31,7 +33,7 @@ export function makeBusController(deps: { bus: BusService }) {
       const v = await b.getRun(ctxOf(r));
       if (r.ctx?.role !== 'admin') return v;
       const s = googleConfigStatus();
-      return { ...v, google: { ...s, text: googleStatusText(s) } };
+      return { ...v, google: { ...s, text: googleStatusText(s), routingUsed: await b.routingUsed().catch(() => null) } }; // T10: admin only; a failed read hides the line, never the Bus screen
     },
     cars: (r: HttpRequest) => b.carsView(ctxOf(r)),
     version: (r: HttpRequest) => b.getVersion(ctxOf(r)),

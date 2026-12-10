@@ -1,6 +1,7 @@
 import type { OnceKind } from '../../services/alert-run.service';
 import { InMemoryBaseRepository } from './in-memory.base.repository';
 import type { AutoRun, AutoRunKind, AutoRunState, IAutoRunRepository } from '../interfaces/auto-run.repository';
+import type { IRoutingUsageRepository } from '../interfaces/routing-usage.repository';
 
 import type { User } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
@@ -559,4 +560,13 @@ export class InMemoryAutoRunRepository implements IAutoRunRepository {
   async prune(before: string): Promise<void> {
     for (const [k, r] of this.rows) if (Date.parse(r.updatedAt) < Date.parse(before)) this.rows.delete(k);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Google routing usage (0072). Dev/test only.
+// ---------------------------------------------------------------------------
+export class InMemoryRoutingUsageRepository implements IRoutingUsageRepository {
+  private rows = new Map<string, number>();
+  async get(month: string): Promise<number> { return this.rows.get(month) ?? 0; }
+  async add(month: string, n: number): Promise<void> { this.rows.set(month, (this.rows.get(month) ?? 0) + n); }
 }
