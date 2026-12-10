@@ -80,3 +80,28 @@ describe('picks in check answers', () => {
     expect(await code(svc.upsert(other, randomUUID(), body({ gifts01: ans([G1]) })))).toBe('NOT_FOUND');
   });
 });
+
+// 10 Dec (Thomas): a gift update between checks = a note with gift picks; a check gets a comment per section.
+describe('gift update notes and section comments (10 Dec)', () => {
+  const note = (content: Record<string, unknown>, heldOn = '2026-10-25') => ({ leaderId: lead.id, kind: 'note', heldOn, finished: false, content });
+  it('a note may carry gift picks on the three gift keys only, and the Gifts tab reads the newest check or note', async () => {
+    await svc.upsert(ov, randomUUID(), body({ gifts01: ans([G1]) })); // check 2026-10-20
+    expect(await code(svc.upsert(ov, randomUUID(), note({ text: 'Moved on', answers: { gifts01: ans([G2]), gifts03: ans([G3]) } })))).toBe('OK');
+    const p = (await svc.gifts(ov)).leaders.find((x) => x.leaderId === lead.id)!;
+    expect(p).toMatchObject({ primary: [G2], seeking: [G3], checkedOn: '2026-10-25' });
+    expect(await code(svc.upsert(ov, randomUUID(), note({ text: '', answers: { faith01: ans(undefined, 'x') } })))).not.toBe('OK');
+    expect(await code(svc.upsert(ov, randomUUID(), note({ text: '', answers: { gifts01: ans([G1]), gifts02: ans([G1]) } })))).not.toBe('OK');
+    expect(await code(svc.upsert(ov, randomUUID(), note({ text: 'plain' })))).toBe('OK'); // a plain note still passes
+  });
+  it('a note without picks never hides the check picks', async () => {
+    await svc.upsert(ov, randomUUID(), body({ gifts01: ans([G1]) }));
+    await svc.upsert(ov, randomUUID(), note({ text: 'just a note' }, '2026-10-28'));
+    expect((await svc.gifts(ov)).leaders.find((x) => x.leaderId === lead.id)).toMatchObject({ primary: [G1], checkedOn: '2026-10-20' });
+  });
+  it('a check takes one comment per known section; an unknown section or an over-long comment is refused', async () => {
+    const withSec = (sections: unknown) => ({ ...body({ faith01: ans(undefined, 'x') }), content: { answers: {}, nextTime: '', sections } });
+    expect(await code(svc.upsert(ov, randomUUID(), withSec({ faith: 'General word', gifts: 'More' })))).toBe('OK');
+    expect(await code(svc.upsert(ov, randomUUID(), withSec({ nope: 'x' })))).not.toBe('OK');
+    expect(await code(svc.upsert(ov, randomUUID(), withSec({ faith: 'x'.repeat(4001) })))).not.toBe('OK');
+  });
+});

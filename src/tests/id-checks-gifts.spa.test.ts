@@ -150,9 +150,9 @@ describe('_icGiftsHtml', () => {
     expect(h).toContain(`onclick="_icGiftBy(&quot;gift&quot;, &quot;${A}&quot;)"`);
     expect(h).toContain(`onclick="_icGiftBy(&quot;group&quot;, &quot;love&quot;)"`);
   });
-  it('a no-answer leader name is not a button', () => {
+  it('a no-answer leader name is a button too (10 Dec: focus to add their first gifts)', () => {
     const h = html(OV, GL);
-    expect(h).not.toContain('_icGiftBy(&quot;leader&quot;, &quot;l3&quot;)');
+    expect(h).toContain('_icGiftBy(&quot;leader&quot;, &quot;l3&quot;)');
   });
   it('an active filter shows its chip with a clear button, and highlights the leader row', () => {
     const h = html(OV, GL, { by: { kind: 'leader', id: 'l1' } });
@@ -224,5 +224,13 @@ describe('taps and render', () => {
     const n = pg.length;
     await p;
     expect(pg.length).toBe(n);
+  });
+});
+
+describe('Add / edit gifts (10 Dec)', () => {
+  it('shows on a focused leader only, never on a gift focus', () => {
+    expect(html([ovl('l1', 'Sample Dummyton')], [], { by: { kind: 'leader', id: 'l1' } })).toContain('_icGiftUpdate(&quot;l1&quot;)');
+    expect(html([ovl('l1', 'Sample Dummyton')], [])).not.toContain('_icGiftUpdate');
+    expect(html([ovl('l1', 'Sample Dummyton')], [gl('l1', P([A]))], { by: { kind: 'gift', id: A } })).not.toContain('_icGiftUpdate');
   });
 });

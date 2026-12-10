@@ -64,7 +64,7 @@ export class InMemoryIdCheckRepository implements IIdCheckRepository {
   async giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>> {
     const want = new Set(leaderIds), m = new Map<string, GiftPicks & { checkedOn: string }>();
     for (const e of (await this.all()).sort(newestFirst)) {
-      if (!e.leaderId || !want.has(e.leaderId) || e.kind !== 'check' || m.has(e.leaderId)) continue;
+      if (!e.leaderId || !want.has(e.leaderId) || m.has(e.leaderId)) continue; // checks and gift-update notes (10 Dec)
       const p = giftPicksOf(e.content);
       if (p) m.set(e.leaderId, { ...p, checkedOn: e.heldOn });
     }

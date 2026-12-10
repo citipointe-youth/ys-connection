@@ -90,7 +90,7 @@ export class SupabaseIdCheckRepository implements IIdCheckRepository {
     const out = new Map<string, GiftPicks & { checkedOn: string }>();
     if (!leaderIds.length) return out;
     const rows = await this.sql`select id, leader_id, held_on, content from id_check_entries
-      where leader_id = any(${leaderIds}::uuid[]) and kind = 'check' order by leader_id, held_on desc, updated_at desc`;
+      where leader_id = any(${leaderIds}::uuid[]) and kind in ('check', 'note') order by leader_id, held_on desc, updated_at desc`; // a note may be a gift update (10 Dec)
     for (const r of rows) {
       const lid = r['leader_id'] as string;
       if (out.has(lid)) continue; // newest hit already found: skip the decrypt for this leader's older checks
