@@ -2083,3 +2083,19 @@ describe('Gate F1: the door toast does not cover a phone sheet', () => {
     expect(loadIndexHtml()).toMatch(/@media\(max-width:599\.98px\)\{body:has\(#mo-overlay:not\(\.out\)\) #toast\{bottom:auto;top:/);
   });
 });
+
+describe('T10 Map over the routing limit (thermo M1)', () => {
+  it('a 429 shows the server message in the Map modal, escaped, not "Map unavailable"', async () => {
+    const f = loadFns(['_busFetchMap', 'busMap'], `
+      var esc = (s) => String(s).replace(/</g, '&lt;'); var API = { token: 't' }; var __html = '';
+      function _handleAuthExpired() {} function _busQs() { return ''; } function _busRoutingRetry() {}
+      function modal() {} function closeModal() {}
+      var document = { getElementById: () => ({ outerHTML: '' , set outerHTML(v) { __html = v; } }) };
+      var fetch = async () => ({ status: 429, ok: false, json: async () => ({ message: 'Monthly free routing limit reached; resets on the 1st <b>' }) });
+      var AbortSignal = { timeout: () => undefined };
+      function __out() { return __html; }`, ['busMap', '__out']);
+    await f.busMap();
+    expect(f.__out()).toContain('Monthly free routing limit reached; resets on the 1st &lt;b>');
+    expect(f.__out()).not.toContain('Map unavailable');
+  });
+});

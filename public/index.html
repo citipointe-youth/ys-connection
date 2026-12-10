@@ -2739,7 +2739,7 @@ function _icClearLocal() {
 }
 // ── List + leader pages (Task 13) ──
 // _IC: the list reply (questions, rhythm), the open leader and its entries, and the open editor (ed, Task 14).
-const _IC_GROUPS = { g79: { label: 'Jnr Girls', short: 'JG' }, b79: { label: 'Jnr Guys', short: 'JB' }, g1012: { label: 'Snr Girls', short: 'SG' }, b1012: { label: 'Snr Guys', short: 'SB' } };
+const _IC_GROUPS = { g79: { label: 'Jnr Girls' }, b79: { label: 'Jnr Guys' }, g1012: { label: 'Snr Girls' }, b1012: { label: 'Snr Guys' } };
 const _IC = { data: null, leaderId: null, leader: null, ed: null, flying: {}, tab: 'ic', group: 'all', ov: null, gfd: null, gf: { by: null }, lg: { by: null }, lgTerm: 'current', lgSort: 'name' };
 const _IC_PILL = { overdue: '<span class="pill bad">Overdue</span>', dueSoon: '<span class="pill warn">Due soon</span>', never: '<span class="pill neutral">Never</span>', onTrack: '<span class="pill ok">On track</span>' };
 const _IC_BTN = 'min-height:44px';
@@ -5728,15 +5728,15 @@ function _missingLeadersHtml() {
   const who = (r) => `<span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span>`;
   const line = 'display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)';
   const decBtn = dec.length ? `<button type="button" class="btn btn-ghost btn-sm" style="font-size:var(--f-12)" onclick="_missingToggleDeclined()">${open ? 'Hide' : 'Show'} declined (${dec.length})</button>` : '';
-  const decRows = open ? dec.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderDecline(${i}, false))">Undo</button></div>`).join('') : '';
+  const decRows = open ? dec.map((r) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderDecline(${_icJs(r.personId)}, false))">Undo</button></div>`).join('') : '';
   if (!rows.length) return `<div class="su-card card" style="padding:6px 12px;margin-bottom:12px"><div class="help-text" style="margin:0">Elvanto leaders not in YS: all handled. ${decBtn}</div>${decRows}</div>`;
   return `<details class="card fold su-card" style="margin-bottom:12px" ontoggle="_aS.mlOpen=this.open"${_aS.mlOpen ? ' open' : ''}><summary style="cursor:pointer;font-weight:700;padding:10px var(--s4)">In Elvanto as a leader, not in YS (${n})</summary>
-    <div style="padding:0 var(--s4) 10px">${rows.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button><button type="button" class="btn btn-ghost btn-sm" onclick="busy(this, () => _missingLeaderDecline(${i}, true))">Decline</button></div>`).join('')}
+    <div style="padding:0 var(--s4) 10px">${rows.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button><button type="button" class="btn btn-ghost btn-sm" onclick="busy(this, () => _missingLeaderDecline(${_icJs(r.personId)}, true))">Decline</button></div>`).join('')}
     ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}${decBtn}${decRows}</div></details>`;
 }
 function _missingToggleDeclined() { _aS.mlDec = !_aS.mlDec; renderConnectView(); }
-async function _missingLeaderDecline(i, declined) {
-  const m = _aS.missing, r = ((m && (declined ? m.rows : m.declined)) || [])[i];
+async function _missingLeaderDecline(id, declined) {
+  const m = _aS.missing, r = ((m && (declined ? m.rows : m.declined)) || []).find((x) => x.personId === id);
   if (!r) return false;
   await API.post('/link/admin/leaders-missing/' + encodeURIComponent(r.personId), { declined });
   Cache.del('/link/admin/leaders-missing');
@@ -18229,6 +18229,7 @@ async function _busFetchMap(extra) {
   const res = await fetch('/bus/analysis/map?' + _busQs(extra), { headers: API.token ? { Authorization: 'Bearer ' + API.token } : {}, signal: AbortSignal.timeout(20000) });
   if (res.status === 401) { _handleAuthExpired(); throw new Error('Session expired'); }
   if (res.status === 409 && !extra) { const e = await res.json().catch(() => ({})); return _busRoutingRetry({ code: e.code, message: e.message }, () => _busFetchMap('routingOverride=1')); } // T10
+  if (res.status === 429) { const e = await res.json().catch(() => ({})); throw new Error(e.message || 'Map unavailable'); } // T10: non-admin over the limit sees the server message
   if (!res.ok) throw new Error('Map unavailable');
   const blob = await res.blob();
   return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
@@ -18236,10 +18237,10 @@ async function _busFetchMap(extra) {
 async function busMap() {
   modal(`<div class="mo-title">Map</div><div id="bus-map" class="an-map an-map-empty">Loading map…</div>
     <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
-  let u = '';
-  try { u = await _busFetchMap(); } catch (e) { u = ''; }
+  let u = '', msg = 'Map unavailable';
+  try { u = await _busFetchMap(); } catch (e) { u = ''; msg = (e && e.message) || msg; }
   const el = document.getElementById('bus-map'); if (!el) return;
-  el.outerHTML = u ? `<img class="an-map" src="${esc(u)}" alt="Map of tonight's cars">` : `<div class="an-map an-map-empty">Map unavailable</div>`;
+  el.outerHTML = u ? `<img class="an-map" src="${esc(u)}" alt="Map of tonight's cars">` : `<div class="an-map an-map-empty">${esc(msg)}</div>`;
 }
 // BB-10: "+ car". Name, Seats for students, Last stop (optional), Leader. Two calls in order: the car (POST /bus/vehicles), then its leader
 // (PATCH /bus/run/vehicles/:id). If the second fails the car stays and the sheet offers Retry on the leader only.
