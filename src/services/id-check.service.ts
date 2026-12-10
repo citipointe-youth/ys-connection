@@ -139,10 +139,16 @@ export function makeIdCheckService(deps: {
   /** Connected-student grades unioned with Leader.grades (a leader with no students yet still shows). */
   const withGrades = (l: Leader, g: Map<string, number[]>) =>
     ({ id: l.id, gender: l.gender, grades: [...new Set([...(g.get(l.id) ?? []), ...l.grades])].sort((x, y) => x - y) });
-  /** Active leaders in the caller's scope, each with its working grades. Scope first, then anything else. */
+  /** T11 (Thomas 10 Dec): a quad oversight login lists only the leaders ticked for it; null = no tick limit (admin, all-quad oversight). */
+  async function tickLimit(a: Actor): Promise<Set<string> | null> {
+    if (!isQuadOversight(a)) return null;
+    return new Set((await repo.ticks()).filter((t) => t.userId === a.id).map((t) => t.leaderId));
+  }
+  /** Active leaders in the caller's scope (and, for quad oversight, ticked for it), each with its working grades. Scope first, then anything else. */
   async function scopedActive(a: Actor, cfg: { structure: StructureScope }) {
-    const g = await gradesByLeader();
-    return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g) })).filter(({ w }) => inScope(a, w, cfg.structure));
+    const [g, only] = await Promise.all([gradesByLeader(), tickLimit(a)]);
+    return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g) }))
+      .filter(({ l, w }) => inScope(a, w, cfg.structure) && (!only || only.has(l.id)));
   }
 
   /** Today in the ministry time zone and the rhythm math of one leader row: shared by the list and the overview so the two screens cannot diverge. */
@@ -299,9 +305,9 @@ export function makeIdCheckService(deps: {
       const q = parse(LgQuery, rawQ ?? {}) as z.infer<typeof LgQuery>; // defaults applied (parse's T is the input type)
       const viewerQuad = a.quad ?? null;
       const Q: Quad | null = isQuadOversight(a) ? viewerQuad : q.group === 'all' ? null : q.group; // quad oversight: its own quad, the param is ignored
-      const [allRows, lifegroups, active, settings, sess, lgWeeks, grades] = await Promise.all([
+      const [allRows, lifegroups, active, settings, sess, lgWeeks, grades, allow] = await Promise.all([
         deps.lifegroupLeaderAttendance.findAll(), deps.lifegroups.findAll(), leaders.findActive(), deps.settings.getSettings(),
-        deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(),
+        deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(), tickLimit(a),
       ]);
       // Terms exactly as lifegroup-stats.service: valid service weeks, else the lifegroup week rows.
       const svcDates = sess.filter((x) => x.isValid).map((x) => saturdayOf(x.sessionDate, cfg.structure.serviceDayOfWeek));
@@ -313,7 +319,7 @@ export function makeIdCheckService(deps: {
       const activeIds = new Set(pool.map((l) => l.id));
       const own = new Set(pool.filter((l) => inScope(a, l, cfg.structure)).map((l) => l.id));
       const rows = allRows.filter((r) => activeIds.has(r.leaderId) && inRange(r.weekStart, range));
-      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, q: Q, structure: cfg.structure });
+      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, allow: allow ?? undefined, q: Q, structure: cfg.structure });
       return { terms, viewerQuad, ...built };
     },
   };

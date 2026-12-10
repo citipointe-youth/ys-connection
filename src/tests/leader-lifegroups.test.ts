@@ -29,13 +29,13 @@ describe('buildLeaderLifegroups: week de-dup (d)', () => {
   it('counts a week once for Overall, not once per group', () => {
     const r = build({
       lifegroups: [G('A', 'Alpha'), G('B', 'Beta')], leaders: [L('l1', 'female', [9])],
-      rows: [R('l1', 'A', W(7), true), R('l1', 'B', W(7), false), R('l1', 'B', W(14), false)],
+      rows: [R('l1', 'A', W(7), true), R('l1', 'B', W(7), false), R('l1', 'B', W(14), false), R('l1', 'B', W(21), true)],
     });
     const l = row(r, 'l1');
     const cell = (g: string) => l.cells.find((c) => c.lifegroupId === g)!;
     expect([cell('A').attended, cell('A').met]).toEqual([1, 1]);
-    expect([cell('B').attended, cell('B').met]).toEqual([0, 2]);
-    expect(l.overall).toEqual({ met: 2, attended: 1 });
+    expect([cell('B').attended, cell('B').met]).toEqual([1, 3]);
+    expect(l.overall).toEqual({ met: 3, attended: 2 });
   });
   it('attending both groups the same week counts that week once', () => {
     const r = build({
@@ -58,7 +58,7 @@ describe('buildLeaderLifegroups: missed in a row (e)', () => {
   it('attending B while A was missed the same week ends the streak', () => {
     const r = build({
       lifegroups: [G('A', 'Alpha'), G('B', 'Beta')], leaders: [L('l1', 'female', [9])],
-      rows: [R('l1', 'A', W(28), false), R('l1', 'A', W(21), false), R('l1', 'B', W(21), true), R('l1', 'A', W(14), false)],
+      rows: [R('l1', 'A', W(28), false), R('l1', 'A', W(21), false), R('l1', 'B', W(21), true), R('l1', 'A', W(14), false), R('l1', 'A', W(7), true)],
     });
     expect(row(r, 'l1').missedInARow).toBe(1);
   });
@@ -111,11 +111,11 @@ describe('buildLeaderLifegroups: visits and filter (f)', () => {
       for (const c of l.cells) expect(o.cells.find((x) => x.lifegroupId === c.lifegroupId)).toEqual(c);
     }
   });
-  it('cells are trimmed to the returned columns while overall is not', () => {
+  it('a group never attended is no column, no cell and not in overall (T16)', () => {
     const r = build({ rows: [R('jnr', 'J', W(7), true), R('jnr', 'S', W(7), false), R('jnr', 'S', W(14), false)], lifegroups, leaders, own, q: 'g79' });
     const l = row(r, 'jnr');
     expect(l.cells.map((c) => c.lifegroupId)).toEqual(['J']); // S is not attended by a listed leader, so not a column
-    expect(l.overall).toEqual({ met: 2, attended: 1 });
+    expect(l.overall).toEqual({ met: 1, attended: 1 });
   });
   it('footers come from all rows whatever the filter', () => {
     const f = filtered(), a = all();
@@ -128,6 +128,38 @@ describe('buildLeaderLifegroups: visits and filter (f)', () => {
     const r = build({ rows: [R('both', 'J', W(7), true)], lifegroups, leaders: [both], own: new Set(['both']), q: 'g79' });
     expect(r.leaders.length).toBe(1);
     expect(row(r, 'both').groups.sort()).toEqual(['g1012', 'g79']);
+  });
+});
+
+describe('buildLeaderLifegroups: T16 groups a leader never attended', () => {
+  const lifegroups = [G('A', 'Alpha'), G('B', 'Beta')];
+  const leaders = [L('l1', 'male', [9]), L('l2', 'male', [9])];
+  // l1 is on the A roll but goes to B; l2 attends A once
+  const rows = [R('l1', 'A', W(7), false), R('l1', 'A', W(14), false), R('l1', 'B', W(10), true), R('l1', 'B', W(17), true), R('l2', 'A', W(7), true)];
+  it('hides the 0-attended cell and leaves it out of Overall and the miss streak', () => {
+    const l = row(build({ rows, lifegroups, leaders }), 'l1');
+    expect(l.cells.map((c) => c.lifegroupId)).toEqual(['B']);
+    expect(l.overall).toEqual({ met: 2, attended: 2 });
+    expect(l.missedInARow).toBe(0);
+  });
+  it('footer roll counts still count the hidden membership', () => {
+    const r = build({ rows, lifegroups, leaders });
+    expect(r.lifegroups.find((g) => g.id === 'A')).toMatchObject({ onRoll: 2, weeksMet: 2, attendedSum: 1 });
+  });
+  it('a leader who attended nothing at all keeps every cell, so they still show as missing', () => {
+    const r = build({ rows: [R('l1', 'A', W(7), false), R('l1', 'A', W(14), false)], lifegroups, leaders });
+    expect(row(r, 'l1')).toMatchObject({ cells: [{ lifegroupId: 'A', met: 2, attended: 0 }], overall: { met: 2, attended: 0 }, missedInARow: 2 });
+  });
+});
+
+describe('buildLeaderLifegroups: T11 allow list', () => {
+  it('only allowed leaders are listed, and visited columns come from them only', () => {
+    const lifegroups = [G('J', 'Junior Girls - Sample'), G('S', 'Senior Girls - Sample')];
+    const leaders = [L('a', 'female', [9]), L('b', 'female', [9]), L('v', 'female', [11])];
+    const rows = [R('a', 'J', W(7), true), R('b', 'J', W(7), true), R('b', 'S', W(14), true), R('v', 'J', W(7), true)];
+    const r = build({ rows, lifegroups, leaders, own: new Set(['a', 'b']), q: 'g79', allow: new Set(['a']) });
+    expect(r.leaders.map((l) => l.leaderId)).toEqual(['a']);
+    expect(r.lifegroups.map((g) => g.id)).toEqual(['J']);
   });
 });
 

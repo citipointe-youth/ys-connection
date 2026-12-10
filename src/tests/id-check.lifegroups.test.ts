@@ -51,6 +51,7 @@ async function seedSessions(dates: string[]) {
     await sessions.save({ id: randomUUID(), importId: null, sessionDate: FRIDAY_OF(d), sessionName: 'Friday', isRegular: true, isValid: true, totalAttendance: 50, sortOrder: i, createdAt: T });
   }
 }
+const tick = (who: Actor, ls: Leader[]) => svc.setAccess(admin, { userId: who.id, leaderIds: ls.map((l) => l.id), on: true });
 const code = (p: Promise<unknown>) => p.then(() => 'OK', (e) => errorResponse(e).body.code);
 const lg = (a: Actor, q: unknown = {}) => svc.lifegroups(a, q) as Promise<any>;
 
@@ -80,6 +81,7 @@ describe('lifegroups service: quad oversight scope (b)', () => {
     const bare = await addLeader('Nobody Sample', null, []);
     for (const l of [viaGrades, viaStudent]) await mark(l, J, CUR[0]!, true);
     await mark(snrGuy, S, CUR[0]!, true); await mark(bare, S, CUR[0]!, true);
+    await tick(qoG79, [viaGrades, viaStudent, snrGuy, bare]);
     const r = await lg(qoG79, { group: 'b79' });
     expect(r.viewerQuad).toBe('g79');
     expect(r.leaders.map((l: any) => l.name).sort()).toEqual(['Gina Sample', 'Ree Dummyton']);
@@ -94,6 +96,7 @@ describe('lifegroups service: quad oversight scope (b)', () => {
     await seedSessions(CUR);
     const own = await addLeader('Gina Sample', 'female', [9]), snr = await addLeader('Sue Sample', 'female', [11]);
     await mark(own, J, CUR[0]!, true); await mark(snr, J, CUR[0]!, true); await mark(snr, S, CUR[0]!, true);
+    await tick(qoG79, [own, snr]);
     const r = await lg(qoG79);
     expect(r.leaders.find((l: any) => l.name === 'Sue Sample')).toMatchObject({ visitor: true, groups: ['g1012'] });
     expect(r.lifegroups.map((g: any) => [g.name, g.visiting])).toEqual([['Junior Girls - Sample', false], ['Senior Girls - Sample', true]]);
@@ -105,10 +108,29 @@ describe('lifegroups service: quad oversight scope (b)', () => {
     const live = await addLeader('Gina Sample', 'female', [9]);
     const gone = await addLeader('Gone Codeman', 'female', [11], false);
     await mark(live, J, CUR[0]!, true); await mark(gone, J, CUR[0]!, true);
+    await tick(qoG79, [live]);
     for (const r of [await lg(admin), await lg(qoG79), await lg(admin, { group: 'g79' })]) {
       expect(r.leaders.map((l: any) => l.name)).toEqual(['Gina Sample']);
       expect(r.lifegroups[0].onRoll).toBe(1);
     }
+  });
+});
+
+describe('lifegroups service: T11 quad oversight sees only ticked leaders', () => {
+  it('unticked own leaders and unticked visitors are absent; the visited column of a ticked leader stays; admin and all-quad oversight unchanged', async () => {
+    const J = await addGroup('Junior Girls - Sample'), S = await addGroup('Senior Girls - Sample');
+    await seedSessions(CUR);
+    const mine = await addLeader('Gina Sample', 'female', [9]), other = await addLeader('Gail Codeman', 'female', [8]);
+    const snr = await addLeader('Sue Sample', 'female', [11]);
+    await mark(mine, J, CUR[0]!, true); await mark(mine, S, CUR[1]!, true);
+    await mark(other, J, CUR[0]!, true); await mark(snr, J, CUR[0]!, true);
+    expect((await lg(qoG79)).leaders).toEqual([]);
+    await tick(qoG79, [mine]);
+    const r = await lg(qoG79);
+    expect(r.leaders.map((l: any) => l.name)).toEqual(['Gina Sample']);
+    expect(r.lifegroups.map((g: any) => [g.name, g.visiting])).toEqual([['Junior Girls - Sample', false], ['Senior Girls - Sample', true]]);
+    expect(r.lifegroups[0].onRoll).toBe(3); // footer counts never depend on who is listed
+    for (const who of [admin, ov]) expect((await lg(who)).leaders.map((l: any) => l.name).sort()).toEqual(['Gail Codeman', 'Gina Sample', 'Sue Sample']);
   });
 });
 
@@ -146,14 +168,15 @@ describe('lifegroups service: terms (e)', () => {
 });
 
 describe('lifegroups service: reply shape and validation (g)', () => {
-  it('cells are trimmed to the returned columns while overall is not; no note, entry id or initials key', async () => {
+  it('a group attended 0 weeks is no cell and not in overall (T16); no note, entry id or initials key', async () => {
     const J = await addGroup('Junior Girls - Sample'), S = await addGroup('Senior Girls - Sample');
     await seedSessions(CUR);
     const l = await addLeader('Gina Sample', 'female', [9]);
     await mark(l, J, CUR[0]!, true); await mark(l, S, CUR[1]!, false);
+    await tick(qoG79, [l]);
     const r = await lg(qoG79);
     expect(r.leaders[0].cells.map((c: any) => c.lifegroupId)).toEqual([J.id]);
-    expect(r.leaders[0].overall).toEqual({ met: 2, attended: 1 });
+    expect(r.leaders[0].overall).toEqual({ met: 1, attended: 1 });
     const text = JSON.stringify(r);
     expect(text).not.toMatch(/"note"|"entryId"|"initials"|"oversight"/);
   });
