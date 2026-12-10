@@ -45,12 +45,9 @@ export function buildLeaderLifegroups(input: {
     (byLeader.get(r.leaderId) ?? byLeader.set(r.leaderId, []).get(r.leaderId)!).push(r);
     (byGroup.get(r.lifegroupId) ?? byGroup.set(r.lifegroupId, []).get(r.lifegroupId)!).push(r);
   }
-  // T16: a group the leader attended 0 weeks this term (a stale roll entry) is no cell and no part of Overall or the streak;
-  // footers still count it. A leader who attended nothing anywhere keeps every group, so the misses still show.
+  // Operator 2026-12-10 (replaces T16): every group a leader is on the roll of this term is a cell and counts in Overall, 0 weeks included.
   const stats = (lid: string) => {
-    const all = byLeader.get(lid)!;
-    const went = new Set(all.filter((r) => r.attended).map((r) => r.lifegroupId));
-    const rs = went.size ? all.filter((r) => went.has(r.lifegroupId)) : all;
+    const rs = byLeader.get(lid)!;
     const cellMap = new Map<string, { lifegroupId: string; met: number; attended: number }>();
     const weekAtt = new Map<string, boolean>(); // each week once, however many groups met
     for (const r of rs) {
@@ -88,7 +85,8 @@ export function buildLeaderLifegroups(input: {
     visitorIds = new Set(visitors);
     leaderIds = [...ownIds, ...visitors];
     const visited = new Set<string>();
-    for (const lid of leaderIds) for (const r of byLeader.get(lid)!) if (r.attended && !groupCols.has(r.lifegroupId)) visited.add(r.lifegroupId);
+    // Operator 2026-12-10: an own leader brings every group they are on the roll of (e.g. a mixed group outside the quad); a visitor only what they attended.
+    for (const lid of leaderIds) for (const r of byLeader.get(lid)!) if ((ownSet.has(lid) || r.attended) && !groupCols.has(r.lifegroupId)) visited.add(r.lifegroupId);
     columns = [...groupCols].map((id) => ({ id, visiting: false })).concat([...visited].map((id) => ({ id, visiting: true })));
   }
   const colIds = new Set(columns.map((c) => c.id));

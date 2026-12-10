@@ -111,11 +111,20 @@ describe('buildLeaderLifegroups: visits and filter (f)', () => {
       for (const c of l.cells) expect(o.cells.find((x) => x.lifegroupId === c.lifegroupId)).toEqual(c);
     }
   });
-  it('a group never attended is no column, no cell and not in overall (T16)', () => {
+  it('a group a listed leader is on the roll of is a column with their cell, even at 0 weeks (10 Dec ruling)', () => {
     const r = build({ rows: [R('jnr', 'J', W(7), true), R('jnr', 'S', W(7), false), R('jnr', 'S', W(14), false)], lifegroups, leaders, own, q: 'g79' });
+    expect(r.lifegroups.map((g) => [g.id, g.visiting])).toEqual([['J', false], ['S', true]]);
     const l = row(r, 'jnr');
-    expect(l.cells.map((c) => c.lifegroupId)).toEqual(['J']); // S is not attended by a listed leader, so not a column
-    expect(l.overall).toEqual({ met: 1, attended: 1 });
+    expect(l.cells.map((c) => [c.lifegroupId, c.attended, c.met])).toEqual([['J', 1, 1], ['S', 0, 2]]);
+    expect(l.overall).toEqual({ met: 2, attended: 1 });
+  });
+  it('a Snr guy on the roll of a Jnr mixed group (never ticked) shows it under Snr Guys', () => {
+    const lg2 = [G('SG', 'Senior Guys - Codeman'), G('JM', 'Junior Mixed - Dummyton')];
+    const guy = L('guy', 'male', [11]);
+    const rows2 = [R('guy', 'SG', W(7), true), R('guy', 'JM', W(7), false), R('guy', 'JM', W(14), false)];
+    const r = build({ rows: rows2, lifegroups: lg2, leaders: [guy], own: new Set(['guy']), q: 'b1012' });
+    expect(r.lifegroups.map((g) => [g.id, g.visiting])).toEqual([['JM', true], ['SG', false]]);
+    expect(row(r, 'guy').cells.map((c) => c.lifegroupId).sort()).toEqual(['JM', 'SG']);
   });
   it('footers come from all rows whatever the filter', () => {
     const f = filtered(), a = all();
@@ -131,24 +140,19 @@ describe('buildLeaderLifegroups: visits and filter (f)', () => {
   });
 });
 
-describe('buildLeaderLifegroups: T16 groups a leader never attended', () => {
+describe('buildLeaderLifegroups: on the roll counts (10 Dec ruling replaces T16)', () => {
   const lifegroups = [G('A', 'Alpha'), G('B', 'Beta')];
   const leaders = [L('l1', 'male', [9]), L('l2', 'male', [9])];
   // l1 is on the A roll but goes to B; l2 attends A once
   const rows = [R('l1', 'A', W(7), false), R('l1', 'A', W(14), false), R('l1', 'B', W(10), true), R('l1', 'B', W(17), true), R('l2', 'A', W(7), true)];
-  it('hides the 0-attended cell and leaves it out of Overall and the miss streak', () => {
+  it('keeps the 0-attended cell and counts it in Overall', () => {
     const l = row(build({ rows, lifegroups, leaders }), 'l1');
-    expect(l.cells.map((c) => c.lifegroupId)).toEqual(['B']);
-    expect(l.overall).toEqual({ met: 2, attended: 2 });
-    expect(l.missedInARow).toBe(0);
+    expect(l.cells.map((c) => [c.lifegroupId, c.attended, c.met])).toEqual([['A', 0, 2], ['B', 2, 2]]);
+    expect(l.overall).toEqual({ met: 4, attended: 2 });
   });
-  it('footer roll counts still count the hidden membership', () => {
+  it('footer roll counts every membership', () => {
     const r = build({ rows, lifegroups, leaders });
     expect(r.lifegroups.find((g) => g.id === 'A')).toMatchObject({ onRoll: 2, weeksMet: 2, attendedSum: 1 });
-  });
-  it('a leader who attended nothing at all keeps every cell, so they still show as missing', () => {
-    const r = build({ rows: [R('l1', 'A', W(7), false), R('l1', 'A', W(14), false)], lifegroups, leaders });
-    expect(row(r, 'l1')).toMatchObject({ cells: [{ lifegroupId: 'A', met: 2, attended: 0 }], overall: { met: 2, attended: 0 }, missedInARow: 2 });
   });
 });
 
