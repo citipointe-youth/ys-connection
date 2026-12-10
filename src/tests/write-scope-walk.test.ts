@@ -68,12 +68,13 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'POST /accounts/users/:id/preview': (i) => ({ path: `/accounts/users/${i.user}/preview` }),
   'POST /accounts/cohort-layout/preview': at('/accounts/cohort-layout/preview'), 'POST /accounts/cohort-layout/apply': at('/accounts/cohort-layout/apply'),
   'POST /audits/import-all': at('/audits/import-all'), 'POST /audits/sources/:source': at('/audits/sources/elvanto'), 'DELETE /audits/:year': at('/audits/2026'),
-  'POST /link/admin/roster/:personId': at(`/link/admin/roster/${X}`), 'POST /link/admin/create-students': at('/link/admin/create-students'),
+  'POST /link/admin/leaders-missing/:personId': at(`/link/admin/leaders-missing/${X}`, { declined: true }), 'POST /link/admin/roster/:personId': at(`/link/admin/roster/${X}`), 'POST /link/admin/create-students': at('/link/admin/create-students'),
   'POST /link/admin/unclear/:id': at(`/link/admin/unclear/${X}`), 'POST /link/admin/unclear/:id/recheck': at(`/link/admin/unclear/${X}/recheck`),
   'POST /link/intake/refresh': at('/link/intake/refresh'), 'POST /link/auto-run/skip': at('/link/auto-run/skip', { kind: 'save', date: '2026-12-11' }), 'POST /link/consents/refresh': at('/link/consents/refresh'),
   // L5: the record writes target a leader (the guard); the record's quad is the service's 404
   'POST /intake/new-people/:id/accept': (i) => ({ path: `/intake/new-people/${X}/accept`, body: { leaderId: i.leader } }),
   'POST /intake/new-people/:id/let-go': (i) => ({ path: `/intake/new-people/${X}/let-go`, body: { leaderId: i.leader } }),
+  'POST /intake/new-people/:id/reassign': (i) => ({ path: `/intake/new-people/${X}/reassign`, body: { leaderId: i.leader, fromLeaderId: i.leader } }),
   'POST /intake/new-people/:id/assign': (i) => ({ path: `/intake/new-people/${X}/assign`, body: { leaderId: i.leader } }),
   'POST /intake/new-people/:id/link': at(`/intake/new-people/${X}/link`), 'DELETE /intake/new-people/:id': at(`/intake/new-people/${X}`),
   // ----- ruling -----

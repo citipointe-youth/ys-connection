@@ -168,8 +168,8 @@ describe('L5 T19 lane-seams: student detail Remove', () => {
 });
 
 // ── T20: card, Accept, Let go bar, push clear, feed open ──
-const FNS20 = ['_npWho', 'dncChip', '_npOpen', '_npCardHtml', '_npAccept', '_npBanKey', '_npBanner', '_npBanDraw', '_npBanRestore', '_npLetGo', '_npClearPush', '_npFeedOpen'];
-function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?: Map<string, string>; get?: (p: string) => Promise<any>; post?: (p: string, b: any) => Promise<any> } = {}) {
+const FNS20 = ['_npWho', 'dncChip', '_npOpen', '_npCardHtml', '_npAccept', '_npBanKey', '_npBanner', '_npBanDraw', '_npBanRestore', '_npLetGo', '_npClearPush', '_npFeedOpen', '_npLeaders', '_npReassign'];
+function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?: Map<string, string>; get?: (p: string) => Promise<any>; leaders?: any[]; post?: (p: string, b: any) => Promise<any> } = {}) {
   const S: any = { user: { id: o.uid ?? 'u1', role: 'quad', quad: o.quad === undefined ? 'g79' : o.quad } };
   const store = o.store ?? new Map<string, string>();
   const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
@@ -178,7 +178,7 @@ function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?
   const calls: any = { gets: [] as string[], posts: [] as Array<[string, any]>, sheets: [] as string[], fills: [] as string[], picks: 0, stats: 0, tags: [] as string[], closed: 0, dels: [] as string[], homes: 0, sheetHtml: '' };
   const doc = { getElementById: (id: string) => body.find((e) => e.id === id) ?? null, createElement: mk, body: { appendChild: (e: any) => body.push(e) },
     querySelector: (s: string) => { const m = /data-np="([^"]+)"/.exec(s); return m && calls.sheetHtml.includes(`data-np="${m[1]}"`) ? {} : null; } };
-  const API = { fresh: (p: string) => { calls.gets.push(p); return o.get ? o.get(p) : Promise.resolve(null); },
+  const API = { get: (p: string) => { calls.gets.push(p); return Promise.resolve(o.leaders ?? []); }, fresh: (p: string) => { calls.gets.push(p); return o.get ? o.get(p) : Promise.resolve(null); },
     post: (p: string, b: any) => { calls.posts.push([p, b]); return o.post ? o.post(p, b) : Promise.resolve({ id: 'p1', firstName: 'Avery', grade: 8, quads: ['g79'], onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }); } };
   const nav = { serviceWorker: { ready: Promise.resolve({ getNotifications: (f: any) => { calls.tags.push(f.tag); return Promise.resolve([{ close: () => calls.closed++ }]); } }) } };
   const sheetLoad = async (head: string, load: () => Promise<string>) => { let x: string | null = null; try { x = await load(); } catch { x = null; } calls.sheets.push(head + (x ?? 'FAILED')); };
@@ -186,6 +186,8 @@ function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?
   const f = new Function('S', 'API', 'document', 'localStorage', 'navigator', '_sheetLoad', '_moFill', 'busy', 'getMyLeaderId', '_lkIamPick', '_npStatsOpen', 'esc', 'toastErr', 'Cache', '_npHomeDraw',
     `const NP_BANNER_MS = 180000; let NP = { sum: null, stats: null, ban: null };
     function _gradeWord() { return 'Grade'; }
+    function _npAssignable(l) { return l.fit !== false; }
+    function _leaderEditable() { return true; }
     ${['_quadOf'].map((n) => extractFn(html, n)).join('\n')}
     ${FNS20.map((n) => extractFn(html, n)).join('\n')}
     return { ${FNS20.join(', ')}, get NP() { return NP; }, set NP(v) { NP = v; } };`);
@@ -235,7 +237,7 @@ describe('L5 T20 Accept and the Let go bar', () => {
       await t.h._npAccept({}, 'p1');
       expect(t.calls.fills[0]).toContain('Sam is on their way');
       expect(t.body[0].className).toBe('np-ban');
-      expect(t.body[0].innerHTML).toContain('Let go');
+      expect(t.body[0].innerHTML).toContain('Undo');
       vi.advanceTimersByTime(179000);
       expect(t.body).toHaveLength(1);
       vi.advanceTimersByTime(2000);
@@ -257,7 +259,7 @@ describe('L5 T20 Accept and the Let go bar', () => {
     const store = new Map([['ysc.npBan.u1', JSON.stringify({ id: 'p1', leaderId: 'L1', until: Date.now() + 60000 })]]);
     const t = h20({ store });
     t.h._npBanRestore();
-    expect(t.body[0].innerHTML).toContain('Let go');
+    expect(t.body[0].innerHTML).toContain('Undo');
     await t.h._npLetGo({});
     expect(t.calls.posts).toEqual([['/intake/new-people/p1/let-go', { leaderId: 'L1' }]]);
     expect(t.body).toHaveLength(0);
@@ -355,4 +357,45 @@ describe('step 7 G1-4 Let go redraws the open card', () => {
 
 it('step 7 re-run: under 1024 the Let go bar is no wider than the 680 column (648 inside its gutters)', () => {
   expect(html).toContain('@media(max-width:1023.98px){.np-ban{max-width:648px;margin-inline:auto}}');
+});
+
+describe('T12 Accept wording, Undo bar and Connected with', () => {
+  const L = [{ id: 'L1', fullName: 'Sam Sample' }, { id: 'L2', fullName: 'Jo Codeman' }, { id: 'LX', fullName: 'Far Away', fit: false }];
+  it('the button says I am on my way and the bar button says Undo', async () => {
+    const t = h20();
+    expect(t.h._npCardHtml(card())).toContain("I'm on my way…");
+    await t.h._npAccept({}, 'p1');
+    expect(t.body[0].innerHTML).toContain('>Undo<');
+    expect(t.body[0].innerHTML).not.toContain('Let go');
+  });
+  it('after accepting, the card lists the quad leaders with me selected; no list before accepting', async () => {
+    const t = h20({ leaders: L });
+    await t.h._npAccept({}, 'p1');
+    const o = t.calls.fills[0]!;
+    expect(o).toContain('Connected with:');
+    expect(o).toContain('<option value="L1" selected>Sam Sample</option>');
+    expect(o).toContain('<option value="L2">Jo Codeman</option>');
+    expect(o).not.toContain('Far Away');
+    expect(h20({ leaders: L, me: 'L9' }).h._npCardHtml(card())).not.toContain('Connected with');
+  });
+  it('my leader is not in the filtered list: no select, so it never shows someone else as me', async () => {
+    const t = h20({ leaders: [{ id: 'L2', fullName: 'Jo Codeman' }] });
+    await t.h._npAccept({}, 'p1');
+    expect(t.calls.fills[0]!).not.toContain('Connected with');
+  });
+  it('picking a leader posts reassign, moves the Undo bar to them and redraws the card', async () => {
+    const t = h20({ leaders: L, post: async (p) => (p.endsWith('/accept') ? card({ onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }) : card({ onWay: [{ leaderId: 'L2', name: 'Jo', how: 'accept' }] })) });
+    await t.h._npAccept({}, 'p1');
+    const sel: any = { value: 'L2', disabled: false };
+    await t.h._npReassign(sel, 'p1');
+    expect(t.calls.posts[1]).toEqual(['/intake/new-people/p1/reassign', { fromLeaderId: 'L1', leaderId: 'L2' }]);
+    expect(t.h.NP.ban.leaderId).toBe('L2');
+    expect(JSON.parse(t.store.get('ysc.npBan.u1')!).leaderId).toBe('L2');
+    expect(t.calls.fills.at(-1)).toContain('Jo is on their way');
+  });
+  it('picking myself does nothing', async () => {
+    const t = h20({ leaders: L });
+    await t.h._npReassign({ value: 'L1' }, 'p1');
+    expect(t.calls.posts).toEqual([]);
+  });
 });
