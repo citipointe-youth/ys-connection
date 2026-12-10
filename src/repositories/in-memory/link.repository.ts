@@ -156,7 +156,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
       && open(i) && cmpDesc(i, e) > 0))
       || ((e.row.type === 'submitReport' || e.row.type === 'editReport') && [...this.outbox.values()].some((i) =>
         (i.row.type === 'addGroupMember' || i.row.type === 'removeGroupMember') && gid(i.row) === gid(e.row) && open(i) && cmpDesc(i, e) > 0));
-    const due = [...this.outbox.values()].filter((e) => !blocked(e)).filter(({ row: r }) => (caps[r.type] ?? 'off') !== 'off' && ( // X18: an unlisted type is off
+    const due = [...this.outbox.values()].filter((e) => !blocked(e) && !a.hold?.includes(e.row.type)).filter(({ row: r }) => (caps[r.type] ?? 'off') !== 'off' && ( // X18: an unlisted type is off
       (r.status === 'pending' && (r.retryAt === null || Date.parse(r.retryAt) <= now)) ||
       (r.status === 'claimed' && r.leaseOwner === a.console.consoleId))) // C01 (rev 12): own leases, live or ended
       // H1: pending first, so re-handed own leases a console keeps refusing can't starve new rows
