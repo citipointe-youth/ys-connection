@@ -46,6 +46,8 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 - pending branches: chore/ship docs/nov-debug feat/bday-b1 feat/bday-b2 fix/pool-txn-mode round-2026-12 ux17/bus 
 <!-- /live -->
 
+**10 Dec 2026 fix round (fix/ys-1210, ysc-v207, 0072 + 0073):** both migrations only add new tables (`routing_usage`, `link_declined_leaders`, RLS on); an Instant Rollback to ysc-v206 needs no SQL (the tables sit unused). Snapshot prod before the push as usual. After deploy: `/sw.js` ysc-v207, `/health` schema 0073, `POST /link/admin/leaders-missing/x` and `POST /intake/new-people/x/reassign` give JSON 401.
+
 **Dashboard birthdays reader (0051, ys/dashboard-birthdays):** the migration creates `dashboard.upcoming_birthdays` and the role `dashboard_reader` with NOLOGIN. To let the Personal Dashboard log in, the owner runs once in the Supabase SQL editor (never commit the password; keep it in the dashboard's secrets): `alter role dashboard_reader login password '<STRONG-PASSWORD>';`. The dashboard connects through the Session pooler as user `dashboard_reader.<ref>` (same host and port as `DATABASE_URL`) and runs `select * from dashboard.upcoming_birthdays order by days_away, first_name`. Revoke: `alter role dashboard_reader nologin;`.
 
 Link contract changes (`src/core/link-*`, link/sync services+controllers, `src/tests/fixtures/elvanto-link/`): ship YS before the 11.1 console; console e2e = `spike/e2e-ys-link.js` in 11.1.
