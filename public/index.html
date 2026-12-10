@@ -3013,7 +3013,7 @@ function _icEdit(id) {
   const e = ((_IC.leader || {}).entries || []).find((x) => x.id === id);
   if (!e) return;
   const c = JSON.parse(JSON.stringify(e.content || {}));
-  const ed = _icEd({ id, kind: e.kind, heldOn: e.heldOn, finished: !!e.finished, content: e.kind === 'check' ? { answers: c.answers || {}, nextTime: c.nextTime || '' } : { text: c.text || '' } });
+  const ed = _icEd({ id, kind: e.kind, heldOn: e.heldOn, finished: !!e.finished, content: e.kind === 'check' ? { answers: c.answers || {}, nextTime: c.nextTime || '', ...(c.sections ? { sections: c.sections } : {}) } : { text: c.text || '', ...(c.answers ? { answers: c.answers } : {}) } });
   const d = _icDraftGet(ed.key);
   if (d && Date.parse(d.at) > (Date.parse(e.updatedAt) || 0)) { ed.heldOn = d.heldOn; ed.content = d.content; ed.ver = 1; _icDraftSave(ed); }
   else if (d) _icDraftDrop(ed.key); // older than the server copy: of no use
@@ -3516,7 +3516,7 @@ function _icGiftClear() { _IC.gf.by = null; _icGiftPaint(); }
 async function _icGiftUpdate(id) {
   const l = ((_IC.ov && _IC.ov.leaders) || []).find((x) => x.id === id);
   if (!l || !l.ticked) { toast(S.user && S.user.role === 'admin' ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick for you. Ask the admin.'); return; }
-  try { if (!_IC.data) _IC.data = await _icGet('/id-checks'); } catch (e) { toastErr(e.message || 'Could not load'); return; }
+  try { [_IC.data, _IC.gfd] = await Promise.all([_IC.data || _icGet('/id-checks'), _icGet('/id-checks/gifts')]); } catch (e) { toastErr(e.message || 'Could not load'); return; } // fresh picks: a just-saved update must not be undone
   const p = ((_IC.gfd && _IC.gfd.leaders) || []).find((g) => g.leaderId === id) || {}, answers = {};
   [['gifts01', p.primary], ['gifts02', p.secondary], ['gifts03', p.seeking]].forEach(([k, v]) => { if (v && v.length) answers[k] = { asked: true, note: '', picks: v.slice() }; });
   _icLetGo(); _IC.leaderId = id; _IC.leader = null;

@@ -664,7 +664,8 @@ describe('section comments and gift updates', () => {
   it('Add / edit gifts: refused when not ticked; ticked opens a gift-update note prefilled with the current picks', async () => {
     const t = setup();
     t.f._IC.ov = { leaders: [{ id: 'l2', name: 'Gina Sample', ticked: false }, { id: 'l3', name: 'Rae Codeman', ticked: true }] };
-    t.f._IC.gfd = { leaders: [{ leaderId: 'l3', primary: [GIFTS[0]!.key], secondary: [], seeking: [GIFTS[2]!.key] }] };
+    const gfd = { leaders: [{ leaderId: 'l3', primary: [GIFTS[0]!.key], secondary: [], seeking: [GIFTS[2]!.key] }] };
+    t.env._icGet = (p: string) => Promise.resolve(p === '/id-checks/gifts' ? gfd : { questions: ID_CHECK_SECTIONS, gifts: GIFTS }); // prefill reads fresh picks
     await t.f._icGiftUpdate('l2');
     expect(t.toasts).toHaveLength(1); expect(t.pages).toEqual([]);
     await t.f._icGiftUpdate('l3');
@@ -677,5 +678,18 @@ describe('section comments and gift updates', () => {
     expect(t.html()).toContain('Rae Codeman');
     expect(t.html()).toContain('data-q="gifts02"');
     expect(t.html()).not.toContain('ic-sn-');
+  });
+  it('Edit keeps section comments on a check and gift picks on a gift update (no wipe on the next save)', async () => {
+    const t = setup();
+    const P = { gifts01: { asked: true, note: '', picks: [GIFTS[0]!.key] } };
+    t.f._IC.leader.entries = [
+      { id: 'c1', kind: 'check', heldOn: '2026-10-20', finished: false, updatedAt: '2026-10-20T00:00:00Z', content: { answers: {}, nextTime: '', sections: { faith: 'kept' } } },
+      { id: 'n1', kind: 'note', heldOn: '2026-10-21', finished: false, updatedAt: '2026-10-21T00:00:00Z', content: { text: 'a', answers: P } }];
+    t.f._icEdit('c1'); t.f._icSet('nextTime', 'x');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(t.puts[0]!.body.content.sections).toEqual({ faith: 'kept' });
+    t.f._icEdit('n1'); t.f._icSet('text', 'ab');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(t.puts.at(-1)!.body.content).toEqual({ text: 'ab', answers: P });
   });
 });
