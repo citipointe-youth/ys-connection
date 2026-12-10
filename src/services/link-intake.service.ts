@@ -167,6 +167,19 @@ export async function newerMark(link: Pick<ILinkRepository, 'listActions'>, row:
   return marks.slice(0, Math.max(0, marks.findIndex((a) => a.id === row.id))).some(sameRowMark(row.payload as Mark));
 }
 
+/** B5: an unmatched form's whole-form Decline / Undo (intakeMark mode 'form', row = the form's subId) is kept by the app: the newest
+ *  mark that is not refused or cancelled decides, and wins over the flag the console pushed. Limit: the outbox keeps answered rows 14 days;
+ *  after that the console's own mark (sent as `declined` on every unlinked row) is the record. A per-block mark (row 'sub:i') is the console's. */
+export async function overlayFormDeclines<T extends { subId?: unknown; declined?: boolean }>(link: Pick<ILinkRepository, 'listActions'>, rows: T[]): Promise<T[]> {
+  const seen = new Map<string, boolean>();
+  for (const a of await link.listActions({ types: ['intakeMark'] })) { // newest first
+    const m = a.payload as Mark;
+    if (m.mode !== 'form' || a.status === 'refused' || a.status === 'cancelled' || (m.mark !== 'decline' && m.mark !== 'undo') || seen.has(String(m.row))) continue;
+    seen.set(String(m.row), m.mark === 'decline');
+  }
+  return seen.size ? rows.map((r) => (seen.has(String(r.subId)) ? { ...r, declined: seen.get(String(r.subId))! } : r)) : rows;
+}
+
 /** B1 (11 Dec 2026): a Decline cancels the row's waiting saves, texts and choices (same mode, date, row) so none goes out after the tap.
  *  A claimed one is already with the console: it cannot be stopped from here, only counted (the console refuses a declined row too). */
 export async function cancelWaiting(link: Pick<ILinkRepository, 'listActions' | 'cancelPending'>, mode: IntakeMode, date: string, row: string, by: string) {

@@ -39,7 +39,7 @@ async function setup(o: { intake?: 'on' | 'off'; rev?: number } = {}) {
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, status: (a) => svc.status(a), now, errorLog });
   const sync = makeSyncService({ link, settings, students, users, now, errorLog, intake });
   await link.claim({ console: { consoleId: SNAP().consoleId, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: false,
-    pollSeconds: 60, capabilities: { consentLookup: 'live' } as never, linkRev: o.rev ?? 19 }, max: 0, leaseSeconds: 180, cutoffDays: 3,
+    pollSeconds: 60, capabilities: { consentLookup: 'live', intakeMark: 'live' } as never, linkRev: o.rev ?? 19 }, max: 0, leaseSeconds: 180, cutoffDays: 3,
     leaseLostMs: 3_600_000 });
   return { clock, link, svc, intake, sync };
 }
@@ -98,5 +98,32 @@ describe('Refresh asks the console through the claim reply', () => {
       await h.sync.push('consentSnapshot', { ...SNAP(), kind, takenAt: h.clock.now.toISOString(), total: 0, rows: [] });
     }
     for (const rev of REVS) expect((await claim(h, rev)).consentSnap, `rev ${rev}`).toEqual({ ask: false });
+  });
+});
+
+describe('B5: an unmatched form Decline is kept by the app', () => {
+  const SUB = SNAP().rows[0].subId as string;
+  const mark = (h: Awaited<ReturnType<typeof setup>>, m: string, row = SUB) => h.svc.batch(ADMIN, { device: { id: 'dev-1', label: 'iPhone' }, sentAt: NOW.toISOString(),
+    items: [{ kind: 'action', id: crypto.randomUUID(), type: 'intakeMark', payload: { mode: 'form', date: '2026-10-16', row, mark: m }, note: null, leaderId: null }] }).then((r) => r.results[0]!);
+  const flag = async (h: Awaited<ReturnType<typeof setup>>) => ((await h.svc.consentSnapshot(ADMIN)) as any).kinds.unlinked.rows[0].declined;
+  it('survives a push without the flag; undo overlays false over a stale true; a refused or cancelled mark is ignored; a block mark is not the form', async () => {
+    const h = await setup({ intake: 'on', rev: 24 });
+    await h.sync.push('consentSnapshot', SNAP());
+    expect(await flag(h)).toBeUndefined();
+    const d = await mark(h, 'decline');
+    expect(d, JSON.stringify(d)).toMatchObject({ outcome: 'saved' });
+    expect(await flag(h)).toBe(true);
+    await h.sync.push('consentSnapshot', { ...SNAP(), takenAt: '2026-10-23T00:40:00.000Z' });
+    expect(await flag(h)).toBe(true);
+    await h.sync.push('consentSnapshot', { ...SNAP(), takenAt: '2026-10-23T00:50:00.000Z', rows: [{ ...SNAP().rows[0], declined: true }] });
+    await mark(h, 'undo');
+    expect(await flag(h)).toBe(false);
+    await h.link.claim({ console: { consoleId: SNAP().consoleId, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60,
+      capabilities: { consentLookup: 'live', intakeMark: 'live', consentApprove: 'live' } as never, linkRev: 27 }, max: 5, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    await h.link.applyResults(SNAP().consoleId, [{ id: (await h.link.listActions({ types: ['intakeMark'] }))[0]!.id, outcome: 'refused', reason: 'locked' }], NOW);
+    expect(await flag(h)).toBe(true); // the refused undo is ignored (the cancelled decline too): the console's pushed flag stands
+    const b = await mark(h, 'undo', `${SUB}:1`); expect(b, JSON.stringify(b)).toMatchObject({ outcome: 'saved' });
+    expect(await flag(h)).toBe(true); // a per-block mark is the console's
+    expect((await h.link.listActions({ types: ['intakeMark'] })).length).toBe(3);
   });
 });

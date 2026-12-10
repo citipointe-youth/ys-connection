@@ -35,7 +35,7 @@ import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
-import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, revertRefusedMarks } from './link-intake.service';
+import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
 import {
   can, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
@@ -1403,7 +1403,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (!got) return { ...base, status: 'failed', reason: 'expired' };
       if (got.unreadable) return { ...base, status: 'failed', reason: 'unreadable' }; // never an empty 'all clear' (resilience M3)
       const ready = { id, kind: got.kind, status: 'ready' as const, reason: null, page: got.page, pageSize: got.pageSize, total: got.total, takenAt: got.takenAt, rows: got.rows };
-      return got.kind === 'other' ? { ...ready, rows: await otherWait(context(actor, settings), got.rows as { rowId: string }[]) } : ready;
+      return got.kind === 'other' ? { ...ready, rows: await otherWait(context(actor, settings), got.rows as { rowId: string }[]) }
+        : got.kind === 'unlinked' ? { ...ready, rows: await overlayFormDeclines(d.link, got.rows as { subId?: string }[]) } : ready; // B5
     },
 
     async consentSnapshot(actor) {
@@ -1414,7 +1415,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       for (const k of CONSENT_LOOKUP_KINDS) {
         const s = snaps.find((x) => x.kind === k);
         kinds[k] = !s || s.unreadable ? null // never an empty "all clear" (resilience M3)
-          : { total: s.total, takenAt: s.takenAt, rows: k === 'other' ? await otherWait(context(actor, settings), s.rows as { rowId: string }[]) : s.rows };
+          : { total: s.total, takenAt: s.takenAt, rows: k === 'other' ? await otherWait(context(actor, settings), s.rows as { rowId: string }[])
+            : k === 'unlinked' ? await overlayFormDeclines(d.link, s.rows as { subId?: string }[]) : s.rows }; // B5
       }
       return { live: (newest(consoles)?.linkRev ?? 0) >= 19, askedAt: meta.askedAt, kinds };
     },
