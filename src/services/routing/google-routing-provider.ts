@@ -58,7 +58,9 @@ export class GoogleRoutingProvider implements RoutingProvider {
 
   constructor(private cfg: GoogleConfig,
     private fetchFn: typeof fetch = (input, init) => fetch(input, init),
-    private now: () => number = Date.now) {}
+    private now: () => number = Date.now,
+    /** T10: called with the shipment count right before EVERY optimizeTours POST (a bad-placeId re-POST counts again). */
+    private onSolvePost: (shipments: number) => Promise<void> = async () => {}) {}
 
   /** Never put the URL or response body in the thrown message: the static-map URL carries the key. */
   private async call(url: string, init: RequestInit, signal: AbortSignal, what: string): Promise<Response> {
@@ -132,8 +134,10 @@ export class GoogleRoutingProvider implements RoutingProvider {
     const token = await this.accessToken(signal);
     const resolved: ResolvedPlaces = new Map();
     return this.withBadPlaceIdRetry(signal, resolved, async () => {
+      const body = optimizeToursBody(p, resolved);
+      await this.onSolvePost(body.model.shipments.length);
       const res = await this.call(`https://routeoptimization.googleapis.com/v1/projects/${encodeURIComponent(this.cfg.projectId)}:optimizeTours`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(optimizeToursBody(p, resolved)) },
+        { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) },
         signal, 'route optimisation');
       return parseOptimizeTours(await res.json(), p);
     });
@@ -203,7 +207,7 @@ export function googleRoutingEnabled(e: NodeJS.ProcessEnv = process.env): boolea
   return !!googleConfigFromEnv(e) && (!memory || e['BUS_ROUTING'] === 'google');
 }
 
-export function routingFromEnv(e: NodeJS.ProcessEnv = process.env): RoutingProvider {
+export function routingFromEnv(e: NodeJS.ProcessEnv = process.env, onSolvePost?: (shipments: number) => Promise<void>): RoutingProvider {
   const memory = (e['PERSISTENCE'] ?? 'memory') === 'memory';
   const cfg = googleRoutingEnabled(e) ? googleConfigFromEnv(e) : null;
   if (!cfg) {
@@ -216,5 +220,5 @@ export function routingFromEnv(e: NodeJS.ProcessEnv = process.env): RoutingProvi
     }
     return new FakeRoutingProvider();
   }
-  return new GoogleRoutingProvider(cfg);
+  return new GoogleRoutingProvider(cfg, undefined, undefined, onSolvePost);
 }

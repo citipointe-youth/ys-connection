@@ -10,6 +10,7 @@ import {
   InMemoryNoticePushRepository,
   InMemoryAlertSendRepository,
   InMemoryAutoRunRepository,
+  InMemoryRoutingUsageRepository,
   InMemoryConnectionRepository,
   InMemoryServiceSessionRepository,
   InMemoryServiceAttendanceRepository,
@@ -34,6 +35,7 @@ import {
   SupabaseNoticePushRepository,
   SupabaseAlertSendRepository,
   SupabaseAutoRunRepository,
+  SupabaseRoutingUsageRepository,
   SupabaseConnectionRepository,
   SupabaseServiceSessionRepository,
   SupabaseServiceAttendanceRepository,
@@ -130,6 +132,7 @@ import { RateLimiter } from './utils/rate-limiter';
 import { cachedProbe } from './utils/cached-probe';
 import { LATEST_MIGRATION } from './core/schema-version';
 import { routingFromEnv } from './services/routing/google-routing-provider';
+import { brisbaneMonth } from './services/routing/routing-guard';
 
 export interface Repositories {
   users: IUserRepository;
@@ -332,7 +335,10 @@ export async function buildContainer(): Promise<Container> {
   const lifegroupStats = makeLifegroupStatsService(students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions, settings);
   // Bound after `reconcile` is built below; read at call time (same late binding as intake.off).
   let afterImport: (kind: 'service' | 'lifegroup') => Promise<void> = async () => {};
-  const busSvc = makeBusService(bus, students, leaders, settings, routingFromEnv(), dnc, { link,
+  // T10: every optimizeTours POST adds its shipments to this Brisbane month (0072); bus.service checks the total first.
+  const routingUsage = useSupabase ? new SupabaseRoutingUsageRepository(sql) : new InMemoryRoutingUsageRepository();
+  const busSvc = makeBusService(bus, students, leaders, settings,
+    routingFromEnv(undefined, (n) => routingUsage.add(brisbaneMonth(new Date()), n)), dnc, { link, routingUsage,
     // F4: newYouth is built below; the arrow reads it at call time (same late binding as afterImport).
     newYouth: { sendBusConsent: (actor, input) => newYouth.sendBusConsent(actor, input) } });
   const importService = makeImportService(students, serviceSessions, serviceAttendance, imports, settings, lifegroups, lifegroupWeeks, lifegroupAttendance, leaders, useSupabase ? sql : null,

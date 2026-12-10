@@ -51,7 +51,7 @@ const leader = (id: string, name: string, gender: 'male' | 'female' | null): Lea
   id, fullName: name, gender, grades: [], active: true, createdByGrade: null, smsTemplate: null, createdAt: T, updatedAt: T,
 });
 
-export async function busFixture(opts: { routing?: RoutingProvider; churchPlaceId?: string; link?: BusServiceExt['link'] } = {}) {
+export async function busFixture(opts: { routing?: RoutingProvider; churchPlaceId?: string; link?: BusServiceExt['link']; routingUsage?: BusServiceExt['routingUsage'] } = {}) {
   const bus = new InMemoryBusRepository(); const students = new InMemoryStudentRepository();
   const leaders = new InMemoryLeaderRepository(); const settings = new InMemorySettingsRepository();
   const connections = new InMemoryConnectionRepository(); // empty unless a test connects someone
@@ -69,7 +69,7 @@ export async function busFixture(opts: { routing?: RoutingProvider; churchPlaceI
   await leaders.save(leader('L3', 'Amy', 'female'));
   await leaders.save(leader('L4', 'Ben', 'male'));
   const svc = makeBusService(bus, students, leaders, settings, opts.routing ?? new FakeRoutingProvider(), undefined,
-    opts.link ? { link: opts.link } : {});
+    { ...(opts.link ? { link: opts.link } : {}), ...(opts.routingUsage ? { routingUsage: opts.routingUsage } : {}) });
   const ctx = (role: string, asLeaderId: string | null = null): BusCtx => ({
     actor: { id: 'u-' + role, role, displayName: role.toUpperCase(), grade: null, quad: null, leaderId: null } as unknown as Actor,
     asLeaderId, localNow: FRI_7PM });
