@@ -3540,15 +3540,17 @@ async function renderIdCheckGifts() {
 /*IC-LG*/
 // Cell colour from attended/met: green at 0.75 and over, amber at 0.5, else red; no weeks met = no colour. The numbers always print too.
 function _icLgCls(att, met) { if (!met) return ''; const r = att / met; return r >= 0.75 ? 'ic-lg-g' : r >= 0.5 ? 'ic-lg-a' : 'ic-lg-r'; }
-// Footer: leaders on the roll / average leaders at a meeting.
+// Footer: leaders in the group / average leaders at a group.
 function _icLgFoot(g) { return g.onRoll + ' / ' + (g.weeksMet ? g.attendedSum / g.weeksMet : 0).toFixed(1); }
 // Pure, never mutates: name = localeCompare; lowest = flagged first, then lowest overall ratio (no weeks met last), then most missed in a row, then name.
+// Grey rows (visitor: in the groups, outside the scope) always sit at the bottom.
 function _icLgSort(rows, mode) {
   const ratio = (l) => (l.overall.met ? l.overall.attended / l.overall.met : 2);
   const byName = (a, b) => a.name.localeCompare(b.name);
-  return rows.slice().sort(mode === 'lowest'
+  const by = mode === 'lowest'
     ? (a, b) => (b.flagged ? 1 : 0) - (a.flagged ? 1 : 0) || ratio(a) - ratio(b) || b.missedInARow - a.missedInARow || byName(a, b)
-    : byName);
+    : byName;
+  return rows.slice().sort((a, b) => (a.visitor ? 1 : 0) - (b.visitor ? 1 : 0) || by(a, b));
 }
 // Pure: a leader tap shows that leader and their groups, a lifegroup tap that group and its leaders. Footers stay the server figures.
 function _icLgView(data, by) {
@@ -3578,13 +3580,12 @@ function _icLgHtml(data) {
   for (const l of _icLgSort(v.leaders, _IC.lgSort)) {
     const byGroup = {};
     for (const c of l.cells) byGroup[c.lifegroupId] = c;
-    t += '<tr><td><button type="button" class="ic-lgn" onclick="_icLgBy(' + _icJs('leader') + ', ' + _icJs(l.leaderId) + ')"><span class="ic-nm">' + esc(l.name) + '</span></button></td>'
+    t += '<tr' + (l.visitor ? ' class="ic-lg-visit"' : '') + '><td><button type="button" class="ic-lgn" onclick="_icLgBy(' + _icJs('leader') + ', ' + _icJs(l.leaderId) + ')"><span class="ic-nm">' + esc(l.name) + '</span></button></td>'
       + _icLgTd(l.overall.attended, l.overall.met)
       + v.lifegroups.map((g) => byGroup[g.id] ? _icLgTd(byGroup[g.id].attended, byGroup[g.id].met) : '<td></td>').join('') + '</tr>';
   }
-  t += '</tbody><tfoot><tr><td>Leaders on roll / average at a meeting</td><td></td>' + v.lifegroups.map((g) => '<td>' + esc(_icLgFoot(g)) + '</td>').join('') + '</tr></tfoot>';
+  t += '</tbody><tfoot><tr><td>Leaders in the group / average at a group</td><td></td>' + v.lifegroups.map((g) => '<td>' + esc(_icLgFoot(g)) + '</td>').join('') + '</tr></tfoot>';
   h += '<div class="ic-mx ic-lgx"><table>' + t + '</table></div>';
-  h += '<p class="lk-d" style="margin:var(--s2) 0 0">Each cell is weeks attended / weeks the group met. Footer: leaders on the roll / average leaders at a meeting.' + (v.lifegroups.some((g) => g.visiting) ? ' Grey italic groups were visited from another group.' : '') + '</p>';
   return h;
 }
 // One matrix cell: attended/met, coloured; empty when the group never met while the leader was on the roll.
@@ -19408,7 +19409,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v207';
+const BUILD = 'ysc-v208';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

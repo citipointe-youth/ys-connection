@@ -360,7 +360,7 @@ export function quadGradesOf(quad: string | null | undefined, structure?: Struct
 }
 
 /** Normalise a gender string to 'male' | 'female' | other. */
-function normGender(g: string | null | undefined): string | null {
+export function normGender(g: string | null | undefined): string | null {
   if (!g) return null;
   const s = g.toLowerCase();
   if (s === 'f' || s === 'female') return 'female';
