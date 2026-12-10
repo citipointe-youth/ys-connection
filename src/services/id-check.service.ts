@@ -64,17 +64,10 @@ export type IdCheckListRow = {
 export type OverviewRow = {
   id: string; name: string; gender: string | null; grades: number[]; groups: Quad[]; ticked: boolean;
   lastCheckOn: string | null; dueOn: string; status: IdCheckStatus; inProgress: boolean;
-  oversight: { userId: string; initials: string; name: string }[];
 };
 export type GiftLeaderRow = { leaderId: string; primary: string[]; secondary: string[]; seeking: string[]; checkedOn: string };
 export type IdCheckGridRow = { id: string; name: string; gender: string | null; grades: number[] };
 
-/** First letter of the first and last word, upper-cased; one letter for one word; '?' for empty. */
-export function initialsOf(displayName: string): string {
-  const w = displayName.trim().split(/\s+/).filter(Boolean);
-  if (!w.length) return '?';
-  return (w[0]![0]! + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase();
-}
 
 export interface IdCheckService {
   list(a: Actor): Promise<{ leaders: IdCheckListRow[]; questions: readonly IdCheckSection[]; gifts: readonly GiftDef[];
@@ -139,10 +132,16 @@ export function makeIdCheckService(deps: {
   /** Connected-student grades unioned with Leader.grades (a leader with no students yet still shows). */
   const withGrades = (l: Leader, g: Map<string, number[]>) =>
     ({ id: l.id, gender: l.gender, grades: [...new Set([...(g.get(l.id) ?? []), ...l.grades])].sort((x, y) => x - y) });
-  /** Active leaders in the caller's scope, each with its working grades. Scope first, then anything else. */
+  /** T11 (Thomas 10 Dec): a quad oversight login lists only the leaders ticked for it; null = no tick limit (admin, all-quad oversight). */
+  async function tickLimit(a: Actor): Promise<Set<string> | null> {
+    if (!isQuadOversight(a)) return null;
+    return new Set((await repo.ticks()).filter((t) => t.userId === a.id).map((t) => t.leaderId));
+  }
+  /** Active leaders in the caller's scope (and, for quad oversight, ticked for it), each with its working grades. Scope first, then anything else. */
   async function scopedActive(a: Actor, cfg: { structure: StructureScope }) {
-    const g = await gradesByLeader();
-    return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g) })).filter(({ w }) => inScope(a, w, cfg.structure));
+    const [g, only] = await Promise.all([gradesByLeader(), tickLimit(a)]);
+    return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g) }))
+      .filter(({ l, w }) => inScope(a, w, cfg.structure) && (!only || only.has(l.id)));
   }
 
   /** Today in the ministry time zone and the rhythm math of one leader row: shared by the list and the overview so the two screens cannot diverge. */
@@ -179,16 +178,13 @@ export function makeIdCheckService(deps: {
       const { today, rhythm, row } = rhythmFor(cfg);
       const active = await scopedActive(a, cfg);
       const ids = active.map(({ l }) => l.id);
-      const [last, open, ticks, users] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), repo.ticks(), deps.users.findAll()]);
+      // I-2 (10 Dec): no oversight names or initials leave the server; only the caller's own ticks are read.
+      const [last, open, ticks] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), repo.ticks()]);
       const mine = new Set(ticks.filter((t) => t.userId === a.id).map((t) => t.leaderId));
-      const targets = new Map(users.filter(isIdCheckTickTarget).map((u) => [u.id, u.displayName]));
       const rows = active.map(({ l, w }): OverviewRow => {
         const ticked = mine.has(l.id);
-        const oversight = ticks.filter((t) => t.leaderId === l.id && targets.has(t.userId))
-          .map((t) => ({ userId: t.userId, initials: initialsOf(targets.get(t.userId)!), name: targets.get(t.userId)! }))
-          .sort((x, y) => x.name.localeCompare(y.name));
         return { id: l.id, name: l.fullName, gender: l.gender, grades: w.grades, groups: leaderQuads(w, cfg.structure), ticked,
-          ...row(last.get(l.id) ?? null), inProgress: ticked && open.has(l.id), oversight };
+          ...row(last.get(l.id) ?? null), inProgress: ticked && open.has(l.id) };
       });
       return { leaders: sortRows(rows), rhythm, today, viewerQuad: a.quad ?? null };
     },
@@ -299,9 +295,9 @@ export function makeIdCheckService(deps: {
       const q = parse(LgQuery, rawQ ?? {}) as z.infer<typeof LgQuery>; // defaults applied (parse's T is the input type)
       const viewerQuad = a.quad ?? null;
       const Q: Quad | null = isQuadOversight(a) ? viewerQuad : q.group === 'all' ? null : q.group; // quad oversight: its own quad, the param is ignored
-      const [allRows, lifegroups, active, settings, sess, lgWeeks, grades] = await Promise.all([
+      const [allRows, lifegroups, active, settings, sess, lgWeeks, grades, allow] = await Promise.all([
         deps.lifegroupLeaderAttendance.findAll(), deps.lifegroups.findAll(), leaders.findActive(), deps.settings.getSettings(),
-        deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(),
+        deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(), tickLimit(a),
       ]);
       // Terms exactly as lifegroup-stats.service: valid service weeks, else the lifegroup week rows.
       const svcDates = sess.filter((x) => x.isValid).map((x) => saturdayOf(x.sessionDate, cfg.structure.serviceDayOfWeek));
@@ -313,7 +309,7 @@ export function makeIdCheckService(deps: {
       const activeIds = new Set(pool.map((l) => l.id));
       const own = new Set(pool.filter((l) => inScope(a, l, cfg.structure)).map((l) => l.id));
       const rows = allRows.filter((r) => activeIds.has(r.leaderId) && inRange(r.weekStart, range));
-      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, q: Q, structure: cfg.structure });
+      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, allow, q: Q, structure: cfg.structure });
       return { terms, viewerQuad, ...built };
     },
   };
