@@ -9,9 +9,9 @@ const st = (lastSeenAt: string | null, extra: Record<string, unknown> = {}) => (
 
 describe('L6 link status line', () => {
   it('the three sentences', () => {
-    expect(f._lkStatusLine(st('2026-12-04T08:42:00.000Z'), NOW)).toBe('Console last seen Fri 6:42 pm. Taps send straight away.');
-    expect(f._lkStatusLine(st(null), NOW)).toBe('No console seen yet. Taps wait on each phone and send later.');
-    expect(f._lkStatusLine(st('2026-12-04T08:04:00.000Z'), NOW)).toBe('Console last seen Fri 6:04 pm. Taps wait on each phone and send when it is back.');
+    expect(f._lkStatusLine(st('2026-12-04T08:42:00.000Z'), NOW)).toBe('Console last seen Fri 6:42 pm. Leader taps reach Elvanto within a few minutes.');
+    expect(f._lkStatusLine(st(null), NOW)).toBe('No console seen yet. Leader taps wait on each phone and go to Elvanto later.');
+    expect(f._lkStatusLine(st('2026-12-04T08:04:00.000Z'), NOW)).toBe('Console last seen Fri 6:04 pm. Leader taps wait on each phone and go to Elvanto when the PC is back.');
   });
   it('the status block: the line, Check-in opens outside the window, the table under a closed Details, unclear rows outside it', () => {
     const LINK = { status: { ...st('2026-12-04T08:42:00.000Z'), nextServiceAt: '2026-12-11T08:00:00.000Z' }, adm: { acts: [], unclear: [

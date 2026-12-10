@@ -84,11 +84,12 @@ describe('B1: 6 Admin tabs, pills on every width, old ids as aliases', () => {
     expect(t.log).toEqual(['go:admin']);
     expect(t.st()).toEqual(['working', 'unsent-list']); // L6 AD-X6
   });
-  it('Problems stacks Unsent, Error log and System check and calls the three loaders', () => {
+  // Admin health round (10 Dec 2026): Unsent, Error log and System check are sheets; the old section id opens its sheet.
+  it('Is it working? calls the three loaders, and an old section id opens its sheet', () => {
     const v = extractFn(HTML, 'renderAdminView');
-    const i = v.indexOf('id="unsent-list"'), j = v.indexOf('id="err-log"'), k = v.indexOf('id="sys-check"');
-    expect(i).toBeGreaterThan(-1); expect(j).toBeGreaterThan(i); expect(k).toBeGreaterThan(j);
     for (const call of ['_usLoad()', '_elLoad()', 'renderSystemCheck()', 'scrollIntoView']) expect(v).toContain(call);
+    expect(v).toContain("{ 'err-log': 'log', 'unsent-list': 'unsent', 'sys-check': 'sys' }[_adminScroll]");
+    expect(v).toContain('if (want) { _adminScroll = null; _awOpen(want); }');
   });
   it('Accounts opens Login activity from a row with its counts', () => {
     const v = extractFn(HTML, 'renderAdminView');

@@ -4,15 +4,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadFns } from './helpers/extract-fn';
 
-function env(rows: unknown[], tab = 'problems') {
+// sheet = #unsent-list sits in the Is it working? sheet (.mo); else it is the intake page's copy.
+function env(rows: unknown[], sheet = true) {
   return loadFns(['_usRowHtml', '_usPaint', 'usDelete'], `
-    const el = { innerHTML: '' }, btn = { dataset: {}, textContent: 'Delete' };
+    const el = { innerHTML: '', closest: (q) => (${JSON.stringify(sheet)} && q === '.mo' ? {} : null) }, btn = { dataset: {}, textContent: 'Delete' };
     const document = { getElementById: (id) => id === 'unsent-list' ? el : id.indexOf('us-del-') === 0 ? btn : null };
     function esc(s) { return String(s); }
     const _laFmtBrisbane = (s) => s, _laRelTime = (s) => s;
     const US_REASON = { 'form-changed': 'The Elvanto form had changed' };
     const _usBusy = new Set();
-    const _adminTab = ${JSON.stringify(tab)};
+    function _awPaint() {}
     let _usRows = ${JSON.stringify(rows)};
     const API = { del: async () => {} };
     function toast() {}
@@ -43,20 +44,23 @@ describe('A9 Unsent copy', () => {
     expect(e._usRowHtml({ ...ROW, reason: 'unconfirmed' })).not.toContain('Check the parent');
     expect(readFileSync(join(__dirname, '../../public/index.html'), 'utf8')).toContain('Elvanto said: ${esc(r.detail)}'); // the real source escapes it
   });
-  it('the help line warns that deleting loses the details, under a heading', () => {
+  it('the help line warns that deleting loses the details; the heading only outside the sheet (the sheet has its title)', () => {
     const f = env([ROW]);
     f._usPaint();
     const h = f.__o().el.innerHTML;
-    expect(h).toContain('Unsent new people');
+    expect(h).not.toContain('<div class="lk-sec">Unsent new people</div>');
     expect(h).toContain('Deleting loses their details.');
+    const g = env([ROW], false);
+    g._usPaint();
+    expect(g.__o().el.innerHTML).toContain('<div class="lk-sec">Unsent new people</div>');
   });
-  it('empty: paints nothing inside Problems, but the old Unsent tab still says so', () => {
+  it('empty: the sheet says so; the intake page paints nothing', () => {
     const f = env([]);
     f._usPaint();
-    expect(f.__o().el.innerHTML).toBe('');
-    const g = env([], 'unsent');
+    expect(f.__o().el.innerHTML).toContain('Nothing waiting to resend.');
+    const g = env([], false);
     g._usPaint();
-    expect(g.__o().el.innerHTML).toContain('Nothing waiting to resend.');
+    expect(g.__o().el.innerHTML).toBe('');
   });
   it('the second Delete tap asks "Delete for good?"', async () => {
     const f = env([ROW]);

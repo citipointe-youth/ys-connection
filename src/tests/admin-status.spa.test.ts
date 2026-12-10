@@ -1,4 +1,5 @@
-// Rev 32 (admin handover Y1-7): the Admin > Is it working? status panel, run from the REAL page source (extract-and-evaluate).
+// Rev 32 (admin handover Y1-7) + admin health round (10 Dec 2026): Admin > Is it working?, run from the REAL page source.
+// _ahRows = the console's health rows (full sentence + short state); _awHtml = the page: headline, Needs you, Health, Tonight, More.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 import { FRIDAY_STALE_MS, FUTURE_SKEW_MS } from '../services/console-health';
@@ -9,199 +10,242 @@ const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const ahead = (ms: number) => new Date(NOW + ms).toISOString();
 const src = loadIndexHtml();
 const CONSTS = src.match(/^const _ahStatusConsts = .*$/m)![0];
-const NAMES = ['_ahStatusHtml', '_attnCounts', '_attnLines', '_lkDncText', '_lkDay', '_lkSeen', '_lkTime', '_lkAt', 'fmtDay', '_lkOfflineSince', 'esc'];
-const run = (st: any, attn: any = null, role = 'admin') => {
-  const g = loadFns(NAMES, `var S = { user: ${role === 'none' ? 'null' : `{ role: '${role}' }`} };\nconst LK_OFFLINE_MS = 15 * 60000;\n${CONSTS}`);
-  return g._ahStatusHtml(st, attn, NOW) as string;
+const NAMES = ['_ahRows', '_awHtml', '_ncGroups', '_elVisible', '_attnCounts', '_lkDay', '_lkSeen', '_lkTime', '_lkAt', 'fmtDay', '_lkOfflineSince', '_laRelTime', '_laFmtBrisbane', 'esc'];
+const env = (role = 'admin') => loadFns(NAMES, `var S = { user: ${role === 'none' ? 'null' : `{ role: '${role}' }`} };\nconst LK_OFFLINE_MS = 15 * 60000;\n${CONSTS}`);
+const health = (st: any) => env()._ahRows(st, NOW) as { rows: { s: string; label: string; text: string; short: string }[]; seen: boolean };
+const hrow = (st: any, label: string) => health(st).rows.find((r) => r.label === label);
+const SETUP_OK = { checks: [{ id: 'db', state: 'ok' }] };
+const model = (o: any = {}) => ({ st: stOf(), attn: attnOf(), now: NOW, errs: [], elErr: null, unsent: [], nc: null, unm: null, setup: SETUP_OK, setupErr: null,
+  tn: null, tnErr: false, tonightOn: false, link: true, imp: true, intake: true, ...o });
+const page = (o: any = {}, role = 'admin') => env(role)._awHtml(model(o)) as string;
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+const headline = (html: string) => text(/<div class="aw-hd">.*?<\/div>/.exec(html)![0]);
+const hdTone = (html: string) => /<div class="aw-hd"><span class="ah-dot (\w+)"/.exec(html)![1];
+interface Row { dot: string; label: string; state: string; click: string }
+const rows = (html: string, sec: string): Row[] => {
+  const i = html.indexOf(`<div class="aw-sh">${sec}</div>`);
+  if (i < 0) return [];
+  const j = html.indexOf('<div class="aw-sh">', i + 10), part = html.slice(i, j < 0 ? undefined : j);
+  return [...part.matchAll(/<(?:button type="button"|div) class="aw-row"(?: onclick="([^"]*)")?><span class="ah-dot (\w+)"[^>]*><\/span><span class="aw-l">([^<]*)<\/span><span class="aw-s">([^<]*)<\/span>/g)]
+    .map((m) => ({ click: m[1] ?? '', dot: m[2]!, label: m[3]!.replace(/&#39;/g, "'"), state: m[4]!.replace(/&#39;/g, "'") }));
 };
-const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-interface Row { dot: string; label: string; text: string; folded: boolean }
-const rows = (html: string): Row[] => {
-  const fold = html.indexOf('<details>');
-  return [...html.matchAll(/<div class="ah-row"><span class="ah-dot (\w+)"[^>]*><\/span><div><b>([^<]*)<\/b> ([^<]*)<\/div><\/div>/g)]
-    .map((m) => ({ dot: m[1]!, label: m[2]!, text: m[3]!.replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&gt;/g, '>'), folded: fold >= 0 && m.index! > fold }));
-};
-const header = (html: string) => text(/<div class="ah-hd \w+">(.*?)<\/div>/.exec(html)![0]).replace(/&#39;/g, "'");
-const hdClass = (html: string) => /<div class="ah-hd (\w+)">/.exec(html)![1];
-const row = (html: string, label: string) => rows(html).find((r) => r.label === label);
 
 const seen = ago(60_000);
-const stOf = (o: any = {}) => ({ console: { lastSeenAt: seen, online: true, inWindow: true, consoles: 1, ...(o.console ?? {}) }, mirrors: {}, consoleVersion: '11.1@abc1234',
-  health: o.health === undefined ? GOOD : o.health, ...(o.consoleVersion !== undefined ? { consoleVersion: o.consoleVersion } : {}) });
 const GOOD = { lastFriday: { at: ago(3 * D), outcome: 'done', code: null }, digest: { at: ago(D), outcome: 'done', code: null },
   mail: { ok: true, at: ago(H), code: null, since: null }, update: { ok: true, at: ago(2 * H), code: null } };
+const stOf = (o: any = {}) => ({ console: { lastSeenAt: seen, online: true, inWindow: true, consoles: 1, ...(o.console ?? {}) }, mirrors: {}, consoleVersion: '11.1@abc1234',
+  health: o.health === undefined ? GOOD : o.health, ...(o.consoleVersion !== undefined ? { consoleVersion: o.consoleVersion } : {}) });
 const attnOf = (o: any = {}) => ({ uid: 'u', role: 'admin', at: NOW, errors: 0, errorsConsole: 0, unsent: 0, unclear: 0, waiting: 0, offlineAt: null, dnc: false, fix: [], needsYou: 0, ...o });
-let seenText: (iso: string) => string, dayText: (ymd: string) => string;
+const err = (o: any = {}) => ({ id: 'e1', code: 'INTERNAL_ERROR', tier: 'now', ignored: false, line1: 'A screen failed', line2: 'x', lastSeen: ago(H), ...o });
+let seenText: (iso: string) => string, dayText: (iso: string) => string;
 
 beforeAll(() => {
   vi.useFakeTimers(); vi.setSystemTime(NOW);
-  const g = loadFns(NAMES, `var S = { user: { role: 'admin' } };\nconst LK_OFFLINE_MS = 15 * 60000;\n${CONSTS}`);
+  const g = env();
   seenText = g._lkSeen; dayText = (iso) => g._lkDay(new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Brisbane' }).format(new Date(iso)));
 });
 afterAll(() => { vi.useRealTimers(); });
 
-describe('the five named states (spec 2.4)', () => {
-  it('1 all good: header All good, six rows folded, fold text', () => {
-    const html = run(stOf(), attnOf());
-    expect(header(html)).toBe('All good'); expect(hdClass(html)).toBe('ok');
-    expect(rows(html).map((r) => r.label)).toEqual(['Church PC', 'Friday run', 'Alert email', 'Tuesday digest', 'Console version', 'Needs you']);
-    expect(rows(html).every((r) => r.folded && r.dot === 'ok')).toBe(true);
-    expect(html).toContain('Nothing to fix. Show all checks</summary>');
+describe('the five named states (spec 2.4), as one-line rows', () => {
+  it('1 all good: headline All good, Needs you says Nothing waiting, six Health rows all ok', () => {
+    const html = page();
+    expect(headline(html)).toBe('All good'); expect(hdTone(html)).toBe('ok');
+    expect(rows(html, 'Needs you')).toEqual([{ dot: 'ok', label: 'Nothing waiting', state: '', click: '' }]);
+    expect(rows(html, 'Health').map((r) => r.label)).toEqual(['Church PC', 'Friday run', 'Alert email', 'Tuesday digest', 'Console version', 'System check']);
+    expect(rows(html, 'Health').every((r) => r.dot === 'ok')).toBe(true);
+    expect(html).not.toMatch(/<details|Show all checks|Not working/);
   });
-  it('2 email failing: Not working (1 problem), the mail row says Failing since, Needs you ok', () => {
+  it('2 email failing alone: 1 problem (not "Not working"); the email is one Health row, not also a Needs you row', () => {
     const since = ago(2 * D);
-    const html = run(stOf({ health: { ...GOOD, mail: { ok: false, at: ago(H), code: 'auth', since } } }), attnOf({ errors: 1, errorsConsole: 1 }));
-    expect(header(html)).toBe('Not working (1 problem)'); expect(hdClass(html)).toBe('bad');
-    expect(row(html, 'Alert email')).toMatchObject({ dot: 'bad', folded: false, text: `Failing since ${seenText(since)}. Alert emails are not arriving.` });
-    expect(row(html, 'Needs you')).toMatchObject({ dot: 'ok', folded: true, text: 'Nothing waiting.' }); // the console-* error line has its own row
-    expect(html).toContain('Show all checks (5 ok)</summary>');
+    const html = page({ st: stOf({ health: { ...GOOD, mail: { ok: false, at: ago(H), code: 'auth', since } } }),
+      errs: [err({ code: 'console-mail-failed', line1: "The console can't send alert emails" })] });
+    expect(headline(html)).toBe('1 problem'); expect(hdTone(html)).toBe('bad');
+    expect(rows(html, 'Health').find((r) => r.label === 'Alert email')).toMatchObject({ dot: 'bad', state: `Failing since ${seenText(since)}`, click: "_awOpen('log','Alert email')" });
+    expect(rows(html, 'Needs you').map((r) => r.label)).toEqual(['Nothing waiting']);
+    expect(text(html).match(/alert email/gi)).toHaveLength(1);
   });
-  it('3 friday run failed', () => {
+  it('3 friday run failed: a bad row whose sheet carries the full sentence', () => {
     const at = ago(2 * D);
-    const html = run(stOf({ health: { ...GOOD, lastFriday: { at, outcome: 'failed', code: 'NETWORK' } } }), attnOf());
-    expect(header(html)).toBe('Not working (1 problem)');
-    expect(row(html, 'Friday run')).toMatchObject({ dot: 'bad', folded: false, text: `Failed ${dayText(at)}. See the error log below.` });
+    const st = stOf({ health: { ...GOOD, lastFriday: { at, outcome: 'failed', code: 'NETWORK' } } });
+    expect(headline(page({ st }))).toBe('1 problem');
+    expect(hrow(st, 'Friday run')).toMatchObject({ s: 'bad', short: `Failed ${dayText(at)}`, text: `Failed ${dayText(at)}. See the error log.` });
   });
-  it('4 PC offline: Church PC bad, the health rows go off with (last report), header Not working (1 problem)', () => {
-    const last = ago(16 * 60_000);
-    const html = run(stOf({ console: { lastSeenAt: last, online: false } }), attnOf({ offlineAt: last }));
-    expect(header(html)).toBe('Not working (1 problem)');
-    expect(row(html, 'Church PC')).toMatchObject({ dot: 'bad', text: `The console is offline since ${seenText(last)}.` });
+  it('4 PC offline: Church PC bad and the report rows grey with (old); the sheet sentence says (last report)', () => {
+    const last = ago(16 * 60_000), st = stOf({ console: { lastSeenAt: last, online: false } });
+    const html = page({ st, attn: attnOf({ offlineAt: last }) });
+    expect(headline(html)).toBe('1 problem');
+    expect(rows(html, 'Health')[0]).toMatchObject({ dot: 'bad', label: 'Church PC', state: `Offline since ${seenText(last)}`, click: "_awOpen('pc')" });
     for (const l of ['Friday run', 'Alert email', 'Tuesday digest', 'Console version']) {
-      const r = row(html, l)!;
-      expect(r.dot, l).toBe('off'); expect(r.folded, l).toBe(false); expect(r.text, l).toMatch(/ \(last report\)$/);
+      const r = hrow(st, l)!;
+      expect(r.s, l).toBe('off'); expect(r.text, l).toMatch(/ \(last report\)$/); expect(r.short, l).toMatch(/ \(old\)$/);
     }
-    expect(row(html, 'Needs you')!.text).toBe('Nothing waiting.'); // the offline line is the Church PC row, not a Needs you line
   });
-  it('5 needs you: two lines give 2 things for you', () => {
-    const html = run(stOf(), attnOf({ unsent: 1, unclear: 1 }));
-    expect(header(html)).toBe('2 things for you'); expect(hdClass(html)).toBe('warn');
-    const r = row(html, 'Needs you')!;
-    expect(r).toMatchObject({ dot: 'warn', folded: false });
-    expect(r.text).toBe("2 things waiting.\n1 new person wasn't sent.\n1 unclear save. See Admin > Elvanto link.");
+  it('5 needs you: each item is its own row opening its sheet; the headline counts them', () => {
+    const html = page({ attn: attnOf({ unclear: 1, waiting: 2, needsYou: 3, dnc: true }), unsent: [{ id: 'u' }], unm: [{ name: 'x' }],
+      nc: [{ contact: 'unmarked' }, { contact: 'unmarked', nc: { bucket: 'leader' } }], errs: [err()] });
+    expect(rows(html, 'Needs you').map((r) => [r.label, r.state, r.click])).toEqual([
+      ['A screen failed', '1h ago', "_awOpen('log')"],
+      ['New person not sent', '1', "_awOpen('unsent')"],
+      ['Drop home forms not matched', '1', "_awOpen('unm')"],
+      ['No consent mark', '1 to do', "_awOpen('nc')"],
+      ['Families waiting', '3', "_ikOpenNeed();go('link-intake')"],
+      ['Saves to check in Elvanto', '1', "_awOpen('pc')"],
+      ['First-timers not in Elvanto', '2', "_awOpen('pc')"],
+      ['Do not contact not fully on', 'Finish Matching', "go('link-admin')"],
+    ]);
+    expect(headline(html)).toBe('8 problems'); expect(hdTone(html)).toBe('bad');
+    expect(headline(page({ unsent: [{ id: 'u' }] }))).toBe('1 problem');
+    expect(hdTone(page({ unsent: [{ id: 'u' }] }))).toBe('warn');
   });
 });
 
-describe('header words', () => {
-  it('never seen: Can\'t tell. Waiting for the PC.', () => {
-    const html = run({ console: null, mirrors: {}, health: null }, attnOf());
-    expect(header(html)).toBe("Can't tell. Waiting for the PC."); expect(hdClass(html)).toBe('off');
-    expect(row(html, 'Church PC')).toMatchObject({ dot: 'off', text: 'Never checked in.' });
+describe('Needs you: no repeats', () => {
+  it('console-*, ignored and later errors are not Needs you rows; unclear and unsent-form errors fold into their own rows', () => {
+    const errs = [err({ id: 'a', code: 'console-friday-failed' }), err({ id: 'b', ignored: true }), err({ id: 'c', tier: 'later' }),
+      err({ id: 'd', code: 'unclear', line1: 'Check-in sent but Elvanto never confirmed it' }), err({ id: 'e', code: 'STUDENT_FORM_FAILED', line1: 'Elvanto rejected a student form' })];
+    const html = page({ errs, attn: attnOf({ unclear: 1 }), unsent: [{ id: 'u' }] });
+    expect(rows(html, 'Needs you').map((r) => r.label)).toEqual(['New person not sent', 'Saves to check in Elvanto']);
+    expect(rows(page({ errs }), 'Needs you').map((r) => r.label)).toEqual(['Check-in sent but Elvanto never confirmed it', 'Elvanto rejected a student form']);
   });
-  it('online but no health at all (old console): Can\'t tell yet, the health rows are off "Not reported yet." and shown', () => {
-    const html = run(stOf({ health: null }), attnOf());
-    expect(header(html)).toBe("Can't tell yet. Waiting for the PC's first report.");
-    for (const l of ['Friday run', 'Alert email', 'Console version']) expect(row(html, l), l).toMatchObject({ dot: 'off', folded: false, text: 'Not reported yet.' });
-    expect(row(html, 'Tuesday digest')).toBeUndefined();
+  it('families waiting need the intake module', () => {
+    expect(rows(page({ attn: attnOf({ needsYou: 2 }), intake: false }), 'Needs you').map((r) => r.label)).toEqual(['Nothing waiting']);
   });
-  it('M1: no health and the console rev is below 32: the header says the console needs an update; rev 32 or unknown keeps the wait text', () => {
-    expect(header(run({ ...stOf({ health: null }), consoleLinkRev: 31 }, attnOf()))).toBe("Can't tell yet. The console needs an update to report.");
-    expect(header(run({ ...stOf({ health: null }), consoleLinkRev: 32 }, attnOf()))).toBe("Can't tell yet. Waiting for the PC's first report.");
-    expect(header(run({ ...stOf({ health: null }), consoleLinkRev: null }, attnOf()))).toBe("Can't tell yet. Waiting for the PC's first report.");
+});
+
+describe('headline words', () => {
+  it("never seen: Can't tell. Waiting for the PC.", () => {
+    const html = page({ st: { console: null, mirrors: {}, health: null } });
+    expect(headline(html)).toBe("Can't tell. Waiting for the PC."); expect(hdTone(html)).toBe('off');
+    expect(rows(html, 'Health')[0]).toMatchObject({ dot: 'off', label: 'Church PC', state: 'Never seen' });
   });
-  it('health present, lastFriday null: "No Friday run yet." shown unfolded and the header stays All good', () => {
-    const html = run(stOf({ health: { ...GOOD, lastFriday: null } }), attnOf());
-    expect(header(html)).toBe('All good');
-    expect(row(html, 'Friday run')).toMatchObject({ dot: 'off', folded: false, text: 'No Friday run yet.' });
+  it("online but no health at all: Can't tell yet; the report rows read Not reported", () => {
+    const st = stOf({ health: null }), html = page({ st });
+    expect(headline(html)).toBe("Can't tell yet. Waiting for the PC's first report.");
+    for (const l of ['Friday run', 'Alert email', 'Console version']) expect(hrow(st, l), l).toMatchObject({ s: 'off', short: 'Not reported', text: 'Not reported yet.' });
+    expect(hrow(st, 'Tuesday digest')).toBeUndefined();
   });
-  it('singular and plural: 2 problems, 1 thing for you', () => {
-    const bad = stOf({ health: { ...GOOD, mail: { ok: false, at: ago(H), code: 'other', since: ago(D) }, lastFriday: { at: ago(D), outcome: 'failed', code: null } } });
-    expect(header(run(bad, attnOf()))).toBe('Not working (2 problems)');
-    expect(header(run(stOf(), attnOf({ unsent: 1 })))).toBe('1 thing for you');
+  it('M1: no health and the console rev is below 32: the console needs an update; rev 32 or unknown keeps the wait text', () => {
+    expect(headline(page({ st: { ...stOf({ health: null }), consoleLinkRev: 31 } }))).toBe("Can't tell yet. The console needs an update to report.");
+    expect(headline(page({ st: { ...stOf({ health: null }), consoleLinkRev: 32 } }))).toBe("Can't tell yet. Waiting for the PC's first report.");
+    expect(headline(page({ st: { ...stOf({ health: null }), consoleLinkRev: null } }))).toBe("Can't tell yet. Waiting for the PC's first report.");
+  });
+  it('a problem beats Can\'t tell: never seen with an unsent person reads 1 problem', () => {
+    expect(headline(page({ st: { console: null, mirrors: {}, health: null }, unsent: [{ id: 'u' }] }))).toBe('1 problem');
+  });
+  it('lastFriday null: None yet, and the headline stays All good', () => {
+    const st = stOf({ health: { ...GOOD, lastFriday: null } });
+    expect(headline(page({ st }))).toBe('All good');
+    expect(hrow(st, 'Friday run')).toMatchObject({ s: 'off', short: 'None yet', text: 'No Friday run yet.' });
+  });
+  it('a System check fix row counts as a problem; no liveLink shows only the System check Health row', () => {
+    const fix = { checks: [{ id: 'push', state: 'fix' }, { id: 'db', state: 'ok' }] };
+    const html = page({ setup: fix });
+    expect(headline(html)).toBe('1 problem');
+    expect(rows(html, 'Health').find((r) => r.label === 'System check')).toMatchObject({ dot: 'bad', state: '1 to fix', click: "_awOpen('sys')" });
+    const off = page({ st: null, link: false });
+    expect(rows(off, 'Health').map((r) => r.label)).toEqual(['System check']);
+    expect(headline(off)).toBe('All good');
+    expect(rows(page({ setup: null }), 'Health').pop()).toMatchObject({ state: 'Checking…' });
+    expect(rows(page({ setup: null, setupErr: 'x' }), 'Health').pop()).toMatchObject({ state: "Couldn't check" });
   });
 });
 
 describe('row copy (spec 2.3)', () => {
   it('Friday run: ok, issues (warn), older than 7 d 4 h, exactly 7 d 4 h is still ok', () => {
-    const f = (at: string, outcome: string) => row(run(stOf({ health: { ...GOOD, lastFriday: { at, outcome, code: null } } }), attnOf()), 'Friday run')!;
+    const f = (at: string, outcome: string) => hrow(stOf({ health: { ...GOOD, lastFriday: { at, outcome, code: null } } }), 'Friday run')!;
     const a = ago(3 * D);
-    expect(f(a, 'done')).toMatchObject({ dot: 'ok', text: `Ran ${dayText(a)}. All done.` });
-    expect(f(a, 'issues')).toMatchObject({ dot: 'warn', folded: false, text: `Ran ${dayText(a)} with problems. See the error log below.` });
+    expect(f(a, 'done')).toMatchObject({ s: 'ok', short: `Ran ${dayText(a)}`, text: `Ran ${dayText(a)}. All done.` });
+    expect(f(a, 'issues')).toMatchObject({ s: 'warn', short: `Problems ${dayText(a)}`, text: `Ran ${dayText(a)} with problems. See the error log.` });
     const old = ago(FRIDAY_STALE_MS + 1);
-    expect(f(old, 'done')).toMatchObject({ dot: 'bad', text: `No Friday run since ${dayText(old)}.` });
-    expect(f(ago(FRIDAY_STALE_MS), 'done').dot).toBe('ok');
+    expect(f(old, 'done')).toMatchObject({ s: 'bad', short: `None since ${dayText(old)}` });
+    expect(f(ago(FRIDAY_STALE_MS), 'done').s).toBe('ok');
   });
-  it('Alert email ok: Working. Last sent ...', () => {
-    const at = ago(H);
-    expect(row(run(stOf(), attnOf()), 'Alert email')).toMatchObject({ dot: 'ok', text: `Working. Last sent ${seenText(at)}.` });
+  it('Alert email ok: Sent ...', () => {
+    expect(hrow(stOf(), 'Alert email')).toMatchObject({ s: 'ok', short: `Sent ${seenText(ago(H))}`, text: `Working. Last sent ${seenText(ago(H))}.` });
   });
   it('Tuesday digest: Sent / Failed; hidden when null or older than 8 days', () => {
     const at = ago(D);
-    expect(row(run(stOf(), attnOf()), 'Tuesday digest')!.text).toBe(`Sent ${dayText(at)}.`);
-    expect(row(run(stOf({ health: { ...GOOD, digest: { at, outcome: 'failed', code: 'NETWORK' } } }), attnOf()), 'Tuesday digest')).toMatchObject({ dot: 'bad', text: `Failed ${dayText(at)}.` });
-    expect(row(run(stOf({ health: { ...GOOD, digest: null } }), attnOf()), 'Tuesday digest')).toBeUndefined();
-    expect(row(run(stOf({ health: { ...GOOD, digest: { at: ago(8 * D + 1), outcome: 'done', code: null } } }), attnOf()), 'Tuesday digest')).toBeUndefined();
-    expect(row(run(stOf({ health: { ...GOOD, digest: { at: ago(8 * D), outcome: 'done', code: null } } }), attnOf()), 'Tuesday digest')).toBeDefined();
+    expect(hrow(stOf(), 'Tuesday digest')!.short).toBe(`Sent ${dayText(at)}`);
+    expect(hrow(stOf({ health: { ...GOOD, digest: { at, outcome: 'failed', code: 'NETWORK' } } }), 'Tuesday digest')).toMatchObject({ s: 'bad', short: `Failed ${dayText(at)}` });
+    expect(hrow(stOf({ health: { ...GOOD, digest: null } }), 'Tuesday digest')).toBeUndefined();
+    expect(hrow(stOf({ health: { ...GOOD, digest: { at: ago(8 * D + 1), outcome: 'done', code: null } } }), 'Tuesday digest')).toBeUndefined();
+    expect(hrow(stOf({ health: { ...GOOD, digest: { at: ago(8 * D), outcome: 'done', code: null } } }), 'Tuesday digest')).toBeDefined();
   });
-  it('Console version: ok shows the version string, a failed update warns, no update journal hides the row', () => {
-    expect(row(run(stOf(), attnOf()), 'Console version')).toMatchObject({ dot: 'ok', text: '11.1@abc1234. Last update OK.' });
-    const w = run(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code: 'swap-failed' } } }), attnOf());
-    expect(row(w, 'Console version')).toMatchObject({ dot: 'warn', folded: false, text: "Update didn't install. The console retries by itself." });
-    expect(header(w)).toBe('1 thing for you');
-    // R-L1 M3: a rolled-back, broken or stage-failed tag is marked bad and never retried: the copy must not promise a retry
+  it('Console version: ok shows the version string, a failed update warns (1 problem), no update journal hides the row', () => {
+    expect(hrow(stOf(), 'Console version')).toMatchObject({ s: 'ok', short: '11.1@abc1234', text: '11.1@abc1234. Last update OK.' });
+    const w = stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code: 'swap-failed' } } });
+    expect(hrow(w, 'Console version')).toMatchObject({ s: 'warn', short: "Update didn't install", text: "Update didn't install. The console retries by itself." });
+    expect(headline(page({ st: w }))).toBe('1 problem'); expect(hdTone(page({ st: w }))).toBe('warn');
+    // R-L1 M3: a rolled-back, broken or stage-failed tag is never retried: the copy must not promise a retry
     for (const code of ['rolled-back', 'broken', 'stage-failed']) {
-      const t = row(run(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code } } }), attnOf()), 'Console version')!;
-      expect(t).toMatchObject({ dot: 'warn', folded: false });
-      expect(t.text).toContain("Update didn't install.");
-      expect(t.text).not.toContain('retries by itself');
+      const t = hrow(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code } } }), 'Console version')!;
+      expect(t.text).toContain("Update didn't install."); expect(t.text).not.toContain('retries by itself');
     }
-    expect(row(run(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code: null } } }), attnOf()), 'Console version')!.text).toContain('retries by itself');
-    expect(row(run(stOf({ health: { ...GOOD, update: null } }), attnOf()), 'Console version')).toBeUndefined();
+    expect(hrow(stOf({ health: { ...GOOD, update: { ok: false, at: ago(H), code: null } } }), 'Console version')!.text).toContain('retries by itself');
+    expect(hrow(stOf({ health: { ...GOOD, update: null } }), 'Console version')).toBeUndefined();
   });
-  it('Needs you: ok text; attn null omits the row; the error line leaves out console-* rows but keeps the rest', () => {
-    expect(row(run(stOf(), attnOf()), 'Needs you')!.text).toBe('Nothing waiting.');
-    expect(row(run(stOf(), null), 'Needs you')).toBeUndefined();
-    expect(row(run(stOf(), attnOf({ errors: 2, errorsConsole: 2 })), 'Needs you')!.text).toBe('Nothing waiting.');
-    expect(row(run(stOf(), attnOf({ errors: 3, errorsConsole: 2 })), 'Needs you')!.text).toBe('1 thing waiting.\n1 problem in the error log.');
-  });
-  it('_attnCounts returns errorsConsole: only the not-ignored now rows whose code starts console-; errors still counts them (Home unchanged)', () => {
-    const g = loadFns(NAMES, `var S = { user: { role: 'admin' } };\n${CONSTS}`);
+  it('_attnCounts still returns errorsConsole for Home (only not-ignored now console-* rows)', () => {
     const errs = { rows: [{ code: 'console-mail-failed', tier: 'now' }, { code: 'console-update-failed', tier: 'later' }, { code: 'console-friday-failed', tier: 'now', ignored: true },
       { code: 'unclear', tier: 'now' }] };
-    const a = g._attnCounts({ uid: 'u', role: 'admin', errs, st: stOf() }, NOW);
+    const a = env()._attnCounts({ uid: 'u', role: 'admin', errs, st: stOf() }, NOW);
     expect(a.errorsConsole).toBe(1); expect(a.errors).toBe(2);
   });
 });
 
-describe('guards', () => {
-  it('non-admin roles and no status get an empty string', () => {
-    for (const role of ['oversight', 'quad', 'leader', 'none']) expect(run(stOf(), attnOf(), role), role).toBe('');
-    expect(run(null, attnOf())).toBe('');
+describe('Tonight and More', () => {
+  const tn = { t: { checkins: { n: 5, problems: [{ name: 'Sample' }], more: 2 }, reports: { n: 2, problems: [] }, flows: { n: 1, problems: [] } }, np: { n: 2, names: ['Sample'] } };
+  it('Tonight: four one-line rows; a kind with problems says N not in and opens them', () => {
+    const r = rows(page({ tonightOn: true, tn }), 'Tonight');
+    expect(r.map((x) => [x.label, x.state, x.click])).toEqual([
+      ['Check-ins · 5', '3 not in', "_awOpen('tn','checkins')"], ['New people · 2', '', "_awOpen('tn','np')"],
+      ['Reports · 2', 'All in', ''], ['Flow steps · 1', 'All in', '']]);
+    expect(rows(page({ tonightOn: true, tnErr: true }), 'Tonight')[0]).toMatchObject({ state: 'Try again', click: '_tonightLoad()' });
+    expect(rows(page({ tonightOn: false, tn }), 'Tonight')).toEqual([]);
   });
-  it('Review Focus 1: a future at or mail.since beyond 24 h reads Not reported yet (exactly 24 h allowed)', () => {
-    const f = (at: string) => row(run(stOf({ health: { ...GOOD, lastFriday: { at, outcome: 'done', code: null } } }), attnOf()), 'Friday run')!;
-    expect(f(ahead(FUTURE_SKEW_MS + 1))).toMatchObject({ dot: 'off', text: 'Not reported yet.' });
+  it('More: one Error log row with the tier counts, then the link page and Import', () => {
+    const errs = [err({ id: 'a' }), err({ id: 'b', tier: 'later' }), err({ id: 'c', tier: 'later' }), err({ id: 'd', tier: 'fyi', line2: 'Nothing to do if rare.' })];
+    expect(rows(page({ errs }), 'More').map((r) => [r.label, r.state, r.click])).toEqual([
+      ['Error log', '1 now · 2 later · 1 info', "_awOpen('log')"], ['Elvanto link', 'Matching, activity', "go('link-admin')"], ['Import a file', '', "switchAdminTab('import')"]]);
+    expect(rows(page({ errs: [] }), 'More')[0]!.state).toBe('Empty');
+    expect(rows(page({ errs: null, elErr: 'x' }), 'More')[0]!.state).toBe("Couldn't load");
+    expect(rows(page({ link: false, imp: false }), 'More').map((r) => r.label)).toEqual(['Error log']);
+  });
+  it('No consent mark with nothing to do sits under More with its no-action count', () => {
+    expect(rows(page({ nc: [{ contact: 'unmarked', nc: { bucket: 'leader' } }] }), 'More')[1]).toMatchObject({ label: 'No consent mark', state: '1 no action', click: "_awOpen('nc')" });
+  });
+});
+
+describe('guards and wiring', () => {
+  it('non-admin roles get an empty string', () => {
+    for (const role of ['oversight', 'quad', 'leader', 'none']) expect(page({}, role), role).toBe('');
+  });
+  it('Review Focus 1: a future at or mail.since beyond 24 h reads Not reported (exactly 24 h allowed)', () => {
+    const f = (at: string) => hrow(stOf({ health: { ...GOOD, lastFriday: { at, outcome: 'done', code: null } } }), 'Friday run')!;
+    expect(f(ahead(FUTURE_SKEW_MS + 1))).toMatchObject({ s: 'off', text: 'Not reported yet.' });
     expect(f(ahead(FUTURE_SKEW_MS)).text).toMatch(/^Ran /);
-    const m = (since: string | null, at = ago(H)) => row(run(stOf({ health: { ...GOOD, mail: { ok: false, at, code: 'other', since } } }), attnOf()), 'Alert email')!;
-    expect(m(ahead(FUTURE_SKEW_MS + 1))).toMatchObject({ dot: 'off', text: 'Not reported yet.' });
-    expect(m(ahead(FUTURE_SKEW_MS)).dot).toBe('bad');
-    expect(m(ago(D), ahead(FUTURE_SKEW_MS + 1)).dot).toBe('off');
-    expect(row(run(stOf({ health: { ...GOOD, update: { ok: false, at: ahead(FUTURE_SKEW_MS + 1), code: 'broken' } } }), attnOf()), 'Console version')).toMatchObject({ dot: 'off', text: 'Not reported yet.' });
-    expect(row(run(stOf({ health: { ...GOOD, digest: { at: ahead(FUTURE_SKEW_MS + 1), outcome: 'failed', code: null } } }), attnOf()), 'Tuesday digest')).toBeUndefined();
+    const m = (since: string | null, at = ago(H)) => hrow(stOf({ health: { ...GOOD, mail: { ok: false, at, code: 'other', since } } }), 'Alert email')!;
+    expect(m(ahead(FUTURE_SKEW_MS + 1))).toMatchObject({ s: 'off', text: 'Not reported yet.' });
+    expect(m(ahead(FUTURE_SKEW_MS)).s).toBe('bad');
+    expect(m(ago(D), ahead(FUTURE_SKEW_MS + 1)).s).toBe('off');
+    expect(hrow(stOf({ health: { ...GOOD, digest: { at: ahead(FUTURE_SKEW_MS + 1), outcome: 'failed', code: null } } }), 'Tuesday digest')).toBeUndefined();
   });
-  it('no who-to-call text anywhere in the panel, in any state', () => {
-    const states = [run(stOf(), attnOf()), run(stOf({ health: null }), attnOf()), run({ console: null, health: null }, attnOf()),
-      run(stOf({ health: { ...GOOD, mail: { ok: false, at: ago(H), code: 'auth', since: ago(D) }, lastFriday: { at: ago(D), outcome: 'failed', code: null },
-        digest: { at: ago(D), outcome: 'failed', code: null }, update: { ok: false, at: ago(H), code: 'broken' } } }), attnOf({ unsent: 2, unclear: 3, errors: 4 })),
-      run(stOf({ console: { lastSeenAt: ago(H), online: false } }), attnOf())];
-    for (const s of states) expect(text(s)).not.toMatch(/Thomas|\bring\b|\bcall\b/i);
+  it("a health block with no member ({}) reads as no report, never All good", () => {
+    expect(headline(page({ st: stOf({ health: {} }) }))).toBe("Can't tell yet. Waiting for the PC's first report.");
   });
-  it('the console version string is escaped', () => {
-    const html = run(stOf({ consoleVersion: '<img src=x onerror=1>' }), attnOf());
-    expect(html).not.toContain('<img'); expect(html).toContain('&lt;img');
+  it('no who-to-call text, and values are escaped', () => {
+    const bad = stOf({ health: { ...GOOD, mail: { ok: false, at: ago(H), code: 'auth', since: ago(D) }, update: { ok: false, at: ago(H), code: 'broken' } } });
+    expect(text(page({ st: bad, attn: attnOf({ unclear: 3 }), unsent: [{}] }))).not.toMatch(/Thomas|\bring\b|\bcall\b/i);
+    const html = page({ st: stOf({ consoleVersion: '<img src=x onerror=1>' }), errs: [err({ line1: '<b>x' })] });
+    expect(html).not.toMatch(/<img|<b>x/); expect(html).toContain('&lt;img'); expect(html).toContain('&lt;b&gt;x');
   });
-  it('the panel is only in the Is it working? tab: one #ah-status, before #lk-status, none on Home', () => {
-    expect(src.match(/id="ah-status"/g)).toHaveLength(1);
-    expect(src.indexOf('<div id="ah-status"></div><div id="lk-status"></div>')).toBeGreaterThan(0);
-    expect(src.match(/_ahStatusHtml\(/g)!.length).toBe(4); // the definition and its three draw sites (_lkRefreshView, the acts load, _attnPaint)
+  it('one row style, one line each, no 44 px', () => {
+    const html = page({ attn: attnOf({ unclear: 1 }), tonightOn: true });
+    expect(html).not.toMatch(/<details|btn-full|min-height:44px|lk-sec/);
   });
-  it("a health block with no member at all ({}: every member failed validation) reads as no report, never All good", () => {
-    const html = run(stOf({ health: {} }), attnOf());
-    expect(header(html)).toBe("Can't tell yet. Waiting for the PC's first report.");
-    for (const l of ['Friday run', 'Alert email', 'Console version']) expect(row(html, l), l).toMatchObject({ dot: 'off', text: 'Not reported yet.' });
-  });
-  it('_attnPaint repaints #ah-status (the Needs you row follows the attention cache, R-L1 I-1)', () => {
-    expect(extractFn(src, '_attnPaint')).toContain("_ahStatusHtml(LINK.status, _attnMine(), Date.now())");
+  it('the old panel is gone; the three repaint sites draw #aw', () => {
+    expect(src).not.toMatch(/_ahStatusHtml|id="ah-status"|id="tonight"><\/div><div id="nc-mark"/);
+    for (const fn of ['_attnPaint', '_lkRefreshView', '_lkAdmLoadActs']) expect(extractFn(src, fn), fn).toContain('_awPaint()');
+    expect(extractFn(src, '_lkRefreshView')).toContain("_lkAdmDraw('lk-status', _lkAdmStatusHtml(true))");
   });
   it('the SPA mirrors FRIDAY_STALE_MS and FUTURE_SKEW_MS from the server', () => {
     const c = new Function(`${CONSTS}\nreturn _ahStatusConsts;`)();

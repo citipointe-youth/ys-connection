@@ -88,11 +88,13 @@ describe('fix round 1', () => {
     expect(html).toContain("if (BUS.tab === 'board') _busConsentAuto();");
     for (const w of ['busConsentCheck()', '_busConsentPollTick', 'Check for new consent forms']) expect(html, w).not.toContain(w);
   });
-  it('Admin carries the unmatched card, filled from the status, admin page only', () => {
+  // Admin health round (10 Dec 2026): a Needs you row on Is it working? ("Drop home forms not matched"), the list in its sheet (#bus-unm).
+  it('Admin carries the unmatched forms, filled from the status, admin page only', () => {
     const html = loadIndexHtml();
-    expect(html).toContain('<div id="bus-unm"></div>'); expect(html).toContain("_modOn('busConsentForm')) _busUnmatchedLoad()");
-    const { _busUnmatchedLoad, el } = loadFns(['_busUnmatchedLoad'], "const esc = (s) => String(s).replace(/</g, '&lt;'); const fmtDay = () => '1 Dec'; const el = { innerHTML: '' }; const document = { getElementById: () => el }; const _busGet = async () => ({ unmatched: [{ name: '<i>Zed', submittedAt: 'x' }] });", ['_busUnmatchedLoad', 'el']);
-    return _busUnmatchedLoad().then(() => { expect(el.innerHTML).toContain("couldn't match: 1"); expect(el.innerHTML).toContain('&lt;i>Zed'); });
+    expect(html).toContain("unm: 'bus-unm'"); expect(html).toContain("_modOn('busConsentForm')) _busUnmatchedLoad()");
+    expect(html).toContain("'Drop home forms not matched'");
+    const { _busUnmatchedLoad, el, _aw } = loadFns(['_busUnmatchedLoad', '_unmPaint'], "const esc = (s) => String(s).replace(/</g, '&lt;'); const fmtDay = () => '1 Dec'; const el = { innerHTML: '' }; const document = { getElementById: () => el }; const _busGet = async () => ({ unmatched: [{ name: '<i>Zed', submittedAt: 'x' }] }); const _aw = { unm: null }; function _awPaint() {}", ['_busUnmatchedLoad', 'el', '_aw']);
+    return _busUnmatchedLoad().then(() => { expect(_aw.unm).toHaveLength(1); expect(el.innerHTML).toContain('&lt;i>Zed · 1 Dec'); });
   });
   it('a blank declaration saves as the default', () => {
     expect(loadIndexHtml()).toMatch(/bus-decl'\)\.value\.trim\(\) \|\| MINISTRY_CONFIG_DEFAULTS_CLIENT\.busMinistry\.consentDeclaration/);

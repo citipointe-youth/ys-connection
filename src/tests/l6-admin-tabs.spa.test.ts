@@ -32,18 +32,15 @@ describe('L6 Admin tabs', () => {
       expect(t.tab(), old).toBe(want);
     }
   });
-  it('the working tab stacks the hooks in order, with the link and Import rows', () => {
+  // Admin health round (10 Dec 2026): the working tab is one #aw list (_awHtml); each section's old element is a sheet (_awOpen).
+  it('the working tab is the #aw list; its rows reach the link page and Import; each old section id is a sheet', () => {
     const v = extractFn(HTML, 'renderAdminView');
-    const at = (s: string) => v.indexOf(s);
-    expect(at('id="lk-status"')).toBeGreaterThan(-1);
-    expect(at('id="tonight"')).toBeGreaterThan(at('id="lk-status"'));
-    expect(at('id="nc-mark"')).toBeGreaterThan(at('id="tonight"'));
-    expect(v).toContain('/*NOCONSENT-HOOK*/');
-    expect(at('id="unsent-list"')).toBeGreaterThan(at('id="nc-mark"'));
-    expect(at('id="err-log"')).toBeGreaterThan(at('id="unsent-list"'));
-    expect(at('id="sys-check"')).toBeGreaterThan(at('id="err-log"'));
-    expect(v).toContain("go('link-admin')");
-    expect(v).toContain("switchAdminTab('import')");
+    expect(v).toContain('<div id="aw">${_awHtml(_awModel())}</div>');
+    const a = extractFn(HTML, '_awHtml');
+    expect(a).toContain("go('link-admin')");
+    expect(a).toContain("switchAdminTab('import')");
+    const o = extractFn(HTML, '_awOpen');
+    for (const id of ['err-log', 'unsent-list', 'bus-unm', 'nc-mark', 'lk-status', 'sys-check', 'aw-tn']) expect(o).toContain(`'${id}'`);
   });
   it('the working pill carries the problems and link badge; the link page lights working', () => {
     const f = loadFns(['_adminTabsHtml', '_modOn'], `var S = {};\n${TABS}\n${HOME}\nfunction esc(s) { return String(s); }
