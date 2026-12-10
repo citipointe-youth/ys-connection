@@ -237,6 +237,8 @@ body.toast-on .pg{padding-bottom:calc(var(--nav-h) + var(--s3) + var(--safe-b) +
 .stat{background:var(--surface);border-radius:var(--r-sm);box-shadow:var(--sh-1);border:1px solid var(--line-2);padding:14px;text-align:center}
 .stat-v{font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:-.01em;color:var(--navy);line-height:1}
 .stat-l{font-size:var(--f-12);font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0;margin-top:4px}
+.stat-sm{padding:7px 8px}.stat-sm .stat-v{font-size:22px}.stat-sm .stat-l{margin-top:2px} /* T13: Connect's Total / Connected / Pending, a third shorter */
+.connect-stud-row.cs-hit{background:var(--accent-tint);border-radius:var(--r-sm)} /* T14: the searched student on a leader card */
 
 /* Buttons */
 /* UI standard (C): two looks for actions, primary (one per card) and secondary; both at least 44px tall.
@@ -409,7 +411,7 @@ details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-it
 /* Search */
 /* UI standard (D): the one search bar. An optional .si icon first, the input, an optional button: all 44px tall. */
 .sbar{position:relative;display:flex;gap:var(--s2);align-items:stretch;margin-bottom:var(--s3)}
-.sbar input{flex:1 1 auto;width:100%;min-width:0;height:44px;padding:0 14px;border:1px solid var(--field);border-radius:var(--r-sm);font-size:16px;color:var(--ink);background:var(--surface);outline:none;transition:border-color .15s;-webkit-appearance:none}
+.sbar input{overflow:visible;flex:1 1 auto;width:100%;min-width:0;height:44px;padding:0 14px;border:1px solid var(--field);border-radius:var(--r-sm);font-size:16px;color:var(--ink);background:var(--surface);outline:none;transition:border-color .15s;-webkit-appearance:none}
 .sbar .si+input{padding-left:40px}
 .sbar input.lk-big{height:52px;font-size:18px}
 .sbar>.btn{flex:none}
@@ -5737,13 +5739,28 @@ async function _loadMissingLeaders() {
   if (!S.user || S.user.role !== 'admin' || !_modOn('liveLink')) { _aS.missing = null; return; }
   try { _aS.missing = await API.get('/link/admin/leaders-missing'); } catch { _aS.missing = null; }
 }
+// T13: Decline hides a leader for good (server-stored); a small "Show declined (N)" lists them again with Undo.
 function _missingLeadersHtml() {
-  const m = _aS.missing, rows = (m && m.rows) || [];
-  if (!rows.length) return '';
-  const n = rows.length + (m.more || 0);
-  return `<details class="card fold" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">In Elvanto as a leader, not in YS (${n})</summary>
-    ${rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)"><span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button></div>`).join('')}
-    ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}</details>`;
+  const m = _aS.missing, rows = (m && m.rows) || [], dec = (m && m.declined) || [];
+  if (!rows.length && !dec.length) return '';
+  const n = rows.length + ((m && m.more) || 0), open = !!_aS.mlDec;
+  const who = (r) => `<span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span>`;
+  const line = 'display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)';
+  const decBtn = dec.length ? `<button type="button" class="btn btn-ghost btn-sm" style="font-size:var(--f-12)" onclick="_missingToggleDeclined()">${open ? 'Hide' : 'Show'} declined (${dec.length})</button>` : '';
+  const decRows = open ? dec.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderDecline(${i}, false))">Undo</button></div>`).join('') : '';
+  if (!rows.length) return `<div class="su-card card" style="padding:6px 12px;margin-bottom:12px"><div class="help-text" style="margin:0">Elvanto leaders not in YS: all handled. ${decBtn}</div>${decRows}</div>`;
+  return `<details class="card fold su-card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700;padding:10px var(--s4)">In Elvanto as a leader, not in YS (${n})</summary>
+    <div style="padding:0 var(--s4) 10px">${rows.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button><button type="button" class="btn btn-ghost btn-sm" onclick="busy(this, () => _missingLeaderDecline(${i}, true))">Decline</button></div>`).join('')}
+    ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}${decBtn}${decRows}</div></details>`;
+}
+function _missingToggleDeclined() { _aS.mlDec = !_aS.mlDec; renderConnectView(); }
+async function _missingLeaderDecline(i, declined) {
+  const m = _aS.missing, r = ((m && (declined ? m.rows : m.declined)) || [])[i];
+  if (!r) return false;
+  await API.post('/link/admin/leaders-missing/' + encodeURIComponent(r.personId), { declined });
+  Cache.del('/link/admin/leaders-missing');
+  await _loadMissingLeaders();
+  renderConnectView();
 }
 async function _missingLeaderAdd(i) {
   const r = ((_aS.missing && _aS.missing.rows) || [])[i];
@@ -6015,12 +6032,12 @@ function renderConnectView() {
   const unallocated = connectable.filter(s => !connectedStudentIds.has(s.id))
     .sort((a, b) => (a.grade || 0) - (b.grade || 0) || _pickByFirst(a, b));
   const unallocList = unallocated.length
-    ? unallocated.map(s => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)">
+    ? unallocated.map(s => `<div class="cs-un-row" data-name="${esc((s.firstName + ' ' + s.lastName).toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)">
         <div>${esc(s.firstName)} ${esc(s.lastName)} <span style="color:var(--ink-2);font-size:var(--f-12)">Gr ${s.grade || '—'} · ${s.gender}</span></div>
         <button class="btn btn-ghost btn-sm" style="padding:4px 6px;background:var(--accent-tint);color:var(--accent-press);flex:none" onclick="showStudentDetail('${s.id}')" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">Profile</button>
       </div>`).join('')
     : `<div style="font-size:var(--f-13);color:var(--ink-3);padding:6px 0">Everyone is allocated!</div>`;
-  const unallocDrop = `<div class="card drop" id="connect-unalloc" style="margin-bottom:12px">
+  const unallocDrop = `<div class="card drop su-card" id="connect-unalloc" style="margin-bottom:12px">
     <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('connect-unalloc')">
       <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
       <div style="flex:1;font-size:var(--f-13);font-weight:700">Students not Connected (${unallocated.length})</div>
@@ -6039,16 +6056,15 @@ function renderConnectView() {
           ${S.user.role === 'oversight' && _cohortModel() === 'grades-quads' ? `<button class="btn btn-secondary btn-sm" onclick="showQuadPasswords()">Junior/Senior passwords</button>` : ''}
         </div>
       </div>
-      <div class="ph-sub">${connectedCount}/${totalStudents} students connected · ${visLeaders.length} leader${visLeaders.length!==1?'s':''}</div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px">
-      <div class="stat"><div class="stat-v">${totalStudents}</div><div class="stat-l">Total</div></div>
-      <div class="stat"><div class="stat-v" style="color:var(--ok)">${connectedCount}</div><div class="stat-l">Connected</div></div>
-      <div class="stat"><div class="stat-v" style="color:var(--warn)">${Math.max(0, totalStudents - connectedCount)}</div><div class="stat-l">Pending</div></div>
+      <div class="stat stat-sm"><div class="stat-v">${totalStudents}</div><div class="stat-l">Total</div></div>
+      <div class="stat stat-sm"><div class="stat-v" style="color:var(--ok)">${connectedCount}</div><div class="stat-l">Connected</div></div>
+      <div class="stat stat-sm"><div class="stat-v" style="color:var(--warn)">${Math.max(0, totalStudents - connectedCount)}</div><div class="stat-l">Pending</div></div>
     </div>
     ${_newYearBanner(Date.now())}${_missingLeadersHtml()}
     ${unallocDrop}
-    ${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders" placeholder="Search leaders…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
+    ${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders and students" placeholder="Search…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
     ${vgOn ? _vgBar() : gChips ? `<div class="filter-row" role="group" aria-label="Filter by grade">
       <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}
     </div>` : ''}
@@ -6070,7 +6086,7 @@ function renderConnectView() {
       // rather than truncating with a "+N more" link.
       let studentRows = '';
       for (const s of assignedStudents) {
-        studentRows += `<div class="connect-stud-row">
+        studentRows += `<div class="connect-stud-row" data-name="${esc((s.firstName + ' ' + s.lastName).toLowerCase())}">
           <div style="flex:1;min-width:0">
             <div class="connect-stud-name">${esc(s.firstName)} ${esc(s.lastName)}</div>
             <div class="connect-stud-meta">Gr ${s.grade||'—'} · ${s.gender}</div>
@@ -6084,7 +6100,8 @@ function renderConnectView() {
 
       // I3: the leader search hides non-matches (kept in the DOM so a wider search shows them again without a repaint).
       const lq = showSearch ? (_aS.lq || '') : '';
-      body += `<div class="connect-leader" data-name="${esc(l.fullName.toLowerCase())}"${lq && !l.fullName.toLowerCase().includes(lq) ? ' style="display:none"' : ''}>
+      const lqStud = !!lq && assignedStudents.some(s => (s.firstName + ' ' + s.lastName).toLowerCase().includes(lq)); // T14: a student match keeps their leader's card
+      body += `<div class="connect-leader" data-name="${esc(l.fullName.toLowerCase())}"${lq && !lqStud && !l.fullName.toLowerCase().includes(lq) ? ' style="display:none"' : ''}>
         <div class="connect-leader-head">
           <div class="connect-leader-name" style="flex:1;display:flex;align-items:center;gap:4px">${gi?`<span style="display:inline-flex;flex:none">${gi}</span>`:''}${esc(l.fullName)}</div>
           ${ed?`<button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit leader" onclick="showEditLeader('${l.id}')">${icS('edit')}</button>`:''}
@@ -6103,6 +6120,7 @@ function renderConnectView() {
   // I3: a background repaint keeps the leader search focused, caret at the end.
   const lqFocus = document.activeElement && document.activeElement.id === 'cs-lq';
   setApp(shell(body));
+  if (_aS.lq && showSearch) _csLeaderQ(_aS.lq); // T14: highlight the student rows and open the not-connected box for a repaint too
   if (lqFocus) { const i = document.getElementById('cs-lq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   // Native touch scrollbars only flash during an active drag, so the custom
   // track/thumb above is what actually stays visible at rest — size/position
@@ -6111,9 +6129,28 @@ function renderConnectView() {
 }
 
 // I3 (R2 2026-10-17): Connect Setup leader search, admin/oversight (+ quad, r21 L1); matches active leader names (the cards shown).
+// T14: the one box also finds students. A student on a leader's card keeps that card, with the row highlighted and scrolled
+// into its window; an unconnected student opens the "Students not Connected" box, filtered to the match.
 function _csLeaderQ(v) {
-  _aS.lq = String(v || '').trim().toLowerCase();
-  for (const c of document.querySelectorAll('.connect-leader')) c.style.display = (c.dataset.name || '').includes(_aS.lq) ? '' : 'none';
+  const q = _aS.lq = String(v || '').trim().toLowerCase();
+  for (const c of document.querySelectorAll('.connect-leader')) {
+    let first = null;
+    for (const r of c.querySelectorAll('.connect-stud-row')) {
+      const hit = !!q && (r.dataset.name || '').includes(q);
+      r.classList.toggle('cs-hit', hit);
+      if (hit && !first) first = r;
+    }
+    c.style.display = !q || first || (c.dataset.name || '').includes(q) ? '' : 'none';
+    const box = first && first.closest('.connect-students');
+    if (box) { box.scrollTop = Math.max(0, first.offsetTop - box.offsetTop); _syncConnectThumb(box); }
+  }
+  const ub = document.getElementById('connect-unalloc');
+  if (ub) {
+    let n = 0;
+    for (const r of ub.querySelectorAll('.cs-un-row')) { const hit = !q || (r.dataset.name || '').includes(q); r.style.display = hit ? '' : 'none'; if (hit && q) n++; }
+    if (q && n) { ub.classList.add('open'); ub.dataset.auto = '1'; }
+    else if (!q && ub.dataset.auto) { ub.classList.remove('open'); delete ub.dataset.auto; }
+  }
 }
 
 // Size/position the custom always-visible scroll thumb for a .connect-students
