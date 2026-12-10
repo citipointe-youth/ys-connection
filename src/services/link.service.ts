@@ -737,7 +737,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       }
       // T19 (10 Dec): someone whose add has landed since the last group push counts (the phone sends the report once the add is sent).
       const members = new Set(effectiveMembers(g.members, await memberRows(g.groupId), takenAt(await c.mirror(), 'groups'), nameOfPerson(roster)).map((m) => m.personId));
-      if (rp.attendees.some((a) => !members.has(a))) throw new BadRequestError('Someone ticked is not in this group. Reload.');
+      // An edit also accepts anyone already on the report (a member removed since it was made); rp.base is checked against the stored report below.
+      const onReport = new Set(it.type === 'editReport' ? rp.base?.attendees ?? [] : []);
+      if (rp.attendees.some((a) => !members.has(a) && !onReport.has(a))) throw new BadRequestError('Someone ticked is not in this group. Reload.');
       if (rp.serviceTimeId !== null && !services.some((s) => s.serviceTimeId === rp.serviceTimeId)) {
         throw new BadRequestError('Pick a service from the list.');
       }
