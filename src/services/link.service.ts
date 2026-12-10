@@ -35,7 +35,7 @@ import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
-import { checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, revertRefusedMarks } from './link-intake.service';
+import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, revertRefusedMarks } from './link-intake.service';
 import {
   can, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
@@ -106,6 +106,8 @@ export interface ItemResult {
   existingId?: string; code?: string; message?: string; reason?: string; action?: ActionView;
   /** B6 / APP-50: true when this call stored (or replayed) the row; false on duplicate (someone else's row). */
   mine?: boolean;
+  /** B1: on a Decline, the waiting saves / texts it cancelled and the ones already with the console (phone API only). */
+  cancelled?: number; inFlight?: number;
 }
 export type BatchItemResult = ItemResult;
 
@@ -624,8 +626,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
 
   // ---- enqueue (spec §8.2 steps 1–6). Throws AppError for a refusal; the caller turns it into a result.
   async function enqueueChecked(c: Ctx, it: z.infer<typeof ActionItem>, tgt: Target, who: Who, tap?: Tap): Promise<ItemResult> {
-    const ok = (row: OutboxRow, outcome: 'saved' | 'replay'): ItemResult =>
-      ({ id: it.id, kind: 'action', outcome, action: view(row), mine: true });
+    const ok = (row: OutboxRow, outcome: 'saved' | 'replay', counts?: { cancelled: number; inFlight: number }): ItemResult =>
+      ({ id: it.id, kind: 'action', outcome, action: view(row), mine: true, ...counts });
     const dup = (row: OutboxRow): ItemResult =>
       ({ id: it.id, kind: 'action', outcome: 'duplicate', existingId: row.id, action: view(row), mine: false });
 
@@ -646,8 +648,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         || (prev.leaderId ?? null) !== me0.id) throw new LinkIdReused();
       Object.assign(who, { id: prev.leaderId, name: prev.leaderName });
       Object.assign(tgt, await targetOf(c, prev));
-      if (prev.type === 'intakeMark' && (prev.status === 'pending' || prev.status === 'claimed') && !(await newerMark(d.link, prev))) await markDeclined(prev.type, prev.payload); // L2 fix X2-5
-      return ok(prev, 'replay');
+      let counts: { cancelled: number; inFlight: number } | undefined;
+      if (prev.type === 'intakeMark' && (prev.status === 'pending' || prev.status === 'claimed') && !(await newerMark(d.link, prev))) counts = await markDeclined(prev.type, prev.payload, prev.id); // L2 fix X2-5
+      return ok(prev, 'replay', counts);
     };
     // 1. T10: the item's own screen must be usable (the batch envelope only checks that one is); X19: intake = admin + module
     // Rev 6: the Consents screen's two types = intake's gate; removeFromFlowStep = the flows screen + admin/oversight.
@@ -977,8 +980,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     try {
       const row = await d.link.insertAction({ id: it.id, type: it.type, payload: p, note, dedupeKey: key,
         serviceDate, studentId, personId, createdBy: c.actor.id, leaderId: me.id, leaderName: me.name, ...(supersede ? { supersede } : {}) });
-      await markDeclined(it.type, p);
-      return ok(row, 'saved');
+      return ok(row, 'saved', await markDeclined(it.type, p, it.id));
     } catch (e) {
       if (e instanceof LinkIdExists) { // a concurrent flush stored the same id first (APP-72): re-read, then replay
         const again = await d.link.getAction(it.id);
@@ -994,11 +996,13 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   }
 
   /** L2 T17 (CH-X2): YS owns the Decline, set on accept after the outbox insert (the intakeMark stays queued: the console mirrors it, 3.5). */
-  async function markDeclined(type: ActionType, p: unknown) {
+  async function markDeclined(type: ActionType, p: unknown, by: string): Promise<{ cancelled: number; inFlight: number } | undefined> {
     const mk = p as { mode?: string; date?: string; row?: string; mark?: string };
     if (type === 'intakeMark' && d.intake && (mk.mode === 'intake' || mk.mode === 'consent') && (mk.mark === 'decline' || mk.mark === 'undo')) {
       await d.intake.setDeclined(mk.mode, mk.date!, String(mk.row), mk.mark === 'decline');
+      if (mk.mark === 'decline') return cancelWaiting(d.link, mk.mode, mk.date!, String(mk.row), by); // B1: the flag first, then the waiting work
     }
+    return undefined;
   }
 
   /** CY-A1 resolve, shared by resolveUnclear and (L2 fix X2-3) a new phoneEdit over an unclear one: settle the row, then tell the

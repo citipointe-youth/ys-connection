@@ -167,6 +167,19 @@ export async function newerMark(link: Pick<ILinkRepository, 'listActions'>, row:
   return marks.slice(0, Math.max(0, marks.findIndex((a) => a.id === row.id))).some(sameRowMark(row.payload as Mark));
 }
 
+/** B1 (11 Dec 2026): a Decline cancels the row's waiting saves, texts and choices (same mode, date, row) so none goes out after the tap.
+ *  A claimed one is already with the console: it cannot be stopped from here, only counted (the console refuses a declined row too). */
+export async function cancelWaiting(link: Pick<ILinkRepository, 'listActions' | 'cancelPending'>, mode: IntakeMode, date: string, row: string, by: string) {
+  let cancelled = 0, inFlight = 0;
+  const types = ['intakeSave', 'consentSave', 'intakeText', 'consentChoice'] as ActionType[];
+  for (const a of await link.listActions({ types, statuses: ['pending', 'claimed'], serviceDateFrom: date, serviceDateTo: date })) {
+    const p = a.payload as Mark;
+    if (modeOf(a.type) !== mode || p.date !== date || String(p.row) !== row) continue;
+    if (a.status === 'pending' && await link.cancelPending(a.id, by)) cancelled++; else inFlight++; // false = picked up just now
+  }
+  return { cancelled, inFlight };
+}
+
 export function makeIntakeService(d: IntakeServiceDeps) {
   const clock = d.now ?? (() => new Date());
   const gate = async (actor: Actor) => { const s = await d.settings.getSettings(); intakeGate(actor, s); return s; };
