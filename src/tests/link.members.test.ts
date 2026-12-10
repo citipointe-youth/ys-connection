@@ -243,6 +243,29 @@ describe('T6 enqueue addGroupMember / removeGroupMember', () => {
   });
 });
 
+describe('T19 a report that ticks a student whose add has landed', () => {
+  const rpt = (attendees: string[], type = 'submitReport') => ({ kind: 'action', id: nid(), type, leaderId: L_DANA,
+    payload: { groupId: G9F, date: '2026-10-13', attendees, serviceTimeId: null, didNotMeet: false, guests: 0, notesPrivate: false }, note: null });
+  it('is accepted once the add is sent (before the next group push) and refused while the add is only pending or refused', async () => {
+    const h = await setup();
+    const add = await one(h, GRADE, act('addGroupMember', P_BEA));
+    expect(await one(h, GRADE, rpt([P_AMY, P_BEA]))).toMatchObject({ outcome: 'refused', code: 'BAD_REQUEST' }); // add not landed: not a member yet
+    await h.link.claim(claimArgs(CAPS));
+    await h.link.applyResults(CONSOLE, [{ id: add.id, outcome: 'sent', sentLogKey: 'k1' }], new Date('2026-10-16T09:01:00.000Z'));
+    expect((await one(h, GRADE, rpt([P_AMY, P_BEA]))).outcome).toBe('saved');
+    // and the next report form offers her as a member (the same list the phone builds its rows from)
+    const v = await h.svc.groupMembers(GRADE, G9F, { leaderId: L_DANA });
+    expect(v.members.map((m) => m.personId)).toContain(P_BEA);
+  });
+  it('the console is not handed the report while an older add is pending', async () => {
+    const h = await setup();
+    await one(h, GRADE, act('addGroupMember', P_BEA));
+    const rep = await one(h, GRADE, rpt([P_AMY]));
+    expect((await h.link.claim(claimArgs(CAPS))).map((c) => c.row.type)).toEqual(['addGroupMember']);
+    expect(rep.outcome).toBe('saved');
+  });
+});
+
 describe('T6 an older console (no member capabilities)', () => {
   it('new member changes are refused LINK_UNAVAILABLE', async () => {
     const h = await setup({ caps: OLD_CAPS });
