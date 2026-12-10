@@ -17,7 +17,7 @@ const PRELUDE = `var S = { user: { displayName: 'Tom Admin' } };
   function _siteDay() { return '2026-10-30'; } function fmtDay(v) { return 'D:' + v; }
   function _icSectionTitle(sec) { return sec.subtitle ? sec.title + ' – ' + sec.subtitle : sec.title; }`;
 const GIFTLIST = [{ key: 'helps', name: 'Helps / serving', group: 'love' }, { key: 'mercy', name: 'Mercy', group: 'love' }];
-const fns = () => loadFns(['_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText'], PRELUDE + '\nvar _IC = { data: { gifts: ' + JSON.stringify(GIFTLIST) + ' } };');
+const fns = () => loadFns(['_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText', '_icNoteGifts'], PRELUDE + '\nvar _IC = { data: { gifts: ' + JSON.stringify(GIFTLIST) + ' } };');
 // loadFns appends the real _siteDay (it overrides the prelude stub), so pin the clock to 30 Oct (site day).
 // Module level, not beforeAll: describe bodies build their text at collection time.
 vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-30T02:00:00Z') });
@@ -79,7 +79,7 @@ describe('the sheet and the download', () => {
       __icget: (p: string) => { calls.get.push(p); return opts.get(p); },
       __modal: (h: string) => calls.modal.push(h), __toast: (m: string) => calls.toast.push(m), __text: (...a: any[]) => calls.text.push(a), __close: () => calls.close.push(1), __X: XLSX,
     });
-    const f = loadFns(['_icExportOpen', '_icExportGo', '_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText'], `${PRELUDE}
+    const f = loadFns(['_icExportOpen', '_icExportGo', '_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText', '_icNoteGifts'], `${PRELUDE}
       const _IC = { data: { gifts: [] } }; const _ICX = { id: null, sections: null, busy: false };
       const API = { fresh: globalThis.__icget }; const _icGet = () => { throw new Error('export must not use the cached read'); }; const modal = globalThis.__modal; const toast = globalThis.__toast; const closeModal = globalThis.__close;
       const _downloadText = (...a) => globalThis.__text(...a); const _ensureXlsx = async () => {}; const XLSX = globalThis.__X;`, ['_icExportOpen', '_icExportGo']);
