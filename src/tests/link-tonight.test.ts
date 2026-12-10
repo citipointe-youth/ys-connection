@@ -140,6 +140,17 @@ describe('T13 decline an Elvanto leader (hidden for good, admin only)', () => {
     await expect(h.svc.declineLeader(who('admin'), SAMPLE, { declined: true })).rejects.toMatchObject({ statusCode: 404 });
     await expect(h.svc.declineLeader(who('admin'), JORDAN, {})).rejects.toMatchObject({ statusCode: 400 });
   });
+  it('a decline survives a roster rebuild (same person id comes back in the next mirror)', async () => {
+    const h = await setup13();
+    await h.svc.declineLeader(who('admin'), JORDAN, { declined: true });
+    await h.link.replaceMirror('roster', [
+      { personId: u(201), firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 10, kind: 'leader' },
+      { personId: u(202), firstName: 'Robin', lastName: 'Sample', gender: 'female', grade: 9, kind: 'leader' },
+    ] as never, { takenAt: '2026-12-05T08:00:00.000Z', consoleId: u(601) });
+    const out = await h.svc.leadersMissing(who('admin'));
+    expect(out.rows).toEqual([]);
+    expect(out.declined.map((r) => r.personId)).toEqual([JORDAN]);
+  });
   it('a declined person who later gets a YS leader leaves the declined list too', async () => {
     const h = await setup13();
     await h.svc.declineLeader(who('admin'), JORDAN, { declined: true });

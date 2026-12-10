@@ -40,7 +40,7 @@ async function setup(mods: Record<string, unknown> = {}, o: { limiter?: RateLimi
   const dnc = makeDnc({ link, students, settings, newPeople: { waitingStudentIds: async () => new Set(await repo.matchedStudentIds()) } });
   const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users, dnc, serviceSessions: sessions,
     limiter: o.limiter ?? new RateLimiter(60, 3_600_000), now: o.now ?? (() => t) });
-  return { svc, repo, notices, alerts, errorLog, connections, students, link, users, dnc, sessions, setNow: (d: Date) => { t = d; } };
+  return { svc, repo, notices, alerts, errorLog, connections, students, link, users, dnc, sessions, settings, setNow: (d: Date) => { t = d; } };
 }
 const feed = async (n: InMemoryNoticeRepository, kind?: string) => (await n.findSince('2000-01-01')).filter((x) => !kind || x.kind === kind);
 
@@ -557,7 +557,7 @@ describe('T12 reassign: move the hand-over connection to another leader of the q
   it('moves the live row and the connection: one connection, new leader notified', async () => {
     const { svc, repo, connections, notices, alerts } = await matched();
     const card = await svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L2' });
-    expect(card.onWay).toEqual([{ leaderId: 'L2', name: 'Sam L2', how: 'accept' }]);
+    expect(card.onWay).toEqual([{ leaderId: 'L2', name: 'Sam L2', how: 'assign' }]);
     expect(await connections.findByStudentAndLeader('S1', 'L1')).toBeNull();
     expect(await connections.findByStudentAndLeader('S1', 'L2')).not.toBeNull();
     expect(await repo.leadersOf([ID])).toHaveLength(2);
@@ -593,6 +593,28 @@ describe('T12 reassign: move the hand-over connection to another leader of the q
     const { svc } = await matched();
     expect((await svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L1' })).onWay).toHaveLength(1);
     await expect(svc.reassign(QG79, ID, { fromLeaderId: 'L3', leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('the moved-to junior leader opens the card it was told about, even with New person off (how assign)', async () => {
+    const s = await setup();
+    await s.svc.onSent(SENT);
+    await s.svc.accept(QG79, ID, { leaderId: 'L1' });
+    await s.svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L2' });
+    await s.settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newYouthForms: 'admin', newPersonEarly: 'on', notices: 'on' } } } as any);
+    const jr2 = { ...JR, id: 'u-jr2', leaderId: 'L2' } as Actor;
+    expect(await s.svc.card(jr2, ID)).toMatchObject({ id: ID, onWay: [{ leaderId: 'L2', how: 'assign' }] });
+  });
+  it('a from leader outside the actor scope is 403 before any write (service check, not only the route guard)', async () => {
+    const { svc, repo } = await matched();
+    await repo.saveLeader({ newPersonId: ID, leaderId: 'LB', how: 'accept', byUser: QG79.id, byRole: 'quad', createdAt: NOW.toISOString(), letGoAt: null, connectedAt: null });
+    await expect(svc.reassign(QG79, ID, { fromLeaderId: 'LB', leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 403 });
+    expect((await repo.leadersOf([ID])).filter((r) => r.leaderId === 'L2')).toHaveLength(0);
+  });
+  it('all-quad oversight and a leader login 403; a checkin login cannot see the record (404); own-quad oversight is a door login and may move', async () => {
+    const { svc } = await matched();
+    const CHK = { id: 'u-chk', role: 'checkin', displayName: 'C', grade: null, quad: null } as Actor;
+    for (const a of [OALL, JR]) await expect(svc.reassign(a, ID, { fromLeaderId: 'L1', leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.reassign(CHK, ID, { fromLeaderId: 'L1', leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 404 });
+    expect((await svc.reassign(OG79, ID, { fromLeaderId: 'L1', leaderId: 'L2' })).onWay.map((r) => r.leaderId)).toEqual(['L2']);
   });
   it('same auth as accept: other-quad leader 403/400, admin 403, other quad login 404, bad body 400', async () => {
     const { svc } = await matched();
