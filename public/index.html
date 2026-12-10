@@ -736,12 +736,12 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
 .bus-sum{font-size:13.5px;color:var(--ink-2);margin:0 2px 10px}.bus-sum b{color:var(--ink)}.bus-sum-ok{font-size:12.5px;margin-top:2px}
-.bus-sbar{margin:0 0 6px}.bus-sg-row .li-body{white-space:normal;font-size:var(--f-13)}.bus-sg-foot{margin-top:8px}.bus-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}.bus-bar .btn{flex:1 1 auto}.bus-bar-fill{flex:2 1 160px!important}.bus-bar .btn.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent)}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
+.bus-sbar{margin:0 0 6px}.bus-sg-row .li-body{white-space:normal;font-size:var(--f-13)}.bus-sg-foot{margin-top:8px}.bus-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;flex-wrap:nowrap;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}.bus-bar .btn{flex:1 1 auto}.bus-bar-fill{flex:2 1 0!important}.bus-bar .btn{min-width:0;white-space:nowrap}.bus-bar .btn.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent)}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
 .bus-ldr{font-size:12.5px;color:var(--ink-2);margin:2px 0 0 18px}.bus-noldr{color:var(--warn)}.bus-wrow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
 .bus-wchip{display:inline-flex;align-items:center;gap:3px;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}.bus-wchip .ic-s{width:13px;height:13px}
 .bus-kchips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0 0}.bus-kchip{font:inherit;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 9px;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bus-kchip.F{border-color:#f9a8d4}.bus-kchip.M{border-color:#93c5fd}.bus-kchip small{color:var(--ink-3);font-weight:600}.bus-kchip.sub{border-radius:10px;text-align:left}.bus-ksub{display:block;font-weight:500;font-size:11.5px;line-height:1.2;color:var(--ink-2)}
-.bus-last{font-size:12px;color:color-mix(in srgb,var(--ink-2) 70%,var(--ink));margin:-6px 0 12px} /* R19-U14 #22: AA contrast */
+.bus-last{font-size:12px;color:color-mix(in srgb,var(--ink-2) 70%,var(--ink));margin:-6px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px}.bus-sub-chip{flex:none;margin-left:auto;font:inherit;font-size:12px;font-weight:600;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;cursor:pointer}.bus-sub-chip.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent);color:var(--ink)}.bus-links{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s2) 0} /* R19-U14 #22: AA contrast */
 .bus-sec{margin:4px 2px 8px}
 .bus-sec-row{display:flex;align-items:center;gap:6px}.bus-sec-row .card-title{flex:1;min-width:0}
 .bus-flt{width:auto;flex:none;padding:3px 22px 3px 8px;font-size:16px;background-position:right 7px center;border-radius:8px}
@@ -17995,7 +17995,7 @@ async function renderBus() {
       <div class="bus-head-act"><button type="button" class="btn-icon" aria-label="More" onclick="busMore()">${icN('kebab')}</button></div></div>
     ${_busSwitchHtml(v)}
     ${isAdmin && v.google && v.google.state !== 'on' ? `<div class="alert al-warn">${esc(v.google.text)}</div>` : ''}
-    ${last ? `<div class="bus-last">${last}</div>` : ''}
+    ${last || BUS.tab === 'board' ? `<div class="bus-last"><span>${last}</span>${BUS.tab === 'board' ? _busSuburbsChipHtml() : ''}</div>` : ''}
     ${body}</div>`);
 }
 // A-17 (BB-4, BB-6, BB-7, BB-16 display): the Board. One block per car, "Needs a car" first. Chips are first name + last initial.
@@ -18049,7 +18049,7 @@ function _busBoardHtml() {
   const cars = (v.vehicles || []).filter((rv) => rv.running && (v.busCharter || rv.kind !== 'bus'));
   const need = riders.filter((r) => !r.runVehicleId || !cars.some((rv) => rv.id === r.runVehicleId));
   const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs)).join('');
-  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${v.run.readOnly ? '' : `<div class="bus-links"><button type="button" class="btn btn-ghost btn-sm" onclick="busCarSheet()">+ car</button><button type="button" class="btn btn-ghost btn-sm" onclick="busMore()">More</button></div>`}${_busBarHtml(v, suburbs)}`;
+  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${v.run.readOnly ? '' : `<div class="bus-links"><button type="button" class="btn btn-secondary btn-sm" onclick="busCarSheet()">+ Car</button><button type="button" class="btn btn-secondary btn-sm" onclick="busMore()">More</button></div>`}${_busBarHtml(v)}`;
 }
 // BB-6: tapping a chip opens the move tray: one button per running car, a full car greyed, "Needs a car" last. Ids only go through onclick.
 function busChipTap(riderId) {
@@ -18066,13 +18066,17 @@ function busChipTap(riderId) {
     ${r.runVehicleId ? `<button type="button" class="li bus-move" onclick="busMove('${riderId}',null)"><span class="li-body">Needs a car</span></button>` : ''}
     <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button></div>`);
 }
-// BB-8: the sticky bar. N on Fill is the server's v.fillable (0 = disabled; always 0 on a past night). The Suburbs toggle lives here (per device).
-function _busBarHtml(v, suburbs) {
+// BB-8: the sticky bar. N on Fill is the server's v.fillable (0 = disabled; always 0 on a past night).
+function _busBarHtml(v) {
   const ro = !!v.run.readOnly, n = ro || BUS.filling ? 0 : (v.fillable || 0);
   return `<div class="bus-bar"><button type="button" class="btn btn-primary btn-sm bus-bar-fill" ${n ? '' : 'disabled'} onclick="busFill()">Fill empty seats (${n})</button>
-    <button type="button" class="btn btn-secondary btn-sm" ${ro ? 'disabled' : ''} onclick="busSuggest()">Suggest moves</button>
-    <button type="button" class="btn btn-secondary btn-sm" onclick="busMap()">Map</button>
-    <button type="button" class="btn btn-secondary btn-sm${suburbs ? ' on' : ''}" aria-pressed="${suburbs}" onclick="busToggleSuburbs()">Suburbs</button></div>`;
+    <button type="button" class="btn btn-secondary btn-sm" ${ro ? 'disabled' : ''} onclick="busSuggest()">Suggest</button>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="busMap()">Map</button></div>`;
+}
+// T8: the Suburbs toggle is a small chip on the Last change line (per device, see _busSuburbsOn).
+function _busSuburbsChipHtml() {
+  const on = _busSuburbsOn();
+  return `<button type="button" class="bus-sub-chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="busToggleSuburbs()">Suburbs</button>`;
 }
 // FL-1/FL-2: Fill places the waiting students into free seats. "3 placed" with Undo (the server keeps 2 minutes of undo).
 async function busFill() {
@@ -18510,7 +18514,7 @@ function busCarsTonight() {
     <div class="li-body"><div class="li-title">${esc(x.name)}</div><div class="li-sub">${esc((x.leaderNames || []).join(', ') || 'No leader yet')}</div></div>
     <label class="swtch${x.running ? ' on' : ''}"><input type="checkbox" ${x.running ? 'checked' : ''} ${ro ? 'disabled' : ''} aria-label="${esc(x.name + ' is running tonight')}" onchange="busCarTonight(this,'${x.id}',this.checked)"></label></div>`).join('');
   modal(`<div class="mo-title">Cars tonight</div>${rows || '<div class="card-sub">No cars yet.</div>'}
-    <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
 }
 async function busCarTonight(checkbox, runVehicleId, running) {
   if (!running && _busRidersOnCar(runVehicleId) > 0) { busToggleVeh(checkbox, runVehicleId, false); return; } // its students go back to Needs a car: ask first
