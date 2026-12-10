@@ -117,3 +117,8 @@
 - Console: its copy of `module-tree.json` still says "Bus" (label only; next console sync).
 - LATER (gate-thermo, C:\dev\ys-fix-1210\gate-thermo.md): delete SPA-dead bus routes (generate, /bus/analysis, extra-cars); wire `routingUsage` only when Google is on; run the usage write alongside the POST; reuse the dnc gate in /link/flows; drop `_LEGACY_LABELS` once no stored old label remains.
 - Later same day (10 Dec): Lifegroups tab rules changed twice by Thomas (whole quad + every group its leaders are in + grey rows for others; footers count everyone; T16 and I-1 withdrawn), ysc-v208; lag fixes ysc-v209. Parked by Thomas: the lag investigation (needs Vercel log access for team `citipointe-youth`; then judge cold starts and the 20-45 s wait before Try again). LATER from the diagnosis: Home repaints 2+ times after Back.
+
+## Admin health round (10 Dec 2026, SW `ysc-v210`, no migration)
+- OPEN question for Thomas: the console treats a YASPlus-only person as a leader, so they can show in Connect's "In Elvanto as a leader, not in YS" fold. Keep that rule, or drop YASPlus-only people? (A console change; not done this round.)
+- Owed: phone looks at Is it working? (rows + sheets), Connect (M/F chips, sticky filters), Upcoming Birthdays.
+- Later: the System check / Error log sheets on PC look slightly see-through in the headless shot (modal fade); check on a real PC.
