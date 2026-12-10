@@ -19525,7 +19525,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v212';
+const BUILD = 'ysc-v213';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
