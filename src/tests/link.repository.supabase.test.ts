@@ -151,6 +151,11 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(release).toBeGreaterThan(-1);
     expect(release).toBeLessThan(m.indexOf('set student_id = ${c.studentId}'));
   });
+  it('T13: declining inserts on conflict do nothing; undo deletes by person id', () => {
+    expect(flat(method('setLeaderDeclined'))).toContain('insert into link_declined_leaders (person_id, declined_by) values (${personId}, ${byUser}) on conflict (person_id) do nothing');
+    expect(flat(method('setLeaderDeclined'))).toContain('delete from link_declined_leaders where person_id = ${personId}');
+    expect(flat(method('declinedLeaders'))).toContain('select person_id from link_declined_leaders');
+  });
   it('F1: claimCreate inserts on conflict do nothing (the person id is the key)', () => {
     expect(flat(method('claimCreate'))).toContain("on conflict (person_id) do update set created_at = now() where link_created_students.student_id is null and link_created_students.created_at < now() - interval '5 minutes' returning person_id");
     expect(flat(method('settleCreate'))).toContain('and student_id is null'); // a release never drops a finished claim

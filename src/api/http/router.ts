@@ -107,6 +107,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'DELETE', path: '/intake/new-people/:id',        auth: true, allowCheckin: true, scope: svc('the creating login, while early'), handler: (r) => newPerson.discard(r) },
     { method: 'POST',   path: '/intake/new-people/:id/accept', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.accept(r) },
     { method: 'POST',   path: '/intake/new-people/:id/let-go', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.letGo(r) },
+    { method: 'POST',   path: '/intake/new-people/:id/reassign', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId'], b(r)['fromLeaderId']] }) }, handler: (r) => newPerson.reassign(r) },
     { method: 'POST',   path: '/intake/new-people/:id/assign', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.assign(r) },
     { method: 'POST',   path: '/intake/new-people/:id/link',   auth: true, scope: role('link:admin'), handler: (r) => newPerson.link(r) },
 
@@ -297,6 +298,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'POST',   path: '/link/flows/assign',       auth: true, scope: svc('flowRowVisible + target leader leaderInScope'), handler: (r) => linkCtl.assignFlow(r) }, // T6
     { method: 'GET',    path: '/link/admin/roster',       auth: true, handler: (r) => linkCtl.roster(r) },
     { method: 'GET',    path: '/link/admin/leaders-missing', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.leadersMissing(r) }, // L6 AD-X4
+    { method: 'POST',   path: '/link/admin/leaders-missing/:personId', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.declineLeader(r) }, // T13 Decline
     { method: 'POST',   path: '/link/admin/roster/:personId', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.setMatch(r) },
     { method: 'POST',   path: '/link/admin/create-students', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.createStudents(r) },
     { method: 'POST',   path: '/link/admin/unclear/:id', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.resolveUnclear(r) }, // CY-A1

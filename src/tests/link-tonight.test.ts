@@ -111,3 +111,57 @@ describe('L6 T7 (HC-Q6): status.nextServiceAt for admin', () => {
     expect((await h.svc.status(who('quad', 'g79'))).nextServiceAt).toBeUndefined();
   });
 });
+
+describe('T13 decline an Elvanto leader (hidden for good, admin only)', () => {
+  const JORDAN = u(201);
+  const setup13 = async () => { // Robin is already a YS leader; Jordan is the one missing
+    const h = await setup();
+    await h.leaders.save({ id: u(301), fullName: 'Robin Sample', gender: 'female', grades: [9], active: true } as never);
+    return h;
+  };
+  it('decline hides the row from rows and lists it under declined; undo brings it back', async () => {
+    const h = await setup13();
+    expect((await h.svc.leadersMissing(who('admin'))).rows.map((r) => r.personId)).toEqual([JORDAN]);
+    expect(await h.svc.declineLeader(who('admin'), JORDAN, { declined: true })).toEqual({ personId: JORDAN, declined: true });
+    const out = await h.svc.leadersMissing(who('admin'));
+    expect(out.rows).toEqual([]);
+    expect(out.declined.map((r) => `${r.firstName} ${r.lastName}`)).toEqual(['Jordan Codeman']);
+    await h.svc.declineLeader(who('admin'), JORDAN, { declined: false });
+    const back = await h.svc.leadersMissing(who('admin'));
+    expect(back.rows.map((r) => r.personId)).toEqual([JORDAN]);
+    expect(back.declined).toEqual([]);
+  });
+  it('declining twice is fine; a decline for a person with no YS leader but not on the roster as a leader = 404; a student = 404', async () => {
+    const h = await setup13();
+    await h.svc.declineLeader(who('admin'), JORDAN, { declined: true });
+    await h.svc.declineLeader(who('admin'), JORDAN, { declined: true });
+    expect((await h.svc.leadersMissing(who('admin'))).declined).toHaveLength(1);
+    await expect(h.svc.declineLeader(who('admin'), u(999), { declined: true })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(h.svc.declineLeader(who('admin'), SAMPLE, { declined: true })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(h.svc.declineLeader(who('admin'), JORDAN, {})).rejects.toMatchObject({ statusCode: 400 });
+  });
+  it('a decline survives a roster rebuild (same person id comes back in the next mirror)', async () => {
+    const h = await setup13();
+    await h.svc.declineLeader(who('admin'), JORDAN, { declined: true });
+    await h.link.replaceMirror('roster', [
+      { personId: u(201), firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 10, kind: 'leader' },
+      { personId: u(202), firstName: 'Robin', lastName: 'Sample', gender: 'female', grade: 9, kind: 'leader' },
+    ] as never, { takenAt: '2026-12-05T08:00:00.000Z', consoleId: u(601) });
+    const out = await h.svc.leadersMissing(who('admin'));
+    expect(out.rows).toEqual([]);
+    expect(out.declined.map((r) => r.personId)).toEqual([JORDAN]);
+  });
+  it('a declined person who later gets a YS leader leaves the declined list too', async () => {
+    const h = await setup13();
+    await h.svc.declineLeader(who('admin'), JORDAN, { declined: true });
+    await h.leaders.save({ id: u(302), fullName: 'Jordan Codeman', gender: 'male', grades: [10], active: true } as never);
+    expect((await h.svc.leadersMissing(who('admin'))).declined).toEqual([]);
+  });
+  it('only admin: oversight, quad and leader get 403 and nothing is stored', async () => {
+    const h = await setup13();
+    for (const w of [who('oversight'), who('quad', 'g79'), who('leader')]) {
+      await expect(h.svc.declineLeader(w, JORDAN, { declined: true })).rejects.toMatchObject({ statusCode: 403 });
+    }
+    expect((await h.svc.leadersMissing(who('admin'))).declined).toEqual([]);
+  });
+});

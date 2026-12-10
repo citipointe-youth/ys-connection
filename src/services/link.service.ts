@@ -42,7 +42,7 @@ import {
 import { groupScopeOf } from '../core/types/enums';
 import {
   LINK_CUTOFF_DAYS, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
-  noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowName, consentStepAllowed, consentFriday,
+  noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowName, consentStepAllowed, consentPending, consentFriday,
   instantOf, rosterPersonMatcher, nameKey as matchKey, type SiteTime,
 } from './link-rules';
 import { checkInEvidence, saveRosterFixes } from './sync.service';
@@ -231,7 +231,10 @@ export interface LinkService {
   /** L6 CI-X3: tonight's sends to Elvanto in three groups (admin and oversight; quad oversight its quad's rows only). */
   tonight(actor: Actor): Promise<TonightView>;
   /** L6 AD-X4: active Elvanto leaders with no YS leader of the same name (admin only), at most 50. */
-  leadersMissing(actor: Actor): Promise<{ rows: MissingLeader[]; more: number }>;
+  /** `declined` = the ones the admin hid for good (T13), still missing from YS; they are not in `rows`. */
+  leadersMissing(actor: Actor): Promise<{ rows: MissingLeader[]; more: number; declined: MissingLeader[] }>;
+  /** T13: admin only; hide (`{declined:true}`) or bring back (`false`) an Elvanto leader on the "not in YS" list. */
+  declineLeader(actor: Actor, personId: string, body: unknown): Promise<{ personId: string; declined: boolean }>;
 }
 
 export interface TonightRow { id: string; type: ActionType; status: Status; name: string | null; reason: string | null; createdAt: string }
@@ -262,7 +265,7 @@ export interface LinkServiceDeps {
   /** T4 (X19): the pushed intake plans, to check an intake batch item. Without it every intake item is refused. */
   intake?: ILinkIntakeRepository;
   /** L2 T19: the phone gate for a phoneEdit (design 1.2) and a junior leader's own students. Without them every phoneEdit is refused. */
-  dnc?: Pick<Dnc, 'phonesFor'>;
+  dnc?: Pick<Dnc, 'phonesFor' | 'contact'>;
   connections?: Pick<IConnectionRepository, 'findByLeader'>;
   /** L5 (5.6): after createStudents and setMatch, match new people. Never throws. */
   newPeople?: { rematch(): Promise<void> };
@@ -1333,6 +1336,12 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const byId = new Map(roster.map((r) => [r.personId, r]));
       const assigned = new Map(assigns.map((x) => [`${x.flowId}:${x.personId}`, leaders.find((l) => l.id === x.leaderId)]));
       const personOf = rosterPersonMatcher(roster, leaders);
+      // T20a: the same waiting rule as dnc.forActor. A new person (L5 record) inside the consent week reads waiting there; the
+      // consent-step rule is worked out below from the row itself (no dnc needed).
+      const waitingStudents = new Set<string>();
+      if (d.dnc) for (const sid of new Set(flows.map((f) => (f.personId ? byId.get(f.personId)?.studentId : null)).filter((x): x is string => !!x))) {
+        if ((await d.dnc.contact(sid, now.getTime())).state === 'waiting') waitingStudents.add(sid);
+      }
       const rows = flows.filter((f) => flowRowVisible(actor, f, byId, c.structure, c.settings.ministryConfig.modules.flowHiddenStep))
         .sort((a, b) => a.flowName.localeCompare(b.flowName) || a.stepOrder - b.stepOrder)
         .map((f: LinkFlowRow): FlowView => {
@@ -1340,9 +1349,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           const l = f.personId ? assigned.get(`${f.flowId}:${f.personId}`) : undefined; // a deleted leader reads as none
           // Ultra #2: a DNC roster row also hides the number when the flow row's own flag still reads ok (mirrors out of step / sticky).
           const consent = shownConsent(f, byId), dnc = isDnc(consent) || isDnc(f.personId ? byId.get(f.personId)?.consent : undefined);
+          const sid = f.personId ? byId.get(f.personId)?.studentId : null;
+          const pending = isConsentStep(f, people) && consentPending({ personId: f.personId, consent, due: f.due, textedOn: f.textedOn }, cRows, now, c.time);
           return { rowId: f.rowId, flowId: f.flowId, stepId: f.stepId, flowName: f.flowName, stepName: f.stepName,
             stepOrder: f.stepOrder, personId: f.personId, name: f.name, due: f.due, assignedTo: f.assignedTo, openAction: o ? view(o) : null,
-            grade: f.grade, gender: f.gender, mobile: phonesVisible(dnc ? 'dnc' : contactState({ flag: consent, nameDnc: false, notReceivedOn: (f.personId ? byId.get(f.personId)?.notReceivedOn : null) ?? null, pending: false, newWaiting: false }),
+            grade: f.grade, gender: f.gender, mobile: phonesVisible(dnc ? 'dnc' : contactState({ flag: consent, nameDnc: false, notReceivedOn: (f.personId ? byId.get(f.personId)?.notReceivedOn : null) ?? null, pending, newWaiting: !!sid && waitingStudents.has(sid) }),
               seesDnc(f) ? 'keep' : 'scoped', hideUnmarked) ? f.mobile : null, mobileIsParent: f.mobileIsParent, serviceVisits: f.serviceVisits ?? null,
             assignedLeaderId: l?.id ?? null, assignedLeaderName: l?.fullName ?? null, ...currentFields(currentOf(f, l, leaders), personOf),
             consent, dnc, consentStep: isConsentStep(f, people), ...consentWait(f, consent, cRows, now, people, c.time),
@@ -1511,10 +1522,22 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const [roster, leaders] = await Promise.all([d.link.roster(), d.leaders.findAll()]);
       // By folded name against every YS leader, active or not (an inactive one is not "missing", it is archived).
       const have = new Set(leaders.map((l) => matchFold(l.fullName)));
-      const miss = roster.filter((r) => r.active && r.kind === 'leader' && !have.has(matchFold(`${r.firstName} ${r.lastName}`.trim())))
+      const all = roster.filter((r) => r.active && r.kind === 'leader' && !have.has(matchFold(`${r.firstName} ${r.lastName}`.trim())))
         .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
-      return { rows: miss.slice(0, L6_CAP).map((r) => ({ personId: r.personId, firstName: r.firstName, lastName: r.lastName,
-        gender: r.gender, grade: r.grade })), more: Math.max(0, miss.length - L6_CAP) };
+      const hidden = new Set(await d.link.declinedLeaders()); // T13: Decline = hidden for good, kept server-side
+      const miss = all.filter((r) => !hidden.has(r.personId));
+      const row = (r: (typeof all)[number]) => ({ personId: r.personId, firstName: r.firstName, lastName: r.lastName, gender: r.gender, grade: r.grade });
+      return { rows: miss.slice(0, L6_CAP).map(row), more: Math.max(0, miss.length - L6_CAP),
+        declined: all.filter((r) => hidden.has(r.personId)).slice(0, L6_CAP).map(row) };
+    },
+
+    async declineLeader(actor, personId, body) {
+      await gate(actor, 'admin');
+      const p = z.object({ declined: z.boolean() }).safeParse(body);
+      if (!p.success) throw new BadRequestError('Check the request');
+      if (!(await d.link.roster()).some((r) => r.personId === personId && r.kind === 'leader')) throw new NotFoundError();
+      await d.link.setLeaderDeclined(personId, p.data.declined, actor.id);
+      return { personId, declined: p.data.declined };
     },
 
     async rosterForMatching(actor, q) {
