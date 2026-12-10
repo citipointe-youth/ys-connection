@@ -147,7 +147,8 @@ export const MinistryConfigSchema = z.object({
       studentTeam: z.string().max(40).default('Student Team'),
       connection: z.string().max(40).default('Connection'),
       groupNameStrip: z.array(z.string()).default(['Brisbane - YS - ']),
-      busMinistry: z.string().max(40).default('Bus Ministry'),
+      // T7 (10 Dec 2026): the old stored default reads as the new one; a custom value is kept as typed.
+      busMinistry: z.string().max(40).transform((v) => (v === 'Bus Ministry' ? 'Drop Home Ministry' : v)).default('Drop Home Ministry'),
     })
     .default({}),
 

@@ -139,7 +139,7 @@
      }
     },
     "bus": [
-     "h:Bus · d",
+     "h:Drop home · d",
      "busMore()",
      "h:Board",
      "h:I'm driving tonight"
@@ -413,7 +413,7 @@
      }
     },
     "bus": [
-     "h:Bus · d",
+     "h:Drop home · d",
      "busMore()",
      "h:Board",
      "h:I'm driving tonight"
@@ -504,7 +504,7 @@
      "attn": null
     },
     "bus": [
-     "h:Bus · d",
+     "h:Drop home · d",
      "busMore()",
      "h:Board",
      "h:I'm driving tonight"
@@ -565,7 +565,7 @@
      "attn": null
     },
     "bus": [
-     "h:Bus · d",
+     "h:Drop home · d",
      "busMore()",
      "h:Board",
      "h:I'm driving tonight"
@@ -573,7 +573,7 @@
    },
    "leader (bus coordinator)": {
     "bus": [
-     "h:Bus · d",
+     "h:Drop home · d",
      "busMore()",
      "h:Board",
      "h:I'm driving tonight"

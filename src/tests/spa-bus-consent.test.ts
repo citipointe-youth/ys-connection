@@ -39,7 +39,7 @@ describe('Start of year and release notes', () => {
 
 // F5: the "client default = server default" pin landed at the Task 10 merge.
 describe('declaration editor and client defaults', () => {
-  it('Bus settings has the declaration textarea, a reset and the patch key; defaults carry the new keys', () => {
+  it('Drop home settings has the declaration textarea, a reset and the patch key; defaults carry the new keys', () => {
     const html = loadIndexHtml();
     expect(html).toContain('id="bus-decl"');
     expect(html).toContain('consentDeclaration: document.getElementById(\'bus-decl\').value.trim()');
