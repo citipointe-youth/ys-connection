@@ -252,7 +252,7 @@ describe('renderBus shows a retry card instead of hot-looping busRefresh on a fa
       function renderHome() {}
       function __state() { return { fetchCalls: __fetchCalls, appHtml, BUS }; }
     `;
-    const { renderBus, __state } = loadFns(['renderBus', 'busRefresh', ...TRIP], prelude, ['renderBus', '__state']);
+    const { renderBus, __state } = loadFns(['renderBus', 'busRefresh', '_skel', ...TRIP], prelude, ['renderBus', '__state']);
     await renderBus();
     const st = __state();
     expect(st.fetchCalls).toBe(3); // run + my-car + consent status — not repeated
