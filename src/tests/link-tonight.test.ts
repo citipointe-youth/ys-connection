@@ -165,3 +165,30 @@ describe('T13 decline an Elvanto leader (hidden for good, admin only)', () => {
     expect((await h.svc.leadersMissing(who('admin'))).declined).toEqual([]);
   });
 });
+
+describe('leaders-missing: why each row reads as a leader (seen)', () => {
+  const JORDAN = u(201);
+  it('no grade, in Flows, in a Lifegroup as leader, latest pushed check-in, category; a declined row is only under declined', async () => {
+    const h = await setup();
+    await h.leaders.save({ id: u(301), fullName: 'Robin Sample', gender: 'female', grades: [9], active: true } as never);
+    await h.link.replaceMirror('roster', [
+      { personId: JORDAN, firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: null, kind: 'leader', category: 'Visitor' },
+      { personId: u(203), firstName: 'Sam', lastName: 'Dummyton', gender: 'male', grade: 11, kind: 'leader' },
+    ] as never, { takenAt: '2026-12-05T08:00:00.000Z', consoleId: u(601) });
+    await h.link.replaceMirror('flows', [{ rowId: u(711), flowId: u(712), flowName: 'Sample flow', stepId: u(713), stepName: 'Step', stepOrder: 1, personId: JORDAN,
+      name: 'Jordan Codeman', due: null, assignedTo: 'x', grade: null, gender: 'male', mobile: null, mobileIsParent: false }] as never, { takenAt: '2026-12-05T08:00:00.000Z', consoleId: u(601) });
+    await h.link.replaceMirror('groups', [{ groupId: u(701), name: 'Sample Group', grade: 9, gender: 'male', meets: 'Tue', thisWeek: 'none', lastReport: null, history: [],
+      members: [{ personId: JORDAN, name: 'Jordan Codeman', leader: false }, { personId: JORDAN, name: 'Jordan Codeman', leader: true }] }] as never, { takenAt: '2026-12-05T08:00:00.000Z', consoleId: u(601) });
+    const sv = (id: number, ymd: string) => ({ serviceTimeId: u(id), serviceId: u(id + 50), name: 'Youth', startsAt: `${ymd}T08:00:00.000Z`, ymd, rooms: [],
+      checkedIn: [{ personId: JORDAN, roomId: u(1) }] });
+    await h.link.replaceMirror('services', [sv(401, '2026-11-27'), sv(402, '2026-12-04')] as never, { takenAt: '2026-12-05T08:00:00.000Z', consoleId: u(601) });
+    const out = await h.svc.leadersMissing(who('admin'));
+    expect(out.rows.find((r) => r.personId === JORDAN)!.seen).toEqual({ noGrade: true, flow: true, group: 'leader', checkin: '2026-12-04', category: 'Visitor' });
+    expect(out.rows.find((r) => r.personId === u(203))!.seen).toEqual({ noGrade: false, flow: false, group: null, checkin: null, category: null });
+    await h.svc.declineLeader(who('admin'), JORDAN, { declined: true });
+    const after = await h.svc.leadersMissing(who('admin'));
+    expect(after.rows.map((r) => r.personId)).not.toContain(JORDAN);
+    expect(after.declined.map((r) => r.personId)).toEqual([JORDAN]);
+    expect(after.declined[0]!.seen.flow).toBe(true);
+  });
+});
