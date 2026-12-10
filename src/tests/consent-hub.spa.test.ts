@@ -509,7 +509,8 @@ describe('L3-1 confirm copy (C5)', () => {
   it('Decline, Approve/Decline in Elvanto and the Inactive choices confirm', async () => {
     const decl = loadFns(['_hubDeclAsk'], `${base}${IK_UNDO}\nconst I = {}; const _ik = () => I; const _hubDeclForm = () => ({ subId: 's', submitted: '2026-12-01' }); const _hubM = () => ({ fams: [] }); const _lkCanRemove = () => false; const _hubDeclAll = () => {}; const __get = () => __m;`, ['_hubDeclAsk', '__get']);
     decl._hubDeclAsk('intake', '2026-12-04', 'k', 'Sample Dummyton');
-    expect(lines(decl.__get())).toContain(`${W} ${U}`);
+    expect(lines(decl.__get())).toContain("Cancels this person's waiting saves and parent texts. Undo is under the Declined chip."); // B6
+    expect(decl.__get()).not.toContain('Writes to Elvanto');
     for (const dec of ['approve', 'decline']) {
       const blk = loadFns(['_ikBlkOpen'], `${base}${IK_UNDO}\nconst I = {}; const _ik = () => I; const _ikLk = () => ({ res: { rows: [{ subId: 's', name: 'Form', blocks: [{ i: 0, name: 'Sample Dummyton', personId: 'p' }] }] } }); const _ikBlkPid = () => 'p'; const _ikFormName = (n) => n; const __get = () => __m;`, ['_ikBlkOpen', '__get']);
       blk._ikBlkOpen(0, 0, dec);
