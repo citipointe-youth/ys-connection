@@ -4,7 +4,7 @@ import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 import { GIFTS } from '../core/spiritual-gifts';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icGifts', '_icGiftGrp', '_icGiftSvg', '_icGiftIn', '_icGiftMark', '_icGiftJoin', '_icGiftView', '_icGiftHeld', '_icGiftBy', '_icGiftClear', '_icGiftsHtml', '_icGiftPaint', 'renderIdCheckGifts'];
+const FNS = ['esc', '_isQO', '_icJs', '_icGifts', '_icGiftGrp', '_icGiftSvg', '_icGiftIn', '_icGiftMark', '_icGiftJoin', '_icGiftView', '_icGiftHeld', '_icGiftBy', '_icGiftClear', '_icGiftsHtml', '_icGiftPaint', 'renderIdCheckGifts'];
 const CONSTS = ['_IC', '_IC_GROUPS'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 const painted: string[] = [];
 function load(env: Record<string, any> = {}) {
@@ -18,7 +18,7 @@ F._IC.gfd = { gifts: GIFTS, leaders: [] };
 const K = (g: string) => GIFTS.find((x) => x.group === g)!.key;
 const [A, B, C] = [GIFTS[0]!.key, GIFTS[1]!.key, GIFTS[5]!.key]; // two LOVE, one WORD
 const P = (primary: string[] = [], secondary: string[] = [], seeking: string[] = []) => ({ primary, secondary, seeking, checkedOn: '2026-11-20' });
-const ovl = (id: string, name: string, groups = ['g79'], oversight: any[] = []) => ({ id, name, groups, oversight });
+const ovl = (id: string, name: string, groups = ['g79']) => ({ id, name, groups });
 const gl = (id: string, p: any) => ({ leaderId: id, ...p });
 function data(leaders: any[]) { return { gifts: GIFTS, leaders }; }
 function html(ovLeaders: any[], giftLeaders: any[], opts: { group?: string; by?: any } = {}) {
@@ -136,9 +136,9 @@ describe('_icGiftsHtml', () => {
     expect(h).not.toMatch(/ic-zero|missing|ic-lg-r|var\(--bad\)/);
     expect(h).toMatch(/<td>0<\/td>/);
   });
-  it('no oversight chips (T11) and the name is escaped', () => {
-    const h = html([ovl('l1', '<b>Sample</b>', ['g79'], [{ userId: 'u9', name: 'Q "O"', initials: 'QO' }])], [gl('l1', P([A]))]);
-    expect(h).not.toMatch(/>QO<|Q &quot;O&quot;|ic-chip/);
+  it('no oversight chips (T11), the legend is one row and the name is escaped', () => {
+    const h = html([ovl('l1', '<b>Sample</b>', ['g79'])], [gl('l1', P([A]))]);
+    expect(h).not.toContain('ic-chip');
     expect(h).toMatch(/<div class="ic-lgd">(?:(?!<\/div>).)*Primary(?:(?!<\/div>).)*Has it, seeking more<\/span><\/div>/); // legend: one row
     expect(HTML).toMatch(/.ic-lgd{[^}]*white-space:nowrap/);
     expect(h).toContain('&lt;b&gt;Sample&lt;/b&gt;');
@@ -164,6 +164,11 @@ describe('_icGiftsHtml', () => {
   it('a gift chip names the gift, a group chip names the group', () => {
     expect(html(OV, GL, { by: { kind: 'gift', id: A } })).toContain('Showing: ' + GIFTS[0]!.name.replace('/', '/'));
     expect(html(OV, GL, { by: { kind: 'group', id: 'power' } })).toContain('Showing: POWER');
+  });
+  it('M-1: quad oversight with no ticks gets the ask-the-admin text', () => {
+    const qo = load({ S: { user: { id: 'u1', role: 'oversight', quad: 'g79' } } });
+    qo._IC.ov = { leaders: [] }; qo._IC.group = 'g79';
+    expect(qo._icGiftsHtml({ gifts: GIFTS, leaders: [] })).toContain('No leaders are ticked for you yet. Ask the admin.');
   });
   it('empty roster and empty picks are plain text, never NaN or undefined', () => {
     const none = html([], []);

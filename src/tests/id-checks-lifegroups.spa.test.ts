@@ -158,11 +158,11 @@ describe('the matrix', () => {
     expect(h).toContain('<td></td>');
   });
   it('no oversight initials (T11)', () => {
-    const { f } = load({ leaders: [{ id: 'l1', oversight: [{ userId: 'u1', initials: 'AS', name: 'Admin Sample' }] }] });
-    expect(f._icLgHtml(data)).not.toMatch(/ic-chip|Admin Sample/);
+    const { f } = load({ leaders: [{ id: 'l1' }] });
+    expect(f._icLgHtml(data)).not.toContain('ic-chip');
   });
   it('escapes names, initials and group names (Review Focus 5)', () => {
-    const { f } = load({ leaders: [{ id: 'x', oversight: [{ userId: 'u9', initials: '<i>', name: '<b>Sample</b>' }] }] });
+    const { f } = load({ leaders: [{ id: 'x' }] });
     const evil = reply({
       lifegroups: [group({ id: 'A', name: '<img src=x onerror=1>' })],
       leaders: [leader({ leaderId: 'x', name: '<b>Sample</b>', cells: [cell('A', 1, 1)] })],
@@ -196,13 +196,13 @@ describe('T17: compact name column', () => {
 });
 
 describe('T15: short group names', () => {
-  it('headers and the lifegroup filter chip go through lgDisplayName; the title keeps the full name', () => {
+  it('headers, their tooltip and the lifegroup filter chip go through lgDisplayName', () => {
     const { f } = load();
     const g = group({ id: 'A', name: 'Brisbane - YS - Grade 9 Boys Friday Lifegroup' });
     const d = reply({ lifegroups: [g], leaders: [leader({ cells: [cell('A', 1, 1)] })] });
     const h = f._icLgHtml(d);
     expect(h).toContain('>Grade 9 Boys Friday</button></th>');
-    expect(h).toContain('title="Brisbane - YS - Grade 9 Boys Friday Lifegroup"');
+    expect(h).toContain('title="Grade 9 Boys Friday"');
     f._IC.lg = { by: { kind: 'lifegroup', id: 'A' }, data: d };
     expect(f._icLgHtml(d)).toContain('>Grade 9 Boys Friday ✕</button>');
   });

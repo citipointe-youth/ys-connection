@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const FNS = ['esc', '_isQO', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
@@ -17,7 +17,7 @@ function load(env: Record<string, any> = {}) {
 const F = load();
 
 // An overview row (GET /id-checks/overview) and a list row (GET /id-checks).
-const ov = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], groups: ['g79'], ticked: true, lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: false, oversight: [], ...o });
+const ov = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], groups: ['g79'], ticked: true, lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: false, ...o });
 const row = (o: Record<string, any> = {}) => ({ id: 'l1', name: 'Sample Dummyton', gender: 'female', grades: [8], groups: ['g79'], lastCheckOn: '2026-10-16', dueOn: '2027-02-15', status: 'onTrack', inProgress: null, ...o });
 const list = (leaders: any[], cycleStart = '2026-10-01') => ({ leaders, questions: [], rhythm: { cycleStart, intervalMonths: 4 }, today: '2026-10-30' });
 /** Paint the list with these overview rows, the group button and the list reply. */
@@ -29,12 +29,17 @@ function paint(ovRows: any[], opts: { group?: string; admin?: boolean; listRows?
 }
 
 describe('list page (all leaders)', () => {
-  it('the footer explains the lock, and the old wording is gone', () => {
+  it('the footer explains the lock only when a row is locked, and the old wording is gone', () => {
     for (const admin of [false, true]) {
-      const h = paint([ov()], { admin });
+      const h = paint([ov(), ov({ id: 'b', ticked: false })], { admin });
       expect(h).toContain(admin ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick. Rows with a lock are not ticked for you.');
       expect(h).not.toContain('Showing leaders ticked for this login.');
+      expect(paint([ov()], { admin })).not.toMatch(/Not ticked for you|Rows with a lock/);
     }
+  });
+  it('M-1: quad oversight with no ticks gets the ask-the-admin text, not the group text', () => {
+    const qo = load({ S: { user: { id: 'u1', role: 'oversight', quad: 'g79' } } });
+    expect(paint([], { group: 'g79', f: qo })).toContain('No leaders are ticked for you yet. Ask the admin.');
   });
   it('the list body draws no heading of its own (the frame draws the one)', () => {
     expect(paint([ov()])).not.toContain('class="sh"');
@@ -57,8 +62,8 @@ describe('list page (all leaders)', () => {
     expect(paint([ov({ lastCheckOn: null })])).not.toContain('Last check');
   });
   it('T11: no group pills, no oversight initials, no explainer paragraph', () => {
-    const h = paint([ov({ groups: ['g79', 'g1012'], oversight: [{ userId: 'u1', initials: 'OC', name: 'Ovie Codeman' }, { userId: 'u2', initials: 'RD', name: 'Ree Dummyton' }] })]);
-    expect(h).not.toMatch(/ic-pill|ic-chip|Ovie Codeman|Ree Dummyton|>JG<|>SG</);
+    const h = paint([ov({ groups: ['g79', 'g1012'] })]);
+    expect(h).not.toMatch(/ic-pill|ic-chip|>JG<|>SG</);
     expect(h).not.toContain('Private catch-up');
   });
   it('ticked row opens; unticked row is aria-disabled with a lock', () => {
@@ -289,7 +294,7 @@ describe('escaping', () => {
   it('every name in the output goes through esc()', () => {
     const bad = '<b>x</b>';
     const outs = [
-      (F._IC.ov = { leaders: [ov({ name: bad, oversight: [{ userId: 'u9', initials: bad, name: bad }] })] }, F._IC.group = 'all', F._icListHtml(list([]), false)),
+      (F._IC.ov = { leaders: [ov({ name: bad })] }, F._IC.group = 'all', F._icListHtml(list([]), false)),
       F._icLeaderHtml({ ...leaderData([chk({ authorName: bad, mine: false, authorId: 'u2', content: { answers: { faith01: { asked: true, note: bad } }, nextTime: bad } }), chk({ id: 'n', kind: 'note', content: { text: bad } })]), leader: { id: 'l1', name: bad } }, 'u1'),
     ];
     for (const h of outs) { expect(h).not.toContain(bad); expect(h).toContain('&lt;b&gt;x&lt;/b&gt;'); }

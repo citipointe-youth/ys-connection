@@ -129,8 +129,25 @@ describe('lifegroups service: T11 quad oversight sees only ticked leaders', () =
     const r = await lg(qoG79);
     expect(r.leaders.map((l: any) => l.name)).toEqual(['Gina Sample']);
     expect(r.lifegroups.map((g: any) => [g.name, g.visiting])).toEqual([['Junior Girls - Sample', false], ['Senior Girls - Sample', true]]);
-    expect(r.lifegroups[0].onRoll).toBe(3); // footer counts never depend on who is listed
+    expect(r.lifegroups[0]).toMatchObject({ onRoll: 1, weeksMet: 1, attendedSum: 1 }); // I-1: footers from ticked leaders only
     for (const who of [admin, ov]) expect((await lg(who)).leaders.map((l: any) => l.name).sort()).toEqual(['Gail Codeman', 'Gina Sample', 'Sue Sample']);
+  });
+});
+
+describe('lifegroups service: I-1 no footer or column from unticked leaders', () => {
+  it('a group whose only leader is unticked has no column; a mixed group footer counts the ticked leader only', async () => {
+    const A = await addGroup('Junior Girls - Sample A'), B = await addGroup('Junior Girls - Sample B');
+    await seedSessions(CUR);
+    const gina = await addLeader('Gina Sample', 'female', [9]), gail = await addLeader('Gail Codeman', 'female', [8]);
+    await mark(gina, A, CUR[0]!, true); await mark(gail, A, CUR[0]!, false); await mark(gail, A, CUR[1]!, true);
+    await mark(gail, B, CUR[0]!, true); await mark(gail, B, CUR[1]!, true);
+    await tick(qoG79, [gina]);
+    const r = await lg(qoG79);
+    expect(r.lifegroups.map((g: any) => g.name)).toEqual(['Junior Girls - Sample A']);
+    expect(r.lifegroups[0]).toMatchObject({ onRoll: 1, weeksMet: 1, attendedSum: 1 });
+    expect(JSON.stringify(r)).not.toContain('Gail Codeman');
+    const all = await lg(admin); // admin: group-wide footers unchanged
+    expect(all.lifegroups.find((g: any) => g.name === 'Junior Girls - Sample A')).toMatchObject({ onRoll: 2, weeksMet: 2, attendedSum: 2 });
   });
 });
 

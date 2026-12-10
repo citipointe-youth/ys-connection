@@ -160,6 +160,7 @@ describe('buildLeaderLifegroups: T11 allow list', () => {
     const r = build({ rows, lifegroups, leaders, own: new Set(['a', 'b']), q: 'g79', allow: new Set(['a']) });
     expect(r.leaders.map((l) => l.leaderId)).toEqual(['a']);
     expect(r.lifegroups.map((g) => g.id)).toEqual(['J']);
+    expect(r.lifegroups[0]).toMatchObject({ onRoll: 1, attendedSum: 1 }); // I-1: footers from allowed leaders only
   });
 });
 
