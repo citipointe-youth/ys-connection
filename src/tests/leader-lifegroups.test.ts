@@ -22,7 +22,7 @@ const R = (leaderId: string, lifegroupId: string, weekStart: string, attended: b
   ({ leaderId, lifegroupId, weekStart, attended });
 const W = (n: number) => `2026-03-${String(n).padStart(2, '0')}`;
 const build = (o: Partial<Parameters<typeof buildLeaderLifegroups>[0]> & { rows: LifegroupLeaderAttendance[] }) =>
-  buildLeaderLifegroups({ lifegroups: [], leaders: [], own: new Set(), q: null, ...o });
+  buildLeaderLifegroups({ lifegroups: [], leaders: [], q: null, ...o });
 const row = (r: ReturnType<typeof build>, id: string) => r.leaders.find((l) => l.leaderId === id)!;
 
 describe('buildLeaderLifegroups: week de-dup (d)', () => {
@@ -69,74 +69,57 @@ describe('buildLeaderLifegroups: missed in a row (e)', () => {
   });
 });
 
-describe('buildLeaderLifegroups: visits and filter (f)', () => {
-  // Jnr girls group "Junior Girls - Sample" (g79) and Snr girls "Senior Girls - Sample" (g1012).
-  const lifegroups = [G('J', 'Junior Girls - Sample'), G('S', 'Senior Girls - Sample')];
-  const jnr = L('jnr', 'female', [9]), snr = L('snr', 'female', [11]), nogrp = L('none', null, []);
+describe('buildLeaderLifegroups: a quad view (operator 2026-12-10)', () => {
+  // Snr Guys view. SG/SG2 are its groups, JM a junior mixed group, JG a junior girls group.
+  const lifegroups = [G('SG', 'Senior Guys - Codeman'), G('SG2', 'Senior Guys - Dummyton'), G('JM', 'Junior Mixed - Sample'), G('JG', 'Junior Girls - Sample')];
+  const graded = L('graded', 'male', [11]);   // senior by grades
+  const nostu = L('nostu', 'male', []);        // no students, no grades: senior by being in a senior guys group
+  const jnrGuy = L('jnrguy', 'male', [8]);     // junior guy in the mixed group: outside, grey row
+  const girl = L('girl', 'female', [8]);       // junior girl in the mixed group: outside, grey row
+  const girlJG = L('girljg', 'female', [8]);   // only in JG, which is no column: not listed at all
+  const leaders = [graded, nostu, jnrGuy, girl, girlJG];
   const rows = [
-    R('jnr', 'J', W(7), true), R('jnr', 'J', W(14), false),
-    R('snr', 'S', W(7), true), R('snr', 'S', W(14), true), R('snr', 'J', W(14), true), // Snr visits Jnr group
-    R('none', 'J', W(7), true), // no gender/grades, attended a Jnr group
+    R('graded', 'SG', W(7), true), R('graded', 'JM', W(7), false), R('graded', 'JM', W(14), false),
+    R('nostu', 'SG2', W(7), true),
+    R('jnrguy', 'JM', W(7), true), R('girl', 'JM', W(14), true), R('girljg', 'JG', W(7), true),
   ];
-  const leaders = [jnr, snr, nogrp];
-  const own = new Set(['jnr']); // scopedActive under g79
-  const filtered = () => build({ rows, lifegroups, leaders, own, q: 'g79' });
-  const all = () => build({ rows, lifegroups, leaders, own: new Set(['jnr', 'snr', 'none']), q: null });
+  const view = (o: Partial<Parameters<typeof buildLeaderLifegroups>[0]> = {}) => build({ rows, lifegroups, leaders, q: 'b1012', ...o });
 
-  it('a Snr leader with an attended row in a Jnr group is a visitor with their own groups', () => {
-    const r = filtered();
-    expect(row(r, 'snr')).toMatchObject({ visitor: true, groups: ['g1012'] });
-    expect(row(r, 'jnr')).toMatchObject({ visitor: false, groups: ['g79'] });
+  it('lists every leader of the quad, students or not, then the others in its groups as grey rows at the bottom', () => {
+    expect(view().leaders.map((l) => [l.leaderId, l.visitor])).toEqual([
+      ['graded', false], ['nostu', false], ['girl', true], ['jnrguy', true],
+    ]);
   });
-  it('a visitor with no quads keeps visitor true and groups []', () => {
-    expect(row(filtered(), 'none')).toMatchObject({ visitor: true, groups: [] });
+  it('columns are the quad groups plus every group a listed leader is in (grey), 0 weeks included', () => {
+    const r = view();
+    expect(r.lifegroups.map((g) => [g.id, g.visiting])).toEqual([['JM', true], ['SG', false], ['SG2', false]]);
+    expect(row(r, 'graded').cells.map((c) => [c.lifegroupId, c.attended, c.met]).sort()).toEqual([['JM', 0, 2], ['SG', 1, 1]]);
   });
-  it('on the roll but never attended is not a visitor', () => {
-    const r = build({ rows: [R('jnr', 'J', W(7), true), R('snr', 'J', W(7), false)], lifegroups, leaders, own, q: 'g79' });
-    expect(r.leaders.map((l) => l.leaderId)).toEqual(['jnr']);
+  it('footers count every leader in the group, grey rows included', () => {
+    expect(view().lifegroups.find((g) => g.id === 'JM')).toMatchObject({ onRoll: 3, weeksMet: 2, attendedSum: 2 });
   });
-  it('the visited group is a visiting column only when a listed leader attended it', () => {
-    const r = filtered();
-    // snr attended S as well, and snr is listed, so S is a visiting column; with only a Jnr leader it is absent
-    expect(r.lifegroups.map((g) => [g.id, g.visiting])).toEqual([['J', false], ['S', true]]);
-    const r2 = build({ rows: [R('jnr', 'J', W(7), true), R('snr', 'S', W(7), true)], lifegroups, leaders, own, q: 'g79' });
-    expect(r2.lifegroups.map((g) => g.id)).toEqual(['J']);
+  it('a female leader in a senior mixed group is not listed under Snr Guys', () => {
+    const r = build({ rows: [R('girl', 'SM', W(7), true), R('graded', 'SM', W(7), true)], lifegroups: [G('SM', 'Senior Mixed - Sample')], leaders, q: 'b1012' });
+    expect(r.leaders.map((l) => [l.leaderId, l.visitor])).toEqual([['graded', false], ['girl', true]]);
   });
-  it('overall and flag are identical with the filter on and off; cells agree on shared columns', () => {
-    const f = filtered(), a = all();
-    for (const l of f.leaders) {
-      const o = row(a, l.leaderId);
-      expect(l.overall).toEqual(o.overall);
-      expect([l.missedInARow, l.flagged]).toEqual([o.missedInARow, o.flagged]);
-      for (const c of l.cells) expect(o.cells.find((x) => x.lifegroupId === c.lifegroupId)).toEqual(c);
-    }
-  });
-  it('a group a listed leader is on the roll of is a column with their cell, even at 0 weeks (10 Dec ruling)', () => {
-    const r = build({ rows: [R('jnr', 'J', W(7), true), R('jnr', 'S', W(7), false), R('jnr', 'S', W(14), false)], lifegroups, leaders, own, q: 'g79' });
-    expect(r.lifegroups.map((g) => [g.id, g.visiting])).toEqual([['J', false], ['S', true]]);
-    const l = row(r, 'jnr');
-    expect(l.cells.map((c) => [c.lifegroupId, c.attended, c.met])).toEqual([['J', 1, 1], ['S', 0, 2]]);
-    expect(l.overall).toEqual({ met: 2, attended: 1 });
-  });
-  it('a Snr guy on the roll of a Jnr mixed group (never ticked) shows it under Snr Guys', () => {
-    const lg2 = [G('SG', 'Senior Guys - Codeman'), G('JM', 'Junior Mixed - Dummyton')];
-    const guy = L('guy', 'male', [11]);
-    const rows2 = [R('guy', 'SG', W(7), true), R('guy', 'JM', W(7), false), R('guy', 'JM', W(14), false)];
-    const r = build({ rows: rows2, lifegroups: lg2, leaders: [guy], own: new Set(['guy']), q: 'b1012' });
-    expect(r.lifegroups.map((g) => [g.id, g.visiting])).toEqual([['JM', true], ['SG', false]]);
-    expect(row(r, 'guy').cells.map((c) => c.lifegroupId).sort()).toEqual(['JM', 'SG']);
-  });
-  it('footers come from all rows whatever the filter', () => {
-    const f = filtered(), a = all();
-    const foot = (r: ReturnType<typeof build>, id: string) => r.lifegroups.find((g) => g.id === id)!;
-    expect(foot(f, 'J')).toMatchObject({ onRoll: 3, weeksMet: 2, attendedSum: 3 });
-    expect(foot(f, 'J')).toEqual({ ...foot(a, 'J'), visiting: false });
+  it('quad oversight also lists its ticked leaders outside the quad, with their groups', () => {
+    const r = view({ ticked: new Set(['girljg']) });
+    expect(row(r, 'girljg')).toMatchObject({ visitor: false });
+    expect(r.lifegroups.find((g) => g.id === 'JG')).toMatchObject({ visiting: true });
   });
   it('a leader whose grades span both brackets is listed once', () => {
     const both = L('both', 'female', [10, 9]);
-    const r = build({ rows: [R('both', 'J', W(7), true)], lifegroups, leaders: [both], own: new Set(['both']), q: 'g79' });
+    const r = build({ rows: [R('both', 'J', W(7), true)], lifegroups: [G('J', 'Junior Girls - Sample')], leaders: [both], q: 'g79' });
     expect(r.leaders.length).toBe(1);
     expect(row(r, 'both').groups.sort()).toEqual(['g1012', 'g79']);
+  });
+  it('overall and cells are the same with the filter on and off', () => {
+    const f = view(), a = build({ rows, lifegroups, leaders });
+    for (const l of f.leaders) {
+      const o = row(a, l.leaderId);
+      expect(l.overall).toEqual(o.overall);
+      for (const c of l.cells) expect(o.cells.find((x) => x.lifegroupId === c.lifegroupId)).toEqual(c);
+    }
   });
 });
 
@@ -153,18 +136,6 @@ describe('buildLeaderLifegroups: on the roll counts (10 Dec ruling replaces T16)
   it('footer roll counts every membership', () => {
     const r = build({ rows, lifegroups, leaders });
     expect(r.lifegroups.find((g) => g.id === 'A')).toMatchObject({ onRoll: 2, weeksMet: 2, attendedSum: 1 });
-  });
-});
-
-describe('buildLeaderLifegroups: T11 allow list', () => {
-  it('only allowed leaders are listed, and visited columns come from them only', () => {
-    const lifegroups = [G('J', 'Junior Girls - Sample'), G('S', 'Senior Girls - Sample')];
-    const leaders = [L('a', 'female', [9]), L('b', 'female', [9]), L('v', 'female', [11])];
-    const rows = [R('a', 'J', W(7), true), R('b', 'J', W(7), true), R('b', 'S', W(14), true), R('v', 'J', W(7), true)];
-    const r = build({ rows, lifegroups, leaders, own: new Set(['a', 'b']), q: 'g79', allow: new Set(['a']) });
-    expect(r.leaders.map((l) => l.leaderId)).toEqual(['a']);
-    expect(r.lifegroups.map((g) => g.id)).toEqual(['J']);
-    expect(r.lifegroups[0]).toMatchObject({ onRoll: 1, attendedSum: 1 }); // I-1: footers from allowed leaders only
   });
 });
 

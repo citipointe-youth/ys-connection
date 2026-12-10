@@ -1,6 +1,6 @@
 // Leaders Discipleship, Lifegroups tab (spec 6.3-6.10): the pure builder over plain arrays. No repository, no ID-check data.
 import { z } from 'zod';
-import { leaderQuads, lifegroupQuads, type StructureScope } from './access-control';
+import { leaderQuads, lifegroupQuads, normGender, quadGenderOf, type StructureScope } from './access-control';
 import type { LifegroupLeaderAttendance } from '../core/entities/attendance';
 import type { Quad } from '../core/types/enums';
 
@@ -24,19 +24,16 @@ export function buildLeaderLifegroups(input: {
   lifegroups: { id: string; name: string }[];
   /** The visitor pool: every active leader, each with working grades (connected-student grades unioned with Leader.grades). */
   leaders: { id: string; name: string; gender: string | null; grades: number[] }[];
-  /** Ids of the caller's scoped roster (scopedActive). */
-  own: ReadonlySet<string>;
-  /** T11: when set (quad oversight), only these leaders count: rows, visitors, columns and footers alike. */
-  allow?: ReadonlySet<string> | null;
+  /** Quad oversight: the leaders ticked for it are listed too, even outside its quad. */
+  ticked?: ReadonlySet<string> | null;
   q: Quad | null;
   structure?: StructureScope;
 }): LgReply {
-  const { lifegroups, own, q, structure, allow } = input;
+  const { lifegroups, q, structure, ticked } = input;
   const leaderById = new Map(input.leaders.map((l) => [l.id, l]));
   const groupById = new Map(lifegroups.map((g) => [g.id, g]));
-  // I-1: with an allow list (quad oversight) every number, footers and columns included, comes from the allowed leaders only,
-  // so an unticked leader's attendance never shows, not even as a footer count.
-  const rows = input.rows.filter((r) => leaderById.has(r.leaderId) && groupById.has(r.lifegroupId) && (!allow || allow.has(r.leaderId)));
+  // Operator 2026-12-10: footers count every leader in the group, so every row counts (the I-1 tick-only footers are gone).
+  const rows = input.rows.filter((r) => leaderById.has(r.leaderId) && groupById.has(r.lifegroupId));
 
   // Every number first, from all (allowed) rows: the group filter only picks which rows and columns are shown.
   const byLeader = new Map<string, LifegroupLeaderAttendance[]>();
@@ -72,22 +69,26 @@ export function buildLeaderLifegroups(input: {
 
   let leaderIds: string[], visitorIds = new Set<string>();
   let columns: { id: string; visiting: boolean }[];
-  const attendedIn = (lid: string, gids: ReadonlySet<string>) => (byLeader.get(lid) ?? []).some((r) => r.attended && gids.has(r.lifegroupId));
   if (!q) {
     leaderIds = [...byLeader.keys()];
     columns = [...byGroup.keys()].map((id) => ({ id, visiting: false }));
   } else {
-    const groupCols = new Set(lifegroups.filter((g) => byGroup.has(g.id) && lifegroupQuads(g.name, structure).includes(q)).map((g) => g.id));
-    const ownIds = [...byLeader.keys()].filter((lid) => own.has(lid) && leaderQuads(leaderById.get(lid)!, structure).includes(q));
-    const ownSet = new Set(ownIds);
-    // the pool is NOT narrowed by scope: for quad oversight every visitor is out of scope by definition
-    const visitors = [...byLeader.keys()].filter((lid) => !ownSet.has(lid) && attendedIn(lid, groupCols));
-    visitorIds = new Set(visitors);
-    leaderIds = [...ownIds, ...visitors];
-    const visited = new Set<string>();
-    // Operator 2026-12-10: an own leader brings every group they are on the roll of (e.g. a mixed group outside the quad); a visitor only what they attended.
-    for (const lid of leaderIds) for (const r of byLeader.get(lid)!) if ((ownSet.has(lid) || r.attended) && !groupCols.has(r.lifegroupId)) visited.add(r.lifegroupId);
-    columns = [...groupCols].map((id) => ({ id, visiting: false })).concat([...visited].map((id) => ({ id, visiting: true })));
+    // Operator 2026-12-10. Listed = every leader of the quad (by grades/students, or on the roll of one of its groups with its gender:
+    // a leader with no students yet) plus quad oversight's ticked leaders. Columns = the quad's groups plus every group a listed leader
+    // is in (grey). Anyone else on those groups' rolls is a grey row at the bottom (visitor), so the footers add up.
+    const quadGroups = new Set(lifegroups.filter((g) => byGroup.has(g.id) && lifegroupQuads(g.name, structure).includes(q)).map((g) => g.id));
+    const listed = [...byLeader.keys()].filter((lid) => {
+      const l = leaderById.get(lid)!;
+      return ticked?.has(lid) || leaderQuads(l, structure).includes(q)
+        || (normGender(l.gender) === quadGenderOf(q) && byLeader.get(lid)!.some((r) => quadGroups.has(r.lifegroupId)));
+    });
+    const colSet = new Set(quadGroups);
+    for (const lid of listed) for (const r of byLeader.get(lid)!) colSet.add(r.lifegroupId);
+    const listedSet = new Set(listed);
+    const outside = [...byLeader.keys()].filter((lid) => !listedSet.has(lid) && byLeader.get(lid)!.some((r) => colSet.has(r.lifegroupId)));
+    visitorIds = new Set(outside);
+    leaderIds = [...listed, ...outside];
+    columns = [...colSet].map((id) => ({ id, visiting: !quadGroups.has(id) }));
   }
   const colIds = new Set(columns.map((c) => c.id));
   const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name);
@@ -101,6 +102,6 @@ export function buildLeaderLifegroups(input: {
         cells: [...s.cellMap.values()].filter((c) => colIds.has(c.lifegroupId)),
         overall: s.overall, missedInARow: s.missedInARow, flagged: s.missedInARow >= 3,
       };
-    }).sort(byName),
+    }).sort((a, b) => Number(a.visitor) - Number(b.visitor) || byName(a, b)),
   };
 }

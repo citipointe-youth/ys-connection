@@ -307,9 +307,8 @@ export function makeIdCheckService(deps: {
       // Active leaders only, before any count; names come only from here. Pool = all active (visitors can be out of scope); own = the scoped roster.
       const pool = active.map((l) => ({ name: l.fullName, ...withGrades(l, grades) }));
       const activeIds = new Set(pool.map((l) => l.id));
-      const own = new Set(pool.filter((l) => inScope(a, l, cfg.structure)).map((l) => l.id));
       const rows = allRows.filter((r) => activeIds.has(r.leaderId) && inRange(r.weekStart, range));
-      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, allow, q: Q, structure: cfg.structure });
+      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, ticked: allow, q: Q, structure: cfg.structure });
       return { terms, viewerQuad, ...built };
     },
   };
