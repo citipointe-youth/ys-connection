@@ -1,7 +1,7 @@
-# Set up Google for Bus Ministry
+# Set up Google for Drop Home Ministry
 
 Last checked: 2026-10-10.
-Bus Ministry uses Google to plan routes. You paste one command in a window inside your browser. Do [DEPLOYING.md](DEPLOYING.md) first.
+Drop Home Ministry uses Google to plan routes. You paste one command in a window inside your browser. Do [DEPLOYING.md](DEPLOYING.md) first.
 
 ## 0. Before you start (2 min)
 
@@ -101,8 +101,8 @@ Expected result: the budget shows in the list.
 ## 9. Test the connection (2 min)
 
 1. Open your app. Sign in as `admin`.
-2. Open **Admin** > **Youth Setup**. Open **Modules & Import**. Tick **Bus Ministry**. Select **Save Youth Setup**. Select **Save** in the box.
-3. Open **Bus Ministry**. Select the gear icon at the top right. Select **Test Google connection**.
+2. Open **Admin** > **Youth Setup**. Open **Modules & Import**. Tick **Drop Home Ministry**. Select **Save Youth Setup**. Select **Save** in the box.
+3. Open **Drop Home Ministry**. Select the gear icon at the top right. Select **Test Google connection**.
 
 Expected result: five rows show OK. The rows are Sign-in, Route Optimization, Places, Routes and Static Maps.
 

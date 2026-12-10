@@ -96,7 +96,7 @@ export interface BusService {
   consentForms(ctx: BusCtx): Promise<{ rows: { name: string; submittedAt: string; year: number; matched: boolean }[] }>;
   /** F6: riderId is resolved to the person on the server (a redacted junior view carries no studentId/guestId). */
   consentPrefill(ctx: BusCtx, q: { riderId?: string; studentId?: string; guestId?: string }): Promise<Record<string, unknown>>;
-  /** POST /bus/consent-form: files the Elvanto bus consent form for one child (R2: the read-out tick is required). */
+  /** POST /bus/consent-form: files the Elvanto drop home consent form for one child (R2: the read-out tick is required). */
   consentSubmit(ctx: BusCtx, input: unknown): Promise<Awaited<ReturnType<BusConsentSender['sendBusConsent']>>>;
 }
 
@@ -1586,7 +1586,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await gateConsent(ctx, 'bus:use');
       const i = (input ?? {}) as Record<string, unknown>;
       if (i.readOut !== true) throw new BadRequestError('Tick that you read the declaration to the parent');
-      if (!ext.newYouth) throw new AppError('ELVANTO_NOT_SET', "The bus consent form isn't set up here yet. Ask your admin.", 409);
+      if (!ext.newYouth) throw new AppError('ELVANTO_NOT_SET', "The drop home consent form isn't set up here yet. Ask your admin.", 409);
       let who = { studentId: typeof i.studentId === 'string' ? i.studentId : null,
         guestId: typeof i.studentId === 'string' ? null : typeof i.guestId === 'string' ? i.guestId : null };
       if (typeof i.riderId === 'string') { // F6: a redacted junior view has no studentId/guestId

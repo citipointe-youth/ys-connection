@@ -96,11 +96,11 @@ describe('OFF-text (Home attention, Youth Setup)', () => {
       var _lkDncText = () => 'dnc'; var _lkSeen = () => 'x';`);
     return f._attnLines({ role: 'admin', errors: 0, unsent: 0, unclear: 0, waiting: 0, offlineAt: null, dnc: false, fix: [], needsYou: 0, ...a }).map((l: string[]) => l[0]);
   };
-  it('the "families need you" line goes with Intakes; the "not sent" line stays while New person or the bus consent form is on', () => {
+  it('the "families need you" line goes with Intakes; the "not sent" line stays while New person or the drop home consent form is on', () => {
     expect(lines({}, { needsYou: 2 })).toHaveLength(1);
     expect(lines({ intakeAdmin: 'off' }, { needsYou: 2 })).toEqual([]);
     expect(lines({}, { unsent: 2 })).toHaveLength(1);
-    expect(lines({ newYouthForms: 'off' }, { unsent: 2 })).toHaveLength(1);            // the bus consent form is still on: its failed sends are in the same list
+    expect(lines({ newYouthForms: 'off' }, { unsent: 2 })).toHaveLength(1);            // the drop home consent form is still on: its failed sends are in the same list
     expect(lines({ newYouthForms: 'off', busConsentForm: false }, { unsent: 2 })).toEqual([]);
   });
   it('Youth Setup: the Intakes switch is greyed out with a reason while New person is off, plain when it is on', () => {

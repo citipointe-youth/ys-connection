@@ -14,7 +14,7 @@ describe('New youth SPA', () => {
     expect(listOf('NY_CONDITIONS')).toEqual(LABELS.conditions);
   });
   it('bus consent result: one line, no parent step, no "undefined"', () => {
-    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Bus consent form was sent.'] }); // L3 WD-X1: four states
+    expect(nyMessage({ result: 'sent', dropoff: null })).toEqual({ tone: 'good', retryParent: false, lines: ['Drop home consent form was sent.'] }); // L3 WD-X1: four states
     const w = nyMessage({ result: 'unconfirmed', dropoff: null, queued: true });
     expect(w.tone).toBe('warn');
     expect(w.lines.join(' ')).not.toMatch(/undefined|Student/);

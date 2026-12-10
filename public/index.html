@@ -736,7 +736,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-pg .drop-head > :first-child{min-width:0}
 .bus-pg .drop-chev{color:var(--ink-3);flex-shrink:0}
 .bus-sum{font-size:13.5px;color:var(--ink-2);margin:0 2px 10px}.bus-sum b{color:var(--ink)}.bus-sum-ok{font-size:12.5px;margin-top:2px}
-.bus-sbar{margin:0 0 6px}.bus-sg-row .li-body{white-space:normal;font-size:var(--f-13)}.bus-sg-foot{margin-top:8px}.bus-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;flex-wrap:nowrap;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}.bus-bar .btn{flex:1 1 auto}.bus-bar-fill{flex:2 1 0!important}.bus-bar .btn{min-width:0;white-space:nowrap}.bus-bar .btn.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent)}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
+.bus-sbar{margin:0 0 6px}.bus-sg-row .li-body{white-space:normal;font-size:var(--f-13)}.bus-sg-foot{margin-top:8px}.bus-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;flex-wrap:nowrap;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}.bus-bar .btn{flex:1 1 auto}.bus-bar-fill{flex:2 1 0!important}.bus-bar .btn{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bus-bar .btn.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent)}.bus-blk{margin-bottom:8px}.bus-blk .veh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bus-n{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:auto}
 .bus-ldr{font-size:12.5px;color:var(--ink-2);margin:2px 0 0 18px}.bus-noldr{color:var(--warn)}.bus-wrow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
 .bus-wchip{display:inline-flex;align-items:center;gap:3px;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}.bus-wchip .ic-s{width:13px;height:13px}
 .bus-kchips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0 0}.bus-kchip{font:inherit;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 9px;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -8511,12 +8511,12 @@ function _tonightHtml(t, np) {
   const nyp = np ? `<details class="tn-grp"><summary>New people · ${Number(np.n)}</summary>${(np.names || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join('')}</details>` : '';
   return grp('Check-ins', t.checkins) + nyp + grp('Reports', t.reports) + grp('Flow steps', t.flows);
 }
-// CN-3: bus consent forms the console could not match to a student. A small card, admin only; nothing when there are none.
+// CN-3: drop home consent forms the console could not match to a student. A small card, admin only; nothing when there are none.
 async function _busUnmatchedLoad() {
   const el = document.getElementById('bus-unm'); if (!el) return;
   try {
     const st = await _busGet('/bus/consent/status'), un = (st && st.unmatched) || [];
-    el.innerHTML = un.length ? `<details class="card"><summary>${esc("Bus consent forms we couldn't match: " + un.length)}</summary>
+    el.innerHTML = un.length ? `<details class="card"><summary>${esc("Drop home consent forms we couldn't match: " + un.length)}</summary>
       ${un.map((u) => `<div class="lk-d">${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}</div>`).join('')}</details>` : '';
   } catch (e) { el.innerHTML = ''; }
 }
@@ -8930,7 +8930,7 @@ const US_REASON = { unreachable: "Elvanto couldn't be reached", 'form-changed': 
 let _usRows = null;
 function _usRowHtml(r) {
   const id = esc(r.id);
-  const forms = (r.forms || []).map(f => f === 'student' ? 'student form' : f === 'busConsent' ? 'bus consent form' : 'parent form').join(' + ');
+  const forms = (r.forms || []).map(f => f === 'student' ? 'student form' : f === 'busConsent' ? 'drop home consent form' : 'parent form').join(' + ');
   return `<div class="li rc">
     <div class="rc-top"><div class="lk-nm">${esc(r.name || 'Unreadable saved form')}${r.grade ? ' · Grade ' + esc(r.grade) : ''}</div></div>
     <div class="la-meta">${esc(US_REASON[r.reason] || r.reason)}${forms ? ' · ' + esc(forms) : ''}${r.host ? ' · added by ' + esc(r.host) : ''}</div>
@@ -9008,11 +9008,11 @@ function _startYearHtml() {
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
     <p class="lk-sub">Ticks are kept on this phone.</p>
-    ${_busOn() ? '<p class="lk-sub">Bus consent resets on 1 January by itself.</p>' : ''}</div>`;
+    ${_busOn() ? '<p class="lk-sub">Drop home consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
 // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
 function doFullReset() {
-  const t = 'Permanently deletes all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved drop home addresses for students, My car settings for leaders and flow assignments. Drop home guests keep their addresses. Bus consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms). Accounts are kept. This cannot be undone.'
+  const t = 'Permanently deletes all students, leaders, connections, attendance, lifegroups, import history, prayers and the Connection Audit. It also deletes saved drop home addresses for students, My car settings for leaders and flow assignments. Drop home guests keep their addresses. Drop home consent forms and the record of who filed them are deleted too (Elvanto keeps the original forms). Accounts are kept. This cannot be undone.'
     + (_modOn('idChecks') ? ' ID-check history is kept. Leaders are deleted, so it moves to Archived leaders history in More, Leaders Discipleship.' : '')
     + (_busOn() ? ' Drop Home Ministry past nights are kept as a safeguarding record.' : '');
   confirmType({title:'Full Reset?', word:'RESET', danger:true, body:t, onConfirm:_fullResetGo});
@@ -9505,7 +9505,7 @@ function _youthSetupBody(settings, users) {
     ${_setupSw('prayers', 'Prayers', 'Prayer requests for students, or general ones. Saved prayers are kept when off.', mv('prayers') !== false, '_setupPrayersToggle(this)')}
     ${_setupSw('busMinistry', lv('busMinistry'), 'Plan drop-home car runs after the service.', mv('busMinistry'), "_setupSet('modules.busMinistry', this.checked)")}
     ${mv('busMinistry') ? _setupSw('busCharter', 'Charter bus', 'One bus to a single drop-off.', mv('busCharter') === 'on', "_setupSet('modules.busCharter', this.checked ? 'on' : 'off')", _setupNeed(md, 'busCharter'), true) : ''}
-    ${_setupSw('busConsentForm', 'Public consent form', 'Parents fill in the bus consent form on Elvanto.', mv('busConsentForm') !== false, "_setupSet('modules.busConsentForm', this.checked)", _setupNeed(md, 'busConsentForm'), true)}
+    ${_setupSw('busConsentForm', 'Public consent form', 'Parents fill in the drop home consent form on Elvanto.', mv('busConsentForm') !== false, "_setupSet('modules.busConsentForm', this.checked)", _setupNeed(md, 'busConsentForm'), true)}
     ${_setupNoticesHtml(md, style)}
     ${_setupSw('idchecks', 'Leaders Discipleship', "A record of each leader's ID check, with a reminder when the next one is due.", mv('idChecks') === 'on', "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')")}
     ${mv('idChecks') === 'on' ? `<div class="fg"><label class="fl" for="setup-idchecks-start">First check cycle starts</label><input type="date" class="fi" id="setup-idchecks-start" value="${esc(String((cfg.idChecks || {}).cycleStart || ''))}" onchange="_setupSet('idChecks.cycleStart', this.value)"></div>
@@ -9877,7 +9877,7 @@ function _setupElvLink(kind, val) {
   }
   _setupRerender();
 }
-// F11: the optional Bus consent form link. Blank clears it; a link must be on the same Elvanto address as the other two.
+// F11: the optional Drop home consent form link. Blank clears it; a link must be on the same Elvanto address as the other two.
 function _setupElvBusText() {
   const s = _setupElv || {}, e = (_setupDraft && _setupDraft.elvanto) || {};
   return s.bus != null ? s.bus : (e.baseUrl && e.busConsentFormId ? e.baseUrl + '/form/' + e.busConsentFormId : '');
@@ -9888,7 +9888,7 @@ function _setupElvBusLink(val) {
   const e = _setupDraft.elvanto || (_setupDraft.elvanto = {});
   s.bus = val; s.lines = null;
   if (!v) { s.busErr = ''; e.busConsentFormId = ''; }
-  else if (!a) s.busErr = 'The bus consent form link is not a public Elvanto form link.';
+  else if (!a) s.busErr = 'The drop home consent form link is not a public Elvanto form link.';
   else if (e.baseUrl && a.baseUrl !== e.baseUrl) s.busErr = 'All form links must be on the same Elvanto address.';
   else { s.busErr = ''; e.busConsentFormId = a.id; if (!e.baseUrl) e.baseUrl = a.baseUrl; delete s.bus; }
   _setupRerender();
@@ -9947,7 +9947,7 @@ function _setupElvCardHtml(cfg) {
   return `<div class="help-text" style="margin-bottom:8px">New person sends these two Elvanto forms. Paste each form's public link.</div>
     ${link('student', 'Student form link')}${link('parent', 'Parent form link')}
     ${s.err ? `<div class="alert al-warn" role="alert" style="margin-bottom:10px">${esc(s.err)}</div>` : ''}
-    ${_modOn('busConsentForm') ? `<div class="fg"><label class="fl" for="setup-elv-bus">Bus consent form link (optional)</label>
+    ${_modOn('busConsentForm') ? `<div class="fg"><label class="fl" for="setup-elv-bus">Drop home consent form link (optional)</label>
       <input class="fi" id="setup-elv-bus" inputmode="url" autocomplete="off" placeholder="https://your-org.elvanto.com.au/form/..." value="${esc(_setupElvBusText())}" onchange="_setupElvBusLink(this.value)"></div>
     ${s.busErr ? `<div class="alert al-warn" role="alert" style="margin-bottom:10px">${esc(s.busErr)}</div>` : ''}` : ''}
     ${text('locationQuestion', 'Location question on the form')}${text('location', 'Location to tick')}${text('peopleFlowPrefix', 'New People flow name starts with')}
@@ -11831,10 +11831,10 @@ function _nyMessage(r) {
 }
 function _nyMessageRaw(r) {
   if (r.dryRun) return { tone: 'good', retryParent: false, lines: ['Test mode: nothing was sent to Elvanto.'] };
-  if (r.result !== undefined && r.student === undefined) { // bus consent form (one form, no parent step)
+  if (r.result !== undefined && r.student === undefined) { // drop home consent form (one form, no parent step)
     const bl = [];
     if (r.repeat) bl.push('This was already sent a moment ago, so it was not sent again.');
-    bl.push(r.result === 'sent' ? 'Bus consent form was sent.' : r.result === 'failed' ? "Bus consent form wasn't accepted by Elvanto." : "Bus consent form was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again.");
+    bl.push(r.result === 'sent' ? 'Drop home consent form was sent.' : r.result === 'failed' ? "Drop home consent form wasn't accepted by Elvanto." : "Drop home consent form was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again.");
     if (r.queued) bl.push('Saved for the admin to resend.');
     return { tone: r.result === 'sent' ? 'good' : r.result === 'failed' ? 'bad' : 'warn', retryParent: false, lines: bl };
   }
@@ -15036,7 +15036,7 @@ function _lkLastFriday(ymd) {
 function _lkAt(iso) { return fmtDay(iso, true); }
 // APP-63 (r22 A6): a word for every server LOG_EVENTS value (every action type plus identity/cancel/undo/resolve).
 function _lkEvents() {
-  const ev = { identity: 'Identity', cancel: 'Cancel', undo: 'Undo', resolve: 'Marked by admin', recheck: 'Check again', busConsentCheck: 'Bus consent check', doorSearch: 'Elvanto search', reassignStep: 'Reassign',
+  const ev = { identity: 'Identity', cancel: 'Cancel', undo: 'Undo', resolve: 'Marked by admin', recheck: 'Check again', busConsentCheck: 'Drop home consent check', doorSearch: 'Elvanto search', reassignStep: 'Reassign',
     checkIn: 'Check-in', checkOut: 'Check-out', addGroupMember: 'Add to lifegroup', removeGroupMember: 'Remove from lifegroup',
     removeFromFlowStep: 'Remove from flow step' };
   ['firstTimerCheckIn', 'submitReport', 'editReport', 'completeStep', 'intakeAnswer', 'intakeSave', 'intakeText',
@@ -18069,7 +18069,7 @@ function busChipTap(riderId) {
 // BB-8: the sticky bar. N on Fill is the server's v.fillable (0 = disabled; always 0 on a past night).
 function _busBarHtml(v) {
   const ro = !!v.run.readOnly, n = ro || BUS.filling ? 0 : (v.fillable || 0);
-  return `<div class="bus-bar"><button type="button" class="btn btn-primary btn-sm bus-bar-fill" ${n ? '' : 'disabled'} onclick="busFill()">Fill empty seats (${n})</button>
+  return `<div class="bus-bar"><button type="button" class="btn btn-primary btn-sm bus-bar-fill" ${n ? '' : 'disabled'} onclick="busFill()">Fill seats (${n})</button>
     <button type="button" class="btn btn-secondary btn-sm" ${ro ? 'disabled' : ''} onclick="busSuggest()">Suggest</button>
     <button type="button" class="btn btn-secondary btn-sm" onclick="busMap()">Map</button></div>`;
 }
@@ -18438,7 +18438,7 @@ function busSettings() {
     <input class="fi" id="bs-min" type="number" inputmode="numeric" min="1" max="60" step="1" value="${Number(b.suggestMinSaveMin || 5)}" oninput="document.getElementById('bs-min-n').textContent = this.value || ''">
     <label class="fl" for="bs-max">Suggest at most this many moves</label>
     <input class="fi" id="bs-max" type="number" inputmode="numeric" min="1" max="10" step="1" value="${Number(b.suggestMax || 3)}">
-    <div ${_modOn('busConsentForm') ? '' : 'hidden'}><label class="fl" for="bus-decl">Bus consent declaration</label>
+    <div ${_modOn('busConsentForm') ? '' : 'hidden'}><label class="fl" for="bus-decl">Drop home consent declaration</label>
     <textarea class="fi" id="bus-decl" rows="6" maxlength="2000">${esc(b.consentDeclaration || MINISTRY_CONFIG_DEFAULTS_CLIENT.busMinistry.consentDeclaration)}</textarea>
     <div class="help-text">The leader reads this to the parent. [child] becomes the student's name.</div>
     <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('bus-decl').value = MINISTRY_CONFIG_DEFAULTS_CLIENT.busMinistry.consentDeclaration">Reset to default</button></div>
@@ -18772,7 +18772,7 @@ function _busLogDraftOf(mc, make) {
 function busLogNote(text) { const d = _busLogDraftOf(BUS.myCar, true); if (d) d.note = text; }
 // BB-16: one wording for every warning (Board, My car, Past). A consent warning names the student when it is given one.
 function _busWarnText(kind, year, name) {
-  if (kind === 'consent') return 'No bus consent ' + (year || '') + (name ? ': ' + _busShortName(name) : '');
+  if (kind === 'consent') return 'No drop home consent ' + (year || '') + (name ? ': ' + _busShortName(name) : '');
   return { alone: '1 leader alone with 1 student', female: 'Girl needs a female leader' }[kind];
 }
 // MC-2: ONE handler. The Maps window opens synchronously in the tap (before any await, so iOS Safari allows it) and the log
@@ -18947,7 +18947,7 @@ async function busOpenPast() {
   await busLoadHist();
   if (S.page === 'bus' && BUS.tab === 'past') renderBus();
 }
-// Consent hub (2026-10-23): Bus > Forms. The bus consent forms the console keeps fresh (every 30 min, and on a Board load on the service day),
+// Consent hub (2026-10-23): Bus > Forms. The drop home consent forms the console keeps fresh (every 30 min, and on a Board load on the service day),
 // one row per child, searchable here. Coordinators and admins (the server says no to anyone else).
 async function busOpenForms() {
   BUS.tab = 'forms'; BUS.formsErr = '';
@@ -18966,7 +18966,7 @@ function _busFormHits(rows, q) {
 function busFormsQ(v) { BUS.formsQ = v; const el = document.getElementById('bus-forms-list'); if (el) el.innerHTML = _busFormsListHtml(); }
 function _busFormsListHtml() {
   const rows = _busFormHits((BUS.forms && BUS.forms.rows) || [], BUS.formsQ || '');
-  if (!rows.length) return `<div class="lk-hint">${esc(BUS.formsQ ? 'No forms match "' + BUS.formsQ + '".' : 'No bus consent forms yet.')}</div>`;
+  if (!rows.length) return `<div class="lk-hint">${esc(BUS.formsQ ? 'No forms match "' + BUS.formsQ + '".' : 'No drop home consent forms yet.')}</div>`;
   return rows.map((r) => `<div class="li rc"><div class="rc-top"><div class="lk-nm">${esc(r.name)}</div>${r.matched ? '' : '<span class="pill warn">Not matched</span>'}</div>`
     + `<div class="lk-d">${esc('Filled in ' + fmtDay(r.submittedAt))}</div></div>`).join('');
 }

@@ -99,7 +99,7 @@ export function makeSettingsService(
           if (r.status !== 200) throw new Error(`status ${r.status}`);
           return await r.text();
         } catch {
-          throw new AppError('ELVANTO_UNREACHABLE', `Can't open the ${kind === 'busConsent' ? 'bus consent' : kind} form. Check the link.`, 502);
+          throw new AppError('ELVANTO_UNREACHABLE', `Can't open the ${kind === 'busConsent' ? 'drop home consent' : kind} form. Check the link.`, 502);
         }
       };
       // F11: the bus form is checked whenever a bus link is set (saved or sent), so Brisbane is covered on ship.
@@ -177,7 +177,7 @@ export function makeSettingsService(
           throw new AppError('SETTINGS_CHANGED', CHANGED_MSG, 409);
         }
         let cleanPatch: Record<string, unknown> = ministryConfigPatch;
-        // Bus consent check stamps are push-only (ingestBusConsentForms): a settings save keeps the stored values, so a
+        // Drop home consent check stamps are push-only (ingestBusConsentForms): a settings save keeps the stored values, so a
         // stale SPA echo never overwrites a newer console check.
         const busPatch = cleanPatch['busMinistry'];
         if (busPatch && typeof busPatch === 'object' && !Array.isArray(busPatch)) {

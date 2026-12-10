@@ -40,7 +40,7 @@ export function makeRef(): string {
   return s;
 }
 
-/** Bus consent form send (spec 2026-10-22 bus consent). `dropoff` is parsed from Elvanto's success page (null until Task 0 sets the rule). */
+/** Drop home consent form send (spec 2026-10-22 bus consent). `dropoff` is parsed from Elvanto's success page (null until Task 0 sets the rule). */
 export type BusResult = { result: EF.Outcome; dropoff: string | null; queued?: boolean; repeat?: boolean };
 
 export interface NewYouthService {
@@ -328,7 +328,7 @@ export function makeNewYouthService(
     const settings = await settingsRepo.getSettings();
     if (!settings.ministryConfig.modules.busMinistry) throw new ModuleDisabledError('Drop Home Ministry');
     if (!settings.ministryConfig.modules.busConsentForm) throw new ModuleDisabledError('Public consent form');
-    if (!EF.elvantoBusReady(settings.ministryConfig)) throw new AppError('ELVANTO_NOT_SET', "The bus consent form isn't set up here yet. Ask your admin.", 409);
+    if (!EF.elvantoBusReady(settings.ministryConfig)) throw new AppError('ELVANTO_NOT_SET', "The drop home consent form isn't set up here yet. Ask your admin.", 409);
     const elv = settings.ministryConfig.elvanto;
     const p = BusSchema.safeParse(input);
     if (!p.success) throw new BadRequestError(`Check the ${BUS_LABELS[String(p.error.issues[0]?.path[0] ?? '')] ?? 'details'}`);
@@ -358,7 +358,7 @@ export function makeNewYouthService(
       body = EF.busConsentBody(b, hp ?? 'elvanto-missing', elv);
       // F17: a blank grade or pickup option id would post an empty select: refuse like any other form change.
       if (!hp || !elv.options[`bcGrade${b.grade}`] || !elv.options[b.pickup ? 'bcPickupYes' : 'bcPickupNo'] || EF.shapeProblems(html, body, elv).length) {
-        throw new AppError('ELVANTO_FORM_CHANGED', 'The Elvanto bus consent form has changed, so nothing was sent. Tell the admin.', 502);
+        throw new AppError('ELVANTO_FORM_CHANGED', 'The Elvanto drop home consent form has changed, so nothing was sent. Tell the admin.', 502);
       }
     } catch (e) {
       recent.delete(k);
@@ -366,7 +366,7 @@ export function makeNewYouthService(
       if (live && e instanceof AppError && e.statusCode === 502
         && await keep(retryId, e.code === 'ELVANTO_FORM_CHANGED' ? 'form-changed' : 'unreachable', saved) && !retryId) {
         throw new AppError(e.code, e.code === 'ELVANTO_FORM_CHANGED'
-          ? 'The Elvanto bus consent form has changed, so nothing was sent. Saved for the admin to resend.'
+          ? 'The Elvanto drop home consent form has changed, so nothing was sent. Saved for the admin to resend.'
           : "Couldn't reach Elvanto, so nothing was sent. Saved for the admin to resend.", 502);
       }
       throw e;

@@ -1,4 +1,4 @@
-// Consent hub (2026-10-23): Bus > Forms, a searchable list of bus consent forms (one row per child, the console's cached copy).
+// Consent hub (2026-10-23): Bus > Forms, a searchable list of drop home consent forms (one row per child, the console's cached copy).
 import { describe, it, expect } from 'vitest';
 import { loadFns } from './helpers/extract-fn';
 
