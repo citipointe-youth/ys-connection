@@ -182,7 +182,7 @@ describe('L2-SPA T5 DNC routing', () => {
 const AT = '2026-12-05T01:00:00.000Z';
 function nc(o: { role?: string; patch?: (p: string, b: any) => Promise<any> } = {}) {
   (globalThis as any).__l2c = { patches: [] as any[], gets: [] as string[], opened: [] as string[], errs: [] as any[], els: {} as Record<string, any>, renders: 0 };
-  return loadFns(['esc', 'icS', '_icJs', 'busy', '_ncMarkHtml', '_ncHideSave', '_ncMarkLoad'], `
+  return loadFns(['esc', 'icS', '_icJs', 'busy', '_ncGroups', '_ncMarkHtml', '_ncHideSave', '_ncMarkLoad', '_ncPaint'], `
     var E = globalThis.__l2c; const IC = {};
     var S = { user: { role: ${JSON.stringify(o.role ?? 'admin')} }, settings: null };
     var _adminData = { settings: { updatedAt: '${AT}', ministryConfig: { hideUnmarkedPhones: false, elvanto: { baseUrl: 'https://x.elvanto.com.au' } } } };
@@ -190,6 +190,7 @@ function nc(o: { role?: string; patch?: (p: string, b: any) => Promise<any> } = 
     var API = { patch: (p, b) => { E.patches.push([p, JSON.parse(JSON.stringify(b))]); return __patch(p, b); }, get: async (p) => { E.gets.push(p); return E.list || []; } };
     var Cache = { del() {} };
     function renderAdmin() { E.renders++; }
+    var _aw = { nc: null, ncG: null }; function _awPaint() { E.aw = (E.aw || 0) + 1; }
     var document = { getElementById: (id) => E.els[id] || null, createElement: () => ({ className: '', textContent: '', setAttribute() {} }) };
   `, ['_ncMarkHtml', '_ncHideSave', '_ncMarkLoad', 'S', '_adminData', 'E']);
 }
@@ -206,12 +207,12 @@ describe('L2-SPA T6 No consent mark', () => {
     for (const role of ['oversight', 'quad', 'leader']) expect(nc({ role })._ncMarkHtml([stu(1)], nc()._adminData.settings)).toBe('');
   });
   it('n = 0 draws nothing', () => expect(nc()._ncMarkHtml([stu(1, { contact: 'ok' })], {})).toBe(''));
-  it('3 unmarked of 5 -> No consent mark (3), a collapsed details', () => {
+  // Admin health round (10 Dec 2026): the No consent mark sheet: counts line, the switch, one chip per group, no folds.
+  it('3 unmarked of 5 -> the sheet says 3 to do, with no folds', () => {
     const f = nc();
     const h = f._ncMarkHtml([stu(1), stu(2), stu(3), stu(4, { contact: 'ok' }), stu(5, { contact: 'dnc' })], f._adminData.settings);
-    expect(h).toContain('No consent mark: 3 to do · 0 no action');
-    expect(h).toMatch(/^<details/);
-    expect(h).toMatch(/^<details(?![^>]* open)/); // the outer is collapsed
+    expect(h).toContain('3 to do · 0 no action needed');
+    expect(h).not.toContain('<details');
     expect(h).toContain('Hide phones with no consent mark');
     expect(h).not.toContain('min-height:44px'); // 6 Dec: compact UI
   });
@@ -257,30 +258,37 @@ describe('L2-SPA T6 No consent mark', () => {
     f.E.list = [stu(1), stu(2)];
     f.E.els['nc-mark'] = { innerHTML: '' };
     await f._ncMarkLoad();
-    expect(f.E.els['nc-mark'].innerHTML).toContain('No consent mark: 2 to do · 0 no action');
+    expect(f.E.els['nc-mark'].innerHTML).toContain('2 to do · 0 no action needed');
     expect(f.E.gets).toEqual(['/students?nc=1']);
+    expect(f.E.aw).toBe(1); // the Is it working? row repaints
   });  it('the Working tab render calls _ncMarkLoad beside renderSystemCheck', () => {
     const v = extractFn(loadIndexHtml(), 'renderAdminView');
     expect(v).toMatch(/renderSystemCheck\(\);\s*_ncMarkLoad\(\);/);
   });
 });
 
-describe('rev 30 No consent mark folds, Elvanto buttons, profile category', () => {
+// Admin health round (10 Dec 2026): the five rev 30 folds became one chip per group in the sheet; one group's tiles show at a time.
+describe('rev 30 No consent mark groups, Elvanto buttons, profile category', () => {
   const mk = (n: number, bucket: string | null, extra: any = {}) => stu(n, { elvantoId: null, ...(bucket ? { nc: { bucket } } : {}), ...extra });
-  const folds = (h: string) => [...h.matchAll(/<details[^>]*><summary[^>]*>(.*?)<\/summary>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, '').replace(/ · No action needed$/, '')).slice(1);
+  const chips = (h: string) => [...h.matchAll(/onclick="_aw\.ncG=[^"]*">([^<]*)<\/button>/g)].map((m) => m[1]);
   const count = (h: string, s: string) => h.split(s).length - 1;
-  const html = (rows: any[], cfg?: any) => { const f = nc(); return f._ncMarkHtml(rows, cfg ?? f._adminData.settings) as string; };
-  it('five folds in order, empty ones hidden, all collapsed (Tom 7 Dec), no-action folds say so', () => {
-    const h = html([mk(1, 'needsConsent'), mk(2, null), mk(3, 'needsLink'), mk(4, 'inactive'), mk(5, 'notSeen')]);
-    expect(h).toContain('No consent mark: 3 to do · 2 no action');
-    expect(folds(h)).toEqual(['Needs consent (2)', 'Needs linking (1)', 'Inactive in Elvanto (1)', 'Not attending (1)']);
-    expect(count(h, ' open')).toBe(0);
-    expect(count(h, 'No action needed')).toBe(2);
+  const html = (rows: any[], cfg?: any, pick?: string) => { const f = nc(); return f._ncMarkHtml(rows, cfg ?? f._adminData.settings, pick) as string; };
+  it('group chips in order, empty ones hidden; the first group shows; a no-action group says so', () => {
+    const rows = [mk(1, 'needsConsent'), mk(2, null), mk(3, 'needsLink'), mk(4, 'inactive'), mk(5, 'notSeen')];
+    const h = html(rows);
+    expect(h).toContain('3 to do · 2 no action needed');
+    expect(chips(h)).toEqual(['Needs consent (2)', 'Needs linking (1)', 'Inactive in Elvanto (1)', 'Not attending (1)']);
+    expect(count(h, 'Open in YS')).toBe(2);
+    expect(h).not.toContain('<p class="lk-sub">No action needed.</p>');
     expect(h).not.toContain('Leaders (');
+    const ina = html(rows, undefined, 'inactive');
+    expect(count(ina, 'Open in YS')).toBe(1);
+    expect(ina).toContain('No action needed.');
+    expect(ina).toContain('Codeman4');
   });
-  it('a leader fold appears with its rows, and counts as no action', () => {
+  it('a leader group appears with its rows, and counts as no action', () => {
     const h = html([mk(1, 'leader'), mk(2, 'needsConsent')]);
-    expect(folds(h)).toContain('Leaders (1)');
+    expect(chips(h)).toContain('Leaders (1)');
     expect(h).toContain('1 to do · 1 no action');
   });
   it('60 rows in one fold -> 50 tiles and "and 10 more"', () => {

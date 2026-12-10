@@ -5,13 +5,14 @@ import { loadFns } from './helpers/extract-fn';
 const ST = { checks: [{ id: 'db', label: 'Database connection', state: 'ok' }] };
 
 function sysEnv(load: string) {
-  return loadFns(['renderSystemCheck', '_setupChecklistHtml'], `
+  return loadFns(['renderSystemCheck', '_sysPaint', '_setupChecklistHtml'], `
     const el = { innerHTML: '' }, seen = [];
     const document = { getElementById: (id) => id === 'sys-check' ? el : null };
     const SETUP = { status: null, error: null, generated: {} };
     function esc(s) { return String(s); }
     function icS(k) { return '[' + k + ']'; }
     function progBar(s) { return '<bar ' + s + '>'; }
+    function _awPaint() {}
     async function _loadSetupStatus() { seen.push(el.innerHTML); ${load} }
     function __o() { return { el, seen }; }`, ['renderSystemCheck', '_setupChecklistHtml', '__o']);
 }

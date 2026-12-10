@@ -53,11 +53,14 @@ describe('R10 no repaint while typing', () => {
   });
 });
 
-describe('R11 error row is a button', () => {
-  it('has button + aria-expanded', () => {
-    const f = loadFns(['_elRowHtml'], `${esc} const _elIsNew = () => false; const _laRelTime = () => '';`);
-    const h = f._elRowHtml({ id: 'a', line1: 'm', line2: 'x', count: 1, category: 'x' }, 0, false);
-    expect(h).toContain('<button type="button" class="el-top" aria-expanded="false"');
+// Admin health round (10 Dec 2026) replaced R11's tap-to-reveal: the row is no longer a button; its actions are always shown.
+describe('R11 error row actions are visible', () => {
+  it('no toggle button; Ignore and Delete are drawn', () => {
+    const f = loadFns(['_elRowHtml'], `${esc} const _elIsNew = () => false; const _laRelTime = () => ''; const EL_SETUP = new Set();`);
+    const h = f._elRowHtml({ id: 'a', line1: 'm', line2: 'x', count: 1, category: 'x' }, 0);
+    expect(h).not.toContain('aria-expanded');
+    expect(h).toContain('>Ignore</button>');
+    expect(h).toContain('>Delete</button>');
   });
 });
 

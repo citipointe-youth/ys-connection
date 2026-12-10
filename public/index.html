@@ -4654,11 +4654,11 @@ function _setupChecklistHtml(st, opts) {
     return `<div class="li setup-row setup-${esc(c.state)}"><div style="flex:1"><div><b>${icon} ${esc(c.label)}</b></div>${fix}${gen}${link}</div></div>`;
   };
   if (!opts.fold) return `<div class="card">${st.checks.map(row).join('')}</div>`;
-  // r22 B7 (System check only): fix rows first, the ok and optional rows folded away.
+  // r22 B7 (System check only): fix rows first, then the ok and optional rows (the sheet is the detail view, so no fold).
   // C7: the env rows (SESSION_SECRET, key, origin, setup code, link token) have nothing to say unless they fail.
   const ENV = ['sessionSecret', 'encryptionKey', 'appOrigin', 'setupCode', 'link'];
   const fixes = st.checks.filter((c) => c.state === 'fix'), rest = st.checks.filter((c) => c.state !== 'fix' && !ENV.includes(c.id));
-  return `<div class="card">${fixes.map(row).join('')}${rest.length ? `<details><summary style="cursor:pointer;padding:8px 0;font-weight:700">${fixes.length ? 'Show all checks' : 'Nothing to fix. Show all checks'}</summary>${rest.map(row).join('')}</details>` : ''}</div>`;
+  return `<div class="card">${fixes.length ? '' : '<p class="lk-sub">Nothing to fix.</p>'}${fixes.map(row).join('')}${rest.map(row).join('')}</div>`;
 }
 async function _loadSetupStatus() {
   try {
@@ -4709,8 +4709,7 @@ function setupGenerate(id) {
   const gen = { sessionSecret: _genHex32, encryptionKey: _genBase64Key, setupCode: _genSetupCode }[id];
   if (!gen) return;
   SETUP.generated[id] = gen(); _setupGenSave();
-  const sys = document.getElementById('sys-check');
-  if (sys && SETUP.status) sys.innerHTML = '<div class="lk-sec">System check</div>' + _setupChecklistHtml(SETUP.status, { generate: true, fold: true }) + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`;
+  if (document.getElementById('sys-check') && SETUP.status) _sysPaint();
   else renderSetup();
 }
 async function submitCreateAdmin() {
@@ -4732,34 +4731,44 @@ async function submitCreateAdmin() {
     toastErr(e.message);
   }
 }
+// Is it working? reads SETUP.status for its System check row; the checklist itself is the System check sheet (#sys-check).
 async function renderSystemCheck() {
   const el = document.getElementById('sys-check');
-  if (!el) return;
-  el.innerHTML = progBar('Loading');
+  if (el) el.innerHTML = progBar('Loading');
   await _loadSetupStatus();
+  _sysPaint(); _awPaint();
+}
+function _sysPaint() {
+  const el = document.getElementById('sys-check'); if (!el) return;
   // A 401/403 leaves status and error both null (r22 A7): never pass null to the checklist.
-  el.innerHTML = '<div class="lk-sec">System check</div>' + (SETUP.status ? _setupChecklistHtml(SETUP.status, { generate: true, fold: true })
+  el.innerHTML = (SETUP.status ? _setupChecklistHtml(SETUP.status, { generate: true, fold: true })
     : `<div class="alert al-warn">${esc(SETUP.error || 'Could not load. Try again.')}</div>`)
-    + `<button class="btn btn-secondary btn-full" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`;
-  // Impeccable review 2026-10-24 quick win: on Problems, System check goes first while it has something to fix,
-  // so "No errors in the log" never sits above six fix rows.
-  const fix = !!SETUP.status && (SETUP.status.checks || []).some((c) => c.state === 'fix'), log = document.getElementById('err-log');
-  const u = document.getElementById('unsent-list'); // UI diff review L3: the intake template has an #unsent-list too
-  if (fix && log && log.parentNode === el.parentNode) el.parentNode.insertBefore(el, u && u.parentNode === el.parentNode ? u : log);
+    + `<button class="btn btn-secondary btn-sm" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`;
 }
-// L2-SPA T6 (L2-design 7, I-3): Is it working? > "No consent mark (n)": admin only, collapsed, hidden at 0. L6's #nc-mark hook
-// (/*NOCONSENT-HOOK*/) holds it; _ncMarkLoad() is called beside renderSystemCheck(). Tiles: name, gender, grade and two links,
-// never a phone or parent detail. The switch saves ministryConfig.hideUnmarkedPhones with L6's expectUpdatedAt.
+// L2-SPA T6 (L2-design 7, I-3): No consent mark, admin only. Is it working? shows the to-do count as a Needs you row (or the
+// no-action count lower down); the sheet (#nc-mark) has the switch, one chip per group and the tiles: name, gender, grade
+// and two links, never a phone or parent detail. The switch saves ministryConfig.hideUnmarkedPhones with L6's expectUpdatedAt.
 async function _ncMarkLoad() {
-  if (!document.getElementById('nc-mark') || !S.user || S.user.role !== 'admin') return;
-  let list = null;
-  try { list = await API.get('/students?nc=1'); } catch { return; }
-  const el = document.getElementById('nc-mark');
-  if (el) el.innerHTML = _ncMarkHtml(list, (_adminData && _adminData.settings) || S.settings || {});
+  if (!S.user || S.user.role !== 'admin') return;
+  try { _aw.nc = await API.get('/students?nc=1'); } catch { return; }
+  _ncPaint(); _awPaint();
 }
-function _ncMarkHtml(list, cfg) {
+function _ncPaint() {
+  const el = document.getElementById('nc-mark');
+  if (el && _aw.nc) el.innerHTML = _ncMarkHtml(_aw.nc, (_adminData && _adminData.settings) || S.settings || {}, _aw.ncG) || '<p class="lk-sub">Nobody here.</p>';
+}
+// Rev 30: five groups by the server's bucket (a row with none = Needs consent); the last three need no action.
+function _ncGroups(list) {
+  const F = [['needsConsent', 'Needs consent', 1], ['needsLink', 'Needs linking', 1], ['inactive', 'Inactive in Elvanto', 0], ['notSeen', 'Not attending', 0], ['leader', 'Leaders', 0]];
+  const un = (list || []).filter((s) => s && s.contact === 'unmarked'), g = {};
+  for (const [k] of F) g[k] = un.filter((s) => ((s.nc && s.nc.bucket) || 'needsConsent') === k);
+  const todo = F.reduce((a, f) => a + (f[2] ? g[f[0]].length : 0), 0);
+  return { F, un, g, todo, none: un.length - todo };
+}
+// pick = the group chip last tapped; else the first group with anyone in it (to-do groups come first).
+function _ncMarkHtml(list, cfg, pick) {
   if (!S.user || S.user.role !== 'admin') return '';
-  const un = (list || []).filter((s) => s && s.contact === 'unmarked');
+  const G = _ncGroups(list), un = G.un;
   if (!un.length) return '';
   const mc = (cfg && cfg.ministryConfig) || {}, base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
   const elv = /^https:\/\//i.test(base) ? base : '';
@@ -4771,18 +4780,12 @@ function _ncMarkHtml(list, cfg) {
     const go = href ? `<a class="btn btn-secondary btn-sm" href="${esc(href)}" target="_blank" rel="noopener">${lbl}</a>` : '';
     return `<div class="pe-row" style="flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span style="flex:1;min-width:140px"><b>${esc(nm)}</b> <span class="lk-d">${esc(sub)}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_stuOpen(${_icJs(s.id)})">Open in YS</button>${go}</div>`;
   };
-  // Rev 30: five folds by the server's bucket (a row with none = Needs consent); the last three need no action.
-  const F = [['needsConsent', 'Needs consent', 1], ['needsLink', 'Needs linking', 1], ['inactive', 'Inactive in Elvanto', 0], ['notSeen', 'Not attending', 0], ['leader', 'Leaders', 0]];
-  const grp = (k) => un.filter((s) => ((s.nc && s.nc.bucket) || 'needsConsent') === k);
-  const todo = F.reduce((a, f) => a + (f[2] ? grp(f[0]).length : 0), 0), none = un.length - todo;
-  const on = !!mc.hideUnmarkedPhones;
-  return `<details style="margin:0 0 var(--s3)"><summary class="lk-sec" style="cursor:pointer">No consent mark: ${todo} to do · ${none} no action</summary>`
+  const on = !!mc.hideUnmarkedPhones, has = G.F.filter((f) => G.g[f[0]].length), cur = has.find((f) => f[0] === pick) || has[0], g = G.g[cur[0]];
+  return `<p class="lk-sub">${G.todo} to do · ${G.none} no action needed</p>`
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
-    + F.map(([k, label, act]) => {
-      const g = grp(k);
-      return g.length ? `<details><summary style="cursor:pointer">${label} (${g.length})${act ? '' : ' <span class="lk-d">· No action needed</span>'}</summary>`
-        + g.slice(0, 50).map(tile).join('') + (g.length > 50 ? `<p class="lk-d">and ${g.length - 50} more</p>` : '') + '</details>' : '';
-    }).join('') + '</details>';
+    + `<div class="lk-acts lk-mt lk-mb" style="flex-wrap:wrap">${has.map((f) => `<button type="button" class="btn btn-sm ${f === cur ? 'btn-primary' : 'btn-secondary'}" onclick="_aw.ncG=${_icJs(f[0])};_ncPaint()">${f[1]} (${G.g[f[0]].length})</button>`).join('')}</div>`
+    + (cur[2] ? '' : '<p class="lk-sub">No action needed.</p>')
+    + g.slice(0, 50).map(tile).join('') + (g.length > 50 ? `<p class="lk-d">and ${g.length - 50} more</p>` : '');
 }
 // DS-Q20: busy() draws Saved only on a resolved PATCH; a refusal shows the server text (409: plus Reload) and puts the switch back.
 async function _ncHideSave(btn, on) {
@@ -5284,7 +5287,7 @@ function _attnPaint() {
   if (el) el.innerHTML = _attnHtml(_attnMine());
   const t = document.querySelector('.admin-tabs');
   if (t) t.outerHTML = _adminTabsHtml(S.page === 'link-admin' ? 'link' : _adminTab);
-  if (document.getElementById('ah-status')) _lkAdmDraw('ah-status', _ahStatusHtml(LINK.status, _attnMine(), Date.now())); // the Needs you row follows the attention cache
+  if (document.getElementById('aw')) _awPaint(); // Is it working?: the Needs you rows follow the attention cache
 }
 // L4 T11 (HC-X2, DS-X2): Home's numbers for the shared grade pick (gs: null = the whole scope; one or more grades =
 // sc filtered to them, weekly averages summed from the per-grade figures).
@@ -8503,34 +8506,41 @@ const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working',
 let _adminScroll = null; // the Problems section an old id asked for; renderAdminView scrolls to it once
 // L6 CI-X3: Tonight = what went to Elvanto tonight, one row per kind; a kind with problems opens and names them.
 // t: GET /link/tonight (server-scoped); np: L5's GET /intake/new-people `tonight` ({ n, names }), null when off or absent.
+// One kind's problem lines (name · reason), shared by the oversight Tonight page and the admin's Tonight sheet.
+function _tnRows(x) {
+  return (x.problems || []).map((r) => `<div class="tn-row">${esc(r.name || 'Unknown person')} · ${esc(r.reason || 'Not landed yet')}</div>`).join('')
+    + (x.more > 0 ? `<div class="tn-row">and ${Number(x.more)} more</div>` : '');
+}
 function _tonightHtml(t, np) {
   const grp = (label, x) => {
-    const p = x.problems || [], rows = p.map((r) => `<div class="tn-row">${esc(r.name || 'Unknown person')} · ${esc(r.reason || 'Not landed yet')}</div>`).join('')
-      + (x.more > 0 ? `<div class="tn-row">and ${Number(x.more)} more</div>` : '');
-    return `<details class="tn-grp"${p.length ? ' open' : ''}><summary>${esc(label)} · ${Number(x.n)}<span>${p.length ? '' : 'All in'}</span></summary>${rows}</details>`;
+    const p = x.problems || [];
+    return `<details class="tn-grp"${p.length ? ' open' : ''}><summary>${esc(label)} · ${Number(x.n)}<span>${p.length ? '' : 'All in'}</span></summary>${_tnRows(x)}</details>`;
   };
   const nyp = np ? `<details class="tn-grp"><summary>New people · ${Number(np.n)}</summary>${(np.names || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join('')}</details>` : '';
   return grp('Check-ins', t.checkins) + nyp + grp('Reports', t.reports) + grp('Flow steps', t.flows);
 }
-// CN-3: drop home consent forms the console could not match to a student. A small card, admin only; nothing when there are none.
+// CN-3: drop home consent forms the console could not match to a student. Admin only; a Needs you row, the list in its sheet.
 async function _busUnmatchedLoad() {
-  const el = document.getElementById('bus-unm'); if (!el) return;
-  try {
-    const st = await _busGet('/bus/consent/status'), un = (st && st.unmatched) || [];
-    el.innerHTML = un.length ? `<details class="card"><summary>${esc("Drop home consent forms we couldn't match: " + un.length)}</summary>
-      ${un.map((u) => `<div class="lk-d">${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}</div>`).join('')}</details>` : '';
-  } catch (e) { el.innerHTML = ''; }
+  try { const st = await _busGet('/bus/consent/status'); _aw.unm = (st && st.unmatched) || []; } catch (e) { _aw.unm = null; }
+  _unmPaint(); _awPaint();
 }
+function _unmPaint() {
+  const el = document.getElementById('bus-unm'); if (!el || !_aw.unm) return;
+  el.innerHTML = _aw.unm.length ? _aw.unm.map((u) => `<div class="tn-row">${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}</div>`).join('') : '<p class="lk-sub">None now.</p>';
+}
+// Tonight: #tonight is the oversight page (More > Tonight); the admin gets four rows in Is it working? from _aw.tn.
 async function _tonightLoad() {
   const el = document.getElementById('tonight');
-  if (!el) return;
   try {
     // L5's new-people summary may be absent (404) or off: no New people row then.
     const [t, np] = await Promise.all([API.fresh('/link/tonight', true), _nyOn() ? API.fresh('/intake/new-people', true).catch(() => null) : null]);
-    el.innerHTML = `<div class="card"><div class="lk-sec">Tonight</div>${_tonightHtml(t, np && np.tonight ? np.tonight : null)}</div>`;
+    _aw.tn = { t, np: np && np.tonight ? np.tonight : null }; _aw.tnErr = false;
+    if (el) el.innerHTML = `<div class="card"><div class="lk-sec">Tonight</div>${_tonightHtml(t, _aw.tn.np)}</div>`;
   } catch (e) {
-    el.innerHTML = `<div class="card"><p>Could not load Tonight. Try again.</p><button class="btn btn-secondary btn-sm" onclick="_tonightLoad()">Try again</button></div>`;
+    _aw.tnErr = true;
+    if (el) el.innerHTML = `<div class="card"><p>Could not load Tonight. Try again.</p><button class="btn btn-secondary btn-sm" onclick="_tonightLoad()">Try again</button></div>`;
   }
+  _awTnPaint(); _awPaint();
 }
 // The oversight page (More > Tonight); admin sees the same block in Admin > Is it working?.
 async function renderTonight() {
@@ -8631,23 +8641,20 @@ async function renderAdminView(settings, users, history) {
     body += _startYearHtml();
   }
 
-  // L6 AD-X6: Is it working? = the link status line, Tonight, then the three exception queues (each loader paints its own
-  // heading, or nothing), then the ways to the link page and Import.
-  if (_adminTab === 'working') {
-    const row = (click, label) => `<button class="btn btn-secondary btn-full" style="justify-content:space-between;text-align:left;margin-top:10px" onclick="${click}"><span>${label}</span><span aria-hidden="true">›</span></button>`;
-    body += '<div id="ah-status"></div><div id="lk-status"></div><div id="tonight"></div><div id="nc-mark"></div><div id="bus-unm"></div>' /*NOCONSENT-HOOK*/
-      + '<div id="unsent-list"></div><div id="err-log">' + progBar('Loading') + '</div><div id="sys-check"></div>'
-      + (_modOn('liveLink') ? row("go('link-admin')", 'Elvanto link: matching and activity') : '')
-      + (_canImport(S.user) ? row("switchAdminTab('import')", 'Import a file') : '');
-  }
+  // Admin health round (10 Dec 2026): Is it working? is one list of one-line rows (_awHtml); every button lives one tap
+  // down, in a sheet (_awOpen). The loaders below fill the rows' state and repaint #aw.
+  if (_adminTab === 'working') body += `<div id="aw">${_awHtml(_awModel())}</div>`;
 
   setApp(shell(body));
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
-    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad(); // L2-SPA T6: #nc-mark
-    if (_modOn('busConsentForm')) _busUnmatchedLoad(); // CN-3: #bus-unm, admin only (this page is)
-    if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6: #lk-status
-    if (_linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows')) _tonightLoad(); // L6 CI-X3: #tonight
+    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad();
+    if (_modOn('busConsentForm')) _busUnmatchedLoad(); // CN-3, admin only (this page is)
+    if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6
+    if (_awTonightOn()) _tonightLoad(); // L6 CI-X3
+    // An old id (Home's Needs attention lines, error-log text) opens its sheet.
+    const want = { 'err-log': 'log', 'unsent-list': 'unsent', 'sys-check': 'sys' }[_adminScroll];
+    if (want) { _adminScroll = null; _awOpen(want); }
   }
   if (_adminTab === 'startyear' && _modOn('idChecks')) { // L6 AD-X1: leaders not on track (overdue, never, due soon)
     _icGet('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = _icDueText(d); }).catch(() => {}); // _icGet: never a cached list
@@ -8773,60 +8780,54 @@ function _loginActivityBodyHtml(users) {
     </div>${list}`;
 }
 
-// ── Error log tab (T3; Part 1 rework 2026-10-17) ──
+// ── Error log (T3; Part 1 rework 2026-10-17; admin health round 10 Dec 2026: a sheet from Is it working?) ──
 // GET /admin/errors: rows carry tier + line1 + line2 (texts live in src/services/error-log-text.ts) and come sorted.
-// Three groups: Act now, Act later, FYI (closed). Tap an entry for Ignore / Delete. "New" = since this device last opened the tab.
-const EL_GROUPS = [['now', 'Act now', 'Nothing to act on now.'], ['later', 'Act later', 'Nothing here.'], ['fyi', 'FYI', 'Nothing here.']];
-// C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setup change get a grey "Setup issue" tag.
+// Three groups: Needs action, When you can, For info. Ignore / Delete show on every entry. "New" = since this device last opened it.
+const EL_GROUPS = [['now', 'Needs action', 'Nothing needs action now.'], ['later', 'When you can', ''], ['fyi', 'For info', '']];
+// C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setting change get a grey "Setting fix" tag.
 const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed']);
-let _elRows = null, _elShowIgnored = false, _elSeenAt = 0, _elOpen = '', _elFyiOpen = false;
+let _elRows = null, _elErr = null, _elShowIgnored = false, _elSeenAt = 0;
 // C7: a "Nothing to do" line asks the admin for nothing, so it is not drawn here (the server list and the Friday email keep it).
 function _elVisible(rows, showIgnored) {
   // C7: a plain "Nothing to do" row is hidden; one that goes on "if it repeats" or "unless ..." stays, so a repeating fyi still surfaces.
   return (rows || []).filter(r => (showIgnored || !r.ignored) && (!/^Nothing to do/.test(r.line2 || '') || /\b(if|unless)\b/i.test(r.line2)));
 }
 function _elIsNew(r, seenAt) { return !r.ignored && Date.parse(r.lastSeen) > seenAt; }
-function _elRowHtml(r, seenAt, open) {
+function _elRowHtml(r, seenAt) {
   const id = esc(r.id);
   const n = Number(r.count) || 0;
   const meta = (_elIsNew(r, seenAt) ? '<span class="chip el-new">New</span>' : '')
-    + (EL_SETUP.has(r.code) ? '<span class="chip" style="background:var(--surface-2)">Setup issue</span>' : '')
+    + (EL_SETUP.has(r.code) ? '<span class="chip" style="background:var(--surface-2)">Setting fix</span>' : '')
     + (n > 1 && !r.counted ? `<span class="chip" style="background:var(--surface-2)">×${n}</span>` : '')
     + `<span class="el-when">${esc(Date.now() - Date.parse(r.lastSeen) > 1728e5 ? 'Last on ' + fmtDay(r.lastSeen) : _laRelTime(r.lastSeen))}</span>`; // 2+ days old: the date, so an old line is not read as today's
-  const acts = open ? `<div class="rc-foot">
-      <button class="btn btn-secondary btn-sm" onclick="elFlag('${id}',{ignored:${!r.ignored}})">${r.ignored ? 'Stop ignoring' : 'Ignore'}</button>
-      <button class="btn btn-secondary btn-sm" id="el-del-${id}" onclick="elDelete('${id}')">Delete</button>
-    </div>` : '';
-  return `<div class="li rc${r.ignored ? ' ign' : ''}"><button type="button" class="el-top" aria-expanded="${!!open}" onclick="elToggle('${id}')"><span class="el-msg">${esc(r.line1)}</span>${meta}</button><div class="help-text">${esc(r.line2)}${(r.category === 'reconcile' && r.code !== 'recon-failed') || r.category === 'audit' ? ` <button type="button" class="btn btn-secondary btn-sm el-who" onclick="elWho('${esc(r.code)}')">Who?</button>` : ''}</div>${acts}</div>`;
+  const who = (r.category === 'reconcile' && r.code !== 'recon-failed') || r.category === 'audit' ? `<button type="button" class="btn btn-secondary btn-sm el-who" onclick="elWho('${esc(r.code)}')">Who?</button>` : '';
+  return `<div class="li rc${r.ignored ? ' ign' : ''}"><div class="el-top"><span class="el-msg">${esc(r.line1)}</span>${meta}</div><div class="help-text">${esc(r.line2)}</div>
+    <div class="rc-foot">${who}<button class="btn btn-secondary btn-sm" onclick="elFlag('${id}',{ignored:${!r.ignored}})">${r.ignored ? 'Stop ignoring' : 'Ignore'}</button><button class="btn btn-secondary btn-sm" id="el-del-${id}" onclick="elDelete('${id}')">Delete</button></div></div>`;
 }
-function _elBodyHtml(rows, showIgnored, seenAt, openId, fyiOpen) {
+function _elBodyHtml(rows, showIgnored, seenAt) {
   const all = rows || [];
   const shown = _elVisible(all, showIgnored);
   const ignored = all.filter(r => r.ignored).length;
-  // r22 L3 (B6): paints its own heading (it sits in Admin > Problems). A clean log is one line.
-  const top = '<div class="sh">Error log</div>';
-  if (!all.length) return top + '<div class="help-text">No errors in the log.</div>'; // impeccable 2026-10-24: not "All clear" over System check fixes
+  if (!all.length) return '<div class="help-text">No errors in the log.</div>'; // impeccable 2026-10-24: not "All clear" over System check fixes
   const btns = (ignored ? `<button class="btn btn-secondary btn-sm" onclick="elToggleIgnored()">${showIgnored ? 'Hide ignored' : 'Show ignored'} (${ignored})</button>` : '')
-    + (all.some(r => r.tier === 'fyi') ? '<button class="btn btn-secondary btn-sm" id="el-clrfyi" onclick="elClearFyi()">Clear FYI</button>' : '');
-  const head = btns ? `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${btns}</div></div>` : '';
-  return top + head + EL_GROUPS.map(([tier, title, empty]) => {
+    + (all.some(r => r.tier === 'fyi') ? '<button class="btn btn-secondary btn-sm" id="el-clrfyi" onclick="elClearFyi()">Clear info items</button>' : '');
+  return (btns ? `<div class="lk-acts lk-mb">${btns}</div>` : '') + EL_GROUPS.map(([tier, title, empty]) => {
     const list = shown.filter(r => (r.tier || 'later') === tier);
-    if (!list.length && tier !== 'now') return ''; // Act now (0) stays, so the admin knows nothing is urgent
-    const inner = list.length ? list.map(r => _elRowHtml(r, seenAt, r.id === openId)).join('') : `<div class="help-text">${empty}</div>`;
-    const h = `${title} (${list.length})`;
-    return tier === 'fyi'
-      ? `<details class="el-grp"${fyiOpen ? ' open' : ''} ontoggle="_elFyiOpen=this.open"><summary class="el-h">${h}</summary>${inner}</details>`
-      : `<div class="el-grp"><div class="el-h">${h}</div>${inner}</div>`;
+    if (!list.length && tier !== 'now') return ''; // Needs action (0) stays, so the admin knows nothing is urgent
+    const inner = list.length ? list.map(r => _elRowHtml(r, seenAt)).join('') : `<div class="help-text">${empty}</div>`;
+    return `<div class="el-grp"><div class="el-h">${title} (${list.length})</div>${inner}</div>`;
   }).join('');
 }
+// Paints the Error log sheet (#err-log) when it is open, and the Error log row on Is it working?.
 function _elPaint() {
   const el = document.getElementById('err-log');
-  if (el && _elRows) el.innerHTML = _elBodyHtml(_elRows, _elShowIgnored, _elSeenAt, _elOpen, _elFyiOpen);
+  if (el && _elRows) el.innerHTML = _elBodyHtml(_elRows, _elShowIgnored, _elSeenAt);
+  if (typeof _awPaint === 'function') _awPaint();
 }
 async function _elLoad() {
   let d;
-  try { d = await API.fresh('/admin/errors'); }
-  catch (e) { const el = document.getElementById('err-log'); if (el) el.innerHTML = `<div class="alert al-warn">${esc(e.message)}</div><button class="btn btn-secondary btn-sm" onclick="_elLoad()">Try again</button>`; return; }
+  try { d = await API.fresh('/admin/errors'); _elErr = null; }
+  catch (e) { _elErr = e.message || "Couldn't load."; const el = document.getElementById('err-log'); if (el) el.innerHTML = `<div class="alert al-warn">${esc(e.message)}</div><button class="btn btn-secondary btn-sm" onclick="_elLoad()">Try again</button>`; if (typeof _awPaint === 'function') _awPaint(); return; }
   try { _elSeenAt = Number(localStorage.getItem('yap_errlog_seen')) || 0; localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {}
   _elRows = d.rows || [];
   _elPaint();
@@ -8897,7 +8898,6 @@ async function _elRsPoll(i, id) {
   paint('Still waiting. It goes when the console is back.', 'wait');
 }
 // end elResend
-function elToggle(id) { _elOpen = _elOpen === id ? '' : id; _elPaint(); }
 function elToggleIgnored() { _elShowIgnored = !_elShowIgnored; _elPaint(); }
 async function elFlag(id, flags) {
   try { await API.patch('/admin/errors/' + encodeURIComponent(id), flags); } catch (e) { toastErr(e.message); return; }
@@ -8916,7 +8916,7 @@ async function elDelete(id) {
 }
 async function elClearFyi() {
   const btn = document.getElementById('el-clrfyi');
-  if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Tap again to clear ' + (_elRows || []).filter(x => x.tier === 'fyi').length + ' FYI'; return; }
+  if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Tap again to clear ' + (_elRows || []).filter(x => x.tier === 'fyi').length + ' info items'; return; }
   let d;
   try { d = await API.del('/admin/errors?tier=fyi'); } catch (e) { toastErr(e.message); return; }
   _elRows = (_elRows || []).filter(x => x.tier !== 'fyi');
@@ -8950,10 +8950,12 @@ function _usRowHtml(r) {
 const _usBusy = new Set();
 function _usPaint() {
   const el = document.getElementById('unsent-list');
+  if (typeof _awPaint === 'function') _awPaint(); // the Needs you row on Is it working?
   if (!el || !_usRows) return;
-  // r22: inside Problems an empty list paints nothing; the old Unsent tab still says so.
-  if (!_usRows.length) { el.innerHTML = _adminTab === 'unsent' ? '<div class="help-text">Nothing waiting to resend.</div>' : ''; return; }
-  el.innerHTML = `<div class="lk-sec">Unsent new people</div><div class="help-text" style="margin-bottom:10px">New person forms that did not reach Elvanto. Kept encrypted for 14 days, then deleted. Deleting loses their details.</div>`
+  // The Is it working? sheet (inside .mo) has its own title and says when it is empty; the intake page paints nothing then.
+  const sheet = !!(el.closest && el.closest('.mo'));
+  if (!_usRows.length) { el.innerHTML = sheet ? '<div class="help-text">Nothing waiting to resend.</div>' : ''; return; }
+  el.innerHTML = (sheet ? '' : '<div class="lk-sec">Unsent new people</div>') + `<div class="help-text" style="margin-bottom:10px">New person forms that did not reach Elvanto. Kept encrypted for 14 days, then deleted. Deleting loses their details.</div>`
     + _usRows.map(_usRowHtml).join('');
 }
 async function _usLoad() {
@@ -12548,48 +12550,120 @@ function _lkSeen(iso) {
 // Rev 32 (admin handover 2.3): Admin > Is it working? status panel. Mirrors the server's console-health.ts (FRIDAY_STALE_MS, FUTURE_SKEW_MS);
 // src/tests/admin-status.spa.test.ts compares them. One pure function, no fetch, no timer: it repaints with the link status.
 const _ahStatusConsts = { FRIDAY_STALE_MS: (7 * 24 + 4) * 3600e3, FUTURE_SKEW_MS: 24 * 3600e3, DIGEST_MS: 8 * 24 * 3600e3 };
-// st = GET /link/status (admin: health, consoleVersion), attn = _attnMine() (null: the Needs you row is left out), now = ms.
-// Rows are [state ok|warn|bad|off, label, sentence, n (warn rows: things waiting), fromReport]. Problem rows always show; ok rows fold.
-function _ahStatusHtml(st, attn, now) {
-  if (!S.user || S.user.role !== 'admin' || !st) return '';
+// Health rows from GET /link/status: { s: ok|warn|bad|off, label, text (the full sentence, shown in the sheet), short (the
+// row's state), rep (from the console's report) }. Offline PC: report rows keep their last values but never read green.
+function _ahRows(st, now) {
   const K = _ahStatusConsts, c = st.console || null, h = st.health && Object.keys(st.health).length ? st.health : null, rows = []; // {} (no member survived) = no report
   const ms = (iso) => { const t = iso ? Date.parse(iso) : NaN; return isFinite(t) && t - now <= K.FUTURE_SKEW_MS ? t : null; }; // a clock far ahead of ours is "not reported"
-  const day = (t) => _lkDay(_siteDay(t)), NR = 'Not reported yet.';
+  const day = (t) => _lkDay(_siteDay(t)), NR = 'Not reported yet.', nr = 'Not reported';
+  const R = (s, label, text, short, rep) => { rows.push({ s, label, text, short, rep: !!rep }); };
   const offSince = _lkOfflineSince(st, now), seen = !!(c && c.lastSeenAt);
-  rows.push(offSince ? ['bad', 'Church PC', 'The console is offline since ' + _lkSeen(offSince) + '.']
-    : seen ? ['ok', 'Church PC', 'Checked in at ' + _lkSeen(c.lastSeenAt) + '.'] : ['off', 'Church PC', 'Never checked in.']);
+  if (offSince) R('bad', 'Church PC', 'The console is offline since ' + _lkSeen(offSince) + '.', 'Offline since ' + _lkSeen(offSince));
+  else if (seen) R('ok', 'Church PC', 'Checked in at ' + _lkSeen(c.lastSeenAt) + '.', 'Seen ' + _lkSeen(c.lastSeenAt));
+  else R('off', 'Church PC', 'Never checked in.', 'Never seen');
   const f = h && h.lastFriday, ft = f ? ms(f.at) : null;
-  rows.push(!h || (f && ft === null) ? ['off', 'Friday run', NR] : !f ? ['off', 'Friday run', 'No Friday run yet.']
-    : f.outcome === 'failed' ? ['bad', 'Friday run', 'Failed ' + day(ft) + '. See the error log below.', 0, 1]
-    : now - ft > K.FRIDAY_STALE_MS ? ['bad', 'Friday run', 'No Friday run since ' + day(ft) + '.', 0, 1]
-    : f.outcome === 'issues' ? ['warn', 'Friday run', 'Ran ' + day(ft) + ' with problems. See the error log below.', 0, 1]
-    : ['ok', 'Friday run', 'Ran ' + day(ft) + '. All done.', 0, 1]);
+  if (!h || (f && ft === null)) R('off', 'Friday run', NR, nr);
+  else if (!f) R('off', 'Friday run', 'No Friday run yet.', 'None yet');
+  else if (f.outcome === 'failed') R('bad', 'Friday run', 'Failed ' + day(ft) + '. See the error log.', 'Failed ' + day(ft), 1);
+  else if (now - ft > K.FRIDAY_STALE_MS) R('bad', 'Friday run', 'No Friday run since ' + day(ft) + '.', 'None since ' + day(ft), 1);
+  else if (f.outcome === 'issues') R('warn', 'Friday run', 'Ran ' + day(ft) + ' with problems. See the error log.', 'Problems ' + day(ft), 1);
+  else R('ok', 'Friday run', 'Ran ' + day(ft) + '. All done.', 'Ran ' + day(ft), 1);
   const m = h && h.mail, mt = m ? ms(m.at) : null, ms0 = m && m.since ? ms(m.since) : null;
-  rows.push(!m || mt === null || (m.since && ms0 === null) ? ['off', 'Alert email', NR]
-    : m.ok === false ? ['bad', 'Alert email', 'Failing since ' + _lkSeen(m.since || m.at) + '. Alert emails are not arriving.', 0, 1]
-    : ['ok', 'Alert email', 'Working. Last sent ' + _lkSeen(m.at) + '.', 0, 1]);
+  if (!m || mt === null || (m.since && ms0 === null)) R('off', 'Alert email', NR, nr);
+  else if (m.ok === false) R('bad', 'Alert email', 'Failing since ' + _lkSeen(m.since || m.at) + '. Alert emails are not arriving.', 'Failing since ' + _lkSeen(m.since || m.at), 1);
+  else R('ok', 'Alert email', 'Working. Last sent ' + _lkSeen(m.at) + '.', 'Sent ' + _lkSeen(m.at), 1);
   const d = h && h.digest, dt = d ? ms(d.at) : null;
-  if (d && dt !== null && now - dt <= K.DIGEST_MS) rows.push(d.outcome === 'failed' ? ['bad', 'Tuesday digest', 'Failed ' + day(dt) + '.', 0, 1] : ['ok', 'Tuesday digest', 'Sent ' + day(dt) + '.', 0, 1]);
-  const u = h && h.update, ut = u ? ms(u.at) : null;
-  if (!h || (u && ut === null)) rows.push(['off', 'Console version', NR]);
-  else if (u) rows.push(u.ok === false ? ['warn', 'Console version', "Update didn't install." + (u.code && u.code !== 'swap-failed' ? ' A newer release will be tried.' : ' The console retries by itself.'), 0, 1]
-    : ['ok', 'Console version', (st.consoleVersion ? st.consoleVersion + '. ' : '') + 'Last update OK.', 0, 1]);
-  if (attn) {
-    // The offline line is the Church PC row; console-* error rows have their own rows above.
-    const ls = _attnLines(Object.assign({}, attn, { errors: Math.max(0, (attn.errors || 0) - (attn.errorsConsole || 0)), offlineAt: null })).map((l) => l[0]);
-    rows.push(ls.length ? ['warn', 'Needs you', (ls.length === 1 ? '1 thing waiting.' : ls.length + ' things waiting.') + '\n' + ls.join('\n'), ls.length]
-      : ['ok', 'Needs you', 'Nothing waiting.']);
+  if (d && dt !== null && now - dt <= K.DIGEST_MS) {
+    if (d.outcome === 'failed') R('bad', 'Tuesday digest', 'Failed ' + day(dt) + '.', 'Failed ' + day(dt), 1);
+    else R('ok', 'Tuesday digest', 'Sent ' + day(dt) + '.', 'Sent ' + day(dt), 1);
   }
-  // Offline PC: the report rows keep their last values but never read green (stale data is not good news).
-  if (offSince) rows.forEach((r) => { if (r[4]) { r[0] = 'off'; r[2] += ' (last report)'; } });
-  const bad = rows.filter((r) => r[0] === 'bad').length, warn = rows.filter((r) => r[0] === 'warn').reduce((n, r) => n + (r[3] || 1), 0);
-  const hd = bad ? ['bad', 'Not working (' + bad + (bad === 1 ? ' problem)' : ' problems)')]
-    : warn ? ['warn', warn + (warn === 1 ? ' thing for you' : ' things for you')]
-    : !seen ? ['off', "Can't tell. Waiting for the PC."] : !h ? ['off', typeof st.consoleLinkRev === 'number' && st.consoleLinkRev < 32 ? "Can't tell yet. The console needs an update to report." : "Can't tell yet. Waiting for the PC's first report."] : ['ok', 'All good'];
-  const row = (r) => `<div class="ah-row"><span class="ah-dot ${r[0]}" role="img" aria-label="${r[0] === 'ok' ? 'OK' : r[0] === 'off' ? 'Not known' : r[0] === 'warn' ? 'Needs a look' : 'Problem'}"></span><div><b>${esc(r[1])}</b> ${esc(r[2])}</div></div>`;
-  const prob = rows.filter((r) => r[0] !== 'ok'), good = rows.filter((r) => r[0] === 'ok');
-  const fold = good.length ? `<details><summary style="cursor:pointer;padding:8px 0;font-weight:700">${prob.length ? 'Show all checks (' + good.length + ' ok)' : 'Nothing to fix. Show all checks'}</summary>${good.map(row).join('')}</details>` : '';
-  return `<div class="ah-st card"><div class="ah-hd ${hd[0]}">${esc(hd[1])}</div>${prob.map(row).join('')}${fold}</div>`;
+  const u = h && h.update, ut = u ? ms(u.at) : null;
+  if (!h || (u && ut === null)) R('off', 'Console version', NR, nr);
+  else if (u && u.ok === false) R('warn', 'Console version', "Update didn't install." + (u.code && u.code !== 'swap-failed' ? ' A newer release will be tried.' : ' The console retries by itself.'), "Update didn't install", 1);
+  else if (u) R('ok', 'Console version', (st.consoleVersion ? st.consoleVersion + '. ' : '') + 'Last update OK.', st.consoleVersion || 'Up to date', 1);
+  if (offSince) rows.forEach((r) => { if (r.rep) { r.s = 'off'; r.text += ' (last report)'; r.short += ' (old)'; } });
+  return { rows, seen, h };
+}
+// Admin health round (10 Dec 2026): the state behind Is it working?. Loaders fill it, then _awPaint() redraws #aw.
+const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, tnK: null };
+function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
+function _awModel() {
+  const link = _modOn('liveLink');
+  return { st: link && typeof LINK !== 'undefined' ? LINK.status : null, attn: _attnMine(), now: Date.now(), errs: _elRows, elErr: _elErr, unsent: _usRows,
+    nc: _aw.nc, unm: _modOn('busConsentForm') ? _aw.unm : null, setup: SETUP.status, setupErr: SETUP.error, tn: _aw.tn, tnErr: _aw.tnErr,
+    tonightOn: _awTonightOn(), link, imp: _canImport(S.user), intake: _modOn('intakeAdmin') };
+}
+function _awPaint() { const el = document.getElementById('aw'); if (el) el.innerHTML = _awHtml(_awModel()); }
+// One pure function for the page: a headline, then Needs you (every action item), Health, Tonight and More. One row style
+// everywhere: dot · label · short state · ›. A row with something behind it opens a sheet (_awOpen) or a page; nothing deeper.
+function _awHtml(m) {
+  if (!S.user || S.user.role !== 'admin') return '';
+  const LBL = { ok: 'OK', off: 'Not known', warn: 'Needs a look', bad: 'Problem' };
+  const dot = (s) => `<span class="ah-dot ${s || 'nil'}"${LBL[s] ? ` role="img" aria-label="${LBL[s]}"` : ' aria-hidden="true"'}></span>`;
+  const row = (s, label, short, click) => {
+    const in1 = `${dot(s)}<span class="aw-l">${esc(label)}</span><span class="aw-s">${esc(short || '')}</span><span class="aw-go" aria-hidden="true">${click ? '›' : ''}</span>`;
+    return click ? `<button type="button" class="aw-row" onclick="${click}">${in1}</button>` : `<div class="aw-row">${in1}</div>`;
+  };
+  const sec = (t, h) => (h ? `<div class="aw-sh">${t}</div><div class="card aw-card">${h}</div>` : '');
+  // Needs you: Needs action errors (console-* ones are Health rows), unsent new people, unmatched drop home forms,
+  // consent to do, families waiting, unclear saves, first-timers waiting, Do not contact not ready.
+  // An error whose item has its own row below (an unsent form, an unclear save) is not listed twice; it stays in the Error log.
+  const N = [], a = m.attn, own = (c) => (/^(unclear|lease-lost)$/.test(c) && a && a.unclear) || (/FORM_|^ELVANTO_/.test(c) && m.unsent && m.unsent.length);
+  const now = (m.errs || []).filter((e) => !e.ignored && e.tier === 'now' && String(e.code || '').indexOf('console-') !== 0 && !own(String(e.code || '')));
+  now.forEach((e) => N.push(['bad', e.line1, _laRelTime(e.lastSeen), "_awOpen('log')"]));
+  if (m.unsent && m.unsent.length) N.push(['warn', m.unsent.length === 1 ? 'New person not sent' : 'New people not sent', String(m.unsent.length), "_awOpen('unsent')"]);
+  if (m.unm && m.unm.length) N.push(['warn', 'Drop home forms not matched', String(m.unm.length), "_awOpen('unm')"]);
+  const nc = m.nc ? _ncGroups(m.nc) : null;
+  if (nc && nc.todo) N.push(['warn', 'No consent mark', nc.todo + ' to do', "_awOpen('nc')"]);
+  if (a && a.needsYou && m.intake) N.push(['warn', a.needsYou === 1 ? 'Family waiting' : 'Families waiting', String(a.needsYou), "_ikOpenNeed();go('link-intake')"]);
+  if (a && a.unclear) N.push(['warn', 'Saves to check in Elvanto', String(a.unclear), "_awOpen('pc')"]);
+  if (a && a.waiting) N.push(['warn', 'First-timers not in Elvanto', String(a.waiting), "_awOpen('pc')"]);
+  if (a && a.dnc) N.push(['warn', 'Do not contact not fully on', 'Finish Matching', "go('link-admin')"]);
+  // Health: the console's report, then System check. A problem row opens its fix.
+  const H = m.st ? _ahRows(m.st, m.now) : null, hs = [];
+  if (H) H.rows.forEach((r) => hs.push(row(r.s, r.label, r.short, r.label === 'Church PC' ? "_awOpen('pc')" : r.s === 'bad' || r.s === 'warn' ? `_awOpen('log','${r.label}')` : '')));
+  const fixes = m.setup ? (m.setup.checks || []).filter((c) => c.state === 'fix').length : 0;
+  hs.push(row(m.setup ? (fixes ? 'bad' : 'ok') : 'off', 'System check', m.setup ? (fixes ? fixes + ' to fix' : 'All OK') : m.setupErr ? "Couldn't check" : 'Checking…', "_awOpen('sys')"));
+  // Headline: a count of problem rows; a failing alert email alone is 1 problem.
+  const hp = H ? H.rows.filter((r) => r.s === 'bad' || r.s === 'warn') : [], n = hp.length + (fixes ? 1 : 0) + N.length;
+  const hd = n ? [hp.some((r) => r.s === 'bad') || fixes || now.length ? 'bad' : 'warn', n === 1 ? '1 problem' : n + ' problems']
+    : H && !H.seen ? ['off', "Can't tell. Waiting for the PC."]
+    : H && !H.h ? ['off', typeof m.st.consoleLinkRev === 'number' && m.st.consoleLinkRev < 32 ? "Can't tell yet. The console needs an update to report." : "Can't tell yet. Waiting for the PC's first report."]
+    : ['ok', 'All good'];
+  // Tonight: four rows; a kind with problems opens them.
+  let T = '';
+  if (m.tonightOn) {
+    if (m.tn) {
+      const g = (k, label) => { const x = m.tn.t[k] || { n: 0 }, p = (x.problems || []).length + (Number(x.more) || 0);
+        return row(p ? 'warn' : 'ok', label + ' · ' + Number(x.n || 0), p ? p + ' not in' : 'All in', p ? `_awOpen('tn','${k}')` : ''); };
+      const np = m.tn.np;
+      T = g('checkins', 'Check-ins') + (np ? row('', 'New people · ' + Number(np.n), '', (np.names || []).length ? "_awOpen('tn','np')" : '') : '') + g('reports', 'Reports') + g('flows', 'Flow steps');
+    } else T = m.tnErr ? row('off', "Couldn't load Tonight", 'Try again', '_tonightLoad()') : row('', 'Tonight', '…', '');
+  }
+  // More: the Error log (every tier), the no-action consent groups, the Elvanto link page, Import.
+  const v = m.errs ? _elVisible(m.errs, false) : null, c = (t) => v.filter((r) => (r.tier || 'later') === t).length;
+  const lg = v ? [[c('now'), 'now'], [c('later'), 'later'], [c('fyi'), 'info']].filter((x) => x[0]).map((x) => x[0] + ' ' + x[1]).join(' · ') || 'Empty' : m.elErr ? "Couldn't load" : '…';
+  const more = row('', 'Error log', lg, "_awOpen('log')") + (nc && !nc.todo && nc.none ? row('', 'No consent mark', nc.none + ' no action', "_awOpen('nc')") : '')
+    + (m.link ? row('', 'Elvanto link', 'Matching, activity', "go('link-admin')") : '') + (m.imp ? row('', 'Import a file', '', "switchAdminTab('import')") : '');
+  return `<div class="aw-hd">${dot(hd[0])}<span>${esc(hd[1])}</span></div>`
+    + sec('Needs you', N.length ? N.map((x) => row(...x)).join('') : row('ok', 'Nothing waiting', '', '')) + sec('Health', hs.join('')) + sec('Tonight', T) + sec('More', more);
+}
+// The sub-view behind a row: a sheet holding the section's own element, which its painter fills (and keeps fresh).
+// log: arg = a Health row's label, whose full sentence heads the sheet. tn: arg = the Tonight kind (or np).
+function _awOpen(k, arg) {
+  const T = { log: 'Error log', unsent: 'New people not sent', unm: 'Drop home forms not matched', nc: 'No consent mark', pc: 'Church PC', sys: 'System check', tn: 'Tonight' };
+  const B = { log: 'err-log', unsent: 'unsent-list', unm: 'bus-unm', nc: 'nc-mark', pc: 'lk-status', sys: 'sys-check', tn: 'aw-tn' };
+  if (!T[k]) return;
+  const st = typeof LINK !== 'undefined' && LINK.status, r = k === 'log' && arg && st ? _ahRows(st, Date.now()).rows.find((x) => x.label === arg) : null;
+  modal(`<div class="mo-title">${T[k]}</div>${r ? `<p class="lk-sub"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>` : ''}<div id="${B[k]}">${progBar('Loading')}</div>`);
+  if (k === 'log') _elPaint(); else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
+  else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true)); else { _aw.tnK = arg; _awTnPaint(); }
+}
+function _awTnPaint() {
+  const el = document.getElementById('aw-tn'), t = _aw.tn, k = _aw.tnK; if (!el || !t) return;
+  if (k === 'np') { el.innerHTML = `<div class="lk-sec">New people · ${Number((t.np && t.np.n) || 0)}</div>` + ((t.np && t.np.names) || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join(''); return; }
+  const x = t.t[k] || { n: 0 };
+  el.innerHTML = `<div class="lk-sec">${{ checkins: 'Check-ins', reports: 'Reports', flows: 'Flow steps' }[k] || ''} · ${Number(x.n || 0)}</div>` + (_tnRows(x) || '<p class="lk-sub">All in.</p>');
 }
 // Online but outside its window, the console polls about every 15 minutes (X14 / T-17).
 function _lkOutsideWindow() {
@@ -13107,8 +13181,8 @@ function _lkRefreshView() {
     if (gp && g) gp.innerHTML = _lkGroupHtml(g);
     const ast = document.getElementById('lk-adm-status');
     if (ast && S.page === 'link-admin') ast.innerHTML = _lkAdmStatusHtml();
-    if (document.getElementById('lk-status')) _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6: Admin > Is it working?
-    if (document.getElementById('ah-status')) _lkAdmDraw('ah-status', _ahStatusHtml(LINK.status, _attnMine(), Date.now())); // rev 32: the six-row panel above it
+    if (document.getElementById('lk-status')) _lkAdmDraw('lk-status', _lkAdmStatusHtml(true)); // the Church PC sheet on Admin > Is it working?
+    if (document.getElementById('aw')) _awPaint(); // its rows
     const fl = document.getElementById('lk-flist');
     if (fl && S.page === 'link-flows') fl.innerHTML = _lkFlowsHtml();
     const fr = document.getElementById('lk-fref');
@@ -15190,17 +15264,18 @@ function _lkDayTime(iso) { const t = Date.parse(iso); return isFinite(t) ? _DAY_
 // L6 HC-Q6: the link status as one sentence. Seen in the last 10 minutes = taps go straight through.
 function _lkStatusLine(st, nowMs) {
   const c = st && st.console;
-  if (!c || !c.lastSeenAt) return 'No console seen yet. Taps wait on each phone and send later.';
-  return `Console last seen ${_lkDayTime(c.lastSeenAt)}. ` + (nowMs - Date.parse(c.lastSeenAt) <= 600000 ? 'Taps send straight away.' : 'Taps wait on each phone and send when it is back.');
+  if (!c || !c.lastSeenAt) return 'No console seen yet. Leader taps wait on each phone and go to Elvanto later.';
+  return `Console last seen ${_lkDayTime(c.lastSeenAt)}. ` + (nowMs - Date.parse(c.lastSeenAt) <= 600000 ? 'Leader taps reach Elvanto within a few minutes.' : 'Leader taps wait on each phone and go to Elvanto when the PC is back.');
 }
 // RB-?3 A: how old an unclear row is (today / n days / n weeks), so an old one reads as old.
 function _lkAge(iso) {
   const d = Math.floor((Date.now() - Date.parse(iso)) / 864e5);
   return !isFinite(d) ? '' : d < 1 ? 'today' : d === 1 ? '1 day' : d < 14 ? d + ' days' : Math.floor(d / 7) + ' weeks';
 }
-function _lkAdmStatusHtml() {
-  const st = LINK.status, c = st && st.console, adm = LINK.adm || {};
-  if (!st) return '<div class="lk-sec">Status</div>' + (LINK.statusErr ? `<div class="card"><p>${esc(LINK.statusErr)}</p><button class="btn btn-secondary btn-sm" onclick="_lkStatusLoad()">Try again</button></div>` : progBar('Loading'));
+// flat (the Church PC sheet on Is it working?): no Status heading and no Details fold; the sheet is the detail view.
+function _lkAdmStatusHtml(flat) {
+  const st = LINK.status, c = st && st.console, adm = LINK.adm || {}, H = flat ? '' : '<div class="lk-sec">Status</div>';
+  if (!st) return H + (LINK.statusErr ? `<div class="card"><p>${esc(LINK.statusErr)}</p><button class="btn btn-secondary btn-sm" onclick="_lkStatusLoad()">Try again</button></div>` : progBar('Loading'));
   const kv = [['Console', !c || !c.lastSeenAt ? 'Not seen yet' : (c.online ? 'Online' : 'Offline') + ', last seen ' + _lkAt(c.lastSeenAt)],
     ['Consoles running', String((c && c.consoles) || 0)], ['Window', c && c.inWindow ? 'In the service window' : 'Outside the window']];
   const caps = (c && c.capabilities) || {};
@@ -15216,11 +15291,11 @@ function _lkAdmStatusHtml() {
     && Date.now() - Date.parse(a.createdAt) > 36e5);
   const rev = _lkRevLine(st);
   const opens = c && !c.inWindow && st.nextServiceAt ? `<p class="lk-sub">Check-in opens ${esc(_lkDayTime(st.nextServiceAt))}</p>` : '';
-  return `<div class="lk-sec">Status</div>${rev ? `<div class="lk-alert warn">${icS('info')}<div>${esc(rev)}</div></div>` : ''}<p>${esc(_lkStatusLine(st, Date.now()))}</p>${opens}
-    <details><summary>Details</summary>${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
+  return `${H}${rev ? `<div class="lk-alert warn">${icS('info')}<div>${esc(rev)}</div></div>` : ''}<p>${esc(_lkStatusLine(st, Date.now()))}</p>${opens}
+    ${flat ? '' : '<details><summary>Details</summary>'}${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
     <p class="lk-sub">Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.</p>
     <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
-      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}</details>
+      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}${flat ? '' : '</details>'}
     ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')} <span class="lk-d">${esc(_lkAge(a.createdAt))}</span><br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
       ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">It's in Elvanto</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not in Elvanto: send again</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
@@ -15379,8 +15454,8 @@ async function _lkAdmLoadActs() {
     LINK.adm.aErr = null;
   } catch (e) { LINK.adm.aErr = e.message || 'Could not load the actions.'; }
   _lkAdmDraw('lk-adm-status', _lkAdmStatusHtml());
-  _lkAdmDraw('lk-status', _lkAdmStatusHtml()); // L6 HC-Q6
-  _lkAdmDraw('ah-status', _ahStatusHtml(LINK.status, _attnMine(), Date.now())); // rev 32
+  _lkAdmDraw('lk-status', _lkAdmStatusHtml(true)); // the Church PC sheet
+  _awPaint(); // Is it working? rows
 }
 async function _lkAdmLoadRoster() {
   try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }

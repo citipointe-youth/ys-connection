@@ -36,49 +36,45 @@ describe('Error log tab', () => {
   it('the old category filter, help table and Minimise are gone', () => {
     expect(html).not.toMatch(/const EL_CATS|const EL_HELP|function _elHelp|function elSetCat|>Minimise</);
   });
-  it('groups in order with counts; FYI is a closed <details>; empty Act later and FYI are hidden', () => {
-    const out = f._elBodyHtml([row({ id: 'f', tier: 'fyi' }), row({ id: 'l', tier: 'later' }), row({ id: 'n', tier: 'now' })], false, 0, '', false);
-    const iNow = out.indexOf('Act now (1)'), iLater = out.indexOf('Act later (1)'), iFyi = out.indexOf('FYI (1)');
+  // Admin health round (10 Dec 2026): the log is the Error log sheet. Groups Needs action / When you can / For info, all open;
+  // Ignore and Delete always show (no tap-to-reveal); the sheet's title replaces the heading.
+  it('groups in order with counts, none folded; empty When you can and For info are hidden', () => {
+    const out = f._elBodyHtml([row({ id: 'f', tier: 'fyi' }), row({ id: 'l', tier: 'later' }), row({ id: 'n', tier: 'now' })], false, 0);
+    const iNow = out.indexOf('Needs action (1)'), iLater = out.indexOf('When you can (1)'), iFyi = out.indexOf('For info (1)');
     expect(iNow).toBeGreaterThan(-1); expect(iLater).toBeGreaterThan(iNow); expect(iFyi).toBeGreaterThan(iLater);
-    expect(out).toMatch(/<details class="el-grp" ontoggle="_elFyiOpen=this\.open"><summary class="el-h">FYI \(1\)<\/summary>/);
-    const one = f._elBodyHtml([row({ id: 'n', tier: 'now' })], false, 0, '', false);
-    expect(one).not.toMatch(/Act later|FYI \(0\)|Nothing here/);
-    const fyiOnly = f._elBodyHtml([row({ id: 'f', tier: 'fyi' })], false, 0, '', false);
-    expect(fyiOnly).toContain('Act now (0)'); expect(fyiOnly).toContain('Nothing to act on now.');
+    expect(out).not.toMatch(/<details|Act now|Act later|FYI/);
+    const one = f._elBodyHtml([row({ id: 'n', tier: 'now' })], false, 0);
+    expect(one).not.toMatch(/When you can|For info|Nothing here/);
+    const fyiOnly = f._elBodyHtml([row({ id: 'f', tier: 'fyi' })], false, 0);
+    expect(fyiOnly).toContain('Needs action (0)'); expect(fyiOnly).toContain('Nothing needs action now.');
   });
-  it('(r22 B6) a clean log is one line under the Error log heading', () => {
-    const out = f._elBodyHtml([], false, 0, '', false);
-    expect(out).toContain('Error log');
+  it('(r22 B6) a clean log is one line', () => {
+    const out = f._elBodyHtml([], false, 0);
     expect(out).toContain('No errors in the log.');
-    expect(out).not.toMatch(/Act now|Act later|FYI|Show ignored|class="card"/);
+    expect(out).not.toMatch(/Needs action|When you can|For info|Show ignored|class="card"/);
   });
   it('(r22 B6) everything ignored and hidden: Show ignored (n), no all-clear line', () => {
-    const out = f._elBodyHtml([row({ ignored: true })], false, 0, '', false);
+    const out = f._elBodyHtml([row({ ignored: true })], false, 0);
     expect(out).toContain('Show ignored (1)');
     expect(out).not.toContain('All clear');
   });
-  it('fyi stays open: a repaint with fyiOpen keeps the FYI group open', () => {
-    expect(f._elBodyHtml([row({ tier: 'fyi' })], false, 0, '', true)).toMatch(/<details class="el-grp" open ontoggle=/);
-  });
   it('an entry is two lines: line 1 (with ×N and time), line 2; no code, route, status or role lines', () => {
-    const out = f._elRowHtml(row(), 0, false);
+    const out = f._elRowHtml(row(), 0);
     expect(out).toContain('A screen failed with a server error (GET /x)');
     expect(out).toContain('Find the stack in Vercel runtime logs.');
     expect(out).toMatch(/×3/);
     expect(out).not.toMatch(/INTERNAL_ERROR|· 500|First |grade/);
-    expect(f._elRowHtml(row({ count: 1 }), 0, false)).not.toMatch(/×/);
-    expect(f._elRowHtml(row({ counted: true, count: 96 }), 0, false)).not.toMatch(/×96/);
+    expect(f._elRowHtml(row({ count: 1 }), 0)).not.toMatch(/×/);
+    expect(f._elRowHtml(row({ counted: true, count: 96 }), 0)).not.toMatch(/×96/);
   });
-  it('tap toggles the action row: closed has no buttons; open has Ignore / Delete; ignored says Stop ignoring', () => {
-    expect(f._elRowHtml(row(), 0, false)).not.toMatch(/Ignore|Delete/);
-    const open = f._elRowHtml(row(), 0, true);
-    expect(open).toMatch(/aria-expanded="true"/); expect(open).toMatch(/>Ignore</); expect(open).toMatch(/Delete/);
-    expect(f._elRowHtml(row({ ignored: true }), 0, true)).toMatch(/Stop ignoring/);
-  });
-  it('one open entry at a time: only the openId row shows actions', () => {
-    const out = f._elBodyHtml([row({ id: 'a' }), row({ id: 'b' })], false, 0, 'b', false);
-    expect((out.match(/>Ignore</g) ?? []).length).toBe(1);
-    expect(out).toContain(`id="el-del-b"`);
+  it('every entry shows Ignore and Delete (no tap-to-reveal); ignored says Stop ignoring', () => {
+    const r = f._elRowHtml(row(), 0);
+    expect(r).not.toMatch(/aria-expanded|elToggle/); expect(r).toMatch(/>Ignore</); expect(r).toMatch(/>Delete</);
+    expect(f._elRowHtml(row({ ignored: true }), 0)).toMatch(/Stop ignoring/);
+    const out = f._elBodyHtml([row({ id: 'a' }), row({ id: 'b' })], false, 0);
+    expect((out.match(/>Ignore</g) ?? []).length).toBe(2);
+    expect(out).toContain(`id="el-del-a"`); expect(out).toContain(`id="el-del-b"`);
+    expect(html).not.toMatch(/function elToggle\(|_elOpen|_elFyiOpen/);
   });
   it('hides ignored unless asked; New = seen since last visit, never for an ignored row', () => {
     const rows = [row({ id: 'a' }), row({ id: 'c', ignored: true })];
@@ -91,9 +87,9 @@ describe('Error log tab', () => {
   it('L3-3 (C7): a row whose line2 starts "Nothing to do" is not drawn; the server list is unchanged', () => {
     const rows = [row({ id: 'a' }), row({ id: 'n', line2: 'Nothing to do; phones retry.', tier: 'fyi' })];
     expect(f._elVisible(rows, false).map((r: any) => r.id)).toEqual(['a']);
-    const out = f._elBodyHtml(rows, false, 0, '', false);
+    const out = f._elBodyHtml(rows, false, 0);
     expect(out).not.toContain('Nothing to do; phones retry.');
-    expect(out).not.toContain('FYI (');
+    expect(out).not.toContain('For info (');
     expect(rows).toHaveLength(2);
   });
   it('L3-3 review I3: a "Nothing to do" row that goes on "if" or "unless" stays visible (REQUEST_TIMEOUT, OTHER, SERVICE_UNAVAILABLE, NETWORK, HTTP_403); a plain one is hidden', () => {
@@ -101,24 +97,24 @@ describe('Error log tab', () => {
       .concat([row({ id: 'plain', tier: 'fyi', line2: 'Nothing to do.' })]);
     expect(f._elVisible(rows, false).map((r: any) => r.id)).toEqual(['REQUEST_TIMEOUT', 'OTHER', 'SERVICE_UNAVAILABLE', 'NETWORK', 'HTTP_403']);
   });
-  it('L3-3 (C7): a row whose code is a setup code carries the grey "Setup issue" tag; others do not', () => {
+  it('L3-3 (C7): a row whose code is a setup code carries the grey "Setting fix" tag (was "Setup issue"); others do not', () => {
     for (const code of ['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-update-failed']) {
-      const out = f._elRowHtml(row({ code }), 0, false);
-      expect(out, code).toContain('Setup issue');
-      expect(out, code).toMatch(/<span class="chip[^"]*"[^>]*>Setup issue<\/span>/);
+      const out = f._elRowHtml(row({ code }), 0);
+      expect(out, code).toMatch(/<span class="chip[^"]*"[^>]*>Setting fix<\/span>/);
+      expect(out, code).not.toContain('Setup issue');
     }
-    for (const code of ['INTERNAL_ERROR', 'unclear', 'recon-checkins', 'ELVANTO_UNREACHABLE']) expect(f._elRowHtml(row({ code }), 0, false), code).not.toContain('Setup issue');
+    for (const code of ['INTERNAL_ERROR', 'unclear', 'recon-checkins', 'ELVANTO_UNREACHABLE']) expect(f._elRowHtml(row({ code }), 0), code).not.toContain('Setting fix');
   });
-  it('header: Show ignored (n) only when n > 0, Clear FYI only with FYI rows; no Delete all, no privacy line', () => {
-    const out = f._elBodyHtml([row({ tier: 'fyi' }), row({ id: 'i', ignored: true })], false, 0, '', false);
-    expect(out).toContain('Show ignored (1)'); expect(out).toContain('Clear FYI');
-    expect(out).not.toMatch(/Delete all|el-delall|No names or details/);
-    const plain = f._elBodyHtml([row()], false, 0, '', false);
-    expect(plain).not.toMatch(/Clear FYI|Show ignored|class="card"/); // nothing left in the top card: no card
+  it('top row: Show ignored (n) only when n > 0, Clear info items only with For info rows; no Delete all, no privacy line', () => {
+    const out = f._elBodyHtml([row({ tier: 'fyi' }), row({ id: 'i', ignored: true })], false, 0);
+    expect(out).toContain('Show ignored (1)'); expect(out).toContain('Clear info items');
+    expect(out).not.toMatch(/Delete all|el-delall|No names or details|Clear FYI/);
+    const plain = f._elBodyHtml([row()], false, 0);
+    expect(plain).not.toMatch(/Clear info|Show ignored|class="card"/);
     expect(html).not.toMatch(/function elDeleteAll|el-delall/);
   });
   it('escapes every server value', () => {
-    const out = f._elBodyHtml([row({ line1: '<img src=x onerror=1>', line2: '<b>' })], false, 0, '', false);
+    const out = f._elBodyHtml([row({ line1: '<img src=x onerror=1>', line2: '<b>' })], false, 0);
     expect(out).not.toMatch(/<img|<b>/);
     expect(out).toMatch(/&lt;img/);
   });

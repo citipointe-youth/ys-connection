@@ -5,7 +5,7 @@ import { ACTION_TYPES, RECHECK_TYPES } from '../core/link-contract';
 import type { ConsoleHealthCode } from './console-health';
 import { CONSOLE_HEALTH_CODES } from './console-health';
 export { CONSOLE_HEALTH_CODES };
-/** C7 (admin handover): codes whose fix is a setup change (a Vercel env setting, or the church PC's health). The SPA draws a grey "Setup issue" tag on them
+/** C7 (admin handover): codes whose fix is a setup change (a Vercel env setting, or the church PC's health). The SPA draws a grey "Setting fix" tag on them
  *  (index.html EL_SETUP mirrors this list; a test pins both). */
 export const SETUP_CODES: readonly string[] = ['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', ...CONSOLE_HEALTH_CODES];
 
@@ -41,11 +41,11 @@ const CHECK_FORMS = 'Run Check forms in Admin > Youth Setup > Advanced (set once
 
 export const TEXT: Record<string, Entry> = {
   // 6.1 Server and New person forms
-  INTERNAL_ERROR: ['later', 'A screen failed with a server error ({route})', `The stack is in Vercel runtime logs at that time.${TELL}`],
-  INTERNAL: ['later', '{a_type} from a phone crashed on the server and was not queued', `The leader was told to do it in Elvanto. The bug is under "batch item failed" in Vercel logs.${TELL}`],
+  INTERNAL_ERROR: ['later', 'A screen failed with a server error ({route})', `The details are in the server logs for that time.${TELL}`],
+  INTERNAL: ['later', '{a_type} from a phone crashed on the server and was not queued', `The leader was told to do it in Elvanto. The details are in the server logs for that time.${TELL}`],
   SERVICE_UNAVAILABLE: ['fyi', 'The database was busy for a moment', `Nothing to do; phones retry. If it happens most days, the Supabase pooler needs a look.${TELL}`],
-  REQUEST_TIMEOUT: ['fyi', 'A screen took over 20 seconds to load ({route})', `Nothing to do if rare. If it repeats, that route's queries need speeding up.${TELL}`],
-  'login-throttled': ['now', 'Too many login attempts, so that sign-in was paused ({route})', 'Normal if someone forgot their password; it clears in 15 minutes. If it keeps coming back, someone may be guessing.'],
+  REQUEST_TIMEOUT: ['fyi', 'A screen took over 20 seconds to load ({route})', `Nothing to do if rare. If it repeats, that screen needs speeding up.${TELL}`],
+  'login-throttled': ['now', 'Too many login attempts, so that sign-in was paused', 'Normal if someone forgot their password; it clears in 15 minutes. If it keeps coming back, someone may be guessing.'],
   LINK_OFF: ['now', 'The Elvanto link is off: no sync token in Vercel', `Set LINK_SYNC_TOKEN (32+ characters) in Vercel, redeploy, and save it in the console.${TELL}`],
   ROUTING_FAILED: ['later', 'Drop home route planning failed at Google', `Replan the run later. GOOGLE_MAPS_API_KEY or its quota in Google Cloud needs a look.${TELL}`],
   PUSH_FAILED: ['fyi', 'Some phone alerts for a notice failed', 'Nothing to do; the notice is in the app.'],
@@ -86,7 +86,7 @@ export const TEXT: Record<string, Entry> = {
   'recon-lifegroups': ['now', ["1 lifegroup report from the app doesn't match Elvanto", "{n} lifegroup reports from the app don't match Elvanto"], "Tap Who?, then Send again on each row. If it still shows after the next import, fix that report in Elvanto."],
   'recon-lifegroup-noid': ['later', ['1 lifegroup has no Elvanto group id', '{n} lifegroups have no Elvanto group id'], 'Tap Who?; make the console push that group (YS link groups) so its name matches, then re-import groups.'],
   'recon-members': ['now', ["1 group member change from the app isn't in Elvanto", "{n} group member changes from the app aren't in Elvanto"], 'Tap Who?, then Send again on each row. If it still shows after the next import, change the group in Elvanto.'],
-  'recon-failed': ['later', 'The {route} check failed to run', `The error is under "reconcile" in Vercel logs at that time.${TELL}`],
+  'recon-failed': ['later', 'The {route} check failed to run', `The details are in the server logs for that time.${TELL}`],
   // 6.3 Link refusal reasons (code = reason, route = action type)
   locked: ['later', "{type} isn't switched on in the console", 'Turn that type on in Admin > Youth Setup > Modules.'],
   // Incident 18 Oct: 41 refusals were one cause (rooms not read yet, normal before a service's first check-in); counted, so they fold into one line.
@@ -107,6 +107,7 @@ export const TEXT: Record<string, Entry> = {
   // L7 G2-9 / review-L7-T8: housekeeping, count only.
   'bus-retention': ['fyi', ['Drop home: 1 night older than 3 years was deleted', 'Drop home: {n} nights older than 3 years were deleted'],
     'Nothing to do. Drop home nights and their car logs are kept 3 years.'],
+  'housekeep-failed': ['later', 'A clean-up job failed', 'Nothing to do if it clears next time. If it shows every day, tell whoever looks after the app.'],
   'housekeep-skipped': ['later', ['A clean-up job ran out of time and waits for the next sync', '{n} clean-up jobs ran out of time and wait for the next sync'],
     'Nothing to do if it clears next time. If it shows every day, tell whoever looks after the app.'],
   'not-landed': ['now', "{type} didn't save in Elvanto", 'Do it in Elvanto by hand; the leader was told to as well.'],

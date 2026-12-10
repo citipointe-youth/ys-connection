@@ -195,11 +195,13 @@ describe('#5 Connection Audit tabs and chips', () => {
   });
 });
 
+// Admin health round (10 Dec 2026): System check is a Health row whose state counts the fix rows, so the old reorder is gone.
 describe('quick win: Problems never says "All clear" above System check fixes', () => {
-  it('System check moves first while it has a fix row', () => {
-    const f = extractFn(html, 'renderSystemCheck');
-    expect(f).toContain("(SETUP.status.checks || []).some((c) => c.state === 'fix')");
-    expect(f).toContain('el.parentNode.insertBefore(el, u && u.parentNode === el.parentNode ? u : log)');
+  it('the System check row says how many to fix and counts toward the headline', () => {
+    const f = extractFn(html, '_awHtml');
+    expect(f).toContain("(m.setup.checks || []).filter((c) => c.state === 'fix').length");
+    expect(f).toContain("fixes + ' to fix'");
+    expect(extractFn(html, 'renderSystemCheck')).not.toContain('insertBefore');
   });
 });
 
@@ -216,8 +218,5 @@ describe('UI diff review L2 / L3', () => {
       `${extractFn(html, 'modal')}\n${extractFn(html, 'closeModal')}\nfunction _moFitViewport() {}\nfunction icN() { return ''; }\nreturn { modal, closeModal };`)(document, {}, () => {}, () => {});
     f.modal('<p>x</p>'); f.closeModal();
     expect(log).toEqual(['box']);
-  });
-  it('L3: System check moves only before an #unsent-list that is its sibling', () => {
-    expect(extractFn(html, 'renderSystemCheck')).toContain('u && u.parentNode === el.parentNode ? u : log');
   });
 });
