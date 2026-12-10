@@ -18055,7 +18055,7 @@ async function renderBus() {
         <button class="btn btn-primary" style="margin-top:12px" onclick="BUS.failed=false;busRefresh()">Retry</button></div></div>`);
       return;
     }
-    setApp(''); await busRefresh(); return;
+    setApp(`<div class="pg bus-pg">${_skel()}</div>`); await busRefresh(); return; // lag 10 Dec: placeholder rows, not a blank page
   }
   _busStartPoll();
   clearTimeout(BUS.undoTimer);
@@ -19375,6 +19375,8 @@ async function boot() {
   let token = null;
   try { token = localStorage.getItem('yap_token'); } catch (e) {} // F-33
   let meDown = false;
+  // lag 10 Dec: /settings (public) runs alongside /auth/me, not after it; its answer is only used below.
+  const settingsP = API.get('/settings').then((s) => ({ s }), (e) => ({ e }));
   if (token) {
     try {
       const user = await API.get('/auth/me');
@@ -19390,7 +19392,8 @@ async function boot() {
   // pre-auth too — fetch it regardless of login state, not just once signed in.
   let settingsFailed = false;
   // QA 23: only a server that answered with an error can mean an unfinished install. No answer = sign-in, with the kept settings.
-  try { S.settings = await API.get('/settings'); } catch (e) { S.settings = _settingsFallback(); settingsFailed = !!e.status; }
+  const sr = await settingsP;
+  if (sr.e) { S.settings = _settingsFallback(); settingsFailed = !!sr.e.status; } else S.settings = sr.s;
   if (!S.user && (settingsFailed || (S.settings && S.settings.needsAdmin))) S.page = 'setup';
   if (!settingsFailed && S.settings && S.settings.needsAdmin === false) _setupGenDrop(); // review F1: an admin exists
   if (S.settings && S.settings.ministryConfig) applyTheme(S.settings.ministryConfig);
@@ -19409,7 +19412,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v208';
+const BUILD = 'ysc-v209';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
