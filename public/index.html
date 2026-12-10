@@ -882,7 +882,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 /* L3 DS-X5/DS-Q6: the one status line, a dot and text. wait / send (dot pulses) / ok / bad (a button when it retries). */
 .st{display:inline-flex;align-items:center;gap:6px;font-size:var(--f-13);color:var(--ink-2);background:none;border:0;padding:0;font-family:inherit;text-align:left}
 .st::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
-.st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}
+.st-wait{color:var(--ink-3)}.st-send{color:var(--accent)}.st-ok{color:var(--ok)}.st-bad{color:var(--bad)}.st-warn{color:var(--warn)}
 .st-ok::before{content:"\2713";width:auto;height:auto;background:none;border-radius:0;font-weight:700;line-height:1} /* step 7 CI-Q3: landed = tick */
 .st-send::before{animation:st-pulse 1s ease-in-out infinite alternate}
 @keyframes st-pulse{from{opacity:.3}to{opacity:1}}
@@ -11742,8 +11742,8 @@ async function _busSend(method, path, body, extra) {
 // T10: admin-only header line, amber from 80 %, red from 100 % of the free 1,000.
 function _busRoutingLine(g) {
   if (!g || typeof g.routingUsed !== 'number') return '';
-  const n = g.routingUsed, col = n >= 1000 ? 'var(--bad)' : n >= 800 ? 'var(--warn)' : '';
-  return `<div class="ph-sub"${col ? ` style="color:${col}"` : ''}>Routing this month: ${esc(n.toLocaleString('en-AU'))} / 1,000 stops</div>`;
+  const n = g.routingUsed, cls = n >= 1000 ? ' st-bad' : n >= 800 ? ' st-warn' : '';
+  return `<div class="ph-sub${cls}">Routing this month: ${esc(n.toLocaleString('en-AU'))} / 1,000 stops</div>`;
 }
 // Concurrent callers share ONE fetch via BUS.loading (set synchronously before any await, so a
 // second call made in the same tick — or while the first is still pending — sees it and returns

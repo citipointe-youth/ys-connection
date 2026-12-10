@@ -135,7 +135,9 @@ export class GoogleRoutingProvider implements RoutingProvider {
     const resolved: ResolvedPlaces = new Map();
     return this.withBadPlaceIdRetry(signal, resolved, async () => {
       const body = optimizeToursBody(p, resolved);
-      await this.onSolvePost(body.model.shipments.length);
+      // Review I1: a failed usage write is logged and never fails a solve (the pre-check read stays fail-closed).
+      await this.onSolvePost(body.model.shipments.length)
+        .catch((e: unknown) => console.error('[routing] usage write failed:', e instanceof Error ? e.message : e));
       const res = await this.call(`https://routeoptimization.googleapis.com/v1/projects/${encodeURIComponent(this.cfg.projectId)}:optimizeTours`,
         { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) },
         signal, 'route optimisation');

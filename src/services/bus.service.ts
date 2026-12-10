@@ -305,8 +305,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
 
   async function cfg(): Promise<MinistryConfig> { return (await settingsRepo.getSettings()).ministryConfig; }
   const routingUsage: IRoutingUsageRepository = ext.routingUsage ?? { get: async () => 0, add: async () => {} };
-  /** T10: run before every routing.solve; throws ROUTING_LIMIT / ROUTING_LIMIT_CONFIRM (see routing-guard). */
-  const budget = (ctx: BusCtx, p: SolveProblem) => assertRoutingBudget(routingUsage, ctx.actor, !!ctx.routingOverride, shipmentsOf(p));
+  /** T10: run before every routing.solve; throws ROUTING_LIMIT / ROUTING_LIMIT_CONFIRM (see routing-guard). Only Google costs money:
+   *  the fake provider is never guarded. A failed usage read throws (fail-closed). */
+  const budget = async (ctx: BusCtx, shipments: number) => {
+    if (routing.name === 'google') await assertRoutingBudget(routingUsage, ctx.actor, !!ctx.routingOverride, shipments);
+  };
 
   // I4: once the real Google provider is live, a "fake:" place ID (only ever produced by the
   // dev/test fallback provider) must never be persisted — Google 400s on it with no clue why.
@@ -994,7 +997,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const problem = buildSingleProblem(mapped.map((x) => x.snapPlaceId!), startPlaceId,
       endPlaceOf(rv.endsAt, rv.endsPlaceId, b.churchPlaceId), leaveIso(run.serviceDate, b.leaveTime), b.targetRouteMin);
     // T10: over the monthly limit an implicit re-order keeps the current order, no error; My car Optimise (strict) says why.
-    try { await budget(ctx, problem); }
+    try { await budget(ctx, shipmentsOf(problem)); }
     catch (err) { if (strict) throw err; return true; }
     try {
       const res = await routing.solve(problem, routingDeadline());
@@ -1041,13 +1044,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
   const badPlaceCtxOf = (a: AnalysisSolve, churchPlaceId: string): BadPlaceContext => ({ riders: a.riders,
     cars: a.cars.map((car) => ({ name: car.name, endPlaceId: endPlaceOf(car.endsAt, car.endsPlaceId, churchPlaceId) })), churchPlaceId });
-  async function analysisSolve(ctx: BusCtx, c: MinistryConfig, run: BusRun, signal: AbortSignal): Promise<AnalysisSolve> {
+  // extraShipments (Try +N): the caller's own solve, checked together with this one so the pair cannot pass one at a time.
+  async function analysisSolve(ctx: BusCtx, c: MinistryConfig, run: BusRun, signal: AbortSignal, extraShipments = 0): Promise<AnalysisSolve> {
     const b = c.busMinistry;
     // M6: a Bus-settings change (church, leave time, target route length) doesn't bump the run
     // version, so without these in the key a warm instance would keep serving the old solve/map.
     const key = `${run.id}:${run.version}:${b.churchPlaceId}:${b.leaveTime}:${b.targetRouteMin}:${c.modules.busCharter}`; // I3: the charter switch decides which cars take part
     const cached = analysisCache.get(key);
-    if (cached) return cached;
+    if (cached) { await budget(ctx, extraShipments); return cached; }
     if (!b.churchPlaceId) throw new BadRequestError(NO_CHURCH);
     const cars = (await bus.listRunVehicles(run.id)).filter((v) => v.running && (c.modules.busCharter === 'on' || !isBus(v)));
     const riders = (await ridingOf(run.id)).filter((r) => r.snapPlaceId && r.runVehicleId && cars.some((v) => v.id === r.runVehicleId));
@@ -1059,7 +1063,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       stops: riders.map((r) => ({ point: { placeId: r.snapPlaceId! }, allowedVehicles: [cars.findIndex((v) => v.id === r.runVehicleId)], costs: [], optional: false })) };
     let result: SolveResult;
     const badPlaceCtx: BadPlaceContext = { riders, cars: cars.map((v) => ({ name: v.name, endPlaceId: endPlaceOf(v.endsAt, v.endsPlaceId, b.churchPlaceId) })), churchPlaceId: b.churchPlaceId };
-    await budget(ctx, problem);
+    await budget(ctx, shipmentsOf(problem) + extraShipments);
     try { result = problem.stops.length ? await routing.solve(problem, signal) : { routes: [], skipped: [] }; }
     catch (err) { throw routingFailedFor(err, ANALYSIS_FAILED, badPlaceCtx); }
     const entry: AnalysisSolve = { key, cars, riders, problem, result };
@@ -2041,7 +2045,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         if (!prep.problem.vehicles.length && !busRunning) throw new BadRequestError(prep.rvs.some((v) => v.running && v.locked)
           ? 'Every car is locked. Untick Lock on a car to Generate' : 'Turn on at least one car in Car setup');
         let result: SolveResult;
-        if (prep.problem.vehicles.length) await budget(ctx, prep.problem);
+        if (prep.problem.vehicles.length) await budget(ctx, shipmentsOf(prep.problem));
         try { result = prep.problem.stops.length && prep.problem.vehicles.length ? await routing.solve(prep.problem, signal) : { routes: [], skipped: [] }; }
         catch (err) {
           throw routingFailedFor(err, GENERATE_FAILED, { riders: prep.riders,
@@ -2329,10 +2333,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const problem: SolveProblem = { ...prep.problem, stops, vehicles: [...prep.problem.vehicles,
         ...Array.from({ length: v.count }, () => ({ start: church, end: church, capacity: capacityOf(v.seats, 2) }))] };
       let now: AnalysisSolve, extra: SolveResult;
-      await budget(ctx, problem);
       try {
-        [now, extra] = await Promise.all([analysisSolve(ctx, c, run, signal),
-          problem.stops.length ? routing.solve(problem, signal) : Promise.resolve<SolveResult>({ routes: [], skipped: [] })]);
+        // T10 review M2: the analysis (on a cache miss) and this what-if are checked as one sum, so they now run one after the other.
+        now = await analysisSolve(ctx, c, run, signal, shipmentsOf(problem));
+        extra = problem.stops.length ? await routing.solve(problem, signal) : { routes: [], skipped: [] };
       } catch (err) {
         if (err instanceof AppError) throw err;
         throw routingFailedFor(err, ANALYSIS_FAILED, { riders: prep.riders,

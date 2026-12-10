@@ -33,7 +33,7 @@ export function makeBusController(deps: { bus: BusService }) {
       const v = await b.getRun(ctxOf(r));
       if (r.ctx?.role !== 'admin') return v;
       const s = googleConfigStatus();
-      return { ...v, google: { ...s, text: googleStatusText(s), routingUsed: await b.routingUsed() } }; // T10: admin only
+      return { ...v, google: { ...s, text: googleStatusText(s), routingUsed: await b.routingUsed().catch(() => null) } }; // T10: admin only; a failed read hides the line, never the Bus screen
     },
     cars: (r: HttpRequest) => b.carsView(ctxOf(r)),
     version: (r: HttpRequest) => b.getVersion(ctxOf(r)),
