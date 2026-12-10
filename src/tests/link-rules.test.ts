@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
  nameFold, serviceDay,   brisbaneToday, addDays, weekdayOf, brisbaneHHMM, pickList, defaultService, lastMeetingDate, meetsWeekday, meetsTime, rosterPersonMatcher, dedupeKey,
-  LINK_CUTOFF_DAYS, LEASE_LOST_MS, applyOutcome, autoMatch, effectiveCheckState, dobFixes, genderFixes, gradeFixes, graduations, gradeGlitch, peopleFlowName, isConsentStep,
+  LINK_CUTOFF_DAYS, LEASE_LOST_MS, applyOutcome, autoMatch, effectiveCheckState, dobFixes, genderFixes, gradeFixes, graduations, gradeGlitch, peopleFlowName, peopleFlowNames, inQuietHours, isConsentStep,
 } from '../services/link-rules';
 import type { LinkServiceRow, OutboxRow, LinkRosterRow, ResultItem } from '../core/link-types';
 import { readLinkSyncToken } from '../config/env';
@@ -683,5 +683,45 @@ describe('E3: the New People flow by year (no hardcoded 2026)', () => {
     expect(isConsentStep(r(N(2026), 'Step 0 - wait'), N(2027))).toBe(false); // last year's flow after the changeover
     expect(isConsentStep(r(N(2027), 'Step 1 - text'), N(2027))).toBe(false);
     expect(isConsentStep(r(N(2026), 'Step 0'), null)).toBe(false);
+  });
+});
+
+describe('B2: last year\'s New People step 0 is a consent step too', () => {
+  const N = (y: number) => `Brisbane - Youth - New People ${y}`;
+  const BNP = 'Brisbane - Youth - New People';
+  const ALL = [N(2026), N(2027), 'Other 2026'];
+  it('peopleFlowNames = [current, last year]; nothing below the current year gives just the current', () => {
+    expect(peopleFlowNames(ALL, '2027-01-12', BNP)).toEqual([N(2027), N(2026)]);
+    expect(peopleFlowNames(ALL, '2026-12-11', BNP)).toEqual([N(2026)]); // 2027 made early: current is 2026, nothing below
+    expect(peopleFlowNames([N(2026)], '2027-01-12', BNP)).toEqual([N(2026)]); // January, 2027 not made yet
+    expect(peopleFlowNames(ALL, '2027-01-12', '')).toEqual([]);
+    expect(peopleFlowNames(['Other 2026'], '2027-01-12', BNP)).toEqual([]);
+    expect(peopleFlowNames([N(2025), `${N(2025)} old`, N(2026), N(2027)], '2027-01-12', BNP)).toEqual([N(2027), N(2026)]); // last = the year just below the current's
+    expect(peopleFlowNames([N(2025), `${N(2025)} old`, N(2027)], '2027-01-12', BNP)).toEqual([N(2027), N(2025)]); // same-year tie: the shortest name
+  });
+  it('isConsentStep takes a list: step 0 of either flow only; a string and null still work', () => {
+    const r = (flowName: string, stepName: string) => ({ flowName, stepName });
+    const two = [N(2027), N(2026)];
+    expect(isConsentStep(r(N(2026), 'Step 0 - wait'), two)).toBe(true);
+    expect(isConsentStep(r(N(2027), '0'), two)).toBe(true);
+    expect(isConsentStep(r(N(2026), 'Step 1 - text'), two)).toBe(false);
+    expect(isConsentStep(r('Other 2026', 'Step 0'), two)).toBe(false);
+    expect(isConsentStep(r(N(2026), 'Step 0'), [])).toBe(false);
+    expect(isConsentStep(r(N(2027), 'Step 0'), N(2027))).toBe(true);
+    expect(isConsentStep(r(N(2026), 'Step 0'), null)).toBe(false);
+  });
+});
+
+describe('B3: quiet hours 21:30 to 07:00 site time', () => {
+  const at = (iso: string) => new Date(iso);
+  it('inQuietHours: 21:29 no, 21:30 yes, 06:59 yes, 07:00 no (Brisbane = UTC+10); another zone follows its own clock', () => {
+    expect(inQuietHours(at('2026-12-11T11:29:00Z'), 'Australia/Brisbane')).toBe(false); // 21:29
+    expect(inQuietHours(at('2026-12-11T11:30:00Z'), 'Australia/Brisbane')).toBe(true);
+    expect(inQuietHours(at('2026-12-11T20:59:00Z'), 'Australia/Brisbane')).toBe(true); // 06:59
+    expect(inQuietHours(at('2026-12-11T21:00:00Z'), 'Australia/Brisbane')).toBe(false); // 07:00
+    expect(inQuietHours(at('2026-12-11T11:30:00Z'), 'Australia/Perth')).toBe(false); // 19:30 Perth
+    expect(inQuietHours(at('2026-12-11T13:30:00Z'), 'Australia/Perth')).toBe(true); // 21:30 Perth
+    expect(inQuietHours(at('2026-12-11T10:30:00Z'), 'Australia/Sydney')).toBe(true); // DST: 21:30 AEDT
+    expect(inQuietHours(at('2026-12-11T10:29:00Z'), 'Australia/Sydney')).toBe(false);
   });
 });

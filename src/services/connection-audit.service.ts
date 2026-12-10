@@ -185,7 +185,7 @@ export function makeConnectionAuditService(
       // joined on the audit's own personId only (n:/ambiguous rows get none). This year's New People row wins, else the first
       // row in flows() order. Read time only, never stored; filled BEFORE the DNC mask, so a DNC number is still nulled.
       const phoneOf = new Map<string, LinkFlowRow>();
-      for (const f of flows) if (f.personId && f.mobile && (!phoneOf.has(f.personId) || (f.flowName === people && phoneOf.get(f.personId)!.flowName !== people))) phoneOf.set(f.personId, f);
+      for (const f of flows) if (f.personId && f.mobile && (!phoneOf.has(f.personId) || (f.flowName === people[0] && phoneOf.get(f.personId)!.flowName !== people[0]))) phoneOf.set(f.personId, f);
       const filled = snap.students.map((s) => {
         const f = s.phone === null && s.personId ? phoneOf.get(s.personId) : undefined;
         return f ? { ...s, phone: f.mobile, phoneIsParent: f.mobileIsParent } : s;

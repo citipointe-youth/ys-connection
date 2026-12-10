@@ -4,7 +4,7 @@
 // non-admin/oversight login gets mobile / parentPhone stripped to null for a DNC student.
 import { isDnc } from '../core/link-contract';
 import { can, canAccessGrade, canSeeDncPhones, cohortScoped, type StructureScope } from './access-control';
-import { brisbaneToday, consentFriday, consentPending, isConsentStep, peopleFlowName } from './link-rules';
+import { brisbaneToday, consentFriday, consentPending, isConsentStep, peopleFlowNames } from './link-rules';
 import { nameKey } from './name-key';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
@@ -107,7 +107,7 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
       d.intake ? d.intake.rows('consent') : [], d.students ? d.students.findAll() : [], d.settings ? d.settings.getSettings() : null,
       d.newPeople ? d.newPeople.waitingStudentIds() : new Set<string>()]);
     const cfg = settings?.ministryConfig ?? MINISTRY_CONFIG_DEFAULTS, site = cfg.structure, t = new Date();
-    const people = peopleFlowName(flows.map((f) => f.flowName), brisbaneToday(t, site.timeZone), cfg.elvanto?.peopleFlowPrefix ?? '');
+    const people = peopleFlowNames(flows.map((f) => f.flowName), brisbaneToday(t, site.timeZone), cfg.elvanto?.peopleFlowPrefix ?? '');
     const byStudent = new Map(roster.filter((r) => r.studentId).map((r) => [r.studentId!, r]));
     const dncByKey = new Map(roster.filter((r) => isDnc(r.consent)).map((r) => [nameKey(r.firstName, r.lastName), r]));
     const namesakes = new Map<string, LinkRosterRow[]>(); // rev 30: unmatched roster rows by name key, any kind, active or not
