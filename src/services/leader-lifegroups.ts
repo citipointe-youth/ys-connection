@@ -26,10 +26,12 @@ export function buildLeaderLifegroups(input: {
   leaders: { id: string; name: string; gender: string | null; grades: number[] }[];
   /** Ids of the caller's scoped roster (scopedActive). */
   own: ReadonlySet<string>;
+  /** T11: when set (quad oversight), only these leaders are listed: own rows and visitors alike. */
+  allow?: ReadonlySet<string>;
   q: Quad | null;
   structure?: StructureScope;
 }): LgReply {
-  const { lifegroups, own, q, structure } = input;
+  const { lifegroups, own, q, structure, allow } = input;
   const leaderById = new Map(input.leaders.map((l) => [l.id, l]));
   const groupById = new Map(lifegroups.map((g) => [g.id, g]));
   const rows = input.rows.filter((r) => leaderById.has(r.leaderId) && groupById.has(r.lifegroupId));
@@ -41,8 +43,12 @@ export function buildLeaderLifegroups(input: {
     (byLeader.get(r.leaderId) ?? byLeader.set(r.leaderId, []).get(r.leaderId)!).push(r);
     (byGroup.get(r.lifegroupId) ?? byGroup.set(r.lifegroupId, []).get(r.lifegroupId)!).push(r);
   }
+  // T16: a group the leader attended 0 weeks this term (a stale roll entry) is no cell and no part of Overall or the streak;
+  // footers still count it. A leader who attended nothing anywhere keeps every group, so the misses still show.
   const stats = (lid: string) => {
-    const rs = byLeader.get(lid)!;
+    const all = byLeader.get(lid)!;
+    const went = new Set(all.filter((r) => r.attended).map((r) => r.lifegroupId));
+    const rs = went.size ? all.filter((r) => went.has(r.lifegroupId)) : all;
     const cellMap = new Map<string, { lifegroupId: string; met: number; attended: number }>();
     const weekAtt = new Map<string, boolean>(); // each week once, however many groups met
     for (const r of rs) {
@@ -68,15 +74,16 @@ export function buildLeaderLifegroups(input: {
   let leaderIds: string[], visitorIds = new Set<string>();
   let columns: { id: string; visiting: boolean }[];
   const attendedIn = (lid: string, gids: ReadonlySet<string>) => (byLeader.get(lid) ?? []).some((r) => r.attended && gids.has(r.lifegroupId));
+  const listed = (lid: string) => !allow || allow.has(lid);
   if (!q) {
-    leaderIds = [...byLeader.keys()];
+    leaderIds = [...byLeader.keys()].filter(listed);
     columns = [...byGroup.keys()].map((id) => ({ id, visiting: false }));
   } else {
     const groupCols = new Set(lifegroups.filter((g) => byGroup.has(g.id) && lifegroupQuads(g.name, structure).includes(q)).map((g) => g.id));
-    const ownIds = [...byLeader.keys()].filter((lid) => own.has(lid) && leaderQuads(leaderById.get(lid)!, structure).includes(q));
+    const ownIds = [...byLeader.keys()].filter((lid) => listed(lid) && own.has(lid) && leaderQuads(leaderById.get(lid)!, structure).includes(q));
     const ownSet = new Set(ownIds);
     // the pool is NOT narrowed by scope: for quad oversight every visitor is out of scope by definition
-    const visitors = [...byLeader.keys()].filter((lid) => !ownSet.has(lid) && attendedIn(lid, groupCols));
+    const visitors = [...byLeader.keys()].filter((lid) => listed(lid) && !ownSet.has(lid) && attendedIn(lid, groupCols));
     visitorIds = new Set(visitors);
     leaderIds = [...ownIds, ...visitors];
     const visited = new Set<string>();
