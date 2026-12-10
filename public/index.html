@@ -18785,7 +18785,7 @@ async function busMove(riderId, runVehicleId) {
   try {
     const res = await _busSend('POST', '/bus/riders/' + riderId + '/move', { runVehicleId });
     _busClearRouteMin(oldId, runVehicleId); closeModal();
-    if (res && res.reordered === false) toast("Moved. Google could not be reached, so the route was not re-optimised. Use Optimise in Edit stops.");
+    if (res && res.reordered === false) toast(res.reorderLimit ? 'Moved. Route not re-optimised: monthly routing limit reached.' : "Moved. Google could not be reached, so the route was not re-optimised. Use Optimise in Edit stops.");
   } catch (e) { toastErr(e.message); }
 }
 

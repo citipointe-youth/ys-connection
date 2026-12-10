@@ -16,16 +16,17 @@ async function guarded(used: number, name: 'google' | 'fake' = 'google') {
   if (used) await usage.add(thisMonth(), used);
   const { provider, calls } = recordingRouting();
   // Only Google is guarded, but a 'google' name refuses the fixture's fake: place ids, so riders are added as 'fake'.
-  const p = { ...provider, name: 'fake' as 'google' | 'fake' };
+  const signals: AbortSignal[] = [];
+  const p = { ...provider, name: 'fake' as 'google' | 'fake', solve: (pr: SolveProblem, s: AbortSignal) => { signals.push(s); return provider.solve(pr, s); } };
   const f = await busFixture({ routing: p, routingUsage: usage });
   const rider = async (id: string) => { p.name = 'fake'; try { return await f.rider(id); } finally { p.name = name; } };
   const rv = await f.car('Van A', 8, ['L1', 'L2']);
   const a = await rider('s1'), b = await rider('s2');
   await f.svc.moveRider(f.admin, a.id, { runVehicleId: rv });
   await f.svc.moveRider(f.admin, b.id, { runVehicleId: rv });
-  calls.solve.length = 0;
+  calls.solve.length = 0; signals.length = 0;
   const as = (role: string, override = false): BusCtx => ({ ...f.admin, actor: { ...f.admin.actor, id: 'u-' + role, role } as BusCtx['actor'], routingOverride: override });
-  return { f, usage, calls, rv, a, b, as, rider };
+  return { f, usage, calls, rv, a, b, as, rider, signals };
 }
 
 describe('brisbaneMonth', () => {
@@ -91,14 +92,14 @@ describe('monthly routing guard (bus service)', () => {
     const c = await rider('s3');
     const before = (await f.svc.getRun(f.admin)).riders.filter((r) => r.runVehicleId === rv).map((r) => [r.id, r.stopOrder]);
     const moved = await f.svc.moveRider(as('oversight'), c.id, { runVehicleId: rv });
-    expect(moved).toMatchObject({ runVehicleId: rv, reordered: true });
+    expect(moved).toMatchObject({ runVehicleId: rv, reordered: false, reorderLimit: true }); // the SPA says the route was not re-optimised
     expect(calls.solve).toHaveLength(0);
     const after = (await f.svc.getRun(f.admin)).riders.filter((r) => r.runVehicleId === rv);
     for (const [id, order] of before) expect(after.find((r) => r.id === id)!.stopOrder).toBe(order);
     expect(after.find((r) => r.id === c.id)!.stopOrder).toBe(3); // appended last
     // the admin's implicit re-order is not a confirm either
     const d = await rider('s4');
-    await expect(f.svc.moveRider(f.admin, d.id, { runVehicleId: rv })).resolves.toMatchObject({ reordered: true });
+    await expect(f.svc.moveRider(f.admin, d.id, { runVehicleId: rv })).resolves.toMatchObject({ reordered: false, reorderLimit: true });
   });
 });
 
@@ -139,6 +140,14 @@ describe('monthly routing guard: review fixes', () => {
     const { f, calls, as } = await guarded(ROUTING_FREE_SHIPMENTS - 3);
     await expect(f.svc.extraCars(as('oversight'), { count: 1, seats: 4 })).rejects.toMatchObject({ code: 'ROUTING_LIMIT' });
     expect(calls.solve).toHaveLength(0);
+  });
+
+  it('Try +N: the analysis solve and the what-if each get their own deadline', async () => {
+    const { f, calls, as, signals } = await guarded(0);
+    await f.svc.extraCars(as('oversight'), { count: 1, seats: 4 });
+    expect(calls.solve).toHaveLength(2);
+    expect(signals).toHaveLength(2);
+    expect(signals[0]).not.toBe(signals[1]);
   });
 
   it('Try +N with a cached analysis still checks its own what-if', async () => {

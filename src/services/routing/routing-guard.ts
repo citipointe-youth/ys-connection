@@ -18,7 +18,7 @@ export const shipmentsOf = (p: SolveProblem): number => p.stops.filter((s) => s.
 /** Throws when this solve would take the month past the free tier. Non-admin: blocked (ROUTING_LIMIT, 429).
  *  Admin without the per-request override: ROUTING_LIMIT_CONFIRM (409), which the SPA turns into a confirm + retry.
  *  ponytail: check-then-count is not one transaction, so two solves racing at the edge can overshoot by one request. */
-export async function assertRoutingBudget(usage: IRoutingUsageRepository, actor: Actor, override: boolean, shipments: number, now = new Date()): Promise<void> {
+export async function assertRoutingBudget(usage: Pick<IRoutingUsageRepository, 'get'>, actor: Actor, override: boolean, shipments: number, now = new Date()): Promise<void> {
   if (!shipments) return;
   const used = await usage.get(brisbaneMonth(now));
   if (used + shipments <= ROUTING_FREE_SHIPMENTS) return;

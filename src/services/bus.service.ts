@@ -60,7 +60,7 @@ export interface BusService {
   /** `skipped`: riders already in another car/bus on that night — named back, never moved (review B). */
   saveOwnCar(ctx: BusCtx, input: unknown): Promise<BusRunVehicleView & { skipped: { name: string; car: string }[] }>;
   removeOwnCar(ctx: BusCtx, ownerLeaderId?: string | null): Promise<void>;
-  moveRider(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView & { reordered: boolean }>;
+  moveRider(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView & { reordered: boolean; reorderLimit?: boolean }>;
   setDropped(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView>;
   /** L7 G2-12: free text "dropped elsewhere" for that night; no address row, snapAddress unchanged. */
   setElsewhere(ctx: BusCtx, riderId: string, input: unknown): Promise<BusRiderView>;
@@ -304,7 +304,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   dnc: Dnc = makeDnc(), ext: BusServiceExt = {}): BusService { // R1: optional; absent = nobody is DNC
 
   async function cfg(): Promise<MinistryConfig> { return (await settingsRepo.getSettings()).ministryConfig; }
-  const routingUsage: IRoutingUsageRepository = ext.routingUsage ?? { get: async () => 0, add: async () => {} };
+  const routingUsage: Pick<IRoutingUsageRepository, 'get'> = ext.routingUsage ?? { get: async () => 0 };
   /** T10: run before every routing.solve; throws ROUTING_LIMIT / ROUTING_LIMIT_CONFIRM (see routing-guard). Only Google costs money:
    *  the fake provider is never guarded. A failed usage read throws (fail-closed). */
   const budget = async (ctx: BusCtx, shipments: number) => {
@@ -981,7 +981,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
 
   /** Single-car solve for one car's stop order (Move, own car). No church pin / Google down → keep the current order. */
-  async function reorderCar(ctx: BusCtx, c: MinistryConfig, run: BusRun, rv: BusRunVehicle, strict = false): Promise<boolean> {
+  async function reorderCar(ctx: BusCtx, c: MinistryConfig, run: BusRun, rv: BusRunVehicle, strict = false): Promise<boolean | 'limit'> {
     if (isBus(rv)) return true; // BUS-2: one drop-off, nothing to order
     const b = c.busMinistry;
     const all = (await ridingOf(run.id)).filter((x) => x.runVehicleId === rv.id)
@@ -998,7 +998,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       endPlaceOf(rv.endsAt, rv.endsPlaceId, b.churchPlaceId), leaveIso(run.serviceDate, b.leaveTime), b.targetRouteMin);
     // T10: over the monthly limit an implicit re-order keeps the current order, no error; My car Optimise (strict) says why.
     try { await budget(ctx, shipmentsOf(problem)); }
-    catch (err) { if (strict) throw err; return true; }
+    catch (err) { if (strict) throw err; return 'limit'; } // blocked: the order stays, and the caller says why
     try {
       const res = await routing.solve(problem, routingDeadline());
       const order = res.routes[0]?.stops ?? [];
@@ -1500,7 +1500,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run);
       const rv = (await bus.listRunVehicles(run.id)).find((x) => x.running && (x.ownerLeaderId === me || x.leaderIds.includes(me)));
       if (!rv) throw new NotFoundError('Car not found');
-      const optimised = await reorderCar(ctx, c, run, rv, true);
+      const optimised = (await reorderCar(ctx, c, run, rv, true)) === true;
       await touch(ctx, run);
       return { ...(await vehicleViews(run.id)).find((x) => x.id === rv.id)!, optimised };
     },
@@ -1550,11 +1550,11 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (inCar.length >= capacityOf(rv.seats, activeLeaderCount)) throw new BadRequestError(`${rv.name} is full`);
       const maxStop = Math.max(0, ...inCar.map((x) => x.stopOrder ?? 0));
       const saved = await bus.saveRunRider({ ...cur, runVehicleId: rv.id, stopOrder: maxStop + 1, pinned: true });
-      const reordered = await reorderCar(ctx, c, run, rv); // R1 appended last; R2 re-orders with a single-car solve (falls back to appended)
+      const re = await reorderCar(ctx, c, run, rv); // R1 appended last; R2 re-orders with a single-car solve (falls back to appended)
       await bus.setUndo(run.id, null, null); // I2: see above
       await touch(ctx, run);
       const fresh = (await bus.getRunRider(saved.id)) ?? saved;
-      return { ...await riderOut(ctx, c, fresh), reordered };
+      return { ...await riderOut(ctx, c, fresh), reordered: re === true, ...(re === 'limit' ? { reorderLimit: true } : {}) };
     },
     async consentStatus(ctx) {
       const c = await gateConsent(ctx, 'bus:use');
@@ -2310,7 +2310,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const v = parseIn(ExtraCarsIn, input);
       if (!c.busMinistry.churchPlaceId) throw new BadRequestError(NO_CHURCH);
       const run = await ensureRun(ctx, c);
-      const signal = routingDeadline();
       const prep = await prepareFleet(c, run, 'all');
       const church = { placeId: c.busMinistry.churchPlaceId };
       // Task 7 follow-up (owner): buildFleetProblem already hard-restricted a non-fixed girl's
@@ -2335,8 +2334,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       let now: AnalysisSolve, extra: SolveResult;
       try {
         // T10 review M2: the analysis (on a cache miss) and this what-if are checked as one sum, so they now run one after the other.
-        now = await analysisSolve(ctx, c, run, signal, shipmentsOf(problem));
-        extra = problem.stops.length ? await routing.solve(problem, signal) : { routes: [], skipped: [] };
+        now = await analysisSolve(ctx, c, run, routingDeadline(), shipmentsOf(problem));
+        extra = problem.stops.length ? await routing.solve(problem, routingDeadline()) : { routes: [], skipped: [] }; // each solve its own deadline
       } catch (err) {
         if (err instanceof AppError) throw err;
         throw routingFailedFor(err, ANALYSIS_FAILED, { riders: prep.riders,
