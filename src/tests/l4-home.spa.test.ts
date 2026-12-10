@@ -60,10 +60,10 @@ describe('L4 T11 calm Home', () => {
   it('admin Follow Up last', () => {
     const tail = HOME.slice(HOME.lastIndexOf('// HC-?8 A'));
     expect(tail).toContain('if (!quad) body += followup;');
-    expect(HOME.indexOf('if (!quad) body += followup;')).toBeGreaterThan(HOME.indexOf('by group</div>'));
+    expect(HOME.indexOf('if (!quad) body += followup;')).toBeGreaterThan(HOME.indexOf('by quad</div>'));
   });
   it('admin, grade 10 picked: group tile weekly comes from the grade-10 students; whole-group lifegroups hide (review-L4 #4)', () => {
-    const grp = HOME.slice(HOME.indexOf("' by group</div><div style=\"display:grid"), HOME.indexOf('// HC-?8 A'));
+    const grp = HOME.slice(HOME.indexOf("' by quad</div><div style=\"display:grid"), HOME.indexOf('// HC-?8 A'));
     expect(grp).toContain('if (gs && !qStud.length) continue;');
     expect(grp).toContain('gs ? _hGradeSvcAvg(qStud) : _hQuadAvg(trends, q.quad)');
     expect(grp).toContain('if (lifegroupsOn && lgStats && !gs)');
