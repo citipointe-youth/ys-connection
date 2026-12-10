@@ -5048,9 +5048,16 @@ function _hGradeMini(label, studs, avgWk) {
     </div>
   </div>`;
 }
+// T2: a quad's lifegroups as one flat list: short name, "seen · weekly" (grades in the quad's order).
+function _hLgFlatRows(q, grades) {
+  const lgs = [];
+  for (const gr of grades) { const g = (q.grades || []).find(x => x.grade === gr); if (g) for (const lg of (g.lifegroups || [])) lgs.push(lg); }
+  if (!lgs.length) return `<div style="padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-12);color:var(--ink-3)">No lifegroups ran this term</div>`;
+  return lgs.map(lg => `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:0;font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${esc(lgDisplayName(lg.name))}</div><span style="font-size:var(--f-12);color:var(--ink-2);white-space:nowrap">${lg.current.uniqueAttenders} seen · ${lg.current.avgPerWeek} weekly</span></div>`).join('');
+}
 function _hAttTile(label, studs, avgWk, opts) {
   opts = opts || {};
-  const svcUniq = studs.filter(s => s.svcAttended > 0).length;
+  const svcUniq = opts.seen != null ? opts.seen : studs.filter(s => s.svcAttended > 0).length; // T2: the lifegroup tiles pass their own Seen
   const grpUniq = studs.filter(s => s.grpAttended > 0).length;
   // Group average = individuals from this scope attending a lifegroup each week
   // (weekly), supplied from /lifegroups/stats; falls back to 0 if absent.
@@ -5058,23 +5065,23 @@ function _hAttTile(label, studs, avgWk, opts) {
   const drop = !!opts.dropId;
   const borderStyle = opts.borderColor ? `--qc:${opts.borderColor};` : '';   // L3 DS-Q9: the quad colour is the title dot, not a stripe
   const chev = drop ? `<span class="drop-chev" style="display:inline-block;color:var(--ink-2);font-weight:800">›</span>` : '';
-  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
+  const inner = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">${chev}<div class="qcard-title" style="font-size:var(--f-13);font-weight:700;color:var(--ink-2)">${label}</div></div>`
     + `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center${opts.hideLifegroupRow ? '' : ';margin-bottom:3px'}">
-    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('service')}</div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${svcUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
-    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${avgWk}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
+    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);min-width:64px">${esc(opts.rowLabel || L('service'))}</div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${svcUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
+    <div style="text-align:center;background:var(--surface-2);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${avgWk}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
   </div>`
     + (opts.hideLifegroupRow ? '' : `<div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center">
     <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);width:64px">${L('smallGroupPlural')}</div>
-    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${grpUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
-    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:3px 2px"><div style="font-family:var(--font-display);font-size:var(--f-15);font-weight:700">${grpAvg}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${grpUniq}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Seen</div></div>
+    <div style="text-align:center;background:var(--accent-tint);border-radius:4px;padding:1px 2px"><div style="font-family:var(--font-display);font-size:var(--f-13);font-weight:700">${grpAvg}</div><div style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Weekly</div></div>
   </div>`);
   if (drop) {
-    return `<div class="qcard drop" id="${opts.dropId}" style="padding:11px;${borderStyle}">`
+    return `<div class="qcard drop" id="${opts.dropId}" style="padding:7px 9px;${borderStyle}">`
       + `<div class="drop-head" style="cursor:pointer" onclick="_drop('${opts.dropId}')">${inner}</div>`
-      + `<div class="drop-body" style="margin-top:8px">${opts.gradeRows || ''}</div></div>`;
+      + `<div class="drop-body" style="margin-top:6px">${opts.gradeRows || ''}</div></div>`;
   }
-  return `<div class="qcard" style="padding:11px;${borderStyle}">${inner}</div>`;
+  return `<div class="qcard" style="padding:7px 9px;${borderStyle}">${inner}</div>`;
 }
 
 // /connections is only needed by the admin/oversight "Connection by Grade" bars
@@ -5457,7 +5464,7 @@ async function _renderHomeInner(stale, fromCache) {
     // Youth by group: tap a group for its per-grade rows (youth only; lifegroups have their own section below).
     const vq = (stats.byQuad || []).filter(q => q.totalStudents > 0);
     if (vq.length) {
-      body += '<div class="sh">' + L('service') + ' by group</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
+      body += '<div class="sh">' + L('service') + ' by quad</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
       for (const q of vq) {
         const qStud = sc.filter(s => s.quad === q.quad);
         if (gs && !qStud.length) continue; // review-L4 #4: a grade pick shows only the groups that hold it
@@ -5473,20 +5480,11 @@ async function _renderHomeInner(stale, fromCache) {
     if (lifegroupsOn && lgStats && !gs) { // review-L4 #4: byQuad is whole-group, so it hides while a grade is picked
       const quads = (lgStats.byQuad || []).filter(q => q.current.uniqueAttenders > 0 || q.current.members > 0);
       if (quads.length) {
-        body += '<div class="sh">' + L('smallGroupPlural') + ' by group</div><div style="margin-bottom:16px">';
+        body += '<div class="sh">' + L('smallGroupPlural') + ' by quad</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">';
         for (const q of quads) {
-          const qid = 'hlq-' + q.quad;
-          body += `<div class="card drop" id="${qid}" style="margin-bottom:8px;padding:11px">
-            <div class="drop-head" style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="_drop('${qid}')">
-              <span class="drop-chev" style="font-size:var(--f-12);color:var(--ink-3);font-weight:800">›</span>
-              <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(quadLabel(q.quad))}</div>
-              <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">${q.current.uniqueAttenders} seen · ${q.current.avgPerWeek} weekly</span>
-            </div><div class="drop-body">`;
-          for (const gr of _hQuadGrades(q.quad)) {
-            const g = (q.grades || []).find(x => x.grade === gr);
-            if (g) body += _lgGradeBlock(g, false, _gsfx(quadGender(q.quad)), 'hlqg-' + q.quad + '-' + gr);
-          }
-          body += '</div></div>';
+          // T2: the quad's lifegroups as ONE flat list (short names), grade order.
+          const rows = _hLgFlatRows(q, _hQuadGrades(q.quad));
+          body += _hAttTile(quadLabel(q.quad), [], q.current.avgPerWeek, { dropId: 'hlq-' + q.quad, gradeRows: rows, hideLifegroupRow: true, seen: q.current.uniqueAttenders, rowLabel: L('smallGroupPlural'), borderColor: quadGender(q.quad) === 'female' ? 'var(--girl)' : null });
         }
         body += '</div>';
       }
@@ -7496,24 +7494,7 @@ function _lgGroupRow(lg, showPrev) {
     ${showPrev ? _lgPrevBits(lg.previous) : ''}
   </div>`;
 }
-// A grade block as a pre-rendered collapsible (.drop). `id` must be unique on the
-// page; the lifegroups are rendered hidden and toggled in-DOM (no re-render).
-function _lgGradeBlock(g, showPrev, gsfx, id) {
-  gsfx = gsfx || '';
-  let h = `<div class="drop" id="${id}">
-    <div class="drop-head row" style="cursor:pointer;padding:7px 0;border-top:1px solid var(--line)" onclick="_drop('${id}')">
-      <span class="drop-chev" style="font-size:var(--f-12)">›</span>
-      <div style="flex:1;font-size:var(--f-13);font-weight:700">${esc(_gradeWord())} ${g.grade}${gsfx}</div>
-      <span style="font-size:var(--f-12);color:var(--ink-2)">${g.current.uniqueAttenders} seen · ${g.current.avgPerWeek} weekly</span>
-    </div>`;
-  if (showPrev && (g.previous.uniqueAttenders > 0 || g.previous.members > 0)) h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:0 0 4px 20px">prev term: ${g.previous.uniqueAttenders} seen · ${g.previous.avgPerWeek} weekly</div>`;
-  h += `<div class="drop-body">`;
-  if (g.lifegroups && g.lifegroups.length) for (const lg of g.lifegroups) h += _lgGroupRow(lg, showPrev);
-  else h += `<div style="font-size:var(--f-12);color:var(--ink-3);padding:4px 0 6px 20px">No lifegroups ran this term</div>`;
-  h += `</div></div>`;
-  return h;
-}
-// Same content as _lgGradeBlock but WITHOUT its own collapsible wrapper — for
+// One grade's lifegroups with no collapsible wrapper — for
 // nesting a grade's lifegroups directly inside an already-collapsible parent
 // (e.g. Trends' per-quad drop) so opening the parent goes straight to the
 // lifegroups instead of requiring a second click on a nested grade drop.
@@ -7690,7 +7671,7 @@ async function renderTrends() {
       }
     } else {
       // Oversight / admin: collapsible quad cards (current + previous term)
-      body += `<div class="sh">By Group</div>`;
+      body += `<div class="sh">By Quad</div>`;
       for (const q of byQuad) {
         if (!q.count) continue;
         const ql = students.filter(s => s.quad === q.quad);
@@ -7764,7 +7745,7 @@ async function renderTrends() {
       }
       body += '</div>';
 
-        body += `<div class="sh">By Group</div>`;
+        body += `<div class="sh">By Quad</div>`;
         const quads = (lgStats.byQuad || []);
         for (const q of quads) {
           const qid = 'tlq-' + q.quad;
