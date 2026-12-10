@@ -91,7 +91,7 @@ describe('fix round 1', () => {
   // Admin health round (10 Dec 2026): a Needs you row on Is it working? ("Drop home forms not matched"), the list in its sheet (#bus-unm).
   it('Admin carries the unmatched forms, filled from the status, admin page only', () => {
     const html = loadIndexHtml();
-    expect(html).toContain("unm: 'bus-unm'"); expect(html).toContain("_modOn('busConsentForm')) _busUnmatchedLoad()");
+    expect(html).toContain("unm: ['Drop home forms not matched', 'bus-unm']"); expect(html).toContain("_modOn('busConsentForm')) _busUnmatchedLoad()");
     expect(html).toContain("'Drop home forms not matched'");
     const { _busUnmatchedLoad, el, _aw } = loadFns(['_busUnmatchedLoad', '_unmPaint'], "const esc = (s) => String(s).replace(/</g, '&lt;'); const fmtDay = () => '1 Dec'; const el = { innerHTML: '' }; const document = { getElementById: () => el }; const _busGet = async () => ({ unmatched: [{ name: '<i>Zed', submittedAt: 'x' }] }); const _aw = { unm: null }; function _awPaint() {}", ['_busUnmatchedLoad', 'el', '_aw']);
     return _busUnmatchedLoad().then(() => { expect(_aw.unm).toHaveLength(1); expect(el.innerHTML).toContain('&lt;i>Zed · 1 Dec'); });
