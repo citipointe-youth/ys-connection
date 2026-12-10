@@ -201,3 +201,33 @@ describe('3 Dec: Decline is for the student, every open row on screen', () => {
     expect(marks(calls)).toEqual([['intake', '2026-10-16', P(1), 'decline']]);
   });
 });
+
+describe('B1: the Decline toast says what was cancelled (one toast per tap)', () => {
+  const withCounts = (c: number, f: number) => (items: any[]) => items.map((i) => ({ kind: 'action', id: i.id, outcome: 'saved', cancelled: c, inFlight: f }));
+  it('cancelled saves and texts are counted, with where Undo is', async () => {
+    const { F, calls } = env(hub([row()]), { post: withCounts(2, 0) });
+    await F._hubMarkRow('intake', '2026-10-16', P(1), 'decline');
+    expect(calls.toasts).toEqual(['Declined. Cancelled 2 waiting saves and texts. Undo is under the Declined chip.']);
+  });
+  it('one cancelled = singular; one already being sent cannot be stopped', async () => {
+    const a = env(hub([row()]), { post: withCounts(1, 0) });
+    await a.F._hubMarkRow('intake', '2026-10-16', P(1), 'decline');
+    expect(a.calls.toasts).toEqual(['Declined. Cancelled 1 waiting save or text. Undo is under the Declined chip.']);
+    const b = env(hub([row()]), { post: withCounts(0, 1) });
+    await b.F._hubMarkRow('intake', '2026-10-16', P(1), 'decline');
+    expect(b.calls.toasts).toEqual(['Declined. 1 is already being sent and cannot be stopped from here. Undo is under the Declined chip.']);
+  });
+  it('nothing waiting keeps the old line', async () => {
+    const { F, calls } = env(hub([row()]), { post: withCounts(0, 0) });
+    await F._hubMarkRow('intake', '2026-10-16', P(1), 'decline');
+    expect(calls.toasts).toEqual(['Declined. Undo is under the Declined chip.']);
+  });
+  it("Decline for a person's two rows: counts summed, ONE toast", async () => {
+    const two = { hub: { lists: {
+      'intake|2026-11-27': { date: '2026-11-27', rows: [row({ key: P(9), personId: P(1) })] },
+      'consent|2026-11-21': { date: '2026-11-21', rows: [row({ key: P(1), personId: P(1) })] } }, flows: [] }, hubQ: '', fixes: {} };
+    const { F, calls } = env(two, { post: withCounts(1, 1) });
+    await F._hubDeclAsk('intake', '2026-11-27', P(9), 'Ava Sample');
+    expect(calls.toasts).toEqual(['Declined. Cancelled 2 waiting saves and texts. 2 are already being sent and cannot be stopped from here. Undo is under the Declined chip.']);
+  });
+});
