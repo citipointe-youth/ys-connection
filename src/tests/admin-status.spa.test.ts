@@ -11,7 +11,7 @@ const ahead = (ms: number) => new Date(NOW + ms).toISOString();
 const src = loadIndexHtml();
 const CONSTS = src.match(/^const _ahStatusConsts = .*$/m)![0];
 const NAMES = ['_ahRows', '_awHtml', '_ncGroups', '_elVisible', '_attnCounts', '_lkDay', '_lkSeen', '_lkTime', '_lkAt', 'fmtDay', '_lkOfflineSince', '_laRelTime', '_laFmtBrisbane', 'esc'];
-const env = (role = 'admin') => loadFns(NAMES, `var S = { user: ${role === 'none' ? 'null' : `{ role: '${role}' }`} };\nconst LK_OFFLINE_MS = 15 * 60000;\n${CONSTS}`);
+const env = (role = 'admin') => loadFns(NAMES, `var S = { user: ${role === 'none' ? 'null' : `{ role: '${role}' }`} };\nconst LK_OFFLINE_MS = 15 * 60000;\n${src.match(/^const EL_SETUP = .*$/m)![0]}\n${CONSTS}`);
 const health = (st: any) => env()._ahRows(st, NOW) as { rows: { s: string; label: string; text: string; short: string }[]; seen: boolean };
 const hrow = (st: any, label: string) => health(st).rows.find((r) => r.label === label);
 const SETUP_OK = { checks: [{ id: 'db', state: 'ok' }] };
@@ -228,6 +228,17 @@ describe('guards and wiring', () => {
     expect(m(ahead(FUTURE_SKEW_MS)).s).toBe('bad');
     expect(m(ago(D), ahead(FUTURE_SKEW_MS + 1)).s).toBe('off');
     expect(hrow(stOf({ health: { ...GOOD, digest: { at: ahead(FUTURE_SKEW_MS + 1), outcome: 'failed', code: null } } }), 'Tuesday digest')).toBeUndefined();
+  });
+  it('seam review: only Retry-fixed form errors fold into New people not sent; a setting fault counts once; a failed status read says so', () => {
+    const err = (code: string) => ({ code, tier: 'now', line1: code + ' line', lastSeen: ago(H) });
+    const p = page({ unsent: [{}], errs: [err('STUDENT_FORM_FAILED'), err('ELVANTO_FORM_CHANGED'), err('PARENT_FORM_UNCONFIRMED')] });
+    expect(p).not.toContain('STUDENT_FORM_FAILED line');
+    expect(p).toContain('ELVANTO_FORM_CHANGED line');
+    expect(p).toContain('PARENT_FORM_UNCONFIRMED line');
+    const fix = { checks: [{ id: 'sessionSecret', state: 'fix' }] };
+    expect(headline(page({ setup: fix, errs: [err('SETUP_INCOMPLETE')] }))).toBe('1 problem');
+    expect(headline(page({ errs: [err('SETUP_INCOMPLETE')] }))).toBe('1 problem');
+    expect(headline(page({ st: null, stErr: 'x' }))).toBe("Can't tell. Some checks didn't load.");
   });
   it('review fix: unloaded or failed data never reads All good', () => {
     expect(headline(page({ st: null }))).toBe('Checking…');

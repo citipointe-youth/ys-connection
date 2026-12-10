@@ -37,7 +37,7 @@ const UNCLEAR_FIX = "Check it in Elvanto, then tap It's in Elvanto or Not in Elv
 const RECHECK_FIX = "Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again there.";
 // Y6a: steps only the person who built the setup can do end with this.
 const TELL = ' Tell the person who set up the console.';
-const CHECK_FORMS = 'Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from Admin > Is it working?.';
+const CHECK_FORMS = 'Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from New people not sent.';
 
 export const TEXT: Record<string, Entry> = {
   // 6.1 Server and New person forms
