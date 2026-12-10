@@ -26,3 +26,4 @@ export { SupabaseNoticeRepository, SupabaseNoticePushRepository, SupabaseAlertSe
 export { SupabaseIdCheckRepository } from './supabase.id-checks';
 export { SupabaseNightSummaryRepository } from './supabase.night-summary';
 export { SupabaseAutoRunRepository } from './supabase.auto-run';
+export { SupabaseRoutingUsageRepository } from './supabase.routing-usage';

@@ -8,6 +8,8 @@ import { brisbaneToday, effectiveCheckState, serviceDay } from './link-rules';
 import { newest } from './console-health';
 import { canTake, aloneAfter, fillSeats, isFillTarget, autoFillPool, buildFleetProblem, buildSingleProblem, endPlaceOf, leaveIso, placementsFrom, skipPairs, detours, type FleetCar } from './bus-plan';
 import { FakeRoutingProvider } from './routing/fake-routing-provider';
+import { assertRoutingBudget, brisbaneMonth, shipmentsOf } from './routing/routing-guard';
+import type { IRoutingUsageRepository } from '../repositories/interfaces/routing-usage.repository';
 import { routingDeadline, RoutingError, type RoutingProvider, type PlaceSuggestion, type PlaceAddress, type SolveProblem, type SolveResult,
   type MapImage, type MapMarker, type MapPath } from './routing/routing-provider';
 import { decodePolyline, thinPolyline } from './routing/polyline';
@@ -25,7 +27,9 @@ import type { BusRun, BusRunRider, BusRunVehicle, BusRunVehicleWrite, BusRunVehi
   BusConsentView, BusAnalysisView, BusExtraCarsView, BusExtraCarsCar, BusPastRiderView, BusHistoryView, BusHistoryNight, BusHistoryRide, VehicleKind, BusWarning, BusCarLogView, BusMyLogsView, BusSuggestView, BusSuggestMove } from '../core/entities/bus';
 
 // tripDate (BUS-1): optional ?date= for the own-car / my-car endpoints (Trip logging); see tripRunIfAny.
-export interface BusCtx { actor: Actor; asLeaderId: string | null; localNow: string; tripDate?: string | null }
+export interface BusCtx { actor: Actor; asLeaderId: string | null; localNow: string; tripDate?: string | null;
+  /** T10: admin only; this one request may go past the monthly free routing limit (the SPA asks first). */
+  routingOverride?: boolean }
 
 /** Read-only All cars view (October rework C). Allow-listed fields only: no ids, streets, phones or consent. */
 export interface BusCarsView {
@@ -89,6 +93,8 @@ export interface BusService {
   suggest(ctx: BusCtx): Promise<BusSuggestView>;
   extraCars(ctx: BusCtx, input: unknown): Promise<BusExtraCarsView>;
   analysisMap(ctx: BusCtx): Promise<MapImage>;
+  /** T10: Google Route Optimization shipments counted this Brisbane month (admin header line). */
+  routingUsed(): Promise<number>;
   pastRunMap(ctx: BusCtx, runId: string): Promise<MapImage>;
   // Bus consent via the Elvanto form (spec 2026-10-22 §5.4/§5.6).
   consentStatus(ctx: BusCtx): Promise<BusConsentStatus>;
@@ -108,7 +114,8 @@ export interface BusConsentStatus { year: number; lastChecked: string; lastNew: 
 /** F4 (pre-flight): structural, so this lane needs no NewYouthService type; Task 10 wires the real one. */
 export type BusConsentSender = { sendBusConsent(actor: Actor, input: unknown): Promise<{ result: 'sent' | 'failed' | 'unconfirmed' | 'skipped';
   dropoff: string | null; queued?: boolean; repeat?: boolean }> };
-export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles' | 'roster' | 'services' | 'mirrorState'>; newYouth?: BusConsentSender }
+export interface BusServiceExt { link?: Pick<ILinkRepository, 'insertAction' | 'listActions' | 'cancelPending' | 'listConsoles' | 'roster' | 'services' | 'mirrorState'>; newYouth?: BusConsentSender;
+  routingUsage?: IRoutingUsageRepository } // T10: absent = nothing counted, never blocked
 type ConsentFn = (who: { studentId: string | null; guestId: string | null }, at?: Pick<BusRunRider, 'snapAddress' | 'runVehicleId'>) => BusConsentView;
 
 /** BUS-2: one mapper for the three saved-address lists. A bus row (vehicleId) reads as "Bus drop off" — never a street. */
@@ -297,6 +304,12 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   dnc: Dnc = makeDnc(), ext: BusServiceExt = {}): BusService { // R1: optional; absent = nobody is DNC
 
   async function cfg(): Promise<MinistryConfig> { return (await settingsRepo.getSettings()).ministryConfig; }
+  const routingUsage: IRoutingUsageRepository = ext.routingUsage ?? { get: async () => 0, add: async () => {} };
+  /** T10: run before every routing.solve; throws ROUTING_LIMIT / ROUTING_LIMIT_CONFIRM (see routing-guard). Only Google costs money:
+   *  the fake provider is never guarded. A failed usage read throws (fail-closed). */
+  const budget = async (ctx: BusCtx, shipments: number) => {
+    if (routing.name === 'google') await assertRoutingBudget(routingUsage, ctx.actor, !!ctx.routingOverride, shipments);
+  };
 
   // I4: once the real Google provider is live, a "fake:" place ID (only ever produced by the
   // dev/test fallback provider) must never be persisted — Google 400s on it with no clue why.
@@ -968,7 +981,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
 
   /** Single-car solve for one car's stop order (Move, own car). No church pin / Google down → keep the current order. */
-  async function reorderCar(c: MinistryConfig, run: BusRun, rv: BusRunVehicle): Promise<boolean> {
+  async function reorderCar(ctx: BusCtx, c: MinistryConfig, run: BusRun, rv: BusRunVehicle, strict = false): Promise<boolean> {
     if (isBus(rv)) return true; // BUS-2: one drop-off, nothing to order
     const b = c.busMinistry;
     const all = (await ridingOf(run.id)).filter((x) => x.runVehicleId === rv.id)
@@ -981,9 +994,13 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const mapped = inCar.filter((x) => x.snapPlaceId);
     if (!b.churchPlaceId) return false;
     if (mapped.length < 2) return true; // nothing to re-order
+    const problem = buildSingleProblem(mapped.map((x) => x.snapPlaceId!), startPlaceId,
+      endPlaceOf(rv.endsAt, rv.endsPlaceId, b.churchPlaceId), leaveIso(run.serviceDate, b.leaveTime), b.targetRouteMin);
+    // T10: over the monthly limit an implicit re-order keeps the current order, no error; My car Optimise (strict) says why.
+    try { await budget(ctx, shipmentsOf(problem)); }
+    catch (err) { if (strict) throw err; return true; }
     try {
-      const res = await routing.solve(buildSingleProblem(mapped.map((x) => x.snapPlaceId!), startPlaceId,
-        endPlaceOf(rv.endsAt, rv.endsPlaceId, b.churchPlaceId), leaveIso(run.serviceDate, b.leaveTime), b.targetRouteMin), routingDeadline());
+      const res = await routing.solve(problem, routingDeadline());
       const order = res.routes[0]?.stops ?? [];
       if (order.length !== mapped.length) return false;
       const next = [...dropped, ...order.map((i) => mapped[i]!), ...inCar.filter((x) => !x.snapPlaceId)];
@@ -1027,13 +1044,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
   const badPlaceCtxOf = (a: AnalysisSolve, churchPlaceId: string): BadPlaceContext => ({ riders: a.riders,
     cars: a.cars.map((car) => ({ name: car.name, endPlaceId: endPlaceOf(car.endsAt, car.endsPlaceId, churchPlaceId) })), churchPlaceId });
-  async function analysisSolve(c: MinistryConfig, run: BusRun, signal: AbortSignal): Promise<AnalysisSolve> {
+  // extraShipments (Try +N): the caller's own solve, checked together with this one so the pair cannot pass one at a time.
+  async function analysisSolve(ctx: BusCtx, c: MinistryConfig, run: BusRun, signal: AbortSignal, extraShipments = 0): Promise<AnalysisSolve> {
     const b = c.busMinistry;
     // M6: a Bus-settings change (church, leave time, target route length) doesn't bump the run
     // version, so without these in the key a warm instance would keep serving the old solve/map.
     const key = `${run.id}:${run.version}:${b.churchPlaceId}:${b.leaveTime}:${b.targetRouteMin}:${c.modules.busCharter}`; // I3: the charter switch decides which cars take part
     const cached = analysisCache.get(key);
-    if (cached) return cached;
+    if (cached) { await budget(ctx, extraShipments); return cached; }
     if (!b.churchPlaceId) throw new BadRequestError(NO_CHURCH);
     const cars = (await bus.listRunVehicles(run.id)).filter((v) => v.running && (c.modules.busCharter === 'on' || !isBus(v)));
     const riders = (await ridingOf(run.id)).filter((r) => r.snapPlaceId && r.runVehicleId && cars.some((v) => v.id === r.runVehicleId));
@@ -1045,6 +1063,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       stops: riders.map((r) => ({ point: { placeId: r.snapPlaceId! }, allowedVehicles: [cars.findIndex((v) => v.id === r.runVehicleId)], costs: [], optional: false })) };
     let result: SolveResult;
     const badPlaceCtx: BadPlaceContext = { riders, cars: cars.map((v) => ({ name: v.name, endPlaceId: endPlaceOf(v.endsAt, v.endsPlaceId, b.churchPlaceId) })), churchPlaceId: b.churchPlaceId };
+    await budget(ctx, shipmentsOf(problem) + extraShipments);
     try { result = problem.stops.length ? await routing.solve(problem, signal) : { routes: [], skipped: [] }; }
     catch (err) { throw routingFailedFor(err, ANALYSIS_FAILED, badPlaceCtx); }
     const entry: AnalysisSolve = { key, cars, riders, problem, result };
@@ -1203,7 +1222,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const saved = await bus.saveRunRider({ ...r, addressId: addr.id, ...seat });
       if (run.undoSnapshot?.some((e) => e.riderId === riderId && e.snapAddress !== undefined)) await bus.setUndo(run.id, null, null); // I2: Undo would put the old address back
       const rv = saved.runVehicleId ? (await bus.listRunVehicles(run.id)).find((x) => x.id === saved.runVehicleId && x.running) : undefined;
-      if (rv) await reorderCar(c, run, rv); // a new address can change the best stop order
+      if (rv) await reorderCar(ctx, c, run, rv); // a new address can change the best stop order
       await touch(ctx, run);
       return riderOut(ctx, c, saved);
     },
@@ -1414,7 +1433,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       for (const [i, id] of riderIds.entries()) {
         await bus.saveRunRider({ ...byId.get(id)!, runVehicleId: rv.id, stopOrder: i + 1, pinned: true });
       }
-      await reorderCar(c, run, rv);
+      await reorderCar(ctx, c, run, rv);
       const prefs = (await bus.getLeaderPrefs(me)) ?? { id: me, inPool: false, ownCar: null, lastOwnRiderKeys: [], prefGrades: [] };
       await bus.saveLeaderPrefs({ ...prefs, ownCar: v.car as BusOwnCar,
         lastOwnRiderKeys: riders.filter((r) => riderIds.includes(r.id)).map(riderKey) });
@@ -1481,7 +1500,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run);
       const rv = (await bus.listRunVehicles(run.id)).find((x) => x.running && (x.ownerLeaderId === me || x.leaderIds.includes(me)));
       if (!rv) throw new NotFoundError('Car not found');
-      const optimised = await reorderCar(c, run, rv);
+      const optimised = await reorderCar(ctx, c, run, rv, true);
       await touch(ctx, run);
       return { ...(await vehicleViews(run.id)).find((x) => x.id === rv.id)!, optimised };
     },
@@ -1531,7 +1550,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (inCar.length >= capacityOf(rv.seats, activeLeaderCount)) throw new BadRequestError(`${rv.name} is full`);
       const maxStop = Math.max(0, ...inCar.map((x) => x.stopOrder ?? 0));
       const saved = await bus.saveRunRider({ ...cur, runVehicleId: rv.id, stopOrder: maxStop + 1, pinned: true });
-      const reordered = await reorderCar(c, run, rv); // R1 appended last; R2 re-orders with a single-car solve (falls back to appended)
+      const reordered = await reorderCar(ctx, c, run, rv); // R1 appended last; R2 re-orders with a single-car solve (falls back to appended)
       await bus.setUndo(run.id, null, null); // I2: see above
       await touch(ctx, run);
       const fresh = (await bus.getRunRider(saved.id)) ?? saved;
@@ -2026,6 +2045,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         if (!prep.problem.vehicles.length && !busRunning) throw new BadRequestError(prep.rvs.some((v) => v.running && v.locked)
           ? 'Every car is locked. Untick Lock on a car to Generate' : 'Turn on at least one car in Car setup');
         let result: SolveResult;
+        if (prep.problem.vehicles.length) await budget(ctx, shipmentsOf(prep.problem));
         try { result = prep.problem.stops.length && prep.problem.vehicles.length ? await routing.solve(prep.problem, signal) : { routes: [], skipped: [] }; }
         catch (err) {
           throw routingFailedFor(err, GENERATE_FAILED, { riders: prep.riders,
@@ -2054,7 +2074,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         // Dropped riders kept their cars (fixed above) but the solver renumbered every stop: put them
         // first again and sequence the rest from the last drop-off.
         const droppedCars = new Set((await ridingOf(run.id)).filter((r) => r.droppedAt && r.runVehicleId).map((r) => r.runVehicleId!));
-        await Promise.all([...droppedCars].map((id) => live.get(id)).filter((v): v is BusRunVehicle => !!v?.running).map((v) => reorderCar(c, run, v)));
+        await Promise.all([...droppedCars].map((id) => live.get(id)).filter((v): v is BusRunVehicle => !!v?.running).map((v) => reorderCar(ctx, c, run, v)));
         for (const [id, leaderIds] of prep.filled) { const v = live.get(id); if (v) await saveRV({ ...v, leaderIds }); }
 
         // Task 7 (owner, replaces the old lone-girl rule): buildFleetProblem already made it a
@@ -2178,7 +2198,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (!b.churchPlaceId) return { version: run.version, detourMin: b.detourMin, detourPct: b.detourPct, cars: [],
         unassigned: (await ridingOf(run.id)).filter((r) => !r.runVehicleId).length, longestMin: 0, totalMin: 0, setup: 'church' };
       const signal = routingDeadline();
-      const a = await analysisSolve(c, run, signal);
+      const a = await analysisSolve(ctx, c, run, signal);
       // I5: one small matrix per car (its own distinct skip-leg origins/destinations), not
       // every car's legs mixed into shared 25-pair chunks — and cached on the solve itself,
       // so re-opening analysis for the same run version doesn't pay Google again.
@@ -2206,7 +2226,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (!b.churchPlaceId) return { ...out, unavailable: true, reason: NO_CHURCH };
       try {
         const signal = routingDeadline();
-        const a = await analysisSolve(c, run, signal);
+        const a = await analysisSolve(ctx, c, run, signal);
         const secs = await ensureSkipSecs(a, b.churchPlaceId, signal);
         const views = new Map((await vehicleViews(run.id)).map((v) => [v.id, v]));
         const riding = await ridingOf(run.id);
@@ -2281,7 +2301,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         }
         return out;
       } catch (err) {
-        if (err instanceof AppError) return { ...out, moves: [], unavailable: true, reason: err.message };
+        if (err instanceof AppError && err.code !== 'ROUTING_LIMIT_CONFIRM') return { ...out, moves: [], unavailable: true, reason: err.message };
         throw err;
       }
     },
@@ -2314,8 +2334,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         ...Array.from({ length: v.count }, () => ({ start: church, end: church, capacity: capacityOf(v.seats, 2) }))] };
       let now: AnalysisSolve, extra: SolveResult;
       try {
-        [now, extra] = await Promise.all([analysisSolve(c, run, signal),
-          problem.stops.length ? routing.solve(problem, signal) : Promise.resolve<SolveResult>({ routes: [], skipped: [] })]);
+        // T10 review M2: the analysis (on a cache miss) and this what-if are checked as one sum, so they now run one after the other.
+        now = await analysisSolve(ctx, c, run, signal, shipmentsOf(problem));
+        extra = problem.stops.length ? await routing.solve(problem, signal) : { routes: [], skipped: [] };
       } catch (err) {
         if (err instanceof AppError) throw err;
         throw routingFailedFor(err, ANALYSIS_FAILED, { riders: prep.riders,
@@ -2389,11 +2410,12 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       }
       return img;
     },
+    routingUsed: () => routingUsage.get(brisbaneMonth(new Date())),
     async analysisMap(ctx) {
       const c = await gate(ctx, 'bus:use'); // PM-6: the map is for every login; its pins carry stop numbers only, never a name or street
       const run = await ensureRun(ctx, c);
       const signal = routingDeadline();
-      const a = await analysisSolve(c, run, signal);
+      const a = await analysisSolve(ctx, c, run, signal);
       const paths: MapPath[] = [], markers: MapMarker[] = [];
       for (const route of a.result.routes) {
         const colour = BUS_CAR_COLOURS[a.cars[route.vehicle]!.colourIndex % BUS_CAR_COLOURS.length]!;

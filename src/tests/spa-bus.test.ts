@@ -1208,7 +1208,7 @@ describe('Board shell (BB-1, BB-2, BB-12, BB-13)', () => {
   const run = { id: 'run1', serviceDate: '2026-12-11', version: 1, readOnly: false, lastChangeBy: null, lastChangeAt: null, lockBy: null, lockUntil: null, undoUntil: null };
   const mk = (over: Record<string, unknown> = {}, o: { role?: string; iam?: string | null; tab?: string | null; asked?: boolean; modal?: boolean } = {}) => {
     const view = { run, vehicles: [], riders: [], leaders: [], summary: { students: 0, needCar: 0, seatsLeft: 0 }, driving: null, ...over };
-    const f = loadFns(['renderBus', '_busSummaryHtml', '_busSwitchHtml', 'esc', 'fmtDay'], `
+    const f = loadFns(['renderBus', '_busSummaryHtml', '_busSwitchHtml', '_busRoutingLine', 'esc', 'fmtDay'], `
       const BUS = { view: ${JSON.stringify(view)}, tab: ${JSON.stringify(o.tab ?? null)}, iamAsked: ${!!o.asked}, failed: false, undoTimer: null };
       const S = { page: 'bus', user: { role: '${o.role ?? 'leader'}' }, settings: { ministryConfig: { modules: { busConsentForm: true }, structure: { timeZone: 'Australia/Brisbane' } } } };
       let __html = '', __picks = 0; const document = { querySelector: () => (${!!o.modal} ? {} : null) };
