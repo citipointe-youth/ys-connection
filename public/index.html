@@ -646,7 +646,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   label[style*="flex"]:has(> input[type=checkbox]){min-height:44px;align-items:center} /* tick rows (Add Account grades, Youth Setup): the whole row is the tap target */
 }
 .ph-num{background:none;border:0;padding:0;font:inherit;color:var(--accent-press);font-weight:700;cursor:pointer;text-decoration:none} /* L3 LT-B4: phone number button, looks like the old link */
-@media(pointer:coarse){.ph-num{min-height:44px}}
+@media(pointer:coarse){.ph-num{min-height:44px}.fu-row .ph-num{min-height:32px}} /* T3: follow-up rows ~20% shorter (the 44px number button drove the row height) */
 /* L3 LT-B1: the desk nav wraps (no sideways scroll); 44 px on touch, hidden while the keyboard is up. */
 @media(pointer:coarse) and (min-width:1024px){.desk-nav>button{min-height:44px}html.kb .desk-nav{display:none}}
 @media(max-width:599.98px){
@@ -5642,7 +5642,7 @@ function _followupListHtml(title, items, emptyMsg, stream) {
     // wide viewport. A low-opacity dark overlay reads consistently faint-but-
     // visible on white AND on the svc/grp tints alike (unlike a fixed hex, whose
     // contrast against those different backgrounds isn't independently tunable).
-    h += `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,23,42,.12)">
+    h += `<div class="fu-row" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,23,42,.12)">
       <div style="flex:1;min-width:0">
         <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)} ${dncChip(s)}</div>
       </div>
