@@ -88,19 +88,19 @@ describe('T13 Decline an Elvanto leader', () => {
   it('every row has Decline; it posts declined true, re-reads the list and redraws', async () => {
     const f = mk('admin'); await f._loadMissingLeaders();
     const h = f._missingLeadersHtml();
-    expect(h).toContain('onclick="busy(this, () => _missingLeaderDecline("p1", true))">Decline</button>');
-    expect(h).toContain('_missingLeaderDecline("p2", true)');
+    expect(h).toContain('onclick="busy(this, () => _missingLeaderDecline("p1"))">Decline</button>');
+    expect(h).toContain('_missingLeaderDecline("p2")');
     expect(h).not.toContain('Show declined');
-    await f._missingLeaderDecline('p2', true);
+    await f._missingLeaderDecline('p2');
     expect(f.__st().calls.filter((c: any[]) => c[0] === 'POST')).toEqual([['POST', '/link/admin/leaders-missing/p2', { declined: true }]]);
     expect(f.__st().calls.filter((c: any[]) => c[0] === 'GET')).toHaveLength(2); // re-read
   });
   it('Decline acts by person id: a list that reordered under the button still declines the right leader (L9)', async () => {
     const f = mk('admin'); await f._loadMissingLeaders();
     f.__st().aS.missing.rows.reverse();
-    await f._missingLeaderDecline('p1', true);
+    await f._missingLeaderDecline('p1');
     expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/link/admin/leaders-missing/p1', { declined: true }]);
-    expect(await f._missingLeaderDecline('gone', true)).toBe(false);
+    expect(await f._missingLeaderDecline('gone')).toBe(false);
   });
   it('Connect has no Show declined and no "all handled" card: declined rows are not drawn there', async () => {
     (globalThis as any).__l6dec = DEC;
