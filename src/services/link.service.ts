@@ -732,7 +732,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (rp.date > c.today || (it.type === 'submitReport' && rp.date < addDays(c.today, -REPORT_SUBMIT_DAYS))) {
         throw new BadRequestError('The date must be in the last 8 weeks.');
       }
-      const members = new Set(g.members.map((m) => m.personId));
+      // T19 (10 Dec): someone whose add has landed since the last group push counts (the phone sends the report once the add is sent).
+      const members = new Set(effectiveMembers(g.members, await memberRows(g.groupId), takenAt(await c.mirror(), 'groups'), nameOfPerson(roster)).map((m) => m.personId));
       if (rp.attendees.some((a) => !members.has(a))) throw new BadRequestError('Someone ticked is not in this group. Reload.');
       if (rp.serviceTimeId !== null && !services.some((s) => s.serviceTimeId === rp.serviceTimeId)) {
         throw new BadRequestError('Pick a service from the list.');
