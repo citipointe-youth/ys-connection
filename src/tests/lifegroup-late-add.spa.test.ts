@@ -143,7 +143,7 @@ describe('T19 new report: the add lands first, then the report sends with them t
     const q = h.fns._lkQGet(), rep = q.find((i: any) => i.type === 'submitReport');
     expect(q.map((i: any) => i.type)).toEqual(['addGroupMember', 'submitReport']);
     expect(rep.payload.attendees).toEqual([P(61)]);
-    expect(rep._late).toEqual([{ pid: ADD, id: q[0].id, name: ADD_NAME }]);
+    expect(rep._late).toEqual([{ pid: ADD, id: q[0].id, name: ADD_NAME, at: expect.any(Number) }]);
     const a = h.fns._lkGroupAct(h.get().LINK.groups[0]);
     expect(strip(h.fns._lkStatusHtml(a, ''))).toContain('Adding Zed Sample to the group, then sending…');
   });
@@ -188,6 +188,18 @@ describe('T19 new report: the add lands first, then the report sends with them t
     await h.fns._lkFlush();
     expect(sentTypes(h)).toEqual(['addGroupMember', 'submitReport']);
     expect(h.calls.toasts.join('|')).toContain('Zed Sample was not added in time');
+  });
+  it('a failing /link/actions read cannot reset the 10 min clock: the report goes without them once the tap is 11 min old', async () => {
+    const h = adding('new', { post: async (_p: string, b: any) => ({ results: b.items.map((i: any) => answer(i.id, 'saved')) }), fresh: async (p: string) => p.includes('/actions?') ? Promise.reject(new Error('offline')) : members() });
+    h.fns._lkReportSend();
+    h.fns._lkQSet(h.fns._lkQGet().filter((i: any) => i.type !== 'addGroupMember')); // the add was posted before the app closed
+    const L = h.get().LINK; Object.keys(L.mres).forEach((k) => delete L.mres[k]);
+    await h.fns._lkFlush();
+    expect(sentTypes(h)).toEqual([]);                          // 1 min old: still held
+    const q = h.fns._lkQGet(); q[0]._late[0].at = Date.now() - 11 * 60000; h.fns._lkQSet(q);
+    await h.fns._lkFlush();
+    expect(sentTypes(h)).toEqual(['submitReport']);
+    expect(h.calls.toasts.join('|')).toContain('was not added in time');
   });
   it('an add still queued (phone offline for 11 min) never times out: the report is held and the add goes first', async () => {
     const h = adding('new', { post: async (_p: string, b: any) => ({ results: b.items.map((i: any) => answer(i.id, 'saved')) }), fresh: async () => [] });

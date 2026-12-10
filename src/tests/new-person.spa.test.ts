@@ -383,14 +383,23 @@ describe('T12 Accept wording, Undo bar and Connected with', () => {
     await t.h._npAccept({}, 'p1');
     expect(t.calls.fills[0]!).not.toContain('Connected with');
   });
-  it('picking a leader posts reassign, moves the Undo bar to them and redraws the card', async () => {
+  it('my leader holds the live row but fits no quad grade: the picker still shows, with me selected', async () => {
+    const t = h20({ leaders: [{ id: 'L1', fullName: 'Sam Sample', fit: false }, { id: 'L2', fullName: 'Jo Codeman' }, { id: 'LX', fullName: 'Far Away', fit: false }] });
+    await t.h._npAccept({}, 'p1');
+    const o = t.calls.fills[0]!;
+    expect(o).toContain('<option value="L1" selected>Sam Sample</option>');
+    expect(o).toContain('Jo Codeman');
+    expect(o).not.toContain('Far Away');
+  });
+  it('picking a leader posts reassign, hides the Undo bar and redraws the card', async () => {
     const t = h20({ leaders: L, post: async (p) => (p.endsWith('/accept') ? card({ onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }) : card({ onWay: [{ leaderId: 'L2', name: 'Jo', how: 'accept' }] })) });
     await t.h._npAccept({}, 'p1');
     const sel: any = { value: 'L2', disabled: false };
     await t.h._npReassign(sel, 'p1');
     expect(t.calls.posts[1]).toEqual(['/intake/new-people/p1/reassign', { fromLeaderId: 'L1', leaderId: 'L2' }]);
-    expect(t.h.NP.ban.leaderId).toBe('L2');
-    expect(JSON.parse(t.store.get('ysc.npBan.u1')!).leaderId).toBe('L2');
+    expect(t.h.NP.ban).toBeNull();
+    expect(t.store.has('ysc.npBan.u1')).toBe(false);
+    expect(t.body.some((e: any) => e.id === 'np-ban')).toBe(false);
     expect(t.calls.fills.at(-1)).toContain('Jo is on their way');
   });
   it('picking myself does nothing', async () => {
