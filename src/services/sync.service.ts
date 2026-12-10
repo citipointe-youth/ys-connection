@@ -13,7 +13,7 @@ import type { IntakeService } from './link-intake.service';
 import type { Dnc } from './dnc';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
-import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, parentNameFixes, brisbaneToday } from './link-rules';
+import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, inQuietHours, parentNameFixes, brisbaneToday } from './link-rules';
 import type { MatchChange } from './link-rules';
 import type { Student } from '../core/entities/student';
 import { computeQuad } from '../core/types/enums';
@@ -178,6 +178,8 @@ export function makeSyncService(d: SyncDeps) {
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,
           capabilities, linkRev, ...(req.health && Object.values(req.health).some((v) => v !== undefined) ? { health: req.health } : {}) },
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
+        // B3 (11 Dec 2026): parent texts wait 21:30 to 07:00 site time. Queued, never dropped; capabilities stay as the console sent them.
+        ...(inQuietHours(now(), settings.ministryConfig.structure.timeZone) ? { hold: ['intakeText' as const] } : {}),
       });
       await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
       // L2 fix N2 (fail closed): DNC re-checked at the lease. A phoneEdit whose student turned DNC after the tap is refused locked and

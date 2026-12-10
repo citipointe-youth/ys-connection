@@ -221,7 +221,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
       a.swept?.push(...tooOld,
         ...lost.map((r) => ({ id: r.id as string, type: r.type as ActionType, reason: 'lease-lost' as const })));
       // lease
-      const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off');
+      const types = (Object.keys(c.capabilities) as ActionType[]).filter((t) => c.capabilities[t] !== 'off' && !a.hold?.includes(t)); // B3: a held type stays queued
       // Y7 (round 2026-10-30): a heartbeat (max 0) renews this console's own LIVE leases, so rows queued behind slow ones in its
       // batch never lapse and come back with attempts + 1. greatest: never shortens a longer lease; a lapsed one stays sweepable. Locks in id order, skip locked (no deadlock with applyResults; APP-2).
       if (a.max <= 0) await tx`update link_outbox set lease_until = greatest(lease_until, now() + make_interval(secs => ${a.leaseSeconds})), updated_at = now()
