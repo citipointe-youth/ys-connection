@@ -1,7 +1,6 @@
-// Leaders Discipleship T0.1: leaderQuads, initialsOf, and the agreement with leaderInScope (spec 3.4). Fictional names only.
+// Leaders Discipleship T0.1: leaderQuads and the agreement with leaderInScope (spec 3.4). Fictional names only.
 import { describe, it, expect } from 'vitest';
 import { inScope, leaderInScope, leaderQuads } from '../services/access-control';
-import { initialsOf } from '../services/id-check.service';
 import { QUADS } from '../core/types/enums';
 import type { Actor } from '../core/entities/user';
 
@@ -15,17 +14,6 @@ describe('leaderQuads', () => {
   it('no gender or no grades = no quad', () => {
     expect(leaderQuads({ gender: null, grades: [9] })).toEqual([]);
     expect(leaderQuads({ gender: 'female', grades: [] })).toEqual([]);
-  });
-});
-
-describe('initialsOf', () => {
-  it('first and last word, upper-cased', () => {
-    expect(initialsOf('Sample Dummyton')).toBe('SD');
-    expect(initialsOf('Sample')).toBe('S');
-    expect(initialsOf('  ')).toBe('?');
-    expect(initialsOf('')).toBe('?');
-    expect(initialsOf('Abe Bea Codeman')).toBe('AC');
-    expect(initialsOf('anna codeman')).toBe('AC');
   });
 });
 

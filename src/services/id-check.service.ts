@@ -64,17 +64,10 @@ export type IdCheckListRow = {
 export type OverviewRow = {
   id: string; name: string; gender: string | null; grades: number[]; groups: Quad[]; ticked: boolean;
   lastCheckOn: string | null; dueOn: string; status: IdCheckStatus; inProgress: boolean;
-  oversight: { userId: string; initials: string; name: string }[];
 };
 export type GiftLeaderRow = { leaderId: string; primary: string[]; secondary: string[]; seeking: string[]; checkedOn: string };
 export type IdCheckGridRow = { id: string; name: string; gender: string | null; grades: number[] };
 
-/** First letter of the first and last word, upper-cased; one letter for one word; '?' for empty. */
-export function initialsOf(displayName: string): string {
-  const w = displayName.trim().split(/\s+/).filter(Boolean);
-  if (!w.length) return '?';
-  return (w[0]![0]! + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase();
-}
 
 export interface IdCheckService {
   list(a: Actor): Promise<{ leaders: IdCheckListRow[]; questions: readonly IdCheckSection[]; gifts: readonly GiftDef[];
@@ -185,16 +178,13 @@ export function makeIdCheckService(deps: {
       const { today, rhythm, row } = rhythmFor(cfg);
       const active = await scopedActive(a, cfg);
       const ids = active.map(({ l }) => l.id);
-      const [last, open, ticks, users] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), repo.ticks(), deps.users.findAll()]);
+      // I-2 (10 Dec): no oversight names or initials leave the server; only the caller's own ticks are read.
+      const [last, open, ticks] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), repo.ticks()]);
       const mine = new Set(ticks.filter((t) => t.userId === a.id).map((t) => t.leaderId));
-      const targets = new Map(users.filter(isIdCheckTickTarget).map((u) => [u.id, u.displayName]));
       const rows = active.map(({ l, w }): OverviewRow => {
         const ticked = mine.has(l.id);
-        const oversight = ticks.filter((t) => t.leaderId === l.id && targets.has(t.userId))
-          .map((t) => ({ userId: t.userId, initials: initialsOf(targets.get(t.userId)!), name: targets.get(t.userId)! }))
-          .sort((x, y) => x.name.localeCompare(y.name));
         return { id: l.id, name: l.fullName, gender: l.gender, grades: w.grades, groups: leaderQuads(w, cfg.structure), ticked,
-          ...row(last.get(l.id) ?? null), inProgress: ticked && open.has(l.id), oversight };
+          ...row(last.get(l.id) ?? null), inProgress: ticked && open.has(l.id) };
       });
       return { leaders: sortRows(rows), rhythm, today, viewerQuad: a.quad ?? null };
     },
@@ -319,7 +309,7 @@ export function makeIdCheckService(deps: {
       const activeIds = new Set(pool.map((l) => l.id));
       const own = new Set(pool.filter((l) => inScope(a, l, cfg.structure)).map((l) => l.id));
       const rows = allRows.filter((r) => activeIds.has(r.leaderId) && inRange(r.weekStart, range));
-      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, allow: allow ?? undefined, q: Q, structure: cfg.structure });
+      const built = buildLeaderLifegroups({ rows, lifegroups: lifegroups.map((g) => ({ id: g.id, name: g.fullName })), leaders: pool, own, allow, q: Q, structure: cfg.structure });
       return { terms, viewerQuad, ...built };
     },
   };

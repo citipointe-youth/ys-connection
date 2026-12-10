@@ -2748,12 +2748,12 @@ function _icDueText(d) {
   return String(rows.filter((r) => r.status !== 'onTrack').length);
 }
 // IA-78: a leader ticked for this quad oversight login but outside its quad is in GET /id-checks and not in the overview. It is
-// appended here (ID Checks tab only, always shown, ticked), with the group pill the server computed for it.
+// appended here (ID Checks tab only, always shown, ticked).
 function _icMergeIa78(ovLeaders, listLeaders) {
   const have = new Set((ovLeaders || []).map((l) => l.id));
   const extra = (listLeaders || []).filter((l) => !have.has(l.id)).map((l) => ({
     id: l.id, name: l.name, gender: l.gender, grades: l.grades, groups: l.groups || [], ticked: true, lastCheckOn: l.lastCheckOn,
-    dueOn: l.dueOn, status: l.status, inProgress: !!l.inProgress, oversight: [], ia78: true,
+    dueOn: l.dueOn, status: l.status, inProgress: !!l.inProgress, ia78: true,
   }));
   return (ovLeaders || []).concat(extra);
 }
@@ -2769,14 +2769,14 @@ function _icListHtml(data, isAdmin) {
   if (!rh.cycleStart) h += isAdmin
     ? `<div class="card" style="margin-bottom:var(--s3)"><div class="lk-d">No start date is set, so due dates count from each leader's last check.</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="_icSetStart()">Set the start date</button></div>`
     : '<p class="lk-d" style="margin:0 0 var(--s3)">No start date is set yet, so due dates count from each last check.</p>';
-  if (!rows.length) h += `<div class="card lk-d">${_IC.group !== 'all' ? 'No leaders in this group.' : isAdmin ? 'No leaders yet.' : 'No leaders are ticked for you yet. Ask the admin.'}</div>`;
+  if (!rows.length) h += `<div class="card lk-d">${_isQO() ? 'No leaders are ticked for you yet. Ask the admin.' : _IC.group !== 'all' ? 'No leaders in this group.' : isAdmin ? 'No leaders yet.' : 'No leaders are ticked for you yet. Ask the admin.'}</div>`;
   for (const [i, l] of rows.entries()) {
     const meta = l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) + ' · Due ' + fmtDay(l.dueOn) : 'Due now';
     h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go ic-nm"${l.ticked ? '' : ' aria-disabled="true"'} onclick="_icOpenLeader(${_icJs(l.id)})">${l.ticked ? '' : '<span class="ic-lock" aria-hidden="true">🔒</span> '}${esc(l.name)}</button>`
       + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div>`
       + `<div class="lk-d" style="margin-top:var(--s1)">${esc(meta)}</div></div>`;
   }
-  h += '<p class="lk-d" style="margin:var(--s3) 0 0">' + (isAdmin ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick. Rows with a lock are not ticked for you.') + '</p>';
+  if (rows.some((l) => !l.ticked)) h += '<p class="lk-d" style="margin:var(--s3) 0 0">' + (isAdmin ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick. Rows with a lock are not ticked for you.') + '</p>';
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
   return h;
 }
@@ -2787,7 +2787,7 @@ function _icMine() {
   Object.assign(_IC, { uid: u, data: null, leaderId: null, leader: null, ed: null, tab: 'ic', group: 'all', ov: null, gfd: null, gf: { by: null }, lg: { by: null }, lgTerm: 'current', lgSort: 'name' });
   if (_isQO()) _IC.group = S.user.quad; // quad oversight lives in its own group
 }
-// Leaders Discipleship shell: three tabs, the Jnr/Snr group bar and the oversight initials, shared by every tab.
+// Leaders Discipleship shell: three tabs and the Jnr/Snr group bar, shared by every tab.
 function _icTabsHtml() {
   const t = [['ic', 'ID Checks'], ['gifts', 'Leaders Gifts'], ['lg', 'Lifegroups']];
   return '<div class="gs-seg view">' + t.map(([k, l]) => '<button type="button" aria-pressed="' + (_IC.tab === k) + '" onclick="_icSetTab(' + _icJs(k) + ')">' + l + '</button>').join('') + '</div>';
@@ -3498,7 +3498,7 @@ function _icGiftBy(kind, id) {
 function _icGiftClear() { _IC.gf.by = null; _icGiftPaint(); }
 function _icGiftsHtml(d) {
   const gifts = (d && d.gifts) || [], all = _icGiftJoin(_IC.ov && _IC.ov.leaders, d && d.leaders, _IC.group), by = _IC.gf.by;
-  if (!all.length) return '<div class="card lk-d">' + (_IC.group === 'all' ? 'No leaders yet.' : 'No leaders in this group.') + '</div>';
+  if (!all.length) return '<div class="card lk-d">' + (_isQO() ? 'No leaders are ticked for you yet. Ask the admin.' : _IC.group === 'all' ? 'No leaders yet.' : 'No leaders in this group.') + '</div>';
   const v = _icGiftView(all, gifts, by), held = _icGiftHeld(v.rows, v.cols), GROUPS = [['love', 'LOVE'], ['word', 'WORD'], ['power', 'POWER'], ['other', 'OTHER']];
   let h = '<div class="ic-lgd"><span>' + _icGiftSvg('p', false, 'other', '') + ' Primary</span><span>' + _icGiftSvg('s', false, 'other', '') + ' Secondary</span><span>' + _icGiftSvg('k', false, 'other', '') + ' Seeking</span><span>' + _icGiftSvg('p', true, 'other', '') + ' Has it, seeking more</span></div>';
   if (by) {
@@ -3570,7 +3570,7 @@ function _icLgHtml(data) {
   const v = hit ? _icLgView(data, by) : data;
   if (hit) h += '<div class="gs-seg"><button type="button" aria-pressed="true" onclick="_icLgClear()">' + esc(by.kind === 'lifegroup' ? lgDisplayName(hit.name) : hit.name) + ' ✕</button></div>';
   if (!v.leaders.length) return h + '<div class="card lk-d">No leader attendance for this term yet. Leader marks arrive with the next lifegroup import.</div>';
-  let t = '<thead><tr><th>Leader</th><th>Overall</th>' + v.lifegroups.map((g) => '<th class="ic-lgc' + (g.visiting ? ' ic-lg-visit' : '') + '"><button type="button" class="ic-lgh" title="' + esc(g.name) + '" onclick="_icLgBy(' + _icJs('lifegroup') + ', ' + _icJs(g.id) + ')">' + esc(lgDisplayName(g.name)) + '</button></th>').join('') + '</tr></thead><tbody>';
+  let t = '<thead><tr><th>Leader</th><th>Overall</th>' + v.lifegroups.map((g) => '<th class="ic-lgc' + (g.visiting ? ' ic-lg-visit' : '') + '"><button type="button" class="ic-lgh" title="' + esc(lgDisplayName(g.name)) + '" onclick="_icLgBy(' + _icJs('lifegroup') + ', ' + _icJs(g.id) + ')">' + esc(lgDisplayName(g.name)) + '</button></th>').join('') + '</tr></thead><tbody>';
   for (const l of _icLgSort(v.leaders, _IC.lgSort)) {
     const byGroup = {};
     for (const c of l.cells) byGroup[c.lifegroupId] = c;
