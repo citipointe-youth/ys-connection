@@ -279,7 +279,7 @@ a.btn{text-decoration:none}
 .la-meta{font-size:12px;color:var(--ink-2);margin-top:2px;line-height:1.4}
 .la-never{color:var(--bad,#c0392b);font-weight:600}
 .rc.ign{opacity:.6}
-.el-top{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:24px;width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit;padding:0}
+.el-top{display:flex;align-items:center;gap:8px;min-height:24px}
 .ny-err{font-size:13px;font-weight:400;text-transform:none;color:var(--bad);margin-top:4px}
 .bus-allsum{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none}
 .bus-allsum::-webkit-details-marker{display:none}
@@ -287,7 +287,6 @@ a.btn{text-decoration:none}
 .el-msg{flex:1;font-weight:600;font-size:14px}
 .el-new{background:#fde2e2;color:#a61b1b}
 .el-h{font-weight:700;font-size:13px;margin:14px 0 6px}
-details.el-grp>summary.el-h{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .el-when{font-size:12px;color:var(--ink-3);white-space:nowrap}
 .la-detail{padding:2px 12px 10px;font-size:12px;color:var(--muted);line-height:1.6}
 .li-title{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -902,8 +901,8 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-filters.wrap{flex-wrap:wrap}.lk-filters.wrap .fi{min-width:0;flex:1 1 140px}
 .lk-sticky{position:sticky;top:var(--hdr-h,0px);z-index:50;background:var(--page);padding:6px 0;margin-top:-6px}
 .lk-sticky .sbar{margin-bottom:0}
-.ah-st{margin-bottom:var(--s3)}.ah-hd{font-weight:700;padding:10px 12px;border-radius:var(--r-sm);margin-bottom:var(--s2)}.ah-hd.ok{background:var(--ok-bg);color:#065f46}.ah-hd.warn{background:var(--warn-bg);color:#92400e}.ah-hd.bad{background:var(--bad-bg);color:#991b1b}.ah-hd.off{background:var(--surface-2);color:var(--ink-2)}
-.ah-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-2);line-height:1.35}.ah-row b{display:block}.ah-row>div{white-space:pre-line}.ah-dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px;background:#94a3b8}.ah-dot.ok{background:var(--ok)}.ah-dot.warn{background:#d97706}.ah-dot.bad{background:var(--bad)}
+/* Admin health round 10 Dec 2026: Is it working? = one row style (dot · label · short state · ›), one line each. */
+.aw-hd{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;margin:0 0 var(--s2)}.aw-sh{font-weight:700;font-size:13px;color:var(--ink-2);margin:var(--s3) 0 4px}.aw-card{padding:0 12px}.aw-row{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 0;background:none;border:0;border-bottom:1px solid var(--line-2);font:inherit;color:inherit;text-align:left}.aw-row:last-child{border-bottom:0}button.aw-row{cursor:pointer}.aw-l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.aw-s{max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--ink-3)}.aw-go{width:10px;color:var(--ink-3)}.ah-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#94a3b8}.ah-dot.ok{background:var(--ok)}.ah-dot.warn{background:#d97706}.ah-dot.bad{background:var(--bad)}.ah-dot.nil{background:transparent}
 .lk-sec{font-size:var(--f-12);font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0;margin:14px 2px 6px}
 .lk-row{padding:var(--s3) var(--s4);gap:var(--s3);margin-bottom:var(--s2)}
 .lk-row[role=button]{cursor:pointer}
