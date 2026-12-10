@@ -12,7 +12,7 @@ describe('reserved blocks and shared css (T0.2)', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
   it('tokens and classes exist; no ic- rule in a dark-mode query', () => {
-    for (const s of ['--ic-love', '--ic-word', '--ic-power', '--ic-other', '.ic-mx', '.ic-lg-visit', '.ic-lg-g', '.ic-chip.me', '.ic-gp', '.ic-bar']) {
+    for (const s of ['--ic-love', '--ic-word', '--ic-power', '--ic-other', '.ic-mx', '.ic-lg-visit', '.ic-lg-g', '.ic-gp', '.ic-bar']) {
       expect(HTML, s).toContain(s);
     }
     const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'));
@@ -23,7 +23,7 @@ describe('reserved blocks and shared css (T0.2)', () => {
 // ── T0.3: labels, three tabs, group bar, initials chips ──
 import { extractFn } from './helpers/extract-fn';
 
-const FNS = ['esc', '_icTabsHtml', '_icGroupBar', '_icFrame', '_icChips', '_icMine', '_icSetGroup', '_icSetTab', '_icListHtml', '_icRows', '_icMergeIa78', '_icJs', '_isQO', '_seesAll'];
+const FNS = ['esc', '_icTabsHtml', '_icGroupBar', '_icFrame', '_icMine', '_icSetGroup', '_icSetTab', '_icListHtml', '_icRows', '_icMergeIa78', '_icJs', '_isQO', '_seesAll'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 function load(user: Record<string, unknown>) {
   const calls: string[] = [];
@@ -64,16 +64,14 @@ describe('tabs (T0.3 b)', () => {
 describe('group bar (T0.3 c, f)', () => {
   it('admin and all-quad oversight get five buttons in order, one line class', () => {
     for (const u of [ADMIN, { id: 'o1', role: 'oversight' }]) {
-      const h = load(u).f._icGroupBar(null);
+      const h = load(u).f._icGroupBar();
       expect(buttons(h)).toEqual(['All', 'Jnr Girls', 'Jnr Guys', 'Snr Girls', 'Snr Guys']);
       expect(h).toContain('ic-bar');
       expect(h.match(/type="button"/g)).toHaveLength(5);
     }
   });
-  it('quad oversight gets no buttons and the own-group line', () => {
-    const h = load(QO).f._icGroupBar('g79');
-    expect(h).not.toContain('<button');
-    expect(h).toContain('Jnr Girls only (your group).');
+  it('quad oversight gets no buttons and no own-group line (T11)', () => {
+    expect(load(QO).f._icGroupBar()).toBe('');
   });
   it('quad oversight cannot leave its group', () => {
     const { f } = load(QO);
@@ -87,23 +85,6 @@ describe('group bar (T0.3 c, f)', () => {
   });
 });
 
-describe('chips (T0.3 d)', () => {
-  const ov = { leaders: [{ id: 'l1', oversight: [{ userId: 'u-admin', initials: 'AS', name: 'Admin Sample' }, { userId: 'u2', initials: '<b>', name: '<b>Sample</b>' }] }, { id: 'l2', oversight: [] }] };
-  it('own chip highlighted, markup escaped, title is the name', () => {
-    const { f } = load(ADMIN); f._IC.ov = ov;
-    const h = f._icChips('l1');
-    expect(h).toContain('<span class="ic-chip me" title="Admin Sample">AS</span>');
-    expect(h).not.toContain('<b>');
-    expect(h).toContain('&lt;b&gt;');
-  });
-  it('no chips, an unknown leader or no overview gives an empty string', () => {
-    const { f } = load(ADMIN);
-    expect(f._icChips('l1')).toBe('');
-    f._IC.ov = ov;
-    expect(f._icChips('l2')).toBe('');
-    expect(f._icChips('nope')).toBe('');
-  });
-});
 
 describe('state reset and frame (T0.3 e)', () => {
   it('_icMine clears tab, group, ov and the tab state on a login change', () => {

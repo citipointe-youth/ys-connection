@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icChips', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const FNS = ['esc', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
@@ -46,21 +46,20 @@ describe('list page (all leaders)', () => {
     };
     for (const [st, pill] of Object.entries(want)) expect(paint([ov({ status: st })]), st).toContain(pill);
   });
-  it('an open check adds In progress; the group pill and the Last check line show', () => {
+  it('an open check adds In progress; the Last check line shows; no group pill (T11)', () => {
     const h = paint([ov({ status: 'overdue', inProgress: true })]);
     expect(h).toContain('<span class="pill bad">Overdue</span><span class="pill info">In progress</span>');
     expect(paint([ov()])).not.toContain('In progress');
-    expect(paint([ov()])).toContain('<span class="ic-pill">JG</span>');
+    expect(paint([ov()])).not.toContain('ic-pill');
     expect(paint([ov()])).toContain('Last check D:2026-10-16 · Due D:2027-02-15');
     expect(paint([ov({ lastCheckOn: null, status: 'never' })])).toContain('Due now');
     expect(paint([ov({ lastCheckOn: null, status: 'never' })])).not.toContain('Never checked');
     expect(paint([ov({ lastCheckOn: null })])).not.toContain('Last check');
   });
-  it('a leader on two groups shows both pills; initials chips come from the overview, mine highlighted', () => {
+  it('T11: no group pills, no oversight initials, no explainer paragraph', () => {
     const h = paint([ov({ groups: ['g79', 'g1012'], oversight: [{ userId: 'u1', initials: 'OC', name: 'Ovie Codeman' }, { userId: 'u2', initials: 'RD', name: 'Ree Dummyton' }] })]);
-    expect(h).toContain('<span class="ic-pill">JG</span> <span class="ic-pill">SG</span>');
-    expect(h).toContain('<span class="ic-chip me" title="Ovie Codeman">OC</span>');
-    expect(h).toContain('<span class="ic-chip" title="Ree Dummyton">RD</span>');
+    expect(h).not.toMatch(/ic-pill|ic-chip|Ovie Codeman|Ree Dummyton|>JG<|>SG</);
+    expect(h).not.toContain('Private catch-up');
   });
   it('ticked row opens; unticked row is aria-disabled with a lock', () => {
     const h = paint([ov({ id: 'a', name: 'Ticked Sample' }), ov({ id: 'b', name: 'Locked Sample', ticked: false })]);
@@ -108,10 +107,10 @@ describe('IA-78 merge', () => {
     expect(merged[1]).toMatchObject({ id: 'z', ticked: true, groups: ['b1012'], status: 'overdue', inProgress: true, ia78: true });
     expect(F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' })])).toHaveLength(1);
   });
-  it('the merged row shows on the ID Checks tab even though the quad oversight group button is another group', () => {
+  it('the merged row shows on the ID Checks tab even though the quad oversight group is another group', () => {
     const h = paint([ov({ id: 'a', groups: ['g79'] })], { group: 'g79', listRows: [row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11], groups: ['b1012'] })] });
     expect(h).toContain('Snr Sample');
-    expect(h).toContain('<span class="ic-pill">SB</span>');
+    expect(h).not.toContain('ic-pill');
   });
   it('a leader with no gender or grades gets no group pill', () => {
     expect(F._icMergeIa78([], [row({ id: 'n', gender: null, grades: [], groups: [] })])[0].groups).toEqual([]);
