@@ -8798,6 +8798,8 @@ function _loginActivityBodyHtml(users) {
 const EL_GROUPS = [['now', 'Needs action', 'Nothing needs action now.'], ['later', 'When you can', ''], ['fyi', 'For info', '']];
 // C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setting change get a grey "Setting fix" tag.
 const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed']);
+let _usErr = null;
+const _awRetry = (msg, fn) => `<div class="alert al-warn">${esc(msg)}</div><button class="btn btn-secondary btn-sm" onclick="${fn}">Try again</button>`;
 let _elRows = null, _elErr = null, _elShowIgnored = false, _elSeenAt = 0;
 // C7: a "Nothing to do" line asks the admin for nothing, so it is not drawn here (the server list and the Friday email keep it).
 function _elVisible(rows, showIgnored) {
@@ -8833,14 +8835,14 @@ function _elBodyHtml(rows, showIgnored, seenAt) {
 // Paints the Error log sheet (#err-log) when it is open, and the Error log row on Is it working?.
 function _elPaint() {
   const el = document.getElementById('err-log');
-  if (el && _elRows) el.innerHTML = _elBodyHtml(_elRows, _elShowIgnored, _elSeenAt);
+  if (el) { if (_elRows) el.innerHTML = _elBodyHtml(_elRows, _elShowIgnored, _elSeenAt); else if (_elErr) el.innerHTML = _awRetry(_elErr, '_elLoad()'); }
   _awPaint();
 }
 async function _elLoad() {
   let d;
   try { d = await API.fresh('/admin/errors'); _elErr = null; }
-  catch (e) { _elErr = e.message || "Couldn't load."; const el = document.getElementById('err-log'); if (el) el.innerHTML = `<div class="alert al-warn">${esc(e.message)}</div><button class="btn btn-secondary btn-sm" onclick="_elLoad()">Try again</button>`; _awPaint(); return; }
-  try { _elSeenAt = Number(localStorage.getItem('yap_errlog_seen')) || 0; localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {}
+  catch (e) { _elErr = (e && e.message) || "Couldn't load."; _elPaint(); return; }
+  try { _elSeenAt = Number(localStorage.getItem('yap_errlog_seen')) || 0; } catch (e) {} // marked seen when the Error log sheet opens
   _elRows = d.rows || [];
   _elPaint();
 }
@@ -8963,6 +8965,7 @@ const _usBusy = new Set();
 function _usPaint() {
   const el = document.getElementById('unsent-list');
   _awPaint(); // the Needs you row on Is it working?
+  if (el && !_usRows && _usErr) el.innerHTML = _awRetry(_usErr, '_usLoad()');
   if (!el || !_usRows) return;
   // The Is it working? sheet (inside .mo) has its own title and says when it is empty; the intake page paints nothing then.
   const sheet = !!(el.closest && el.closest('.mo'));
@@ -8971,8 +8974,8 @@ function _usPaint() {
     + _usRows.map(_usRowHtml).join('');
 }
 async function _usLoad() {
-  try { _usRows = (await API.fresh('/admin/unsent')).rows || []; }
-  catch (e) { const el = document.getElementById('unsent-list'); if (el) el.innerHTML = `<div class="alert al-warn">${esc(e.message)}</div><button class="btn btn-secondary btn-sm" onclick="_usLoad()">Try again</button>`; return; }
+  try { _usRows = (await API.fresh('/admin/unsent')).rows || []; _usErr = null; }
+  catch (e) { _usErr = (e && e.message) || "Couldn't load."; }
   _usPaint();
 }
 async function usRetry(id) {
@@ -12601,7 +12604,7 @@ const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null };
 function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
 function _awModel() {
   const link = _modOn('liveLink');
-  return { st: link && typeof LINK !== 'undefined' ? LINK.status : null, attn: _attnMine(), now: Date.now(), errs: _elRows, elErr: _elErr, unsent: _usRows,
+  return { st: link && typeof LINK !== 'undefined' ? LINK.status : null, attn: _attnMine(), now: Date.now(), stErr: link && typeof LINK !== 'undefined' ? LINK.statusErr : null, errs: _elRows, elErr: _elErr, unsent: _usRows, usErr: _usErr,
     nc: _aw.nc, unm: _modOn('busConsentForm') ? _aw.unm : null, setup: SETUP.status, setupErr: SETUP.error, tn: _aw.tn, tnErr: _aw.tnErr,
     tonightOn: _awTonightOn(), link, imp: _canImport(S.user), intake: _modOn('intakeAdmin') };
 }
@@ -12620,7 +12623,9 @@ function _awHtml(m) {
   // Needs you: Needs action errors (console-* ones are Health rows), unsent new people, unmatched drop home forms,
   // consent to do, families waiting, unclear saves, first-timers waiting, Do not contact not ready.
   // An error whose item has its own row below (an unsent form, an unclear save) is not listed twice; it stays in the Error log.
-  const N = [], a = m.attn, own = (c) => (/^(unclear|lease-lost)$/.test(c) && a && a.unclear) || (/FORM_|^ELVANTO_/.test(c) && m.unsent && m.unsent.length);
+  const N = [], a = m.attn, own = (c) => (/^(unclear|lease-lost)$/.test(c) && a && a.unclear) || (/^(ELVANTO_UNREACHABLE|STUDENT_FORM_FAILED|PARENT_FORM_FAILED)$/.test(c) && m.unsent && m.unsent.length) // their fix is Retry in that sheet
+    || (EL_SETUP.has(c) && fixes); // a setting fault System check already counts
+  const fixes = m.setup ? (m.setup.checks || []).filter((c) => c.state === 'fix').length : 0;
   const now = (m.errs || []).filter((e) => !e.ignored && e.tier === 'now' && String(e.code || '').indexOf('console-') !== 0 && !own(String(e.code || '')));
   now.forEach((e) => N.push(['bad', e.line1, _laRelTime(e.lastSeen), "_awOpen('log')"]));
   if (m.unsent && m.unsent.length) N.push(['warn', m.unsent.length === 1 ? 'New person not sent' : 'New people not sent', String(m.unsent.length), "_awOpen('unsent')"]);
@@ -12634,12 +12639,11 @@ function _awHtml(m) {
   // Health: the console's report, then System check. A problem row opens its fix.
   const H = m.st ? _ahRows(m.st, m.now) : null, hs = [];
   if (H) H.rows.forEach((r) => hs.push(row(r.s, r.label, r.short, r.label === 'Church PC' ? "_awOpen('pc')" : r.s === 'bad' || r.s === 'warn' ? `_awOpen('log','${r.label}')` : '')));
-  const fixes = m.setup ? (m.setup.checks || []).filter((c) => c.state === 'fix').length : 0;
   hs.push(row(m.setup ? (fixes ? 'bad' : 'ok') : 'off', 'System check', m.setup ? (fixes ? fixes + ' to fix' : 'All OK') : m.setupErr ? "Couldn't check" : 'Checking…', "_awOpen('sys')"));
   // Headline: a count of problem rows; a failing alert email alone is 1 problem.
   const hp = H ? H.rows.filter((r) => r.s === 'bad' || r.s === 'warn') : [], n = hp.length + (fixes ? 1 : 0) + N.length;
   const hd = n ? [hp.some((r) => r.s === 'bad') || fixes || now.length ? 'bad' : 'warn', n === 1 ? '1 problem' : n + ' problems']
-    : (m.link && !m.st) || !m.errs || !m.setup ? ['off', m.elErr || m.setupErr ? "Can't tell. Some checks didn't load." : 'Checking…']
+    : (m.link && !m.st) || !m.errs || !m.setup ? ['off', m.elErr || m.setupErr || m.stErr ? "Can't tell. Some checks didn't load." : 'Checking…']
     : H && !H.seen ? ['off', "Can't tell. Waiting for the PC."]
     : H && !H.h ? ['off', typeof m.st.consoleLinkRev === 'number' && m.st.consoleLinkRev < 32 ? "Can't tell yet. The console needs an update to report." : "Can't tell yet. Waiting for the PC's first report."]
     : ['ok', 'All good'];
@@ -12668,7 +12672,7 @@ function _awOpen(k, arg) {
   if (!title) return;
   const st = typeof LINK !== 'undefined' && LINK.status, r = k === 'log' && arg && st ? _ahRows(st, Date.now()).rows.find((x) => x.label === arg) : null;
   modal(`<div class="mo-title">${title}</div>${r ? `<p class="lk-sub"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>` : ''}<div id="${id}">${progBar('Loading')}</div>`);
-  if (k === 'log') _elPaint(); else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
+  if (k === 'log') { _elPaint(); try { localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {} } else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
   else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends
   else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true));
   else _awTnPaint();
@@ -13179,6 +13183,8 @@ try {
 // Repaint the parts of a link screen that show queue or status state (never the inputs, so focus stays).
 function _lkRefreshView() {
   try {
+    if (document.getElementById('lk-status')) _lkAdmDraw('lk-status', _lkAdmStatusHtml(true)); // the Church PC sheet on Admin > Is it working?
+    if (document.getElementById('aw')) _awPaint(); // its rows (Admin is not a link page)
     if (!_lkOnPage()) return;
     const top = document.getElementById('lk-top'), ph = document.getElementById('lk-st'); // Y2-1: the status line lives at the right of the title row, out of the flow
     if (ph) ph.innerHTML = _lkPill();
@@ -13191,8 +13197,6 @@ function _lkRefreshView() {
     if (gp && g) gp.innerHTML = _lkGroupHtml(g);
     const ast = document.getElementById('lk-adm-status');
     if (ast && S.page === 'link-admin') ast.innerHTML = _lkAdmStatusHtml();
-    if (document.getElementById('lk-status')) _lkAdmDraw('lk-status', _lkAdmStatusHtml(true)); // the Church PC sheet on Admin > Is it working?
-    if (document.getElementById('aw')) _awPaint(); // its rows
     const fl = document.getElementById('lk-flist');
     if (fl && S.page === 'link-flows') fl.innerHTML = _lkFlowsHtml();
     const fr = document.getElementById('lk-fref');
