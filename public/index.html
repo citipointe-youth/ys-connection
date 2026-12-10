@@ -3092,7 +3092,12 @@ function _icSet(f, v) {
   _icTouch(ed);
 }
 function _icAns(ed, k) { return ed.content.answers[k] || (ed.content.answers[k] = { asked: false, note: '' }); }
-function _icAsk(k, on) { const ed = _IC.ed; if (!ed || ed.done) return; _icAns(ed, k).asked = !!on; _icTouch(ed); }
+function _icAsk(k, on) {
+  const ed = _IC.ed; if (!ed || ed.done) return;
+  _icAns(ed, k).asked = !!on; _icTouch(ed);
+  const el = on && document.getElementById('ic-q-' + k); // T1: ticking Asked opens the note box (never closes it)
+  if (el) { el.hidden = false; const t = el.querySelector('textarea'); if (t) t.focus(); }
+}
 function _icNote(k, v) {
   const ed = _IC.ed; if (!ed || ed.done) return;
   const a = _icAns(ed, k); a.note = v;
