@@ -44,6 +44,10 @@ export function instantOf(ymd: string, hhmm: string, tz: string): number {
   return g - before; // the gap
 }
 
+/** B3 (11 Dec 2026): parent texts are held 21:30 to 07:00 site time (queued, never dropped; the claim leases them from 07:00). */
+export const QUIET_FROM = '21:30', QUIET_TO = '07:00';
+export const inQuietHours = (now: Date, tz: string): boolean => { const h = wall(now.getTime(), tz).hhmm; return h >= QUIET_FROM || h < QUIET_TO; };
+
 /** Today's date in the location's time zone (YYYY-MM-DD). Brisbane: the day flips at 14:00Z. */
 export function brisbaneToday(now: Date, tz: string): string {
   return wall(now.getTime(), tz).ymd;
@@ -210,19 +214,24 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** E3: this year's New People flow among the pushed flow names: the highest year <= today's site year, else the highest
  *  (January before the new flow exists keeps last year's). Same rule as 11.1 youth-gather.js FLOW.people. null = none.
  *  Y2a: `prefix` = ministryConfig.elvanto.peopleFlowPrefix (Brisbane "Brisbane - Youth - New People"); blank = null. */
-export function peopleFlowName(names: Iterable<string>, today: string, prefix: string): string | null {
-  if (!prefix.trim()) return null;
+export const peopleFlowName = (names: Iterable<string>, today: string, prefix: string): string | null => peopleFlowNames(names, today, prefix)[0] ?? null;
+/** B2 (11 Dec 2026): [this year's flow, last year's flow if pushed]. Last year = the highest year strictly below the current one's (same-year
+ *  tie = the shortest name). Last year's step 0 stays a consent step until it is empty: with no rows there nothing changes. Blank prefix = []. */
+export function peopleFlowNames(names: Iterable<string>, today: string, prefix: string): string[] {
+  if (!prefix.trim()) return [];
   const re = new RegExp('^' + esc(prefix) + ' (\\d{4})\\b', 'i');
   const year = Number(today.slice(0, 4));
   const found = [...new Set(names)].map((n) => [Number(re.exec(n.trim())?.[1]), n] as const)
     .filter(([y]) => y > 0).sort((a, b) => b[0] - a[0] || a[1].length - b[1].length); // same year: the exact (shortest) name first
-  return (found.find(([y]) => y <= year) ?? found[0])?.[1] ?? null;
+  const cur = found.find(([y]) => y <= year) ?? found[0];
+  const last = cur && found.find(([y]) => y < cur[0]);
+  return cur ? [cur[1], ...(last ? [last[1]] : [])] : [];
 }
 /** Step "0" / "Step 0 ..." of any flow (Y2a: every one refuses while the New People flow is unknown). */
 export const isStepZero = (stepName: string) => /^(step\s*)?0\b/i.test(stepName.trim());
 /** The 7-day consent wait: step "0" / "Step 0 ..." of `peopleFlow` (peopleFlowName; youth-gather.js STEP.people0). */
-export const isConsentStep = (r: { flowName: string; stepName: string }, peopleFlow: string | null) =>
-  peopleFlow !== null && r.flowName === peopleFlow && isStepZero(r.stepName);
+export const isConsentStep = (r: { flowName: string; stepName: string }, peopleFlow: string | readonly string[] | null) =>
+  (peopleFlow === null ? false : typeof peopleFlow === 'string' ? r.flowName === peopleFlow : peopleFlow.includes(r.flowName)) && isStepZero(r.stepName);
 /**
  * R4/R6: the consent Friday a step-0 row waits for: the first youth night (`serviceDayOfWeek`, Brisbane Friday) after its
  * date (a row due Fri 16 Oct is that week's new person, so its consent window closes Fri 23 Oct 9:00 Brisbane). R8 (rev 10):

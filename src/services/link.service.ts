@@ -42,7 +42,7 @@ import {
 import { groupScopeOf } from '../core/types/enums';
 import {
   LINK_CUTOFF_DAYS, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
-  noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowName, consentStepAllowed, consentPending, consentFriday,
+  noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowNames, consentStepAllowed, consentPending, consentFriday,
   instantOf, rosterPersonMatcher, nameKey as matchKey, type SiteTime,
 } from './link-rules';
 import { checkInEvidence, saveRosterFixes } from './sync.service';
@@ -313,13 +313,13 @@ export function progressOf(con: ConsoleRow | null, key: string, now: number, aft
  *  Complete exactly when the batch takes it. `consent` is the row's shown (sticky) flag. R8 (rev 10): the Friday counts from
  *  the row's textedOn when the console sent one, else its due date (one date for the step list and Consents Other). */
 function consentWait(f: LinkFlowRow, consent: string, consentRows: { key: string; status: string }[], now: Date,
-  people: string | null, s: SiteTime): { consentFriday: string | null; notReceivedOk: boolean } {
+  people: string | readonly string[] | null, s: SiteTime): { consentFriday: string | null; notReceivedOk: boolean } {
   const fri = isConsentStep(f, people) ? consentFriday(f.due, f.textedOn, s.serviceDayOfWeek) : null;
   return { consentFriday: fri, notReceivedOk: !!fri && consentStepAllowed({ personId: f.personId, consent, due: f.due, textedOn: f.textedOn }, consentRows, now, s) === 'notReceived' };
 }
 /** E3: this year's New People flow among the pushed flow rows. */
 export const peopleFlowOf = (flows: LinkFlowRow[], now: Date, tz: string, prefix: string) =>
-  peopleFlowName(flows.map((f) => f.flowName), brisbaneToday(now, tz), prefix);
+  peopleFlowNames(flows.map((f) => f.flowName), brisbaneToday(now, tz), prefix); // B2: [current, last year?]
 /** Y2a: this location's New People flow prefix (Youth Setup). `?.`: a json-mode settings file stored before Y1 is never re-parsed. */
 export const peoplePrefix = (s: AppSettings) => s.ministryConfig.elvanto?.peopleFlowPrefix ?? '';
 /** Resilience H3: a flow row's shown consent flag; an unreadable flow profile (unknown) falls back to the roster's sticky flag. */
@@ -894,7 +894,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         // recorded by the console first. The server decides: notReceived is set here, never taken from the phone.
         const people = peopleFlowOf(await c.flows(), clock(), c.time.timeZone, peoplePrefix(c.settings));
         // Y2a (operator ruling, fail closed): with no New People flow known, no step 0 can be told from the consent step.
-        if (people === null && isStepZero(row.stepName)) throw new ConsentFlowUnknown();
+        if (!people.length && isStepZero(row.stepName)) throw new ConsentFlowUnknown();
         const v = isConsentStep(row, people) ? consentStepAllowed({ ...row, consent }, await c.consentRows(), clock(), c.time) : 'done';
         if (!v) throw new ConsentCheckFirst();
         if (v === 'notReceived') (p as { notReceived?: true }).notReceived = true; else delete (p as { notReceived?: true }).notReceived;

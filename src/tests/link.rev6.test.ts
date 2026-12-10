@@ -34,9 +34,10 @@ const nid = () => u(++idn);
 const ALL = { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live',
   removeFromFlowStep: 'live', consentLookup: 'live', consentFix: 'live', consentLink: 'live' } as const;
 
-async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object; hideUnmarkedPhones?: boolean; dnc?: unknown } = {}) {
-  const link = new InMemoryLinkRepository({ now: () => NOW });
-  const intake = new InMemoryLinkIntakeRepository(() => NOW);
+async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object; hideUnmarkedPhones?: boolean; dnc?: unknown; now?: Date } = {}) {
+  const at = o.now ?? NOW;
+  const link = new InMemoryLinkRepository({ now: () => at });
+  const intake = new InMemoryLinkIntakeRepository(() => at);
   const settings = new InMemorySettingsRepository(), students = new InMemoryStudentRepository(), leaders = new InMemoryLeaderRepository();
   const users = new InMemoryUserRepository(), sessions = new InMemoryServiceSessionRepository(), attendance = new InMemoryServiceAttendanceRepository();
   for (const r of [settings, students, leaders, users, sessions, attendance]) await r.init();
@@ -60,8 +61,8 @@ async function setup(o: { intakeAdmin?: 'on' | 'off'; elvanto?: object; hideUnma
     { ...row(FR_C_WAIT, NP, NPN, STEP0, 'Step 0 - wait', P_UNK, 'unknown'), due: '2026-10-19', name: 'Waiting Kid' }, // T20a: inside its consent week
   ], { takenAt: '2026-10-16T08:00:00.000Z', consoleId: CONSOLE });
   const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
-    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => NOW, intake, ...(o.dnc ? { dnc: o.dnc } : {}) } as never);
-  const sync = makeSyncService({ link, settings, students, users, now: () => NOW });
+    limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), now: () => at, intake, ...(o.dnc ? { dnc: o.dnc } : {}) } as never);
+  const sync = makeSyncService({ link, settings, students, users, now: () => at });
   const claim = (max = 20, caps: Record<string, string> = ALL) => sync.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC',
     consoleVersion: '1', inWindow: false, pollSeconds: 60, capabilities: caps, max, leaseSeconds: 300, linkRev: 12 });
   await claim(0);
@@ -114,6 +115,24 @@ describe('rev 6: completeStep guards (R4 DNC, review C1 consent step)', () => {
     // 'ok' but an open consent row (a newer reply may say no contact) -> refused; 'ok' with no open row -> allowed
     expect(h.oc(await h.one(ADMIN, complete(FR_C_OK2, NP, STEP0, P_OK2)))).toBe('CONSENT_CHECK_FIRST');
     expect(h.oc(await h.one(ADMIN, complete(FR_C_OK, NP, STEP0, P_OK)))).toBe('saved');
+  });
+});
+
+describe("B2: last year's step 0 is a consent step until it is empty", () => {
+  it("January 2027 with only the 2026 flow: its step 0 is still checked (CONSENT_CHECK_FIRST) and flagged consentStep; step 1 completes", async () => {
+    const h = await setup({ now: new Date('2027-01-12T01:00:00.000Z') });
+    expect((await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === FR_C_UNK)!.consentStep).toBe(true);
+    expect(h.oc(await h.one(ADMIN, complete(FR_C_UNK, NP, STEP0, P_UNK)))).toBe('CONSENT_CHECK_FIRST');
+  });
+  it('2027 flow pushed as well: the 2026 step 0 is last year (still a consent step); an unrelated flow is not', async () => {
+    const h = await setup({ now: new Date('2027-01-12T01:00:00.000Z') });
+    await h.link.replaceMirror('flows', [
+      { rowId: u(701), flowId: NP, flowName: 'Brisbane - Youth - New People 2026', stepId: STEP0, stepName: 'Step 0 - wait', stepOrder: 1, personId: P_UNK, name: 'Sample Kid', due: null, assignedTo: '', grade: 8, gender: 'female', mobile: '0400000001', mobileIsParent: false, consent: 'unknown' },
+      { rowId: u(702), flowId: u(513), flowName: 'Brisbane - Youth - New People 2027', stepId: u(523), stepName: 'Step 1 - text', stepOrder: 2, personId: P_OK, name: 'Sample Kid', due: null, assignedTo: '', grade: 8, gender: 'female', mobile: '0400000001', mobileIsParent: false, consent: 'ok' },
+      { rowId: u(703), flowId: FLOW, flowName: 'Follow up 2026', stepId: STEP1, stepName: 'Step 0', stepOrder: 1, personId: P_OK, name: 'Sample Kid', due: null, assignedTo: '', grade: 8, gender: 'female', mobile: '0400000001', mobileIsParent: false, consent: 'ok' },
+    ] as never, { takenAt: '2027-01-12T00:30:00.000Z', consoleId: CONSOLE });
+    const rows = (await h.svc.flows(ADMIN)).rows;
+    expect(rows.map((r) => [r.rowId, r.consentStep])).toEqual([[u(701), true], [u(702), false], [u(703), false]]);
   });
 });
 
@@ -182,17 +201,18 @@ describe('CY-A1: the admin settles an unclear row (POST /link/admin/unclear/:id)
 });
 
 describe("E3: the consent step is step 0 of this year's New People flow", () => {
-  it('2025 and 2026 pushed: only 2026 is the consent step; 2025 alone (January fallback) still is', async () => {
+  it('2025 and 2026 pushed: 2026 and last year 2025 are consent steps (B2, 11 Dec 2026); 2024 is an ordinary step; 2025 alone (January fallback) still is', async () => {
     const h = await setup();
     const N = (y: number) => `Brisbane - Youth - New People ${y}`;
     const row = (rowId: string, flowName: string) => ({ rowId, flowId: rowId, flowName, stepId: STEP0, stepName: 'Step 0 - wait', stepOrder: 1,
       personId: P_UNK, name: 'Sample Kid', due: null, assignedTo: '', grade: 8, gender: 'female', mobile: '0400000001', mobileIsParent: false, consent: 'unknown' });
-    const OLD = u(507), CUR = u(508);
-    await h.link.replaceMirror('flows', [row(OLD, N(2025)), row(CUR, N(2026))] as never, { takenAt: '2026-10-16T08:10:00.000Z', consoleId: CONSOLE });
+    const OLD = u(507), CUR = u(508), OLDER = u(510);
+    await h.link.replaceMirror('flows', [row(OLD, N(2025)), row(CUR, N(2026)), row(OLDER, N(2024))] as never, { takenAt: '2026-10-16T08:10:00.000Z', consoleId: CONSOLE });
     const step = async (id: string) => (await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === id)!.consentStep;
-    expect([await step(OLD), await step(CUR)]).toEqual([false, true]);
+    expect([await step(OLDER), await step(OLD), await step(CUR)]).toEqual([false, true, true]);
     expect(h.oc(await h.one(ADMIN, complete(CUR, CUR, STEP0, P_UNK)))).toBe('CONSENT_CHECK_FIRST');
-    expect(h.oc(await h.one(ADMIN, complete(OLD, OLD, STEP0, P_UNK)))).toBe('saved'); // last year's flow: an ordinary step
+    expect(h.oc(await h.one(ADMIN, complete(OLD, OLD, STEP0, P_UNK)))).toBe('CONSENT_CHECK_FIRST'); // last year: still checked
+    expect(h.oc(await h.one(ADMIN, complete(OLDER, OLDER, STEP0, P_UNK)))).toBe('saved'); // two years back: an ordinary step
     await h.link.replaceMirror('flows', [row(OLD, N(2025))] as never, { takenAt: '2026-10-16T08:20:00.000Z', consoleId: CONSOLE });
     expect(await step(OLD)).toBe(true);
   });
