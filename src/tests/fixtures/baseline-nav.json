@@ -86,8 +86,6 @@
       "td:Weekly",
       "td:service",
       "td:smallGroupPlural",
-      "#np-slot",
-      "#home-attn",
       "go('bus')",
       "h:busMinistry",
       "go('link-groups')",
@@ -98,6 +96,10 @@
       "h:Check-in",
       "go('ca-week')",
       "go('birthdays')",
+      "#home-flows",
+      "#home-followup",
+      "#np-slot",
+      "#home-attn",
       "h:Connection by grade",
       "h:service by quad",
       "#hq-g79",
@@ -106,9 +108,7 @@
       "_drop('hq-b1012')",
       "h:smallGroupPlural by quad",
       "#hlq-g79",
-      "_drop('hlq-g79')",
-      "#home-flows",
-      "#home-followup"
+      "_drop('hlq-g79')"
      ],
      "flows": [
       "#home-flows-card"
@@ -362,8 +362,6 @@
       "td:Weekly",
       "td:service",
       "td:smallGroupPlural",
-      "#np-slot",
-      "#home-attn",
       "go('bus')",
       "h:busMinistry",
       "go('link-groups')",
@@ -374,6 +372,10 @@
       "h:Check-in",
       "go('ca-week')",
       "go('birthdays')",
+      "#home-flows",
+      "#home-followup",
+      "#np-slot",
+      "#home-attn",
       "h:Connection by grade",
       "h:service by quad",
       "#hq-g79",
@@ -382,9 +384,7 @@
       "_drop('hq-b1012')",
       "h:smallGroupPlural by quad",
       "#hlq-g79",
-      "_drop('hlq-g79')",
-      "#home-flows",
-      "#home-followup"
+      "_drop('hlq-g79')"
      ],
      "flows": [
       "#home-flows-card"
@@ -476,7 +476,6 @@
       "td:Weekly",
       "td:service",
       "td:smallGroupPlural",
-      "#np-slot",
       "go('bus')",
       "h:busMinistry",
       "go('link-groups')",
@@ -485,13 +484,14 @@
       "h:Flow steps",
       "#home-flows",
       "#home-followup",
+      "#np-slot",
+      "go('birthdays')",
       "h:Attendance by grade",
       "td:Grade",
       "td:service seen",
       "td:service wk",
       "td:smallGroup seen",
       "td:smallGroup wk",
-      "go('birthdays')",
       "h:Connection by grade"
      ],
      "flows": [

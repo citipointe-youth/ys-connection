@@ -51,12 +51,6 @@ describe('L4 T11 calm Home', () => {
     expect(HOME).not.toContain('_noticeHomeHtml');
     expect(HOME).not.toContain("'/notices'");
   });
-  it('quad order: Follow Up, then the Attendance table, then Birthdays, in .home-grid', () => {
-    const q = HOME.slice(HOME.indexOf('if (quad) {'), HOME.indexOf('} else if (stats && wide)'));
-    expect(q).toContain('class="home-grid"');
-    expect(q.indexOf('${followup}')).toBeLessThan(q.indexOf('_homeAttTbl('));
-    expect(q.indexOf('_homeAttTbl(')).toBeLessThan(q.indexOf("'Birthdays this week'"));
-  });
   it('T4: a birthday row reads "Name (Gr 9)"; the Not seen lists stay name only; the quad list carries the grade', () => {
     const f = loadFns(['_followupListHtml', '_scopedWeeklyBirthdays'], `const esc = (x) => String(x); const dncChip = () => ''; const phoneLink = () => ''; const _FOLLOWUP_TINT = {}; const _hasAttended = () => true; const _isBirthdayInWeek = () => true;`);
     const kids = [{ fullName: 'Sample Dummyton', firstName: 'Sample', grade: 9 }, { fullName: 'Codeman Two', firstName: 'Codeman' }];
@@ -67,13 +61,34 @@ describe('L4 T11 calm Home', () => {
     const q = f._scopedWeeklyBirthdays([{ id: 1, firstName: 'Sample', lastName: 'Dummyton', grade: 9, dateOfBirth: '2010-12-12' }]);
     expect(q[0].grade).toBe(9);
   });
-  it('admin Follow Up last', () => {
-    const tail = HOME.slice(HOME.lastIndexOf('// HC-?8 A'));
-    expect(tail).toContain('if (!quad) body += followup;');
-    expect(HOME.indexOf('if (!quad) body += followup;')).toBeGreaterThan(HOME.indexOf('by quad</div>'));
+  it('T5 quad order: tiles row, Follow Up, New people, Needs attention, Birthdays, Attendance table (one .home-grid; one column on a phone)', () => {
+    const q = HOME.slice(HOME.indexOf('if (quad) {'), HOME.indexOf('} else if (stats && wide)'));
+    expect(q).toContain('class="home-grid"');
+    expect(HOME.indexOf('_homeTilesRow(u)')).toBeLessThan(HOME.indexOf('const followup'));
+    expect(q).toContain('${followup}${np}${attn}'); // Follow Up, then New people, then Needs attention
+    expect(q.indexOf('${followup}${np}${attn}')).toBeLessThan(q.indexOf("'Birthdays this week'"));
+    expect(q.indexOf("'Birthdays this week'")).toBeLessThan(q.indexOf('_homeAttTbl('));
+    expect(q.indexOf('_homeAttTbl(')).toBeLessThan(q.indexOf('Connection by grade'));
+  });
+  it('T5 admin/oversight order: tiles row, quick tiles, Follow Up, New people, Needs attention, Connection, Youth by quad, Lifegroups by quad', () => {
+    const at = (x: string) => { const i = HOME.indexOf(x); expect(i, x).toBeGreaterThan(-1); return i; };
+    const order = ['_homeTilesRow(u)', 'class="qa-grid"', 'if (!quad) body += followup + np + attn;', "'<div class=\"sh\">Connection by grade ' + connTip", "' by quad</div><div style=\"display:grid", "L('smallGroupPlural') + ' by quad</div>"].map(at);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(HOME).not.toContain('if (!quad) body += followup;');
+  });
+  it('T2: the lifegroup tiles are the same _hAttTile as Youth, with one flat list of short names', () => {
+    const lg = HOME.slice(HOME.indexOf("L('smallGroupPlural') + ' by quad</div>"));
+    expect(lg).toContain('_hAttTile(quadLabel(q.quad), [], q.current.avgPerWeek');
+    expect(lg).toContain('rowLabel: L(');
+    const f = loadFns(['_hLgFlatRows'], `const esc = (x) => String(x); const lgDisplayName = (n) => n.replace('YS - ', '');`);
+    const q = { grades: [{ grade: 7, lifegroups: [{ name: 'YS - G7 Friday', current: { uniqueAttenders: 13, avgPerWeek: 8 } }] }, { grade: 8, lifegroups: [{ name: 'YS - G8 Sunday', current: { uniqueAttenders: 2, avgPerWeek: 2 } }] }] };
+    const h = f._hLgFlatRows(q, [7, 8]);
+    expect(h).toContain('G7 Friday'); expect(h).toContain('13 seen · 8 weekly'); expect(h).not.toContain('YS - ');
+    expect(h.indexOf('G7 Friday')).toBeLessThan(h.indexOf('G8 Sunday'));
+    expect(f._hLgFlatRows({ grades: [] }, [7])).toContain('No lifegroups ran this term');
   });
   it('admin, grade 10 picked: group tile weekly comes from the grade-10 students; whole-group lifegroups hide (review-L4 #4)', () => {
-    const grp = HOME.slice(HOME.indexOf("' by quad</div><div style=\"display:grid"), HOME.indexOf('// HC-?8 A'));
+    const grp = HOME.slice(HOME.indexOf("' by quad</div><div style=\"display:grid"), HOME.length);
     expect(grp).toContain('if (gs && !qStud.length) continue;');
     expect(grp).toContain('gs ? _hGradeSvcAvg(qStud) : _hQuadAvg(trends, q.quad)');
     expect(grp).toContain('if (lifegroupsOn && lgStats && !gs)');
