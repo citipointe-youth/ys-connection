@@ -5747,13 +5747,13 @@ function _missingLeadersHtml() {
   const who = (r) => `<span style="flex:1;min-width:0">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span><span class="help-text" style="display:block;margin:0;color:var(--ink-3)">${esc(_missingWhy(r))}</span></span>`;
   const line = 'display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)';
   return `<details class="card fold su-card" style="margin-bottom:12px" ontoggle="_aS.mlOpen=this.open"${_aS.mlOpen ? ' open' : ''}><summary style="cursor:pointer;font-weight:700;padding:10px var(--s4)">In Elvanto as a leader, not in YS (${n})</summary>
-    <div style="padding:0 var(--s4) 10px">${rows.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button><button type="button" class="btn btn-ghost btn-sm" onclick="busy(this, () => _missingLeaderDecline(${_icJs(r.personId)}, true))">Decline</button></div>`).join('')}
+    <div style="padding:0 var(--s4) 10px">${rows.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button><button type="button" class="btn btn-ghost btn-sm" onclick="busy(this, () => _missingLeaderDecline(${_icJs(r.personId)}))">Decline</button></div>`).join('')}
     ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}</div></details>`;
 }
-async function _missingLeaderDecline(id, declined) {
+async function _missingLeaderDecline(id) {
   const m = _aS.missing, r = ((m && m.rows) || []).find((x) => x.personId === id);
   if (!r) return false;
-  await API.post('/link/admin/leaders-missing/' + encodeURIComponent(r.personId), { declined });
+  await API.post('/link/admin/leaders-missing/' + encodeURIComponent(r.personId), { declined: true });
   Cache.del('/link/admin/leaders-missing');
   await _loadMissingLeaders();
   renderConnectView();
@@ -12664,11 +12664,10 @@ function _awHtml(m) {
 // The sub-view behind a row: a sheet holding the section's own element, which its painter fills (and keeps fresh).
 // log: arg = a Health row's label, whose full sentence heads the sheet.
 function _awOpen(k, arg) {
-  const T = { log: 'Error log', unsent: 'New people not sent', unm: 'Drop home forms not matched', nc: 'No consent mark', pc: 'Church PC', sys: 'System check', tn: 'Tonight' };
-  const B = { log: 'err-log', unsent: 'unsent-list', unm: 'bus-unm', nc: 'nc-mark', pc: 'lk-status', sys: 'sys-check', tn: 'aw-tn' };
-  if (!T[k]) return;
+  const [title, id] = { log: ['Error log', 'err-log'], unsent: ['New people not sent', 'unsent-list'], unm: ['Drop home forms not matched', 'bus-unm'], nc: ['No consent mark', 'nc-mark'], pc: ['Church PC', 'lk-status'], sys: ['System check', 'sys-check'], tn: ['Tonight', 'aw-tn'] }[k] || [];
+  if (!title) return;
   const st = typeof LINK !== 'undefined' && LINK.status, r = k === 'log' && arg && st ? _ahRows(st, Date.now()).rows.find((x) => x.label === arg) : null;
-  modal(`<div class="mo-title">${T[k]}</div>${r ? `<p class="lk-sub"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>` : ''}<div id="${B[k]}">${progBar('Loading')}</div>`);
+  modal(`<div class="mo-title">${title}</div>${r ? `<p class="lk-sub"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>` : ''}<div id="${id}">${progBar('Loading')}</div>`);
   if (k === 'log') _elPaint(); else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
   else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends
   else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true));
