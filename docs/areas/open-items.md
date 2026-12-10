@@ -109,3 +109,10 @@
 - **Thermo LATER:** list/overview row code near-duplicate (S5, not a net deletion); the table lint waiver stays global (N7).
 - **Not built (out of scope):** editing leader attendance in the app, a push or feed item for the missed-3 flag, any leader-facing view.
 - **Rollback:** Vercel Instant Rollback; the `lifegroup_leader_attendance` table is left unused.
+
+## 10 Dec 2026 fix round (ysc-v207, 0072 + 0073) — owed / later
+- Thomas to rule: T20 turn on Setup `hideUnmarkedPhones` (leader/quad see phones of students with no consent mark yet while it is off); T21 Follow-up/Health/My students need only 1 visit today (he expected 2) — no code change until he rules.
+- Thomas: Google Cloud Billing US$1/month budget alert (email only) and move Route Optimization to a paid account (backlog).
+- Phone checks (Safari): Connect search box bottom edge (fix `.sbar input{overflow:visible}`, WebKit-only, unverified), Bus bottom bar at 360 px, Home tiles 20% shorter, follow-up row height.
+- Console: its copy of `module-tree.json` still says "Bus" (label only; next console sync).
+- LATER (gate-thermo, C:\dev\ys-fix-1210\gate-thermo.md): delete SPA-dead bus routes (generate, /bus/analysis, extra-cars); wire `routingUsage` only when Google is on; run the usage write alongside the POST; reuse the dnc gate in /link/flows; drop `_LEGACY_LABELS` once no stored old label remains.
