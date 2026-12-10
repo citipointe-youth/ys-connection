@@ -5397,8 +5397,9 @@ async function _renderHomeInner(stale, fromCache) {
       + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
   }
   body += `</div>`;
-  /*NEWP-HOOK*/ body += '<div id="np-slot"></div>' + _busNewPeopleCard();
-  body += _attnSlot(u);
+  // T5: tiles row, Follow Up, New people, Needs attention, then the rest (quad: Birthdays, Attendance, Connection; admin: Connection, Youth/Lifegroups by quad).
+  /*NEWP-HOOK*/ const np = '<div id="np-slot"></div>' + _busNewPeopleCard();
+  const attn = _attnSlot(u);
   /*BUS-HOOK*/ body += _homeTilesRow(u);
 
   if (stats && u.role === 'admin' && stats.ministryTotal === 0) {
@@ -5411,14 +5412,24 @@ async function _renderHomeInner(stale, fromCache) {
   }
   const followup = '<div id="home-flows"></div><div id="home-followup"></div>';
   const connTip = helpTip('Only counts students who attended a service or lifegroup this term or last. Students who have never attended are not counted as unconnected.');
+  // Admin/oversight keep their quick tiles (HC-X2 takes them off the quad Home only), straight under the tiles row.
+  if (!quad && stats && wide) {
+    const qa = _homeTiles(u);
+    if (qa.length) {
+      body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
+      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
+      body += '</div>';
+    }
+  }
+  if (!quad) body += followup + np + attn;
   if (quad) {
-    // HC-X2: Follow Up comes up; from 1024 it sits left of Attendance by grade and Birthdays (Y-?5 B).
+    // T5: one column on a phone = Follow Up, New people, Needs attention, Birthdays, Attendance by grade; from 1024 the left column holds the first three, the right the last two (Y-?5 B).
     const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
     const bdays = _scopedWeeklyBirthdays(sc);
-    body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
+    body += `<div class="home-grid"><div>${followup}${np}${attn}</div><div>`
       + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', null, true)}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
-      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div></div></div>`;
+      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
     if (_cohorted() && vg.length) {
       body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
@@ -5433,13 +5444,6 @@ async function _renderHomeInner(stale, fromCache) {
       body += '</div>';
     }
   } else if (stats && wide) {
-    // Admin/oversight keep their quick tiles (HC-X2 takes them off the quad Home only).
-    const qa = _homeTiles(u);
-    if (qa.length) {
-      body += `<div class="qa-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px">`;
-      for (const x of qa) body += `<button class="btn btn-secondary" style="justify-content:flex-start${x.wide ? ';grid-column:1/-1' : ''}" onclick="go('${x.id}')">${icS(x.ic)} ${esc(x.label)}</button>`;
-      body += '</div>';
-    }
     // Admin/oversight: Connection by grade (girls left, boys right; only students seen this term or last count).
     const grades = _gradeList().filter(gr => sc.some(s => s.grade === gr));
     if (_cohorted() && grades.length) {
@@ -5490,8 +5494,6 @@ async function _renderHomeInner(stale, fromCache) {
       }
     }
   }
-  // HC-?8 A: admin/oversight keep Follow Up at the bottom.
-  if (!quad) body += followup;
 
   setApp(shell(body));
   // Fill the follow-up container after the main paint (the div is now in the DOM).
