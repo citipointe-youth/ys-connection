@@ -5180,7 +5180,7 @@ function _scopedWeeklyBirthdays(students) {
   const today = new Date();
   return students
     .filter(s => _hasAttended(s) && _isBirthdayInWeek(s.dateOfBirth, today))
-    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, parentName: s.parentName, dnc: !!s.dnc }))
+    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, parentName: s.parentName, grade: s.grade, dnc: !!s.dnc }))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
 function _revalidateHome() {
@@ -5416,7 +5416,7 @@ async function _renderHomeInner(stale, fromCache) {
     const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
     const bdays = _scopedWeeklyBirthdays(sc);
     body += `<div class="home-grid"><div>${followup}</div><div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}`
-      + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week')}`
+      + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', null, true)}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
       + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div></div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
@@ -5569,7 +5569,7 @@ async function renderHomeFollowup(fromCache) {
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
   if (_homeBirthdaysCtx !== null) {
     const birthdays = _homeBirthdaysCtx !== undefined ? _homeBirthdaysCtx : data.birthdays;
-    h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week');
+    h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week', null, true);
   }
   h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet', 'svc');
   h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Everyone was seen' : 'No lifegroup data yet', 'grp');
@@ -5628,7 +5628,8 @@ function _fridayLabel(iso) {
 // `stream` ('svc'/'grp') gives the youth vs lifegroup cards a faint distinct tint
 // so they're easier to tell apart at a glance; birthdays (no stream) stays plain white.
 const _FOLLOWUP_TINT = { svc: 'rgba(26,26,242,.04)', grp: 'rgba(16,185,129,.05)' };
-function _followupListHtml(title, items, emptyMsg, stream) {
+// showGrade (T4, Birthdays only): "Name (Gr 9)" after the name.
+function _followupListHtml(title, items, emptyMsg, stream, showGrade) {
   const bg = _FOLLOWUP_TINT[stream];
   let h = `<div class="card" style="padding:12px;margin-bottom:10px${bg ? `;background:${bg}` : ''}">
     <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);margin-bottom:6px">${title} (${items.length})</div>`;
@@ -5644,7 +5645,7 @@ function _followupListHtml(title, items, emptyMsg, stream) {
     // contrast against those different backgrounds isn't independently tunable).
     h += `<div class="fu-row" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,23,42,.12)">
       <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)} ${dncChip(s)}</div>
+        <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)}${showGrade && s.grade ? ` (Gr ${esc(s.grade)})` : ''} ${dncChip(s)}</div>
       </div>
       ${phone ? `<div style="font-size:var(--f-13);white-space:nowrap" onclick="event.stopPropagation()">${phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone)}</div>` : ''}
     </div>`;
