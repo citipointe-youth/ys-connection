@@ -122,3 +122,7 @@
 - OPEN question for Thomas: the console treats a YASPlus-only person as a leader, so they can show in Connect's "In Elvanto as a leader, not in YS" fold. Keep that rule, or drop YASPlus-only people? (A console change; not done this round.)
 - Owed: phone looks at Is it working? (rows + sheets), Connect (M/F chips, sticky filters), Upcoming Birthdays.
 - Later: the System check / Error log sheets on PC look slightly see-through in the headless shot (modal fade); check on a real PC.
+
+## Consent fixes (11 Dec 2026, SW `ysc-v213`) — open points
+- Form Declines (unmatched consent forms) have no durable table: the app keeps them from the outbox, which keeps answered rows 14 days; after that the console's own mark is the record. A table is the fix if 14 days proves too short.
+- A Decline cannot stop a save the console already holds (`inFlight`); the console refuses a declined row (console lane).
