@@ -3,12 +3,12 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icChips', '_icLgCls', '_icLgFoot', '_icLgSort', '_icLgView', '_icLgBadge', '_icLgTd', '_icLgHtml', '_icLgTerm', '_icLgBy', '_icLgClear', '_icLgSortBy'];
+const FNS = ['esc', '_icJs', '_icLgCls', '_icLgFoot', '_icLgSort', '_icLgView', '_icLgTd', '_icLgHtml', '_icLgTerm', '_icLgBy', '_icLgClear', '_icLgSortBy', 'lgDisplayName'];
 const CONSTS = ['_IC', '_IC_GROUPS'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 function load(ov: unknown = null) {
   const calls: string[] = [];
   const env = {
-    S: { user: { id: 'u1', role: 'admin' } }, fmtDay: (v: string) => `d${v}`,
+    S: { user: { id: 'u1', role: 'admin' }, settings: null }, L: (k: string) => (k === 'smallGroup' ? 'Lifegroup' : k), fmtDay: (v: string) => `d${v}`,
     renderIdCheckLifegroups: () => calls.push('fetch'), _icLgPaint: () => calls.push('paint'),
   };
   const src = FNS.filter((n) => n !== '_icLgPaint').map((n) => extractFn(HTML, n)).join('\n');
@@ -146,18 +146,10 @@ describe('the matrix', () => {
     expect(h).not.toMatch(/NaN|undefined|null/);
     expect(h).toContain('ic-lg-visit'); // the visiting header
   });
-  it('a flagged leader gets the pill and a labelled warning', () => {
+  it('T17/T11: no missed-last pill or warning, no visitor group badge', () => {
     const { f } = load();
     const h = f._icLgHtml(data);
-    expect(h).toContain('<span class="pill bad">missed last 4</span>');
-    expect(h).toContain('aria-label="Missed 4 in a row"');
-  });
-  it('visitor badges: own group short label, both brackets, and ? when no group', () => {
-    const { f } = load();
-    expect(f._icLgBadge(leader({ visitor: true, groups: ['g1012'] }))).toContain('SG');
-    expect(f._icLgBadge(leader({ visitor: true, groups: ['g79', 'g1012'] }))).toContain('JG SG');
-    expect(f._icLgBadge(leader({ visitor: true, groups: [] }))).toContain('?');
-    expect(f._icLgBadge(leader({ visitor: false }))).toBe('');
+    expect(h).not.toMatch(/missed last|Missed \d+ in a row|⚠|ic-pill/);
   });
   it('a met 0 cell is empty and a missing cell is empty', () => {
     const { f } = load();
@@ -165,12 +157,12 @@ describe('the matrix', () => {
     expect(h).not.toContain('0/0');
     expect(h).toContain('<td></td>');
   });
-  it('initials chips come from the overview', () => {
-    const { f } = load({ leaders: [{ id: 'l1', oversight: [{ userId: 'u1', initials: 'AS', name: 'Admin Sample' }] }] });
-    expect(f._icLgHtml(data)).toContain('class="ic-chip me"');
+  it('no oversight initials (T11)', () => {
+    const { f } = load({ leaders: [{ id: 'l1' }] });
+    expect(f._icLgHtml(data)).not.toContain('ic-chip');
   });
   it('escapes names, initials and group names (Review Focus 5)', () => {
-    const { f } = load({ leaders: [{ id: 'x', oversight: [{ userId: 'u9', initials: '<i>', name: '<b>Sample</b>' }] }] });
+    const { f } = load({ leaders: [{ id: 'x' }] });
     const evil = reply({
       lifegroups: [group({ id: 'A', name: '<img src=x onerror=1>' })],
       leaders: [leader({ leaderId: 'x', name: '<b>Sample</b>', cells: [cell('A', 1, 1)] })],
@@ -191,6 +183,28 @@ describe('the matrix', () => {
     const h = f._icLgHtml(data);
     expect(h).toContain('_icLgClear()');
     expect(h).toContain('Gina Sample');
+  });
+});
+
+describe('T17: compact name column', () => {
+  it('names are 12 px and the frozen column is 108 px (180 px from 1024)', () => {
+    expect(HTML).toMatch(/\.ic-mx \.ic-nm\{font-size:var\(--f-12\)/);
+    expect(HTML).toMatch(/\.ic-lgn\{[^}]*font-size:var\(--f-12\)/);
+    expect(HTML).toMatch(/\.ic-mx th:first-child,\.ic-mx td:first-child\{[^}]*width:108px/);
+    expect(HTML).toMatch(/min-width:1024px\)\{\.ic-mx th:first-child,\.ic-mx td:first-child\{width:180px/);
+  });
+});
+
+describe('T15: short group names', () => {
+  it('headers, their tooltip and the lifegroup filter chip go through lgDisplayName', () => {
+    const { f } = load();
+    const g = group({ id: 'A', name: 'Brisbane - YS - Grade 9 Boys Friday Lifegroup' });
+    const d = reply({ lifegroups: [g], leaders: [leader({ cells: [cell('A', 1, 1)] })] });
+    const h = f._icLgHtml(d);
+    expect(h).toContain('>Grade 9 Boys Friday</button></th>');
+    expect(h).toContain('title="Grade 9 Boys Friday"');
+    f._IC.lg = { by: { kind: 'lifegroup', id: 'A' }, data: d };
+    expect(f._icLgHtml(d)).toContain('>Grade 9 Boys Friday ✕</button>');
   });
 });
 

@@ -26,23 +26,31 @@ export function buildLeaderLifegroups(input: {
   leaders: { id: string; name: string; gender: string | null; grades: number[] }[];
   /** Ids of the caller's scoped roster (scopedActive). */
   own: ReadonlySet<string>;
+  /** T11: when set (quad oversight), only these leaders count: rows, visitors, columns and footers alike. */
+  allow?: ReadonlySet<string> | null;
   q: Quad | null;
   structure?: StructureScope;
 }): LgReply {
-  const { lifegroups, own, q, structure } = input;
+  const { lifegroups, own, q, structure, allow } = input;
   const leaderById = new Map(input.leaders.map((l) => [l.id, l]));
   const groupById = new Map(lifegroups.map((g) => [g.id, g]));
-  const rows = input.rows.filter((r) => leaderById.has(r.leaderId) && groupById.has(r.lifegroupId));
+  // I-1: with an allow list (quad oversight) every number, footers and columns included, comes from the allowed leaders only,
+  // so an unticked leader's attendance never shows, not even as a footer count.
+  const rows = input.rows.filter((r) => leaderById.has(r.leaderId) && groupById.has(r.lifegroupId) && (!allow || allow.has(r.leaderId)));
 
-  // Every number first, from ALL rows: the filter only picks which rows and columns are shown.
+  // Every number first, from all (allowed) rows: the group filter only picks which rows and columns are shown.
   const byLeader = new Map<string, LifegroupLeaderAttendance[]>();
   const byGroup = new Map<string, LifegroupLeaderAttendance[]>();
   for (const r of rows) {
     (byLeader.get(r.leaderId) ?? byLeader.set(r.leaderId, []).get(r.leaderId)!).push(r);
     (byGroup.get(r.lifegroupId) ?? byGroup.set(r.lifegroupId, []).get(r.lifegroupId)!).push(r);
   }
+  // T16: a group the leader attended 0 weeks this term (a stale roll entry) is no cell and no part of Overall or the streak;
+  // footers still count it. A leader who attended nothing anywhere keeps every group, so the misses still show.
   const stats = (lid: string) => {
-    const rs = byLeader.get(lid)!;
+    const all = byLeader.get(lid)!;
+    const went = new Set(all.filter((r) => r.attended).map((r) => r.lifegroupId));
+    const rs = went.size ? all.filter((r) => went.has(r.lifegroupId)) : all;
     const cellMap = new Map<string, { lifegroupId: string; met: number; attended: number }>();
     const weekAtt = new Map<string, boolean>(); // each week once, however many groups met
     for (const r of rs) {

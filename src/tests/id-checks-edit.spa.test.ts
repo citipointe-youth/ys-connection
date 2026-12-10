@@ -625,3 +625,20 @@ describe('gift picker (A7)', () => {
     expect(t.f._icEditHtml(gst({ entries: [withNote] }))).toContain(`Last time (D:2026-09-01): ${gname(G1)}\nMostly serving`);
   });
 });
+
+describe('T1: ticking Asked opens the note box', () => {
+  it('opens (never toggles closed) and focuses; unticking leaves it as it is', () => {
+    const t = setup();
+    let focused = 0;
+    const box: any = { hidden: true, querySelector: () => ({ focus: () => { focused++; } }) };
+    t.env.document.getElementById = (id: string) => (id === 'ic-q-faith01' ? box : null);
+    t.f._icNew('check');
+    t.f._icAsk('faith01', true);
+    expect([box.hidden, focused]).toEqual([false, 1]);
+    t.f._icAsk('faith01', true);
+    expect([box.hidden, focused]).toEqual([false, 2]);
+    t.f._icAsk('faith01', false);
+    expect([box.hidden, focused]).toEqual([false, 2]);
+    expect(t.f._IC.ed.content.answers.faith01.asked).toBe(false);
+  });
+});

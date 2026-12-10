@@ -121,17 +121,15 @@ describe('overview: admin and all-quad oversight', () => {
     expect(rows.get(both.id)!.grades).toEqual([8, 10]);
     expect(rows.get(both.id)!.groups).toEqual(['b79', 'b1012']);
   });
-  it('oversight chips: active oversight/admin ticks only, sorted by name; demoted account gives none', async () => {
+  it('I-2: no oversight names or initials in the reply, for any viewer', async () => {
     const a = await addLeader('Gina Sample', 'female', [9]);
-    await tick(ov2, [a]); await tick(ov1, [a]); await tick(admin, [a]);
-    let row = (await svc.overview(admin)).leaders[0]!;
-    expect(row.oversight.map((o) => o.name)).toEqual(['Admin Sample', 'Ovie Codeman', 'Ree Dummyton']);
-    expect(row.oversight.map((o) => o.initials)).toEqual(['AS', 'OC', 'RD']);
-    expect(row.oversight[0]!.userId).toBe(admin.id);
-    const u = (await users.findById(ov1.id))!;
-    await users.save({ ...u, role: 'quad', quad: 'b79' });
-    row = (await svc.overview(admin)).leaders[0]!;
-    expect(row.oversight.map((o) => o.name)).toEqual(['Admin Sample', 'Ree Dummyton']);
+    await tick(ov2, [a]); await tick(ov1, [a]); await tick(admin, [a]); await tick(qoG79, [a]);
+    for (const who of [admin, ov1, qoG79]) {
+      const r = await svc.overview(who);
+      expect(r.leaders).toHaveLength(1);
+      for (const row of r.leaders) expect('oversight' in row).toBe(false);
+      expect(JSON.stringify(r)).not.toMatch(/Ovie Codeman|Ree Dummyton|Admin Sample/);
+    }
   });
 });
 
@@ -144,12 +142,24 @@ describe('overview: quad oversight', () => {
     const noGrades = await addLeader('Bea Codeman', 'female', []);
     const viaStudent = await addLeader('Bea Dummyton', 'female', []);
     await connect(viaStudent, 8);
+    await tick(qoG79, [jg, jb, sg, noGender, noGrades, viaStudent]); // T11: ticked AND in scope
+    await tick(qoB1012, [jg, jb, sg, noGender, noGrades, viaStudent]);
     const r = await svc.overview(qoG79);
     expect(r.viewerQuad).toBe('g79');
     expect(r.leaders.map((l) => l.id).sort()).toEqual([jg.id, viaStudent.id].sort());
     const all = (await svc.overview(admin)).leaders.map((l) => l.id);
     for (const l of [noGender, noGrades, jb, sg]) expect(all).toContain(l.id);
     expect((await svc.overview(qoB1012)).leaders.map((l) => l.id)).toEqual([]);
+  });
+  it('T11: sees only the leaders ticked for it; an unticked in-quad leader is absent; admin and all-quad oversight unchanged', async () => {
+    const a = await addLeader('Gina Sample', 'female', [9]), b = await addLeader('Gail Codeman', 'female', [8]);
+    expect((await svc.overview(qoG79)).leaders).toEqual([]);
+    await tick(qoG79, [a]);
+    const r = await svc.overview(qoG79);
+    expect(r.leaders.map((l) => l.id)).toEqual([a.id]);
+    expect(r.leaders[0]!.ticked).toBe(true);
+    expect((await svc.overview(admin)).leaders.map((l) => l.id).sort()).toEqual([a.id, b.id].sort());
+    expect((await svc.overview(ov1)).leaders.map((l) => l.id).sort()).toEqual([a.id, b.id].sort());
   });
   it('IA-78: a tick for an out-of-quad leader is absent from the overview, present in list(), leader() works', async () => {
     const snr = await addLeader('Sue Codeman', 'female', [11]);
