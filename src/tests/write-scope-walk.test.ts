@@ -74,6 +74,7 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   // L5: the record writes target a leader (the guard); the record's quad is the service's 404
   'POST /intake/new-people/:id/accept': (i) => ({ path: `/intake/new-people/${X}/accept`, body: { leaderId: i.leader } }),
   'POST /intake/new-people/:id/let-go': (i) => ({ path: `/intake/new-people/${X}/let-go`, body: { leaderId: i.leader } }),
+  'POST /intake/new-people/:id/reassign': (i) => ({ path: `/intake/new-people/${X}/reassign`, body: { leaderId: i.leader, fromLeaderId: i.leader } }),
   'POST /intake/new-people/:id/assign': (i) => ({ path: `/intake/new-people/${X}/assign`, body: { leaderId: i.leader } }),
   'POST /intake/new-people/:id/link': at(`/intake/new-people/${X}/link`), 'DELETE /intake/new-people/:id': at(`/intake/new-people/${X}`),
   // ----- ruling -----

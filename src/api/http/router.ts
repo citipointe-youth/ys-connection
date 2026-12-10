@@ -107,6 +107,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'DELETE', path: '/intake/new-people/:id',        auth: true, allowCheckin: true, scope: svc('the creating login, while early'), handler: (r) => newPerson.discard(r) },
     { method: 'POST',   path: '/intake/new-people/:id/accept', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.accept(r) },
     { method: 'POST',   path: '/intake/new-people/:id/let-go', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.letGo(r) },
+    { method: 'POST',   path: '/intake/new-people/:id/reassign', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId'], b(r)['fromLeaderId']] }) }, handler: (r) => newPerson.reassign(r) },
     { method: 'POST',   path: '/intake/new-people/:id/assign', auth: true, scope: { target: (r) => ({ leaders: [b(r)['leaderId']] }) }, handler: (r) => newPerson.assign(r) },
     { method: 'POST',   path: '/intake/new-people/:id/link',   auth: true, scope: role('link:admin'), handler: (r) => newPerson.link(r) },
 

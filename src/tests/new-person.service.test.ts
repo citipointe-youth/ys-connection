@@ -542,3 +542,63 @@ describe('L5 fixer (IA-114, H3, M2)', () => {
     expect(await feed(s.notices, 'newp_unfinished')).toHaveLength(0);
   });
 });
+
+describe('T12 reassign: move the hand-over connection to another leader of the quad', () => {
+  async function matched() {
+    const s = await setup();
+    await s.svc.onSent(SENT);
+    await s.svc.accept(QG79, ID, { leaderId: 'L1' });
+    await s.repo.patch(ID, { studentId: 'S1', matchedAt: NOW.toISOString() });
+    await s.repo.patchLeader(ID, 'L1', { connectedAt: NOW.toISOString() });
+    await s.connections.save({ id: 'c-L1', studentId: 'S1', leaderId: 'L1', assignedByRole: 'quad', createdAt: NOW.toISOString() });
+    s.alerts.run.mockClear();
+    return s;
+  }
+  it('moves the live row and the connection: one connection, new leader notified', async () => {
+    const { svc, repo, connections, notices, alerts } = await matched();
+    const card = await svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L2' });
+    expect(card.onWay).toEqual([{ leaderId: 'L2', name: 'Sam L2', how: 'accept' }]);
+    expect(await connections.findByStudentAndLeader('S1', 'L1')).toBeNull();
+    expect(await connections.findByStudentAndLeader('S1', 'L2')).not.toBeNull();
+    expect(await repo.leadersOf([ID])).toHaveLength(2);
+    const rows = await feed(notices, 'newp_assign');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ toLeaderId: 'L2', ref: ID });
+    expect(alerts.run).toHaveBeenCalledWith(NOW, ['newp_assign']);
+  });
+  it('unmatched record: moves the row only, connects nothing yet; the match later hands over to the new leader', async () => {
+    const { svc, repo, connections } = await setup();
+    await svc.onSent(SENT);
+    await svc.accept(QG79, ID, { leaderId: 'L1' });
+    const card = await svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L2' });
+    expect(card.onWay.map((r) => r.leaderId)).toEqual(['L2']);
+    expect((await repo.leadersOf([ID])).find((r) => r.leaderId === 'L1')!.letGoAt).toBe(NOW.toISOString());
+    expect(await connections.findByLeader('L2')).toEqual([]);
+  });
+  it('a pre-existing pair of the old leader stays (only a hand-over connection moves)', async () => {
+    const { svc, repo, connections } = await matched();
+    await repo.patchLeader(ID, 'L1', { connectedAt: null });
+    await svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L2' });
+    expect(await connections.findByStudentAndLeader('S1', 'L1')).not.toBeNull();
+    expect(await connections.findByStudentAndLeader('S1', 'L2')).not.toBeNull();
+  });
+  it('the new leader already live: the old row goes, no second connection, no notice', async () => {
+    const { svc, connections, notices } = await matched();
+    await svc.accept(QG79, ID, { leaderId: 'L2' });
+    await svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L2' });
+    expect(await connections.findByLeader('L2')).toHaveLength(1);
+    expect(await feed(notices, 'newp_assign')).toHaveLength(0);
+  });
+  it('same leader is a no-op; from leader not live = 404', async () => {
+    const { svc } = await matched();
+    expect((await svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: 'L1' })).onWay).toHaveLength(1);
+    await expect(svc.reassign(QG79, ID, { fromLeaderId: 'L3', leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('same auth as accept: other-quad leader 403/400, admin 403, other quad login 404, bad body 400', async () => {
+    const { svc } = await matched();
+    for (const l of ['LB', 'LS', 'LX', 'nope']) await expect(svc.reassign(QG79, ID, { fromLeaderId: 'L1', leaderId: l })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.reassign(ADMIN, ID, { fromLeaderId: 'L1', leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.reassign(QB79, ID, { fromLeaderId: 'L1', leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(svc.reassign(QG79, ID, { leaderId: 'L2' })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});

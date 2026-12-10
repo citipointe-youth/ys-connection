@@ -55,6 +55,9 @@ export interface NewPersonService {
   accept(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** 5.4: same who; the leader's row must be live. Removes only a connection the hand-over made. */
   letGo(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
+  /** T12: the accepter moves their own hand-over to another in-scope leader of the quad ({ fromLeaderId, leaderId }): one call, no
+   *  second connection, the new leader gets a feed row + push. Same who as accept / let go. */
+  reassign(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** 5.5: admin, all-quad oversight, or oversight of one of the record's quads; the leader must be assignable. */
   assign(actor: Actor, id: string, body: unknown): Promise<NewPersonCard>;
   /** 5.6: match pending records to roster people and students; reads only when something is pending. Never throws (NEWP_MATCH_FAILED). */
@@ -84,6 +87,7 @@ const EarlySchema = z.object({
   gender: z.enum(['m', 'f']),
 });
 const LeaderBody = z.object({ leaderId: z.string().min(1).max(64) });
+const ReassignBody = z.object({ fromLeaderId: z.string().min(1).max(64), leaderId: z.string().min(1).max(64) });
 const LinkBody = z.object({ personId: z.string().uuid() });
 const EARLY_LABELS: Record<string, string> = { requestId: 'details', firstName: 'first name', grade: 'grade', gender: 'gender' };
 
@@ -328,6 +332,32 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       // fresh reads: a match that landed after load() may have handed this row over (only a pair the hand-over made goes)
       const cur = (await d.repo.findById(id)) ?? rec, after = (await d.repo.leadersOf([id])).find((r) => r.leaderId === leader.id);
       if (after?.connectedAt && cur.studentId) await d.connections.deleteByStudentAndLeader(cur.studentId, leader.id);
+      return markedCard(actor, cur, quads);
+    },
+
+    async reassign(actor, id, body) {
+      const { rec, rows, quads, now, structure } = await load(actor, id);
+      assertDoorLogin(actor, quads);
+      const p = ReassignBody.safeParse(body);
+      if (!p.success) throw new BadRequestError('Check the leader');
+      const [from, to] = await Promise.all([d.leaders.findById(p.data.fromLeaderId), d.leaders.findById(p.data.leaderId)]);
+      if (!to?.active || !leaderInScope(actor, to, structure) || !assignable(to, quads, structure)) throw new ForbiddenError('This leader is not one of yours');
+      if (!from || !liveRow(rows, from.id)) throw new NotFoundError('Not on their way');
+      if (from.id === to.id) return markedCard(actor, rec, quads);
+      if (!liveRow(rows, to.id)) {
+        const row: NewPersonLeader = { newPersonId: id, leaderId: to.id, how: 'accept', byUser: actor.id, byRole: actor.role,
+          createdAt: now.toISOString(), letGoAt: null, connectedAt: null };
+        await d.repo.saveLeader(row); // new row first: the record is never without a live leader mid-move
+        const cur = (await d.repo.findById(id)) ?? rec;
+        if (cur.studentId) await handOver(cur.studentId, [row], now);
+        const { gradeLabel } = (await config()).structure;
+        await d.notices.add(feedNotice({ kind: 'newp_assign', toLeaderId: to.id, key: id, ref: id, title: 'New person for you', body: await who(cur, gradeLabel) }, now));
+        await push(now, 'newp_assign');
+      }
+      await d.repo.patchLeader(id, from.id, { letGoAt: now.toISOString() });
+      // fresh reads, as letGo: only a pair the hand-over made goes
+      const cur = (await d.repo.findById(id)) ?? rec, after = (await d.repo.leadersOf([id])).find((r) => r.leaderId === from.id);
+      if (after?.connectedAt && cur.studentId) await d.connections.deleteByStudentAndLeader(cur.studentId, from.id);
       return markedCard(actor, cur, quads);
     },
 

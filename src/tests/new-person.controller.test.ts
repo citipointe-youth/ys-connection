@@ -66,7 +66,7 @@ describe('L5 T11 new people routes', () => {
   });
 
   it('guard: an out-of-scope leader is OUT_OF_SCOPE; in scope accepts and lets go', async () => {
-    for (const p of ['accept', 'let-go', 'assign']) {
+    for (const p of ['accept', 'let-go', 'assign', 'reassign']) {
       const r = await call('POST', `/intake/new-people/${R}/${p}`, 'seniorgirls', { leaderId: JAMES });
       expect([p, r.status, r.code]).toEqual([p, 403, 'OUT_OF_SCOPE']);
     }
