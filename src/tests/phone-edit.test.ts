@@ -51,7 +51,7 @@ async function setup(o: { rev?: number; caps?: Capabilities; modules?: Record<st
   // sWAIT waits: a New People step-0 row inside its consent week (makeDnc reads the real clock, so the due date is today)
   await settings.updateSettings({ ministryConfig: mergeMinistryConfig((await settings.getSettings()).ministryConfig, { elvanto: { peopleFlowPrefix: 'NP' } } as never) });
   const flows = async () => [{ rowId: 'r1', flowId: 'f1', flowName: 'NP 2026', stepId: 's0', stepName: '0 New', stepOrder: 0, personId: P_WAIT, name: 'Wai',
-    due: new Date().toISOString().slice(0, 10), assignedTo: '', grade: 9, gender: 'female' as const, mobile: null, mobileIsParent: false }];
+    due: new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10) /* Brisbane date (UTC+10, no DST): the UTC date is yesterday before 10 am */, assignedTo: '', grade: 9, gender: 'female' as const, mobile: null, mobileIsParent: false }];
   const dnc = makeDnc({ link: { roster: () => link.roster(), flows }, students, settings });
   const svc = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions, serviceAttendance: attendance,
     limiter: { isBlocked: () => false }, now, dnc, connections: conns });
