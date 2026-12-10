@@ -481,6 +481,8 @@ describe('L3-1 confirm copy (C5)', () => {
     expect(await go('approve', it2)).toContain(`${W} ${U}`);
     expect((await go('approve', it2)).join('|')).not.toContain('Records consent');
     expect((await go('text', it2)).join('|')).toContain(`${W} Each one sends the consent text`);
+    expect(await go('text', it2)).toContain('Texts go out 7 am to 9:30 pm. Later ones wait until 7 am.'); // B3
+    expect(await go('save', it2)).not.toContain('Texts go out 7 am to 9:30 pm. Later ones wait until 7 am.');
     expect((await go('text', it2)).join('|')).toContain("They can't be recalled.");
   });
   it('single save sheets: consent says Records consent for 1, family and one step do not', () => {

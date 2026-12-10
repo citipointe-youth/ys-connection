@@ -17100,7 +17100,7 @@ async function _hubBulkOpen(kind, wk, cw) {
   const title = type === 'intakeText' ? `Text ${n} parent${n === 1 ? '' : 's'}?` : kind === 'approve' ? `Approve ${n} form${n === 1 ? '' : 's'} to profiles?` : type === 'consentSave' ? `Save ${n} consent${n === 1 ? '' : 's'} to Elvanto?` : `Save ${n} famil${n === 1 ? 'y' : 'ies'} to Elvanto?`;
   modal(`<div class="mo-title">${esc(title)}</div>`
     + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
-    + (type === 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` : '')
+    + (type === 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` + `<div class="ik-line">${esc('Texts go out 7 am to 9:30 pm. Later ones wait until 7 am.')}</div>` : '')
     + (type !== 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. ' + (type === 'consentSave' && kind !== 'approve' ? 'Records consent for ' + n + '. ' : '') + IK_UNDO)}</div>` : '')
     + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent' || it.assume) ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
     + `<p class="lk-sub lk-mt">${esc(skipped.length ? 'Not included (open them to see why): ' + skipped.join(', ') + '.' : '')}</p>`
