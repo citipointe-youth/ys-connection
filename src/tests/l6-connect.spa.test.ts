@@ -8,7 +8,7 @@ function mk(role: string, store: Record<string, string> = {}) {
   return loadFns(['_newYearBanner', '_nybClose', '_missingLeadersHtml', '_missingLeaderAdd', '_loadMissingLeaders', '_missingLeaderDecline', '_missingToggleDeclined'], `
     var S = { user: { role: '${role}' }, settings: { ministryConfig: { structure: { timeZone: 'Australia/Brisbane' }, modules: { liveLink: true } } } };
     var localStorage = { getItem: (k) => globalThis.__l6store[k] ?? null, setItem: (k, v) => { globalThis.__l6store[k] = v; } };
-    var esc = (s) => String(s); var _aS = { missing: null }; var __calls = [], __add = 0;
+    var esc = (s) => String(s); function _icJs(v) { return esc(JSON.stringify(String(v))); } var _aS = { missing: null }; var __calls = [], __add = 0;
     function _lkUuid() { return 'u1'; } function showAddLeader() { __add++; } function renderConnectView() {} function toast() {}
     var Cache = { del() {} }; async function renderConnect() {}
     var API = { get: async (p) => { __calls.push(['GET', p]); return { rows: [{ personId: 'p1', firstName: 'Jordan', lastName: 'Codeman', gender: 'male', grade: 9 }, { personId: 'p2', firstName: 'Kim', lastName: 'Sample', gender: 'female', grade: null }], more: 0, declined: globalThis.__l6dec || [] }; },
@@ -88,12 +88,19 @@ describe('T13 Decline an Elvanto leader', () => {
   it('every row has Decline; it posts declined true, re-reads the list and redraws', async () => {
     const f = mk('admin'); await f._loadMissingLeaders();
     const h = f._missingLeadersHtml();
-    expect(h).toContain('onclick="busy(this, () => _missingLeaderDecline(0, true))">Decline</button>');
-    expect(h).toContain('_missingLeaderDecline(1, true)');
+    expect(h).toContain('onclick="busy(this, () => _missingLeaderDecline("p1", true))">Decline</button>');
+    expect(h).toContain('_missingLeaderDecline("p2", true)');
     expect(h).not.toContain('Show declined');
-    await f._missingLeaderDecline(1, true);
+    await f._missingLeaderDecline('p2', true);
     expect(f.__st().calls.filter((c: any[]) => c[0] === 'POST')).toEqual([['POST', '/link/admin/leaders-missing/p2', { declined: true }]]);
     expect(f.__st().calls.filter((c: any[]) => c[0] === 'GET')).toHaveLength(2); // re-read
+  });
+  it('Decline acts by person id: a list that reordered under the button still declines the right leader (L9)', async () => {
+    const f = mk('admin'); await f._loadMissingLeaders();
+    f.__st().aS.missing.rows.reverse();
+    await f._missingLeaderDecline('p1', true);
+    expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/link/admin/leaders-missing/p1', { declined: true }]);
+    expect(await f._missingLeaderDecline('gone', true)).toBe(false);
   });
   it('Show declined (N) lists them with Undo; Undo posts declined false', async () => {
     (globalThis as any).__l6dec = DEC;
@@ -105,8 +112,8 @@ describe('T13 Decline an Elvanto leader', () => {
       const h = f._missingLeadersHtml();
       expect(h).toContain('Hide declined (1)');
       expect(h).toContain('Sam Dummyton');
-      expect(h).toContain('_missingLeaderDecline(0, false))">Undo</button>');
-      await f._missingLeaderDecline(0, false);
+      expect(h).toContain('_missingLeaderDecline("p9", false))">Undo</button>');
+      await f._missingLeaderDecline('p9', false);
       expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/link/admin/leaders-missing/p9', { declined: false }]);
     } finally { delete (globalThis as any).__l6dec; }
   });
