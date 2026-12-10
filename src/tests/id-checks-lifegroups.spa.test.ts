@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icChips', '_icLgCls', '_icLgFoot', '_icLgSort', '_icLgView', '_icLgBadge', '_icLgTd', '_icLgHtml', '_icLgTerm', '_icLgBy', '_icLgClear', '_icLgSortBy'];
+const FNS = ['esc', '_icJs', '_icLgCls', '_icLgFoot', '_icLgSort', '_icLgView', '_icLgTd', '_icLgHtml', '_icLgTerm', '_icLgBy', '_icLgClear', '_icLgSortBy'];
 const CONSTS = ['_IC', '_IC_GROUPS'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 function load(ov: unknown = null) {
   const calls: string[] = [];
@@ -146,18 +146,10 @@ describe('the matrix', () => {
     expect(h).not.toMatch(/NaN|undefined|null/);
     expect(h).toContain('ic-lg-visit'); // the visiting header
   });
-  it('a flagged leader gets the pill and a labelled warning', () => {
+  it('T17/T11: no missed-last pill or warning, no visitor group badge', () => {
     const { f } = load();
     const h = f._icLgHtml(data);
-    expect(h).toContain('<span class="pill bad">missed last 4</span>');
-    expect(h).toContain('aria-label="Missed 4 in a row"');
-  });
-  it('visitor badges: own group short label, both brackets, and ? when no group', () => {
-    const { f } = load();
-    expect(f._icLgBadge(leader({ visitor: true, groups: ['g1012'] }))).toContain('SG');
-    expect(f._icLgBadge(leader({ visitor: true, groups: ['g79', 'g1012'] }))).toContain('JG SG');
-    expect(f._icLgBadge(leader({ visitor: true, groups: [] }))).toContain('?');
-    expect(f._icLgBadge(leader({ visitor: false }))).toBe('');
+    expect(h).not.toMatch(/missed last|Missed \d+ in a row|⚠|ic-pill/);
   });
   it('a met 0 cell is empty and a missing cell is empty', () => {
     const { f } = load();
@@ -165,9 +157,9 @@ describe('the matrix', () => {
     expect(h).not.toContain('0/0');
     expect(h).toContain('<td></td>');
   });
-  it('initials chips come from the overview', () => {
+  it('no oversight initials (T11)', () => {
     const { f } = load({ leaders: [{ id: 'l1', oversight: [{ userId: 'u1', initials: 'AS', name: 'Admin Sample' }] }] });
-    expect(f._icLgHtml(data)).toContain('class="ic-chip me"');
+    expect(f._icLgHtml(data)).not.toMatch(/ic-chip|Admin Sample/);
   });
   it('escapes names, initials and group names (Review Focus 5)', () => {
     const { f } = load({ leaders: [{ id: 'x', oversight: [{ userId: 'u9', initials: '<i>', name: '<b>Sample</b>' }] }] });

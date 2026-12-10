@@ -1183,10 +1183,6 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 :root{--ic-love:#be185d;--ic-word:#1d4ed8;--ic-power:#b45309;--ic-other:#475569;--ic-love-bg:#fce7f3;--ic-word-bg:#dbeafe;--ic-power-bg:#fef3c7;--ic-other-bg:#e2e8f0}
 .gs-seg.ic-bar{flex-wrap:nowrap}
 .gs-seg.ic-bar button{padding:0 8px;font-size:12px;min-width:0;white-space:nowrap}
-.ic-chip{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 4px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700;line-height:1;vertical-align:middle}
-.ic-chip.me{background:var(--accent-tint);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.ic-chips{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
-.ic-pill{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:700}
 .ic-nm{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ic-lock{opacity:.6}
 .ic-nm[aria-disabled]{color:var(--ink-3)}
@@ -1227,7 +1223,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-gx tfoot td{border-top:2px solid var(--line);font-weight:700}
 .ic-gx tr.ic-hl td{background:var(--accent-tint)}
 .ic-gx tr.ic-na td:first-child{color:var(--ink-3)}
-.ic-lgd{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 var(--s2);font-size:var(--f-12);color:var(--ink-2)}
+.ic-lgd{display:flex;gap:10px;margin:0 0 var(--s2);font-size:11px;color:var(--ink-2);white-space:nowrap;overflow-x:auto} /* T11: one line */
 .ic-lgd span{display:inline-flex;align-items:center;gap:4px}
 .ic-gby{margin:0 0 var(--s2)}
 .ic-lgctl{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
@@ -1235,7 +1231,6 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-lgctl .gs-seg+.gs-seg{margin-left:var(--s4)}
 .ic-lgctl button:disabled{opacity:.45;cursor:default}
 .ic-lgn{display:block;max-width:100%;padding:0;border:0;background:none;font:inherit;font-size:var(--f-13);font-weight:600;color:var(--ink);text-align:left;cursor:pointer}
-.ic-lgs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:2px}
 .ic-lgc{min-width:84px}
 .ic-lgh{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:84px;padding:0;border:0;background:none;font:inherit;font-size:var(--f-12);font-weight:700;line-height:1.2;color:inherit;text-align:center;word-break:break-word;cursor:pointer}
 .ic-mx tfoot td{font-weight:600;color:var(--ink-2);border-bottom:0;background:var(--surface)}
@@ -2769,18 +2764,17 @@ function _icRows(data) {
 }
 function _icListHtml(data, isAdmin) {
   const rows = _icRows(data), rh = (data && data.rhythm) || (_IC.ov && _IC.ov.rhythm) || {};
-  let h = '<p class="lk-d" style="margin:0 0 var(--s3)">Private catch-up checks and notes about leaders. Only the logins ticked for a leader can see the records about them.</p>';
+  let h = '';
   // No start date: due dates count from each leader's last check, and a leader never checked is simply due now.
   if (!rh.cycleStart) h += isAdmin
     ? `<div class="card" style="margin-bottom:var(--s3)"><div class="lk-d">No start date is set, so due dates count from each leader's last check.</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:var(--s2)" onclick="_icSetStart()">Set the start date</button></div>`
     : '<p class="lk-d" style="margin:0 0 var(--s3)">No start date is set yet, so due dates count from each last check.</p>';
   if (!rows.length) h += `<div class="card lk-d">${_IC.group !== 'all' ? 'No leaders in this group.' : isAdmin ? 'No leaders yet.' : 'No leaders are ticked for you yet. Ask the admin.'}</div>`;
   for (const [i, l] of rows.entries()) {
-    const pills = (l.groups || []).map((g) => '<span class="ic-pill">' + esc(_IC_GROUPS[g] ? _IC_GROUPS[g].short : g) + '</span>').join(' ');
-    const lead = [pills, _icChips(l.id)].filter(Boolean).join(' '), meta = l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) + ' · Due ' + fmtDay(l.dueOn) : 'Due now';
+    const meta = l.lastCheckOn ? 'Last check ' + fmtDay(l.lastCheckOn) + ' · Due ' + fmtDay(l.dueOn) : 'Due now';
     h += `<div class="card rc li-in" style="--i:${Math.min(i, 5)}"><div class="rc-top"><button type="button" class="lk-nm rc-go ic-nm"${l.ticked ? '' : ' aria-disabled="true"'} onclick="_icOpenLeader(${_icJs(l.id)})">${l.ticked ? '' : '<span class="ic-lock" aria-hidden="true">🔒</span> '}${esc(l.name)}</button>`
       + `<span class="rc-pills">${_IC_PILL[l.status] || ''}${l.inProgress ? '<span class="pill info">In progress</span>' : ''}</span></div>`
-      + `<div class="lk-d" style="margin-top:var(--s1)">${lead}${lead ? ' ' : ''}${esc(meta)}</div></div>`;
+      + `<div class="lk-d" style="margin-top:var(--s1)">${esc(meta)}</div></div>`;
   }
   h += '<p class="lk-d" style="margin:var(--s3) 0 0">' + (isAdmin ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick. Rows with a lock are not ticked for you.') + '</p>';
   if (isAdmin) h += `<button type="button" class="btn btn-secondary" style="${_IC_BTN};margin-top:var(--s3)" onclick="go('idcheck-grid')">Assign leaders</button>`;
@@ -2798,24 +2792,13 @@ function _icTabsHtml() {
   const t = [['ic', 'ID Checks'], ['gifts', 'Leaders Gifts'], ['lg', 'Lifegroups']];
   return '<div class="gs-seg view">' + t.map(([k, l]) => '<button type="button" aria-pressed="' + (_IC.tab === k) + '" onclick="_icSetTab(' + _icJs(k) + ')">' + l + '</button>').join('') + '</div>';
 }
-function _icGroupBar(viewerQuad) {
-  if (_isQO()) {
-    const g = _IC_GROUPS[viewerQuad || S.user.quad];
-    return g ? '<p class="lk-d" style="margin:0 0 var(--s2)">' + esc(g.label) + ' only (your group).</p>' : '';
-  }
-  if (!_seesAll()) return '';
+// T11: quad oversight gets no bar and no "your group" line (the server lists only its ticked leaders).
+function _icGroupBar() {
+  if (_isQO() || !_seesAll()) return '';
   const codes = ['all'].concat(Object.keys(_IC_GROUPS));
   return '<div class="gs-seg ic-bar">' + codes.map((c) => '<button type="button" aria-pressed="' + (_IC.group === c) + '" onclick="_icSetGroup(' + _icJs(c) + ')">' + (c === 'all' ? 'All' : _IC_GROUPS[c].label) + '</button>').join('') + '</div>';
 }
-function _icFrame(inner) { return '<div class="sh">Leaders Discipleship</div>' + _icTabsHtml() + _icGroupBar(_IC.ov && _IC.ov.viewerQuad) + inner; }
-// Initials chips for one leader, from the overview ticks; your own chip is highlighted.
-function _icChips(leaderId) {
-  const l = ((_IC.ov && _IC.ov.leaders) || []).find((x) => x.id === leaderId);
-  const o = (l && l.oversight) || [];
-  if (!o.length) return '';
-  const me = S.user && S.user.id;
-  return '<span class="ic-chips">' + o.map((c) => '<span class="ic-chip' + (c.userId === me ? ' me' : '') + '" title="' + esc(c.name) + '">' + esc(c.initials) + '</span>').join('') + '</span>';
-}
+function _icFrame(inner) { return '<div class="sh">Leaders Discipleship</div>' + _icTabsHtml() + _icGroupBar() + inner; }
 async function _icLoadOv() { if (!_IC.ov) _IC.ov = await _icGet('/id-checks/overview'); return _IC.ov; }
 function _icSetTab(t) { _IC.tab = t; _icRepaint(); }
 function _icSetGroup(code) {
@@ -3517,8 +3500,7 @@ function _icGiftsHtml(d) {
   const gifts = (d && d.gifts) || [], all = _icGiftJoin(_IC.ov && _IC.ov.leaders, d && d.leaders, _IC.group), by = _IC.gf.by;
   if (!all.length) return '<div class="card lk-d">' + (_IC.group === 'all' ? 'No leaders yet.' : 'No leaders in this group.') + '</div>';
   const v = _icGiftView(all, gifts, by), held = _icGiftHeld(v.rows, v.cols), GROUPS = [['love', 'LOVE'], ['word', 'WORD'], ['power', 'POWER'], ['other', 'OTHER']];
-  let h = all.some((r) => r.p) ? '' : '<p class="lk-d">No gift answers yet. Fill in the Gifts section of an ID check and they show here.</p>';
-  h += '<div class="ic-lgd"><span>' + _icGiftSvg('p', false, 'other', '') + ' Primary</span><span>' + _icGiftSvg('s', false, 'other', '') + ' Secondary</span><span>' + _icGiftSvg('k', false, 'other', '') + ' Seeking</span><span>' + _icGiftSvg('p', true, 'other', '') + ' Has it, seeking more</span></div>';
+  let h = '<div class="ic-lgd"><span>' + _icGiftSvg('p', false, 'other', '') + ' Primary</span><span>' + _icGiftSvg('s', false, 'other', '') + ' Secondary</span><span>' + _icGiftSvg('k', false, 'other', '') + ' Seeking</span><span>' + _icGiftSvg('p', true, 'other', '') + ' Has it, seeking more</span></div>';
   if (by) {
     const name = by.kind === 'leader' ? (((_IC.ov && _IC.ov.leaders) || []).find((r) => r.id === by.id) || {}).name : by.kind === 'gift' ? (gifts.find((g) => g.key === by.id) || {}).name : (GROUPS.find((x) => x[0] === by.id) || [])[1];
     h += '<div class="ic-gby"><button type="button" class="btn btn-secondary btn-sm" onclick="_icGiftClear()">Showing: ' + esc(name || '') + ' \u2715</button></div>';
@@ -3533,7 +3515,7 @@ function _icGiftsHtml(d) {
   for (const r of v.rows) {
     const cls = !r.p ? ' class="ic-na"' : by && by.kind === 'leader' && by.id === r.id ? ' class="ic-hl"' : '';
     t += '<tr' + cls + '><td>' + (r.p ? '<button type="button" class="lk-nm rc-go ic-nm" onclick="_icGiftBy(' + _icJs('leader') + ', ' + _icJs(r.id) + ')">' + esc(r.name) + '</button>' : '<span class="ic-nm">' + esc(r.name) + '</span>')
-      + _icChips(r.id) + (r.p ? '' : '<div class="lk-d">no answers yet</div>') + '</td>' + v.cols.map((g) => '<td>' + _icGiftMark(r.p, g.key) + '</td>').join('') + '</tr>';
+      + '</td>' + v.cols.map((g) => '<td>' + _icGiftMark(r.p, g.key) + '</td>').join('') + '</tr>';
   }
   t += '</tbody><tfoot><tr><td>Held (primary + secondary)</td>' + v.cols.map((g) => '<td>' + held[g.key] + '</td>').join('') + '</tr></tfoot>';
   return h + '<div class="ic-mx ic-gx"><table>' + t + '</table></div>';
@@ -3577,12 +3559,6 @@ function _icLgView(data, by) {
   if (!g) return data;
   return Object.assign({}, data, { lifegroups: [g], leaders: data.leaders.filter((l) => l.cells.some((c) => c.lifegroupId === g.id)) });
 }
-// A visitor row shows its own group (JG SG for a leader in both brackets), or ? when the server could not place them.
-function _icLgBadge(l) {
-  if (!l.visitor) return '';
-  const s = (l.groups || []).map((c) => (_IC_GROUPS[c] ? _IC_GROUPS[c].short : '')).filter(Boolean).join(' ');
-  return '<span class="ic-pill">' + esc(s || '?') + '</span>';
-}
 function _icLgHtml(data) {
   const terms = data.terms || {}, win = terms[_IC.lgTerm];
   const seg = (items, on, fn) => '<div class="gs-seg">' + items.map(([k, label, off]) => '<button type="button"' + (off ? ' disabled' : '') + ' aria-pressed="' + (on === k) + '" onclick="' + fn + '(' + _icJs(k) + ')">' + label + '</button>').join('') + '</div>';
@@ -3598,10 +3574,7 @@ function _icLgHtml(data) {
   for (const l of _icLgSort(v.leaders, _IC.lgSort)) {
     const byGroup = {};
     for (const c of l.cells) byGroup[c.lifegroupId] = c;
-    const warn = l.flagged ? '<span class="pill bad">missed last ' + esc(l.missedInARow) + '</span><span role="img" aria-label="Missed ' + esc(l.missedInARow) + ' in a row">⚠</span>' : '';
-    const chips = _icChips(l.leaderId), badge = _icLgBadge(l);
-    t += '<tr><td><button type="button" class="ic-lgn" onclick="_icLgBy(' + _icJs('leader') + ', ' + _icJs(l.leaderId) + ')"><span class="ic-nm">' + esc(l.name) + '</span></button>'
-      + (chips || warn || badge ? '<div class="ic-lgs">' + chips + warn + badge + '</div>' : '') + '</td>'
+    t += '<tr><td><button type="button" class="ic-lgn" onclick="_icLgBy(' + _icJs('leader') + ', ' + _icJs(l.leaderId) + ')"><span class="ic-nm">' + esc(l.name) + '</span></button></td>'
       + _icLgTd(l.overall.attended, l.overall.met)
       + v.lifegroups.map((g) => byGroup[g.id] ? _icLgTd(byGroup[g.id].attended, byGroup[g.id].met) : '<td></td>').join('') + '</tr>';
   }

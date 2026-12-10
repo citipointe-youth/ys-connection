@@ -4,7 +4,7 @@ import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 import { GIFTS } from '../core/spiritual-gifts';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icGifts', '_icChips', '_icGiftGrp', '_icGiftSvg', '_icGiftIn', '_icGiftMark', '_icGiftJoin', '_icGiftView', '_icGiftHeld', '_icGiftBy', '_icGiftClear', '_icGiftsHtml', '_icGiftPaint', 'renderIdCheckGifts'];
+const FNS = ['esc', '_icJs', '_icGifts', '_icGiftGrp', '_icGiftSvg', '_icGiftIn', '_icGiftMark', '_icGiftJoin', '_icGiftView', '_icGiftHeld', '_icGiftBy', '_icGiftClear', '_icGiftsHtml', '_icGiftPaint', 'renderIdCheckGifts'];
 const CONSTS = ['_IC', '_IC_GROUPS'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 const painted: string[] = [];
 function load(env: Record<string, any> = {}) {
@@ -106,14 +106,14 @@ describe('_icGiftHeld', () => {
 describe('_icGiftsHtml', () => {
   const OV = [ovl('l1', 'Zed Sample'), ovl('l2', 'Amy Dummyton', ['b79']), ovl('l3', 'Cy Codeman', ['g79']), ovl('l4', 'Bob Sample', ['g1012'])];
   const GL = [gl('l1', P([A])), gl('l2', P([], [B], [C]))];
-  it('answered leaders by name, then no-answer leaders by name, labelled and greyed', () => {
+  it('answered leaders by name, then no-answer leaders by name, greyed, no label (T17)', () => {
     const h = html(OV, GL);
     const at = (n: string) => h.indexOf('>' + n + '<');
     expect([at('Amy Dummyton'), at('Zed Sample'), at('Bob Sample'), at('Cy Codeman')].every((i) => i > 0)).toBe(true);
     expect(at('Amy Dummyton')).toBeLessThan(at('Zed Sample'));
     expect(at('Zed Sample')).toBeLessThan(at('Bob Sample'));
     expect(at('Bob Sample')).toBeLessThan(at('Cy Codeman'));
-    expect((h.match(/no answers yet/g) || []).length).toBe(2);
+    expect(h).not.toContain('no answers yet');
     expect(h).toContain('class="ic-na"');
   });
   it('the group button filters the rows', () => {
@@ -136,10 +136,11 @@ describe('_icGiftsHtml', () => {
     expect(h).not.toMatch(/ic-zero|missing|ic-lg-r|var\(--bad\)/);
     expect(h).toMatch(/<td>0<\/td>/);
   });
-  it('the chips come from the overview and the name is escaped', () => {
+  it('no oversight chips (T11) and the name is escaped', () => {
     const h = html([ovl('l1', '<b>Sample</b>', ['g79'], [{ userId: 'u9', name: 'Q "O"', initials: 'QO' }])], [gl('l1', P([A]))]);
-    expect(h).toContain('>QO</span>');
-    expect(h).toContain('title="Q &quot;O&quot;"');
+    expect(h).not.toMatch(/>QO<|Q &quot;O&quot;|ic-chip/);
+    expect(h).toMatch(/<div class="ic-lgd">(?:(?!<\/div>).)*Primary(?:(?!<\/div>).)*Has it, seeking more<\/span><\/div>/); // legend: one row
+    expect(HTML).toMatch(/.ic-lgd{[^}]*white-space:nowrap/);
     expect(h).toContain('&lt;b&gt;Sample&lt;/b&gt;');
     expect(h).not.toContain('<b>Sample</b>');
   });
@@ -167,7 +168,7 @@ describe('_icGiftsHtml', () => {
   it('empty roster and empty picks are plain text, never NaN or undefined', () => {
     const none = html([], []);
     expect(none).toContain('No leaders yet.');
-    expect(html(OV, [], { group: 'b79' })).toContain('No gift answers yet');
+    expect(html(OV, [], { group: 'b79' })).not.toContain('No gift answers yet'); // T11
     expect(html([], [], { group: 'g79' })).toContain('No leaders in this group.');
     for (const h of [none, html(OV, []), html(OV, GL, { by: { kind: 'gift', id: K('power') } })]) expect(h).not.toMatch(/NaN|undefined|null/);
   });
