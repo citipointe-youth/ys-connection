@@ -12293,7 +12293,7 @@ function _npOpen(id) {
 async function _npLeaders(c) {
   const me = getMyLeaderId();
   if (!me || !(c.onWay || []).some((o) => o.leaderId === me)) return [];
-  try { const p = await API.get('/leaders?pick=1'), ls = (Array.isArray(p) ? p : []).filter((l) => _npAssignable(l, c.quads) && _leaderEditable(l)); return ls.some((l) => l.id === me) ? ls : []; } catch (e) { return []; } // me must be in the list, or the select would show someone else as selected
+  try { const p = await API.get('/leaders?pick=1'), ls = (Array.isArray(p) ? p : []).filter((l) => l.id === me || (_npAssignable(l, c.quads) && _leaderEditable(l))); return ls.some((l) => l.id === me) ? ls : []; } catch (e) { return []; } // me must be in the list, or the select would show someone else as selected
 }
 function _npCardHtml(c, leaders) {
   const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();
@@ -12302,13 +12302,13 @@ function _npCardHtml(c, leaders) {
   return `<p data-np="${esc(c.id)}"><strong>${_npWho(c)}</strong>${dncChip(c) ? ' ' + dncChip(c) : ''}${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
     ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">I'm on my way…</button>` : ''}${!can && leaders && leaders.length && ow.some((o) => o.leaderId === me) ? `<div class="fg"><label class="fl" for="np-with">Connected with:</label><select class="fs" id="np-with" onchange="_npReassign(this,'${esc(c.id)}')">${leaders.map((l) => `<option value="${esc(l.id)}"${l.id === me ? ' selected' : ''}>${esc(l.fullName)}</option>`).join('')}</select></div>` : ''}`;
 }
-// T12: picking another leader moves my hand-over to them (one server call, no second connection); they hear by push. The Undo bar follows.
+// T12: picking another leader moves my hand-over to them (one server call, no second connection); they hear by push. The Undo bar goes.
 function _npReassign(sel, id) {
   const from = getMyLeaderId(), to = sel.value;
   if (!from || !to || to === from) return;
   sel.disabled = true;
   return API.post('/intake/new-people/' + id + '/reassign', { fromLeaderId: from, leaderId: to }).then(async (c) => {
-    if (NP.ban && NP.ban.id === id) { NP.ban.leaderId = to; try { localStorage.setItem(_npBanKey(), JSON.stringify(NP.ban)); } catch (e) {} }
+    if (NP.ban && NP.ban.id === id) { NP.ban = null; _npBanDraw(); } // the Undo bar is for my own hand-over: the dropdown moves it back
     Cache.del('/intake/new-people'); _npHomeDraw();
     _moFill(_npCardHtml(c, await _npLeaders(c)));
   }, (e) => { sel.disabled = false; sel.value = from; toastErr((e && e.message) || 'Could not move. Try again.'); });
@@ -12803,7 +12803,7 @@ async function _lkLateSettle() {
       if (s === 'sent') { if (it.payload.attendees.indexOf(l.pid) < 0) it.payload.attendees.push(l.pid); return false; }
       if (s === 'refused' || s === 'cancelled') { failed.push(l.name); return false; }
       if (!s && !m && read) { failed.push(l.name); return false; } // the server has no such add (taken out of the queue unsent)
-      const at = m && m.at ? m.at : a && a.createdAt ? Date.parse(a.createdAt) : Date.now(); // the post time, not the report tap
+      const at = m && m.at ? m.at : a && a.createdAt ? Date.parse(a.createdAt) : l.at || Date.now(); // the post time, else when the report was tapped (never a fresh clock each look)
       if (s === 'unclear' || Date.now() - at > 600000) { slow.push(l.name); return false; }
       return true;
     });
@@ -14213,7 +14213,7 @@ function _lkReportSend() {
   const ticked = f.didNotMeet ? [] : _lkRfRows(g).filter((r) => f.ticks[r.personId]);
   const wait = ticked.filter((r) => r.state === 'adding' && r.change.status !== 'sent'); // an add already sent is a member now
   const attendees = ticked.filter((r) => !wait.includes(r)).map((r) => r.personId);
-  const lateList = wait.map((r) => ({ pid: r.personId, id: r.change.id, name: r.fl }));
+  const lateList = wait.map((r) => ({ pid: r.personId, id: r.change.id, name: r.fl, at: Date.now() })); // at: the 10 min clock survives a failed read
   const payload = { groupId: g.groupId, date: f.mode === 'edit' ? f.base.date : f.date, didNotMeet: !!f.didNotMeet, attendees, guests: f.guests || 0,
     notesPrivate: !!f.priv, serviceTimeId: f.didNotMeet || f.svc === 'none' ? null : f.svc };
   if (f.mode === 'edit') { payload.reportId = f.reportId; payload.base = f.base; }
