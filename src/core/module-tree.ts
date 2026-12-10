@@ -15,7 +15,7 @@ export const MODULE_TREE: readonly ModuleNode[] = [
   { key: 'birthdayAlerts', label: 'Birthday alerts', requires: ['notices'] },
   { key: 'idChecks', label: 'ID Checks' },
   { key: 'digest', label: 'Digest email' },
-  { key: 'busMinistry', label: 'Bus' },
+  { key: 'busMinistry', label: 'Drop home' },
   { key: 'busConsentForm', label: 'Public consent form', parent: 'busMinistry', needsLink: true },
   { key: 'newYouthForms', label: 'New person form', needsLink: true, adminMode: true },
   { key: 'intakeAdmin', label: 'Intakes', parent: 'newYouthForms' },

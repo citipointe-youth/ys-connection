@@ -97,7 +97,7 @@ describe('saveCarLog', () => {
     const w = await world();
     await w.svc.saveCarLog(w.me, { note: 'On the night' });
     const late = { ...w.ctx('quad', 'L1'), localNow: WED, tripDate: '2026-10-09' };
-    await expect(w.svc.saveCarLog(late, { note: 'Later' })).rejects.toMatchObject({ statusCode: 400, message: 'That bus night is finished' });
+    await expect(w.svc.saveCarLog(late, { note: 'Later' })).rejects.toMatchObject({ statusCode: 400, message: 'That drop home night is finished' });
     expect((await rawOf(w, w.van)).carLog!.note).toBe('On the night');
   });
   it('a dated trip 3 days back is accepted and the trip car is the one logged (Review Focus 3)', async () => {
@@ -242,7 +242,7 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
     const w = await world();
     await w.svc.setElsewhere(w.me, w.a.id, { note: 'Park' });
     const late = { ...w.me, localNow: WED, tripDate: '2026-10-09' };
-    await expect(w.svc.setElsewhere(late, w.a.id, { note: null })).rejects.toMatchObject({ statusCode: 400, message: 'That bus night is finished' });
+    await expect(w.svc.setElsewhere(late, w.a.id, { note: null })).rejects.toMatchObject({ statusCode: 400, message: 'That drop home night is finished' });
     expect((await w.bus.getRunRider(w.a.id))!.droppedElsewhere).toBe('Park');
   });
   it('fable #2: a junior login writes only on its own car, and each write leaves an edit row naming who', async () => {

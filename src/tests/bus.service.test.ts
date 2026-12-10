@@ -985,7 +985,7 @@ describe('trip logging (BUS-1)', () => {
       'Pick a date in the last 14 days or the next 7', 'Bad date']);
     // Only reachable on the bus night itself: Fri 09 + 7 = next Friday, inside the window but a later bus night.
     const fri = { ...jr('2026-10-16'), localNow: FRI_7PM };
-    await expect(svc.saveOwnCar(fri, { car, riderIds: [] })).rejects.toThrow("That's a later bus night — log it on the night");
+    await expect(svc.saveOwnCar(fri, { car, riderIds: [] })).rejects.toThrow("That's a later drop home night — log it on the night");
   });
   it('the current run date (or no date) is tonight, as before', async () => {
     const { svc, bus } = await setup();

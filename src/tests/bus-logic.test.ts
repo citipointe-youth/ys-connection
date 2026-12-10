@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { MINISTRY_CONFIG_DEFAULTS, mergeMinistryConfig, DEFAULT_CONSENT_DECLARATION } from '../core/ministry-config';
 import { can } from '../services/access-control';
 import type { Actor } from '../core/entities/user';
@@ -9,7 +11,7 @@ const A = (role: string): Actor => ({ id: 'x', role: role as any, displayName: '
 describe('bus config defaults', () => {
   it('module off, no ministry-specific values', () => {
     expect(MINISTRY_CONFIG_DEFAULTS.modules.busMinistry).toBe(false);
-    expect(MINISTRY_CONFIG_DEFAULTS.labels.busMinistry).toBe('Bus Ministry');
+    expect(MINISTRY_CONFIG_DEFAULTS.labels.busMinistry).toBe('Drop Home Ministry');
     expect(MINISTRY_CONFIG_DEFAULTS.busMinistry).toEqual({
       churchAddress: '', churchPlaceId: '', leaveTime: '21:00',
       targetRouteMin: 45, prefWeightMin: 10, genderWeightMin: 120,
@@ -23,6 +25,23 @@ describe('bus config defaults', () => {
     const m = mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { busMinistry: { leaveTime: '20:30' } });
     expect(m.busMinistry.leaveTime).toBe('20:30');
     expect(m.busMinistry.targetRouteMin).toBe(45);
+  });
+});
+
+describe('T7 Drop Home Ministry label', () => {
+  it('a stored old default reads as the new text, a custom label is kept', () => {
+    const old = mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { labels: { busMinistry: 'Bus Ministry' } });
+    expect(old.labels.busMinistry).toBe('Drop Home Ministry');
+    expect(mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { labels: { busMinistry: 'Rides' } }).labels.busMinistry).toBe('Rides');
+  });
+  it('the SPA L() maps the old default too (a settings blob cached before the rename)', () => {
+    const src = readFileSync(join(__dirname, '../../public/index.html'), 'utf8');
+    const m = /const DEFAULT_LABELS[\s\S]*?\nfunction L\(key\) \{[\s\S]*?\n\}\n/.exec(src);
+    expect(m).not.toBeNull();
+    const mk = (v: string) => new Function('S', m![0] + '; return L("busMinistry");')({ settings: { ministryConfig: { labels: { busMinistry: v } } } });
+    expect(mk('Bus Ministry')).toBe('Drop Home Ministry');
+    expect(mk('')).toBe('Drop Home Ministry');
+    expect(mk('Rides')).toBe('Rides');
   });
 });
 
