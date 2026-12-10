@@ -96,7 +96,7 @@ export interface BusService {
   consentForms(ctx: BusCtx): Promise<{ rows: { name: string; submittedAt: string; year: number; matched: boolean }[] }>;
   /** F6: riderId is resolved to the person on the server (a redacted junior view carries no studentId/guestId). */
   consentPrefill(ctx: BusCtx, q: { riderId?: string; studentId?: string; guestId?: string }): Promise<Record<string, unknown>>;
-  /** POST /bus/consent-form: files the Elvanto bus consent form for one child (R2: the read-out tick is required). */
+  /** POST /bus/consent-form: files the Elvanto drop home consent form for one child (R2: the read-out tick is required). */
   consentSubmit(ctx: BusCtx, input: unknown): Promise<Awaited<ReturnType<BusConsentSender['sendBusConsent']>>>;
 }
 
@@ -210,7 +210,7 @@ const LOCK_MS = 55_000;
 const UNDO_MS = 120_000;
 const SESSION_RE = /^[A-Za-z0-9-]{8,36}$/;
 const PLACE_ID_RE = /^[A-Za-z0-9_:-]{1,300}$/; // Google place ids (and the fake provider's)
-const NO_CHURCH = 'Set the church address in Bus settings first';
+const NO_CHURCH = 'Set the church address in Drop home settings first';
 const GENERATE_FAILED = "Couldn't reach Google Maps — nothing changed. Try again, or move students by hand.";
 const MAP_FAILED = 'Could not draw the map';
 const SEARCH_FAILED = 'Address search is unavailable right now — try again in a minute.';
@@ -312,7 +312,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   /** Module gate (no visibility setting since 2026-10-09 — every login sees Bus). Returns the settings. */
   async function gate(ctx: BusCtx, action: Action): Promise<MinistryConfig> {
     const c = await cfg();
-    if (!c.modules.busMinistry) throw new ModuleDisabledError('Bus Ministry');
+    if (!c.modules.busMinistry) throw new ModuleDisabledError('Drop Home Ministry');
     if (!can(ctx.actor, action)) throw new ForbiddenError(`Role '${ctx.actor.role}' cannot perform '${action}'`);
     return c;
   }
@@ -437,7 +437,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     const today = localDay(ctx.localNow);
     if (d < addDays(today, -14) || d > addDays(today, 7)) throw new BadRequestError('Pick a date in the last 14 days or the next 7');
     // A bare run made early for a later bus night would stop ensureRun copying the fleet into it.
-    if (d > cur && isServiceDay(d, dow)) throw new BadRequestError("That's a later bus night — log it on the night");
+    if (d > cur && isServiceDay(d, dow)) throw new BadRequestError("That's a later drop home night — log it on the night");
     const existing = await bus.getRunByDate(d);
     if (existing || !create) return existing;
     return (await bus.insertRunIfAbsent({ id: generateId(), serviceDate: d, version: 0, availablePoolLeaderIds: [],
@@ -1586,7 +1586,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await gateConsent(ctx, 'bus:use');
       const i = (input ?? {}) as Record<string, unknown>;
       if (i.readOut !== true) throw new BadRequestError('Tick that you read the declaration to the parent');
-      if (!ext.newYouth) throw new AppError('ELVANTO_NOT_SET', "The bus consent form isn't set up here yet. Ask your admin.", 409);
+      if (!ext.newYouth) throw new AppError('ELVANTO_NOT_SET', "The drop home consent form isn't set up here yet. Ask your admin.", 409);
       let who = { studentId: typeof i.studentId === 'string' ? i.studentId : null,
         guestId: typeof i.studentId === 'string' ? null : typeof i.guestId === 'string' ? i.guestId : null };
       if (typeof i.riderId === 'string') { // F6: a redacted junior view has no studentId/guestId
@@ -1631,7 +1631,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const r = await bus.getRunRider(riderId);
       if (!run || !r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
       // Fable #1: a finished bus night is closed, as saveCarLog (review S1).
-      if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That bus night is finished');
+      if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That drop home night is finished');
       // No address row, snapAddress and Dropped off unchanged (G2-12). The edit row names who; never the text (it may hold an address).
       const saved = await bus.saveRunRider({ ...r, droppedElsewhere: v.note || null });
       await bus.insertRunEdit({ id: generateId(), runId: run.id, at: nowIso(), by: await whoLabel(ctx), detail: `${r.snapName}: dropped elsewhere ${saved.droppedElsewhere ? 'set' : 'cleared'}` });
@@ -1688,7 +1688,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const run = await tripRunIfAny(ctx, c);
       if (!run) throw new NotFoundError('No car to log');
       // Review S1: a finished bus night is closed to the car log; a dated trip stays writable inside tripRunIfAny's window.
-      if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That bus night is finished');
+      if (isPast(run, ctx, c) && isServiceDay(run.serviceDate, c.structure.serviceDayOfWeek)) throw new BadRequestError('That drop home night is finished');
       const rvs = await bus.listRunVehicles(run.id); // one read: the view for the warnings, the raw row for the log
       const rv = (await vehicleViews(run.id, false, undefined, rvs)).find((v) => v.running && (v.ownerLeaderId === me || v.leaderIds.includes(me)));
       if (!rv) throw new NotFoundError('No car to log');
