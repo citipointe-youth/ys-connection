@@ -3568,9 +3568,9 @@ function _icLgHtml(data) {
   const by = _IC.lg && _IC.lg.by;
   const hit = by && (by.kind === 'leader' ? data.leaders : data.lifegroups).find((x) => (x.leaderId || x.id) === by.id); // a filter whose target left the data shows the full view
   const v = hit ? _icLgView(data, by) : data;
-  if (hit) h += '<div class="gs-seg"><button type="button" aria-pressed="true" onclick="_icLgClear()">' + esc(hit.name) + ' ✕</button></div>';
+  if (hit) h += '<div class="gs-seg"><button type="button" aria-pressed="true" onclick="_icLgClear()">' + esc(by.kind === 'lifegroup' ? lgDisplayName(hit.name) : hit.name) + ' ✕</button></div>';
   if (!v.leaders.length) return h + '<div class="card lk-d">No leader attendance for this term yet. Leader marks arrive with the next lifegroup import.</div>';
-  let t = '<thead><tr><th>Leader</th><th>Overall</th>' + v.lifegroups.map((g) => '<th class="ic-lgc' + (g.visiting ? ' ic-lg-visit' : '') + '"><button type="button" class="ic-lgh" title="' + esc(g.name) + '" onclick="_icLgBy(' + _icJs('lifegroup') + ', ' + _icJs(g.id) + ')">' + esc(g.name) + '</button></th>').join('') + '</tr></thead><tbody>';
+  let t = '<thead><tr><th>Leader</th><th>Overall</th>' + v.lifegroups.map((g) => '<th class="ic-lgc' + (g.visiting ? ' ic-lg-visit' : '') + '"><button type="button" class="ic-lgh" title="' + esc(g.name) + '" onclick="_icLgBy(' + _icJs('lifegroup') + ', ' + _icJs(g.id) + ')">' + esc(lgDisplayName(g.name)) + '</button></th>').join('') + '</tr></thead><tbody>';
   for (const l of _icLgSort(v.leaders, _IC.lgSort)) {
     const byGroup = {};
     for (const c of l.cells) byGroup[c.lifegroupId] = c;

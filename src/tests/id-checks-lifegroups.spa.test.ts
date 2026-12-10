@@ -3,12 +3,12 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icLgCls', '_icLgFoot', '_icLgSort', '_icLgView', '_icLgTd', '_icLgHtml', '_icLgTerm', '_icLgBy', '_icLgClear', '_icLgSortBy'];
+const FNS = ['esc', '_icJs', '_icLgCls', '_icLgFoot', '_icLgSort', '_icLgView', '_icLgTd', '_icLgHtml', '_icLgTerm', '_icLgBy', '_icLgClear', '_icLgSortBy', 'lgDisplayName'];
 const CONSTS = ['_IC', '_IC_GROUPS'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 function load(ov: unknown = null) {
   const calls: string[] = [];
   const env = {
-    S: { user: { id: 'u1', role: 'admin' } }, fmtDay: (v: string) => `d${v}`,
+    S: { user: { id: 'u1', role: 'admin' }, settings: null }, L: (k: string) => (k === 'smallGroup' ? 'Lifegroup' : k), fmtDay: (v: string) => `d${v}`,
     renderIdCheckLifegroups: () => calls.push('fetch'), _icLgPaint: () => calls.push('paint'),
   };
   const src = FNS.filter((n) => n !== '_icLgPaint').map((n) => extractFn(HTML, n)).join('\n');
@@ -183,6 +183,19 @@ describe('the matrix', () => {
     const h = f._icLgHtml(data);
     expect(h).toContain('_icLgClear()');
     expect(h).toContain('Gina Sample');
+  });
+});
+
+describe('T15: short group names', () => {
+  it('headers and the lifegroup filter chip go through lgDisplayName; the title keeps the full name', () => {
+    const { f } = load();
+    const g = group({ id: 'A', name: 'Brisbane - YS - Grade 9 Boys Friday Lifegroup' });
+    const d = reply({ lifegroups: [g], leaders: [leader({ cells: [cell('A', 1, 1)] })] });
+    const h = f._icLgHtml(d);
+    expect(h).toContain('>Grade 9 Boys Friday</button></th>');
+    expect(h).toContain('title="Brisbane - YS - Grade 9 Boys Friday Lifegroup"');
+    f._IC.lg = { by: { kind: 'lifegroup', id: 'A' }, data: d };
+    expect(f._icLgHtml(d)).toContain('>Grade 9 Boys Friday ✕</button>');
   });
 });
 
