@@ -14,11 +14,15 @@ const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ'
   function helpTip() { return ''; } function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
   function icS() { return ''; } function icEmpty() { return ''; } function _inactiveLeadersHtml() { return ''; }
   function shell(b) { return b; } function setApp(h) { html = h; }
-  const cards = [{ dataset: { name: 'amy test' }, style: { display: '' } }, { dataset: { name: 'ben sample' }, style: { display: '' } }];
-  const document = { activeElement: null, querySelectorAll(q) { return q === '.connect-students' ? [] : cards; }, getElementById() { return null; } };
+  const studRow = (name) => { const r = { dataset: { name }, hit: false, offsetTop: 0, classList: { toggle(c, on) { r.hit = !!on; } }, closest() { return null; } }; return r; };
+  const cards = [{ dataset: { name: 'amy test' }, style: { display: '' }, rows: [studRow('casey codeman')], querySelectorAll() { return this.rows; } },
+    { dataset: { name: 'ben sample' }, style: { display: '' }, rows: [], querySelectorAll() { return this.rows; } }];
+  const unRows = [{ dataset: { name: 'sample dummyton' }, style: { display: '' } }, { dataset: { name: 'other person' }, style: { display: '' } }];
+  const ub = { classList: { add() { ub.open = true; }, remove() { ub.open = false; } }, dataset: {}, open: false, querySelectorAll() { return unRows; } };
+  const document = { activeElement: null, querySelectorAll(q) { return q === '.connect-students' ? [] : cards; }, getElementById(id) { return id === 'connect-unalloc' ? ub : null; } };
   function _syncConnectThumb() {}
-  function __html() { return html; } function __cards() { return cards; } function __aS() { return _aS; }`,
-['renderConnectView', '_csLeaderQ', '__html', '__cards', '__aS']);
+  function __html() { return html; } function __cards() { return cards; } function __aS() { return _aS; } function __ub() { return ub; } function __un() { return unRows; }`,
+['renderConnectView', '_csLeaderQ', '__html', '__cards', '__aS', '__ub', '__un']);
 
 describe('I3 Connect Setup leader search', () => {
   it('the box is inside the oversight/admin (+ quad, r21 L1) gate, and cards carry data-name', () => {
@@ -51,5 +55,45 @@ describe('I3 Connect Setup leader search', () => {
     f.renderConnectView();
     expect(f.__html()).not.toContain('cs-lq');
     expect(f.__html()).not.toContain('display:none');
+  });
+});
+
+describe('T14 the one search box finds leaders and students', () => {
+  it('placeholder is Search... and the label names both', () => {
+    const f = mk('admin');
+    f.renderConnectView();
+    expect(f.__html()).toContain('placeholder="Search…"');
+    expect(f.__html()).toContain('aria-label="Search leaders and students"');
+  });
+  it('a student on a leader card keeps that card, highlights the row; the other leader hides', () => {
+    const f = mk('admin');
+    f._csLeaderQ('casey');
+    expect(f.__cards().map((c: any) => c.style.display)).toEqual(['', 'none']);
+    expect(f.__cards()[0].rows[0].hit).toBe(true);
+    f._csLeaderQ('');
+    expect(f.__cards()[0].rows[0].hit).toBe(false);
+  });
+  it('an unconnected student opens the Students not Connected box and filters it; clearing closes what search opened', () => {
+    const f = mk('admin');
+    f._csLeaderQ('dummy');
+    expect(f.__ub().open).toBe(true);
+    expect(f.__un().map((r: any) => r.style.display)).toEqual(['', 'none']);
+    f._csLeaderQ('');
+    expect(f.__ub().open).toBe(false);
+    expect(f.__un().map((r: any) => r.style.display)).toEqual(['', '']);
+  });
+  it('a box the person opened themselves stays open when the search clears', () => {
+    const f = mk('admin');
+    f.__ub().open = true;
+    f._csLeaderQ('nobody');
+    f._csLeaderQ('');
+    expect(f.__ub().open).toBe(true);
+  });
+  it('the Connect page lost its "students connected" sub-line and keeps the stat cards compact', () => {
+    const src = extractFn(loadIndexHtml(), 'renderConnectView');
+    expect(src).not.toContain('students connected');
+    expect(src).not.toContain('class="ph-sub"');
+    expect(src.match(/class="stat stat-sm"/g)).toHaveLength(3);
+    expect(src).toContain('class="card drop su-card" id="connect-unalloc"');
   });
 });
