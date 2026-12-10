@@ -925,3 +925,59 @@ describe('auto run picker', () => {
     expect(await h.intake.counts(DATE)).toEqual({ save: 1, text: 0, needLook: 1 });
   });
 });
+
+describe('B1: Decline cancels waiting work', () => {
+  const markP = (over: Record<string, unknown> = {}) => ({ mode: 'intake', date: DATE, row: SUB_S, mark: 'decline', ...over });
+  const textP = () => ({ date: DATE, row: SUB_S, key: row1().steps[4].key });
+  const consentP = () => ({ date: DATE, row: P_STU, confirmed: keysOf(fx('push-consent.json').rows[0]) });
+  const status = async (h: Hx, id: string) => (await h.link.getAction(id))!.status;
+  const choice = (h: Hx, id: string) => h.link.insertAction({ id, type: 'consentChoice', payload: { date: DATE, row: P_STU, choice: 'visitor' }, note: null,
+    dedupeKey: dedupeKey('consentChoice', { date: DATE, row: P_STU, choice: 'visitor' }), serviceDate: DATE, studentId: null, personId: null,
+    createdBy: ADMIN_ID, leaderId: null, leaderName: null } as never);
+  const claim = (h: Hx) => h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
+    pollSeconds: 60, capabilities: INTAKE_CAPS, linkRev: 28 }, max: 9, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+
+  it('pending save and text of the declined row end cancelled; the result says how many; another row, the other mode and the key are free', async () => {
+    const h = await setup();
+    const s = await one(h, act('intakeSave', saveP())), t = await one(h, act('intakeText', textP()));
+    const c = await one(h, act('consentSave', consentP()));
+    const mk = await one(h, act('intakeMark', markP()));
+    expect(mk).toMatchObject({ outcome: 'saved', cancelled: 2, inFlight: 0 });
+    expect([await status(h, s.id), await status(h, t.id), await status(h, c.id)]).toEqual(['cancelled', 'cancelled', 'pending']);
+    expect(await one(h, act('intakeSave', saveP()))).toMatchObject({ outcome: 'refused', message: 'This one is declined. Undo the decline first.' });
+    expect((await one(h, act('intakeMark', markP({ mark: 'undo' })))).outcome).toBe('saved');
+    expect(await status(h, s.id)).toBe('cancelled'); // undo does not bring it back
+    expect((await one(h, act('intakeSave', saveP()))).outcome).toBe('saved'); // the key is free
+  });
+  it('consent mode: a pending consentSave and consentChoice are cancelled', async () => {
+    const h = await setup();
+    const c = await one(h, act('consentSave', consentP()));
+    await choice(h, nid());
+    const ch = (await h.link.listActions({ types: ['consentChoice'] }))[0]!;
+    expect(await one(h, act('intakeMark', markP({ mode: 'consent', row: P_STU })))).toMatchObject({ cancelled: 2, inFlight: 0 });
+    expect([await status(h, c.id), await status(h, ch.id)]).toEqual(['cancelled', 'cancelled']);
+  });
+  it('a claimed save cannot be stopped: counted inFlight, and the console result still applies', async () => {
+    const h = await setup();
+    const s = await one(h, act('intakeSave', saveP()));
+    await claim(h);
+    expect(await status(h, s.id)).toBe('claimed');
+    expect(await one(h, act('intakeMark', markP()))).toMatchObject({ cancelled: 0, inFlight: 1 });
+    expect(await status(h, s.id)).toBe('claimed');
+    await h.link.applyResults(CONSOLE, [{ id: s.id, outcome: 'sent' }], NOW);
+    expect(await status(h, s.id)).toBe('sent');
+  });
+  it('replaying the same mark id returns zero counts and changes nothing; an Undo cancels nothing', async () => {
+    const h = await setup();
+    const s = await one(h, act('intakeSave', saveP()));
+    const m = act('intakeMark', markP());
+    expect(await one(h, m)).toMatchObject({ cancelled: 1 });
+    expect(await one(h, m)).toMatchObject({ outcome: 'replay', cancelled: 0, inFlight: 0 });
+    expect(await status(h, s.id)).toBe('cancelled');
+    const h2 = await setup();
+    const s2 = await one(h2, act('intakeSave', saveP()));
+    const u2 = await one(h2, act('intakeMark', markP({ mark: 'undo' })));
+    expect(u2.cancelled).toBeUndefined();
+    expect(await status(h2, s2.id)).toBe('pending');
+  });
+});
