@@ -130,7 +130,7 @@ export function checkForms(studentHtml: string, parentHtml: string, location: st
   return { ok: !missing.length && !extra.length, n, fields, options, missing, missingKeys, extra, lines };
 }
 
-// Bus consent form (spec 2026-10-22 bus consent, snapshot labels). Keys live in the same fields/options records with a bc prefix.
+// Drop home consent form (spec 2026-10-22 bus consent, snapshot labels). Keys live in the same fields/options records with a bc prefix.
 const BQ = { bcSchool: 'What school do you attend?', bcParentName: 'Parent Full Name', bcParentPhone: 'Parent Phone Number',
   bcPickup: 'Will you be picking up your child from the drop-off location?', bcPickupBy: 'Who will be picking up your child?' } as const;
 const BUS_GRADES = [6, 7, 8, 9, 10, 11, 12];
@@ -151,7 +151,7 @@ export function checkBusForm(html: string, grades: number[]): FormCheck {
     const v = q(ql)?.options.find((o) => o.label === ol)?.value;
     if (v) options[k] = v; else if (need) { missing.push(`${ql}, option ${ol}`); missingKeys.push(`options.${k}`); }
   }
-  const lines = missing.length ? missing.map((m) => `Bus consent form: not found: ${m}. Make the question match, or type its id.`) : [`Bus consent form: all ${n} found.`];
+  const lines = missing.length ? missing.map((m) => `Drop home consent form: not found: ${m}. Make the question match, or type its id.`) : [`Drop home consent form: all ${n} found.`];
   return { ok: !missing.length, n, fields, options, missing, missingKeys, extra: [], lines };
 }
 export function elvantoBusReady(cfg: Pick<MinistryConfig, 'elvanto' | 'structure'>): boolean {

@@ -26,7 +26,7 @@ describe('L6 Start of year', () => {
     for (const l of ["Check each leader's grades", 'Remove leaders who have left', 'Change the four Junior/Senior passwords', 'ID checks due this term (Intentional Discipleship):']) expect(h).toContain(l);
     expect(h).toContain('onclick="showQuadPasswords()"');
     expect(h).toContain("go('idchecks')");
-    expect(h).toContain('Bus consent resets on 1 January by itself.');
+    expect(h).toContain('Drop home consent resets on 1 January by itself.');
     expect(h).toContain('0 of 4 done');
   });
   it('L3-8 (C13): the help line, and the phrase Intentional Discipleship appears once on the whole page', () => {

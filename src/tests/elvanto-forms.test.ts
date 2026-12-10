@@ -162,7 +162,7 @@ describe('bus consent success rule', () => {
   });
 });
 
-describe('bus consent form', () => {
+describe('drop home consent form', () => {
   const chk = EF.checkBusForm(BUS_HTML, [7, 8, 9, 10, 11, 12]);
   const e = { ...BRIS, ...BUS_IDS, fields: { ...BRIS.fields, ...chk.fields }, options: { ...BRIS.options, ...chk.options } };
   const struct = { gradeMin: 7, gradeMax: 12 };

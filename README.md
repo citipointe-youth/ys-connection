@@ -37,7 +37,7 @@ database needed for local development. Seed accounts (local demo only,
 
 See **[docs/DEPLOYING.md](docs/DEPLOYING.md)** for the full path: GitHub fork →
 Supabase → Vercel → setup screen and first admin → Youth Ministry Setup. The
-database updates itself in the Vercel build. For Bus Ministry, see
+database updates itself in the Vercel build. For Drop Home Ministry, see
 [docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md).
 
 ## Architecture

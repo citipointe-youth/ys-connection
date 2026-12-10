@@ -10,7 +10,7 @@ You need:
 
 - An email address.
 - About 1 hour.
-- A payment card, only if you want Bus Ministry (see [GOOGLE-SETUP.md](GOOGLE-SETUP.md)).
+- A payment card, only if you want Drop Home Ministry (see [GOOGLE-SETUP.md](GOOGLE-SETUP.md)).
 
 Cost: GitHub, Supabase and Vercel have free plans.
 
@@ -271,7 +271,7 @@ After your icon change, GitHub says your fork is ahead and behind. If **Sync for
 
 [Screenshot: 12 github-sync-fork — the Sync fork button]
 
-## 10. Bus Ministry (optional, 30 min)
+## 10. Drop Home Ministry (optional, 30 min)
 
 Bus needs a Google account. Follow [GOOGLE-SETUP.md](GOOGLE-SETUP.md). It takes about 30 minutes.
 

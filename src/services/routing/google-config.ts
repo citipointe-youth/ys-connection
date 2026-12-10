@@ -44,6 +44,6 @@ export function googleConfigStatus(e: NodeJS.ProcessEnv = process.env): GoogleCo
 
 export function googleStatusText(s: GoogleConfigStatus): string {
   if (s.state === 'on') return 'Google: connected.';
-  if (s.state === 'off') return 'Google: not set up. Bus uses test routes.';
+  if (s.state === 'off') return 'Google: not set up. Drop home uses test routes.';
   return `Google: part set up. Missing: ${s.missing.join(', ')}.`;
 }
