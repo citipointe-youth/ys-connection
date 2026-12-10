@@ -11,6 +11,9 @@ describe('0073 text', () => {
     expect(SQL).toMatch(/person_id\s+uuid primary key/);
     expect(SQL).toContain('alter table link_declined_leaders enable row level security');
   });
+  it('has no foreign key: a roster rebuild must not touch the declines', () => {
+    expect(SQL).not.toMatch(/references/i);
+  });
   it('is additive, comment included', () => {
     expect(SQL).not.toMatch(/concurrently|drop table|drop column|truncate|delete from|update |insert into/i);
     const comments = SQL.split('\n').map((l) => l.split('--')[1] ?? '').join('\n');
