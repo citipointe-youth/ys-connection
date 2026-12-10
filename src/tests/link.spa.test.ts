@@ -84,7 +84,7 @@ function makeEnv(e: Partial<Env> = {}) {
   const post = env.post ?? (() => Promise.resolve({ results: [] }));
   const answers: any[] = [];
   const fns = new Function('__ls', '__post', '__calls', '__answers',
-    `function _npTonightHtml() { return ""; } function _npUnmatchedLoad() {} function _ahStatusHtml() { return ""; } function _attnMine() { return {}; } /* rev 32: the Is it working? panel is tested in admin-status.spa.test.ts */ /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
+    `function _npTonightHtml() { return ""; } function _npUnmatchedLoad() {} function _lkAdmLoadDecl() {} function _ahStatusHtml() { return ""; } function _attnMine() { return {}; } /* rev 32: the Is it working? panel is tested in admin-status.spa.test.ts */ /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
   )(ls, (p: string, b: any, ms?: number) => { calls.posts.push({ p, b, ms }); return post(p, b, ms); }, calls, answers);
   return { fns, calls, env, answers, get: () => fns.__get() as { S: any; LINK: any } };
 }

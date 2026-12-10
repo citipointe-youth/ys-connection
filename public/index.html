@@ -406,6 +406,9 @@ a.btn{text-decoration:none}
 .filter-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center}
 .fc{padding:6px 12px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:transform var(--t-release) var(--ease-out)}
 .fc.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.bd-sh{margin:10px 0 2px}.bd-row{padding:4px 2px;border-bottom:1px solid var(--line)}.bd-1,.bd-2{display:flex;align-items:baseline;gap:8px;min-width:0}.bd-1{font-size:14px}.bd-n{font-weight:600;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bd-t{flex:none;font-size:12px;color:var(--ink-2)}.bd-d{flex:none;font-weight:800;font-size:13px}.bd-2{font-size:12px;color:var(--ink-2);flex-wrap:wrap;column-gap:12px}.bd-l{display:flex;align-items:center;gap:4px;color:var(--accent-press);font-weight:600;min-width:0}.bd-none{color:var(--ink-3)}.bd-m{flex:none}
+.cs-sticky .sbar{margin-bottom:6px}
+.cs-fr{flex-wrap:nowrap;gap:6px;margin-bottom:0}.cs-fr .fc{flex:0 1 auto;min-width:30px;padding:6px 6px;text-align:center}
 
 /* Search */
 /* UI standard (D): the one search bar. An optional .si icon first, the input, an optional button: all 44px tall. */
@@ -5723,28 +5726,51 @@ async function _loadMissingLeaders() {
   if (!S.user || S.user.role !== 'admin' || !_modOn('liveLink')) { _aS.missing = null; return; }
   try { _aS.missing = await API.get('/link/admin/leaders-missing'); } catch { _aS.missing = null; }
 }
-// T13: Decline hides a leader for good (server-stored); a small "Show declined (N)" lists them again with Undo.
+// T13: Decline hides a leader for good (server-stored). Declined leaders live on Admin > Elvanto link (_lkAdmDeclHtml), not here.
+// Why a row is here, from what YS holds (server `seen`): the console keeps the 182-day check-in history, YS only the pushed window.
+function _missingWhy(r) {
+  const s = r.seen || {}, p = [];
+  if (s.noGrade) p.push('No grade in Elvanto');
+  if (s.flow) p.push('in Flows');
+  if (s.group) p.push(s.group === 'leader' ? 'leads a ' + L('smallGroup') : 'in a ' + L('smallGroup'));
+  if (s.checkin) p.push('last check-in ' + fmtDay(s.checkin));
+  if (s.category) p.push('Category: ' + s.category);
+  if (!s.flow && !s.group && !s.checkin) p.push("From Elvanto's youth check-ins (the console keeps that history)");
+  return p.join(' · ');
+}
 function _missingLeadersHtml() {
-  const m = _aS.missing, rows = (m && m.rows) || [], dec = (m && m.declined) || [];
-  if (!rows.length && !dec.length) return '';
-  const n = rows.length + ((m && m.more) || 0), open = !!_aS.mlDec;
-  const who = (r) => `<span style="flex:1">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span></span>`;
+  const m = _aS.missing, rows = (m && m.rows) || [];
+  if (!rows.length) return '';
+  const n = rows.length + (m.more || 0);
+  const who = (r) => `<span style="flex:1;min-width:0">${esc(r.firstName + ' ' + r.lastName)}<span class="help-text" style="display:block;margin:0">${esc([r.gender === 'female' ? 'Female' : r.gender === 'male' ? 'Male' : '', r.grade ? 'Grade ' + r.grade : ''].filter(Boolean).join(', '))}</span><span class="help-text" style="display:block;margin:0;color:var(--ink-3)">${esc(_missingWhy(r))}</span></span>`;
   const line = 'display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)';
-  const decBtn = dec.length ? `<button type="button" class="btn btn-ghost btn-sm" style="font-size:var(--f-12)" onclick="_missingToggleDeclined()">${open ? 'Hide' : 'Show'} declined (${dec.length})</button>` : '';
-  const decRows = open ? dec.map((r) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderDecline(${_icJs(r.personId)}, false))">Undo</button></div>`).join('') : '';
-  if (!rows.length) return `<div class="su-card card" style="padding:6px 12px;margin-bottom:12px"><div class="help-text" style="margin:0">Elvanto leaders not in YS: all handled. ${decBtn}</div>${decRows}</div>`;
   return `<details class="card fold su-card" style="margin-bottom:12px" ontoggle="_aS.mlOpen=this.open"${_aS.mlOpen ? ' open' : ''}><summary style="cursor:pointer;font-weight:700;padding:10px var(--s4)">In Elvanto as a leader, not in YS (${n})</summary>
     <div style="padding:0 var(--s4) 10px">${rows.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button><button type="button" class="btn btn-ghost btn-sm" onclick="busy(this, () => _missingLeaderDecline(${_icJs(r.personId)}, true))">Decline</button></div>`).join('')}
-    ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}${decBtn}${decRows}</div></details>`;
+    ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}</div></details>`;
 }
-function _missingToggleDeclined() { _aS.mlDec = !_aS.mlDec; renderConnectView(); }
 async function _missingLeaderDecline(id, declined) {
-  const m = _aS.missing, r = ((m && (declined ? m.rows : m.declined)) || []).find((x) => x.personId === id);
+  const m = _aS.missing, r = ((m && m.rows) || []).find((x) => x.personId === id);
   if (!r) return false;
   await API.post('/link/admin/leaders-missing/' + encodeURIComponent(r.personId), { declined });
   Cache.del('/link/admin/leaders-missing');
   await _loadMissingLeaders();
   renderConnectView();
+}
+// Admin > Elvanto link: the declined Elvanto leaders, each with Undo (same GET as the Connect fold; `declined` array).
+function _lkAdmDeclHtml(rows) {
+  if (!rows || !rows.length) return '';
+  return `<details class="card lk-mem"><summary class="lk-sec">Declined Elvanto leaders (${rows.length})</summary>${rows.map((r) => `<div class="lk-row" style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="flex:1;min-width:0">${esc(r.firstName + ' ' + r.lastName)}</span><button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _lkAdmUndecline(${_icJs(r.personId)}))">Undo</button></div>`).join('')}</details>`;
+}
+async function _lkAdmLoadDecl() {
+  let rows = [];
+  try { const r = await API.fresh('/link/admin/leaders-missing'); rows = (r && r.declined) || []; } catch (e) { rows = []; }
+  _lkAdmDraw('lk-adm-decl', _lkAdmDeclHtml(rows));
+}
+async function _lkAdmUndecline(id) {
+  await API.post('/link/admin/leaders-missing/' + encodeURIComponent(id), { declined: false });
+  Cache.del('/link/admin/leaders-missing');
+  _aS.missing = undefined; // Connect re-reads its fold the next time it opens
+  await _lkAdmLoadDecl();
 }
 async function _missingLeaderAdd(i) {
   const r = ((_aS.missing && _aS.missing.rows) || [])[i];
@@ -6006,7 +6032,7 @@ function renderConnectView() {
     `<button class="fc ${gf.has(g)?'on':''}" onclick="toggleAF('g',${g})" aria-pressed="${gf.has(g)}">${g}</button>`
   ).join('');
   const dChips = showGender ? ['male','female'].map(g =>
-    `<button class="fc ${df.has(g)?'on':''}" onclick="toggleAF('d','${g}')" aria-pressed="${df.has(g)}">${g.charAt(0).toUpperCase()+g.slice(1)}</button>`
+    `<button class="fc ${df.has(g)?'on':''}" onclick="toggleAF('d','${g}')" aria-pressed="${df.has(g)}" aria-label="${g === 'male' ? 'Male' : 'Female'}">${g === 'male' ? 'M' : 'F'}</button>`
   ).join('') : '';
 
   // Grade ascending first, then alphabetical within the grade — matters for
@@ -6048,13 +6074,8 @@ function renderConnectView() {
     </div>
     ${_newYearBanner(Date.now())}${_missingLeadersHtml()}
     ${unallocDrop}
-    ${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders and students" placeholder="Search…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
-    ${vgOn ? _vgBar() : gChips ? `<div class="filter-row" role="group" aria-label="Filter by grade">
-      <span style="font-size:var(--f-12);font-weight:700;color:var(--ink-2)">Grade:</span>${gChips}
-    </div>` : ''}
-    ${dChips ? `<div class="filter-row" role="group" aria-label="Filter by gender">
-      <span class="fl-lbl">Gender:</span>${dChips}
-    </div>` : ''}`;
+    ${showSearch || vgOn || gChips || dChips ? `<div class="lk-sticky cs-sticky">${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders and students" placeholder="Search…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
+      ${vgOn ? _vgBar() : gChips || dChips ? `<div class="filter-row cs-fr" role="group" aria-label="Filter by grade and gender">${gChips}${dChips}</div>` : ''}</div>` : ''}`;
 
   if (!visLeaders.length) {
     body += `<div class="empty">${icEmpty('users')}<div class="empty-title">No leaders match filters</div><div class="empty-sub">Clear filters or add leaders first</div></div>`;
@@ -6523,24 +6544,13 @@ async function renderUpcomingBirthdays() {
   for (const { s, when } of upcoming) {
     const f = _fmtUpcoming(when);
     const key = when.getFullYear() + '-' + when.getMonth();
-    if (key !== curKey) { curKey = key; body += `<div class="sh">${f.monthName}</div>`; }
+    if (key !== curKey) { curKey = key; body += `<div class="sh bd-sh">${f.monthName}</div>`; }
     const birthYear = Number(String(s.dateOfBirth).slice(0, 4));
     const turns = birthYear > 1900 && when.getFullYear() > birthYear ? when.getFullYear() - birthYear : null; // BRK-14: never "Turns -973"
-    body += `<div class="li" style="position:relative;align-items:flex-start">
-      <div class="li-body">
-        <div style="padding-right:56px">
-          <div class="li-title">${esc(s.firstName)} ${esc(s.lastName)} ${dncChip(s)}</div>
-          ${turns != null ? `<div class="li-sub">Turns ${turns}</div>` : ''}
-        </div>
-        ${(leadersByStudent[s.id] || []).length
-          ? `<div style="font-size:var(--f-12);margin-top:4px;color:var(--accent-press);font-weight:600;display:flex;align-items:center;gap:5px">${icS('users')}<span>${leadersByStudent[s.id].map(esc).join(', ')}</span></div>`
-          : `<div style="font-size:var(--f-12);margin-top:4px;color:var(--ink-3)">No leader connected</div>`}
-        ${s.mobile ? `<div style="font-size:var(--f-12);margin-top:4px;color:var(--ink-2)" onclick="event.stopPropagation()"><span style="font-weight:600">Mobile:</span> ${phoneLink(s.mobile, s.firstName)}</div>` : ''}
-      </div>
-      <div style="position:absolute;top:13px;right:13px;text-align:right">
-        <div style="font-weight:800;font-size:var(--f-13)">${f.day} ${f.month}</div>
-        <div style="font-size:var(--f-12);color:var(--ink-3)">${f.weekday}</div>
-      </div>
+    const ls = leadersByStudent[s.id] || [];
+    body += `<div class="bd-row">
+      <div class="bd-1"><span class="bd-n">${esc(s.firstName)} ${esc(s.lastName)}</span>${dncChip(s)}${turns != null ? `<span class="bd-t">Turns ${turns}</span>` : ''}<span class="bd-d">${f.weekday} ${f.day} ${f.month}</span></div>
+      <div class="bd-2">${ls.length ? `<span class="bd-l">${icS('users')}<span>${ls.map(esc).join(', ')}</span></span>` : `<span class="bd-none">No leader connected</span>`}${s.mobile ? `<span class="bd-m" onclick="event.stopPropagation()">Mobile: ${phoneLink(s.mobile, s.firstName)}</span>` : ''}</div>
     </div>`;
   }
   setApp(shell(body));
@@ -15375,7 +15385,7 @@ function _lkAdmLogHtml() {
 }
 function _lkAdminHtml() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
-  return `<div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div><div id="lk-adm-newp"></div>
+  return `<div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div><div id="lk-adm-newp"></div><div id="lk-adm-decl"></div>
     <details class="card lk-mem" id="lk-adm-log" ontoggle="if(this.open&&!LINK.adm.log&&!LINK.adm.lErr)_lkAdmLoadLog()"><summary class="lk-sec">Activity</summary>${_lkAdmLogHtml()}</details>`;
 }
 // L7 (LINK_REV 15): Check again on an unclear save. The console re-runs that save's own check in Elvanto (read only, never a
@@ -15517,7 +15527,7 @@ async function renderLinkAdmin() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
   LINK.adm.lErr = null; // Y1: LINK.adm survives navigation; Activity opens collapsed, and a failed load is retried on the next open
   setApp(shell(`<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('settings')} Admin</div></div>${_adminTabsHtml('working')}<div id="lk-top">${_lkPill()}${_lkTop([])}</div>${_lkAdminHtml()}`));
-  _lkAdmLoadActs(); _lkAdmLoadRoster();
+  _lkAdmLoadActs(); _lkAdmLoadRoster(); _lkAdmLoadDecl();
   _attnLoad();
 }
 // ── T4 Intake (spec 2026-10-13-intake-consent-app-spec.md §7, §9, §10, §11): youth intakes + parent consents, the
