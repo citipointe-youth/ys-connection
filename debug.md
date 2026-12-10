@@ -558,7 +558,10 @@ investigation, dead ends, and the actual fix (session-mode pooler + per-account 
 The mitigation levers (idle_timeout, pool size, `max`) are listed there too — check that section
 before touching `client.ts`'s pool config.
 
-### Bus Ministry
+### Drop Home Ministry (internal `bus`; was "Bus Ministry" until 2026-12-10)
+
+- **"Monthly free routing limit reached; resets on the 1st" (429) / admin confirm "Run anyway" (409 `ROUTING_LIMIT_CONFIRM`).** T10 guard: `routing_usage` row for the Brisbane month (`month`, `shipments`). Each optimizeTours POST adds its shipment count (retries too; cached analysis answers are free). Over 1,000 a solve is refused; admin override is per request (`routingOverride=1`). A car re-order that hits the limit keeps its stop order and the toast says the route was not re-optimised (`reorderLimit`). If routing stops for everyone, read the count line on the Bus screen (admin) before suspecting Google. Usage READ failing refuses solves (fail closed); a failed WRITE only logs `[routing] usage write failed`. Google bills by US Pacific month, so the Brisbane month is a little off at the edges (accepted).
+- **Label still says "Bus" somewhere.** User-visible text goes through `L('busMinistry')` / words; a stored old default is mapped on read. A hard-coded string is a bug (Charter bus is the one exception). The console's copy of `module-tree.json` may still say Bus until its next sync.
 
 - **Generate / analysis toast "Couldn't reach Google Maps" (502 `ROUTING_FAILED`).** Vercel logs show `[routing] <what> <status>: …` (key redacted). Usual causes: an API not enabled in the Google project (Route Optimization, Places API (New), Routes API, Maps Static API), the service account missing the Route Optimization role, or a `GOOGLE_SA_PRIVATE_KEY` pasted without its `\n` line breaks (`normalisePrivateKey` handles literal `\n`, not a mangled key). Nothing was changed and the lock was released.
 - **Prod quietly gives straight-line "fake" routes.** One of the four Google env vars is missing — look for `[routing] Google env not set` in the logs.
@@ -568,3 +571,12 @@ before touching `client.ts`'s pool config.
 - **Route minutes missing on a car card.** By design — drive times are not stored (Google terms); only the device that last generated shows them. Route analysis always has them.
 
 One-off incident notes from 2026-10 (UX batch, run 2026-10-15b): `docs/archive/history/debug-incidents-2026-10.md`.
+
+### 10 Dec 2026 fix round (ysc-v207, migrations 0072/0073)
+
+- **Oversight login sees fewer leaders in ID Checks / Gifts / Lifegroups than before.** By design (T11): quad oversight gets only leaders it is ticked for (`id-check.service.ts` allow list, `leader-lifegroups.ts` `allow`). Fix the ticks in ID Checks access, not the code. "No leaders are ticked for you yet. Ask the admin." = zero ticks.
+- **Leader's Lifegroups row shows fewer columns / Overall lower denominator.** T16: a group the leader attended 0 weeks in the term is hidden for them and left out of Overall (footers still count the roll). A leader who attended nothing anywhere keeps all cells (shows red).
+- **New person: "Connected with" picker missing or Undo gone.** Picker shows for the leader holding the live on-the-way row (`_npLeaders`); after a reassign (`POST /intake/new-people/:id/reassign`, saved `how:'assign'`) the Undo bar is hidden on purpose; move it back with the picker.
+- **"In Elvanto as a leader, not in YS" person vanished.** Declined (T13, `link_declined_leaders`, admin only); "Show declined (N)" > Undo. Acts by person id.
+- **Lifegroup report stuck "Adding X to the group, then sending…".** T19: the phone holds the report (`_late`) until the add's answer; 10 min from the add's POST (not the tap) then it sends without them ("was not added in time"); a refused/gone add releases at once. Editing an existing report: the late student goes as a named guest (console `lateGuests`) and is a member option next time.
+- **New People phone hidden for a leader in the consent week.** T20a: `/link/flows` applies the consent waiting rule like other student routes. Unmarked (no consent yet) phones still show to leader/quad unless Setup `hideUnmarkedPhones` is on (operator decision pending).
