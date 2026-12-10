@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
-const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ'], `
+const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ', '_csLeaderShows'], `
     function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } /* L6 T15 */ 
   let html = ''; const focused = []; const _cohortModel = () => 'grades-quads'; // L6 T10
   const _aS = { students: [], allocs: {}, gf: new Set(), df: new Set(), lq: ${JSON.stringify(lq)},

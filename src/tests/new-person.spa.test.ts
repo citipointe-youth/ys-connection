@@ -378,6 +378,11 @@ describe('T12 Accept wording, Undo bar and Connected with', () => {
     expect(o).not.toContain('Far Away');
     expect(h20({ leaders: L, me: 'L9' }).h._npCardHtml(card())).not.toContain('Connected with');
   });
+  it('my leader is not in the filtered list: no select, so it never shows someone else as me', async () => {
+    const t = h20({ leaders: [{ id: 'L2', fullName: 'Jo Codeman' }] });
+    await t.h._npAccept({}, 'p1');
+    expect(t.calls.fills[0]!).not.toContain('Connected with');
+  });
   it('picking a leader posts reassign, moves the Undo bar to them and redraws the card', async () => {
     const t = h20({ leaders: L, post: async (p) => (p.endsWith('/accept') ? card({ onWay: [{ leaderId: 'L1', name: 'Sam', how: 'accept' }] }) : card({ onWay: [{ leaderId: 'L2', name: 'Jo', how: 'accept' }] })) });
     await t.h._npAccept({}, 'p1');

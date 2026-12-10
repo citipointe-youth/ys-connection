@@ -5749,7 +5749,7 @@ function _missingLeadersHtml() {
   const decBtn = dec.length ? `<button type="button" class="btn btn-ghost btn-sm" style="font-size:var(--f-12)" onclick="_missingToggleDeclined()">${open ? 'Hide' : 'Show'} declined (${dec.length})</button>` : '';
   const decRows = open ? dec.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderDecline(${i}, false))">Undo</button></div>`).join('') : '';
   if (!rows.length) return `<div class="su-card card" style="padding:6px 12px;margin-bottom:12px"><div class="help-text" style="margin:0">Elvanto leaders not in YS: all handled. ${decBtn}</div>${decRows}</div>`;
-  return `<details class="card fold su-card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700;padding:10px var(--s4)">In Elvanto as a leader, not in YS (${n})</summary>
+  return `<details class="card fold su-card" style="margin-bottom:12px" ontoggle="_aS.mlOpen=this.open"${_aS.mlOpen ? ' open' : ''}><summary style="cursor:pointer;font-weight:700;padding:10px var(--s4)">In Elvanto as a leader, not in YS (${n})</summary>
     <div style="padding:0 var(--s4) 10px">${rows.map((r, i) => `<div style="${line}">${who(r)}<button type="button" class="btn btn-secondary btn-sm" onclick="busy(this, () => _missingLeaderAdd(${i}))">Add</button><button type="button" class="btn btn-ghost btn-sm" onclick="busy(this, () => _missingLeaderDecline(${i}, true))">Decline</button></div>`).join('')}
     ${m.more ? `<div class="help-text">and ${Number(m.more)} more</div>` : ''}${decBtn}${decRows}</div></details>`;
 }
@@ -6100,8 +6100,8 @@ function renderConnectView() {
 
       // I3: the leader search hides non-matches (kept in the DOM so a wider search shows them again without a repaint).
       const lq = showSearch ? (_aS.lq || '') : '';
-      const lqStud = !!lq && assignedStudents.some(s => (s.firstName + ' ' + s.lastName).toLowerCase().includes(lq)); // T14: a student match keeps their leader's card
-      body += `<div class="connect-leader" data-name="${esc(l.fullName.toLowerCase())}"${lq && !lqStud && !l.fullName.toLowerCase().includes(lq) ? ' style="display:none"' : ''}>
+      const shows = _csLeaderShows(lq, l.fullName.toLowerCase(), assignedStudents.map(s => (s.firstName + ' ' + s.lastName).toLowerCase()));
+      body += `<div class="connect-leader" data-name="${esc(l.fullName.toLowerCase())}"${shows ? '' : ' style="display:none"'}>
         <div class="connect-leader-head">
           <div class="connect-leader-name" style="flex:1;display:flex;align-items:center;gap:4px">${gi?`<span style="display:inline-flex;flex:none">${gi}</span>`:''}${esc(l.fullName)}</div>
           ${ed?`<button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit leader" onclick="showEditLeader('${l.id}')">${icS('edit')}</button>`:''}
@@ -6131,6 +6131,8 @@ function renderConnectView() {
 // I3 (R2 2026-10-17): Connect Setup leader search, admin/oversight (+ quad, r21 L1); matches active leader names (the cards shown).
 // T14: the one box also finds students. A student on a leader's card keeps that card, with the row highlighted and scrolled
 // into its window; an unconnected student opens the "Students not Connected" box, filtered to the match.
+// One rule for which leader cards a search keeps: the leader's name or one of their students matches (q is lower case).
+function _csLeaderShows(q, name, studentNames) { return !q || name.includes(q) || studentNames.some(n => n.includes(q)); }
 function _csLeaderQ(v) {
   const q = _aS.lq = String(v || '').trim().toLowerCase();
   for (const c of document.querySelectorAll('.connect-leader')) {
@@ -6140,7 +6142,7 @@ function _csLeaderQ(v) {
       r.classList.toggle('cs-hit', hit);
       if (hit && !first) first = r;
     }
-    c.style.display = !q || first || (c.dataset.name || '').includes(q) ? '' : 'none';
+    c.style.display = _csLeaderShows(q, c.dataset.name || '', [...c.querySelectorAll('.connect-stud-row')].map(r => r.dataset.name || '')) ? '' : 'none';
     const box = first && first.closest('.connect-students');
     if (box) { box.scrollTop = Math.max(0, first.offsetTop - box.offsetTop); _syncConnectThumb(box); }
   }
@@ -12310,7 +12312,7 @@ function _npOpen(id) {
 async function _npLeaders(c) {
   const me = getMyLeaderId();
   if (!me || !(c.onWay || []).some((o) => o.leaderId === me)) return [];
-  try { const p = await API.get('/leaders?pick=1'); return (Array.isArray(p) ? p : []).filter((l) => _npAssignable(l, c.quads) && _leaderEditable(l)); } catch (e) { return []; }
+  try { const p = await API.get('/leaders?pick=1'), ls = (Array.isArray(p) ? p : []).filter((l) => _npAssignable(l, c.quads) && _leaderEditable(l)); return ls.some((l) => l.id === me) ? ls : []; } catch (e) { return []; } // me must be in the list, or the select would show someone else as selected
 }
 function _npCardHtml(c, leaders) {
   const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();

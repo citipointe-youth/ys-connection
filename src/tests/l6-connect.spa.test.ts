@@ -110,6 +110,13 @@ describe('T13 Decline an Elvanto leader', () => {
       expect(f.__st().calls.find((c: any[]) => c[0] === 'POST')).toEqual(['POST', '/link/admin/leaders-missing/p9', { declined: false }]);
     } finally { delete (globalThis as any).__l6dec; }
   });
+  it('the fold keeps its open state across the redraw that Decline and Show declined cause', async () => {
+    const f = mk('admin'); await f._loadMissingLeaders();
+    expect(f._missingLeadersHtml()).toContain('ontoggle="_aS.mlOpen=this.open"');
+    expect(f._missingLeadersHtml()).not.toMatch(/<details[^>]* open[ >]/);
+    f.__st().aS.mlOpen = true;
+    expect(f._missingLeadersHtml()).toMatch(/<details[^>]* open>/);
+  });
   it('nobody missing but some declined: a slim line with Show declined, no fold', async () => {
     const f = mk('admin'); await f._loadMissingLeaders();
     f.__st().aS.missing = { rows: [], more: 0, declined: DEC };
