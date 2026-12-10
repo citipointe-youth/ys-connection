@@ -121,9 +121,9 @@ describe('error-log-text', () => {
     const html = loadIndexHtml();
     const grab = (src: string, re: RegExp) => [...src.matchAll(re)].map((m) => m[1]!.trim());
     const nav = grab(extractFn(html, '_navItemsBase') + extractFn(html, '_navSlots'), /label:'([^']+)'/g);
-    // 2026-10-22 (RV1 B1): Error log, Unsent new people and System check are sections of Problems now; their old
+    // 2026-10-22 (RV1 B1): Error log, Unsent new people (now New people not sent) and System check are sections of Problems now; their old
     // ids still open them (ADMIN_TAB_HOME), so "Admin > Error log" etc. still land on the right place.
-    const problemSecs = ['Error log', 'Unsent new people', 'System check', 'Elvanto link', 'Import']; // L6 AD-X6: sections and rows of Is it working?
+    const problemSecs = ['Error log', 'New people not sent', 'System check', 'Elvanto link', 'Import']; // L6 AD-X6: sections and rows of Is it working?
     const adminTabs = [...grab(/const ADMIN_TABS = (.*);/.exec(html)![1]!, /\['\w+','([^']+)'\]/g), ...problemSecs];
     const more = grab(extractFn(html, 'moreItems'), /label:'([^']+)'/g);
     const cards = grab(html, /_setupCard\('\w+', '([^']+)'/g);
@@ -139,7 +139,7 @@ describe('error-log-text', () => {
       expect(nav).toEqual(expect.arrayContaining(['Admin', 'More']));
       expect(adminTabs).toEqual(expect.arrayContaining(['Youth Setup', 'Elvanto link', 'Is it working?'])); // L6 AD-X6
       expect(html).toContain("const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working', system:'working', link:'working',");
-      for (const p of ['More > New youth & consent', 'Admin > Elvanto link > Matching', 'Admin > Unsent new people',
+      for (const p of ['More > New youth & consent', 'Admin > Elvanto link > Matching', 'Admin > Is it working? > New people not sent',
         'Admin > Youth Setup > Advanced (set once) > Elvanto for this location']) {
         expect(PATHS, p).toContain(p);
         expect(lines.some((l) => l.includes(p)), p).toBe(true);
@@ -168,7 +168,7 @@ describe('error-log-text', () => {
     });
 
     it('ELVANTO_FORM_CHANGED and UNCLEAR_FIX read as in SPEC Y6', () => {
-      expect(TEXT.ELVANTO_FORM_CHANGED![2]).toBe('Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from Admin > Unsent new people.');
+      expect(TEXT.ELVANTO_FORM_CHANGED![2]).toBe('Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from Admin > Is it working?.');
       expect(extractFn(html, '_setupElvCardHtml')).toContain("s.busy ? 'Checking…' : 'Check forms'");
       const fix = textFor('link', 'unclear', 'checkIn', null, 1, true).line2;
       expect(fix).toBe("Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again there."); // L7 (2026-10-21); L3-3 words

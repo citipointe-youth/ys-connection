@@ -197,7 +197,7 @@ describe('Tonight and More', () => {
   it('Tonight: four one-line rows; a kind with problems says N not in and opens them', () => {
     const r = rows(page({ tonightOn: true, tn }), 'Tonight');
     expect(r.map((x) => [x.label, x.state, x.click])).toEqual([
-      ['Check-ins · 5', '3 not in', "_awOpen('tn','checkins')"], ['New people · 2', '', "_awOpen('tn','np')"],
+      ['Check-ins · 5', '3 not in', "_awOpen('tn')"], ['New people · 2', '', "_awOpen('tn')"],
       ['Reports · 2', 'All in', ''], ['Flow steps · 1', 'All in', '']]);
     expect(rows(page({ tonightOn: true, tnErr: true }), 'Tonight')[0]).toMatchObject({ state: 'Try again', click: '_tonightLoad()' });
     expect(rows(page({ tonightOn: false, tn }), 'Tonight')).toEqual([]);
@@ -228,6 +228,25 @@ describe('guards and wiring', () => {
     expect(m(ahead(FUTURE_SKEW_MS)).s).toBe('bad');
     expect(m(ago(D), ahead(FUTURE_SKEW_MS + 1)).s).toBe('off');
     expect(hrow(stOf({ health: { ...GOOD, digest: { at: ahead(FUTURE_SKEW_MS + 1), outcome: 'failed', code: null } } }), 'Tuesday digest')).toBeUndefined();
+  });
+  it('review fix: unloaded or failed data never reads All good', () => {
+    expect(headline(page({ st: null }))).toBe('Checking…');
+    expect(headline(page({ errs: null }))).toBe('Checking…');
+    expect(headline(page({ setup: null }))).toBe('Checking…');
+    expect(headline(page({ errs: null, elErr: 'x' }))).toBe("Can't tell. Some checks didn't load.");
+    expect(headline(page({ setup: null, unsent: [{}] }))).toBe('1 problem');
+  });
+  it('review fix: every sheet kind paints its body when opened (the pc and tn branches are code, not a comment)', () => {
+    const calls: string[] = [];
+    const g = loadFns(['_awOpen', '_awTnPaint'], `var LINK = { status: null }; var SETUP = { status: {}, error: null }; var _aw = { tn: { t: {}, np: null } };
+      var document = { getElementById: () => ({ innerHTML: '' }) };
+      function esc(s) { return String(s); } function progBar() { return ''; } function modal() {} function _ahRows() { return { rows: [] }; }
+      function _tonightHtml() { __c.push('tn'); return ''; } function _elPaint() { __c.push('log'); } function _usPaint() { __c.push('unsent'); }
+      function _unmPaint() { __c.push('unm'); } function _ncPaint() { __c.push('nc'); } function _sysPaint() { __c.push('sys'); }
+      function _lkAdmStatusHtml(f) { __c.push('pc' + f); return ''; } function _lkAdmDraw() {}`.replace(/__c/g, 'globalThis.__awc'));
+    (globalThis as any).__awc = calls;
+    for (const k of ['log', 'unsent', 'unm', 'nc', 'sys', 'pc', 'tn']) g._awOpen(k);
+    expect(calls).toEqual(['log', 'unsent', 'unm', 'nc', 'sys', 'pctrue', 'tn']);
   });
   it("a health block with no member ({}) reads as no report, never All good", () => {
     expect(headline(page({ st: stOf({ health: {} }) }))).toBe("Can't tell yet. Waiting for the PC's first report.");

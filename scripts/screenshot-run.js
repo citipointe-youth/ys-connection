@@ -182,6 +182,10 @@ const SCREENS = [
   ['audit', (p) => ev(p, "go('ca-week')")],
   ['checkin', (p) => ev(p, "go('link-checkin')")],
   ['console-link', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); }],
+  // Admin health round (10 Dec): Is it working? rows (console-link above) and three of its sheets; Connect (sticky M/F filters), Birthdays.
+  ...[['aw-log', 'log'], ['aw-sys', 'sys'], ['aw-pc', 'pc']].map(([n, k]) => [n, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); await p.waitForTimeout(1500); await ev(p, `_awOpen('${k}')`); }]),
+  ['connect', (p) => ev(p, "go('leaders')")],
+  ['birthdays', (p) => ev(p, "go('birthdays')")],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
   ['ld-ic', (p) => ev(p, "go('idchecks')")],
   ['ld-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); }],

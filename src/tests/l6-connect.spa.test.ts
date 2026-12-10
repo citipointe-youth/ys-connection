@@ -150,7 +150,7 @@ describe('Connect filters and Upcoming Birthdays layout (10 Dec)', () => {
   it('M / F chips share the grade chip row, and search + chips sit in one sticky block', () => {
     const fn = extractFn(loadIndexHtml(), 'renderConnectView');
     expect(fn).toContain('class="lk-sticky cs-sticky"');
-    expect(fn).toContain('<div class="filter-row cs-fr" role="group" aria-label="Filter by grade and gender">${gChips}${dChips}</div>');
+    expect(fn).toContain(`<div class="filter-row cs-fr" role="group" aria-label="Filter by grade and gender">\${vgOn ? '' : gChips}\${dChips}</div>`); // review: M/F stay with the view-group bar
     expect(fn).toContain("g === 'male' ? 'M' : 'F'");
     expect(fn).not.toContain('Gender:');
   });

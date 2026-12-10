@@ -4783,7 +4783,9 @@ function _ncMarkHtml(list, cfg, pick) {
     const go = href ? `<a class="btn btn-secondary btn-sm" href="${esc(href)}" target="_blank" rel="noopener">${lbl}</a>` : '';
     return `<div class="pe-row" style="flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span style="flex:1;min-width:140px"><b>${esc(nm)}</b> <span class="lk-d">${esc(sub)}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_stuOpen(${_icJs(s.id)})">Open in YS</button>${go}</div>`;
   };
-  const on = !!mc.hideUnmarkedPhones, has = G.F.filter((f) => G.g[f[0]].length), cur = has.find((f) => f[0] === pick) || has[0], g = G.g[cur[0]];
+  const on = !!mc.hideUnmarkedPhones, has = G.F.filter((f) => G.g[f[0]].length), cur = has.find((f) => f[0] === pick) || has[0];
+  if (!cur) return ''; // an unknown bucket only
+  const g = G.g[cur[0]];
   return `<p class="lk-sub">${G.todo} to do · ${G.none} no action needed</p>`
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
     + `<div class="lk-acts lk-mt lk-mb" style="flex-wrap:wrap">${has.map((f) => `<button type="button" class="btn btn-sm ${f === cur ? 'btn-primary' : 'btn-secondary'}" onclick="_aw.ncG=${_icJs(f[0])};_ncPaint()">${f[1]} (${G.g[f[0]].length})</button>`).join('')}</div>`
@@ -6075,7 +6077,7 @@ function renderConnectView() {
     ${_newYearBanner(Date.now())}${_missingLeadersHtml()}
     ${unallocDrop}
     ${showSearch || vgOn || gChips || dChips ? `<div class="lk-sticky cs-sticky">${showSearch ? `<div class="sbar"><span class="si">${icS('search')}</span><input id="cs-lq" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-label="Search leaders and students" placeholder="Search…" value="${esc(_aS.lq || '')}" oninput="_csLeaderQ(this.value)"></div>` : ''}
-      ${vgOn ? _vgBar() : gChips || dChips ? `<div class="filter-row cs-fr" role="group" aria-label="Filter by grade and gender">${gChips}${dChips}</div>` : ''}</div>` : ''}`;
+      ${vgOn ? _vgBar() : ''}${(!vgOn && gChips) || dChips ? `<div class="filter-row cs-fr" role="group" aria-label="Filter by grade and gender">${vgOn ? '' : gChips}${dChips}</div>` : ''}</div>` : ''}`;
 
   if (!visLeaders.length) {
     body += `<div class="empty">${icEmpty('users')}<div class="empty-title">No leaders match filters</div><div class="empty-sub">Clear filters or add leaders first</div></div>`;
@@ -8832,12 +8834,12 @@ function _elBodyHtml(rows, showIgnored, seenAt) {
 function _elPaint() {
   const el = document.getElementById('err-log');
   if (el && _elRows) el.innerHTML = _elBodyHtml(_elRows, _elShowIgnored, _elSeenAt);
-  if (typeof _awPaint === 'function') _awPaint();
+  _awPaint();
 }
 async function _elLoad() {
   let d;
   try { d = await API.fresh('/admin/errors'); _elErr = null; }
-  catch (e) { _elErr = e.message || "Couldn't load."; const el = document.getElementById('err-log'); if (el) el.innerHTML = `<div class="alert al-warn">${esc(e.message)}</div><button class="btn btn-secondary btn-sm" onclick="_elLoad()">Try again</button>`; if (typeof _awPaint === 'function') _awPaint(); return; }
+  catch (e) { _elErr = e.message || "Couldn't load."; const el = document.getElementById('err-log'); if (el) el.innerHTML = `<div class="alert al-warn">${esc(e.message)}</div><button class="btn btn-secondary btn-sm" onclick="_elLoad()">Try again</button>`; _awPaint(); return; }
   try { _elSeenAt = Number(localStorage.getItem('yap_errlog_seen')) || 0; localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {}
   _elRows = d.rows || [];
   _elPaint();
@@ -8960,7 +8962,7 @@ function _usRowHtml(r) {
 const _usBusy = new Set();
 function _usPaint() {
   const el = document.getElementById('unsent-list');
-  if (typeof _awPaint === 'function') _awPaint(); // the Needs you row on Is it working?
+  _awPaint(); // the Needs you row on Is it working?
   if (!el || !_usRows) return;
   // The Is it working? sheet (inside .mo) has its own title and says when it is empty; the intake page paints nothing then.
   const sheet = !!(el.closest && el.closest('.mo'));
@@ -12595,7 +12597,7 @@ function _ahRows(st, now) {
   return { rows, seen, h };
 }
 // Admin health round (10 Dec 2026): the state behind Is it working?. Loaders fill it, then _awPaint() redraws #aw.
-const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, tnK: null };
+const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null };
 function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
 function _awModel() {
   const link = _modOn('liveLink');
@@ -12637,6 +12639,7 @@ function _awHtml(m) {
   // Headline: a count of problem rows; a failing alert email alone is 1 problem.
   const hp = H ? H.rows.filter((r) => r.s === 'bad' || r.s === 'warn') : [], n = hp.length + (fixes ? 1 : 0) + N.length;
   const hd = n ? [hp.some((r) => r.s === 'bad') || fixes || now.length ? 'bad' : 'warn', n === 1 ? '1 problem' : n + ' problems']
+    : (m.link && !m.st) || !m.errs || !m.setup ? ['off', m.elErr || m.setupErr ? "Can't tell. Some checks didn't load." : 'Checking…']
     : H && !H.seen ? ['off', "Can't tell. Waiting for the PC."]
     : H && !H.h ? ['off', typeof m.st.consoleLinkRev === 'number' && m.st.consoleLinkRev < 32 ? "Can't tell yet. The console needs an update to report." : "Can't tell yet. Waiting for the PC's first report."]
     : ['ok', 'All good'];
@@ -12645,9 +12648,9 @@ function _awHtml(m) {
   if (m.tonightOn) {
     if (m.tn) {
       const g = (k, label) => { const x = m.tn.t[k] || { n: 0 }, p = (x.problems || []).length + (Number(x.more) || 0);
-        return row(p ? 'warn' : 'ok', label + ' · ' + Number(x.n || 0), p ? p + ' not in' : 'All in', p ? `_awOpen('tn','${k}')` : ''); };
+        return row(p ? 'warn' : 'ok', label + ' · ' + Number(x.n || 0), p ? p + ' not in' : 'All in', p ? "_awOpen('tn')" : ''); };
       const np = m.tn.np;
-      T = g('checkins', 'Check-ins') + (np ? row('', 'New people · ' + Number(np.n), '', (np.names || []).length ? "_awOpen('tn','np')" : '') : '') + g('reports', 'Reports') + g('flows', 'Flow steps');
+      T = g('checkins', 'Check-ins') + (np ? row('', 'New people · ' + Number(np.n), '', (np.names || []).length ? "_awOpen('tn')" : '') : '') + g('reports', 'Reports') + g('flows', 'Flow steps');
     } else T = m.tnErr ? row('off', "Couldn't load Tonight", 'Try again', '_tonightLoad()') : row('', 'Tonight', '…', '');
   }
   // More: the Error log (every tier), the no-action consent groups, the Elvanto link page, Import.
@@ -12659,7 +12662,7 @@ function _awHtml(m) {
     + sec('Needs you', N.length ? N.map((x) => row(...x)).join('') : row('ok', 'Nothing waiting', '', '')) + sec('Health', hs.join('')) + sec('Tonight', T) + sec('More', more);
 }
 // The sub-view behind a row: a sheet holding the section's own element, which its painter fills (and keeps fresh).
-// log: arg = a Health row's label, whose full sentence heads the sheet. tn: arg = the Tonight kind (or np).
+// log: arg = a Health row's label, whose full sentence heads the sheet.
 function _awOpen(k, arg) {
   const T = { log: 'Error log', unsent: 'New people not sent', unm: 'Drop home forms not matched', nc: 'No consent mark', pc: 'Church PC', sys: 'System check', tn: 'Tonight' };
   const B = { log: 'err-log', unsent: 'unsent-list', unm: 'bus-unm', nc: 'nc-mark', pc: 'lk-status', sys: 'sys-check', tn: 'aw-tn' };
@@ -12667,14 +12670,12 @@ function _awOpen(k, arg) {
   const st = typeof LINK !== 'undefined' && LINK.status, r = k === 'log' && arg && st ? _ahRows(st, Date.now()).rows.find((x) => x.label === arg) : null;
   modal(`<div class="mo-title">${T[k]}</div>${r ? `<p class="lk-sub"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>` : ''}<div id="${B[k]}">${progBar('Loading')}</div>`);
   if (k === 'log') _elPaint(); else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
-  else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true)); else { _aw.tnK = arg; _awTnPaint(); }
+  else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends
+  else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true));
+  else _awTnPaint();
 }
-function _awTnPaint() {
-  const el = document.getElementById('aw-tn'), t = _aw.tn, k = _aw.tnK; if (!el || !t) return;
-  if (k === 'np') { el.innerHTML = `<div class="lk-sec">New people · ${Number((t.np && t.np.n) || 0)}</div>` + ((t.np && t.np.names) || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join(''); return; }
-  const x = t.t[k] || { n: 0 };
-  el.innerHTML = `<div class="lk-sec">${{ checkins: 'Check-ins', reports: 'Reports', flows: 'Flow steps' }[k] || ''} · ${Number(x.n || 0)}</div>` + (_tnRows(x) || '<p class="lk-sub">All in.</p>');
-}
+// The Tonight sheet is the oversight page's list: kinds with problems open.
+function _awTnPaint() { const el = document.getElementById('aw-tn'); if (el && _aw.tn) el.innerHTML = _tonightHtml(_aw.tn.t, _aw.tn.np); }
 // Online but outside its window, the console polls about every 15 minutes (X14 / T-17).
 function _lkOutsideWindow() {
   const c = LINK.status && LINK.status.console;
