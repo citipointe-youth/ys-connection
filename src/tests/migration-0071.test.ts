@@ -25,9 +25,10 @@ describe('0071 text', () => {
     const comments = SQL.split('\n').map((l) => l.split('--')[1] ?? '').join('\n');
     expect(comments).not.toMatch(/truncate|delete|drop|update|insert/i);
   });
-  it('LATEST_MIGRATION equals the highest file number', () => {
+  it('LATEST_MIGRATION equals the highest file number (0071 or later)', () => {
     const files = readdirSync(DIR).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort();
     expect(files[files.length - 1]!.slice(0, 4)).toBe(LATEST_MIGRATION);
+    expect(Number(LATEST_MIGRATION)).toBeGreaterThanOrEqual(71);
   });
 });
 

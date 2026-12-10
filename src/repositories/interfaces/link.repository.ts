@@ -77,6 +77,10 @@ export interface ILinkRepository {
   claimCreate(personId: string): Promise<boolean>;
   /** F1: the student the claim made, or null to release the claim (the create failed). */
   settleCreate(personId: string, studentId: string | null): Promise<void>;
+  /** T13 (migration 0073): the Elvanto leaders the admin hid for good (link_declined_leaders, keyed on the person id). */
+  declinedLeaders(): Promise<string[]>;
+  /** T13: hide (declined true) or bring back (false) one Elvanto leader; hiding twice is a no-op. */
+  setLeaderDeclined(personId: string, declined: boolean, byUser: string | null): Promise<void>;
   /** T6: every flow assignment. */
   flowAssignments(): Promise<LinkFlowAssign[]>;
   /** T6: upsert by (flowId, personId); leaderId null deletes it. */
