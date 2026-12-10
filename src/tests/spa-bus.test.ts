@@ -1214,7 +1214,7 @@ describe('Board shell (BB-1, BB-2, BB-12, BB-13)', () => {
       let __html = '', __picks = 0; const document = { querySelector: () => (${!!o.modal} ? {} : null) };
       function _busOn() { return true; } function _busStartPoll() {} function _busConsentAuto() {} function _busEditing() { return false; } function getMyLeaderId() { return ${JSON.stringify(o.iam === undefined ? 'L1' : o.iam)}; }
       function _lkIamPick() { __picks++; } function setApp(h) { __html = h; } function L() { return 'Drop Home Ministry'; } function icN() { return ''; } function icS() { return ''; } function icEmpty() { return ''; }
-      function _modOn() { return true; } function go() {} function _busBoardHtml() { return '<!--BOARD-->'; } function _busMyCarHtml() { return '<!--MYCAR-->'; }
+      function _modOn() { return true; } function go() {} function _busSuburbsChipHtml() { return '<!--SUBCHIP-->'; } function _busBoardHtml() { return '<!--BOARD-->'; } function _busMyCarHtml() { return '<!--MYCAR-->'; }
       function _busHistHtml() { return '<!--PAST-->'; } function _busFormsHtml() { return '<!--FORMS-->'; } function busRefresh() {}
       function __s() { return { html: __html, picks: __picks, tab: BUS.tab, iamAsked: BUS.iamAsked }; }`, ['renderBus', '_busSummaryHtml', '__s']);
     return f;
@@ -1231,6 +1231,7 @@ describe('Board shell (BB-1, BB-2, BB-12, BB-13)', () => {
     expect(s.html).toMatch(/>Board<\/button>\s*<button[^>]*onclick="busDrivingSheet\(\)">I'm driving tonight</);
     expect(s.tab).toBe('board');
     expect(s.html).toContain('<!--BOARD-->');
+    expect(s.html).toMatch(/class="bus-last"><span><\/span><!--SUBCHIP-->/); // T8: the Suburbs chip sits on the Last change line, board tab only
   });
   it('a driver lands on My car and sees "My car" in the switch', async () => {
     const f = mk({ driving: { carName: 'Frogs Van', students: 5 } }); await f.renderBus();
@@ -1475,15 +1476,17 @@ describe('Board search and add (BB-3, AL-3, AL-5)', () => {
 // A-19 (bus simplify): the sticky bar, Fill and Map (BB-8, FL-1, FL-2, FL-4, FL-5, PM-6).
 describe('Bottom bar, Fill and Map (BB-8, FL-5, PM-6)', () => {
   const bar = (v: Record<string, unknown>, suburbs = false) => loadFns(['_busBarHtml'], `const BUS = {};`)._busBarHtml({ run: { readOnly: false }, fillable: 0, ...v }, suburbs);
-  it('the bar reads Fill empty seats (N), Suggest moves, Map, Suburbs; Fill is disabled at 0', () => {
+  it('T8: the bar is one row: Fill empty seats (N), Suggest, Map (no Suburbs); Fill is disabled at 0', () => {
     const h0 = bar({ fillable: 0 });
     expect(h0).toContain('Fill empty seats (0)'); expect(h0).toMatch(/<button[^>]*disabled[^>]*onclick="busFill\(\)"/);
-    for (const w of ['Suggest moves', '>Map<', '>Suburbs<']) expect(h0).toContain(w);
+    for (const w of ['>Suggest<', '>Map<']) expect(h0).toContain(w);
+    expect(h0).not.toContain('Suburbs');
     const h3 = bar({ fillable: 3 });
     expect(h3).toContain('Fill empty seats (3)'); expect(h3).not.toMatch(/disabled[^>]*onclick="busFill\(\)"/);
   });
-  it('the Suburbs button reflects the toggle; a past night disables Fill and Suggest but not Map', () => {
-    expect(bar({}, true)).toContain('aria-pressed="true"'); expect(bar({}, false)).toContain('aria-pressed="false"');
+  it('the Suburbs chip reflects the toggle; a past night disables Fill and Suggest but not Map', () => {
+    const chip = (sub: boolean) => loadFns(['_busSuburbsChipHtml', '_busSuburbsOn'], `const BUS = { suburbs: ${sub} };`)._busSuburbsChipHtml();
+    expect(chip(true)).toContain('aria-pressed="true"'); expect(chip(false)).toContain('aria-pressed="false"'); expect(chip(true)).toContain('>Suburbs<');
     const ro = bar({ run: { readOnly: true }, fillable: 4 });
     expect(ro).toContain('Fill empty seats (0)'); expect(ro).toMatch(/disabled[^>]*onclick="busSuggest\(\)"/); expect(ro).not.toMatch(/disabled[^>]*onclick="busMap\(\)"/);
   });
@@ -1727,7 +1730,7 @@ describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB
   it('the Board has + car and More under the blocks, and none of the removed strings', () => {
     const html = loadIndexHtml();
     const board = ['_busBoardHtml', '_busBlockHtml', 'busEditVehicle', 'busCarSheet', 'busCarsTonight'].map((n) => extractFn(html, n)).join('\n');
-    expect(board).toContain('busCarSheet()'); expect(board).toContain('busMore()');
+    expect(board).toContain('busCarSheet()'); expect(board).toContain('busMore()'); expect(board).toContain('>+ Car<'); // T6
     for (const s of ['Leader pool', 'Own cars', 'more leader', 'Charter bus', 've-bus', 'seats for youth', 'busEditPoolSheet']) expect(board, s).not.toContain(s);
   });
   it('More: everyone sees Cars tonight and Log a lift on another day; admin and oversight also Past and Forms; only admin Drop home settings', () => {
@@ -1743,6 +1746,7 @@ describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB
     const h = f.__s().modal[0];
     expect(h).toContain('Cars tonight'); expect(h).toContain('Frogs Van'); expect(h).toContain('YA Van'); expect(h).toContain("busCarTonight(this,'rv2',this.checked)");
     expect(h).toMatch(/swtch on"><input type="checkbox" checked/);
+    expect(h).toContain('class="bus-sheet-actions"'); expect(h).not.toContain('mo-actions'); // T9: Close is the sticky floor
     const on = mk({ patchReply: { note: 'Add a leader first' } }); await on.busCarTonight({}, 'rv2', true);
     expect(on.__s().calls[0]).toEqual(['PATCH', '/bus/run/vehicles/rv2', { running: true }]); expect(on.__s().toasts).toEqual(['Add a leader first']);
     const pb = mk({ patchReply: { pulledBack: 2 } }); await pb.busCarTonight({}, 'rv2', true);
