@@ -126,6 +126,16 @@ const adding = (mode: 'new' | 'edit' = 'new', e: Partial<Env> = {}) => {
 };
 const sentTypes = (h: any) => h.calls.posts.flatMap((x: any) => x.b.items.map((i: any) => i.type));
 
+describe('T18 notes placeholder', () => {
+  it('asks for first/last name of guests on a meeting report, keeps the reason example when the group did not meet', () => {
+    const h = setup();
+    h.fns._lkNewReport('2026-10-16');
+    expect(h.fns._lkFormHtml()).toContain('placeholder="Please put first/last name of guests"');
+    h.fns._lkRfDnm(true);
+    expect(h.fns._lkFormHtml()).toContain('placeholder="e.g. school camp"');
+  });
+});
+
 describe('T19 new report: the add lands first, then the report sends with them ticked', () => {
   it('Send keeps the report on the phone behind the add, says so, and leaves the student out of attendees for now', () => {
     const h = adding();

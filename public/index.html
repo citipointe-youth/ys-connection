@@ -14008,7 +14008,7 @@ function _lkFormHtml() {
     <button type="button" class="lk-dnm${f.didNotMeet ? ' on' : ''}" role="switch" aria-checked="${!!f.didNotMeet}" onclick="_lkRfDnm()">Group didn't meet<i></i></button>
     ${body}
     <div class="card"><div class="lk-sec">${f.didNotMeet ? 'Reason (optional)' : 'Notes'}</div>
-      <textarea id="fl-note" class="fi" rows="${f.didNotMeet ? 2 : 4}" maxlength="1800" placeholder="${f.didNotMeet ? 'e.g. school camp' : 'Anything the team should know?'}" aria-label="${f.didNotMeet ? 'Reason' : 'Notes'}" oninput="_lkRfNote(this)">${esc(f.note)}</textarea>
+      <textarea id="fl-note" class="fi" rows="${f.didNotMeet ? 2 : 4}" maxlength="1800" placeholder="${f.didNotMeet ? 'e.g. school camp' : 'Please put first/last name of guests'}" aria-label="${f.didNotMeet ? 'Reason' : 'Notes'}" oninput="_lkRfNote(this)">${esc(f.note)}</textarea>
       <div class="lk-d lk-right" id="lk-rf-n">${_lkNoteCount(String(f.note || '').length)}</div>
       <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.rf.priv=this.checked"> Private?</label><p class="lk-d">Only staff see this note</p></div>
     ${f.err && !clash ? `<div class="lk-alert warn">${icS('info')}<div>${esc(f.err)}</div></div>` : ''}
