@@ -964,7 +964,7 @@ describe('B1: Decline cancels waiting work', () => {
     expect(await status(h, s.id)).toBe('claimed');
     expect(await one(h, act('intakeMark', markP()))).toMatchObject({ cancelled: 0, inFlight: 1 });
     expect(await status(h, s.id)).toBe('claimed');
-    await h.link.applyResults(CONSOLE, [{ id: s.id, outcome: 'sent' }], NOW);
+    await h.link.applyResults(CONSOLE, [{ id: s.id, outcome: 'sent', sentLogKey: 'k' }], NOW);
     expect(await status(h, s.id)).toBe('sent');
   });
   it('replaying the same mark id returns zero counts and changes nothing; an Undo cancels nothing', async () => {
