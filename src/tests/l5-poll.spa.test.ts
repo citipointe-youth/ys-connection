@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['_lkApply', '_lkCiWaiting', '_lkWaitMap', '_lkResultPoll'];
+const FNS = ['_lkApply', '_lkCiWaiting', '_lkWaitMap', '_lkResultPoll', '_lkWithAdmin'];
 const prelude = `
   const __c = globalThis.__l5p;
   const S = { user: { id: 'u1', role: 'quad', quad: 'b79' }, get page() { return __c.page; } };

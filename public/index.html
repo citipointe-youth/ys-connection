@@ -997,7 +997,6 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;align-items:center;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s3) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}
 .lk-bc{flex:1;min-width:0;color:var(--ink-2);font-size:var(--f-13)}.lk-bc b{color:var(--ink);font-size:var(--f-15)}
 .lk-pad{padding:var(--s3)}
-.lk-sv{margin:0 0 12px;font-size:17px;font-weight:700;color:var(--ink)}
 #lk-fs{padding-bottom:12px} /* the Private? tickbox clears the sticky buttons */
 .lk-fgn{margin-bottom:0}.lk-fgn .lk-right{margin-top:2px}
 /* R1 DO NOT CONTACT + R4 flow steps (run 2026-10-15) */
@@ -4018,12 +4017,14 @@ function _myCustomSmsTemplate() {
 }
 // L4 T5 (RW-Q4, LT-Q3 amended): one number's row of three equal buttons: Call · Msg (default greeting) · Msg template.
 // A saved template is one press (Y-?8 A); none opens the template popup first, then the message. No Copy at any size.
+// The opening words of a text to a student (own number) or their parent: one source for the Students screen and Flow steps (C31).
+function _smsGreeting(sf, isParent) { return isParent ? 'Hey, ' + sf + "'s leader here, " : 'Hey ' + sf + ' '; }
 function _callRowHtml(raw, firstName, isParent, parentName) {
   const d = String(raw || '').replace(/[^\d+]/g, '');
   if (!d) return '';
   const sf = String(firstName || ''), pf = String(parentName || '').trim().split(/ +/)[0] || '';
   const fn = isParent && pf ? pf : sf; // T12: the recipient's first name (the parent's on the parent row, the student's when no parent name is known)
-  const def = isParent ? 'Hey, ' + sf + "'s leader here, " : 'Hey ' + sf + ' ';
+  const def = _smsGreeting(sf, isParent);
   const tpl = _myCustomSmsTemplate();
   // setTimeout: with Reduce Motion closeModal empties the root at once, and a detached <a> never follows its href (T5 #1).
   const a = (cls, href, label) => `<a class="btn ${cls}" href="${esc(href)}" onclick="setTimeout(closeModal)">${label}</a>`;
@@ -12994,7 +12995,11 @@ function _lkResults(items, results) {
       const ans = r.outcome === 'refused' ? { id: it.id, type: it.type, status: 'refused', reason: r.reason || null, code: r.code || null, message: r.message || '' }
         : Object.assign({ id: it.id, type: it.type, status: 'pending', reason: null }, r.action || {}, r.outcome === 'duplicate' && r.existingId ? { id: r.existingId } : {});
       if (gid) { if (!LINK.gres) LINK.gres = {}; LINK.gres[gid] = ans; }
-      else { if (!LINK.fres) LINK.fres = {}; LINK.fres[fr] = ans; }
+      else {
+        if (!LINK.fres) LINK.fres = {}; LINK.fres[fr] = ans;
+        if (r.outcome === 'refused' && LINK.fgone) delete LINK.fgone[fr]; // refused on the spot (not the console's no): the row is honest again
+        if (r.outcome === 'refused' && r.code === 'LINK_ALREADY_DONE') { say = (it._n || 'This person') + ' was just done by someone else'; _lkLoadFlows(true).then(_lkFlowsDraw); }
+      }
     } else if (it.kind === 'action' && it.type === 'reassignStep') { // rev 22: the Elvanto half of a Reassign (the YS half already saved)
       if (r.outcome === 'refused') say = r.message || say;
       else if (r.outcome === 'duplicate') say = _lkSay('Saved in YS. An earlier Elvanto change for this person is still being sent; try again in a minute.', 'Saved. An earlier change for this person is still being sent; try again in a minute.');
@@ -13044,7 +13049,9 @@ function _lkResults(items, results) {
       }
       if (r.outcome === 'cancelled' && it._g && LINK.gres) LINK.gres[it._g] = { id: it.id, type: 'submitReport', status: 'cancelled', reason: null };
       if (r.outcome === 'cancelled' && it._f && LINK.fres) LINK.fres[it._f] = { id: it.id, type: 'completeStep', status: 'cancelled', reason: null };
-      if (r.outcome === 'too-late') say = 'Already sent. Do it in Elvanto.';
+      if (r.outcome === 'cancelled' && it._f && LINK.fgone) delete LINK.fgone[it._f]; // C23: the Complete is cancelled, the row comes back
+      if (r.outcome === 'too-late' && it._f) say = 'Too late to undo. It is being updated.';
+      else if (r.outcome === 'too-late') say = 'Already sent. Do it in Elvanto.';
       else if (r.outcome === 'refused') say = r.message || say;
     }
   });
@@ -13361,6 +13368,7 @@ function _lkResultPoll() {
         const fin = { status: a.status, reason: a.reason || null, resultAt: a.resultAt || null };
         if (x.k === 'door') { if (a.status !== 'refused' && a.status !== 'cancelled') _lkApply(svc, x.pid, Object.assign({ id: a.id, type: a.type }, fin), true); }
         else { if (!LINK[x.k]) LINK[x.k] = {}; LINK[x.k][x.key] = Object.assign({}, x.a, fin); }
+        if (x.k === 'fres') _lkWithAdmin(Object.assign({}, x.a, fin));
         if (x.k === 'gres' && a.status === 'sent' && LINK.sentAt && LINK.sentAt[x.key]) LINK.sentAt[x.key].savedAt = a.resultAt || new Date().toISOString();
         if (x.k === 'gres' && a.status === 'sent' && LINK.rfKept) delete LINK.rfKept[x.key]; // a sent report's kept form (and note) goes
         if (x.k === 'fres' && a.status === 'sent') (LINK.flowGone || (LINK.flowGone = {}))[x.key] = true; // F-05: hidden until the push drops it
@@ -14565,7 +14573,7 @@ function _lkSmsHref(digits, body, ua) {
 function _lkTextHref(r) {
   if (r && r.dnc) return ''; // R1: no Text on a DO NOT CONTACT row, whoever is logged in
   const d = String((r && r.mobile) || '').replace(/\D/g, '');
-  return d ? _lkSmsHref(d, 'Hey ' + _lkFirstName(r.name) + ' ') : '';
+  return d ? _lkSmsHref(d, _smsGreeting(_lkFirstName(r.name), !!r.mobileIsParent)) : ''; // C31: a parent's number gets the parent greeting
 }
 // People assigned to one leader (the Home card): overdue first, then by due date, then name.
 // C3: mine = the server's current leader (app assignee, else the Elvanto one)
@@ -14710,7 +14718,7 @@ async function _lkNeedsDismiss(id) {
 // A quad login never draws a held row (the server omits them; belt and braces). The SPA draws what the server sent: no Do Not Contact rule here.
 function _lkFlowVisible() {
   const boss = _lkBoss(), me = getMyLeaderId(), fm = _lkFmGet(), q = _lkFqGet().trim(), gs = boss ? [] : _lkFgOn();
-  const rows = (LINK.flows || []).filter((r) => boss || !r.hold);
+  const rows = (LINK.flows || []).filter((r) => (boss || !r.hold) && !(LINK.fgone && LINK.fgone[r.rowId])); // fgone: a leader's Complete just sent (C23)
   return (boss ? _lkFlowShown(rows, _lkFfGet(), gradeBands()) : rows).filter((r) => {
     if (fm === 'none' && r.currentLeaderId) return false;
     if (fm === 'mine' && (me || boss) && !(me && r.currentLeaderId === me) && (boss || r.currentLeaderId)) return false;
@@ -14890,7 +14898,7 @@ function _lkFlowDrop(id) {
 }
 // T6: "My flow people" on Home for the device's "I am". Hidden when empty or when Flows is off for this login.
 function _lkHomeFlowsHtml() {
-  const today = _lkToday(), rows = _lkMyFlowRows(LINK.flows, getMyLeaderId(), today);
+  const today = _lkToday(), rows = _lkMyFlowRows((LINK.flows || []).filter((r) => !(LINK.fgone && LINK.fgone[r.rowId])), getMyLeaderId(), today); // C23: not the Complete just sent
   if (!rows.length) return '';
   return `<div class="sh" style="font-size:var(--f-13)">My flow people</div>` + rows.map((r) => {
     // 14 Nov 2026: a tap opens that student's Complete screen (the step sheet), not a new text message.
@@ -14956,6 +14964,7 @@ function _lkCanRemove(r) {
 function _lkOpenStep(id) {
   const r = _lkFlowRow(id);
   if (!r) return;
+  if (LINK.fdraft && LINK.fdraft.rowId === id) { LINK.fs = LINK.fdraft; LINK.fdraft = null; } // C25: the draft kept across the "I am" pick
   if (!LINK.fs || LINK.fs.rowId !== id) LINK.fs = { rowId: id, note: '', priv: false, pick: r.currentLeaderId || null }; // review #5: the pick is a leader id, so a list rebuilt under the sheet never shifts it
   modal(`<div id="lk-fs">${_lkStepHtml()}</div>${_lkStepActions()}`, () => { LINK.fs = null; });
   if (!LINK.ldrs) _lkLoadLeaders().then(() => { if (LINK.fs) _lkStepDraw(); });
@@ -14971,28 +14980,28 @@ function _lkStepConsents() {
 }
 // Assign-a-category step (Elvanto step 3): a guided choice instead of Elvanto's tick boxes. The console ticks Change People Category
 // (and, for Inactive, Date Inactivated + Reason Other + Reason Comments). 16 Nov 2026.
-const LK_PCATS = [['member', 'Church member', 'Repeatedly attending any Citipointe service and/or lifegroup, and joined a team. Or their family attend the church.'],
-  ['visitor', 'Visitor', 'Comes occasionally, e.g. for major events or to services once a term.'],
-  ['inactive', 'Inactive', 'Said they are no longer interested in attending, or no replies to any form of communication.']];
+const LK_PCATS = [['member', 'Church member', 'Attends often and joined a team, or family attends.'],
+  ['visitor', 'Visitor', 'Comes now and then, e.g. big events.'],
+  ['inactive', 'Inactive', 'No longer interested, or no replies.']];
 function _lkCatStep(r) { return !!r && /categor/i.test(r.stepName || '') && !_lkHubOwned(r); }
 function _lkCatPick(k) {
   const f = LINK.fs; if (!f) return;
   f.cat = k;
   if (k === 'inactive' && !f.inDate) f.inDate = _lkToday();
+  if (k === 'inactive' && String(f.note || '').length > 200) f.note = f.note.slice(0, 200); // C29: the note is the reason, 200 at most
   _lkStepDraw();
 }
 function _lkCatHtml(f) {
-  return `<div class="fg"><div class="fl">Category</div>${LK_PCATS.map(([k, l, d]) => `<label class="lk-chk" style="align-items:flex-start;gap:10px;min-height:44px"><input type="radio" name="lk-cat" style="margin-top:4px"${f.cat === k ? ' checked' : ''} onchange="_lkCatPick('${k}')"> <span><b>${l}</b><br><span class="lk-d">${esc(d)}</span></span></label>`).join('')}</div>`
+  return `<div class="fg"><div class="fl">Category</div>${LK_PCATS.map(([k, l, d]) => `<label class="lk-chk" style="align-items:flex-start;gap:10px;min-height:44px"><input type="radio" name="lk-cat" style="margin-top:4px"${f.cat === k ? ' checked' : ''} onchange="_lkCatPick('${k}')"> <span><b>${l}</b> <span class="lk-d" style="display:block">${esc(d)}</span></span></label>`).join('')}</div>`
     + (f.cat === 'inactive' ? `<div class="fg"><label class="fl" for="lk-in-date">Date inactivated</label><input type="date" id="lk-in-date" class="fi" value="${esc(f.inDate || '')}" onchange="if(LINK.fs)LINK.fs.inDate=this.value">
-      <p class="lk-hint">Reason is set to Other.</p>
-      <label class="fl" for="lk-in-cmt">Reason comments (required)</label><textarea id="lk-in-cmt" class="fi" rows="2" maxlength="200" oninput="if(LINK.fs)LINK.fs.inCmt=this.value">${esc(f.inCmt || '')}</textarea></div>` : '');
+      <p class="lk-hint">Reason is set to Other. Write it in the Note below.</p></div>` : '');
 }
 // L5 CI-Q9: a "Call or text" step gets Call beside Text. Only with a number L2's phone gate let through (href is '' without).
 // Own two-button row, not L4's _callRowHtml: that one calls closeModal on tap and would close this step sheet.
 function _lkCallText(r, href) {
-  const who = r.mobileIsParent ? 'Parent' : esc(_lkFirstName(r.name)), num = esc(fmtPhone(r.mobile));
-  if (!/\bcall\b/i.test(r.stepName || '')) return `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${who} · ${num}</a>`;
-  return `<p class="lk-sub">${who} · ${num}</p><div class="call-row lk-mb" style="grid-template-columns:1fr 1fr"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call</a><a class="btn btn-secondary" href="${esc(href)}">Text</a></div>`;
+  const par = !!r.mobileIsParent, who = par ? 'parent' : esc(_lkFirstName(r.name)), num = esc(fmtPhone(r.mobile)), sfx = par ? ' parent' : '';
+  if (!(/\bcall\b/i.test(r.stepName || '') || _lkCatStep(r))) return `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${who} · ${num}</a>`; // C30: the category step calls too
+  return `<p class="lk-sub">${par ? 'Parent' : who} · ${num}</p><div class="call-row lk-mb" style="grid-template-columns:1fr 1fr"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call${sfx}</a><a class="btn btn-secondary" href="${esc(href)}">Text${sfx}</a></div>`;
 }
 function _lkStepHtml() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
@@ -15013,14 +15022,14 @@ function _lkStepHtml() {
         : l && !_lkOffers(r, l.personId) ? q4("Elvanto doesn't offer them for the next step. Complete will leave it to Elvanto to pick.") : ''}`;
   } else if (r.personId) {
     // other logins see who has the person; Complete keeps them (the server sets it). No app leader known = Elvanto picks.
-    assign = `<p class="lk-sub">Assigned to: ${esc(_lkWho(r) === 'Unassigned' ? 'Nobody' : _lkWho(r))}</p>`;
+    assign = `<p class="lk-sub">${_lkWho(r) === 'Unassigned' ? 'Unassigned' : 'Assigned to: ' + esc(_lkWho(r))}</p>`; // matches the row
   }
   const done = _lkCanComplete(r) ? (_lkFlowKind(r) === 'parent' ? `<p class="lk-sub">${esc("Elvanto sends the consent text. It can't be recalled.")}</p>` : '')
-    + (_lkNotReceived(r) ? `<div class="lk-alert warn">${icS('info')}<div>${esc(_lkNotReceivedText(r))}</div></div>` : '') + (_lkCatStep(r) ? _lkCatHtml(f) : '') + `<div class="fg lk-fgn"><label class="fl" for="fl-note-2">Note</label><textarea id="fl-note-2" class="fi" rows="3" maxlength="1800" oninput="_lkStepNote(this)">${esc(f.note)}</textarea>
-      <div class="lk-d lk-right" id="lk-fs-n">${_lkNoteCount(String(f.note || '').length)}</div></div>
+    + (_lkNotReceived(r) ? `<div class="lk-alert warn">${icS('info')}<div>${esc(_lkNotReceivedText(r))}</div></div>` : '') + (_lkCatStep(r) ? _lkCatHtml(f) : '') + `<div class="fg lk-fgn"><label class="fl" for="fl-note-2">${_lkCatStep(r) ? 'Note (required for Inactive)' : 'Note'}</label><textarea id="fl-note-2" class="fi" rows="3" maxlength="${f.cat === 'inactive' ? 200 : 1800}" oninput="_lkStepNote(this)">${esc(f.note)}</textarea>
+      <div class="lk-d lk-right" id="lk-fs-n">${_lkStepCount(f)}</div></div>
     <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.fs.priv=this.checked"> Private?</label>` : '';
   const rm = _lkCanRemove(r) ? `<button type="button" class="btn btn-ghost btn-full bus-danger" onclick="_lkRemoveAsk()">Remove from this step</button>` : '';
-  return `<div class="mo-title">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}</div><p class="lk-sub">${esc(r.stepName)}${r.due ? ' · ' + _lkFlowDue(r, today) : ''}</p>${typeof r.serviceVisits === 'number' ? `<p class="lk-sv">Service Visits: ${r.serviceVisits}</p>` : ''}
+  return `<div class="mo-title">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}</div><p class="lk-sub">${esc(r.stepName)}${r.due ? ' · ' + _lkFlowDue(r, today) : ''}${typeof r.serviceVisits === 'number' ? ' · ' + r.serviceVisits + (r.serviceVisits === 1 ? ' visit' : ' visits') : ''}</p>
     ${text}${hub}${blocked}${assign}${done}${rm}`;
 }
 // The remove confirm (in the same sheet): an optional note goes to the person's Elvanto notes.
@@ -15171,34 +15180,38 @@ function _lkStepDraw() {
   if (b) b.innerHTML = _lkStepHtml();
   if (a) a.innerHTML = _lkStepBtns();
 }
-// The note stops at 1,800 characters (the console adds the leader line in front).
+// The note stops at 1,800 characters (200 once Inactive: it is the reason); the console adds the leader line in front.
+// C27 / IA-7: the counter shows only in the last 300 of 1,800 or the last 40 of 200.
+function _lkStepCount(f) {
+  const n = String(f.note || '').length, mx = f.cat === 'inactive' ? 200 : 1800, fmt = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return n >= mx - (mx === 200 ? 40 : 300) ? fmt(n) + ' / ' + fmt(mx) : '';
+}
 function _lkStepNote(el) {
   const f = LINK.fs;
   if (!f || !el) return;
-  let v = String(el.value || '');
-  if (v.length > 1800) { v = v.slice(0, 1800); el.value = v; }
+  let v = String(el.value || ''); const mx = f.cat === 'inactive' ? 200 : 1800;
+  if (v.length > mx) { v = v.slice(0, mx); el.value = v; }
   f.note = v;
   const n = document.getElementById('lk-fs-n');
-  if (n) n.textContent = _lkNoteCount(v.length);
+  if (n) n.textContent = _lkStepCount(f);
 }
 // Complete = into the shared phone queue, with the raw note (the console composes the leader line).
 function _lkStepSend() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
   if (!r) return;
-  const lid = getMyLeaderId();
-  if (!lid) { _lkIamPick(() => _lkOpenStep(r.rowId)); return; }
   let note = String(f.note || '').trim() ? f.note : null, cat = {};
   if (_lkCatStep(r)) {
-    const cm = String(f.inCmt || '').trim();
     if (!f.cat) { toast('Pick a category first.'); return; }
     if (f.cat === 'inactive') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.inDate || '')) { toast('Set the date inactivated.'); return; }
-      if (!cm) { toast('Add the reason comments.'); return; }
-      cat = { category: 'inactive', inactiveOn: f.inDate, reasonComment: cm.slice(0, 200) };
+      if (!String(f.note || '').trim()) { toast('Add the reason.'); return; } // C29: the Note is the reason
+      cat = { category: 'inactive', inactiveOn: f.inDate, reasonComment: String(f.note).trim().slice(0, 200) };
     } else cat = { category: f.cat };
-    const line = 'Category: ' + LK_PCATS.find((x) => x[0] === f.cat)[1] + (cat.reasonComment ? ' (' + cat.reasonComment + ')' : ''); // the note keeps it even if an older console ignores the fields
+    const line = 'Category: ' + LK_PCATS.find((x) => x[0] === f.cat)[1]; // the note keeps it even if an older console ignores the fields
     note = note ? note + '\n' + line : line;
   }
+  const lid = getMyLeaderId();
+  if (!lid) { LINK.fdraft = Object.assign({}, f); _lkIamPick(() => { _lkOpenStep(r.rowId); _lkStepSend(); }); return; } // C25: the pick sends it, no second tap; the sheet only reopens to restore the draft
   // admin/oversight: the pick gets the next step (no Elvanto person = Elvanto's usual pick); a changed pick is also saved here.
   // Other logins send no assignTo: the server gives the next step to the current assignee.
   const l = _lkBoss() && r.personId ? _lkPicked(r) : null;
@@ -15206,10 +15219,23 @@ function _lkStepSend() {
   if (LINK.fres) delete LINK.fres[r.rowId];
   LINK.fs = null;
   closeModal();
+  if (!_lkBoss()) (LINK.fgone || (LINK.fgone = {}))[r.rowId] = true; // C23: a leader's row leaves the list at once (the server omits it from now on)
   _lkPush({ kind: 'action', id: _lkUuid(), type: 'completeStep',
     payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId || null, notePrivate: !!f.priv, ...cat, ...(l && l.personId && _lkOffers(r, l.personId) ? { assignTo: l.personId } : {}) },
-    note, leaderId: lid, _f: r.rowId }, true);
+    note, leaderId: lid, _f: r.rowId, _n: r.name }, true);
+  toast(String(r.name || 'Done') + ' done', { dur: 8000, action: { label: 'Undo', onclick: '_lkStepUndoToast(' + JSON.stringify(r.rowId) + ')' } }); // IA-6: Undo lasts 8 s
 }
+// The toast's Undo (C23): still on this phone or on the wire = taken back; pending on the server = a cancel; claimed or sent = too late.
+function _lkStepUndoToast(id) {
+  const it = _lkQGet().find((x) => x.kind === 'action' && LK_FLOW_TYPES.includes(x.type) && x.payload && x.payload.rowId === id);
+  if (it && (LINK.inflight || {})[it.id]) { _lkStepUndo(id); return; } // a cancel follows it; the answer brings the row back (or says too late)
+  if (it) { _lkStepUndo(id); if (LINK.fgone) delete LINK.fgone[id]; _lkFlowsDraw(); _lkHomeDraw(); return; }
+  const a = LINK.fres && LINK.fres[id];
+  if (a && a.id && a.status === 'pending') { _lkStepCancel(id); return; }
+  toast('Too late to undo. It is being updated.', 4000);
+}
+// C10: a leader whose Complete the console refused is told only that it is with the admin (neutral, no reason).
+function _lkWithAdmin(a) { if (a && a.type === 'completeStep' && a.status === 'refused' && !_lkBoss()) toast('Done, with admin.', 5000); }
 // Still on this phone: removed here (nothing sent).
 function _lkStepUndo(id) {
   const q = _lkQGet();
@@ -15286,6 +15312,9 @@ async function _lkLoadFlows(quiet) {
     }
     LINK.flows = rows.filter((x) => !gone[x.rowId] || (LINK.fres && LINK.fres[x.rowId] && LINK.fres[x.rowId].status === 'sent'));
     LINK.fErr = null;
+    // C23: the server is the truth again, except for a Complete still on this phone
+    const qd = {}; try { _lkQGet().forEach((it) => { if (it.payload && it.payload.rowId) qd[it.payload.rowId] = true; }); } catch (e) {}
+    Object.keys(LINK.fgone || {}).forEach((k) => { if (!qd[k]) delete LINK.fgone[k]; });
     return true;
   } catch (e) { LINK.fErr = _lkSay(e.message || 'Could not load the flow steps.', "Couldn't load. Try again."); return false; }
 }
@@ -19611,7 +19640,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v213';
+const BUILD = 'ysc-v214';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

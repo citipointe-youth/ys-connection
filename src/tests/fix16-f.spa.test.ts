@@ -5,7 +5,7 @@ import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const SRC = loadIndexHtml();
 const LK_FF_SRC = SRC.match(/^const LK_FF = .*;/m)![0];
-const NAMES = ['_lkFirstName', '_lkTextHref', '_lkSmsHref', '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkFlowGroups', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowAct', '_lkFlowFree', '_lkTickable', '_lkCanComplete', '_lkHubOwned', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkSelIds', '_lkRemoveHtml', '_lkLoadFlows', '_lkFlowShown',
+const NAMES = ['_lkFirstName', '_lkTextHref', '_smsGreeting', '_lkSmsHref', '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkFlowGroups', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowAct', '_lkFlowFree', '_lkTickable', '_lkCanComplete', '_lkHubOwned', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkSelIds', '_lkRemoveHtml', '_lkLoadFlows', '_lkFlowShown',
   '_lkFlowBucket', '_lkFfGet'];
 const PRELUDE = `
   ${LK_FF_SRC}

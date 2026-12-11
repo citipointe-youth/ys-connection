@@ -3,8 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
-const f = loadFns(['_lkFlowShort', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkCallText'],
-  `function esc(s) { return String(s); } function fmtPhone(p) { return String(p); }`, ['_lkFlowShort', '_lkTextHref', '_lkCallText']);
+const f = loadFns(['_lkFlowShort', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_smsGreeting', '_lkCallText'],
+  `function esc(s) { return String(s); } function fmtPhone(p) { return String(p); } function _lkCatStep() { return false; }`, ['_lkFlowShort', '_lkTextHref', '_smsGreeting', '_lkCallText']);
 const row = (x: any = {}) => ({ name: 'Dummyton, Sam', mobile: '0400 000 000', stepName: 'Call or text', ...x });
 
 describe('L5 T17 CI-Q8 flow headers', () => {
