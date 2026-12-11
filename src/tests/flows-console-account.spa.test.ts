@@ -52,11 +52,11 @@ describe('category step', () => {
     expect(f._lkCatStep(row({ stepName: 'Step 3 - ASSIGN A CATEGORY' }))).toBe(true);
     expect(f._lkCatStep(row({ stepName: 'Step 1 - Welcome' }))).toBe(false);
   });
-  it('shows the three meanings; inactive adds the date (prefilled) and a required comment', () => {
+  it('shows the three meanings; inactive adds the date (prefilled); the reason is the Note (C29)', () => {
     const h = f._lkCatHtml({});
     expect(h).toContain('Church member'); expect(h).toContain('Visitor'); expect(h).toContain('Inactive'); expect(h).not.toContain('lk-in-cmt');
     const i = f._lkCatHtml({ cat: 'inactive', inDate: '2026-11-16' });
-    expect(i).toContain('value="2026-11-16"'); expect(i).toContain('lk-in-cmt'); expect(i).toContain('Reason is set to Other');
+    expect(i).toContain('value="2026-11-16"'); expect(i).not.toContain('lk-in-cmt'); expect(i).toContain('Reason is set to Other');
   });
 });
 

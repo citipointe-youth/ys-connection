@@ -5,7 +5,7 @@ import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 import { ACTION_TYPES } from '../core/link-contract';
 
 const NAMES = ['_lkFlowBucket', '_lkFlowShown', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkDay', 'fmtDay', '_lkFlowFree', '_lkFlowAct', '_lkCap', '_lkCapOff', '_lkCanComplete', '_lkHubOwned',
-  '_lkTickable', '_lkSelIds', '_lkTextHref', '_lkSmsHref', '_lkFirstName', '_lkOfflineSince', 'dncChip', 'dncBanner', '_lkFfGet',
+  '_lkTickable', '_lkSelIds', '_lkTextHref', '_smsGreeting', '_lkSmsHref', '_lkFirstName', '_lkOfflineSince', 'dncChip', 'dncBanner', '_lkFfGet',
   '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkStatusText', '_lkTellAdmin', '_lkFlowTypes',
   '_lkMemOff', '_lkCanRemove', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit'];
 const PRELUDE = `

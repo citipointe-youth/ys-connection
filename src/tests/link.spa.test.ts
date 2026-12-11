@@ -11,10 +11,10 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
   '_lkSwitchGuard', '_lkSwitchLeader', '_lkIamPick', '_lkIamListHtml', '_lkIamFilter', '_lkLoadLeaders', '_lkIamUse', '_lkMyName', '_lkAddDays',
-  '_lkLastReportLabel', '_lkAddReport', '_lkCatFilter', '_lkCat', '_lkTint', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkReportHtml', '_lkWeekBodyHtml', '_lkWeekGo', '_lkGroup', '_lkGroupAct', '_lkGroupsHtml', '_lkGroupHtml', '_lkNoteCount',
+  '_lkLastReportLabel', '_lkAddReport', '_lkCatFilter', '_lkCat', '_lkTint', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkReportHtml', '_lkWeekBodyHtml', '_lkWeekGo', '_lkGroup', '_lkGroupAct', '_lkGroupsHtml', '_lkGroupHtml', '_lkNoteCount', '_lkStepCount',
   '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkPaintGroups', '_lkOpenGroup', '_lkGroupsBack', '_lkNewReport', '_lkEditReport', '_lkFormOpen',
   '_lkRfDate', '_lkRfDnm', '_lkRfTick', '_lkRfSvc', '_lkRfNote', '_lkReportSend', '_lkReportUndo', '_lkReportCancel', '_lkDraftKey', '_lkDraftGet', '_lkDraftDrop',
-  '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkStepSend',
+  '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_smsGreeting', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
   '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkAdmCreate', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
@@ -1717,10 +1717,10 @@ describe('F3 flow steps', () => {
     expect(strip(un.calls.modals[0]!)).not.toContain('Ask the admin to change it'); // 18 Nov 2026: the hint is gone
     const nob = setup('L1', [row(1, { assignedTo: null })]);
     nob.fns._lkOpenStep(F(1));
-    expect(strip(nob.calls.modals[0]!)).toContain('Assigned to: Nobody');
+    expect(strip(nob.calls.modals[0]!)).toContain('Unassigned');
     const par = setup('L1', [row(1, { name: 'Sam Lee', mobile: '0412345678', mobileIsParent: true })]);
     par.fns._lkOpenStep(F(1));
-    expect(strip(par.calls.modals[0]!)).toContain('Parent · 0412 345 678CallText') // L5 CI-Q9;
+    expect(strip(par.calls.modals[0]!)).toContain('Parent · 0412 345 678Call parentText parent') // L5 CI-Q9;
     const none = setup('L1', [row(1, { personId: null })]);
     none.fns._lkOpenStep(F(1));
     expect(strip(none.calls.modals[0]!)).toContain("can't be assigned yet"); // plain pass: a grade login
@@ -1940,17 +1940,17 @@ describe('F3 flow steps', () => {
   it('Complete queues completeStep with the raw note and notePrivate; the row then waits', () => {
     vi.useFakeTimers();
     const h = setup();
-    h.fns._lkOpenStep(F(2));
+    h.fns._lkOpenStep(F(2)); const before = (h.fns._lkFlowsHtml().match(/class="li lk-row/g) || []).length;
     h.fns._lkStepNote({ value: 'Called, all good' });
     h.get().LINK.fs.priv = true;
     h.fns._lkStepSend();
     const q = h.fns._lkQGet();
     expect(q).toHaveLength(1);
-    expect(Object.keys(q[0]).sort()).toEqual(['_at', '_f', 'id', 'kind', 'leaderId', 'note', 'payload', 'type', 'v']);
+    expect(Object.keys(q[0]).sort()).toEqual(['_at', '_f', '_n', 'id', 'kind', 'leaderId', 'note', 'payload', 'type', 'v']);
     expect(q[0]).toMatchObject({ kind: 'action', type: 'completeStep', note: 'Called, all good', leaderId: 'L1', _f: F(2) });
     expect(q[0].payload).toEqual({ rowId: F(2), flowId: F(100), stepId: F(202), personId: P(2), notePrivate: true });
     expect(h.calls.closed).toBe(1);
-    expect(strip(h.fns._lkFlowsHtml())).toContain('Waiting to send'); // L3 WD-X1: four states
+    expect((h.fns._lkFlowsHtml().match(/class="li lk-row/g) || []).length).toBe(before - 1); // C23: a leader's row leaves the list at once
     h.fns._lkStepUndo(F(2));
     expect(h.fns._lkQGet()).toEqual([]);
     // a blank note goes as null; private defaults off
