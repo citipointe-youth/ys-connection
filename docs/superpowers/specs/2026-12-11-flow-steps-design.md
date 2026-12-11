@@ -45,8 +45,8 @@ Roles: **Q1** quad login with "I am" picked; **Q0** quad login without; **QO** q
 | `pending`, `claimed`, `unclear` | `updating` |
 | `sent` and the flows mirror `takenAt` is older than the action's `resultAt` (no push since) | `updating` |
 | `sent` and a flows push since | free (the row is gone, or Elvanto did not move it and the row is honestly back) |
-| `refused`, or `cancelled` with detail `cancelled-by:dnc`, not dismissed | `withAdmin` |
-| the above, dismissed (a `resolve` log row for that outbox id), flows mirror `takenAt` older than the dismissal | `withAdmin` (no chip) until the next push, then free |
+| `refused`, not dismissed (a Complete `cancelled-by:dnc` is not a hold: the row is hidden while DNC, free once lifted) | `withAdmin` |
+| the above, dismissed (a `resolve` log row for any of the row's actions at or after the Complete), flows mirror `takenAt` older than the dismissal | `withAdmin` (no chip) until the next push, then free |
 
 - `GET /link/flows` rows get `hold: 'updating' | 'withAdmin' | null`. Q1/Q0 never receive an `updating` or `withAdmin` row (server omits it). QO/AO/AD receive it with `hold` set: `updating` draws dimmed "Done, updating", not tickable, no Complete; `withAdmin` draws normally plus the Needs-admin entry.
 - **Second Complete (C16).** In the batch check for `completeStep`: if the row's hold is `updating`, or `withAdmin` for a non-admin, refuse `409 LINK_ALREADY_DONE` ("Someone already did this. It is updating."). It is a new `AppError` in `link-errors.ts`, checked after visibility and before the `LinkBusyRow` test, and also catches a different id on an open row (today that answers `duplicate`). The same id replayed still answers `replay` (idempotent). The SPA shows the server text and reloads the list. Dedupe key `complete:${rowId}` is unchanged (open rows only); the hold, not the key, covers the `sent`-not-yet-refreshed gap.

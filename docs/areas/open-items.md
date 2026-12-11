@@ -135,3 +135,4 @@
 - Undo after the console has claimed the Complete is too late: the toast says so and the row stays gone.
 - The 3-day rule for non-flow types (`LINK_CUTOFF_DAYS`) has no new end-to-end test after the 14-day split; the unit and batch tests cover each side.
 - Dismiss, the 14-day Needs admin look-back, the 8 s Undo and the 1,500-character counter are defaults taken without a ruling (spec open points 3-6); change them in one place each if Tom disagrees.
+- Two active leaders with the same folded name: the row counts as unassigned for the filters, both get it under Only mine, line 2 shows the Elvanto name, and Home shows it to neither (accepted ceiling).
