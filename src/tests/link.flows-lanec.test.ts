@@ -189,7 +189,7 @@ describe('C19 dnc mid way', () => {
     expect(await h.link.getAction(a.id)).toMatchObject({ status: 'cancelled', detail: 'cancelled-by:dnc' });
     for (const [who, x] of NON_ADMIN) expect(await ids(h, x), who).toEqual(who === 'LD' ? [] : [R_N2]);
     const ad = await h.svc.flows(AD);
-    expect(ad.rows.find((r) => r.rowId === R_N1)).toMatchObject({ dnc: true, hold: 'withAdmin' });
+    expect(ad.rows.find((r) => r.rowId === R_N1)).toMatchObject({ dnc: true, hold: null }); // DNC hides the row; the hold is not kept once DNC lifts
     expect(ad.needsAdmin).toMatchObject([{ id: a.id, rowId: R_N1, dnc: true, type: 'completeStep' }]);
     expect((await h.svc.flows(AO)).needsAdmin).toEqual([]);
   });
@@ -344,5 +344,75 @@ describe('C13 flow actions wait 14 days', () => {
 describe('C8 no note action', () => {
   it('there is no note-only action type', () => {
     expect(ACTION_TYPES.filter((t) => /note/i.test(t))).toEqual([]);
+  });
+});
+
+describe('deep review fixes (server)', () => {
+  const stepsOf = async (h: Awaited<ReturnType<typeof setup>>, a: Actor) => (await h.svc.flows(a)).steps.map((s) => s.stepId);
+  it('fix 1 stuck hold: Complete refused, Remove refused, Remove dismissed: the hold ends at the next push and Needs admin stays empty', async () => {
+    const h = await setup();
+    const a = h.complete(R_N1, P_N1);
+    await h.one(Q, a);
+    await h.claim();
+    await h.result({ id: a.id, outcome: 'refused', reason: 'step-moved' });
+    const rm = h.remove(R_N1, P_N1);
+    expect(h.oc(await h.one(AD, rm))).toBe('saved');
+    await h.claim();
+    await h.result({ id: rm.id, outcome: 'refused', reason: 'step-moved' });
+    expect(await h.svc.dismissFlow(AD, { id: rm.id })).toEqual({ ok: true });
+    expect((await h.svc.flows(AD)).needsAdmin).toEqual([]);
+    expect(await ids(h, Q)).toEqual([R_N2]); // held until the next push
+    await h.pushFlows(h.FLOWS, '2026-10-16T09:30:00.000Z');
+    expect(await ids(h, Q)).toContain(R_N1);
+    expect((await h.svc.flows(AD)).rows.find((r) => r.rowId === R_N1)!.hold).toBeNull();
+  });
+  it('fix 2 DNC lifted: the row is back for a quad login and Complete is accepted; admin keeps the item', async () => {
+    const h = await setup();
+    const a = h.complete(R_N1, P_N1);
+    await h.one(Q, a);
+    await h.pushFlows(h.FLOWS.map((f) => (f.rowId === R_N1 ? { ...f, consent: 'all' } : f)), '2026-10-16T08:30:00.000Z');
+    await h.claim(0);
+    expect(await h.link.getAction(a.id)).toMatchObject({ status: 'cancelled', detail: 'cancelled-by:dnc' });
+    await h.pushFlows(h.FLOWS, '2026-10-16T08:40:00.000Z'); // no longer DNC
+    expect(await ids(h, Q)).toContain(R_N1);
+    expect((await h.svc.flows(QO)).rows.find((r) => r.rowId === R_N1)!.hold).toBeNull();
+    expect((await h.svc.flows(AD)).needsAdmin).toMatchObject([{ id: a.id, dnc: true }]);
+    expect(h.oc(await h.one(Q, h.complete(R_N1, P_N1)))).toBe('saved');
+  });
+  it('fix 4 a failed dnc read does not fail the claim', async () => {
+    const h = await setup();
+    await h.one(Q, h.complete(R_N1, P_N1));
+    const bad = makeSyncService({ link: h.link, settings: new InMemorySettingsRepository(), students: new InMemoryStudentRepository(), users: new InMemoryUserRepository(),
+      now: () => NOW, dnc: { ids: async () => { throw new Error('dnc down'); } } } as never);
+    await expect(bad.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC', consoleVersion: '1', inWindow: false,
+      pollSeconds: 60, capabilities: ALL, max: 0, leaseSeconds: 300, linkRev: 12 })).resolves.toBeDefined();
+  });
+  it('fix 6 tonight: a DNC refused Complete whose row left the mirror is not counted or listed for oversight; admin counts it', async () => {
+    const h = await setup();
+    expect(h.oc(await h.one(AD, h.remove(R_B, P_B)))).toBe('saved');
+    const rm = (await h.claim()).rows.find((r) => r.type === 'removeFromFlowStep')!;
+    await h.result({ id: rm.id, outcome: 'refused', reason: 'step-moved' });
+    await h.pushFlows(h.FLOWS.filter((f) => f.rowId !== R_B), '2026-10-16T08:50:00.000Z'); // the row has left the mirror
+    expect((await h.svc.tonight(AD)).flows.n).toBe(1);
+    for (const a of [AO, QO]) {
+      const t = (await h.svc.tonight(a)).flows;
+      expect(t.n, a.role).toBe(0);
+      expect(t.problems).toEqual([]);
+    }
+  });
+  it('fix 7 an old console with no pushed steps: a quad login gets no step that holds only DNC people', async () => {
+    const h = await setup();
+    const S2 = u(522);
+    await h.pushFlows([...h.FLOWS, { ...h.FLOWS[0], rowId: u(506), stepId: S2, stepName: 'Visit' }], '2026-10-16T08:20:00.000Z'); // R_A is DNC
+    expect(await stepsOf(h, Q)).toEqual([STEP]);
+    expect(await stepsOf(h, AD)).toContain(S2);
+  });
+  it('fix 8 Remove on a row whose Complete is sent (updating) is LINK_ALREADY_DONE', async () => {
+    const h = await setup();
+    const a = h.complete(R_N1, P_N1);
+    await h.one(Q, a);
+    await h.claim();
+    await h.result({ id: a.id, outcome: 'sent', sentLogKey: 'k1' });
+    expect(h.oc(await h.one(AD, h.remove(R_N1, P_N1)))).toBe('LINK_ALREADY_DONE');
   });
 });

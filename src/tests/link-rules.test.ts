@@ -744,16 +744,16 @@ describe('flowHold', () => {
     expect(flowHold([sent], null, T1)).toBe('updating'); // push older than the result
     expect(flowHold([sent], null, T3)).toBeNull();
   });
-  it('refused, and cancelled by DNC, read withAdmin; cancelled by Undo is free', () => {
+  it('refused reads withAdmin; cancelled by DNC (not a hold once DNC lifts) and by Undo are free', () => {
     expect(flowHold([act('refused', T1)], null, T3)).toBe('withAdmin'); // a push does not free a refused row
-    expect(flowHold([act('cancelled', T1, { detail: 'cancelled-by:dnc' })], null, null)).toBe('withAdmin');
+    expect(flowHold([act('cancelled', T1, { detail: 'cancelled-by:dnc' })], null, null)).toBeNull();
     expect(flowHold([act('cancelled', T1, { detail: 'cancelled-by:abc' })], null, null)).toBeNull();
     expect(flowHold([act('cancelled', T1)], null, null)).toBeNull();
   });
   it('dismissed: kept until the next push after the dismissal, then free', () => {
     const r = act('refused', T1);
-    expect(flowHold([r], T2, null)).toBe('dismissed');
-    expect(flowHold([r], T2, T1)).toBe('dismissed');
+    expect(flowHold([r], T2, null)).toBe('withAdmin');
+    expect(flowHold([r], T2, T1)).toBe('withAdmin');
     expect(flowHold([r], T2, T3)).toBeNull();
   });
   it('the newest Complete wins over an older refused one, and an Undo clears the hold', () => {

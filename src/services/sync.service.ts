@@ -191,7 +191,7 @@ export function makeSyncService(d: SyncDeps) {
         const keep = new Set<string>(['busConsentCheck', ...(m.intakeAdmin === 'on' ? INTAKE_TYPES : []), ...(hub ? CONSENT_TYPES : [])]);
         for (const t of Object.keys(capabilities) as (keyof typeof capabilities)[]) if (!keep.has(t)) delete capabilities[t];
       }
-      await refuseDncWaiting(d.link, d.dnc); // C19: before anything is leased
+      await refuseDncWaiting(d.link, d.dnc).catch(() => 0); // C19: before anything is leased; a failed read must not fail the claim
       const claimed = await d.link.claim({
         console: { consoleId: req.consoleId, label: req.consoleLabel, contractVersion: req.contractVersion,
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,
