@@ -967,6 +967,21 @@ describe('B1: Decline cancels waiting work', () => {
     await h.link.applyResults(CONSOLE, [{ id: s.id, outcome: 'sent', sentLogKey: 'k' }], NOW);
     expect(await status(h, s.id)).toBe('sent');
   });
+  it('fix 1: cancelWaiting failed half-way, the console answered the mark, the same-id retry cancels the rest', async () => {
+    const h = await setup();
+    const s1 = await one(h, act('intakeSave', saveP())), t1 = await one(h, act('intakeText', textP()));
+    const real = h.link.cancelPending.bind(h.link);
+    let n = 0;
+    h.link.cancelPending = async (id: string, by: string) => { if (++n === 2) throw new Error('db blip'); return real(id, by); };
+    const m = act('intakeMark', markP());
+    await batch(h, [m]).catch(() => {});
+    h.link.cancelPending = real;
+    expect([await status(h, s1.id), await status(h, t1.id)].filter((x) => x === 'cancelled')).toHaveLength(1);
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60, capabilities: { ...BASE_CAPS, intakeMark: 'live' }, linkRev: 28 }, max: 9, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 }); // only the mark goes to the console, which answers it
+    await h.link.applyResults(CONSOLE, [{ id: m.id, outcome: 'already' }], NOW);
+    expect(await one(h, m)).toMatchObject({ outcome: 'replay', cancelled: 1, inFlight: 0 });
+    expect([await status(h, s1.id), await status(h, t1.id)]).toEqual(['cancelled', 'cancelled']);
+  });
   it('replaying the same mark id returns zero counts and changes nothing; an Undo cancels nothing', async () => {
     const h = await setup();
     const s = await one(h, act('intakeSave', saveP()));

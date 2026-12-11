@@ -649,7 +649,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       Object.assign(who, { id: prev.leaderId, name: prev.leaderName });
       Object.assign(tgt, await targetOf(c, prev));
       let counts: { cancelled: number; inFlight: number } | undefined;
-      if (prev.type === 'intakeMark' && (prev.status === 'pending' || prev.status === 'claimed') && !(await newerMark(d.link, prev))) counts = await markDeclined(prev.type, prev.payload, prev.id); // L2 fix X2-5
+      if (prev.type === 'intakeMark' && prev.status !== 'refused' && prev.status !== 'cancelled' && !(await newerMark(d.link, prev))) counts = await markDeclined(prev.type, prev.payload, prev.id); // L2 fix X2-5; fix 1: also once answered, so a half-done cancelWaiting is finished (idempotent)
       return ok(prev, 'replay', counts);
     };
     // 1. T10: the item's own screen must be usable (the batch envelope only checks that one is); X19: intake = admin + module
