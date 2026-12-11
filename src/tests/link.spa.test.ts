@@ -21,7 +21,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_lkYpAdd', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
-  '_lkFfHtml', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit', '_lkFlowShown', '_lkFlowBucket', '_lkTickable', '_lkSelIds', '_lkSel', '_lkSelAll', '_lkSelClear', '_lkFlowsDraw',
+  '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit', '_lkFlowShown', '_lkFlowBucket', '_lkTickable', '_lkSelIds', '_lkSel', '_lkSelAll', '_lkSelClear', '_lkFlowsDraw',
   '_lkBulkOpen', '_lkBulkSend', '_lkRemoveHtml', '_lkRemoveAsk', '_lkRemoveBack', '_lkRemoveSend', '_lkStepBtns', 'dncChip', 'dncBanner',
   '_structure', '_gradeWord', 'gradeBands', '_juniorMin', '_ikModuleOn'];
 
@@ -1655,7 +1655,7 @@ describe('F3 flow steps', () => {
   const setup = (leaderId: string | null = 'L1', rows: any[] = ROWS(), post?: Env['post']) => {
     const h = makeEnv({ leaderId, post });
     const L = h.get().LINK;
-    L.today = '2026-10-16'; L.flows = rows; L.ldrs = [{ id: 'L1', fullName: 'Cody <b>Codeman</b>', active: true }];
+    L.today = '2026-10-16'; L.flows = rows; L.fm = 'all'; L.ldrs = [{ id: 'L1', fullName: 'Cody <b>Codeman</b>', active: true }];
     return h;
   };
   it('rows are grouped by flow, then step (step order)', () => {
@@ -1821,14 +1821,14 @@ describe('F3 flow steps', () => {
     expect(L.flows.map((r: any) => [r.assignedLeaderId, r.assignedLeaderName, r.currentLeaderId])).toEqual([['L3', 'Dee Oversight', 'L3'], ['L3', 'Dee Oversight', 'L3']]);
     expect(h.calls.closed).toBe(1);
     expect(L.fs).toBeNull();
-    expect(h.calls.toasts).toContain('Assigned to Dee Oversight');
+    expect(h.calls.toasts).toContain('Assigned to Dee Oversight.');
     expect(h.fns._lkQGet()).toEqual([]); // not completed
     h.fns._lkOpenStep(F(1));
     L.fs.pick = null;
     await h.fns._lkReassign();
     expect(h.calls.posts[1].b.leaderId).toBeNull();
     expect(L.flows.map((r: any) => r.currentLeaderId)).toEqual([null, null]);
-    expect(h.calls.toasts).toContain('Unassigned');
+    expect(h.calls.toasts).toContain('Unassigned.');
   });
   it('review #5: the pick follows the leader id when the list is rebuilt under the sheet', () => {
     const h = admin([boy()]);
@@ -1863,8 +1863,8 @@ describe('F3 flow steps', () => {
     expect(h.calls.closed).toBe(0);
   });
   it('T6: the Home card lists only my people, hidden when there are none', () => {
-    const h = setup('L1', [row(1, { name: 'Sam Lee', grade: 8, gender: 'male', mobile: '0412345678', assignedLeaderId: 'L1', due: '2026-10-01' }),
-      row(2, { name: 'Eve Other', assignedLeaderId: 'L2' }), row(3, { name: 'Nia NoPhone', assignedLeaderId: 'L1', mobile: null })]);
+    const h = setup('L1', [row(1, { name: 'Sam Lee', grade: 8, gender: 'male', mobile: '0412345678', assignedLeaderId: 'L1', currentLeaderId: 'L1', due: '2026-10-01' }),
+      row(2, { name: 'Eve Other', assignedLeaderId: 'L2', currentLeaderId: 'L2' }), row(3, { name: 'Nia NoPhone', assignedLeaderId: 'L1', currentLeaderId: 'L1', mobile: null })]);
     const out = h.fns._lkHomeFlowsHtml();
     expect(strip(out)).toContain('My flow people');
     expect(out).toContain('Sam Lee');

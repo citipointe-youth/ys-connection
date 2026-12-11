@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const NAMES = ['_lkFlowBucket', '_lkFlowShown', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkFlowAct', '_lkCap', '_lkCapOff', '_lkCanComplete',
-  '_lkTickable', '_lkSelIds', '_lkFfGet', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkHubOwned', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkFits', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkMemOff', '_lkCanRemove', '_lkFlowRow', '_lkBulkOpen', '_lkBulkSend', '_lkStepHtml', '_lkStepBtns',
+  '_lkTickable', '_lkSelIds', '_lkFfGet', '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFqGet', '_lkFqHit', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkHubOwned', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkFits', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkMemOff', '_lkCanRemove', '_lkFlowRow', '_lkBulkOpen', '_lkBulkSend', '_lkStepHtml', '_lkStepBtns',
   '_lkTextHref', '_lkSmsHref', '_lkFirstName'];
 const PRELUDE = `
   var ROLE = 'admin', MODALS = [], TOASTS = [], PUSHED = [];
@@ -24,7 +24,7 @@ const PRELUDE = `
   function _busGradeChip() { return ''; } function dncChip() { return ''; } function dncBanner() { return ''; } function fmtPhone(p) { return p; }
   function _ikModuleOn() { return true; } function _lkRemoveHtml() { return ''; } function _lkNoteCount() { return ''; }
   function progBar(s) { return s; } function icS(k) { return '<i:' + k + '>'; }
-  function getMyLeaderId() { return 'L1'; } function _lkIamPick() {} function _lkUuid() { return 'u'; }
+  function getMyLeaderId() { return 'L1'; } function _lkIamPick() {} function _lkMyName() { return ''; } function _lkUuid() { return 'u'; }
   function _lkPush(it) { PUSHED.push(it); } function closeModal() {} function _lkFlowsDraw() {}
   function modal(h) { MODALS.push(h); } function toast(t) { TOASTS.push(t); }
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
