@@ -4948,7 +4948,6 @@ async function doLogout(asked) {
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
   try {
     sessionStorage.removeItem('yap_ar_filter'); sessionStorage.removeItem('yap_prayer_filter'); sessionStorage.removeItem('yap_connect_filters');
-    ['yap_lk_flowm', 'yap_lk_flowg', 'yap_lk_flowq'].forEach((k) => sessionStorage.removeItem(k)); // Flow steps filter and search: not the next login's
     // yap_leader_id ("I am") stays: T4 says the pick persists across logout.
   } catch (e) {}
   render();
@@ -4963,6 +4962,7 @@ function _sessionDrop() {
   _setupGenDrop(); // review F1: no setup value outlives a sign-out
   _vgReset(); // unsaved grade taps never fire after logout or carry into the next login
   _lkSoftReset(); // F-50c: drop the in-memory link lists; each login's tap queue stays under its own key
+  try { ['yap_lk_flowm', 'yap_lk_flowg', 'yap_lk_flowq'].forEach((k) => sessionStorage.removeItem(k)); } catch (e) {} // Flow steps filter and search: not the next login's (logout and expiry)
 }
 // N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
 // the new-person bar (L5 I1) and a typed or in-flight phone edit (L2-SPA T4).
