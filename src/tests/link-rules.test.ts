@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
  nameFold, serviceDay,   brisbaneToday, addDays, weekdayOf, brisbaneHHMM, pickList, defaultService, lastMeetingDate, meetsWeekday, meetsTime, rosterPersonMatcher, dedupeKey,
-  LINK_CUTOFF_DAYS, LEASE_LOST_MS, applyOutcome, autoMatch, effectiveCheckState, dobFixes, genderFixes, gradeFixes, graduations, gradeGlitch, peopleFlowName, peopleFlowNames, inQuietHours, isConsentStep,
+  LINK_CUTOFF_DAYS, LEASE_LOST_MS, applyOutcome, autoMatch, effectiveCheckState, dobFixes, genderFixes, gradeFixes, graduations, gradeGlitch, peopleFlowName, peopleFlowNames, inQuietHours, isConsentStep, flowHold,
 } from '../services/link-rules';
 import type { LinkServiceRow, OutboxRow, LinkRosterRow, ResultItem } from '../core/link-types';
 import { readLinkSyncToken } from '../config/env';
@@ -723,5 +723,43 @@ describe('B3: quiet hours 21:30 to 07:00 site time', () => {
     expect(inQuietHours(at('2026-12-11T13:30:00Z'), 'Australia/Perth')).toBe(true); // 21:30 Perth
     expect(inQuietHours(at('2026-12-11T10:30:00Z'), 'Australia/Sydney')).toBe(true); // DST: 21:30 AEDT
     expect(inQuietHours(at('2026-12-11T10:29:00Z'), 'Australia/Sydney')).toBe(false);
+  });
+});
+
+// ---------------- Flow steps round (lane C): flowHold (C10, C15, C16) ----------------
+describe('flowHold', () => {
+  type A = Parameters<typeof flowHold>[0][number];
+  const act = (status: A['status'], createdAt: string, o: Partial<A> = {}): A => ({ type: 'completeStep', status, detail: null, resultAt: null, createdAt, ...o });
+  const T1 = '2026-12-01T01:00:00.000Z', T2 = '2026-12-01T02:00:00.000Z', T3 = '2026-12-01T03:00:00.000Z', T4 = '2026-12-01T04:00:00.000Z';
+  it('no Complete, or only other types, is free', () => {
+    expect(flowHold([], null, null)).toBeNull();
+    expect(flowHold([act('pending', T1, { type: 'removeFromFlowStep' })], null, null)).toBeNull();
+  });
+  it('pending, claimed and unclear read updating', () => {
+    for (const s of ['pending', 'claimed', 'unclear'] as const) expect(flowHold([act(s, T1)], null, null)).toBe('updating');
+  });
+  it('sent: updating until a flows push taken after the result, then free', () => {
+    const sent = act('sent', T1, { resultAt: T2 });
+    expect(flowHold([sent], null, null)).toBe('updating');
+    expect(flowHold([sent], null, T1)).toBe('updating'); // push older than the result
+    expect(flowHold([sent], null, T3)).toBeNull();
+  });
+  it('refused, and cancelled by DNC, read withAdmin; cancelled by Undo is free', () => {
+    expect(flowHold([act('refused', T1)], null, T3)).toBe('withAdmin'); // a push does not free a refused row
+    expect(flowHold([act('cancelled', T1, { detail: 'cancelled-by:dnc' })], null, null)).toBe('withAdmin');
+    expect(flowHold([act('cancelled', T1, { detail: 'cancelled-by:abc' })], null, null)).toBeNull();
+    expect(flowHold([act('cancelled', T1)], null, null)).toBeNull();
+  });
+  it('dismissed: kept until the next push after the dismissal, then free', () => {
+    const r = act('refused', T1);
+    expect(flowHold([r], T2, null)).toBe('dismissed');
+    expect(flowHold([r], T2, T1)).toBe('dismissed');
+    expect(flowHold([r], T2, T3)).toBeNull();
+  });
+  it('the newest Complete wins over an older refused one, and an Undo clears the hold', () => {
+    expect(flowHold([act('refused', T1), act('pending', T2)], null, null)).toBe('updating');
+    expect(flowHold([act('refused', T1), act('sent', T2, { resultAt: T3 })], null, T4)).toBeNull();
+    expect(flowHold([act('pending', T1), act('cancelled', T2)], null, null)).toBeNull();
+    expect(flowHold([act('refused', T2), act('sent', T1, { resultAt: T1 })], null, T3)).toBe('withAdmin');
   });
 });

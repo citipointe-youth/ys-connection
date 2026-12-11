@@ -24,6 +24,11 @@ export class LinkBusyRow extends AppError {
   constructor() { super('LINK_BUSY_ROW', 'Something is already waiting to be sent for this person. Wait for it, or cancel it.', 409); }
 }
 
+/** C16 (flow steps round): the row's Complete is already waiting, sent and not yet refreshed, or with the admin. */
+export class LinkAlreadyDone extends AppError {
+  constructor() { super('LINK_ALREADY_DONE', 'Someone already did this. It is updating.', 409); }
+}
+
 export class LinkIdReused extends AppError {
   constructor() { super('LINK_ID_REUSED', 'This action id was already used for a different action.', 409); }
 }
