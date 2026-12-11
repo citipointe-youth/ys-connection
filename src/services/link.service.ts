@@ -41,7 +41,7 @@ import {
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
 import {
-  LINK_CUTOFF_DAYS, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
+  LINK_CUTOFF_DAYS, FLOW_CUTOFF_DAYS, FLOW_KEEP_DAYS, FLOW_ACTION_TYPES, DNC_CANCEL, flowHold, flowRowDnc, shownConsent, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
   noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowNames, consentStepAllowed, consentPending, consentFriday,
   instantOf, rosterPersonMatcher, nameKey as matchKey, type SiteTime,
 } from './link-rules';
@@ -322,12 +322,7 @@ export const peopleFlowOf = (flows: LinkFlowRow[], now: Date, tz: string, prefix
   peopleFlowNames(flows.map((f) => f.flowName), brisbaneToday(now, tz), prefix); // B2: [current, last year?]
 /** Y2a: this location's New People flow prefix (Youth Setup). `?.`: a json-mode settings file stored before Y1 is never re-parsed. */
 export const peoplePrefix = (s: AppSettings) => s.ministryConfig.elvanto?.peopleFlowPrefix ?? '';
-/** Resilience H3: a flow row's shown consent flag; an unreadable flow profile (unknown) falls back to the roster's sticky flag. */
-export function shownConsent(f: LinkFlowRow, byId: Map<string, LinkRosterRow>): 'ok' | 'contact' | 'all' | 'unknown' {
-  if (f.consent === 'ok' || f.consent === 'contact' || f.consent === 'all') return f.consent;
-  const r = f.personId ? byId.get(f.personId) : undefined;
-  return isDnc(r?.consent) ? r!.consent! as 'contact' | 'all' : f.consent ?? 'unknown';
-}
+export { shownConsent };
 /** Key-order-independent JSON, for the replay check (contract §4.1 "jsonb ="). */
 function stable(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
