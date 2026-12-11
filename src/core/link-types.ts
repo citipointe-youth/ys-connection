@@ -106,6 +106,6 @@ export interface LinkLogRow { id: string; at: string; userId: string; login: str
   outboxId: string | null; outcome: string; }
 /** C11 (flow steps round): one item on the admin / oversight "Needs admin" list: a refused Complete or Remove, or a Complete cancelled
  *  because the person turned DO NOT CONTACT (`dnc`, admin only). `note` is the leader's note kept on the refused row (readNote). */
-export interface NeedsAdminView { id: string; type: 'completeStep' | 'removeFromFlowStep'; rowId: string; flowId: string; stepId: string;
-  personId: string | null; name: string; flowName: string; stepName: string; grade: number | null; gender: LinkFlowRow['gender'];
+export interface NeedsAdminView { id: string; type: 'completeStep' | 'removeFromFlowStep'; rowId: string;
+  name: string; stepName: string;
   leaderName: string | null; at: string; reason: string | null; dnc: boolean; note: string | null; }

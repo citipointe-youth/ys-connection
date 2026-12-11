@@ -1,13 +1,13 @@
 // Flow steps round, lane C batch 4 (11 Dec 2026): Complete toast + Undo, send after "I am", refused Complete for the leader,
 // sheet trims, category step, parent buttons. Runs the REAL page source.
 import { describe, it, expect } from 'vitest';
-import { loadFns, loadIndexHtml } from './helpers/extract-fn';
+import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
 const PCATS = html.match(/^const LK_PCATS = [^]*?\]\];/m)![0];
 const NAMES = ['_lkStepHtml', '_lkStepBtns', '_lkStepSend', '_lkStepNote', '_lkStepCount', '_lkStepUndo', '_lkStepUndoToast', '_lkStepCancel', '_lkCallText', '_lkTextHref', '_lkSmsHref', '_smsGreeting', '_lkFirstName',
   '_lkCatStep', '_lkCatPick', '_lkCatHtml', '_lkOpenStep', '_lkFlowVisible', '_lkMyFlowRows', '_lkWho', '_lkResults', '_lkWithAdmin', '_lkFmGet', '_lkFmPick', '_lkMinePick', '_lkFgGet', '_lkFgOn', '_lkFgAll', '_lkFgPick',
-  '_lkFqGet', '_lkFqHit', '_lkFfGet', '_lkFlowShown', '_lkFlowBucket', '_lkTakeBack', '_lkStepDraw', '_lkStepActions'];
+  '_lkFqGet', '_lkFqHit', '_lkFfGet', '_lkFlowShown', '_lkFlowBucket', '_lkTakeBack', '_lkStepDraw', '_lkStepActions', '_lkFlowRowHtml', '_lkFlowAct', '_lkStatusTone'];
 const PRELUDE = `
   var STORE = {}, SS = {}, ROLE = 'junior', ME = 'L1', QUEUE = [], PUSHED = [], TOASTS = [], MODALS = [], CLOSED = 0, IAM = [], RELOADS = 0, SCHED = 0;
   var localStorage = { getItem: (k) => (STORE[k] == null ? null : STORE[k]), setItem: (k, v) => { STORE[k] = String(v); } };
@@ -38,6 +38,7 @@ const PRELUDE = `
   function modal(h) { MODALS.push(h); } function closeModal() { CLOSED++; }
   function toast(t, o) { TOASTS.push([t, o || null]); } function toastErr(t) { TOASTS.push([t, { tone: 'bad' }]); }
   function gradeBands() { return { junior: [7, 8, 9], senior: [10, 11, 12] }; }
+  function _lkStatusHtml(a) { return 'ST:' + a.status + (a.reason || ''); } function _lkLastSeen() { return ''; } function dncChip() { return ''; } function _lkTickable() { return true; }
   function _lkApply() {} function _lkLateSettle() { return Promise.resolve(); } function _lkMembersLoad() {}
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function set(o) { if ('role' in o) ROLE = o.role; if ('me' in o) ME = o.me; if ('queue' in o) QUEUE = o.queue; if ('ss' in o) SS = o.ss; }
@@ -210,10 +211,12 @@ describe('C28-C30 category step', () => {
     expect(it.payload).toMatchObject({ category: 'inactive', inactiveOn: '2026-12-11', reasonComment: 'No replies to any message' });
     expect(it.note).toContain('No replies to any message');
   });
-  it('C29 picking Inactive trims an over-long note to 200 and member/visitor send no reason', () => {
-    reset(); open(cat(), { note: 'y'.repeat(300) });
+  it('fix 10 C29 picking Inactive keeps a long note; sending it over 200 is refused with a toast; member/visitor send no reason', () => {
+    reset(); open(cat(), { note: 'y'.repeat(300), inDate: '2026-12-11' });
     f._lkCatPick('inactive');
-    expect(L.fs.note).toHaveLength(200);
+    expect(L.fs.note).toHaveLength(300);
+    f._lkStepSend();
+    expect(f.get().PUSHED).toEqual([]); expect(f.get().TOASTS.at(-1)[0]).toContain('200');
     L.fs.cat = 'member'; L.fs.note = 'ok';
     f._lkStepSend();
     expect(f.get().PUSHED[0].payload.category).toBe('member'); expect(f.get().PUSHED[0].payload.reasonComment).toBeUndefined();
@@ -258,5 +261,37 @@ describe('unassigned on the sheet', () => {
     expect(f._lkStepHtml()).toContain('>Unassigned<'); expect(f._lkStepHtml()).not.toContain('Nobody');
     L.flows = []; open(R({ rowId: 'b', assignedLeaderName: 'Hannah Sample' }));
     expect(f._lkStepHtml()).toContain('Assigned to: Hannah Sample');
+  });
+});
+
+describe('deep review fixes (SPA)', () => {
+  it('fix 5 bulk: several LINK_ALREADY_DONE answers reload once and toast once, "2 already done"', () => {
+    reset();
+    const items = ['a', 'b'].map((id) => ({ kind: 'action', id: 'x' + id, type: 'completeStep', payload: { rowId: id }, _n: 'N' + id }));
+    f._lkResults(items, items.map((it) => ({ kind: 'action', id: it.id, outcome: 'refused', code: 'LINK_ALREADY_DONE', message: 'x' })));
+    expect(f.get().RELOADS).toBe(1);
+    expect(f.get().TOASTS.map((t: any) => t[0])).toEqual(['2 already done']);
+  });
+  it('fix 3 logout clears the Flow steps filter, grade and search keys (source of _sessionDrop path: doLogout)', () => {
+    const src = extractFn(html, 'doLogout');
+    for (const k of ['yap_lk_flowm', 'yap_lk_flowg', 'yap_lk_flowq']) expect(src).toContain(k);
+    const SS: Record<string, string> = { yap_lk_flowm: 'mine', yap_lk_flowg: '[8]', yap_lk_flowq: 'sam', yap_ar_filter: 'x' };
+    const run = new Function('sessionStorage', 'LINK', `${src.match(/try \{\s*sessionStorage\.removeItem\('yap_ar_filter'\)[^]*?\} catch \(e\) \{\}/)![0]}`);
+    run({ removeItem: (k: string) => { delete SS[k]; } }, {});
+    expect(SS).toEqual({});
+  });
+  it('fix 3 a different leader on "Not you?" clears the typed search', async () => {
+    const SS: Record<string, string> = { yap_lk_flowq: 'sam' }, LINK: any = { fq: 'sam', iamThen: null };
+    const fn = new Function('LINK', 'sessionStorage', 'getMyLeaderId', 'closeModal', '_lkSwitchLeader', `${extractFn(html, '_lkIamUse')}
+return _lkIamUse;`)(
+      LINK, { removeItem: (k: string) => { delete SS[k]; } }, () => 'L1', () => {}, async () => true);
+    await fn('L2');
+    expect(LINK.fq).toBe(''); expect(SS).toEqual({});
+  });
+  it('fix 12 oversight/admin: a refused row shows "Needs admin" on line 2, a quad login keeps its own text', () => {
+    reset({ role: 'oversight' });
+    const row = R({ rowId: 'a', lastRefused: { id: 'z', type: 'completeStep', status: 'refused', reason: 'step-moved' } });
+    expect(f._lkFlowRowHtml(row, '2026-12-11', true)).toContain('>Needs admin<');
+    expect(f._lkFlowRowHtml(row, '2026-12-11', true)).not.toContain('step');
   });
 });

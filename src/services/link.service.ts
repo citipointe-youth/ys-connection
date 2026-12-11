@@ -673,8 +673,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (dnc && c.actor.role !== 'admin') continue;
       const r = f.personId ? byId.get(f.personId) : undefined;
       if (!seesAll(c.actor) && !(r && personVisible(c.actor, r, c.structure))) continue;
-      out.push({ id: x.n.id, type: x.n.type as NeedsAdminView['type'], rowId: f.rowId, flowId: f.flowId, stepId: f.stepId, personId: f.personId,
-        name: f.name, flowName: f.flowName, stepName: f.stepName, grade: f.grade ?? r?.grade ?? null, gender: f.gender ?? r?.gender ?? null,
+      out.push({ id: x.n.id, type: x.n.type as NeedsAdminView['type'], rowId: f.rowId,
+        name: f.name, stepName: f.stepName,
         leaderName: x.n.leaderName || null, at: x.n.resultAt ?? x.n.updatedAt, reason: x.n.reason, dnc, note: await d.link.readNote(x.n.id) });
     }
     return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, L6_CAP * 2);
