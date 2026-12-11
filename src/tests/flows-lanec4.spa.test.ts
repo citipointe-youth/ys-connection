@@ -293,5 +293,6 @@ return _lkIamUse;`)(
     const row = R({ rowId: 'a', lastRefused: { id: 'z', type: 'completeStep', status: 'refused', reason: 'step-moved' } });
     expect(f._lkFlowRowHtml(row, '2026-12-11', true)).toContain('>Needs admin<');
     expect(f._lkFlowRowHtml(row, '2026-12-11', true)).not.toContain('step');
+    expect(f._lkFlowRowHtml(row, '2026-12-11', true)).not.toContain('Due '); // the due date gives way so the leader name stays readable at 360 px
   });
 });

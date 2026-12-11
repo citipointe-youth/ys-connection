@@ -1022,6 +1022,7 @@ body.toast-on .lk-bulk{bottom:calc(var(--nav-h) + var(--safe-b) + 20px + var(--t
 .lk-l2{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--ink-2);min-width:0}
 .lk-l2a{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lk-l2 .lk-st{flex:0 1 auto;max-width:45%;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk-l2 .lk-st.lk-st-s{flex:none;max-width:none}
 .lk-l2 .lk-st>.st{display:block;max-width:100%;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lk-l2 .lk-st>.st::before{display:inline-block;width:5px;height:5px;margin-right:5px;vertical-align:middle}
 #lk-flist .lk-row>.chip{flex:none;width:40px;padding:2px 0}
 .lk-hold{opacity:.55}.lk-hold .lk-st{flex:none;max-width:none}
@@ -14842,7 +14843,8 @@ function _lkFlowDue(r, today) {
 }
 function _lkFlowRowHtml(r, today, boss) {
   const a = _lkFlowAct(r), rid = esc(r.rowId), hold = r.hold === 'updating';
-  const meta = [_lkFlowDue(r, today), esc(_lkWho(r))].filter(Boolean).join(' · '); // "Unassigned" where the leader goes
+  const needs = boss && a && a.status === 'refused' && !a.code; // admin / oversight: short "Needs admin"; the due date gives way so the leader name stays readable
+  const meta = [needs ? '' : _lkFlowDue(r, today), esc(_lkWho(r))].filter(Boolean).join(' · '); // "Unassigned" where the leader goes
   let btn = '';
   if (a && a.status === 'queued') btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkStepUndo('${rid}')">Undo</button>`;
   else if (a && a.status === 'pending' && LINK.fres && LINK.fres[r.rowId] === a) btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkStepCancel('${rid}')">Cancel</button>`;
@@ -14851,7 +14853,7 @@ function _lkFlowRowHtml(r, today, boss) {
     : '<span class="lk-tick-sp"></span>';
   // Two lines (C22): name; Due · leader with the status right-aligned. C15: a row whose Complete is on its way is dimmed, "Done, updating" (admin / oversight only; the server omits it for quad logins).
   const st = hold ? '<span class="lk-st grey">Done, updating</span>'
-    : boss && a && a.status === 'refused' && !a.code ? '<span class="lk-st bad">Needs admin</span>' // the full reason lives in the Needs admin panel and the step sheet
+    : needs ? '<span class="lk-st bad lk-st-s">Needs admin</span>' // the full reason lives in the Needs admin panel and the step sheet
     : a ? `<span class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}${a.type === 'removeFromFlowStep' && a.status === 'sent' && a.note === 'failed' ? ' · note not saved' : ''}</span>` : '';
   return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}${hold ? ' lk-hold' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${_busGradeChip(r.grade, r.gender)}${tick}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}${r.sameName ? ' <span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:nowrap">same name as another row</span>' : ''}</div><div class="lk-l2"><span class="lk-l2a">${meta}</span>${st}</div></div>${btn}${icS('chevr')}</div>`;
 }

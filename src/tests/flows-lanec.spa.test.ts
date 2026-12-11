@@ -148,7 +148,7 @@ describe('C22/C36/C15/C10 rows', () => {
     expect(h.indexOf('<chip>')).toBeLessThan(h.indexOf('lk-tick'));
     expect(h.match(/class="lk-nm"/g)).toHaveLength(1);
     expect(h.match(/class="lk-l2"/g)).toHaveLength(1);
-    expect(h).toMatch(/<div class="lk-nm">[^]*<\/div><div class="lk-l2"><span class="lk-l2a">[^]*<\/span><span class="lk-st bad">Needs admin<\/span><\/div><\/div>/);
+    expect(h).toMatch(/<div class="lk-nm">[^]*<\/div><div class="lk-l2"><span class="lk-l2a">[^]*<\/span><span class="lk-st bad lk-st-s">Needs admin<\/span><\/div><\/div>/);
     expect(h).not.toMatch(/<div class="lk-d">/);
     const css = html.match(/\.lk-l2\{[^}]*\}/)![0];
     expect(css).toContain('display:flex');
