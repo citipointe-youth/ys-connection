@@ -77,12 +77,11 @@ const remove = (rowId: string, personId: string, extra: Record<string, unknown> 
 const consentRow = (key: string, status: 'needs-you' | 'ready' | 'done') => ({ key, status, title: 'Sample Kid', reason: '',
   fromApp: false, hasText: false, outcome: '', detail: status === 'done' ? null : { key } });
 
-describe('rev 6: flow rows carry consent; DNC strips the number for non-admins (R1)', () => {
-  it('quad gets no number on a DNC row, admin/oversight keep it; flags on every row', async () => {
+describe('rev 6: flow rows carry consent; DNC rows are admin only (R1, C17)', () => {
+  it('C17: a DNC row is admin only (the role matrix is in link.flows-lanec); admin keeps the number; flags on every row', async () => {
     const h = await setup();
-    const byQuad = (await h.svc.flows(QUAD)).rows.find((r) => r.rowId === FR_DNC)!;
-    expect(byQuad).toMatchObject({ consent: 'contact', dnc: true, mobile: null, consentStep: false });
-    for (const a of [ADMIN, OVERSIGHT]) expect((await h.svc.flows(a)).rows.find((r) => r.rowId === FR_DNC)!.mobile).toBe('0400000001');
+    for (const a of [QUAD, OVERSIGHT]) expect((await h.svc.flows(a)).rows.find((r) => r.rowId === FR_DNC)).toBeUndefined();
+    expect((await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === FR_DNC)).toMatchObject({ consent: 'contact', dnc: true, mobile: '0400000001', consentStep: false });
     expect((await h.svc.flows(QUAD)).rows.find((r) => r.rowId === FR_OK)).toMatchObject({ dnc: false, mobile: '0400000001' });
     expect((await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === FR_C_OK)!.consentStep).toBe(true);
   });
@@ -172,7 +171,7 @@ describe('CY-A1: the admin settles an unclear row (POST /link/admin/unclear/:id)
   }
   it('not landed: refused not-landed, logged, and the dedupe key is free again', async () => {
     const { h, a } = await unclearRow();
-    expect(h.oc(await h.one(ADMIN, complete(FR_OK, FLOW, STEP1, P_OK)))).toBe('duplicate'); // unclear holds the key
+    expect(h.oc(await h.one(ADMIN, complete(FR_OK, FLOW, STEP1, P_OK)))).toBe('LINK_ALREADY_DONE'); // unclear holds the key (C16: and the row)
     expect(await h.svc.resolveUnclear(ADMIN, a.id, { landed: false })).toEqual({ ok: true, status: 'refused' });
     expect(await h.link.getAction(a.id)).toMatchObject({ status: 'refused', reason: 'not-landed' });
     const log = await h.link.listLog({ from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z', outboxId: a.id, limit: 10 });
@@ -251,11 +250,12 @@ describe('Y2a: step-0 Complete fails closed while the New People flow is unknown
 });
 
 describe('rev 6: removeFromFlowStep (R4)', () => {
-  it('admin/oversight only; I am needed only with a note; allowed on a DNC row; blocks a Complete of the same row', async () => {
+  it('admin/oversight only; I am needed only with a note; allowed on a DNC row for the admin only; blocks a Complete of the same row', async () => {
     const h = await setup();
     expect(h.oc(await h.one(QUAD, remove(FR_OK, P_OK)))).toBe('FORBIDDEN');
     expect(h.oc(await h.one(ADMIN, remove(FR_OK, P_OK, { note: 'Asked not to be contacted.' })))).toBe('BAD_REQUEST');
-    expect(h.oc(await h.one(OVERSIGHT, remove(FR_DNC, P_DNC)))).toBe('saved');
+    expect(h.oc(await h.one(OVERSIGHT, remove(FR_DNC, P_DNC)))).toBe('BAD_REQUEST'); // C18: a DNC row is admin's alone, oversight gets the unknown-row answer
+    expect(h.oc(await h.one(ADMIN, remove(FR_DNC, P_DNC)))).toBe('saved');
     expect(h.oc(await h.one(ADMIN, remove(FR_OK, P_OK, { note: 'Moved away.', leaderId: L_DANA })))).toBe('saved');
     expect(h.oc(await h.one(ADMIN, complete(FR_OK, FLOW, STEP1, P_OK)))).toBe('LINK_BUSY_ROW');
     expect((await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === FR_OK)!.openAction).toMatchObject({ type: 'removeFromFlowStep' });
@@ -583,7 +583,7 @@ describe('rev 10: the consent Friday counts from the parent-texted date (R8); Ma
     const { by } = await otherLookup(h);
     for (const f of [FB, FC, FE]) expect(by(f)).toMatchObject({ marking: true });
     expect(by(FA)).toMatchObject({ marking: false });
-    expect(h.oc(await h.one(ADMIN, done(FB, P_B)))).toBe('duplicate'); // a second tap with a new id never queues twice
+    expect(h.oc(await h.one(ADMIN, done(FB, P_B)))).toBe('LINK_ALREADY_DONE'); // a second tap with a new id never queues twice (C16)
   });
 });
 

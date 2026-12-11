@@ -1196,10 +1196,11 @@ describe('D5 lifegroups and flows', () => {
     expect(await ids(QUAD_B)).toEqual([FR3]);
     expect(await ids(LEADER)).toEqual([]);
     const s = step();
-    await enq(h.svc, GRADE, s, DEV);
     const r = (await h.svc.flows(GRADE)).rows[0]!;
-    expect(r).toMatchObject({ rowId: FR1, flowId: FLOW_B, stepId: STEP1, flowName: 'Bravo', stepName: 'Welcome call',
-      name: 'Amy Adams', personId: P_AMY, openAction: { id: s.id, type: 'completeStep', status: 'pending' } });
+    expect(r).toMatchObject({ rowId: FR1, flowId: FLOW_B, stepId: STEP1, flowName: 'Bravo', stepName: 'Welcome call', name: 'Amy Adams', personId: P_AMY });
+    await enq(h.svc, GRADE, s, DEV);
+    expect((await h.svc.flows(GRADE)).rows).toEqual([]); // C15: a queued Complete hides the row from a quad login
+    expect((await h.svc.flows(ADMIN)).rows.find((x) => x.rowId === FR1)).toMatchObject({ hold: 'updating', openAction: { id: s.id, type: 'completeStep', status: 'pending' } });
   });
 });
 
@@ -1458,7 +1459,7 @@ describe('UX batch 2026-10-12 (lane Y1)', () => {
     const h = await setup();
     const r = (await h.svc.flows(ADMIN)).rows.find((x) => x.rowId === FR1)!;
     expect(Object.keys(r).sort()).toEqual(['assignedLeaderId', 'assignedLeaderName', 'assignedTo', 'consent', 'consentFriday', 'consentStep', 'currentLeaderId', 'currentLeaderLinked', 'dnc', 'due', 'flowId', 'flowName',
-      'gender', 'grade', 'mobile', 'mobileIsParent', 'name', 'notReceivedOk', 'openAction', 'personId', 'rowId', 'serviceVisits', 'stepId', 'stepName', 'stepOrder']);
+      'gender', 'grade', 'hold', 'mobile', 'mobileIsParent', 'name', 'notReceivedOk', 'openAction', 'personId', 'rowId', 'serviceVisits', 'stepId', 'stepName', 'stepOrder']);
     expect(r).toMatchObject({ grade: null, gender: null, mobile: null, mobileIsParent: false, assignedLeaderId: null, assignedLeaderName: null });
   });
 

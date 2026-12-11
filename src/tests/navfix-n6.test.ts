@@ -212,9 +212,9 @@ describe('S-2 / D6: the too-old sweep also runs on link reads (gate), at most ev
   });
   it('Supabase: claim and the read path share sweepTooOld (same too-old SQL, skip locked)', () => {
     const src = readFileSync(join(__dirname, '..', 'repositories', 'supabase', 'supabase.link.ts'), 'utf8').replace(/\s+/g, ' ');
-    expect(src).toContain('await this.sweepTooOld(a.cutoffDays, tx as unknown as SqlClient)');
-    expect(src).toMatch(/async sweepTooOld\(cutoffDays: number, q: SqlClient = this\.sql\)/);
-    expect(src).toMatch(/set status = 'refused', reason = 'too-old'.*created_at < now\(\) - make_interval\(days => \$\{cutoffDays\}\) order by id for update skip locked/);
+    expect(src).toContain('await this.sweepTooOld(a.cutoffDays, FLOW_CUTOFF_DAYS, tx as unknown as SqlClient)');
+    expect(src).toMatch(/async sweepTooOld\(cutoffDays: number, flowDays = FLOW_CUTOFF_DAYS, q: SqlClient = this\.sql\)/);
+    expect(src).toMatch(/set status = 'refused', reason = 'too-old'.*created_at < now\(\) - make_interval\(days => \$\{cutoffDays\}\) and type not in \('completeStep','removeFromFlowStep','reassignStep'\) order by id for update skip locked/);
   });
 });
 

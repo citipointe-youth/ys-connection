@@ -6,7 +6,7 @@ import type { ActionType, ClaimArgs, ClaimedRow, ConsoleRow, LinkFlowAssign, Lin
   LinkServiceRow, LogEvent, Match, MirrorStateRow, NewOutboxRow, OutboxRow, MirrorKind, ResultItem, ResultReply, Status,
 } from '../../core/link-types';
 import { LinkIdExists, LinkOpenDuplicate } from '../../core/errors/link-errors';
-import { applyOutcome } from '../../services/link-rules';
+import { FLOW_ACTION_TYPES, FLOW_CUTOFF_DAYS, applyOutcome } from '../../services/link-rules';
 import { INTAKE_TYPES, isDnc, stickyConsent } from '../../core/link-contract';
 
 const INTAKE = INTAKE_TYPES as readonly string[];
@@ -183,11 +183,11 @@ export class InMemoryLinkRepository implements ILinkRepository {
     return out;
   }
 
-  async sweepTooOld(cutoffDays: number): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
+  async sweepTooOld(cutoffDays: number, flowDays = FLOW_CUTOFF_DAYS): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
     const now = this.nowMs(); const nowIso = this.nowIso();
     const out: { id: string; type: ActionType; reason: 'too-old' }[] = [];
     for (const { row } of this.outbox.values()) {
-      const maxAge = INTAKE.includes(row.type) ? DAY : cutoffDays * DAY; // X19: an intake row waits at most 24 h
+      const maxAge = INTAKE.includes(row.type) ? DAY : (FLOW_ACTION_TYPES.includes(row.type) ? flowDays : cutoffDays) * DAY; // X19: an intake row waits at most 24 h
       if (row.status === 'pending' && Date.parse(row.createdAt) < now - maxAge) {
         Object.assign(row, { status: 'refused', reason: 'too-old', resultAt: nowIso, updatedAt: nowIso });
         out.push({ id: row.id, type: row.type, reason: 'too-old' });
@@ -387,6 +387,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     r.note = null;
     return n;
   }
+  async readNote(id: string): Promise<string | null> { return this.outbox.get(id)?.row.note ?? null; }
   _peekNote(id: string): string | null { return this.outbox.get(id)?.row.note ?? null; }
 }
 

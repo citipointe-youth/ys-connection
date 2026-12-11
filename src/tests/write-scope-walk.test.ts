@@ -49,6 +49,7 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'POST /link/batch': (i) => ({ path: '/link/batch', body: { items: [{ kind: 'action', id: randomUUID(), type: 'completeStep', leaderId: JAMES_ID,
     payload: { rowId: i.flowRow, flowId: FLOW, stepId: STEP, personId: i.flowPerson, notePrivate: false } }] } }),
   'POST /link/flows/assign': (i) => ({ path: '/link/flows/assign', body: { flowId: FLOW, personId: i.flowPerson, leaderId: i.leader } }),
+  'POST /link/flows/dismiss': (i) => ({ path: '/link/flows/dismiss', body: { id: i.flowRow } }), // C11: an unknown action id, so a refusal for everyone
   'POST /auth/logout': at('/auth/logout'),
   // ----- role -----
   'POST /bus/google-check': at('/bus/google-check'), 'PATCH /settings': at('/settings'), 'POST /settings/elvanto-check': at('/settings/elvanto-check'),
@@ -240,7 +241,8 @@ describe('T13 write walk', () => {
         const res = await send(r, who, await inIds(who), false);
         if (fiveXX(r, res)) bad.push(`${key(r)} in ${who} ${res.status}`);
         // R3: the same item on the junior-guy row is not refused for a login that sees that row (so the refusal above is scope)
-        if (key(r) === 'POST /link/batch' && who !== 'junior' && res.json?.results?.[0]?.outcome === 'refused') bad.push(`${key(r)} in ${who} refused`);
+        // C16: the walk reuses one row, so a later login's Complete meets the first one's hold: that refusal is not scope
+        if (key(r) === 'POST /link/batch' && who !== 'junior' && res.json?.results?.[0]?.outcome === 'refused' && res.json.results[0].code !== 'LINK_ALREADY_DONE') bad.push(`${key(r)} in ${who} refused`);
         const mustPass = r.path.startsWith('/prayers/') || (key(r) === 'DELETE /notices/:id' && who !== 'juniorguys' && who !== 'junior');
         if (mustPass && res.status >= 400) bad.push(`${key(r)} in ${who} refused ${res.status} ${res.code}`);
       }

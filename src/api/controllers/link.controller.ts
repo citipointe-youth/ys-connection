@@ -33,6 +33,7 @@ export function makeLinkController(deps: { link: LinkService; intake?: IntakeSer
     groupMembers: (r: HttpRequest) => L.groupMembers(actor(r), r.params['groupId']!, r.query),
     youth: (r: HttpRequest) => L.youth(actor(r), r.query),
     assignFlow: (r: HttpRequest) => L.assignFlow(actor(r), r.body),
+    dismissFlow: (r: HttpRequest) => L.dismissFlow(actor(r), r.body),
     roster: (r: HttpRequest) => L.rosterForMatching(actor(r), r.query),
     tonight: (r: HttpRequest) => L.tonight(actor(r)),
     leadersMissing: (r: HttpRequest) => L.leadersMissing(actor(r)),

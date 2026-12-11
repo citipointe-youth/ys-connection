@@ -12,7 +12,7 @@ import type { ActionType, Capabilities, ClaimArgs, ClaimedRow, ConsoleRow, LinkP
   LinkRosterRow, LinkServiceRow, LogEvent, Match, MirrorStateRow, NewOutboxRow, OutboxRow, MirrorKind, ResultItem,
   ResultReply, Status } from '../../core/link-types';
 import { LinkIdExists, LinkOpenDuplicate } from '../../core/errors/link-errors';
-import { applyOutcome } from '../../services/link-rules';
+import { FLOW_CUTOFF_DAYS, applyOutcome } from '../../services/link-rules';
 import { createLogger } from '../../utils/logger';
 
 type Row = Record<string, any>;
@@ -195,6 +195,13 @@ export class SupabaseLinkRepository implements ILinkRepository {
     try { return maybeDecrypt(n, noteAad(id)); } catch { logger.warn('takeNote: note unreadable', { id }); return null; }
   }
 
+  async readNote(id: string): Promise<string | null> {
+    const rows = await this.sql`select note from link_outbox where id = ${id}`;
+    const n = rows[0]?.note as string | null | undefined;
+    if (n == null) return null;
+    try { return maybeDecrypt(n, noteAad(id)); } catch { logger.warn('readNote: note unreadable', { id }); return null; }
+  }
+
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
     const c = a.console;
     return this.sql.begin(async (tx) => {
@@ -210,7 +217,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
           link_rev = excluded.link_rev, health = coalesce(excluded.health, link_console.health)`;
       // sweep: lock in id order and skip rows another transaction holds (no deadlock with applyResults; APP-2).
       // lease-lost skips this console's own rows: it reclaims them below and its sent-log decides (B1 / X6).
-      const tooOld = await this.sweepTooOld(a.cutoffDays, tx as unknown as SqlClient);
+      const tooOld = await this.sweepTooOld(a.cutoffDays, FLOW_CUTOFF_DAYS, tx as unknown as SqlClient);
       const lost = await tx`
         update link_outbox set status = 'unclear', reason = 'lease-lost', result_at = now(), updated_at = now()
         where id in (
@@ -284,11 +291,20 @@ export class SupabaseLinkRepository implements ILinkRepository {
   }
 
   /** S-2 / D6: the too-old sweep, run by claim (in its transaction) and by the link read path (sweepIfDue). */
-  async sweepTooOld(cutoffDays: number, q: SqlClient = this.sql): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
+  async sweepTooOld(cutoffDays: number, flowDays = FLOW_CUTOFF_DAYS, q: SqlClient = this.sql): Promise<{ id: string; type: ActionType; reason: 'too-old' }[]> {
     const tooOld = await q`
       update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
       where id in (
         select id from link_outbox where status = 'pending' and created_at < now() - make_interval(days => ${cutoffDays})
+          and type not in ('completeStep','removeFromFlowStep','reassignStep')
+        order by id for update skip locked)
+      returning id, type`;
+    // C13: a flow action waits flowDays (14), the rest cutoffDays (3).
+    const tooOldFlow = await q`
+      update link_outbox set status = 'refused', reason = 'too-old', result_at = now(), updated_at = now()
+      where id in (
+        select id from link_outbox where status = 'pending' and created_at < now() - make_interval(days => ${flowDays})
+          and type in ('completeStep','removeFromFlowStep','reassignStep')
         order by id for update skip locked)
       returning id, type`;
     // X19: an intake row waits at most 24 h (a plan that old is no use; the admin re-decides from a fresh one).
@@ -299,7 +315,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
           and type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice')
         order by id for update skip locked)
       returning id, type`;
-    return [...tooOld, ...tooOldIntake].map((r) => ({ id: r.id as string, type: r.type as ActionType, reason: 'too-old' as const }));
+    return [...tooOld, ...tooOldFlow, ...tooOldIntake].map((r) => ({ id: r.id as string, type: r.type as ActionType, reason: 'too-old' as const }));
   }
 
   /**
