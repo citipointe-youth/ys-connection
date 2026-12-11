@@ -126,3 +126,5 @@
 ## Consent fixes (11 Dec 2026, SW `ysc-v213`) — open points
 - Form Declines (unmatched consent forms) have no durable table: the app keeps them from the outbox, which keeps answered rows 14 days; after that the console's own mark is the record. A table is the fix if 14 days proves too short.
 - A Decline cannot stop a save the console already holds (`inFlight`); the console refuses a declined row (console lane).
+- Known ceiling: a save or text leased just before a Decline, or a text leased just before 21:30, can still go out minutes later; the phone reports it as already being carried out.
+- Known ceiling: when the console refuses a Decline (a consent row in keepInactive / keepMoved) the app reverts the flag, but saves it already cancelled stay cancelled and must be tapped again.

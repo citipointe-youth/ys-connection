@@ -190,6 +190,13 @@ export async function cancelWaiting(link: Pick<ILinkRepository, 'listActions' | 
     if (modeOf(a.type) !== mode || p.date !== date || String(p.row) !== row) continue;
     if (a.status === 'pending' && await link.cancelPending(a.id, by)) cancelled++; else inFlight++; // false = picked up just now
   }
+  // IA-2: a consent Decline also stops that person's form approve and form fix (keyed by personId, not by week; an unlinked approve has none).
+  if (mode === 'consent') {
+    for (const a of await link.listActions({ types: ['consentApprove', 'consentFix'], statuses: ['pending', 'claimed'] })) {
+      if (String((a.payload as { personId?: unknown }).personId ?? '').toLowerCase() !== row.toLowerCase()) continue;
+      if (a.status === 'pending' && await link.cancelPending(a.id, by)) cancelled++; else inFlight++;
+    }
+  }
   return { cancelled, inFlight };
 }
 
