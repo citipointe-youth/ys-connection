@@ -58,7 +58,7 @@ describe('C23 toast and undo', () => {
     expect(f._lkFlowVisible().map((x: any) => x.rowId)).toEqual(['a']);
     f._lkStepSend();
     const [msg, o] = f.get().TOASTS.at(-1);
-    expect(msg).toBe('Zed Sample done'); expect(o.dur).toBe(8000); expect(o.action.label).toBe('Undo'); expect(o.action.onclick).toContain('_lkStepUndoToast');
+    expect(msg).toBe('Zed Sample done'); expect(o.dur).toBe(8000); expect(o.tone).toBe('ok'); expect(o.action.label).toBe('Undo'); expect(o.action.onclick).toContain('_lkStepUndoToast');
     expect(f.get().PUSHED[0].type).toBe('completeStep');
     expect(f._lkFlowVisible()).toEqual([]);
     expect(html).toMatch(/_lkMyFlowRows\(\(LINK\.flows \|\| \[\]\)\.filter\(\(r\) => !\(LINK\.fgone/); // Home's list skips it too
@@ -140,7 +140,7 @@ describe('C10 / C9 refused Complete as the leader sees it', () => {
     reset();
     f._lkWithAdmin({ type: 'completeStep', status: 'refused' });
     const [msg, o] = f.get().TOASTS.at(-1);
-    expect(msg).toBe('Done, with admin.'); expect(o && o.tone).not.toBe('bad');
+    expect(msg).toBe('Done, with admin.'); expect(o.tone).toBe('ok'); // a tick, never the alert icon
     expect(JSON.stringify(o)).not.toMatch(/xmark|alert/);
     f.clear(); f._lkWithAdmin({ type: 'removeFromFlowStep', status: 'refused' }); f._lkWithAdmin({ type: 'completeStep', status: 'sent' });
     reset({ role: 'admin' }); f._lkWithAdmin({ type: 'completeStep', status: 'refused' });

@@ -15223,7 +15223,7 @@ function _lkStepSend() {
   _lkPush({ kind: 'action', id: _lkUuid(), type: 'completeStep',
     payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId || null, notePrivate: !!f.priv, ...cat, ...(l && l.personId && _lkOffers(r, l.personId) ? { assignTo: l.personId } : {}) },
     note, leaderId: lid, _f: r.rowId, _n: r.name }, true);
-  toast(String(r.name || 'Done') + ' done', { dur: 8000, action: { label: 'Undo', onclick: '_lkStepUndoToast(' + JSON.stringify(r.rowId) + ')' } }); // IA-6: Undo lasts 8 s
+  toast(String(r.name || 'Done') + ' done', { dur: 8000, tone: 'ok', action: { label: 'Undo', onclick: '_lkStepUndoToast(' + JSON.stringify(r.rowId) + ')' } }); // IA-6: Undo lasts 8 s
 }
 // The toast's Undo (C23): still on this phone or on the wire = taken back; pending on the server = a cancel; claimed or sent = too late.
 function _lkStepUndoToast(id) {
@@ -15235,7 +15235,7 @@ function _lkStepUndoToast(id) {
   toast('Too late to undo. It is being updated.', 4000);
 }
 // C10: a leader whose Complete the console refused is told only that it is with the admin (neutral, no reason).
-function _lkWithAdmin(a) { if (a && a.type === 'completeStep' && a.status === 'refused' && !_lkBoss()) toast('Done, with admin.', 5000); }
+function _lkWithAdmin(a) { if (a && a.type === 'completeStep' && a.status === 'refused' && !_lkBoss()) toast('Done, with admin.', { dur: 5000, tone: 'ok' }); }
 // Still on this phone: removed here (nothing sent).
 function _lkStepUndo(id) {
   const q = _lkQGet();
