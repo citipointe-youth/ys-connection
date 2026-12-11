@@ -1019,6 +1019,7 @@ body.toast-on .lk-bulk{bottom:calc(var(--nav-h) + var(--safe-b) + 20px + var(--t
 /* Flow steps lane C (11 Dec 2026): two-line rows, filters, Needs admin. Rows never reach a third line: both lines are one-line ellipsis. */
 #lk-flist .lk-row{padding:8px 10px;gap:8px;margin-bottom:6px}
 #lk-flist .lk-nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lk-flist .lk-dnc .lk-nm{display:flex;align-items:center;gap:6px}#lk-flist .lk-dnc .lk-nt{min-width:0;overflow:hidden;text-overflow:ellipsis}#lk-flist .lk-dnc .lk-nm>.chip{flex:none}
 .lk-l2{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--ink-2);min-width:0}
 .lk-l2a{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lk-l2 .lk-st{flex:0 1 auto;max-width:45%;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -14855,7 +14856,7 @@ function _lkFlowRowHtml(r, today, boss) {
   const st = hold ? '<span class="lk-st grey">Done, updating</span>'
     : needs ? '<span class="lk-st bad lk-st-s">Needs admin</span>' // the full reason lives in the Needs admin panel and the step sheet
     : a ? `<span class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}${a.type === 'removeFromFlowStep' && a.status === 'sent' && a.note === 'failed' ? ' · note not saved' : ''}</span>` : '';
-  return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}${hold ? ' lk-hold' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${_busGradeChip(r.grade, r.gender)}${tick}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}${r.sameName ? ' <span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:nowrap">same name as another row</span>' : ''}</div><div class="lk-l2"><span class="lk-l2a">${meta}</span>${st}</div></div>${btn}${icS('chevr')}</div>`;
+  return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}${hold ? ' lk-hold' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${_busGradeChip(r.grade, r.gender)}${tick}<div class="lk-grow"><div class="lk-nm">${r.dnc ? `<span class="lk-nt">${esc(r.name)}</span>` : esc(r.name)} ${dncChip(r)}${r.sameName ? ' <span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:nowrap">same name as another row</span>' : ''}</div><div class="lk-l2"><span class="lk-l2a">${meta}</span>${st}</div></div>${btn}${icS('chevr')}</div>`;
 }
 // Each step is a collapsed .drop (toggled in the DOM, so a refresh keeps the open ones via LINK.fOpen).
 function _lkFlowsHtml() {
