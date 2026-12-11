@@ -16978,7 +16978,7 @@ async function _hubMarkRow(mode, date, key, mark, type, extra, acc) {
   if (acc) { acc.c += c; acc.f += f; if (say !== DECLINED_SAY) acc.odd = acc.odd || say; if (--acc.n > 0) return; c = acc.c; f = acc.f; if (acc.odd) say = acc.odd; }
   if (say === DECLINED_SAY && (c || f)) say = 'Declined.' + (c ? ' Cancelled ' + c + ' waiting ' + (c === 1 ? 'save or text' : 'saves and texts') + '.' : '') + (f ? ' ' + f + (f === 1 ? ' is' : ' are') + ' already being sent and cannot be stopped from here.' : '') + ' Undo is under the Declined chip.';
   if (_ik() !== I) return;
-  toast(say, say === DECLINED_SAY || /^Declined. (Cancelled|d)/.test(say) ? 5000 : undefined); _ikDraw(); _hubLoad(true); // Y2-7: the decline message stays 5 s (Undo is under the chip)
+  toast(say, say === DECLINED_SAY || /^Declined\. /.test(say) ? 5000 : undefined); _ikDraw(); _hubLoad(true); // Y2-7: the decline message stays 5 s (Undo is under the chip)
 }
 function _hubDeclToggle() { const I = _ik(); I.hubDeclView = !I.hubDeclView; _ikDraw(); }
 // Fix round 24 Oct (Task 5): after Save all / Text all, how many of the batch the console has finished (sent, refused, cancelled, unclear).
