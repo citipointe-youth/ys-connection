@@ -4947,6 +4947,7 @@ async function doLogout(asked) {
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
   try {
     sessionStorage.removeItem('yap_ar_filter'); sessionStorage.removeItem('yap_prayer_filter'); sessionStorage.removeItem('yap_connect_filters');
+    ['yap_lk_flowm', 'yap_lk_flowg', 'yap_lk_flowq'].forEach((k) => sessionStorage.removeItem(k)); // Flow steps filter and search: not the next login's
     // yap_leader_id ("I am") stays: T4 says the pick persists across logout.
   } catch (e) {}
   render();
@@ -12975,7 +12976,7 @@ function _lkResults(items, results) {
   results.forEach((r) => { by[r.kind + ':' + r.id] = r; });
   const unanswered = items.some((it) => !by[it.kind + ':' + it.id]);
   const done = {}, memGroups = {};
-  let rate = false, say = '';
+  let rate = false, say = '', doneN = 0, doneName = '';
   items.forEach((it) => {
     const r = by[it.kind + ':' + it.id];
     if (!r) return; // no answer: keep it queued
@@ -12998,7 +12999,7 @@ function _lkResults(items, results) {
       else {
         if (!LINK.fres) LINK.fres = {}; LINK.fres[fr] = ans;
         if (r.outcome === 'refused' && LINK.fgone) delete LINK.fgone[fr]; // refused on the spot (not the console's no): the row is honest again
-        if (r.outcome === 'refused' && r.code === 'LINK_ALREADY_DONE') { say = (it._n || 'This person') + ' was just done by someone else'; _lkLoadFlows(true).then(_lkFlowsDraw); }
+        if (r.outcome === 'refused' && r.code === 'LINK_ALREADY_DONE') { doneN++; doneName = it._n || 'This person'; } // C16: counted, one reload and one toast after the loop
       }
     } else if (it.kind === 'action' && it.type === 'reassignStep') { // rev 22: the Elvanto half of a Reassign (the YS half already saved)
       if (r.outcome === 'refused') say = r.message || say;
@@ -13055,6 +13056,7 @@ function _lkResults(items, results) {
       else if (r.outcome === 'refused') say = r.message || say;
     }
   });
+  if (doneN) { say = doneN === 1 ? doneName + ' was just done by someone else' : doneN + ' already done'; _lkLoadFlows(true).then(_lkFlowsDraw); }
   const left = _lkQGet().filter((it) => !done[it.kind + ':' + it.id]);
   _lkQSet(left);
   Object.keys(memGroups).forEach((g) => { if (LINK.gmOpen[g]) _lkMembersLoad(g, true); });
@@ -13919,6 +13921,7 @@ async function _lkIamUse(id) {
   const then = LINK.iamThen;
   LINK.iamThen = null;
   closeModal();
+  if (id !== getMyLeaderId()) { LINK.fq = ''; try { sessionStorage.removeItem('yap_lk_flowq'); } catch (e) {} } // a different leader on this phone: not the last one's search
   if (!(await _lkSwitchLeader(id))) return;
   if (then) then();
 }
@@ -14848,6 +14851,7 @@ function _lkFlowRowHtml(r, today, boss) {
     : '<span class="lk-tick-sp"></span>';
   // Two lines (C22): name; Due · leader with the status right-aligned. C15: a row whose Complete is on its way is dimmed, "Done, updating" (admin / oversight only; the server omits it for quad logins).
   const st = hold ? '<span class="lk-st grey">Done, updating</span>'
+    : boss && a && a.status === 'refused' && !a.code ? '<span class="lk-st bad">Needs admin</span>' // the full reason lives in the Needs admin panel and the step sheet
     : a ? `<span class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}${a.type === 'removeFromFlowStep' && a.status === 'sent' && a.note === 'failed' ? ' · note not saved' : ''}</span>` : '';
   return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}${hold ? ' lk-hold' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${_busGradeChip(r.grade, r.gender)}${tick}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}${r.sameName ? ' <span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:nowrap">same name as another row</span>' : ''}</div><div class="lk-l2"><span class="lk-l2a">${meta}</span>${st}</div></div>${btn}${icS('chevr')}</div>`;
 }
@@ -14988,7 +14992,6 @@ function _lkCatPick(k) {
   const f = LINK.fs; if (!f) return;
   f.cat = k;
   if (k === 'inactive' && !f.inDate) f.inDate = _lkToday();
-  if (k === 'inactive' && String(f.note || '').length > 200) f.note = f.note.slice(0, 200); // C29: the note is the reason, 200 at most
   _lkStepDraw();
 }
 function _lkCatHtml(f) {
@@ -15205,6 +15208,7 @@ function _lkStepSend() {
     if (f.cat === 'inactive') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.inDate || '')) { toast('Set the date inactivated.'); return; }
       if (!String(f.note || '').trim()) { toast('Add the reason.'); return; } // C29: the Note is the reason
+      if (String(f.note).trim().length > 200) { toast('The reason is over 200 characters. Shorten it.'); return; } // C29: the typed note is kept, never cut silently
       cat = { category: 'inactive', inactiveOn: f.inDate, reasonComment: String(f.note).trim().slice(0, 200) };
     } else cat = { category: f.cat };
     const line = 'Category: ' + LK_PCATS.find((x) => x[0] === f.cat)[1]; // the note keeps it even if an older console ignores the fields
