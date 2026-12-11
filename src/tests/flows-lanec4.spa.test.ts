@@ -272,12 +272,12 @@ describe('deep review fixes (SPA)', () => {
     expect(f.get().RELOADS).toBe(1);
     expect(f.get().TOASTS.map((t: any) => t[0])).toEqual(['2 already done']);
   });
-  it('fix 3 logout clears the Flow steps filter, grade and search keys (source of _sessionDrop path: doLogout)', () => {
-    const src = extractFn(html, 'doLogout');
-    for (const k of ['yap_lk_flowm', 'yap_lk_flowg', 'yap_lk_flowq']) expect(src).toContain(k);
-    const SS: Record<string, string> = { yap_lk_flowm: 'mine', yap_lk_flowg: '[8]', yap_lk_flowq: 'sam', yap_ar_filter: 'x' };
-    const run = new Function('sessionStorage', 'LINK', `${src.match(/try \{\s*sessionStorage\.removeItem\('yap_ar_filter'\)[^]*?\} catch \(e\) \{\}/)![0]}`);
-    run({ removeItem: (k: string) => { delete SS[k]; } }, {});
+  it('fix 3 logout and session expiry clear the Flow steps filter, grade and search keys (_sessionDrop)', () => {
+    const SS: Record<string, string> = { yap_lk_flowm: 'none', yap_lk_flowg: '[8]', yap_lk_flowq: 'sam' };
+    const nop = () => {};
+    new Function('sessionStorage', '_viewDrop', 'nyReset', '_setupGenDrop', '_vgReset', '_lkSoftReset', `${extractFn(html, '_sessionDrop')}
+_sessionDrop();`)(
+      { removeItem: (k: string) => { delete SS[k]; } }, nop, nop, nop, nop, nop);
     expect(SS).toEqual({});
   });
   it('fix 3 a different leader on "Not you?" clears the typed search', async () => {
