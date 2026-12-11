@@ -12,14 +12,14 @@ const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}
 const row = (o: any = {}) => ({ key: P(1), status: 'ready', title: 'Ava Sample', reason: '', outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, ...o });
 
 function env(I: any, o: { post?: (b: any) => any; fresh?: any } = {}) {
-  const calls = { posts: [] as any[], toasts: [] as string[], draws: 0 };
+  const calls = { posts: [] as any[], toasts: [] as string[], ms: [] as any[], draws: 0 };
   (globalThis as any).__d = { calls, post: o.post, fresh: o.fresh };
   const F = loadFns(NAMES, `${STAGES}
     const __d = globalThis.__d; const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({});
     const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const _lk = {}; const _ikLk = (k) => (_lk[k] = _lk[k] || { kind: k, st: 'idle', res: null }); const _ikLkBusy = () => false;
     const _lkSeen = (x) => x; const _lkDay = (x) => x; const icS = () => ''; const _ikFormRowEnd = () => ''; const _ikClRow = () => ''; const _ikMisRow = () => '';
     const _usRows = []; const _ikLkGo = () => {}; const _hubLoad = () => {}; const _ikDraw = () => { __d.calls.draws++; };
-    const toast = (m) => __d.calls.toasts.push(m); const _lkUuid = () => 'id-' + (__d.calls.posts.length + 1); const _ikQFind = () => null;
+    const toast = (m, ms) => { __d.calls.toasts.push(m); __d.calls.ms.push(ms); }; const _lkUuid = () => 'id-' + (__d.calls.posts.length + 1); const _ikQFind = () => null;
     const _ikOutcome = (rs, id) => (rs || []).find((r) => r.id === id) || null;
     const _ikPost = (items) => { __d.calls.posts.push({ p: '/link/batch', items }); return Promise.resolve(__d.post ? __d.post(items) : items.map((i) => ({ kind: 'action', id: i.id, outcome: 'saved' }))); };
     const API = { post: (p, b) => { __d.calls.posts.push({ p, b }); return Promise.resolve({}); } };`,
@@ -216,6 +216,7 @@ describe('B1: the Decline toast says what was cancelled (one toast per tap)', ()
     const b = env(hub([row()]), { post: withCounts(0, 1) });
     await b.F._hubMarkRow('intake', '2026-10-16', P(1), 'decline');
     expect(b.calls.toasts).toEqual(['Declined. 1 is already being sent and cannot be stopped from here. Undo is under the Declined chip.']);
+    expect(b.calls.ms).toEqual([5000]); // fix 2: the in-flight-only line is long too
   });
   it('nothing waiting keeps the old line', async () => {
     const { F, calls } = env(hub([row()]), { post: withCounts(0, 0) });
