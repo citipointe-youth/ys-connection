@@ -5,7 +5,7 @@ import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const SRC = loadIndexHtml();
 const LK_FF_SRC = SRC.match(/^const LK_FF = .*;/m)![0];
-const NAMES = ['_lkFirstName', '_lkTextHref', '_lkSmsHref', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkFlowGroups', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowAct', '_lkFlowFree', '_lkTickable', '_lkCanComplete', '_lkHubOwned', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkSelIds', '_lkRemoveHtml', '_lkLoadFlows', '_lkFlowShown',
+const NAMES = ['_lkFirstName', '_lkTextHref', '_smsGreeting', '_lkSmsHref', '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkFlowGroups', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowAct', '_lkFlowFree', '_lkTickable', '_lkCanComplete', '_lkHubOwned', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkSelIds', '_lkRemoveHtml', '_lkLoadFlows', '_lkFlowShown',
   '_lkFlowBucket', '_lkFfGet'];
 const PRELUDE = `
   ${LK_FF_SRC}
@@ -68,18 +68,18 @@ describe('F-22 Remove sheet note hint is plain', () => {
   });
 });
 
-describe('F-20(b) flow tick and select-all are 44 px targets', () => {
-  it('the row tick sits in a 44x44 label that stops the row opening', () => {
+describe('F-20(b) flow tick and select-all (compact since 11 Dec: no 44 px)', () => {
+  it('the row tick sits in a compact label that stops the row opening', () => {
     reset();
     const r = R({}); L.flows = [r]; // impeccable #2: step 0 is tickable only while this year's New People flow is in the push
     const h = f._lkFlowRowHtml(r, '2026-10-16', true);
-    expect(h).toMatch(/<label[^>]*min-width:44px;min-height:44px[^>]*onclick="event.stopPropagation\(\)"><input type="checkbox" class="lk-tick"/);
+    expect(h).toContain('<label class="lk-tk" onclick="event.stopPropagation()"><input type="checkbox" class="lk-tick"');
   });
-  it('select-all is at least 44 px tall', () => {
+  it('select-all is one compact label, "n of m"', () => {
     reset();
     L.flows = [R({ rowId: 'a' }), R({ rowId: 'b', name: 'Other, Ann' })];
     L.fOpen = {};
-    expect(f._lkFlowsHtml()).toMatch(/<label class="lk-chk lk-selall" style="[^"]*min-height:44px/);
+    expect(f._lkFlowsHtml()).toContain('<label class="lk-chk lk-selall"><input type="checkbox"');
   });
 });
 

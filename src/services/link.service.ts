@@ -14,7 +14,7 @@ import type {
 } from '../repositories/interfaces/entity-repositories';
 import type {
   ActionType, Capabilities, ConsoleRow, LinkFlowRow, LinkFlowStep, LinkGroupRow, LinkLastReport, LinkLogRow, LinkRosterRow,
-  LinkServiceRow, LogEvent, Match, MirrorKind, MirrorStateRow, OutboxRow, Status,
+  LinkServiceRow, LogEvent, Match, MirrorKind, MirrorStateRow, NeedsAdminView, OutboxRow, Status,
 } from '../core/link-types';
 import { MATCHES } from '../core/link-types';
 import { liveHealth, newest } from './console-health';
@@ -23,7 +23,7 @@ import {
   AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError,
 } from '../core/errors/app-error';
 import {
-  ConsentCheckFirst, LinkBusyRow, LinkDnc, LinkEditInElvanto, LinkIdExists, LinkIdReused, LinkNotYours, LinkOpenDuplicate, LinkStale,
+  ConsentCheckFirst, LinkAlreadyDone, LinkBusyRow, LinkDnc, LinkEditInElvanto, LinkIdExists, LinkIdReused, LinkNotYours, LinkOpenDuplicate, LinkStale,
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
@@ -41,7 +41,7 @@ import {
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
 import {
-  LINK_CUTOFF_DAYS, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
+  LINK_CUTOFF_DAYS, FLOW_CUTOFF_DAYS, FLOW_KEEP_DAYS, FLOW_ACTION_TYPES, DNC_CANCEL, flowHold, flowRowDnc, shownConsent, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
   noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowNames, consentStepAllowed, consentPending, consentFriday,
   instantOf, rosterPersonMatcher, nameKey as matchKey, type SiteTime,
 } from './link-rules';
@@ -170,7 +170,9 @@ export interface FlowView { rowId: string; flowId: string; stepId: string; flowN
   /** Rev 13: distinct service days this term since the student form (form day counts); null = unknown, the line is hidden. */
   serviceVisits: number | null;
   /** S-1 / D7: the newest Complete/Remove of the last 7 days when it was refused and nothing is open; else the key is absent. */
-  lastRefused?: ActionView }
+  lastRefused?: ActionView;
+  /** C10/C15: a Complete is on its way (updating) or with the admin (withAdmin). Only admin/oversight ever receive a row with a hold. */
+  hold?: 'updating' | 'withAdmin' | null }
 export interface FlowLeader { id: string; name: string; personId: string | null; gender: string | null; grades: number[] }
 /** Rev 6 (R2 b/c): GET /link/consents/lookup. `rows` are ConsentFormRow / ConsentMismatchRow (link-contract.ts). R9: an `other`
  *  row also carries flowId, stepId, dnc, consentFriday, notReceivedOk and marking (otherWait). */
@@ -211,10 +213,12 @@ export interface LinkService {
   /** `steps` (link:admin only): every pushed flow step, hidden ones included, for the Youth Setup hidden-step picker. */
   /** T12: every login gets `steps` (the console's pushed list, else from the rows), minus the hidden step for a non-admin. */
   /** 2026-10-24: `leaders` (admin/oversight only) = the active app leaders for the Assigned to picker; personId null = no Elvanto match. */
-  flows(actor: Actor): Promise<{ rows: FlowView[]; leaders?: FlowLeader[]; steps: LinkFlowStep[]; progress: ProgressView | null }>;
+  flows(actor: Actor): Promise<{ rows: FlowView[]; leaders?: FlowLeader[]; steps: LinkFlowStep[]; progress: ProgressView | null; needsAdmin?: NeedsAdminView[] }>;
   groupMembers(actor: Actor, groupId: string, q: unknown): Promise<GroupMembersView>;
   youth(actor: Actor, q?: unknown): Promise<{ rows: YouthRow[] }>;
   assignFlow(actor: Actor, body: unknown): Promise<{ ok: true }>;
+  /** C11: Dismiss one Needs admin item (admin, oversight in its quad). */
+  dismissFlow(actor: Actor, body: unknown): Promise<{ ok: true }>;
   rosterForMatching(actor: Actor, q: unknown): Promise<{ rows: MatchRow[] }>;
   setMatch(actor: Actor, personId: string, body: unknown): Promise<{ personId: string; studentId: string | null; match: Match }>;
   createStudents(actor: Actor, body: unknown): Promise<{ created: number; skipped: Record<string, number> }>;
@@ -270,7 +274,7 @@ export interface LinkServiceDeps {
   /** T4 (X19): the pushed intake plans, to check an intake batch item. Without it every intake item is refused. */
   intake?: ILinkIntakeRepository;
   /** L2 T19: the phone gate for a phoneEdit (design 1.2) and a junior leader's own students. Without them every phoneEdit is refused. */
-  dnc?: Pick<Dnc, 'phonesFor' | 'contact'>;
+  dnc?: Pick<Dnc, 'phonesFor' | 'contact'> & Partial<Pick<Dnc, 'ids'>>; // ids: the student half of the C17 dncGuard (without it the row's own flags only)
   connections?: Pick<IConnectionRepository, 'findByLeader'>;
   /** L5 (5.6): after createStudents and setMatch, match new people. Never throws. */
   newPeople?: { rematch(): Promise<void> };
@@ -322,12 +326,7 @@ export const peopleFlowOf = (flows: LinkFlowRow[], now: Date, tz: string, prefix
   peopleFlowNames(flows.map((f) => f.flowName), brisbaneToday(now, tz), prefix); // B2: [current, last year?]
 /** Y2a: this location's New People flow prefix (Youth Setup). `?.`: a json-mode settings file stored before Y1 is never re-parsed. */
 export const peoplePrefix = (s: AppSettings) => s.ministryConfig.elvanto?.peopleFlowPrefix ?? '';
-/** Resilience H3: a flow row's shown consent flag; an unreadable flow profile (unknown) falls back to the roster's sticky flag. */
-export function shownConsent(f: LinkFlowRow, byId: Map<string, LinkRosterRow>): 'ok' | 'contact' | 'all' | 'unknown' {
-  if (f.consent === 'ok' || f.consent === 'contact' || f.consent === 'all') return f.consent;
-  const r = f.personId ? byId.get(f.personId) : undefined;
-  return isDnc(r?.consent) ? r!.consent! as 'contact' | 'all' : f.consent ?? 'unknown';
-}
+export { shownConsent };
 /** Key-order-independent JSON, for the replay check (contract §4.1 "jsonb ="). */
 function stable(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
@@ -508,17 +507,25 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   function context(actor: Actor, settings: AppSettings) {
     const memo = <T>(f: () => Promise<T>) => { let p: Promise<T> | undefined; return () => (p ??= f()); };
     const t = clock();
+    const roster = memo(() => d.link.roster());
     return {
       actor, settings, t, today: brisbaneToday(t, settings.ministryConfig.structure.timeZone), structure: settings.ministryConfig.structure as StructureScope,
       time: settings.ministryConfig.structure satisfies SiteTime, // Y3a: the location's time zone, youth night and consent cut-off
       admin: can(actor, 'link:admin'),
-      roster: memo(() => d.link.roster()), services: memo(() => d.link.services()), groups: memo(() => d.link.groups()),
+      roster, services: memo(() => d.link.services()), groups: memo(() => d.link.groups()),
       flows: memo(() => d.link.flows()), consoles: memo(() => d.link.listConsoles()), mirror: memo(() => d.link.mirrorState()),
       leaders: memo(() => d.leaders.findAll()), flowAssignments: memo(() => d.link.flowAssignments()), // review #4
       flowSteps: memo(() => d.link.flowSteps()), // r30: offered (rev 21)
       // Rev 6: read once per batch. ponytail: a Complete and a Remove for one row queued in the SAME batch are not seen by each other.
       openFlowRows: memo(() => d.link.listActions({ types: FLOW_ROW_TYPES, statuses: OPEN })),
       consentRows: memo(async () => (d.intake ? d.intake.rows('consent') : [])),
+      // C17/C18: the one dncGuard. Admin sees every row; anyone else loses a DO NOT CONTACT row from every path that carries a flow row.
+      dncHide: memo(async (): Promise<(f: LinkFlowRow) => boolean> => {
+        if (actor.role === 'admin') return () => false; // not isAdminRole: oversight is not admin here
+        const [r, ids] = await Promise.all([roster(), d.dnc?.ids?.()]);
+        const byId = new Map(r.map((x) => [x.personId, x]));
+        return (f) => flowRowDnc(f, byId, ids);
+      }),
       login: memo(async () => (await d.users.findById(actor.id))?.email ?? actor.displayName),
     };
   }
@@ -624,6 +631,55 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   const checkRows = (personId: string, serviceTimeId: string) =>
     d.link.listActions({ personId, serviceTimeId, types: CHECK_TYPES });
 
+  /** C15: the dismissals (link_log 'resolve' / 'dismissed') of the last FLOW_KEEP_DAYS, outbox id -> when. */
+  async function dismissals(c: Ctx): Promise<Map<string, string>> {
+    const rows = await d.link.listLog({ from: new Date(c.t.getTime() - (FLOW_KEEP_DAYS + 1) * 86_400_000).toISOString(),
+      to: new Date(c.t.getTime() + 86_400_000).toISOString(), event: 'resolve', limit: 1000 });
+    return new Map(rows.filter((l) => l.outcome === 'dismissed' && l.outboxId).map((l) => [l.outboxId!, l.at]));
+  }
+  /** The newest Complete among a row's actions (the one flowHold looks at). */
+  const newestComplete = (acts: OutboxRow[]) => acts.filter((a) => a.type === 'completeStep').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  /** The newest dismissal among a row's actions made at or after its newest Complete (a dismissed Remove ends the hold too). */
+  const dismissedAtOf = (acts: OutboxRow[], n: OutboxRow, dismissed: Map<string, string>) =>
+    acts.filter((a) => a.createdAt >= n.createdAt).map((a) => dismissed.get(a.id) ?? '').sort().pop() || null;
+  /** C15/C16: one row's hold, read fresh (a batch may have just queued a Complete). */
+  async function rowHold(c: Ctx, rowId: string) {
+    const acts = (await d.link.listActions({ types: FLOW_ROW_TYPES, serviceDateFrom: addDays(c.today, -FLOW_KEEP_DAYS) }))
+      .filter((r) => (r.payload as { rowId?: string }).rowId === rowId);
+    const n = newestComplete(acts);
+    if (!n) return null;
+    return flowHold(acts, n.status === 'refused' ? dismissedAtOf(acts, n, await dismissals(c)) : null, takenAt(await c.mirror(), 'flows'));
+  }
+
+  /** C18: a flow row no longer in the mirror: is its person DO NOT CONTACT (roster flag, or the student's dnc id)? */
+  async function rowGoneDnc(c: Ctx, personId?: string): Promise<boolean> {
+    const r = personId ? (await c.roster()).find((y) => y.personId === personId) : undefined;
+    return !!r && (isDnc(r.consent) || !!(r.studentId && (await d.dnc?.ids?.())?.has(r.studentId)));
+  }
+  /** C11: the newest flow action of a row, refused (or a Complete cancelled by DNC) and not dismissed. */
+  const needsAdminOf = (acts: OutboxRow[], dismissed: Map<string, string>) => {
+    const n = [...acts].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const dncCancel = !!n && n.status === 'cancelled' && n.detail === DNC_CANCEL;
+    return n && (n.status === 'refused' || dncCancel) && !dismissed.has(n.id) ? { n, dncCancel } : null;
+  };
+  /** C11: the Needs admin list (admin / oversight; quad oversight its quad's; DNC people and DNC-cancelled items admin only), newest first. */
+  async function needsAdmin(c: Ctx, flows: LinkFlowRow[], byRow: Map<string, OutboxRow[]>, dismissed: Map<string, string>,
+    byId: Map<string, LinkRosterRow>, dncOf: (f: LinkFlowRow) => boolean): Promise<NeedsAdminView[]> {
+    const out: NeedsAdminView[] = [];
+    for (const f of flows) {
+      const x = needsAdminOf(byRow.get(f.rowId) ?? [], dismissed);
+      if (!x) continue;
+      const dnc = x.dncCancel || dncOf(f);
+      if (dnc && c.actor.role !== 'admin') continue;
+      const r = f.personId ? byId.get(f.personId) : undefined;
+      if (!seesAll(c.actor) && !(r && personVisible(c.actor, r, c.structure))) continue;
+      out.push({ id: x.n.id, type: x.n.type as NeedsAdminView['type'], rowId: f.rowId,
+        name: f.name, stepName: f.stepName,
+        leaderName: x.n.leaderName || null, at: x.n.resultAt ?? x.n.updatedAt, reason: x.n.reason, dnc, note: await d.link.readNote(x.n.id) });
+    }
+    return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, L6_CAP * 2);
+  }
+
   // ---- enqueue (spec §8.2 steps 1–6). Throws AppError for a refusal; the caller turns it into a result.
   async function enqueueChecked(c: Ctx, it: z.infer<typeof ActionItem>, tgt: Target, who: Who, tap?: Tap): Promise<ItemResult> {
     const ok = (row: OutboxRow, outcome: 'saved' | 'replay', counts?: { cancelled: number; inFlight: number }): ItemResult =>
@@ -673,8 +729,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     if (it.type === 'intakeMark' && ((it.payload.row as string | undefined)?.includes(':') || it.payload.mark === 'later') && con && (con.linkRev ?? 1) < 27) throw new LinkUnavailable();
     // L2 T19 (rule 5): a phone edit only to a console that has said linkRev >= 29 (and none seen yet = nothing to send it).
     if (it.type === 'phoneEdit' && (!con || (con.linkRev ?? 1) < 29)) throw new LinkUnavailable();
-    // 3b. the 3-day cut-off counts from the tap, not from when the phone got a signal (B8 / APP-16 A)
-    if (tap && tap.at.getTime() < c.t.getTime() - LINK_CUTOFF_DAYS * 86_400_000) throw new LinkTooOld();
+    // 3b. the 3-day cut-off (14 for the flow types) counts from the tap, not from when the phone got a signal (B8 / APP-16 A)
+    if (tap && tap.at.getTime() < c.t.getTime() - (FLOW_ACTION_TYPES.includes(it.type) ? FLOW_CUTOFF_DAYS : LINK_CUTOFF_DAYS) * 86_400_000) throw new LinkTooOld(); // C13: flow actions wait 14 days
     // 4. type checks, note, "I am"
     const parsed = PAYLOAD_SCHEMAS[it.type].safeParse(it.payload);
     if (!parsed.success) {
@@ -824,7 +880,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       personId = (p as { personId: string | null }).personId;
     } else { // completeStep, removeFromFlowStep (rev 6), reassignStep (rev 22)
       const sp = p as unknown as { rowId: string; flowId: string; stepId: string; personId: string | null };
-      const row = (await c.flows()).find((x) => x.rowId === sp.rowId);
+      const hide = await c.dncHide();
+      const row0 = (await c.flows()).find((x) => x.rowId === sp.rowId);
+      const row = row0 && !hide(row0) ? row0 : undefined; // C18: a DNC row answers exactly like an unknown one
       if (!row) throw new BadRequestError('This step is not in the list. Reload.');
       Object.assign(tgt, { kind: 'flowRow', id: row.rowId, name: row.name });
       if (row.flowId !== sp.flowId || row.stepId !== sp.stepId || row.personId !== sp.personId) {
@@ -833,6 +891,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (stepHidden(c.actor, row, c.settings.ministryConfig.modules.flowHiddenStep)) throw new ForbiddenError('This step moves on its own after contact consent.');
       if (!flowRowVisible(c.actor, row, new Map(roster.map((x) => [x.personId, x])), c.structure, c.settings.ministryConfig.modules.flowHiddenStep)) {
         throw new ForbiddenError('This person is not one of yours.');
+      }
+      // C16: a row whose Complete is waiting, sent and not yet refreshed (or with the admin, for a non-admin) is done: a second one is refused.
+      if (it.type === 'completeStep' || it.type === 'removeFromFlowStep') {
+        const h = await rowHold(c, row.rowId);
+        if (h === 'updating' || (it.type === 'completeStep' && h && !isAdminRole(c.actor))) throw new LinkAlreadyDone();
       }
       // Rev 6: one open flow-row action per row (a Complete and a Remove would race in Elvanto).
       const other = it.type === 'completeStep' ? 'removeFromFlowStep' : 'completeStep';
@@ -1334,7 +1397,17 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const c = context(actor, await gate(actor, ['flows']));
       const [flows, roster, open, assigns, leaders, pushed, consoles, mirrors] = await Promise.all([c.flows(), c.roster(),
         d.link.listActions({ types: FLOW_ROW_TYPES, statuses: OPEN }), d.link.flowAssignments(), c.leaders(), d.link.flowSteps(), c.consoles(), c.mirror()]);
-      const done = await d.link.listActions({ types: FLOW_ROW_TYPES, statuses: ['sent', 'refused', 'cancelled'], serviceDateFrom: addDays(c.today, -FLOW_BACK_DAYS) });
+      // C15: the done read looks FLOW_KEEP_DAYS back (hold, Needs admin); lastRefused keeps its own FLOW_BACK_DAYS filter below.
+      const done = await d.link.listActions({ types: FLOW_ROW_TYPES, statuses: ['sent', 'refused', 'cancelled'], serviceDateFrom: addDays(c.today, -FLOW_KEEP_DAYS) });
+      const backFrom = addDays(c.today, -FLOW_BACK_DAYS);
+      const isAdmin = isAdminRole(actor);
+      const hide = await c.dncHide();
+      const dncIds = await d.dnc?.ids?.(); // admin still sees a DNC row in place, flagged
+      const flowsAt = takenAt(mirrors, 'flows');
+      const byRow = new Map<string, OutboxRow[]>(); // every flow-row action of the window, per row
+      for (const a of [...open, ...done]) { const k = (a.payload as { rowId?: string }).rowId; if (k) byRow.set(k, [...(byRow.get(k) ?? []), a]); }
+      const settled = [...byRow.values()].some((v) => v.some((a) => a.status === 'refused' || a.status === 'cancelled'));
+      const dismissed = settled ? await dismissals(c) : new Map<string, string>();
       // R1: admin/oversight keep a DO NOT CONTACT person's number (and see the banner); L1: quad oversight per row, its quad's only.
       const seesDnc = (f: LinkFlowRow) => { const r = f.personId ? byId.get(f.personId) : undefined;
         return canSeeDncPhones(actor, { grade: f.grade ?? r?.grade ?? null, gender: f.gender ?? r?.gender ?? null }, c.structure); };
@@ -1351,13 +1424,18 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (d.dnc) for (const sid of new Set(flows.map((f) => (f.personId ? byId.get(f.personId)?.studentId : null)).filter((x): x is string => !!x))) {
         if ((await d.dnc.contact(sid, now.getTime())).state === 'waiting') waitingStudents.add(sid);
       }
-      const rows = flows.filter((f) => flowRowVisible(actor, f, byId, c.structure, c.settings.ministryConfig.modules.flowHiddenStep))
+      const holdOf = (rowId: string) => {
+        const acts = byRow.get(rowId) ?? [], n = newestComplete(acts);
+        return n ? flowHold(acts, dismissedAtOf(acts, n, dismissed), flowsAt) : null;
+      };
+      const rows = flows.filter((f) => flowRowVisible(actor, f, byId, c.structure, c.settings.ministryConfig.modules.flowHiddenStep) && !hide(f))
+        .filter((f) => isAdmin || !holdOf(f.rowId)) // C10/C15: a quad login never gets an updating or with-admin row
         .sort((a, b) => a.flowName.localeCompare(b.flowName) || a.stepOrder - b.stepOrder)
         .map((f: LinkFlowRow): FlowView => {
           const o = open.find((r) => (r.payload as { rowId?: string }).rowId === f.rowId);
           const l = f.personId ? assigned.get(`${f.flowId}:${f.personId}`) : undefined; // a deleted leader reads as none
           // Ultra #2: a DNC roster row also hides the number when the flow row's own flag still reads ok (mirrors out of step / sticky).
-          const consent = shownConsent(f, byId), dnc = isDnc(consent) || isDnc(f.personId ? byId.get(f.personId)?.consent : undefined);
+          const consent = shownConsent(f, byId), dnc = flowRowDnc(f, byId, dncIds);
           const sid = f.personId ? byId.get(f.personId)?.studentId : null;
           const pending = isConsentStep(f, people) && consentPending({ personId: f.personId, consent, due: f.due, textedOn: f.textedOn }, cRows, now, c.time);
           return { rowId: f.rowId, flowId: f.flowId, stepId: f.stepId, flowName: f.flowName, stepName: f.stepName,
@@ -1366,11 +1444,12 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
               seesDnc(f) ? 'keep' : 'scoped', hideUnmarked) ? f.mobile : null, mobileIsParent: f.mobileIsParent, serviceVisits: f.serviceVisits ?? null,
             assignedLeaderId: l?.id ?? null, assignedLeaderName: l?.fullName ?? null, ...currentFields(currentOf(f, l, leaders), personOf),
             consent, dnc, consentStep: isConsentStep(f, people), ...consentWait(f, consent, cRows, now, people, c.time),
-            ...refusedLast(o, done.filter((r) => (r.payload as { rowId?: string }).rowId === f.rowId)) };
+            ...refusedLast(o, (byRow.get(f.rowId) ?? []).filter((r) => r.status !== 'pending' && r.status !== 'claimed' && r.status !== 'unclear' && r.serviceDate >= backFrom)),
+            ...(isAdmin ? { hold: holdOf(f.rowId) } : {}) };
         });
       // T12: the pushed list (empty steps included); an older console sends none, so the rows' steps. Admin: every step (the picker).
       // r30 (rev 21): a known offered (non-empty) goes to admin/oversight only, for the picker; a leader's assignTo is server-set.
-      const steps = new Map((pushed ?? flows).map((f) => { const o = (f as LinkFlowStep).offered, ad = (f as LinkFlowStep).admins; return [f.stepId, { flowId: f.flowId, flowName: f.flowName,
+      const steps = new Map((pushed ?? flows.filter((f) => !hide(f))).map((f) => { const o = (f as LinkFlowStep).offered, ad = (f as LinkFlowStep).admins; return [f.stepId, { flowId: f.flowId, flowName: f.flowName,
         stepId: f.stepId, stepName: f.stepName, stepOrder: f.stepOrder, ...(o?.length && isAdminRole(actor) ? { offered: o } : {}),
         ...(ad?.length && isAdminRole(actor) ? { admins: ad } : {}) }]; })); // rev 22: admins, the same way
       const hidden = c.settings.ministryConfig.modules.flowHiddenStep;
@@ -1380,7 +1459,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const pick = (): FlowLeader[] => leaders.filter((l) => l.active && leaderInScope(actor, l, c.structure)).sort((a, b) => a.fullName.localeCompare(b.fullName))
         .map((l) => ({ id: l.id, name: l.fullName, personId: personOf(l), gender: l.gender, grades: [...l.grades] }));
       return { rows, ...(isAdminRole(actor) ? { leaders: pick() } : {}), steps: [...steps.values()].filter((s) => !stepHidden(actor, s, hidden)) // T11: admin/oversight see every step
-        .sort((a, b) => a.flowName.localeCompare(b.flowName) || a.stepOrder - b.stepOrder), progress };
+        .sort((a, b) => a.flowName.localeCompare(b.flowName) || a.stepOrder - b.stepOrder), progress,
+        ...(isAdmin ? { needsAdmin: await needsAdmin(c, flows, byRow, dismissed, byId, (f) => flowRowDnc(f, byId, dncIds)) } : {}) };
     },
 
     /**
@@ -1472,7 +1552,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400);
       const b = parsed.data;
       const [flows, roster] = await Promise.all([c.flows(), c.roster()]);
-      const rows = flows.filter((f) => f.flowId === b.flowId && f.personId === b.personId);
+      const hide = await c.dncHide();
+      const rows = flows.filter((f) => f.flowId === b.flowId && f.personId === b.personId && !hide(f)); // C18: a DNC row answers like an unknown one
       if (!rows.length) throw new BadRequestError('This person is not in this flow any more. Reload.');
       const byId = new Map(roster.map((r) => [r.personId, r]));
       if (!rows.some((f) => flowRowVisible(actor, f, byId, c.structure, c.settings.ministryConfig.modules.flowHiddenStep))) {
@@ -1493,12 +1574,42 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       return { ok: true };
     },
 
+    /** C11: Dismiss one Needs admin item: a 'resolve' log row (outcome dismissed) is the "handled" mark, and the kept note goes. */
+    async dismissFlow(actor, body) {
+      const c = context(actor, await gate(actor, ['flows']));
+      if (!isAdminRole(actor)) throw new ForbiddenError('Only the admin or an oversight login can do this.');
+      const b = z.object({ id: Uuid }).safeParse(body ?? {});
+      if (!b.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400);
+      const row = await d.link.getAction(b.data.id);
+      const rowId = row && FLOW_ROW_TYPES.includes(row.type) ? (row.payload as { rowId?: string }).rowId : undefined;
+      if (!row || !rowId) throw new NotFoundError('This action is not on the server.');
+      const [flows, roster, acts, dismissed] = await Promise.all([c.flows(), c.roster(), d.link.listActions({ types: FLOW_ROW_TYPES, serviceDateFrom: addDays(c.today, -FLOW_KEEP_DAYS) }), dismissals(c)]);
+      const f = flows.find((y) => y.rowId === rowId), byId = new Map(roster.map((r) => [r.personId, r]));
+      const dnc = !!f && flowRowDnc(f, byId, await d.dnc?.ids?.());
+      if (actor.role !== 'admin' && (dnc || (row.status === 'cancelled' && row.detail === DNC_CANCEL))) throw new NotFoundError('This action is not on the server.'); // like an unknown id
+      const r = f?.personId ? byId.get(f.personId) : undefined;
+      if (!seesAll(actor) && !(r && personVisible(actor, r, c.structure))) throw new ForbiddenError('This person is not one of yours.');
+      if (dismissed.has(row.id)) return { ok: true };
+      if (needsAdminOf(acts.filter((a) => (a.payload as { rowId?: string }).rowId === rowId), dismissed)?.n.id !== row.id) throw new ConflictError('This is already handled.');
+      await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'flowRow', targetId: rowId,
+        targetName: f?.name ?? null, outboxId: row.id, outcome: 'dismissed' })]);
+      await d.link.takeNote(row.id);
+      return { ok: true };
+    },
+
     async tonight(actor) {
       if (!can(actor, 'link:admin') && actor.role !== 'oversight') throw new ForbiddenError('Only the admin and oversight can see Tonight.');
       const c = context(actor, await gate(actor, 'any'));
       const all = seesAll(actor);
+      const hide = await c.dncHide();
       // A quad oversight keeps a row only when its target (roster person, group, flow row) is in its quad.
       const inScope = async (r: OutboxRow): Promise<boolean> => {
+        // C18: a flow row of a DO NOT CONTACT person is admin's alone, so oversight neither counts nor names it.
+        if ((TONIGHT_TYPES.flows as readonly ActionType[]).includes(r.type)) {
+          const rid = (r.payload as { rowId?: string; personId?: string });
+          const f = (await c.flows()).find((y) => y.rowId === rid.rowId);
+          if (f ? hide(f) : actor.role !== 'admin' && await rowGoneDnc(c, rid.personId)) return false; // a row that left the mirror: test the person
+        }
         if (all) return true;
         const p = r.payload as { personId?: string; groupId?: string; rowId?: string };
         if (r.type === 'firstTimerCheckIn') return false; // no grade yet: admin and all-quad oversight only

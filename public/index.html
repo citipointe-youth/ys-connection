@@ -997,7 +997,6 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-bar{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b));z-index:40;display:flex;align-items:center;gap:var(--s2);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s3) var(--s4);background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(18,35,59,.08)}
 .lk-bc{flex:1;min-width:0;color:var(--ink-2);font-size:var(--f-13)}.lk-bc b{color:var(--ink);font-size:var(--f-15)}
 .lk-pad{padding:var(--s3)}
-.lk-sv{margin:0 0 12px;font-size:17px;font-weight:700;color:var(--ink)}
 #lk-fs{padding-bottom:12px} /* the Private? tickbox clears the sticky buttons */
 .lk-fgn{margin-bottom:0}.lk-fgn .lk-right{margin-top:2px}
 /* R1 DO NOT CONTACT + R4 flow steps (run 2026-10-15) */
@@ -1013,8 +1012,26 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .pe-row{display:flex;align-items:center;gap:8px}
 .pe-list .pe-row{margin-bottom:6px} /* 7 Dec: the profile's stacked phone rows (number, edit input, number) never touch */
 .lk-tick{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}.lk-tick-sp{width:22px;flex:none}
-.lk-selall{font-size:13px;margin:2px 0 8px;min-height:36px;color:var(--ink-2)}
-.lk-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px}.lk-bulk>span{flex:1;font-weight:700;font-size:14px}
+.lk-selall{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 6px;min-height:32px;color:var(--ink-2)}
+.lk-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin:6px 0 0;position:sticky;bottom:calc(var(--nav-h) + var(--safe-b) + 8px);z-index:5;box-shadow:var(--sh-2,0 2px 10px rgba(0,0,0,.18))}.lk-bulk>span{flex:1;font-weight:700;font-size:14px}
+body.toast-on .lk-bulk{bottom:calc(var(--nav-h) + var(--safe-b) + 20px + var(--toast-h,0px))}
+@media(min-width:1024px){.lk-bulk{bottom:20px}body.toast-on .lk-bulk{bottom:calc(32px + var(--toast-h,0px))}}
+/* Flow steps lane C (11 Dec 2026): two-line rows, filters, Needs admin. Rows never reach a third line: both lines are one-line ellipsis. */
+#lk-flist .lk-row{padding:8px 10px;gap:8px;margin-bottom:6px}
+#lk-flist .lk-nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk-l2{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--ink-2);min-width:0}
+.lk-l2a{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk-l2 .lk-st{flex:0 1 auto;max-width:45%;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk-l2 .lk-st.lk-st-s{flex:none;max-width:none}
+.lk-l2 .lk-st>.st{display:block;max-width:100%;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lk-l2 .lk-st>.st::before{display:inline-block;width:5px;height:5px;margin-right:5px;vertical-align:middle}
+#lk-flist .lk-row>.chip{flex:none;width:40px;padding:2px 0}
+.lk-hold{opacity:.55}.lk-hold .lk-st{flex:none;max-width:none}
+.lk-tk{display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+.lk-ff3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:13px}.lk-ff3 .lk-mine{display:flex;align-items:center;gap:6px;cursor:pointer}.lk-ff3 .lk-mine input{width:20px;height:20px}.lk-ff3 .ik-lnk{min-height:32px;padding:0}.lk-ff3~.fi{margin-bottom:8px}
+.lk-fg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.lk-fg .fc.lk-na{background:var(--warn-bg);color:#92400e;border-color:var(--warn)}
+.lk-needs{padding:2px 12px;margin-bottom:10px}.lk-nx{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.lk-nx:last-child{border-bottom:0}
+.lk-nn{background:var(--surface-2);border-radius:var(--r-sm);padding:6px 8px;margin:6px 0;overflow-wrap:anywhere}.lk-na-b{display:flex;gap:8px}
+.lk-selall input{width:20px;height:20px}
 .fc.lk-ff-boy{color:var(--guy)}.fc.lk-ff-girl{color:var(--girl)}.fc.lk-ff-mix{color:var(--navy)}
 .fc.lk-ff-mix.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .fc.lk-ff-boy.on{background:var(--guy);border-color:var(--guy);color:#fff}.fc.lk-ff-girl.on{background:var(--girl);border-color:var(--girl);color:#fff}
@@ -4001,12 +4018,14 @@ function _myCustomSmsTemplate() {
 }
 // L4 T5 (RW-Q4, LT-Q3 amended): one number's row of three equal buttons: Call · Msg (default greeting) · Msg template.
 // A saved template is one press (Y-?8 A); none opens the template popup first, then the message. No Copy at any size.
+// The opening words of a text to a student (own number) or their parent: one source for the Students screen and Flow steps (C31).
+function _smsGreeting(sf, isParent) { return isParent ? 'Hey, ' + sf + "'s leader here, " : 'Hey ' + sf + ' '; }
 function _callRowHtml(raw, firstName, isParent, parentName) {
   const d = String(raw || '').replace(/[^\d+]/g, '');
   if (!d) return '';
   const sf = String(firstName || ''), pf = String(parentName || '').trim().split(/ +/)[0] || '';
   const fn = isParent && pf ? pf : sf; // T12: the recipient's first name (the parent's on the parent row, the student's when no parent name is known)
-  const def = isParent ? 'Hey, ' + sf + "'s leader here, " : 'Hey ' + sf + ' ';
+  const def = _smsGreeting(sf, isParent);
   const tpl = _myCustomSmsTemplate();
   // setTimeout: with Reduce Motion closeModal empties the root at once, and a detached <a> never follows its href (T5 #1).
   const a = (cls, href, label) => `<a class="btn ${cls}" href="${esc(href)}" onclick="setTimeout(closeModal)">${label}</a>`;
@@ -4943,6 +4962,7 @@ function _sessionDrop() {
   _setupGenDrop(); // review F1: no setup value outlives a sign-out
   _vgReset(); // unsaved grade taps never fire after logout or carry into the next login
   _lkSoftReset(); // F-50c: drop the in-memory link lists; each login's tap queue stays under its own key
+  try { ['yap_lk_flowm', 'yap_lk_flowg', 'yap_lk_flowq'].forEach((k) => sessionStorage.removeItem(k)); } catch (e) {} // Flow steps filter and search: not the next login's (logout and expiry)
 }
 // N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
 // the new-person bar (L5 I1) and a typed or in-flight phone edit (L2-SPA T4).
@@ -12540,7 +12560,8 @@ function _lkStatusText(row, lastSeen) {
     case 'claimed': return 'Sending…';
     case 'sent': if (row.reason === 'already' && row.type === 'completeStep') return _lkSay("Done once already. If it's back on the list, do it in Elvanto.", "Done once already. If it's back on the list, tell the admin.");
       return 'Saved';
-    case 'refused': if (row.reason === 'no-room' && row.type === 'checkOut') return 'Checked in with no room, so there is nothing to check out.'; // T6 (2026-10-21)
+    case 'refused': if (row.type === 'completeStep' && !row.code && !_lkBoss()) return 'Done, with admin.'; // C10: the leader is told no reason; the row has left their list
+      if (row.reason === 'no-room' && row.type === 'checkOut') return 'Checked in with no room, so there is nothing to check out.'; // T6 (2026-10-21)
       if (row.reason === 'assignee-needed' && row.type === 'reassignStep') return _lkSay("That leader isn't on this step's list in Elvanto. Pick someone from the list.", LK_TELL); // rev 22
       if (row.code === 'LINK_BUSY_ROW') return 'Already saving. Wait a moment.';
       if (row.code === 'CONSENT_CHECK_FIRST') return _lkSay('Do the consent check first (New youth & consent).', LK_TELL);
@@ -12566,6 +12587,7 @@ function _lkStatusHtml(row, lastSeen) {
 }
 function _lkStatusTone(row) {
   const s = row && row.status;
+  if (s === 'refused' && row.type === 'completeStep' && !row.code && !_lkBoss()) return 'prac'; // C10: neutral, not an error
   return s === 'sent' || s === 'mirror' ? 'ok' : s === 'refused' || s === 'unclear' ? 'bad' : s === 'cancelled' ? 'prac' : 'wait';
 }
 function _lkCap(type) {
@@ -12955,7 +12977,7 @@ function _lkResults(items, results) {
   results.forEach((r) => { by[r.kind + ':' + r.id] = r; });
   const unanswered = items.some((it) => !by[it.kind + ':' + it.id]);
   const done = {}, memGroups = {};
-  let rate = false, say = '';
+  let rate = false, say = '', doneN = 0, doneName = '';
   items.forEach((it) => {
     const r = by[it.kind + ':' + it.id];
     if (!r) return; // no answer: keep it queued
@@ -12975,11 +12997,14 @@ function _lkResults(items, results) {
       const ans = r.outcome === 'refused' ? { id: it.id, type: it.type, status: 'refused', reason: r.reason || null, code: r.code || null, message: r.message || '' }
         : Object.assign({ id: it.id, type: it.type, status: 'pending', reason: null }, r.action || {}, r.outcome === 'duplicate' && r.existingId ? { id: r.existingId } : {});
       if (gid) { if (!LINK.gres) LINK.gres = {}; LINK.gres[gid] = ans; }
-      else { if (!LINK.fres) LINK.fres = {}; LINK.fres[fr] = ans; }
+      else {
+        if (!LINK.fres) LINK.fres = {}; LINK.fres[fr] = ans;
+        if (r.outcome === 'refused' && LINK.fgone) delete LINK.fgone[fr]; // refused on the spot (not the console's no): the row is honest again
+        if (r.outcome === 'refused' && r.code === 'LINK_ALREADY_DONE') { doneN++; doneName = it._n || 'This person'; } // C16: counted, one reload and one toast after the loop
+      }
     } else if (it.kind === 'action' && it.type === 'reassignStep') { // rev 22: the Elvanto half of a Reassign (the YS half already saved)
       if (r.outcome === 'refused') say = r.message || say;
       else if (r.outcome === 'duplicate') say = _lkSay('Saved in YS. An earlier Elvanto change for this person is still being sent; try again in a minute.', 'Saved. An earlier change for this person is still being sent; try again in a minute.');
-      else if (r.outcome === 'saved' || r.outcome === 'replay') say = say || _lkSay('Changes the leader in Elvanto too.', 'Changes the leader too.');
     } else if (it.kind === 'action' && it.type === 'firstTimerCheckIn') { // a tap queued by an older build: nothing shows it now
     } else if (it.kind === 'action') {
       const svc = it.payload && it.payload.serviceTimeId, pid = it.payload && it.payload.personId;
@@ -13026,10 +13051,13 @@ function _lkResults(items, results) {
       }
       if (r.outcome === 'cancelled' && it._g && LINK.gres) LINK.gres[it._g] = { id: it.id, type: 'submitReport', status: 'cancelled', reason: null };
       if (r.outcome === 'cancelled' && it._f && LINK.fres) LINK.fres[it._f] = { id: it.id, type: 'completeStep', status: 'cancelled', reason: null };
-      if (r.outcome === 'too-late') say = 'Already sent. Do it in Elvanto.';
+      if (r.outcome === 'cancelled' && it._f && LINK.fgone) delete LINK.fgone[it._f]; // C23: the Complete is cancelled, the row comes back
+      if (r.outcome === 'too-late' && it._f) say = 'Too late to undo. It is being updated.';
+      else if (r.outcome === 'too-late') say = 'Already sent. Do it in Elvanto.';
       else if (r.outcome === 'refused') say = r.message || say;
     }
   });
+  if (doneN) { say = doneN === 1 ? doneName + ' was just done by someone else' : doneN + ' already done'; _lkLoadFlows(true).then(_lkFlowsDraw); }
   const left = _lkQGet().filter((it) => !done[it.kind + ':' + it.id]);
   _lkQSet(left);
   Object.keys(memGroups).forEach((g) => { if (LINK.gmOpen[g]) _lkMembersLoad(g, true); });
@@ -13343,6 +13371,7 @@ function _lkResultPoll() {
         const fin = { status: a.status, reason: a.reason || null, resultAt: a.resultAt || null };
         if (x.k === 'door') { if (a.status !== 'refused' && a.status !== 'cancelled') _lkApply(svc, x.pid, Object.assign({ id: a.id, type: a.type }, fin), true); }
         else { if (!LINK[x.k]) LINK[x.k] = {}; LINK[x.k][x.key] = Object.assign({}, x.a, fin); }
+        if (x.k === 'fres') _lkWithAdmin(Object.assign({}, x.a, fin));
         if (x.k === 'gres' && a.status === 'sent' && LINK.sentAt && LINK.sentAt[x.key]) LINK.sentAt[x.key].savedAt = a.resultAt || new Date().toISOString();
         if (x.k === 'gres' && a.status === 'sent' && LINK.rfKept) delete LINK.rfKept[x.key]; // a sent report's kept form (and note) goes
         if (x.k === 'fres' && a.status === 'sent') (LINK.flowGone || (LINK.flowGone = {}))[x.key] = true; // F-05: hidden until the push drops it
@@ -13893,6 +13922,7 @@ async function _lkIamUse(id) {
   const then = LINK.iamThen;
   LINK.iamThen = null;
   closeModal();
+  if (id !== getMyLeaderId()) { LINK.fq = ''; try { sessionStorage.removeItem('yap_lk_flowq'); } catch (e) {} } // a different leader on this phone: not the last one's search
   if (!(await _lkSwitchLeader(id))) return;
   if (then) then();
 }
@@ -14491,7 +14521,7 @@ function _lkYpAdd(pid) {
 // The location's today: the check-in read's date when known, else the phone clock.
 function _lkToday() { return LINK.today || _siteDay(Date.now()); }
 // Elvanto prints "You" for a row held by the account the console runs as; it is nobody's own name in the app.
-function _lkWho(r) { const n = String((r && (r.assignedLeaderName || r.assignedTo)) || '').trim(); return /^you$/i.test(n) ? 'Console account' : n; }
+function _lkWho(r) { const n = String((r && (r.assignedLeaderName || r.assignedTo)) || '').trim(); return !n || /^you$/i.test(n) ? 'Unassigned' : n; } // C36: Elvanto's "You" (the console's own login) and nobody both read Unassigned
 function _lkFlowRow(id) { return (LINK.flows || []).find((r) => r.rowId === id) || null; }
 // The step's action: still on this phone, else this phone's last answer, else the server's open row, else the server's
 // last refusal (S-1/D7; absent on an older server).
@@ -14547,13 +14577,14 @@ function _lkSmsHref(digits, body, ua) {
 function _lkTextHref(r) {
   if (r && r.dnc) return ''; // R1: no Text on a DO NOT CONTACT row, whoever is logged in
   const d = String((r && r.mobile) || '').replace(/\D/g, '');
-  return d ? _lkSmsHref(d, 'Hey ' + _lkFirstName(r.name) + ' ') : '';
+  return d ? _lkSmsHref(d, _smsGreeting(_lkFirstName(r.name), !!r.mobileIsParent)) : ''; // C31: a parent's number gets the parent greeting
 }
 // People assigned to one leader (the Home card): overdue first, then by due date, then name.
+// C3: mine = the server's current leader (app assignee, else the Elvanto one)
 function _lkMyFlowRows(rows, leaderId, today) {
   if (!leaderId) return [];
   const late = (r) => (r.due && r.due < today ? 0 : 1);
-  return (rows || []).filter((r) => r.assignedLeaderId === leaderId).sort((a, b) => late(a) - late(b)
+  return (rows || []).filter((r) => r.currentLeaderId === leaderId).sort((a, b) => late(a) - late(b)
     || (a.due || '9999').localeCompare(b.due || '9999') || String(a.name || '').localeCompare(String(b.name || '')));
 }
 // R4 filters (admin/oversight): junior/senior = gradeBands() (passed in as b).
@@ -14575,7 +14606,7 @@ function _lkFfGet() {
   try { const v = JSON.parse(localStorage.getItem('yap_lk_flowf') || 'null'); if (Array.isArray(v)) { const k = v.filter((x) => all.includes(x)); return (LINK.ff = k.length === 1 ? k : all); } } catch (e) {}
   return (LINK.ff = all);
 }
-// Assigned here to a leader Elvanto can't give the person to: Elvanto still shows the Console account, so that leader sees nothing in Elvanto.
+// Assigned here to a leader Elvanto can't give the person to: Elvanto still shows the console's own login, so that leader sees nothing in Elvanto.
 function _lkNotInElv(r) {
   if (!r.assignedLeaderId || !r.personId) return false;
   const l = (LINK.fLeaders || []).find((x) => x.id === r.assignedLeaderId);
@@ -14614,27 +14645,89 @@ function _lkFqSet(v) {
   const nb = t.querySelector('#lk-fbody');
   b.innerHTML = nb ? nb.innerHTML : '';
 }
-// "Only mine": rows whose current leader is this phone's "I am". Kept for this browser session.
-function _lkMinePick(on) {
-  if (on && !getMyLeaderId()) { LINK.fm = false; _lkIamPick(() => { LINK.fm = true; _lkFlowsDraw(); }); _lkFlowsDraw(); return; }
-  LINK.fm = !!on;
-  try { sessionStorage.setItem('yap_lk_flowm', on ? '1' : ''); } catch (e) {}
+// Only mine / Everyone / Mine / Unassigned: 'all' | 'mine' | 'none', kept for this browser session. Mine = the server's current leader
+// (app assignee, else the Elvanto one: C2). A quad login that never toggled gets 'mine' once "I am" is picked (C4); for it mine also keeps
+// the quad's unassigned people (C7). An old '1' reads mine, '' reads all.
+function _lkFmGet() {
+  if (typeof LINK.fm === 'string') return LINK.fm;
+  let v = null;
+  try { v = sessionStorage.getItem('yap_lk_flowm'); } catch (e) {}
+  if (v === '1' || v === 'mine') return 'mine';
+  if (v === 'none') return 'none';
+  if (v === '' || v === 'all') return 'all';
+  return !_lkBoss() && getMyLeaderId() ? 'mine' : 'all';
+}
+function _lkFmPick(v) {
+  if (v === 'mine' && !getMyLeaderId()) { _lkIamPick(() => _lkFmPick('mine')); _lkFlowsDraw(); return; }
+  LINK.fm = v;
+  try { sessionStorage.setItem('yap_lk_flowm', v); } catch (e) {}
   _lkFlowsDraw();
 }
-function _lkFfHtml(on) {
-  const one = on.length === 1 ? on[0] : '';
-  return `<div class="lk-ff2"><select class="fs" aria-label="Quad" onchange="_lkFfPick(this.value)">${[['', 'All quads']].concat(LK_FF.map(([k, l]) => [k, l.replace(/^(J|S)\w+/, '$1r')]))
-    .map(([k, l]) => `<option value="${k}"${k === one ? ' selected' : ''}>${l}</option>`).join('')}</select>
-    <label class="lk-mine"><input type="checkbox"${LINK.fm ? ' checked' : ''} onchange="_lkMinePick(this.checked)"> Only mine</label>
-    <input type="search" class="fi" aria-label="Search student or leader name" placeholder="Search name" autocomplete="off" value="${esc(_lkFqGet())}" oninput="_lkFqSet(this.value)"></div>`;
+function _lkMinePick(on) { _lkFmPick(on ? 'mine' : 'all'); }
+// Grade chips (quad logins): the grades in the rows, multi-select, none selected = All; kept for this browser session.
+function _lkFgGet() {
+  if (Array.isArray(LINK.fg)) return LINK.fg;
+  try { const v = JSON.parse(sessionStorage.getItem('yap_lk_flowg') || 'null'); LINK.fg = Array.isArray(v) ? v.map(Number).filter((g) => g > 0) : []; } catch (e) { LINK.fg = []; }
+  return LINK.fg;
 }
-// The rows this login sees on the screen (quad + search only for admin/oversight).
+function _lkFgAll() { return [...new Set((LINK.flows || []).map((r) => Number(r.grade)).filter((g) => g > 0))].sort((a, b) => a - b); }
+function _lkFgOn() { const all = _lkFgAll(); return _lkFgGet().filter((g) => all.includes(g)); }
+function _lkFgPick(g) { // 0 = All
+  const on = _lkFgGet();
+  LINK.fg = !g ? [] : on.includes(g) ? on.filter((x) => x !== g) : on.concat(g).sort((a, b) => a - b);
+  try { sessionStorage.setItem('yap_lk_flowg', JSON.stringify(LINK.fg)); } catch (e) {}
+  _lkFlowsDraw();
+}
+function _lkFgHtml() {
+  const all = _lkFgAll(), on = _lkFgOn();
+  if (all.length < 2) return '';
+  return `<div class="lk-fg">${[0].concat(all).map((g) => `<button type="button" class="fc${g ? (on.includes(g) ? ' on' : '') : (on.length ? '' : ' on')}" onclick="_lkFgPick(${g})">${g ? 'Y' + g : 'All'}</button>`).join('')}</div>`;
+}
+function _lkFfHtml(on) {
+  const search = `<input type="search" class="fi" aria-label="Search student or leader name" placeholder="Search name" autocomplete="off" value="${esc(_lkFqGet())}" oninput="_lkFqSet(this.value)">`, fm = _lkFmGet();
+  if (!_lkBoss()) { // quad login: Only mine, who "I am" is, search, grade chips
+    const nm = _lkMyName(), bound = S.user && S.user.role === 'leader';
+    return `<div class="lk-ff3"><label class="lk-mine"><input type="checkbox"${fm === 'mine' ? ' checked' : ''} onchange="_lkMinePick(this.checked)"> Only mine</label>${getMyLeaderId() && !bound ? `<button type="button" class="ik-lnk" onclick="_lkIamPick(_lkFlowsDraw)">${nm ? esc(nm) + ' · ' : ''}Not you?</button>` : ''}</div>${search}${_lkFgHtml()}`;
+  }
+  const one = on.length === 1 ? on[0] : '', nd = (LINK.fNeeds || []).length;
+  return `<div class="lk-ff2"><select class="fs" aria-label="Quad" onchange="_lkFfPick(this.value)">${[['', 'All quads']].concat(LK_FF.map(([k, l]) => [k, l.replace(/^(J|S)\w+/, '$1r')]))
+    .map(([k, l]) => `<option value="${k}"${k === one ? ' selected' : ''}>${l}</option>`).join('')}</select>${search}</div>
+    <div class="lk-fg">${[['all', 'Everyone'], ['mine', 'Mine'], ['none', 'Unassigned']].map(([k, l]) => `<button type="button" class="fc${fm === k ? ' on' : ''}" onclick="_lkFmPick('${k}')">${l}</button>`).join('')}${nd ? `<button type="button" class="fc lk-na${LINK.fNeedsOpen ? ' on' : ''}" aria-expanded="${!!LINK.fNeedsOpen}" onclick="_lkNeedsToggle()">Needs admin (${nd})</button>` : ''}</div>${_lkNeedsHtml()}`;
+}
+// Needs admin (C11): a refused Complete / Remove, or a Complete cancelled when the person turned Do Not Contact (admin only). Admin and oversight only.
+function _lkNeedsReason(n) {
+  if (n.dnc) return 'Waiting Complete cancelled: do not contact.';
+  return _lkStatusText({ type: n.type, status: 'refused', reason: n.reason || null }) || 'Not done.';
+}
+function _lkNeedsHtml() {
+  const xs = _lkBoss() && LINK.fNeedsOpen ? (LINK.fNeeds || []) : [];
+  if (!xs.length) return '';
+  return `<div class="card lk-needs">${xs.map((n) => `<div class="lk-nx"><div><b>${esc(n.name)}</b>${n.dnc ? ' <span class="lk-od">DO NOT CONTACT</span>' : ''} · ${esc(n.stepName)}</div>
+    <div class="lk-d">${esc(n.leaderName || 'Unassigned')} · ${esc(fmtDay(n.at))} · ${esc(_lkNeedsReason(n))}</div>${n.note ? `<div class="lk-nn">${esc(n.note)}</div>` : ''}
+    <div class="lk-na-b"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkNeedsOpen('${esc(n.id)}')">Open</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkNeedsDismiss('${esc(n.id)}')">Dismiss</button></div></div>`).join('')}</div>`;
+}
+function _lkNeedsToggle() { LINK.fNeedsOpen = !LINK.fNeedsOpen; _lkFlowsDraw(); }
+function _lkNeedsOpen(id) {
+  const n = (LINK.fNeeds || []).find((x) => x.id === id), r = n && _lkFlowRow(n.rowId);
+  if (!r) { toast('That person is not on the list now.'); return; }
+  LINK.fs = { rowId: r.rowId, note: n.note || '', priv: false, pick: r.currentLeaderId || null }; // the leader's kept note comes with it
+  _lkOpenStep(r.rowId);
+}
+async function _lkNeedsDismiss(id) {
+  try { await API.post('/link/flows/dismiss', { id }); } catch (e) { toastErr(e.message || 'Could not dismiss.'); return; }
+  LINK.fNeeds = (LINK.fNeeds || []).filter((x) => x.id !== id);
+  _lkFlowsDraw();
+}
+// The rows this login sees on the screen: quad (admin/oversight), Only mine / Mine / Unassigned, grade chips (quad logins), search (everyone).
+// A quad login never draws a held row (the server omits them; belt and braces). The SPA draws what the server sent: no Do Not Contact rule here.
 function _lkFlowVisible() {
-  const rows = LINK.flows || [];
-  if (!_lkBoss()) return rows;
-  const q = _lkFqGet(), me = getMyLeaderId();
-  if (LINK.fm === undefined) { try { LINK.fm = sessionStorage.getItem('yap_lk_flowm') === '1'; } catch (e) { LINK.fm = false; } }
-  return _lkFlowShown(rows, _lkFfGet(), gradeBands()).filter((r) => (!LINK.fm || (me && r.currentLeaderId === me)) && (!q.trim() || _lkFqHit(r, q)));
+  const boss = _lkBoss(), me = getMyLeaderId(), fm = _lkFmGet(), q = _lkFqGet().trim(), gs = boss ? [] : _lkFgOn();
+  const rows = (LINK.flows || []).filter((r) => (boss || !r.hold) && !(LINK.fgone && LINK.fgone[r.rowId])); // fgone: a leader's Complete just sent (C23)
+  return (boss ? _lkFlowShown(rows, _lkFfGet(), gradeBands()) : rows).filter((r) => {
+    if (fm === 'none' && r.currentLeaderId) return false;
+    if (fm === 'mine' && (me || boss) && !(me && r.currentLeaderId === me) && (boss || r.currentLeaderId)) return false;
+    return (!gs.length || gs.includes(Number(r.grade))) && (!q || _lkFqHit(r, q));
+  });
 }
 // Flow kinds 'people' / 'parent' (_lkHubOwned finds the Parent Consent flow's first step by kind).
 // Y2b: the two flow names come from this location's settings (Youth Setup, ministryConfig.elvanto); a blank one matches nothing.
@@ -14692,7 +14785,7 @@ function _lkNotReceivedText(r) {
   return 'No consent reply by ' + _lkDay(r.consentFriday) + ' ' + _cutoffWords() + '. Complete marks "Consent not received" (dated today) on their Elvanto profile, then completes step 0.';
 }
 // Free = nothing open for the row (none, or the last one was refused / cancelled).
-function _lkFlowFree(r) { const a = _lkFlowAct(r); return !(a && !['refused', 'cancelled'].includes(a.status)); }
+function _lkFlowFree(r) { const a = _lkFlowAct(r); return r.hold !== 'updating' && !(a && !['refused', 'cancelled'].includes(a.status)); } // C15: a Complete already on its way
 // Bulk Complete (admin/oversight): only rows that are shown, free and not blocked can be ticked.
 function _lkTickable(r) { return _lkCanComplete(r); }
 function _lkSelIds(rows, sel) { return (rows || []).filter((r) => sel && sel[r.rowId] && _lkTickable(r)).map((r) => r.rowId); }
@@ -14749,17 +14842,20 @@ function _lkFlowDue(r, today) {
   return r.due ? `<span${r.due < today ? ' class="lk-late"' : ''}>${r.due < today ? 'Overdue · ' : ''}Due ${esc(_lkDay(r.due))}</span>` : '';
 }
 function _lkFlowRowHtml(r, today, boss) {
-  const a = _lkFlowAct(r), rid = esc(r.rowId);
-  const who = _lkWho(r);
-  const meta = [_lkFlowDue(r, today), who ? esc(who) : ''].filter(Boolean).join(' · ');
+  const a = _lkFlowAct(r), rid = esc(r.rowId), hold = r.hold === 'updating';
+  const needs = boss && a && a.status === 'refused' && !a.code; // admin / oversight: short "Needs admin"; the due date gives way so the leader name stays readable
+  const meta = [needs ? '' : _lkFlowDue(r, today), esc(_lkWho(r))].filter(Boolean).join(' · '); // "Unassigned" where the leader goes
   let btn = '';
   if (a && a.status === 'queued') btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkStepUndo('${rid}')">Undo</button>`;
   else if (a && a.status === 'pending' && LINK.fres && LINK.fres[r.rowId] === a) btn = `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_lkStepCancel('${rid}')">Cancel</button>`;
   const tick = !boss ? '' : _lkTickable(r)
-    ? `<label style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0 -10px -10px;cursor:pointer" onclick="event.stopPropagation()"><input type="checkbox" class="lk-tick" aria-label="Select ${esc(r.name)}"${LINK.fsel && LINK.fsel[r.rowId] ? ' checked' : ''} onclick="event.stopPropagation()" onchange="_lkSel('${rid}',this.checked)"></label>`
+    ? `<label class="lk-tk" onclick="event.stopPropagation()"><input type="checkbox" class="lk-tick" aria-label="Select ${esc(r.name)}"${LINK.fsel && LINK.fsel[r.rowId] ? ' checked' : ''} onclick="event.stopPropagation()" onchange="_lkSel('${rid}',this.checked)"></label>`
     : '<span class="lk-tick-sp"></span>';
-  return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${tick}${_busGradeChip(r.grade, r.gender)}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}${r.sameName ? ' <span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:nowrap">same name as another row</span>' : ''}</div>${meta ? `<div class="lk-d">${meta}</div>` : ''}
-    ${a ? `<div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}${a.type === 'removeFromFlowStep' && a.status === 'sent' && a.note === 'failed' ? ' · note not saved' : ''}</div>` : ''}</div>${btn}${icS('chevr')}</div>`;
+  // Two lines (C22): name; Due · leader with the status right-aligned. C15: a row whose Complete is on its way is dimmed, "Done, updating" (admin / oversight only; the server omits it for quad logins).
+  const st = hold ? '<span class="lk-st grey">Done, updating</span>'
+    : needs ? '<span class="lk-st bad lk-st-s">Needs admin</span>' // the full reason lives in the Needs admin panel and the step sheet
+    : a ? `<span class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}${a.type === 'removeFromFlowStep' && a.status === 'sent' && a.note === 'failed' ? ' · note not saved' : ''}</span>` : '';
+  return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}${hold ? ' lk-hold' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${_busGradeChip(r.grade, r.gender)}${tick}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}${r.sameName ? ' <span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:nowrap">same name as another row</span>' : ''}</div><div class="lk-l2"><span class="lk-l2a">${meta}</span>${st}</div></div>${btn}${icS('chevr')}</div>`;
 }
 // Each step is a collapsed .drop (toggled in the DOM, so a refresh keeps the open ones via LINK.fOpen).
 function _lkFlowsHtml() {
@@ -14775,26 +14871,28 @@ function _lkFlowsHtml() {
     if (!_lkPeopleFlowFound()) top += `<div class="lk-alert warn">${icS('info')}<div>${esc("This year's New People flow wasn't found, so step 0 can't be completed. In Admin > Youth Setup > Advanced (set once) > Elvanto for this location, check the New People flow name. It must match the flow in Elvanto.")}</div></div>`;
   }
   let body = '';
+  top += _lkFfHtml(_lkFfGet()); // C4-C6, C34: filters for every role
+  const filtered = _lkFmGet() !== 'all' || !!_lkFqGet().trim() || (!boss && _lkFgOn().length > 0); // C21: steps open when a filter or search is on
   if (boss) {
     // 6 Nov: ticks survive a filter change, but bulk acts only on ticked rows that are shown; the bar says how many are hidden.
     const n = _lkSelIds(shown, LINK.fsel).length, hid = _lkSelIds(rs, LINK.fsel).length - n;
-    top += _lkFfHtml(_lkFfGet()) + _lkNotInElvHtml(rs);
+    top += _lkNotInElvHtml(rs);
     body = n || hid ? `<div class="card lk-bulk"><span>${n} selected</span>
       ${n ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkBulkReassignOpen()"${LINK.frBusy ? ' disabled' : ''}>Reassign ${n}</button>
       <button type="button" class="btn btn-primary btn-sm" onclick="_lkBulkOpen()">${icS('check')} Complete ${n}</button>` : `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkSelClear()">Clear</button>`}
-      ${hid ? `<p class="lk-hint" style="flex-basis:100%;margin:0">${hid} more ticked but hidden by the filter (not included).</p>` : ''}</div>` : '';
+      ${hid ? `<p class="lk-hint" style="flex-basis:100%;margin:0">${hid} more ticked but hidden by the filter (not included).</p>` : ''}</div>` : ''; // C33: drawn after the list so it pins at the bottom (sticky)
   }
-  return bar + top + '<div id="lk-fbody">' + body + _lkFlowGroups(shown, today, steps).map((f) => `<div class="lk-sec">${esc(_lkFlowShort(f.flowName))}</div>` + f.steps.map((s) => {
+  return bar + top + '<div id="lk-fbody">' + _lkFlowGroups(shown, today, steps).map((f) => `<div class="lk-sec">${esc(_lkFlowShort(f.flowName))}</div>` + f.steps.map((s) => {
     const id = 'lks-' + String(f.flowId + '-' + s.stepId).replace(/[^\w-]/g, '');
-    const open = !!(LINK.fOpen && LINK.fOpen[id]) && s.rows.length > 0;
+    const man = LINK.fOpen && id in LINK.fOpen ? LINK.fOpen[id] : null, open = (man == null ? filtered : !!man) && s.rows.length > 0; // a manual toggle wins
     const tk = boss ? s.rows.filter(_lkTickable).map((r) => r.rowId) : [];
     LINK.fstep[id] = tk;
     const all = tk.length > 0 && tk.every((x) => LINK.fsel && LINK.fsel[x]);
-    const selAll = tk.length > 1 ? `<label class="lk-chk lk-selall" style="display:flex;align-items:center;gap:8px;min-height:44px"><input type="checkbox" style="width:22px;height:22px"${all ? ' checked' : ''} onchange="_lkSelAll('${id}',this.checked)"> Select all shown here (${tk.length}${tk.length < s.rows.length ? ' of ' + s.rows.length + ' - the rest are Do Not Contact, need the consent check or are already queued' : ''})</label>` : '';
+    const selAll = tk.length > 1 ? `<label class="lk-chk lk-selall"><input type="checkbox"${all ? ' checked' : ''} onchange="_lkSelAll('${id}',this.checked)"> Select all (${tk.length} of ${s.rows.length})</label>` : '';
     return `<div class="drop${open ? ' open' : ''}" id="${id}"><button type="button" class="drop-head lk-dh" aria-expanded="${open}" onclick="_lkFlowDrop('${id}')">
       <span class="lk-dt">${esc(s.stepName)} · ${s.rows.length}</span>${s.overdue ? `<span class="lk-od">${s.overdue} overdue</span>` : ''}<span class="drop-chev">${icS('chevr')}</span></button>
       <div class="drop-body">${selAll}${s.rows.map((r) => _lkFlowRowHtml(r, today, boss)).join('')}</div></div>`;
-  }).join('')).join('') + '</div>';
+  }).join('')).join('') + body + '</div>';
 }
 function _lkFlowDrop(id) {
   _drop(id);
@@ -14806,7 +14904,7 @@ function _lkFlowDrop(id) {
 }
 // T6: "My flow people" on Home for the device's "I am". Hidden when empty or when Flows is off for this login.
 function _lkHomeFlowsHtml() {
-  const today = _lkToday(), rows = _lkMyFlowRows(LINK.flows, getMyLeaderId(), today);
+  const today = _lkToday(), rows = _lkMyFlowRows((LINK.flows || []).filter((r) => !(LINK.fgone && LINK.fgone[r.rowId])), getMyLeaderId(), today); // C23: not the Complete just sent
   if (!rows.length) return '';
   return `<div class="sh" style="font-size:var(--f-13)">My flow people</div>` + rows.map((r) => {
     // 14 Nov 2026: a tap opens that student's Complete screen (the step sheet), not a new text message.
@@ -14872,6 +14970,7 @@ function _lkCanRemove(r) {
 function _lkOpenStep(id) {
   const r = _lkFlowRow(id);
   if (!r) return;
+  if (LINK.fdraft && LINK.fdraft.rowId === id) { LINK.fs = LINK.fdraft; LINK.fdraft = null; } // C25: the draft kept across the "I am" pick
   if (!LINK.fs || LINK.fs.rowId !== id) LINK.fs = { rowId: id, note: '', priv: false, pick: r.currentLeaderId || null }; // review #5: the pick is a leader id, so a list rebuilt under the sheet never shifts it
   modal(`<div id="lk-fs">${_lkStepHtml()}</div>${_lkStepActions()}`, () => { LINK.fs = null; });
   if (!LINK.ldrs) _lkLoadLeaders().then(() => { if (LINK.fs) _lkStepDraw(); });
@@ -14887,9 +14986,9 @@ function _lkStepConsents() {
 }
 // Assign-a-category step (Elvanto step 3): a guided choice instead of Elvanto's tick boxes. The console ticks Change People Category
 // (and, for Inactive, Date Inactivated + Reason Other + Reason Comments). 16 Nov 2026.
-const LK_PCATS = [['member', 'Church member', 'Repeatedly attending any Citipointe service and/or lifegroup, and joined a team. Or their family attend the church.'],
-  ['visitor', 'Visitor', 'Comes occasionally, e.g. for major events or to services once a term.'],
-  ['inactive', 'Inactive', 'Said they are no longer interested in attending, or no replies to any form of communication.']];
+const LK_PCATS = [['member', 'Church member', 'Attends often and joined a team, or family attends.'],
+  ['visitor', 'Visitor', 'Comes now and then, e.g. big events.'],
+  ['inactive', 'Inactive', 'No longer interested, or no replies.']];
 function _lkCatStep(r) { return !!r && /categor/i.test(r.stepName || '') && !_lkHubOwned(r); }
 function _lkCatPick(k) {
   const f = LINK.fs; if (!f) return;
@@ -14898,17 +14997,16 @@ function _lkCatPick(k) {
   _lkStepDraw();
 }
 function _lkCatHtml(f) {
-  return `<div class="fg"><div class="fl">Category</div>${LK_PCATS.map(([k, l, d]) => `<label class="lk-chk" style="align-items:flex-start;gap:10px;min-height:44px"><input type="radio" name="lk-cat" style="margin-top:4px"${f.cat === k ? ' checked' : ''} onchange="_lkCatPick('${k}')"> <span><b>${l}</b><br><span class="lk-d">${esc(d)}</span></span></label>`).join('')}</div>`
+  return `<div class="fg"><div class="fl">Category</div>${LK_PCATS.map(([k, l, d]) => `<label class="lk-chk" style="align-items:flex-start;gap:10px;min-height:44px"><input type="radio" name="lk-cat" style="margin-top:4px"${f.cat === k ? ' checked' : ''} onchange="_lkCatPick('${k}')"> <span><b>${l}</b> <span class="lk-d" style="display:block">${esc(d)}</span></span></label>`).join('')}</div>`
     + (f.cat === 'inactive' ? `<div class="fg"><label class="fl" for="lk-in-date">Date inactivated</label><input type="date" id="lk-in-date" class="fi" value="${esc(f.inDate || '')}" onchange="if(LINK.fs)LINK.fs.inDate=this.value">
-      <p class="lk-hint">Reason is set to Other.</p>
-      <label class="fl" for="lk-in-cmt">Reason comments (required)</label><textarea id="lk-in-cmt" class="fi" rows="2" maxlength="200" oninput="if(LINK.fs)LINK.fs.inCmt=this.value">${esc(f.inCmt || '')}</textarea></div>` : '');
+      <p class="lk-hint">Reason is set to Other. Write it in the Note below.</p></div>` : '');
 }
 // L5 CI-Q9: a "Call or text" step gets Call beside Text. Only with a number L2's phone gate let through (href is '' without).
 // Own two-button row, not L4's _callRowHtml: that one calls closeModal on tap and would close this step sheet.
 function _lkCallText(r, href) {
-  const who = r.mobileIsParent ? 'Parent' : esc(_lkFirstName(r.name)), num = esc(fmtPhone(r.mobile));
-  if (!/\bcall\b/i.test(r.stepName || '')) return `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${who} · ${num}</a>`;
-  return `<p class="lk-sub">${who} · ${num}</p><div class="call-row lk-mb" style="grid-template-columns:1fr 1fr"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call</a><a class="btn btn-secondary" href="${esc(href)}">Text</a></div>`;
+  const par = !!r.mobileIsParent, who = par ? 'parent' : esc(_lkFirstName(r.name)), num = esc(fmtPhone(r.mobile)), sfx = par ? ' parent' : '';
+  if (!(/\bcall\b/i.test(r.stepName || '') || _lkCatStep(r))) return `<a class="btn btn-secondary btn-full lk-mb" href="${esc(href)}">Text ${who} · ${num}</a>`; // C30: the category step calls too
+  return `<p class="lk-sub">${par ? 'Parent' : who} · ${num}</p><div class="call-row lk-mb" style="grid-template-columns:1fr 1fr"><a class="btn btn-primary" href="tel:${esc(String(r.mobile).replace(/[^\d+]/g, ''))}">Call${sfx}</a><a class="btn btn-secondary" href="${esc(href)}">Text${sfx}</a></div>`;
 }
 function _lkStepHtml() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
@@ -14929,14 +15027,14 @@ function _lkStepHtml() {
         : l && !_lkOffers(r, l.personId) ? q4("Elvanto doesn't offer them for the next step. Complete will leave it to Elvanto to pick.") : ''}`;
   } else if (r.personId) {
     // other logins see who has the person; Complete keeps them (the server sets it). No app leader known = Elvanto picks.
-    assign = `<p class="lk-sub">Assigned to: ${esc(_lkWho(r) || 'Nobody')}</p>`;
+    assign = `<p class="lk-sub">${_lkWho(r) === 'Unassigned' ? 'Unassigned' : 'Assigned to: ' + esc(_lkWho(r))}</p>`; // matches the row
   }
   const done = _lkCanComplete(r) ? (_lkFlowKind(r) === 'parent' ? `<p class="lk-sub">${esc("Elvanto sends the consent text. It can't be recalled.")}</p>` : '')
-    + (_lkNotReceived(r) ? `<div class="lk-alert warn">${icS('info')}<div>${esc(_lkNotReceivedText(r))}</div></div>` : '') + (_lkCatStep(r) ? _lkCatHtml(f) : '') + `<div class="fg lk-fgn"><label class="fl" for="fl-note-2">Note</label><textarea id="fl-note-2" class="fi" rows="3" maxlength="1800" oninput="_lkStepNote(this)">${esc(f.note)}</textarea>
-      <div class="lk-d lk-right" id="lk-fs-n">${_lkNoteCount(String(f.note || '').length)}</div></div>
+    + (_lkNotReceived(r) ? `<div class="lk-alert warn">${icS('info')}<div>${esc(_lkNotReceivedText(r))}</div></div>` : '') + (_lkCatStep(r) ? _lkCatHtml(f) : '') + `<div class="fg lk-fgn"><label class="fl" for="fl-note-2">${_lkCatStep(r) ? 'Note (required for Inactive)' : 'Note'}</label><textarea id="fl-note-2" class="fi" rows="3" maxlength="${f.cat === 'inactive' ? 200 : 1800}" oninput="_lkStepNote(this)">${esc(f.note)}</textarea>
+      <div class="lk-d lk-right" id="lk-fs-n">${_lkStepCount(f)}</div></div>
     <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.fs.priv=this.checked"> Private?</label>` : '';
   const rm = _lkCanRemove(r) ? `<button type="button" class="btn btn-ghost btn-full bus-danger" onclick="_lkRemoveAsk()">Remove from this step</button>` : '';
-  return `<div class="mo-title">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}</div><p class="lk-sub">${esc(r.stepName)}${r.due ? ' · ' + _lkFlowDue(r, today) : ''}</p>${typeof r.serviceVisits === 'number' ? `<p class="lk-sv">Service Visits: ${r.serviceVisits}</p>` : ''}
+  return `<div class="mo-title">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}</div><p class="lk-sub">${esc(r.stepName)}${r.due ? ' · ' + _lkFlowDue(r, today) : ''}${typeof r.serviceVisits === 'number' ? ' · ' + r.serviceVisits + (r.serviceVisits === 1 ? ' visit' : ' visits') : ''}</p>
     ${text}${hub}${blocked}${assign}${done}${rm}`;
 }
 // The remove confirm (in the same sheet): an optional note goes to the person's Elvanto notes.
@@ -15023,7 +15121,7 @@ async function _lkReassign() {
   closeModal();
   if (elv) _lkPush({ kind: 'action', id: _lkUuid(), type: 'reassignStep', payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId, assignTo: l.personId }, note: null, leaderId: getMyLeaderId() || null }, true);
   else _lkRefreshView();
-  toast(l ? 'Assigned to ' + l.name : 'Unassigned'); // rev 22: the Elvanto line comes with the queue's answer (_lkFlush: saved, or duplicate = an earlier one still sending)
+  toast((l ? 'Assigned to ' + l.name + '.' : 'Unassigned.') + (elv ? ' ' + _lkSay('Changes the leader in Elvanto too.', 'Changes the leader too.') : '')); // C32: one toast; the queue's answer only speaks on a refusal or an earlier send still going
 }
 // Bulk Reassign (Tom, 6 Nov): the picker is the union of the ticked rows' own lists; a leader applies only where that row's own list
 // has them (the rest are skipped, never forced). Each row goes the single Reassign's way: YS save, then reassignStep when it reaches Elvanto.
@@ -15078,6 +15176,7 @@ async function _lkBulkReassignSend() {
   if (skip) t.push(skip + " skipped: that leader isn't on their step's list.");
   if (sib) t.push(sib + ' skipped: same person already done in this flow.');
   if (nop) t.push(nop + ' skipped: no Elvanto profile.');
+  if (sent && !bad.length) t.push('Elvanto updating for ' + sent + '.');
   if (bad.length) t.push(bad.length + ' failed (' + bad.map((x) => x[0]).slice(0, 3).join(', ') + (bad.length > 3 ? ', …' : '') + '): ' + bad[0][1]);
   toast(t.join(' '), bad.length || skip ? 8000 : 4000);
 }
@@ -15086,34 +15185,39 @@ function _lkStepDraw() {
   if (b) b.innerHTML = _lkStepHtml();
   if (a) a.innerHTML = _lkStepBtns();
 }
-// The note stops at 1,800 characters (the console adds the leader line in front).
+// The note stops at 1,800 characters (200 once Inactive: it is the reason); the console adds the leader line in front.
+// C27 / IA-7: the counter shows only in the last 300 of 1,800 or the last 40 of 200.
+function _lkStepCount(f) {
+  const n = String(f.note || '').length, mx = f.cat === 'inactive' ? 200 : 1800, fmt = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return n >= mx - (mx === 200 ? 40 : 300) ? fmt(n) + ' / ' + fmt(mx) : '';
+}
 function _lkStepNote(el) {
   const f = LINK.fs;
   if (!f || !el) return;
-  let v = String(el.value || '');
-  if (v.length > 1800) { v = v.slice(0, 1800); el.value = v; }
+  let v = String(el.value || ''); const mx = f.cat === 'inactive' ? 200 : 1800;
+  if (v.length > mx) { v = v.slice(0, mx); el.value = v; }
   f.note = v;
   const n = document.getElementById('lk-fs-n');
-  if (n) n.textContent = _lkNoteCount(v.length);
+  if (n) n.textContent = _lkStepCount(f);
 }
 // Complete = into the shared phone queue, with the raw note (the console composes the leader line).
 function _lkStepSend() {
   const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
   if (!r) return;
-  const lid = getMyLeaderId();
-  if (!lid) { _lkIamPick(() => _lkOpenStep(r.rowId)); return; }
   let note = String(f.note || '').trim() ? f.note : null, cat = {};
   if (_lkCatStep(r)) {
-    const cm = String(f.inCmt || '').trim();
     if (!f.cat) { toast('Pick a category first.'); return; }
     if (f.cat === 'inactive') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.inDate || '')) { toast('Set the date inactivated.'); return; }
-      if (!cm) { toast('Add the reason comments.'); return; }
-      cat = { category: 'inactive', inactiveOn: f.inDate, reasonComment: cm.slice(0, 200) };
+      if (!String(f.note || '').trim()) { toast('Add the reason.'); return; } // C29: the Note is the reason
+      if (String(f.note).trim().length > 200) { toast('The reason is over 200 characters. Shorten it.'); return; } // C29: the typed note is kept, never cut silently
+      cat = { category: 'inactive', inactiveOn: f.inDate, reasonComment: String(f.note).trim().slice(0, 200) };
     } else cat = { category: f.cat };
-    const line = 'Category: ' + LK_PCATS.find((x) => x[0] === f.cat)[1] + (cat.reasonComment ? ' (' + cat.reasonComment + ')' : ''); // the note keeps it even if an older console ignores the fields
+    const line = 'Category: ' + LK_PCATS.find((x) => x[0] === f.cat)[1]; // the note keeps it even if an older console ignores the fields
     note = note ? note + '\n' + line : line;
   }
+  const lid = getMyLeaderId();
+  if (!lid) { LINK.fdraft = Object.assign({}, f); _lkIamPick(() => { _lkOpenStep(r.rowId); _lkStepSend(); }); return; } // C25: the pick sends it, no second tap; the sheet only reopens to restore the draft
   // admin/oversight: the pick gets the next step (no Elvanto person = Elvanto's usual pick); a changed pick is also saved here.
   // Other logins send no assignTo: the server gives the next step to the current assignee.
   const l = _lkBoss() && r.personId ? _lkPicked(r) : null;
@@ -15121,10 +15225,23 @@ function _lkStepSend() {
   if (LINK.fres) delete LINK.fres[r.rowId];
   LINK.fs = null;
   closeModal();
+  if (!_lkBoss()) (LINK.fgone || (LINK.fgone = {}))[r.rowId] = true; // C23: a leader's row leaves the list at once (the server omits it from now on)
   _lkPush({ kind: 'action', id: _lkUuid(), type: 'completeStep',
     payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId || null, notePrivate: !!f.priv, ...cat, ...(l && l.personId && _lkOffers(r, l.personId) ? { assignTo: l.personId } : {}) },
-    note, leaderId: lid, _f: r.rowId }, true);
+    note, leaderId: lid, _f: r.rowId, _n: r.name }, true);
+  toast(String(r.name || 'Done') + ' done', { dur: 8000, tone: 'ok', action: { label: 'Undo', onclick: '_lkStepUndoToast(' + JSON.stringify(r.rowId) + ')' } }); // IA-6: Undo lasts 8 s
 }
+// The toast's Undo (C23): still on this phone or on the wire = taken back; pending on the server = a cancel; claimed or sent = too late.
+function _lkStepUndoToast(id) {
+  const it = _lkQGet().find((x) => x.kind === 'action' && LK_FLOW_TYPES.includes(x.type) && x.payload && x.payload.rowId === id);
+  if (it && (LINK.inflight || {})[it.id]) { _lkStepUndo(id); return; } // a cancel follows it; the answer brings the row back (or says too late)
+  if (it) { _lkStepUndo(id); if (LINK.fgone) delete LINK.fgone[id]; _lkFlowsDraw(); _lkHomeDraw(); return; }
+  const a = LINK.fres && LINK.fres[id];
+  if (a && a.id && a.status === 'pending') { _lkStepCancel(id); return; }
+  toast('Too late to undo. It is being updated.', 4000);
+}
+// C10: a leader whose Complete the console refused is told only that it is with the admin (neutral, no reason).
+function _lkWithAdmin(a) { if (a && a.type === 'completeStep' && a.status === 'refused' && !_lkBoss()) toast('Done, with admin.', { dur: 5000, tone: 'ok' }); }
 // Still on this phone: removed here (nothing sent).
 function _lkStepUndo(id) {
   const q = _lkQGet();
@@ -15178,6 +15295,7 @@ async function _lkLoadFlows(quiet) {
     });
     LINK.fSteps = (r && r.steps) || [];
     LINK.fLeaders = (r && r.leaders) || []; // 2026-10-24 flows reassign: admin/oversight only
+    LINK.fNeeds = (r && r.needsAdmin) || []; // C11: admin/oversight only (the server sends none to a quad login)
     LINK.flowsAt = Date.now();
     // S5: while the console reads the flows (step n of N), look again in 3 s so the bar moves
     LINK.fProg = (r && r.progress) || null;
@@ -15200,13 +15318,16 @@ async function _lkLoadFlows(quiet) {
     }
     LINK.flows = rows.filter((x) => !gone[x.rowId] || (LINK.fres && LINK.fres[x.rowId] && LINK.fres[x.rowId].status === 'sent'));
     LINK.fErr = null;
+    // C23: the server is the truth again, except for a Complete still on this phone
+    const qd = {}; try { _lkQGet().forEach((it) => { if (it.payload && it.payload.rowId) qd[it.payload.rowId] = true; }); } catch (e) {}
+    Object.keys(LINK.fgone || {}).forEach((k) => { if (!qd[k]) delete LINK.fgone[k]; });
     return true;
   } catch (e) { LINK.fErr = _lkSay(e.message || 'Could not load the flow steps.', "Couldn't load. Try again."); return false; }
 }
 async function renderLinkFlows() {
   if (!LINK.flows) { _lkPaintFlows(); await _lkLoadFlows(); if (S.page !== 'link-flows') return; }
   _lkPaintFlows();
-  if (!LINK.ldrs) API.get('/leaders').then((ls) => { LINK.ldrs = Array.isArray(ls) ? ls : []; if (LINK.fs) _lkStepDraw(); }, () => {});
+  if (!LINK.ldrs) API.get('/leaders').then((ls) => { LINK.ldrs = Array.isArray(ls) ? ls : []; if (LINK.fs) _lkStepDraw(); _lkFlowsDraw(); }, () => {}); // the draw brings "<name> · Not you?"
 }
 // New person: only the host picker's leaders list loads here. The first-timer check-in tick is gone (T11):
 // the student has no Elvanto profile until intake approves, so there is nobody to check in.
@@ -19525,7 +19646,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v213';
+const BUILD = 'ysc-v214';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

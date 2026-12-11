@@ -128,3 +128,11 @@
 - A Decline cannot stop a save the console already holds (`inFlight`); the console refuses a declined row (console lane).
 - Known ceiling: a save or text leased just before a Decline, or a text leased just before 21:30, can still go out minutes later; the phone reports it as already being carried out.
 - Known ceiling: when the console refuses a Decline (a consent row in keepInactive / keepMoved) the app reverts the flag, but saves it already cancelled stay cancelled and must be tapped again.
+
+## Flow steps, lane C (11 Dec 2026, SW `ysc-v214`) — known ceilings
+- An active leader literally named "Unassigned" would read as unassigned (the SPA and the console both use the word).
+- The mid-way do-not-contact cancel runs at roster/flows pushes and at console claims, not the instant the flag changes; until then the waiting Complete is still waiting (the person is already hidden from non-admins).
+- Undo after the console has claimed the Complete is too late: the toast says so and the row stays gone.
+- The 3-day rule for non-flow types (`LINK_CUTOFF_DAYS`) has no new end-to-end test after the 14-day split; the unit and batch tests cover each side.
+- Dismiss, the 14-day Needs admin look-back, the 8 s Undo and the 1,500-character counter are defaults taken without a ruling (spec open points 3-6); change them in one place each if Tom disagrees.
+- Two active leaders with the same folded name: the row counts as unassigned for the filters, both get it under Only mine, line 2 shows the Elvanto name, and Home shows it to neither (accepted ceiling).

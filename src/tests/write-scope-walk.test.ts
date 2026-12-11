@@ -11,14 +11,17 @@ import { seedDemoData } from '../seed';
 import { hashPassword } from '../utils/crypto';
 import type { Route } from '../api/http/types';
 
-type Ids = { student: string; leader: string; group: string; flowRow: string; flowPerson: string; prayer: string; notice: string; user: string };
+type Ids = { student: string; leader: string; group: string; flowRow: string; flowPerson: string; refusedAct: string; prayer: string; notice: string; user: string };
 type Call = { path: string; body?: unknown };
 const X = '00000000-0000-4000-8000-00000000dead'; // an id nothing has
 const at = (path: string, body: unknown = {}) => (): Call => ({ path, body });
 // R3: a two-row flow mirror (junior-guy and senior-girl rows) seeded in beforeAll, as link.quad-oversight.test.ts does.
 const wu = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const FLOW = wu(7501), STEP = wu(7502), ROW_JB = wu(7503), ROW_SG = wu(7504), P_JB = wu(7101), P_SG = wu(7102), G_X = wu(7401);
+const FLOW = wu(7501), STEP = wu(7502), ROW_JB = wu(7503), ROW_SG = wu(7504), ROW_JB2 = wu(7505), ACT_JB = wu(7701), ACT_SG = wu(7702), P_JB = wu(7101), P_SG = wu(7102), G_X = wu(7401);
 let JAMES_ID = '';
+/** Fix 9: each in-scope /link/batch login gets its own junior-guy row (a shared row meets the first login's hold). */
+const JB_POOL = Array.from({ length: 12 }, (_, i) => wu(7800 + i));
+let jbNext = 0;
 
 export const WALK: Record<string, (ids: Ids) => Call> = {
   // ----- target: the write guard -----
@@ -49,6 +52,7 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'POST /link/batch': (i) => ({ path: '/link/batch', body: { items: [{ kind: 'action', id: randomUUID(), type: 'completeStep', leaderId: JAMES_ID,
     payload: { rowId: i.flowRow, flowId: FLOW, stepId: STEP, personId: i.flowPerson, notePrivate: false } }] } }),
   'POST /link/flows/assign': (i) => ({ path: '/link/flows/assign', body: { flowId: FLOW, personId: i.flowPerson, leaderId: i.leader } }),
+  'POST /link/flows/dismiss': (i) => ({ path: '/link/flows/dismiss', body: { id: i.refusedAct } }), // C11: a real refused Complete (senior girl out of scope, junior guy in)
   'POST /auth/logout': at('/auth/logout'),
   // ----- role -----
   'POST /bus/google-check': at('/bus/google-check'), 'PATCH /settings': at('/settings'), 'POST /settings/elvanto-check': at('/settings/elvanto-check'),
@@ -133,10 +137,11 @@ describe('T13 write walk', () => {
     const p = await call('POST', '/prayers', 'admin', { studentId: s.json.id, text: 'Sample' });
     const n = await call('POST', '/notices', 'admin', { title: 't', body: 'b', recipients: [senior ? 'g1012' : 'b79'] });
     expect([p.json?.id, n.json?.id].every(Boolean), `fresh ${p.status} ${n.status}`).toBe(true);
-    return { student: s.json.id, leader: l.json.id, group: X, flowRow: senior ? ROW_SG : ROW_JB, flowPerson: senior ? P_SG : P_JB, prayer: p.json.id, notice: n.json.id, user: senior ? SENIORGIRLS : JUNIORGUYS_USER };
+    return { student: s.json.id, leader: l.json.id, group: X, flowRow: senior ? ROW_SG : ROW_JB, flowPerson: senior ? P_SG : P_JB, refusedAct: senior ? ACT_SG : ACT_JB, prayer: p.json.id, notice: n.json.id, user: senior ? SENIORGIRLS : JUNIORGUYS_USER };
   };
   const cohortBody = (senior: boolean) => ({ firstName: 'Sample', lastName: 'Dummyton', grade: senior ? 11 : 8, gender: senior ? 'female' : 'male' });
   const send = async (r: Route, who: Login, ids: Ids, senior: boolean) => {
+    if (key(r) === 'POST /link/batch' && !senior) ids = { ...ids, flowRow: JB_POOL[jbNext++]! }; // fix 9: a fresh row per in-scope login
     const cl = WALK[key(r)]!(ids);
     return call(r.method, cl.path, who, r.path === '/students' && r.method === 'POST' ? cohortBody(senior) : cl.body);
   };
@@ -161,11 +166,22 @@ describe('T13 write walk', () => {
     const row = (rowId: string, personId: string, grade: number, gender: string) => ({ rowId, flowId: FLOW, flowName: 'Youth - Follow up', stepId: STEP,
       stepName: 'Call them', stepOrder: 3, personId, name: 'Sample Dummyton', due: '2026-12-20', assignedTo: '', grade, gender, mobile: '0400000000',
       mobileIsParent: false, consent: 'ok' });
-    await c.repos.link.replaceMirror('flows', [row(ROW_JB, P_JB, 8, 'male'), row(ROW_SG, P_SG, 11, 'female')] as never, meta);
+    await c.repos.link.replaceMirror('flows', [row(ROW_JB, P_JB, 8, 'male'), row(ROW_JB2, P_JB, 8, 'male'), row(ROW_SG, P_SG, 11, 'female'),
+      ...JB_POOL.map((id) => row(id, P_JB, 8, 'male'))] as never, meta);
     const live = 'live' as const;
     await c.repos.link.claim({ console: { consoleId: meta.consoleId, label: 'PC', contractVersion: 1, consoleVersion: '1', inWindow: true, pollSeconds: 60,
       capabilities: { checkIn: live, checkOut: live, submitReport: live, editReport: live, completeStep: live, firstTimerCheckIn: live,
         addGroupMember: live, removeGroupMember: live }, linkRev: 21 }, max: 0, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 } as never);
+    // fix 9: two refused Completes (one per cohort) so the dismiss walk proves scope with a real id
+    const today = new Date().toISOString().slice(0, 10);
+    for (const [id, rowId, personId] of [[ACT_JB, ROW_JB2, P_JB], [ACT_SG, ROW_SG, P_SG]] as const) {
+      await c.repos.link.insertAction({ id, type: 'completeStep', payload: { rowId, flowId: FLOW, stepId: STEP, personId, notePrivate: false }, note: null,
+        dedupeKey: `walk:${id}`, serviceDate: today, studentId: null, personId, createdBy: wu(7700), leaderId: null, leaderName: 'Sample' } as never);
+    }
+    await c.repos.link.claim({ console: { consoleId: meta.consoleId, label: 'PC', contractVersion: 1, consoleVersion: '1', inWindow: true, pollSeconds: 60,
+      capabilities: { completeStep: live }, linkRev: 21 }, max: 10, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 } as never);
+    await c.services.sync.result({ contractVersion: 1, consoleId: meta.consoleId,
+      results: [ACT_JB, ACT_SG].map((id) => ({ id, outcome: 'refused', reason: 'step-moved' })) } as never);
     const users = await c.repos.users.findAll();
     SENIORGIRLS = users.find((u) => u.email === 'seniorgirls')!.id;
     JUNIORGUYS_USER = users.find((u) => u.email === 'juniorguys')!.id;
@@ -240,7 +256,8 @@ describe('T13 write walk', () => {
         const res = await send(r, who, await inIds(who), false);
         if (fiveXX(r, res)) bad.push(`${key(r)} in ${who} ${res.status}`);
         // R3: the same item on the junior-guy row is not refused for a login that sees that row (so the refusal above is scope)
-        if (key(r) === 'POST /link/batch' && who !== 'junior' && res.json?.results?.[0]?.outcome === 'refused') bad.push(`${key(r)} in ${who} refused`);
+        // fix 9: each login has its own row, so a refusal here is scope, not a hold (LINK_ALREADY_DONE no longer excused)
+        if (key(r) === 'POST /link/batch' && who !== 'junior' && res.json?.results?.[0]?.outcome === 'refused') bad.push(`${key(r)} in ${who} refused ${res.json.results[0].code}`);
         const mustPass = r.path.startsWith('/prayers/') || (key(r) === 'DELETE /notices/:id' && who !== 'juniorguys' && who !== 'junior');
         if (mustPass && res.status >= 400) bad.push(`${key(r)} in ${who} refused ${res.status} ${res.code}`);
       }

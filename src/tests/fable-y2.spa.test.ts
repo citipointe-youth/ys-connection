@@ -394,7 +394,7 @@ describe('Y3-5 the dead newYouthForms fallback is gone from the SPA', () => {
 
 describe('C1-3 the leader line for a refused saved-before', () => {
   it('_lkStatusText says to check in Elvanto', () => {
-    const f = withStubs(['_lkStatusText', '_lkTellAdmin'], { LK_OFFLINE_MS: 900000, _lkSay: (b: string) => b });
+    const f = withStubs(['_lkStatusText', '_lkTellAdmin'], { LK_OFFLINE_MS: 900000, _lkSay: (b: string) => b, _lkBoss: () => true });
     expect(f._lkStatusText({ status: 'refused', type: 'completeStep', reason: 'saved-before' })).toBe('Saved before but not showing in Elvanto. Check in Elvanto.');
   });
 });
