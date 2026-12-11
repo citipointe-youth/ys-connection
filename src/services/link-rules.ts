@@ -668,19 +668,17 @@ export const FLOW_KEEP_DAYS = 14;
 export const DNC_CANCEL = 'cancelled-by:dnc';
 /**
  * The hold on one flow row, from its actions (any types; only completeStep counts), newest first wins.
- * updating = a Complete is waiting, or sent and no flows push since; withAdmin = refused (or cancelled by DNC) and not dismissed;
- * dismissed = the same after the admin's Dismiss, until the next flows push; null = free. `dismissedAt` = the dismissal of THAT newest row.
+ * updating = a Complete is waiting, or sent and no flows push since; withAdmin = refused, until the next flows push after its dismissal;
+ * null = free. `dismissedAt` = the newest dismissal among the row's actions at or after that Complete. A Complete cancelled by DNC is
+ * not a hold (dncHide hides the row while DNC; once lifted the row is free again; only Needs admin keeps the item).
  */
 export function flowHold(actions: Pick<OutboxRow, 'type' | 'status' | 'detail' | 'resultAt' | 'createdAt'>[],
-  dismissedAt: string | null, pushAt: string | null): 'updating' | 'withAdmin' | 'dismissed' | null {
+  dismissedAt: string | null, pushAt: string | null): 'updating' | 'withAdmin' | null {
   const n = actions.filter((a) => a.type === 'completeStep').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   if (!n) return null;
   const pushedAfter = (t: string | null) => !!pushAt && !!t && Date.parse(pushAt) >= Date.parse(t);
   if (n.status === 'pending' || n.status === 'claimed' || n.status === 'unclear') return 'updating';
   if (n.status === 'sent') return pushedAfter(n.resultAt) ? null : 'updating';
-  if (n.status === 'refused' || (n.status === 'cancelled' && n.detail === DNC_CANCEL)) {
-    if (!dismissedAt) return 'withAdmin';
-    return pushedAfter(dismissedAt) ? null : 'dismissed';
-  }
+  if (n.status === 'refused') return dismissedAt && pushedAfter(dismissedAt) ? null : 'withAdmin';
   return null;
 }

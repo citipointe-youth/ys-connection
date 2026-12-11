@@ -639,15 +639,23 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   }
   /** The newest Complete among a row's actions (the one flowHold looks at). */
   const newestComplete = (acts: OutboxRow[]) => acts.filter((a) => a.type === 'completeStep').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  /** The newest dismissal among a row's actions made at or after its newest Complete (a dismissed Remove ends the hold too). */
+  const dismissedAtOf = (acts: OutboxRow[], n: OutboxRow, dismissed: Map<string, string>) =>
+    acts.filter((a) => a.createdAt >= n.createdAt).map((a) => dismissed.get(a.id) ?? '').sort().pop() || null;
   /** C15/C16: one row's hold, read fresh (a batch may have just queued a Complete). */
   async function rowHold(c: Ctx, rowId: string) {
-    const acts = (await d.link.listActions({ types: ['completeStep'], serviceDateFrom: addDays(c.today, -FLOW_KEEP_DAYS) }))
+    const acts = (await d.link.listActions({ types: FLOW_ROW_TYPES, serviceDateFrom: addDays(c.today, -FLOW_KEEP_DAYS) }))
       .filter((r) => (r.payload as { rowId?: string }).rowId === rowId);
     const n = newestComplete(acts);
     if (!n) return null;
-    return flowHold(acts, n.status === 'refused' || n.status === 'cancelled' ? (await dismissals(c)).get(n.id) ?? null : null, takenAt(await c.mirror(), 'flows'));
+    return flowHold(acts, n.status === 'refused' ? dismissedAtOf(acts, n, await dismissals(c)) : null, takenAt(await c.mirror(), 'flows'));
   }
 
+  /** C18: a flow row no longer in the mirror: is its person DO NOT CONTACT (roster flag, or the student's dnc id)? */
+  async function rowGoneDnc(c: Ctx, personId?: string): Promise<boolean> {
+    const r = personId ? (await c.roster()).find((y) => y.personId === personId) : undefined;
+    return !!r && (isDnc(r.consent) || !!(r.studentId && (await d.dnc?.ids?.())?.has(r.studentId)));
+  }
   /** C11: the newest flow action of a row, refused (or a Complete cancelled by DNC) and not dismissed. */
   const needsAdminOf = (acts: OutboxRow[], dismissed: Map<string, string>) => {
     const n = [...acts].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -885,9 +893,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         throw new ForbiddenError('This person is not one of yours.');
       }
       // C16: a row whose Complete is waiting, sent and not yet refreshed (or with the admin, for a non-admin) is done: a second one is refused.
-      if (it.type === 'completeStep') {
+      if (it.type === 'completeStep' || it.type === 'removeFromFlowStep') {
         const h = await rowHold(c, row.rowId);
-        if (h === 'updating' || (h && !isAdminRole(c.actor))) throw new LinkAlreadyDone();
+        if (h === 'updating' || (it.type === 'completeStep' && h && !isAdminRole(c.actor))) throw new LinkAlreadyDone();
       }
       // Rev 6: one open flow-row action per row (a Complete and a Remove would race in Elvanto).
       const other = it.type === 'completeStep' ? 'removeFromFlowStep' : 'completeStep';
@@ -1418,8 +1426,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       }
       const holdOf = (rowId: string) => {
         const acts = byRow.get(rowId) ?? [], n = newestComplete(acts);
-        const h = n ? flowHold(acts, dismissed.get(n.id) ?? null, flowsAt) : null;
-        return h === 'dismissed' ? 'withAdmin' as const : h;
+        return n ? flowHold(acts, dismissedAtOf(acts, n, dismissed), flowsAt) : null;
       };
       const rows = flows.filter((f) => flowRowVisible(actor, f, byId, c.structure, c.settings.ministryConfig.modules.flowHiddenStep) && !hide(f))
         .filter((f) => isAdmin || !holdOf(f.rowId)) // C10/C15: a quad login never gets an updating or with-admin row
@@ -1442,7 +1449,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         });
       // T12: the pushed list (empty steps included); an older console sends none, so the rows' steps. Admin: every step (the picker).
       // r30 (rev 21): a known offered (non-empty) goes to admin/oversight only, for the picker; a leader's assignTo is server-set.
-      const steps = new Map((pushed ?? flows).map((f) => { const o = (f as LinkFlowStep).offered, ad = (f as LinkFlowStep).admins; return [f.stepId, { flowId: f.flowId, flowName: f.flowName,
+      const steps = new Map((pushed ?? flows.filter((f) => !hide(f))).map((f) => { const o = (f as LinkFlowStep).offered, ad = (f as LinkFlowStep).admins; return [f.stepId, { flowId: f.flowId, flowName: f.flowName,
         stepId: f.stepId, stepName: f.stepName, stepOrder: f.stepOrder, ...(o?.length && isAdminRole(actor) ? { offered: o } : {}),
         ...(ad?.length && isAdminRole(actor) ? { admins: ad } : {}) }]; })); // rev 22: admins, the same way
       const hidden = c.settings.ministryConfig.modules.flowHiddenStep;
@@ -1599,8 +1606,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const inScope = async (r: OutboxRow): Promise<boolean> => {
         // C18: a flow row of a DO NOT CONTACT person is admin's alone, so oversight neither counts nor names it.
         if ((TONIGHT_TYPES.flows as readonly ActionType[]).includes(r.type)) {
-          const f = (await c.flows()).find((y) => y.rowId === (r.payload as { rowId?: string }).rowId);
-          if (f && hide(f)) return false;
+          const rid = (r.payload as { rowId?: string; personId?: string });
+          const f = (await c.flows()).find((y) => y.rowId === rid.rowId);
+          if (f ? hide(f) : actor.role !== 'admin' && await rowGoneDnc(c, rid.personId)) return false; // a row that left the mirror: test the person
         }
         if (all) return true;
         const p = r.payload as { personId?: string; groupId?: string; rowId?: string };
