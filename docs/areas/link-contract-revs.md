@@ -73,3 +73,6 @@ Intake/consent rows may carry `stuck` (step keys, max 20); `intakeSave` / `conse
 
 ## 2026-12-11: consent fixes (SW `ysc-v213`, no migration)
 No rev change. The claim's `hold` (parent texts held 21:30 to 07:00 site time) is server-internal between `sync.service` and the link repo; the capabilities a console sends are stored unchanged. B1 Decline `cancelled` / `inFlight` are on the phone batch result only. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12.
+
+## 2026-12-11: flow steps, lane C (SW `ysc-v214`, no migration)
+No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and optional on the phone-bound API only: `GET /link/flows` rows gain `hold` (`updating` | `withAdmin`, oversight/admin) and the reply gains `needsAdmin`; new `POST /link/flows/dismiss`; new error code `LINK_ALREADY_DONE` (409) on a phone batch item. Flow actions wait 14 days instead of 3 (YS and console, either order works: an old console refuses at 3 days). The console account marker "You" is pushed as `Unassigned` (push schema unchanged; YS reads both). Ship YS first, then the console.
