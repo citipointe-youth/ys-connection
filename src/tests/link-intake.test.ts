@@ -967,6 +967,30 @@ describe('B1: Decline cancels waiting work', () => {
     await h.link.applyResults(CONSOLE, [{ id: s.id, outcome: 'sent', sentLogKey: 'k' }], NOW);
     expect(await status(h, s.id)).toBe('sent');
   });
+  // IA-2: a consent Decline also cancels that person's waiting form approve and form fix (keyed by the payload's personId).
+  const formRow = (h: Hx, type: 'consentApprove' | 'consentFix', personId: string | null, decision = 'approve') => {
+    const sub = nid(), payload = type === 'consentFix' ? { personId, subId: sub } : { subId: sub, block: 0, personId, decision };
+    return h.link.insertAction({ id: nid(), type, payload, note: null, dedupeKey: dedupeKey(type, payload), serviceDate: DATE, studentId: null, personId,
+      createdBy: ADMIN_ID, leaderId: null, leaderName: null } as never);
+  };
+  it('IA-2: a consent Decline cancels that person\'s pending approve and fix; another person, an unlinked approve and an intake Decline leave them', async () => {
+    const h = await setup();
+    const a = await formRow(h, 'consentApprove', P_STU), f = await formRow(h, 'consentFix', P_STU);
+    const other = await formRow(h, 'consentApprove', u(77)), unl = await formRow(h, 'consentApprove', null, 'decline');
+    expect(await one(h, act('intakeMark', markP({ mark: 'decline' })))).toMatchObject({ cancelled: 0 }); // the intake row of another key: nothing
+    expect([await status(h, a.id), await status(h, f.id)]).toEqual(['pending', 'pending']);
+    expect(await one(h, act('intakeMark', markP({ mode: 'consent', row: P_STU })))).toMatchObject({ cancelled: 2, inFlight: 0 });
+    expect([await status(h, a.id), await status(h, f.id), await status(h, other.id), await status(h, unl.id)]).toEqual(['cancelled', 'cancelled', 'pending', 'pending']);
+  });
+  it('IA-2: a claimed approve is counted inFlight, not cancelled', async () => {
+    const h = await setup();
+    const a = await formRow(h, 'consentApprove', P_STU);
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60,
+      capabilities: { ...BASE_CAPS, consentApprove: 'live', intakeMark: 'live' }, linkRev: 28 }, max: 9, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    expect(await status(h, a.id)).toBe('claimed');
+    expect(await one(h, act('intakeMark', markP({ mode: 'consent', row: P_STU })))).toMatchObject({ cancelled: 0, inFlight: 1 });
+    expect(await status(h, a.id)).toBe('claimed');
+  });
   it('fix 1: cancelWaiting failed half-way, the console answered the mark, the same-id retry cancels the rest', async () => {
     const h = await setup();
     const s1 = await one(h, act('intakeSave', saveP())), t1 = await one(h, act('intakeText', textP()));
