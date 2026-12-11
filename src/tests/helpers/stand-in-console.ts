@@ -21,6 +21,8 @@ export function standInConsole(base: string, token: string, caps: Record<string,
     /** An answer for one claimed action: 'sent' with one confirmed step. */
     sent: (id: string, key: string) => post('/sync/result', { contractVersion: 1, consoleId: CONSOLE_ID, results: [{ id, outcome: 'sent', sentLogKey: key,
       steps: [{ key, action: 'approveNew', role: 'student', outcome: 'confirmed', at: new Date().toISOString() }], stop: { code: 'finished', text: 'Done.' } }] }),
+    /** An intakeMark answer as the real console gives it: a local mark, so 'already', no steps (console ys-intake.js). */
+    already: (id: string) => post('/sync/result', { contractVersion: 1, consoleId: CONSOLE_ID, results: [{ id, outcome: 'already' }] }),
     texts: async (): Promise<{ row: string; ymd: string }[]> => (await post('/sync/texts', { contractVersion: 1, consoleId: CONSOLE_ID })).texts,
   };
 }

@@ -98,7 +98,8 @@ describe('Friday chain: intake save, parent text, quiet hours, Decline, step 0 (
     expect(await statusOf('C', 'intakeSave')).toEqual(['sent']);
     const marks = await con.claim(); // the console mirrors the two Declines; B's cancelled save and text never reach it, A's text is still held
     expect(marks.map((g) => g.type)).toEqual(['intakeMark', 'intakeMark']);
-    for (const m of marks) await con.sent(m.id, 'mark:' + m.id);
+    for (const m of marks) await con.already(m.id);
+    expect(await statusOf('B', 'intakeMark')).toEqual(['sent']); // answered, as the real console does
   });
 
   it('4. 07:05 next morning: the held text is handed out, answered, and listed in /sync/texts (B and C have none)', async () => {
