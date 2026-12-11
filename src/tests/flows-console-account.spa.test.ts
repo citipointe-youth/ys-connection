@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { loadFns } from './helpers/extract-fn';
 import { PAYLOAD_SCHEMAS } from '../core/link-contract';
 
-const NAMES = ['_lkWho', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkFlowVisible', '_lkFqHit', '_lkFqGet', '_lkFfGet', '_lkFlowShown', '_lkFlowBucket', '_lkMinePick', '_lkCatStep', '_lkCatHtml', '_lkFfHtml'];
+const NAMES = ['_lkWho', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkFlowVisible', '_lkFqHit', '_lkFqGet', '_lkFfGet', '_lkFlowShown', '_lkFlowBucket', '_lkMinePick', '_lkCatStep', '_lkCatHtml', '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason'];
 const PRELUDE = `
   var STORE = { yap_leader_id: 'L1' }, SS = {}, ROLE = 'admin';
   var localStorage = { getItem: (k) => (STORE[k] == null ? null : STORE[k]), setItem: (k, v) => { STORE[k] = String(v); } };
@@ -13,27 +13,27 @@ const PRELUDE = `
   const LK_FF = [['jg', 'Junior Guys', 'boy'], ['jf', 'Junior Girls', 'girl'], ['sg', 'Senior Guys', 'boy'], ['sf', 'Senior Girls', 'girl']];
   function _lkBoss() { return true; } function gradeBands() { return { junior: [7, 8, 9], senior: [10, 11, 12] }; }
   function _lkHubOwned() { return false; } function _lkToday() { return '2026-11-16'; } function _lkFlowsDraw() {}
-  function esc(v) { return String(v == null ? '' : v); } function _lkIamPick() {}
+  function esc(v) { return String(v == null ? '' : v); } function _lkIamPick() {} function _lkMyName() { return ''; } function getMyLeaderId() { return localStorage.getItem('yap_leader_id'); }
 `;
 const f = loadFns(NAMES, PRELUDE, [...NAMES, 'LINK']);
 const row = (o: any) => ({ rowId: 'r', name: 'Amy Sample', grade: 8, gender: 'male', stepName: 'Step 1', personId: 'p', ...o });
 
-describe('flows: Console account label, Only mine, not-in-Elvanto list', () => {
-  it('Elvanto\'s "You" reads Console account; real names are untouched', () => {
-    expect(f._lkWho(row({ assignedTo: 'You' }))).toBe('Console account');
-    expect(f._lkWho(row({ assignedTo: ' you ' }))).toBe('Console account');
+describe('flows: console account reads Unassigned (C36), Only mine, not-in-Elvanto list', () => {
+  it("Elvanto's \"You\" reads Unassigned; real names are untouched", () => {
+    expect(f._lkWho(row({ assignedTo: 'You' }))).toBe('Unassigned');
+    expect(f._lkWho(row({ assignedTo: ' you ' }))).toBe('Unassigned');
     expect(f._lkWho(row({ assignedLeaderName: 'Cody Sample', assignedTo: 'You' }))).toBe('Cody Sample');
     expect(f._lkWho(row({ assignedTo: 'Gina Example' }))).toBe('Gina Example');
   });
-  it('searching "console" finds a "You" row', () => {
-    expect(f._lkFqHit(row({ assignedTo: 'You' }), 'console')).toBe(true);
+  it('searching "unassigned" finds a "You" row; "you" does not', () => {
+    expect(f._lkFqHit(row({ assignedTo: 'You' }), 'unassigned')).toBe(true);
     expect(f._lkFqHit(row({ assignedTo: 'You' }), 'you')).toBe(false);
   });
   it('Only mine keeps rows whose current leader is "I am"', () => {
     f.LINK.flows = [row({ rowId: 'a', currentLeaderId: 'L1' }), row({ rowId: 'b', currentLeaderId: 'L2' }), row({ rowId: 'c', currentLeaderId: null })];
-    f.LINK.fm = true;
+    f.LINK.fm = 'mine';
     expect(f._lkFlowVisible().map((r: any) => r.rowId)).toEqual(['a']);
-    f.LINK.fm = false;
+    f.LINK.fm = 'all';
     expect(f._lkFlowVisible()).toHaveLength(3);
   });
   it('lists rows assigned to a leader Elvanto cannot give them to', () => {

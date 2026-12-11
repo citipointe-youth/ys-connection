@@ -6,7 +6,7 @@ import { ACTION_TYPES } from '../core/link-contract';
 
 const NAMES = ['_lkFlowBucket', '_lkFlowShown', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkDay', 'fmtDay', '_lkFlowFree', '_lkFlowAct', '_lkCap', '_lkCapOff', '_lkCanComplete', '_lkHubOwned',
   '_lkTickable', '_lkSelIds', '_lkTextHref', '_lkSmsHref', '_lkFirstName', '_lkOfflineSince', 'dncChip', 'dncBanner', '_lkFfGet',
-  '_lkFfHtml', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkStatusText', '_lkTellAdmin', '_lkFlowTypes',
+  '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkStatusText', '_lkTellAdmin', '_lkFlowTypes',
   '_lkMemOff', '_lkCanRemove', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit'];
 const PRELUDE = `
   var STORE = {}, THROW = false, ROLE = 'admin', QUEUE = [], HUB = false;
@@ -22,6 +22,7 @@ const PRELUDE = `
   const LK_FF = [['jg', 'Junior Guys', 'boy'], ['jf', 'Junior Girls', 'girl'], ['sg', 'Senior Guys', 'boy'], ['sf', 'Senior Girls', 'girl']];
   const LK_OFFLINE_MS = 15 * 60000;
   function _lkQGet() { return QUEUE.slice(); }
+  function getMyLeaderId() { return null; } function _lkMyName() { return ''; } function _lkIamPick() {}
   function _lkBoss() { return ROLE === 'admin' || ROLE === 'oversight'; }
   function _juniorMin() { return 7; } function gradeBands() { return { junior: [7, 8, 9], senior: [10, 11, 12] }; }
   function _lkToday() { return '2026-10-15'; }
@@ -132,11 +133,12 @@ describe('Flow steps: quad dropdown + name search', () => {
     L.fq = 'lee'; f._lkFfPick('sf'); expect(ids()).toEqual(['sf1']);
     L.fq = 'amy cody'; expect(ids()).toEqual([]);
   });
-  it('the search is kept for the session (sessionStorage) and redraws; leaders get no search', () => {
+  it('the search is kept for the session (sessionStorage) and redraws; quad logins search too (C5) but get no quad dropdown', () => {
     reset(); L.flows = rows();
     f._lkFqSet('Gina');
     L.fq = undefined; expect(f._lkFqGet()).toBe('Gina');
-    f.set({ role: 'quad' }); expect(f._lkFlowVisible()).toHaveLength(4);
+    f.set({ role: 'quad' }); expect(f._lkFlowVisible()).toHaveLength(2);
+    expect(f._lkFfHtml([])).toContain('type="search"'); expect(f._lkFfHtml([])).not.toContain('aria-label="Quad"');
   });
   it('selection: ticks survive a filter change; bulk acts on ticked AND shown rows; the bar says how many ticks are hidden', () => {
     reset(); L.flows = rows(); L.fsel = { jg1: true, jg2: true, sf1: true };
@@ -215,7 +217,7 @@ describe('R4 bulk selection: DNC, consent-blocked, busy and hidden rows are neve
     const h = f._lkFlowsHtml();
     expect(h).toContain('1 selected');
     expect(h).toContain('Complete 1');
-    expect(h).toContain('Select all shown here (2 of 3 - the rest are Do Not Contact');
+    expect(h).toContain('Select all (2 of 3)');
     expect(h).not.toContain("_lkSel('g'"); // filtered out: not on the screen at all
     expect(h).not.toContain("_lkSel('c'"); // DNC: no tick box
   });
@@ -225,7 +227,7 @@ describe('L5 flow rows', () => {
   it('select-all says how many of the step it covers; equal counts stay plain', () => {
     reset();
     L.flows = [R({ rowId: 'a' }), R({ rowId: 'b' })];
-    expect(f._lkFlowsHtml()).toContain('Select all shown here (2)</label>');
+    expect(f._lkFlowsHtml()).toContain('Select all (2 of 2)</label>');
   });
   it('two same-name rows in one step are both marked', () => {
     reset();
