@@ -1,73 +1,77 @@
-# SHIP-READY: Leaders Discipleship round (8 Dec 2026)
+# SHIP-READY: flows / consent hub / console move round (11 Dec 2026)
 
-Branch `feat/leaders-disc` (worktree `C:\Users\ThomasPC\wt\ys-disc`). Ship: `bash scripts/ship.sh feat/leaders-disc` (Thomas ships; not run by Claude). SW `ysc-v206`, migration **`0071_lifegroup_leader_attendance`** (adds one table; `LATEST_MIGRATION` 0071).
-**Snapshot prod first** (the migration adds a table).
-**Rollback:** Vercel Instant Rollback to the build of master `0dfb8a32` (ysc-v205), then promote by hand (auto-promote stops after a rollback). The new table is additive and is simply left unused.
-
-## What ships
-- **ID Checks renamed Leaders Discipleship** (More menu, Setup toggle), with three tabs and a Jnr/Snr group bar (`All · Jnr Girls · Jnr Guys · Snr Girls · Snr Guys`; a quad oversight login sees only its own group).
-- **ID Checks tab:** every in-scope active leader (not only ticked ones) with group pill, oversight initials chips, status, last check and due date. Notes stay tick-only: an unticked row is locked (admin: "Tick yourself in Assign leaders").
-- **Leaders Gifts tab:** the final 20 gifts (5 LOVE, 5 WORD, 9 POWER, 1 OTHER). The check editor gains a GIFTS section with gift pickers (primary, secondary, seeking). The matrix has full rotated headers and plain zeros in the Held row. `GET /id-checks/gifts` is the one non-ticked decrypt: scope first, picks only, never notes.
-- **Lifegroups tab:** leader attendance per lifegroup for This term / Last term, Overall, a "missed last N" flag at 3+, Jnr/Snr visitors. The group import now keeps the "(leader)" rows' weekly marks in the new table ('-' = not on the roll, skipped).
-- **D6:** quad oversight scope is strict (gender + bracket) on the three new routes under every gender policy. **D8:** a leader tagged only in a Junior/Senior-named group gets that bracket's grades from the import.
-- New routes (GET, oversight + admin, module on): `/id-checks/overview`, `/id-checks/gifts`, `/id-checks/lifegroups`.
-
-## Gates (once, after the final merge)
-- Full gate: tsc 0, vitest all pass, SPA syntax ok at the final commit (counts in STATUS.md).
-- Lane reviews: A + Task 0 deep Opus (0B/2S/8N, fixed), B deep Sonnet (0B/2S/6N, fixed). Spec §10 a-g tests present and passing.
-- `/code-review high`: 1 important fixed (D8 leader grades from bracket-named groups), 5 nits fixed.
-- Thermonuclear 0M/5S/8N and ponytail (10 items, about -39 lines): applied, except the LATER list in `docs/areas/open-items.md`.
-- PII scan: no real data; flagged fictional first names and two test notes replaced.
-- Screenshots at 390/430/820/1280 as admin and quad oversight: no sideways page scroll, matrices scroll inside their box, lint 0 after fixes.
-- Impeccable 2M/9S/6N: both Musts and most Shoulds fixed; the rest LATER in open-items.
-
-## Prod data (count-only, 8 Dec)
-2026 group report: 50 distinct leaders tagged "(leader)", 2 in groups of both brackets (visitors will show, rarely); 2 of 19 groups are Junior/Senior-named with no grade (D8).
-
-## After the push
-1. Build log shows `Database up to date`; `/sw.js` line 1 = `ysc-v206`; `/health` `schema.current` = 0071.
-2. `curl` `GET /id-checks/overview`, `/id-checks/gifts`, `/id-checks/lifegroups` -> JSON 401.
-
-## First checks after the next lifegroup import
-- `lifegroup_leader_attendance` has rows (count-only query) and the Lifegroups tab shows This term with leaders and plausible x/y cells.
-- The leaders of the two Junior/Senior-named groups now show a group pill on the ID Checks tab.
-- A quad oversight login sees only its group on all three tabs.
-
-## Owed
-- Phone look in Safari: Lifegroups header two-line clamp (`.ic-lgh`), the three tabs, the gift picker.
-
----
-
-# SHIP-READY: Bus simplify round (8 Dec 2026)
-
-Branch `feat/bus-simplify`. Ship: `bash scripts/ship.sh feat/bus-simplify`. SW `ysc-v205`, no migration (latest stays `0070`).
-**Rollback:** Vercel Instant Rollback to the build of master `5dbad179` (ysc-v204), then promote by hand (auto-promote stops after a rollback). No data change to undo.
+Branch `fcm/round`. Ship: `bash scripts/ship.sh fcm/round` (run by the orchestrator under the round brief). SW `ysc-v214`. No migration (latest stays 0073), no `LINK_REV` bump (32), one new route `POST /link/flows/dismiss`.
+**Rollback:** Vercel Instant Rollback to the build of master `58da4294` (ysc-v212), then promote by hand (auto-promote stops after a rollback). Nothing to undo in the database.
+Console half of the round: its own `SHIP-READY.md` (console repo). Ship YS first.
 
 ## What ships
-- **Bus strip-back (design §1-9, variant B):** Board + My car only. Every login gets every Bus operational action, and the coordinator role is gone. Past, Forms and Bus settings stay oversight + admin. Carry-over placement, Fill empty seats (count, Undo), Suggest moves, Log a lift (past day), and the lift prompt with address confirm. Charter bus is a module switch, default off. Unmatched forms moved to Admin. Old `/bus/*` routes are kept for cached v204 phones until round 2.
-- **Accounts:** the Retired group is folded (§10).
-- **Check-in account (§11):** new `checkin` role, created by admin in Accounts. It is server-fenced by the route allowlist, signs in on youth nights from 4 pm only, the token ends at midnight, there is no self password change, and the door name is the audit label.
-- **Privacy:** street and phone appear only in My car (own car) and the single-student address confirm. Accepted risks Q1, Q2, COMP-5 and A1-M10 are in `docs/areas/security.md`.
 
-## Gates (once, after the final merge)
-- Full gate: tsc 0, vitest all pass, SPA syntax ok (6459 pass / 13 skip at b4661050).
-- `/code-review high`: 5 Important fixed (door login leaked device list; Fill undo reverted addresses; hidden bus in Suggest/map; Log a lift dropped co-leaders; lift could default to a bus drop-off row). The Opus re-check of the fixes is clean.
-- Thermonuclear: 5 MUST fixed (dead coordinator tier deleted, `isDoor()` in access-control, two renames). LATER items are in open-items.
-- Ponytail: net -16 lines, parked as LATER.
-- PII scan: PASS on both data at rest and responses.
-- Screenshots: 138 shots at 390/430/820/1280 plus the door login on a phone; lint 0 on the stock run. F1 (toast covered the door address sheet) is fixed; the rest are LATER.
-- Impeccable: 2 MUST fixed (car picker names ran together; sheet button row unstyled). 8 LATER in open-items.
+**Consent hub (lane B)**
+- B1 Decline cancels that person's waiting saves and parent texts; the toast says how many were cancelled, or that one is already being sent. IA-2: also the waiting form approve / form fix.
+- B2 Step 0 of last year's New People flow is a consent step too, until it is empty.
+- B3 Parent texts are held 21:30 to 07:00 site time (the console's claim does not get them).
+- B5 A Decline on an unmatched form is kept by the app (14 days, then the console's own mark).
+- B6 Decline confirm wording. B8 doc says 10 min. B7 one joined Friday-chain test (phone API, server, stand-in console).
 
-## Prod check before ship (count-only, 8 Dec)
-`busCharter` is unset (= off). There is 1 fleet bus, on every recent run including Fri 11 Dec, and **0 students have ever been seated on it**. Hiding it moves nobody. Turn Charter bus on in Youth Setup > Modules only if you want the bus back.
+**Flow steps (lane C)**
+- Quad logins with "I am": Only mine (on by default), "<leader> · Not you?", search, grade chips; unassigned people in the quad stay listed and read "Unassigned" (IA-1: the console's own Elvanto login counts as unassigned).
+- "Mine" = app assignment, else the Elvanto assignee by name; Home "My flow people" uses the same rule.
+- Rows: two lines, grade chip at the left; steps drawn open when Only mine or search is on.
+- Complete: "<name> done · Undo" (8 s), the row leaves the leader's list at once, sends straight after an "I am" pick. A sent Complete shows "Done, updating" to oversight and admin and a second Complete or Remove is refused.
+- Refused Complete: the note is kept; the leader sees "Done, with admin." and nothing else; admin and oversight get a "Needs admin (n)" chip with the note, Open and Dismiss (14 days back).
+- Waiting flow actions live 14 days (was 3).
+- Do-not-contact people: admin only, in Flow steps and Home. Someone who becomes do-not-contact mid-way disappears for everyone else and a waiting Complete is cancelled onto admin's list.
+- Sheet: visits in the subtitle, counter only near the limit, "Call parent" / "Text parent" with the parent greeting. Category step: one-line descriptions, Note is the Inactive reason (marked required), Call added.
+- Oversight and admin: Everyone / Mine / Unassigned, "Select all (n of m)", pinned bulk bar, one merged reassign toast.
+
+## Rulings ticked off (evidence)
+
+Tests are vitest names or files; "walk" = the orchestrator's memory-mode role walk at 360 px (17 screenshots, 30 checks, all pass), 11 Dec.
+
+| Ruling | Evidence |
+|---|---|
+| B1 Decline cancels waiting saves and texts, says so when in flight | `friday-chain.test.ts` steps 3-4; walk: waiting save cancelled ("Declined. Cancelled 1 waiting save or text."), claimed save ("1 is already being sent and cannot be stopped from here"), the save never reached the console |
+| B2 last year's step 0 | `friday-chain.test.ts` step 0; walk: 2025 and 2026 step 0 rows both `consentStep: true`, both sheets show "Waiting (consent Fri ...)" |
+| B3 quiet hours | `friday-chain.test.ts` "21:40: the text is queued but the claim holds it" |
+| B5 unmatched-form Decline kept | lane B tests (`overlayFormDeclines`) |
+| B6 confirm wording, B8 doc | lane B SPA test; `docs/areas/consent-flows.md` |
+| B7 Friday-chain test | `src/tests/friday-chain.test.ts` |
+| C: shared quad logins, Only mine, search, grade chips, unassigned | `flows-lanec.spa.test.ts` C4-C7, C24, C36; walk q1 list |
+| C: Mine rule incl. Home | `flows-lanec.spa.test.ts` C2, C3; walk q1 home |
+| C: notes only with Complete / Remove | `flows-lanec4.spa.test.ts` C8 |
+| C: refused Complete (note kept, "Done, with admin.", admin list, no Home line or push) | `link.flows-lanec.test.ts` C9-C13; walk q1 refused, o1 Needs admin panel (note shown), q1 home |
+| C: 14 days | `link.flows-lanec.test.ts` C14; console `verify-ys-link-flows-c.js` |
+| C: "Done, updating", second Complete refused | `link.flows-lanec.test.ts` C15, C16; walk: LINK_ALREADY_DONE |
+| C: do-not-contact admin only, mid-way cancel | `link.flows-lanec.test.ts` C17-C20 and "deep review fixes"; walk: absent for quad (with and without "I am") and oversight on `/link/flows`, `/link/tonight` and the screen, a Complete aimed at the row answers exactly like an unknown row, admin sees it in place |
+| C: UI scope (open steps, two-line rows, Undo toast, Not you?, sheet trims, category step, parent buttons, merged toast, pinned bar, three-way filter, Select all, Needs admin chip) | `flows-lanec.spa.test.ts`, `flows-lanec4.spa.test.ts` (by C-number); walk screenshots q1, o1, a1 |
+| OUT items | not built (note starters, one-line rows, hiding "Assigned to: me", explaining Private, no-mobile hint, offline wording); no 44 px changes |
+
+## Gates
+- Full gate on the merged branch: tsc clean, vitest 6897 passed / 16 skipped / 0 failed, SPA syntax ok (re-run after the last commit: see the ship output).
+- Reviews (3): lane A standard Sonnet (console), lane B deep Sonnet, lane C deep Opus. Lane C: no leak of a do-not-contact person's name, phone, note or row to a non-admin on the main paths; 3 medium and 8 low findings, all fixed except the per-batch memo (it would break the same-batch second-Complete check).
+- Orchestrator fixes after review: session expiry also clears the Flow steps filter and search; the do-not-contact chip no longer clips on admin's row; one date fixture in `phone-edit.test.ts` that failed before 10 am.
+- Personal data scan of the diff: fictional names and 04xx test numbers only; no email, address or local path.
+
+## IA log (answers by a fresh Opus subagent acting as Tom)
+- IA-1 an Elvanto assignee equal to the console's own login is unassigned; the row shows "Unassigned".
+- IA-2 Decline also cancels that person's waiting form approve and form fix.
+- IA-3 Only mine on a quad login also shows unassigned people in the quad.
+- IA-4 the Needs-admin list looks back 14 days.
+- IA-5 quad oversight may Dismiss a Needs-admin item within its own quad.
+- IA-6 the Undo in the "<name> done · Undo" toast lasts 8 seconds.
+- IA-7 note counter from 1,500 of 1,800, and from 160 of 200 on the Inactive note.
+- IA-8 all-seeing oversight never sees do-not-contact rows in Flow steps.
+- Prototype notes: "Unassigned" on line 2; the refused toast is neutral and never covers a row; the pinned bulk bar sits above the toast.
+
+## Owed / known ceilings (also in `docs/areas/open-items.md`)
+- A plain Decline (no form, no step 0 row) has no confirm box, as before; the toast carries the wording.
+- A save or text leased just before a Decline or 21:30 can still go out.
+- The mid-way do-not-contact cancel runs at pushes and claims, not instantly.
+- Two active leaders with the same name: the row counts as unassigned and both get it under Only mine.
+- Oversight sees step 0 rows as before (not changed this round).
+- Not exercised: real dialler hand-off, iOS Safari, a long console outage. Tom's phone look owed.
 
 ## After the push
-1. The build log shows `Database up to date`; `/sw.js` line 1 = `ysc-v205`; `/health` schema current = 0070.
-2. `curl` `POST /bus/run/fill`, `GET /bus/run/suggest`, `POST /bus/lift-log` → JSON 401.
-
-## Before / on the first Friday (11 Dec)
-- **Admin creates the check-in account** in Accounts (role Check-in) and signs in on the door phone after 4 pm.
-- An old v204 phone still works (Board, move, lift prompt).
-- Door login on a real phone: name step, check-in, Request drop home with address confirm, Undo; it is signed out the next day.
-- Fill empty seats and Suggest moves on a real night (counts match, Undo, a night with few cars).
-- After 22:00 a car shows "No log" until its log is saved. Phone look at the Board at 360 px.
+1. `/sw.js` line 1 = `ysc-v214`; `/health` `schema.current` = 0073.
+2. `POST /link/flows/dismiss` with no session answers JSON 401.
+3. One phone-width screenshot per changed screen (Flow steps list, sheet, category step, consent hub).
