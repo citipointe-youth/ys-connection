@@ -13,7 +13,7 @@ import type { IntakeService } from './link-intake.service';
 import type { Dnc } from './dnc';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
-import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, inQuietHours, parentNameFixes, brisbaneToday } from './link-rules';
+import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, inQuietHours, parentNameFixes, brisbaneToday, flowRowDnc } from './link-rules';
 import type { MatchChange } from './link-rules';
 import type { Student } from '../core/entities/student';
 import { computeQuad } from '../core/types/enums';
@@ -40,6 +40,24 @@ export async function saveRosterFixes(repo: IStudentRepository, roster: LinkRost
   const now = all.map((s) => out.get(s.id) ?? s);
   for (const { student: s, gender } of genderFixes(roster, now, changes)) out.set(s.id, { ...s, gender, quad: computeQuad(s.grade ?? null, gender), updatedAt: at });
   if (out.size) await repo.saveMany([...out.values()]);
+}
+
+/**
+ * C19 (flow steps round): a waiting (pending) Complete whose person is now DO NOT CONTACT is cancelled for good (detail cancelled-by:dnc;
+ * the admin's Needs admin list shows it, the leader's own-action poll just reads cancelled). A claimed one runs to its end (nothing can stop it).
+ * Run after a roster or flows push and at every claim, before anything is leased. Returns how many it cancelled.
+ */
+export async function refuseDncWaiting(link: ILinkRepository, dnc?: Partial<Pick<Dnc, 'ids'>>): Promise<number> {
+  const waiting = await link.listActions({ types: ['completeStep'], statuses: ['pending'] });
+  if (!waiting.length) return 0;
+  const [flows, roster, ids] = await Promise.all([link.flows(), link.roster(), dnc?.ids?.()]);
+  const byId = new Map(roster.map((r) => [r.personId, r]));
+  let n = 0;
+  for (const w of waiting) {
+    const f = flows.find((x) => x.rowId === (w.payload as { rowId?: string }).rowId);
+    if (f && flowRowDnc(f, byId, ids) && await link.cancelPending(w.id, 'dnc')) n++;
+  }
+  return n;
 }
 
 /** Roster auto-match + grade and gender fixes (approved YS-only write). Called after a roster push and after every import (Part 2).
@@ -74,7 +92,7 @@ export interface SyncDeps {
   /** L1 (F-03): housekeeping jobs run after the link purges, in order. Lanes append theirs in the container. */
   jobs?: HousekeepJob[];
   /** L2 fix N2: a phoneEdit is re-checked against DNC when leased. Without it, no re-check. */
-  dnc?: Pick<Dnc, 'contact'>;
+  dnc?: Pick<Dnc, 'contact'> & Partial<Pick<Dnc, 'ids'>>;
   /** L5 (5.6): after a roster push, match new people (with the roster and students already read here, when there are). */
   newPeople?: { rematch(): Promise<void> };
 }
@@ -173,6 +191,7 @@ export function makeSyncService(d: SyncDeps) {
         const keep = new Set<string>(['busConsentCheck', ...(m.intakeAdmin === 'on' ? INTAKE_TYPES : []), ...(hub ? CONSENT_TYPES : [])]);
         for (const t of Object.keys(capabilities) as (keyof typeof capabilities)[]) if (!keep.has(t)) delete capabilities[t];
       }
+      await refuseDncWaiting(d.link, d.dnc); // C19: before anything is leased
       const claimed = await d.link.claim({
         console: { consoleId: req.consoleId, label: req.consoleLabel, contractVersion: req.contractVersion,
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,
@@ -408,6 +427,7 @@ export function makeSyncService(d: SyncDeps) {
       }
       const res = await d.link.replaceMirror(k, rows, { takenAt: req.takenAt, consoleId: req.consoleId, ...(req.steps ? { steps: req.steps } : {}) });
       if (!res.applied) return { applied: false };
+      if (k === 'roster' || k === 'flows') await refuseDncWaiting(d.link, d.dnc).catch(() => 0); // C19; the next claim retries a failure
       if (k !== 'roster') return { applied: true, rows: res.rows };
       const inRows = req.rows as { personId: string; grade?: number | null; kind?: string }[]; // raw: unknown grades stay undefined
       if (gradeGlitch(inRows)) console.warn('roster push: over half of the student grades are blank, graduations skipped'); // r25 guard

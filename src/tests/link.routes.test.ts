@@ -21,7 +21,7 @@ const SPEC_ROUTES = [
   'POST /sync/texts', // rev 32: the dates of the app's own sent parent texts
   'POST /sync/alerts', 'GET /sync/alerts', // F4 leader alerts (GET = Vercel cron, cron secret)
   'GET /link/status', 'GET /link/checkin', 'GET /link/actions', 'GET /link/tonight', // L6
-  'POST /link/batch', 'GET /link/lifegroups', 'GET /link/flows', 'POST /link/flows/assign',
+  'POST /link/batch', 'GET /link/lifegroups', 'GET /link/flows', 'POST /link/flows/assign', 'POST /link/flows/dismiss',
   'GET /link/lifegroups/:groupId/members', 'GET /link/youth',
   'GET /link/admin/roster', 'GET /link/admin/leaders-missing', 'POST /link/admin/leaders-missing/:personId', 'POST /link/admin/roster/:personId', 'GET /link/admin/log',
   'POST /link/admin/unclear/:id', // CY-A1

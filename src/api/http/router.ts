@@ -296,6 +296,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/link/youth',              auth: true, handler: (r) => linkCtl.youth(r) }, // T6 picker
     { method: 'GET',    path: '/link/flows',              auth: true, handler: (r) => linkCtl.flows(r) },
     { method: 'POST',   path: '/link/flows/assign',       auth: true, scope: svc('flowRowVisible + target leader leaderInScope'), handler: (r) => linkCtl.assignFlow(r) }, // T6
+    { method: 'POST',   path: '/link/flows/dismiss',      auth: true, scope: svc('admin and oversight; quad oversight by personVisible'), handler: (r) => linkCtl.dismissFlow(r) }, // C11
     { method: 'GET',    path: '/link/admin/roster',       auth: true, handler: (r) => linkCtl.roster(r) },
     { method: 'GET',    path: '/link/admin/leaders-missing', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.leadersMissing(r) }, // L6 AD-X4
     { method: 'POST',   path: '/link/admin/leaders-missing/:personId', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.declineLeader(r) }, // T13 Decline
