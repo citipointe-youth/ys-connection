@@ -47,13 +47,13 @@ describe('T5/T6 sms link', () => {
 });
 
 describe('T6 _lkMyFlowRows: only my assigned people, overdue first', () => {
-  it('filters by assignedLeaderId and sorts overdue, then due, then name', () => {
+  it('filters by currentLeaderId (C3) and sorts overdue, then due, then name', () => {
     const rows = [
-      R({ rowId: '1', name: 'Zara', due: '2026-10-20', assignedLeaderId: 'me' }),
-      R({ rowId: '2', name: 'Amy', due: '2026-10-01', assignedLeaderId: 'me' }),
-      R({ rowId: '3', name: 'Bob', due: '2026-10-05', assignedLeaderId: 'other' }),
-      R({ rowId: '4', name: 'Cal', due: null, assignedLeaderId: 'me' }),
-      R({ rowId: '5', name: 'Dan', due: '2026-10-03', assignedLeaderId: 'me' }),
+      R({ rowId: '1', name: 'Zara', due: '2026-10-20', currentLeaderId: 'me' }),
+      R({ rowId: '2', name: 'Amy', due: '2026-10-01', currentLeaderId: 'me' }),
+      R({ rowId: '3', name: 'Bob', due: '2026-10-05', currentLeaderId: 'other' }),
+      R({ rowId: '4', name: 'Cal', due: null, currentLeaderId: 'me' }),
+      R({ rowId: '5', name: 'Dan', due: '2026-10-03', currentLeaderId: 'me' }),
       R({ rowId: '6', name: 'Eve' }),
     ];
     expect(f._lkMyFlowRows(rows, 'me', '2026-10-12').map((r: any) => r.name)).toEqual(['Amy', 'Dan', 'Zara', 'Cal']);

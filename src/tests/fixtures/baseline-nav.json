@@ -883,6 +883,7 @@
   "POST /link/batch",
   "POST /link/consents/refresh",
   "POST /link/flows/assign",
+  "POST /link/flows/dismiss",
   "POST /link/intake/refresh",
   "POST /notices",
   "POST /notices/push",

@@ -532,7 +532,7 @@ export const NightSummaryRequest = z.object({ contractVersion: Version, consoleI
 /** Every refusal code a link_log `refused:CODE` outcome can carry: each super('X') in src/core/errors, plus INTERNAL and not-landed (link.service). */
 export const REFUSAL_CODES = ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHORIZED', 'BAD_REQUEST', 'CONFLICT', 'MUST_CHANGE_PASSWORD', 'MODULE_DISABLED',
   'SETUP_INCOMPLETE', 'RATE_LIMITED', 'LINK_UNAVAILABLE', 'LINK_DNC', 'CONSENT_CHECK_FIRST', 'CONSENT_FLOW_UNKNOWN', 'LINK_BUSY_ROW',
-  'LINK_ID_REUSED', 'LINK_EDIT_IN_ELVANTO', 'LINK_DUPLICATE', 'LINK_STILL_SENDING', 'LINK_TOO_OLD', 'LINK_STALE', 'INTAKE_STALE',
+  'LINK_ALREADY_DONE', 'LINK_ID_REUSED', 'LINK_EDIT_IN_ELVANTO', 'LINK_DUPLICATE', 'LINK_STILL_SENDING', 'LINK_TOO_OLD', 'LINK_STALE', 'INTAKE_STALE',
   'LINK_NOT_YOURS', 'LINK_OFF', 'LINK_CONTRACT_MISMATCH', 'VALIDATION_ERROR', 'INTERNAL', 'not-landed'] as const;
 /** The retired 'shadowed' status (PY-P3) may still sit on old rows, so the night summary's status enum adds it. */
 export const NIGHT_STATUSES = [...STATUSES, 'shadowed'] as const;

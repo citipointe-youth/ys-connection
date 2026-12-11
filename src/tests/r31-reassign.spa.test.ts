@@ -49,14 +49,14 @@ describe('r31: Reassign changes the leader in Elvanto too (rev 22)', () => {
     expect(f.PUSHED).toHaveLength(1);
     expect(f.PUSHED[0]).toMatchObject({ kind: 'action', type: 'reassignStep', note: null,
       payload: { rowId: 'r1', flowId: 'F1', stepId: 'S1', personId: P(10), assignTo: P(71) } });
-    expect(f.TOASTS[0]).toBe('Assigned to Carl'); // the Elvanto line comes with the queue's answer (below)
+    expect(f.TOASTS).toEqual(['Assigned to Carl. Changes the leader in Elvanto too.']); // C32: one merged toast
   });
   it('Nobody stays YS-only: unassigned here, nothing queued', async () => {
     L.fSteps = steps({ admins: [P(71)] });
     await reassign(null);
     expect(f.ASSIGNED).toEqual([null]);
     expect(f.PUSHED).toEqual([]);
-    expect(f.TOASTS[0]).toBe('Unassigned');
+    expect(f.TOASTS[0]).toBe('Unassigned.');
   });
   it('nothing queued when admins are unknown, the leader has no Elvanto person or is not listed, or the console does not take the type', async () => {
     const cases: [() => void, string][] = [
@@ -72,7 +72,7 @@ describe('r31: Reassign changes the leader in Elvanto too (rev 22)', () => {
       arrange();
       await reassign(pick);
       expect(f.PUSHED).toEqual([]);
-      expect(f.TOASTS[0]).toMatch(/^Assigned to \w+$/);
+      expect(f.TOASTS[0]).toMatch(/^Assigned to \w+\.$/);
     }
   });
   it('admins and offered are separate lists: one gates Reassign, the other Complete\'s assignTo', () => {
@@ -123,7 +123,7 @@ describe('bulk Reassign from the multi-select bar', () => {
     await send('L2'); // Carl: grades 8, 9 male; r3 is a girl, so not on her list
     expect(b.ASSIGNED).toEqual([['r1', 'L2'], ['r2', 'L2']]);
     expect(b.PUSHED.map((x: any) => [x.type, x.payload.rowId, x.payload.assignTo])).toEqual([['reassignStep', 'r1', P(71)], ['reassignStep', 'r2', P(71)]]);
-    expect(b.TOASTS[0]).toBe("Reassigned 2 to Carl. 1 skipped: that leader isn't on their step's list.");
+    expect(b.TOASTS[0]).toBe("Reassigned 2 to Carl. 1 skipped: that leader isn't on their step's list. Elvanto updating for 2.");
     expect(B.fsel).toEqual({});
   });
   it('Nobody: YS-only on every ticked row, nothing queued', async () => {
@@ -148,7 +148,7 @@ describe('bulk Reassign from the multi-select bar', () => {
     B.flows.push(row('r4', { personId: P(11) })); B.fsel.r4 = true; // r1's person, same flow
     await send('L2');
     expect(b.ASSIGNED).toEqual([['r1', 'L2'], ['r2', 'L2']]);
-    expect(b.TOASTS[0]).toBe("Reassigned 2 to Carl. 1 skipped: that leader isn't on their step's list. 1 skipped: same person already done in this flow.");
+    expect(b.TOASTS[0]).toBe("Reassigned 2 to Carl. 1 skipped: that leader isn't on their step's list. 1 skipped: same person already done in this flow. Elvanto updating for 2.");
   });
   it('a partial failure is reported with the name, the rest still go through, and the queue waits so the toast is seen', async () => {
     b.FAIL.r2 = true;
@@ -172,7 +172,7 @@ describe('r31: the queue answer for a reassignStep', () => {
   const item = { kind: 'action', id: 'a1', type: 'reassignStep', payload: { rowId: 'r1', personId: 'p', assignTo: 'x' } };
   const answer = (outcome: string, extra = {}) => { R.TOASTS.length = 0; R._lkResults([item], [{ kind: 'action', id: 'a1', outcome, ...extra }]); return R.TOASTS[0]; };
   beforeEach(() => R.setBoss(true));
-  it('saved: "Changes the leader in Elvanto too."', () => expect(answer('saved')).toBe('Changes the leader in Elvanto too.'));
+  it('saved: no second toast (C32: the one merged toast already said it)', () => expect(answer('saved')).toBeUndefined());
   it('duplicate: Saved in YS, an earlier Elvanto change still being sent (never "Changes the leader")', () => {
     expect(answer('duplicate', { existingId: 'a0' })).toBe('Saved in YS. An earlier Elvanto change for this person is still being sent; try again in a minute.');
     R.setBoss(false);

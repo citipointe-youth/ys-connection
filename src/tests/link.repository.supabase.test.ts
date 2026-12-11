@@ -48,7 +48,9 @@ describe('SupabaseLinkRepository SQL text', () => {
   it('claim sweep: too-old on created_at, lease-lost on lease_until (not the claiming console), both on the DB clock, in id order with skip locked', () => {
     const c = flat(method('claim'));
     const sw = flat(method('sweepTooOld')); // S-2 (n6): the too-old UPDATE moved into sweepTooOld; claim calls it in its tx
-    expect(sw).toMatch(/set status = 'refused', reason = 'too-old'.*where id in \( select id from link_outbox where status = 'pending' and created_at < now\(\) - make_interval\(days => \$\{[^}]+\}\) order by id for update skip locked\)/);
+    expect(sw).toMatch(/set status = 'refused', reason = 'too-old'.*where id in \( select id from link_outbox where status = 'pending' and created_at < now\(\) - make_interval\(days => \$\{[^}]+\}\) and type not in \('completeStep','removeFromFlowStep','reassignStep'\) order by id for update skip locked\)/);
+    // C13: the flow types wait flowDays (14), the rest cutoffDays (3)
+    expect(sw).toMatch(/created_at < now\(\) - make_interval\(days => \$\{flowDays\}\) and type in \('completeStep','removeFromFlowStep','reassignStep'\) order by id for update skip locked/);
     expect(c).toMatch(/set status = 'unclear', reason = 'lease-lost'.*where id in \( select id from link_outbox where status = 'claimed' and lease_until < now\(\) - make_interval\(secs => \$\{[^}]+\}\) and lease_owner <> \$\{c\.consoleId\} order by id for update skip locked\)/);
   });
   it('Y7 renew: locks the own live leases in id order with skip locked (no deadlock with applyResults)', () => {
@@ -114,7 +116,8 @@ describe('SupabaseLinkRepository SQL text', () => {
   });
   it('never logs a value: one warn line, a row id only', () => {
     expect(src).not.toMatch(/\bconsole\./); // \b: `link_console.health` (0070) is a column, not the logger
-    expect(src.match(/logger\.\w+\(/g)).toEqual(['logger.warn(', 'logger.warn(']);
+    expect(src.match(/logger\.\w+\(/g)).toEqual(['logger.warn(', 'logger.warn(', 'logger.warn(']);
+    expect(src).toContain("logger.warn('readNote: note unreadable', { id })"); // C9: a row id only
     expect(src).toContain("logger.warn('flow mobile unreadable', { rowId: r.row_id })");
     expect(src).toContain("logger.warn('takeNote: note unreadable', { id })"); // L2 T20a: a row id only
     const consent = readFileSync(join(__dirname, '..', 'repositories', 'supabase', 'supabase.link-consent.ts'), 'utf8'); // rev 6

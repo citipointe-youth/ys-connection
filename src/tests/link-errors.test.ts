@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { AppError, ConflictError } from '../core/errors/app-error';
 import {
   LinkUnavailable, LinkIdReused, LinkEditInElvanto, LinkOpenDuplicate, LinkNotYours, LinkOff,
-  LinkContractMismatch, SyncValidation,
+  LinkContractMismatch, SyncValidation, LinkAlreadyDone,
 } from '../core/errors/link-errors';
 import { sendError } from '../api/middleware/error.middleware';
 import { ErrorBody } from '../core/link-contract';
@@ -25,6 +25,7 @@ describe('link errors: status, code, message', () => {
     [new LinkEditInElvanto('member-left'), 409, 'LINK_EDIT_IN_ELVANTO', null],
     [new LinkOpenDuplicate('x'), 409, 'LINK_DUPLICATE', null],
     [new LinkNotYours(), 403, 'LINK_NOT_YOURS', 'Only the leader who sent this can undo it.'],
+    [new LinkAlreadyDone(), 409, 'LINK_ALREADY_DONE', 'Someone already did this. It is updating.'],
     [new LinkOff(), 503, 'LINK_OFF', null],
     [new LinkContractMismatch(), 409, 'LINK_CONTRACT_MISMATCH', null],
     [new SyncValidation(), 400, 'VALIDATION_ERROR', null],

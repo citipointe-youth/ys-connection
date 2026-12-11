@@ -1,13 +1,16 @@
 // Pure rules for the Elvanto link (spec 2026-10-12-elvanto-link-app-design.md §5.1, §5.2). No I/O and no clock:
 // the caller passes `now` / `today`.
 import type {
-  ActionType, IgnoredWhy, LinkRosterRow, LinkServiceRow, Match, OutboxRow, ResultItem, Status,
+  ActionType, IgnoredWhy, LinkFlowRow, LinkRosterRow, LinkServiceRow, Match, OutboxRow, ResultItem, Status,
 } from '../core/link-types';
 import { NOTE_FAILED_DETAIL, isDnc } from '../core/link-contract';
 import { isRealDob } from './terms';
 import type { Leader } from '../core/entities/leader';
 
 export const LINK_CUTOFF_DAYS = 3;
+/** Flow steps round (C13): a waiting flow action lives 14 days before "too old"; every other type keeps LINK_CUTOFF_DAYS. */
+export const FLOW_CUTOFF_DAYS = 14;
+export const FLOW_ACTION_TYPES: readonly ActionType[] = ['completeStep', 'removeFromFlowStep', 'reassignStep'];
 export const LEASE_LOST_MS = 3_600_000;
 
 // ---------------- Time (the location's time zone, structure.timeZone; Brisbane = UTC+10, no DST) ----------------
@@ -643,4 +646,39 @@ export function effectiveCheckState(a: { mirrorIn: boolean; mirrorTakenAt: strin
     if (decides) return { in: newest.type === 'checkIn' };
   }
   return { in: a.mirrorIn };
+}
+
+// ---------------- Flow steps round (lane C): who sees a flow row, and the row's hold state ----------------
+
+/** Resilience H3: a flow row's shown consent flag; an unreadable flow profile (unknown) falls back to the roster's sticky flag. */
+export function shownConsent(f: LinkFlowRow, byId: Map<string, LinkRosterRow>): 'ok' | 'contact' | 'all' | 'unknown' {
+  if (f.consent === 'ok' || f.consent === 'contact' || f.consent === 'all') return f.consent;
+  const r = f.personId ? byId.get(f.personId) : undefined;
+  return isDnc(r?.consent) ? r!.consent! as 'contact' | 'all' : f.consent ?? 'unknown';
+}
+/** C17: a flow row is DO NOT CONTACT when its own flag, its roster row's flag, or its matched student (dnc.ids(): the same student rule
+ *  every other screen uses) says so. The one test behind the dncGuard, the sync push and the claim. */
+export function flowRowDnc(f: LinkFlowRow, byId: Map<string, LinkRosterRow>, dncStudents?: ReadonlySet<string>): boolean {
+  const r = f.personId ? byId.get(f.personId) : undefined;
+  return isDnc(shownConsent(f, byId)) || isDnc(r?.consent) || !!(r?.studentId && dncStudents?.has(r.studentId));
+}
+
+/** C15/C16: how far back a Complete's hold and the Needs admin list look. */
+export const FLOW_KEEP_DAYS = 14;
+export const DNC_CANCEL = 'cancelled-by:dnc';
+/**
+ * The hold on one flow row, from its actions (any types; only completeStep counts), newest first wins.
+ * updating = a Complete is waiting, or sent and no flows push since; withAdmin = refused, until the next flows push after its dismissal;
+ * null = free. `dismissedAt` = the newest dismissal among the row's actions at or after that Complete. A Complete cancelled by DNC is
+ * not a hold (dncHide hides the row while DNC; once lifted the row is free again; only Needs admin keeps the item).
+ */
+export function flowHold(actions: Pick<OutboxRow, 'type' | 'status' | 'detail' | 'resultAt' | 'createdAt'>[],
+  dismissedAt: string | null, pushAt: string | null): 'updating' | 'withAdmin' | null {
+  const n = actions.filter((a) => a.type === 'completeStep').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  if (!n) return null;
+  const pushedAfter = (t: string | null) => !!pushAt && !!t && Date.parse(pushAt) >= Date.parse(t);
+  if (n.status === 'pending' || n.status === 'claimed' || n.status === 'unclear') return 'updating';
+  if (n.status === 'sent') return pushedAfter(n.resultAt) ? null : 'updating';
+  if (n.status === 'refused') return dismissedAt && pushedAfter(dismissedAt) ? null : 'withAdmin';
+  return null;
 }

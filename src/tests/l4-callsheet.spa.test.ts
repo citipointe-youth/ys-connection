@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadFns } from './helpers/extract-fn';
 
-const FNS = ['callSheet', '_callSheetHtml', '_callRowHtml', '_smsTplFirst', '_stuFind', '_smsHref', '_fillSmsTemplate', 'dncBanner', 'callPhone', 'studentRow', '_streamQual', '_lgAbbr', 'dncChip'];
+const FNS = ['callSheet', '_callSheetHtml', '_callRowHtml', '_smsGreeting', '_smsTplFirst', '_stuFind', '_smsHref', '_fillSmsTemplate', 'dncBanner', 'callPhone', 'studentRow', '_streamQual', '_lgAbbr', 'dncChip'];
 function mk(tpl: string | null = null) {
   return loadFns(FNS, `
     var __m = { html: '', tplCalls: 0 }; var _callNames = {};

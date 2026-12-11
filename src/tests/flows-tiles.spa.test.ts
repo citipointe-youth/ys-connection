@@ -4,8 +4,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const NAMES = ['_lkFlowBucket', '_lkFlowShown', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkFlowAct', '_lkCap', '_lkCapOff', '_lkCanComplete',
-  '_lkTickable', '_lkSelIds', '_lkFfGet', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkHubOwned', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkFits', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkMemOff', '_lkCanRemove', '_lkFlowRow', '_lkBulkOpen', '_lkBulkSend', '_lkStepHtml', '_lkStepBtns',
-  '_lkTextHref', '_lkSmsHref', '_lkFirstName'];
+  '_lkTickable', '_lkSelIds', '_lkFfGet', '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFqGet', '_lkFqHit', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkHubOwned', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkFits', '_lkFlowGroups', '_lkFlowRowHtml', '_lkFlowsHtml', '_lkMemOff', '_lkCanRemove', '_lkFlowRow', '_lkBulkOpen', '_lkBulkSend', '_lkStepHtml', '_lkStepBtns', '_lkStepCount',
+  '_lkTextHref', '_smsGreeting', '_lkSmsHref', '_lkFirstName'];
 const PRELUDE = `
   var ROLE = 'admin', MODALS = [], TOASTS = [], PUSHED = [];
   var localStorage = { getItem: () => null, setItem: () => {} };
@@ -24,7 +24,7 @@ const PRELUDE = `
   function _busGradeChip() { return ''; } function dncChip() { return ''; } function dncBanner() { return ''; } function fmtPhone(p) { return p; }
   function _ikModuleOn() { return true; } function _lkRemoveHtml() { return ''; } function _lkNoteCount() { return ''; }
   function progBar(s) { return s; } function icS(k) { return '<i:' + k + '>'; }
-  function getMyLeaderId() { return 'L1'; } function _lkIamPick() {} function _lkUuid() { return 'u'; }
+  function getMyLeaderId() { return 'L1'; } function _lkIamPick() {} function _lkMyName() { return ''; } function _lkUuid() { return 'u'; }
   function _lkPush(it) { PUSHED.push(it); } function closeModal() {} function _lkFlowsDraw() {}
   function modal(h) { MODALS.push(h); } function toast(t) { TOASTS.push(t); }
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -82,12 +82,13 @@ describe('Flow steps: no tiles; step 0 and Parent Consent step 1 are the hub\'s'
     expect(f._lkStepHtml()).toContain('Open in New youth &amp; consent');
     expect(f._lkStepBtns()).not.toContain('Send parent text');
   });
-  it('Service Visits line: shown for a number (including 0), hidden for null or missing', () => {
+  it('Service Visits sit in the subtitle (C26): shown for a number (including 0), hidden for null or missing', () => {
     const sheet = (extra: any) => { L.flows = [...L.flows.filter((r: any) => r.rowId !== 'sv'), { ...L.flows.find((r: any) => r.rowId === 'a'), rowId: 'sv', ...extra }]; L.fs = { rowId: 'sv', note: '', priv: false }; return f._lkStepHtml(); };
-    expect(sheet({ serviceVisits: 2 })).toContain('<p class="lk-sv">Service Visits: 2</p>');
-    expect(sheet({ serviceVisits: 0 })).toContain('<p class="lk-sv">Service Visits: 0</p>');
-    expect(sheet({ serviceVisits: null })).not.toContain('Service Visits');
-    expect(sheet({ serviceVisits: undefined })).not.toContain('Service Visits');
+    expect(sheet({ serviceVisits: 2 })).toContain(' · 2 visits</p>');
+    expect(sheet({ serviceVisits: 0 })).toContain(' · 0 visits</p>');
+    expect(sheet({ serviceVisits: null })).not.toContain('visit');
+    expect(sheet({ serviceVisits: undefined })).not.toContain('visit');
+    expect(sheet({ serviceVisits: 2 })).not.toContain('lk-sv');
   });
   it('51 ticked: no sheet, toast "Up to 50 at a time. Untick some first."', () => {
     L.flows = Array.from({ length: 51 }, (_, i) => R({ rowId: 'c' + i }));
