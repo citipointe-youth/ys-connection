@@ -1,6 +1,6 @@
 # Consent hub fixes (lane B) Implementation Plan
 
-> For agentic workers: use superpowers:executing-plans (inline) or subagent-driven-development. Steps use checkbox syntax. Read `C:\Users\ThomasPC\wt\fcm-RULES.md` first (binding: memory mode only, explicit-path commits, no push/ship, LF, fictional names, no 44 px changes).
+> For agentic workers: use superpowers:executing-plans (inline) or subagent-driven-development. Steps use checkbox syntax. Read the round's house rules file (`fcm-RULES.md`, kept outside the repo) first (binding: memory mode only, explicit-path commits, no push/ship, LF, fictional names, no 44 px changes).
 
 **Goal:** B1-B8 of `docs/superpowers/specs/2026-12-11-consent-fixes-design.md`. **Architecture:** YS cancels waiting saves and holds texts at the claim; console refuses declined rows and plans the sibling text around them; no contract bump, no migration. **Tech:** TypeScript + vitest (YS), plain Node verify scripts (console).
 
@@ -10,7 +10,7 @@
 1. YS: B1 cancel + B5 form overlay + B6 wording + B8 doc (+ SPA toast, SW bump)
 2. YS: B2 YS side + B3 quiet-hours hold
 3. YS: B7 Friday-chain test + YS docs
-4. console (`C:\Users\ThomasPC\wt\fcm-con-b`): B1 refuse declined + B2 two-year step 0 + B4 sibling text + console docs
+4. console (its lane-B worktree): B1 refuse declined + B2 two-year step 0 + B4 sibling text + console docs
 
 YS gate (end of each YS batch): `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`. Console gate (end of batch 4): `npm test`, plus `node spike/e2e-ys-link.js` (offline stub YS, runs when link files change). Console test env: temp `LOCALAPPDATA`, `ELVANTO_SYNC_NO_SMTP=1`, `ELVANTO_SYNC_GUI_PORT=4297`; never require a runner. Probes are already deleted; do not recreate them (the regression checks below replace them).
 
