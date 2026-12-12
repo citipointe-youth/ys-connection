@@ -271,8 +271,8 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (existing.status !== 'active') {
         throw new BadRequestError('Only active accounts can be previewed');
       }
-      if (existing.role !== 'quad' && !(existing.role === 'oversight' && existing.quad)) {
-        throw new BadRequestError('Only Junior/Senior and quad oversight accounts can be previewed');
+      if (existing.role !== 'quad' && !isDoor(existing) && !(existing.role === 'oversight' && existing.quad)) {
+        throw new BadRequestError('Only Junior/Senior, quad oversight and check-in accounts can be previewed');
       }
       return toSafe(existing);
     },

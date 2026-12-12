@@ -370,6 +370,15 @@ describe('Account Service — previewAccount()', () => {
     expect((result as any).passwordHash).toBeUndefined();
   });
 
+  it('returns a SafeUser for an active check-in (door) account', async () => {
+    const { svc, users } = await buildPreviewFixtures();
+    const now = new Date().toISOString();
+    await users.save({ id: 'u-door', displayName: 'Check-in', email: 'checkin', role: 'checkin' as never, grade: null,
+      quad: null, status: 'active', passwordHash: 'x', mustChangePassword: false, createdAt: now, updatedAt: now });
+    const result = await svc.previewAccount(actorFor('u-admin', 'admin'), 'u-door');
+    expect(result.role).toBe('checkin');
+  });
+
   it('returns a SafeUser for an active quad account', async () => {
     const { svc, quadUser } = await buildPreviewFixtures();
     const result = await svc.previewAccount(actorFor('u-admin', 'admin'), quadUser.id);

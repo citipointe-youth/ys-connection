@@ -389,7 +389,7 @@ describe('T8 accounts', () => {
     const src = extractFnRaw(HTML, 'renderAdminView');
     expect(src).toContain("const roleOrder = ['admin','oversight','quad','leader','checkin'];");
     const row = extractFnRaw(HTML, '_accRowHtml'); // L6 AD-Q1: the row is its own function
-    expect(row).toContain("(u.role === 'quad' || _isQO(u)) && u.status === 'active'");
+    expect(row).toContain("(u.role === 'quad' || u.role === 'checkin' || _isQO(u)) && u.status === 'active'");
     expect(row).toContain("esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')");
     expect(extractFnRaw(HTML, '_laGroup')).not.toContain("'grade'");
     expect(extractFnRaw(HTML, '_loginActivityBodyHtml')).toContain('const rl = roleBadgeInner(u);');
