@@ -8607,7 +8607,7 @@ function _accRowHtml(u) {
   const g = _loginGender(u), gc = g === 'female' ? ' acct-girls' : g === 'male' ? ' acct-boys' : '';
   const live = ['admin', 'oversight', 'quad', 'leader', 'checkin'].includes(u.role), nm = esc(u.displayName);
   const btn = (click, ic, label, aria) => `<button class="btn btn-ghost btn-sm" onclick="${click}" aria-label="${aria}"><span class="acc-ic">${icS(ic)}</span><span class="acc-lbl">${label}</span></button>`;
-  const acts = !live ? '' : ((u.role === 'quad' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
+  const acts = !live ? '' : ((u.role === 'quad' || u.role === 'checkin' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
     + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
   return `<div class="li acc-row${gc}"><div class="acc-main"><div class="lk-nm">${nm}</div></div>
     <div class="lk-d acc-mail">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div>
@@ -10467,6 +10467,7 @@ async function enterPreview(id) {
     setMyLeaderId(null); _vgReset(); // the admin's "I am…" pick and grade taps never carry into a preview
     API.setToken(res.token);
     S.user = res.user;
+    _doorNameSet(res.user.role === 'checkin' ? 'Admin preview' : ''); // skip the door name step (it has no Exit bar); taps are stamped as a preview
     _lkSoftReset(); /*LINK: the previewed login never sees or sends the admin's queue (B13) */
     _viewDrop(); // N-1: the preview draws only what that login sees
     Cache.clear();
@@ -10482,6 +10483,7 @@ function exitPreview() {
   _lkSoftReset(); /*LINK (B13) */
   _viewDrop(); // N-1: the preview's lists and drafts stay behind
   _previewStash = null;
+  _doorNameSet('');
   try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
   setMyLeaderId(null); _vgReset(); // preview-only taps are dropped, never saved
   Cache.clear();

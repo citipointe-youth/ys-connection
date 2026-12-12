@@ -11,12 +11,16 @@ const PRE = `var esc = (s) => String(s); var icS = (k) => '<i ' + k + '>'; var s
 
 describe('B-11 Accounts offers the Check-in role (CI-R1, D9)', () => {
   const f = loadFns(['_accRowHtml', '_accRoleOptions'], PRE);
-  it('a checkin row is a live row with Edit and Reset password, not Retired', () => {
+  it('a checkin row is a live row with Preview, Edit and Reset password, not Retired', () => {
     const h = f._accRowHtml({ id: 'u9', displayName: 'Front Door', email: 'door', role: 'checkin', status: 'active', quad: null });
     expect(h).toContain("showEditUser('u9')");
     expect(h).toContain("showSetPassword('u9')");
     expect(h).not.toContain('Retired');
-    expect(h).not.toContain('confirmEnterPreview(');
+    expect(h).toContain("confirmEnterPreview('u9')");
+  });
+  it('a door preview skips the name step and clears the name on exit', () => {
+    expect(extractFn(HTML, 'enterPreview')).toContain("_doorNameSet(res.user.role === 'checkin' ? 'Admin preview' : '');");
+    expect(extractFn(HTML, 'exitPreview')).toContain("_doorNameSet('');");
   });
   it('the role dropdown offers Check-in', () => {
     expect(f._accRoleOptions('')).toContain('<option value="checkin" >Check-in</option>');
