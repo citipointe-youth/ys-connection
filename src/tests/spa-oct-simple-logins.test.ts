@@ -211,7 +211,7 @@ describe('S1.3 grade filter core', () => {
       const localStorage = { setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } };
       const store = globalThis.__store; let _previewStash = { token: 't', user: {} };
       const API = { setToken() {} }; const S = {}; const Cache = { clear() {} }; let _shellReady = true;
-      function go() {} function _vgReset() {} function _lkSoftReset() {} function _viewDrop() {} const NAV = { stack: [] };`, ['exitPreview']);
+      function go() {} function _vgReset() {} function _lkSoftReset() {} function _viewDrop() {} function _doorNameSet() {} const NAV = { stack: [] };`, ['exitPreview']);
     f.exitPreview();
     expect(store.yap_leader_id).toBeUndefined();
   });
