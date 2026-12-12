@@ -16,17 +16,18 @@ function stubRoot() {
 const PRE = 'var document = globalThis.__moDoc; var _moFitViewport = () => {}; var LINK = null; var icN = (k) => "<svg data-ic=\\"" + k + "\\"></svg>";';
 
 describe('L3 sheet and dialog', () => {
-  it('below 600: full-width sheet with a handle, no close button', () => {
+  it('below 600: full-width sheet with a handle and a floating close button (12 Dec)', () => {
     expect(css).toMatch(/\.mo-box\{[^}]*border-radius:20px 20px 0 0;width:100%;/);
     expect(css).toMatch(/\.mo-handle\{width:40px;height:4px;/);
-    expect(css).toMatch(/\.mo-x\{display:none\}/);
+    expect(css).toMatch(/\.mo-x\{display:flex;[^}]*width:36px;height:36px;[^}]*float:right;position:sticky/);
+    expect(css).not.toMatch(/\.mo-x\{display:none\}/);
   });
-  it('from 600: centred dialog, close button 44x44 top right, no handle', () => {
+  it('from 600: centred dialog, no handle (the close button is the same at every width)', () => {
     expect(at600).toContain('@media(min-width:600px){');
     expect(at600).toContain('.mo-box{width:min(520px,calc(100vw - 48px));max-height:min(85dvh,720px);border-radius:var(--r-lg)}');
     expect(at600).toContain('.mo-box.narrow{width:min(400px,calc(100vw - 48px))}');
     expect(at600).toContain('.mo-handle{display:none}');
-    expect(at600).toMatch(/\.mo-x\{display:flex;[^}]*width:44px;height:44px;[^}]*float:right/);
+    expect(at600).not.toContain('.mo-x{');
   });
   it('modal() puts the close button first, and narrow when asked', () => {
     const root = stubRoot();
@@ -230,9 +231,9 @@ describe('L3 fix: swipe does not eat taps', () => {
 
 // L3 fix S1: from 600 every block after the title starts below the close disc (no overlap with a full-width button).
 describe('L3 fix: close button does not cover the first block', () => {
-  it('blocks after the title clear the float; sticky top matches the -10px margin', () => {
-    expect(at600).toContain('.mo-handle ~ :not(.mo-title){clear:right}');
-    expect(at600).toContain('position:sticky;top:-10px');
+  it('blocks after the title clear the float; sticky top matches the -8px margin (every width, 12 Dec)', () => {
+    expect(css).toContain('.mo-handle ~ :not(.mo-title){clear:right}');
+    expect(css).toContain('margin:-8px -8px 0 8px;float:right;position:sticky;top:-8px');
   });
 });
 

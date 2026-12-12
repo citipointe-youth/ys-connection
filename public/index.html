@@ -383,7 +383,9 @@ a.btn{text-decoration:none}
 @keyframes sheet-in{from{transform:translateY(100%)}}
 @keyframes mo-fade{from{opacity:0}}
 .mo-handle{width:40px;height:4px;background:var(--surface-2);border-radius:2px;margin:0 auto 16px;touch-action:none}
-.mo-x{display:none}
+/* 12 Dec 2026 (Tom): every sheet has a floating close button, phone too; sticky so it stays in reach while the sheet scrolls */
+.mo-x{display:flex;align-items:center;justify-content:center;width:36px;height:36px;margin:-8px -8px 0 8px;float:right;position:sticky;top:-8px;z-index:3;border:0;border-radius:50%;background:var(--surface-2);color:var(--ink-2);box-shadow:0 1px 4px rgba(8,14,25,.18);cursor:pointer}
+.mo-handle ~ :not(.mo-title){clear:right}
 /* L3 dialog from 600 */
 @media(min-width:600px){
   .mo-box{width:min(520px,calc(100vw - 48px));max-height:min(85dvh,720px);border-radius:var(--r-lg)}
@@ -393,8 +395,6 @@ a.btn{text-decoration:none}
   .mo-handle{display:none}
   .mo-box.in{animation:mo-fade var(--t-fade) var(--ease-out)}
   .mo.out .mo-box{transform:none;opacity:0;transition:opacity var(--t-fade)}
-  .mo-x{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-10px -10px 0 8px;float:right;position:sticky;top:-10px;z-index:3;border:0;border-radius:50%;background:var(--surface);color:var(--ink-2);cursor:pointer}
-  .mo-handle ~ :not(.mo-title){clear:right}
 }
 /* L3 dialog end */
 .mo-title{font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:-.01em;margin-bottom:16px}
