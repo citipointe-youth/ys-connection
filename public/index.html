@@ -1208,7 +1208,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-hd{font-size:11px;font-weight:700;color:var(--ink-3);margin-bottom:2px}
 .ft.ic-sn{height:72px;resize:none;transition:height .15s .3s,border-color .15s}
 .ft.ic-sn:focus{height:144px;transition-delay:0s}
-.ic-note{background:var(--surface-2);border-left:3px solid var(--line-2);border-radius:var(--r-sm);padding:var(--s2);margin:var(--s1) 0;white-space:pre-wrap}
+.ic-note{background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:var(--s2);margin:var(--s1) 0;white-space:pre-wrap}
 .gs-seg.ic-bar{flex-wrap:nowrap}
 .gs-seg.ic-bar button{padding:0 8px;font-size:12px;min-width:0;white-space:nowrap}
 .ic-nm{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -19662,7 +19662,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v215';
+const BUILD = 'ysc-v216';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
