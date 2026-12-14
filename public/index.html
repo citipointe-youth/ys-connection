@@ -1203,6 +1203,12 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 }
 /* ── LEADERS DISCIPLESHIP CSS ── */
 :root{--ic-love:#be185d;--ic-word:#1d4ed8;--ic-power:#b45309;--ic-other:#475569;--ic-love-bg:#fce7f3;--ic-word-bg:#dbeafe;--ic-power-bg:#fef3c7;--ic-other-bg:#e2e8f0}
+.ic-tick{display:flex;align-items:center;flex:0 0 40px;padding-left:2px;cursor:pointer}
+.ic-tick input{width:20px;height:20px;margin:0}
+.ic-hd{font-size:11px;font-weight:700;color:var(--ink-3);margin-bottom:2px}
+.ft.ic-sn{height:72px;resize:none;transition:height .15s .3s,border-color .15s}
+.ft.ic-sn:focus{height:144px;transition-delay:0s}
+.ic-note{background:var(--surface-2);border-left:3px solid var(--line-2);border-radius:var(--r-sm);padding:var(--s2);margin:var(--s1) 0;white-space:pre-wrap}
 .gs-seg.ic-bar{flex-wrap:nowrap}
 .gs-seg.ic-bar button{padding:0 8px;font-size:12px;min-width:0;white-space:nowrap}
 .ic-nm{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2749,6 +2755,8 @@ function _icOn() {
 function _icGet(p) { Cache.del('/id-checks'); return API.get(p); }
 // A section heading: the "general" section has no subtitle, so never a trailing dash.
 function _icSectionTitle(sec) { return sec.subtitle ? sec.title + ' – ' + sec.subtitle : sec.title; }
+// The category comments title: "Faith comments".
+function _icSecLabel(sec) { return sec.title.charAt(0) + sec.title.slice(1).toLowerCase() + ' comments'; }
 // Logout: after _icLogout has tried to send for up to 5 s, drop every ysc.ic.* key so the next login on this phone starts clean.
 function _icClearLocal() {
   try {
@@ -2881,6 +2889,13 @@ function _icLastTime(entries, currentId, qKey) {
   }
   return null;
 }
+// The newest OTHER entry with a comment for this category.
+function _icSecLast(entries, currentId, secKey) {
+  const note = (e) => String(((e.content || {}).sections || {})[secKey] || '').trim();
+  const e = (entries || []).filter((x) => x.id !== currentId && note(x))
+    .sort((a, b) => (b.heldOn || '').localeCompare(a.heldOn || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
+  return e ? { on: e.heldOn, note: note(e) } : null;
+}
 // The editor's Last time line: the picks by name, then the note; a bare tick reads Asked.
 function _icLastLine(last) {
   const parts = [_icPicksText(last.picks), (last.note || '').trim()].filter(Boolean);
@@ -2896,7 +2911,7 @@ function _icEntryBody(e, questions) {
     const qs = sec.questions.filter((q) => ans[q.key] && _icAnswered(ans[q.key])), sn = String((c.sections || {})[sec.key] || '').trim();
     if (!qs.length && !sn) continue;
     h += `<div class="lk-d" style="font-weight:600;margin-top:var(--s2)">${esc(_icSectionTitle(sec))}</div>`;
-    if (sn) h += `<div style="white-space:pre-wrap;margin:var(--s1) 0">${esc(sn)}</div>`;
+    if (sn) h += `<div class="ic-note"><span class="fl">${esc(_icSecLabel(sec))}</span>${esc(sn)}</div>`;
     for (const q of qs) {
       const a = ans[q.key], picks = a.picks || [], noted = !!(a.note || '').trim();
       h += `<div style="margin:var(--s1) 0"><div>${esc(q.text)}</div>${picks.length ? '<div>' + _icGiftTags(picks) + '</div>' : ''}${noted || !picks.length ? `<div class="lk-d" style="white-space:pre-wrap">${noted ? esc(a.note) : 'Asked'}</div>` : ''}</div>`;
@@ -3069,19 +3084,19 @@ function _icEditHtml(st) {
     if (!qs.length) continue;
     const sn = ((c.sections || {})[sec.key]) || '', open = !!sn.trim() || qs.some((q) => _icAnswered(ans[q.key]));
     h += `<div class="card drop${open ? ' open' : ''}" id="ic-s-${esc(sec.key)}"><div class="drop-head" style="display:flex;align-items:center;gap:var(--s2);cursor:pointer;${B}" onclick="_drop(${_icJs('ic-s-' + sec.key)})"><span class="drop-chev">${icS('chevr')}</span><b>${esc(_icSectionTitle(sec))}</b></div><div class="drop-body">`;
+    const prev = _icSecLast(st.entries, st.id, sec.key);
+    h += `<div style="padding-bottom:var(--s2)"><label class="fl" for="ic-sn-${esc(sec.key)}">${esc(_icSecLabel(sec))}</label>${prev ? `<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s2)">${esc('Last time (' + fmtDay(prev.on) + '): ' + prev.note)}</div>` : ''}<textarea class="ft ic-sn" id="ic-sn-${esc(sec.key)}" maxlength="4000" oninput="_icSecNote(${_icJs(sec.key)}, this.value)">${esc(sn)}</textarea></div><div class="ic-hd">Asked</div>`;
     for (const q of qs) {
       const a = ans[q.key] || { asked: false, note: '' }, k = esc(q.key), last = _icLastTime(st.entries, st.id, q.key);
-      h += `<div style="border-top:1px solid var(--line);padding:var(--s2) 0">
-        <div style="display:flex;align-items:center;gap:var(--s2)">
-          <label style="display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;flex:0 0 auto"><input type="checkbox" id="ic-a-${k}"${a.asked ? ' checked' : ''} onchange="_icAsk(${_icJs(q.key)}, this.checked)">Asked</label>
-          <button type="button" class="ic-qb" style="flex:1;min-width:0;text-align:left;${B};background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer" onclick="_icOpenQ(${_icJs(q.key)})"><span style="display:flex;align-items:center;gap:var(--s2)"><span style="flex:1;min-width:0">${esc(q.text)}${last ? ' <span class="pill neutral">Last time</span>' : ''}</span><span style="color:var(--ink-3);flex:none">${icS('chevr')}</span></span></button>
+      h += `<div style="border-top:1px solid var(--line)">
+        <div style="display:flex;align-items:stretch">
+          <label class="ic-tick"><input type="checkbox" id="ic-a-${k}" aria-label="Asked: ${esc(q.text)}"${a.asked ? ' checked' : ''} onchange="_icAsk(${_icJs(q.key)}, this.checked)"></label>
+          <button type="button" class="ic-qb" style="flex:1;min-width:0;text-align:left;min-height:36px;background:none;border:0;padding:6px 0;font:inherit;color:inherit;cursor:pointer" onclick="_icOpenQ(${_icJs(q.key)})"><span style="display:flex;align-items:center;gap:var(--s2)"><span style="flex:1;min-width:0">${esc(q.text)}${last ? ' <span class="pill neutral">Last time</span>' : ''}</span><span style="color:var(--ink-3);flex:none">${icS('chevr')}</span></span></button>
         </div>
         ${q.hint ? `<div class="lk-d">${esc(q.hint)}</div>` : ''}${q.picks ? `<div class="ic-gp" id="ic-gp-${k}" data-q="${k}">${_icGiftInner(q.key, ans, st.gpOpen === q.key, last)}</div>` : ''}
-        <div id="ic-q-${k}"${(a.note || '').trim() ? '' : ' hidden'}>${last && !q.picks ? `<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s2)">${esc(_icLastLine(last))}</div>` : ''}<textarea class="ft" rows="3" maxlength="4000" aria-label="Note" oninput="_icNote(${_icJs(q.key)}, this.value)">${esc(a.note || '')}</textarea></div>
+        <div id="ic-q-${k}" style="padding-bottom:var(--s2)"${(a.note || '').trim() ? '' : ' hidden'}>${last && !q.picks ? `<div class="lk-d" style="white-space:pre-wrap;margin-bottom:var(--s2)">${esc(_icLastLine(last))}</div>` : ''}<textarea class="ft" rows="3" maxlength="4000" aria-label="Note" oninput="_icNote(${_icJs(q.key)}, this.value)">${esc(a.note || '')}</textarea></div>
       </div>`;
     }
-    // 10 Dec (Thomas): a general comment for the whole section, always open (no Asked tick, no fold).
-    h += `<div style="border-top:1px solid var(--line);padding:var(--s2) 0"><label class="fl" for="ic-sn-${esc(sec.key)}">General comments</label><textarea class="ft" id="ic-sn-${esc(sec.key)}" rows="2" maxlength="4000" oninput="_icSecNote(${_icJs(sec.key)}, this.value)">${esc(sn)}</textarea></div>`;
     h += '</div></div>';
   }
   return h + `<div class="fg"><label class="fl" for="ic-next">Notes for next time</label><textarea class="ft" id="ic-next" rows="4" maxlength="8000" oninput="_icSet('nextTime', this.value)">${esc(c.nextTime || '')}</textarea></div>
@@ -3110,8 +3125,6 @@ function _icAns(ed, k) { return ed.content.answers[k] || (ed.content.answers[k] 
 function _icAsk(k, on) {
   const ed = _IC.ed; if (!ed || ed.done) return;
   _icAns(ed, k).asked = !!on; _icTouch(ed);
-  const el = on && document.getElementById('ic-q-' + k); // T1: ticking Asked opens the note box (never closes it)
-  if (el) { el.hidden = false; const t = el.querySelector('textarea'); if (t) t.focus(); }
 }
 function _icNote(k, v) {
   const ed = _IC.ed; if (!ed || ed.done) return;
@@ -3423,7 +3436,7 @@ function _icExportText(leader, entries, sections) {
     L.push('== Check, ' + head + ' (' + (e.finished ? 'Finished' : 'In progress') + ') ==');
     for (const o of _icExportAnswered(e, sections)) {
       L.push(_icSectionTitle(o.sec));
-      if (o.sn) L.push('General comments:', ...o.sn.split('\n').map(s => '  ' + s));
+      if (o.sn) L.push(_icSecLabel(o.sec) + ':', ...o.sn.split('\n').map(s => '  ' + s));
       for (const q of o.qs) { L.push('- ' + q.text + ' [Asked]'); if (q.picks.length) L.push('  Gifts: ' + q.picks.join(', ')); if (q.note) L.push(...q.note.split('\n').map(s => '  ' + s)); }
     }
     const nt = String((e.content && e.content.nextTime) || '').trim();
@@ -3437,7 +3450,7 @@ function _icExportRows(leader, entries, sections) {
   for (const e of _icExportSorted(entries)) {
     if (e.kind === 'note') { rows.push([e.heldOn, (e.content || {}).answers ? 'Gift update' : 'Note', '', e.authorName, '', '', '', _icNoteGifts(e.content).map(([t, k]) => t + ': ' + _icPicksText(k) + '\n').join('') + String((e.content && e.content.text) || '')]); continue; }
     const st = e.finished ? 'Finished' : 'In progress';
-    for (const o of _icExportAnswered(e, sections)) for (const q of (o.sn ? [{ text: 'General comments', note: o.sn, picks: [] }] : []).concat(o.qs)) rows.push([e.heldOn, 'Check', st, e.authorName, o.sec.title, q.text, q.key ? 'Yes' : '', (q.picks.length ? 'Gifts: ' + q.picks.join(', ') + (q.note ? '\n' : '') : '') + q.note]);
+    for (const o of _icExportAnswered(e, sections)) for (const q of (o.sn ? [{ text: _icSecLabel(o.sec), note: o.sn, picks: [] }] : []).concat(o.qs)) rows.push([e.heldOn, 'Check', st, e.authorName, o.sec.title, q.text, q.key ? 'Yes' : '', (q.picks.length ? 'Gifts: ' + q.picks.join(', ') + (q.note ? '\n' : '') : '') + q.note]);
     const nt = String((e.content && e.content.nextTime) || '').trim();
     if (nt) rows.push([e.heldOn, 'Check', st, e.authorName, '', 'Notes for next time', '', nt]);
   }

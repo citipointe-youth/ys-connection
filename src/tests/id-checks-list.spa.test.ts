@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_isQO', '_icJs', '_icSectionTitle', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icNoteGifts', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const FNS = ['esc', '_isQO', '_icJs', '_icSectionTitle', '_icSecLabel', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icNoteGifts', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
@@ -207,6 +207,11 @@ describe('leader page', () => {
     const h2 = two.slice(two.indexOf('History'));
     expect(h2.indexOf('D:2026-10-25 · Note')).toBeLessThan(h2.indexOf('D:2026-09-01 · Check')); // older finished ones stay in History, newest first
     expect(h2).not.toContain('ic-h-f2');
+  });
+  it('a category comment sits in its own labelled block, not styled as a question', () => {
+    const e = chk({ finished: true, content: { answers: {}, nextTime: '', sections: { faith: 'All good' } } });
+    const h = F._icEntryBody(e, [{ key: 'faith', title: 'FAITH', subtitle: 'their walk with God', questions: [] }]);
+    expect(h).toContain('<div class="ic-note"><span class="fl">Faith comments</span>All good</div>');
   });
   it('a question ticked with no note reads Asked', () => {
     const fin = chk({ finished: true, content: { answers: { faith01: { asked: true, note: '' } }, nextTime: '' } });

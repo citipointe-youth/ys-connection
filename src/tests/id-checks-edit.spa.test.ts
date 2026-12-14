@@ -6,7 +6,7 @@ import { GIFTS } from '../core/spiritual-gifts';
 import { ID_CHECK_SECTIONS } from '../core/id-check-questions';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_icJs', '_icDraftDropIf', '_icLetGo', '_icWaitFlying', '_icSectionTitle', '_icLastTime', '_icMine', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icEd', '_icAnswered', '_icHasContent',
+const FNS = ['esc', '_icJs', '_icDraftDropIf', '_icLetGo', '_icWaitFlying', '_icSectionTitle', '_icSecLabel', '_icSecLast', '_icLastTime', '_icMine', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icEd', '_icAnswered', '_icHasContent',
   '_icNew', '_icEdit', '_autosaveLine', '_icStatusText', '_icEditHtml', 'renderIdCheckEdit', '_icTouch', '_icSet', '_icAns', '_icSecNote', '_icGiftUpdate', '_icAsk', '_icNote', '_icSchedule',
   '_icPaint', '_icFlush', '_icPick', '_icGiftOpen', '_icGiftInner', '_icGiftPaintAll', '_icGiftName', '_icGifts', '_icPicksText', '_icLastLine', '_icGiftGrp', '_icGiftTags', '_icFinish', '_icClose', '_icWire', '_icResendDrafts', '_icClearLocal', '_icLogout', '_logoutLostText'];
 const CONSTS = ['_IC', '_IC_BTN', '_IC_BACKOFF', '_IC_GIFTQ'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
@@ -363,12 +363,13 @@ describe('editor page', () => {
     expect(t.f._icEditHtml(st({ isNew: false }))).not.toContain('Old question');
     expect(t.f._icEditHtml(st({ isNew: false, content: { answers: { faith02: { asked: true, note: '' } }, nextTime: '' } }))).toContain('Old question');
   });
-  it('date, section title, 44px Asked tick, next-time box and both end buttons; note mode has one box and Done', () => {
+  it('date, section title, compact Asked tick under a column heading, next-time box and both end buttons; note mode has one box and Done', () => {
     const t = setup();
     const h = t.f._icEditHtml(st());
     expect(h).toMatch(/type="date"[^>]*value="2026-10-30"/);
     expect(h).toContain('FAITH – their walk with God');
-    expect(h).toMatch(/min-height:44px;min-width:44px[^>]*><input type="checkbox" id="ic-a-faith01"/);
+    expect(h).toContain('<div class="ic-hd">Asked</div>');
+    expect(h).toMatch(/<label class="ic-tick"><input type="checkbox" id="ic-a-faith01" aria-label="Asked: How is it going\?"[^>]*><\/label>/);
     expect(h).toContain('Notes for next time');
     expect(h).toContain('>Finish check<');
     expect(h).toContain('>Save and close<');
@@ -626,34 +627,41 @@ describe('gift picker (A7)', () => {
   });
 });
 
-describe('T1: ticking Asked opens the note box', () => {
-  it('opens (never toggles closed) and focuses; unticking leaves it as it is', () => {
+describe('ticking Asked only ticks (15 Dec)', () => {
+  it('never opens or focuses the note box', () => {
     const t = setup();
+    t.f._icNew('check');
     let focused = 0;
     const box: any = { hidden: true, querySelector: () => ({ focus: () => { focused++; } }) };
     t.env.document.getElementById = (id: string) => (id === 'ic-q-faith01' ? box : null);
-    t.f._icNew('check');
     t.f._icAsk('faith01', true);
-    expect([box.hidden, focused]).toEqual([false, 1]);
-    t.f._icAsk('faith01', true);
-    expect([box.hidden, focused]).toEqual([false, 2]);
-    t.f._icAsk('faith01', false);
-    expect([box.hidden, focused]).toEqual([false, 2]);
-    expect(t.f._IC.ed.content.answers.faith01.asked).toBe(false);
+    expect([box.hidden, focused]).toEqual([true, 0]);
+    expect(t.f._IC.ed.content.answers.faith01.asked).toBe(true);
   });
 });
 
 // 10 Dec (Thomas): a general comment per section, and a gift update (note + picks) from the Gifts tab.
 describe('section comments and gift updates', () => {
-  it('every section ends with an open General comments box; typing saves it under content.sections and enables Finish', async () => {
+  it('every section starts with an open "<Category> comments" box; typing saves it under content.sections and enables Finish', async () => {
     const t = setup();
     t.f._icNew('check'); t.f.renderIdCheckEdit();
-    expect(t.html()).toContain('id="ic-sn-faith"');
+    expect(t.html()).toContain('>Faith comments</label>');
+    expect(t.html().indexOf('id="ic-sn-faith"')).toBeLessThan(t.html().indexOf('id="ic-a-faith01"'));
     expect(t.f._icHasContent(t.f._IC.ed.content)).toBe(false);
     t.f._icSecNote('faith', 'All good overall');
     expect(t.f._icHasContent(t.f._IC.ed.content)).toBe(true);
     await vi.advanceTimersByTimeAsync(1500);
     expect(t.puts[0]!.body.content).toMatchObject({ answers: {}, sections: { faith: 'All good overall' } });
+  });
+  it('shows the previous check\'s category comment above the box, never the open entry\'s own', () => {
+    const t = setup();
+    const c = (id: string, heldOn: string, faith: string) => ({ id, kind: 'check', heldOn, finished: true, updatedAt: heldOn, content: { answers: {}, nextTime: '', sections: { faith } } });
+    t.f._IC.leader.entries = [c('old', '2026-08-01', 'older words'), c('prev', '2026-09-01', 'prev <words>'), c('blank', '2026-10-01', '  ')];
+    t.f._icNew('check'); t.f.renderIdCheckEdit();
+    expect(t.html()).toContain('Last time (D:2026-09-01): prev &lt;words&gt;');
+    expect(t.html()).not.toContain('older words');
+    t.f._icEdit('prev'); t.f.renderIdCheckEdit();
+    expect(t.html()).toContain('Last time (D:2026-08-01): older words');
   });
   it('a section with only a comment opens folded open on resume', () => {
     const t = setup();

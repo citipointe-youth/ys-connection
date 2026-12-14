@@ -17,7 +17,7 @@ const PRELUDE = `var S = { user: { displayName: 'Tom Admin' } };
   function _siteDay() { return '2026-10-30'; } function fmtDay(v) { return 'D:' + v; }
   function _icSectionTitle(sec) { return sec.subtitle ? sec.title + ' – ' + sec.subtitle : sec.title; }`;
 const GIFTLIST = [{ key: 'helps', name: 'Helps / serving', group: 'love' }, { key: 'mercy', name: 'Mercy', group: 'love' }];
-const fns = () => loadFns(['_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText', '_icNoteGifts'], PRELUDE + '\nvar _IC = { data: { gifts: ' + JSON.stringify(GIFTLIST) + ' } };');
+const fns = () => loadFns(['_icSecLabel', '_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText', '_icNoteGifts'], PRELUDE + '\nvar _IC = { data: { gifts: ' + JSON.stringify(GIFTLIST) + ' } };');
 // loadFns appends the real _siteDay (it overrides the prelude stub), so pin the clock to 30 Oct (site day).
 // Module level, not beforeAll: describe bodies build their text at collection time.
 vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-30T02:00:00Z') });
@@ -79,7 +79,7 @@ describe('the sheet and the download', () => {
       __icget: (p: string) => { calls.get.push(p); return opts.get(p); },
       __modal: (h: string) => calls.modal.push(h), __toast: (m: string) => calls.toast.push(m), __text: (...a: any[]) => calls.text.push(a), __close: () => calls.close.push(1), __X: XLSX,
     });
-    const f = loadFns(['_icExportOpen', '_icExportGo', '_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText', '_icNoteGifts'], `${PRELUDE}
+    const f = loadFns(['_icExportOpen', '_icExportGo', '_icSecLabel', '_icExportAnswered', '_icExportSorted', '_icExportText', '_icExportRows', '_icGiftName', '_icGifts', '_icPicksText', '_icNoteGifts'], `${PRELUDE}
       const _IC = { data: { gifts: [] } }; const _ICX = { id: null, sections: null, busy: false };
       const API = { fresh: globalThis.__icget }; const _icGet = () => { throw new Error('export must not use the cached read'); }; const modal = globalThis.__modal; const toast = globalThis.__toast; const closeModal = globalThis.__close;
       const _downloadText = (...a) => globalThis.__text(...a); const _ensureXlsx = async () => {}; const XLSX = globalThis.__X;`, ['_icExportOpen', '_icExportGo']);
@@ -188,12 +188,12 @@ describe('section comments and gift updates in the export (10 Dec)', () => {
     content: { text: 'Quick update', answers: { gifts01: { asked: true, note: '', picks: ['helps'] } } } };
   it('text: the section comment under its section; a gift update with its picks', () => {
     const t = fns()._icExportText(LEADER, [sec, gup], ID_CHECK_SECTIONS);
-    expect(t).toContain('General comments:\n  General faith word');
+    expect(t).toContain('Faith comments:\n  General faith word');
     expect(t).toContain('== Gift update, D:2026-10-26, Oversight One ==\nPrimary: Helps / serving\nQuick update');
   });
-  it('rows: a General comments row; a Gift update row', () => {
+  it('rows: a category comments row; a Gift update row', () => {
     const r = fns()._icExportRows(LEADER, [sec, gup], ID_CHECK_SECTIONS);
-    expect(r).toContainEqual(['2026-10-25', 'Check', 'Finished', 'Oversight One', expect.any(String), 'General comments', '', 'General faith word']);
+    expect(r).toContainEqual(['2026-10-25', 'Check', 'Finished', 'Oversight One', expect.any(String), 'Faith comments', '', 'General faith word']);
     expect(r).toContainEqual(['2026-10-26', 'Gift update', '', 'Oversight One', '', '', '', 'Primary: Helps / serving\nQuick update']);
   });
 });
