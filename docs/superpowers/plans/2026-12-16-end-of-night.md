@@ -1,6 +1,6 @@
 # End of night Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans, with superpowers:test-driven-development per task.
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Tasks 1-6 were built inline before 16 Dec evening, then reviewed as one lane), with superpowers:test-driven-development per task.
 
 **Goal:** A second new-person mode, "End of night": one-tap follow-up picks on Friday night that reach the flow row a week later, an Overdue list, and 20% shorter Home rows.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript/Express, Vitest, Supabase SQL migration, one-file SPA.
 
-**Spec:** the operator's brief and rulings of 16 Dec 2026 (summarised under Trace and Global Constraints; layout = option A of the prototype).
+**Spec:** `docs/superpowers/specs/2026-12-16-end-of-night-design.md` (from the operator's brief and rulings; written after Tasks 1-6, without reading their code, so the build is checked against it).
 
 ## Trace (door form to flow row)
 
@@ -85,6 +85,16 @@ Consumes: Task 2 `night`, Task 5 `firstVisit`, Task 6 `leaders` on `/link/flows`
 - [ ] Measure `.fu-row` and My flow people rows at 390 px in the real app, before.
 - [ ] Tests then code: card A; Overdue; hidden My flow people Friday 20:00-24:00; setting; claim UI hidden in night mode; `_hasAttended` false for `firstVisit`; 8 pm / midnight redraw.
 - [ ] Measure after (about 20% shorter, nothing clipped).
+
+## Last step: show the operator
+
+### Task 8: screenshots of the three moments
+After every review fix is in. Memory mode, fictional names, the real app and the real server, 390 px phone width at 2x.
+Files: none in the repo; pictures go to `wt/eon-proto/final/`.
+- [ ] `1-notification.png`: the "someone's here" alert a leader gets when a new person arrives. Title and body come from the payload the server really sends. It is drawn on a lock screen and labelled "drawn, real wording": a phone's own notification cannot be captured here. Add the real Notices feed row it makes.
+- [ ] `2-home-assign.png`: Home on a Friday after 8 pm, "Who came tonight to connect" with one person picked (green) and one not, Overdue collapsed below.
+- [ ] `3-flow-complete.png`: Overdue open with Step headers; a tick tapped with its Undo showing, and a step 3 row with Inactive chosen and its reason box.
+- [ ] Look at each picture; nothing clipped, no real name. Send all three to the operator with the final report, then ask about shipping.
 
 ## Review matrix (4 reviewers)
 
