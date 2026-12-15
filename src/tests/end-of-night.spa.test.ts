@@ -59,7 +59,7 @@ const PRE = `
   const LK_PCATS = [['member', 'Church member'], ['visitor', 'Visitor'], ['inactive', 'Inactive']];
 `;
 const NAMES = ['_npNight', '_npOd', '_npOdWindow', '_npOdReplaces', '_npNightRow', '_npNightWho', '_npNightLeaders', '_npNightRowHtml', '_npNightHtml', '_npNightSave', '_npNightPick', '_npNightUndo',
-  '_npOdRows', '_npOdStepNo', '_npOdName', '_npOdGroups', '_npOdRowHtml', '_npOdHtml', '_npOdToggle', '_npOdAssign', '_npOdComplete', '_npOdTick', '_npOdCat', '_npOdInText', '_npOdInDone',
+  '_npOdRows', '_npOdStepNo', '_lkFirstLast', '_npOdGroups', '_npOdRowHtml', '_npOdHtml', '_npOdToggle', '_npOdAssign', '_npOdComplete', '_npOdTick', '_npOdCat', '_npOdInText', '_npOdInDone',
   '_npNightDraw', '_npHomeDraw', '_npReset', '_npOdToday', '_lkDay', 'fmtDay', '_lkRefreshView', '_npNightLeadersLoad', '_npOdFlowsLoad', '_npNightMs', '_npNightStart', '_npNightStop', '_npNightTick', '_lkComplete'];
 const EXTRA = ['NP', 'LINK', 'EL', 'POSTS', 'TOASTS', 'CDEL', 'QUEUE', 'S'];
 function mk() {
@@ -141,7 +141,7 @@ describe('Overdue', () => {
     const g = f._npOdGroups(f._npOdRows());
     expect(g.map((x: any) => x.head)).toEqual(['Step 1', 'Step 2', 'Call it']); // a step with no number is headed by its name, after the numbered ones
     expect(g[0].rows.map((r: any) => r.rowId)).toEqual(['b', 'c']); // Avery, Bo
-    expect(f._npOdName('Sample, Avery')).toBe('Avery Sample');
+    expect(f._lkFirstLast('Sample, Avery')).toBe('Avery Sample');
   });
   it('window: the service day from 20:00 site time only', () => {
     const f = mk(); // Fri 18 Dec 2026, Brisbane = UTC+10
@@ -250,7 +250,8 @@ describe('review B fixes', () => {
   it('8 logout takes the name toast off the screen', () => {
     const f = mk(); let hid = 0; f.EL.toast = { innerHTML: '<button onclick="_npNightUndo(1)">Undo</button>', onclick: () => hid++ };
     f._npReset(); expect(hid).toBe(1);
-    f.EL.toast = { innerHTML: 'Signed out', onclick: () => hid++ }; f._npReset(); expect(hid).toBe(1); // any other toast stays
+    f.EL.toast = { innerHTML: 'Codeman, Bea done<button onclick="_lkStepUndoToast(1)">Undo</button>', onclick: () => hid++ }; f._npReset(); expect(hid).toBe(2); // the Overdue one too
+    f.EL.toast = { innerHTML: 'Signed out', onclick: () => hid++ }; f._npReset(); expect(hid).toBe(2); // any other toast stays
   });
   it('9 the window closing clears a half-typed Inactive; the date is the site day, not a stale LINK.today', () => {
     const f = mk(); f.setT('2026-12-11', Date.parse('2026-12-18T14:30:00Z')); // Saturday 00:30 site time, phone says Friday 11th

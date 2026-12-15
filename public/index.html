@@ -12462,7 +12462,7 @@ function _npBanDraw() {
   _npBanDraw.t = setTimeout(_npBanDraw, left);
 }
 // L5 I1: logout drops the bar and every new-people read, so the next login on this phone sees none of it.
-function _npReset() { clearTimeout(_npBanDraw.t); clearTimeout(NP.t); const t = document.getElementById('toast'); if (t && t.onclick && String(t.innerHTML).includes('_npNightUndo(')) t.onclick(); /* a name toast does not outlive the login */ const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
+function _npReset() { clearTimeout(_npBanDraw.t); clearTimeout(NP.t); const t = document.getElementById('toast'); if (t && t.onclick && /<button/.test(t.innerHTML)) t.onclick(); /* a name toast (the ones with an Undo) does not outlive the login */ const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
 // A reload inside the 3 min: Home and the card bring the bar back (no boot hook: the shared area is frozen).
 function _npBanRestore() {
   if (NP.ban || _npNight()) return; // night mode has no Let go bar
@@ -12523,8 +12523,7 @@ function _npNightHtml() {
 // A change saves at once (no Save button). The picked row stays, its box turns green; a failure puts the old value back.
 async function _npNightSave(id, to) {
   const row = _npNightRow(id);
-  if (!row) return false;
-  if (row.saving) return false; // one save at a time per row: its select is off until the answer
+  if (!row || row.saving) return false; // one save at a time per row: its select is off until the answer
   const was = row.leaderId || null;
   row.leaderId = to; row.saving = true; _npNightDraw(true);
   try { await API.post('/intake/new-people/' + encodeURIComponent(id) + '/assign', { leaderId: to }); }
@@ -12557,15 +12556,14 @@ function _npOdStepNo(r) {
   const m = /^\s*(?:step\s*(\d+)\b|(\d+)\s*[-.:)])/i.exec(String((r && r.stepName) || '')), o = r && r.stepOrder;
   return m ? Number(m[1] || m[2]) : o >= 1 ? Math.floor(o) - 1 : null;
 }
-// Flow names arrive "Last, First"; the card shows "First Last".
-function _npOdName(n) { const s = String(n || ''), c = s.indexOf(','); return c < 0 ? s.trim() : (s.slice(c + 1).trim() + ' ' + s.slice(0, c).trim()).trim(); }
+// Flow names arrive "Last, First"; the card shows "First Last" (_lkFirstLast).
 function _npOdGroups(rows) {
-  const by = {}, nm = (r) => _npOdName(r.name);
+  const by = {}, nm = (r) => _lkFirstLast(r.name);
   rows.forEach((r) => { const n = _npOdStepNo(r), k = n == null ? 'n:' + r.stepName : 'd:' + n; (by[k] || (by[k] = { n, head: n == null ? String(r.stepName || 'Step') : 'Step ' + n, ord: r.stepOrder || 0, rows: [] })).rows.push(r); });
   return Object.keys(by).map((k) => by[k]).sort((a, b) => (a.n == null) - (b.n == null) || (a.n == null ? a.ord - b.ord : a.n - b.n)).map((g) => { g.rows.sort((a, b) => nm(a).localeCompare(nm(b), undefined, { sensitivity: 'base' })); return g; });
 }
 function _npOdRowHtml(r) {
-  const id = esc(r.rowId), nm = _npOdName(r.name), od = _npOd(), cat = _lkCatStep(r), cur = r.currentLeaderId || '';
+  const id = esc(r.rowId), nm = _lkFirstLast(r.name), od = _npOd(), cat = _lkCatStep(r), cur = r.currentLeaderId || '';
   const who = r.personId
     ? `<select class="npn-sel${cur ? ' set' : ''}" aria-label="${esc('Leader for ' + nm)}" onchange="_npOdAssign(this,'${id}')"><option value="">Nobody</option>${_lkPickList(r).map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
     : `<span class="npn-sel npn-txt">${esc(_lkWho(r))}</span>`; // not in Elvanto: nobody to pick for
@@ -13233,6 +13231,7 @@ function _lkResults(items, results) {
       else {
         if (!LINK.fres) LINK.fres = {}; LINK.fres[fr] = ans;
         if (r.outcome === 'refused' && LINK.fgone) delete LINK.fgone[fr]; // refused on the spot (not the console's no): the row is honest again
+        if (r.outcome === 'refused' && _npOdReplaces() && r.code !== 'LINK_ALREADY_DONE') say = r.message || say; // Overdue has no status line: say why the person is back
         if (r.outcome === 'refused' && r.code === 'LINK_ALREADY_DONE') { doneN++; doneName = it._n || 'This person'; } // C16: counted, one reload and one toast after the loop
       }
     } else if (it.kind === 'action' && it.type === 'reassignStep') { // rev 22: the Elvanto half of a Reassign (the YS half already saved)
