@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Actor } from '../core/entities/user';
-import { PAIR_KEPT, type NewPerson, type NewPersonLeader } from '../core/entities/new-person';
+import { FLOW_OVERRIDDEN, PAIR_KEPT, type NewPerson, type NewPersonLeader } from '../core/entities/new-person';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { Leader } from '../core/entities/leader';
 import { NOTICE_QUADS, feedNotice } from '../core/entities/notice';
@@ -254,7 +254,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         await d.repo.patch(st.id, { studentId: st.studentId, matchedAt: now.toISOString(), returning: !!st.returning, firstName: null, lastName: null, nameKey: null });
         const rows = await d.repo.leadersOf([st.id]);
         await handOver(st.studentId, rows, now);
-        for (const r of rows) if (r.letGoAt !== null && r.connectedAt !== null) await d.connections.deleteByStudentAndLeader(st.studentId, r.leaderId);
+        for (const r of rows) if (r.letGoAt !== null && r.connectedAt !== null && r.connectedAt !== PAIR_KEPT) await d.connections.deleteByStudentAndLeader(st.studentId, r.leaderId);
         const after = await d.repo.findById(st.id);
         if (after) await refreshFeed(after);
       } catch {
@@ -289,7 +289,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     for (const p of picks) try { await fn(p); } catch { await pickFailed(); }
   }
   /** The pick goes to the flow row once: a newer assignment made in Flows stays, a DNC person never gets one. A push without the
-   *  person deletes the assignment, so their pick is opened again (30 days at most: a later visit is not this pick's). */
+   *  person deletes the assignment, so their pick is opened again (30 days at most: a later visit is not this pick's), unless
+   *  somebody had changed or cleared the assignee by hand (FLOW_OVERRIDDEN, EN-21). */
   async function carry(picks: NewPersonLeader[], recs: Map<string, NewPerson>, now: Date) {
     const cut = new Date(now.getTime() - NAME_KEEP_DAYS * 86_400_000).toISOString();
     const todo = picks.filter((p) => (!p.flowAt || p.createdAt >= cut) && recs.get(p.newPersonId)?.personId);
@@ -299,14 +300,20 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     await eachPick(todo, async (p) => {
       const rec = recs.get(p.newPersonId)!, row = newPeopleRow(flows, rec.personId, today, mc);
       const none = !row || fromEarlierVisit(row, serviceDay(new Date(rec.createdAt), mc.structure.timeZone));
-      if (p.flowAt) { if (none) await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: null }); return; }
+      const cur = assigned.find((a) => a.flowId === row?.flowId && a.personId === rec.personId);
+      if (p.flowAt) {
+        if (p.flowAt !== FLOW_OVERRIDDEN && (none || cur?.leaderId !== p.leaderId)) {
+          await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: none ? null : FLOW_OVERRIDDEN });
+        }
+        return;
+      }
       if (none || isConsentStep(row, row.flowName) || flowRowDnc(row, byPerson, dncIds)) return;
       const leader = await d.leaders.findById(p.leaderId);
       if (!leader || !assignable(leader, newPersonQuads(row.grade ?? rec.grade, row.gender ?? rec.gender, mc.structure), mc.structure) || !(await stillLive(p))) return;
-      const cur = assigned.find((a) => a.flowId === row.flowId && a.personId === rec.personId);
-      if (!cur || cur.assignedAt < p.createdAt) await d.link.setFlowAssign({ flowId: row.flowId, personId: rec.personId!, leaderId: p.leaderId,
+      const newer = cur && cur.assignedAt >= p.createdAt ? cur : null;
+      if (!newer) await d.link.setFlowAssign({ flowId: row.flowId, personId: rec.personId!, leaderId: p.leaderId,
         assignedBy: (await d.users.findById(p.byUser))?.email ?? p.byUser }); // the username, as assignFlow
-      await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: now.toISOString() });
+      await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: newer && newer.leaderId !== p.leaderId ? FLOW_OVERRIDDEN : now.toISOString() });
     });
   }
   async function settlePicks() {

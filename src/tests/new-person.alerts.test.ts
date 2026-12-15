@@ -7,7 +7,7 @@ import { makeNewPersonKinds } from '../services/new-person-alerts';
 import { nameKeyHash } from '../services/new-person-rules';
 import { makeSyncController } from '../api/controllers/sync.controller';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
-import type { NewPerson } from '../core/entities/new-person';
+import { FLOW_OVERRIDDEN, type NewPerson } from '../core/entities/new-person';
 import { MinistryConfigSchema } from '../core/ministry-config';
 
 const VAPID = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:x@example.com' };
@@ -236,6 +236,10 @@ describe('End of night: newp_follow', () => {
     expect(await m.at(NEXT, '09:00')).toEqual(['u-jr2']);
     m.assigned['p1'] = 'L1';
     expect(await m.at(NEXT, '09:15')).toEqual([]);
+  });
+  it('a pick overridden by hand still counts as carried: whoever holds the row is told', async () => {
+    const m = await go({ assigned: { p1: 'L2' } }, picked({ flowAt: FLOW_OVERRIDDEN }));
+    expect(await m.at(NEXT, '09:00')).toEqual(['u-jr2']);
   });
   it('none for a do-not-contact person, a cleared pick, nobody assigned, or a claim', async () => {
     expect(await (await go({ dnc: ['s1'], students: { s1: 'Avery' } }, picked(), rec({ personId: 'p1', studentId: 's1' }))).at(NEXT, '10:00')).toEqual([]);

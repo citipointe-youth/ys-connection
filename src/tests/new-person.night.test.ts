@@ -9,6 +9,7 @@ import { makeNewPersonService } from '../services/new-person.service';
 import { listDay } from '../services/new-person-rules';
 import { makeDnc } from '../services/dnc';
 import { RateLimiter } from '../utils/rate-limiter';
+import { PAIR_KEPT } from '../core/entities/new-person';
 import type { Actor } from '../core/entities/user';
 import type { Leader } from '../core/entities/leader';
 
@@ -453,6 +454,19 @@ describe('review A: the connection (M3)', () => {
   });
 });
 
+describe('review A: a kept pair at a second match (N3)', () => {
+  it('the clean-up after a match leaves a pair the pick did not make', async () => {
+    const s = await setup();
+    await s.svc.onSent(sent());
+    await s.repo.saveLeader({ newPersonId: A, leaderId: 'L1', how: 'pick', byUser: QG.id, byRole: 'quad', createdAt: BNE(FRI, '20:05').toISOString(),
+      letGoAt: BNE(FRI, '20:06').toISOString(), connectedAt: PAIR_KEPT, flowAt: null });
+    await s.connections.save({ id: 'c1', studentId: S, leaderId: 'L1', assignedByRole: 'admin', createdAt: '2026-12-01T00:00:00Z' } as never);
+    await s.roster(); await s.student(); await s.svc.rematch();
+    expect(await s.repo.findById(A)).toMatchObject({ studentId: S });
+    expect(await s.pairs()).toEqual(['L1']);
+  });
+});
+
 describe('review A: a flows push that misses the person (M5)', () => {
   it('the pick is assigned again when the row is back; a row cleared by hand stays cleared', async () => {
     const s = await matchedPick();
@@ -463,6 +477,24 @@ describe('review A: a flows push that misses the person (M5)', () => {
     expect(await s.assignee()).toEqual(['L1']);
     await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: null, assignedBy: 'admin' });
     await s.flow(STEP1); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual([]);
+  });
+  it('a hand change or a deliberate clear is never overwritten when the row is back (EN-21)', async () => {
+    for (const to of ['L2', null]) {
+      const s = await matchedPick();
+      await s.flow(STEP1); await s.svc.settlePicks();
+      await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: to, assignedBy: 'admin' });
+      await s.svc.settlePicks(); // the hand change runs it (link.assignFlow)
+      for (const step of [null, STEP1, null, STEP1]) { await s.flow(step); await s.svc.settlePicks(); }
+      expect(await s.assignee()).toEqual([]);
+    }
+  });
+  it('an assignment made by hand before the carry-over keeps the old pick out after a missed push too', async () => {
+    const s = await matchedPick();
+    await s.flow(STEP0);
+    await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: 'L2', assignedBy: 'admin' });
+    vi.spyOn(s.link, 'flowAssignments').mockResolvedValueOnce([{ flowId: FLOW, personId: P, leaderId: 'L2', assignedBy: 'admin', assignedAt: BNE(SAT, '09:00').toISOString() }]);
+    for (const step of [STEP1, null, STEP1]) { await s.flow(step); await s.svc.settlePicks(); }
     expect(await s.assignee()).toEqual([]);
   });
   it('a person who left the flow long after the pick does not bring it back when they join again', async () => {
