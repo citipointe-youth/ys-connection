@@ -105,6 +105,18 @@ describe('End of night: a Friday pick reaches the flow row a week later', () => 
     expect((await flowRow()).assignedLeaderId).toBe(emma);
   });
 
+  it('cleared by hand, then a push misses the person before any other run: the old pick does not come back', async () => {
+    expect((await girls('POST', '/link/flows/assign', { flowId: FLOW, personId: PERSON, leaderId: sarah })).status).toBe(200);
+    vi.setSystemTime(BNE(NEXT, '20:12'));
+    await step(1);
+    expect((await girls('POST', '/link/flows/assign', { flowId: FLOW, personId: PERSON, leaderId: null })).status).toBe(200);
+    vi.setSystemTime(BNE(NEXT, '20:14'));
+    await con.push('flows', { rows: [] });
+    vi.setSystemTime(BNE(NEXT, '20:16'));
+    await step(1);
+    expect((await flowRow()).assignedLeaderId ?? null).toBeNull();
+  });
+
   it('the second service: shown in Health and Connection, and connected to the picked leader', async () => {
     await srv.c.repos.serviceSessions.save({ id: id(40), sessionDate: NEXT, isValid: true, isRegular: true } as never);
     await srv.c.repos.serviceAttendance.saveMany([{ id: id(41), sessionId: id(40), studentId, attended: true } as never]);

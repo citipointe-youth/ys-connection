@@ -32,6 +32,8 @@ export interface NewPersonLeader {
 }
 /** A pick's connectedAt when the pair was already there: closed, and letting go leaves the pair alone. */
 export const PAIR_KEPT = '1970-01-01T00:00:00.000Z';
+/** A pick's flowAt once somebody changed or cleared its assignee by hand: still carried (the Friday push reads it), never assigned again. */
+export const FLOW_OVERRIDDEN = PAIR_KEPT;
 
 /** The fields patch() may change. */
 export type NewPersonPatch = Partial<Pick<NewPerson, 'personId' | 'studentId' | 'matchedAt' | 'returning' | 'firstName' | 'lastName' | 'nameKey' | 'nudgedAt'>>;

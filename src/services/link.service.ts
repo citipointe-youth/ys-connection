@@ -277,7 +277,7 @@ export interface LinkServiceDeps {
   dnc?: Pick<Dnc, 'phonesFor' | 'contact'> & Partial<Pick<Dnc, 'ids'>>; // ids: the student half of the C17 dncGuard (without it the row's own flags only)
   connections?: Pick<IConnectionRepository, 'findByLeader'>;
   /** L5 (5.6): after createStudents and setMatch, match new people. Never throws. */
-  newPeople?: { rematch(): Promise<void> };
+  newPeople?: { rematch(): Promise<void>; settlePicks?(): Promise<void> };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -1571,6 +1571,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (!leaderInScope(actor, l, c.structure)) throw new ForbiddenError('Pick a leader from your group.'); // L1 (G1-20)
       }
       await d.link.setFlowAssign({ ...b, assignedBy: await c.login() });
+      await d.newPeople?.settlePicks?.(); // End of night: a hand change closes the Friday pick at once, before a push can miss the person (never throws)
       return { ok: true };
     },
 
