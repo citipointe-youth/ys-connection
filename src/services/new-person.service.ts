@@ -295,7 +295,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     const cut = new Date(now.getTime() - NAME_KEEP_DAYS * 86_400_000).toISOString();
     const todo = picks.filter((p) => (!p.flowAt || p.createdAt >= cut) && recs.get(p.newPersonId)?.personId);
     if (!todo.length) return;
-    const [mc, flows, roster, dncIds, assigned] = await Promise.all([config(), d.link.flows(), d.link.roster(), d.dnc.ids(), d.link.flowAssignments()]);
+    const assigned = await d.link.flowAssignments(); // before the flows: a push between the two reads must not look like a hand change
+    const [mc, flows, roster, dncIds] = await Promise.all([config(), d.link.flows(), d.link.roster(), d.dnc.ids()]);
     const today = brisbaneToday(now, mc.structure.timeZone), byPerson = new Map(roster.map((r) => [r.personId, r]));
     await eachPick(todo, async (p) => {
       const rec = recs.get(p.newPersonId)!, row = newPeopleRow(flows, rec.personId, today, mc);
@@ -310,7 +311,7 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       if (none || isConsentStep(row, row.flowName) || flowRowDnc(row, byPerson, dncIds)) return;
       const leader = await d.leaders.findById(p.leaderId);
       if (!leader || !assignable(leader, newPersonQuads(row.grade ?? rec.grade, row.gender ?? rec.gender, mc.structure), mc.structure) || !(await stillLive(p))) return;
-      const newer = cur && cur.assignedAt >= p.createdAt ? cur : null;
+      const newer = (await d.link.flowAssignments()).find((a) => a.flowId === row.flowId && a.personId === rec.personId && a.assignedAt >= p.createdAt); // read again: a hand choice made meanwhile wins
       if (!newer) await d.link.setFlowAssign({ flowId: row.flowId, personId: rec.personId!, leaderId: p.leaderId,
         assignedBy: (await d.users.findById(p.byUser))?.email ?? p.byUser }); // the username, as assignFlow
       await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: newer && newer.leaderId !== p.leaderId ? FLOW_OVERRIDDEN : now.toISOString() });
