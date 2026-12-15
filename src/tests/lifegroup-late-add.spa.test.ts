@@ -18,7 +18,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
   '_lkLogExport', '_lkEvents', '_lkVerb', '_lkAdmStatusHtml', '_lkAdmMatchHtml', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml',
-  '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
+  '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_genderHidden', '_genderPolicy', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
   '_lkFfHtml', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit', '_lkFlowShown', '_lkFlowBucket', '_lkTickable', '_lkSelIds', '_lkSel', '_lkSelAll', '_lkSelClear', '_lkFlowsDraw',
@@ -247,12 +247,12 @@ describe('T19 existing report (edit): a guest now, selectable next time', () => 
     expect(h.calls.toasts.join('|')).not.toContain('and ticked');
     expect(strip(h.fns._lkFormHtml())).toContain(WARN);
   });
-  it('a new report keeps the "Added X and ticked" toast and no guest warning', () => {
+  it('a new report: the row says Added (no toast over the sheet) and there is no guest warning', () => {
     const h = adding('new');
     const L = h.get().LINK;
     L.youth = [{ personId: ADD, name: ADD_NAME, grade: 9 }]; L.yp = { gid: G(1), q: '', grade: '' };
     h.fns._lkYpAdd(ADD);
-    expect(h.calls.toasts).toContain('Added Zed Sample and ticked');
+    expect(h.calls.toasts).toEqual([]);
     expect(strip(h.fns._lkFormHtml())).not.toContain(WARN);
   });
   it('the edit waits for the add, then sends with them in attendees (the console turns a late joiner into a named guest)', async () => {

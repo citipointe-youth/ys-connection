@@ -18,7 +18,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
   '_lkLogExport', '_lkEvents', '_lkVerb', '_lkAdmStatusHtml', '_lkAdmMatchHtml', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml',
-  '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
+  '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_genderHidden', '_genderPolicy', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
   '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit', '_lkFlowShown', '_lkFlowBucket', '_lkTickable', '_lkSelIds', '_lkSel', '_lkSelAll', '_lkSelClear', '_lkFlowsDraw',
@@ -294,16 +294,24 @@ describe('B24 Add student picker ignores taps for 400 ms after the list repaints
     h.fns._lkYpAdd(P(70));
     expect(adds(h)).toHaveLength(1);
   });
-  it('the post-add hold stays, and the repaint that ends it starts a new 400 ms guard', () => {
+  it('a search that keeps the same matches still restarts the guard (the list jumps to the top)', () => {
+    vi.useFakeTimers();
+    const h = pick();
+    h.fns._lkYpDraw();
+    vi.advanceTimersByTime(500);
+    h.fns._lkYpSet('q', 'tom ');
+    vi.advanceTimersByTime(100);
+    h.fns._lkYpAdd(P(70));
+    expect(adds(h)).toHaveLength(0);
+  });
+  it('an add moves no row, so it starts no guard; a search that moves the rows does', () => {
     vi.useFakeTimers();
     const h = pick();
     h.fns._lkYpDraw();
     vi.advanceTimersByTime(500);
     h.fns._lkYpAdd(P(70));
-    vi.advanceTimersByTime(450); // inside the 600 ms hold
-    h.fns._lkYpAdd(P(71));
-    expect(adds(h)).toHaveLength(1);
-    vi.advanceTimersByTime(250); // 700 ms: the hold ended with a repaint at 600 ms, 100 ms ago
+    h.fns._lkYpSet('q', 'other'); // the added row leaves, the next one moves up
+    vi.advanceTimersByTime(100);
     h.fns._lkYpAdd(P(71));
     expect(adds(h)).toHaveLength(1);
     vi.advanceTimersByTime(350); // 450 ms after that repaint

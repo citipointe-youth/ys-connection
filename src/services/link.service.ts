@@ -201,7 +201,7 @@ export interface MemberChange { id: string; type: ActionType; personId: string |
   reason: string | null; createdAt: string; resultAt: string | null }
 export interface GroupMembersView { groupId: string; canEdit: boolean; members: MemberView[]; changes: MemberChange[] }
 /** T6: the Add student picker: active youth roster rows (not 'other') this login may see. Name + grade only. */
-export interface YouthRow { personId: string; name: string; grade: number | null }
+export interface YouthRow { personId: string; name: string; grade: number | null; gender: 'male' | 'female' | null }
 
 export interface LinkService {
   status(actor: Actor): Promise<LinkStatus>;
@@ -1539,7 +1539,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
       const rows = (await c.roster()).filter((r) => r.active && r.kind !== 'other' && personVisible(actor, r, c.structure))
         .sort((a, b) => cmp(a.lastName, b.lastName) || cmp(a.firstName, b.firstName))
-        .map((r) => ({ personId: r.personId, name: fullName(r), grade: r.grade }));
+        .map((r) => ({ personId: r.personId, name: fullName(r), grade: r.grade, gender: r.gender }));
       return { rows };
     },
 

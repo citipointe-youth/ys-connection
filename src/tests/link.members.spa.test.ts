@@ -38,6 +38,11 @@ describe('T6 _lkMemberRows: queue > this phone\'s answers > server changes', () 
     expect(rows.map((r: any) => [r.personId, r.state, r.change?.status ?? null])).toEqual(
       [['a', 'member', 'refused'], ['d', 'member', null], ['b', 'not-added', 'refused']]);
   });
+  it('an add refused because the removal is still sending leaves the person as being removed, not a member', () => {
+    const v = view({ changes: [{ id: 'x1', type: 'removeGroupMember', personId: 'a', status: 'claimed', reason: null }] });
+    const mres = { r1: { id: 'r1', type: 'addGroupMember', groupId: G, personId: 'a', status: 'refused', at: 1 } };
+    expect(f._lkMemberRows(v, [], mres, G)[0]).toMatchObject({ personId: 'a', state: 'removing' });
+  });
   it('the newest server change per person wins (server lists newest first)', () => {
     const rows = f._lkMemberRows(view({ changes: [
       { id: 'new', type: 'addGroupMember', personId: 'a', status: 'sent', reason: null },
@@ -65,6 +70,13 @@ describe('T6 _lkYouthFilter', () => {
   it('grade filter: a grade, or none = no grade', () => {
     expect(f._lkYouthFilter(rows, '', '10', {}).map((r: any) => r.personId)).toEqual(['b']);
     expect(f._lkYouthFilter(rows, '', 'none', {}).map((r: any) => r.personId)).toEqual(['c']);
+  });
+  it('gender filter, together with the grade; no gender filter keeps everyone', () => {
+    const g = [{ personId: 'm', name: 'Max Sample', grade: 9, gender: 'male' }, { personId: 'f', name: 'Fay Sample', grade: 9, gender: 'female' }, { personId: 'u', name: 'Uma Sample', grade: 9, gender: null }];
+    const ids = (gender: string, grade = '') => f._lkYouthFilter(g, '', grade, {}, gender).map((r: any) => r.personId);
+    expect(ids('male', '9')).toEqual(['m']);
+    expect(ids('female')).toEqual(['f']);
+    expect(ids('')).toEqual(['m', 'f', 'u']);
   });
 });
 

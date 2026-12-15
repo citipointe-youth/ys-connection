@@ -181,10 +181,10 @@ describe('T5 GET /link/lifegroups/:groupId/members', () => {
 });
 
 describe('T6 GET /link/youth (picker)', () => {
-  it('active youth (not other) in scope, name + grade only, A-Z by last name', async () => {
+  it('active youth (not other) in scope, name + grade + gender only, A-Z by last name', async () => {
     const h = await setup();
     expect((await h.svc.youth(GRADE)).rows).toEqual([
-      { personId: P_AMY, name: 'Amy Adams', grade: 9 }, { personId: P_BEA, name: 'Bea Bell', grade: 9 }]);
+      { personId: P_AMY, name: 'Amy Adams', grade: 9, gender: 'female' }, { personId: P_BEA, name: 'Bea Bell', grade: 9, gender: 'female' }]);
     expect((await h.svc.youth(ADMIN)).rows.map((r) => r.name)).toEqual(['Amy Adams', 'Bea Bell', 'Dana Day', 'Tom Ten', 'Zoe Zed']);
   });
 });

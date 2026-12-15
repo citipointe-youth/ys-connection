@@ -18,7 +18,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
   '_lkLogExport', '_lkEvents', '_lkVerb', '_lkAdmStatusHtml', '_lkAdmMatchHtml', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml',
-  '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
+  '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_genderHidden', '_genderPolicy', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
   '_lkFfHtml', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit', '_lkFlowShown', '_lkFlowBucket', '_lkTickable', '_lkSelIds', '_lkSel', '_lkSelAll', '_lkSelClear', '_lkFlowsDraw',
@@ -120,28 +120,29 @@ describe('F-02(b) Add student picker: one add per tap', () => {
     return h;
   };
   const adds = (h: any) => h.fns._lkQGet().filter((it: any) => it.type === 'addGroupMember');
-  it('a second tap within 600 ms (on any row) queues nothing', () => {
+  it('a double tap on a row adds once; the next person can be added at once (no row moved)', () => {
     vi.useFakeTimers();
     const h = pick();
+    h.fns._lkYpDraw(); vi.advanceTimersByTime(500); // the list is on screen before the first tap
     h.fns._lkYpAdd(P(70));
     vi.advanceTimersByTime(150);
-    h.fns._lkYpAdd(P(71)); // the next row slid under the finger
     h.fns._lkYpAdd(P(70));
     expect(adds(h)).toHaveLength(1);
     expect(adds(h)[0].payload.personId).toBe(P(70));
-    vi.advanceTimersByTime(1000); // B24: the tap must land >= 400 ms after the repaint that ends the 600 ms hold
     h.fns._lkYpAdd(P(71));
     expect(adds(h)).toHaveLength(2);
   });
-  it('the tapped row stays in place greyed "Adding…" with no onclick, then leaves after 600 ms', () => {
+  it('the tapped row stays in place marked Added with no onclick, and leaves when the search changes', () => {
     vi.useFakeTimers();
     const h = pick();
     h.fns._lkYpAdd(P(70));
     const el = h.calls.els['lk-yp-list'];
-    expect(strip(el.innerHTML)).toContain('Tom LDummytonAdding…');
+    expect(strip(el.innerHTML)).toContain('Tom LDummytonAdded');
     expect(el.innerHTML).not.toContain(`_lkYpAdd('${P(70)}')`);
     expect(el.innerHTML.indexOf('Tom LDummyton')).toBeLessThan(el.innerHTML.indexOf('Tom Other'));
-    vi.advanceTimersByTime(650);
+    vi.advanceTimersByTime(2000);
+    expect(el.innerHTML).toContain('Tom LDummyton');
+    h.fns._lkYpSet('q', 'to');
     expect(el.innerHTML).not.toContain('Tom LDummyton');
     expect(el.innerHTML).toContain('Tom Other');
   });
