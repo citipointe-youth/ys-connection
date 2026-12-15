@@ -12565,7 +12565,7 @@ function _npOdGroups(rows) {
 function _npOdRowHtml(r) {
   const id = esc(r.rowId), nm = _lkFirstLast(r.name), od = _npOd(), cat = _lkCatStep(r), cur = r.currentLeaderId || '';
   const who = r.personId
-    ? `<select class="npn-sel${cur ? ' set' : ''}" aria-label="${esc('Leader for ' + nm)}" onchange="_npOdAssign(this,'${id}')"><option value="">Nobody</option>${_lkPickList(r).map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
+    ? `<select class="npn-sel${cur ? ' set' : ''}" aria-label="${esc('Leader for ' + nm)}" onchange="_npOdAssign(this,'${id}')"><option value="">${esc(cur || _lkWho(r) === 'Unassigned' ? 'Nobody' : _lkWho(r))}</option>${_lkPickList(r).map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
     : `<span class="npn-sel npn-txt">${esc(_lkWho(r))}</span>`; // not in Elvanto: nobody to pick for
   const href = cat ? '' : _lkTextHref(r);
   const msg = href ? `<a class="npn-ib" href="${esc(href)}" aria-label="${esc('Message ' + nm)}">${icS('msg')}</a>` : '';
@@ -12658,7 +12658,7 @@ function _npNightStop() { clearTimeout(NP.t); NP.t = 0; }
 function _npNightTick() {
   NP.t = 0;
   if (S.page !== 'home' || !document.getElementById('np-night')) return;
-  if (!_npOdWindow(Date.now())) { const od = _npOd(); od.inact = null; od.text = ''; } // a half-typed Inactive does not wait for next Friday
+  if (!_npOdWindow(Date.now())) { const od = _npOd(); od.inact = null; od.text = ''; _npNightDraw(true); } // a half-typed Inactive does not wait for next Friday, nor the cards for an open dropdown
   Cache.del('/intake/new-people'); _npHomeDraw(); _lkHomeDraw(); _npNightStart();
 }
 try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.user && S.page === 'home' && document.getElementById('np-night')) _npNightTick(); }); } catch (e) {}

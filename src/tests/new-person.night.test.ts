@@ -608,3 +608,22 @@ describe('review A: small ones (L5, L8)', () => {
     expect(s.errorLog.record).toHaveBeenCalledWith(expect.objectContaining({ code: 'NEWP_PICK_FAILED' }));
   });
 });
+
+describe('a sweep that meets another write', () => {
+  const ready = async () => { const s = await matchedPick(); await s.flow(STEP1); return s; };
+  it('a push that misses the person, landing between the sweep reads, does not cost them their leader', async () => {
+    const s = await ready(); await s.svc.settlePicks(); expect(await s.assignee()).toEqual(['L1']);
+    const read = s.link.flowAssignments.bind(s.link);
+    vi.spyOn(s.link, 'flowAssignments').mockImplementationOnce(async () => { await s.flow(null); return read(); });
+    await s.svc.settlePicks(); await s.svc.settlePicks();
+    await s.flow(STEP1); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual(['L1']);
+  });
+  it('a hand choice made while the pick is carried wins (EN-21)', async () => {
+    const s = await ready(), find = s.leaders.findById.bind(s.leaders);
+    vi.spyOn(s.leaders, 'findById').mockImplementationOnce(async (i: string) => {
+      await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: 'L2', assignedBy: 'x' }); return find(i); });
+    await s.svc.settlePicks(); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual(['L2']);
+  });
+});

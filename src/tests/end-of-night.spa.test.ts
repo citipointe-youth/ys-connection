@@ -161,6 +161,12 @@ describe('Overdue', () => {
     expect(h.match(/_npOdTick/g)).toHaveLength(1); // only the one that can complete
     expect(h).toContain('Zoe Dummyton'); // the assignee list
   });
+  it('a person Elvanto gave to somebody who is not a YS leader shows that name, not Nobody (EN-40)', () => {
+    const f = mk(); f._npOd().open = true;
+    f.LINK.flows = [FR({ rowId: 'b', currentLeaderId: null, assignedTo: 'Jane Dummyton' }), FR({ rowId: 'c', currentLeaderId: null, assignedTo: '' }), FR({ rowId: 'd', currentLeaderId: 'L1', assignedLeaderName: 'Mia Sample' })];
+    const blank = (f._npOdHtml().match(/<option value="">[^<]*/g) || []).map((x: string) => x.slice(17)).sort();
+    expect(blank).toEqual(['Jane Dummyton', 'Nobody', 'Nobody']);
+  });
   it('the tick uses the shared Complete: one queue item, Undo toast, same I-am rule', () => {
     const f = mk(); f.LINK.flows = [FR({ rowId: 'b' })];
     f._npOdTick('b');
