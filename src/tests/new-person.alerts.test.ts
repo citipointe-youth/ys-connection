@@ -25,7 +25,7 @@ const subOf = (userId: string, leaderId: string | null) => ({ id: `d-${userId}`,
 const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: ID, firstName: 'Avery', grade: 8, gender: 'female', nameKey: 'k', createdBy: 'u-q',
   createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
 
-async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; students?: Record<string, string>; dnc?: string[]; roster?: { firstName: string; lastName: string; consent: string }[]; assigned?: Record<string, string> } = {}) {
+async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; students?: Record<string, string>; dnc?: string[]; roster?: { personId?: string; firstName: string; lastName: string; consent: string }[]; assigned?: Record<string, string>; flow?: Record<string, unknown> } = {}) {
   const subs = new InMemoryNoticePushRepository(), repo = new InMemoryNewPersonRepository();
   for (const u of users) await subs.save(subOf(u.id, u.id === 'u-q' ? 'L1' : (u as { leaderId?: string }).leaderId ?? null));
   const sent: { to: string; payload: Record<string, unknown> }[] = [];
@@ -36,7 +36,7 @@ async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; s
     sender: async (s, body) => { sent.push({ to: s.endpoint.split('/').pop()!, payload: JSON.parse(body as string) }); },
   }, makeNewPersonKinds({ repo, students: { findById: async (id) => (o.students?.[id] ? { firstName: o.students[id] } as never : null) },
     dnc: { ids: async () => new Set(o.dnc ?? []) }, roster: async () => (o.roster ?? []) as never,
-    link: { flows: async () => Object.keys(o.assigned ?? {}).map((personId) => ({ personId, flowId: 'f', flowName: 'Test - New People 2026' })) as never,
+    link: { flows: async () => Object.keys(o.assigned ?? {}).map((personId) => ({ personId, flowId: 'f', flowName: 'Test - New People 2026', stepName: 'Step 1 - Follow up', ...o.flow })) as never,
       flowAssignments: async () => Object.entries(o.assigned ?? {}).map(([personId, leaderId]) => ({ flowId: 'f', personId, leaderId })) as never },
     settings: { getSettings: async () => ({ ministryConfig: MinistryConfigSchema.parse({ elvanto: { peopleFlowPrefix: 'Test - New People' } }) }) as never } }));
   const to = () => sent.map((s) => s.to).sort();
@@ -236,5 +236,10 @@ describe('End of night: newp_follow', () => {
     expect(await (await go({}, picked({ letGoAt: NOW.toISOString() }))).at(NEXT, '10:00')).toEqual([]);
     expect(await (await go({ assigned: {} })).at(NEXT, '10:00')).toEqual([]);
     expect(await (await go({}, { ...picked(), how: 'assign' as never })).at(NEXT, '10:00')).toEqual([]);
+  });
+  it('none once the matched person or their flow row is do-not-contact, whatever their name is now, nor back on the consent step', async () => {
+    expect(await (await go({ roster: [{ personId: 'p1', firstName: 'Avie', lastName: 'Codeman', consent: 'contact' }] })).at(NEXT, '10:00')).toEqual([]);
+    expect(await (await go({ flow: { consent: 'all' } })).at(NEXT, '10:00')).toEqual([]);
+    expect(await (await go({ flow: { stepName: 'Step 0 - Parent consent' } })).at(NEXT, '10:00')).toEqual([]);
   });
 });
