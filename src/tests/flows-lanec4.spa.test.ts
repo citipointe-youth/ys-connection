@@ -5,7 +5,7 @@ import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
 const PCATS = html.match(/^const LK_PCATS = [^]*?\]\];/m)![0];
-const NAMES = ['_lkStepHtml', '_lkStepBtns', '_lkStepSend', '_lkStepNote', '_lkStepCount', '_lkStepUndo', '_lkStepUndoToast', '_lkStepCancel', '_lkCallText', '_lkTextHref', '_lkSmsHref', '_smsGreeting', '_lkFirstName',
+const NAMES = ['_lkStepHtml', '_lkStepBtns', '_lkComplete', '_lkStepSend', '_lkStepNote', '_lkStepCount', '_lkStepUndo', '_lkStepUndoToast', '_lkStepCancel', '_lkCallText', '_lkTextHref', '_lkSmsHref', '_smsGreeting', '_lkFirstName',
   '_lkCatStep', '_lkCatPick', '_lkCatHtml', '_lkOpenStep', '_lkFlowVisible', '_lkMyFlowRows', '_lkWho', '_lkResults', '_lkWithAdmin', '_lkFmGet', '_lkFmPick', '_lkMinePick', '_lkFgGet', '_lkFgOn', '_lkFgAll', '_lkFgPick',
   '_lkFqGet', '_lkFqHit', '_lkFfGet', '_lkFlowShown', '_lkFlowBucket', '_lkTakeBack', '_lkStepDraw', '_lkStepActions', '_lkFlowRowHtml', '_lkFlowAct', '_lkStatusTone'];
 const PRELUDE = `

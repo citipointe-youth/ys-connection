@@ -21,6 +21,7 @@ function harness(o: { get?: (p: string) => Promise<any>; role?: string; quad?: s
     function quadGrades(q) { return q.endsWith('79') ? [7, 8, 9] : [10, 11, 12]; }
     function quadGender(q) { return q.startsWith('g') ? 'female' : 'male'; }
     function _gradeWord() { return 'Grade'; }
+    function _npNight() { return false; } function _npNightDraw() {} function _npNightLeadersLoad() {} // claims mode: these tests are the claim card (End of night has its own file)
     function _lkFlowShort(n) { return String(n).replace(/^[^-]+ - Youth - /, ''); }
     ${roleFns}
     ${FNS.map((n) => extractFn(html, n)).join('\n')}
@@ -186,6 +187,7 @@ function h20(o: { me?: string | null; quad?: string | null; uid?: string; store?
   const f = new Function('S', 'API', 'document', 'localStorage', 'navigator', '_sheetLoad', '_moFill', 'busy', 'getMyLeaderId', '_lkIamPick', '_npStatsOpen', 'esc', 'toastErr', 'Cache', '_npHomeDraw',
     `const NP_BANNER_MS = 180000; let NP = { sum: null, stats: null, ban: null };
     function _gradeWord() { return 'Grade'; }
+    function _npNight() { return false; } function _npNightDraw() {} function _npNightLeadersLoad() {} // claims mode: these tests are the claim card (End of night has its own file)
     function _npAssignable(l) { return l.fit !== false; }
     function _leaderEditable() { return true; }
     ${['_quadOf'].map((n) => extractFn(html, n)).join('\n')}

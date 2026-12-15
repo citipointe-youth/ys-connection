@@ -57,7 +57,7 @@ describe('T2 route guards', () => {
       var S = { user: ${JSON.stringify(user)}, page: ${JSON.stringify(page)} };
       var _shellReady = true, PAGE_MODULE = {};
       var go = (p) => calls.push('go:' + p);
-      var _settingsRetry = () => {}, _updateNavActive = () => {}, _lkBoot = () => {}, _busStopPoll = () => {};
+      var _settingsRetry = () => {}, _updateNavActive = () => {}, _lkBoot = () => {}, _busStopPoll = () => {}, _npNightStop = () => {};
       var _prayersOn = () => true, _noticesOn = () => true, _icOn = () => true, _modOn = () => true;
       var renderImport = async () => calls.push('renderImport'), renderHome = async () => calls.push('renderHome');
       var CA = { render: async () => calls.push('CA.render') }, window = { CA };

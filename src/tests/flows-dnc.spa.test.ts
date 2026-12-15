@@ -397,7 +397,7 @@ describe('Y6c DNC line on Home (Needs attention)', () => {
       const LK_OFFLINE_MS = 15 * 60000;
       const API = { fresh: async (p) => { globalThis.__y6.push(p); return p === '/link/status' ? { console: { online: true }, dncReady: false } : null; } };
       const _linkOn = () => true, _ikModuleOn = () => false, _attnPaint = () => {}, getMyLeaderId = () => null;
-      const icS = () => '', esc = (v) => String(v);
+      const icS = () => '', esc = (v) => String(v), _npNightDraw = () => {}, _npOdReplaces = () => false;
       const document = { getElementById: () => null };
     `, ['_attnLoad', '_lkHomeFlows', 'LINK']);
     const p = h._attnLoad(); await h._lkHomeFlows(); await p;

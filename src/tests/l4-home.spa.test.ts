@@ -65,14 +65,14 @@ describe('L4 T11 calm Home', () => {
     const q = HOME.slice(HOME.indexOf('if (quad) {'), HOME.indexOf('} else if (stats && wide)'));
     expect(q).toContain('class="home-grid"');
     expect(HOME.indexOf('_homeTilesRow(u)')).toBeLessThan(HOME.indexOf('const followup'));
-    expect(q).toContain('${followup}${np}${attn}'); // Follow Up, then New people, then Needs attention
-    expect(q.indexOf('${followup}${np}${attn}')).toBeLessThan(q.indexOf("'Birthdays this week'"));
+    expect(q).toContain('${nn}${followup}${np}${attn}'); // End of night cards, Follow Up, then New people, then Needs attention
+    expect(q.indexOf('${nn}${followup}${np}${attn}')).toBeLessThan(q.indexOf("'Birthdays this week'"));
     expect(q.indexOf("'Birthdays this week'")).toBeLessThan(q.indexOf('_homeAttTbl('));
     expect(q.indexOf('_homeAttTbl(')).toBeLessThan(q.indexOf('Connection by grade'));
   });
   it('T5 admin/oversight order: tiles row, quick tiles, Follow Up, New people, Needs attention, Connection, Youth by quad, Lifegroups by quad', () => {
     const at = (x: string) => { const i = HOME.indexOf(x); expect(i, x).toBeGreaterThan(-1); return i; };
-    const order = ['_homeTilesRow(u)', 'class="qa-grid"', 'if (!quad) body += followup + np + attn;', "'<div class=\"sh\">Connection by grade ' + connTip", "' by quad</div><div style=\"display:grid", "L('smallGroupPlural') + ' by quad</div>"].map(at);
+    const order = ['_homeTilesRow(u)', 'class="qa-grid"', 'if (!quad) body += nn + followup + np + attn;', "'<div class=\"sh\">Connection by grade ' + connTip", "' by quad</div><div style=\"display:grid", "L('smallGroupPlural') + ' by quad</div>"].map(at);
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect(HOME).not.toContain('if (!quad) body += followup;');
   });
