@@ -90,8 +90,22 @@ export function newPeopleRow(flows: LinkFlowRow[], personId: string | null, toda
   return undefined;
 }
 
+/** A row left from an earlier visit: in the flow of a year before the form, due before the form's service day. The new visit's row is still to
+ *  come. Somebody added in December and still in that year's flow in January is due later, so they are not caught. */
+export const fromEarlierVisit = (row: LinkFlowRow, came: string) =>
+  !!row.due && row.due < came && !row.flowName.includes(came.slice(0, 4));
+
 /** A leader row not let go. */
 export const isLive = (r: NewPersonLeader) => r.letGoAt === null;
+/** The one pick that counts per record: the newest live one. A second is left by two logins at once, or a crash; settlePicks drops it. */
+export function newestPicks(rows: NewPersonLeader[]): Map<string, NewPersonLeader> {
+  const out = new Map<string, NewPersonLeader>(), key = (r: NewPersonLeader) => r.createdAt + r.leaderId;
+  for (const r of rows) {
+    const o = out.get(r.newPersonId);
+    if (r.how === 'pick' && isLive(r) && (!o || key(r) > key(o))) out.set(r.newPersonId, r);
+  }
+  return out;
+}
 
 /** The current term's first week (valid service dates, as aggregates.ts); null = no current term (every record counts). */
 export function termStart(termDates: string[], termGapDays: number, svcDow: number): string | null {
@@ -168,22 +182,25 @@ export function planMatches(pending: NewPerson[], roster: LinkRosterRow[], stude
   return out;
 }
 
-/** Repo rule (DNC): a roster row (inactive too) marked Do Not Contact holds this name key, so no feed row or push names it. */
-export function dncHoldsKey(roster: Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[], key: string | null): boolean {
-  return !!key && roster.some((r) => isDnc(r.consent) && nameKeyHash(r.firstName, r.lastName) === key);
+/** Repo rule (DNC): a roster row (inactive too) marked Do Not Contact is the record's matched person, whatever its name is now, or
+ *  holds its name key: nothing names the record. */
+export function dncHolds(roster: RosterName[], rec: Pick<NewPerson, 'nameKey' | 'personId'>): boolean {
+  return roster.some((r) => isDnc(r.consent) && ((!!rec.personId && r.personId === rec.personId)
+    || (!!rec.nameKey && nameKeyHash(r.firstName, r.lastName) === rec.nameKey)));
 }
+export type RosterName = Pick<LinkRosterRow, 'personId' | 'firstName' | 'lastName' | 'consent'>;
 
 export interface NameReads {
-  roster(): Promise<Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[]>;
+  roster(): Promise<RosterName[]>;
   dncIds(): Promise<Set<string>>;
   studentFirstName(id: string): Promise<string | null | undefined>;
 }
 /** The one rule for the name a feed row or push may carry (step-6 thermo #1). '' = not yet: an early record has no
- *  surname, so no DNC check (IA-114). null = no name: a DNC-held name key (IA-116), a DNC student (repo rule) or no
+ *  surname, so no DNC check (IA-114). null = no name: a DNC-held person or name key (IA-116), a DNC student (repo rule) or no
  *  name at all; a push skips the item, a feed row shows the grade only. A matched record shows the student's name. */
 export async function shownNewPersonName(rec: NewPerson, r: NameReads): Promise<string | null> {
   if (!rec.sentAt) return '';
-  if (rec.nameKey && dncHoldsKey(await r.roster(), rec.nameKey)) return null;
+  if ((rec.nameKey || rec.personId) && dncHolds(await r.roster(), rec)) return null;
   if (rec.studentId && (await r.dncIds()).has(rec.studentId)) return null;
   return (rec.studentId ? await r.studentFirstName(rec.studentId) : rec.firstName) || null;
 }

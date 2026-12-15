@@ -31,13 +31,13 @@ async function setup(mode: 'night' | 'claims' = 'night') {
     modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newYouthForms: 'on', newPersonEarly: 'on', notices: 'on', newPersonFollowUp: mode } } } as any);
   const repo = new InMemoryNewPersonRepository(), notices = new InMemoryNoticeRepository(), leaders = new InMemoryLeaderRepository();
   for (const l of [leader('L1'), leader('L2'), leader('LB', { gender: 'male' }), leader('LS', { grades: [11, 12] })]) await leaders.save(l);
-  const connections = new InMemoryConnectionRepository(), students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository();
+  const users = new InMemoryUserRepository(), connections = new InMemoryConnectionRepository(), students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository();
   const sessions = new InMemoryServiceSessionRepository(), attendance = new InMemoryServiceAttendanceRepository(sessions);
   const alerts = { run: vi.fn(async () => ({})) }, errorLog = { record: vi.fn(async () => {}) };
   let t = BNE(FRI, '19:00');
   const dnc = { ...makeDnc({ link, students, settings }), ids: async () => new Set<string>(dncStudents), roster: () => link.roster() };
   const dncStudents: string[] = [];
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users: new InMemoryUserRepository(),
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users,
     dnc: dnc as never, serviceSessions: sessions, serviceAttendance: attendance, limiter: new RateLimiter(60, 3_600_000), now: () => t });
   let tick = 0;
   const meta = () => ({ takenAt: new Date(t.getTime() + ++tick).toISOString(), consoleId: 'c' }); // each push newer than the last
@@ -47,9 +47,13 @@ async function setup(mode: 'night' | 'claims' = 'night') {
   const live = async (rid = A) => (await repo.leadersOf([rid])).filter((r) => r.letGoAt === null).map((r) => r.leaderId);
   const roster = (o: Record<string, unknown> = {}) => link.replaceMirror('roster', [{ personId: P, firstName: 'Avery', lastName: 'Sample', grade: 8, gender: 'female',
     mobile: null, active: true, kind: 'student', consent: 'ok', ...o }], meta());
-  const flow = (stepId: string | null, o: Record<string, unknown> = {}) => link.replaceMirror('flows', stepId ? [{ rowId: id(501), flowId: FLOW, flowName: FLOWNAME, stepId,
+  const setMode = async (newPersonFollowUp: 'night' | 'claims') => { const c = (await settings.getSettings()).ministryConfig;
+    await settings.updateSettings({ ministryConfig: { ...c, modules: { ...c.modules, newPersonFollowUp } } } as any); };
+  const flowRow = (stepId: string, o: Record<string, unknown> = {}) => ({ rowId: id(501), flowId: FLOW, flowName: FLOWNAME, stepId,
     stepName: stepId === STEP0 ? 'Step 0 - Parent consent' : 'Step 1 - Text them', stepOrder: stepId === STEP0 ? 1 : 2, personId: P, name: 'Sample, Avery', due: FRI,
-    assignedTo: null, grade: 8, gender: 'female', mobile: null, mobileIsParent: false, consent: 'ok', ...o }] : [], meta());
+    assignedTo: null, grade: 8, gender: 'female', mobile: null, mobileIsParent: false, consent: 'ok', ...o });
+  const flows = (...rows: object[]) => link.replaceMirror('flows', rows, meta());
+  const flow = (stepId: string | null, o: Record<string, unknown> = {}) => flows(...(stepId ? [flowRow(stepId, o)] : []));
   const student = async (createdAt = BNE(SAT, '10:00')) => {
     await students.save({ id: S, firstName: 'Avery', lastName: 'Sample', gender: 'female', grade: 8, quad: 'g79', svcAttended: 0, grpAttended: 0, prevSvcAttended: 0,
       prevGrpAttended: 0, createdAt: createdAt.toISOString(), updatedAt: createdAt.toISOString() } as never);
@@ -60,7 +64,8 @@ async function setup(mode: 'night' | 'claims' = 'night') {
     await attendance.saveMany([{ id: 'a' + ymd, sessionId: 's' + ymd, studentId: S, attended } as never]);
   };
   const assignee = async () => (await link.flowAssignments()).map((x) => x.leaderId);
-  return { svc, repo, notices, alerts, errorLog, connections, students, link, settings, dncStudents, at, rows, pick, live, roster, flow, student, attend, assignee };
+  const pairs = async () => (await connections.findAll()).map((c) => c.leaderId);
+  return { svc, setMode, flowRow, flows, pairs, users, leaders, repo, notices, alerts, errorLog, connections, students, link, settings, dncStudents, at, rows, pick, live, roster, flow, student, attend, assignee };
 }
 
 describe('setting', () => {
@@ -306,5 +311,268 @@ describe('second service', () => {
     await s.svc.onSent(sent());
     await s.roster(); await s.student(); await s.svc.rematch();
     expect(await s.svc.firstVisitIds()).toEqual(new Set());
+  });
+});
+
+/** Picked L1 at 20:05, on the roster and matched to a student. */
+async function matchedPick() {
+  const s = await setup();
+  await s.svc.onSent(sent());
+  s.at(FRI, '20:05');
+  await s.pick('L1');
+  await s.roster(); await s.student(); await s.svc.rematch();
+  return s;
+}
+
+describe('review A: last year\'s flow (H1)', () => {
+  const OLD = { rowId: id(502), flowId: id(302), flowName: `${PREFIX} 2025`, stepName: 'Step 2 - Catch up' };
+  it('a row left from an earlier visit never takes the pick; this year\'s row does when it comes', async () => {
+    const s = await setup();
+    await s.roster(); await s.student(BNE('2025-02-01', '10:00'));
+    const old = s.flowRow(STEP1, { ...OLD, due: '2025-03-07' });
+    await s.flows(old);
+    await s.svc.onSent(sent());
+    s.at(FRI, '20:05');
+    await s.pick('L1');
+    expect(await s.assignee()).toEqual([]);
+    await s.flows(old, s.flowRow(STEP0)); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual([]);
+    await s.flows(old, s.flowRow(STEP1)); await s.svc.settlePicks();
+    expect(await s.link.flowAssignments()).toMatchObject([{ flowId: FLOW, leaderId: 'L1' }]);
+  });
+  it('January: a December person still in the old year\'s flow gets the pick, with or without a new flow', async () => {
+    for (const withNew of [false, true]) {
+      const s = await matchedPick();
+      s.at('2027-01-01', '09:00');
+      await s.flows(s.flowRow(STEP1, { due: NEXT }), ...(withNew ? [s.flowRow(STEP0, { rowId: id(503), flowId: id(303), flowName: `${PREFIX} 2027`, personId: id(109) })] : []));
+      await s.svc.settlePicks();
+      expect(await s.assignee()).toEqual(['L1']);
+    }
+  });
+  it('a row of this year\'s flow takes the pick however old its due date', async () => {
+    const s = await matchedPick();
+    await s.flow(STEP1, { due: '2026-08-07' }); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual(['L1']);
+  });
+});
+
+describe('review A: do not contact after the match (M1)', () => {
+  it('the matched roster person is do-not-contact under another spelling: no name on the list, the card, or New tonight', async () => {
+    const s = await setup();
+    await s.svc.onSent(sent());
+    await s.roster(); await s.svc.rematch();
+    await s.roster({ firstName: 'Averie', consent: 'all' });
+    s.at(FRI, '20:05');
+    expect((await s.rows())[0]!.name).toBe('');
+    expect(await s.svc.card(QG, A)).toMatchObject({ firstName: '', dnc: true });
+    expect((await s.svc.summary(QG)).tonight).toEqual({ n: 1, names: [] });
+  });
+  it('only the flow row carries the flag: no name on the list or New tonight', async () => {
+    const s = await matchedPick();
+    s.at(FRI, '20:10');
+    await s.flow(STEP1);
+    expect((await s.svc.summary(QG)).tonight.names).toEqual(['Avery']);
+    await s.flow(STEP1, { consent: 'all' });
+    expect((await s.rows())[0]!.name).toBe('');
+    expect((await s.svc.summary(QG)).tonight.names).toEqual([]);
+  });
+});
+
+describe('review A: one live pick (M2, L1)', () => {
+  it('two logins picking at once leave one pick and one connection', async () => {
+    const s = await setup();
+    await s.svc.onSent(sent());
+    s.at(FRI, '20:05');
+    await Promise.all([s.pick('L1'), s.pick('L2')]);
+    const [won, ...more] = await s.live();
+    expect(won).toBeTruthy(); expect(more).toEqual([]);
+    await s.roster(); await s.student(); await s.svc.rematch(); await s.attend(NEXT); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual([won]);
+  });
+  it('a crash before the old pick was dropped: the list shows the newest, the sweep drops the other', async () => {
+    const s = await setup();
+    await s.svc.onSent(sent());
+    s.at(FRI, '20:05'); await s.pick('L2');
+    s.at(FRI, '20:06');
+    await s.repo.saveLeader({ newPersonId: A, leaderId: 'L1', how: 'pick', byUser: QG.id, byRole: 'quad', createdAt: BNE(FRI, '20:06').toISOString(), letGoAt: null, connectedAt: null, flowAt: null });
+    expect((await s.rows())[0]!.leaderId).toBe('L1');
+    await s.svc.settlePicks();
+    expect(await s.live()).toEqual(['L1']);
+  });
+  it('a re-pick while a push is settling: the new leader keeps the flow row', async () => {
+    const s = await matchedPick();
+    await s.flow(STEP1);
+    s.at(FRI, '20:30');
+    const read = s.link.flowAssignments.bind(s.link);
+    let first = true;
+    s.link.flowAssignments = async () => { const v = await read(); if (first) { first = false; await s.pick('L2'); } return v; };
+    await s.svc.settlePicks();
+    expect(await s.live()).toEqual(['L2']);
+    expect(await s.assignee()).toEqual(['L2']);
+  });
+  it('a re-pick while the second service is settling: only the new leader is connected', async () => {
+    const s = await matchedPick();
+    await s.attend(NEXT);
+    s.at(NEXT, '20:30');
+    const read = s.connections.findByStudentAndLeader.bind(s.connections), find = s.students.findById.bind(s.students);
+    let first = true;
+    s.students.findById = async (i) => { const v = await find(i); if (first) { first = false; await s.pick('L2'); } return v; };
+    await s.svc.settlePicks();
+    expect(await read(S, 'L1')).toBeNull();
+    expect(await s.pairs()).toEqual(['L2']);
+  });
+});
+
+describe('review A: the connection (M3)', () => {
+  it('a pair that was already there and is removed by hand is not made again', async () => {
+    const s = await matchedPick();
+    await s.connections.save({ id: 'c1', studentId: S, leaderId: 'L1', assignedByRole: 'admin', createdAt: '2026-12-05T00:00:00Z' } as never);
+    await s.attend(NEXT); await s.svc.settlePicks();
+    await s.connections.deleteByStudentAndLeader(S, 'L1'); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual([]);
+  });
+  it('a re-pick leaves a pair that was already there, and takes back one the pick made', async () => {
+    const s = await matchedPick();
+    await s.connections.save({ id: 'c1', studentId: S, leaderId: 'L1', assignedByRole: 'admin', createdAt: '2026-12-05T00:00:00Z' } as never);
+    await s.attend(NEXT); s.at(NEXT, '20:30'); await s.svc.settlePicks();
+    await s.pick('L2');
+    expect((await s.pairs()).sort()).toEqual(['L1', 'L2']);
+    await s.pick(null);
+    expect(await s.pairs()).toEqual(['L1']);
+  });
+  it('a failure between the connection and its stamp closes the pick on the next run', async () => {
+    const s = await matchedPick();
+    await s.attend(NEXT);
+    const patch = s.repo.patchLeader.bind(s.repo);
+    s.repo.patchLeader = async (a, b, f) => { if (f.connectedAt) throw new Error('db'); return patch(a, b, f); };
+    await s.svc.settlePicks();
+    s.repo.patchLeader = patch;
+    await s.svc.settlePicks();
+    await s.connections.deleteByStudentAndLeader(S, 'L1'); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual([]);
+  });
+});
+
+describe('review A: a flows push that misses the person (M5)', () => {
+  it('the pick is assigned again when the row is back; a row cleared by hand stays cleared', async () => {
+    const s = await matchedPick();
+    await s.flow(STEP1); await s.svc.settlePicks();
+    await s.flow(null); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual([]);
+    await s.flow(STEP1); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual(['L1']);
+    await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: null, assignedBy: 'admin' });
+    await s.flow(STEP1); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual([]);
+  });
+  it('a person who left the flow long after the pick does not bring it back when they join again', async () => {
+    const s = await matchedPick();
+    await s.flow(STEP1); await s.svc.settlePicks();
+    s.at('2027-03-05', '09:00');
+    await s.flow(null); await s.svc.settlePicks();
+    await s.flow(STEP1, { due: '2027-03-05' }); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual([]);
+  });
+});
+
+describe('review A: a pick whose leader no longer fits (L2)', () => {
+  it('a corrected grade or a leader made inactive puts the person back under no leader', async () => {
+    const s = await setup();
+    await s.svc.onSent(sent());
+    s.at(FRI, '20:05');
+    await s.pick('L1');
+    await s.svc.onSent(sent({ grade: 11 }));
+    s.at(SAT, '09:00');
+    expect(await s.rows(act({ id: 'u-qs', quad: 'g1012' }))).toMatchObject([{ id: A, leaderId: null }]);
+    const t = await setup();
+    await t.svc.onSent(sent());
+    t.at(FRI, '20:05');
+    await t.pick('L1');
+    await t.leaders.save(leader('L1', { active: false }));
+    t.at(SAT, '09:00');
+    expect(await t.rows()).toMatchObject([{ id: A, leaderId: null }]);
+  });
+});
+
+describe('review A: the mode switched with live rows (M4, L3)', () => {
+  it('claims to night: somebody already connected is not held back, also after the same leader is picked', async () => {
+    const s = await setup('claims');
+    await s.svc.onSent(sent());
+    await s.svc.accept(QG, A, { leaderId: 'L1' });
+    await s.roster(); await s.student(); await s.svc.rematch();
+    expect(await s.pairs()).toEqual(['L1']);
+    await s.setMode('night');
+    expect(await s.svc.firstVisitIds()).toEqual(new Set());
+    s.at(FRI, '20:05'); await s.pick('L1');
+    expect(await s.pairs()).toEqual(['L1']);
+    expect(await s.svc.firstVisitIds()).toEqual(new Set());
+  });
+  it('claims to night: picking the leader who had claimed reaches the flow row', async () => {
+    const s = await setup('claims');
+    await s.svc.onSent(sent());
+    await s.svc.accept(QG, A, { leaderId: 'L1' });
+    await s.setMode('night');
+    s.at(FRI, '20:05'); await s.pick('L1');
+    expect(await s.repo.leadersOf([A])).toMatchObject([{ leaderId: 'L1', how: 'pick', letGoAt: null }]);
+    await s.roster(); await s.student(); await s.svc.rematch(); await s.flow(STEP1); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual(['L1']);
+  });
+  it('night to claims: a claim by the picked leader connects at the match, and letting go takes the flow row back', async () => {
+    const s = await setup();
+    await s.svc.onSent(sent());
+    s.at(FRI, '20:05'); await s.pick('L1');
+    await s.roster(); await s.svc.rematch(); await s.flow(STEP1); await s.svc.settlePicks();
+    await s.setMode('claims');
+    await s.svc.accept(QG, A, { leaderId: 'L1' });
+    expect(await s.assignee()).toEqual(['L1']);
+    await s.student(); await s.svc.rematch();
+    expect(await s.pairs()).toEqual(['L1']);
+    await s.svc.letGo(QG, A, { leaderId: 'L1' });
+    expect(await s.pairs()).toEqual([]);
+    expect(await s.assignee()).toEqual([]);
+  });
+  it('night to claims: oversight assigning the picked leader, or moving a leftover pick, is a real assign', async () => {
+    const s = await matchedPick();
+    await s.setMode('claims');
+    await s.svc.assign(OALL, A, { leaderId: 'L1' });
+    expect(await s.pairs()).toEqual(['L1']);
+    expect((await s.notices.findSince('2000-01-01')).map((n) => n.kind)).toContain('newp_assign');
+    const t = await matchedPick();
+    await t.flow(STEP1); await t.svc.settlePicks();
+    await t.setMode('claims');
+    await t.svc.reassign(QG, A, { fromLeaderId: 'L1', leaderId: 'L2' });
+    expect(await t.pairs()).toEqual(['L2']);
+    expect(await t.assignee()).toEqual([]);
+  });
+});
+
+describe('review A: small ones (L5, L8)', () => {
+  it('firstVisitIds reads the settings once', async () => {
+    const s = await matchedPick();
+    const read = vi.spyOn(s.settings, 'getSettings');
+    expect(await s.svc.firstVisitIds()).toEqual(new Set([S]));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+  it('the flow assignment names the login by username, as Flows does', async () => {
+    const s = await matchedPick();
+    await s.users.save({ id: QG.id, email: 'juniorgirls', displayName: 'Q' } as never);
+    await s.flow(STEP1); await s.svc.settlePicks();
+    expect(await s.link.flowAssignments()).toMatchObject([{ assignedBy: 'juniorgirls' }]);
+  });
+  it('one failing pick does not stop the others, at the flow row or the connection', async () => {
+    const s = await setup(), P2 = id(102), S2 = id(202);
+    await s.svc.onSent(sent());
+    await s.svc.onSent(sent({ id: B, firstName: 'Bea' }));
+    s.at(FRI, '20:05'); await s.pick('L1');
+    s.at(FRI, '20:06'); await s.pick('L2', B);
+    await s.repo.patch(A, { personId: P, studentId: S, returning: true }); await s.repo.patch(B, { personId: P2, studentId: S2, returning: true });
+    await s.flows(s.flowRow(STEP1), s.flowRow(STEP1, { rowId: id(504), personId: P2 }));
+    const set = s.link.setFlowAssign.bind(s.link), save = s.connections.save.bind(s.connections);
+    s.link.setFlowAssign = async (a) => { if (a.personId === P) throw new Error('x'); return set(a); };
+    s.connections.save = async (c) => { if (c.studentId === S) throw new Error('x'); return save(c); };
+    await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual(['L2']);
+    expect(await s.pairs()).toEqual(['L2']);
+    expect(s.errorLog.record).toHaveBeenCalledWith(expect.objectContaining({ code: 'NEWP_PICK_FAILED' }));
   });
 });

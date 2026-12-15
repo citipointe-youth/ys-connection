@@ -121,6 +121,13 @@ describe('L5 T9 newp', () => {
     expect(m.sent).toHaveLength(0);
   });
 
+  it('a record whose matched roster person is Do Not Contact under another spelling is not pushed', async () => {
+    const m = await make({ roster: [{ personId: 'p1', firstName: 'Averie', lastName: 'Sample', consent: 'all' }] });
+    await m.repo.upsert(rec({ personId: 'p1', nameKey: nameKeyHash('Avery', 'Sample') }));
+    await m.run.run(NOW, ['newp']);
+    expect(m.sent).toHaveLength(0);
+  });
+
   it('an expired early record and one older than 24 h are not pushed', async () => {
     const m = await make();
     await m.repo.upsert(rec({ sentAt: null, createdAt: '2026-12-03T09:00:00Z' }));
@@ -241,5 +248,18 @@ describe('End of night: newp_follow', () => {
     expect(await (await go({ roster: [{ personId: 'p1', firstName: 'Avie', lastName: 'Codeman', consent: 'contact' }] })).at(NEXT, '10:00')).toEqual([]);
     expect(await (await go({ flow: { consent: 'all' } })).at(NEXT, '10:00')).toEqual([]);
     expect(await (await go({ flow: { stepName: 'Step 0 - Parent consent' } })).at(NEXT, '10:00')).toEqual([]);
+  });
+  it('two forms for one person: one push, whichever pick reached the flow first', async () => {
+    const m = await go({ students: { s1: 'Avery' } }, picked({ flowAt: null }));
+    await m.repo.patch(ID, { studentId: 's1' }); // one unmatched record per person
+    await m.repo.upsert(rec({ id: ID2, personId: 'p1' })); await m.repo.saveLeader(picked({ newPersonId: ID2, leaderId: 'L2' }) as never);
+    expect(await m.at(NEXT, '09:00')).toEqual(['u-jr', 'u-q']);
+    await m.repo.patchLeader(ID, 'L1', { flowAt: NOW.toISOString() });
+    expect(await m.at(NEXT, '09:15')).toEqual([]);
+  });
+  it('two live picks on one record (a crash): the newest one decides', async () => {
+    const m = await go({}, picked());
+    await m.repo.saveLeader(picked({ leaderId: 'L2', createdAt: new Date(NOW.getTime() + 60_000).toISOString(), flowAt: null }) as never);
+    expect(await m.at(NEXT, '09:00')).toEqual([]);
   });
 });

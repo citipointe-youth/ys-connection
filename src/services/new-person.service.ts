@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Actor } from '../core/entities/user';
-import type { NewPerson, NewPersonLeader } from '../core/entities/new-person';
+import { PAIR_KEPT, type NewPerson, type NewPersonLeader } from '../core/entities/new-person';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { Leader } from '../core/entities/leader';
 import { NOTICE_QUADS, feedNotice } from '../core/entities/notice';
@@ -12,7 +12,7 @@ import { typedName } from '../core/validation/text';
 import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
 import type { IConnectionRepository, ILeaderRepository, INoticeRepository, IServiceAttendanceRepository, IServiceSessionRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
-import type { LinkRosterRow } from '../core/link-types';
+import { isDnc } from '../core/link-contract';
 import type { RateLimiter } from '../utils/rate-limiter';
 import type { AlertKindName, AlertRun } from './alert-run.service';
 import type { ErrorLogService } from './error-log.service';
@@ -21,7 +21,7 @@ import { UUID_RE } from './new-youth.service';
 import { addDays, brisbaneHHMM, brisbaneToday, flowRowDnc, genderFits, isConsentStep, matchFold, serviceDay } from './link-rules';
 import { quadLabelFor } from '../core/types/enums';
 import { assertCan, can, canUseNewYouth, cohortScoped, leaderInScope, quadOversightLogins, seesAll, type StructureScope } from './access-control';
-import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, listDay, newPeopleRow, isExpired, nameKeyHash, newPersonQuads, longGender, dncHoldsKey, isLive, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type NightRow, type QuadStats, type UnmatchedRow } from './new-person-rules';
+import { NAME_KEEP_DAYS, NEWP_PUSH_WAIT_MS, NUDGE_FROM, NUDGE_TO, RECORD_KEEP_DAYS, STATS_PEOPLE_MAX, UNMATCHED_CANDIDATES_MAX, assignable, inTermOf, quadStats, termStart, canSeeNewPerson, listDay, newPeopleRow, isExpired, nameKeyHash, newPersonQuads, longGender, dncHolds, fromEarlierVisit, isLive, newestPicks, planMatches, shownNewPersonName, newPersonBody, type NameReads, type MatchStep, type NewPeopleStats, type NewPeopleSummary, type NewPersonCard, type NightRow, type QuadStats, type RosterName, type UnmatchedRow } from './new-person-rules';
 
 /** What new-youth.service hands over after a Send (5.1). */
 export interface NewPersonSent { id: string; firstName: string; lastName: string; grade: number; gender: 'm' | 'f' | null; by: string }
@@ -33,9 +33,9 @@ export interface NewPersonDeps {
   connections: IConnectionRepository;
   students: Pick<IStudentRepository, 'findById' | 'findAllWithGraduated'>;
   link: Pick<ILinkRepository, 'roster' | 'flows' | 'flowAssignments' | 'setFlowAssign'>;
-  users: Pick<IUserRepository, 'findAll'>;
+  users: Pick<IUserRepository, 'findAll' | 'findById'>;
   /** roster = dnc.roster in the container (cached 60 s). */
-  dnc: Pick<Dnc, 'contact' | 'forActor' | 'ids'> & { roster(): Promise<Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[]> };
+  dnc: Pick<Dnc, 'contact' | 'forActor' | 'ids'> & { roster(): Promise<RosterName[]> };
   serviceSessions: Pick<IServiceSessionRepository, 'findValid'>;
   serviceAttendance: Pick<IServiceAttendanceRepository, 'lastAttended'>;
   notices: Pick<INoticeRepository, 'add' | 'updateByRef' | 'deleteByRef'>;
@@ -65,7 +65,8 @@ export interface NewPersonService {
   /** 5.6: match pending records to roster people and students; reads only when something is pending. Never throws (NEWP_MATCH_FAILED). */
   rematch(): Promise<void>;
   /** End of night: hands each pick to the person's flow row once they are past the consent step (once only), and connects the
-   *  student after a second service. Runs after every push, after a pick and in the sweep. Never throws (NEWP_PICK_FAILED). */
+   *  student after a second service (a returning person at once). Runs after every push, after a pick and in the sweep, and is the
+   *  one place that repairs picks: a second live one is dropped, a lost flow row is assigned again. Never throws (NEWP_PICK_FAILED). */
   settlePicks(): Promise<void>;
   /** End of night: new people's student ids with no service since their first night: not yet in Health or Connection. */
   firstVisitIds(): Promise<Set<string>>;
@@ -107,8 +108,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   const nameReads: NameReads = { roster: () => d.dnc.roster(), dncIds: () => d.dnc.ids(), studentFirstName: async (id) => (await d.students.findById(id))?.firstName };
   /** A feed body: first name + grade, or the grade alone when no name may be shown (shownNewPersonName, shared with the push). */
   const who = async (rec: NewPerson, label: string) => newPersonBody(await shownNewPersonName(rec, nameReads), label, rec.grade);
-  /** IA-116: an unmatched record whose name key a DNC roster row holds (the sticky inactive row too) shows no name anywhere. */
-  const namesakeHeld = async (rec: NewPerson) => !rec.studentId && dncHoldsKey(await d.dnc.roster(), rec.nameKey);
+  /** IA-116: an unmatched record whose person or name key a DNC roster row holds (the sticky inactive row too) shows no name anywhere. */
+  const namesakeHeld = async (rec: NewPerson) => !rec.studentId && dncHolds(await d.dnc.roster(), rec);
   /** H2: a feed row follows the record (a later DNC match drops the name). */
   async function refreshFeed(rec: NewPerson) {
     const body = await who(rec, (await config()).structure.gradeLabel);
@@ -221,7 +222,8 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
    *  Connections are written before the record is patched as matched, so a crash re-runs it. H3: the record's grade or gender
    *  may differ from the student's (a corrected Send, the admin's link), so each leader must fit the student's quad, as
    *  connection.assign asks; a row that does not is let go. A student with no grade is taken on the record's quads.
-   *  A pick connects only when `picks` is set: a returning person, or a second service (settlePicks). */
+   *  A pick connects only from settlePicks (`picks`), once: a pair that was already there closes it (PAIR_KEPT), so a pair
+   *  removed by hand stays removed. */
   async function handOver(studentId: string, rows: NewPersonLeader[], now: Date, picks = false) {
     const st = await d.students.findById(studentId), structure = (await config()).structure as StructureScope;
     const quads = st?.grade != null ? newPersonQuads(st.grade, st.gender === 'female' || st.gender === 'male' ? st.gender : null, structure) : null;
@@ -231,8 +233,11 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
         const l = await d.leaders.findById(r.leaderId);
         if (!l || !assignable(l, quads, structure)) { await d.repo.patchLeader(r.newPersonId, r.leaderId, { letGoAt: now.toISOString() }); continue; }
       }
-      if (r.how === 'pick' && !picks) continue;
-      if (await d.connections.findByStudentAndLeader(studentId, r.leaderId)) continue;
+      if (r.how === 'pick' && (!picks || !(await stillLive(r)))) continue;
+      if (await d.connections.findByStudentAndLeader(studentId, r.leaderId)) {
+        if (r.how === 'pick') await d.repo.patchLeader(r.newPersonId, r.leaderId, { connectedAt: PAIR_KEPT });
+        continue;
+      }
       await d.connections.save({ id: randomUUID(), studentId, leaderId: r.leaderId, assignedByRole: r.byRole, createdAt: now.toISOString() });
       await d.repo.patchLeader(r.newPersonId, r.leaderId, { connectedAt: now.toISOString() });
     }
@@ -245,10 +250,10 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       try {
         if (st.personId) await d.repo.patch(st.id, { personId: st.personId });
         if (!st.studentId) continue;
-        await handOver(st.studentId, await d.repo.leadersOf([st.id]), now, !!st.returning);
+        await handOver(st.studentId, await d.repo.leadersOf([st.id]), now);
         await d.repo.patch(st.id, { studentId: st.studentId, matchedAt: now.toISOString(), returning: !!st.returning, firstName: null, lastName: null, nameKey: null });
         const rows = await d.repo.leadersOf([st.id]);
-        await handOver(st.studentId, rows, now, !!st.returning);
+        await handOver(st.studentId, rows, now);
         for (const r of rows) if (r.letGoAt !== null && r.connectedAt !== null) await d.connections.deleteByStudentAndLeader(st.studentId, r.leaderId);
         const after = await d.repo.findById(st.id);
         if (after) await refreshFeed(after);
@@ -276,45 +281,69 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     const last = ids.length ? await d.serviceAttendance.lastAttended(ids) : new Map<string, string>();
     return new Set(recs.filter((r) => r.studentId && (r.returning || (last.get(r.studentId) ?? '') > serviceDay(new Date(r.createdAt), tz))).map((r) => r.id));
   }
-  /** The pick goes to the flow row once: a newer assignment made in Flows stays, a DNC person never gets one. */
+  /** Read again just before a write: a re-pick may have landed since the rows were read. */
+  const stillLive = async (p: NewPersonLeader) => !!liveRow(await d.repo.leadersOf([p.newPersonId]), p.leaderId);
+  const pickFailed = () => d.errorLog.record({ category: 'server', code: 'NEWP_PICK_FAILED', route: 'new-people', count: 1 }).catch(() => {});
+  /** One failing pick never stops the others. */
+  async function eachPick(picks: NewPersonLeader[], fn: (p: NewPersonLeader) => Promise<void>) {
+    for (const p of picks) try { await fn(p); } catch { await pickFailed(); }
+  }
+  /** The pick goes to the flow row once: a newer assignment made in Flows stays, a DNC person never gets one. A push without the
+   *  person deletes the assignment, so their pick is opened again (30 days at most: a later visit is not this pick's). */
   async function carry(picks: NewPersonLeader[], recs: Map<string, NewPerson>, now: Date) {
-    const todo = picks.filter((p) => !p.flowAt && recs.get(p.newPersonId)?.personId);
+    const cut = new Date(now.getTime() - NAME_KEEP_DAYS * 86_400_000).toISOString();
+    const todo = picks.filter((p) => (!p.flowAt || p.createdAt >= cut) && recs.get(p.newPersonId)?.personId);
     if (!todo.length) return;
     const [mc, flows, roster, dncIds, assigned] = await Promise.all([config(), d.link.flows(), d.link.roster(), d.dnc.ids(), d.link.flowAssignments()]);
     const today = brisbaneToday(now, mc.structure.timeZone), byPerson = new Map(roster.map((r) => [r.personId, r]));
-    for (const p of todo) {
+    await eachPick(todo, async (p) => {
       const rec = recs.get(p.newPersonId)!, row = newPeopleRow(flows, rec.personId, today, mc);
-      if (!row || isConsentStep(row, row.flowName) || flowRowDnc(row, byPerson, dncIds)) continue;
+      const none = !row || fromEarlierVisit(row, serviceDay(new Date(rec.createdAt), mc.structure.timeZone));
+      if (p.flowAt) { if (none) await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: null }); return; }
+      if (none || isConsentStep(row, row.flowName) || flowRowDnc(row, byPerson, dncIds)) return;
       const leader = await d.leaders.findById(p.leaderId);
-      if (!leader || !assignable(leader, newPersonQuads(row.grade ?? rec.grade, row.gender ?? rec.gender, mc.structure), mc.structure)) continue;
+      if (!leader || !assignable(leader, newPersonQuads(row.grade ?? rec.grade, row.gender ?? rec.gender, mc.structure), mc.structure) || !(await stillLive(p))) return;
       const cur = assigned.find((a) => a.flowId === row.flowId && a.personId === rec.personId);
-      if (!cur || cur.assignedAt < p.createdAt) await d.link.setFlowAssign({ flowId: row.flowId, personId: rec.personId!, leaderId: p.leaderId, assignedBy: p.byUser });
+      if (!cur || cur.assignedAt < p.createdAt) await d.link.setFlowAssign({ flowId: row.flowId, personId: rec.personId!, leaderId: p.leaderId,
+        assignedBy: (await d.users.findById(p.byUser))?.email ?? p.byUser }); // the username, as assignFlow
       await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: now.toISOString() });
-    }
+    });
   }
   async function settlePicks() {
     try {
       const now = clock(), all = await d.repo.findAll(), recs = new Map(all.map((r) => [r.id, r]));
-      const picks = (await d.repo.leadersOf(all.map((r) => r.id))).filter((r) => r.how === 'pick' && isLive(r));
-      if (!picks.length) return;
+      const live = (await d.repo.leadersOf(all.map((r) => r.id))).filter((r) => r.how === 'pick' && isLive(r));
+      if (!live.length) return;
+      const newest = newestPicks(live), picks = [...newest.values()];
+      await eachPick(live.filter((r) => newest.get(r.newPersonId) !== r), (r) => drop(r, now));
       await carry(picks, recs, now);
       const open = picks.filter((p) => p.connectedAt === null && recs.get(p.newPersonId)!.studentId);
       const ready = await secondVisit(open.map((p) => recs.get(p.newPersonId)!), (await config()).structure.timeZone);
-      for (const p of open) if (ready.has(p.newPersonId)) await handOver(recs.get(p.newPersonId)!.studentId!, [p], now, true);
+      await eachPick(open.filter((p) => ready.has(p.newPersonId)), (p) => handOver(recs.get(p.newPersonId)!.studentId!, [p], now, true));
     } catch {
-      await d.errorLog.record({ category: 'server', code: 'NEWP_PICK_FAILED', route: 'new-people', count: 1 }).catch(() => {});
+      await pickFailed();
     }
   }
   /** A leader comes off: the pair the hand-over made goes, and the flow assignment the pick made if it is still that leader. */
   async function drop(row: NewPersonLeader, now: Date) {
     await d.repo.patchLeader(row.newPersonId, row.leaderId, { letGoAt: now.toISOString() });
     const cur = await d.repo.findById(row.newPersonId), after = (await d.repo.leadersOf([row.newPersonId])).find((r) => r.leaderId === row.leaderId);
-    if (after?.connectedAt && cur?.studentId) await d.connections.deleteByStudentAndLeader(cur.studentId, row.leaderId);
+    if (after?.connectedAt && after.connectedAt !== PAIR_KEPT && cur?.studentId) await d.connections.deleteByStudentAndLeader(cur.studentId, row.leaderId);
     if (!after?.flowAt || !cur?.personId) return;
     const mc = await config(), fr = newPeopleRow(await d.link.flows(), cur.personId, brisbaneToday(now, mc.structure.timeZone), mc);
     const a = fr && (await d.link.flowAssignments()).find((x) => x.flowId === fr.flowId && x.personId === cur.personId);
     if (a?.leaderId === row.leaderId) await d.link.setFlowAssign({ flowId: a.flowId, personId: a.personId, leaderId: null, assignedBy: row.byUser });
   }
+  /** Saves a leader's row. Their live row from the other mode gives way (saveLeader never overwrites a live one); the pair and the
+   *  flow assignment it made carry over, so letting go later still takes them back. Returns the row saved. */
+  async function saveRow(row: NewPersonLeader, old?: NewPersonLeader): Promise<NewPersonLeader> {
+    if (old) await d.repo.patchLeader(old.newPersonId, old.leaderId, { letGoAt: row.createdAt });
+    const next = { ...row, connectedAt: old?.connectedAt ?? null, flowAt: old?.flowAt ?? null };
+    await d.repo.saveLeader(next);
+    return next;
+  }
+  /** Leader claims: the leader's live claim or assign. A leftover pick is not one. */
+  const claimed = (rows: NewPersonLeader[], leaderId: string) => { const r = liveRow(rows, leaderId); return !!r && r.how !== 'pick'; };
   /** End of night: the one follow-up leader, changed from Home as often as they like. No feed row, no push. */
   async function pick(actor: Actor, id: string, body: unknown) {
     const { rec, rows, quads, now, structure } = await load(actor, id);
@@ -325,28 +354,28 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     if (p.data.leaderId && (!leader || !assignable(leader, quads, structure) || (!seesAll(actor) && !leaderInScope(actor, leader, structure)))) {
       throw new BadRequestError('Pick a leader of this quad');
     }
-    if (leader && !liveRow(rows, leader.id)) {
-      const row: NewPersonLeader = { newPersonId: id, leaderId: leader.id, how: 'pick', byUser: actor.id, byRole: actor.role,
-        createdAt: now.toISOString(), letGoAt: null, connectedAt: null, flowAt: null };
-      await d.repo.saveLeader(row);
-      const cur = await d.repo.findById(id);
-      if (cur?.studentId && cur.returning) await handOver(cur.studentId, [row], now, true);
+    const old = leader ? liveRow(rows, leader.id) : undefined;
+    if (leader && old?.how !== 'pick') {
+      await saveRow({ newPersonId: id, leaderId: leader.id, how: 'pick', byUser: actor.id, byRole: actor.role,
+        createdAt: now.toISOString(), letGoAt: null, connectedAt: null }, old);
     }
     for (const r of rows.filter(isLive)) if (r.leaderId !== leader?.id) await drop(r, now);
     await settlePicks();
     return markedCard(actor, (await d.repo.findById(id)) ?? rec, quads);
   }
-  /** Home's "Who came tonight to connect": the list day's people and the week before it; a picked one stays for the night only. */
-  async function nightList(actor: Actor, recs: NewPerson[], rows: NewPersonLeader[], now: Date) {
+  /** Home's "Who came tonight to connect": the list day's people and the week before it; a picked one stays for the night only.
+   *  A leader who no longer fits (made inactive, or the grade was corrected) does not count as picked. */
+  async function nightList(actor: Actor, recs: NewPerson[], rows: NewPersonLeader[], now: Date, flowHeld: (r: NewPerson) => Promise<boolean>) {
     const { structure } = await config(), tz = structure.timeZone;
     const day = listDay(now, tz, structure.serviceDayOfWeek), tonight = brisbaneToday(now, tz) === day, from = addDays(day, -7);
-    const out: NightRow[] = [];
+    const out: NightRow[] = [], live = rows.filter(isLive), leaders = new Map(live.length ? (await d.leaders.findAll()).map((l) => [l.id, l]) : []);
     for (const r of recs) {
       const came = serviceDay(new Date(r.createdAt), tz), quads = newPersonQuads(r.grade, r.gender, structure);
       if (came <= from || came > day || !canSeeNewPerson(actor, quads, false)) continue;
-      const leaderId = rows.find((x) => x.newPersonId === r.id && isLive(x))?.leaderId ?? null;
+      const fit = live.filter((x) => { const l = x.newPersonId === r.id && leaders.get(x.leaderId); return l && assignable(l, quads, structure); });
+      const leaderId = (newestPicks(fit).get(r.id) ?? fit[0])?.leaderId ?? null;
       if (leaderId && !tonight) continue;
-      const who = (await shownNewPersonName(r, nameReads)) && (r.studentId ? await d.students.findById(r.studentId) : r);
+      const who = !(await flowHeld(r)) && (await shownNewPersonName(r, nameReads)) && (r.studentId ? await d.students.findById(r.studentId) : r);
       out.push({ id: r.id, name: who ? `${who.firstName ?? ''} ${who.lastName ?? ''}`.trim() : '', grade: r.grade, gender: r.gender, quads, leaderId });
     }
     out.sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name));
@@ -409,10 +438,9 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       assertDoorLogin(actor, quads);
       const leader = await leaderOf(body);
       if (!leader?.active || !leaderInScope(actor, leader, structure)) throw new ForbiddenError('This leader is not one of yours');
-      if (!liveRow(rows, leader.id)) {
-        const row: NewPersonLeader = { newPersonId: id, leaderId: leader.id, how: 'accept', byUser: actor.id, byRole: actor.role,
-          createdAt: now.toISOString(), letGoAt: null, connectedAt: null };
-        await d.repo.saveLeader(row);
+      if (!claimed(rows, leader.id)) {
+        const row = await saveRow({ newPersonId: id, leaderId: leader.id, how: 'accept', byUser: actor.id, byRole: actor.role,
+          createdAt: now.toISOString(), letGoAt: null, connectedAt: null }, liveRow(rows, leader.id));
         const cur = await d.repo.findById(id); // a match that landed after load() still hands over (rematch re-reads after its patch)
         if (cur?.studentId) await handOver(cur.studentId, [row], now); // 5.3: a matched record connects this one row
       }
@@ -425,12 +453,10 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       assertDoorLogin(actor, quads);
       const leader = await leaderOf(body);
       if (!leader?.active || !leaderInScope(actor, leader, structure)) throw new ForbiddenError('This leader is not one of yours');
-      if (!liveRow(rows, leader.id)) throw new NotFoundError('Not on their way');
-      await d.repo.patchLeader(id, leader.id, { letGoAt: now.toISOString() });
-      // fresh reads: a match that landed after load() may have handed this row over (only a pair the hand-over made goes)
-      const cur = (await d.repo.findById(id)) ?? rec, after = (await d.repo.leadersOf([id])).find((r) => r.leaderId === leader.id);
-      if (after?.connectedAt && cur.studentId) await d.connections.deleteByStudentAndLeader(cur.studentId, leader.id);
-      return markedCard(actor, cur, quads);
+      const row = liveRow(rows, leader.id);
+      if (!row) throw new NotFoundError('Not on their way');
+      await drop(row, now); // reads again: a match that landed after load() may have handed this row over
+      return markedCard(actor, (await d.repo.findById(id)) ?? rec, quads);
     },
 
     async reassign(actor, id, body) {
@@ -442,23 +468,20 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const [from, to] = await Promise.all([d.leaders.findById(p.data.fromLeaderId), d.leaders.findById(p.data.leaderId)]);
       if (!to?.active || !leaderInScope(actor, to, structure) || !assignable(to, quads, structure)) throw new ForbiddenError('This leader is not one of yours');
       if (from && !leaderInScope(actor, from, structure)) throw new ForbiddenError('This leader is not one of yours');
-      if (!from || !liveRow(rows, from.id)) throw new NotFoundError('Not on their way');
+      const fromRow = from && liveRow(rows, from.id);
+      if (!from || !fromRow) throw new NotFoundError('Not on their way');
       if (from.id === to.id) return markedCard(actor, rec, quads);
-      if (!liveRow(rows, to.id)) {
-        const row: NewPersonLeader = { newPersonId: id, leaderId: to.id, how: 'assign', byUser: actor.id, byRole: actor.role,
-          createdAt: now.toISOString(), letGoAt: null, connectedAt: null };
-        await d.repo.saveLeader(row); // new row first: the record is never without a live leader mid-move; how 'assign' lets a junior leader open the card it was told about
+      if (!claimed(rows, to.id)) {
+        const row = await saveRow({ newPersonId: id, leaderId: to.id, how: 'assign', byUser: actor.id, byRole: actor.role,
+          createdAt: now.toISOString(), letGoAt: null, connectedAt: null }, liveRow(rows, to.id)); // new row first: the record is never without a live leader mid-move; how 'assign' lets a junior leader open the card it was told about
         const cur = (await d.repo.findById(id)) ?? rec;
         if (cur.studentId) await handOver(cur.studentId, [row], now);
         const { gradeLabel } = (await config()).structure;
         await d.notices.add(feedNotice({ kind: 'newp_assign', toLeaderId: to.id, key: id, ref: id, title: 'New person for you', body: await who(cur, gradeLabel) }, now));
         await push(now, 'newp_assign');
       }
-      await d.repo.patchLeader(id, from.id, { letGoAt: now.toISOString() });
-      // fresh reads, as letGo: only a pair the hand-over made goes
-      const cur = (await d.repo.findById(id)) ?? rec, after = (await d.repo.leadersOf([id])).find((r) => r.leaderId === from.id);
-      if (after?.connectedAt && cur.studentId) await d.connections.deleteByStudentAndLeader(cur.studentId, from.id);
-      return markedCard(actor, cur, quads);
+      await drop(fromRow, now); // as letGo: only a pair the hand-over made goes
+      return markedCard(actor, (await d.repo.findById(id)) ?? rec, quads);
     },
 
     async assign(actor, id, body) {
@@ -467,10 +490,9 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const { rec, rows, quads, now, structure } = await load(actor, id);
       const leader = await leaderOf(body);
       if (!leader || !assignable(leader, quads, structure)) throw new BadRequestError('Pick a leader of this quad');
-      if (liveRow(rows, leader.id)) return markedCard(actor, rec, quads);
-      const row: NewPersonLeader = { newPersonId: id, leaderId: leader.id, how: 'assign', byUser: actor.id, byRole: actor.role,
-        createdAt: now.toISOString(), letGoAt: null, connectedAt: null };
-      await d.repo.saveLeader(row);
+      if (claimed(rows, leader.id)) return markedCard(actor, rec, quads);
+      const row = await saveRow({ newPersonId: id, leaderId: leader.id, how: 'assign', byUser: actor.id, byRole: actor.role,
+        createdAt: now.toISOString(), letGoAt: null, connectedAt: null }, liveRow(rows, leader.id));
       const cur = (await d.repo.findById(id)) ?? rec; // fresh: a match that landed after load()
       if (cur.studentId) await handOver(cur.studentId, [row], now); // 5.5
       const { gradeLabel } = (await config()).structure;
@@ -483,9 +505,11 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
     settlePicks,
 
     async firstVisitIds() {
-      if (!(await isNight())) return new Set();
+      const mc = await config();
+      if (mc.modules.newPersonFollowUp !== 'night') return new Set();
       const recs = (await d.repo.findAll()).filter((r) => r.studentId);
-      const seen = await secondVisit(recs, (await config()).structure.timeZone);
+      const [seen, rows] = await Promise.all([secondVisit(recs, mc.structure.timeZone), d.repo.leadersOf(recs.map((r) => r.id))]);
+      for (const r of rows) if (isLive(r) && (r.how !== 'pick' || r.connectedAt)) seen.add(r.newPersonId); // already connected (Leader claims)
       return new Set(recs.filter((r) => !seen.has(r.id)).map((r) => r.studentId!));
     },
 
@@ -557,16 +581,19 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const recs = (await d.repo.findAll()).filter((r) => !isExpired(r, now, tz));
       const rows = await d.repo.leadersOf(recs.map((r) => r.id));
       const night = serviceDay(now, tz), tonight = recs.filter((r) => serviceDay(new Date(r.createdAt), tz) === night);
+      const homeList = mc.modules.newPersonFollowUp === 'night' && (seesAll(actor) || cohortScoped(actor));
+      // a flows push can carry the do-not-contact flag before the roster does; read once, only when somebody is matched
+      let flows: ReturnType<typeof d.link.flows> | undefined;
+      const flowHeld = async (r: NewPerson) => homeList && !!r.personId && (await (flows ??= d.link.flows())).some((f) => f.personId === r.personId && isDnc(f.consent));
       const names: string[] = [];
       for (const r of tonight) {
         const mine = r.createdBy === actor.id || canSeeNewPerson(actor, newPersonQuads(r.grade, r.gender, mc.structure),
           !!actor.leaderId && rows.some((x) => x.newPersonId === r.id && x.leaderId === actor.leaderId && x.letGoAt === null));
         const dncStudent = !!r.studentId && (await d.dnc.ids()).has(r.studentId); // THOMAS-CHECK 6 Dec: a matched DNC student is not named
-        const name = mine && !dncStudent && !(await namesakeHeld(r)) ? await firstNameOf(r) : ''; // IA-116
+        const name = mine && !dncStudent && !(await namesakeHeld(r)) && !(await flowHeld(r)) ? await firstNameOf(r) : ''; // IA-116
         if (name) names.push(name);
       }
-      const homeList = mc.modules.newPersonFollowUp === 'night' && (seesAll(actor) || cohortScoped(actor));
-      return { quads: await statsFor(actor, recs, rows, now), tonight: { n: tonight.length, names }, ...(homeList ? { night: await nightList(actor, recs, rows, now) } : {}) };
+      return { quads: await statsFor(actor, recs, rows, now), tonight: { n: tonight.length, names }, ...(homeList ? { night: await nightList(actor, recs, rows, now, flowHeld) } : {}) };
     },
 
     async card(actor, id) {
