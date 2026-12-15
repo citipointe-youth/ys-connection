@@ -9,7 +9,7 @@ import type { AlertCtx, AlertItem, AlertKind } from './alert-run.service';
 import type { Dnc } from './dnc';
 import { cohortScoped, isQuadOversight } from './access-control';
 import { addDays, brisbaneHHMM, brisbaneToday, flowRowDnc, isConsentStep, serviceDay, weekdayOf } from './link-rules';
-import { FOLLOW_TO, NAME_KEEP_DAYS, NUDGE_FROM, NUDGE_TO, isExpired, isLive, newPeopleRow, newPersonBody, newPersonQuads, shownNewPersonName, type NameReads } from './new-person-rules';
+import { FOLLOW_TO, NAME_KEEP_DAYS, NUDGE_FROM, NUDGE_TO, isExpired, newPeopleRow, newestPicks, newPersonBody, newPersonQuads, shownNewPersonName, type NameReads } from './new-person-rules';
 import type { LinkRosterRow } from '../core/link-types';
 
 export interface NewPersonKindDeps {
@@ -102,7 +102,7 @@ export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
       const due = (r: NewPerson) => { const came = serviceDay(new Date(r.createdAt), ctx.tz);
         return today >= addDays(came, (structure.serviceDayOfWeek - weekdayOf(came) + 7) % 7 || 7); };
       const recs = new Map((await d.repo.findSince(new Date(ctx.now.getTime() - NAME_KEEP_DAYS * DAY_MS).toISOString())).filter(due).map((r) => [r.id, r]));
-      const picks = (await d.repo.leadersOf([...recs.keys()])).filter((p) => p.how === 'pick' && isLive(p) && p.flowAt);
+      const picks = [...newestPicks(await d.repo.leadersOf([...recs.keys()])).values()].filter((p) => p.flowAt);
       if (!picks.length) return { skipped: null, items: [] };
       const [flows, assigned, roster, dncIds] = await Promise.all([d.link.flows(), d.link.flowAssignments(), d.roster(), d.dnc.ids()]);
       const byPerson = new Map(roster.map((r) => [r.personId, r]));
@@ -114,7 +114,7 @@ export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
         const leaderId = assigned.find((a) => a.flowId === row.flowId && a.personId === row.personId)?.leaderId;
         const name = leaderId ? await nameOf(rec) : null;
         if (!leaderId || name === null) continue;
-        items.push({ key: rec.id, leaderId, once: true,
+        items.push({ key: row.personId!, leaderId, once: true, // the person, not the record: a form entered twice is one push
           subs: [...ctx.subs.filter((s) => s.leaderId === leaderId), ...ctx.juniorSubs.filter((s) => s.user.leaderId === leaderId)],
           payload: { title: 'New person to follow up', body: bodyOf(name, ctx, rec.grade), tag: `newpf-${rec.id}`, screen: 'home' } });
       }

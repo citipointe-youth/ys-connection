@@ -27,9 +27,11 @@ export interface NewPersonLeader {
   byRole: string;             // becomes connections.assigned_by_role at hand-over
   createdAt: string;
   letGoAt: string | null;     // set = let go; a new accept clears it
-  connectedAt: string | null; // set when the hand-over made the connections row
+  connectedAt: string | null; // set when the hand-over made the connections row; PAIR_KEPT = a pick closed on a pair it did not make
   flowAt?: string | null;     // 0074: a pick's one hand-over to link_flow_assign
 }
+/** A pick's connectedAt when the pair was already there: closed, and letting go leaves the pair alone. */
+export const PAIR_KEPT = '1970-01-01T00:00:00.000Z';
 
 /** The fields patch() may change. */
 export type NewPersonPatch = Partial<Pick<NewPerson, 'personId' | 'studentId' | 'matchedAt' | 'returning' | 'firstName' | 'lastName' | 'nameKey' | 'nudgedAt'>>;
