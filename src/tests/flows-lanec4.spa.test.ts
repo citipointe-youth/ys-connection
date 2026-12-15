@@ -41,7 +41,8 @@ const PRELUDE = `
   function _lkStatusHtml(a) { return 'ST:' + a.status + (a.reason || ''); } function _lkLastSeen() { return ''; } function dncChip() { return ''; } function _lkTickable() { return true; }
   function _lkApply() {} function _lkLateSettle() { return Promise.resolve(); } function _lkMembersLoad() {}
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function set(o) { if ('role' in o) ROLE = o.role; if ('me' in o) ME = o.me; if ('queue' in o) QUEUE = o.queue; if ('ss' in o) SS = o.ss; }
+  function set(o) { if ('role' in o) ROLE = o.role; if ('me' in o) ME = o.me; if ('queue' in o) QUEUE = o.queue; if ('ss' in o) SS = o.ss; if ('od' in o) OD = o.od; }
+  var OD = false; function _npOdReplaces() { return OD; }
   function get() { return { PUSHED, TOASTS, MODALS, CLOSED, IAM, RELOADS, QUEUE }; }
   function clear() { PUSHED.length = 0; TOASTS.length = 0; MODALS.length = 0; IAM.length = 0; CLOSED = 0; RELOADS = 0; QUEUE = []; }
 `;
@@ -50,7 +51,7 @@ const L = f.LINK;
 let n = 0;
 const R = (o: any = {}) => ({ rowId: o.rowId ?? 'r' + (++n), flowId: 'F1', flowName: 'New People', stepId: 'S1', stepName: 'Call or text', stepOrder: 2,
   personId: 'p' + n, name: 'Zed Sample', due: '2026-12-12', grade: 8, gender: 'male', mobile: '0412345678', consent: 'ok', dnc: false, currentLeaderId: 'L1', ...o });
-const reset = (o: any = {}) => { f.clear(); f.set({ role: 'junior', me: 'L1', ss: {}, ...o }); Object.assign(L, { flows: [], fres: {}, fsel: {}, fs: null, fdraft: null, fgone: undefined, inflight: {}, fm: 'all', fg: undefined, fq: undefined }); };
+const reset = (o: any = {}) => { f.clear(); f.set({ role: 'junior', me: 'L1', ss: {}, od: false, ...o }); Object.assign(L, { flows: [], fres: {}, fsel: {}, fs: null, fdraft: null, fgone: undefined, inflight: {}, fm: 'all', fg: undefined, fq: undefined }); };
 const open = (r: any, fs: any = {}) => { L.flows.push(r); L.fs = { rowId: r.rowId, note: '', priv: false, pick: null, ...fs }; return r; };
 
 describe('C23 toast and undo', () => {
@@ -137,6 +138,14 @@ describe('C25 send after pick', () => {
 });
 
 describe('C10 / C9 refused Complete as the leader sees it', () => {
+  it('End of night: a Complete the server refuses on the spot says why while Overdue shows; elsewhere the row line is enough', () => {
+    for (const n of [1, 0]) {
+      reset({ od: n === 1 });
+      const it = { kind: 'action', id: 'q9', type: 'completeStep', payload: { rowId: 'a' } };
+      f._lkResults([it], [{ kind: 'action', id: 'q9', outcome: 'refused', code: 'LINK_UNAVAILABLE', message: 'Not now.' }]);
+      expect(f.get().TOASTS.filter((t: any) => String(t[0]).includes('Not now.'))).toHaveLength(n);
+    }
+  });
   it('a leader is told "Done, with admin." once, neutral (no bad tone); an admin is not, and Remove never', () => {
     reset();
     f._lkWithAdmin({ type: 'completeStep', status: 'refused' });

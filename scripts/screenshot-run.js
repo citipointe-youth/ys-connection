@@ -4,7 +4,7 @@
 // Files: <screen>-<width>.png, index.json, layout-lint.json. The server is stopped by PID at the end / on error.
 // Hard data is fictional (Sample, Dummyton, Codeman), memory mode only, added through the API after login.
 process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || 'C:/Users/ThomasPC/AppData/Local/ms-playwright';
-const { chromium } = require(process.env.PLAYWRIGHT_DIR || (require('fs').existsSync('C:/dev/e2e-console/node_modules/playwright') ? 'C:/dev/e2e-console/node_modules/playwright' : 'C:/dev/hub-c1/node_modules/playwright')); // PLAYWRIGHT_DIR overrides; e2e-console is gone, hub-c1 works (16 Dec)
+const { chromium } = require(process.env.PLAYWRIGHT_DIR || 'C:/dev/hub-c1/node_modules/playwright');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');

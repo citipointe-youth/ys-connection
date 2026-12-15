@@ -19,6 +19,18 @@ this commit).
   3. Edit a student's mobile from their YS profile (console writes it to Elvanto; LINK_REV bump).
   4. Approve linked consent forms from the hub.
 
+- **Login activity per phone** (asked 16 Dec, investigated, not built): a "Leaders" view inside Admin > Login activity that
+  shows who has signed in, picked a name and turned notifications on. No migration. Waiting on the operator: chase every
+  active leader, or only those expected to use the app?
+
+## Rulings taken 16 Dec 2026 (End of night; spec `docs/superpowers/specs/2026-12-16-end-of-night-design.md`)
+
+- My flow people is hidden only Friday 8 pm to midnight, where Overdue takes its place.
+- Any login that can see a flow row may change its assignee (app only, own scope).
+- A pick also connects the leader, and the person shows in Health and Connection, only after a second service.
+- The picked leader gets one push, after the next Friday cut-off and once the person is past the consent step.
+- No extra warning when a picked leader has no notifications.
+
 ## Rulings taken 12 Dec 2026 (defaults accepted)
 
 - Elvanto's date of birth wins over a stored YS one; a blank Elvanto DOB never clears it (IA-1).
