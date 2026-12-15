@@ -8,7 +8,7 @@ import type { NoticeQuad } from '../core/entities/notice';
 import type { AlertCtx, AlertItem, AlertKind } from './alert-run.service';
 import type { Dnc } from './dnc';
 import { cohortScoped, isQuadOversight } from './access-control';
-import { addDays, brisbaneHHMM, brisbaneToday, serviceDay, weekdayOf } from './link-rules';
+import { addDays, brisbaneHHMM, brisbaneToday, flowRowDnc, isConsentStep, serviceDay, weekdayOf } from './link-rules';
 import { FOLLOW_TO, NAME_KEEP_DAYS, NUDGE_FROM, NUDGE_TO, isExpired, isLive, newPeopleRow, newPersonBody, newPersonQuads, shownNewPersonName, type NameReads } from './new-person-rules';
 import type { LinkRosterRow } from '../core/link-types';
 
@@ -18,7 +18,7 @@ export interface NewPersonKindDeps {
   /** A matched student who is Do Not Contact gets no name in a push (repo rule); the item is skipped. */
   dnc: Pick<Dnc, 'ids'>;
   /** The roster (dnc.roster in the container): an unmatched record whose name key a DNC row holds gets no name either. */
-  roster(): Promise<Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[]>;
+  roster(): Promise<LinkRosterRow[]>;
   link: Pick<ILinkRepository, 'flows' | 'flowAssignments'>;
   settings: Pick<ISettingsRepository, 'getSettings'>;
 }
@@ -104,11 +104,14 @@ export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
       const recs = new Map((await d.repo.findSince(new Date(ctx.now.getTime() - NAME_KEEP_DAYS * DAY_MS).toISOString())).filter(due).map((r) => [r.id, r]));
       const picks = (await d.repo.leadersOf([...recs.keys()])).filter((p) => p.how === 'pick' && isLive(p) && p.flowAt);
       if (!picks.length) return { skipped: null, items: [] };
-      const [flows, assigned] = await Promise.all([d.link.flows(), d.link.flowAssignments()]);
+      const [flows, assigned, roster, dncIds] = await Promise.all([d.link.flows(), d.link.flowAssignments(), d.roster(), d.dnc.ids()]);
+      const byPerson = new Map(roster.map((r) => [r.personId, r]));
       const items: AlertItem[] = [];
       for (const p of picks) {
         const rec = recs.get(p.newPersonId)!, row = newPeopleRow(flows, rec.personId, today, mc);
-        const leaderId = row && assigned.find((a) => a.flowId === row.flowId && a.personId === row.personId)?.leaderId;
+        // the carry-over's gate again: either can change between the carry and this run
+        if (!row || isConsentStep(row, row.flowName) || flowRowDnc(row, byPerson, dncIds)) continue;
+        const leaderId = assigned.find((a) => a.flowId === row.flowId && a.personId === row.personId)?.leaderId;
         const name = leaderId ? await nameOf(rec) : null;
         if (!leaderId || name === null) continue;
         items.push({ key: rec.id, leaderId, once: true,
