@@ -330,6 +330,17 @@ export class InMemoryServiceAttendanceRepository
     return out;
   }
 
+  async lastAttended(studentIds: string[]): Promise<Map<string, string>> {
+    if (!this.sessions) throw new Error('lastAttended needs the sessions repository');
+    const ids = new Set(studentIds), out = new Map<string, string>();
+    const dateOf = new Map((await this.sessions.findAll()).filter((s) => s.isValid).map((s) => [s.id, s.sessionDate.slice(0, 10)]));
+    for (const r of this.store) {
+      const d = dateOf.get(r.sessionId);
+      if (d && r.attended && ids.has(r.studentId) && d > (out.get(r.studentId) ?? '')) out.set(r.studentId, d);
+    }
+    return out;
+  }
+
   async findBySession(sessionId: string): Promise<ServiceAttendance[]> {
     return this.store.filter((r) => r.sessionId === sessionId);
   }

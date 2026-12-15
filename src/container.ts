@@ -318,8 +318,10 @@ export async function buildContainer(): Promise<Container> {
   const auth = makeAuthService(users, { settings });
   const dnc = makeDnc({ link, intake: intakeRepo, students, settings, // L5 (S7): a matched new person reads waiting until a mark
     newPeople: { waitingStudentIds: async () => new Set(await newPeopleRepo.matchedStudentIds()) } }); // R1/L2: one shared contact-state cache for every student read
+  // End of night: newPeople is built below; read at call time (same late binding as afterImport).
+  const firstVisitIds = () => newPeople.firstVisitIds();
   const student = makeStudentService(students, settings, connections, prayers, dnc,
-    { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance });
+    { link, sessions: serviceSessions, serviceAttendance, weeks: lifegroupWeeks, lifegroupAttendance }, firstVisitIds);
   const leader = makeLeaderService(leaders, settings,
     async (uid) => new Set((await idChecks.ticks()).filter((t) => t.userId === uid).map((t) => t.leaderId))); // L1 (IA-78): reads only
   const prayer = makePrayerService(prayers, students, settings, connections);
@@ -329,7 +331,7 @@ export async function buildContainer(): Promise<Container> {
     serviceSessions, serviceAttendance,
     lifegroupWeeks, lifegroupAttendance, dnc,
   );
-  const overview = makeOverviewService(students, leaders, connections, settings);
+  const overview = makeOverviewService(students, leaders, connections, settings, firstVisitIds);
   const atRisk = makeAtRiskService(students, settings, connections, dnc);
   const trends = makeTrendsService(students, serviceSessions, serviceAttendance, settings);
   const lifegroupStats = makeLifegroupStatsService(students, lifegroups, lifegroupWeeks, lifegroupAttendance, serviceSessions, settings);
@@ -367,11 +369,11 @@ export async function buildContainer(): Promise<Container> {
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
     makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }), makeHealthKind({ link }),
-    ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc, roster: dnc.roster })]); // L5 T9
+    ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc, roster: dnc.roster, link, settings })]); // L5 T9
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();
   // L5: the new person record; the early route has its own limiter so early posts never eat the Send budget.
-  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, users, dnc, serviceSessions, notices, alerts, errorLog,
+  const newPeople = makeNewPersonService({ repo: newPeopleRepo, settings, leaders, connections, students, link, users, dnc, serviceSessions, serviceAttendance, notices, alerts, errorLog,
     limiter: new RateLimiter(60, 3_600_000) });
   const newYouth = makeNewYouthService(settings, { live: true, errorLog, unsent, newPeople });
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
@@ -389,7 +391,7 @@ export async function buildContainer(): Promise<Container> {
       // L5 (5.9): each idempotent or self-guarded, so each runs on every trigger
       // N4: the PII purges run before the roster-heavy rematch (one 10 s budget)
       { name: 'newp-expire', run: () => newPeople.expireEarly(new Date()) }, { name: 'newp-close', run: () => newPeople.closeUnmatched(new Date()) },
-      { name: 'newp-purge', run: () => newPeople.purgeOld(new Date()) }, { name: 'newp-rematch', run: () => newPeople.rematch() },
+      { name: 'newp-purge', run: () => newPeople.purgeOld(new Date()) }, { name: 'newp-rematch', run: () => newPeople.rematch() }, { name: 'newp-picks', run: () => newPeople.settlePicks() },
       { name: 'newp-nudge', run: () => newPeople.nudgeData(new Date()) },
       // L7 G2-9: last; each job is isolated. A purge leaves one count-only Error log line (review-L7-T8 #3).
       { name: 'busRetention', run: async () => { const n = await busSvc.purgeOldRuns(new Date());

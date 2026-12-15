@@ -71,7 +71,7 @@ describe('T10 always-run list', () => {
       alerts: { run: async (_n: Date, which: string[]) => { calls.push(which); return {}; } } as never });
     await c.alerts({ body: BODY } as any);
     await c.alertsCron();
-    expect(ALWAYS_RUN_KINDS).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'health']); // L2 T24 appends dnc, dnc_lift; L5 T9 newp*; rev 32 health
+    expect(ALWAYS_RUN_KINDS).toEqual(['bday', 'lgrem', 'dnc', 'dnc_lift', 'newp', 'newp_assign', 'newp_nudge', 'newp_follow', 'health']); // L2 T24 appends dnc, dnc_lift; L5 T9 newp*; rev 32 health
     expect(calls).toEqual([ALWAYS_RUN_KINDS, [...ALWAYS_RUN_KINDS, 'silent']]);
   });
 });

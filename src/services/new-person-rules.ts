@@ -4,17 +4,22 @@ import { gradeBands, quadLabelFor } from '../core/types/enums';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { NewPerson, NewPersonGender, NewPersonLeader } from '../core/entities/new-person';
 import type { Actor } from '../core/entities/user';
+import type { MinistryConfig } from '../core/ministry-config';
 import type { Leader } from '../core/entities/leader';
 import { cohortScoped, quadGenderOf, quadGradesOf, seesAll, type StructureScope } from './access-control';
-import { brisbaneToday, genderFits, nameKey, serviceDay, addDays } from './link-rules';
-import type { LinkRosterRow } from '../core/link-types';
+import { brisbaneHHMM, brisbaneToday, genderFits, nameKey, peopleFlowNames, serviceDay, addDays, weekdayOf } from './link-rules';
+import type { LinkFlowRow, LinkRosterRow } from '../core/link-types';
 import { isDnc } from '../core/link-contract';
 import { computeTerms, saturdayOf } from './terms';
 
+/** End of night: the Home list opens at this site time on the service day. */
+export const NIGHT_FROM = '20:00';
 export const NAME_KEEP_DAYS = 30;
 export const RECORD_KEEP_DAYS = 400;
 export const NUDGE_FROM = '08:00';
 export const NUDGE_TO = '11:59';
+/** End of night: no follow-up push from this site time (the next day's cut-off takes over). */
+export const FOLLOW_TO = '21:00';
 export const STATS_PEOPLE_MAX = 100;
 export const UNMATCHED_CANDIDATES_MAX = 10;
 export const NEWP_PUSH_WAIT_MS = 2000;
@@ -24,10 +29,12 @@ export interface NewPersonCard {
   state: 'early' | 'sent' | 'matched'; returning: boolean; createdAt: string;
   /** IA-116: an unmatched record whose name a DNC roster row holds (firstName is then ''); a matched one gets it from dnc.forActor. */
   dnc?: boolean;
-  onWay: { leaderId: string; name: string; how: 'accept' | 'assign' }[]; // live rows, oldest first
+  onWay: { leaderId: string; name: string; how: NewPersonLeader['how'] }[]; // live rows, oldest first
 }
 export interface QuadStats { quad: NoticeQuad; label: string; lastWeek: number; term: number; returning: number; notConnected: number }
-export interface NewPeopleSummary { quads: QuadStats[]; tonight: { n: number; names: string[] } }
+/** End of night: one line of the Home list. name '' = no name may be shown (never why). */
+export interface NightRow { id: string; name: string; grade: number; gender: NewPersonGender; quads: NoticeQuad[]; leaderId: string | null }
+export interface NewPeopleSummary { quads: QuadStats[]; tonight: { n: number; names: string[] }; night?: { tonight: boolean; rows: NightRow[] } }
 export interface NewPeopleStats { quads: (QuadStats & { people: (NewPersonCard & { flows: { flowName: string; stepName: string }[] })[] })[] }
 export interface UnmatchedRow {
   id: string; firstName: string; grade: number; gender: NewPersonGender; sentAt: string;
@@ -66,6 +73,21 @@ export function canSeeNewPerson(actor: Actor, quads: readonly NoticeQuad[], myLi
 export function assignable(leader: Pick<Leader, 'active' | 'gender' | 'grades'>, quads: readonly NoticeQuad[], structure?: StructureScope): boolean {
   if (!leader.active) return false;
   return quads.some((q) => leader.gender === quadGenderOf(q) && leader.grades.some((g) => quadGradesOf(q, structure).includes(g)));
+}
+
+/** End of night: the service day the list is about: today from NIGHT_FROM, else the last one before today. */
+export function listDay(now: Date, tz: string, svcDow: number): string {
+  const today = brisbaneToday(now, tz), back = (weekdayOf(today) - svcDow + 7) % 7;
+  return addDays(today, back || brisbaneHHMM(now.toISOString(), tz) >= NIGHT_FROM ? -back : -7);
+}
+/** The person's row in the newest New People flow they are in (this year's before last year's). */
+export function newPeopleRow(flows: LinkFlowRow[], personId: string | null, today: string, mc: Pick<MinistryConfig, 'elvanto'>): LinkFlowRow | undefined {
+  // `?.`: as peoplePrefix in link.service (a json-mode settings file is never re-parsed)
+  for (const name of peopleFlowNames(flows.map((f) => f.flowName), today, mc.elvanto?.peopleFlowPrefix ?? '')) {
+    const row = flows.find((f) => !!personId && f.personId === personId && f.flowName === name);
+    if (row) return row;
+  }
+  return undefined;
 }
 
 /** A leader row not let go. */

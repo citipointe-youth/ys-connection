@@ -94,7 +94,7 @@ export interface SyncDeps {
   /** L2 fix N2: a phoneEdit is re-checked against DNC when leased. Without it, no re-check. */
   dnc?: Pick<Dnc, 'contact'> & Partial<Pick<Dnc, 'ids'>>;
   /** L5 (5.6): after a roster push, match new people (with the roster and students already read here, when there are). */
-  newPeople?: { rematch(): Promise<void> };
+  newPeople?: { rematch(): Promise<void>; settlePicks?(): Promise<void> };
 }
 
 /** Version first (from the raw body), then Zod. Issues carry path + message only, never a value. */
@@ -428,6 +428,7 @@ export function makeSyncService(d: SyncDeps) {
       const res = await d.link.replaceMirror(k, rows, { takenAt: req.takenAt, consoleId: req.consoleId, ...(req.steps ? { steps: req.steps } : {}) });
       if (!res.applied) return { applied: false };
       if (k === 'roster' || k === 'flows') await refuseDncWaiting(d.link, d.dnc).catch(() => 0); // C19; the next claim retries a failure
+      if (k === 'flows') await d.newPeople?.settlePicks?.(); // End of night: never throws
       if (k !== 'roster') return { applied: true, rows: res.rows };
       const inRows = req.rows as { personId: string; grade?: number | null; kind?: string }[]; // raw: unknown grades stay undefined
       if (gradeGlitch(inRows)) console.warn('roster push: over half of the student grades are blank, graduations skipped'); // r25 guard
@@ -451,6 +452,7 @@ export function makeSyncService(d: SyncDeps) {
         if (pn.length) await d.students.setParentNames(pn);
       }
       await d.newPeople?.rematch(); // L5: never throws; never on the door-search path (no new work at the door)
+      await d.newPeople?.settlePicks?.();
       return { applied: true, rows: res.rows, matched: {
         auto: changes.filter((c) => c.match === 'auto').length,
         ambiguous: changes.filter((c) => c.match === 'ambiguous').length,

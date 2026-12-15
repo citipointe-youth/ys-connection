@@ -128,6 +128,8 @@ export interface IServiceAttendanceRepository {
   /** Attended sessions dated on or after sinceYmd, per student, over valid sessions (is_regular is not filtered: the importer always sets it).
    *  A student with no attendance row in any valid session is absent from the map (no data, not 0). One query. */
   countAttendedSince(studentIds: string[], sinceYmd: string): Promise<Map<string, number>>;
+  /** The newest attended date (YYYY-MM-DD) per student, over valid sessions; a student who never attended is absent. One query. */
+  lastAttended(studentIds: string[]): Promise<Map<string, string>>;
 }
 
 export interface ILifegroupRepository extends IRepository<Lifegroup> {

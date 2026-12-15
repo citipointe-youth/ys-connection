@@ -15,7 +15,8 @@ import { isRealDob } from './terms';
 import { offRoster } from './link-rules';
 
 /** R1: every student read carries `dnc`; phones are null for a DNC student unless admin/oversight. */
-export type StudentView = Student & { dnc: boolean; contact: ContactState; /** rev 30: admin ?nc=1 only, unmarked rows only */ nc?: Nc };
+export type StudentView = Student & { dnc: boolean; contact: ContactState; /** rev 30: admin ?nc=1 only, unmarked rows only */ nc?: Nc;
+  /** End of night: a new person with no service since their first night; the SPA keeps them out of Health and Connection */ firstVisit?: true };
 /** Rev 28 (E): the student detail also carries the consent status (same RBAC as the student). */
 /** L2 T20b (design 5.3): may this login edit the numbers (phoneEdit), and the open edit per field. Never the typed number. */
 export interface PhoneEditView { allowed: boolean; /** F-03: the matched roster person id when allowed, else null (its own value, not forActor's) */ elvantoId: string | null;
@@ -73,6 +74,7 @@ export function makeStudentService(
   prayerRepo?: IPrayerRepository,
   dnc?: Dnc, // R1: optional; absent = a gate over this service's own students and settings, with no roster (nobody is DNC)
   offRosterDeps?: OffRosterDeps,
+  firstVisitIds: () => Promise<ReadonlySet<string>> = async () => new Set(),
 ): StudentService {
   // Structure config for scoping (cohortModel/genderPolicy, §5). Optional repo so
   // existing test harnesses constructing makeStudentService(repo) keep today's
@@ -140,7 +142,7 @@ export function makeStudentService(
   return {
     async list(actor, filter) {
       assertCan(actor, 'student:read');
-      const [students0, structure, myIds] = await Promise.all([repo.findAll(), structureScope(), leaderStudentIds(actor)]);
+      const [students0, structure, myIds, firstIds] = await Promise.all([repo.findAll(), structureScope(), leaderStudentIds(actor), firstVisitIds()]);
       let students = students0;
 
       // Junior leader: only their own connected students (§5.2).
@@ -172,7 +174,7 @@ export function makeStudentService(
 
       const mark = await gate.forActor(actor);
       const ncs = filter?.nc && actor.role === 'admin' ? await gate.ncMap() : null; // rev 30: display buckets, admin only
-      return students.map((s) => { const v: StudentView = mark(s, s.id, scopeOf(s)), nc = ncs?.get(s.id); return nc ? { ...v, nc } : v; })
+      return students.map((s) => { const v: StudentView = mark(s, s.id, scopeOf(s)), nc = ncs?.get(s.id); return { ...v, ...(nc ? { nc } : {}), ...(firstIds.has(s.id) ? { firstVisit: true as const } : {}) }; })
         .sort((a, b) => a.lastName.localeCompare(b.lastName));
     },
 

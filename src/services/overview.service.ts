@@ -62,6 +62,7 @@ export function makeOverviewService(
   // Optional so existing test harnesses that construct without it keep today's
   // (all-defaults) behaviour; the container always supplies it in production.
   settingsRepo?: ISettingsRepository,
+  firstVisitIds: () => Promise<ReadonlySet<string>> = async () => new Set(),
 ): OverviewService {
   return {
     async getStats(actor) {
@@ -72,11 +73,12 @@ export function makeOverviewService(
 
       // Fetch in parallel — serial round-trips to the Supabase pooler are a
       // meaningful slice of this endpoint's latency on a cold serverless call.
-      const [settings, allStudents, allLeaders, allConns] = await Promise.all([
+      const [settings, allStudents, allLeaders, allConns, firstIds] = await Promise.all([
         settingsRepo ? settingsRepo.getSettings() : Promise.resolve(null),
         studentRepo.findAll(),
         leaderRepo.findActive(),
         connRepo.findAll(),
+        firstVisitIds(),
       ]);
       const structure = settings ? settings.ministryConfig.structure : MINISTRY_CONFIG_DEFAULTS.structure;
       const cohorted = structure.cohortModel !== 'none';
@@ -92,8 +94,9 @@ export function makeOverviewService(
       // Connection metrics only count students who have ATTENDED a service or
       // lifegroup in the current or previous term — students who never attended
       // are not treated as "unconnected" (and shouldn't inflate the total).
-      const attended = (s: { svcAttended: number; grpAttended: number; prevSvcAttended: number; prevGrpAttended: number }) =>
-        s.svcAttended > 0 || s.grpAttended > 0 || s.prevSvcAttended > 0 || s.prevGrpAttended > 0;
+      // End of night: a new person's first night alone does not count (a lifegroup does).
+      const attended = (s: { id: string; svcAttended: number; grpAttended: number; prevSvcAttended: number; prevGrpAttended: number }) =>
+        s.grpAttended > 0 || s.prevGrpAttended > 0 || (!firstIds.has(s.id) && (s.svcAttended > 0 || s.prevSvcAttended > 0));
       const connectable = scoped.filter(attended);
 
       // Leader-to-quad mapping: a leader belongs to a quad if their grade + gender aligns.

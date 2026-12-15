@@ -12,7 +12,7 @@ export class InMemoryNewPersonRepository implements INewPersonRepository {
     const old = this.recs.get(rec.id);
     if (!old) { this.recs.set(rec.id, { ...rec }); return; }
     if (old.studentId) return;
-    this.recs.set(rec.id, { ...old, firstName: rec.firstName, grade: rec.grade, gender: rec.gender, nameKey: rec.nameKey, sentAt: rec.sentAt });
+    this.recs.set(rec.id, { ...old, firstName: rec.firstName, lastName: rec.lastName ?? null, grade: rec.grade, gender: rec.gender, nameKey: rec.nameKey, sentAt: rec.sentAt });
   }
   async findById(id: string): Promise<NewPerson | null> { const r = this.recs.get(id); return r ? { ...r } : null; }
   async findSince(iso: string): Promise<NewPerson[]> { return [...this.recs.values()].filter((r) => r.createdAt >= iso).sort(newest).map((r) => ({ ...r })); }

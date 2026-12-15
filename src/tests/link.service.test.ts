@@ -72,7 +72,7 @@ const leader = (id: string, fullName: string, gender: 'male' | 'female' | null, 
 const group = (g: Omit<LinkGroupRow, 'grade' | 'gender' | 'history'> & Partial<Pick<LinkGroupRow, 'history'>>): LinkGroupRow =>
   ({ history: [], ...g, ...parseGroupName(g.name) });
 
-type Modes = Partial<Record<'newYouthForms' | 'checkin' | 'lifegroupReport' | 'flows', Mode>>;
+type Modes = Partial<Record<'newYouthForms' | 'checkin' | 'lifegroupReport' | 'flows', Mode>> & { newPersonFollowUp?: 'claims' | 'night' };
 async function setup(mode: Mode | Modes = 'on', o: { console?: boolean; caps?: Partial<Capabilities>; limiter?: { isBlocked(k: string): boolean }; newPeople?: { rematch(): Promise<void> } } = {}): Promise<H> {
   const modes = typeof mode === 'string' ? { newYouthForms: mode, checkin: mode, lifegroupReport: mode, flows: mode }
     : { newYouthForms: 'off', checkin: 'off', lifegroupReport: 'off', flows: 'off', ...mode };
@@ -86,7 +86,7 @@ async function setup(mode: Mode | Modes = 'on', o: { console?: boolean; caps?: P
   const attendance = new InMemoryServiceAttendanceRepository();
   for (const r of [settings, students, leaders, users, sessions, attendance]) await r.init();
   await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS,
-    modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, ...modes } } } as never);
+    modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newPersonFollowUp: 'claims', ...modes } } } as never);
   for (const [id, email, role] of [[ADMIN_ID, 'admin', 'admin'], [DIR_ID, 'oversight', 'oversight'], [QUAD_ID, 'g79', 'quad'],
     [GRADE_ID, 'juniorgirls', 'quad'], [LEAD_ID, 'cody', 'leader'], [GRADE2_ID, 'juniorguys', 'quad'], [QB_ID, 'b1012', 'quad']] as const) {
     await users.save({ id, email, displayName: `${email} name`, role, status: 'active', createdAt: T0, updatedAt: T0 } as never);
@@ -1687,6 +1687,21 @@ describe('UX batch 2026-10-12 (lane Y1)', () => {
     expect(await a(ADMIN, { personId: null })).toBe('VALIDATION_ERROR');      // a row with no person cannot be assigned
     const off = await setup({ checkin: 'on', lifegroupReport: 'on' });
     expect(await code(off.svc.assignFlow(ADMIN, { flowId: FLOW_B, personId: P_AMY, leaderId: L_DANA }))).toBe('MODULE_DISABLED');
+  });
+
+  it('End of night: a quad login gets the leaders and changes a person it sees, within its quad, in the app only', async () => {
+    const h = await setup({ newYouthForms: 'on', flows: 'on', newPersonFollowUp: 'night' });
+    const a = (actor: Actor, leaderId: string | null) => code(h.svc.assignFlow(actor, { flowId: FLOW_B, personId: P_AMY, leaderId }));
+    expect((await h.svc.flows(GRADE)).leaders!.map((l) => l.id)).toEqual([L_DANA, L_EVE]); // the girls' leaders only
+    expect(await a(GRADE, L_DANA)).toBe('ok');
+    expect((await h.link.flowAssignments())[0]).toMatchObject({ personId: P_AMY, leaderId: L_DANA });
+    expect(await h.link.listActions({})).toEqual([]); // nothing queued for Elvanto
+    expect(await a(GRADE, L_CODY)).toBe('BAD_REQUEST'); // a boys' leader
+    expect(await a(GRADE2, L_DANA)).toBe('FORBIDDEN'); // the boys' login does not see Amy
+    expect(await a(LEADER, L_DANA)).toBe('FORBIDDEN');
+    expect(await h.svc.flows(LEADER)).not.toHaveProperty('leaders');
+    const off = await setup({ newYouthForms: 'off', flows: 'on', newPersonFollowUp: 'night' }); // New person off: as before
+    expect(await code(off.svc.assignFlow(GRADE, { flowId: FLOW_B, personId: P_AMY, leaderId: L_DANA }))).toBe('FORBIDDEN');
   });
 
   it('T8: lifegroups carry grade, gender and history (overlay first), sorted 6..12, girls then boys, no grade last', async () => {

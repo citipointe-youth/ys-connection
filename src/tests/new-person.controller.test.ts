@@ -32,7 +32,7 @@ describe('L5 T11 new people routes', () => {
   beforeAll(async () => {
     c = await buildContainer();
     const pw = (await seedDemoData(c.repos))!;
-    await modules({ newYouthForms: 'on', newPersonEarly: 'on', notices: 'on' });
+    await modules({ newYouthForms: 'on', newPersonEarly: 'on', notices: 'on', newPersonFollowUp: 'claims' });
     JAMES = (await c.repos.leaders.findAll()).find((l) => l.fullName === 'James Thompson')!.id;
     const users = await c.repos.users.findAll();
     JG = users.find((x) => x.email === 'juniorguys')!.id;

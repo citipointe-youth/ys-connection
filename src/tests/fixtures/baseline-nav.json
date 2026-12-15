@@ -913,6 +913,7 @@
   "busMinistry": true,
   "newYouthForms": "on",
   "newPersonEarly": "off",
+  "newPersonFollowUp": "night",
   "busCharter": "off",
   "prayers": true,
   "notices": "off",

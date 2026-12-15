@@ -237,6 +237,16 @@ export class SupabaseServiceAttendanceRepository implements IServiceAttendanceRe
     return new Map(rows.map((r) => [r['student_id'] as string, r['n'] as number]));
   }
 
+  async lastAttended(studentIds: string[]): Promise<Map<string, string>> {
+    if (studentIds.length === 0) return new Map();
+    const rows = await this.sql`
+      select a.student_id, to_char(max(s.session_date), 'YYYY-MM-DD') as d
+      from service_attendance a join service_sessions s on s.id = a.session_id
+      where s.is_valid and a.attended and a.student_id = any(${studentIds}::uuid[])
+      group by a.student_id`;
+    return new Map(rows.map((r) => [r['student_id'] as string, r['d'] as string]));
+  }
+
   async saveMany(records: ServiceAttendance[]): Promise<void> {
     if (records.length === 0) return;
     for (const batch of chunk(records)) {
