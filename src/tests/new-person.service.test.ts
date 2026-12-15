@@ -28,7 +28,7 @@ async function setup(mods: Record<string, unknown> = {}, o: { limiter?: RateLimi
   const settings = new InMemorySettingsRepository();
   await settings.init();
   await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS,
-    modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newYouthForms: 'on', newPersonEarly: 'on', notices: 'on', ...mods } } } as any);
+    modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newPersonFollowUp: 'claims', newYouthForms: 'on', newPersonEarly: 'on', notices: 'on', ...mods } } } as any);
   const repo = new InMemoryNewPersonRepository(), notices = new InMemoryNoticeRepository(), leaders = new InMemoryLeaderRepository();
   const connections = new InMemoryConnectionRepository();
   for (const l of [leader('L1'), leader('L2'), leader('L3'), leader('LB', { gender: 'male' }), leader('LS', { grades: [11, 12] }), leader('LX', { active: false })]) await leaders.save(l);
@@ -38,7 +38,7 @@ async function setup(mods: Record<string, unknown> = {}, o: { limiter?: RateLimi
   const students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository(), users = new InMemoryUserRepository();
   const sessions = new InMemoryServiceSessionRepository();
   const dnc = makeDnc({ link, students, settings, newPeople: { waitingStudentIds: async () => new Set(await repo.matchedStudentIds()) } });
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users, dnc, serviceSessions: sessions,
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, notices, alerts, errorLog, students, link, users, dnc, serviceSessions: sessions, serviceAttendance: { lastAttended: async () => new Map() },
     limiter: o.limiter ?? new RateLimiter(60, 3_600_000), now: o.now ?? (() => t) });
   return { svc, repo, notices, alerts, errorLog, connections, students, link, users, dnc, sessions, settings, setNow: (d: Date) => { t = d; } };
 }
@@ -340,7 +340,7 @@ describe('L5 T8 housekeeping and nudge data', () => {
     const settings = new InMemorySettingsRepository(); await settings.init();
     const svc = makeNewPersonService({ repo, settings, leaders: new InMemoryLeaderRepository(), connections: new InMemoryConnectionRepository(),
       students: new InMemoryStudentRepository(), link: new InMemoryLinkRepository(), users: new InMemoryUserRepository(),
-      dnc: { contact: async () => ({ state: state.s }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set<string>(), roster: async () => [] }, serviceSessions: { findValid: async () => [] }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
+      dnc: { contact: async () => ({ state: state.s }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set<string>(), roster: async () => [] }, serviceSessions: { findValid: async () => [] }, serviceAttendance: { lastAttended: async () => new Map() }, notices: new InMemoryNoticeRepository(), alerts: { run: async () => ({}) as never },
       errorLog: { record: async () => {} }, limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
     const old = at(-401 * DAY).toISOString();
     await repo.upsert(rec(ID, { createdAt: old, studentId: 's1', returning: false }));

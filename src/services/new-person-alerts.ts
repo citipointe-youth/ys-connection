@@ -1,14 +1,15 @@
-// L5 (G1, design 6.2): the three new person push kinds. They read the repository, not the service (no cycle).
+// L5 (G1, design 6.2): the new person push kinds. They read the repository, not the service (no cycle).
 // A body is first name + grade only. Never to admin or all-quad oversight (they get no newp push or feed row).
 import type { INewPersonRepository } from '../repositories/interfaces/new-person.repository';
-import type { IStudentRepository } from '../repositories/interfaces/entity-repositories';
+import type { ISettingsRepository, IStudentRepository } from '../repositories/interfaces/entity-repositories';
+import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { NewPerson } from '../core/entities/new-person';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { AlertCtx, AlertItem, AlertKind } from './alert-run.service';
 import type { Dnc } from './dnc';
 import { cohortScoped, isQuadOversight } from './access-control';
-import { addDays, brisbaneHHMM, brisbaneToday } from './link-rules';
-import { NUDGE_FROM, NUDGE_TO, isExpired, newPersonBody, newPersonQuads, shownNewPersonName, type NameReads } from './new-person-rules';
+import { addDays, brisbaneHHMM, brisbaneToday, serviceDay, weekdayOf } from './link-rules';
+import { FOLLOW_TO, NAME_KEEP_DAYS, NUDGE_FROM, NUDGE_TO, isExpired, isLive, newPeopleRow, newPersonBody, newPersonQuads, shownNewPersonName, type NameReads } from './new-person-rules';
 import type { LinkRosterRow } from '../core/link-types';
 
 export interface NewPersonKindDeps {
@@ -18,6 +19,8 @@ export interface NewPersonKindDeps {
   dnc: Pick<Dnc, 'ids'>;
   /** The roster (dnc.roster in the container): an unmatched record whose name key a DNC row holds gets no name either. */
   roster(): Promise<Pick<LinkRosterRow, 'firstName' | 'lastName' | 'consent'>[]>;
+  link: Pick<ILinkRepository, 'flows' | 'flowAssignments'>;
+  settings: Pick<ISettingsRepository, 'getSettings'>;
 }
 
 const DAY_MS = 86_400_000;
@@ -88,5 +91,33 @@ export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
     },
   };
 
-  return [newp, newpAssign, newpNudge];
+  // End of night: the picked person is past the consent step. Once per person, from the next service day's consent cut-off, to
+  // whoever has them in Flows now. Records over 30 days old are left out: prompt_sends is pruned at 30 days.
+  const newpFollow: AlertKind = {
+    kind: 'newp_follow',
+    async plan(ctx) {
+      const mc = (await d.settings.getSettings()).ministryConfig, { structure } = mc;
+      const hhmm = brisbaneHHMM(ctx.now.toISOString(), ctx.tz), today = brisbaneToday(ctx.now, ctx.tz);
+      if (hhmm < structure.consentCutoff || hhmm >= FOLLOW_TO) return { skipped: 'window', items: [] };
+      const due = (r: NewPerson) => { const came = serviceDay(new Date(r.createdAt), ctx.tz);
+        return today >= addDays(came, (structure.serviceDayOfWeek - weekdayOf(came) + 7) % 7 || 7); };
+      const recs = new Map((await d.repo.findSince(new Date(ctx.now.getTime() - NAME_KEEP_DAYS * DAY_MS).toISOString())).filter(due).map((r) => [r.id, r]));
+      const picks = (await d.repo.leadersOf([...recs.keys()])).filter((p) => p.how === 'pick' && isLive(p) && p.flowAt);
+      if (!picks.length) return { skipped: null, items: [] };
+      const [flows, assigned] = await Promise.all([d.link.flows(), d.link.flowAssignments()]);
+      const items: AlertItem[] = [];
+      for (const p of picks) {
+        const rec = recs.get(p.newPersonId)!, row = newPeopleRow(flows, rec.personId, today, mc);
+        const leaderId = row && assigned.find((a) => a.flowId === row.flowId && a.personId === row.personId)?.leaderId;
+        const name = leaderId ? await nameOf(rec) : null;
+        if (!leaderId || name === null) continue;
+        items.push({ key: rec.id, leaderId, once: true,
+          subs: [...ctx.subs.filter((s) => s.leaderId === leaderId), ...ctx.juniorSubs.filter((s) => s.user.leaderId === leaderId)],
+          payload: { title: 'New person to follow up', body: bodyOf(name, ctx, rec.grade), tag: `newpf-${rec.id}`, screen: 'home' } });
+      }
+      return { skipped: null, items };
+    },
+  };
+
+  return [newp, newpAssign, newpNudge, newpFollow];
 }

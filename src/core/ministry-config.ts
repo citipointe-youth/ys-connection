@@ -62,6 +62,9 @@ const ModulesSchema = z.object({
   newYouthForms: z.preprocess((v) => (v === true ? 'on' : v === false ? 'off' : unShadow(v)), MODE).default('off'),
   // L5 (G1-2): New person opens with grade and gender first and leaders hear at once. Needs New person (checked in the service).
   newPersonEarly: z.enum(['off', 'on']).default('off'),
+  // End of night (Dec 2026): 'night' = leaders pick who follows up from Home on the night; 'claims' = a leader taps "I'm on my way" (the older way).
+  // Outside MODULE_TREE, as newPersonEarly. A stored config without the key starts on 'night' (operator).
+  newPersonFollowUp: z.enum(['claims', 'night']).default('night'),
   // CB-1 (bus simplify): the Charter bus switch. Off = kind:'bus' vehicles are hidden from every view. Outside MODULE_TREE (byte-copied to the console).
   busCharter: z.enum(['off', 'on']).default('off'),
   // Prayers module (October rework). On by default; when off every prayer route answers 404 and the data is kept.

@@ -116,13 +116,13 @@ async function setup() {
   const settings = new InMemorySettingsRepository();
   await settings.init();
   await settings.updateSettings({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS,
-    modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newYouthForms: 'on', notices: 'on' } } } as any);
+    modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, newPersonFollowUp: 'claims', newYouthForms: 'on', notices: 'on' } } } as any);
   const repo = new InMemoryNewPersonRepository(), notices = new InMemoryNoticeRepository(), leaders = new InMemoryLeaderRepository();
   const connections = new InMemoryConnectionRepository(), students = new InMemoryStudentRepository(), link = new InMemoryLinkRepository({ now: () => NOW });
   for (const l of [leader('L1'), leader('L2'), leader('L3')]) await leaders.save(l);
   const errorLog = { record: vi.fn(async () => {}) };
   const dncIds = new Set<string>();
-  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, users: new InMemoryUserRepository(), dnc: { contact: async () => ({ state: 'unmarked' }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set(dncIds), roster: () => link.roster() }, serviceSessions: { findValid: async () => [] }, notices, alerts: { run: async () => ({}) as never }, errorLog,
+  const svc = makeNewPersonService({ repo, settings, leaders, connections, students, link, users: new InMemoryUserRepository(), dnc: { contact: async () => ({ state: 'unmarked' }) as never, forActor: async () => ((o: object) => o) as never, ids: async () => new Set(dncIds), roster: () => link.roster() }, serviceSessions: { findValid: async () => [] }, serviceAttendance: { lastAttended: async () => new Map() }, notices, alerts: { run: async () => ({}) as never }, errorLog,
     limiter: new RateLimiter(60, 3_600_000), now: () => NOW });
   /** A roster row for Avery Sample (grade 8, female), matched to student `sid` when given. */
   const seed = async (sid?: string, createdAt = OLD, o: Record<string, unknown> = {}) => {

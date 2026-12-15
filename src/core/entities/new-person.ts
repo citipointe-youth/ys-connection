@@ -5,6 +5,7 @@ export type NewPersonGender = 'male' | 'female' | null; // the student enum (ste
 export interface NewPerson {
   id: string;                 // the New person requestId
   firstName: string | null;   // nulled on match, and 30 days after sentAt when never matched
+  lastName?: string | null;   // 0074: the Home list shows the full name until the match; nulled with firstName; absent on older rows
   grade: number;
   gender: NewPersonGender;    // null = both quads of the bracket (G1-1)
   nameKey: string | null;     // sha256 hex of the folded first + last name (L5-1); nulled with firstName
@@ -21,14 +22,15 @@ export interface NewPerson {
 export interface NewPersonLeader {
   newPersonId: string;
   leaderId: string;
-  how: 'accept' | 'assign';
+  how: 'accept' | 'assign' | 'pick'; // pick = End of night (0074): carried to the flow row, connected after a second service
   byUser: string;             // the login that tapped
   byRole: string;             // becomes connections.assigned_by_role at hand-over
   createdAt: string;
   letGoAt: string | null;     // set = let go; a new accept clears it
   connectedAt: string | null; // set when the hand-over made the connections row
+  flowAt?: string | null;     // 0074: a pick's one hand-over to link_flow_assign
 }
 
 /** The fields patch() may change. */
-export type NewPersonPatch = Partial<Pick<NewPerson, 'personId' | 'studentId' | 'matchedAt' | 'returning' | 'firstName' | 'nameKey' | 'nudgedAt'>>;
-export type NewPersonLeaderPatch = Partial<Pick<NewPersonLeader, 'letGoAt' | 'connectedAt'>>;
+export type NewPersonPatch = Partial<Pick<NewPerson, 'personId' | 'studentId' | 'matchedAt' | 'returning' | 'firstName' | 'lastName' | 'nameKey' | 'nudgedAt'>>;
+export type NewPersonLeaderPatch = Partial<Pick<NewPersonLeader, 'letGoAt' | 'connectedAt' | 'flowAt'>>;

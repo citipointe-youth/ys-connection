@@ -63,4 +63,13 @@ describe('Overview Service', () => {
     const third = await overviewSvc.getStats(ADMIN);
     expect(third.ministryTotal).toBe(2); // fresh after invalidation
   });
+
+  it('End of night: a first night alone is not connectable; a lifegroup visit is', async () => {
+    const { studentRepo, leaderRepo, connRepo, s1 } = await makeServices();
+    const svc = makeOverviewService(studentRepo, leaderRepo, connRepo, undefined, async () => new Set([s1.id]));
+    expect((await svc.getStats(ADMIN)).ministryTotal).toBe(0);
+    await studentRepo.save({ ...s1, svcAttended: 1, svcTotal: 1, grpAttended: 1, grpTotal: 1 });
+    invalidateOverviewCache();
+    expect((await svc.getStats(ADMIN)).ministryTotal).toBe(1);
+  });
 });

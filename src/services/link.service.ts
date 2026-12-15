@@ -36,7 +36,7 @@ import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
-import {
+import { canAssignFlow,
   can, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
@@ -1455,10 +1455,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const hidden = c.settings.ministryConfig.modules.flowHiddenStep;
       // S5: the console is reading the flows now (progress posted after the last flows push landed)
       const progress = progressOf(newest(consoles), 'flows', clock().getTime(), mirrors.find((m) => m.kind === 'flows')?.appliedAt ?? null);
-      // 2026-10-24 (replaces r21 assignees): the Assigned to picker's leaders, admin/oversight only (they alone pick or reassign).
+      // 2026-10-24 (replaces r21 assignees): the Assigned to picker's leaders, for whoever may change it (canAssignFlow).
       const pick = (): FlowLeader[] => leaders.filter((l) => l.active && leaderInScope(actor, l, c.structure)).sort((a, b) => a.fullName.localeCompare(b.fullName))
         .map((l) => ({ id: l.id, name: l.fullName, personId: personOf(l), gender: l.gender, grades: [...l.grades] }));
-      return { rows, ...(isAdminRole(actor) ? { leaders: pick() } : {}), steps: [...steps.values()].filter((s) => !stepHidden(actor, s, hidden)) // T11: admin/oversight see every step
+      return { rows, ...(canAssignFlow(actor, c.settings.ministryConfig.modules) ? { leaders: pick() } : {}), steps: [...steps.values()].filter((s) => !stepHidden(actor, s, hidden)) // T11: admin/oversight see every step
         .sort((a, b) => a.flowName.localeCompare(b.flowName) || a.stepOrder - b.stepOrder), progress,
         ...(isAdmin ? { needsAdmin: await needsAdmin(c, flows, byRow, dismissed, byId, (f) => flowRowDnc(f, byId, dncIds)) } : {}) };
     },
@@ -1543,11 +1543,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       return { rows };
     },
 
-    /** T6: give a flow person to a leader in YS (the instant view). 2026-10-24 (Q4): admin/oversight only. Rev 22: the phone also
+    /** T6: give a flow person to a leader in YS (the instant view). 2026-10-24 (Q4): admin/oversight only, and quad logins in End of night (canAssignFlow). Rev 22: the phone also
      *  queues reassignStep for a leader Elvanto lists for the step, which changes Elvanto's assignee; this stays YS-only. */
     async assignFlow(actor, body) {
       const c = context(actor, await gate(actor, ['flows']));
-      if (!isAdminRole(actor)) throw new ForbiddenError('Only the admin or an oversight login can reassign.');
+      if (!canAssignFlow(actor, c.settings.ministryConfig.modules)) throw new ForbiddenError('Only the admin or an oversight login can reassign.');
       const parsed = z.object({ flowId: Uuid, personId: Uuid, leaderId: Uuid.nullable() }).safeParse(body ?? {});
       if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400);
       const b = parsed.data;

@@ -1,7 +1,7 @@
 import type { Actor } from '../core/entities/user';
 import { gradeBands, groupScopeOf, QUADS, type Quad, type UserRole } from '../core/types/enums';
 import { ForbiddenError } from '../core/errors/app-error';
-import type { NewYouthMode } from '../core/ministry-config';
+import type { Modules, NewYouthMode } from '../core/ministry-config';
 
 // All actions in the system
 export type Action =
@@ -174,9 +174,9 @@ export function isIdCheckTickTarget(u: { role: UserRole; status: string }): bool
   return u.status === 'active' && (u.role === 'oversight' || u.role === 'admin');
 }
 
-/** L1: a junior leader receives only newp_assign; notice:alerts holders any kind. */
+/** L1: a junior leader receives only newp_assign and newp_follow (a new person given to them); notice:alerts holders any kind. */
 export function receivesAlertKind(u: { role: UserRole; quad?: string | null }, kind: string): boolean {
-  if (u.role === 'leader') return kind === 'newp_assign';
+  if (u.role === 'leader') return kind === 'newp_assign' || kind === 'newp_follow';
   return can(u as unknown as Actor, 'notice:alerts');
 }
 
@@ -202,6 +202,13 @@ export function canUseIntakeAdmin(actor: Actor, mode: 'off' | 'on'): boolean {
 // Who may use the New person screen (module key newYouthForms).
 export function canUseNewYouth(actor: Actor, mode: NewYouthMode): boolean {
   return can(actor, 'intake:write') && modeAllows(actor, mode);
+}
+
+/** Who may change a flow person's leader in the app (link_flow_assign only, never Elvanto): admin and oversight; in End of night
+ *  a quad login too, for the people it already sees. */
+export function canAssignFlow(actor: Actor, modules: Pick<Modules, 'newYouthForms' | 'newPersonFollowUp'>): boolean {
+  if (actor.role === 'admin' || actor.role === 'oversight') return true;
+  return actor.role === 'quad' && modules.newPersonFollowUp === 'night' && canUseNewYouth(actor, modules.newYouthForms);
 }
 
 // Who may save a leader's Grades filter (PATCH /leaders/:id/view-grades): admin and all-quad oversight any leader;

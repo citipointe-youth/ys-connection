@@ -8,6 +8,7 @@ import { nameKeyHash } from '../services/new-person-rules';
 import { makeSyncController } from '../api/controllers/sync.controller';
 import { LINK_CONTRACT_VERSION } from '../core/link-contract';
 import type { NewPerson } from '../core/entities/new-person';
+import { MinistryConfigSchema } from '../core/ministry-config';
 
 const VAPID = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:x@example.com' };
 const NOW = new Date('2026-12-04T09:00:00Z'); // Fri 19:00 Brisbane
@@ -24,7 +25,7 @@ const subOf = (userId: string, leaderId: string | null) => ({ id: `d-${userId}`,
 const rec = (o: Partial<NewPerson> = {}): NewPerson => ({ id: ID, firstName: 'Avery', grade: 8, gender: 'female', nameKey: 'k', createdBy: 'u-q',
   createdAt: NOW.toISOString(), sentAt: NOW.toISOString(), personId: null, studentId: null, matchedAt: null, returning: false, nudgedAt: null, ...o });
 
-async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; students?: Record<string, string>; dnc?: string[]; roster?: { firstName: string; lastName: string; consent: string }[] } = {}) {
+async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; students?: Record<string, string>; dnc?: string[]; roster?: { firstName: string; lastName: string; consent: string }[]; assigned?: Record<string, string> } = {}) {
   const subs = new InMemoryNoticePushRepository(), repo = new InMemoryNewPersonRepository();
   for (const u of users) await subs.save(subOf(u.id, u.id === 'u-q' ? 'L1' : (u as { leaderId?: string }).leaderId ?? null));
   const sent: { to: string; payload: Record<string, unknown> }[] = [];
@@ -34,7 +35,10 @@ async function make(o: { notices?: 'on' | 'off'; env?: Record<string, string>; s
     claims: new InMemoryAlertSendRepository(), env: o.env ?? VAPID, errorLog: { record: async () => {} },
     sender: async (s, body) => { sent.push({ to: s.endpoint.split('/').pop()!, payload: JSON.parse(body as string) }); },
   }, makeNewPersonKinds({ repo, students: { findById: async (id) => (o.students?.[id] ? { firstName: o.students[id] } as never : null) },
-    dnc: { ids: async () => new Set(o.dnc ?? []) }, roster: async () => (o.roster ?? []) as never }));
+    dnc: { ids: async () => new Set(o.dnc ?? []) }, roster: async () => (o.roster ?? []) as never,
+    link: { flows: async () => Object.keys(o.assigned ?? {}).map((personId) => ({ personId, flowId: 'f', flowName: 'Test - New People 2026' })) as never,
+      flowAssignments: async () => Object.entries(o.assigned ?? {}).map(([personId, leaderId]) => ({ flowId: 'f', personId, leaderId })) as never },
+    settings: { getSettings: async () => ({ ministryConfig: MinistryConfigSchema.parse({ elvanto: { peopleFlowPrefix: 'Test - New People' } }) }) as never } }));
   const to = () => sent.map((s) => s.to).sort();
   return { run, repo, sent, to };
 }
@@ -187,5 +191,50 @@ describe('L5 fixer IA-114', () => {
     await m.repo.upsert(rec({ sentAt: null, nameKey: null }));
     await m.run.run(NOW, ['newp']);
     expect(m.sent.map((s) => s.payload.body)).toEqual(['Grade 8', 'Grade 8']);
+  });
+});
+
+describe('End of night: newp_follow', () => {
+  const BNE = (ymd: string, hhmm: string) => new Date(`${ymd}T${hhmm}:00+10:00`);
+  const NEXT = '2026-12-11'; // the record is Friday 4 Dec
+  const picked = (o: Record<string, unknown> = {}) => ({ ...assignRow('L1'), how: 'pick' as const, flowAt: BNE(NEXT, '09:10').toISOString(), ...o });
+  const go = async (o: Parameters<typeof make>[0] = {}, row = picked(), r = rec({ personId: 'p1' })) => {
+    const assigned: Record<string, string> = o.assigned ?? { p1: 'L1' };
+    const m = await make({ ...o, assigned });
+    await m.repo.upsert(r); await m.repo.saveLeader(row);
+    const at = async (ymd: string, hm: string) => { const n = m.sent.length; await m.run.run(BNE(ymd, hm), ['newp_follow']); return m.sent.slice(n).map((s) => s.to).sort(); };
+    return { ...m, at, assigned };
+  };
+  it('opens at the Friday cut-off, reaches that leader\'s phones only, and goes out once', async () => {
+    const m = await go();
+    expect(await m.at(NEXT, '08:59')).toEqual([]);
+    expect(await m.at(NEXT, '09:00')).toEqual(['u-jr', 'u-q']);
+    expect(m.sent[0]!.payload).toMatchObject({ title: 'New person to follow up', body: 'Avery, Grade 8', screen: 'home' });
+    expect(await m.at(NEXT, '09:15')).toEqual([]);
+    expect(await m.at('2026-12-12', '10:00')).toEqual([]);
+  });
+  it('a late move: up to 20:59 that day, else from 09:00 the next', async () => {
+    expect(await (await go()).at(NEXT, '20:59')).toHaveLength(2);
+    const m = await go();
+    expect(await m.at(NEXT, '21:00')).toEqual([]);
+    expect(await m.at('2026-12-12', '09:00')).toHaveLength(2);
+  });
+  it('never before the next Friday, and never before the pick reached the flow', async () => {
+    expect(await (await go()).at('2026-12-10', '10:00')).toEqual([]);
+    expect(await (await go({}, picked({ flowAt: null }))).at(NEXT, '10:00')).toEqual([]);
+  });
+  it('changed before the push: the new leader gets it, the first one never', async () => {
+    const m = await go();
+    m.assigned['p1'] = 'L2';
+    expect(await m.at(NEXT, '09:00')).toEqual(['u-jr2']);
+    m.assigned['p1'] = 'L1';
+    expect(await m.at(NEXT, '09:15')).toEqual([]);
+  });
+  it('none for a do-not-contact person, a cleared pick, nobody assigned, or a claim', async () => {
+    expect(await (await go({ dnc: ['s1'], students: { s1: 'Avery' } }, picked(), rec({ personId: 'p1', studentId: 's1' }))).at(NEXT, '10:00')).toEqual([]);
+    expect(await (await go({ roster: [{ firstName: 'Avery', lastName: 'Sample', consent: 'all' }] }, picked(), rec({ personId: 'p1', nameKey: nameKeyHash('Avery', 'Sample') }))).at(NEXT, '10:00')).toEqual([]);
+    expect(await (await go({}, picked({ letGoAt: NOW.toISOString() }))).at(NEXT, '10:00')).toEqual([]);
+    expect(await (await go({ assigned: {} })).at(NEXT, '10:00')).toEqual([]);
+    expect(await (await go({}, { ...picked(), how: 'assign' as never })).at(NEXT, '10:00')).toEqual([]);
   });
 });
