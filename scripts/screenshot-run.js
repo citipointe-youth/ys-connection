@@ -202,7 +202,7 @@ const SCREENS = [
   ['admin-autorun', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "_setupSet('modules.intakeAdmin', 'on'); _setupSet('autoRun.save.at', '19:45')"); await p.waitForTimeout(600); await ev(p, "(document.getElementById('ar-save') || document.body).scrollIntoView({ block: 'center' })"); }],
   ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
 ];
-async function runWidth(browser, w, which) {
+async function newPage(browser, w) {
   const touch = w <= 1024; // 1280 is the PC: mouse, no touch emulation
   const ctx = await browser.newContext({ viewport: { width: w, height: WIDTHS[w] }, deviceScaleFactor: 2, isMobile: touch, hasTouch: touch });
   const page = await ctx.newPage();
@@ -213,6 +213,30 @@ async function runWidth(browser, w, which) {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     if (!(await page.evaluate(() => matchMedia('(pointer:coarse)').matches))) throw new Error('touch emulation did not give (pointer:coarse)');
   }
+  return { ctx, page };
+}
+// End of night (16 Dec): Friday 20:05, New person on in night mode, both Home cards and the Inactive box open. The server clock is the real one, so the
+// three replies the cards read are fixed here (the real route is walked by hand: eon-proto/fix-B-report.md).
+async function runNight(browser, w) {
+  const { ctx, page } = await newPage(browser, w);
+  try {
+    await login(page);
+    const lead = ['Mia Sample', 'Zoe Dummyton'].map((name, i) => ({ id: 'L' + i, name, personId: 'pL' + i, active: true, grades: [8], gender: 'female' }));
+    const row = (id, name, stepName, stepOrder, o = {}) => ({ rowId: id, flowId: 'F1', flowName: 'Brisbane - Youth - New People 2026', stepId: 's' + stepOrder, stepName, stepOrder, personId: 'p' + id, name, due: '2026-12-10', grade: 8, gender: 'female', mobile: '0400000001', consent: 'ok', dnc: false, consentStep: false, currentLeaderId: null, ...o });
+    const rows = [row('a', 'Sample, Ella', 'Step 1 - Call', 2, { currentLeaderId: 'L0' }), row('b', 'Featherstonehaugh-Codeman, Wilhelmina', 'Step 2 - Visit', 3, { currentLeaderId: 'L1', grade: 9 }), row('c', 'Dummyton, Georgia', 'Step 3 - Assign a category', 4)];
+    const night = { tonight: true, rows: [['n1', 'Ava Sample', 8], ['n2', 'Featherstonehaugh-Codeman Wilhelmina', 9], ['n3', '', 7]].map(([id, name, grade], i) => ({ id, name, grade, gender: 'female', quads: ['g79'], leaderId: i === 1 ? 'L1' : null })) };
+    await page.route('**/settings', async (r) => { const res = await r.fetch(), j = await res.json(), m = (j.ministryConfig = j.ministryConfig || {}); m.modules = { ...(m.modules || {}), newYouthForms: 'on', flows: 'on', liveLink: true, newPersonFollowUp: 'night' }; await r.fulfill({ response: res, json: j }); });
+    await page.route('**/link/flows', (r) => r.fulfill({ json: { rows, steps: [], leaders: lead, needsAdmin: [] } }));
+    await page.route('**/intake/new-people', (r) => r.fulfill({ json: { quads: [], tonight: { n: 0, names: [] }, night } }));
+    await page.clock.setFixedTime(new Date('2026-12-18T10:05:00Z'));
+    await page.reload(); await page.waitForSelector('#np-night .npn', { timeout: 20000 }); await page.waitForTimeout(1500);
+    await ev(page, "_npOdToggle(); _npOdCat({ value: 'inactive' }, 'c')"); await page.waitForTimeout(500);
+    await ev(page, "{ const t = document.getElementById('toast'); if (t) t.click(); }"); // the fake clock trips the clock-skew toast
+    await shot(page, 'night-home', w, 'night');
+  } finally { await ctx.close(); }
+}
+async function runWidth(browser, w, which) {
+  const { ctx, page } = await newPage(browser, w);
   try {
     await login(page);
     for (const [screen, fn] of SCREENS) {
@@ -238,6 +262,7 @@ async function runWidth(browser, w, which) {
     for (const w of (oWidth ? [Number(oWidth)] : WIDTH_LIST)) {
       if (!WIDTHS[w]) throw new Error('unknown width ' + w);
       await wrap(`width ${w}`, () => runWidth(browser, w, oScreens ? oScreens.split(',') : null));
+      if (!oScreens || oScreens.split(',').includes('night-home')) await wrap(`night/${w}`, () => runNight(browser, w));
     }
   } finally {
     if (browser) await browser.close().catch(() => {});
