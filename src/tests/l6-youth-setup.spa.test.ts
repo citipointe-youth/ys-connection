@@ -108,6 +108,7 @@ describe('L6 _SETUP_NEEDS mirrors MODULE_TREE', () => {
     }
     want.busCharter = ['busMinistry']; // A-24 (CB-2): a Bus child in code only, outside MODULE_TREE
     want.newPersonEarly = ['newYouthForms']; // L5 S13: a New person child in code only, outside MODULE_TREE (no console change)
+    want.newPersonFollowUp = ['newYouthForms']; // End of night: a New person child in code only (the server reads it as a plain string)
     expect(objOf('_SETUP_NEEDS')).toEqual(want);
   });
 });

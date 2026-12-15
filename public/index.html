@@ -653,7 +653,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
   label[style*="flex"]:has(> input[type=checkbox]){min-height:44px;align-items:center} /* tick rows (Add Account grades, Youth Setup): the whole row is the tap target */
 }
 .ph-num{background:none;border:0;padding:0;font:inherit;color:var(--accent-press);font-weight:700;cursor:pointer;text-decoration:none} /* L3 LT-B4: phone number button, looks like the old link */
-@media(pointer:coarse){.ph-num{min-height:44px}.fu-row .ph-num{min-height:32px}} /* T3: follow-up rows ~20% shorter (the 44px number button drove the row height) */
+@media(pointer:coarse){.ph-num{min-height:44px}.fu-row .ph-num{min-height:25px}} /* T3: follow-up rows ~20% shorter (the 44px number button drove the row height). 16 Dec: 45 -> 36 px at 390 (padding 5 + 25 button), no 44 px floor (operator ruling) */
 /* L3 LT-B1: the desk nav wraps (no sideways scroll); 44 px on touch, hidden while the keyboard is up. */
 @media(pointer:coarse) and (min-width:1024px){.desk-nav>button{min-height:44px}html.kb .desk-nav{display:none}}
 @media(max-width:599.98px){
@@ -1022,6 +1022,30 @@ body.toast-on .lk-bulk{bottom:calc(var(--nav-h) + var(--safe-b) + 20px + var(--t
 @media(min-width:1024px){.lk-bulk{bottom:20px}body.toast-on .lk-bulk{bottom:calc(32px + var(--toast-h,0px))}}
 /* Flow steps lane C (11 Dec 2026): two-line rows, filters, Needs admin. Rows never reach a third line: both lines are one-line ellipsis. */
 #lk-flist .lk-row{padding:8px 10px;gap:8px;margin-bottom:6px}
+/* End of night cards (Home, 16 Dec 2026). Sizes from prototype A: row 37 px, select 30 px, 16 px text (no iOS zoom). No 44 px floor (operator ruling). */
+.npn{padding:8px 12px;margin-bottom:10px}
+.npn-h{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:26px;padding:0;border:0;background:none;font:inherit;font-size:var(--f-13);font-weight:700;color:var(--ink-2);text-align:left}
+button.npn-h{cursor:pointer}
+.npn-hr{display:flex;align-items:center;gap:6px}
+.npn-n{background:var(--accent-tint);color:var(--accent-press);border-radius:99px;padding:0 8px;font-size:12px;line-height:20px;font-weight:700}
+.npn-n.bad{background:var(--bad-bg);color:var(--bad)}
+.npn-chev{display:inline-flex;transition:transform .12s}.npo.open .npn-chev{transform:rotate(90deg)}
+.npn-r{display:flex;align-items:center;gap:8px;height:37px;border-top:1px solid var(--line)}
+.npn-h+.npn-r,.npn-step+.npn-w .npn-r,.npn-h+.npn-step{border-top:0}
+.npn-w{border-top:1px solid var(--line)}.npn-w .npn-r{border-top:0}.npn-step+.npn-w{border-top:0}
+.npn-step{font-size:11px;line-height:14px;font-weight:700;color:var(--ink-3);padding:5px 0 1px}
+.npn-nm{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.npn-nm i{font-weight:500;color:var(--ink-3)}
+.npn-mut{font-size:var(--f-13);color:var(--ink-3);padding:4px 0}
+.npn-sel{flex:none;width:132px;height:30px;font-size:16px;padding:0 20px 0 8px;border:1px solid var(--field);border-radius:6px;color:var(--ink);-webkit-appearance:none;-moz-appearance:none;appearance:none;text-overflow:ellipsis;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23647488' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 7px center}
+.npn-sel.set{border-color:transparent;background-color:var(--ok-bg);color:var(--ok);font-weight:600}
+.npn-sel:disabled{opacity:.6}
+.npo .npn-sel{width:100px}.npo .npn-sel.set{background-color:var(--surface-2);color:var(--ink);font-weight:500}.npo .npn-cat{width:92px}
+.npn-txt{display:inline-flex;align-items:center;border-color:transparent;font-size:var(--f-13);color:var(--ink-2);padding:0}
+.npn-ib{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:none;color:var(--accent);padding:6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.npn-ib.ok{color:var(--ok)}.npn-ib:active{background:var(--surface-2)}.npn-ib .ic-s{width:20px;height:20px}
+.npn-in{display:flex;align-items:center;gap:8px;padding:0 0 6px}.npn-reason{flex:1;min-width:0;height:30px;font-size:16px;padding:0 8px;border:1px solid var(--field);border-radius:6px;color:var(--ink);background:var(--surface)}.npn-in .btn{height:30px;min-height:0}
+.npn-sel:focus-visible,.npn-ib:focus-visible,.npn-reason:focus-visible,button.npn-h:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media(prefers-reduced-motion:reduce){.npn-chev{transition:none}}
+#home-flows .lk-mf{padding:6px var(--s3);margin-bottom:6px;min-height:0} /* 16 Dec: My flow people rows ~20% shorter on Home only (62 -> 50 px at 390); the Flows page keeps its own rows */
 #lk-flist .lk-nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lk-flist .lk-dnc .lk-nm{display:flex;align-items:center;gap:6px}#lk-flist .lk-dnc .lk-nt{min-width:0;overflow:hidden;text-overflow:ellipsis}#lk-flist .lk-dnc .lk-nm>.chip{flex:none}
 .lk-l2{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--ink-2);min-width:0}
@@ -2720,6 +2744,7 @@ function _navRoute(params) {
   if (ok && screen === 'lgreport' && p.g && p.d) { _lgremOpen(p.g, p.d); return true; }
   if (ok && screen === 'consentweek' && p.mode && p.date) { _cwOpen(p.mode, p.date); return true; }
   if (ok && screen === 'newp') { if (p.id) _npOpen(p.id); else _npStatsOpen(); return true; } // L5 6.4
+  if (ok && screen === 'home') { go('home'); return true; } // End of night: the Friday morning push opens Home
   go('notices');
   return ok && screen === 'notices';
 }
@@ -4132,7 +4157,7 @@ function isRising(s) {
 // Students who never attended are hidden from the quick-add picker (still
 // searchable) and excluded from the connected/unconnected counts.
 function _hasAttended(s) {
-  return (s.svcAttended > 0) || (s.grpAttended > 0) || (s.prevSvcAttended > 0) || (s.prevGrpAttended > 0);
+  return (s.grpAttended > 0) || (s.prevGrpAttended > 0) || (!s.firstVisit && ((s.svcAttended > 0) || (s.prevSvcAttended > 0))); // End of night: a first visit is not an attended service (lifegroups still count)
 }
 // ── Dynamic per-stream qualifier (this term vs last term) ──
 // 'rising'  = rate up >=20pts vs last term
@@ -4615,6 +4640,7 @@ async function render() {
   _updateNavActive();
   const p = S.page;
   /*BUS-HOOK*/ if (p !== 'bus') _busStopPoll();
+  /*NEWP-NIGHT*/ if (p !== 'home') _npNightStop();
   _lkBoot(); /*LINK*/
   // CI-R2: the door login reaches Check-in and its New person form only; any other page lands on Check-in.
   if (_isDoor()) {
@@ -5448,7 +5474,7 @@ async function _renderHomeInner(stale, fromCache) {
   }
   body += `</div>`;
   // T5: tiles row, Follow Up, New people, Needs attention, then the rest (quad: Birthdays, Attendance, Connection; admin: Connection, Youth/Lifegroups by quad).
-  /*NEWP-HOOK*/ const np = '<div id="np-slot"></div>' + _busNewPeopleCard();
+  /*NEWP-HOOK*/ const np = '<div id="np-slot"></div>' + _busNewPeopleCard(), nn = '<div id="np-night"></div>'; // nn: End of night's cards, under the tiles
   const attn = _attnSlot(u);
   /*BUS-HOOK*/ body += _homeTilesRow(u);
 
@@ -5471,12 +5497,12 @@ async function _renderHomeInner(stale, fromCache) {
       body += '</div>';
     }
   }
-  if (!quad) body += followup + np + attn;
+  if (!quad) body += nn + followup + np + attn;
   if (quad) {
     // T5: one column on a phone = Follow Up, New people, Needs attention, Birthdays, Attendance by grade; from 1024 the left column holds the first three, the right the last two (Y-?5 B).
     const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
     const bdays = _scopedWeeklyBirthdays(sc);
-    body += `<div class="home-grid"><div>${followup}${np}${attn}</div><div>`
+    body += `<div class="home-grid"><div>${nn}${followup}${np}${attn}</div><div>`
       + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', null, true)}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
       + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`;
@@ -5550,6 +5576,7 @@ async function _renderHomeInner(stale, fromCache) {
   renderHomeFollowup(fromCache);
   _attnLoad();
   _npHomeDraw(); // L5 S9: the new-people hero card fills #np-slot
+  _npNightStart(); // End of night: its cards and its one timer
   _homeReady();
 }
 
@@ -5566,8 +5593,9 @@ async function renderLeaderHome() {
     for (const a of acts) body += `<button class="btn btn-secondary" style="justify-content:flex-start" onclick="go('${a.id}')">${icS(a.ic)} ${esc(a.label)}</button>`;
     body += `</div>`;
   }
-  body += '<div id="home-flows"></div><div id="home-followup"></div>';
+  body += '<div id="np-night"></div><div id="home-flows"></div><div id="home-followup"></div>'; // np-night: Overdue only (End of night)
   setApp(shell(body));
+  _npNightStart();
   // A dedicated junior-leader login IS a single leader — its own connected
   // students already ARE its scope, so birthdays stays on the leader-scoped
   // `data.birthdays` from the followup API (undefined = that default).
@@ -5695,7 +5723,7 @@ function _followupListHtml(title, items, emptyMsg, stream, showGrade) {
     // wide viewport. A low-opacity dark overlay reads consistently faint-but-
     // visible on white AND on the svc/grp tints alike (unlike a fixed hex, whose
     // contrast against those different backgrounds isn't independently tunable).
-    h += `<div class="fu-row" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,23,42,.12)">
+    h += `<div class="fu-row" style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid rgba(15,23,42,.12)">
       <div style="flex:1;min-width:0">
         <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)}${showGrade && s.grade ? ` (Gr ${esc(s.grade)})` : ''} ${dncChip(s)}</div>
       </div>
@@ -9373,7 +9401,7 @@ const MINISTRY_CONFIG_DEFAULTS_CLIENT = {
   structure: { cohortModel: 'grades-quads', gradeMin: 7, gradeMax: 12, gradeLabel: 'Grade', genderPolicy: 'strict', serviceDayOfWeek: 5,
     timeZone: 'Australia/Brisbane', consentCutoff: '09:00' }, // Y3a: the location's time zone and consent cut-off
   roles: { enabled: { oversight: true, grade: true, quad: true, leader: false } },
-  modules: { connectionAudit: true, lifegroups: true, exportGuides: 'elvanto', /*BUS-HOOK*/ busMinistry: false, busCharter: 'off', /*NEW-YOUTH*/ newYouthForms: 'off', checkin: 'off', lifegroupReport: 'off', flows: 'off', intakeAdmin: 'off', idChecks: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off', flowHiddenStep: {}, prayers: true, liveLink: true, digest: true, camp: true, busConsentForm: true },
+  modules: { connectionAudit: true, lifegroups: true, exportGuides: 'elvanto', /*BUS-HOOK*/ busMinistry: false, busCharter: 'off', /*NEW-YOUTH*/ newYouthForms: 'off', checkin: 'off', lifegroupReport: 'off', flows: 'off', intakeAdmin: 'off', idChecks: 'off', birthdayAlerts: 'off', lifegroupReminders: 'off', flowHiddenStep: {}, prayers: true, liveLink: true, digest: true, camp: true, busConsentForm: true, newPersonFollowUp: 'night' },
   logins: { simple: false },
   import: { dateOrder: 'DMY', leaderTag: 'leader' },
   /*BUS-HOOK*/ // Mirrors src/core/ministry-config.ts's busMinistry block (Task 1) — not read by the
@@ -9795,7 +9823,7 @@ const _SETUP_ELVANTO = [
 ];
 function _setupModuleMode(md, k) { return _nyModeOf(md[k]); } // the server always sends each screen's own mode (resolveModules); no fallback
 // L6 AD-X3: only to grey a switch whose need is off (the server's module tree decides, and says why when it refuses a save).
-const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], newPersonEarly: ['newYouthForms'], busCharter: ['busMinistry'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
+const _SETUP_NEEDS = { busConsentForm: ['busMinistry', 'liveLink'], newYouthForms: ['liveLink'], newPersonFollowUp: ['newYouthForms'], checkin: ['liveLink'], lifegroupReport: ['liveLink'], flows: ['liveLink'], intakeAdmin: ['newYouthForms'], newPersonEarly: ['newYouthForms'], busCharter: ['busMinistry'], birthdayAlerts: ['notices'], lifegroupReminders: ['notices', 'lifegroupReport'], connectionAudit: ['flows', 'lifegroupReport', 'newYouthForms'] };
 function _setupNeed(md, k) {
   const words = { busMinistry: 'Drop home', liveLink: 'Live Elvanto link', newYouthForms: 'New person', notices: 'Notices', lifegroupReport: 'Lifegroup report', flows: 'Flow steps' };
   const v = (x) => (md[x] != null ? md[x] : MINISTRY_CONFIG_DEFAULTS_CLIENT.modules[x]);
@@ -9806,11 +9834,17 @@ function _setupNeed(md, k) {
 function _setupSw(k, label, desc, on, swChange, need, sub) {
   return `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:${need ? 'default' : 'pointer'}${sub ? ';margin-left:28px' : ''}"><input type="checkbox" style="margin-top:3px" id="setup-${k}" ${!need && on ? 'checked' : ''} ${need ? 'disabled' : ''} onchange="${swChange}"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(need || desc)}</span></span></label>`;
 }
+// End of night: how new people get a follow-up leader. Two radios under New person; a stored value missing reads as End of night.
+function _setupFollowUpHtml(md) {
+  const need = _setupNeed(md, 'newPersonFollowUp'), night = md.newPersonFollowUp !== 'claims';
+  const one = (v, label, desc, on) => `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;margin-left:28px;cursor:${need ? 'default' : 'pointer'}"><input type="radio" name="setup-newPersonFollowUp" style="margin-top:3px"${on ? ' checked' : ''}${need ? ' disabled' : ''} onchange="_setupSet('modules.newPersonFollowUp', '${v}')"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(desc)}</span></span></label>`;
+  return `<div class="fl" style="margin:6px 0 4px 28px">New person follow-up</div>${one('night', 'End of night', 'Leaders pick who follows up each new person after youth. Overdue steps show on Home.', night)}${one('claims', 'Leader claims', 'A leader taps "I am on my way" when a new person arrives.', !night)}`;
+}
 function _setupElvantoModulesHtml(md) {
   return _setupSw('liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app.', md.liveLink !== false, "_setupSet('modules.liveLink', this.checked)")
     + _SETUP_ELVANTO.map(([k, label, desc]) => _setupSw(k, label, desc, _setupModuleMode(md, k) !== 'off', `_setupSetModule('${k}', this.checked)`, _setupNeed(md, k))
       // L5 S13: Grade and gender first, an Off / On sub-switch of New person (the schema takes 'on' / 'off', never a boolean)
-      + (k === 'newYouthForms' ? _setupSw('newPersonEarly', 'Grade and gender first', 'New person opens with grade and gender first, and leaders hear straight away.', md.newPersonEarly === 'on', "_setupSet('modules.newPersonEarly', this.checked ? 'on' : 'off')", _setupNeed(md, 'newPersonEarly'), true) : '')).join('');
+      + (k === 'newYouthForms' ? _setupSw('newPersonEarly', 'Grade and gender first', 'New person opens with grade and gender first, and leaders hear straight away.', md.newPersonEarly === 'on', "_setupSet('modules.newPersonEarly', this.checked ? 'on' : 'off')", _setupNeed(md, 'newPersonEarly'), true) + _setupFollowUpHtml(md) : '')).join('');
 }
 // 2026-10-14: per flow the console pushes, the steps Flow steps hides from leader logins and refuses to complete or assign.
 // 2026-10-27 (Option A): a list of step ids per flow. Mirrors stepHidden (link.service.ts): the flow's list, else the
@@ -10074,7 +10108,7 @@ function _dropLocationKeys(cfg) {
   if (cfg.modules && typeof cfg.modules === 'object') {
     const md = cfg.modules = { ...cfg.modules };
     for (const [k] of _SETUP_ELVANTO) delete md[k];
-    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; delete md.newPersonEarly; delete md.busCharter; // R4a#1: New youth & consent too
+    delete md.newYouthForms; delete md.flowHiddenStep; delete md.intakeAdmin; delete md.newPersonEarly; delete md.newPersonFollowUp; delete md.busCharter; // R4a#1: New youth & consent too
     delete md.liveLink; // modular setup: per location like Intakes (Digest email, Camp and Public consent form are carried)
   }
   return cfg;
@@ -12286,6 +12320,7 @@ async function _npHomeDraw() {
   NP.sum = sum;
   const slot = document.getElementById('np-slot');
   if (slot) slot.innerHTML = _npHomeCardHtml(sum);
+  _npNightDraw(); _npNightLeadersLoad(); // End of night: the cards follow the same read
 }
 // G1-6 / G1-14: one quad = last week + term (+ returning, not connected); several (admin, all-quad oversight) = one line each.
 function _npHomeCardHtml(sum) {
@@ -12371,13 +12406,13 @@ function _npOpen(id) {
 // T12: once this device's leader is on their way, the card lists the quad's leaders to move the connection to (the server re-checks).
 async function _npLeaders(c) {
   const me = getMyLeaderId();
-  if (!me || !(c.onWay || []).some((o) => o.leaderId === me)) return [];
+  if (_npNight() || !me || !(c.onWay || []).some((o) => o.leaderId === me)) return []; // night mode: no Connected with
   try { const p = await API.get('/leaders?pick=1'), ls = (Array.isArray(p) ? p : []).filter((l) => l.id === me || (_npAssignable(l, c.quads) && _leaderEditable(l))); return ls.some((l) => l.id === me) ? ls : []; } catch (e) { return []; } // me must be in the list, or the select would show someone else as selected
 }
 function _npCardHtml(c, leaders) {
-  const ow = c.onWay || [], q = _quadOf(), me = getMyLeaderId();
+  const night = _npNight(), ow = night ? [] : c.onWay || [], q = _quadOf(), me = getMyLeaderId(); // night mode: grade and name only, no claim lines, no I'm on my way
   const lines = ow.map((o, i) => `<p>${esc(o.name)} is ${i ? 'also ' : ''}on their way</p>`).join('');
-  const can = !!q && (c.quads || []).includes(q) && !ow.some((o) => o.leaderId === me);
+  const can = !night && !!q && (c.quads || []).includes(q) && !ow.some((o) => o.leaderId === me);
   return `<p data-np="${esc(c.id)}"><strong>${_npWho(c)}</strong>${dncChip(c) ? ' ' + dncChip(c) : ''}${c.returning ? ' <span class="chip c-neutral">Returning</span>' : ''}</p>${lines}
     ${can ? `<button type="button" class="btn btn-primary btn-full" onclick="_npAccept(this,'${esc(c.id)}')">I'm on my way…</button>` : ''}${!can && leaders && leaders.length && ow.some((o) => o.leaderId === me) ? `<div class="fg"><label class="fl" for="np-with">Connected with:</label><select class="fs" id="np-with" onchange="_npReassign(this,'${esc(c.id)}')">${leaders.map((l) => `<option value="${esc(l.id)}"${l.id === me ? ' selected' : ''}>${esc(l.fullName)}</option>`).join('')}</select></div>` : ''}`;
 }
@@ -12425,10 +12460,10 @@ function _npBanDraw() {
   _npBanDraw.t = setTimeout(_npBanDraw, left);
 }
 // L5 I1: logout drops the bar and every new-people read, so the next login on this phone sees none of it.
-function _npReset() { clearTimeout(_npBanDraw.t); const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
+function _npReset() { clearTimeout(_npBanDraw.t); clearTimeout(NP.t); const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
 // A reload inside the 3 min: Home and the card bring the bar back (no boot hook: the shared area is frozen).
 function _npBanRestore() {
-  if (NP.ban) return;
+  if (NP.ban || _npNight()) return; // night mode has no Let go bar
   let b = null;
   try { b = JSON.parse(localStorage.getItem(_npBanKey()) || 'null'); } catch (e) {}
   if (b && b.id && b.leaderId && b.until > Date.now()) { NP.ban = { id: b.id, leaderId: b.leaderId, until: b.until }; _npBanDraw(); }
@@ -12451,6 +12486,166 @@ function _npFeedOpen(x) {
   if (row.kind === 'newp_unfinished' || !row.ref) return;
   return _npOpen(row.ref);
 }
+
+/* END OF NIGHT (16 Dec 2026): the Home cards of night mode (modules.newPersonFollowUp !== 'claims'). "Who came tonight to connect" draws
+   GET /intake/new-people's `night` block; "Overdue" draws every overdue row of LINK.flows from 20:00 to midnight on the service day.
+   The server decides who is in the lists and who may pick; these only draw and post. Both live in #np-night, under the tiles. */
+function _npNight() { const m = ((S.settings && S.settings.ministryConfig) || {}).modules || {}; return _nyOn() && m.newPersonFollowUp !== 'claims'; } // missing reads as night
+function _npOd() { return NP.od || (NP.od = { open: false, inact: null, text: '' }); } // Overdue stays open across redraws; Inactive's typed reason survives them
+// The service day from 20:00 to 24:00 on the site clock (Overdue shows, My flow people hides).
+function _npOdWindow(ms) { return new Date(_siteDay(ms) + 'T12:00:00Z').getUTCDay() === _serviceDow() && _siteHHMM(ms) >= '20:00'; }
+// On Home with the card on the page: My flow people gives way to Overdue.
+function _npOdReplaces() { return !!document.getElementById('np-night') && _npNight() && _npOdWindow(Date.now()); }
+function _npNightRow(id) { const n = NP.sum && NP.sum.night; return ((n && n.rows) || []).find((r) => r.id === id) || null; }
+function _npNightWho(row) { return row.name || _gradeWord() + ' ' + row.grade; } // never says why a name is missing
+// The pick list for one person: the open point 9 filter (fits their quad, editable by this login), A to Z.
+function _npNightLeaders(row) {
+  return (NP.leaders || []).filter((l) => _npAssignable(l, row.quads) && _leaderEditable(l)).sort((a, b) => String(a.fullName || '').localeCompare(String(b.fullName || ''), undefined, { sensitivity: 'base' }));
+}
+function _npNightRowHtml(row) {
+  const ls = _npNightLeaders(row), cur = row.leaderId || '';
+  const keep = cur && !ls.some((l) => l.id === cur) ? [(NP.leaders || []).find((l) => l.id === cur) || { id: cur, fullName: 'A leader' }] : []; // a pick this login cannot offer stays visible
+  const opts = ls.concat(keep).map((l) => `<option value="${esc(l.id)}"${l.id === cur ? ' selected' : ''}>${esc(l.fullName)}</option>`).join('');
+  return `<div class="npn-r">${_busGradeChip(row.grade, row.gender)}<span class="npn-nm">${row.name ? esc(row.name) : '<i>No name yet</i>'}</span>`
+    + `<select class="npn-sel${cur ? ' set' : ''}" aria-label="${esc('Leader for ' + _npNightWho(row))}"${NP.leaders && (ls.length || keep.length) ? '' : ' disabled'} onchange="_npNightPick(this,'${esc(row.id)}')"><option value="">Pick leader</option>${opts}</select></div>`;
+}
+function _npNightHtml() {
+  const n = NP.sum && NP.sum.night;
+  if (!n) return '';
+  const rows = n.rows || [];
+  if (!n.tonight && !rows.length) return ''; // no card at all
+  const left = rows.filter((r) => !r.leaderId).length;
+  return `<section class="card npn"><div class="npn-h"><span>${n.tonight ? 'Who came tonight to connect' : 'New people without a leader'}</span>${rows.length ? `<span class="npn-n">${left ? left + ' to pick' : 'All picked'}</span>` : ''}</div>`
+    + (rows.length ? rows.map(_npNightRowHtml).join('') : '<div class="npn-mut">No new people tonight.</div>') + '</section>';
+}
+// A change saves at once (no Save button). The picked row stays, its box turns green; a failure puts the old value back.
+async function _npNightSave(id, to) {
+  const row = _npNightRow(id);
+  if (!row) return false;
+  const was = row.leaderId || null;
+  row.leaderId = to; _npNightDraw();
+  try { await API.post('/intake/new-people/' + encodeURIComponent(id) + '/assign', { leaderId: to }); }
+  catch (e) { row.leaderId = was; _npNightDraw(); toastErr((e && e.message) || 'Could not save. Try again.'); return false; }
+  Cache.del('/intake/new-people');
+  return true;
+}
+async function _npNightPick(sel, id) {
+  const row = _npNightRow(id);
+  if (!row) return;
+  const was = row.leaderId || null, to = sel.value || null;
+  if (to === was) return;
+  if (!(await _npNightSave(id, to))) return;
+  const l = to && (NP.leaders || []).find((x) => x.id === to);
+  toast(l ? _npNightWho(row) + ' is with ' + l.fullName : _npNightWho(row) + ' has nobody now', { dur: 8000, tone: 'ok', action: { label: 'Undo', onclick: '_npNightUndo(' + JSON.stringify(id) + ',' + JSON.stringify(was) + ')' } });
+}
+function _npNightUndo(id, prev) { return _npNightSave(id, prev || null); } // back to the pick before
+// Overdue: every row of LINK.flows overdue by the existing rule (due before today, not waiting for consent), not sent, held or DNC.
+function _npOdRows() {
+  const today = _lkToday(), gone = LINK.fgone || {};
+  return (LINK.flows || []).filter((r) => r.rowId && r.due && r.due < today && !_lkConsentWait(r) && !gone[r.rowId] && !r.hold && !r.dnc && _lkFlowFree(r));
+}
+// "Step 2 - visit" = 2, shared across flows; a step with no number in its name is headed by its name (A8).
+function _npOdStepNo(r) { const m = /^\s*(?:step\s*)?(\d+)\b/i.exec(String((r && r.stepName) || '')); return m ? Number(m[1]) : null; }
+// Flow names arrive "Last, First"; the card shows "First Last".
+function _npOdName(n) { const s = String(n || ''), c = s.indexOf(','); return c < 0 ? s.trim() : (s.slice(c + 1).trim() + ' ' + s.slice(0, c).trim()).trim(); }
+function _npOdGroups(rows) {
+  const by = {}, nm = (r) => _npOdName(r.name);
+  rows.forEach((r) => { const n = _npOdStepNo(r), k = n == null ? 'n:' + r.stepName : 'd:' + n; (by[k] || (by[k] = { n, head: n == null ? String(r.stepName || 'Step') : 'Step ' + n, ord: r.stepOrder || 0, rows: [] })).rows.push(r); });
+  return Object.keys(by).map((k) => by[k]).sort((a, b) => (a.n == null) - (b.n == null) || (a.n == null ? a.ord - b.ord : a.n - b.n)).map((g) => { g.rows.sort((a, b) => nm(a).localeCompare(nm(b), undefined, { sensitivity: 'base' })); return g; });
+}
+function _npOdRowHtml(r) {
+  const id = esc(r.rowId), nm = _npOdName(r.name), od = _npOd(), cat = _lkCatStep(r), cur = r.currentLeaderId || '';
+  const who = r.personId
+    ? `<select class="npn-sel${cur ? ' set' : ''}" aria-label="${esc('Leader for ' + nm)}" onchange="_npOdAssign(this,'${id}')"><option value="">Nobody</option>${_lkPickList(r).map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
+    : `<span class="npn-sel npn-txt">${esc(_lkWho(r))}</span>`; // not in Elvanto: nobody to pick for
+  const href = cat ? '' : _lkTextHref(r);
+  const msg = href ? `<a class="npn-ib" href="${esc(href)}" aria-label="${esc('Message ' + nm)}">${icS('msg')}</a>` : '';
+  const done = !_lkCanComplete(r) ? ''
+    : cat ? `<select class="npn-sel npn-cat" aria-label="${esc('Category for ' + nm)}" onchange="_npOdCat(this,'${id}')"><option value="">Category…</option>${LK_PCATS.map(([k, l]) => `<option value="${k}"${od.inact === r.rowId && k === 'inactive' ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+      : `<button type="button" class="npn-ib ok" aria-label="${esc('Complete ' + nm)}" onclick="_npOdTick('${id}')">${icS('check')}</button>`;
+  const why = cat && od.inact === r.rowId ? `<div class="npn-in"><input class="npn-reason" id="npo-reason" maxlength="200" autocomplete="off" placeholder="Why inactive?" aria-label="${esc('Reason for ' + nm)}" value="${esc(od.text)}" oninput="_npOdInText(this)"><button type="button" class="btn btn-primary btn-sm" onclick="_npOdInDone('${id}')">Done</button></div>` : '';
+  return `<div class="npn-w"><div class="npn-r">${_busGradeChip(r.grade, r.gender)}<span class="npn-nm" title="${esc(nm)}">${esc(nm)}</span>${who}${msg}${done}</div>${why}</div>`;
+}
+function _npOdHtml() {
+  if (!_npOdReplaces()) return '';
+  const rows = _npOdRows();
+  if (!rows.length) return '';
+  const od = _npOd();
+  return `<section class="card npn npo${od.open ? ' open' : ''}"><button type="button" class="npn-h" aria-expanded="${od.open}" onclick="_npOdToggle()"><span>Overdue</span><span class="npn-hr"><span class="npn-n bad">${rows.length}</span><span class="npn-chev">${icS('chevr')}</span></span></button>`
+    + (od.open ? _npOdGroups(rows).map((g) => `<div class="npn-step">${esc(g.head)}</div>` + g.rows.map(_npOdRowHtml).join('')).join('') : '') + '</section>';
+}
+function _npOdToggle() { const od = _npOd(); od.open = !od.open; _npNightDraw(); }
+// The assignee dropdown: the app's own pick (_lkAssignSave, never reassignStep). A failure puts the old leader back.
+async function _npOdAssign(sel, id) {
+  const r = _lkFlowRow(id);
+  if (!r) return;
+  const was = r.currentLeaderId || '', l = sel.value ? _lkPickList(r).find((x) => x.id === sel.value) : null;
+  if (sel.value && !l) { sel.value = was; return; }
+  try { await _lkAssignSave(r, l); } catch (e) { sel.value = was; toastErr((e && e.message) || 'Could not assign.'); return; }
+  _npNightDraw();
+}
+// The tick and the category both go through the step sheet's own Complete (_lkComplete: its checks, its queue, its Undo).
+function _npOdComplete(id, f) {
+  const r = _lkFlowRow(id);
+  if (!r || !_lkCanComplete(r)) return false;
+  const ok = _lkComplete(r, Object.assign({ note: '', priv: false }, f), { retry: () => _lkIamPick(() => _npOdComplete(id, f)) });
+  const od = _npOd();
+  if (ok && od.inact === id) { od.inact = null; od.text = ''; }
+  _npNightDraw();
+  return ok;
+}
+function _npOdTick(id) { return _npOdComplete(id, {}); }
+// Category step: Church member / Visitor complete at once; Inactive opens the reason box (the date is today, the reason Other).
+function _npOdCat(sel, id) {
+  const k = sel.value, od = _npOd();
+  if (k === 'inactive') { od.inact = id; od.text = ''; _npNightDraw(); const el = document.getElementById('npo-reason'); if (el) el.focus(); return; }
+  if (od.inact === id) { od.inact = null; od.text = ''; }
+  if (!k) { _npNightDraw(); return; }
+  _npOdComplete(id, { cat: k });
+}
+function _npOdInText(el) { _npOd().text = String((el && el.value) || '').slice(0, 200); }
+function _npOdInDone(id) { return _npOdComplete(id, { cat: 'inactive', inDate: _lkToday(), note: _npOd().text }); }
+// One paint for both cards; typing in the reason box survives it (text in NP.od, focus and caret put back).
+function _npNightDraw() {
+  const el = document.getElementById('np-night');
+  if (!el) return;
+  if (!_npNight()) { el.innerHTML = ''; return; }
+  const a = document.activeElement, keep = a && a.id === 'npo-reason' ? [a.selectionStart, a.selectionEnd] : null;
+  el.innerHTML = _npNightHtml() + _npOdHtml();
+  if (keep) { const b = document.getElementById('npo-reason'); if (b) { b.focus(); try { b.setSelectionRange(keep[0], keep[1]); } catch (e) {} } }
+}
+async function _npNightLeadersLoad() {
+  if (NP.leaders || !_npNight()) return;
+  try { const p = await API.get('/leaders?pick=1'); NP.leaders = Array.isArray(p) ? p : []; } catch (e) { return; }
+  _npNightDraw();
+}
+// Overdue reads the flows even with no "I am" picked (the Home follow-up only loads them for a leader).
+async function _npOdFlowsLoad() {
+  if (!_npOdWindow(Date.now()) || !_linkOn('flows') || (LINK.flows && Date.now() - LINK.flowsAt < 30000)) return;
+  LINK.flowsAt = Date.now();
+  if (await _lkLoadFlows(true)) _npNightDraw();
+}
+// ms to the next 20:00 or midnight on the site clock (the cards change there).
+function _npNightMs(now) {
+  const hm = _siteHHMM(now), min = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
+  return ((min < 1200 ? 1200 : 1440) - min) * 6e4 - (now % 6e4) + 1000;
+}
+// Home calls this after its paint: draw what is held, load the rest, and keep ONE timer for 20:00 and midnight (render() clears it off Home).
+function _npNightStart() {
+  _npNightStop();
+  _npNightDraw();
+  if (!_npNight()) return;
+  _npOdFlowsLoad(); // the tonight card's leaders load with its own read (_npHomeDraw)
+  NP.t = setTimeout(_npNightTick, _npNightMs(Date.now()));
+}
+function _npNightStop() { clearTimeout(NP.t); NP.t = 0; }
+// 20:00, midnight, or the phone coming back to the front: read the list again (the server's day moved) and redraw Home's rows.
+function _npNightTick() {
+  NP.t = 0;
+  if (S.page !== 'home' || !document.getElementById('np-night')) return;
+  Cache.del('/intake/new-people'); _npHomeDraw(); _lkHomeDraw(); _npNightStart();
+}
+try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.user && S.page === 'home' && document.getElementById('np-night')) _npNightTick(); }); } catch (e) {}
 
 // G1-7 / L5 T21: the admin list under Matching. Sent records with no student and a name still held, with roster candidates.
 function _npUnmatchedHtml(rows) {
@@ -14947,7 +15142,7 @@ function _lkHomeFlowsHtml() {
     // 14 Nov 2026: a tap opens that student's Complete screen (the step sheet), not a new text message.
     const inner = `${_busGradeChip(r.grade, r.gender)}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}</div>
       <div class="lk-d">${esc(r.stepName)}${r.due && r.due < today && !_lkConsentWait(r) ? ' · <span class="lk-late">Overdue</span>' : ''}</div></div>${icS('chevr')}`;
-    return `<div class="li lk-row lk-a${r.dnc ? ' lk-dnc' : ''}" role="button" tabindex="0" onclick="_lkOpenStep('${esc(r.rowId)}')">${inner}</div>`;
+    return `<div class="li lk-row lk-a lk-mf${r.dnc ? ' lk-dnc' : ''}" role="button" tabindex="0" onclick="_lkOpenStep('${esc(r.rowId)}')">${inner}</div>`;
   }).join('');
 }
 // 18 Nov 2026: a leader's group on its meeting day, from its start time until its report is in ("report due"), then
@@ -14973,7 +15168,8 @@ function _lkHomeLgHtml() {
 }
 function _lkHomeDraw() {
   const el = document.getElementById('home-flows');
-  if (el && S.page === 'home') el.innerHTML = _lkOfflineHtml() + _lkHomeLgHtml() + (_linkOn('flows') && getMyLeaderId() ? _lkHomeFlowsHtml() : '');
+  if (el && S.page === 'home') el.innerHTML = _lkOfflineHtml() + _lkHomeLgHtml() + (_linkOn('flows') && getMyLeaderId() && !_npOdReplaces() ? _lkHomeFlowsHtml() : ''); // 20:00-24:00 on the service day Overdue takes its place (night mode)
+  _npNightDraw();
 }
 async function _lkHomeLgLoad() {
   if (!_linkOn('lifegroupReport') || !getMyLeaderId() || Date.now() - (LINK.hlgAt || 0) < 30000) return;
@@ -15238,35 +15434,43 @@ function _lkStepNote(el) {
   if (n) n.textContent = _lkStepCount(f);
 }
 // Complete = into the shared phone queue, with the raw note (the console composes the leader line).
-function _lkStepSend() {
-  const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
-  if (!r) return;
+// One path for the step sheet and for Home's Overdue card (_npOdTick / _npOdCat): the checks, the queue item, the toast with its Undo.
+// f = { note, priv, cat, inDate }. o = { l: the admin's pick (a leader or null), save: save a changed pick, retry: runs when "I am" is
+// missing (the pick, then it goes again), sheet: close the step sheet }. Returns true when it was queued.
+function _lkComplete(r, f, o) {
+  o = o || {};
   let note = String(f.note || '').trim() ? f.note : null, cat = {};
   if (_lkCatStep(r)) {
-    if (!f.cat) { toast('Pick a category first.'); return; }
+    if (!f.cat) { toast('Pick a category first.'); return false; }
     if (f.cat === 'inactive') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(f.inDate || '')) { toast('Set the date inactivated.'); return; }
-      if (!String(f.note || '').trim()) { toast('Add the reason.'); return; } // C29: the Note is the reason
-      if (String(f.note).trim().length > 200) { toast('The reason is over 200 characters. Shorten it.'); return; } // C29: the typed note is kept, never cut silently
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(f.inDate || '')) { toast('Set the date inactivated.'); return false; }
+      if (!String(f.note || '').trim()) { toast('Add the reason.'); return false; } // C29: the Note is the reason
+      if (String(f.note).trim().length > 200) { toast('The reason is over 200 characters. Shorten it.'); return false; } // C29: the typed note is kept, never cut silently
       cat = { category: 'inactive', inactiveOn: f.inDate, reasonComment: String(f.note).trim().slice(0, 200) };
     } else cat = { category: f.cat };
     const line = 'Category: ' + LK_PCATS.find((x) => x[0] === f.cat)[1]; // the note keeps it even if an older console ignores the fields
     note = note ? note + '\n' + line : line;
   }
   const lid = getMyLeaderId();
-  if (!lid) { LINK.fdraft = Object.assign({}, f); _lkIamPick(() => { _lkOpenStep(r.rowId); _lkStepSend(); }); return; } // C25: the pick sends it, no second tap; the sheet only reopens to restore the draft
+  if (!lid) { if (o.retry) o.retry(); return false; } // C25: the pick sends it, no second tap
   // admin/oversight: the pick gets the next step (no Elvanto person = Elvanto's usual pick); a changed pick is also saved here.
   // Other logins send no assignTo: the server gives the next step to the current assignee.
-  const l = _lkBoss() && r.personId ? _lkPicked(r) : null;
-  if (_lkBoss() && r.personId && (l ? l.id : null) !== (r.currentLeaderId || null)) _lkAssignSave(r, l).catch((e) => toastErr(e.message || 'Could not assign.'));
+  const l = o.l || null;
+  if (o.save && _lkBoss() && r.personId && (l ? l.id : null) !== (r.currentLeaderId || null)) _lkAssignSave(r, l).catch((e) => toastErr(e.message || 'Could not assign.'));
   if (LINK.fres) delete LINK.fres[r.rowId];
-  LINK.fs = null;
-  closeModal();
+  if (o.sheet) { LINK.fs = null; closeModal(); }
   if (!_lkBoss()) (LINK.fgone || (LINK.fgone = {}))[r.rowId] = true; // C23: a leader's row leaves the list at once (the server omits it from now on)
   _lkPush({ kind: 'action', id: _lkUuid(), type: 'completeStep',
     payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId || null, notePrivate: !!f.priv, ...cat, ...(l && l.personId && _lkOffers(r, l.personId) ? { assignTo: l.personId } : {}) },
     note, leaderId: lid, _f: r.rowId, _n: r.name }, true);
   toast(String(r.name || 'Done') + ' done', { dur: 8000, tone: 'ok', action: { label: 'Undo', onclick: '_lkStepUndoToast(' + JSON.stringify(r.rowId) + ')' } }); // IA-6: Undo lasts 8 s
+  return true;
+}
+function _lkStepSend() {
+  const f = LINK.fs, r = f && _lkFlowRow(f.rowId);
+  if (!r) return;
+  _lkComplete(r, f, { l: _lkBoss() && r.personId ? _lkPicked(r) : null, save: true, sheet: true,
+    retry: () => { LINK.fdraft = Object.assign({}, f); _lkIamPick(() => { _lkOpenStep(r.rowId); _lkStepSend(); }); } }); // C25: only the sheet reopens, to restore the draft
 }
 // The toast's Undo (C23): still on this phone or on the wire = taken back; pending on the server = a cancel; claimed or sent = too late.
 function _lkStepUndoToast(id) {
@@ -19683,7 +19887,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v217';
+const BUILD = 'ysc-v218';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

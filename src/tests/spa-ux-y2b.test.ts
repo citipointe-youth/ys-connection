@@ -134,12 +134,12 @@ describe('T13 grade 6 is a junior year when the ministry has it', () => {
 
 describe('T10 Youth Setup modules: the draft keeps all four switches', () => {
   const load = (modules: any) => {
-    const f = loadFns(['_setupModuleMode', '_setupSetModule', '_setupElvantoModulesHtml', '_nyModeOf', '_setupSw'],
+    const f = loadFns(['_setupModuleMode', '_setupSetModule', '_setupFollowUpHtml', '_setupElvantoModulesHtml', '_nyModeOf', '_setupSw'],
       `const _SETUP_ELVANTO = ${html.match(/const _SETUP_ELVANTO = (\[[\s\S]*?\n\]);/)![1]};
        let _setupDraft = { modules: ${JSON.stringify(modules)} };
        function _setupRerender() {}
        function helpTip(t) { return '<tip>' + t + '</tip>'; }
-       function esc(s) { return String(s); }`, ['_setupModuleMode', '_setupSetModule', '_setupElvantoModulesHtml']);
+       function esc(s) { return String(s); }`, ['_setupModuleMode', '_setupSetModule', '_setupFollowUpHtml', '_setupElvantoModulesHtml']);
     return { f };
   };
   it('each screen reads its own mode (the server resolves all three; a missing key is off, no fallback)', () => {

@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { loadFns } from './helpers/extract-fn';
 
-const NAMES = ['_lkFlowRow', '_lkPickList', '_lkPicked', '_lkOffers', '_lkAdmins', '_lkFits', '_lkStepSend'];
+const NAMES = ['_lkFlowRow', '_lkPickList', '_lkPicked', '_lkOffers', '_lkAdmins', '_lkFits', '_lkComplete', '_lkStepSend'];
 const PRELUDE = `
   var LINK = { flows: [], fSteps: [], fLeaders: [], fres: {}, fs: null }, PUSHED = [], ASSIGNED = [];
   function _lkBoss() { return true; } function getMyLeaderId() { return 'L9'; } function _lkIamPick() {} function _lkUuid() { return 'u'; }

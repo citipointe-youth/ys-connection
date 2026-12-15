@@ -73,7 +73,7 @@ describe('L5 T1 shared', () => {
 describe('L5 fixer (review-L5-T18-T22 I1, I4, N2)', () => {
   const pre = `const S = { user: {} }; function esc(s) { return String(s); } function _gradeWord() { return 'Grade'; } function _quadOf() { return null; }
     function getMyLeaderId() { return null; } function dncChip(s) { return s && s.dnc ? '<DNC>' : ''; } function _seesAll() { return false; }
-    function _isQO() { return false; } function _lkFlowShort(x) { return x; }`;
+    function _isQO() { return false; } function _lkFlowShort(x) { return x; } function _npNight() { return false; }`; // the claim card
   it('I4: no name = the grade alone, the DNC chip on the card and stats rows; empty names drop out of New tonight', () => {
     const f = loadFns(['_npWho', '_npCardHtml', '_npStatsHtml', '_npTonightInner'], pre);
     const card = f._npCardHtml({ id: 'x', firstName: '', grade: 8, quads: [], onWay: [], dnc: true });
