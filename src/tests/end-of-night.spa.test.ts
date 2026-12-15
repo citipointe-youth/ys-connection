@@ -38,33 +38,34 @@ describe('Friday push opens Home', () => {
 const PRE = `
   var S = { user: { id: 'u1', role: 'quad', quad: 'g79' }, settings: { ministryConfig: { modules: { newYouthForms: 'on' } } }, page: 'home' };
   var NP = { sum: null, stats: null, ban: null, leaders: null }; var LINK = { flows: [], fgone: {}, flowsAt: 0 };
-  var EL = {}, POSTS = [], TOASTS = [], CDEL = [], QUEUE = [], FAIL = null, TODAY = '2026-12-18', NOW = Date.parse('2026-12-18T10:05:00Z'), ME = 'L1';
-  var document = { getElementById: (id) => (id in EL ? EL[id] : null), activeElement: null };
+  var EL = {}, POSTS = [], TOASTS = [], CDEL = [], QUEUE = [], FAIL = null, HOLD = null, GETF = null, BOSS = false, ACT = null, DRAWS = 0, FLOADS = 0, TODAY = '2026-12-18', NOW = Date.parse('2026-12-18T10:05:00Z'), ME = 'L1';
+  var document = { getElementById: (id) => (id in EL ? EL[id] : null), get activeElement() { return ACT; } };
   var Cache = { del: (k) => CDEL.push(k) };
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function icS(k) { return '<i:' + k + '>'; } function _busGradeChip(g, x) { return '<chip ' + g + ' ' + x + '>'; } function _gradeWord() { return 'Year'; }
   function _nyOn() { return true; } function _leaderEditable() { return true; } function _seesAll() { return true; } function _isQO() { return false; } function _quadOf() { return 'g79'; }
-  var API = { post: async (p, b) => { POSTS.push([p, b]); if (FAIL) throw new Error(FAIL); return {}; }, get: async () => [] };
+  var API = { post: async (p, b) => { POSTS.push([p, b]); if (HOLD) await HOLD; if (FAIL) throw new Error(FAIL); return {}; }, get: async (p) => (GETF ? GETF(p) : []) };
   function toast(m, o) { TOASTS.push([m, o]); } function toastErr(m) { TOASTS.push(['ERR ' + m]); }
   function _npAssignable(l, quads) { return (l.quads || []).some((q) => (quads || []).includes(q)); }
   function _lkToday() { return TODAY; } function _lkConsentWait(r) { return !!r.wait; } function _lkFlowFree(r) { return !r.busy; } function _lkCanComplete(r) { return r.canComplete !== false; }
-  function _lkWho(r) { return 'Nobody'; } function _lkPickList(r) { return [{ id: 'L1', name: 'Mia Sample' }, { id: 'L2', name: 'Zoe Dummyton' }]; }
+  function _lkWho(r) { return 'Nobody'; } function _lkPickList(r) { return [{ id: 'L1', name: 'Mia Sample', personId: 'pidL1' }, { id: 'L2', name: 'Zoe Dummyton', personId: 'pidL2' }]; }
   async function _lkAssignSave(r, l) { POSTS.push(['assign', r.rowId, l && l.id]); if (FAIL) throw new Error(FAIL); r.currentLeaderId = l ? l.id : null; }
   function _lkTextHref(r) { return r.mobile ? 'sms:' + r.mobile : ''; }
   function _lkHubOwned() { return false; } function _lkFlowRow(id) { return LINK.flows.find((r) => r.rowId === id); }
-  function getMyLeaderId() { return ME; } function _lkIamPick(then) { POSTS.push(['iam']); } function _lkBoss() { return false; }
-  function _lkPush(a, now) { QUEUE.push(a); } function _lkUuid() { return 'uuid'; } function _lkOffers() { return false; } function _lkStepUndoToast() {}
-  function _lkLoadFlows() { return Promise.resolve(true); } function _linkOn() { return true; } function _lkHomeDraw() {} function _npHomeDraw() {}
+  function getMyLeaderId() { return ME; } function _lkIamPick(then) { POSTS.push(['iam']); } function _lkBoss() { return BOSS; }
+  function _lkPush(a, now) { QUEUE.push(a); } function _lkUuid() { return 'uuid'; } function _lkOffers() { return true; } function _lkStepUndoToast() {}
+  function _lkLoadFlows() { FLOADS++; return Promise.resolve(true); } function _linkOn() { return true; } function _lkHomeDraw() { _npNightDraw(); } function _npBanRestore() {} function _npHomeCardHtml() { return ''; } function _lkOnPage() { return false; } function _npBanDraw() {} function getNP() { return NP; }
   function _serviceDow() { return 5; }
   const LK_PCATS = [['member', 'Church member'], ['visitor', 'Visitor'], ['inactive', 'Inactive']];
 `;
 const NAMES = ['_npNight', '_npOd', '_npOdWindow', '_npOdReplaces', '_npNightRow', '_npNightWho', '_npNightLeaders', '_npNightRowHtml', '_npNightHtml', '_npNightSave', '_npNightPick', '_npNightUndo',
   '_npOdRows', '_npOdStepNo', '_npOdName', '_npOdGroups', '_npOdRowHtml', '_npOdHtml', '_npOdToggle', '_npOdAssign', '_npOdComplete', '_npOdTick', '_npOdCat', '_npOdInText', '_npOdInDone',
-  '_npNightDraw', '_npNightLeadersLoad', '_npOdFlowsLoad', '_npNightMs', '_npNightStart', '_npNightStop', '_npNightTick', '_lkComplete'];
+  '_npNightDraw', '_npHomeDraw', '_npReset', '_npOdToday', '_lkDay', 'fmtDay', '_lkRefreshView', '_npNightLeadersLoad', '_npOdFlowsLoad', '_npNightMs', '_npNightStart', '_npNightStop', '_npNightTick', '_lkComplete'];
 const EXTRA = ['NP', 'LINK', 'EL', 'POSTS', 'TOASTS', 'CDEL', 'QUEUE', 'S'];
 function mk() {
-  const f = loadFns(NAMES, PRE + `function setT(t, now) { TODAY = t; NOW = now; } function setF(v) { FAIL = v; } function setMe(v) { ME = v; } var __Date = Date.now; Date.now = () => NOW;`, [...NAMES, ...EXTRA, 'setT', 'setF', 'setMe']);
-  f.EL['np-night'] = { innerHTML: '' };
+  const f = loadFns(NAMES, PRE + `function setT(t, now) { TODAY = t; NOW = now; } function setF(v) { FAIL = v; } function setMe(v) { ME = v; } function setBoss(v) { BOSS = v; } function hold(p) { HOLD = p; } function getf(fn) { GETF = fn; } function act(a) { ACT = a; } var __Date = Date.now; Date.now = () => NOW;`, [...NAMES, ...EXTRA, 'setT', 'setF', 'setMe', 'setBoss', 'hold', 'getf', 'act', 'getNP']);
+  f.EL['np-night'] = { innerHTML: '', contains: (x: unknown) => x === f.EL['np-night'].sel };
+  f.EL['np-slot'] = { innerHTML: '' };
   return f;
 }
 const night = (rows: any[], tonight = true) => ({ tonight, rows });
@@ -136,7 +137,7 @@ describe('Overdue', () => {
     const f = mk();
     f.LINK.fgone = { gone: true };
     f.LINK.flows = [FR({ rowId: 'a', name: 'Zed, Zoe', stepName: 'Step 2 - visit' }), FR({ rowId: 'b', name: 'Sample, Avery' }), FR({ rowId: 'c', name: 'Codeman, Bo' }), FR({ rowId: 'd', due: '2026-12-18' }), FR({ rowId: 'e', wait: true }),
-      FR({ rowId: 'gone' }), FR({ rowId: 'h', hold: true }), FR({ rowId: 'i', dnc: true }), FR({ rowId: 'j', busy: true }), FR({ rowId: 'k', stepName: 'Call it', stepOrder: 3, name: 'Last, Kim' })];
+      FR({ rowId: 'gone' }), FR({ rowId: 'h', hold: true }), FR({ rowId: 'i', dnc: true }), FR({ rowId: 'j', busy: true }), FR({ rowId: 'k', stepName: 'Call it', stepOrder: undefined, name: 'Last, Kim' })];
     const g = f._npOdGroups(f._npOdRows());
     expect(g.map((x: any) => x.head)).toEqual(['Step 1', 'Step 2', 'Call it']); // a step with no number is headed by its name, after the numbered ones
     expect(g[0].rows.map((r: any) => r.rowId)).toEqual(['b', 'c']); // Avery, Bo
@@ -194,6 +195,75 @@ describe('Overdue', () => {
     expect(f._npOdHtml()).toBe('');
     f.setT('2026-12-18', Date.parse('2026-12-18T10:30:00Z')); expect(f._npOdHtml()).not.toBe('');
     f.S.settings.ministryConfig.modules.newPersonFollowUp = 'claims'; expect(f._npOdHtml()).toBe('');
+  });
+});
+
+describe('review B fixes', () => {
+  const FR = (o: any = {}) => ({ rowId: 'b', flowId: 'F', stepId: 'S', stepName: 'Step 1 - call', stepOrder: 2, personId: 'p', name: 'Sample, Avery', due: '2026-12-10', grade: 8, gender: 'male', mobile: '0400', currentLeaderId: null, ...o });
+  const count = (f: any) => { const m = /npn-n bad">(\d+)</.exec(f.EL['np-night'].innerHTML); return m ? Number(m[1]) : 0; };
+  const open = (f: any) => { f._npOd().open = true; f._npNightDraw(true); };
+  it('1 a flushed Complete that comes back (undo, cancelled, refused) redraws Home: row and count', () => {
+    const f = mk(); f.LINK.flows = [FR({ rowId: 'a' }), FR({ rowId: 'b' })]; open(f);
+    f._npOdTick('a'); expect(count(f)).toBe(1);
+    f.QUEUE.length = 0; delete f.LINK.fgone.a; // the cancel came back: the row is free again
+    f.S.page = 'home'; f._lkRefreshView(); // the shared repaint the cancel and refused handlers end in
+    expect(count(f)).toBe(2); expect(f.EL['np-night'].innerHTML).toContain('Complete Avery Sample');
+  });
+  it('2 an admin tick queues the carry-over assignTo like the step sheet; a non-boss sends none', () => {
+    const f = mk(); f.setBoss(true); f.LINK.flows = [FR({ rowId: 'a', currentLeaderId: 'L1' })];
+    f._npOdTick('a'); expect(f.QUEUE[0].payload.assignTo).toBe('pidL1');
+    const g = mk(); g.LINK.flows = [FR({ rowId: 'a', currentLeaderId: 'L1' })]; g._npOdTick('a'); expect(g.QUEUE[0].payload.assignTo).toBeUndefined();
+    const h = mk(); h.setBoss(true); h.LINK.flows = [FR({ rowId: 'a' })]; h._npOdTick('a'); expect(h.QUEUE[0].payload.assignTo).toBeUndefined(); // nobody now, nobody next
+  });
+  it('3 a background redraw leaves an open picker alone and catches up when it closes; a tap on the card still redraws', () => {
+    const f = mk(); f.NP.leaders = LD; f.NP.sum = { night: night([row()]) }; f._npNightDraw();
+    const sel: any = { tagName: 'SELECT', addEventListener(_e: string, fn: any) { this.blur = fn; } }; f.EL['np-night'].sel = sel; f.act(sel);
+    f.NP.sum.night.rows[0].name = 'Changed Name'; f._npNightDraw();
+    expect(f.EL['np-night'].innerHTML).toContain('Avery Sample'); // skipped
+    f.act(null); sel.blur(); expect(f.EL['np-night'].innerHTML).toContain('Changed Name'); // caught up
+    f.NP.sum.night.rows[0].name = 'Third Name'; f._npNightDraw(true); expect(f.EL['np-night'].innerHTML).toContain('Third Name');
+  });
+  it('4 a row takes one pick at a time: its select is disabled while the save is out and a second pick is ignored', async () => {
+    const f = mk(); f.NP.leaders = LD; f.NP.sum = { night: night([row()]) }; let go: any; f.hold(new Promise((r) => { go = r; }));
+    const first = f._npNightPick({ value: 'L1' }, 'n1');
+    expect(f.EL['np-night'].innerHTML).toContain('disabled');
+    await f._npNightPick({ value: 'L2' }, 'n1'); expect(f.POSTS).toHaveLength(1);
+    go(); await first; expect(f.EL['np-night'].innerHTML).not.toContain('disabled'); expect(f.NP.sum.night.rows[0].leaderId).toBe('L1');
+  });
+  it('5 step header is always Step N: "Step 3 - x", "3 - x", "3. x"; never a bare number; else stepOrder - 1; else the name', () => {
+    const f = mk(); const h = (stepName: string, stepOrder?: number) => f._npOdGroups([FR({ stepName, stepOrder })])[0].head;
+    expect(h('Step 3 - Assign a category', 4)).toBe('Step 3'); expect(h('3 - Assign', 9)).toBe('Step 3'); expect(h('3. Assign', 9)).toBe('Step 3');
+    expect(h('7 day check', 2)).toBe('Step 1'); expect(h('Welcome', 1)).toBe('Step 0'); expect(h('Call within a week', 3)).toBe('Step 2');
+    expect(h('Odd one', undefined)).toBe('Odd one');
+  });
+  it('6 Undo of a pick whose person has left the list says so', async () => {
+    const f = mk(); f.NP.leaders = LD; f.NP.sum = { night: night([]) };
+    await f._npNightUndo('n1', null); expect(f.POSTS).toHaveLength(0); expect(f.TOASTS[0][0]).toMatch(/Can.t undo/);
+  });
+  it('7 a late reply after the login changed is dropped (the read and the leaders list)', async () => {
+    const f = mk(); let go: any; f.getf(() => new Promise((r) => { go = r; }));
+    const a = f._npHomeDraw(); f.S.user = { id: 'u2', role: 'quad', quad: 'g79' }; go({ night: night([row()]) }); await a;
+    expect(f.NP.sum).toBe(null);
+    const g = mk(); g.getf(() => new Promise((r) => { go = r; }));
+    const b = g._npNightLeadersLoad(); g.S.user = { id: 'u2' }; go(LD); await b; expect(g.NP.leaders).toBe(null);
+  });
+  it('8 logout takes the name toast off the screen', () => {
+    const f = mk(); let hid = 0; f.EL.toast = { innerHTML: '<button onclick="_npNightUndo(1)">Undo</button>', onclick: () => hid++ };
+    f._npReset(); expect(hid).toBe(1);
+    f.EL.toast = { innerHTML: 'Signed out', onclick: () => hid++ }; f._npReset(); expect(hid).toBe(1); // any other toast stays
+  });
+  it('9 the window closing clears a half-typed Inactive; the date is the site day, not a stale LINK.today', () => {
+    const f = mk(); f.setT('2026-12-11', Date.parse('2026-12-18T14:30:00Z')); // Saturday 00:30 site time, phone says Friday 11th
+    f.S.page = 'home'; f._npOd().inact = 'c1'; f._npOd().text = 'half'; f._npNightTick();
+    expect(f._npOd().inact).toBe(null); expect(f._npOd().text).toBe('');
+    const g = mk(); g.setT('2026-12-11', Date.parse('2026-12-18T10:30:00Z')); g.LINK.flows = [FR({ rowId: 'c1', stepName: 'Step 3 - Assign a category' })];
+    g._npOd().open = true; g._npOdCat({ value: 'inactive' }, 'c1'); g._npOdInText({ value: 'Moved' }); g._npOdInDone('c1');
+    expect(g.QUEUE[0].payload.inactiveOn).toBe('2026-12-18');
+  });
+  it('10 a junior leader (role leader) never asks for flows; Q2 the Inactive box says the date and reason Other', () => {
+    const f = mk(); f.S.user.role = 'leader'; f._npOdFlowsLoad(); expect(f.LINK.flowsAt).toBe(0);
+    const g = mk(); g.LINK.flows = [FR({ rowId: 'c1', stepName: 'Step 3 - Assign a category' })]; g._npOd().open = true; g._npOdCat({ value: 'inactive' }, 'c1');
+    expect(g.EL['np-night'].innerHTML).toMatch(/Inactive from .*18.*reason "Other"|Inactive from .*, reason &quot;Other&quot;/);
   });
 });
 
