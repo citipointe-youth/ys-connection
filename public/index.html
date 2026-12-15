@@ -568,8 +568,11 @@ html{-webkit-tap-highlight-color:transparent}
    The box height is pinned to the visible viewport in JS (_sizePicker). */
 .mo.mo-top{align-items:flex-start;padding-top:max(env(safe-area-inset-top,0px),34px)}
 .mo-box.pflex{display:flex;flex-direction:column;border-radius:18px;margin:0 8px}
+.mo-box.pflex{position:relative}.mo-box.pflex .mo-x{position:absolute;top:10px;right:10px;margin:0}.mo-box.pflex .mo-title{padding-right:36px} /* a flex column gave the X a row of its own */
 .mo-box.pflex .mo-handle,.mo-box.pflex .mo-title,.mo-box.pflex .sbar,.mo-box.pflex .picker-done{flex:0 0 auto}
 .mo-box.pflex #picker-list{flex:1 1 auto;min-height:0}
+.mo-box.pflex #lk-yp-list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain} /* basis 0: a long list never squeezes the rows above it */
+.lk-yp-f{flex:0 0 auto;display:flex;gap:var(--s2);margin-bottom:10px}.lk-yp-f > .fs{flex:1 1 0;min-width:0}
 .picker-done{padding-top:10px;margin-top:4px;border-top:1px solid var(--line)}
 .picker-list{overflow-y:auto;max-height:calc(96vh - 200px)}
 .picker-item{display:flex;align-items:center;gap:12px;padding:13px 12px;border-radius:var(--r-sm);cursor:pointer;transition:background .1s;border:none;background:none;width:100%;text-align:left;min-height:60px}
@@ -882,7 +885,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .mo-box > .bus-sheet-actions{margin-top:12px}
 /* I11 Bus Lock: checkbox in an Assign car header */
 /* ── END BUS MODULE CSS ── */
-/* LINK CSS (Elvanto link screens; no gender colours anywhere) */
+/* LINK CSS (Elvanto link screens; no gender colours except the Add student grade chip, operator 16 Dec 2026) */
 /* L3 DS-X5/DS-Q6: the one status line, a dot and text. wait / send (dot pulses) / ok / bad (a button when it retries). */
 .st{display:inline-flex;align-items:center;gap:6px;font-size:var(--f-13);color:var(--ink-2);background:none;border:0;padding:0;font-family:inherit;text-align:left}
 .st::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
@@ -911,6 +914,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-row[role=button]{cursor:pointer}
 .lk-chip{flex:none;min-width:42px;background:var(--accent-tint);color:var(--accent-press)}
 .lk-chip.lead{background:var(--surface-2);color:var(--ink)}
+.lk-chip.c-girl{background:var(--girl-bg);color:var(--girl)}.lk-chip.c-boy{background:var(--guy-bg);color:var(--guy)} /* Add student only */
 .lk-grow{flex:1;min-width:0}
 .lk-nm{font-weight:600;font-size:15px;flex:1;min-width:0}
 .lk-st{font-size:12px;margin-top:2px;font-weight:500}
@@ -14410,12 +14414,14 @@ async function _lkReportCancel() {
 // /link/lifegroups/:id/members (LINK.gmOpen[gid] = this group is kept fresh). Adds and removes go through the phone queue
 // like every other link write; the console runs them in Elvanto (Pending / In Elvanto / refused, from the outbox row).
 async function _lkMembersLoad(gid, quiet) {
-  const lid = getMyLeaderId();
+  const lid = getMyLeaderId(), t0 = Date.now(), seq = LINK.gmSeq = (LINK.gmSeq || 0) + 1, newest = (LINK.gmNew = LINK.gmNew || {});
+  newest[gid] = seq;
   try {
     const v = await API.fresh('/link/lifegroups/' + encodeURIComponent(gid) + '/members' + (lid ? '?leaderId=' + encodeURIComponent(lid) : ''), quiet);
+    if (newest[gid] !== seq) return; // a newer read is on its way: this one may miss the last add
     LINK.gm[gid] = v;
-    // The server's changes are the truth again; keep only this phone's refusals (those rows were never stored).
-    Object.keys(LINK.mres).forEach((k) => { if (LINK.mres[k].groupId === gid && LINK.mres[k].status !== 'refused') delete LINK.mres[k]; });
+    // The server's changes are the truth again; keep this phone's refusals (those rows were never stored) and answers newer than this read.
+    Object.keys(LINK.mres).forEach((k) => { if (LINK.mres[k].groupId === gid && LINK.mres[k].status !== 'refused' && !(LINK.mres[k].at > t0)) delete LINK.mres[k]; });
   } catch (e) { if (!LINK.gm[gid] || LINK.gm[gid].err) LINK.gm[gid] = { err: _lkSay(e.message || 'Could not load the members.', "Couldn't load. Try again.") }; }
   if (S.page === 'link-groups' && LINK.gid === gid) _lkRfDraw();
   _lkYpDraw();
@@ -14432,7 +14438,11 @@ function _lkMemberRows(v, queue, mres, gid) {
   const ch = {};
   (v.changes || []).slice().reverse().forEach((c) => { if (c.personId) ch[c.personId] = c; }); // server: newest first
   Object.keys(mres || {}).map((k) => mres[k]).filter((a) => a.groupId === gid).sort((a, b) => a.at - b.at)
-    .forEach((a) => { ch[a.personId] = a.status === 'cancelled' ? null : a; });
+    .forEach((a) => {
+      const s = ch[a.personId]; // a refused add does not stop the removal it was refused for (and the other way round)
+      if (a.status === 'refused' && s && s.type !== a.type && ['pending', 'claimed', 'unclear'].includes(s.status)) return;
+      ch[a.personId] = a.status === 'cancelled' ? null : a;
+    });
   (queue || []).forEach((it) => {
     if (it.kind === 'action' && LK_MEM_TYPES.includes(it.type) && it.payload && it.payload.groupId === gid) {
       ch[it.payload.personId] = { id: it.id, type: it.type, status: 'queued', reason: null, name: it._n || '' };
@@ -14484,12 +14494,13 @@ function _lkMemQueue(gid, pid, type, name) {
 // T6 Add student: the youth roster (name + grade, this login's scope), searched by name, filtered by grade.
 async function _lkMemPick(gid) {
   const g = _lkGroup();
-  LINK.yp = { gid, q: '', grade: '' };
+  LINK.yp = { gid, q: '', grade: '', gender: '', kept: {} };
   modal(`<div class="mo-title">Add student</div><p class="lk-sub lk-mb">${esc(g ? lgDisplayName(g.name) : '')}</p>
     <div class="sbar"><input type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_lkYpSet('q', this.value)"></div>
-    <select class="fs lk-mb" aria-label="Grade" onchange="_lkYpSet('grade', this.value)"><option value="">All grades</option>${_gradeList().map((x) => `<option value="${x}">Grade ${x}</option>`).join('')}<option value="none">No grade</option></select>
+    <div class="lk-yp-f"><select class="fs" aria-label="Grade" onchange="_lkYpSet('grade', this.value)"><option value="">All grades</option>${_gradeList().map((x) => `<option value="${x}">Grade ${x}</option>`).join('')}<option value="none">No grade</option></select>${_genderHidden() ? '' : `<select class="fs" aria-label="Gender" onchange="_lkYpSet('gender', this.value)"><option value="">Guys and girls</option><option value="male">Guys</option><option value="female">Girls</option></select>`}</div>
     <div id="lk-yp-list" class="lk-lq-list"></div>
-    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Done</button></div>`, () => { LINK.yp = null; });
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Done</button></div>`, () => { LINK.yp = null; _teardownPickerSize(); }, { overlayClass: 'mo-top', boxClass: 'picker pflex' });
+  _setupPickerSize(); _sizePicker(); // a fixed height from the top: the sheet never grows or shrinks with the list
   _lkYpDraw();
   if (!LINK.youth) {
     try { const r = await API.fresh('/link/youth', true); LINK.youth = (r && r.rows) || []; LINK.youthErr = null; }
@@ -14497,12 +14508,18 @@ async function _lkMemPick(gid) {
     _lkYpDraw();
   }
 }
-function _lkYpSet(k, v) { if (!LINK.yp) return; LINK.yp[k] = String(v || ''); _lkYpDraw(); }
+function _lkYpSet(k, v) {
+  if (!LINK.yp) return;
+  LINK.yp[k] = String(v || ''); LINK.yp.kept = {}; LINK.yp.sig = null; // the list goes back to the top, so the tap guard restarts even when the matches are the same; people added so far leave the list only when the search or a filter changes
+  _lkYpDraw();
+  const el = document.getElementById('lk-yp-list'); if (el) el.scrollTop = 0;
+}
 // Picker rows not excluded (in the group, or an add on the way), name words in any order, grade ('none' = no grade).
-function _lkYouthFilter(rows, q, grade, exclude) {
+function _lkYouthFilter(rows, q, grade, exclude, gender) {
   const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   return (rows || []).filter((r) => !(exclude || {})[r.personId]
     && (!grade || (grade === 'none' ? r.grade == null : String(r.grade) === String(grade)))
+    && (!gender || r.gender === gender)
     && toks.every((t) => String(r.name || '').toLowerCase().indexOf(t) >= 0));
 }
 function _lkYpDraw() {
@@ -14512,26 +14529,30 @@ function _lkYpDraw() {
   const v = LINK.gm[p.gid], ex = {};
   // a person being removed stays pickable: the add cancels the remove (_lkMemQueue)
   if (v && !v.err) _lkMemberRows(v, _lkQGet(), LINK.mres, p.gid).forEach((r) => { if (r.state === 'member' || r.state === 'adding') ex[r.personId] = true; });
-  if (p.just) delete ex[p.just]; // F-02: the tapped row stays in place, greyed, for 600 ms (no row slides under the finger)
-  const list = _lkYouthFilter(LINK.youth, p.q, p.grade, ex);
-  p.drawn = Date.now(); // B24: rows may have moved under the finger; _lkYpAdd ignores taps for 400 ms
-  el.innerHTML = list.slice(0, 60).map((r) => r.personId === p.just
-    ? `<div class="lk-lq-row dis" aria-disabled="true"><div class="lk-grow"><div class="lk-nm">${esc(r.name)}</div></div><span class="lk-d">Adding…</span></div>`
-    : `<div class="lk-lq-row" role="button" onclick="_lkYpAdd('${esc(r.personId)}')"><div class="lk-grow"><div class="lk-nm">${esc(r.name)}</div></div>`
-    + `${r.grade != null ? `<span class="lk-chip">Gr ${esc(r.grade)}</span>` : ''}${icS('plus')}</div>`).join('')
+  const kept = p.kept || {}, hide = {};
+  Object.keys(ex).forEach((id) => { if (!kept[id]) hide[id] = true; }); // F-02: an added row stays where it is, marked Added, so no row slides under the finger
+  const list = _lkYouthFilter(LINK.youth, p.q, p.grade, hide, p.gender);
+  const sig = list.map((r) => r.personId).join();
+  if (sig !== p.sig) { p.sig = sig; p.drawn = Date.now(); } // B24: rows moved under the finger; _lkYpAdd ignores taps for 400 ms
+  const html = list.slice(0, 60).map((r) => {
+    const tone = _genderHidden() ? '' : r.gender === 'female' ? ' c-girl' : r.gender === 'male' ? ' c-boy' : '', inG = !!ex[r.personId];
+    const chip = r.grade != null ? `<span class="lk-chip${tone}">Gr ${esc(r.grade)}</span>` : '';
+    // "Added" keeps its width while hidden, so an add never wraps a long name (the rows below would move).
+    // mousedown: a tap on a row must not take focus from the search box (the phone keyboard would close and the sheet jump)
+    return `<div class="lk-lq-row${inG ? ' dis' : ''}" onmousedown="event.preventDefault()"${inG ? ' aria-disabled="true"' : ` role="button" onclick="_lkYpAdd('${esc(r.personId)}')"`}><div class="lk-grow"><div class="lk-nm">${esc(r.name)}</div></div><span class="lk-d"${inG ? '' : ' style="visibility:hidden"'}>Added</span>${chip}${icS(inG ? 'check' : 'plus')}</div>`;
+  }).join('')
     + (list.length > 60 ? `<p class="lk-sub">${list.length - 60} more. Type more of the name.</p>` : list.length ? '' : '<p class="lk-sub">Nobody found.</p>');
+  if (html !== p.html) { p.html = html; el.innerHTML = html; } // an unchanged repaint would swallow a tap in progress
 }
 function _lkYpAdd(pid) {
   const p = LINK.yp, r = p && (LINK.youth || []).find((x) => x.personId === pid);
-  // F-02: ignore every picker tap for 600 ms after an add (a double tap must not add the next row).
-  // B24 (ruling 2): and for 400 ms after the list repaints (a row that slid under the finger is not the one aimed at).
-  if (!r || Date.now() - (p.at || 0) < 600 || Date.now() - (p.drawn || 0) < 400) return;
-  p.at = Date.now(); p.just = pid;
+  // B24 (ruling 2): no tap for 400 ms after the rows move (a row that slid under the finger is not the one aimed at). An add
+  // moves nothing, so the next person can be tapped at once; a second tap on the same row does nothing.
+  if (!r || Date.now() - (p.drawn || 0) < 400) return;
+  (p.kept = p.kept || {})[pid] = true;
   _lkMemQueue(p.gid, pid, 'addGroupMember', r.name);
   if (LINK.rf) { LINK.rf.ticks[pid] = true; LINK.rf.dirty = true; _lkRfDraw(); }
-  if (LINK.rf && LINK.rf.mode === 'edit') toast('They are a guest on this report but will show up as selectable for the next report', 6000); // T19: on an edit they go in as a guest
-  else toast('Added ' + r.name + ' and ticked', 2000);
-  setTimeout(() => { if (LINK.yp === p && p.just === pid) { p.just = null; _lkYpDraw(); } }, 600);
+  if (LINK.rf && LINK.rf.mode === 'edit' && !p.warned) { p.warned = true; toast('They are a guest on this report but will show up as selectable for the next report', 6000); } // T19: on an edit they go in as a guest; said once per sheet. The row itself says Added (no toast over the sheet on every add)
 }
 // ── Flow steps (F3; spec §11.3) ──
 // The location's today: the check-in read's date when known, else the phone clock.
@@ -19662,7 +19683,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v216';
+const BUILD = 'ysc-v217';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
