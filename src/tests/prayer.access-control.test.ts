@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { can, canAccessGeneralPrayer, generalPrayerCreatorScope } from '../services/access-control';
+import { can, canAccessGeneralPrayer, canEditGeneralPrayer, generalPrayerCreatorScope } from '../services/access-control';
 import type { Actor } from '../core/entities/user';
 
 const A = (role: string, opts: { grade?: number; gender?: string; quad?: string } = {}): Actor =>
@@ -72,5 +72,15 @@ describe('canAccessGeneralPrayer', () => {
     expect(canAccessGeneralPrayer(QB1012, [9], null)).toBe(false);
     // both null is still the pre-existing "wide open" shortcut.
     expect(canAccessGeneralPrayer(QG79, null, null)).toBe(true);
+  });
+});
+
+describe('canEditGeneralPrayer (audit L2, 17 Dec 2026)', () => {
+  it('a Student leader changes only a general prayer it wrote; other logins are not narrowed', () => {
+    const own = { createdByRole: 'leader', createdByLabel: 'T' };
+    expect(canEditGeneralPrayer(A('leader'), own)).toBe(true);
+    expect(canEditGeneralPrayer(A('leader'), { createdByRole: 'leader', createdByLabel: 'Sample Dummyton' })).toBe(false);
+    expect(canEditGeneralPrayer(A('leader'), { createdByRole: 'admin', createdByLabel: 'T' })).toBe(false);
+    expect(canEditGeneralPrayer(A('quad', { quad: 'g79' }), { createdByRole: 'admin', createdByLabel: 'X' })).toBe(true);
   });
 });

@@ -480,6 +480,11 @@ export function generalPrayerCreatorScope(
  * leader personally created" restriction isn't possible here, since
  * PrayerRequest stores a creator SCOPE, not a creator id.
  */
+/** A Student leader changes only the general prayers it wrote itself (matched on the stored creator role + label: there is no creator id); every other login as before. */
+export function canEditGeneralPrayer(actor: Actor, p: { createdByRole: string; createdByLabel: string }): boolean {
+  return actor.role !== 'leader' || (p.createdByRole === 'leader' && p.createdByLabel === actor.displayName);
+}
+
 export function canAccessGeneralPrayer(
   actor: Actor,
   createdByGrades: number[] | null,

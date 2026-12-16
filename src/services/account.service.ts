@@ -113,7 +113,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
   student?: { leaders: ILeaderRepository; students: IStudentRepository; connections: IConnectionRepository }): AccountService {
   /** The Leader record of a Student leader login: the one already stamped with this student, else the admin's explicit pick (`leaderId`, refused if
    *  stamped with another student), else the ONE active same-name Leader of the same gender with no student, no connected students and no account (stamped).
-   *  Any other same-name case is a 409 LEADER_NAME_TAKEN with { leaderId, connected } only; none at all: a new record (no grades: only the login's quad places it). */
+   *  A Leader with connected students is never bound, picked or not. Any other same-name case is a 409 LEADER_NAME_TAKEN with { leaderId, connected } only; none at all: a new record (no grades: only the login's quad places it). */
   async function leaderForStudent(studentId: string, pick?: string | null): Promise<string> {
     if (!student) throw new BadRequestError('Student leader logins are not available here');
     const st = await student.students.findById(studentId);
@@ -125,14 +125,17 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       mine = all.find((l) => l.id === pick);
       if (!mine) throw new NotFoundError('Leader not found');
       if (mine.studentId) throw new ConflictError('That leader record belongs to another student');
+      if ((await student.connections.findByLeader(mine.id)).length) throw new ConflictError('That leader record has connected students');
     }
     if (!mine) {
-      const same = all.filter((l) => l.active && !l.studentId && matchFold(l.fullName) === name);
+      // A same-name Leader with connected students is someone else's working record: never a candidate (audit L3, 17 Dec 2026).
+      const named = all.filter((l) => l.active && !l.studentId && matchFold(l.fullName) === name);
+      const counts = await Promise.all(named.map((l) => student.connections.findByLeader(l.id)));
+      const same = named.filter((_, i) => !counts[i]!.length);
       if (same.length) {
         const bound = new Set((await users.findAll()).map((u) => u.leaderId));
-        const candidates = await Promise.all(same.map(async (l) => ({ leaderId: l.id, connected: (await student.connections.findByLeader(l.id)).length })));
-        if (same.length > 1 || same[0]!.gender !== st.gender || candidates[0]!.connected > 0 || bound.has(same[0]!.id)) {
-          throw new AppError('LEADER_NAME_TAKEN', 'A leader record with this name already exists.', 409, { candidates });
+        if (same.length > 1 || same[0]!.gender !== st.gender || bound.has(same[0]!.id)) {
+          throw new AppError('LEADER_NAME_TAKEN', 'A leader record with this name already exists.', 409, { candidates: same.map((l) => ({ leaderId: l.id, connected: 0 })) });
         }
         mine = same[0];
       }
