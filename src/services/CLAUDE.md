@@ -6,13 +6,13 @@ All business logic + RBAC; services depend on repo *interfaces* only. **RBAC liv
 
 | Role | Scope | Key capabilities |
 |------|-------|-----------------|
-| `leader` | **Own connected students only** | Junior leader, bound to one `Leader` record via `Actor.leaderId`. Read-only: `student:read` (+sensitive, for call sheets), `leader:read`, `atrisk:read`, `prayer:read`/`prayer:write`. **No** `connection:write`, `leader:write`, `overview:read`, import or admin. Defaults **off** (`ministryConfig.roles.enabled.leader`) — opt in via Youth Setup → Roles. |
+| `leader` | **Own connected students only** (personal details); its quad for summary numbers | Student leader (label; id stays `leader`), bound to one `Leader` record via `Actor.leaderId`, which admin makes from a Student (`leaders.student_id`), plus an optional `quad`. `student:read` (+sensitive, for call sheets), `leader:read`, `atrisk:read`, `prayer:read`/`prayer:write`, `link:use`, `intake:write`, `bus:lift`. Stats only through `assertStats` (quad set; numbers only). **No** `connection:write`, `leader:write`, `overview:read`, `bus:use`, Lifegroup report, import or admin. Defaults **off** (`ministryConfig.roles.enabled.leader`) — opt in via Youth Setup → Roles. |
 | `quad` | Own quad (e.g. Girls Yr 7–9) | Full connection management **within their gender + bracket**: add leaders, connect/disconnect, edit/remove. Sees only same-gender leaders/students. |
 | `oversight` | Ministry-wide, or **one quad** when `quad` is set (quad oversight) | All-quad oversight: all of above + import CSV data. Quad oversight: a quad's reach plus oversight's writes, no import; its quad's DNC phones only per row in `/link/flows` (L1). |
 | `admin` | All + back office | Everything + settings, accounts, year-rollover |
 | `checkin` | Door tablet only (route allowlist `allowCheckin`) | Exactly `link:use`, `intake:write`, `bus:lift`. Admin-created; sign-in on youth nights from 4 pm, token ends at local midnight, no self password change. Detail: `docs/areas/roles-terms.md`. |
 
-Bus: every login (`leader`, `quad`, `oversight`, `admin`) holds `bus:use`, `bus:roster`, `bus:coordinate` and `bus:lift`; there is no coordinator role. `bus:analysis` is oversight + admin.
+Bus: `quad`, `oversight` and `admin` hold `bus:use`, `bus:roster`, `bus:coordinate` and `bus:lift`; `leader` and `checkin` hold `bus:lift` only (`liftOnly`); there is no coordinator role. `bus:analysis` is oversight + admin.
 
 There is always exactly one `admin` account. It cannot be deleted. Oversight/Quad default **on** and Leader defaults **off**; all four are toggled in Youth Setup → Roles (`ministryConfig.roles.enabled`), which is UI-level only — `account.service.ts` does not gate account creation on it.
 

@@ -22,12 +22,12 @@ describe('L4 T8 nav', () => {
       expect(ids, u.role).toEqual(['students']);
     }
   });
-  it('Students sits second (leader: third, after Prayers)', () => {
+  it('Students sits second for every role, the Student leader included', () => {
     for (const u of ROLES) {
       const ids = nav(u)._navItemsBase(u).map((i: any) => i.id);
-      expect(ids.indexOf('students'), u.role).toBe(u.role === 'leader' ? 2 : 1);
+      expect(ids.indexOf('students'), u.role).toBe(1);
     }
-    expect(nav(ROLES[3])._navItemsBase(ROLES[3]).map((i: any) => i.id)).toEqual(['home', 'prayers', 'students', 'birthdays']);
+    expect(nav(ROLES[3])._navItemsBase(ROLES[3]).map((i: any) => i.id)).toEqual(['home', 'students']);
   });
   it('Connect label', () => {
     for (const u of ROLES.slice(0, 3)) {
@@ -64,10 +64,10 @@ describe('L4 T8 nav', () => {
     expect(f.navItems().slice(0, 5).map((i: any) => i.id)).toEqual(['home', 'students', 'trends', 'leaders', 'more']);
     expect(f.moreItems().map((m: any) => m.id)).toEqual(['prayers', 'birthdays']);
   });
-  it('T4: quad oversight, leader and admin navs are unchanged', () => {
+  it('T4: quad oversight, leader and admin navs are unchanged (the Student leader is Home, Students, Check-in)', () => {
     const qo = { id: 'qo', role: 'oversight', quad: 'g79' };
     expect(nav(qo, true)._navItemsBase(qo).map((i: any) => i.id)).toEqual(['home', 'students', 'prayers', 'trends', 'leaders', 'birthdays']);
-    expect(nav(ROLES[3], true)._navItemsBase(ROLES[3]).map((i: any) => i.id)).toEqual(['home', 'prayers', 'students', 'birthdays']);
+    expect(nav(ROLES[3], true)._navItemsBase(ROLES[3]).map((i: any) => i.id)).toEqual(['home', 'students', 'link-checkin']);
     expect(nav(ROLES[0], true)._navItemsBase(ROLES[0]).slice(0, 5).map((i: any) => i.id)).toEqual(['home', 'students', 'prayers', 'leaders', 'admin']);
   });
   it('quad has no Notices in More', () => {
@@ -79,7 +79,7 @@ describe('L4 T8 nav', () => {
     const r = extractFn(html, 'render');
     expect(r).toContain("p==='my-students' || p==='at-risk'");
     expect(r).toContain("p === 'at-risk' ? 'health' : 'mine'");
-    expect(r).toMatch(/S\.user\.role === 'leader' && !\['home','students','prayers'/);
+    expect(r).toMatch(/S\.user\.role === 'leader' && !\['home','students','prayers'/); // the Student leader's page guard (bus and link-groups bounce Home)
     expect(extractFn(html, 'go')).not.toContain('_arNameFilter');
   });
 });

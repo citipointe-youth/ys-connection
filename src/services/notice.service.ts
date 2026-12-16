@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, cohortScoped, isQuadOversight, leaderInScope, receivesNoticePush, seesAll } from './access-control';
+import { assertCan, cohortScoped, isQuadOversight, leaderInScope, quadAlertLogin, receivesNoticePush, seesAll } from './access-control';
 import type { ILeaderRepository, INoticePushRepository, INoticeRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { alertModuleOn } from '../core/module-tree';
 import { NOTICE_QUADS, type Notice } from '../core/entities/notice';
@@ -95,7 +95,7 @@ export function makeNoticeService(
       const since = new Date(now().getTime() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString();
       // ponytail: every row of the last 30 days, filtered in JS; push the recipient filter into SQL past a few thousand rows.
       const all = await repo.findSince(since);
-      const quad = cohortScoped(actor) ? actor.quad : null;
+      const quad = quadAlertLogin(actor, actor.quad ?? '') ? actor.quad : null; // a quad login, quad oversight, or a Student leader with that quad
       // A leader row for a non-junior login: only the leader it names in ?leaderId, and only one in its scope (no ID-check
       // extras, so never another quad's DNC row). Junior leaders: their own leader; the param is ignored.
       let leaderId: string | null = null;

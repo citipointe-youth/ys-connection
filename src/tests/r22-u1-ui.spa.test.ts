@@ -24,7 +24,7 @@ function trends(sessions: string[], noTerm = false) {
     function L(k) { return k; } function esc(x) { return String(x); } function icS() { return ''; }
     function _gradeList() { return []; } function quadLabel(q) { return q; }
     function setTab(t) { _trTab = t; } function html() { return out; }`;
-  return loadFns(['renderTrends', 'colChart', 'trendBadge', 'statCard', 'fmtDay', 'fmtDM', '_fridayLabel'], prelude,
+  return loadFns(['renderTrends', '_trLeaderQuad', '_trendPaths', 'colChart', 'trendBadge', 'statCard', 'fmtDay', 'fmtDM', '_fridayLabel'], prelude,
     ['renderTrends', 'setTab', 'html']);
 }
 

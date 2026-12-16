@@ -62,9 +62,9 @@ describe('B-12 the door login is locked to Check-in (CI-R2, CI-R3)', () => {
     store.yap_door_name = '<b>x';
     expect(f._doorLineHtml()).toContain('&lt;b>x');
   });
-  it('"Check in leaders" and the service Change button are hidden for the door login only', () => {
+  it('"Check in leaders" shows for the door login too (Student leader ruling 3); the service Change button stays hidden for it', () => {
     const d = extractFn(HTML, '_lkPaintDoor');
-    expect(d).toContain("!_lkCapOff('checkIn') && !_isDoor() ?");
+    expect(d).toContain("!_lkCapOff('checkIn') ?");
     expect(d).toContain("${_isDoor() ? '' : `<button type=\"button\" class=\"btn btn-secondary btn-sm\" onclick=\"_lkPickService()\">");
   });
 });

@@ -1,4 +1,4 @@
-import { assertCan, cohortScoped, canAccessStudent } from './access-control';
+import { assertStats, cohortScoped, canAccessStudent } from './access-control';
 import type {
   IStudentRepository,
   ILeaderRepository,
@@ -65,8 +65,8 @@ export function makeOverviewService(
   firstVisitIds: () => Promise<ReadonlySet<string>> = async () => new Set(),
 ): OverviewService {
   return {
-    async getStats(actor) {
-      assertCan(actor, 'overview:read');
+    async getStats(asked) {
+      const actor = assertStats(asked); // a Student leader with a quad is read as a quad login of that quad
       const cacheKey = actorKey(actor);
       const cached = _cache.get(cacheKey);
       if (cached) return cached;

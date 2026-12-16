@@ -37,7 +37,7 @@ import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
 import { canAssignFlow,
-  can, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
+  can, canLifegroupReport, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
 import { groupScopeOf } from '../core/types/enums';
 import {
@@ -388,7 +388,7 @@ const FEATURE_OF: Partial<Record<ActionType, Feature>> = { checkIn: 'checkin', c
   submitReport: 'lifegroupReport', editReport: 'lifegroupReport', completeStep: 'flows',
   addGroupMember: 'lifegroupReport', removeGroupMember: 'lifegroupReport', removeFromFlowStep: 'flows',
   doorSearch: 'checkin', reassignStep: 'flows' }; // rev 22: Reassign in Elvanto. rev 20: any login the door is on for, never admin-only. The intake types: module Intakes; the consent types: the Consents hub (X19, rev 6)
-const usable = (a: Actor, s: AppSettings, f: Feature) => can(a, 'link:use') && modeAllows(a, s.ministryConfig.modules[f]);
+const usable = (a: Actor, s: AppSettings, f: Feature) => can(a, 'link:use') && modeAllows(a, s.ministryConfig.modules[f]) && (f !== 'lifegroupReport' || canLifegroupReport(a)); // Student leader: no lifegroup report
 
 const refused = (id: string, kind: ItemKind, e: AppError): ItemResult => ({ id, kind, outcome: 'refused',
   code: e.code, message: e.message, ...(typeof e.extra?.reason === 'string' ? { reason: e.extra.reason } : {}) });
@@ -777,9 +777,6 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         if (r) Object.assign(tgt, { kind: 'person', id: r.personId, name: fullName(r) });
         else if (pushed) Object.assign(tgt, { kind: 'person', id: pushed.personId, name: `${pushed.firstName ?? ''} ${pushed.lastName ?? ''}`.trim() || null });
         if (!pushed && (!r || !r.active)) throw new BadRequestError('This person is not on the list. Reload.');
-        // CI-9: the door login never checks a leader in or out (a roster leader, or one pushed by name alone from a leaders room).
-        if (isDoor(c.actor) && ((r && r.kind === 'leader') || (pushed && /leader/i.test(svc.rooms.find((x) => x.id === pushed.roomId)?.name ?? ''))))
-          throw new ForbiddenError('Leaders check in on their own phones.');
         // APP-31 (after APP-10): a parent or other adult is never checked in to the youth service; a check-out is
         // still allowed so an existing check-in can be undone.
         if (it.type === 'checkIn' && r!.kind === 'other') throw new BadRequestError('Only youth and leaders can be checked in here.');
@@ -1236,12 +1233,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // CI-7: the door login gets students only (a leader row, or a checked-in leader pushed by name alone, is left out)
       out.people = (doorLogin ? listed.filter((p) => !p.leader) : listed).sort((a, b) => cmp(a.last, b.last) || cmp(a.first, b.first))
         .map((p) => ({ personId: p.personId, name: `${p.first} ${p.last}`.trim(), grade: p.grade, gender: p.gender, leader: p.leader, ...(p.noRoster ? { noRoster: true as const } : {}), ...state(p.personId) }));
-      if (doorLogin) return out;
       const personOf = rosterPersonMatcher(roster, leaders);
       out.leaders = leaders.filter((l) => l.active).sort((a, b) => cmp(a.fullName, b.fullName)).map((l) => {
         const personId = personOf(l);
         return { leaderId: l.id, name: l.fullName, personId,
-          ...(personId ? state(personId) : { checkedIn: false, action: null, mine: false }) };
+          ...(personId ? (doorLogin ? { ...state(personId), action: null, mine: false } : state(personId)) : { checkedIn: false, action: null, mine: false }) }; // the door: name and in-or-not only
       });
       return out;
     },

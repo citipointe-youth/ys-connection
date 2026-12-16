@@ -1,4 +1,4 @@
-import { assertCan, cohortScoped, lifegroupNameVisible, canAccessQuadGroup, canAccessGrade, canAccessGender, canAccessStudent, quadGenderOf, quadGradesOf } from './access-control';
+import { assertStats, cohortScoped, lifegroupNameVisible, canAccessQuadGroup, canAccessGrade, canAccessGender, canAccessStudent, quadGenderOf, quadGradesOf } from './access-control';
 import type {
   IStudentRepository,
   ILifegroupRepository,
@@ -97,8 +97,8 @@ export function makeLifegroupStatsService(
   settingsRepo: ISettingsRepository,
 ): LifegroupStatsService {
   return {
-    async get(actor) {
-      assertCan(actor, 'overview:read');
+    async get(asked) {
+      const actor = assertStats(asked); // a Student leader with a quad is read as a quad login of that quad
       const cacheKey = _actorKey(actor);
       const cached = _cache.get(cacheKey);
       if (cached) return cached;

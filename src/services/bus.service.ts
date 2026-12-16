@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
-import { can, isDoor, canAccessGrade, studentRecordVisible, type Action } from './access-control';
+import { can, isDoor, liftOnly, canAccessGrade, studentRecordVisible, type Action } from './access-control';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 import { currentRunDate, localDay, addDays, isServiceDay, eligibilityOf, capacityOf, nameMatches, normName, tidyName, riderKey, carWarnings, latestRides, RECENT_RIDE_DAYS, retentionCutoff, BUS_LOG_YEARS, suburbOf, suburbOnly, streetOf, phoneMatches, PURGE_DAYS, BUS_CAR_COLOURS } from './bus-logic';
 import { brisbaneToday, effectiveCheckState, serviceDay } from './link-rules';
@@ -335,11 +335,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     if (!c.modules.busConsentForm) throw new ModuleDisabledError('Public consent form');
     return c;
   }
-  /** Route analysis is read-only for every Bus login except a `leader` (the map pins sit on real home addresses; kept for round 2, A-3). */
+  /** Route analysis is read-only for every Bus login (a Student leader holds no bus:use, so gate refuses it). */
   async function gateAnalysisView(ctx: BusCtx): Promise<MinistryConfig> {
-    const c = await gate(ctx, 'bus:use');
-    if (ctx.actor.role === 'leader') throw new ForbiddenError('Route analysis is for leaders with a quad login or above'); // kept for round 2 (A-3: a leader coordinates now)
-    return c;
+    return gate(ctx, 'bus:use');
   }
   /** The suburb-only rider every login gets on the Board (PM-4) (name + suburb; no ids, place or street). */
   function redactRider(r: BusRiderView): BusRiderView {
@@ -725,7 +723,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   async function checkedInTonight(ctx: BusCtx, personId: string): Promise<boolean> {
     if (!ext.link) return false;
     // M-4: the door login's "tonight" is the server's service day, never its phone's clock.
-    const today = isDoor(ctx.actor) ? serviceDay(new Date(), (await cfg()).structure.timeZone) : localDay(ctx.localNow);
+    const today = liftOnly(ctx.actor) ? serviceDay(new Date(), (await cfg()).structure.timeZone) : localDay(ctx.localNow);
     const [services, mirrors] = await Promise.all([ext.link.services(), ext.link.mirrorState()]);
     const mirrorTakenAt = mirrors.find((m) => m.kind === 'services')?.takenAt ?? null;
     for (const svc of services.filter((x) => x.ymd === today)) {
@@ -1771,7 +1769,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     },
     async liftAddress(ctx, q) {
       await gate(ctx, 'bus:lift');
-      const door = isDoor(ctx.actor); // CI-6: the door login reads only a student checked in tonight, by person id
+      const door = liftOnly(ctx.actor); // CI-6: the door login reads only a student checked in tonight, by person id
       if (door && (q.studentId || q.guestId)) throw new ForbiddenError('Check them in first');
       if ([q.personId, q.studentId, q.guestId].filter(Boolean).length !== 1) throw new BadRequestError('Choose one student');
       let personId = q.personId ?? null, studentId = q.studentId ?? null;
@@ -1815,7 +1813,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         const row = night.tonight.find((r) => r.studentId === studentId && !r.notRiding);
         if (!row) throw new BadRequestError('Nothing to undo');
         if (row.addedBy !== await whoLabel(ctx)) { // M-2: the door login gets one answer, so undo never tells it who is riding
-          if (isDoor(ctx.actor)) throw new BadRequestError('Nothing to undo');
+          if (liftOnly(ctx.actor)) throw new BadRequestError('Nothing to undo');
           throw new ForbiddenError('That lift was added by someone else');
         }
         if (row.pinned) throw new BadRequestError('Already moved by hand');
@@ -1835,7 +1833,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const riding = night.tonight.find((r) => r.studentId === studentId && !r.notRiding);
       // CI-5: a recent rider, or anyone checked in tonight (the Request drop home door step). The check-in login meets this
       // fence BEFORE the already-riding early return, so it never learns the car of a student who is not checked in.
-      if ((!riding || isDoor(ctx.actor)) && !night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
+      if ((!riding || liftOnly(ctx.actor)) && !night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
       if (riding) { // a Change address on someone already placed still saves the address for future weeks; the row is not touched
         if (v.newAddress) await resolveAddress({ studentId }, { newAddress: v.newAddress }, run);
         return placedOf(riding);

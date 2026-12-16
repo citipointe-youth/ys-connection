@@ -14,6 +14,7 @@ function toLeader(row: Record<string, unknown>): Leader {
     active: row['active'] as boolean,
     createdByGrade: (row['created_by_grade'] as number | null) ?? null,
     smsTemplate: (row['sms_template'] as string | null) ?? null,
+    studentId: (row['student_id'] as string | null | undefined) ?? null,
     // Column added by 0016; undefined before the migration runs, null = "use my grades".
     viewGrades: (row['view_grades'] as number[] | null | undefined) == null
       ? null
@@ -47,7 +48,7 @@ export class SupabaseLeaderRepository implements ILeaderRepository {
 
   async save(leader: Leader): Promise<Leader> {
     const rows = await this.sql`
-      insert into leaders (id, full_name, gender, grades, active, created_by_grade, sms_template, created_at, updated_at)
+      insert into leaders (id, full_name, gender, grades, active, created_by_grade, sms_template, student_id, created_at, updated_at)
       values (
         ${leader.id},
         ${leader.fullName},
@@ -56,6 +57,7 @@ export class SupabaseLeaderRepository implements ILeaderRepository {
         ${leader.active},
         ${leader.createdByGrade ?? null},
         ${leader.smsTemplate ?? null},
+        ${leader.studentId ?? null},
         ${leader.createdAt},
         ${leader.updatedAt}
       )
@@ -66,6 +68,7 @@ export class SupabaseLeaderRepository implements ILeaderRepository {
         active           = excluded.active,
         created_by_grade = excluded.created_by_grade,
         sms_template     = excluded.sms_template,
+        student_id       = excluded.student_id,
         updated_at       = excluded.updated_at
       returning *
     `;
@@ -85,6 +88,7 @@ export class SupabaseLeaderRepository implements ILeaderRepository {
             active:            l.active,
             created_by_grade:  l.createdByGrade ?? null,
             sms_template:      l.smsTemplate ?? null,
+            student_id:        l.studentId ?? null,
             created_at:        l.createdAt,
             updated_at:        l.updatedAt,
           })),
@@ -96,6 +100,7 @@ export class SupabaseLeaderRepository implements ILeaderRepository {
           active           = excluded.active,
           created_by_grade = excluded.created_by_grade,
           sms_template     = excluded.sms_template,
+          student_id       = excluded.student_id,
           updated_at       = excluded.updated_at
       `;
     }

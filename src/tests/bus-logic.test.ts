@@ -47,9 +47,10 @@ describe('T7 Drop Home Ministry label', () => {
 
 describe('bus RBAC', () => {
   it('matches the spec matrix', () => {
-    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:use'))).toEqual([true, true, true, true]);
-    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:roster'))).toEqual([true, true, true, true]); // PM-1
-    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:coordinate'))).toEqual([true, true, true, true]);
+    // Student leader (2026-12): a leader has bus:lift only (the drop-home request), no Bus screen
+    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:use'))).toEqual([false, true, true, true]);
+    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:roster'))).toEqual([false, true, true, true]); // PM-1
+    expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:coordinate'))).toEqual([false, true, true, true]);
     expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:lift'))).toEqual([true, true, true, true]);
     expect(can(A('checkin'), 'bus:use')).toBe(false); // the check-in login holds bus:lift only
     expect(['leader', 'quad', 'oversight', 'admin'].map((r) => can(A(r), 'bus:analysis'))).toEqual([false, false, true, true]);

@@ -110,7 +110,7 @@ export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
       const eligible = leaderSubs(subs, users, leaders, cfg.structure);
       const logins: EligibleSub[] = subs.flatMap((s) => {
         const u = userById.get(s.userId);
-        return u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') ? [{ ...s, user: u }] : [];
+        return u && u.status === 'active' && receivesAlertKind(u, 'newp') ? [{ ...s, user: u }] : []; // + a Student leader with a quad
       });
       const juniorSubs = juniorLeaderSubs(subs, users, leaders);
       const admins = adminSubs(subs, users);

@@ -32,7 +32,7 @@ describe('CI-3 no ?as= elevation for the checkin role', () => {
   });
   it('control: the same ?as= still elevates a roster-less login that has its own coordinator leader id', async () => {
     const w = await world();
-    const lead = { ...w.ctx('leader', null), actor: { ...w.ctx('leader').actor, leaderId: 'L1' } } as BusCtx;
+    const lead = { ...w.ctx('quad', null), actor: { ...w.ctx('quad').actor, leaderId: 'L1' } } as BusCtx;
     expect(await w.svc.addRider(lead, { studentId: 's1', newAddress: { label: 'Home', address: '1 Sample St', placeId: 'fake:x' } })).toBeTruthy();
   });
   it('over HTTP: GET /bus/run?as=<coordinator> with a checkin token is 403 FORBIDDEN', async () => {

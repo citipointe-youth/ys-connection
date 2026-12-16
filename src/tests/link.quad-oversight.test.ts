@@ -119,14 +119,11 @@ describe('quad oversight on the link', () => {
   });
 });
 
-describe('CI-?4 B pin: a junior leader reports for its own group', () => {
-  it('own group saved; another group refused; lifegroups lists its group as mine', async () => {
+describe('CI-?4 B pin (reversed 2026-12-17): a leader login has no lifegroup report', () => {
+  it('its own group and another group are both refused; the lifegroups list is refused', async () => {
     const { svc } = await setup();
-    expect((await one(svc, JUNIOR, report(G_JB, [P_JB]))).outcome).not.toBe('refused');
-    const r = await one(svc, JUNIOR, report(G_SG, [P_SG]));
-    expect(r.outcome).toBe('refused');
-    expect(JSON.stringify(r)).toContain('This group is not one of yours.');
-    const lg = await svc.lifegroups(JUNIOR, { leaderId: L_JAMES });
-    expect(lg.groups.find((g) => g.groupId === G_JB)).toMatchObject({ mine: true });
+    expect((await one(svc, JUNIOR, report(G_JB, [P_JB]))).outcome).toBe('refused');
+    expect((await one(svc, JUNIOR, report(G_SG, [P_SG]))).outcome).toBe('refused');
+    await expect(svc.lifegroups(JUNIOR, { leaderId: L_JAMES })).rejects.toMatchObject({ statusCode: 404 });
   });
 });

@@ -68,8 +68,8 @@ describe('New youth SPA', () => {
       expect(r.text).not.toMatch(/try again/i);
     }
   });
-  it('junior leaders may open the page', () => {
-    expect(html).toMatch(/\['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups']/); // L4 T8, L5 CI-?4 B
+  it('Student leaders may open the page (no Bus, no Lifegroup report)', () => {
+    expect(html).toMatch(/\['home','students','prayers','birthdays','trends','new-youth','my-students','at-risk','link-checkin']/);
   });
 });
 
@@ -348,9 +348,9 @@ describe('bottom nav order', () => {
     expect(ids(n.bottomNavItems())).toEqual(['home', 'students', 'trends', 'leaders', 'more']);
     expect(ids(n.navItems())).toEqual(['home', 'students', 'trends', 'leaders', 'more']);
   });
-  it('leader: Home | More | Students | Birthdays (Y5: More always, for Change password)', () => {
-    const n = navFns(modeOf('off', 'leader'));
-    expect(ids(n.bottomNavItems())).toEqual(['home', 'more', 'students', 'birthdays']);
+  it('Student leader: Home | Students (no More; New person joins when it is on)', () => {
+    expect(ids(navFns(modeOf('off', 'leader')).bottomNavItems())).toEqual(['home', 'students']);
+    expect(ids(navFns(modeOf('on', 'leader')).bottomNavItems())).toEqual(['home', 'students', 'new-youth']);
   });
   it('the swap keeps each item id, icon, label and mbl as they were', () => {
     const g = navFns(modeOf('off', 'admin')).navItems();
@@ -393,7 +393,8 @@ describe('the More menu (in the Prayers slot)', () => {
     }
   });
   it('Bus on: every role gets More in the Prayers slot, same position', () => {
-    for (const r of ROLES) {
+    expect(ids(navFns(modeOf('off', 'leader', true)).navItems())).not.toContain('more'); // the Student leader has no More
+    for (const r of ROLES.filter((x) => x !== 'leader')) {
       const n = navFns(modeOf('off', r, true));
       const before = ids(navFns(modeOf('off', r)).navItems());
       expect(ids(n.navItems()), r).toEqual(before.map((id) => (id === 'prayers' ? 'more' : id)));
@@ -442,10 +443,11 @@ describe('the More menu (in the Prayers slot)', () => {
   it('More lights up while on any page it lists', () => {
     expect(extractFn(html, '_updateNavActive')).toContain("el.dataset.navPage === 'more' && moreItems().some(m => m.id === cur)");
   });
-  it('New person has no Home tile; the leader Home buttons still show Prayers', () => {
+  it('New person has no Home tile; the Student leader Home tiles show Prayers when on', () => {
     expect(html).not.toContain('_nyHomeTile');
     expect(html).not.toContain('nyPrayersMenu');
-    expect(extractFn(html, 'renderLeaderHome')).toContain("_navItemsBase().filter(i => i.id !== 'home' && (i.id !== 'prayers' || _prayersOn()))");
+    expect(extractFn(html, 'renderLeaderHome')).toContain('_homeTilesRow(u)');
+    expect(extractFn(html, '_homeTilesRow')).toContain("_prayersOn() ? t('prayers'");
   });
 });
 

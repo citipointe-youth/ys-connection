@@ -36,7 +36,7 @@ async function world(o: { aLeaders?: string[]; bLeaders?: string[]; bSeats?: num
   }
   return { f, rec, a, b, ids };
 }
-const ask = (f: Awaited<ReturnType<typeof busFixture>>) => f.svc.suggest(f.ctx('leader', 'L1'));
+const ask = (f: Awaited<ReturnType<typeof busFixture>>) => f.svc.suggest(f.ctx('quad', 'L1'));
 
 describe('Suggest moves (SG-1 to SG-6)', () => {
   it('suggests the far student into the nearby car, with the saving and the nearest student named', async () => {

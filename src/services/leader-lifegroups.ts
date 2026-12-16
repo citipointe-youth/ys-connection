@@ -23,7 +23,7 @@ export function buildLeaderLifegroups(input: {
   rows: LifegroupLeaderAttendance[];
   lifegroups: { id: string; name: string }[];
   /** The visitor pool: every active leader, each with working grades (connected-student grades unioned with Leader.grades). */
-  leaders: { id: string; name: string; gender: string | null; grades: number[] }[];
+  leaders: { id: string; name: string; gender: string | null; grades: number[]; /** Quads a Student leader account was given. */ assigned?: readonly string[] }[];
   /** Quad oversight: the leaders ticked for it are listed too, even outside its quad. */
   ticked?: ReadonlySet<string> | null;
   q: Quad | null;
@@ -79,7 +79,7 @@ export function buildLeaderLifegroups(input: {
     const quadGroups = new Set(lifegroups.filter((g) => byGroup.has(g.id) && lifegroupQuads(g.name, structure).includes(q)).map((g) => g.id));
     const listed = [...byLeader.keys()].filter((lid) => {
       const l = leaderById.get(lid)!;
-      return ticked?.has(lid) || leaderQuads(l, structure).includes(q)
+      return ticked?.has(lid) || leaderQuads(l, structure, l.assigned).includes(q)
         || (normGender(l.gender) === quadGenderOf(q) && byLeader.get(lid)!.some((r) => quadGroups.has(r.lifegroupId)));
     });
     const colSet = new Set(quadGroups);
@@ -98,7 +98,7 @@ export function buildLeaderLifegroups(input: {
     leaders: leaderIds.map((lid): LgLeader => {
       const l = leaderById.get(lid)!, s = stats(lid);
       return {
-        leaderId: lid, name: l.name, groups: leaderQuads(l, structure), visitor: visitorIds.has(lid),
+        leaderId: lid, name: l.name, groups: leaderQuads(l, structure, l.assigned), visitor: visitorIds.has(lid),
         cells: [...s.cellMap.values()].filter((c) => colIds.has(c.lifegroupId)),
         overall: s.overall, missedInARow: s.missedInARow, flagged: s.missedInARow >= 3,
       };

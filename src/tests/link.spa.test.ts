@@ -129,7 +129,7 @@ describe('F1.1 switch and More entries', () => {
     expect(ids('oversight', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('quad', 'on')).toEqual(['link-groups', 'link-flows']); // T4 (7 Dec): a quad login has Check-in in the bar, not More
     expect(ids('grade', 'on')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
-    expect(ids('leader', 'on')).toEqual(['link-checkin', 'link-groups']); // L5 CI-?4 B: a junior leader's Lifegroups
+    expect(ids('leader', 'on')).toEqual(['link-checkin']); // Student leader: no Lifegroup report
     expect(ids('admin', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']);
     expect(ids('grade', 'admin')).toEqual(['link-checkin', 'link-groups', 'link-flows']); // step-6 N-3
     for (const role of ['oversight', 'quad', 'grade', 'leader']) expect(ids(role, 'off')).toEqual([]);
@@ -137,7 +137,7 @@ describe('F1.1 switch and More entries', () => {
     // each entry by its own switch
     expect(ids('grade', 'off', { lifegroupReport: 'on' })).toEqual(['link-groups']);
     expect(ids('grade', 'off', { flows: 'on', checkin: 'on' })).toEqual(['link-checkin', 'link-flows']);
-    expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual(['link-groups']); // L5 CI-?4 B (no Flow steps)
+    expect(ids('leader', 'off', { lifegroupReport: 'on', flows: 'on' })).toEqual([]); // no Lifegroup report, no Flow steps
   });
   it('Youth Setup shows four On/Off switches with plain labels, and the draft keeps all four keys', () => { // L6 AD-?2 A
     expect(html).toContain("`_setupSetModule('${k}', this.checked)`");
@@ -156,7 +156,7 @@ describe('F1.1 switch and More entries', () => {
   });
   it('link pages are routed, and a junior leader may open the door screen only', () => {
     expect(html).toContain("else if (String(p).indexOf('link-') === 0) await renderLink(p);");
-    expect(html).toContain("['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin'"); // L4 T8, L5 CI-?4 B
+    expect(html).toContain("['home','students','prayers','birthdays','trends','new-youth','my-students','at-risk','link-checkin'].includes(p)"); // Student leader: no Bus, no Lifegroup report, Trends and the door screen only
   });
 });
 

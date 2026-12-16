@@ -517,44 +517,38 @@
        "label": "Home"
       },
       {
-       "id": "more",
-       "label": "More"
-      },
-      {
        "id": "students",
        "label": "Students"
       },
       {
-       "id": "birthdays",
-       "label": "Upcoming Birthdays"
+       "id": "link-checkin",
+       "label": "Check-in"
+      },
+      {
+       "id": "new-youth",
+       "label": "New person"
       }
      ],
      "bottomNavItems": [
       "home",
-      "more",
       "students",
-      "birthdays"
+      "link-checkin",
+      "new-youth"
      ],
      "moreItems": [
       "prayers",
       "bus",
-      "link-checkin",
-      "link-groups"
+      "link-checkin"
      ],
      "quickActionItems": []
     },
     "home": {
      "body": [
       "h:Name ·",
-      "go('bus')",
-      "h:busMinistry",
-      "go('link-groups')",
-      "h:smallGroup report",
-      "go('link-checkin')",
-      "h:Check-in",
-      "go('prayers')",
-      "go('students')",
       "go('birthdays')",
+      "h:Birthdays",
+      "go('prayers')",
+      "h:Prayers",
       "#np-night",
       "#home-flows",
       "#home-followup"

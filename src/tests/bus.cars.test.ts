@@ -21,7 +21,7 @@ const STREET = /\b(st|street|rd|road|ave|avenue|ct|court|dr|drive|pde|parade|pl|
 const PHONES = ['0412345678', '0499888777', '412345678', '499888777'];
 const ALLOWED_KEYS = new Set(['cars', 'name', 'colourIndex', 'leaderNames',
   'stops', 'stop', 'grade', 'suburb', 'dropped', 'unassigned']);
-const ROLES = ['admin', 'oversight', 'quad', 'leader'] as const;
+const ROLES = ['admin', 'oversight', 'quad'] as const;
 
 async function world(mode: NewYouthMode) {
   const f = await busFixture();
@@ -72,6 +72,7 @@ describe('GET /bus/run/cars follows the Bus module only (T10), not newYouthForms
       for (const role of ROLES) {
         await expect(w.svc.carsView(roleCtx(role)), `${mode}/${role}`).resolves.toBeTruthy();
       }
+      await expect(w.svc.carsView(roleCtx('leader')), `${mode}/leader`).rejects.toMatchObject({ statusCode: 403 }); // Student leader (2026-12): no Bus screen
     }
   });
   it('Bus off → 404', async () => {
@@ -92,7 +93,7 @@ describe('carsView contents', () => {
   });
   it('cars carry leader names and stops in stop order; unassigned counts riders with no car', async () => {
     const w = await world('on');
-    const v = await w.svc.carsView(roleCtx('leader'));
+    const v = await w.svc.carsView(roleCtx('quad'));
     expect(Object.keys(v).sort()).toEqual(['cars', 'unassigned']);
     expect(v.unassigned).toBe(1);
     const car = v.cars.find((c) => c.name === 'Big Bus')!;
@@ -118,7 +119,7 @@ describe('carsView contents', () => {
     await w.svc.carsView(roleCtx('admin'));
     expect(spy).toHaveBeenCalledTimes(1);
   });
-  const VIEWERS: [string, BusCtx][] = [...ROLES.map((r) => [r, roleCtx(r)] as [string, BusCtx]), ['as= coordinator', roleCtx('leader', 'L1')]];
+  const VIEWERS: [string, BusCtx][] = [...ROLES.map((r) => [r, roleCtx(r)] as [string, BusCtx]), ['as= coordinator', roleCtx('quad', 'L1')]];
   it.each(VIEWERS)('key allow-list + no street, full address or phone anywhere (%s)', async (_n, ctx) => {
     const w = await world('on');
     const v = await w.svc.carsView(ctx);
@@ -136,10 +137,10 @@ describe('carsView contents', () => {
   });
 });
 
-describe('junior-leader redacted run view uses the strict suburb', () => {
+describe('redacted run view uses the strict suburb (quad login; a student leader is refused)', () => {
   it('no digit or street word in any rider address', async () => {
     const w = await world('on');
-    const v = await w.svc.getRun({ actor: { id: 'u-l', role: 'leader', displayName: 'L', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor,
+    const v = await w.svc.getRun({ actor: { id: 'u-l', role: 'quad', displayName: 'L', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor,
       asLeaderId: null, localNow: FRI_7PM });
     expect(v.riders.length).toBe(5);
     for (const r of v.riders) {
@@ -164,8 +165,8 @@ describe('Bus Lock (I11): PATCH, Unassign all, Undo, car off, manual moves', () 
   const carOf = async (f: W, id: string) => (await f.svc.getRun(f.admin)).riders.find((r) => r.id === id)!.runVehicleId;
   it('every login can tick Lock (PM-1); Car setup writes stay open', async () => {
     const f = await setup();
-    await expect(f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: true })).resolves.toBeTruthy();
-    await f.svc.updateRunVehicle(f.ctx('leader'), f.a, { locked: false });
+    await expect(f.svc.updateRunVehicle(f.ctx('quad'), f.a, { locked: true })).resolves.toBeTruthy();
+    await f.svc.updateRunVehicle(f.ctx('quad'), f.a, { locked: false });
     await expect(f.svc.updateRunVehicle(f.ctx('quad'), f.a, { leaderIds: ['L1', 'L2'] })).resolves.toBeTruthy();
     expect(await f.svc.updateRunVehicle(f.ctx('quad', 'L1'), f.a, { locked: true })).toMatchObject({ locked: true });
     expect((await f.svc.getRun(f.admin)).vehicles.find((x) => x.id === f.a)!.locked).toBe(true);

@@ -4,6 +4,7 @@ import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const SRC = loadIndexHtml();
 const HOME = extractFn(SRC, '_renderHomeInner');
+const HERO = extractFn(SRC, '_homeHeroHtml'); // the hero builder: shared by the quad Home and the Student leader Home
 const ST = (grade: number, svc: number) => ({ grade, svcAttended: svc, svcTotal: 4, grpAttended: 0, grpTotal: 0, prevSvcAttended: 0, prevSvcTotal: 0, prevGrpAttended: 0, prevGrpTotal: 0 });
 const TRENDS = { byGrade: [{ grade: 10, averageAttendance: 5 }, { grade: 11, averageAttendance: 7 }, { grade: 12, averageAttendance: 9 }], byQuad: [{ quad: 'senior-girls', averageAttendance: 21 }], ministry: { averageAttendance: 40 } };
 const LG = { overall: { current: { avgPerWeek: 30 }, previous: { avgPerWeek: 20 } }, byGrade: [
@@ -15,14 +16,14 @@ function nums() {
 describe('L4 T11 calm Home', () => {
   it('flat hero, Trends icon-only, grade control inside the hero', () => {
     expect(HOME).not.toContain('linear-gradient(150deg');
-    expect(HOME).toContain('<div class="hero">');
+    expect(HERO).toContain('<div class="hero">'); expect(HOME).toContain('_homeHeroHtml(');
     // L3-10: the name shows only for a quad-scoped login, behind _quadOf( (42240976 removed it for everyone).
-    expect(HOME.split('u.displayName')).toHaveLength(2);
-    expect(HOME).toContain('const heroName = quad ? `<div');
-    expect(HOME).toContain("${esc(u.displayName)}</div>` : '';");
-    expect(HOME).toMatch(/onclick="go\('trends'\)"[^>]*>Trends ›<\/button>/); // T1: text button beside Prev term
-    const hero = HOME.slice(HOME.indexOf('<div class="hero">'), HOME.indexOf('/*NEWP-HOOK*/'));
-    expect(HOME).toContain("const gsb = _gsBar('home');"); expect(hero).toContain('gsb'); // L3-10: the call moved above the hero so the name can share its row
+    expect(HERO.split('u.displayName')).toHaveLength(2);
+    expect(HERO).toContain('const heroName = quad ? `<div');
+    expect(HERO).toContain("${esc(u.displayName)}</div>` : '';");
+    expect(HERO).toMatch(/onclick="go\('trends'\)"[^>]*>Trends ›<\/button>/); // T1: text button beside Prev term
+    const hero = HERO;
+    expect(HERO).toContain("const gsb = _gsBar('home');"); expect(hero).toContain('gsb'); // L3-10: the call moved above the hero so the name can share its row
   });
   it('L3-10: the hero row holds the name (ellipsis) then the chips; no name when the login is not quad-scoped', () => {
     const f = loadFns(['_quadOf'], 'var S = { user: null };');
@@ -32,7 +33,7 @@ describe('L4 T11 calm Home', () => {
     expect(name({ role: 'oversight', quad: null, displayName: 'Sample Dummyton' })).toBe('');
     expect(name({ role: 'admin', quad: null, displayName: 'Sample Dummyton' })).toBe('');
     expect(name({ role: 'leader', displayName: 'Sample Dummyton' })).toBe('');
-    const hero = HOME.slice(HOME.indexOf('const gsb = _gsBar'), HOME.indexOf('body += `<table'));
+    const hero = HERO.slice(HERO.indexOf('const gsb = _gsBar'), HERO.indexOf('body += `<table'));
     for (const css of ['margin:0 0 var(--s2)', 'min-width:0', 'flex:1 1 0', 'flex:none', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
     expect(hero.indexOf('${heroName}')).toBeLessThan(hero.indexOf('${gsb}')); // name first, chips after (operator 8 Dec)
     expect(hero).not.toContain('text-align:right');
@@ -41,7 +42,7 @@ describe('L4 T11 calm Home', () => {
   });
   it('slot under hero, then the attention line', () => {
     const i = HOME.indexOf('/*NEWP-HOOK*/');
-    expect(HOME.indexOf('<div class="hero">')).toBeLessThan(i);
+    expect(HOME.indexOf('_homeHeroHtml(')).toBeLessThan(i);
     expect(HOME.slice(i, i + 100)).toContain('_busNewPeopleCard()'); // L5 T1: the np-slot div sits first on this line
     expect(i).toBeLessThan(HOME.indexOf('_attnSlot('));
     expect(i).toBeLessThan(HOME.indexOf("const followup"));

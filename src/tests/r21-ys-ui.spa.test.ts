@@ -84,12 +84,13 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
     l.n.openMore();
     expect(l.shown()).toContain('showChangeOwnPassword()');
   });
-  it('every login can reach Change password: a junior leader by More, the rest by Setup in the bottom bar', () => {
+  it('every login can reach Change password: a Student leader by its role badge sheet (no More), the rest by Setup in the bottom bar', () => {
     expect(extractFn(HTML, 'renderConnectView')).toContain('onclick="showChangeOwnPassword()"');
     for (const r of ['admin', 'oversight', 'quad']) {
       for (const modules of [{}, { prayers: false }, { busMinistry: true }]) expect(ids(nav(r, modules).n.bottomNavItems()), r).toContain('leaders');
     }
-    for (const modules of [{}, { prayers: false }]) expect(ids(nav('leader', modules).n.bottomNavItems())).toContain('more');
+    for (const modules of [{}, { prayers: false }]) expect(ids(nav('leader', modules).n.bottomNavItems())).not.toContain('more');
+    expect(extractFn(HTML, 'showScopeInfo')).toContain('showChangeOwnPassword()');
   });
   it('one extra screen, Prayers off: that screen is the tab (Check-in was wrongly New person)', () => {
     const cases: [any, string, string][] = [

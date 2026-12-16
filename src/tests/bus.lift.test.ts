@@ -493,15 +493,30 @@ describe('S3 GET /bus/lift address read', () => {
       checkedIn: [{ personId: 'p1', roomId: 'r1' }] }] as never, { takenAt: '2026-10-09T09:00:00.000Z', consoleId: 'c1' });
     expect(await w.svc.liftAddress(w.door, { personId: 'p1' })).toMatchObject({ checkedIn: true });
   });
-  it('a leader login reads any student by studentId (PM-3); checkedIn reflects tonight', async () => {
+  it('a quad login reads any student by studentId (PM-3), a leader only by person id; checkedIn reflects tonight', async () => {
     const w = await aw();
     await w.addr('a1', 's1', '2026-10-01T00:00:00.000Z');
     await w.services(['p1']);
-    const jr: BusCtx = { actor: { id: 'u-jr', role: 'leader', displayName: 'JR', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor, asLeaderId: null, localNow: FRI_7PM };
+    // Student leader (2026-12): a leader is lift-only like the door, so by studentId it is refused (by person id it works)
+    const sl: BusCtx = { actor: { id: 'u-sl', role: 'leader', displayName: 'SL', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor, asLeaderId: null, localNow: FRI_7PM };
+    await expect(w.svc.liftAddress(sl, { studentId: 's1' })).rejects.toMatchObject({ statusCode: 403 });
+    expect(await w.svc.liftAddress(sl, { personId: 'p1' })).toMatchObject({ address: { id: 'a1' }, checkedIn: true });
+    const jr: BusCtx = { actor: { id: 'u-jr', role: 'quad', displayName: 'JR', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor, asLeaderId: null, localNow: FRI_7PM };
     expect(await w.svc.liftAddress(jr, { studentId: 's1' })).toMatchObject({ address: { id: 'a1' }, checkedIn: true });
     expect((await w.svc.liftAddress(jr, { studentId: 's2' })).checkedIn).toBe(false);
     await expect(w.svc.liftAddress(jr, {})).rejects.toMatchObject({ statusCode: 400 });
     await expect(w.svc.liftAddress(jr, { studentId: 'nope' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('student leader (lift-only): reads a student checked in tonight (the request itself is the gate test above) and sees no more than the check-in login does', async () => {
+    const w = await aw();
+    await w.addr('a1', 's1', '2026-10-01T00:00:00.000Z');
+    await w.services(['p1']);
+    const sl: BusCtx = { actor: { id: 'u-sl', role: 'leader', displayName: 'SL', grade: null, quad: null, leaderId: 'L3' } as unknown as Actor, asLeaderId: null, localNow: FRI_7PM };
+    const asLeader = await w.svc.liftAddress(sl, { personId: 'p1' });
+    expect(asLeader).toEqual(await w.svc.liftAddress(w.door, { personId: 'p1' })); // same reply as the door
+    expect(Object.keys(asLeader).sort()).toEqual(['address', 'checkedIn', 'gender', 'grade', 'name']);
+    expect(Object.keys(asLeader.address!).sort()).toEqual(['address', 'id', 'label', 'placeId']); // no phone, no parent, no student id
+    await expect(w.svc.liftAddress(sl, { personId: 'p2' })).rejects.toMatchObject({ statusCode: 403 });
   });
   it('the route: no id returns { personIds } (also for a checkin login); with an id it returns the address', async () => {
     const w = await aw();

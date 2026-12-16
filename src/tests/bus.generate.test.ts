@@ -277,7 +277,7 @@ describe('generate', () => {
     await f.rider('s1');
     await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 400, message: 'Turn on at least one car in Car setup' });
     await f.car('Van', 8, ['L1', 'L2']);
-    await expect(f.svc.generate(f.ctx('leader'), { mode: 'all' })).resolves.toBeTruthy();
+    await expect(f.svc.generate(f.ctx('quad'), { mode: 'all' })).resolves.toBeTruthy();
     await expect(f.svc.generate(f.ctx('quad'), { mode: 'all' })).resolves.toBeTruthy();
   });
 
