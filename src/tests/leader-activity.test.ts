@@ -69,6 +69,10 @@ describe('leader activity', () => {
     expect(r.leaders.map((l) => l.picked)).toEqual([false, true]);
     expect(r.loose).toEqual([]);
   });
+  it('a leader phone the admin once signed in on still counts', async () => {
+    const admin = login('adm', 'admin', { loginDevices: [dev('p1', 20, { iam: null })] });
+    expect((await run({ users: [admin, ...phone({}, 2)] })).leaders[0]).toMatchObject({ picked: true, last: ago(2) });
+  });
   it('loose phones drop off after 60 days; the reply carries no phone id or push address', async () => {
     const r = await run({ users: [login('jg', 'quad', { loginDevices: [dev('old-id', 61, { iam: null }), dev('new-id', 3, { iam: null }), dev('mine-id', 2, { iam: 'L1' })] })], subs: [sub('jg', 'L1')] });
     expect(r.loose).toHaveLength(1);
