@@ -486,7 +486,7 @@ describe('review A: a flows push that misses the person (M5)', () => {
       await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: to, assignedBy: 'admin' });
       await s.svc.settlePicks(); // the hand change runs it (link.assignFlow)
       for (const step of [null, STEP1, null, STEP1]) { await s.flow(step); await s.svc.settlePicks(); }
-      expect(await s.assignee()).toEqual([]);
+      expect(await s.assignee()).toEqual(to ? [to] : []); // the hand choice comes back; a clear stays clear
     }
   });
   it('an assignment made by hand before the carry-over keeps the old pick out after a missed push too', async () => {
@@ -495,7 +495,7 @@ describe('review A: a flows push that misses the person (M5)', () => {
     await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: 'L2', assignedBy: 'admin' });
     vi.spyOn(s.link, 'flowAssignments').mockResolvedValueOnce([{ flowId: FLOW, personId: P, leaderId: 'L2', assignedBy: 'admin', assignedAt: BNE(SAT, '09:00').toISOString() }]);
     for (const step of [STEP1, null, STEP1]) { await s.flow(step); await s.svc.settlePicks(); }
-    expect(await s.assignee()).toEqual([]);
+    expect(await s.assignee()).toEqual(['L2']); // the pick moved to the hand choice, so that is who comes back
   });
   it('a person who left the flow long after the pick does not bring it back when they join again', async () => {
     const s = await matchedPick();
@@ -624,6 +624,52 @@ describe('a sweep that meets another write', () => {
     vi.spyOn(s.leaders, 'findById').mockImplementationOnce(async (i: string) => {
       await s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId: 'L2', assignedBy: 'x' }); return find(i); });
     await s.svc.settlePicks(); await s.svc.settlePicks();
+    expect(await s.assignee()).toEqual(['L2']);
+  });
+});
+
+describe('a flow moved to another leader (ruling 16 Dec 2026): whoever has the flow is connected', () => {
+  const move = (s: Awaited<ReturnType<typeof matchedPick>>, leaderId: string | null) => s.link.setFlowAssign({ flowId: FLOW, personId: P, leaderId, assignedBy: 'admin' });
+  const carried = async () => { const s = await matchedPick(); await s.flow(STEP1); await s.svc.settlePicks(); return s; };
+  it('the second service connects the new leader, not the one first picked', async () => {
+    const s = await carried();
+    await move(s, 'L2'); await s.svc.settlePicks();
+    expect(await s.live()).toEqual(['L2']);
+    await s.attend(NEXT); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual(['L2']);
+    expect(await s.assignee()).toEqual(['L2']);
+  });
+  it('moved twice, or cleared and given again: the last one', async () => {
+    const s = await carried();
+    for (const to of ['L2', null, 'L1', 'L2']) { await move(s, to); await s.svc.settlePicks(); }
+    await s.attend(NEXT); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual(['L2']);
+  });
+  it('moved in the same sweep as the second service: the new leader at once', async () => {
+    const s = await carried();
+    await move(s, 'L2'); await s.attend(NEXT); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual(['L2']);
+  });
+  it('moved after the 30 days the pick is kept open for', async () => {
+    const s = await carried();
+    s.at('2027-01-29', '09:00');
+    await move(s, 'L2'); await s.svc.settlePicks();
+    await s.attend('2027-01-29'); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual(['L2']);
+  });
+  it('cleared, or given to a leader of another quad: the leader first picked', async () => {
+    for (const to of [null, 'LB']) {
+      const s = await carried();
+      await move(s, to); await s.svc.settlePicks();
+      await s.attend(NEXT); await s.svc.settlePicks();
+      expect(await s.pairs()).toEqual(['L1']);
+    }
+  });
+  it('a connection already made stays when the flow moves later', async () => {
+    const s = await carried();
+    await s.attend(NEXT); await s.svc.settlePicks();
+    await move(s, 'L2'); await s.svc.settlePicks(); await s.svc.settlePicks();
+    expect(await s.pairs()).toEqual(['L1']);
     expect(await s.assignee()).toEqual(['L2']);
   });
 });

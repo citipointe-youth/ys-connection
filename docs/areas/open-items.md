@@ -28,6 +28,7 @@ this commit).
 - My flow people is hidden only Friday 8 pm to midnight, where Overdue takes its place.
 - Any login that can see a flow row may change its assignee (app only, own scope).
 - A pick also connects the leader, and the person shows in Health and Connection, only after a second service.
+- If the flow is moved to another leader before that second service, whoever has the flow is connected, not the leader first picked.
 - The picked leader gets one push, after the next Friday cut-off and once the person is past the consent step.
 - No extra warning when a picked leader has no notifications.
 
