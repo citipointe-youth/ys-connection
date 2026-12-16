@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { generateId } from '../utils/id';
-import { assertCan, canAccessStudent, canAccessGeneralPrayer, generalPrayerCreatorScope,
+import { assertCan, canAccessStudent, canAccessGeneralPrayer, canEditGeneralPrayer, generalPrayerCreatorScope,
   type StructureScope } from './access-control';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import type { IPrayerRepository, IStudentRepository, ISettingsRepository,
@@ -92,7 +92,7 @@ export function makePrayerService(
       // oversight's) — a stricter "only the ones THEY created" write restriction
       // isn't possible here since PrayerRequest stores a creator SCOPE, not a
       // creator id.
-      if (!canAccessGeneralPrayer(actor, p.createdByGrades, p.createdByGender, structure)) {
+      if (!canAccessGeneralPrayer(actor, p.createdByGrades, p.createdByGender, structure) || !canEditGeneralPrayer(actor, p)) {
         throw new ForbiddenError('Access denied to this prayer');
       }
     } else {

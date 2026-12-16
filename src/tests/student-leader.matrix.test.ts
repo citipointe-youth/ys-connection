@@ -297,18 +297,16 @@ describe('accounts', () => {
     await svc.toggleStatus(adminActor(), b.id);
     expect((await leaders.findById(b.leaderId!))!.active).toBe(false);
   });
-  it('S3: an adult Leader with connected students and the same name is refused 409 LEADER_NAME_TAKEN, not stamped; a confirm with leaderId binds it', async () => {
+  it('an adult Leader with connected students and the same name is never bound: a new record is made, and an explicit leaderId for it is refused', async () => {
     await addLeader('L-bea', 'Bea Dummyton', 'female');
     await conns.save({ id: 'c-bea', studentId: AMY.id, leaderId: 'L-bea', assignedByRole: 'admin', createdAt: T });
     const svc = make();
-    const e = await err(svc.create(adminActor(), body({ studentId: BEA.id })));
-    expect(e).toMatchObject({ statusCode: 409, code: 'LEADER_NAME_TAKEN', extra: { candidates: [{ leaderId: 'L-bea', connected: 1 }] } });
-    expect(JSON.stringify(e!.extra)).not.toContain('Bea');
-    expect((await leaders.findById('L-bea'))!.studentId).toBeFalsy();
+    expect((await err(svc.create(adminActor(), body({ studentId: BEA.id, leaderId: 'L-bea' }))))?.statusCode).toBe(409);
     expect(await users.findAll()).toHaveLength(0);
-    const u = await svc.create(adminActor(), body({ studentId: BEA.id, leaderId: 'L-bea' }));
-    expect(u.leaderId).toBe('L-bea');
-    expect(await leaders.findById('L-bea')).toMatchObject({ studentId: BEA.id });
+    const u = await svc.create(adminActor(), body({ studentId: BEA.id }));
+    expect(u.leaderId).not.toBe('L-bea');
+    expect((await leaders.findById('L-bea'))!.studentId).toBeFalsy();
+    expect(await leaders.findById(u.leaderId!)).toMatchObject({ studentId: BEA.id });
   });
   it('S3: two same-name candidates, a candidate with an account, or a gender mismatch all refuse; update refuses the same way', async () => {
     await addLeader('L-1', 'Bea Dummyton', 'female'); await addLeader('L-2', 'Bea Dummyton', 'female');
