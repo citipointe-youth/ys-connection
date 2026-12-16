@@ -150,6 +150,15 @@ describe('AuthService.login — device tracking', () => {
     expect(saved?.loginDevices ?? []).toHaveLength(0);
   });
 
+  it('keeps what the phone said; a pick made under another login is nobody; a bad value never blocks sign-in; none of it is sent back', async () => {
+    const { users, auth } = await seedUser(false);
+    const go = async (x: object) => { const r = await auth.login({ email: 'oversight', password: 'correcthorse1', deviceId: 'dev-A', deviceLabel: 'iPhone', ...x });
+      expect(r.user).not.toHaveProperty('loginDevices'); return (await users.findById('u-1'))!.loginDevices![0]!; };
+    expect(await go({ iam: 'L1', iamOf: 'u-1', notif: 'denied', home: true })).toMatchObject({ iam: 'L1', notif: 'denied', home: true });
+    expect((await go({ iam: 'L1', iamOf: 'u-2' })).iam).toBeNull();
+    expect(await go({ iam: 5, notif: 'maybe', home: 'x' })).not.toHaveProperty('notif');
+  }, 15000);
+
   it('recordDevice caps the list at MAX_LOGIN_DEVICES, dropping the least recently seen', () => {
     let list: LoginDevice[] | undefined;
     for (let i = 0; i < MAX_LOGIN_DEVICES + 2; i++) list = recordDevice(list, `d${i}`, 'x', new Date(1000 * i).toISOString());

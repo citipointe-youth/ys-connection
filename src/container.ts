@@ -100,6 +100,7 @@ import { makeImportService, groupIdsByName, type ImportService } from './service
 import { makeSettingsService, type SettingsService } from './services/settings.service';
 import { makeAccountService, type AccountService } from './services/account.service';
 import { makeAdminService, type AdminService } from './services/admin.service';
+import { makeLeaderActivityService, type LeaderActivityService } from './services/leader-activity.service';
 import { makeTrendsService, type TrendsService } from './services/trends.service';
 import { makeLifegroupStatsService, type LifegroupStatsService } from './services/lifegroup-stats.service';
 import { makeConnectionAuditService, type ConnectionAuditService } from './services/connection-audit.service';
@@ -175,6 +176,8 @@ export interface Services {
   settings: SettingsService;
   account: AccountService;
   admin: AdminService;
+  /** Login activity > Leaders (GET /admin/leader-activity). */
+  leaderActivity: LeaderActivityService;
   connectionAudit: ConnectionAuditService;
   bus: BusService;
   newYouth: NewYouthService;
@@ -438,6 +441,7 @@ export async function buildContainer(): Promise<Container> {
   const services: Services = {
     auth, student, leader, prayer, notice, idCheck, connection, followup, overview, atRisk, trends, lifegroupStats,
     importService, settings: settingsSvc, account, admin, connectionAudit,
+    leaderActivity: makeLeaderActivityService({ users, leaders, students, connections, settings, link, subs: noticePush }),
     bus: busSvc,
     newYouth,
     newPeople,

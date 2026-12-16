@@ -8,7 +8,9 @@ import type { UserRole, Grade, Quad } from '../types/enums';
 export const MAX_LOGIN_HISTORY = 15;
 
 /** How many distinct devices are remembered per account (most recently seen first). */
-export const MAX_LOGIN_DEVICES = 10;
+export const MAX_LOGIN_DEVICES = 40; // a shared Junior/Senior login is used by many phones
+/** A phone not seen for this long is dropped at the account's next sign-in (as link_log, 400 days). */
+export const LOGIN_DEVICE_KEEP_MS = 400 * 86_400_000;
 
 export interface LoginDevice {
   id: string;
@@ -16,6 +18,13 @@ export interface LoginDevice {
   first: ISODateString;
   last: ISODateString;
   count: number;
+  // What the phone said about itself at its last sign-in (Login activity > Leaders). Absent = an older app version.
+  /** The leader picked at "I am" for this login; null = nobody picked. Self-declared, not proof. */
+  iam?: ID | null;
+  /** The browser's notification permission; 'none' = this browser can't show alerts. */
+  notif?: 'granted' | 'denied' | 'default' | 'none';
+  /** iPhone/iPad only: opened from the Home Screen. */
+  home?: boolean;
 }
 
 export interface User {

@@ -47,3 +47,11 @@ Both fields are encrypted at rest with AES-256-GCM (`src/utils/field-crypto.ts`,
 - `sync.service` `push()` answers `applied:false` plus an Error log row when `takenAt` is over 5 min ahead of the server (`push-future-time`, any kind) or a roster is under half of 20+ active rows (`push-roster-shrink`). Over 5 DNC flags lifted by one roster: those rows keep their old flag, the rest applies (`push-dnc-held`). There is no override: a held flag or a real shrink that large needs a hand fix in the database.
 - A `consoleId` with no `link_console` row logs `link-new-console` (claim and push), log only. A wrong `/sync` token logs `sync-bad-token`, code and route only.
 - LC-04: `rowsToCsv` stays raw, because the Excel imports and `prayers.csv` round-trip through it. The formula guard lives in the export (`caCsvRows`). `prayers.csv` has none.
+
+## Login activity > Leaders (16 Dec 2026, layout A; admin only)
+
+- `GET /admin/leader-activity` (`leader-activity.service.ts`): active leaders **with current students** (operator default, easy to widen), grouped by quad, problems first. No migration.
+- Each sign-in adds three facts to that phone's `users.login_devices` entry: `iam` (picked leader; a pick made under another login counts as nobody), `notif` (notification permission), `home` (iPhone/iPad opened from the Home Screen). A bad value is dropped and never blocks a sign-in. Kept: 40 phones per login, 400 days.
+- The current pick = the newer of the sign-in value and the last `identity` row in `link_log`. A phone counts under the login it used last. A phone the admin account has used is left out of other logins (Preview).
+- Alerts "On" uses the sender's own checks (`leaderSubs`, `juniorLeaderSubs` in `alert-run.service.ts`). The reason for "not on" is as fresh as the phone's last sign-in (a sign-in lasts 12 h).
+- The sign-in and `/auth/me` replies no longer carry `loginDevices` for any role. The Leaders reply has no phone id and no push address. A pick is self-declared, not proof of who used the app.

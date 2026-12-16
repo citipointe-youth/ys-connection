@@ -583,6 +583,14 @@ describe('Error log routes (memory, seeded)', () => {
     expect((await call('POST', '/admin/reconcile/resend', tokens['admin'], body)).status).toBe(400);
   });
 
+  it('GET /admin/leader-activity is admin only', async () => {
+    expect((await call('GET', '/admin/leader-activity')).status).toBe(401);
+    expect((await call('GET', '/admin/leader-activity', tokens['juniorgirls'])).status).toBe(403);
+    const r = await call('GET', '/admin/leader-activity', tokens['admin']);
+    expect(r.status).toBe(200);
+    expect(await j(r)).toMatchObject({ leaders: expect.any(Array), loose: expect.any(Array) });
+  });
+
   it('a grade login may report but not read, flag or delete', async () => {
     expect((await call('POST', '/admin/errors/client', tokens['juniorgirls'], { kind: 'js', code: 'TypeError', route: 'line 1:1' })).status).toBe(200);
     for (const [m, p] of [['GET', '/admin/errors'], ['DELETE', '/admin/errors'], ['PATCH', '/admin/errors/x'], ['DELETE', '/admin/errors/x']] as const) {

@@ -3,7 +3,7 @@ import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypt
 import { verifyPassword } from '../utils/crypto';
 import type { IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { Actor, User, SafeUser } from '../core/entities/user';
-import { MAX_LOGIN_HISTORY, MAX_LOGIN_DEVICES } from '../core/entities/user';
+import { MAX_LOGIN_HISTORY, MAX_LOGIN_DEVICES, LOGIN_DEVICE_KEEP_MS } from '../core/entities/user';
 import type { LoginDevice } from '../core/entities/user';
 import { USER_ROLES, type Grade, type Quad } from '../core/types/enums';
 import { AppError, UnauthorizedError, SetupIncompleteError } from '../core/errors/app-error';
@@ -106,8 +106,9 @@ export function toActor(user: User): Actor {
 
 export function toSafeUser(user: User): SafeUser {
   const { passwordHash: _pw, ...safe } = user;
-  // the shared door login must not hand every door phone's device ids and sign-in times to whoever holds it
-  if (isDoor(user)) { delete safe.loginDevices; delete safe.loginHistory; }
+  // A shared login must not hand every other phone's id, picked leader and alert state to whoever signs in.
+  delete safe.loginDevices;
+  if (isDoor(user)) delete safe.loginHistory;
   return safe as SafeUser;
 }
 
@@ -135,12 +136,15 @@ export function recordDevice(
   id: string,
   label: string,
   nowIso: string,
+  said: Pick<LoginDevice, 'iam' | 'notif' | 'home'> = {},
 ): LoginDevice[] {
-  const list = devices ?? [];
+  const cutoff = Date.parse(nowIso) - LOGIN_DEVICE_KEEP_MS;
+  const list = (devices ?? []).filter((d) => !(Date.parse(d.last) < cutoff));
   const existing = list.find((d) => d.id === id);
+  // `said` replaces the last report whole, so an old answer never outlives the sign-in it came from.
   const updated: LoginDevice = existing
-    ? { ...existing, label: label || existing.label, last: nowIso, count: existing.count + 1 }
-    : { id, label, first: nowIso, last: nowIso, count: 1 };
+    ? { id, label: label || existing.label, first: existing.first, last: nowIso, count: existing.count + 1, ...said }
+    : { id, label, first: nowIso, last: nowIso, count: 1, ...said };
   return [updated, ...list.filter((d) => d.id !== id)].slice(0, MAX_LOGIN_DEVICES);
 }
 
@@ -177,7 +181,7 @@ export function makeAuthService(users: IUserRepository,
       const parsed = LoginInputSchema.safeParse(input);
       if (!parsed.success) throw new UnauthorizedError(LOGIN_ERROR);
 
-      const { email, password, deviceId, deviceLabel } = parsed.data;
+      const { email, password, deviceId, deviceLabel, iam, iamOf, notif, home } = parsed.data;
       const user = await users.findByEmail(email);
       if (!usable(user) || !user.passwordHash) throw new UnauthorizedError(LOGIN_ERROR);
 
@@ -209,7 +213,10 @@ export function makeAuthService(users: IUserRepository,
       try {
         const nowIso = new Date().toISOString();
         const history = [nowIso, ...(fresh.loginHistory ?? [])].slice(0, MAX_LOGIN_HISTORY);
-        const devices = deviceId ? recordDevice(fresh.loginDevices, deviceId, deviceLabel ?? '', nowIso) : fresh.loginDevices;
+        // A pick made under another login is cleared by the phone on this sign-in (_iamNewLogin), so it counts as nobody.
+        const said = { ...(iam !== undefined ? { iam: iamOf && iamOf !== fresh.id ? null : iam } : {}),
+          ...(notif ? { notif } : {}), ...(home !== undefined ? { home } : {}) };
+        const devices = deviceId ? recordDevice(fresh.loginDevices, deviceId, deviceLabel ?? '', nowIso, said) : fresh.loginDevices;
         await users.save({ ...fresh, loginHistory: history, loginDevices: devices });
       } catch {
         // Never let a tracking failure block a successful login.
