@@ -46,10 +46,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
     'atrisk:read',
     'prayer:read',
     'prayer:write',
-    'bus:use',
-    'bus:lift',
-    'bus:roster',      // PM-1: every login has every Bus operational permission
-    'bus:coordinate',
+    'bus:lift',        // Student leader (2026-12): no Bus screen or roster; only the door's "Lift home tonight?"
     'intake:write',
     'link:use',
   ]),
@@ -158,6 +155,27 @@ export function isQuadOversight(a: RoleQuad): boolean {
 export function cohortScoped(a: RoleQuad): boolean {
   return a.role === 'quad' || isQuadOversight(a);
 }
+/** Student leader login (role `leader` with a quad): its quad's numbers and alerts, nothing more. A leader with no quad stays a plain leader. */
+const hasLeaderQuad = (a: RoleQuad): boolean => a.role === 'leader' && !!a.quad;
+/** The stats screens (overview, trends, lifegroup stats): overview:read holders as they are; a Student leader with a quad as a quad login
+ *  of that quad (the returned copy is what the service scopes by); anyone else 403. */
+export function assertStats(actor: Actor): Actor {
+  if (can(actor, 'overview:read')) return actor;
+  if (hasLeaderQuad(actor)) return { ...actor, role: 'quad', gender: quadGenderOf(actor.quad) };
+  throw new ForbiddenError(`Role '${actor.role}' cannot perform 'overview:read'`);
+}
+/** Holds the drop-home request and nothing else of Bus (the door and the Student leader). */
+export const liftOnly = (a: Actor): boolean => can(a, 'bus:lift') && !can(a, 'bus:use');
+/** The lifegroup report (Elvanto link) is not for a Student leader. */
+export const canLifegroupReport = (a: Actor): boolean => a.role !== 'leader';
+/** Gets the alerts of quad `q`: a quad login, quad oversight, or a Student leader with that quad. */
+export const quadAlertLogin = (u: RoleQuad, q: string): boolean => (cohortScoped(u) || hasLeaderQuad(u)) && u.quad === q;
+/** Leaders Discipleship: the quad(s) an admin gave each Student leader account (leaderId -> quads). */
+export function assignedQuadsByLeader(users: readonly { role: UserRole; status: string; leaderId?: string | null; quad?: string | null }[]): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const u of users) if (u.status === 'active' && hasLeaderQuad(u) && u.leaderId) m.set(u.leaderId, [...(m.get(u.leaderId) ?? []), u.quad!]);
+  return m;
+}
 /** L1: the active quad oversight login(s) of a quad (L5's nudge and recipients). */
 export function quadOversightLogins<U extends { role: UserRole; quad?: string | null; status: string }>(users: U[], quad: string): U[] {
   return users.filter((u) => u.status === 'active' && u.role === 'oversight' && u.quad === quad);
@@ -174,9 +192,10 @@ export function isIdCheckTickTarget(u: { role: UserRole; status: string }): bool
   return u.status === 'active' && (u.role === 'oversight' || u.role === 'admin');
 }
 
-/** L1: a junior leader receives only newp_assign and newp_follow (a new person given to them); notice:alerts holders any kind. */
+/** L1: a junior leader receives only newp_assign and newp_follow (a new person given to them); notice:alerts holders any kind.
+ *  A Student leader with a quad also gets 'newp' (a new person in its quad). */
 export function receivesAlertKind(u: { role: UserRole; quad?: string | null }, kind: string): boolean {
-  if (u.role === 'leader') return kind === 'newp_assign' || kind === 'newp_follow';
+  if (u.role === 'leader') return kind === 'newp_assign' || kind === 'newp_follow' || (kind === 'newp' && hasLeaderQuad(u));
   return can(u as unknown as Actor, 'notice:alerts');
 }
 
@@ -184,7 +203,7 @@ export function receivesAlertKind(u: { role: UserRole; quad?: string | null }, k
 export function receivesNoticePush(u: { role: UserRole; quad?: string | null; status: string }, recipients: readonly string[]): boolean {
   if (u.status !== 'active') return false;
   if (seesAll(u)) return true;
-  return cohortScoped(u) && !!u.quad && recipients.includes(u.quad);
+  return (cohortScoped(u) || hasLeaderQuad(u)) && !!u.quad && recipients.includes(u.quad);
 }
 
 // The off / admin / on module mode (newYouthForms): 'on' = everyone, 'admin' = the
@@ -252,7 +271,7 @@ export function assertCan(actor: Actor, action: Action): void {
  */
 export function assertLeaderSelf(actor: Actor, leaderId: string): void {
   if (actor.role === 'leader' && actor.leaderId !== leaderId) {
-    throw new ForbiddenError('Junior leaders can only view their own connections');
+    throw new ForbiddenError('Student leaders can only view their own connections');
   }
 }
 
@@ -274,16 +293,16 @@ export function leaderInScope(actor: Actor, leader: { id: string; gender: string
  * unioned with Leader.grades is the caller's job). No gender or no grades = [] (All only). Agrees with leaderInScope
  * for quad oversight under a strict genderPolicy; the id-check service's inScope adds this rule so it agrees under every policy (a test pins both).
  */
-export function leaderQuads(leader: { gender: string | null; grades: readonly number[] }, structure?: StructureScope): Quad[] {
-  return QUADS.filter((q) => quadGenderOf(q) === normGender(leader.gender) && quadGradesOf(q, structure).some((g) => leader.grades.includes(g)));
+export function leaderQuads(leader: { gender: string | null; grades: readonly number[] }, structure?: StructureScope, assigned?: readonly string[]): Quad[] {
+  return QUADS.filter((q) => assigned?.includes(q) || (quadGenderOf(q) === normGender(leader.gender) && quadGradesOf(q, structure).some((g) => leader.grades.includes(g))));
 }
 
 /**
  * The one leader-scope check for the ID Checks overview, gifts and lifegroups routes (D3, strict quad rule): no `extra`, so no IA-78
  * tick exception, and a cohort-scoped login sees exactly the leaders that show under its quad, whatever genderPolicy says.
  */
-export const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope) =>
-  leaderInScope(a, l, structure) && (seesAll(a) || leaderQuads(l, structure).includes(a.quad as Quad));
+export const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope, assigned?: readonly string[]) =>
+  seesAll(a) || (cohortScoped(a) && !!assigned?.includes(a.quad as string)) || (leaderInScope(a, l, structure) && leaderQuads(l, structure).includes(a.quad as Quad));
 
 /** F-01: refuse (403) a leader outside leaderInScope. */
 export function assertLeaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope, extra?: ReadonlySet<string>): void {

@@ -42,7 +42,7 @@ describe('roster', () => {
     const { svc, ctx } = await setup();
     const r = await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '24 Wynnum Rd, Carina QLD 4152, Australia' , placeId: 'fake:24-wynnum-rd-carina-qld-' } });
     expect(r.name).toBe('Jess Tranfake');
-    await expect(svc.addRider(ctx('leader'), { studentId: 's2', newAddress: { address: '1 A St, Bulimba' , placeId: 'fake:1-a-st-bulimba' } })).resolves.toBeTruthy();
+    await expect(svc.addRider(ctx('quad'), { studentId: 's2', newAddress: { address: '1 A St, Bulimba' , placeId: 'fake:1-a-st-bulimba' } })).resolves.toBeTruthy();
   });
   it('adding the same student twice updates instead of duplicating', async () => {
     const t = await setup(); const { svc, ctx } = t;
@@ -159,7 +159,7 @@ describe('vehicles + move', () => {
   });
   it('every login can move a rider (PM-1)', async () => {
     const t = await withFleet();
-    await expect(t.svc.moveRider(t.ctx('leader'), t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
+    await expect(t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId })).resolves.toBeTruthy();
     await expect(t.svc.moveRider(t.ctx('quad', 'L2'), t.a.id, { runVehicleId: null })).resolves.toBeTruthy();
   });
 });
@@ -229,12 +229,17 @@ describe('my car', () => {
   });
 });
 
-// Owner (2026-10-07): a junior `leader` login has bus:use but not bus:roster — the Students tab
-// is hidden from them in the SPA, but "Your car" now lets them search and add someone new
-// straight into their OWN car via the same bus:use-gated saveOwnCar call (newRiders).
-describe('own-car newRiders (junior leader, bus:use only, 2026-10-07)', () => {
-  const juniorLeaderCtx = (): BusCtx => ({ actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM });
-  it('search by a junior leader: any student (PM-3), no addresses', async () => {
+// "Your car" lets a login search and add someone new straight into its OWN car via saveOwnCar (newRiders).
+// Student leader (operator 2026-12-17): the `leader` login has no Bus screen, so these run as a quad login acting as L1.
+describe('own-car newRiders (a quad login acting as a leader, 2026-10-07)', () => {
+  const juniorLeaderCtx = (): BusCtx => ({ actor: actor('quad'), asLeaderId: 'L1', localNow: FRI_7PM });
+  it('a student leader login is refused (403) on search and own-car save', async () => {
+    const { svc } = await setup();
+    const sl: BusCtx = { actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM };
+    await expect(svc.search(sl, 'tran')).rejects.toMatchObject({ statusCode: 403 });
+    await expect(svc.saveOwnCar(sl, { car: { name: 'X', seats: 4, endsAt: 'church' }, riderIds: [] })).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it('search by a quad login: any student (PM-3), no addresses', async () => {
     const { bus, students, leaders, settings, ctx, svc: admin } = await setup();
     await admin.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina', placeId: 'fake:1-a-st-carina' } });
     const conns = new InMemoryConnectionRepository(); await conns.init();
@@ -379,26 +384,16 @@ describe('createGuest input validation (C2)', () => {
   });
 });
 
-describe('leader role sees "My car only" on the shared run view (I1)', () => {
-  it('a leader gets suburb-only addresses and a bare consent flag; leaders + fleet stay for Car setup', async () => {
+describe('student leader has no run view (I1, 2026-12-17)', () => {
+  it('a leader login is refused (403) on the shared run view', async () => {
     const t = await withFleet();
     const leaderCtx: BusCtx = { actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM };
-    const v = await t.svc.getRun(leaderCtx);
-    // every rider is address-redacted
-    for (const r of v.riders) {
-      expect(r.studentId).toBeNull();
-      expect(r.address).not.toContain('St');
-    }
-    const ridden = v.riders.find((r) => r.id === t.a.id)!;
-    expect(Object.keys(ridden.consent).sort()).toEqual(['current', 'year']);
-    expect(v.leaders.map((l) => l.id).sort()).toEqual(['L1', 'L2']);
-    expect(v.fleet.map((f) => f.name)).toEqual(['Big Bus']);
-    expect(v.canCoordinate).toBe(true); // PM-1
+    await expect(t.svc.getRun(leaderCtx)).rejects.toMatchObject({ statusCode: 403 });
   });
   it("F4/PM-4: no login gets drivers' end addresses (fleet + tonight's cars), except a car it is on", async () => {
     const t = await withFleet(); // Big Bus has L1 on it
     const van = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Van', seats: 8, endsAt: 'address', endsAddress: '5 Driver St, Manly', endsPlaceId: 'fake:5-driver-st' });
-    const junior: BusCtx = { actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: FRI_7PM };
+    const junior: BusCtx = { actor: actor('quad'), asLeaderId: 'L1', localNow: FRI_7PM };
     const v = await t.svc.getRun(junior);
     expect(v.fleet.find((f) => f.id === van.id)).toMatchObject({ endsAt: 'address', endsAddress: null, endsPlaceId: null });
     expect(v.vehicles.find((x) => x.vehicleId === van.id)).toMatchObject({ endsAddress: null, endsPlaceId: null });
@@ -731,7 +726,7 @@ describe('Task A: saveMyCarStops — "Edit my car" reorder/remove', () => {
   // is ignored for role 'leader' (selfLeaderId reads actor.leaderId instead, by design: a junior
   // leader login is locked to its own record), so these use the same actor('leader', { leaderId })
   // pattern the existing "My car only" test (line ~444) already uses.
-  const leaderCtx = (id: string): BusCtx => ({ actor: actor('leader', { leaderId: id }), asLeaderId: null, localNow: FRI_7PM });
+  const leaderCtx = (id: string): BusCtx => ({ actor: actor('quad'), asLeaderId: id, localNow: FRI_7PM }); // a Student leader has no My car: a quad login acting as the leader
   it('reorders a fleet car\'s stops in exactly the order given', async () => {
     const t = await withFleet();
     await t.svc.moveRider(t.ctx('quad'), t.a.id, { runVehicleId: t.rvId });
@@ -889,7 +884,8 @@ describe('PM-2: Simple logins no longer takes bus:coordinate from a quad', () =>
 // 2026-10-15 (operator): every Bus login gets Car setup + a read-only Assign; coordinators keep
 // Past nights and route edits; route analysis is for everyone except a junior "My car only" leader.
 describe('permission split (2026-10-15)', () => {
-  const junior = (leaderId = 'L1'): BusCtx => ({ actor: actor('leader', { leaderId }), asLeaderId: null, localNow: FRI_7PM });
+  const junior = (leaderId = 'L1'): BusCtx => ({ actor: actor('quad'), asLeaderId: leaderId, localNow: FRI_7PM }); // was a junior leader login (no Bus now)
+  const studentLeader = (leaderId = 'L1'): BusCtx => ({ actor: actor('leader', { leaderId }), asLeaderId: null, localNow: FRI_7PM });
   it('a leader login can do Car setup writes and route edits (PM-1)', async () => {
     const t = await withFleet();
     const j = junior();
@@ -915,11 +911,11 @@ describe('permission split (2026-10-15)', () => {
       await t.settings.updateSettings({ ministryConfig: { ...cur, busMinistry: { ...cur.busMinistry, coordinatorLeaderIds, churchAddress: '1 Church St, Testville', churchPlaceId: 'fake:church' } } });
     };
     await church([]);
-    await expect(t.svc.analysis(junior())).rejects.toMatchObject({ statusCode: 403 });
-    await expect(t.svc.extraCars(junior(), { count: 1, seats: 6 })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(t.svc.analysis(studentLeader())).rejects.toMatchObject({ statusCode: 403 });
+    await expect(t.svc.extraCars(studentLeader(), { count: 1, seats: 6 })).rejects.toMatchObject({ statusCode: 403 });
     await expect(t.svc.analysis(t.ctx('quad'))).resolves.toBeTruthy();
     await church(['L1']);
-    await expect(t.svc.analysis(junior('L1'))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(t.svc.analysis(studentLeader('L1'))).rejects.toMatchObject({ statusCode: 403 });
   });
   it("removing another leader's own car (?owner=) is open to every Bus login (PM-2)", async () => {
     const t = await withFleet();
@@ -944,7 +940,7 @@ describe('trip logging (BUS-1)', () => {
     expect(next.vehicles.find((v) => v.vehicleId)!.leaderIds).toEqual(['L1']);
   });
   const WED = '2026-10-14T19:00';
-  const jr = (d: string | null): BusCtx => ({ actor: actor('leader', { leaderId: 'L1' }), asLeaderId: null, localNow: WED, tripDate: d });
+  const jr = (d: string | null): BusCtx => ({ actor: actor('quad'), asLeaderId: 'L1', localNow: WED, tripDate: d });
   const car = { name: "Tom's car", seats: 5, endsAt: 'last_drop' as const };
   it('a Wed trip is its own bare run: own car only, address-less rider', async () => {
     const { svc, bus, ctx } = await setup();

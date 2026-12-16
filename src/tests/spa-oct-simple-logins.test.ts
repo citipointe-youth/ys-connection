@@ -258,7 +258,8 @@ describe('S1.4 the filter on six screens (quad login, filter [8])', () => {
       renderConnectView: ['_vgBar()', '_vgLeaders(', '_vgStudents('],
       _prayersHtml: ['_vgBar()', '_vgPrayers('],
       // L4 T3 (HC-X3): Home draws the shared grade control; a quad with an "I am" reads the server pick.
-      _renderHomeInner: ["_gsBar('home')", '_gsGrades()'],
+      _renderHomeInner: ['_homeHeroHtml(', '_gsGrades()'],
+      _homeHeroHtml: ["_gsBar('home')"], // the hero builder carries the grade control for the quad Home and the Student leader Home
       _gsGrades: ['_vgGrades()'],
     };
     for (const [fn, needles] of Object.entries(uses)) {

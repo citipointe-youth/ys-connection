@@ -183,7 +183,7 @@ describe('R1 DNC strip: bus My car', () => {
       const r = await svc.addRider(ctx('admin'), { studentId: id, newAddress: { address: `1 ${id} St, Carina`, placeId: `fake:${id}` } });
       await svc.moveRider(ctx('admin'), r.id, { runVehicleId: rvId });
     }
-    for (const role of [...STRIPPED, ...KEEP]) {
+    for (const role of [...STRIPPED, ...KEEP].filter((r) => r !== 'leader')) { // a Student leader has no My car (no bus:use)
       const stops = (await svc.myCar(ctx(role))).stops;
       expectStrip(role, stops.map((s) => ({ ...s, id: s.studentId! })), ['mobile']);
     }

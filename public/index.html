@@ -2392,7 +2392,7 @@ function _moduleOffHit(path, err) {
 const NOTICE_QUADS = [['b79', 'Junior Guys'], ['g79', 'Junior Girls'], ['b1012', 'Senior Guys'], ['g1012', 'Senior Girls']];
 function _noticesOn() {
   const m = ((S.settings && S.settings.ministryConfig) || {}).modules || {};
-  return m.notices === 'on' && !!S.user && ['admin', 'oversight', 'quad'].includes(S.user.role);
+  return m.notices === 'on' && !!S.user && (['admin', 'oversight', 'quad'].includes(S.user.role) || (S.user.role === 'leader' && !!S.user.quad));
 }
 function _noticeSender() { return !!S.user && ['admin', 'oversight'].includes(S.user.role); }
 // L1 decision 5: the Notices page and Home card draw admin notices only; GET /notices also returns system feed rows
@@ -2696,7 +2696,7 @@ async function _ntPushFinish(permP, publicKey) {
 }
 // S4 (2026-10-15): first-login alerts popup for the four quad logins. Once per device; "Not now" asks again 7+ days later.
 async function _quadAlertsPrompt(n = 0) {
-  if (!S.user || S.user.role !== 'quad' || _previewStash || !_noticesOn()) return;
+  if (!S.user || (S.user.role !== 'quad' && !_leaderQuad(S.user)) || _previewStash || !_noticesOn()) return;
   try { if (Date.now() - Number(localStorage.getItem('yap_alert_ask') || 0) < 7 * 864e5) return; } catch {}
   const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName); // never ask over a field being used
   if (typing || document.querySelector('#modal-root .mo')) { if (n < 30) setTimeout(() => _quadAlertsPrompt(n + 1), 2000); return; } // e.g. the I am sheet: ask after it
@@ -3732,6 +3732,8 @@ function quadLabel(q) { return SIMPLE_QUAD_LABELS[q] || q; }
 function _isQO(u = S.user) { return !!u && u.role === 'oversight' && !!u.quad; }
 function _seesAll(u = S.user) { return !!u && (u.role === 'admin' || (u.role === 'oversight' && !u.quad)); }
 function _quadOf(u = S.user) { return u && (u.role === 'quad' || u.role === 'oversight') && u.quad ? u.quad : null; }
+// A Student leader (role leader) placed in a quad: its Home numbers, Trends and alerts follow that quad. No quad = today's Leader.
+function _leaderQuad(u = S.user) { return u && u.role === 'leader' && u.quad ? u.quad : null; }
 function _canImport(u = S.user) { return _seesAll(u); }
 // Mirrors leader.service.ts assertLeaderInQuadScope: quad oversight edits only its quad's leaders (IA-78, IA-96).
 function _leaderEditable(l, u = S.user) {
@@ -3742,13 +3744,13 @@ function _leaderEditable(l, u = S.user) {
 }
 // Fixed role labels (not per-deployment configurable, §5.2). Quad logins and quad oversight keep their own richer
 // badges (the quad name) — see roleBadge/roleBadgeInner below.
-const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Leader', quad: 'Junior/Senior', checkin: 'Check-in' };
+const _ROLE_LABEL_DEFAULTS = { admin: 'Admin', oversight: 'Oversight', leader: 'Student leader', quad: 'Junior/Senior', checkin: 'Check-in' };
 function _roleLabel(role) {
   return _ROLE_LABEL_DEFAULTS[role] || (role.charAt(0).toUpperCase() + role.slice(1));
 }
 const ROLE_TIPS = {
   quad:  (u) => `${quadLabel(u.quad)} login — fully manages leaders and connections within its Junior/Senior group`,
-  leader: () => `${_roleLabel('leader')} — sees and follows up only their own connected students`,
+  leader: () => `${_roleLabel('leader')} — follows up their own connected students and sees the numbers of their own group`,
   oversight: (u) => _isQO(u) ? `${quadLabel(u.quad)} oversight: manages its own group, plus ID checks for leaders given to it` : `${_roleLabel('oversight')} — full ministry access, can import data`,
   admin: () => `${_roleLabel('admin')} — full access including settings and accounts`,
   checkin: () => `${_roleLabel('checkin')} — the door phone: checks students in, adds new students and requests drop-home lifts`,
@@ -3766,7 +3768,7 @@ function _roleDesc(role, u) { // u: this login; left out when describing the rol
     oversight: u && _isQO(u) ? "Sees only its own group's students and leaders, plus leaders given to it for ID checks. Can assign, send notices to its group and run flows. No import."
       : 'Sees every student and leader. Can import data.',
     admin: 'Sees everything. Also manages accounts and settings.',
-    leader: 'Sees only the students connected to its linked leader.',
+    leader: 'A student who leads. Sees only the students connected to them, plus the numbers of their own group.',
     checkin: 'The shared door login. Checks students in, adds new students and requests drop-home lifts. Signs in on youth nights from 4 pm only.',
   }[role] || '';
 }
@@ -3777,13 +3779,14 @@ function showScopeInfo() {
   modal(`<div class="mo-title">${esc(roleBadgeInner(u))} login</div>
     <p class="lk-sub">${esc(_roleDesc(u.role, u))}</p>
     <p class="lk-sub">${_prayersOn() ? 'Prayers follow the same limits. ' : ''}Notices reach only the groups they are sent to.${S.user.role === 'admin' ? '' : ' If you cannot see something you need, ask your admin.'}</p>
-    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button></div>`);
+    <div class="bus-sheet-actions">${u.role === 'leader' ? `<button type="button" class="btn btn-secondary btn-full" onclick="closeModal();showChangeOwnPassword()">Change password</button>` : ''}<button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button></div>`);
 }
 function roleBadgeInner(u) {
   // Returns just the label string for use inside shell() where we can't return HTML
   if (!u) return '';
   if (u.role === 'quad') return quadLabel(u.quad);
   if (_isQO(u)) return quadLabel(u.quad) + ' oversight';
+  if (u.role === 'leader' && u.quad) return _roleLabel('leader') + ' · ' + quadLabel(u.quad);
   return _roleLabel(u.role);
 }
 
@@ -3896,7 +3899,7 @@ function _vgRepaint() {
   if (p === 'leaders') return renderConnectView();
   if (p === 'students') return renderStudentView();
   if (p === 'prayers') return setApp(shell(_prayersHtml(_prayerCache)));
-  if (p === 'home') return _renderHomeInner(true, true);
+  if (p === 'home') return S.user && S.user.role === 'leader' ? renderLeaderHome() : _renderHomeInner(true, true);
   return render();
 }
 function _vgReset() { clearTimeout(_vgTimer); _vgTimer = null; _vgLocal = {}; Object.keys(_vgBusy).forEach((k) => { delete _vgBusy[k]; }); }
@@ -3931,7 +3934,7 @@ function _vgMine() { _vgSet(null); }
 // preview keeps its picks in memory only (_gsMem) and never saves.
 const _gsMem = {};
 function _gsServer() { return !!(S.user && S.user.role === 'quad' && getMyLeaderId()); }
-function _gsScope() { const q = _quadOf(S.user); return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
+function _gsScope() { const q = _quadOf(S.user) || (S.user && S.user.role === 'leader' && S.user.quad) || null; return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
 function _gsKey() { return 'yap_grades.' + ((S.user && S.user.id) || ''); }
 // A pick inside the scope; an empty or whole-scope pick is All (null).
 function _gsNorm(grades) {
@@ -4447,8 +4450,8 @@ function moreItems() {
   /*LINK*/ {
     const r = S.user && S.user.role;
     if (_linkOn('checkin') && !isQuad) xs.push({ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in', open:"go('link-checkin')" });
-    // L5 CI-?4 B: a junior leader gets Lifegroups too; the server scopes its groups (none = an empty screen).
-    if (_linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
+    // A Student leader has no Lifegroup report (ruling 2026-12-17).
+    if (r !== 'leader' && _linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
     if (r !== 'leader' && _linkOn('flows')) xs.push({ id:'link-flows', ic:'target', label:'Flow steps', mbl:'Flows', open:"go('link-flows')" });
     // T4: Intake, the admin login with module intakeAdmin On (a plain switch: no admin-only state, no inheriting New person).
     if (r === 'admin' && (((S.settings && S.settings.ministryConfig) || {}).modules || {}).intakeAdmin === 'on') xs.push({ id:'link-intake', ic:'id', label:'New youth & consent', mbl:'Intake', open:"go('link-intake')" });
@@ -4464,7 +4467,7 @@ function _navSlots(u) {
   const more = moreItems();
   // Y5: a junior leader has no Setup page, so More (with Change password) is always there; r22 U1: an oversight's More always holds Import.
   const nu = (u || S.user) || {}; // quad oversight has no Import, so More only with 2+ modules (IA-80)
-  const pw = nu.role === 'leader' || nu.role === 'quad' || (nu.role === 'oversight' && _seesAll(nu)); // T4: a quad login always has More
+  const pw = nu.role === 'quad' || (nu.role === 'oversight' && _seesAll(nu)); // T4: a quad login always has More
   return _navItemsBase(u).map(it => {
     if (it.id !== 'prayers') return it;
     if (more.length >= 2 || pw) return { id:'more', ic:'grid', label:'More', mbl:'More', action:'openMore()' };
@@ -4496,12 +4499,12 @@ function _navItemsBase(u = S.user) {
   // CA defaults true (empty/absent config = current behaviour).
   const caOn = modules.connectionAudit !== false;
   const caItem = { id:'ca-week', ic:'link', label:'Connection Audit', mbl:'Connection Audit' }; /*CA-HOOK*/
-  // Leader (junior leader, §5.2): Home (lite) | Prayers | Students | Birthdays (L4 T8: Health and My Connections are Students views).
+  // Student leader (role id leader): Home | Students | Check-in | New person, no More; Prayers and Birthdays are Home tiles.
   if (u.role === 'leader') return [
     { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
-    { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' },
     { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
-    { id:'birthdays',  ic:'cake',     label:'Upcoming Birthdays',mbl:'Birthdays' },
+    ...(_linkOn('checkin') ? [{ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in' }] : []),
+    ...(_nyOn() ? [{ id:'new-youth', ic:'plus', label:'New person', mbl:'New person', action:'nyOpen()' }] : []),
   ];
   // Quad (Junior/Senior, 2026-10-14): the grade nav with My Connections where Trends was (Trends is the Home
   // hero pill). Student Search stays a quick action (grade logins have none).
@@ -4648,7 +4651,7 @@ async function render() {
   }
   // Junior leaders can only reach their own slim set of pages (§5.2) — bounce any
   // other route home (defence-in-depth; the server also scopes/403s their data).
-  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','bus','new-youth','my-students','at-risk','link-groups'].includes(p) && p !== 'link-checkin') { go('home'); return; }
+  if (S.user.role === 'leader' && !['home','students','prayers','birthdays','trends','new-youth','my-students','at-risk','link-checkin'].includes(p)) { go('home'); return; }
   if (p === 'prayers' && !_prayersOn()) { go('home'); return; }
   if (Object.prototype.hasOwnProperty.call(PAGE_MODULE, p) && !_modOn(PAGE_MODULE[p])) { go('home'); return; }
   if (p === 'notices' && (!_noticesOn() || !_noticeSender())) { go('home'); return; } // L4 T8 (HC-?7 D): the bell is a quad's way in
@@ -5279,6 +5282,8 @@ function _homeCheckinTile() {
 // T7: one 3-column row of tall tiles: Bus (host kept for _busHomeUpdate), Lifegroup report, Flow steps, Check-in (when not in the nav).
 function _homeTilesRow(u) {
   const t = (id, ic, label) => `<div><div class="bus-tile" onclick="go('${id}')" role="button" tabindex="0"><div class="bt-ic">${icN(ic)}</div><div class="bt-label">${esc(label)}</div></div></div>`;
+  // Student leader: Birthdays and Prayers (when on); no Bus tile (it may only request a drop home at Check-in), no Lifegroup report.
+  if (u.role === 'leader') return `<div class="home-tiles">${t('birthdays', 'cake', 'Birthdays')}${_prayersOn() ? t('prayers', 'pray', 'Prayers') : ''}</div>`;
   const xs = [_busHomeTile()];
   if (_linkOn('lifegroupReport')) xs.push(t('link-groups', 'clipboard', L('smallGroup') + ' report'));
   if (_linkOn('flows') && u.role !== 'leader') xs.push(t('link-flows', 'target', 'Flow steps'));
@@ -5401,6 +5406,48 @@ function _homeNums(sc, trends, lgStats, gs, u) {
     pGrpUniq: sc.filter(s => s.prevGrpAttended > 0).length, pGrpAvg: lgScope ? lgScope.previous.avgPerWeek : (pGrpRun > 0 ? Math.round(pGrpAtt / pGrpRun) : 0),
   };
 }
+// The hero: flat navy (DS-Q8), shared by the quad Home and the Student leader Home. n = _homeNums / _leaderHomeNums;
+// a null number draws a dash (a reply that lacks it), never a 0. L3-10: a login with a quad sees its own name on the chips row.
+function _homeHeroHtml(u, quad, n, lifegroupsOn) {
+  const v = x => x == null ? '–' : x;
+  const big = x => `<span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700">${v(x)}</span>`;
+  const row = (lbl, a, b) => `<tr><td style="font-size:var(--f-13);font-weight:700;padding:4px 0;white-space:nowrap">${lbl}</td><td style="text-align:center">${a}</td><td style="text-align:center">${b}</td></tr>`;
+  const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
+  // IP-Q6: the stat columns stop growing at 420 px (D6).
+  const gsb = _gsBar('home');
+  const heroName = quad ? `<div style="margin:0 0 var(--s2);min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
+  let body = '<div class="hero">' + (heroName ? `<div style="display:flex;align-items:flex-start;gap:8px;min-width:0">${heroName}<div style="flex:none">${gsb}</div></div>` : gsb);
+  body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
+    + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
+  const hb = 'background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px';
+  const hasPrev = n.pSvcTot > 0 || n.pGrpTot > 0;
+  body += `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;max-width:420px">`
+    + (hasPrev ? `<button type="button" onclick="_toggleHomePrev()" style="${hb}"><span id="home-prev-chev" style="display:inline-block">›</span> Prev term</button>` : '<span></span>')
+    + `<button type="button" class="home-trends" onclick="go('trends')" style="${hb}">Trends ›</button></div>`;
+  if (hasPrev) {
+    body += `<div id="home-prev-body" style="display:none"><table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('Prev term')}<tbody>`
+      + (n.pSvcTot > 0 ? row(esc(L('service')), v(n.pSvcUniq), v(n.pSvcAvg)) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), v(n.pGrpUniq), v(n.pGrpAvg)) : '') + '</tbody></table></div>';
+  }
+  return body + '</div>';
+}
+// The Student leader's hero numbers, from /trends and /lifegroups/stats only (the server scopes both to its quad; no student list).
+// gs = the shared grade pick (null = the whole quad). A figure the reply does not carry is null, drawn as a dash.
+function _leaderHomeNums(trends, lgStats, quad, gs) {
+  const grades = gs || quadGrades(quad);
+  const tq = ((trends && trends.byQuad) || []).find(y => y.quad === quad), tg = g => ((trends && trends.byGrade) || []).find(y => y.grade === g);
+  const lgG = g => ((lgStats && lgStats.byGrade) || []).find(x => x.grade === g);
+  const pick = (x, k) => x && typeof x[k] === 'number' ? x[k] : null;
+  const sumG = (get) => { const xs = grades.map(g => get(g)); return xs.some(x => x == null) ? null : xs.reduce((a, b) => a + b, 0); };
+  const svc = (k) => gs ? sumG(g => pick(tg(g), k)) : pick(tq, k);
+  const lg = (t, k) => gs ? sumG(g => { const x = lgG(g); return x && x[t] ? x[t][k] : null; }) : (lgStats && lgStats.overall && lgStats.overall[t] ? lgStats.overall[t][k] : null);
+  const n = {
+    svcUniq: svc('uniqueAttenders'), svcAvg: gs ? sumG(g => pick(tg(g), 'averageAttendance') == null ? null : _hGradeAvg(trends, g)) : (tq ? _hQuadAvg(trends, quad) : null),
+    grpUniq: lg('current', 'uniqueAttenders'), grpAvgWk: lg('current', 'avgPerWeek'),
+    pSvcUniq: svc('prevUniqueAttenders'), pSvcAvg: svc('prevAverageAttendance'), pGrpUniq: lg('previous', 'uniqueAttenders'), pGrpAvg: lg('previous', 'avgPerWeek'),
+  };
+  n.pSvcTot = n.pSvcUniq || n.pSvcAvg || 0; n.pGrpTot = n.pGrpUniq || 0; // only "is there a previous term to show"
+  return n;
+}
 // DS-Q11 / HC-?6 C: the quad's Attendance by grade as one table, one header row, bare numbers.
 function _homeAttTbl(sc, trends, lgStats, grades, lgOn) {
   const lgG = g => ((lgStats && lgStats.byGrade) || []).find(x => x.grade === g);
@@ -5451,27 +5498,8 @@ async function _renderHomeInner(stale, fromCache) {
   const _connSet = new Set((conns || []).map(a => a.studentId));
   const n = _homeNums(sc, trends, lgStats, gs, u);
 
-  // ── Hero (always first; flat navy, DS-Q8): name, the grade control (HC-X2), this term, Prev term, Trends ──
-  const big = v => `<span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700">${v}</span>`;
-  const row = (lbl, a, b) => `<tr><td style="font-size:var(--f-13);font-weight:700;padding:4px 0;white-space:nowrap">${lbl}</td><td style="text-align:center">${a}</td><td style="text-align:center">${b}</td></tr>`;
-  const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
-  // IP-Q6: the stat columns stop growing at 420 px (D6).
-  // L3-10: a Junior/Senior login (quad, or oversight on one quad) sees its own name on the chips row, name first then the chips (operator 8 Dec); every other login keeps the bare hero.
-  const gsb = _gsBar('home');
-  const heroName = quad ? `<div style="margin:0 0 var(--s2);min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
-  let body = '<div class="hero">' + (heroName ? `<div style="display:flex;align-items:flex-start;gap:8px;min-width:0">${heroName}<div style="flex:none">${gsb}</div></div>` : gsb);
-  body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
-    + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
-  const hb = 'background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px';
-  const hasPrev = n.pSvcTot > 0 || n.pGrpTot > 0;
-  body += `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;max-width:420px">`
-    + (hasPrev ? `<button type="button" onclick="_toggleHomePrev()" style="${hb}"><span id="home-prev-chev" style="display:inline-block">›</span> Prev term</button>` : '<span></span>')
-    + `<button type="button" class="home-trends" onclick="go('trends')" style="${hb}">Trends ›</button></div>`;
-  if (hasPrev) {
-    body += `<div id="home-prev-body" style="display:none"><table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('Prev term')}<tbody>`
-      + (n.pSvcTot > 0 ? row(esc(L('service')), n.pSvcUniq, n.pSvcAvg) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), n.pGrpUniq, n.pGrpAvg) : '') + '</tbody></table></div>';
-  }
-  body += `</div>`;
+  // ── Hero (always first; flat navy, DS-Q8): name, the grade control (HC-X2), this term, Prev term, Trends (_homeHeroHtml) ──
+  let body = _homeHeroHtml(u, quad, n, lifegroupsOn);
   // T5: tiles row, Follow Up, New people, Needs attention, then the rest (quad: Birthdays, Attendance, Connection; admin: Connection, Youth/Lifegroups by quad).
   /*NEWP-HOOK*/ const np = '<div id="np-slot"></div>' + _busNewPeopleCard(), nn = '<div id="np-night"></div>'; // nn: End of night's cards, under the tiles
   const attn = _attnSlot(u);
@@ -5582,16 +5610,16 @@ async function _renderHomeInner(stale, fromCache) {
 // Junior-leader home (§5.2): no ministry stats — just a greeting, quick actions,
 // and their own follow-up list. Everything here uses leader-scoped endpoints.
 async function renderLeaderHome() {
-  const u = S.user;
-  let body = `<div class="sh" style="margin-top:0">${esc(u.displayName)} · ${esc(_roleLabel('leader'))}</div>`;
+  const u = S.user, quad = _leaderQuad(u), _pg = S.page;
+  let body = '';
+  if (quad) {
+    // The hero reads /trends and /lifegroups/stats only (the server scopes both to this quad), never a student or overview list.
+    const lifegroupsOn = !(S.settings && S.settings.ministryConfig && S.settings.ministryConfig.modules && S.settings.ministryConfig.modules.lifegroups === false);
+    const [trends, lgStats] = await Promise.all([API.get('/trends').catch(() => null), API.get('/lifegroups/stats').catch(() => null)]);
+    if (S.page !== _pg) return; // navigated away while awaiting
+    body += _homeHeroHtml(u, quad, _leaderHomeNums(trends, lgStats, quad, _gsGrades()), lifegroupsOn);
+  } else body += `<div class="sh" style="margin-top:0">${esc(u.displayName)} · ${esc(_roleLabel('leader'))}</div>`;
   /*BUS-HOOK*/ body += _homeTilesRow(u);
-  // The base list, so Prayers stays a plain button here even when the nav shows More.
-  const acts = _navItemsBase().filter(i => i.id !== 'home' && (i.id !== 'prayers' || _prayersOn()));
-  if (acts.length) {
-    body += `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px">`;
-    for (const a of acts) body += `<button class="btn btn-secondary" style="justify-content:flex-start" onclick="go('${a.id}')">${icS(a.ic)} ${esc(a.label)}</button>`;
-    body += `</div>`;
-  }
   body += '<div id="np-night"></div><div id="home-flows"></div><div id="home-followup"></div>'; // np-night: Overdue only (End of night)
   setApp(shell(body));
   _npNightStart();
@@ -7657,11 +7685,15 @@ function _lgQuadView(lg, sel) {
 }
 
 const TREND_PATHS = ['/students', '/overview', '/trends', '/lifegroups/stats'];
+// A Student leader (role leader with a quad) reads Trends from /trends and /lifegroups/stats alone: no student list.
+// Only the Trends screen treats it as a quad (_quadOf stays null for role leader, so no quad-only action opens elsewhere).
+function _trLeaderQuad(u) { return u && u.role === 'leader' && u.quad ? u.quad : null; }
+function _trendPaths() { return _trLeaderQuad(S.user) ? ['/trends', '/lifegroups/stats'] : TREND_PATHS; }
 let _trendsRevalidating = false;
 function _revalidateTrends() {
   if (_trendsRevalidating) return;
   _trendsRevalidating = true;
-  API.batch(TREND_PATHS)
+  API.batch(_trendPaths())
     .then(() => { if (S.page === 'trends') return renderTrends(); })
     .catch(() => {})
     .finally(() => { _trendsRevalidating = false; });
@@ -7673,8 +7705,9 @@ async function renderTrends() {
   // last-known value, paint instantly from cache and refresh behind the page —
   // this kills the multi-second freeze when a cold serverless start makes the
   // heavy /trends + /lifegroups/stats fetches slow. Only spinner on a true cold load.
-  const allFresh = TREND_PATHS.every(p => Cache.get(p) !== null);
-  const haveStale = TREND_PATHS.every(p => Cache.getStale(p) !== null);
+  const lq = _trLeaderQuad(u), tpaths = _trendPaths();
+  const allFresh = tpaths.every(p => Cache.get(p) !== null);
+  const haveStale = tpaths.every(p => Cache.getStale(p) !== null);
   let students, overview, trends, lgStats;
   if (allFresh || haveStale) {
     students = Cache.getStale('/students') || [];
@@ -7683,17 +7716,17 @@ async function renderTrends() {
     lgStats  = Cache.getStale('/lifegroups/stats');
     if (!allFresh) _revalidateTrends();
   } else {
-    if (!_allCached('/students')) setApp(shell(_skel('Trends')));
+    if (!_allCached(lq ? '/trends' : '/students')) setApp(shell(_skel('Trends')));
     [students, overview, trends, lgStats] = await Promise.all([
-      API.get('/students').catch(() => []),
-      API.get('/overview').catch(() => null),
+      lq ? Promise.resolve([]) : API.get('/students').catch(() => []),
+      lq ? Promise.resolve(null) : API.get('/overview').catch(() => null),
       API.get('/trends').catch(() => null),
       API.get('/lifegroups/stats').catch(() => null),
     ]);
     if (S.page !== _pg) return; // navigated away while awaiting — don't overwrite the new page
     // Cold-load self-heal: retry any endpoint that failed (e.g. a timed-out
     // /lifegroups/stats) so Trends doesn't sit on degraded numbers.
-    if (TREND_PATHS.some(p => Cache.get(p) === null)) _revalidateTrends();
+    if (tpaths.some(p => Cache.get(p) === null)) _revalidateTrends();
   }
 
   const canExport = ['quad','oversight','admin'].includes(u.role);
@@ -7777,14 +7810,21 @@ async function renderTrends() {
       }
     }
 
-    if (_quadOf(u)) {
+    if (_quadOf(u) || lq) {
       // 14 Nov 2026: the same grade filter as Home; the numbers and ONE weekly chart follow the chosen grades (no per-grade lines).
-      const sel = _vgGrades() || quadGrades(u.quad);
-      body += _vgBar();
-      const ql = students.filter(s => s.quad === u.quad && sel.includes(s.grade));
-      const c = _svcAgg(ql, false), p = _svcAgg(ql, true);
-      body += `<div class="sh">${esc(quadLabel(u.quad))}</div><div class="card">`;
-      body += statCard([c.uniq, c.avg], ['Seen','Weekly'], _svcPrevSub(p));
+      // A Student leader (lq) takes its numbers from /trends alone (a dash where the reply lacks one), never from a student list.
+      const uq = lq || u.quad, sel = lq ? (_gsGrades() || quadGrades(lq)) : (_vgGrades() || quadGrades(u.quad));
+      body += lq ? _gsBar('students') : _vgBar();
+      let nums, prevs;
+      if (lq) {
+        const n = _leaderHomeNums(trends, lgStats, lq, _gsGrades()), d = x => x == null ? '–' : x;
+        nums = [d(n.svcUniq), d(n.svcAvg)]; prevs = n.pSvcTot > 0 ? ['prev: ' + d(n.pSvcUniq), 'prev: ' + d(n.pSvcAvg)] : null;
+      } else {
+        const ql = students.filter(s => s.quad === u.quad && sel.includes(s.grade));
+        const c = _svcAgg(ql, false); nums = [c.uniq, c.avg]; prevs = _svcPrevSub(_svcAgg(ql, true));
+      }
+      body += `<div class="sh">${esc(quadLabel(uq))}</div><div class="card">`;
+      body += statCard(nums, ['Seen','Weekly'], prevs);
       body += '</div>';
       const qvalid = _mergeGradeSessions(trends, sel).filter(s => !s.isOutlier);
       if (qvalid.length) {
@@ -7832,12 +7872,12 @@ async function renderTrends() {
     if (!lgStats) {
       body += `<div class="card"><div style="color:var(--ink-3);font-size:var(--f-13)">${L('smallGroup')} stats unavailable.</div></div>`;
     } else {
-      if (_quadOf(u)) {
+      if (_quadOf(u) || lq) {
         // T3: the Fridays quad layout: shared grade pick, stat card, Weekly Attendance card, then every lifegroup.
-        const sel = _vgGrades() || quadGrades(u.quad);
-        body += _vgBar();
+        const uq = lq || u.quad, sel = lq ? (_gsGrades() || quadGrades(lq)) : (_vgGrades() || quadGrades(u.quad));
+        body += lq ? _gsBar('students') : _vgBar();
         const v = _lgQuadView(lgStats, sel);
-        body += `<div class="sh">${esc(quadLabel(u.quad))}</div><div class="card">`;
+        body += `<div class="sh">${esc(quadLabel(uq))}</div><div class="card">`;
         body += statCard([v.seen, v.avg], ['Seen','Weekly'], v.pRan ? ['prev: ' + v.pSeen, 'prev: ' + v.pAvg] : null);
         body += `<div style="font-size:var(--f-12);color:var(--ink-3);margin-top:6px">Individuals attending a ${esc(L('smallGroup').toLowerCase())} · this term${v.ran ? ' · ' + v.ran + ' week' + (v.ran === 1 ? '' : 's') + ' ran' : ''}</div></div>`;
         const wk = v.weekly.filter(w => w.attended != null);
@@ -9645,7 +9685,7 @@ function _youthSetupBody(settings, users) {
   const adminRoleRow = `<label class="fg" style="display:flex;align-items:center;gap:8px"><span style="display:flex;align-items:center;gap:8px;opacity:.7"><input type="checkbox" checked disabled> <span>Admin</span></span> ${helpTip("Full access to everything, including settings and accounts. You can create more Admin logins, but the one named “Admin” can't be renamed, deactivated, or deleted.")}</label>`;
   const roleToggleRows = [
     ['oversight', 'Oversight', 'Sees and manages every student and leader across the whole ministry, and can upload attendance files.'],
-    ['leader', 'Leader', 'A login that only sees the students connected to it.'],
+    ['leader', 'Student leader', 'A login for a student who leads. Sees only the students connected to them, plus the numbers of their own group.'],
   ].map(([k, label, hint]) => `<label class="fg" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${roleEnabled(k)?'checked':''} onchange="_setupSet('roles.enabled.${k}', this.checked)"> <span>${esc(label)} ${helpTip(hint)}</span></label>`
   ).join('');
   const loginStyleTip = "Junior/Senior: four shared logins, Junior Girls, Junior Guys, Senior Girls and Senior Guys. Each gets a Grades filter, saved for the name chosen in “I am…”. Drop home is run by admin, oversight and named Drop home coordinators. Oversight and leaders: an oversight login plus a login for each leader, who sees only the students connected to them.";
@@ -10278,7 +10318,8 @@ function suggestEmail() {
 }
 
 async function showAddUser() {
-  try { _accLeaders = await API.get('/leaders'); } catch { _accLeaders = []; }
+  let students = []; try { students = await API.get('/students'); } catch {}
+  _ACC = { students, grade: null, gender: null, stu: null, quad: null, leaderId: null };
   _acctAutoEmail = ''; _acctAutoName = '';
   modal(`
     <div class="mo-title">Add Account</div>
@@ -10296,10 +10337,8 @@ async function showAddUser() {
         <option value="" selected>All groups</option>${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}">${esc(quadLabel(q))}</option>`).join('')}
       </select>
     </div>
-    <div id="u-leader-f" class="fg" style="display:none">
-      <label class="fl" for="u-leader">${esc(_roleLabel('leader'))} — linked leader ${helpTip('A junior-leader login sees only the students connected to this leader record. Leaders are created by importing the group CSV.')}</label>
-      <select class="fs" id="u-leader">${_accLeaderOptions('')}</select>
-    </div>
+    <div id="u-stu-f" class="fg" style="display:none"><span class="fl">Student</span><div id="u-stu">${_accStuHtml()}</div></div>
+    <div id="u-lgq-f" class="fg" style="display:none"><span class="fl">Group</span><div id="u-lgq">${_accQuadHtml()}</div></div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitAddUser(this)">Create</button>
@@ -10323,11 +10362,40 @@ function _accRoleOptions(selected) {
   if (selected && !roles.includes(selected)) roles.unshift(selected);
   return roles.map(r => `<option value="${r}" ${r===selected?'selected':''}>${esc(_roleLabel(r))}</option>`).join('');
 }
-// Leader-record picker options for binding a junior-leader account.
+// Student leader accounts: the student picker (grade pills, gender pills, a stu-card of rows) and the Group pills.
+// leaderId = the Leader record an existing account is bound to (Edit shows its name, read-only).
 let _accLeaders = [];
-function _accLeaderOptions(selectedId) {
-  return `<option value="">— Select a leader —</option>` +
-    _accLeaders.map(l => `<option value="${l.id}" ${l.id===selectedId?'selected':''}>${esc(l.fullName)}</option>`).join('');
+let _ACC = { students: [], grade: null, gender: null, stu: null, quad: null, leaderId: null };
+const _ACC_QUADS = ['g79', 'b79', 'g1012', 'b1012'];
+function _accStuHtml() {
+  const pill = (on, label, click) => `<button type="button" aria-pressed="${on}" onclick="${click}">${label}</button>`;
+  const gp = pill(_ACC.grade == null, 'All', "_accStuFilter('grade',null)") + _gradeList().map(g => pill(_ACC.grade === g, esc(g), `_accStuFilter('grade',${Number(g)})`)).join('');
+  const sp = pill(_ACC.gender === 'female', 'Girls', "_accStuFilter('gender','female')") + pill(_ACC.gender === 'male', 'Guys', "_accStuFilter('gender','male')");
+  const name = s => `${s.firstName || ''} ${s.lastName || ''}`.trim();
+  const rows = _ACC.students.filter(s => (_ACC.grade == null || s.grade === _ACC.grade) && (!_ACC.gender || s.gender === _ACC.gender))
+    .sort((a, b) => name(a).localeCompare(name(b)))
+    .map(s => `<div class="srow-w"><button type="button" class="srow" data-sid="${esc(s.id)}"${s.id === _ACC.stu ? ' aria-current="true"' : ''} onclick="_accPickStu('${esc(s.id)}')"><span class="s-nm">${esc(name(s))}</span><span class="s-n">${s.grade == null ? '' : esc(_gradeWord() + ' ' + s.grade)}</span></button></div>`).join('');
+  return `<div class="gs-seg" role="group" aria-label="Filter by grade">${gp}</div><div class="gs-seg" role="group" aria-label="Filter by gender">${sp}</div><div class="stu-card" style="max-height:240px;overflow:auto">${rows}</div>`;
+}
+function _accQuadHtml() {
+  return `<div class="gs-seg" role="group" aria-label="Group" style="margin:0">${_ACC_QUADS.map((q, i) => `<button type="button" aria-pressed="${_ACC.quad === q}" onclick="_accQuadPick(${i})">${esc(quadLabel(q))}</button>`).join('')}</div>`;
+}
+function _accStuDraw() { const a = document.getElementById('u-stu'), b = document.getElementById('u-lgq'); if (a) a.innerHTML = _accStuHtml(); if (b) b.innerHTML = _accQuadHtml(); }
+function _accStuFilter(kind, v) { _ACC[kind] = v == null || _ACC[kind] === v ? null : v; _accStuDraw(); }
+function _accQuadPick(i) { _ACC.quad = _ACC_QUADS[i] || null; _accStuDraw(); }
+// A pick: Group follows the student's quad; an empty Display Name and Username take the student's name (a typed one is kept).
+function _accPickStu(id) {
+  const s = _ACC.students.find(x => x.id === id);
+  if (!s) return;
+  _ACC.stu = id; _ACC.quad = s.quad || null;
+  const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim(), em = nm.toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9.]/g, '').slice(0, 40);
+  const nameEl = document.getElementById('u-name'), emailEl = document.getElementById('u-email');
+  if (_acctAutoName !== null) {
+    if (nameEl && (nameEl.value === '' || nameEl.value === _acctAutoName)) nameEl.value = nm;
+    if (emailEl && (emailEl.value === '' || emailEl.value === _acctAutoEmail)) emailEl.value = em;
+    _acctAutoName = nm; _acctAutoEmail = em;
+  }
+  _accStuDraw();
 }
 
 function toggleUserRoleFields() {
@@ -10340,7 +10408,7 @@ function toggleUserRoleFields() {
   if (qs && role === 'quad' && !qs.value) { const first = [...(qs.options || [])].find(o => o.value); if (first) qs.value = first.value; }
   const rd = document.getElementById('u-role-desc'); if (rd) rd.textContent = _roleDesc(role, { role, quad: qs ? qs.value : null });
   const ql = document.getElementById('u-quad-l'); if (ql) ql.textContent = role === 'oversight' ? 'Group (leave on All groups for the whole ministry)' : 'Group';
-  const ld = document.getElementById('u-leader-f'); if (ld) ld.style.display = role==='leader'?'block':'none';
+  for (const id of ['u-stu-f', 'u-lgq-f']) { const el = document.getElementById(id); if (el) el.style.display = role==='leader'?'block':'none'; }
 }
 
 // The problems with a new account, all at once (the server checks the same rules; see NewNamesSchema).
@@ -10354,7 +10422,8 @@ function _acctProblems(f) {
   else if (!f.password.trim()) out.push("Password can't be only spaces.");
   else if (f.password.length < 8) out.push('Password needs at least 8 characters.');
   if (f.role === 'quad' && !f.quad) out.push('A Junior/Senior login needs a group.');
-  if (f.role === 'leader' && !f.leaderId) out.push('Select the leader record this login is for.');
+  if (f.role === 'leader' && !f.studentId && !f.leaderId) out.push('Pick the student this login is for.');
+  if (f.role === 'leader' && !f.quad) out.push('Pick a group.');
   return out;
 }
 async function submitAddUser(btn) {
@@ -10362,13 +10431,13 @@ async function submitAddUser(btn) {
   const email = document.getElementById('u-email')?.value?.trim();
   const password = document.getElementById('u-pw')?.value;
   const role = document.getElementById('u-role')?.value;
-  const quad = role==='quad' || role==='oversight' ? (document.getElementById('u-quad')?.value || null) : null; // '' = all groups
-  const leaderId = role==='leader' ? (document.getElementById('u-leader')?.value || null) : null;
+  const quad = role==='quad' || role==='oversight' ? (document.getElementById('u-quad')?.value || null) : role==='leader' ? _ACC.quad : null; // '' = all groups
+  const studentId = role==='leader' ? _ACC.stu : null;
   const errEl = document.getElementById('uerr');
-  const problems = _acctProblems({ displayName, email, password, role, quad, leaderId });
+  const problems = _acctProblems({ displayName, email, password, role, quad, studentId });
   if (problems.length) { errEl.innerHTML = '<div class="alert al-err">' + problems.map(esc).join('<br>') + '</div>'; return; }
   return _once(btn, async () => { try {
-    const body = { displayName, email, password, role, quad, leaderId };
+    const body = { displayName, email, password, role, quad, studentId };
     const created = await API.post('/accounts/users', { ...body, requestId: _reqId(btn, body) });
     Cache.del('/accounts/users');
     _adminData.users = [..._adminData.users, created];
@@ -10381,7 +10450,12 @@ async function showEditUser(id) {
   return _sheetLoad('<div class="mo-title">Edit Account</div>', async () => { // L3 FL-X1: the sheet first
   let u; try { u = (await API.get('/accounts/users')).find(x => x.id===id); } catch {}
   if (!u) return '<p class="lk-sub">This account is no longer here.</p>';
-  try { _accLeaders = await API.get('/leaders'); } catch { _accLeaders = []; }
+  // A Student leader is bound to its Leader record: its name shows read-only. Any other account turned into one picks a student.
+  const bound = u.role === 'leader' && u.leaderId;
+  let students = [], boundName = u.displayName;
+  if (bound) { try { _accLeaders = await API.get('/leaders'); } catch { _accLeaders = []; } const l = _accLeaders.find(x => x.id === u.leaderId); if (l) boundName = l.fullName; }
+  else { try { students = await API.get('/students'); } catch {} }
+  _ACC = { students, grade: null, gender: null, stu: null, quad: u.role === 'leader' ? (u.quad || null) : null, leaderId: bound ? u.leaderId : null };
   _acctAutoEmail = null; _acctAutoName = null; // an existing account's names are never auto-changed
   const _protectedEdit = _isProtectedAdmin(u);
   return `
@@ -10395,10 +10469,8 @@ async function showEditUser(id) {
       <label class="fl" for="u-quad" id="u-quad-l">${u.role==='oversight'?'Group (leave on All groups for the whole ministry)':'Group'}</label>
       <select class="fs" id="u-quad" onchange="toggleUserRoleFields()"><option value=""${u.role!=='oversight'?' hidden disabled':''}${!u.quad?' selected':''}>All groups</option>${['g79','b79','g1012','b1012'].map(q=>`<option value="${q}" ${q===u.quad?'selected':''}>${esc(quadLabel(q))}</option>`).join('')}</select>
     </div>
-    <div id="u-leader-f" class="fg" style="${u.role!=='leader'?'display:none':''}">
-      <label class="fl" for="u-leader">${esc(_roleLabel('leader'))} — linked leader ${helpTip('A junior-leader login sees only the students connected to this leader record.')}</label>
-      <select class="fs" id="u-leader">${_accLeaderOptions(u.leaderId)}</select>
-    </div>
+    <div id="u-stu-f" class="fg" style="${u.role!=='leader'?'display:none':''}"><span class="fl">Student</span>${bound ? `<div class="lk-nm">${esc(boundName)}</div>` : `<div id="u-stu">${_accStuHtml()}</div>`}</div>
+    <div id="u-lgq-f" class="fg" style="${u.role!=='leader'?'display:none':''}"><span class="fl">Group</span><div id="u-lgq">${_accQuadHtml()}</div></div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="submitEditUser('${id}')">Save</button>
@@ -10411,13 +10483,16 @@ async function submitEditUser(id) {
   const email = document.getElementById('u-email')?.value?.trim();
   const role = document.getElementById('u-role')?.value;
   // Decision 10: oversight keeps its group on every edit ('' = all groups -> null).
-  const quad = role==='quad' || role==='oversight' ? (document.getElementById('u-quad')?.value || null) : null;
-  const leaderId = role==='leader' ? (document.getElementById('u-leader')?.value || null) : null;
+  let quad = role==='quad' || role==='oversight' ? (document.getElementById('u-quad')?.value || null) : null;
+  if (role==='leader') quad = _ACC.quad || null; // a Student leader's group comes from the Group pills
+  const leaderId = role==='leader' ? (_ACC.leaderId || null) : null;
+  const studentId = role==='leader' && !leaderId ? (_ACC.stu || null) : null;
   if (!displayName || !email) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Name and username are required</div>'; return; }
   if (role==='quad' && !quad) { document.getElementById('uerr').innerHTML='<div class="alert al-err">A Junior/Senior login needs a group.</div>'; return; }
-  if (role==='leader' && !leaderId) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Select the leader record this login is for</div>'; return; }
+  if (role==='leader' && !leaderId && !studentId) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Pick the student this login is for.</div>'; return; }
+  if (role==='leader' && !quad) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Pick a group.</div>'; return; }
   try {
-    const updated = await API.patch(`/accounts/users/${id}`, { displayName, email, role, quad, leaderId });
+    const updated = await API.patch(`/accounts/users/${id}`, { displayName, email, role, quad, leaderId, studentId });
     Cache.del('/accounts/users');
     _adminData.users = _adminData.users.map(u => u.id === id ? updated : u);
     closeModal(); toast('Account updated');
@@ -13778,7 +13853,7 @@ function _lkPaintDoor() {
     ${s ? `${_lkSearchHtml()}
       <div id="lk-list" class="lk-list">${_lkListHtml()}</div>` : ''}</div>
     <div class="lk-door-side" id="lk-side">${s && _lkDoorWide() ? _lkDoneHtml() : ''}
-      ${s && !_lkCapOff('checkIn') && !_isDoor() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
+      ${s && !_lkCapOff('checkIn') ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkOpenLeaders()">${icS('check')} Check in leaders</button>` : ''}</div></div>`));
   _lkDoorRefocus(); // L5 LT-X3: a fine pointer types straight away
 }
 // L5 FL-Q4 / LT-X3: the door search, painted before the list. Fine pointer: Esc clears, / focuses, Enter does nothing (Y-?3 A).
@@ -19970,7 +20045,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v219';
+const BUILD = 'ysc-v220';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

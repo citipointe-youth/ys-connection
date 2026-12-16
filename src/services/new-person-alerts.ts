@@ -7,7 +7,7 @@ import type { NewPerson } from '../core/entities/new-person';
 import type { NoticeQuad } from '../core/entities/notice';
 import type { AlertCtx, AlertItem, AlertKind } from './alert-run.service';
 import type { Dnc } from './dnc';
-import { cohortScoped, isQuadOversight } from './access-control';
+import { isQuadOversight, quadAlertLogin } from './access-control';
 import { addDays, brisbaneHHMM, brisbaneToday, flowRowDnc, isConsentStep, serviceDay, weekdayOf } from './link-rules';
 import { FOLLOW_TO, NAME_KEEP_DAYS, NUDGE_FROM, NUDGE_TO, isExpired, newPeopleRow, newestPicks, newPersonBody, newPersonQuads, shownNewPersonName, type NameReads } from './new-person-rules';
 import type { LinkRosterRow } from '../core/link-types';
@@ -45,7 +45,7 @@ export function makeNewPersonKinds(d: NewPersonKindDeps): AlertKind[] {
         // A changed quad at Send gets its own key: the new quad is pushed once, the old one not again.
         for (const q of newPersonQuads(rec.grade, rec.gender, ctx.structure)) {
           items.push({ key: `${rec.id}:${q}`, leaderId: '', once: true, payload,
-            subs: ctx.logins.filter((s) => cohortScoped(s.user) && s.user.quad === q) });
+            subs: ctx.logins.filter((s) => quadAlertLogin(s.user, q)) });
         }
       }
       return { skipped: null, items };

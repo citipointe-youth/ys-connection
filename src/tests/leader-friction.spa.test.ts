@@ -206,7 +206,7 @@ describe('Y5 Change password for every role', () => {
   });
 });
 
-describe('controller ruling: a junior leader always has the More button', () => {
+describe('2026-12-17 ruling: a Student leader has no More button (Home, Students, Check-in, New person)', () => {
   const NAV = ['_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '_linkOn', '_linkAdminOn', '_busOn', '_prayersOn', 'moreItems', '_navItemsBase', '_navSlots', 'navItems', 'bottomNavItems', '_navClick', 'openMore'];
   const nav = (role: string, modules: any) => {
     let shown = '';
@@ -214,14 +214,12 @@ describe('controller ruling: a junior leader always has the More button', () => 
       { user: { role }, page: 'home', settings: { ministryConfig: { modules } } }, (k: string) => k, (h: string) => { shown = h; }, (k: string) => `<i ${k}>`, (x: string) => x);
     return { n, shown: () => shown };
   };
-  it('fewer than 2 More modules (only Prayers, or none): the leader still gets More, holding Change password', () => {
+  it('the Student leader has no More; Change password sits in the role badge sheet', () => {
     for (const modules of [{}, { prayers: false }]) {
       const { n, shown } = nav('leader', modules);
       expect(n.moreItems().length, JSON.stringify(modules)).toBeLessThan(2);
-      const m = n.bottomNavItems().find((i: any) => i.id === 'more');
-      expect(m, JSON.stringify(modules)).toMatchObject({ label: 'More', action: 'openMore()' });
-      n.openMore();
-      expect(shown()).toContain('showChangeOwnPassword()');
+      expect(n.bottomNavItems().find((i: any) => i.id === 'more'), JSON.stringify(modules)).toBeUndefined();
+      expect(extractFn(HTML, 'showScopeInfo')).toContain('showChangeOwnPassword()');
     }
   });
   it('the other roles keep their nav (Setup has Change Password): plain Prayers tab with only Prayers', () => {

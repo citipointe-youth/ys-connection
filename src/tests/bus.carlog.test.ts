@@ -232,9 +232,13 @@ describe('G2-9 deletes: a logged car keeps its riders', () => {
 
 // L7 fixer (review-L7-fable, review-L7-T3): integrity of the drop-off note and the car log.
 describe('L7 fixer: dropped elsewhere and car log integrity', () => {
+  // Student leader (operator 2026-12-17) has no Bus screen: `jr` is a quad login acting as that leader; `sl` is the refused login.
   const jr = (leaderId: string, over: Partial<BusCtx> = {}): BusCtx => ({
-    actor: { id: 'u-jr', role: 'leader', displayName: 'JR', grade: null, quad: null, leaderId } as unknown as Actor,
-    asLeaderId: null, localNow: FRI_7PM, ...over });
+    actor: { id: 'u-jr', role: 'quad', displayName: 'JR', grade: null, quad: null, leaderId: null } as unknown as Actor,
+    asLeaderId: leaderId, localNow: FRI_7PM, ...over });
+  const sl = (leaderId: string): BusCtx => ({
+    actor: { id: 'u-sl', role: 'leader', displayName: 'SL', grade: null, quad: null, leaderId } as unknown as Actor,
+    asLeaderId: null, localNow: FRI_7PM });
   const rawOf = async (w: Awaited<ReturnType<typeof world>>, id: string) =>
     (await w.bus.listRunVehiclesOf((await w.bus.listRuns()).map((r) => r.id))).find((v) => v.id === id)!;
 
@@ -245,7 +249,7 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
     await expect(w.svc.setElsewhere(late, w.a.id, { note: null })).rejects.toMatchObject({ statusCode: 400, message: 'That drop home night is finished' });
     expect((await w.bus.getRunRider(w.a.id))!.droppedElsewhere).toBe('Park');
   });
-  it('fable #2: a junior login writes only on its own car, and each write leaves an edit row naming who', async () => {
+  it('fable #2: each dropped-elsewhere write leaves an edit row naming who', async () => {
     const w = await world();
     await expect(w.svc.setElsewhere(jr('L1'), w.b.id, { note: null })).resolves.toBeTruthy(); // PM-1: b is on L2's car, any login may mark it
     await w.svc.setElsewhere(jr('L1'), w.a.id, { note: 'Corner shop' });
@@ -266,13 +270,13 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
     await expect(w.svc.saveCarLog(w.me, { note: 'first', base: null })).rejects.toMatchObject({ statusCode: 409 }); // a log exists now
     expect((await w.svc.saveCarLog(w.me, { note: 'No base' })).log!.note).toBe('No base'); // an older phone sends none: saved as before
   });
-  it('review T3 #2: a junior login cannot reach another leader\'s log through as', async () => {
+  it('review T3 #2: a student leader login is refused (403) on the car log routes and cannot reach a log through as', async () => {
     const w = await world();
     await w.svc.saveCarLog(w.me, { note: 'L1 log' });
-    const spoof = { ...jr('L3'), asLeaderId: 'L1' };
-    await expect(w.svc.saveCarLog(spoof, { note: 'x' })).rejects.toMatchObject({ statusCode: 404, message: 'No car to log' });
-    const mc = await w.svc.myCar(spoof);
-    expect([mc.log, mc.warnings]).toEqual([null, []]);
+    const spoof = { ...sl('L3'), asLeaderId: 'L1' };
+    await expect(w.svc.saveCarLog(spoof, { note: 'x' })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(w.svc.myCar(spoof)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(w.svc.myLogs(spoof)).rejects.toMatchObject({ statusCode: 403 });
     expect((await rawOf(w, w.van)).carLog!.note).toBe('L1 log');
   });
   it('review T3 #4: car log limits give 400 and leave the stored log alone', async () => {
@@ -283,7 +287,7 @@ describe('L7 fixer: dropped elsewhere and car log integrity', () => {
       await expect(w.svc.saveCarLog(w.me, bad)).rejects.toMatchObject({ statusCode: 400 });
     expect((await rawOf(w, w.van)).carLog!.note).toBe('Kept');
   });
-  it('review T3 #5: a junior\'s own My car still shows the dropped elsewhere note', async () => {
+  it('review T3 #5: My car still shows the dropped elsewhere note', async () => {
     const w = await world();
     await w.svc.setElsewhere(w.me, w.a.id, { note: 'Park' });
     expect((await w.svc.myCar(jr('L1'))).stops.find((s) => s.id === w.a.id)!.droppedElsewhere).toBe('Park');

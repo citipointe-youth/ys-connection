@@ -92,7 +92,7 @@ describe('OFF-api', () => {
     await repo.init();
     await repo.updateSettings({ ministryConfig: mergeMinistryConfig(MINISTRY_CONFIG_DEFAULTS, { modules: { busMinistry: true, busConsentForm: false } }) });
     const ny = makeNewYouthService(repo, { live: true });
-    const leader = { id: 'a-leader', role: 'leader' as any, displayName: 'L', grade: null as any, quad: null as any };
+    const leader = { id: 'an-actor', role: 'quad' as any, displayName: 'L', grade: null as any, quad: null as any }; // a quad login: the Student leader has no bus:use (2026-12-17)
     await expect(ny.sendBusConsent(leader, {})).rejects.toThrow(ModuleDisabledError);
   });
   it('Public consent form off: a console push of forms is not applied and stores nothing', async () => {

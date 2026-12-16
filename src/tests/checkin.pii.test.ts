@@ -25,10 +25,10 @@ async function seeded() {
 const json = (x: unknown) => JSON.stringify(x);
 
 describe('CI-7 /link/checkin for the checkin role', () => {
-  it('no leaders[], no leader people, students carry name, grade, gender and checked-in status only', async () => {
+  it('leaders[] carry name and in-or-not only, no leader people, students carry name, grade, gender and checked-in status only', async () => {
     const w = await seeded();
-    const v = await w.svc.checkin(door(), ID.stTonight);
-    expect(v).not.toHaveProperty('leaders');
+    const { leaders, ...v } = await w.svc.checkin(door(), ID.stTonight); // Student leader round (2026-12): the door sees leader names, nothing else of them
+    expect(leaders).toEqual([{ leaderId: ID.lCody, name: 'Cody Codeman', personId: ID.pCody, checkedIn: false, action: null, mine: false }]);
     expect(v.people!.every((p) => p.leader === false)).toBe(true);
     expect(v.people!.map((p) => p.name).sort()).toEqual(['Amy Sample', 'Ben Dummyton', 'Dummyton K']);
     for (const p of v.people!) expect(Object.keys(p).sort()).toEqual(['action', 'checkedIn', 'gender', 'grade', 'leader', 'mine', 'name', 'personId']);
@@ -78,7 +78,7 @@ describe('CI-7 /link/checkin for the checkin role', () => {
     const w = await seeded();
     const r = await oneItem(w.svc, door(), { kind: 'action', id: nid(), type: 'doorSearch', payload: {}, note: 'Codeman', leaderId: null });
     expect(r.code).not.toBe('FORBIDDEN');
-    const v = await w.svc.checkin(door(), ID.stTonight);
+    const { leaders: _names, ...v } = await w.svc.checkin(door(), ID.stTonight); // the leaders list names are the accepted exception
     for (const s of SECRET) expect(json(v), s).not.toContain(s);
   });
 });
@@ -106,23 +106,24 @@ describe('CI-7 /link/actions for the checkin role', () => {
   });
 });
 
-describe('CI-9 leaders refused; CI-R5 ActionView.at', () => {
-  it('checkIn and checkOut for a roster leader id by checkin: refused FORBIDDEN, nothing stored; a leader login may still do it', async () => {
+describe('CI-9 (reversed 2026-12: the door may check a leader in or out); CI-R5 ActionView.at', () => {
+  it('checkIn and checkOut for a roster leader id by checkin are accepted, as for a leader login', async () => {
     const w = await seeded();
     const inn = checkInItem(ID.pCody);
     const out = { kind: 'action', id: nid(), type: 'checkOut', payload: { serviceTimeId: ID.stTonight, personId: ID.pCody }, note: null, leaderId: null };
-    expect(await oneItem(w.svc, door(), inn)).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
-    expect(await oneItem(w.svc, door(), out)).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
-    expect(await w.link.listActions({ ids: [inn.id, out.id] })).toEqual([]);
+    expect(await oneItem(w.svc, door(), inn)).toMatchObject({ outcome: 'saved' });
+    expect(await oneItem(w.svc, door(), out)).toMatchObject({ outcome: 'cancelled' }); // undoes the waiting check-in, as for any login
+    expect(await w.link.listActions({ ids: [inn.id] })).toHaveLength(1);
     expect(await oneItem(w.svc, actor(ID.leader, 'leader', { leaderId: ID.lCody }), checkInItem(ID.pCody))).toMatchObject({ outcome: 'saved' });
   });
-  it('a leader pushed by name alone from a leaders room cannot be checked out by the door login', async () => {
+  it('a leader pushed by name alone from a leaders room can be checked out by the door login, and stays out of people[]', async () => {
     const w = await seeded();
     await w.link.replaceMirror('services', [{ serviceTimeId: ID.stTonight, serviceId: ID.svTonight, name: 'Youth', startsAt: '2026-10-16T08:30:00.000Z', ymd: TODAY,
       rooms: [{ id: ID.room, name: 'Leaders Room' }], checkedIn: [{ personId: u(999), roomId: ID.room, firstName: 'Lena', lastName: 'Leaderton' }] }] as never,
     { takenAt: '2026-10-16T08:30:00.000Z', consoleId: u(601) });
     const out = { kind: 'action', id: nid(), type: 'checkOut', payload: { serviceTimeId: ID.stTonight, personId: u(999) }, note: null, leaderId: null };
-    expect(await oneItem(w.svc, door(), out)).toMatchObject({ outcome: 'refused', code: 'FORBIDDEN' });
+    expect(await oneItem(w.svc, door(), out)).toMatchObject({ outcome: 'saved' });
+    expect(json((await w.svc.checkin(door(), ID.stTonight)).people)).not.toContain('Leaderton');
   });
   it('firstTimerCheckIn carries no person id (strict payload): a leader id sent with it is refused, nothing stored', async () => {
     const w = await seeded();

@@ -64,17 +64,18 @@ describe('fix16 lane C', () => {
       expect(tile(true, '2026-10-16', 5, [{ id: 'link-checkin' }])).toBe('');
       expect(tile(true, '2026-10-16', 5, [{ id: 'home' }])).toContain('Check-in');
     });
-    it('T7: Home draws the 3-column tiles row (Lifegroup report, Flow steps not for a leader)', () => {
+    it('T7: Home draws the 3-column tiles row (a Student leader: no Lifegroup report, Flow steps or Bus tile)', () => {
       expect(fn('_homeTilesRow')).toContain('_homeCheckinTile()');
       expect(fn('_renderHomeInner')).toContain('_homeTilesRow(u)');
       expect(fn('renderLeaderHome')).toContain('_homeTilesRow(u)');
-      const row = (role: string, on: string[]) => new Function('_busHomeTile', '_linkOn', '_homeCheckinTile', 'icN', 'esc', 'L',
+      const row = (role: string, on: string[]) => new Function('_busHomeTile', '_linkOn', '_homeCheckinTile', 'icN', 'esc', 'L', '_prayersOn',
         `${fn('_homeTilesRow')}; return _homeTilesRow({ role: '${role}' });`)(
-        () => '<div data-home="bus"></div>', (f: string) => on.includes(f), () => '', () => '', (s: string) => s, () => 'Lifegroup');
+        () => '<div data-home="bus"></div>', (f: string) => on.includes(f), () => '', () => '', (s: string) => s, () => 'Lifegroup', () => true);
       const a = row('admin', ['lifegroupReport', 'flows']);
       expect(a).toContain("go('link-groups')"); expect(a).toContain("go('link-flows')"); expect(a).toContain('data-home="bus"');
       const l = row('leader', ['lifegroupReport', 'flows']);
-      expect(l).toContain("go('link-groups')"); expect(l).not.toContain("go('link-flows')");
+      expect(l).not.toContain("go('link-groups')"); expect(l).not.toContain("go('link-flows')"); expect(l).not.toContain('data-home="bus"');
+      expect(l).toContain("go('birthdays')");
     });
   });
   describe('OP-1: Setup "Inactive leaders" fold-out keeps its open state across repaints', () => {

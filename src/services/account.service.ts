@@ -4,11 +4,12 @@ import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { assertCan, can, isDoor } from './access-control';
-import type { IUserRepository, ISettingsRepository, INoticeRepository } from '../repositories/interfaces/entity-repositories';
+import type { IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
 import { AppError, NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../core/errors/app-error';
+import { matchFold } from './link-rules';
 import { planCohortAccountLayout, type CohortLayoutPlan } from './cohort-account-layout';
 
 const CohortModelSchema = z.enum(['grades-quads', 'none']);
@@ -30,6 +31,8 @@ export const CreateUserSchema = z.object({
   role: z.enum(['leader', 'quad', 'oversight', 'admin', 'checkin']),
   // For a `leader` (junior leader) account — the Leader record it is bound to.
   leaderId: z.string().nullable().optional(),
+  // Student leader (2026-12): the student this `leader` login is for; the Leader record is found or made from it (leaderId then not needed).
+  studentId: z.string().nullable().optional(),
   // A Junior/Senior login's group; on an oversight login it makes quad oversight (L1, G1-20). Other roles store null.
   quad: z.enum(['g79', 'b79', 'g1012', 'b1012']).nullable().optional(),
 });
@@ -96,7 +99,7 @@ function generateTempPassword(): string {
   return randomBytes(9).toString('base64url');
 }
 
-const hasQuad = (role: string) => role === 'quad' || role === 'oversight';
+const hasQuad = (role: string) => role === 'quad' || role === 'oversight' || role === 'leader'; // a Student leader's quad is optional
 
 // L1 T7 (AD-?5, decision 8): the Junior/Senior (quad) logins share one password. Admin resets any account; all-quad
 // oversight any quad login; quad oversight its own quad's login only.
@@ -106,7 +109,30 @@ function mayResetPassword(actor: Actor, target: User): boolean {
   return actor.quad == null || actor.quad === target.quad;
 }
 
-export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>): AccountService {
+export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>,
+  student?: { leaders: ILeaderRepository; students: IStudentRepository }): AccountService {
+  /** The Leader record of a Student leader login: the one already made for this student, else the active same-name Leader with no student yet
+   *  (stamped), else a new one (no grades: only the quad given to the login places it). */
+  async function leaderForStudent(studentId: string): Promise<string> {
+    if (!student) throw new BadRequestError('Student leader logins are not available here');
+    const st = await student.students.findById(studentId);
+    if (!st) throw new NotFoundError('Student not found');
+    const all = await student.leaders.findAll();
+    const name = matchFold(`${st.firstName} ${st.lastName}`);
+    const mine = all.find((l) => l.studentId === studentId)
+      ?? all.find((l) => l.active && !l.studentId && matchFold(l.fullName) === name);
+    const now = new Date().toISOString();
+    const l = mine ? { ...mine, studentId, active: true, updatedAt: now } : { id: generateId(), fullName: `${st.firstName} ${st.lastName}`, gender: st.gender,
+      grades: [], active: true, studentId, createdByGrade: null, smsTemplate: null, createdAt: now, updatedAt: now };
+    await student.leaders.save(l);
+    return l.id;
+  }
+  /** A Student leader's Leader record follows its account: inactive when the account is deactivated or deleted, active again on reactivation. */
+  async function followAccount(u: User, active: boolean) {
+    if (!student || !u.leaderId) return;
+    const l = await student.leaders.findById(u.leaderId);
+    if (l?.studentId && l.active !== active) await student.leaders.save({ ...l, active, updatedAt: new Date().toISOString() });
+  }
   async function guardAdmin(id: string, action: string) {
     const admins = await users.findByRole('admin');
     if (admins.length <= 1) {
@@ -141,9 +167,10 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (data.role === 'quad' && data.quad == null) {
         throw new BadRequestError('A Junior/Senior login needs a group');
       }
-      if (data.role === 'leader' && !data.leaderId) {
+      if (data.role === 'leader' && !data.leaderId && !data.studentId) {
         throw new BadRequestError('Junior leader login requires a linked leader record');
       }
+      const leaderId = data.role === 'leader' ? (data.studentId ? await leaderForStudent(data.studentId) : data.leaderId ?? null) : null;
 
       const passwordHash = await hashPassword(data.password);
       const now = new Date().toISOString();
@@ -156,7 +183,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         grades: null,
         gender: null,
         quad: hasQuad(data.role) ? ((data.quad ?? null) as Quad | null) : null,
-        leaderId: data.role === 'leader' ? (data.leaderId ?? null) : null,
+        leaderId,
         status: 'active',
         passwordHash,
         mustChangePassword: false,
@@ -266,6 +293,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         status: existing.status === 'active' ? 'inactive' : 'active',
         updatedAt: new Date().toISOString(),
       });
+      await followAccount(updated, updated.status === 'active');
       return toSafe(updated);
     },
 
@@ -291,6 +319,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         throw new BadRequestError(`The "${existing.displayName}" account cannot be deleted`);
       }
       await users.delete(id);
+      await followAccount(existing, false);
     },
 
     async planCohortLayout(actor, targetCohortInput) {

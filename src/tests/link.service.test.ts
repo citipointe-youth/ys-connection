@@ -229,7 +229,7 @@ describe('D1 the switch (every public method)', () => {
 
   it('on: link:use for every role; link:admin 403 for everyone but the admin (T9: oversights too)', async () => {
     const h = await setup('on');
-    for (const [name, f] of use) for (const a of everyone) expect(`${name}:${a.role}:${await code(f(h.svc, a))}`).toBe(`${name}:${a.role}:ok`);
+    for (const [name, f] of use) for (const a of everyone) expect(`${name}:${a.role}:${await code(f(h.svc, a))}`).toBe(`${name}:${a.role}:${name === 'lifegroups' && a === LEADER ? 'MODULE_DISABLED' : 'ok'}`); // a leader login has no lifegroup report (2026-12-17)
     for (const [name, f] of adm) {
       expect(`${name}:admin:${await code(f(h.svc, ADMIN))}`).toBe(`${name}:admin:ok`);
       for (const a of [OVERSIGHT, QUAD, GRADE, LEADER]) expect(`${name}:${a.role}:${await code(f(h.svc, a))}`).toBe(`${name}:${a.role}:FORBIDDEN`);
@@ -1122,7 +1122,7 @@ describe('D5 lifegroups and flows', () => {
     expect(await ids(QUAD)).toEqual([G9F, GX]);
     expect(await ids(QUAD_B)).toEqual([G10M, GX]);
     expect((await ids(OVERSIGHT)).sort()).toEqual([G9F, G10M, GX].sort());
-    expect(await ids(LEADER)).toEqual([]);
+    await expect(ids(LEADER)).rejects.toMatchObject({ statusCode: 404 }); // a leader login has no lifegroup report (2026-12-17)
   });
 
   it('row shape: defaultDate from meets, lastReport, openAction', async () => {

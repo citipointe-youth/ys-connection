@@ -250,6 +250,7 @@ describe('PM-1: Bus permission matrix, four roles x five actions', () => {
   it.each(['leader', 'quad', 'oversight', 'admin'] as const)('%s', (role) => {
     const a = actor(role, { quad: role === 'quad' ? 'g79' : undefined });
     const held = BUS.filter((x) => can(a, x));
-    expect(held).toEqual(role === 'oversight' || role === 'admin' ? [...BUS] : ['bus:use', 'bus:roster', 'bus:coordinate', 'bus:lift']);
+    // Student leader (2026-12): a leader holds the drop-home request only, no Bus screen
+    expect(held).toEqual(role === 'oversight' || role === 'admin' ? [...BUS] : role === 'leader' ? ['bus:lift'] : ['bus:use', 'bus:roster', 'bus:coordinate', 'bus:lift']);
   });
 });

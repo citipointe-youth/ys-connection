@@ -43,7 +43,7 @@ describe('past riders', () => {
     const f = await busFixture();
     const jess = await f.rider('s1');
     await f.svc.removeRider(f.admin, jess.id);
-    expect((await f.svc.getRun(f.ctx('leader', 'L1'))).pastRiders).toEqual([]);
+    expect((await f.svc.getRun(f.ctx('quad', 'L1'))).pastRiders).toEqual([]);
   });
   describe('operator 2026-10-23: consented riders and the cap of 100', () => {
     it('a matched current-year consent with no saved address is listed (suburb from the form, no addressId); last year is not', async () => {

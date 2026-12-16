@@ -17,14 +17,16 @@ async function withLink() {
   const svc = makeBusService(t.bus, t.students, t.leaders, t.settings, undefined, undefined, { link });
   return { ...t, svc, link };
 }
-const juniorOf = (t: Awaited<ReturnType<typeof withLink>>) => ({ ...t.ctx('leader'), actor: { ...t.ctx('leader').actor, leaderId: 'L1' } });
+// Student leader (operator 2026-12-17): the `leader` login has no Bus screen (bus:lift only); every route here is refused for it (see the refusal test below).
+const studentLeader = (t: Awaited<ReturnType<typeof withLink>>) => ({ ...t.ctx('leader'), actor: { ...t.ctx('leader').actor, leaderId: 'L1' } });
+const quadOf = (t: Awaited<ReturnType<typeof withLink>>) => t.ctx('quad', 'L1');
 const claimWith = (link: InMemoryLinkRepository, caps: Record<string, string>) => link.claim({ console: { consoleId: '8f5a1c2e-0000-4000-8000-000000000001',
   label: 'PC', contractVersion: 1, consoleVersion: 'x', inWindow: false, pollSeconds: 60,
   capabilities: { checkIn: 'live', checkOut: 'live', submitReport: 'live', editReport: 'live', completeStep: 'live', firstTimerCheckIn: 'live', ...caps } as any, linkRev: 18 },
   max: 0, leaseSeconds: 300, cutoffDays: 3, leaseLostMs: 3_600_000, swept: [] });
 
 describe('consent status on Bus views (R7, R11)', () => {
-  it('a rider with a current form is green; admin gets the pickup hint, never the details (PM-4); a junior leader gets {year, current} only', async () => {
+  it('a rider with a current form is green; admin gets the pickup hint, never the details (PM-4); a quad login gets {year, current} only', async () => {
     const t = await withLink();
     await t.bus.upsertConsentForms([form({})]);
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '9 Other Rd, Carina', placeId: 'fake:1' } });
@@ -32,8 +34,8 @@ describe('consent status on Bus views (R7, R11)', () => {
     expect(admin).toMatchObject({ year: 2026, current: true, pickup: 'parent' });
     expect(JSON.stringify(admin)).not.toContain('Alex Tranfake'); // PM-4: the form's contents are not on the Board
     expect(admin).not.toHaveProperty('details');
-    const junior = (await t.svc.getRun(juniorOf(t))).riders[0]!.consent;
-    expect(junior).toEqual({ year: 2026, current: true });
+    const quad = (await t.svc.getRun(quadOf(t))).riders[0]!.consent;
+    expect(quad).toEqual({ year: 2026, current: true });
   });
   it('only last year on file reads No consent this year; consent never blocks Generate or Move', async () => {
     const t = await withLink();
@@ -85,9 +87,9 @@ describe('consent status on Bus views (R7, R11)', () => {
     expect(JSON.stringify(past)).not.toContain('Alex Tranfake');
     expect(past.find((p) => p.studentId === 's2')!.consent).toEqual({ year: 2026, current: false });
     expect(past.every((p) => !('differs' in p.consent))).toBe(true); // no rider address to compare on a past row
-    const junior = (await t.svc.getRun(juniorOf(t))).pastRiders; // a junior leader has no roster write, so no past list at all
-    expect(junior).toEqual([]);
-    expect(JSON.stringify(junior)).not.toContain('parentName');
+    const quad = (await t.svc.getRun(quadOf(t))).pastRiders; // below bus:analysis there is no past list at all
+    expect(quad).toEqual([]);
+    expect(JSON.stringify(quad)).not.toContain('parentName');
   });
   it('search hits carry the chip too (students not on the bus)', async () => {
     const t = await withLink();
@@ -107,11 +109,11 @@ describe('status, check and prefill', () => {
     try { expect((await t.svc.consentCheck(t.ctx('admin'))).id).not.toBe(a.id); } finally { vi.useRealTimers(); }
     expect((await t.link.listActions({ types: ['busConsentCheck'], statuses: ['pending'] }))).toHaveLength(1);
   });
-  it('CN-2: a leader login queues exactly one check; a second call inside 10 minutes queues none', async () => {
+  it('CN-2: a quad login queues exactly one check; a second call inside 10 minutes queues none', async () => {
     const t = await withLink();
     await claimWith(t.link, { busConsentCheck: 'live' });
-    const a = await t.svc.consentCheck(juniorOf(t));
-    expect((await t.svc.consentCheck(juniorOf(t))).id).toBe(a.id);
+    const a = await t.svc.consentCheck(quadOf(t));
+    expect((await t.svc.consentCheck(quadOf(t))).id).toBe(a.id);
     expect((await t.svc.consentCheck(t.ctx('admin'))).id).toBe(a.id);
     expect((await t.link.listActions({ types: ['busConsentCheck'], statuses: ['pending'] }))).toHaveLength(1);
   });
@@ -120,7 +122,7 @@ describe('status, check and prefill', () => {
     await expect(t.svc.consentCheck(t.ctx('admin'))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' });
     await claimWith(t.link, {});
     await expect(t.svc.consentCheck(t.ctx('admin'))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' });
-    await expect(t.svc.consentCheck(juniorOf(t))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' }); // allowed: it got as far as the console
+    await expect(t.svc.consentCheck(quadOf(t))).rejects.toMatchObject({ code: 'LINK_UNAVAILABLE' }); // allowed: it got as far as the console
   });
   it('status lists unmatched forms for oversight and admin only (CN-3); every login can check', async () => {
     const t = await withLink();
@@ -128,24 +130,22 @@ describe('status, check and prefill', () => {
     const s = await t.svc.consentStatus(t.ctx('admin'));
     expect(s).toMatchObject({ year: 2026, lastChecked: '', lastNew: 0, checking: false, canCheck: true });
     expect(s.unmatched).toEqual([{ name: 'Nobody Known', submittedAt: '2026-10-05T01:00:00.000Z' }]);
-    const j = await t.svc.consentStatus(juniorOf(t));
-    expect(j.unmatched).toBeNull();
-    expect((await t.svc.consentStatus(t.ctx('quad'))).unmatched).toBeNull();
+        expect((await t.svc.consentStatus(t.ctx('quad'))).unmatched).toBeNull();
   });
-  it('prefill: app data + the latest form (any year); a junior leader gets name, grade, gender only', async () => {
+  it('prefill: app data + the latest form (any year); a quad login gets name, grade, gender only', async () => {
     const t = await withLink();
     await t.bus.upsertConsentForms([form({ year: 2025, submittedAt: '2025-12-20T01:00:00.000Z' })]);
     const p = await t.svc.consentPrefill(t.ctx('admin'), { studentId: 's1' });
     expect(p).toMatchObject({ first: 'Jess', last: 'Tranfake', grade: 9, gender: 'f', mobile: '0412345678', school: 'Example High', parentName: 'Alex Tranfake', pickup: true,
       parentPhone: '0400000003', address: { line1: '1 Test St', city: 'Brisbane City' } });
     expect((p as { declaration: string }).declaration).toMatch(/^Do you give permission/);
-    const j = await t.svc.consentPrefill(juniorOf(t), { studentId: 's1' });
+    const j = await t.svc.consentPrefill(quadOf(t), { studentId: 's1' });
     expect(Object.keys(j).sort()).toEqual(['declaration', 'first', 'gender', 'grade', 'last']);
   });
-  it('F6: prefill by riderId resolves the person on the server (a redacted junior has no studentId)', async () => {
+  it('F6: prefill by riderId resolves the person on the server (a redacted rider has no studentId)', async () => {
     const t = await withLink();
     const r = await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
-    expect(await t.svc.consentPrefill(juniorOf(t), { riderId: r.id })).toMatchObject({ first: 'Jess', last: 'Tranfake' });
+    expect(await t.svc.consentPrefill(quadOf(t), { riderId: r.id })).toMatchObject({ first: 'Jess', last: 'Tranfake' });
     const p = await t.svc.consentPrefill(t.ctx('admin'), { riderId: r.id });
     expect(p).toMatchObject({ address: { line1: '1 Test St', city: 'Brisbane City' } }); // no form: the saved home address
     await expect(t.svc.consentPrefill(t.ctx('admin'), { riderId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -177,9 +177,22 @@ describe('DNC on consent details', () => {
   });
 });
 
-describe('R7 junior redaction on My car and search (Review Focus 3, fix round 1)', () => {
+describe('Student leader: the consent and Bus read routes are refused (403)', () => {
+  it.each(['getRun', 'myCar', 'search', 'consentCheck', 'consentStatus', 'consentPrefill', 'consentForms'])('%s', async (name) => {
+    const t = await withLink();
+    await t.bus.upsertConsentForms([form({})]);
+    const c = studentLeader(t);
+    const calls: Record<string, () => Promise<unknown>> = {
+      getRun: () => t.svc.getRun(c), myCar: () => t.svc.myCar(c), search: () => t.svc.search(c, 'Jess'),
+      consentCheck: () => t.svc.consentCheck(c), consentStatus: () => t.svc.consentStatus(c),
+      consentPrefill: () => t.svc.consentPrefill(c, { studentId: 's1' }), consentForms: () => t.svc.consentForms(c) };
+    await expect(calls[name]!()).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
+
+describe('R7 redaction on My car and search for a quad login', () => {
   const PARENT = ['parentName', 'parentPhone', 'address', 'school', 'pickup', 'pickupBy'];
-  it('a junior leader driving the car gets {year, current} on its stops: no parent name, phone, address, school or pickup', async () => {
+  it('a quad login driving the car gets {year, current} on its stops: no parent name, phone, address, school or pickup', async () => {
     const t = await withLink();
     await t.bus.upsertConsentForms([form({})]);
     const v = await t.svc.saveVehicle(t.ctx('admin'), { name: 'Van', seats: 8, endsAt: 'church' });
@@ -190,7 +203,7 @@ describe('R7 junior redaction on My car and search (Review Focus 3, fix round 1)
     const admin = (await t.svc.myCar(t.ctx('admin', 'L1'))).stops[0]!.consent;
     expect(admin).toMatchObject({ year: 2026, current: true }); // PM-4: no details for a full login either
     expect(admin).not.toHaveProperty('details');
-    const stop = (await t.svc.myCar(juniorOf(t))).stops[0]!;
+    const stop = (await t.svc.myCar(quadOf(t))).stops[0]!;
     expect(stop.consent).toEqual({ year: 2026, current: true });
     const json = JSON.stringify(stop.consent);
     for (const k of PARENT) expect(json).not.toContain(k);
@@ -198,11 +211,10 @@ describe('R7 junior redaction on My car and search (Review Focus 3, fix round 1)
     expect(json).not.toContain('0400000003');
     expect(json).not.toContain('Example High');
   });
-  it('a junior leader search hit (own connected student) carries {year, current} only', async () => {
+  it('a quad search hit carries {year, current} only', async () => {
     const t = await withLink();
     await t.bus.upsertConsentForms([form({})]);
-    const hits = await t.svc.search(juniorOf(t), 'Jess');
-    expect(hits.map((h) => h.id)).toEqual(['s1']);
+    const hits = await t.svc.search(quadOf(t), 'Jess');
     expect(hits[0]!.consent).toEqual({ year: 2026, current: true });
     const json = JSON.stringify(hits[0]);
     for (const s of ['Alex Tranfake', '0400000003', 'Example High', '1 Test St', 'pickup', 'parent']) expect(json).not.toContain(s);
@@ -228,8 +240,8 @@ describe('operator 2026-10-23: pickup state from the current form (R7: full-view
     await t.svc.addRider(t.ctx('admin'), { studentId: 's1', newAddress: { label: 'Home', address: '1 Test St, Brisbane City', placeId: 'fake:1' } });
     expect((await t.svc.getRun(t.ctx('admin'))).riders[0]!.consent).not.toHaveProperty('pickup');
   });
-  it('a junior leader gets no pickup field (still exactly {year, current})', async () => {
-    expect(await pickupOf({ pickup: false, pickupBy: '' }, juniorOf)).toEqual({ year: 2026, current: true });
+  it('a quad login gets no pickup field (still exactly {year, current})', async () => {
+    expect(await pickupOf({ pickup: false, pickupBy: '' }, quadOf)).toEqual({ year: 2026, current: true });
   });
 });
 

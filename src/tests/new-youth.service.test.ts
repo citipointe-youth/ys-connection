@@ -351,45 +351,45 @@ describe('sendBusConsent', () => {
   it('posts the bus form once; a double tap is a repeat; a refused form is failed; a 500 is unconfirmed', async () => {
     const f = busFetch(() => new Response(null, { status: 302, headers: { location: '/thanks' } }));
     const svc = makeNewYouthService(await busSettings(), { fetchFn: f.fetchFn, live: true });
-    expect(await svc.sendBusConsent(LEADER, BUS_INPUT)).toMatchObject({ result: 'sent', dropoff: null });
+    expect(await svc.sendBusConsent(GRADE, BUS_INPUT)).toMatchObject({ result: 'sent', dropoff: null });
     expect(f.posts()).toHaveLength(1);
     expect(f.posts()[0]!.url).toContain(BUS_ELV.busConsentFormId);
-    expect(await svc.sendBusConsent(LEADER, BUS_INPUT)).toMatchObject({ result: 'sent', repeat: true });
+    expect(await svc.sendBusConsent(GRADE, BUS_INPUT)).toMatchObject({ result: 'sent', repeat: true });
     expect(f.posts()).toHaveLength(1);
     const bad = makeNewYouthService(await busSettings(), { fetchFn: busFetch(() => new Response('<form><input name="save"></form>', { status: 200 })).fetchFn, live: true });
-    expect((await bad.sendBusConsent(LEADER, BUS_INPUT)).result).toBe('failed');
+    expect((await bad.sendBusConsent(GRADE, BUS_INPUT)).result).toBe('failed');
     const down = makeNewYouthService(await busSettings(), { fetchFn: busFetch(() => new Response('', { status: 500 })).fetchFn, live: true });
-    expect((await down.sendBusConsent(LEADER, BUS_INPUT)).result).toBe('unconfirmed');
+    expect((await down.sendBusConsent(GRADE, BUS_INPUT)).result).toBe('unconfirmed');
   });
 
   it('a success page without the marker is unconfirmed and a second tap never posts again', async () => {
     const f = busFetch(() => new Response('<p>Unknown page</p>', { status: 200 }));
     const svc = makeNewYouthService(await busSettings(), { fetchFn: f.fetchFn, live: true });
-    expect((await svc.sendBusConsent(LEADER, BUS_INPUT)).result).toBe('unconfirmed');
-    expect(await svc.sendBusConsent(LEADER, BUS_INPUT)).toMatchObject({ result: 'unconfirmed', repeat: true });
+    expect((await svc.sendBusConsent(GRADE, BUS_INPUT)).result).toBe('unconfirmed');
+    expect(await svc.sendBusConsent(GRADE, BUS_INPUT)).toMatchObject({ result: 'unconfirmed', repeat: true });
     expect(f.posts()).toHaveLength(1);
     const ok = busFetch(() => new Response('<p>Thank you so much for completing this form!</p>', { status: 200 }));
-    expect(await makeNewYouthService(await busSettings(), { fetchFn: ok.fetchFn, live: true }).sendBusConsent(LEADER, BUS_INPUT)).toMatchObject({ result: 'sent', dropoff: null });
+    expect(await makeNewYouthService(await busSettings(), { fetchFn: ok.fetchFn, live: true }).sendBusConsent(GRADE, BUS_INPUT)).toMatchObject({ result: 'sent', dropoff: null });
   });
 
   it('module off -> MODULE_DISABLED; blank form id or option id -> ELVANTO_NOT_SET; changed form -> ELVANTO_FORM_CHANGED; nothing posted', async () => {
     const f = busFetch(() => new Response(null, { status: 302 }));
     const off = makeNewYouthService(await busSettings({ busMinistry: false }), { fetchFn: f.fetchFn, live: true });
-    await expect(off.sendBusConsent(LEADER, BUS_INPUT)).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
+    await expect(off.sendBusConsent(GRADE, BUS_INPUT)).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
     const blank = makeNewYouthService(await busSettings({ elvanto: { ...BUS_ELV, busConsentFormId: '' } }), { fetchFn: f.fetchFn, live: true });
-    await expect(blank.sendBusConsent(LEADER, BUS_INPUT)).rejects.toMatchObject({ code: 'ELVANTO_NOT_SET', statusCode: 409 });
+    await expect(blank.sendBusConsent(GRADE, BUS_INPUT)).rejects.toMatchObject({ code: 'ELVANTO_NOT_SET', statusCode: 409 });
     const noOpt = makeNewYouthService(await busSettings({ elvanto: { ...BUS_ELV, options: { ...BUS_ELV.options, bcGrade8: '' } } }), { fetchFn: f.fetchFn, live: true });
-    await expect(noOpt.sendBusConsent(LEADER, BUS_INPUT)).rejects.toMatchObject({ code: 'ELVANTO_NOT_SET' });
+    await expect(noOpt.sendBusConsent(GRADE, BUS_INPUT)).rejects.toMatchObject({ code: 'ELVANTO_NOT_SET' });
     const cf = busFetch(() => new Response(null, { status: 302 }), BUS_HTML.replace('name="submissions[0][home_city]"', 'name="x"'));
     const changed = makeNewYouthService(await busSettings(), { fetchFn: cf.fetchFn, live: true });
-    await expect(changed.sendBusConsent(LEADER, BUS_INPUT)).rejects.toMatchObject({ code: 'ELVANTO_FORM_CHANGED', statusCode: 502 });
+    await expect(changed.sendBusConsent(GRADE, BUS_INPUT)).rejects.toMatchObject({ code: 'ELVANTO_FORM_CHANGED', statusCode: 502 });
     expect(cf.posts()).toHaveLength(0);
     expect(f.posts()).toHaveLength(0);
   });
 
   it('a bad detail is BAD_REQUEST naming the field, never the value', async () => {
     const svc = makeNewYouthService(await busSettings(), { fetchFn: busFetch(() => new Response(null, { status: 302 })).fetchFn, live: true });
-    await expect(svc.sendBusConsent(LEADER, { ...BUS_INPUT, parentPhone: 'nope' })).rejects.toMatchObject({ statusCode: 400, message: 'Check the parent phone' });
+    await expect(svc.sendBusConsent(GRADE, { ...BUS_INPUT, parentPhone: 'nope' })).rejects.toMatchObject({ statusCode: 400, message: 'Check the parent phone' });
   });
 
   it('an unconfirmed bus consent is queued, lists with forms ["busConsent"], and its retry posts the bus form and clears the row', async () => {
@@ -403,7 +403,7 @@ describe('sendBusConsent', () => {
       let status = 500;
       const f = busFetch(() => new Response(status === 500 ? '' : null, { status }));
       const svc = makeNewYouthService(await busSettings(), { fetchFn: f.fetchFn, live: true, unsent });
-      expect(await svc.sendBusConsent(LEADER, BUS_INPUT)).toMatchObject({ result: 'unconfirmed', queued: true });
+      expect(await svc.sendBusConsent(GRADE, BUS_INPUT)).toMatchObject({ result: 'unconfirmed', queued: true });
       const rows = (await svc.unsentList(ADMIN)).rows;
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ forms: ['busConsent'], name: 'jamie sample', host: null, grade: '8' });

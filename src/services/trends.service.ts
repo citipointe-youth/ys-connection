@@ -1,4 +1,4 @@
-import { assertCan, cohortScoped, canAccessStudent } from './access-control';
+import { assertStats, cohortScoped, canAccessStudent } from './access-control';
 import type {
   IStudentRepository,
   IServiceSessionRepository,
@@ -32,14 +32,21 @@ export interface SessionPoint {
   isOutlier: boolean;  // attendance < validThresholdPct% of recent average
 }
 
-export interface QuadTrend {
+/** Same-named fields of MinistryTrend, for one quad or grade. */
+export interface TermCounts {
+  uniqueAttenders: number;
+  prevUniqueAttenders: number;
+  prevAverageAttendance: number;
+}
+
+export interface QuadTrend extends TermCounts {
   quad: Quad;
   label: string;
   sessions: SessionPoint[];
   averageAttendance: number;
 }
 
-export interface GradeTrend {
+export interface GradeTrend extends TermCounts {
   grade: number;
   sessions: SessionPoint[];
   averageAttendance: number;
@@ -107,8 +114,8 @@ export function makeTrendsService(
   settingsRepo: ISettingsRepository,
 ): TrendsService {
   return {
-    async get(actor) {
-      assertCan(actor, 'overview:read');
+    async get(asked) {
+      const actor = assertStats(asked); // a Student leader with a quad is read as a quad login of that quad
       const cacheKey = _actorKey(actor);
       const cached = _cache.get(cacheKey);
       if (cached) return cached;
@@ -200,24 +207,26 @@ export function makeTrendsService(
       const avgMinistry = averageOf(ministryWithOutliers);
       const peakPoint = validMinistry.reduce((max, p) => p.totalAttended > (max?.totalAttended ?? 0) ? p : max, validMinistry[0]);
 
-      // Current + previous term unique attenders / previous average (whole ministry).
-      const curUniq = new Set<string>();
-      const prevUniq = new Set<string>();
-      let prevAtt = 0, prevWeeks = 0;
-      for (const sess of sortedSessions) {
-        if (!isValidSession(sess.id)) continue;
-        const term = classifyDate(saturdayOf(sess.sessionDate, svcDow), terms);
-        const attended = [...(attendedBySession.get(sess.id) ?? [])].filter((id) => listedIds.has(id));
-        if (term === 'current') { for (const id of attended) curUniq.add(id); }
-        else if (term === 'previous') { prevAtt += attended.length; prevWeeks++; for (const id of attended) prevUniq.add(id); }
-      }
+      // Current + previous term unique attenders / previous average, of the students in `ids` (the whole ministry, a quad or a grade).
+      const termCounts = (ids: Set<string>): TermCounts => {
+        const curUniq = new Set<string>();
+        const prevUniq = new Set<string>();
+        let prevAtt = 0, prevWeeks = 0;
+        for (const sess of sortedSessions) {
+          if (!isValidSession(sess.id)) continue;
+          const term = classifyDate(saturdayOf(sess.sessionDate, svcDow), terms);
+          const attended = [...(attendedBySession.get(sess.id) ?? [])].filter((id) => ids.has(id));
+          if (term === 'current') { for (const id of attended) curUniq.add(id); }
+          else if (term === 'previous') { prevAtt += attended.length; prevWeeks++; for (const id of attended) prevUniq.add(id); }
+        }
+        return { uniqueAttenders: curUniq.size, prevUniqueAttenders: prevUniq.size, prevAverageAttendance: prevWeeks > 0 ? Math.round(prevAtt / prevWeeks) : 0 };
+      };
+      const counts = termCounts(listedIds);
 
       const ministry: MinistryTrend = {
         sessions: ministryWithOutliers,
         averageAttendance: avgMinistry,
-        uniqueAttenders: curUniq.size,
-        prevAverageAttendance: prevWeeks > 0 ? Math.round(prevAtt / prevWeeks) : 0,
-        prevUniqueAttenders: prevUniq.size,
+        ...counts,
         peakAttendance: peakPoint?.totalAttended ?? 0,
         peakDate: peakPoint?.sessionDate ?? '',
         recentTrend: recentTrend(ministryWithOutliers),
@@ -233,7 +242,7 @@ export function makeTrendsService(
           scopedStudents.filter((s) => s.quad === quad).map((s) => s.id),
         );
         const withOutliers = buildPoints(quadStudentIds, quadStudentIds.size);
-        return { quad, label: quadLabelFor(quad), sessions: withOutliers, averageAttendance: averageOf(withOutliers) };
+        return { quad, label: quadLabelFor(quad), sessions: withOutliers, averageAttendance: averageOf(withOutliers), ...termCounts(quadStudentIds) };
       });
 
       const byGrade: GradeTrend[] = !cohorted ? [] : gradeRange(structure).map((grade) => {
@@ -241,7 +250,7 @@ export function makeTrendsService(
           scopedStudents.filter((s) => s.grade === grade).map((s) => s.id),
         );
         const withOutliers = buildPoints(gradeStudentIds, gradeStudentIds.size);
-        return { grade, sessions: withOutliers, averageAttendance: averageOf(withOutliers) };
+        return { grade, sessions: withOutliers, averageAttendance: averageOf(withOutliers), ...termCounts(gradeStudentIds) };
       });
 
       // ── Group attendance summary (derived from student aggregate fields) ──

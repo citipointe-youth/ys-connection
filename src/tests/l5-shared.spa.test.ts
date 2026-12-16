@@ -40,13 +40,12 @@ describe('L5 T1 shared', () => {
     expect(more(q, { ny: true, checkin: false, lg: false })).toContain('new-youth');
     expect(more(q, { ny: false, checkin: false, lg: false })).not.toContain('new-youth');
   });
-  it('leader Lifegroups entry follows lifegroupReport (CI-?4 B); render() lets a leader open link-groups', () => {
+  it('a Student leader has no Lifegroup report: not in More, and render() sends link-groups and bus Home', () => {
     const l = { role: 'leader', leaderId: 'L1' };
-    expect(more(l, { ny: false, checkin: false, lg: true })).toContain('link-groups');
-    expect(more(l, { ny: false, checkin: false, lg: false })).not.toContain('link-groups');
+    expect(more(l, { ny: false, checkin: false, lg: true })).not.toContain('link-groups');
     const r = extractFn(html, 'render');
     const allow = r.slice(r.indexOf("S.user.role === 'leader' && !["), r.indexOf("go('home'); return; }", r.indexOf("S.user.role === 'leader' && ![")));
-    expect(allow).toContain("'link-groups'");
+    expect(allow).not.toContain("'link-groups'"); expect(allow).not.toContain("'bus'");
   });
   it('hero slot and the _npHomeDraw call', () => {
     const home = extractFn(html, '_renderHomeInner');

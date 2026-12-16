@@ -28,7 +28,7 @@ describe('T3 _lgQuadView', () => {
   });
   it('renderTrends quad branch uses the shared pick, a Weekly Attendance card and no By Grade', () => {
     const grp = HTML.slice(HTML.indexOf('Lifegroups tab'), HTML.indexOf('// VA-R3: the button shows Exported'));
-    const q = grp.slice(grp.indexOf('if (_quadOf(u)) {'), grp.indexOf('} else {\n      const oc'));
+    const q = grp.slice(grp.indexOf('if (_quadOf(u) || lq) {'), grp.indexOf('} else {\n      const oc'));
     expect(q).toContain('_vgGrades() || quadGrades(u.quad)');
     expect(q).toContain('_vgBar()');
     expect(q).toContain('Weekly Attendance</div>');
