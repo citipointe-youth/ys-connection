@@ -170,7 +170,7 @@ const SetPool = z.object({ availableLeaderIds: z.array(z.string()) });
 // min/max (the grade range itself is ministry-config-driven, not a fixed Zod bound).
 const LeaderPrefsIn = z.object({ inPool: z.boolean().optional(),
   prefGrades: z.array(z.number().int()).optional() });
-// Own-car "add someone" (owner, 2026-10-07): a junior leader without bus:roster can still add a
+// Own-car "add someone" (owner, 2026-10-07): a login without bus:roster can still add a
 // brand-new rider into THEIR OWN car — same shapes addRider/createGuest already validate, just
 // bundled onto the own-car save so one bus:use-gated call does both (see placeRider below).
 const OwnCarNewRider = z.object({
@@ -335,10 +335,6 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     if (!c.modules.busConsentForm) throw new ModuleDisabledError('Public consent form');
     return c;
   }
-  /** Route analysis is read-only for every Bus login (a Student leader holds no bus:use, so gate refuses it). */
-  async function gateAnalysisView(ctx: BusCtx): Promise<MinistryConfig> {
-    return gate(ctx, 'bus:use');
-  }
   /** The suburb-only rider every login gets on the Board (PM-4) (name + suburb; no ids, place or street). */
   function redactRider(r: BusRiderView): BusRiderView {
     return { id: r.id, studentId: null, guestId: null, addressId: null,
@@ -355,7 +351,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     return !own && (v as { kind?: VehicleKind }).kind !== 'bus' ? { ...v, endsAddress: null, endsPlaceId: null } : v;
   }
   function selfLeaderId(ctx: BusCtx): string | null {
-    // A junior-leader login is locked to its own record; everyone else self-identifies (spoofable by design — spec §4).
+    // A leader-role login is locked to its own record; everyone else self-identifies (spoofable by design — spec §4).
     // CI-3: the door login never self-identifies, so ?as= cannot lend it a coordinator's reach (and its label is its door name).
     if (isDoor(ctx.actor)) return null;
     return ctx.actor.role === 'leader' ? ctx.actor.leaderId ?? null : ctx.asLeaderId;
@@ -744,7 +740,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
 
   // "add a rider" flow does (resolveAddress + the race-safe upsert) — shared by addRider and
-  // own-car's newRiders so a junior leader's own-car search adds someone the same way bus:roster
+  // own-car's newRiders so a login's own-car search adds someone the same way bus:roster
   // does. Caller already gated/locked/parsed; this is pure write logic, no touch() (caller's job).
   async function placeRider(ctx: BusCtx, run: BusRun,
     v: { studentId?: string; guestId?: string; addressId?: string; newAddress?: { label: string; address: string; placeId: string | null }; busRunVehicleId?: string },
@@ -867,7 +863,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     }
     out.sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt) || a.name.localeCompare(b.name));
     // Operator 2026-10-23 (replaces N01b): the most recent 100 are kept, then shown by first name, then last name, any case.
-    // The consent chip is the same per-request loader as tonight's riders (R7: no details for a junior leader).
+    // The consent chip is the same per-request loader as tonight's riders (R7: no details for a login without bus:roster).
     const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
     return out.slice(0, PAST_RIDERS_CAP).sort((a, b) => cmp(a.first, b.first) || cmp(a.last, b.last))
       .map(({ lastUsedAt, first, last, ...rest }) => ({ ...rest, consent: cv(rest) }));
@@ -2189,7 +2185,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return { placed, undoUntil };
     },
     async analysis(ctx) {
-      const c = await gateAnalysisView(ctx);
+      const c = await gate(ctx, 'bus:use'); // read-only for every Bus login (a Student leader holds no bus:use)
       const b = c.busMinistry;
       const run = await ensureRun(ctx, c);
       // VA-B1: no church yet is a "not set up" state, not a failed request; the SPA shows the church line.
@@ -2304,7 +2300,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       }
     },
     async extraCars(ctx, input) {
-      const c = await gateAnalysisView(ctx); // read-only "Try +N cars" what-if, part of route analysis
+      const c = await gate(ctx, 'bus:use'); // read-only "Try +N cars" what-if, part of route analysis
       const v = parseIn(ExtraCarsIn, input);
       if (!c.busMinistry.churchPlaceId) throw new BadRequestError(NO_CHURCH);
       const run = await ensureRun(ctx, c);

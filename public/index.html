@@ -1515,6 +1515,7 @@ const API = (() => {
         err.serverMessage = said; // the server's own words (a non-boss sees plain text in err.message)
         err.status = res.status;
         err.code = e.code;
+        err.data = e; // the reply body (extra fields such as LEADER_NAME_TAKEN's candidates)
         err.hint = e.hint;
         err._errLogged = true; // never re-reported as an unhandled rejection
         // 5xx: the server already records these in the Error log, so the browser sends no second copy.
@@ -3934,7 +3935,7 @@ function _vgMine() { _vgSet(null); }
 // preview keeps its picks in memory only (_gsMem) and never saves.
 const _gsMem = {};
 function _gsServer() { return !!(S.user && S.user.role === 'quad' && getMyLeaderId()); }
-function _gsScope() { const q = _quadOf(S.user) || (S.user && S.user.role === 'leader' && S.user.quad) || null; return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
+function _gsScope() { const q = _quadOf(S.user) || _leaderQuad() || null; return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
 function _gsKey() { return 'yap_grades.' + ((S.user && S.user.id) || ''); }
 // A pick inside the scope; an empty or whole-scope pick is All (null).
 function _gsNorm(grades) {
@@ -7687,8 +7688,7 @@ function _lgQuadView(lg, sel) {
 const TREND_PATHS = ['/students', '/overview', '/trends', '/lifegroups/stats'];
 // A Student leader (role leader with a quad) reads Trends from /trends and /lifegroups/stats alone: no student list.
 // Only the Trends screen treats it as a quad (_quadOf stays null for role leader, so no quad-only action opens elsewhere).
-function _trLeaderQuad(u) { return u && u.role === 'leader' && u.quad ? u.quad : null; }
-function _trendPaths() { return _trLeaderQuad(S.user) ? ['/trends', '/lifegroups/stats'] : TREND_PATHS; }
+function _trendPaths() { return _leaderQuad(S.user) ? ['/trends', '/lifegroups/stats'] : TREND_PATHS; }
 let _trendsRevalidating = false;
 function _revalidateTrends() {
   if (_trendsRevalidating) return;
@@ -7705,7 +7705,7 @@ async function renderTrends() {
   // last-known value, paint instantly from cache and refresh behind the page —
   // this kills the multi-second freeze when a cold serverless start makes the
   // heavy /trends + /lifegroups/stats fetches slow. Only spinner on a true cold load.
-  const lq = _trLeaderQuad(u), tpaths = _trendPaths();
+  const lq = _leaderQuad(u), tpaths = _trendPaths();
   const allFresh = tpaths.every(p => Cache.get(p) !== null);
   const haveStale = tpaths.every(p => Cache.getStale(p) !== null);
   let students, overview, trends, lgStats;
@@ -10374,7 +10374,7 @@ function _accStuHtml() {
   const name = s => `${s.firstName || ''} ${s.lastName || ''}`.trim();
   const rows = _ACC.students.filter(s => (_ACC.grade == null || s.grade === _ACC.grade) && (!_ACC.gender || s.gender === _ACC.gender))
     .sort((a, b) => name(a).localeCompare(name(b)))
-    .map(s => `<div class="srow-w"><button type="button" class="srow" data-sid="${esc(s.id)}"${s.id === _ACC.stu ? ' aria-current="true"' : ''} onclick="_accPickStu('${esc(s.id)}')"><span class="s-nm">${esc(name(s))}</span><span class="s-n">${s.grade == null ? '' : esc(_gradeWord() + ' ' + s.grade)}</span></button></div>`).join('');
+    .map(s => `<div class="srow-w"><button type="button" class="srow" data-sid="${esc(s.id)}"${s.id === _ACC.stu ? ' aria-current="true"' : ''} onclick="_accPickStu(${_icJs(s.id)})"><span class="s-nm">${esc(name(s))}</span><span class="s-n">${s.grade == null ? '' : esc(_gradeWord() + ' ' + s.grade)}</span></button></div>`).join('');
   return `<div class="gs-seg" role="group" aria-label="Filter by grade">${gp}</div><div class="gs-seg" role="group" aria-label="Filter by gender">${sp}</div><div class="stu-card" style="max-height:240px;overflow:auto">${rows}</div>`;
 }
 function _accQuadHtml() {
@@ -10436,14 +10436,28 @@ async function submitAddUser(btn) {
   const errEl = document.getElementById('uerr');
   const problems = _acctProblems({ displayName, email, password, role, quad, studentId });
   if (problems.length) { errEl.innerHTML = '<div class="alert al-err">' + problems.map(esc).join('<br>') + '</div>'; return; }
-  return _once(btn, async () => { try {
-    const body = { displayName, email, password, role, quad, studentId };
+  const send = async (body) => { try {
     const created = await API.post('/accounts/users', { ...body, requestId: _reqId(btn, body) });
     Cache.del('/accounts/users');
     _adminData.users = [..._adminData.users, created];
     closeModal(); toast('Account created');
     renderAdminView(_adminData.settings, _adminData.users);
-  } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; } });
+  } catch (e) { if (!_accNameTaken(e, studentId, (leaderId) => send({ ...body, leaderId }))) { const el = document.getElementById('uerr'); if (el) el.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; else toastErr(e.message); } } };
+  return _once(btn, () => send({ displayName, email, password, role, quad, studentId }));
+}
+// Student leader accounts: 409 LEADER_NAME_TAKEN means a leader record of that name already exists. Each candidate gets a sheet row;
+// "Use it" sends the same request again with that leaderId. Returns false for any other error.
+let _accAgain = null;
+function _accUse(i) { const f = _accAgain; closeModal(); if (f) f(i); }
+function _accNameTaken(e, studentId, resend) {
+  if (!e || e.code !== 'LEADER_NAME_TAKEN') return false;
+  const st = _ACC.students.find(x => x.id === studentId), name = st ? `${st.firstName || ''} ${st.lastName || ''}`.trim() : 'this name';
+  const c = (e.data && e.data.candidates) || [];
+  _accAgain = (i) => resend(c[i] && c[i].leaderId);
+  modal(`<div class="mo-title">Use this leader record?</div>${c.map((x, i) => `<p style="color:var(--ink-2);margin-bottom:10px">A leader record named <strong>${esc(name)}</strong> already exists with ${Number(x.connected) || 0} connected student${x.connected === 1 ? '' : 's'}. Use it for this login?</p>
+    <button type="button" class="btn btn-primary btn-full" style="margin-bottom:10px" onclick="_accUse(${i})">Use it</button>`).join('')}
+    <button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Cancel</button>`);
+  return true;
 }
 
 async function showEditUser(id) {
@@ -10490,14 +10504,15 @@ async function submitEditUser(id) {
   if (!displayName || !email) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Name and username are required</div>'; return; }
   if (role==='quad' && !quad) { document.getElementById('uerr').innerHTML='<div class="alert al-err">A Junior/Senior login needs a group.</div>'; return; }
   if (role==='leader' && !leaderId && !studentId) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Pick the student this login is for.</div>'; return; }
-  if (role==='leader' && !quad) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Pick a group.</div>'; return; }
-  try {
-    const updated = await API.patch(`/accounts/users/${id}`, { displayName, email, role, quad, leaderId, studentId });
+  if (role==='leader' && !quad && !leaderId) { document.getElementById('uerr').innerHTML='<div class="alert al-err">Pick a group.</div>'; return; } // an account already bound to a leader record may stay without a group
+  const send = async (body) => { try {
+    const updated = await API.patch(`/accounts/users/${id}`, body);
     Cache.del('/accounts/users');
     _adminData.users = _adminData.users.map(u => u.id === id ? updated : u);
     closeModal(); toast('Account updated');
     renderAdminView(_adminData.settings, _adminData.users);
-  } catch (e) { document.getElementById('uerr').innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; }
+  } catch (e) { if (!_accNameTaken(e, studentId, (lid) => send({ ...body, leaderId: lid }))) { const el = document.getElementById('uerr'); if (el) el.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; else toastErr(e.message); } } };
+  await send({ displayName, email, role, quad, leaderId, studentId });
 }
 
 function showSetPassword(id) {
@@ -12539,7 +12554,7 @@ function _npOpen(id) {
   _npClearPush(id); _npBanRestore();
   return _sheetLoad('<div class="mo-title">New person</div>', async () => {
     try { const c = await API.fresh('/intake/new-people/' + id); return _npCardHtml(c, await _npLeaders(c)); }
-    catch (e) { if (e && e.status === 404) return '<p class="lk-sub">This person is no longer on the list.</p>'; throw e; }
+    catch (e) { if (e && e.status === 404) return '<p class="lk-sub">' + (S.user && S.user.role === 'leader' ? "Your group's leaders will follow up." : 'This person is no longer on the list.') + '</p>'; throw e; }
   });
 }
 // G1-4 / G1-15: the first "is on their way", the others "is also on their way". Accept for the record's quad logins

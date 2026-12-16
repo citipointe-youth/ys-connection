@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { assertCan, can, isDoor } from './access-control';
-import type { IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository } from '../repositories/interfaces/entity-repositories';
+import type { IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
@@ -29,7 +29,7 @@ export const CreateUserSchema = z.object({
   password: z.string().min(8).superRefine((pw, ctx) => { const m = passwordProblem(pw); if (m) ctx.addIssue({ code: 'custom', message: m }); }),
   // L1 (AD-X5): no Grade role. A stale form's grade/grades/gender keys are stripped by Zod.
   role: z.enum(['leader', 'quad', 'oversight', 'admin', 'checkin']),
-  // For a `leader` (junior leader) account — the Leader record it is bound to.
+  // For a `leader` (Student leader) account — the Leader record it is bound to.
   leaderId: z.string().nullable().optional(),
   // Student leader (2026-12): the student this `leader` login is for; the Leader record is found or made from it (leaderId then not needed).
   studentId: z.string().nullable().optional(),
@@ -110,17 +110,33 @@ function mayResetPassword(actor: Actor, target: User): boolean {
 }
 
 export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>,
-  student?: { leaders: ILeaderRepository; students: IStudentRepository }): AccountService {
-  /** The Leader record of a Student leader login: the one already made for this student, else the active same-name Leader with no student yet
-   *  (stamped), else a new one (no grades: only the quad given to the login places it). */
-  async function leaderForStudent(studentId: string): Promise<string> {
+  student?: { leaders: ILeaderRepository; students: IStudentRepository; connections: IConnectionRepository }): AccountService {
+  /** The Leader record of a Student leader login: the one already stamped with this student, else the admin's explicit pick (`leaderId`, refused if
+   *  stamped with another student), else the ONE active same-name Leader of the same gender with no student, no connected students and no account (stamped).
+   *  Any other same-name case is a 409 LEADER_NAME_TAKEN with { leaderId, connected } only; none at all: a new record (no grades: only the login's quad places it). */
+  async function leaderForStudent(studentId: string, pick?: string | null): Promise<string> {
     if (!student) throw new BadRequestError('Student leader logins are not available here');
     const st = await student.students.findById(studentId);
     if (!st) throw new NotFoundError('Student not found');
     const all = await student.leaders.findAll();
     const name = matchFold(`${st.firstName} ${st.lastName}`);
-    const mine = all.find((l) => l.studentId === studentId)
-      ?? all.find((l) => l.active && !l.studentId && matchFold(l.fullName) === name);
+    let mine = all.find((l) => l.studentId === studentId);
+    if (!mine && pick) {
+      mine = all.find((l) => l.id === pick);
+      if (!mine) throw new NotFoundError('Leader not found');
+      if (mine.studentId) throw new ConflictError('That leader record belongs to another student');
+    }
+    if (!mine) {
+      const same = all.filter((l) => l.active && !l.studentId && matchFold(l.fullName) === name);
+      if (same.length) {
+        const bound = new Set((await users.findAll()).map((u) => u.leaderId));
+        const candidates = await Promise.all(same.map(async (l) => ({ leaderId: l.id, connected: (await student.connections.findByLeader(l.id)).length })));
+        if (same.length > 1 || same[0]!.gender !== st.gender || candidates[0]!.connected > 0 || bound.has(same[0]!.id)) {
+          throw new AppError('LEADER_NAME_TAKEN', 'A leader record with this name already exists.', 409, { candidates });
+        }
+        mine = same[0];
+      }
+    }
     const now = new Date().toISOString();
     const l = mine ? { ...mine, studentId, active: true, updatedAt: now } : { id: generateId(), fullName: `${st.firstName} ${st.lastName}`, gender: st.gender,
       grades: [], active: true, studentId, createdByGrade: null, smsTemplate: null, createdAt: now, updatedAt: now };
@@ -131,6 +147,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
   async function followAccount(u: User, active: boolean) {
     if (!student || !u.leaderId) return;
     const l = await student.leaders.findById(u.leaderId);
+    if (!active && (await users.findAll()).some((x) => x.id !== u.id && x.status === 'active' && x.leaderId === u.leaderId)) return; // another login still uses it
     if (l?.studentId && l.active !== active) await student.leaders.save({ ...l, active, updatedAt: new Date().toISOString() });
   }
   async function guardAdmin(id: string, action: string) {
@@ -168,11 +185,10 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         throw new BadRequestError('A Junior/Senior login needs a group');
       }
       if (data.role === 'leader' && !data.leaderId && !data.studentId) {
-        throw new BadRequestError('Junior leader login requires a linked leader record');
+        throw new BadRequestError('Pick the student this Student leader login is for.');
       }
-      const leaderId = data.role === 'leader' ? (data.studentId ? await leaderForStudent(data.studentId) : data.leaderId ?? null) : null;
-
       const passwordHash = await hashPassword(data.password);
+      const leaderId = data.role === 'leader' ? (data.studentId ? await leaderForStudent(data.studentId, data.leaderId) : data.leaderId ?? null) : null; // just before the save: a failed hash leaves no stamped Leader
       const now = new Date().toISOString();
       const user: User = {
         id: data.requestId ?? generateId(),
@@ -217,12 +233,13 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         if (other && other.id !== id) throw new ConflictError('Username already in use');
       }
       const nextRole = (patch.role ?? existing.role) as UserRole;
-      const nextLeaderId = patch.leaderId !== undefined ? (patch.leaderId ?? null) : (existing.leaderId ?? null);
       // Review S3: the same rule as create; a Junior/Senior login with no group would see nothing.
       const nextQuad = patch.quad !== undefined ? (patch.quad ?? null) : (existing.quad ?? null);
       if (nextRole === 'quad' && nextQuad == null) throw new BadRequestError('A Junior/Senior login needs a group');
+      const nextLeaderId = nextRole === 'leader' && patch.studentId ? await leaderForStudent(patch.studentId, patch.leaderId)
+        : patch.leaderId !== undefined ? (patch.leaderId ?? null) : (existing.leaderId ?? null);
       if (nextRole === 'leader' && !nextLeaderId) {
-        throw new BadRequestError('Junior leader login requires a linked leader record');
+        throw new BadRequestError('Pick the student this Student leader login is for.');
       }
       const updated: User = {
         ...existing,
@@ -236,6 +253,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         updatedAt: new Date().toISOString(),
       };
       const saved = await users.save(updated);
+      if (existing.leaderId && existing.leaderId !== updated.leaderId) await followAccount(existing, false); // moved to another student or no longer a leader: retire its student-made record
       // Review X3: rows addressed to this login were for its old scope; a move must not keep them readable.
       if (updated.role !== existing.role || (updated.quad ?? null) !== (existing.quad ?? null)) await notices?.deleteForUser(id);
       return toSafe(saved);

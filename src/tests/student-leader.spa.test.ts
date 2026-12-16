@@ -116,7 +116,7 @@ describe('U2 Accounts form', () => {
     { id: 's3', firstName: 'Dana', lastName: 'Codeman', grade: 11, gender: 'female', quad: 'g1012' },
   ];
   const mk = (extra = '') => loadFns(['_accStuHtml', '_accPickStu', '_accStuFilter', '_accQuadHtml', '_accStuDraw'], `
-    var esc = (s) => String(s).replace(/</g, '&lt;'); var _gradeWord = () => 'Gr'; var _gradeList = () => [7, 8, 9, 10, 11, 12];
+    var esc = (s) => String(s).replace(/</g, '&lt;'); function _icJs(v) { return esc(JSON.stringify(String(v))); } var _gradeWord = () => 'Gr'; var _gradeList = () => [7, 8, 9, 10, 11, 12];
     var quadLabel = (q) => ({ g1012: 'Senior Girls', b79: 'Junior Guys' }[q] || q); var _acctAutoName = ''; var _acctAutoEmail = '';
     var _ACC_QUADS = ['g79', 'b79', 'g1012', 'b1012']; var _ACC = { students: ${JSON.stringify(STU)}, grade: null, gender: null, stu: null, quad: null };
     var document = { getElementById: () => null }; ${extra}`, ['_accStuHtml', '_accPickStu', '_accStuFilter', '_accQuadHtml', '_ACC']);
@@ -162,6 +162,31 @@ describe('U2 Accounts form', () => {
     expect(f._acctProblems({ ...base, studentId: 's1', quad: 'g1012' })).toEqual([]);
     expect(f._acctProblems({ ...base, leaderId: 'L1', quad: 'g1012' })).toEqual([]);
   });
+  it('S3: a LEADER_NAME_TAKEN 409 opens a confirm sheet (name escaped, N connected students); Use it resends with leaderId; other errors fall through', () => {
+    (globalThis as any).__m = []; (globalThis as any).__r = [];
+    const f = loadFns(['_accNameTaken', '_accUse'], `var esc = (s) => String(s).replace(/</g, '&lt;'); function modal(h) { globalThis.__m.push(h); } function closeModal() {} var _accAgain = null; var _ACC = { students: [{ id: 's1', firstName: '<b>Bea', lastName: 'Dummyton' }] };`);
+    const e = { code: 'LEADER_NAME_TAKEN', data: { candidates: [{ leaderId: 'L1', connected: 3 }, { leaderId: 'L2', connected: 1 }] } };
+    expect(f._accNameTaken({ code: 'CONFLICT' }, 's1', () => {})).toBe(false);
+    expect(f._accNameTaken(e, 's1', (id: string) => (globalThis as any).__r.push(id))).toBe(true);
+    const h = (globalThis as any).__m[0];
+    expect(h).toContain('&lt;b>Bea Dummyton');
+    expect(h).toContain('already exists with 3 connected students');
+    expect(h).toContain('already exists with 1 connected student.');
+    expect(h).toContain('Cancel');
+    f._accUse(1);
+    expect((globalThis as any).__r).toEqual(['L2']);
+  });
+  it('S3: Add and Edit both route the 409 through _accNameTaken and resend with leaderId', () => {
+    for (const n of ['submitAddUser', 'submitEditUser']) { const s = extractFn(HTML, n); expect(s).toContain('_accNameTaken('); expect(s).toContain('leaderId'); }
+  });
+  it('S4: Edit does not force a group on an account already bound to a leader record', () => {
+    expect(extractFn(HTML, 'submitEditUser')).toContain("role==='leader' && !quad && !leaderId");
+  });
+  it('S5: a Student leader opening a new-person row it may not read is told the group follows up, not that the person is gone', () => {
+    const o = extractFn(HTML, '_npOpen');
+    expect(o).toContain("Your group's leaders will follow up.");
+    expect(o).toContain("S.user.role === 'leader'");
+  });
   it('Edit shows the bound name read-only and sends the quad', () => {
     const e = extractFn(HTML, 'showEditUser'), s = extractFn(HTML, 'submitEditUser');
     expect(e).toContain('_accQuadHtml()');
@@ -188,7 +213,7 @@ describe('Trends for a Student leader', () => {
   function trends(user: any) {
     (globalThis as any).__slu = user;
     (globalThis as any).__slget = [];
-    return loadFns(['renderTrends', '_trLeaderQuad', '_trendPaths', '_leaderHomeNums', '_hQuadAvg', '_hGradeAvg', 'statCard', 'colChart', 'trendBadge', 'fmtDay', 'fmtDM', '_fridayLabel'], `
+    return loadFns(['renderTrends', '_leaderQuad', '_trendPaths', '_leaderHomeNums', '_hQuadAvg', '_hGradeAvg', 'statCard', 'colChart', 'trendBadge', 'fmtDay', 'fmtDM', '_fridayLabel'], `
       var S = { user: globalThis.__slu, page: 'trends', settings: { ministryConfig: { modules: {} } } };
       let _trTab = 'svc'; var out = '';
       const TREND_PATHS = ['/students', '/overview', '/trends', '/lifegroups/stats'];
@@ -218,7 +243,7 @@ describe('Trends for a Student leader', () => {
     expect(t.html()).toContain('gsbar');
   });
   it('_quadOf is untouched: the Trends view takes its own helper, not a role-wide quad', () => {
-    expect(extractFn(HTML, '_trLeaderQuad')).toContain("u.role === 'leader' && u.quad");
+    expect(extractFn(HTML, '_leaderQuad')).toContain("u.role === 'leader' && u.quad");
     expect(extractFn(HTML, '_quadOf')).not.toContain("'leader'");
   });
 });

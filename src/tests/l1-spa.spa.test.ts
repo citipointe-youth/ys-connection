@@ -203,7 +203,7 @@ describe('T5 scope', () => {
     const hg = new Function(`${env({ ...QO_G, id: 'u1' })} ${extractFn(HTML, 'quadGrades')}
       var localStorage = { getItem: () => '[8]' }; var _previewStash = null; var _gsMem = {}; function getMyLeaderId() { return 'L1'; }
       function _gradeList() { return [7, 8, 9, 10, 11, 12]; } function _vgGrades() { return null; }
-      ${['_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades'].map((n) => extractFn(HTML, n)).join(';')} return _gsGrades();`)();
+      ${['_gsServer', '_gsScope', '_leaderQuad', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades'].map((n) => extractFn(HTML, n)).join(';')} return _gsGrades();`)();
     expect(hg).toEqual([8]);
   });
   const prayers = (u: any, vgOn: boolean) => new Function(`${env(u)}
