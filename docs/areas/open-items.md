@@ -27,6 +27,7 @@ this commit).
 - If the flow is moved to another leader before that second service, whoever has the flow is connected, not the leader first picked.
 - The picked leader gets one push, after the next Friday cut-off and once the person is past the consent step.
 - No extra warning when a picked leader has no notifications.
+- Login activity opens on a Leaders list (layout A): picked name, last sign-in, alerts (`security.md`). Listing only leaders with students is the builder's default, not a ruling.
 
 ## Rulings taken 12 Dec 2026 (defaults accepted)
 
