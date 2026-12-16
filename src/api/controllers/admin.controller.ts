@@ -1,9 +1,10 @@
 import type { AuthedRequest } from '../http/types';
 import type { AdminService } from '../../services/admin.service';
 import type { ErrorLogService } from '../../services/error-log.service';
+import type { LeaderActivityService } from '../../services/leader-activity.service';
 import type { ReconcileService } from '../../services/reconcile.service';
 
-export function makeAdminController(deps: { admin: AdminService; errorLog: ErrorLogService; reconcile: Pick<ReconcileService, 'whoLatest' | 'resend'> }) {
+export function makeAdminController(deps: { admin: AdminService; errorLog: ErrorLogService; leaderActivity: LeaderActivityService; reconcile: Pick<ReconcileService, 'whoLatest' | 'resend'> }) {
   return {
     async reset(req: AuthedRequest) {
       const body = req.body as { force?: boolean; confirmWipe?: string } | undefined;
@@ -15,6 +16,10 @@ export function makeAdminController(deps: { admin: AdminService; errorLog: Error
       const body = req.body as { force?: boolean; confirmWipe?: string } | undefined;
       await deps.admin.clearServiceGroupData(req.ctx, { force: body?.force, confirmWipe: body?.confirmWipe });
       return { ok: true };
+    },
+
+    async leaderActivity(req: AuthedRequest) {
+      return deps.leaderActivity.list(req.ctx);
     },
 
     // ----- T3 Error log -----

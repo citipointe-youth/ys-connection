@@ -2578,6 +2578,7 @@ function _ntPushCardHtml(st, cfg) {
     : (m.birthdayAlerts ? sw('bday', 'Birthdays') : '') + (m.lifegroupReminders ? sw('lgrem', 'Lifegroup reminders') : '');
   return `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0;font-size:var(--f-13);color:var(--ink-2)">${icS('bell')} ${esc(msg)}</div>${btn}</div>${rows}</div>`;
 }
+function _isIos() { try { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch { return false; } }
 function _isStandalone() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } }
 // I4 (R2-G2): from the installed app, open Elvanto in the real browser (in-app sheets don't share its sign-in).
 // ponytail: x-safari-https is undocumented (iOS 17+); anything else keeps today's target=_blank sheet.
@@ -2617,9 +2618,7 @@ function _extOpen(ev, url) {
 }
 let _extArm = null;
 async function _ntPushEnv() {
-  let ios = false, standalone = false;
-  try { ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch {}
-  standalone = _isStandalone();
+  const ios = _isIos(), standalone = _isStandalone();
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const o = { ios, standalone, supported, publicKey: null, permission: supported ? Notification.permission : 'default', subscribed: false };
   if (!supported) return o;
@@ -4939,7 +4938,7 @@ async function doLogin() {
   if (!email || !password) { errEl.innerHTML = '<div class="alert al-err">Enter your username and your password.</div>'; return; }
   errEl.innerHTML = ''; // FL-B3: an old error never sits next to a new try
   try {
-    const res = await API.post('/auth/login', { email, password, deviceId: _deviceId(), deviceLabel: _deviceLabel(navigator.userAgent) });
+    const res = await API.post('/auth/login', { email, password, ..._deviceSays() });
     API.setToken(res.token); S.user = res.user;
     _doorNameSet(''); // CI-R4: every sign-in asks the name again (a new person may hold the phone)
     _iamNewLogin(res.user.id); // a different login than the last one starts with no "I am"
@@ -8734,7 +8733,7 @@ async function renderAdminView(settings, users, history) {
   }
 
   if (_adminTab === 'loginActivity') {
-    body += _loginActivityBodyHtml(users);
+    body += _laTabHtml(users);
   }
 
   if (_adminTab === 'startyear') {
@@ -8756,6 +8755,7 @@ async function renderAdminView(settings, users, history) {
     const want = { 'err-log': 'log', 'unsent-list': 'unsent', 'sys-check': 'sys' }[_adminScroll];
     if (want) { _adminScroll = null; _awOpen(want); }
   }
+  if (_adminTab === 'loginActivity' && _laView === 'leaders') _laLeadLoad();
   if (_adminTab === 'startyear' && _modOn('idChecks')) { // L6 AD-X1: leaders not on track (overdue, never, due soon)
     _icGet('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = _icDueText(d); }).catch(() => {}); // _icGet: never a cached list
   }
@@ -8839,6 +8839,70 @@ function _deviceId() {
     }
     return id;
   } catch (e) { return undefined; }
+}
+// What this phone says about itself at sign-in (Login activity > Leaders): who it picked at "I am", and why alerts may be off.
+function _deviceSays() {
+  const o = { deviceId: _deviceId(), deviceLabel: _deviceLabel(navigator.userAgent) };
+  try { o.iam = localStorage.getItem('yap_leader_id') || null; o.iamOf = localStorage.getItem('yap_iam_login') || undefined; } catch (e) {}
+  try { o.notif = 'Notification' in window && 'PushManager' in window ? Notification.permission : 'none'; if (_isIos()) o.home = _isStandalone(); } catch (e) {}
+  return o;
+}
+// Login activity > Leaders (GET /admin/leader-activity, admin only): active leaders with students, problems first.
+let _laView = 'leaders', _laLead = null, _laLeadF = 'all';
+const LA_ALERTS = { // [row tag, sheet text, what to do]
+  on: ['Alerts on', 'On', ''],
+  'wrong-login': ['Wrong login', 'Not reaching them', "Their phone is signed in to a login that doesn't cover this leader. Sign in with their own group's login and pick their name again."],
+  'home-screen': ['Needs Home Screen', 'Off', 'On an iPhone, add the app to the Home Screen first, open it from there, then turn on alerts in Notices.'],
+  blocked: ['Alerts blocked', 'Blocked', "Notifications are blocked on this phone. Allow them for YS Connection in the phone's settings."],
+  unsupported: ["Can't show alerts", 'Not supported', "This browser can't show alerts. Use Safari on an iPhone or Chrome on Android."],
+  off: ['Alerts off', 'Off', 'Open Notices and tap Turn on alerts.'],
+  'not-set-up': ['Alerts not set up', 'Not set up', 'Open Notices and tap Turn on alerts.'],
+  unknown: ['Alerts not on', 'Not on', 'Open Notices and tap Turn on alerts. The reason shows here after their next sign-in.'],
+};
+const _laQuiet = (r, now) => !!r.last && Date.parse(r.last) < now - 30 * 86400000;
+const LA_LEAD_F = { all: ['All', () => true], none: ['No name', (r) => !r.picked], alerts: ['Alerts not on', (r) => r.picked && r.alerts !== 'on'], quiet: ['Quiet 30+ days', (r, now) => r.picked && _laQuiet(r, now)] };
+function _laDays(iso, now) { const d = Math.floor((now - Date.parse(iso)) / 86400000); return d < 1 ? 'today' : d + 'd'; }
+function _laLeadRank(r, now) { return !r.picked ? 0 : r.alerts !== 'on' || _laQuiet(r, now) ? 1 : 2; }
+function _laLeadHtml(d, now) {
+  const rs = d.leaders, n = (k) => rs.filter((r) => LA_LEAD_F[k][1](r, now)).length;
+  const chips = Object.keys(LA_LEAD_F).map((k) => `<button type="button" class="btn btn-sm ${_laLeadF === k ? 'btn-primary' : 'btn-secondary'}" aria-pressed="${_laLeadF === k}" onclick="_laLeadSet('${k}')">${LA_LEAD_F[k][0]} ${n(k)}</button>`).join('');
+  const row = (r) => {
+    const rank = _laLeadRank(r, now), tag = !r.picked ? 'No name picked' : r.alerts === 'on' && rank ? 'Quiet' : LA_ALERTS[r.alerts][0];
+    return `<button type="button" class="aw-row" onclick="_laLeadOpen('${esc(r.id)}')"><span class="ah-dot ${['bad', 'warn', 'ok'][rank]}"></span><span class="aw-l">${esc(r.name)}</span><span class="aw-s">${r.last ? _laDays(r.last, now) + ' · ' : ''}<b class="${['st-bad', 'st-warn', 'st-ok'][rank]}">${esc(tag)}</b></span></button>`;
+  };
+  const shown = rs.filter((r) => LA_LEAD_F[_laLeadF][1](r, now)).sort((a, b) => _laLeadRank(a, now) - _laLeadRank(b, now) || a.name.localeCompare(b.name));
+  const groups = [...Object.keys(SIMPLE_QUAD_LABELS), null].map((q) => {
+    const g = shown.filter((r) => r.quad === q);
+    return g.length ? `<div class="aw-sh">${q ? esc(quadLabel(q)) : 'Other'} (${g.length})</div><div class="card aw-card">${g.map(row).join('')}</div>` : '';
+  }).join('');
+  const loose = d.loose.length ? `<div class="aw-sh">Phones with nobody picked (${d.loose.length})</div><div class="card aw-card">${d.loose.map((p) => `<div class="aw-row"><span class="ah-dot warn"></span><span class="aw-l">${esc(p.label)}</span><span class="aw-s">${esc(p.login)} · ${_laDays(p.last, now)}</span></div>`).join('')}</div>` : '';
+  return `<div style="font-size:var(--f-13);font-weight:600;margin-bottom:8px">${rs.length} leaders · ${n('none')} no name picked · ${n('alerts')} alerts not on</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${chips}</div>
+    ${groups || `<p class="lk-sub">${rs.length ? 'No leaders match this filter.' : 'No leaders have students yet.'}</p>`}${loose}
+    <div class="help-text" style="margin-top:8px">Names are what each phone picked, not proof of who used it.${d.noStudents ? ` ${Number(d.noStudents)} active leader${d.noStudents === 1 ? '' : 's'} with no students ${d.noStudents === 1 ? "isn't" : "aren't"} listed.` : ''}</div>`;
+}
+function _laLeadPaint() { const el = document.getElementById('la-lead'); if (el && _laLead) el.innerHTML = _laLeadHtml(_laLead, Date.now()); }
+function _laLeadSet(k) { _laLeadF = k; _laLeadPaint(); }
+function _laViewSet(v) { _laView = v; renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
+async function _laLeadLoad() {
+  _laLeadPaint();
+  try { _laLead = await API.fresh('/admin/leader-activity'); _laLeadPaint(); }
+  catch (e) { const el = document.getElementById('la-lead'); if (el && !_laLead) el.innerHTML = _awRetry("Couldn't load the leaders.", '_laLeadLoad()'); else if (el) toastErr("Couldn't refresh the leaders."); }
+}
+function _laLeadOpen(id) {
+  const r = ((_laLead && _laLead.leaders) || []).find((x) => x.id === id); if (!r) return;
+  const a = r.picked ? LA_ALERTS[r.alerts] : null, kv = (k, v) => `<div class="aw-row"><span class="aw-l">${k}</span><span class="aw-s">${v}</span></div>`; // callers esc()
+  const tip = !a ? 'Ask them to open the app and pick their name at "I am". They may already have signed in: until a name is picked, the app can\'t tell.'
+    : a[2] || (_laQuiet(r, Date.now()) ? 'Not signed in for over 30 days. Check they still have the app.' : '');
+  modal(`<div class="mo-title">${esc(r.name)}</div>${kv('Group', r.quad ? esc(quadLabel(r.quad)) : 'Other')}${kv('Students', Number(r.students))}
+    ${kv('Last sign-in', r.last ? esc(_laRelTime(r.last)) : 'Not known')}${kv('Alerts', a ? esc(a[1]) : 'Not known')}
+    ${r.phones.map((p) => kv(esc(p.label), esc(p.login) + ' · ' + esc(_laRelTime(p.last)))).join('')}${tip ? `<p class="lk-sub" style="margin-top:10px">${esc(tip)}</p>` : ''}
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button></div>`);
+}
+function _laTabHtml(users) {
+  const b = (v, label) => `<button type="button" class="btn btn-sm ${_laView === v ? 'btn-primary' : 'btn-secondary'}" style="flex:1" aria-pressed="${_laView === v}" onclick="_laViewSet('${v}')">${label}</button>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:10px">${b('leaders', 'Leaders')}${b('accounts', 'Accounts')}</div>`
+    + (_laView === 'leaders' ? `<div id="la-lead">${_skel()}</div>` : _loginActivityBodyHtml(users));
 }
 let _laMode = 'all';
 function setLaMode(m) { _laMode = m; renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
@@ -19813,7 +19877,7 @@ async function _reauthGo() {
   if (!pw || btn.disabled) return;
   btn.disabled = true;
   try {
-    const res = await API.post('/auth/login', { email: S.user.email, password: pw, deviceId: _deviceId(), deviceLabel: _deviceLabel(navigator.userAgent) });
+    const res = await API.post('/auth/login', { email: S.user.email, password: pw, ..._deviceSays() });
     API.setToken(res.token); S.user = res.user;
     S.reauth = false; document.getElementById('reauth').remove();
     if (res.user.mustChangePassword) render(); else toast("You're signed in. Save again when ready.");
@@ -19906,7 +19970,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v218';
+const BUILD = 'ysc-v219';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

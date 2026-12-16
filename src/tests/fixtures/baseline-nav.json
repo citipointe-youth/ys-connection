@@ -728,6 +728,7 @@
   "DELETE /students/:id",
   "GET /accounts/users",
   "GET /admin/errors",
+  "GET /admin/leader-activity",
   "GET /admin/reconcile/latest",
   "GET /admin/unsent",
   "GET /at-risk",

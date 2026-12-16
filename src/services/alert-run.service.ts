@@ -63,6 +63,29 @@ export function adminSubs(subs: NoticePushSub[], users: User[]): NoticePushSub[]
     return !!u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') && can(u as unknown as Actor, 'intake:admin'); });
 }
 
+/** Subs the leader alerts may use. Review X2: the "I am" pick must be in the login's scope, checked at send time (a later
+ *  quad move drops it out). Shared with Login activity > Leaders, so "On" there means a push would really go. */
+export function leaderSubs(subs: NoticePushSub[], users: User[], leaders: Leader[], structure: StructureScope): EligibleSub[] {
+  const userById = new Map(users.map((u) => [u.id, u]));
+  const active = new Map(leaders.filter((l) => l.active).map((l) => [l.id, l]));
+  return subs.flatMap((s) => {
+    const l = s.leaderId ? active.get(s.leaderId) : undefined;
+    const u = l ? userById.get(s.userId) : undefined;
+    if (!l || !u || u.status !== 'active' || !can(u as unknown as Actor, 'notice:alerts')) return [];
+    return seesAll(u) || leaderInScope(u as unknown as Actor, l, structure) ? [{ ...s, user: u }] : [];
+  });
+}
+/** Subs of active junior leaders on their own leader. */
+export function juniorLeaderSubs(subs: NoticePushSub[], users: User[], leaders: Leader[]): EligibleSub[] {
+  const userById = new Map(users.map((u) => [u.id, u]));
+  const active = new Set(leaders.filter((l) => l.active).map((l) => l.id));
+  return subs.flatMap((s) => {
+    const u = userById.get(s.userId);
+    return u && u.status === 'active' && u.role === 'leader' && !!s.leaderId && s.leaderId === u.leaderId && active.has(s.leaderId)
+      && receivesAlertKind(u, 'newp_assign') ? [{ ...s, user: u }] : [];
+  });
+}
+
 export type AlertRun = { run(now: Date, which: AlertKindName[], due?: Due[], budgetMs?: number): Promise<Partial<Record<AlertKindName, Counts>>> };
 
 export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
@@ -84,23 +107,12 @@ export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
       await deps.claims.prune(new Date(now.getTime() - KEEP_MS));
       const [users, leaders, subs] = await Promise.all([deps.users.findAll(), deps.leaders.findAll(), deps.subs.findAll()]);
       const userById = new Map(users.map((u) => [u.id, u]));
-      const activeLeaders = new Set(leaders.filter((l) => l.active).map((l) => l.id));
-      const leaderById = new Map(leaders.map((l) => [l.id, l]));
-      // Review X2: the "I am" pick must be in the login's scope, checked at send time (a later quad move drops it out).
-      const eligible: EligibleSub[] = subs.flatMap((s) => {
-        const u = s.leaderId && activeLeaders.has(s.leaderId) ? userById.get(s.userId) : undefined;
-        if (!u || u.status !== 'active' || !can(u as unknown as Actor, 'notice:alerts')) return [];
-        return seesAll(u) || leaderInScope(u as unknown as Actor, leaderById.get(s.leaderId!)!, cfg.structure) ? [{ ...s, user: u }] : [];
-      });
+      const eligible = leaderSubs(subs, users, leaders, cfg.structure);
       const logins: EligibleSub[] = subs.flatMap((s) => {
         const u = userById.get(s.userId);
         return u && u.status === 'active' && can(u as unknown as Actor, 'notice:alerts') ? [{ ...s, user: u }] : [];
       });
-      const juniorSubs: EligibleSub[] = subs.flatMap((s) => {
-        const u = userById.get(s.userId);
-        return u && u.status === 'active' && u.role === 'leader' && !!s.leaderId && s.leaderId === u.leaderId && activeLeaders.has(s.leaderId)
-          && receivesAlertKind(u, 'newp_assign') ? [{ ...s, user: u }] : [];
-      });
+      const juniorSubs = juniorLeaderSubs(subs, users, leaders);
       const admins = adminSubs(subs, users);
 
       let failedAll = 0;

@@ -86,7 +86,22 @@ async function seed() {
   const rows = Array.isArray(ro) ? ro : (ro && ro.rows) || [];
   console.log(`seed: ${HARD.length} hard students, roster matched ${rows.filter((x) => x.studentId).length}/${rows.length}`);
   await seedIdChecks(tok);
+  await seedSignIns(tok);
   return Date.now();
+}
+// Login activity > Leaders: one phone per reason alerts are not on, plus a phone with nobody picked (no VAPID keys here, so never "on").
+async function seedSignIns(tok) {
+  const kids = await call('/students', 'GET', null, tok), gradeOf = { g79: 9, b79: 9, g1012: 11, b1012: 11 };
+  for (const l of ICL) { // the list shows only leaders with students
+    const s = kids.find((k) => k.grade === gradeOf[l.quad] && (k.gender === 'female') === l.quad.startsWith('g'));
+    if (s) await call('/connections', 'POST', { studentId: s.id, leaderId: l.id }, tok);
+  }
+  const d = await call('/admin/leader-activity', 'GET', null, tok), LOGIN_OF = { g79: 'juniorgirls', b79: 'juniorguys', g1012: 'seniorgirls', b1012: 'seniorguys' };
+  const says = [{ notif: 'denied' }, { notif: 'none', home: false }, { notif: 'granted' }, { notif: 'default' }, {}];
+  const ls = (d.leaders || []).filter((l) => LOGIN_OF[l.quad]);
+  const go = (email, i, o) => call('/auth/login', 'POST', { email, password: PW, deviceId: 'shot-' + i, deviceLabel: i % 2 ? 'Android · Chrome' : 'iPhone · Safari', ...o });
+  for (const [i, l] of ls.entries()) if (i % 6) await go(LOGIN_OF[l.quad], i, { iam: l.id, ...says[i % 6 - 1] });
+  await go('juniorgirls', 98, { iam: null });
 }
 // Leaders Discipleship (Dec 2026): 8 fictional leaders, two per group, ticked for the admin and for the g79 quad oversight login.
 // ICL = [{ id, name, quad }] for the seeds. A 60-character unbroken name and a markup name exercise the matrices.
@@ -188,6 +203,9 @@ const SCREENS = [
   // The seed has no birthdays in range: give the cached students one each over the next 7 weeks, then re-render.
   ['birthdays', async (p) => { await ev(p, "go('birthdays')"); await p.waitForTimeout(1500); await ev(p, "{ const t = new Date(); Cache.set('/students', (Cache.getStale('/students') || []).map((s, i) => { const d = new Date(t.getFullYear() - 13 - (i % 5), t.getMonth(), t.getDate() + 1 + (i * 2) % 50); return { ...s, dateOfBirth: d.toISOString().slice(0, 10) }; })); renderUpcomingBirthdays(); }"); }],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
+  ['admin-leaders', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); }],
+  ['admin-leader-sheet', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); await p.waitForTimeout(1200); await ev(p, "_laLeadOpen((_laLead.leaders.find((r) => r.alerts === 'blocked') || _laLead.leaders[0]).id)"); }],
+  ['admin-logins', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); await p.waitForTimeout(500); await ev(p, "_laViewSet('accounts')"); }],
   ['ld-ic', (p) => ev(p, "go('idchecks')")],
   ['ld-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); }],
   ['ld-lg', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); }],
