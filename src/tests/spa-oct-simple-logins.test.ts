@@ -88,7 +88,7 @@ describe('S1.2 Youth Setup', () => {
 
 describe('S1.3 grade filter core', () => {
   // The real _simpleLoginsOn and quadGrades are loaded too (not copies).
-  const VG = ['_simpleLoginsOn', '_structure', 'gradeBands', '_juniorMin', 'quadGrades', '_quadOf', '_seesAll', '_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades', '_gsSet', '_gsMineGrades', '_gsMine', '_gsTap', '_gsBar', '_vgActive', '_vgLeader', '_vgGrades', '_vgSet', '_vgToggle', '_vgAll', '_vgMine', '_vgSave', '_vgReset', '_vgBar', '_vgSnap'];
+  const VG = ['_simpleLoginsOn', '_structure', 'gradeBands', '_juniorMin', 'quadGrades', '_quadOf', '_seesAll', '_gsServer', '_gsScope', '_leaderQuad', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades', '_gsSet', '_gsMineGrades', '_gsMine', '_gsTap', '_gsBar', '_vgActive', '_vgLeader', '_vgGrades', '_vgSet', '_vgToggle', '_vgAll', '_vgMine', '_vgSave', '_vgReset', '_vgBar', '_vgSnap'];
   const prelude = (opts: { me?: string | null; role?: string; leaders?: any[]; preview?: boolean; simple?: boolean }) => `
     ${QL}
     const S = { page: 'at-risk', user: { role: ${JSON.stringify(opts.role ?? 'quad')}, quad: 'b79' }, settings: { ministryConfig: { logins: { simple: ${opts.simple ?? true} }, structure: {} } } };

@@ -149,7 +149,7 @@ export function makeIdCheckService(deps: {
   async function scopedActive(a: Actor, cfg: { structure: StructureScope }) {
     const [g, only, as] = await Promise.all([gradesByLeader(), tickLimit(a), assignedQuads()]);
     return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g, as) }))
-      .filter(({ l, w }) => inScope(a, w, cfg.structure, w.assigned) && (!only || only.has(l.id)));
+      .filter(({ l, w }) => inScope(a, w, cfg.structure) && (!only || only.has(l.id)));
   }
 
   /** Today in the ministry time zone and the rhythm math of one leader row: shared by the list and the overview so the two screens cannot diverge. */
@@ -303,11 +303,10 @@ export function makeIdCheckService(deps: {
       const q = parse(LgQuery, rawQ ?? {}) as z.infer<typeof LgQuery>; // defaults applied (parse's T is the input type)
       const viewerQuad = a.quad ?? null;
       const Q: Quad | null = isQuadOversight(a) ? viewerQuad : q.group === 'all' ? null : q.group; // quad oversight: its own quad, the param is ignored
-      const [allRows, lifegroups, active, settings, sess, lgWeeks, grades, allow] = await Promise.all([
+      const [allRows, lifegroups, active, settings, sess, lgWeeks, grades, allow, as] = await Promise.all([
         deps.lifegroupLeaderAttendance.findAll(), deps.lifegroups.findAll(), leaders.findActive(), deps.settings.getSettings(),
-        deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(), tickLimit(a),
+        deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(), tickLimit(a), assignedQuads(),
       ]);
-      const as = await assignedQuads();
       // Terms exactly as lifegroup-stats.service: valid service weeks, else the lifegroup week rows.
       const svcDates = sess.filter((x) => x.isValid).map((x) => saturdayOf(x.sessionDate, cfg.structure.serviceDayOfWeek));
       const terms = computeTerms(svcDates.length ? svcDates : lgWeeks.map((w) => w.weekStart), settings.termGapDays);

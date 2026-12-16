@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadFns } from './helpers/extract-fn';
 
 const FNS = ['_vgActive', '_vgLeader', '_vgGrades', '_vgSnap', '_vgSet', '_vgMine', '_vgSave', '_vgBar', '_quadOf', '_seesAll',
-  '_gsServer', '_gsScope', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades', '_gsSet', '_gsMineGrades', '_gsMine', '_gsTap', '_gsBar'];
+  '_gsServer', '_gsScope', '_leaderQuad', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades', '_gsSet', '_gsMineGrades', '_gsMine', '_gsTap', '_gsBar'];
 
 function mk(opts: { user: any; me?: string | null; leaders?: any[]; preview?: boolean; store?: Record<string, string> }) {
   const env = { store: { ...(opts.store ?? {}) } as Record<string, string>, patches: [] as any[], repaints: 0,
