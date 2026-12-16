@@ -290,10 +290,11 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
   }
   /** The pick goes to the flow row once: a newer assignment made in Flows stays, a DNC person never gets one. A push without the
    *  person deletes the assignment, so their pick is opened again (30 days at most: a later visit is not this pick's), unless
-   *  somebody had changed or cleared the assignee by hand (FLOW_OVERRIDDEN, EN-21). */
-  async function carry(picks: NewPersonLeader[], recs: Map<string, NewPerson>, now: Date) {
+   *  somebody had cleared the assignee by hand (FLOW_OVERRIDDEN, EN-21). Until it connects, the pick follows the flow: a hand
+   *  change moves it to the new leader (ruling 16 Dec 2026). `newest` is updated with the move. */
+  async function carry(newest: Map<string, NewPersonLeader>, recs: Map<string, NewPerson>, now: Date) {
     const cut = new Date(now.getTime() - NAME_KEEP_DAYS * 86_400_000).toISOString();
-    const todo = picks.filter((p) => (!p.flowAt || p.createdAt >= cut) && recs.get(p.newPersonId)?.personId);
+    const todo = [...newest.values()].filter((p) => (!p.flowAt || p.createdAt >= cut || p.connectedAt === null) && recs.get(p.newPersonId)?.personId);
     if (!todo.length) return;
     const assigned = await d.link.flowAssignments(); // before the flows: a push between the two reads must not look like a hand change
     const [mc, flows, roster, dncIds] = await Promise.all([config(), d.link.flows(), d.link.roster(), d.dnc.ids()]);
@@ -302,16 +303,31 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const rec = recs.get(p.newPersonId)!, row = newPeopleRow(flows, rec.personId, today, mc);
       const none = !row || fromEarlierVisit(row, serviceDay(new Date(rec.createdAt), mc.structure.timeZone));
       const cur = assigned.find((a) => a.flowId === row?.flowId && a.personId === rec.personId);
+      const quads = newPersonQuads(row?.grade ?? rec.grade, row?.gender ?? rec.gender, mc.structure);
+      /** True = the pick is the new leader's now. False = it cannot move (already connected, or they do not fit the person). */
+      const follow = async (leaderId: string): Promise<boolean> => {
+        const to = await d.leaders.findById(leaderId), rows = await d.repo.leadersOf([p.newPersonId]);
+        if (liveRow(rows, p.leaderId)?.connectedAt !== null || !to || !assignable(to, quads, mc.structure)) return false;
+        await saveRow({ ...p, leaderId, createdAt: now.toISOString() }, liveRow(rows, leaderId));
+        await d.repo.patchLeader(p.newPersonId, leaderId, { flowAt: now.toISOString() });
+        await d.repo.patchLeader(p.newPersonId, p.leaderId, { letGoAt: now.toISOString() }); // last: cut short, the newest pick still wins
+        const next = liveRow(await d.repo.leadersOf([p.newPersonId]), leaderId);
+        if (next) newest.set(p.newPersonId, next);
+        return true;
+      };
+      const moved = !none && cur && cur.leaderId !== p.leaderId && (p.flowAt || cur.assignedAt >= p.createdAt);
+      if (moved && (await follow(cur.leaderId))) return;
       if (p.flowAt) {
-        if (p.flowAt !== FLOW_OVERRIDDEN && (none || cur?.leaderId !== p.leaderId)) {
+        if (p.flowAt !== FLOW_OVERRIDDEN && (none || cur?.leaderId !== p.leaderId) && !(none && p.createdAt < cut)) {
           await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: none ? null : FLOW_OVERRIDDEN });
         }
         return;
       }
       if (none || isConsentStep(row, row.flowName) || flowRowDnc(row, byPerson, dncIds)) return;
       const leader = await d.leaders.findById(p.leaderId);
-      if (!leader || !assignable(leader, newPersonQuads(row.grade ?? rec.grade, row.gender ?? rec.gender, mc.structure), mc.structure) || !(await stillLive(p))) return;
+      if (!leader || !assignable(leader, quads, mc.structure) || !(await stillLive(p))) return;
       const newer = (await d.link.flowAssignments()).find((a) => a.flowId === row.flowId && a.personId === rec.personId && a.assignedAt >= p.createdAt); // read again: a hand choice made meanwhile wins
+      if (newer && newer.leaderId !== p.leaderId && (await follow(newer.leaderId))) return;
       if (!newer) await d.link.setFlowAssign({ flowId: row.flowId, personId: rec.personId!, leaderId: p.leaderId,
         assignedBy: (await d.users.findById(p.byUser))?.email ?? p.byUser }); // the username, as assignFlow
       await d.repo.patchLeader(p.newPersonId, p.leaderId, { flowAt: newer && newer.leaderId !== p.leaderId ? FLOW_OVERRIDDEN : now.toISOString() });
@@ -322,10 +338,10 @@ export function makeNewPersonService(d: NewPersonDeps): NewPersonService {
       const now = clock(), all = await d.repo.findAll(), recs = new Map(all.map((r) => [r.id, r]));
       const live = (await d.repo.leadersOf(all.map((r) => r.id))).filter((r) => r.how === 'pick' && isLive(r));
       if (!live.length) return;
-      const newest = newestPicks(live), picks = [...newest.values()];
+      const newest = newestPicks(live);
       await eachPick(live.filter((r) => newest.get(r.newPersonId) !== r), (r) => drop(r, now));
-      await carry(picks, recs, now);
-      const open = picks.filter((p) => p.connectedAt === null && recs.get(p.newPersonId)!.studentId);
+      await carry(newest, recs, now);
+      const open = [...newest.values()].filter((p) => p.connectedAt === null && recs.get(p.newPersonId)!.studentId);
       const ready = await secondVisit(open.map((p) => recs.get(p.newPersonId)!), (await config()).structure.timeZone);
       await eachPick(open.filter((p) => ready.has(p.newPersonId)), (p) => handOver(recs.get(p.newPersonId)!.studentId!, [p], now, true));
     } catch {
