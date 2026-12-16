@@ -46,7 +46,7 @@ export function makeLeaderActivityService(d: LeaderActivityDeps) {
       const structure = settings.ministryConfig.structure;
       const users = allUsers.filter((u) => u.status === 'active' && u.role !== 'checkin');
       const userById = new Map(users.map((u) => [u.id, u]));
-      // An admin's phone previewing a login writes picks under that login: those are not a leader's phone.
+      // An admin's phone previewing a login logs picks under that login with no sign-in to it: not a leader's phone.
       const adminPhones = new Set(users.filter((u) => u.role === 'admin').flatMap((u) => (u.loginDevices ?? []).map((x) => x.id)));
 
       // The current pick per phone + login: the newer of what it said at sign-in and the last logged "I am" change.
@@ -58,7 +58,7 @@ export function makeLeaderActivityService(d: LeaderActivityDeps) {
       const phones = new Map<string, Phone>(); // by phone id: the login used last owns the phone
       const add = (userId: string, id: string, dev: LoginDevice | undefined, pick: (typeof log)[number] | undefined) => {
         const u = userById.get(userId);
-        if (!u || (u.role !== 'admin' && adminPhones.has(id))) return;
+        if (!u || (!dev && u.role !== 'admin' && adminPhones.has(id))) return;
         const last = dev && (!pick || dev.last > pick.at) ? dev.last : pick!.at;
         const prev = phones.get(id);
         if (prev && prev.last >= last) return;

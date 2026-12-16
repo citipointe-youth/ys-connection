@@ -52,6 +52,6 @@ Both fields are encrypted at rest with AES-256-GCM (`src/utils/field-crypto.ts`,
 
 - `GET /admin/leader-activity` (`leader-activity.service.ts`): active leaders **with current students** (operator default, easy to widen), grouped by quad, problems first. No migration.
 - Each sign-in adds three facts to that phone's `users.login_devices` entry: `iam` (picked leader; a pick made under another login counts as nobody), `notif` (notification permission), `home` (iPhone/iPad opened from the Home Screen). A bad value is dropped and never blocks a sign-in. Kept: 40 phones per login, 400 days.
-- The current pick = the newer of the sign-in value and the last `identity` row in `link_log`. A phone counts under the login it used last. A phone the admin account has used is left out of other logins (Preview).
+- The current pick = the newer of the sign-in value and the last `identity` row in `link_log`. A phone counts under the login it used last. A pick logged from an admin's phone under a login that phone never signed in to is left out (Preview).
 - Alerts "On" uses the sender's own checks (`leaderSubs`, `juniorLeaderSubs` in `alert-run.service.ts`). The reason for "not on" is as fresh as the phone's last sign-in (a sign-in lasts 12 h).
 - The sign-in and `/auth/me` replies no longer carry `loginDevices` for any role, and `GET /accounts/users` carries it for admin only (oversight reads that list to reset passwords). The Leaders reply has no phone id and no push address. A pick is self-declared, not proof of who used the app.
