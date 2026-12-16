@@ -399,6 +399,13 @@ describe('Account Service — list() payload safety', () => {
     expect(found?.loginHistory).toEqual(['2026-10-01T00:00:00.000Z']);
     expect(found?.loginDevices).toEqual([device]);
   });
+  it('oversight gets the logins it may reset without their phones', async () => {
+    const { svc, users, grade } = await buildService();
+    await users.save({ ...grade, id: 'u-q', email: 'g79', role: 'quad', quad: 'g79', loginDevices: [{ id: 'd1', label: 'iPhone', first: '2026-10-01T00:00:00.000Z', last: '2026-10-01T00:00:00.000Z', count: 1, iam: 'L1', notif: 'denied' }] });
+    const out = await svc.list(actorFor('u-ov', 'oversight'));
+    expect(out.map((u) => u.id)).toContain('u-q');
+    for (const u of out) expect(u).not.toHaveProperty('loginDevices');
+  });
 });
 
 describe('Account Service — guard while Simple logins is on', () => {

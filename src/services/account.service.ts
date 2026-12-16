@@ -120,7 +120,12 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       const all = (await users.findAll()).filter((u) => mayResetPassword(actor, u));
       return all
         .sort((a, b) => a.displayName.localeCompare(b.displayName))
-        .map(toSafe);
+        .map((u) => {
+          const safe = toSafe(u);
+          // Oversight reads this list only to reset passwords: other phones' picks and alert state are the admin's.
+          if (actor.role !== 'admin') delete safe.loginDevices;
+          return safe;
+        });
     },
 
     async create(actor, input) {
