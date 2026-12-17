@@ -9,11 +9,12 @@ import type { IQuadPinRepository, ISettingsRepository, IUserRepository } from '.
 import { AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 
 export interface QuadPinService {
-  status(a: Actor): Promise<{ set: boolean }>;
+  status(a: Actor): Promise<{ set: boolean; name?: string }>;
   /** The right PIN: its stored hash, for auth.pinToken. Never send it to the client. */
   open(a: Actor, body: unknown): Promise<string>;
   /** Proves the current PIN (same try count as open), stores the new one, and returns the new hash. */
   change(a: Actor, body: unknown): Promise<string>;
+  /** { pin, name }: either or both. No `name` keeps the stored one, an empty one removes it. */
   adminSet(a: Actor, userId: string, body: unknown): Promise<void>;
   adminClear(a: Actor, userId: string): Promise<void>;
 }
@@ -30,6 +31,12 @@ function newPin(v: unknown): string {
     throw new BadRequestError('Choose a PIN that is harder to guess.');
   }
   return pin;
+}
+
+function leaderName(v: unknown): string | null {
+  const name = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : null;
+  if (name === null || name.length > 60) throw new BadRequestError('The quad leader name can have up to 60 characters.');
+  return name || null;
 }
 
 export function makeQuadPinService({ pins, users, settings }: {
@@ -59,7 +66,8 @@ export function makeQuadPinService({ pins, users, settings }: {
   return {
     async status(a) {
       await assertShared(a);
-      return { set: !!(await pins.find(a.id)) };
+      const row = await pins.find(a.id);
+      return { set: !!row, ...(row?.leaderName ? { name: row.leaderName } : {}) };
     },
     async open(a, body) {
       await assertShared(a);
@@ -78,7 +86,14 @@ export function makeQuadPinService({ pins, users, settings }: {
     },
     async adminSet(a, userId, body) {
       await quadLogin(a, userId);
-      await pins.set(userId, await hashPassword(newPin(field(body, 'pin'))));
+      const pin = field(body, 'pin'), sent = field(body, 'name');
+      const name = sent === undefined ? undefined : leaderName(sent);
+      if (pin === undefined && name !== undefined) {
+        if (!(await pins.setName(userId, name))) throw new BadRequestError('Set a PIN as well as the name.');
+        return;
+      }
+      const hash = await hashPassword(newPin(pin));
+      await pins.set(userId, hash, name === undefined ? (await pins.find(userId))?.leaderName ?? null : name);
     },
     async adminClear(a, userId) {
       await quadLogin(a, userId);

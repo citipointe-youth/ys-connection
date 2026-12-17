@@ -17,7 +17,7 @@ beforeEach(async () => {
     passwordHash: await hashPassword('password1'), createdAt: T, updatedAt: T } as unknown as User;
   await users.save(jg);
   auth = makeAuthService(users, { now: () => clock, pins });
-  await pins.set('jg', 'hash-one');
+  await pins.set('jg', 'hash-one', null);
   plain = (await auth.login({ email: 'jg', password: 'password1' })).token;
 });
 const open = (t: string) => auth.resolveToken(t).then((a) => a && !!a.pinOpen);
@@ -39,7 +39,7 @@ describe('the PIN session', () => {
   it('the token holds neither the PIN nor its hash', () => {
     expect(JSON.stringify(payload(auth.pinToken(plain, 'hash-one')))).not.toContain('hash-one');
   });
-  for (const [name, act] of [['changed', () => pins.set('jg', 'hash-two')], ['cleared', () => pins.clear('jg')]] as const) {
+  for (const [name, act] of [['changed', () => pins.set('jg', 'hash-two', null)], ['cleared', () => pins.clear('jg')]] as const) {
     it(`closes at once when the PIN is ${name}; the login itself stays in`, async () => {
       const t = auth.pinToken(plain, 'hash-one');
       expect(await open(t)).toBe(true);
@@ -50,7 +50,7 @@ describe('the PIN session', () => {
   }
   it('the token of a new PIN works at once', async () => {
     expect(await open(auth.pinToken(plain, 'hash-one'))).toBe(true);
-    await pins.set('jg', 'hash-two');
+    await pins.set('jg', 'hash-two', null);
     expect(await open(auth.pinToken(plain, 'hash-two'))).toBe(true);
   });
   it('a reset of the shared password ends it', async () => {

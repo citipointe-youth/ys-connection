@@ -15,31 +15,43 @@ function suite(make: () => Promise<{ repo: IQuadPinRepository; user: string }>) 
   it('no row until a PIN is set; set replaces it, clear removes it', async () => {
     expect(await repo.find(user)).toBeNull();
     expect(await repo.countTry(user)).toBeNull();
-    await repo.set(user, 'h1');
+    await repo.set(user, 'h1', null);
     expect(await repo.find(user)).toMatchObject({ userId: user, pinHash: 'h1', failed: 0 });
     expect((await repo.findAll()).some((p) => p.userId === user)).toBe(true);
     await repo.clear(user);
     expect(await repo.find(user)).toBeNull();
   });
   it('20 tries at once: exactly five get through', async () => {
-    await repo.set(user, 'h1');
+    await repo.set(user, 'h1', null);
     const got = await Promise.all(Array.from({ length: 20 }, () => repo.countTry(user)));
     expect(got.filter(Boolean).map((p) => p!.failed).sort()).toEqual([1, 2, 3, 4, 5]);
     expect(PIN_MAX_TRIES).toBe(5);
     expect(await repo.countTry(user)).toBeNull();
-    await repo.set(user, 'h2'); // a new PIN unlocks
+    await repo.set(user, 'h2', null); // a new PIN unlocks
     expect((await repo.countTry(user))!.failed).toBe(1);
   });
   it('clearTries only for the hash that was checked', async () => {
-    await repo.set(user, 'h1');
+    await repo.set(user, 'h1', null);
     await repo.countTry(user);
     await repo.clearTries(user, 'older');
     expect((await repo.find(user))!.failed).toBe(1);
     await repo.clearTries(user, 'h1');
     expect((await repo.find(user))!.failed).toBe(0);
   });
+  it('the leader name: set with the PIN, kept by a PIN change, changed on its own without touching the PIN', async () => {
+    expect(await repo.setName(user, 'Quinn Sample')).toBe(false); // no PIN, nothing to name
+    expect(await repo.find(user)).toBeNull();
+    await repo.set(user, 'h1', 'Quinn Sample');
+    await repo.countTry(user);
+    expect(await repo.setName(user, 'Remy Dummyton')).toBe(true);
+    expect(await repo.find(user)).toEqual({ userId: user, pinHash: 'h1', failed: 1, leaderName: 'Remy Dummyton' });
+    await repo.change(user, 'h1', 'h2');
+    expect(await repo.find(user)).toEqual({ userId: user, pinHash: 'h2', failed: 0, leaderName: 'Remy Dummyton' });
+    await repo.set(user, 'h3', null);
+    expect((await repo.find(user))!.leaderName).toBeNull();
+  });
   it('change is a compare and swap: a PIN reset in between wins', async () => {
-    await repo.set(user, 'h1');
+    await repo.set(user, 'h1', null);
     await repo.countTry(user);
     expect(await repo.change(user, 'older', 'h3')).toBe(false);
     expect((await repo.find(user))!.pinHash).toBe('h1');

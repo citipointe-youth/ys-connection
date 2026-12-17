@@ -98,9 +98,49 @@ describe('changing', () => {
   });
   it('an admin reset that lands in between wins', async () => {
     const real = pins.countTry.bind(pins);
-    pins.countTry = async (id) => { const r = await real(id); await pins.set('jg', 'newer'); return r; };
+    pins.countTry = async (id) => { const r = await real(id); await pins.set('jg', 'newer', null); return r; };
     expect(await failed(svc.change(jg, { current: '2580', next: '3691' }))).toMatchObject({ code: 'CONFLICT' });
     expect((await pins.find('jg'))!.pinHash).toBe('newer');
+  });
+});
+
+describe('the quad leader name', () => {
+  const name = async () => (await pins.find('jg'))?.leaderName ?? null;
+  it('is set with the PIN, and status carries it', async () => {
+    await svc.adminSet(admin, 'jg', { pin: '2580', name: '  Quinn   Sample ' });
+    expect(await name()).toBe('Quinn Sample');
+    expect(await svc.status(jg)).toEqual({ set: true, name: 'Quinn Sample' });
+  });
+  it('alone: changes or empties the name, and leaves the PIN and its try count as they are', async () => {
+    await svc.adminSet(admin, 'jg', { pin: '2580', name: 'Quinn Sample' });
+    await failed(svc.open(jg, { pin: '1999' }));
+    const before = (await pins.find('jg'))!;
+    await svc.adminSet(admin, 'jg', { name: 'Remy Dummyton' });
+    expect(await pins.find('jg')).toEqual({ ...before, leaderName: 'Remy Dummyton' });
+    await svc.adminSet(admin, 'jg', { name: ' ' });
+    expect(await pins.find('jg')).toEqual({ ...before, leaderName: null });
+    expect(await svc.status(jg)).toEqual({ set: true });
+  });
+  it('a new PIN without a name keeps it; clearing the PIN drops it', async () => {
+    await svc.adminSet(admin, 'jg', { pin: '2580', name: 'Quinn Sample' });
+    await svc.adminSet(admin, 'jg', { pin: '3691' });
+    expect(await name()).toBe('Quinn Sample');
+    await svc.adminClear(admin, 'jg');
+    await svc.adminSet(admin, 'jg', { pin: '2580' });
+    expect(await name()).toBe(null);
+  });
+  it('needs a PIN, and refuses anything but up to 60 characters of text', async () => {
+    expect(await failed(svc.adminSet(admin, 'jg', { name: 'Quinn Sample' }))).toMatchObject({ statusCode: 400, message: 'Set a PIN as well as the name.' });
+    await svc.adminSet(admin, 'jg', { pin: '2580', name: 'Quinn Sample' });
+    for (const bad of ['x'.repeat(61), 7, null, ['Quinn']]) expect(await failed(svc.adminSet(admin, 'jg', { pin: '3691', name: bad }))).toMatchObject({ statusCode: 400 });
+    expect(await name()).toBe('Quinn Sample');
+    await svc.open(jg, { pin: '2580' }); // a refused name changed no PIN either
+  });
+  it('the quad leader cannot change it: changing the PIN ignores a name and keeps the stored one', async () => {
+    await svc.adminSet(admin, 'jg', { pin: '2580', name: 'Quinn Sample' });
+    await svc.change(jg, { current: '2580', next: '3691', name: 'Someone Codeman' });
+    expect(await name()).toBe('Quinn Sample');
+    expect(await failed(svc.adminSet(jg, 'jg', { name: 'Someone Codeman' }))).toMatchObject({ statusCode: 403 });
   });
 });
 

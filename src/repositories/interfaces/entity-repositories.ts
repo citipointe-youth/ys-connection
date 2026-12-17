@@ -279,7 +279,9 @@ export interface IQuadPinRepository {
   find(userId: string): Promise<QuadPin | null>;
   findAll(): Promise<QuadPin[]>;
   /** A new PIN, or a replacement: unlocks and zeroes the count. */
-  set(userId: string, pinHash: string): Promise<void>;
+  set(userId: string, pinHash: string, leaderName: string | null): Promise<void>;
+  /** The name alone: PIN and try count stay. false = no PIN set. */
+  setName(userId: string, leaderName: string | null): Promise<boolean>;
   clear(userId: string): Promise<void>;
   /** Counts one try BEFORE the PIN is compared, atomically. null = locked, or no PIN: do not compare. */
   countTry(userId: string): Promise<QuadPin | null>;

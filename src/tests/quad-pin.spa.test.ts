@@ -7,7 +7,7 @@ const HTML = loadIndexHtml();
 const api = HTML.slice(HTML.indexOf('const API = (() => {'), HTML.indexOf('\n})();', HTML.indexOf('const API = (() => {')) + 6);
 const one = (n: string) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0];
 const FNS = ['esc', '_icJs', '_icOn', '_icModOn', '_pinTok', '_pinSave', '_pinLost', '_pinField', '_pinErr', '_pinLocked', 'showPinLogin', 'submitPinLogin', '_pinOpened', 'showPinChange', 'submitPinChange', '_pinClosed',
-  '_pinLeave', 'pinExit', '_pinBarHtml', '_pinBtnHtml', '_icClearLocal', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icDraftDropIf', '_icLetGo', '_icEd', '_icPaint', '_icStatusText', '_autosaveLine', '_icFlush', '_icSchedule',
+  '_pinLeave', 'pinExit', '_pinBarHtml', '_pinBtnHtml', '_loadPinSet', '_icClearLocal', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icDraftDropIf', '_icLetGo', '_icEd', '_icPaint', '_icStatusText', '_autosaveLine', '_icFlush', '_icSchedule',
   '_icWaitFlying', '_icResendDrafts', '_icLogout', '_icClose', '_logoutLostText', '_accRowHtml', 'showSetPassword', 'submitSetPassword', 'clearAccPin', '_accPinSaved', '_sharedPwWarn'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_BACKOFF', '_IC_BTN', 'QUAD_LABELS'].map(one).join('\n');
 
@@ -243,6 +243,13 @@ describe('Exit and sign-out', () => {
     expect(extractFn(HTML, 'doLogout')).toContain('_sessionDrop()');
     expect(extractFn(HTML, '_handleAuthExpired')).toContain('_sessionDrop()');
   });
+  it('the bar names the quad leader (escaped), and the group when no name is set; sign-out forgets it', async () => {
+    const t = setup(() => ({ status: 200, body: { set: true, name: '<b>Quinn</b> Sample' } })); t.open();
+    expect(t.f._pinBarHtml()).toContain('Quad leader: <strong>Junior Girls</strong>');
+    await t.f._loadPinSet();
+    expect(t.f._pinBarHtml()).toContain('Quad leader: <strong>&lt;b&gt;Quinn&lt;/b&gt; Sample</strong>');
+    expect(extractFn(HTML, '_viewDrop')).toContain("_aS.pinName = ''");
+  });
   it('the bar with Change PIN and Exit is on every page of a PIN session and on no other login', () => {
     const t = setup(); t.open();
     expect(t.f._pinBarHtml()).toMatch(/Junior Girls[\s\S]*Change PIN[\s\S]*Exit/);
@@ -294,6 +301,37 @@ describe('Accounts: the quad login holds both the password and the quad leader P
     t.f.showSetPassword('q1'); t.type('u-newpw', 'sample-pass-1'); t.type('u-newpin', '2580'); await t.f.submitSetPassword('q1');
     expect(t.fields['uerr'].innerHTML).toMatch(/PIN saved\. .*Sample refusal/);
   });
+  it('the name is on the row and in the sheet, escaped', () => {
+    const t = admin(), u = { ...q, pin: 'set', pinName: '"><b>Quinn' };
+    expect(t.f._accRowHtml(u)).toContain('Quad leader: &quot;&gt;&lt;b&gt;Quinn');
+    expect(t.f._accRowHtml({ ...q, pin: 'set' })).not.toContain('Quad leader');
+    t.env._adminData.users = [u]; t.f.showSetPassword('q1');
+    expect(t.sheet.html).toContain('id="u-pinname" type="text" maxlength="60" autocomplete="off" value="&quot;&gt;&lt;b&gt;Quinn"');
+  });
+  it('the name alone: the PIN and its lock stay; unchanged, it is not sent', async () => {
+    const t = admin(undefined, 'locked'); t.f.showSetPassword('q1'); t.type('u-pinname', ' Quinn Sample '); await t.f.submitSetPassword('q1');
+    expect(t.calls.map((c) => [c.m, c.p, c.body])).toEqual([['PUT', '/accounts/users/q1/pin', { name: 'Quinn Sample' }]]);
+    expect(t.env._adminData.users[0]).toMatchObject({ pin: 'locked', pinName: 'Quinn Sample' });
+    expect(t.log).toEqual(['accounts', 'toast Name saved']);
+    t.f.showSetPassword('q1'); t.type('u-pinname', 'Quinn Sample'); await t.f.submitSetPassword('q1');
+    expect(t.calls.length).toBe(1);
+  });
+  it('the name and the PIN go in one request; a name with no PIN asks for one', async () => {
+    const t = admin(undefined, 'none'); t.f.showSetPassword('q1'); t.type('u-pinname', 'Quinn Sample'); await t.f.submitSetPassword('q1');
+    expect(t.calls).toEqual([]);
+    expect(t.fields['uerr'].innerHTML).toContain('Set a PIN as well as the name');
+    t.type('u-newpin', '2580'); await t.f.submitSetPassword('q1');
+    expect(t.calls.map((c) => c.body)).toEqual([{ pin: '2580', name: 'Quinn Sample' }]);
+    expect(t.log).toContain('toast PIN and name saved');
+  });
+  it('a retry after a refused password sends neither the PIN nor the name twice', async () => {
+    const t = admin((_m: string, p: string) => (p.endsWith('/pin') ? { status: 200, body: {} } : { status: 400, body: { code: 'BAD_REQUEST', message: 'Sample refusal' } }));
+    t.f.showSetPassword('q1'); t.type('u-newpw', 'sample-pass-1'); t.type('u-newpin', '2580'); t.type('u-pinname', 'Quinn Sample');
+    await t.f.submitSetPassword('q1');
+    expect(t.fields['uerr'].innerHTML).toMatch(/PIN and name saved\. .*Sample refusal/);
+    await t.f.submitSetPassword('q1');
+    expect(t.calls.map((c) => c.p)).toEqual(['/accounts/users/q1/pin', '/accounts/users/password', '/accounts/users/password']);
+  });
   it('nothing typed, or one bad value, sends nothing', async () => {
     for (const [pw, pin] of [['', ''], ['short', '2580'], ['sample-pass-1', '25']] as const) {
       const t = admin(); t.f.showSetPassword('q1'); t.type('u-newpw', pw); t.type('u-newpin', pin); await t.f.submitSetPassword('q1');
@@ -306,7 +344,10 @@ describe('Accounts: the quad login holds both the password and the quad leader P
     const c = admin(undefined, 'locked'); c.f.showSetPassword('q1'); expect(c.sheet.html).toContain('Clear PIN');
     await c.f.clearAccPin('q1');
     expect(c.calls.map((x) => [x.m, x.p])).toEqual([['DELETE', '/accounts/users/q1/pin']]);
-    expect(c.env._adminData.users[0].pin).toBe('none');
+    expect(c.env._adminData.users[0]).toMatchObject({ pin: 'none', pinName: '' });
+    const n = admin(); n.env._adminData.users = [{ ...q, pin: 'set', pinName: 'Quinn Sample' }]; n.f.showSetPassword('q1');
+    expect(n.sheet.html).toContain('>Clear PIN and name<');
+    await n.f.clearAccPin('q1'); expect(n.log).toContain('toast PIN and name cleared');
   });
   it('an oversight login resets the shared password only: its rows carry no PIN state, so no PIN field', () => {
     const t = setup(undefined, { id: 'o1', role: 'oversight', quad: null }); t.env._adminData.users = [{ ...q }];
