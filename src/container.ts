@@ -353,7 +353,7 @@ export async function buildContainer(): Promise<Container> {
     (kind) => afterImport(kind),
     async () => groupIdsByName(await link.groups()), lifegroupLeaderAttendance);
   const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off());
-  const account = makeAccountService(users, settings, notices, { leaders, students, connections }, quadPins);
+  const account = makeAccountService(users, settings, notices, { leaders, students, connections }, quadPins, idChecks);
   const admin = makeAdminService(
     students, leaders, connections,
     serviceSessions, serviceAttendance,
