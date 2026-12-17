@@ -284,7 +284,7 @@ describe('Accounts: the quad login holds both the password and the quad leader P
 
 describe('Assign leaders', () => {
   it('a shared login column is headed by its group; a quad oversight column keeps its own name, so the two never read the same', () => {
-    const g = new Function(`${one('_IC_GROUPS')}\n${['esc', '_icJs', '_icTickKeys', '_icGridHtml'].map((n) => extractFn(HTML, n)).join('\n')}\n return _icGridHtml;`)();
+    const g = new Function(`${one('_IC_GROUPS')}\n${['esc', '_icJs', '_icTickKeys', '_icRowMeta', '_icGridHtml'].map((n) => extractFn(HTML, n)).join('\n')}\n return _icGridHtml;`)();
     const h: string = g({ rows: [{ id: 'l1', name: 'Sample Dummyton', grades: [11], gender: 'male' }], ticks: [],
       columns: [{ id: 'o1', name: 'Codeman Sample', role: 'oversight', quad: 'b1012' }, { id: 'q4', name: 'Senior Guys', role: 'quad', quad: 'b1012' }] });
     expect([...h.matchAll(/Tick all for ([^"]+)"/g)].map((m) => m[1])).toEqual(['Codeman', 'Snr Guys']);
