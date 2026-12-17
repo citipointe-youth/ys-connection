@@ -175,9 +175,9 @@ describe('overview: gates', () => {
     await setModule(false);
     expect(await code(svc.overview(admin))).toBe('MODULE_DISABLED');
   });
-  it('quad / leader / checkin = FORBIDDEN', async () => {
+  it('leader / checkin = FORBIDDEN, quad with no open PIN = PIN_REQUIRED', async () => {
     for (const role of ['quad', 'leader', 'checkin'] as const) {
-      expect(await code(svc.overview({ ...ov1, role, quad: role === 'quad' ? 'b79' : null }))).toBe('FORBIDDEN');
+      expect(await code(svc.overview({ ...ov1, role, quad: role === 'quad' ? 'b79' : null }))).toBe(role === 'quad' ? 'PIN_REQUIRED' : 'FORBIDDEN');
     }
   });
   it('the gifts route is live after the module check', async () => {

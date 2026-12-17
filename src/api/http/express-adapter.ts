@@ -5,7 +5,7 @@ import { isProductionEnv } from '../../config/is-production';
 import { RawResponse, type Route, type HttpRequest } from './types';
 import type { AuthService } from '../../services/auth.service';
 import { isDoor } from '../../services/access-control';
-import { resolveContext } from '../middleware/auth.middleware';
+import { bearerOf, resolveContext } from '../middleware/auth.middleware';
 import { errorResponse } from '../middleware/error.middleware';
 import { categoryForCode, type ErrorLogService } from '../../services/error-log.service';
 import { AppError, BadRequestError, UnauthorizedError, ForbiddenError, MustChangePasswordError } from '../../core/errors/app-error';
@@ -207,6 +207,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           params: req.params as Record<string, string>,
           query: req.query as Record<string, string | undefined>,
           body: req.body,
+          ...(route.auth ? { token: bearerOf(req.headers['authorization']) } : {}),
           origin: `${req.protocol}://${req.get('x-forwarded-host') ?? req.get('host') ?? ''}`,
         };
 

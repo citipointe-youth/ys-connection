@@ -4,12 +4,13 @@ import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { assertCan, can, isDoor } from './access-control';
-import type { IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
+import type { IQuadPinRepository, IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
 import { AppError, NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../core/errors/app-error';
 import { matchFold } from './link-rules';
+import { PIN_MAX_TRIES } from '../core/entities/quad-pin';
 import { planCohortAccountLayout, type CohortLayoutPlan } from './cohort-account-layout';
 
 const CohortModelSchema = z.enum(['grades-quads', 'none']);
@@ -69,8 +70,11 @@ export interface CohortLayoutApplyReport {
   deactivated: { username: string; displayName: string }[];
 }
 
+/** Quad leader PIN of a shared Junior/Senior login, for the admin's Accounts rows. The state only. */
+export type AccountRow = SafeUser & { pin?: 'none' | 'set' | 'locked' };
+
 export interface AccountService {
-  list(actor: Actor): Promise<SafeUser[]>;
+  list(actor: Actor): Promise<AccountRow[]>;
   create(actor: Actor, input: unknown): Promise<SafeUser>;
   update(actor: Actor, id: string, input: unknown): Promise<SafeUser>;
   setPassword(actor: Actor, id: string, newPassword: string): Promise<void>;
@@ -110,7 +114,8 @@ function mayResetPassword(actor: Actor, target: User): boolean {
 }
 
 export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>,
-  student?: { leaders: ILeaderRepository; students: IStudentRepository; connections: IConnectionRepository }): AccountService {
+  student?: { leaders: ILeaderRepository; students: IStudentRepository; connections: IConnectionRepository },
+  pins?: Pick<IQuadPinRepository, 'findAll' | 'clear'>): AccountService {
   /** The Leader record of a Student leader login: the one already stamped with this student, else the admin's explicit pick (`leaderId`, refused if
    *  stamped with another student), else the ONE active same-name Leader of the same gender with no student, no connected students and no account (stamped).
    *  A Leader with connected students is never bound, picked or not. Any other same-name case is a 409 LEADER_NAME_TAKEN with { leaderId, connected } only; none at all: a new record (no grades: only the login's quad places it). */
@@ -164,12 +169,14 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
     async list(actor) {
       if (actor.role !== 'oversight') assertCan(actor, 'admin:manage');
       const all = (await users.findAll()).filter((u) => mayResetPassword(actor, u));
+      const failed = new Map(actor.role === 'admin' && pins ? (await pins.findAll()).map((p) => [p.userId, p.failed]) : []);
       return all
         .sort((a, b) => a.displayName.localeCompare(b.displayName))
         .map((u) => {
-          const safe = toSafe(u);
+          const safe: AccountRow = toSafe(u);
           // Oversight reads this list only to reset passwords: other phones' picks and alert state are the admin's.
           if (actor.role !== 'admin') delete safe.loginDevices;
+          else if (u.role === 'quad') safe.pin = !failed.has(u.id) ? 'none' : failed.get(u.id)! >= PIN_MAX_TRIES ? 'locked' : 'set';
           return safe;
         });
     },
@@ -258,7 +265,10 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       const saved = await users.save(updated);
       if (existing.leaderId && existing.leaderId !== updated.leaderId) await followAccount(existing, false); // moved to another student or no longer a leader: retire its student-made record
       // Review X3: rows addressed to this login were for its old scope; a move must not keep them readable.
-      if (updated.role !== existing.role || (updated.quad ?? null) !== (existing.quad ?? null)) await notices?.deleteForUser(id);
+      if (updated.role !== existing.role || (updated.quad ?? null) !== (existing.quad ?? null)) {
+        await notices?.deleteForUser(id);
+        await pins?.clear(id); // the PIN was the old group's leader's
+      }
       return toSafe(saved);
     },
 

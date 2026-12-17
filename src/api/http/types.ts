@@ -7,6 +7,8 @@ export interface HttpRequest {
   body: unknown;
   /** Request origin (scheme://host), from X-Forwarded-Host when present. */
   origin?: string;
+  /** The bearer token of a session route: only the quad leader PIN routes read it, to mint the PIN session from it. */
+  token?: string;
 }
 
 /** What an `auth: true` handler receives: the adapter has already returned 401 when there is no session. */

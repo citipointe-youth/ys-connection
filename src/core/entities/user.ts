@@ -89,4 +89,7 @@ export interface Actor {
   // See User.mustChangePassword. Embedded in the signed session token so the
   // route gate can check it without a DB round-trip.
   mustChangePassword?: boolean;
+  /** A shared Junior/Senior login whose token was opened with the current quad leader PIN. Set only by auth.resolveToken; it
+   *  unlocks Leaders Discipleship (idcheck:use) and nothing else. */
+  pinOpen?: boolean;
 }

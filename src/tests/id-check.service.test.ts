@@ -85,10 +85,10 @@ describe('module switch', () => {
 });
 
 describe('tick-only access', () => {
-  it('oversight unticked = 404; quad = 403 on list', async () => {
+  it('oversight unticked = 404; quad with no open PIN = 403 PIN_REQUIRED on list', async () => {
     expect(await code(svc.leader(ov1, girl.id))).toBe('NOT_FOUND');
     expect((await svc.list(ov1)).leaders).toEqual([]);
-    expect(await code(svc.list(quad))).toBe('FORBIDDEN');
+    expect(await code(svc.list(quad))).toBe('PIN_REQUIRED');
   });
   it('admin unticked = 404 on the leader route and an empty list', async () => {
     await tick(ov1, [girl]);
@@ -105,10 +105,10 @@ describe('tick-only access', () => {
     expect(r.entries[0]!.content).toEqual(check(girl.id).content);
     expect(r.entries[0]!.mine).toBe(false);
   });
-  it('inert tick: an account that became a quad login gets nothing, the tick stays', async () => {
+  it('inert tick: an account that became a quad login gets nothing without the PIN, the tick stays', async () => {
     await tick(ov1, [girl]);
     const asQuad: Actor = { ...ov1, role: 'quad' };
-    expect(await code(svc.leader(asQuad, girl.id))).toBe('NOT_FOUND');
+    expect(await code(svc.leader(asQuad, girl.id))).toBe('PIN_REQUIRED');
     expect((await repo.ticksForLeader(girl.id)).map((t) => t.userId)).toEqual([ov1.id]);
   });
   it('list rows, questions, rhythm and today', async () => {
@@ -274,7 +274,7 @@ describe('deactivated and deleted leaders', () => {
 });
 
 describe('grid', () => {
-  it('rows: Girls, Guys, unset; then lowest grade (none last); then name. Columns: active oversight + admin', async () => {
+  it('rows: Girls, Guys, unset; then lowest grade (none last); then name. Columns: active oversight, admin, Junior/Senior', async () => {
     const guy2 = await addLeader('Bert Codeman', 'male');
     const guy3 = await addLeader('Aaron Sample', 'male');
     await connect(guy, 11); await connect(guy2, 8); await connect(guy2, 12); await connect(guy3, 7, true); // graduated ignored
@@ -283,12 +283,12 @@ describe('grid', () => {
     const g = await svc.grid(admin);
     expect(g.rows.map((r) => r.name)).toEqual(['Gina Sample', 'Bert Codeman', 'Sample Dummyton', 'Aaron Sample', 'Alex Codeman']);
     expect(g.rows[1]).toEqual({ id: guy2.id, name: 'Bert Codeman', gender: 'male', grades: [8, 12] });
-    expect(g.columns.map((c) => c.name).sort()).toEqual(['Admin Sample', 'Ovie Codeman', 'Ree Dummyton']);
+    expect(g.columns.map((c) => c.name).sort()).toEqual(['Admin Sample', 'Ovie Codeman', 'Quad Sample', 'Ree Dummyton']);
     expect(g.ticks).toHaveLength(2);
     expect(await code(svc.grid(ov1))).toBe('FORBIDDEN');
   });
-  it('setAccess refuses a quad target, an inactive leader and an unknown leader (400); admin only', async () => {
-    expect(await code(tick(quad, [girl]))).toBe('BAD_REQUEST');
+  it('setAccess refuses a Student leader or check-in target, an inactive leader and an unknown leader (400); admin only', async () => {
+    for (const role of ['leader', 'checkin'] as const) expect(await code(tick(actorOf(await addUser(role + ' Sample', role)), [girl]))).toBe('BAD_REQUEST');
     await leaders.save({ ...plain, active: false });
     expect(await code(tick(ov1, [plain]))).toBe('BAD_REQUEST');
     expect(await code(svc.setAccess(admin, { userId: ov1.id, leaderIds: [randomUUID()], on: true }))).toBe('BAD_REQUEST');
