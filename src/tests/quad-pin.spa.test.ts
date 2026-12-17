@@ -8,7 +8,7 @@ const api = HTML.slice(HTML.indexOf('const API = (() => {'), HTML.indexOf('\n})(
 const one = (n: string) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0];
 const FNS = ['esc', '_icJs', '_icOn', '_icModOn', '_pinTok', '_pinSave', '_pinLost', '_pinField', '_pinErr', '_pinLocked', 'showPinLogin', 'submitPinLogin', '_pinOpened', 'showPinChange', 'submitPinChange', '_pinClosed',
   '_pinLeave', 'pinExit', '_pinBarHtml', '_pinBtnHtml', '_loadPinSet', '_icClearLocal', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icDraftDropIf', '_icLetGo', '_icEd', '_icPaint', '_icStatusText', '_autosaveLine', '_icFlush', '_icSchedule',
-  '_icWaitFlying', '_icResendDrafts', '_icLogout', '_icClose', '_logoutLostText', '_accRowHtml', 'showSetPassword', 'submitSetPassword', 'clearAccPin', '_accPinSaved', '_sharedPwWarn'];
+  '_icWaitFlying', '_icResendDrafts', '_icLogout', '_icClose', '_logoutLostText', 'exitPreview', '_accRowHtml', 'showSetPassword', 'submitSetPassword', 'clearAccPin', '_accPinSaved', '_sharedPwWarn'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_BACKOFF', '_IC_BTN', 'QUAD_LABELS'].map(one).join('\n');
 
 type Reply = { status: number; body?: any };
@@ -60,11 +60,28 @@ describe('which calls carry the PIN token', () => {
     await t.f.API.get('/id-checks');
     expect(t.calls.map((c) => c.auth)).toEqual(['Bearer shared', 'Bearer shared']);
   });
-  it('an admin previewing the login never uses a PIN session left on the phone', async () => {
-    const t = setup(); t.open(); t.env._previewStash = {};
+  it('an admin previewing the login reads the PIN state and opens it with the PIN, as that login does', async () => {
+    const t = setup((_m, p) => ({ status: 200, body: p === '/id-checks/pin' ? { set: true, name: 'Quinn Sample' } : { token: 'PREVIEWPIN' } }));
+    t.env._previewStash = {}; t.env._aS.pinSet = false;
+    await t.f._loadPinSet();
+    expect(t.f._pinBtnHtml()).toContain('Quad leader login');
+    t.f.showPinLogin(); t.type('pin-in', '2468'); await t.f.submitPinLogin();
+    expect(t.f._icOn()).toBe(true);
     await t.f.API.get('/id-checks');
-    expect(t.calls[0]!.auth).toBe('Bearer shared');
-    expect(t.f._icOn()).toBe(false);
+    expect(t.calls.at(-1)!.auth).toBe('Bearer PREVIEWPIN');
+  });
+  it('Exit Preview sends an open editor as the previewed login first, then goes back to the admin with no PIN session', async () => {
+    const t = setup(); t.env._previewStash = { token: 'admin', user: { id: 'a1', role: 'admin' } }; t.open(); t.draft();
+    Object.assign(t.env, { setMyLeaderId() {}, _vgReset() {}, _lkSoftReset() {}, _doorNameSet() {}, _shellReady: true, _viewDrop: () => t.f._pinSave(null) });
+    t.env.Cache.clear = () => {};
+    await t.f.exitPreview();
+    expect(t.calls.map((c) => [c.m, c.p, c.auth])).toContainEqual(['PUT', '/id-checks/entries/e1', 'Bearer PINTOK']);
+    expect([...t.store.keys()]).toEqual(['yap_token']); // the admin's own; no draft, no PIN session
+    expect([t.env.S.user.id, t.env.S.page, t.env._previewStash]).toEqual(['a1', 'home', null]);
+  });
+  it('starting or ending a preview, by Exit or by expiry, drops the PIN session', () => {
+    expect(extractFn(HTML, '_viewDrop')).toContain('_pinSave(null)');
+    for (const n of ['enterPreview', 'exitPreview', '_handleAuthExpired']) expect(extractFn(HTML, n), n).toContain('_viewDrop()');
   });
   it('Leaders Discipleship opens for a quad login only with the PIN open and the module on', () => {
     const t = setup();
@@ -239,7 +256,7 @@ describe('Exit and sign-out', () => {
     expect([...t.store.keys()]).toEqual(['ysc.ic.o9.e9']);
   });
   it('both sign-out paths drop the PIN session', () => {
-    expect(extractFn(HTML, '_sessionDrop')).toContain('_pinSave(null)');
+    expect(extractFn(HTML, '_sessionDrop')).toContain('_viewDrop()'); // which drops the PIN session
     expect(extractFn(HTML, 'doLogout')).toContain('_sessionDrop()');
     expect(extractFn(HTML, '_handleAuthExpired')).toContain('_sessionDrop()');
   });
@@ -260,11 +277,10 @@ describe('Exit and sign-out', () => {
 });
 
 describe('Connect header', () => {
-  it('the button shows only to a Junior/Senior login whose group has a PIN, with the module on, outside a preview', () => {
+  it('the button shows only to a Junior/Senior login whose group has a PIN, with the module on', () => {
     const on = () => setup();
     expect(on().f._pinBtnHtml()).toContain('Quad leader login');
     let t = on(); t.env._aS.pinSet = false; expect(t.f._pinBtnHtml()).toBe('');
-    t = on(); t.env._previewStash = {}; expect(t.f._pinBtnHtml()).toBe('');
     t = on(); t.env.S.settings.ministryConfig.modules.idChecks = 'off'; expect(t.f._pinBtnHtml()).toBe('');
     for (const role of ['admin', 'oversight', 'leader', 'checkin']) { t = on(); t.env.S.user = { id: 'x', role, quad: 'g79' }; expect(t.f._pinBtnHtml(), role).toBe(''); }
   });
@@ -363,10 +379,13 @@ describe('Accounts: the quad login holds both the password and the quad leader P
 });
 
 describe('Assign leaders', () => {
-  it('a shared login column is headed by its group; a quad oversight column keeps its own name, so the two never read the same', () => {
+  it('a shared login column is headed by its quad leader name, or its group when none is set; same first names get an initial', () => {
     const g = new Function(`const _gradeWord = () => 'Grade'; ${one('_IC_GROUPS')}\n${['esc', '_icJs', '_icTickKeys', '_icRowMeta', '_icGridHtml'].map((n) => extractFn(HTML, n)).join('\n')}\n return _icGridHtml;`)();
     const h: string = g({ rows: [{ id: 'l1', name: 'Sample Dummyton', grades: [11], gender: 'male' }], ticks: [],
-      columns: [{ id: 'o1', name: 'Codeman Sample', role: 'oversight', quad: 'b1012' }, { id: 'q4', name: 'Senior Guys', role: 'quad', quad: 'b1012' }] });
-    expect([...h.matchAll(/Tick all for ([^"]+)"/g)].map((m) => m[1])).toEqual(['Codeman', 'Snr Guys']);
+      columns: [{ id: 'o1', name: 'Codeman Sample', role: 'oversight', quad: 'b1012' }, { id: 'q4', name: 'Senior Guys', role: 'quad', quad: 'b1012', leaderName: '' },
+        { id: 'q2', name: 'Junior Guys', role: 'quad', quad: 'b79', leaderName: 'Quinn <Dummyton>' }, { id: 'q1', name: 'Junior Girls', role: 'quad', quad: 'g79', leaderName: 'Codeman Ree' }] });
+    expect([...h.matchAll(/Tick all for ([^"]+)"/g)].map((m) => m[1])).toEqual(['Codeman S', 'Snr Guys', 'Quinn', 'Codeman R']);
+    expect(h).toContain('title="Quinn &lt;Dummyton&gt; (Junior Guys)"');
+    expect(h).toContain('aria-label="Quinn &lt;Dummyton&gt; (Junior Guys) for Sample Dummyton"');
   });
 });

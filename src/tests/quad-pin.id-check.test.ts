@@ -188,7 +188,8 @@ describe('the admin screens', () => {
   });
   it('Assign leaders lists the shared logins with their quad; a tick on a Student leader or check-in login is refused', async () => {
     const g = (await s.call('GET', '/id-checks/access', admin)).body;
-    expect(g.columns.find((c: { id: string }) => c.id === jg.id)).toMatchObject({ role: 'quad', quad: 'g79' });
+    expect(g.columns.find((c: { id: string }) => c.id === jg.id)).toMatchObject({ role: 'quad', quad: 'g79', leaderName: 'Quinn Sample' });
+    expect(g.columns.filter((c: { leaderName: string; id: string }) => c.leaderName && c.id !== jg.id)).toEqual([]);
     for (const u of Object.values(extra)) {
       const r = await s.call('PUT', '/id-checks/access', admin, { userId: u.id, leaderIds: [mine.id], on: true });
       expect([r.status, r.body.message]).toEqual([400, 'Pick an active oversight, admin or Junior/Senior account.']);

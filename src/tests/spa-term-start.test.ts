@@ -115,6 +115,7 @@ describe('auth expiry handling', () => {
       const go = p => calls.push('go:' + p);
       const setMyLeaderId = () => {}; const _vgReset = () => {}; const _lkSoftReset = () => {}; const _sessionDrop = () => {}; const _viewDrop = () => {};
       const render = () => calls.push('render');
+      const document = { getElementById: () => ({ innerHTML: '<div>sheet</div>' }) }; const closeModal = () => calls.push('close on ' + S.page);
       const NAV = { stack: [] }; const navReset = () => {};
       function __state() { return { S, calls, stash: _previewStash }; }
     `;
@@ -145,6 +146,7 @@ describe('auth expiry handling', () => {
     expect(st.S.user).toEqual({ id: 'admin' });
     expect(st.calls).toContain('token:admin-tok');
     expect(st.calls).toContain('go:home');
+    expect(st.calls.slice(st.calls.indexOf('go:home') + 1).join()).toContain('close on'); // the preview's sheet (a quad leader PIN prompt) never floats over the admin's Home
     expect(st.stash).toBeNull();
   });
 });
