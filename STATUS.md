@@ -10,4 +10,5 @@ Prototype sources: `C:\Users\ThomasPC\AppData\Local\Temp\claude\s\618858139007\s
 - [x] Server half (0076, PIN service, session, gate), CI green on real Postgres
 - [x] Screens (ysc-v222), docs, screenshots: `node scripts/screenshot-run.js <out> --login=quad --widths=390,820,1280`
 - [x] Reviewers 2 (deep Opus) and 3 (thermo-nuclear, Opus), one fix pass. Left as they are: typing during Exit (reported as lost), the PIN sheet not reopening inside a 180 ms close, blocked localStorage, zod for the PIN body, `token` optional in the request type
-- [ ] Ponytail, Impeccable, PII scan, verification, snapshot, ship, live checks
+- [x] Ponytail, Impeccable, PII scan, verification; ids-only record of the rows 0076 changes: `C:\dev\ys-quadpin-record-2026-12-17\before-0076.json`
+- [ ] Ship, live checks
