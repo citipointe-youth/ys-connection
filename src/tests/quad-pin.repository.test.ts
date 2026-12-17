@@ -50,7 +50,6 @@ function suite(make: () => Promise<{ repo: IQuadPinRepository; user: string }>) 
 
 describe('quad pins in memory', () => suite(async () => {
   const repo = new InMemoryQuadPinRepository();
-  await repo.init();
   return { repo, user: randomUUID() };
 }));
 

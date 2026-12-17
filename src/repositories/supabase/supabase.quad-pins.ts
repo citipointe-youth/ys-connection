@@ -1,16 +1,14 @@
 // Quad leader PINs on Postgres (0076). Every write is one statement: the try counter is the guessing limit.
 import type { SqlClient } from './client';
-import { toIso } from './client';
 import type { IQuadPinRepository } from '../interfaces/entity-repositories';
 import { PIN_MAX_TRIES, type QuadPin } from '../../core/entities/quad-pin';
 
 const fromRow = (r: Record<string, unknown>): QuadPin => ({
-  userId: r['user_id'] as string, pinHash: r['pin_hash'] as string, failed: Number(r['failed']), updatedAt: toIso(r['updated_at']),
+  userId: r['user_id'] as string, pinHash: r['pin_hash'] as string, failed: Number(r['failed']),
 });
 
 export class SupabaseQuadPinRepository implements IQuadPinRepository {
   constructor(private sql: SqlClient) {}
-  async init(): Promise<void> {}
   async find(userId: string): Promise<QuadPin | null> {
     const [r] = await this.sql`select * from quad_pins where user_id = ${userId}`;
     return r ? fromRow(r) : null;

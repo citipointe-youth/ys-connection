@@ -75,8 +75,18 @@ describe('with the PIN open', () => {
     }
   });
   it('asking the Lifegroups tab for any other quad still answers its own', async () => {
+    const at = '2026-12-01T00:00:00.000Z', r = s.c.repos;
+    await r.serviceSessions.save({ id: randomUUID(), importId: null, sessionDate: '2026-12-04', sessionName: 'Friday', isRegular: true, isValid: true, totalAttendance: 9, sortOrder: 0, createdAt: at });
+    for (const [l, name] of [[unticked, 'Junior Girls - Sample'], [other, 'Senior Guys - Sample']] as const) {
+      const g = randomUUID();
+      await r.lifegroups.save({ id: g, fullName: name, shortName: 'g', grade: null, gender: null, quad: null, createdAt: at } as any);
+      await r.lifegroupLeaderAttendance.saveMany([{ leaderId: l.id, lifegroupId: g, weekStart: '2026-11-28', attended: true }]);
+    }
     const own = (await s.call('GET', '/id-checks/lifegroups?group=g79', open)).body;
     expect(own.viewerQuad).toBe('g79');
+    expect(own.leaders.map((l: { id?: string; leaderId?: string }) => l.id ?? l.leaderId)).toContain(unticked.id);
+    expect(JSON.stringify(own)).not.toContain(other.id);
+    expect(JSON.stringify((await s.call('GET', '/id-checks/lifegroups?group=b1012', admin)).body)).toContain(other.id); // there to be seen, for the admin
     for (const g of ['b79', 'g1012', 'b1012', 'all']) {
       const r = await s.call('GET', `/id-checks/lifegroups?group=${g}`, open);
       expect(r.status).toBe(200);

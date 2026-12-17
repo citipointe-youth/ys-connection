@@ -16,13 +16,13 @@ A quad leader had a separate account (quad oversight) only to read Leaders Disci
 
 ## Approaches
 1. **Second signed token with a PIN claim (picked).** Same account, same expiry as the shared session, plus a fingerprint of the PIN hash. Sent only on `/id-checks` calls. Stateless, reuses the F5 fingerprint pattern, closes everywhere when the hash changes.
-2. Server-side PIN session table. Real revocation at once, but a new table read per request and session clean-up, for a 60 s gain.
+2. Server-side PIN session table. Real revocation at once, but a new table read per request and session clean-up, for no real gain.
 3. Send the PIN with every call. No token, but the PIN would sit on the phone and every request would cost a bcrypt compare.
 
 ## Server
 - Table `quad_pins` (0076): `user_id` pk, FK cascade; `pin_hash`; `failed`; `updated_at`; RLS on. Never in `users`.
 - Try = one atomic `update ... set failed = failed + 1 where failed < 5 returning`, BEFORE the compare. No row = locked or not set. Right PIN sets `failed = 0` where the hash is still the same one. Change PIN uses the same counter.
-- Token: `Session.pin` = fingerprint of the hash. `resolveToken` sets `Actor.pinOpen` only for role `quad` when it matches the stored PIN (60 s per-instance cache, one forced read on a mismatch, as for `pw`). A stale claim is not a dead session: the actor simply comes back without `pinOpen`.
+- Token: `Session.pin` = fingerprint of the hash. `resolveToken` sets `Actor.pinOpen` only for role `quad` when it matches the stored PIN (read on each call that carries the claim, no cache: changed after the quality review). A stale claim is not a dead session: the actor simply comes back without `pinOpen`.
 - `can(actor, 'idcheck:use')` is true for `quad` only with `pinOpen`. That permission is read nowhere outside `id-check.service`, so the token adds nothing on other routes.
 - `id-check.service`: one gate in `assertOn(a)`: a quad actor without `pinOpen` gets 403 `PIN_REQUIRED`, on every read and write. `tickLimit` and the lifegroups `group` parameter use `cohortScoped` instead of `isQuadOversight`. Ticked out-of-quad leaders read as they do for quad oversight today (the tick is the gate).
 - Lock state does not close an open session (my call: a guesser must not be able to throw the quad leader out).

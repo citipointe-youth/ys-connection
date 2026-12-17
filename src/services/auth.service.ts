@@ -131,8 +131,8 @@ export interface AuthService {
   // PREVIEW_TOKEN_TTL_MS above).
   issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number): Promise<string | null>;
   /** Quad leader PIN: a second token for the same session (same account, same end) that also carries a fingerprint of the PIN hash.
-   *  Call only after the PIN was proved. null when `token` is not a session. */
-  pinToken(token: string, pinHash: string): string | null;
+   *  Call only after the PIN was proved. Throws when `token` is not a session. */
+  pinToken(token: string, pinHash: string): string;
 }
 
 // Upsert one device into an account's device list: bump count/last if the id is known,
@@ -174,23 +174,14 @@ export function makeAuthService(users: IUserRepository,
   // F5 (review 2026-10-16): tokens stay stateless, but each request re-reads the account through a small per-instance
   // cache, so a deactivation, demotion or password reset bites within USER_TTL instead of at the 12 h expiry.
   const USER_TTL = opts.userTtlMs ?? 60_000;
-  function cached<T>(load: (id: string) => Promise<T>) {
-    const recent = new Map<string, { value: T; at: number }>();
-    return {
-      async get(id: string, force = false): Promise<T> {
-        const hit = recent.get(id);
-        if (!force && hit && now() - hit.at < USER_TTL) return hit.value;
-        const value = await load(id);
-        recent.set(id, { value, at: now() });
-        return value;
-      },
-      drop: (id: string) => { recent.delete(id); },
-    };
+  const recent = new Map<string, { user: User | null; at: number }>();
+  async function currentUser(id: string, force = false): Promise<User | null> {
+    const hit = recent.get(id);
+    if (!force && hit && now() - hit.at < USER_TTL) return hit.user;
+    const user = (await users.findById(id)) ?? null;
+    recent.set(id, { user, at: now() });
+    return user;
   }
-  const accounts = cached(async (id) => (await users.findById(id)) ?? null);
-  const pinPrints = cached(async (id) => passwordFingerprint((await opts.pins?.find(id))?.pinHash));
-  /** The claim matches the stored PIN. A mismatch forces one uncached read, so the token of a PIN changed a moment ago works at once. */
-  const pinMatches = async (id: string, claim: string) => claim === (await pinPrints.get(id)) || claim === (await pinPrints.get(id, true));
   return {
     async login(input: unknown) {
       secretOrThrow();
@@ -209,7 +200,7 @@ export function makeAuthService(users: IUserRepository,
       if (!usable(fresh)) throw new UnauthorizedError(LOGIN_ERROR);
       // F5: a sign-in just read the row, so this instance's cache must not answer the new token with an older
       // (e.g. inactive, before a reactivation) copy. ponytail: per-instance only; another instance may lag <= 60 s.
-      accounts.drop(fresh.id);
+      recent.delete(fresh.id);
 
       // CI-A1/A2: the door login, only after the password is right (the wrong-password error stays uniform). No settings
       // wired = closed (fail closed). Checked before the login-history write, so a refused sign-in leaves no trace.
@@ -247,14 +238,15 @@ export function makeAuthService(users: IUserRepository,
       if (!session || now() > session.expiresAt) return null;
       // F5: the account is re-read (cached 60 s). A fingerprint mismatch forces one uncached read, so the token
       // POST /accounts/me/password hands back works at once while this instance's cache still holds the old hash.
-      let user = await accounts.get(session.userId);
-      if (user && session.pw && session.pw !== passwordFingerprint(user.passwordHash)) user = await accounts.get(session.userId, true);
+      let user = await currentUser(session.userId);
+      if (user && session.pw && session.pw !== passwordFingerprint(user.passwordHash)) user = await currentUser(session.userId, true);
       if (!usable(user)) return null;
       if (session.pw && session.pw !== passwordFingerprint(user.passwordHash)) return null; // password reset since issue
       // Tokens from before this deploy carry no pw: honoured until their 12 h expiry.
       const actor = toActor(user);
-      // Quad leader PIN: a claim that no longer matches (PIN changed, reset or cleared) leaves the plain shared session.
-      if (user.role === 'quad' && session.pin && (await pinMatches(user.id, session.pin))) actor.pinOpen = true;
+      // Quad leader PIN: read each time (only /id-checks calls carry the claim), so a changed, reset or cleared PIN closes at once
+      // and leaves the plain shared session.
+      if (user.role === 'quad' && session.pin && session.pin === passwordFingerprint((await opts.pins?.find(user.id))?.pinHash)) actor.pinOpen = true;
       // The DB clearing mustChangePassword wins; so does a preview token's override (issueTokenFor(..., { mustChangePassword: false })).
       return { ...actor, mustChangePassword: !!actor.mustChangePassword && (session.actor?.mustChangePassword ?? true) };
     },
@@ -267,14 +259,15 @@ export function makeAuthService(users: IUserRepository,
     async issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number) {
       const user = await users.findById(userId);
       if (!usable(user)) return null;
-      accounts.drop(userId); // F5: as in login
+      recent.delete(userId); // F5: as in login
       const actor = actorOverrides ? { ...toActor(user), ...actorOverrides } : toActor(user);
       return signSession(actor, now() + (ttlMs ?? TOKEN_TTL_MS), passwordFingerprint(user.passwordHash));
     },
 
     pinToken(token: string, pinHash: string) {
       const session = parseSession(token);
-      return session && sign({ ...session, pin: passwordFingerprint(pinHash) });
+      if (!session) throw new UnauthorizedError('Please sign in again.');
+      return sign({ ...session, pin: passwordFingerprint(pinHash) });
     },
   };
 }

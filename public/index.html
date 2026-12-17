@@ -1173,10 +1173,9 @@ button.rc-go{padding:0;text-align:left}
 @media(min-width:600px){.adm-tabs{max-width:720px}}
 @media(min-width:1024px){.adm-tabs{max-width:1000px}}
 .acc-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"m a" "e s";align-items:center;gap:2px var(--s3);min-height:52px;padding:var(--s2) var(--s4);margin-bottom:var(--s2)} /* 7 Dec: one shape on the phone, name + icons over username + status */
-.acc-row>.acc-main{grid-area:m;min-width:0}.acc-row>.acc-mail{grid-area:e;min-width:0;overflow-wrap:anywhere}.acc-row>.acc-st{grid-area:s;justify-self:end}
+.acc-row>.acc-main{grid-area:m;min-width:0}.acc-row>.acc-mail{grid-area:e;min-width:0;overflow-wrap:anywhere}.acc-row>.acc-st{grid-area:s;justify-self:end;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .acc-row>.acc-acts{grid-area:a;display:flex;gap:var(--s1);justify-content:flex-end}
 @media(pointer:fine){.acc-row>.acc-acts .btn{min-height:32px}}
-.acc-row>.acc-st{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .acc-row .acc-lbl{display:none}
 @media(min-width:1024px){.acc-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 170px auto;grid-template-areas:none}.acc-row>*{grid-area:auto!important;justify-self:auto!important}.acc-row .acc-lbl{display:inline}.acc-row .acc-ic{display:none}}
 .setup-form{max-width:680px}
@@ -2790,7 +2789,7 @@ function _icOn() { return _icModOn() && !!S.user && (['admin', 'oversight'].incl
 // same login; API.r sends it on /id-checks calls only. It stays on this phone until Exit, sign-out, or the server refuses it.
 let _icLeaving = false; // Exit or Sign out is sending the last drafts: a refused PIN then asks nothing
 function _pinTok() {
-  try { const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
+  try { if (_previewStash) return null; const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
 }
 function _pinSave(token) { try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
 // The server refused the PIN session `tok` (changed, reset, cleared or past 12 hours): ask again over the page, so nothing typed is lost.
@@ -2808,11 +2807,11 @@ function _pinLeave() {
 function _pinClosed() { if (S.user && !_pinTok() && String(S.page).indexOf('idcheck') === 0) { _icLetGo(); _pinLeave(); } }
 function _pinField(id, label) { return `<div class="fg"><label class="fl" for="${id}">${esc(label)}</label><input class="fi pin-in" id="${id}" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>`; }
 function _pinErr(msg) { const el = document.getElementById('pin-err'); if (el) el.innerHTML = `<div class="alert al-err">${esc(msg)}</div>`; }
-function _pinLocked(title, msg) { modal(`<div class="mo-title">${title}</div><div class="alert al-err">${esc(msg)}</div><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button>`, _pinClosed); }
+function _pinLocked(title, msg) { modal(`<div class="mo-title">${title}</div><div class="alert al-err" role="alert">${esc(msg)}</div><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button>`, _pinClosed); }
 function showPinLogin() {
   if (_pinTok()) { go('idchecks'); return; }
   modal(`<div class="mo-title">Quad leader login</div>
-    <form id="pin-form"><div id="pin-err"></div>${_pinField('pin-in', quadLabel(S.user.quad) + ' PIN')}
+    <form id="pin-form"><div id="pin-err" role="alert"></div>${_pinField('pin-in', quadLabel(S.user.quad) + ' PIN')}
       <div style="display:flex;gap:8px"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="submit" class="btn btn-primary" id="pin-go" style="flex:1">Open</button></div></form>`, _pinClosed);
   document.getElementById('pin-form')?.addEventListener('submit', (e) => { e.preventDefault(); _once(document.getElementById('pin-go'), submitPinLogin, { label: 'Opening…' }); });
   document.getElementById('pin-in')?.focus();
@@ -2824,14 +2823,17 @@ async function submitPinLogin() {
   try { r = await API.post('/id-checks/pin/open', { pin }); }
   catch (e) { if (!_stillSheet(h)) return; if (e.code === 'PIN_LOCKED') _pinLocked('Quad leader login', e.message); else { el.value = ''; _pinErr(e.message); } return; }
   if (!_stillSheet(h)) return;
-  _pinSave(r.token); closeModal();
+  _pinOpened(r.token);
+}
+function _pinOpened(token) {
+  _pinSave(token); closeModal();
   if (S.page === 'idcheck-edit' && _IC.ed) _icFlush(_IC.ed); // asked over the editor: send what was typed meanwhile
   else if (String(S.page).indexOf('idcheck') === 0) render();
   else go('idchecks');
 }
 function showPinChange() {
   modal(`<div class="mo-title">Change PIN</div>
-    <form id="pin-form"><div id="pin-err"></div>${_pinField('pin-cur', 'Current PIN')}${_pinField('pin-new', 'New PIN (4 digits)')}${_pinField('pin-new2', 'Confirm New PIN')}
+    <form id="pin-form"><div id="pin-err" role="alert"></div>${_pinField('pin-cur', 'Current PIN')}${_pinField('pin-new', 'New PIN (4 digits)')}${_pinField('pin-new2', 'Confirm New PIN')}
       <div style="display:flex;gap:8px"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="submit" class="btn btn-primary" id="pin-go" style="flex:1">Change PIN</button></div></form>`);
   document.getElementById('pin-form')?.addEventListener('submit', (e) => { e.preventDefault(); _once(document.getElementById('pin-go'), submitPinChange); });
 }
@@ -2843,9 +2845,10 @@ async function submitPinChange() {
   let r;
   try { r = await API.put('/id-checks/pin', { current, next }); }
   catch (e) { if (!_stillSheet(h)) return; if (e.code === 'PIN_LOCKED') _pinLocked('Change PIN', e.message); else _pinErr(e.message); return; }
-  if (!S.user || S.user.id !== uid || !_pinTok()) return; // signed out or exited meanwhile
-  _pinSave(r.token);
-  if (_stillSheet(h)) closeModal();
+  if (!S.user || S.user.id !== uid) return;
+  if (_pinTok()) { _pinSave(r.token); if (_stillSheet(h)) closeModal(); }
+  else if (String(S.page).indexOf('idcheck') === 0) _pinOpened(r.token); // an autosave was refused just before this reply
+  else return; // exited meanwhile
   toast('PIN changed');
 }
 // Exit: send unsaved drafts once (5 s at most), then leave nothing of it on this phone. "I am", alerts and queued check-ins stay.
@@ -2853,7 +2856,7 @@ async function pinExit(btn) {
   await _once(btn, async () => {
     const uid = S.user.id, lost = await _icLogout(5000);
     if (!S.user || S.user.id !== uid) return;
-    _icClearLocal(); _pinSave(null); _IC.uid = ''; Cache.del('/id-checks'); // _icMine empties _IC at the next open
+    _icClearLocal(uid); _pinSave(null); _IC.uid = ''; Cache.del('/id-checks'); // _icMine empties _IC at the next open
     _pinLeave();
     const t = _logoutLostText(0, lost, ''); if (t) toast(t, 6000);
   }, { label: 'Closing…' });
@@ -2880,10 +2883,11 @@ function _icSectionTitle(sec) { return sec.subtitle ? sec.title + ' – ' + sec.
 // The category comments title: "Faith comments".
 function _icSecLabel(sec) { return sec.title.charAt(0) + sec.title.slice(1).toLowerCase() + ' comments'; }
 // Logout: after _icLogout has tried to send for up to 5 s, drop every ysc.ic.* key so the next login on this phone starts clean.
-function _icClearLocal() {
+// Exit passes its login: the drafts of another login on this phone are neither sent nor counted there, so they stay.
+function _icClearLocal(uid) {
   try {
-    const ks = [];
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf('ysc.ic.') === 0) ks.push(k); }
+    const ks = [], pre = 'ysc.ic.' + (uid ? uid + '.' : '');
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(pre) === 0) ks.push(k); }
     ks.forEach(k => localStorage.removeItem(k));
   } catch (e) {}
 }
@@ -10617,32 +10621,20 @@ async function submitEditUser(id) {
 }
 
 function showSetPassword(id) {
-  const u = (_adminData.users || []).find(x => x.id === id);
-  if (u && u.pin) { // admin only (the server sends `pin` to no one else). 17 Dec (Tom): one sheet for the shared password and the quad leader PIN; fill either or both
-    modal(`
-    <div class="mo-title">Reset Password</div>
-    <p style="color:var(--ink-2);margin-bottom:14px"><strong>${esc(u.displayName)}</strong></p>
-    <div id="uerr"></div>
-    <div class="fg"><label class="fl" for="u-newpw">New Password (min 8 chars)</label><input class="fi" id="u-newpw" type="password" autocomplete="new-password" oninput="document.getElementById('u-pwwarn').hidden=!this.value"></div>
-    <div id="u-pwwarn" hidden>${_sharedPwWarn('quad')}</div>
-    <div class="fg"><label class="fl" for="u-newpin">New quad leader PIN (4 digits)</label><input class="fi" id="u-newpin" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-    <div style="display:flex;gap:8px">
-      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" style="flex:1" onclick="_once(this, () => submitSetPassword('${id}'))">Save</button>
-    </div>
-    ${u.pin !== 'none' ? `<div style="display:flex;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)"><button class="btn btn-secondary btn-sm" style="color:var(--bad)" onclick="_once(this, () => clearAccPin('${id}'))">Clear PIN</button></div>` : ''}`);
-    return;
-  }
+  // `pin` comes to the admin only, on the shared Junior/Senior logins. 17 Dec (Tom): one sheet for the password and the quad leader PIN; fill either or both.
+  const u = (_adminData.users || []).find(x => x.id === id), pin = u && u.pin;
   modal(`
     <div class="mo-title">Reset Password</div>
-    <p style="color:var(--ink-2);margin-bottom:14px">Set a new password for <strong>${esc(u ? u.displayName : 'this account')}</strong></p>
-    ${_sharedPwWarn(u && u.role)}
-    <div id="uerr"></div>
-    <div class="fg"><label class="fl" for="u-newpw">New Password (min 8 chars)</label><input class="fi" id="u-newpw" type="password" placeholder="New password"></div>
+    <p style="color:var(--ink-2);margin-bottom:14px">${pin ? '' : 'Set a new password for '}<strong>${esc(u ? u.displayName : 'this account')}</strong></p>
+    <div id="uerr" role="alert"></div>
+    <div class="fg"><label class="fl" for="u-newpw">New Password (min 8 chars)</label><input class="fi" id="u-newpw" type="password" autocomplete="new-password" oninput="document.getElementById('u-pwwarn').hidden=!this.value"></div>
+    <div id="u-pwwarn" hidden>${_sharedPwWarn(u && u.role)}</div>
+    ${pin ? '<div class="fg"><label class="fl" for="u-newpin">New quad leader PIN (4 digits)</label><input class="fi" id="u-newpin" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>' : ''}
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" style="flex:1" onclick="submitSetPassword('${id}')">Set Password</button>
-    </div>`);
+      <button class="btn btn-primary" style="flex:1" onclick="_once(this, () => submitSetPassword('${id}'))">${pin ? 'Save' : 'Set Password'}</button>
+    </div>
+    ${pin && pin !== 'none' ? `<div style="display:flex;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)"><button class="btn btn-secondary btn-sm" style="color:var(--bad)" onclick="_once(this, () => clearAccPin('${id}'))">Clear PIN</button></div>` : ''}`);
 }
 
 function _accPinSaved(id, pin) {
@@ -10658,8 +10650,8 @@ async function submitSetPassword(id) {
   const password = document.getElementById('u-newpw')?.value, pinEl = document.getElementById('u-newpin'), pin = pinEl ? pinEl.value.trim() : '';
   const bad = (m) => { document.getElementById('uerr').innerHTML = `<div class="alert al-err">${esc(m)}</div>`; };
   if (pin && !/^\d{4}$/.test(pin)) { bad('The PIN needs 4 digits'); return; }
-  if (!password && !pin && pinEl) { bad('Enter a new password, a new PIN or both'); return; }
-  if ((password || !pin) && (!password || password.length < 8)) { bad('Password must be at least 8 characters'); return; }
+  if (pinEl && !password && !pin) { bad('Enter a new password, a new PIN or both'); return; }
+  if (!pin && !password || password && password.length < 8) { bad('Password must be at least 8 characters'); return; }
   try {
     if (pin) {
       await API.put(`/accounts/users/${id}/pin`, { pin });
@@ -10676,7 +10668,7 @@ async function submitSetPassword(id) {
         <button class="btn btn-primary" style="flex:1" onclick="copyText(document.getElementById('u-newpw-reveal').value)">Copy</button>
         <button class="btn btn-secondary" onclick="closeModal()">Done</button>
       </div>`);
-  } catch (e) { document.getElementById('uerr').innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; }
+  } catch (e) { bad((pin && !pinEl.value ? 'PIN saved. Password not changed: ' : '') + e.message); }
 }
 
 function copyText(text) {

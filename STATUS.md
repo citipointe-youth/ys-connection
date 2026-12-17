@@ -9,5 +9,5 @@ Prototype sources: `C:\Users\ThomasPC\AppData\Local\Temp\claude\s\618858139007\s
 - [x] Design, plan, prototype (reviewer 1, approved by Thomas 17 Dec: build and ship live without asking again)
 - [x] Server half (0076, PIN service, session, gate), CI green on real Postgres
 - [x] Screens (ysc-v222), docs, screenshots: `node scripts/screenshot-run.js <out> --login=quad --widths=390,820,1280`
-- [ ] Reviewers 2 (deep Opus) and 3 (thermo-nuclear, Opus), one fix pass
+- [x] Reviewers 2 (deep Opus) and 3 (thermo-nuclear, Opus), one fix pass. Left as they are: typing during Exit (reported as lost), the PIN sheet not reopening inside a 180 ms close, blocked localStorage, zod for the PIN body, `token` optional in the request type
 - [ ] Ponytail, Impeccable, PII scan, verification, snapshot, ship, live checks

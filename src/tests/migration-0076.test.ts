@@ -54,6 +54,7 @@ describe.skipIf(!URL || URL.includes(PROD_REF))('0076 on a real Postgres', () =>
     };
     const shared = await user('quad', 'b1012'), old = await user('oversight', 'b1012');
     await user('quad', 'b1012', 'inactive'); // a retired shared login does not count
+    const gone = await user('oversight', 'b1012', 'inactive'); // a retired quad leader account: its ticks gave nothing, so they give nothing now
     const twinA = await user('quad', 'g79'), twinB = await user('quad', 'g79'), oldTwin = await user('oversight', 'g79'); // two shared: no move
     const alone = await user('oversight', 'b79'); // no shared login: no move
     const all = await user('oversight', null), admin = await user('admin', null);
@@ -61,6 +62,7 @@ describe.skipIf(!URL || URL.includes(PROD_REF))('0076 on a real Postgres', () =>
     for (const l of leaders) await tx`insert into leaders (id) values (${l})`;
     const tick = (l: string, u: string) => tx`insert into id_check_access (leader_id, user_id) values (${l}, ${u})`;
     for (const l of leaders) await tick(l, old);
+    const dropped = randomUUID(); await tx`insert into leaders (id) values (${dropped})`; await tick(dropped, gone);
     await tick(leaders[0]!, shared); // already ticked: the copy must not fail on it
     for (const u of [oldTwin, alone, all, admin]) await tick(leaders[1]!, u);
     const entry = async (author: string) => {
@@ -88,7 +90,7 @@ describe.skipIf(!URL || URL.includes(PROD_REF))('0076 on a real Postgres', () =>
       expect(e['content']).toBe('c-' + e['id']);
       expect((e['updated_at'] as Date).toISOString()).toBe('2026-12-01T00:00:00.000Z');
     }
-    expect((await tx`select 1 from users`).length).toBe(9);
+    expect((await tx`select 1 from users`).length).toBe(10);
     await tx.unsafe(SQL);
     expect(await state()).toEqual(first);
   }));
