@@ -19,7 +19,7 @@ const failed = async (p: Promise<unknown>) => { try { await p; } catch (e) { ret
 
 beforeEach(async () => {
   pins = new InMemoryQuadPinRepository(); users = new InMemoryUserRepository(); settings = new InMemorySettingsRepository();
-  await Promise.all([pins.init(), users.init(), settings.init()]);
+  await Promise.all([users.init(), settings.init()]);
   await mode('on');
   const rows = [user('jg', 'quad', 'g79'), user('sg', 'quad', 'g1012'), user('ad', 'admin', null), user('ov', 'oversight', null), user('off', 'quad', 'b79', 'inactive')];
   for (const u of rows) await users.save(u);

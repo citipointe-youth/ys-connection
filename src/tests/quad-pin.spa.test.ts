@@ -6,7 +6,7 @@ import { extractFn, loadIndexHtml } from './helpers/extract-fn';
 const HTML = loadIndexHtml();
 const api = HTML.slice(HTML.indexOf('const API = (() => {'), HTML.indexOf('\n})();', HTML.indexOf('const API = (() => {')) + 6);
 const one = (n: string) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0];
-const FNS = ['esc', '_icJs', '_icOn', '_icModOn', '_pinTok', '_pinSave', '_pinLost', '_pinField', '_pinErr', '_pinLocked', 'showPinLogin', 'submitPinLogin', 'showPinChange', 'submitPinChange', '_pinClosed',
+const FNS = ['esc', '_icJs', '_icOn', '_icModOn', '_pinTok', '_pinSave', '_pinLost', '_pinField', '_pinErr', '_pinLocked', 'showPinLogin', 'submitPinLogin', '_pinOpened', 'showPinChange', 'submitPinChange', '_pinClosed',
   '_pinLeave', 'pinExit', '_pinBarHtml', '_pinBtnHtml', '_icClearLocal', '_icDraftKey', '_icDraftGet', '_icDraftSave', '_icDraftDrop', '_icDraftDropIf', '_icLetGo', '_icEd', '_icPaint', '_icStatusText', '_autosaveLine', '_icFlush', '_icSchedule',
   '_icWaitFlying', '_icResendDrafts', '_icLogout', '_icClose', '_logoutLostText', '_accRowHtml', 'showSetPassword', 'submitSetPassword', 'clearAccPin', '_accPinSaved', '_sharedPwWarn'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_BACKOFF', '_IC_BTN', 'QUAD_LABELS'].map(one).join('\n');
@@ -59,6 +59,12 @@ describe('which calls carry the PIN token', () => {
     t.open(); t.env.S.user = { id: 'q1', role: 'leader', quad: 'g79' };
     await t.f.API.get('/id-checks');
     expect(t.calls.map((c) => c.auth)).toEqual(['Bearer shared', 'Bearer shared']);
+  });
+  it('an admin previewing the login never uses a PIN session left on the phone', async () => {
+    const t = setup(); t.open(); t.env._previewStash = {};
+    await t.f.API.get('/id-checks');
+    expect(t.calls[0]!.auth).toBe('Bearer shared');
+    expect(t.f._icOn()).toBe(false);
   });
   it('Leaders Discipleship opens for a quad login only with the PIN open and the module on', () => {
     const t = setup();
@@ -137,6 +143,7 @@ describe('the PIN sheet', () => {
     t.store.set('yap_leader_id', 'l9'); t.store.set('yap_lk_queue', '[1]');
     t.f.showPinLogin();
     expect(t.sheet.html).toContain('Junior Girls PIN');
+    expect(t.sheet.html).toContain('id="pin-err" role="alert"'); // a wrong PIN is read out
     expect(t.sheet.html).not.toContain('type="password"'); // no browser offer to save it over the shared password
     t.type('pin-in', '25a'); await t.f.submitPinLogin();
     expect(t.calls).toEqual([]);
@@ -184,6 +191,27 @@ describe('the PIN sheet', () => {
   });
 });
 
+describe('Change PIN while something else happens', () => {
+  const run = async (during: (t: ReturnType<typeof setup>) => void) => {
+    const t: ReturnType<typeof setup> = setup((m, p) => { if (p === '/id-checks/pin') during(t); return { status: 200, body: { token: 'NEW' } }; });
+    t.open('OLD'); t.env.S.page = 'idcheck-edit'; t.draft(); t.f.showPinChange();
+    t.type('pin-cur', '2580'); t.type('pin-new', '3691'); t.type('pin-new2', '3691'); await t.f.submitPinChange();
+    await new Promise((r) => setTimeout(r, 0));
+    return t;
+  };
+  it('an autosave refused just before the reply: the new PIN session still opens, with no second PIN sheet, and sends the draft', async () => {
+    const t = await run((x) => x.f._pinLost('OLD'));
+    expect(t.f._pinTok()).toBe('NEW');
+    expect(t.sheet.html).toBe('');
+    expect(t.log).toContain('toast PIN changed');
+    expect(t.store.has(KEY)).toBe(false);
+  });
+  it('exited meanwhile: stays closed', async () => {
+    const t = await run((x) => { x.store.delete('yap_pin'); x.env.S.page = 'leaders'; });
+    expect(t.f._pinTok()).toBe(null);
+  });
+});
+
 describe('Exit and sign-out', () => {
   it('Exit sends what is unsaved, clears it, closes the PIN session and keeps the "I am" pick and queued check-ins', async () => {
     const t = setup((m, p) => ({ status: 200, body: p.includes('/leaders/') ? { entries: [] } : {} })); t.open(); t.env.S.page = 'idcheck-edit'; t.draft();
@@ -203,6 +231,12 @@ describe('Exit and sign-out', () => {
     expect(t.store.size).toBe(0);
     expect(t.sheet.html).toBe('');
     expect(t.log).toContain('toast Not sent and deleted: 1 ID check.');
+  });
+  it('Exit leaves the unsent drafts of another login on this phone alone', async () => {
+    const t = setup(() => ({ status: 200, body: { entries: [] } })); t.open();
+    t.store.set('ysc.ic.o9.e9', '{"leaderId":"l9"}');
+    await t.f.pinExit(null);
+    expect([...t.store.keys()]).toEqual(['ysc.ic.o9.e9']);
   });
   it('both sign-out paths drop the PIN session', () => {
     expect(extractFn(HTML, '_sessionDrop')).toContain('_pinSave(null)');
@@ -254,6 +288,11 @@ describe('Accounts: the quad login holds both the password and the quad leader P
     const b = admin(undefined, 'none'); b.f.showSetPassword('q1'); b.type('u-newpw', 'sample-pass-1'); b.type('u-newpin', '2580'); await b.f.submitSetPassword('q1');
     expect(b.calls.map((c) => c.p)).toEqual(['/accounts/users/q1/pin', '/accounts/users/password']);
     expect(b.sheet.html).toContain('Password Updated');
+  });
+  it('the PIN saved but the password refused: says both', async () => {
+    const t = admin((_m: string, p: string) => (p.endsWith('/pin') ? { status: 200, body: {} } : { status: 400, body: { code: 'BAD_REQUEST', message: 'Sample refusal' } }));
+    t.f.showSetPassword('q1'); t.type('u-newpw', 'sample-pass-1'); t.type('u-newpin', '2580'); await t.f.submitSetPassword('q1');
+    expect(t.fields['uerr'].innerHTML).toMatch(/PIN saved\. .*Sample refusal/);
   });
   it('nothing typed, or one bad value, sends nothing', async () => {
     for (const [pw, pin] of [['', ''], ['short', '2580'], ['sample-pass-1', '25']] as const) {

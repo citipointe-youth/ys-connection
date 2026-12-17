@@ -265,9 +265,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         updatedAt: new Date().toISOString(),
       };
       const moved = updated.role !== existing.role || (updated.quad ?? null) !== (existing.quad ?? null);
-      if (moved) { // before the save, so a failure never leaves the old group's access on the moved login
+      if (moved && (nextRole === 'quad' || existing.role === 'quad')) { // before the save, so a failure never leaves the old group's access on the moved login
         await pins?.clear(id);
-        if (nextRole === 'quad' || existing.role === 'quad') await clearTicks?.(id); // ticks on a shared login belong to the leader who held its PIN
+        await clearTicks?.(id); // ticks on a shared login belong to the leader who held its PIN
       }
       const saved = await users.save(updated);
       if (existing.leaderId && existing.leaderId !== updated.leaderId) await followAccount(existing, false); // moved to another student or no longer a leader: retire its student-made record

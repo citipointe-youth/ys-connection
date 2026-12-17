@@ -276,7 +276,6 @@ export interface IIdCheckRepository {
 
 /** Quad leader PINs (0076), one per shared Junior/Senior login. */
 export interface IQuadPinRepository {
-  init(): Promise<void>;
   find(userId: string): Promise<QuadPin | null>;
   findAll(): Promise<QuadPin[]>;
   /** A new PIN, or a replacement: unlocks and zeroes the count. */

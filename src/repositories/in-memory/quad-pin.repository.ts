@@ -4,11 +4,10 @@ import { PIN_MAX_TRIES, type QuadPin } from '../../core/entities/quad-pin';
 // Each method runs without an await in the middle, so it is atomic here as the single statements are in Postgres.
 export class InMemoryQuadPinRepository implements IQuadPinRepository {
   private rows = new Map<string, QuadPin>();
-  async init(): Promise<void> { this.rows.clear(); }
   async find(userId: string): Promise<QuadPin | null> { const r = this.rows.get(userId); return r ? { ...r } : null; }
   async findAll(): Promise<QuadPin[]> { return [...this.rows.values()].map((r) => ({ ...r })); }
   async set(userId: string, pinHash: string): Promise<void> {
-    this.rows.set(userId, { userId, pinHash, failed: 0, updatedAt: new Date().toISOString() });
+    this.rows.set(userId, { userId, pinHash, failed: 0 });
   }
   async clear(userId: string): Promise<void> { this.rows.delete(userId); }
   async countTry(userId: string): Promise<QuadPin | null> {
