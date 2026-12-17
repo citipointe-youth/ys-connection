@@ -24,6 +24,7 @@ export { SupabaseErrorLogRepository } from './supabase.error-log';
 export { SupabaseUnsentRepository } from './supabase.unsent';
 export { SupabaseNoticeRepository, SupabaseNoticePushRepository, SupabaseAlertSendRepository } from './supabase.notices';
 export { SupabaseIdCheckRepository } from './supabase.id-checks';
+export { SupabaseQuadPinRepository } from './supabase.quad-pins';
 export { SupabaseNightSummaryRepository } from './supabase.night-summary';
 export { SupabaseAutoRunRepository } from './supabase.auto-run';
 export { SupabaseRoutingUsageRepository } from './supabase.routing-usage';
