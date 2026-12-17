@@ -6,6 +6,8 @@ node_modules is a junction to the main checkout: never delete it recursively.
 Prototype sources: `C:\Users\ThomasPC\AppData\Local\Temp\claude\s\618858139007\scratchpad\proto` (throwaway).
 
 ## Steps
-- [x] Design written
-- [ ] Prototype reviewed (Sonnet) and approved by Thomas
-- [ ] Plan, build, docs, 2 Opus reviews, gates, ship, live checks
+- [x] Design, plan, prototype (reviewer 1, approved by Thomas 17 Dec: build and ship live without asking again)
+- [x] Server half (0076, PIN service, session, gate), CI green on real Postgres
+- [x] Screens (ysc-v222), docs, screenshots: `node scripts/screenshot-run.js <out> --login=quad --widths=390,820,1280`
+- [ ] Reviewers 2 (deep Opus) and 3 (thermo-nuclear, Opus), one fix pass
+- [ ] Ponytail, Impeccable, PII scan, verification, snapshot, ship, live checks

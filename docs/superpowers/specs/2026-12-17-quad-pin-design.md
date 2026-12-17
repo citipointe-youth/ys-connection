@@ -35,7 +35,8 @@ For each quad with exactly one active `quad` login: copy ticks from that quad's 
 ## Screens
 - Connect header button -> PIN sheet -> Leaders Discipleship. Already open = straight in.
 - Leaders Discipleship for a quad login: a bar like the Preview bar with Change PIN and Exit.
-- Accounts: shared login rows show PIN not set / set / locked and a lock button (Set PIN, Clear PIN).
+- Accounts: shared login rows show PIN not set / set / locked. No button of its own (Thomas, 17 Dec, after the prototype): the login's Reset password sheet holds the new password and the new PIN, either or both, plus Clear PIN.
+- A login that becomes, changes as or stops being a shared login loses its PIN and its ticks (security review).
 - Assign leaders grid: shared quad logins as columns, headed by the short quad label.
 - The PIN field is a masked text field, not a password field (my call: a password manager would offer to overwrite the shared login's saved password with the PIN).
 
