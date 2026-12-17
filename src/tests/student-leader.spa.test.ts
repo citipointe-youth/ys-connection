@@ -204,8 +204,8 @@ describe('U2 check-in login', () => {
 });
 
 describe('service worker', () => {
-  it('CACHE is ysc-v223', () => {
-    expect(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8')).toContain("const CACHE = 'ysc-v223'");
+  it('CACHE is ysc-v224', () => {
+    expect(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8')).toContain("const CACHE = 'ysc-v224'");
   });
 });
 

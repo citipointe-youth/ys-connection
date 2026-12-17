@@ -1,8 +1,7 @@
-# Quad leader name + ticks across quads: STATUS
+# Quad leader login in Preview + named Assign leaders columns: STATUS
 
-Branch `feat/quad-leader-name`, from master `51386d79` (the quad leader PIN, shipped 17 Dec 2026 as `ysc-v222`). Migration 0077, `ysc-v223`.
+Branch `feat/quad-pin-followup`, from master `bcb6b27c` (`ysc-v223`, live 17 Dec 2026). No migration, `ysc-v224`.
 
-- [x] Quad leader name: set by the admin beside the PIN; in the bar, on the Accounts row, author of new entries
-- [x] A leader ticked for a quad login shows and works on every Leaders Discipleship tab, whatever their quad
-- [x] Review (one Opus reviewer), screenshots, CI on real Postgres
-- [ ] Ship, live checks
+- [x] An admin previewing a shared login sees Quad leader login on Connect and opens it with the PIN
+- [x] Assign leaders: a shared login's column is headed by its quad leader name (the group when none is set)
+- [x] Review (one Opus reviewer), screenshots; CI, ship and live checks follow

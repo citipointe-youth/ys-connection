@@ -224,6 +224,10 @@ const SCREENS = [
   // Elvanto forms + a console plan, so it is covered by auto-run.spa.test.ts, not a shot).
   ['admin-autorun', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "_setupSet('modules.intakeAdmin', 'on'); _setupSet('autoRun.save.at', '19:45')"); await p.waitForTimeout(600); await ev(p, "(document.getElementById('ar-save') || document.body).scrollIntoView({ block: 'center' })"); }],
   ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
+  // Last, as a preview swaps the session: a shared login with a PIN shows Quad leader login on Connect, opens it, and Exit returns to the admin.
+  ['preview-connect', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('accounts')"); await p.waitForTimeout(800); await ev(p, "enterPreview(_adminData.users.find((u) => u.pin === 'set').id)"); await p.waitForTimeout(1500); await ev(p, "go('leaders')"); }],
+  ['preview-ld', async (p) => { await tapText(p, 'Quad leader login'); await tryPin(p, '2580'); }],
+  ['preview-ended', async (p) => { await ev(p, 'exitPreview()'); await p.waitForTimeout(1000); if (await p.evaluate(() => localStorage.getItem('yap_pin') || S.user.role !== 'admin')) throw new Error('the PIN session outlived the preview'); }],
 ];
 // Quad leader PIN (0076), in the order a person meets them; typed and tapped, so the run also walks the real flow.
 const tapText = (p, t) => p.locator('button:visible', { hasText: new RegExp('^' + t + '$') }).first().click();

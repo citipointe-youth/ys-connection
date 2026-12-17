@@ -2786,10 +2786,10 @@ function _icModOn() { return (((S.settings && S.settings.ministryConfig) || {}).
 function _icOn() { return _icModOn() && !!S.user && (['admin', 'oversight'].includes(S.user.role) || !!_pinTok()); }
 // ── Quad leader PIN (0076) ──
 // A shared Junior/Senior login opens Leaders Discipleship with a 4-digit PIN. The right PIN returns a second token for the
-// same login; API.r sends it on /id-checks calls only. It stays on this phone until Exit, sign-out, or the server refuses it.
+// same login; API.r sends it on /id-checks calls only. It stays on this phone until Exit, sign-out, the start or end of an admin preview, or the server refuses it.
 let _icLeaving = false; // Exit or Sign out is sending the last drafts: a refused PIN then asks nothing
 function _pinTok() {
-  try { if (_previewStash) return null; const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
+  try { const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
 }
 function _pinSave(token) { try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
 // The server refused the PIN session `tok` (changed, reset, cleared or past 12 hours): ask again over the page, so nothing typed is lost.
@@ -2866,12 +2866,12 @@ function _pinBarHtml() {
   return `<div class="preview-banner ld-bar"><span>${icS('lock')} Quad leader: <strong>${esc(_aS.pinName || quadLabel(S.user.quad))}</strong></span><div><button type="button" class="btn btn-sm" onclick="showPinChange()">Change PIN</button><button type="button" class="btn btn-sm" onclick="pinExit(this)">Exit</button></div></div>`;
 }
 function _pinBtnHtml() {
-  if (!S.user || S.user.role !== 'quad' || !_aS.pinSet || _previewStash || !_icModOn()) return '';
+  if (!S.user || S.user.role !== 'quad' || !_aS.pinSet || !_icModOn()) return '';
   return '<button type="button" class="btn btn-secondary btn-sm" onclick="showPinLogin()">Quad leader login</button>';
 }
 // Whether this group has a PIN (never the PIN), and the quad leader name for the bar. A failed read keeps the last answer.
 async function _loadPinSet() {
-  if (!S.user || S.user.role !== 'quad' || _previewStash || !_icModOn()) return;
+  if (!S.user || S.user.role !== 'quad' || !_icModOn()) return;
   const uid = S.user.id, was = !!_aS.pinSet;
   try { const r = await API.get('/id-checks/pin', { quiet: true }); if (S.user && S.user.id === uid) { _aS.pinSet = !!r.set; _aS.pinName = r.name || ''; } } catch (e) {}
   return !!_aS.pinSet !== was;
@@ -3389,13 +3389,14 @@ function _icGridHtml(d) {
   if (!rows.length) return `<div class="lk-hint">No active leaders yet.</div>`;
   const stick = 'position:sticky;left:0;z-index:1;background:var(--surface);width:140px;min-width:140px;max-width:140px;box-sizing:border-box;border-right:1px solid var(--line)';
   let h = `<table style="border-collapse:separate;border-spacing:0"><thead><tr><th style="${stick};text-align:left;padding:8px;font-size:var(--f-12);vertical-align:bottom;border-bottom:1px solid var(--line)">Leader</th>`;
-  // Column head = first name, flat; two with the same first name get the last initial ("Sam K").
-  const first = (c) => String(c.name || '').trim().split(/\s+/)[0].toLowerCase(), same = {};
+  // Column head = first name, flat; two with the same first name get the last initial ("Sam K"). A shared login is its quad leader; no name set = the group.
+  const who = (c) => c.leaderName || (c.role === 'quad' ? '' : c.name || ''), full = (c) => c.leaderName ? `${c.leaderName} (${c.name})` : c.name;
+  const first = (c) => who(c).trim().split(/\s+/)[0].toLowerCase(), same = {};
   for (const c of cols) same[first(c)] = (same[first(c)] || 0) + 1;
   const bs = 'padding:0 2px;font-size:11px;min-width:36px;min-height:28px';
   for (const c of cols) {
-    const w = String(c.name || '').trim().split(/\s+/), label = c.role === 'quad' ? _IC_GROUPS[c.quad].label : same[first(c)] > 1 && w[1] ? `${w[0]} ${w[w.length - 1][0]}` : w[0];
-    h += `<th class="ic-col" data-u="${esc(c.id)}" title="${esc(c.name)}" style="width:40px;min-width:40px;max-width:40px;padding:6px 2px;vertical-align:bottom;text-align:center;font-size:var(--f-12);border-bottom:1px solid var(--line)">`
+    const w = who(c).trim().split(/\s+/), label = !w[0] && c.role === 'quad' ? _IC_GROUPS[c.quad].label : same[first(c)] > 1 && w[1] ? `${w[0]} ${w[w.length - 1][0]}` : w[0];
+    h += `<th class="ic-col" data-u="${esc(c.id)}" title="${esc(full(c))}" style="width:40px;min-width:40px;max-width:40px;padding:6px 2px;vertical-align:bottom;text-align:center;font-size:var(--f-12);border-bottom:1px solid var(--line)">`
       + `<span style="display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:700;letter-spacing:normal;line-height:1.3;max-height:96px;overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>`
       + `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:4px"><button type="button" class="btn btn-ghost btn-sm" style="${bs}" aria-label="Tick all for ${esc(label)}" onclick="_icTickCol(${_icJs(c.id)},true)">All</button>`
       + `<button type="button" class="btn btn-ghost btn-sm" style="${bs}" aria-label="Clear all for ${esc(label)}" onclick="_icTickCol(${_icJs(c.id)},false)">Clear</button></div></th>`;
@@ -3405,7 +3406,7 @@ function _icGridHtml(d) {
     h += `<tr><td style="${stick};padding:6px 8px;border-bottom:1px solid var(--line)"><div class="lk-nm" style="font-size:var(--f-13);overflow-wrap:anywhere">${esc(r.name)}</div><span class="lk-d">${esc(_icRowMeta(r))}</span></td>`;
     for (const c of cols) {
       h += `<td style="width:40px;min-width:40px;max-width:40px;padding:0;text-align:center;border-bottom:1px solid var(--line)"><label style="display:flex;align-items:center;justify-content:center;min-height:44px;min-width:36px;cursor:pointer">`
-        + `<input type="checkbox" class="ic-tk" data-u="${esc(c.id)}" data-l="${esc(r.id)}" aria-label="${esc(c.name)} for ${esc(r.name)}" ${on.has(c.id + '|' + r.id) ? 'checked' : ''} onchange="_icTick(${_icJs(c.id)},${_icJs(r.id)},this.checked)"></label></td>`;
+        + `<input type="checkbox" class="ic-tk" data-u="${esc(c.id)}" data-l="${esc(r.id)}" aria-label="${esc(full(c))} for ${esc(r.name)}" ${on.has(c.id + '|' + r.id) ? 'checked' : ''} onchange="_icTick(${_icJs(c.id)},${_icJs(r.id)},this.checked)"></label></td>`;
     }
     h += `</tr>`;
   }
@@ -5093,7 +5094,6 @@ async function doLogout(asked) {
 // Step-6 I-1: one drop for both sign-out paths (doLogout, the forced sign-out). A lane adds its per-login reset HERE,
 // never to one path. Not here: the unsent ID checks and link queue (doLogout sends then clears them; expiry keeps them).
 function _sessionDrop() {
-  _pinSave(null); // the quad leader's PIN session ends with the shared one
   _viewDrop();
   nyReset(); /*NEW-YOUTH*/
   _setupGenDrop(); // review F1: no setup value outlives a sign-out
@@ -5102,8 +5102,8 @@ function _sessionDrop() {
   try { ['yap_lk_flowm', 'yap_lk_flowg', 'yap_lk_flowq'].forEach((k) => sessionStorage.removeItem(k)); } catch (e) {} // Flow steps filter and search: not the next login's (logout and expiry)
 }
 // N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
-// the new-person bar (L5 I1) and a typed or in-flight phone edit (L2-SPA T4).
-function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; _aS.pinName = ''; }
+// the new-person bar (L5 I1), a typed or in-flight phone edit (L2-SPA T4), and the quad leader's PIN session with its name.
+function _viewDrop() { _pinSave(null); _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; _aS.pinName = ''; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.sg = null; BUS.view = null; BUS.myCar = null; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; _busStopPoll();
@@ -10799,8 +10799,9 @@ async function enterPreview(id) {
   } catch (e) { toastErr(e.message); }
 }
 
-function exitPreview() {
+async function exitPreview() {
   if (!_previewStash) return;
+  if (_IC.ed) { await _icLogout(5000); if (!_previewStash) return; } // an open ID check entry is sent while this login still can
   API.setToken(_previewStash.token);
   S.user = _previewStash.user;
   _lkSoftReset(); /*LINK (B13) */
@@ -20050,6 +20051,7 @@ function _handleAuthExpired(signOutAnyway) { // signOutAnyway: the sign-in-again
     _shellReady = false;
     toast('Preview expired, back to your admin session');
     go('home'); NAV.stack = [];
+    try { if (document.getElementById('modal-root').innerHTML) closeModal(); } catch (e) {} // never the preview's sheet (a PIN prompt) over the admin's Home
     return;
   }
   // QA 24: typed text on screen: sign back in on top of it, so nothing is lost.
@@ -20178,7 +20180,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v223';
+const BUILD = 'ysc-v224';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

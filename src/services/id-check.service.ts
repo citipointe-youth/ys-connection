@@ -9,7 +9,7 @@ import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm
 import { ID_CHECK_KEYS, ID_CHECK_SECTIONS, type IdCheckSection } from '../core/id-check-questions';
 import { GIFTS, GIFT_KEYS, GIFT_QUESTION_KEYS, type GiftDef } from '../core/spiritual-gifts';
 import type {
-  IIdCheckRepository, ILeaderRepository, IUserRepository, IConnectionRepository, IStudentRepository, ISettingsRepository,
+  IIdCheckRepository, IQuadPinRepository, ILeaderRepository, IUserRepository, IConnectionRepository, IStudentRepository, ISettingsRepository,
   ILifegroupLeaderAttendanceRepository, ILifegroupRepository, ILifegroupWeekRepository, IServiceSessionRepository,
 } from '../repositories/interfaces/entity-repositories';
 import type { IdCheckEntry, IdCheckTick } from '../core/entities/id-check';
@@ -82,7 +82,7 @@ export interface IdCheckService {
   leader(a: Actor, leaderId: string): Promise<{ leader: { id: string; name: string }; entries: (IdCheckEntry & { mine: boolean })[] }>;
   upsert(a: Actor, id: string, body: unknown): Promise<{ updatedAt: string; finished: boolean }>;
   remove(a: Actor, id: string): Promise<void>;
-  grid(a: Actor): Promise<{ rows: IdCheckGridRow[]; columns: { id: string; name: string; role: string; quad: string | null }[]; ticks: IdCheckTick[] }>;
+  grid(a: Actor): Promise<{ rows: IdCheckGridRow[]; columns: { id: string; name: string; role: string; quad: string | null; leaderName: string }[]; ticks: IdCheckTick[] }>;
   setAccess(a: Actor, body: unknown): Promise<void>;
   archived(a: Actor): Promise<{ name: string; count: number; lastOn: string }[]>;
   archivedDelete(a: Actor, body: unknown): Promise<{ deleted: number }>;
@@ -92,7 +92,7 @@ export interface IdCheckService {
 }
 
 export function makeIdCheckService(deps: {
-  repo: IIdCheckRepository; leaders: ILeaderRepository; users: IUserRepository; connections: IConnectionRepository;
+  repo: IIdCheckRepository; leaders: ILeaderRepository; users: IUserRepository; pins?: Pick<IQuadPinRepository, 'findAll'>; connections: IConnectionRepository;
   students: IStudentRepository; settings: ISettingsRepository; now?: () => Date;
   lifegroupLeaderAttendance: ILifegroupLeaderAttendanceRepository; lifegroups: ILifegroupRepository;
   lifegroupWeeks: ILifegroupWeekRepository; sessions: IServiceSessionRepository;
@@ -238,14 +238,15 @@ export function makeIdCheckService(deps: {
     async grid(a) {
       await assertOn(a);
       assertCan(a, 'idcheck:assign');
-      const [active, users, grades, ticks] = await Promise.all([leaders.findActive(), deps.users.findAll(), gradesByLeader(), repo.ticks()]);
+      const [active, users, grades, ticks, pins] = await Promise.all([leaders.findActive(), deps.users.findAll(), gradesByLeader(), repo.ticks(), deps.pins?.findAll() ?? []]);
+      const leaderName = new Map(pins.map((p) => [p.userId, p.leaderName])); // a shared login's column is headed by its quad leader
       const gOrder = (g: string | null) => (g === 'female' ? 0 : g === 'male' ? 1 : 2);
       const low = (id: string) => grades.get(id)?.[0] ?? Infinity;
       const rows = active
         .map((l) => ({ id: l.id, name: l.fullName, gender: l.gender, grades: grades.get(l.id) ?? [] }))
         .sort((x, y) => gOrder(x.gender) - gOrder(y.gender) || low(x.id) - low(y.id) || x.name.localeCompare(y.name));
       const columns = users.filter(isIdCheckTickTarget)
-        .map((u) => ({ id: u.id, name: u.displayName, role: u.role, quad: u.quad ?? null }))
+        .map((u) => ({ id: u.id, name: u.displayName, role: u.role, quad: u.quad ?? null, leaderName: (u.role === 'quad' && leaderName.get(u.id)) || '' }))
         .sort((x, y) => x.name.localeCompare(y.name));
       const rowIds = new Set(rows.map((r) => r.id)), colIds = new Set(columns.map((c) => c.id));
       return { rows, columns, ticks: ticks.filter((t) => rowIds.has(t.leaderId) && colIds.has(t.userId)) };
