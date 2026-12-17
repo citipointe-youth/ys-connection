@@ -66,6 +66,8 @@ Your admin gives the quad leader a 4-digit PIN. Do not share it with the other l
 
 To change the PIN, select **Change PIN** at the top of the page.
 
+The checks and notes that you save show your name. Your admin sets that name. You see every leader that your admin assigned to you, including a leader from another group.
+
 Five wrong tries lock the PIN. If it locks, or you forget it, ask your admin for a new one.
 
 ## 9. Change your password

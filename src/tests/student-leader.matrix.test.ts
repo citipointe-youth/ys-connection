@@ -360,9 +360,9 @@ describe('Leaders Discipleship: the assigned quad adds the person', () => {
     await marks.saveMany([{ leaderId: LD, lifegroupId: lg.id, weekStart: '2026-11-28', attended: true }]);
     return { svc, act, U };
   }
-  it('overview and gifts: admin and the g1012 quad oversight list it, the b79 one does not', async () => {
+  it('overview and gifts: admin and the ticked g1012 quad oversight list it, the b79 one without a tick does not', async () => {
     const { svc, act, U } = await world();
-    for (const u of ['g1012', 'b79', 'admin'] as const) await svc.setAccess(act('admin'), { userId: U[u], leaderIds: [LD], on: true });
+    for (const u of ['g1012', 'admin'] as const) await svc.setAccess(act('admin'), { userId: U[u], leaderIds: [LD], on: true });
     await svc.upsert(act('admin'), randomUUID(), { leaderId: LD, kind: 'check', heldOn: '2026-12-01', finished: false,
       content: { answers: { gifts01: { asked: true, note: '', picks: [GIFTS[0]!.key] } }, nextTime: '' } });
     for (const [u, want] of [['admin', true], ['g1012', true], ['b79', false]] as const) {

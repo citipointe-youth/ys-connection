@@ -6,8 +6,13 @@ export class InMemoryQuadPinRepository implements IQuadPinRepository {
   private rows = new Map<string, QuadPin>();
   async find(userId: string): Promise<QuadPin | null> { const r = this.rows.get(userId); return r ? { ...r } : null; }
   async findAll(): Promise<QuadPin[]> { return [...this.rows.values()].map((r) => ({ ...r })); }
-  async set(userId: string, pinHash: string): Promise<void> {
-    this.rows.set(userId, { userId, pinHash, failed: 0 });
+  async set(userId: string, pinHash: string, leaderName: string | null): Promise<void> {
+    this.rows.set(userId, { userId, pinHash, failed: 0, leaderName });
+  }
+  async setName(userId: string, leaderName: string | null): Promise<boolean> {
+    const r = this.rows.get(userId);
+    if (r) r.leaderName = leaderName;
+    return !!r;
   }
   async clear(userId: string): Promise<void> { this.rows.delete(userId); }
   async countTry(userId: string): Promise<QuadPin | null> {
@@ -21,8 +26,9 @@ export class InMemoryQuadPinRepository implements IQuadPinRepository {
     if (r && r.pinHash === pinHash) r.failed = 0;
   }
   async change(userId: string, oldHash: string, newHash: string): Promise<boolean> {
-    if (this.rows.get(userId)?.pinHash !== oldHash) return false;
-    await this.set(userId, newHash);
+    const r = this.rows.get(userId);
+    if (r?.pinHash !== oldHash) return false;
+    Object.assign(r, { pinHash: newHash, failed: 0 });
     return true;
   }
 }

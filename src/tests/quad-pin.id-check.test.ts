@@ -25,7 +25,7 @@ beforeAll(async () => {
   mine = await leader('Tick Sample', 'female', [8]);
   unticked = await leader('Untick Dummyton', 'female', [8]);
   other = await leader('Other Codeman', 'male', [11]);
-  expect((await s.call('PUT', `/accounts/users/${jg.id}/pin`, admin, { pin: PIN })).status).toBe(200);
+  expect((await s.call('PUT', `/accounts/users/${jg.id}/pin`, admin, { pin: PIN, name: 'Quinn Sample' })).status).toBe(200);
   expect((await s.call('PUT', '/id-checks/access', admin, { userId: jg.id, leaderIds: [mine.id], on: true })).status).toBe(200);
   const r = await s.call('POST', OPEN, plain, { pin: PIN });
   expect(r.status).toBe(200);
@@ -102,6 +102,46 @@ describe('with the PIN open', () => {
     expect((await s.call('PUT', `/id-checks/entries/${id}`, open, note(mine.id, 'After'))).status).toBe(200);
     expect((await s.call('GET', `/id-checks/leaders/${mine.id}`, open)).body.entries.find((e: { id: string }) => e.id === id).content.text).toBe('After');
   });
+  it('a new entry carries the quad leader name; with no name it carries the login name; an older one keeps its own', async () => {
+    const put = async (id: string) => expect((await s.call('PUT', `/id-checks/entries/${id}`, open, note(mine.id))).status).toBe(200);
+    const author = async (id: string) => (await s.call('GET', `/id-checks/leaders/${mine.id}`, open)).body.entries.find((e: { id: string }) => e.id === id);
+    const name = (n: string) => s.call('PUT', `/accounts/users/${jg.id}/pin`, admin, { name: n });
+    const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+    await put(a);
+    expect((await name('Remy Dummyton')).status).toBe(200); // the open session goes on: the PIN did not change
+    await put(b); await put(a);
+    await name('');
+    await put(c);
+    expect([await author(a), await author(b), await author(c)].map((e) => [e.authorName, e.mine])).toEqual([['Quinn Sample', true], ['Remy Dummyton', true], [jg.displayName, true]]);
+    await name('Quinn Sample');
+  });
+  it('a leader of another quad ticked for this login is on every tab and takes entries, both ways; the rest of that quad stays closed', async () => {
+    const snr = await leader('Senior Sample', 'female', [11]), snrNot = await leader('Senior Codeman', 'female', [11]);
+    const sg = (await s.c.repos.users.findByEmail('seniorgirls'))!;
+    await s.call('PUT', `/accounts/users/${sg.id}/pin`, admin, { pin: PIN });
+    const sgOpen = (await s.call('POST', OPEN, await s.login('seniorgirls'), { pin: PIN })).body.token;
+    const gift = (await s.call('GET', '/id-checks/gifts', open)).body.gifts[0].key;
+    const at = '2026-12-01T00:00:00.000Z', r = s.c.repos;
+    await r.serviceSessions.save({ id: randomUUID(), importId: null, sessionDate: '2026-12-04', sessionName: 'Friday', isRegular: true, isValid: true, totalAttendance: 9, sortOrder: 0, createdAt: at });
+    for (const [who, tok, l, not] of [[jg, open, snr, snrNot], [sg, sgOpen, mine, unticked]] as const) {
+      const g = randomUUID();
+      await r.lifegroups.save({ id: g, fullName: `${l === snr ? 'Senior' : 'Junior'} Girls - Cross`, shortName: 'g', grade: null, gender: null, quad: null, createdAt: at } as any);
+      await r.lifegroupLeaderAttendance.saveMany([{ leaderId: l.id, lifegroupId: g, weekStart: '2026-11-28', attended: true }]);
+      const tick = (on: boolean) => s.call('PUT', '/id-checks/access', admin, { userId: who.id, leaderIds: [l.id], on });
+      const ids = async (p: string) => (await s.call('GET', p, tok)).body.leaders.map((x: { id?: string; leaderId?: string }) => x.id ?? x.leaderId);
+      await tick(true);
+      const put = await s.call('PUT', `/id-checks/entries/${randomUUID()}`, tok, { ...note(l.id), content: { text: '', answers: { gifts01: { asked: true, note: '', picks: [gift] } } } });
+      expect(put.status).toBe(200);
+      for (const p of ['/id-checks', '/id-checks/overview', '/id-checks/gifts', '/id-checks/lifegroups']) {
+        expect(await ids(p), `${who.email} ${p}`).toContain(l.id);
+        expect(await ids(p), `${who.email} ${p}`).not.toContain(p.endsWith('lifegroups') ? snrNot.id : not.id); // Lifegroups lists the login's whole own quad
+      }
+      expect((await s.call('GET', `/id-checks/leaders/${l.id}`, tok)).status).toBe(200);
+      expect((await s.call('GET', `/id-checks/leaders/${not.id}`, tok)).status).toBe(404);
+      expect((await s.call('PATCH', `/leaders/${l.id}`, tok, { fullName: 'Changed' })).status).toBe(403); // the tick opens Leaders Discipleship only
+      if (l === snr) { await tick(false); expect(await ids('/id-checks/overview')).not.toContain(l.id); expect((await s.call('GET', `/id-checks/leaders/${l.id}`, tok)).status).toBe(404); }
+    }
+  });
   it('the tick grid and the archived history stay admin-only', async () => {
     for (const [m, p] of [['GET', '/id-checks/access'], ['PUT', '/id-checks/access'], ['GET', '/id-checks/archived'], ['POST', '/id-checks/archived/delete'], ['POST', '/id-checks/archived/attach'],
       ['PUT', `/accounts/users/${jg.id}/pin`], ['DELETE', `/accounts/users/${jg.id}/pin`]] as const) {
@@ -125,6 +165,13 @@ describe('with the PIN open', () => {
 });
 
 describe('the admin screens', () => {
+  it('the quad leader name goes to the admin and to its own login, never to oversight or a Student leader', async () => {
+    const nameOf = async (tok: string) => (await s.call('GET', '/accounts/users', tok)).body.find((u: User) => u.email === 'juniorgirls')?.pinName;
+    expect(await nameOf(admin)).toBe('Quinn Sample');
+    expect(await nameOf(await s.login('oversight'))).toBeUndefined();
+    expect((await s.call('GET', '/id-checks/pin', plain)).body).toEqual({ set: true, name: 'Quinn Sample' });
+    expect((await s.call('PUT', `/accounts/users/${jg.id}/pin`, open, { name: 'Someone Codeman' })).status).toBe(403);
+  });
   it('Accounts shows none, set or locked to the admin only, never the hash', async () => {
     const pinOf = async (tok: string, email: string) => (await s.call('GET', '/accounts/users', tok)).body.find((u: User) => u.email === email)?.pin;
     expect(await pinOf(admin, 'juniorgirls')).toBe('set');

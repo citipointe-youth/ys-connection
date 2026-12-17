@@ -246,7 +246,8 @@ export function makeAuthService(users: IUserRepository,
       const actor = toActor(user);
       // Quad leader PIN: read each time (only /id-checks calls carry the claim), so a changed, reset or cleared PIN closes at once
       // and leaves the plain shared session.
-      if (user.role === 'quad' && session.pin && session.pin === passwordFingerprint((await opts.pins?.find(user.id))?.pinHash)) actor.pinOpen = true;
+      const pin = user.role === 'quad' && session.pin ? await opts.pins?.find(user.id) : null;
+      if (pin && session.pin === passwordFingerprint(pin.pinHash)) { actor.pinOpen = true; actor.pinName = pin.leaderName; }
       // The DB clearing mustChangePassword wins; so does a preview token's override (issueTokenFor(..., { mustChangePassword: false })).
       return { ...actor, mustChangePassword: !!actor.mustChangePassword && (session.actor?.mustChangePassword ?? true) };
     },

@@ -2863,17 +2863,17 @@ async function pinExit(btn) {
 }
 function _pinBarHtml() {
   if (!S.user || S.user.role !== 'quad') return '';
-  return `<div class="preview-banner ld-bar"><span>${icS('lock')} Quad leader: <strong>${esc(quadLabel(S.user.quad))}</strong></span><div><button type="button" class="btn btn-sm" onclick="showPinChange()">Change PIN</button><button type="button" class="btn btn-sm" onclick="pinExit(this)">Exit</button></div></div>`;
+  return `<div class="preview-banner ld-bar"><span>${icS('lock')} Quad leader: <strong>${esc(_aS.pinName || quadLabel(S.user.quad))}</strong></span><div><button type="button" class="btn btn-sm" onclick="showPinChange()">Change PIN</button><button type="button" class="btn btn-sm" onclick="pinExit(this)">Exit</button></div></div>`;
 }
 function _pinBtnHtml() {
   if (!S.user || S.user.role !== 'quad' || !_aS.pinSet || _previewStash || !_icModOn()) return '';
   return '<button type="button" class="btn btn-secondary btn-sm" onclick="showPinLogin()">Quad leader login</button>';
 }
-// Whether this group has a PIN (never the PIN). A failed read keeps the last answer.
+// Whether this group has a PIN (never the PIN), and the quad leader name for the bar. A failed read keeps the last answer.
 async function _loadPinSet() {
   if (!S.user || S.user.role !== 'quad' || _previewStash || !_icModOn()) return;
   const uid = S.user.id, was = !!_aS.pinSet;
-  try { const r = await API.get('/id-checks/pin', { quiet: true }); if (S.user && S.user.id === uid) _aS.pinSet = !!r.set; } catch (e) {}
+  try { const r = await API.get('/id-checks/pin', { quiet: true }); if (S.user && S.user.id === uid) { _aS.pinSet = !!r.set; _aS.pinName = r.name || ''; } } catch (e) {}
   return !!_aS.pinSet !== was;
 }
 // Every /id-checks read goes through here: the 30 s Cache must never serve a stale record or tick list.
@@ -2905,23 +2905,12 @@ function _icDueText(d) {
   const rows = (d && d.leaders) || [];
   return String(rows.filter((r) => r.status !== 'onTrack').length);
 }
-// IA-78: a leader ticked for this quad oversight login but outside its quad is in GET /id-checks and not in the overview. It is
-// appended here (ID Checks tab only, always shown, ticked).
-function _icMergeIa78(ovLeaders, listLeaders) {
-  const have = new Set((ovLeaders || []).map((l) => l.id));
-  const extra = (listLeaders || []).filter((l) => !have.has(l.id)).map((l) => ({
-    id: l.id, name: l.name, gender: l.gender, grades: l.grades, groups: l.groups || [], ticked: true, lastCheckOn: l.lastCheckOn,
-    dueOn: l.dueOn, status: l.status, inProgress: !!l.inProgress, ia78: true,
-  }));
-  return (ovLeaders || []).concat(extra);
-}
 // Every row the ID Checks tab can show for the current group button.
-function _icRows(data) {
-  const rows = _icMergeIa78(_IC.ov && _IC.ov.leaders, data && data.leaders);
-  return rows.filter((l) => _IC.group === 'all' || l.ia78 || (l.groups || []).indexOf(_IC.group) >= 0);
+function _icRows() {
+  return ((_IC.ov && _IC.ov.leaders) || []).filter((l) => _IC.group === 'all' || (l.groups || []).indexOf(_IC.group) >= 0);
 }
 function _icListHtml(data, isAdmin) {
-  const rows = _icRows(data), rh = (data && data.rhythm) || (_IC.ov && _IC.ov.rhythm) || {};
+  const rows = _icRows(), rh = (data && data.rhythm) || (_IC.ov && _IC.ov.rhythm) || {};
   let h = '';
   // No start date: due dates count from each leader's last check, and a leader never checked is simply due now.
   if (!rh.cycleStart) h += isAdmin
@@ -2943,14 +2932,13 @@ function _icMine() {
   const u = S.user ? S.user.id : null;
   if (_IC.uid === u) return;
   Object.assign(_IC, { uid: u, data: null, leaderId: null, leader: null, ed: null, tab: 'ic', group: 'all', ov: null, gfd: null, gf: { by: null }, lg: { by: null }, lgTerm: 'current', lgSort: 'name' });
-  if (_quadOf()) _IC.group = S.user.quad; // quad oversight and a PIN session live in their own group
 }
 // Leaders Discipleship shell: three tabs and the Jnr/Snr group bar, shared by every tab.
 function _icTabsHtml() {
   const t = [['ic', 'ID Checks'], ['gifts', 'Leaders Gifts'], ['lg', 'Lifegroups']];
   return '<div class="gs-seg view">' + t.map(([k, l]) => '<button type="button" aria-pressed="' + (_IC.tab === k) + '" onclick="_icSetTab(' + _icJs(k) + ')">' + l + '</button>').join('') + '</div>';
 }
-// T11: quad oversight gets no bar and no "your group" line (the server lists only its ticked leaders).
+// T11: a quad login gets no bar and stays on All: the server lists only its ticked leaders, and one may sit in another quad.
 function _icGroupBar() {
   if (!_seesAll()) return '';
   const codes = ['all'].concat(Object.keys(_IC_GROUPS));
@@ -2960,8 +2948,7 @@ function _icFrame(inner) { return _pinBarHtml() + '<div class="sh">Leaders Disci
 async function _icLoadOv() { if (!_IC.ov) _IC.ov = await _icGet('/id-checks/overview'); return _IC.ov; }
 function _icSetTab(t) { _IC.tab = t; _icRepaint(); }
 function _icSetGroup(code) {
-  if (_quadOf()) code = S.user.quad;
-  else if (code !== 'all' && !_IC_GROUPS[code]) return;
+  if (code !== 'all' && !_IC_GROUPS[code]) return;
   _IC.group = code; _icRepaint();
 }
 function _icRepaint() {
@@ -2987,7 +2974,7 @@ async function _icRenderTabIc() {
 function _icSetStart() { _setupOpen = { modules: true }; switchAdminTab('youthsetup', 'setup-idchecks-start'); }
 // A locked row (not ticked for this login) only toasts: no call, no navigation (spec 4.2).
 function _icOpenLeader(id) {
-  const r = _icRows(_IC.data).find((x) => x.id === id);
+  const r = _icRows().find((x) => x.id === id);
   if (!r || !r.ticked) { toast(S.user && S.user.role === 'admin' ? 'Not ticked for you. Tick yourself in Assign leaders.' : 'Notes need a tick for you. Ask the admin.'); return; }
   _IC.leaderId = id; _IC.leader = null; go('idcheck-leader');
 }
@@ -5116,7 +5103,7 @@ function _sessionDrop() {
 }
 // N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
 // the new-person bar (L5 I1) and a typed or in-flight phone edit (L2-SPA T4).
-function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; }
+function _viewDrop() { _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; _aS.pinName = ''; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.sg = null; BUS.view = null; BUS.myCar = null; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; _busStopPoll();
@@ -8799,7 +8786,7 @@ function _accRowHtml(u) {
   const acts = !live ? '' : ((u.role === 'quad' || u.role === 'leader' || u.role === 'checkin' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
     + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
   return `<div class="li acc-row${gc}"><div class="acc-main"><div class="lk-nm">${nm}</div></div>
-    <div class="lk-d acc-mail">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div>
+    <div class="lk-d acc-mail">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : u.pinName ? ' · Quad leader: ' + esc(u.pinName) : '')}</div>
     <div class="acc-st">${live ? statusChip(u.status) : '<span class="lk-d">Retired</span>'}${u.pin ? (u.pin === 'locked' ? '<span class="pill warn">PIN locked</span>' : `<span class="lk-d">PIN ${u.pin === 'set' ? 'set' : 'not set'}</span>`) : ''}</div><div class="acc-acts">${acts}</div></div>`;
 }
 // L6 AD-Q1: Deactivate / Activate and Delete sit at the foot of the Edit sheet; the protected Admin has neither.
@@ -10621,7 +10608,7 @@ async function submitEditUser(id) {
 }
 
 function showSetPassword(id) {
-  // `pin` comes to the admin only, on the shared Junior/Senior logins. 17 Dec (Tom): one sheet for the password and the quad leader PIN; fill either or both.
+  // `pin` comes to the admin only, on the shared Junior/Senior logins. 17 Dec (Tom): one sheet for the password, the quad leader name and the PIN; change any of them.
   const u = (_adminData.users || []).find(x => x.id === id), pin = u && u.pin;
   modal(`
     <div class="mo-title">Reset Password</div>
@@ -10629,34 +10616,40 @@ function showSetPassword(id) {
     <div id="uerr" role="alert"></div>
     <div class="fg"><label class="fl" for="u-newpw">New Password (min 8 chars)</label><input class="fi" id="u-newpw" type="password" autocomplete="new-password" oninput="document.getElementById('u-pwwarn').hidden=!this.value"></div>
     <div id="u-pwwarn" hidden>${_sharedPwWarn(u && u.role)}</div>
+    ${pin ? `<div class="fg"><label class="fl" for="u-pinname">Quad leader name</label><input class="fi" id="u-pinname" type="text" maxlength="60" autocomplete="off" value="${esc(u.pinName || '')}"></div>` : ''}
     ${pin ? '<div class="fg"><label class="fl" for="u-newpin">New quad leader PIN (4 digits)</label><input class="fi" id="u-newpin" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>' : ''}
     <div style="display:flex;gap:8px">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="flex:1" onclick="_once(this, () => submitSetPassword('${id}'))">${pin ? 'Save' : 'Set Password'}</button>
     </div>
-    ${pin && pin !== 'none' ? `<div style="display:flex;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)"><button class="btn btn-secondary btn-sm" style="color:var(--bad)" onclick="_once(this, () => clearAccPin('${id}'))">Clear PIN</button></div>` : ''}`);
+    ${pin && pin !== 'none' ? `<div style="display:flex;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)"><button class="btn btn-secondary btn-sm" style="color:var(--bad)" onclick="_once(this, () => clearAccPin('${id}'))">Clear PIN${u.pinName ? ' and name' : ''}</button></div>` : ''}`);
 }
 
-function _accPinSaved(id, pin) {
-  const u = (_adminData.users || []).find(x => x.id === id); if (u) u.pin = pin;
+function _accPinSaved(id, pin, pinName) {
+  const u = (_adminData.users || []).find(x => x.id === id); if (u) Object.assign(u, { pin, pinName });
   Cache.del('/accounts/users');
   if (S.page === 'admin') renderAdminView(_adminData.settings, _adminData.users);
 }
 async function clearAccPin(id) {
+  const named = !!((_adminData.users || []).find(x => x.id === id) || {}).pinName;
   try { await API.del(`/accounts/users/${id}/pin`); } catch (e) { const el = document.getElementById('uerr'); if (el) el.innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; return; }
-  _accPinSaved(id, 'none'); closeModal(); toast('PIN cleared');
+  _accPinSaved(id, 'none', ''); closeModal(); toast(named ? 'PIN and name cleared' : 'PIN cleared');
 }
 async function submitSetPassword(id) {
   const password = document.getElementById('u-newpw')?.value, pinEl = document.getElementById('u-newpin'), pin = pinEl ? pinEl.value.trim() : '';
+  const row = (_adminData.users || []).find(x => x.id === id) || {}, name = pinEl ? document.getElementById('u-pinname').value.trim() : '', named = !!pinEl && name !== (row.pinName || '');
+  const what = pin ? (named ? 'PIN and name' : 'PIN') : 'Name';
+  let saved = false;
   const bad = (m) => { document.getElementById('uerr').innerHTML = `<div class="alert al-err">${esc(m)}</div>`; };
   if (pin && !/^\d{4}$/.test(pin)) { bad('The PIN needs 4 digits'); return; }
-  if (pinEl && !password && !pin) { bad('Enter a new password, a new PIN or both'); return; }
-  if (!pin && !password || password && password.length < 8) { bad('Password must be at least 8 characters'); return; }
+  if (named && !pin && row.pin === 'none') { bad('Set a PIN as well as the name'); return; }
+  if (pinEl && !password && !pin && !named) { bad('Enter a new password, name or PIN'); return; }
+  if (!pinEl && !password || password && password.length < 8) { bad('Password must be at least 8 characters'); return; }
   try {
-    if (pin) {
-      await API.put(`/accounts/users/${id}/pin`, { pin });
-      pinEl.value = ''; _accPinSaved(id, 'set'); // a retry after a refused password never sends it twice
-      if (!password) { closeModal(); toast('PIN saved'); return; }
+    if (pin || named) {
+      await API.put(`/accounts/users/${id}/pin`, { ...(pin ? { pin } : {}), ...(named ? { name } : {}) });
+      saved = true; pinEl.value = ''; _accPinSaved(id, pin ? 'set' : row.pin, name); // a retry after a refused password never sends them twice
+      if (!password) { closeModal(); toast(what + ' saved'); return; }
     }
     await API.post('/accounts/users/password', { id, password });
     const u = (_adminData.users || []).find(x => x.id === id);
@@ -10668,7 +10661,7 @@ async function submitSetPassword(id) {
         <button class="btn btn-primary" style="flex:1" onclick="copyText(document.getElementById('u-newpw-reveal').value)">Copy</button>
         <button class="btn btn-secondary" onclick="closeModal()">Done</button>
       </div>`);
-  } catch (e) { bad((pin && !pinEl.value ? 'PIN saved. Password not changed: ' : '') + e.message); }
+  } catch (e) { bad((saved ? what + ' saved. Password not changed: ' : '') + e.message); }
 }
 
 function copyText(text) {
@@ -20185,7 +20178,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v222';
+const BUILD = 'ysc-v223';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

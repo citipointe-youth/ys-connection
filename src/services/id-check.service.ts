@@ -2,7 +2,7 @@
 // answers 404 the same way, so the API never confirms who has records. Notes never go to any log (a privacy test pins
 // this file), and validation issues are rewritten so they never carry a submitted value.
 import { z } from 'zod';
-import { assertCan, assignedQuadsByLeader, can, canSeeIdChecks, cohortScoped, inScope, isIdCheckTickTarget, leaderQuads, type StructureScope } from './access-control';
+import { assertCan, assignedQuadsByLeader, can, canSeeIdChecks, cohortScoped, isIdCheckTickTarget, leaderQuads, type StructureScope } from './access-control';
 import { buildLeaderLifegroups, LgQuery, type LgReply } from './leader-lifegroups';
 import { computeTerms, inRange, saturdayOf, type Terms } from './terms';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
@@ -147,11 +147,12 @@ export function makeIdCheckService(deps: {
     if (!cohortScoped(a)) return null;
     return new Set((await repo.ticks()).filter((t) => t.userId === a.id).map((t) => t.leaderId));
   }
-  /** Active leaders in the caller's scope (and, for a quad login, ticked for it), each with its working grades. Scope first, then anything else. */
-  async function scopedActive(a: Actor, cfg: { structure: StructureScope }) {
+  /** The active leaders the caller may list, each with its working grades: everyone for admin and all-quad oversight; for a quad login
+   *  the leaders ticked for it, whatever their own quad (Tom 17 Dec: a Junior leader may be discipled by the Senior quad leader). */
+  async function scopedActive(a: Actor) {
     const [g, only, as] = await Promise.all([gradesByLeader(), tickLimit(a), assignedQuads()]);
     return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g, as) }))
-      .filter(({ l, w }) => inScope(a, w, cfg.structure) && (!only || only.has(l.id)));
+      .filter(({ l }) => !only || only.has(l.id));
   }
 
   /** Today in the ministry time zone and the rhythm math of one leader row: shared by the list and the overview so the two screens cannot diverge. */
@@ -186,7 +187,7 @@ export function makeIdCheckService(deps: {
       const cfg = await assertOn(a);
       assertCan(a, 'idcheck:use');
       const { today, rhythm, row } = rhythmFor(cfg);
-      const active = await scopedActive(a, cfg);
+      const active = await scopedActive(a);
       const ids = active.map(({ l }) => l.id);
       // I-2 (10 Dec): no oversight names or initials leave the server; only the caller's own ticks are read.
       const [last, open, ticks] = await Promise.all([repo.lastFinished(ids), repo.inProgress(ids), repo.ticks()]);
@@ -218,7 +219,7 @@ export function makeIdCheckService(deps: {
       const at = now().toISOString();
       const saved = await repo.upsert({
         id, leaderId: l.id, leaderName: l.fullName, kind: d.kind, heldOn: d.heldOn, finished: d.kind === 'check' && d.finished,
-        authorId: a.id, authorName: a.displayName, content: d.content, createdAt: at, updatedAt: at,
+        authorId: a.id, authorName: a.pinName || a.displayName, content: d.content, createdAt: at, updatedAt: at,
       });
       return { updatedAt: saved.updatedAt, finished: saved.finished };
     },
@@ -287,9 +288,9 @@ export function makeIdCheckService(deps: {
      * then decrypt: giftPicks only ever sees ids from scopedActive. No tickedFor/seenLeader here; the repo type cannot carry a note.
      */
     async gifts(a) {
-      const cfg = await assertOn(a);
+      await assertOn(a);
       assertCan(a, 'idcheck:use');
-      const ids = (await scopedActive(a, cfg)).map(({ l }) => l.id);
+      const ids = (await scopedActive(a)).map(({ l }) => l.id);
       const picks = await repo.giftPicks(ids);
       const out: GiftLeaderRow[] = [];
       for (const id of ids) {

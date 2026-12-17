@@ -120,21 +120,21 @@ describe('(a) a non-ticked viewer gets picks only', () => {
     expect(r.leaders.map((l) => l.id)).toEqual([a.id]);
     expect(r.gifts).toEqual(GIFTS);
   });
-  it('scope first, then decrypt: a quad oversight login causes giftPicks on in-scope ids only', async () => {
+  it('scope first, then decrypt: a quad oversight login causes giftPicks on its ticked ids only', async () => {
     const mine = await addLeader('Gina Sample', 'female', [9]), snr = await addLeader('Sue Dummyton', 'female', [11]), guy = await addLeader('Gus Codeman', 'male', [9]);
     const noGender = await addLeader('Alex Codeman', null, [9]);
     const unticked = await addLeader('Gail Codeman', 'female', [8]);
-    await tick(qoG79, [mine, snr, guy, noGender]); // T11: unticked in-quad leader never reaches giftPicks
+    await tick(qoG79, [mine, snr]); // T11: unticked in-quad leader never reaches giftPicks; 17 Dec: a ticked one of another quad does
     const spy = vi.spyOn(repo, 'giftPicks');
     await svc.gifts(qoG79);
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0]![0]).toEqual([mine.id]);
-    for (const l of [snr, guy, noGender, unticked]) expect(spy.mock.calls[0]![0]).not.toContain(l.id);
+    expect([...spy.mock.calls[0]![0]].sort()).toEqual([mine.id, snr.id].sort());
+    for (const l of [guy, noGender, unticked]) expect(spy.mock.calls[0]![0]).not.toContain(l.id);
   });
 });
 
-describe('(b) quad oversight gets only its group', () => {
-  it('g79 sees g79 leaders, incl. connected-student-only and Leader.grades-only; ?group is irrelevant', async () => {
+describe('(b) a quad login gets its ticked leaders', () => {
+  it('exactly the ticked ones, whatever their quad, gender or grades', async () => {
     const viaGrades = await addLeader('Gina Sample', 'female', [8]);
     const viaStudent = await addLeader('Ree Sample', 'female', []);
     await connect(viaStudent, 9);
@@ -146,22 +146,23 @@ describe('(b) quad oversight gets only its group', () => {
     for (const l of all) await repo.upsert({ id: randomUUID(), leaderId: l.id, leaderName: l.fullName, kind: 'check', heldOn: '2026-10-01', finished: true,
       authorId: ov2.id, authorName: 'x', createdAt: T, updatedAt: T, content: { answers: answers([A]), nextTime: '' } });
     expect((await svc.gifts(qoG79)).leaders).toEqual([]); // T11: nothing ticked, nothing shown
-    await tick(qoG79, all);
+    const ticked = [viaStudent, snrGirl, noGender];
+    await tick(qoG79, ticked);
     const ids = (await svc.gifts(qoG79)).leaders.map((l) => l.leaderId).sort();
-    expect(ids).toEqual([viaGrades.id, viaStudent.id].sort());
+    expect(ids).toEqual(ticked.map((l) => l.id).sort());
     expect((await svc.gifts(admin)).leaders).toHaveLength(all.length);
     expect((await svc.gifts(ov1)).leaders).toHaveLength(all.length);
   });
 });
 
 describe('(b2) a soft genderPolicy does not widen a quad login (S2)', () => {
-  it('g79 under soft policy gets no Jnr Guys leader from gifts or the overview', async () => {
+  it('g79 under soft policy gets no unticked Jnr Guys leader from gifts or the overview', async () => {
     await settings.updateSettings({ ministryConfig: MinistryConfigSchema.parse({ modules: { idChecks: 'on' }, structure: { genderPolicy: 'soft' } }) });
     const girl = await addLeader('Gina Sample', 'female', [8]);
     const guy = await addLeader('Gus Sample', 'male', [8]);
     for (const l of [girl, guy]) await repo.upsert({ id: randomUUID(), leaderId: l.id, leaderName: l.fullName, kind: 'check', heldOn: '2026-10-01', finished: true,
       authorId: ov2.id, authorName: 'x', createdAt: T, updatedAt: T, content: { answers: answers([A]), nextTime: '' } });
-    await tick(qoG79, [girl, guy]);
+    await tick(qoG79, [girl]);
     expect((await svc.gifts(qoG79)).leaders.map((l) => l.leaderId)).toEqual([girl.id]);
     expect((await svc.overview(qoG79)).leaders.map((l) => l.id)).toEqual([girl.id]);
     expect((await svc.gifts(admin)).leaders).toHaveLength(2);
@@ -211,7 +212,7 @@ describe('(c) detail, editor and export still 404 for a non-ticked leader, over 
     await c.repos.idChecks.setTicks(qo.id, [snr.id], true);
     const qoOv = await srv.as('oversightjuniorguys', 'GET', '/id-checks/overview');
     expect(qoOv.status).toBe(200);
-    expect(qoOv.body.leaders.some((l: { id: string }) => l.id === snr.id)).toBe(false);
+    expect(qoOv.body.leaders.some((l: { id: string }) => l.id === snr.id)).toBe(true);
     const qoList = await srv.as('oversightjuniorguys', 'GET', '/id-checks');
     expect(qoList.body.leaders.map((l: { id: string }) => l.id)).toContain(snr.id);
     expect((await srv.as('oversightjuniorguys', 'GET', `/id-checks/leaders/${snr.id}`)).status).toBe(200);

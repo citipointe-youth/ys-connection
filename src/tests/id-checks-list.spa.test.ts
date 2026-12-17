@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', '_isQO', '_icJs', '_icSectionTitle', '_icSecLabel', '_icGet', '_icListHtml', '_icRows', '_icMergeIa78', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icNoteGifts', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
+const FNS = ['esc', '_isQO', '_icJs', '_icSectionTitle', '_icSecLabel', '_icGet', '_icListHtml', '_icRows', '_icOpenLeader', '_icLastTime', '_icEntryBody', '_icNoteGifts', '_icGiftName', '_icGifts', '_icPicksText', '_icGiftGrp', '_icGiftTags', '_icAnswered', '_icHistCard', '_icLeaderHtml', '_icDelete', '_icWaitFlying', '_icDraftKey'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 
 function load(env: Record<string, any> = {}) {
@@ -102,23 +102,6 @@ describe('list page (all leaders)', () => {
     expect(paint([ov()], { cycleStart: '' })).not.toContain('_icSetStart');
     expect(paint([ov()], { cycleStart: '', admin: true })).toContain('onclick="_icSetStart()">Set the start date<');
     expect(paint([ov()], { admin: true })).not.toContain('start date');
-  });
-});
-
-describe('IA-78 merge', () => {
-  it('appends exactly the list leader missing from the overview, ticked, with its own group pill', () => {
-    const merged = F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' }), row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11], groups: ['b1012'], status: 'overdue', inProgress: { entryId: 'e', authorName: 'x', mine: true } })]);
-    expect(merged.map((r: any) => r.id)).toEqual(['a', 'z']);
-    expect(merged[1]).toMatchObject({ id: 'z', ticked: true, groups: ['b1012'], status: 'overdue', inProgress: true, ia78: true });
-    expect(F._icMergeIa78([ov({ id: 'a' })], [row({ id: 'a' })])).toHaveLength(1);
-  });
-  it('the merged row shows on the ID Checks tab even though the quad oversight group is another group', () => {
-    const h = paint([ov({ id: 'a', groups: ['g79'] })], { group: 'g79', listRows: [row({ id: 'z', name: 'Snr Sample', gender: 'male', grades: [11], groups: ['b1012'] })] });
-    expect(h).toContain('Snr Sample');
-    expect(h).not.toContain('ic-pill');
-  });
-  it('a leader with no gender or grades gets no group pill', () => {
-    expect(F._icMergeIa78([], [row({ id: 'n', gender: null, grades: [], groups: [] })])[0].groups).toEqual([]);
   });
 });
 

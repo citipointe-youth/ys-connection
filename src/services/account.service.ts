@@ -71,7 +71,7 @@ export interface CohortLayoutApplyReport {
 }
 
 /** Quad leader PIN of a shared Junior/Senior login, for the admin's Accounts rows. The state only. */
-export type AccountRow = SafeUser & { pin?: 'none' | 'set' | 'locked' };
+export type AccountRow = SafeUser & { pin?: 'none' | 'set' | 'locked'; pinName?: string | null };
 
 export interface AccountService {
   list(actor: Actor): Promise<AccountRow[]>;
@@ -165,11 +165,14 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
     }
   }
 
-  /** Account rows as the admin sees them: a shared login also says whether its quad leader PIN is set or locked. */
+  /** Account rows as the admin sees them: a shared login also says whether its quad leader PIN is set or locked, and who holds it. */
   async function adminRows(list: User[]): Promise<AccountRow[]> {
-    const failed = new Map(pins && list.some((u) => u.role === 'quad') ? (await pins.findAll()).map((p) => [p.userId, p.failed]) : []);
-    return list.map((u) => (u.role !== 'quad' ? toSafe(u)
-      : { ...toSafe(u), pin: !failed.has(u.id) ? 'none' : failed.get(u.id)! >= PIN_MAX_TRIES ? 'locked' : 'set' }));
+    const rows = new Map(pins && list.some((u) => u.role === 'quad') ? (await pins.findAll()).map((p) => [p.userId, p]) : []);
+    return list.map((u) => {
+      if (u.role !== 'quad') return toSafe(u);
+      const p = rows.get(u.id);
+      return { ...toSafe(u), pin: !p ? 'none' : p.failed >= PIN_MAX_TRIES ? 'locked' : 'set', pinName: p?.leaderName ?? null };
+    });
   }
   const adminRow = async (u: User) => (await adminRows([u]))[0]!;
 

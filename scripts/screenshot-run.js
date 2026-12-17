@@ -121,7 +121,7 @@ async function seedIdChecks(tok) {
   const users = await call('/accounts/users', 'GET', null, tok);
   const list = Array.isArray(users) ? users : (users && users.users) || [];
   const jg = list.find((u) => u.email === 'juniorgirls');
-  setPin = (pin) => call(`/accounts/users/${jg.id}/pin`, 'PUT', { pin }, tok);
+  setPin = (pin) => call(`/accounts/users/${jg.id}/pin`, 'PUT', { pin, name: 'Quinn Sample-Dummyton' }, tok);
   await setPin('2580');
   const ids = [list.find((u) => u.email === 'admin'), list.find((u) => u.email === 'oversightjuniorgirls'), jg].filter(Boolean).map((u) => u.id);
   for (const userId of ids) await call('/id-checks/access', 'PUT', { userId, leaderIds: ICL.map((l) => l.id), on: true }, tok);

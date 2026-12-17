@@ -292,18 +292,11 @@ export function leaderInScope(actor: Actor, leader: { id: string; gender: string
 /**
  * Leaders Discipleship (spec 3.4): the quads a leader shows under, from gender and grades (connected-student grades
  * unioned with Leader.grades is the caller's job). No gender or no grades = [] (All only). Agrees with leaderInScope
- * for quad oversight under a strict genderPolicy; the id-check service's inScope adds this rule so it agrees under every policy (a test pins both).
+ * for quad oversight under a strict genderPolicy (a test pins it).
  */
 export function leaderQuads(leader: { gender: string | null; grades: readonly number[] }, structure?: StructureScope, assigned?: readonly string[]): Quad[] {
   return QUADS.filter((q) => assigned?.includes(q) || (quadGenderOf(q) === normGender(leader.gender) && quadGradesOf(q, structure).some((g) => leader.grades.includes(g))));
 }
-
-/**
- * The one leader-scope check for the ID Checks overview, gifts and lifegroups routes (D3, strict quad rule): no `extra`, so no IA-78
- * tick exception, and a cohort-scoped login sees exactly the leaders that show under its quad, whatever genderPolicy says.
- */
-export const inScope = (a: Actor, l: { id: string; gender: string | null; grades: readonly number[]; assigned?: readonly string[] }, structure?: StructureScope) =>
-  seesAll(a) || (cohortScoped(a) && !!l.assigned?.includes(a.quad as string)) || (leaderInScope(a, l, structure) && leaderQuads(l, structure).includes(a.quad as Quad));
 
 /** F-01: refuse (403) a leader outside leaderInScope. */
 export function assertLeaderInScope(actor: Actor, leader: { id: string; gender: string | null; grades: readonly number[] }, structure?: StructureScope, extra?: ReadonlySet<string>): void {

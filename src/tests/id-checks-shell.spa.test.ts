@@ -23,7 +23,7 @@ describe('reserved blocks and shared css (T0.2)', () => {
 // ── T0.3: labels, three tabs, group bar, initials chips ──
 import { extractFn } from './helpers/extract-fn';
 
-const FNS = ['esc', '_icTabsHtml', '_icGroupBar', '_icFrame', '_icMine', '_icSetGroup', '_icSetTab', '_icListHtml', '_icRows', '_icMergeIa78', '_icJs', '_isQO', '_seesAll'];
+const FNS = ['esc', '_icTabsHtml', '_icGroupBar', '_icFrame', '_icMine', '_icSetGroup', '_icSetTab', '_icListHtml', '_icRows', '_icJs', '_isQO', '_seesAll'];
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_PILL', '_IC_BTN'].map((n) => HTML.match(new RegExp(`^const ${n} = .*$`, 'm'))![0]).join('\n');
 function load(user: Record<string, unknown>) {
   const calls: string[] = [];
@@ -73,11 +73,6 @@ describe('group bar (T0.3 c, f)', () => {
   it('quad oversight gets no buttons and no own-group line (T11)', () => {
     expect(load(QO).f._icGroupBar()).toBe('');
   });
-  it('quad oversight cannot leave its group', () => {
-    const { f } = load(QO);
-    f._icSetGroup('b1012'); expect(f._IC.group).toBe('g79');
-    f._icSetGroup('all'); expect(f._IC.group).toBe('g79');
-  });
   it('admin sets a group and repaints', () => {
     const { f, calls } = load(ADMIN);
     f._icSetGroup('b79'); expect(f._IC.group).toBe('b79'); expect(calls).toEqual(['repaint']);
@@ -96,10 +91,10 @@ describe('state reset and frame (T0.3 e)', () => {
     f._icMine();
     expect(f._IC).toMatchObject({ tab: 'ic', group: 'all', ov: null, gfd: null, lgTerm: 'current', lgSort: 'name', gf: { by: null }, lg: { by: null } });
   });
-  it('a quad oversight login starts in its own group', () => {
+  it('a quad login shows every leader the server sent: one ticked for it may sit in another quad', () => {
     const { f } = load(QO);
     f._icMine();
-    expect(f._IC.group).toBe('g79');
+    expect(f._IC.group).toBe('all');
   });
   it('the framed page has exactly one heading', () => {
     const { f } = load(ADMIN);

@@ -92,4 +92,6 @@ export interface Actor {
   /** A shared Junior/Senior login whose token was opened with the current quad leader PIN. Set only by auth.resolveToken; it
    *  unlocks Leaders Discipleship (idcheck:use) and nothing else. */
   pinOpen?: boolean;
+  /** With pinOpen: the quad leader name the admin set (0077). The author of new Leaders Discipleship entries. */
+  pinName?: string | null;
 }
