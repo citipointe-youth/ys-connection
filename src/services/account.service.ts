@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { assertCan, can, isDoor } from './access-control';
-import type { IIdCheckRepository, IQuadPinRepository, IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
+import type { IQuadPinRepository, IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
@@ -115,7 +115,7 @@ function mayResetPassword(actor: Actor, target: User): boolean {
 
 export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>,
   student?: { leaders: ILeaderRepository; students: IStudentRepository; connections: IConnectionRepository },
-  pins?: Pick<IQuadPinRepository, 'findAll' | 'clear'>, idChecks?: Pick<IIdCheckRepository, 'ticks' | 'setTicks'>): AccountService {
+  pins?: Pick<IQuadPinRepository, 'findAll' | 'clear'>, clearTicks?: (userId: string) => Promise<void>): AccountService {
   /** The Leader record of a Student leader login: the one already stamped with this student, else the admin's explicit pick (`leaderId`, refused if
    *  stamped with another student), else the ONE active same-name Leader of the same gender with no student, no connected students and no account (stamped).
    *  A Leader with connected students is never bound, picked or not. Any other same-name case is a 409 LEADER_NAME_TAKEN with { leaderId, connected } only; none at all: a new record (no grades: only the login's quad places it). */
@@ -165,20 +165,22 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
     }
   }
 
+  /** Account rows as the admin sees them: a shared login also says whether its quad leader PIN is set or locked. */
+  async function adminRows(list: User[]): Promise<AccountRow[]> {
+    const failed = new Map(pins && list.some((u) => u.role === 'quad') ? (await pins.findAll()).map((p) => [p.userId, p.failed]) : []);
+    return list.map((u) => (u.role !== 'quad' ? toSafe(u)
+      : { ...toSafe(u), pin: !failed.has(u.id) ? 'none' : failed.get(u.id)! >= PIN_MAX_TRIES ? 'locked' : 'set' }));
+  }
+  const adminRow = async (u: User) => (await adminRows([u]))[0]!;
+
   return {
     async list(actor) {
       if (actor.role !== 'oversight') assertCan(actor, 'admin:manage');
       const all = (await users.findAll()).filter((u) => mayResetPassword(actor, u));
-      const failed = new Map(actor.role === 'admin' && pins ? (await pins.findAll()).map((p) => [p.userId, p.failed]) : []);
-      return all
-        .sort((a, b) => a.displayName.localeCompare(b.displayName))
-        .map((u) => {
-          const safe: AccountRow = toSafe(u);
-          // Oversight reads this list only to reset passwords: other phones' picks and alert state are the admin's.
-          if (actor.role !== 'admin') delete safe.loginDevices;
-          else if (u.role === 'quad') safe.pin = !failed.has(u.id) ? 'none' : failed.get(u.id)! >= PIN_MAX_TRIES ? 'locked' : 'set';
-          return safe;
-        });
+      all.sort((a, b) => a.displayName.localeCompare(b.displayName));
+      if (actor.role === 'admin') return adminRows(all);
+      // Oversight reads this list only to reset passwords: other phones' picks and alert state are the admin's.
+      return all.map((u) => { const safe = toSafe(u); delete safe.loginDevices; return safe; });
     },
 
     async create(actor, input) {
@@ -187,7 +189,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       // answer "already in use" to a retry whose first try had worked.
       const data = CreateUserSchema.extend({ requestId: z.string().uuid().optional() }).and(NewNamesSchema).parse(input); // both rule sets at once, so every problem is reported together
       const existing = await users.findByEmail(data.email);
-      if (existing && data.requestId && existing.id === data.requestId) return toSafe(existing);
+      if (existing && data.requestId && existing.id === data.requestId) return adminRow(existing);
       if (existing) throw new ConflictError('Username already in use');
       if (data.requestId && (await users.findById(data.requestId))) throw new ConflictError('This save id is already used. Save again.'); // save() upserts by id
 
@@ -217,7 +219,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         updatedAt: now,
       };
       const saved = await users.save(user);
-      return toSafe(saved);
+      return adminRow(saved);
     },
 
     async update(actor, id, input) {
@@ -265,15 +267,13 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       const moved = updated.role !== existing.role || (updated.quad ?? null) !== (existing.quad ?? null);
       if (moved) { // before the save, so a failure never leaves the old group's access on the moved login
         await pins?.clear(id);
-        if (nextRole === 'quad' && idChecks) { // a shared login starts unticked: whoever opens it with the PIN is a new group's leader
-          await idChecks.setTicks(id, (await idChecks.ticks()).filter((t) => t.userId === id).map((t) => t.leaderId), false);
-        }
+        if (nextRole === 'quad' || existing.role === 'quad') await clearTicks?.(id); // ticks on a shared login belong to the leader who held its PIN
       }
       const saved = await users.save(updated);
       if (existing.leaderId && existing.leaderId !== updated.leaderId) await followAccount(existing, false); // moved to another student or no longer a leader: retire its student-made record
       // Review X3: rows addressed to this login were for its old scope; a move must not keep them readable.
       if (moved) await notices?.deleteForUser(id);
-      return toSafe(saved);
+      return adminRow(saved);
     },
 
     async setPassword(actor, id, newPassword) {
@@ -329,7 +329,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         updatedAt: new Date().toISOString(),
       });
       await followAccount(updated, updated.status === 'active');
-      return toSafe(updated);
+      return adminRow(updated);
     },
 
     async previewAccount(actor, id) {

@@ -9,6 +9,7 @@ export function loadIndexHtml(): string {
 // L1-SPA: a function that asks a role predicate (_isQO, _seesAll, _quadOf, _canImport, _leaderEditable) brings the
 // predicates it uses along, so harnesses that extract one nav/scope function keep working. extractFnRaw = the bare function.
 const ROLE_FNS = ['_isQO', '_seesAll', '_quadOf', '_canImport', '_leaderEditable', '_isDoor'];
+const PIN_FNS = ['_pinTok', '_pinSave', '_pinBarHtml', '_pinBtnHtml', '_icModOn'];
 export function extractFn(source: string, name: string): string {
   let out = extractFnRaw(source, name);
   if (ROLE_FNS.includes(name)) return out;
@@ -16,6 +17,8 @@ export function extractFn(source: string, name: string): string {
   if (need.has('_canImport')) need.add('_seesAll');
   if (need.has('_leaderEditable')) need.add('_isQO');
   for (const n of need) out += '\n' + extractFnRaw(source, n);
+  // 0076: a page, the Connect header or a sign-out that asks for the quad leader PIN session brings its helpers along.
+  for (let k = 0; k < 2; k++) for (const n of PIN_FNS) if (n !== name && out.includes(n + '(') && !out.includes(`function ${n}(`)) out += '\n' + extractFnRaw(source, n);
   return out;
 }
 

@@ -135,23 +135,23 @@ describe('the admin screens', () => {
       expect([r.status, r.body.message]).toEqual([400, 'Pick an active oversight, admin or Junior/Senior account.']);
     }
   });
-  it('a login moved to another shared group starts with no ticks; a personal oversight login moved keeps its ticks', async () => {
+  it('a login that becomes, moves between or leaves the shared logins starts with no ticks; a personal oversight login moved keeps its ticks', async () => {
     const base = (await s.c.repos.users.findByEmail('juniorgirls'))!;
     const ticksOf = async (id: string) => (await s.c.repos.idChecks.ticks()).filter((t) => t.userId === id).length;
-    for (const [role, patch, left] of [['oversight', { role: 'quad', quad: 'b79' }, 0], ['quad', { quad: 'b79' }, 0], ['oversight', { quad: 'b79' }, 1]] as const) {
-      const u = await s.c.repos.users.save({ ...base, id: randomUUID(), email: `move${role}${left}${'role' in patch}`, displayName: 'Move Sample', role });
+    for (const [role, patch, left] of [['oversight', { role: 'quad', quad: 'b79' }, 0], ['quad', { quad: 'b79' }, 0], ['quad', { role: 'oversight' }, 0], ['oversight', { quad: 'b79' }, 1]] as const) {
+      const u = await s.c.repos.users.save({ ...base, id: randomUUID(), email: `move${randomUUID()}`, displayName: 'Move Sample', role });
       await s.c.repos.idChecks.setTicks(u.id, [mine.id], true);
       expect((await s.call('PATCH', `/accounts/users/${u.id}`, admin, patch)).status).toBe(200);
       expect(await ticksOf(u.id), `${role} ${JSON.stringify(patch)}`).toBe(left);
       await s.c.repos.users.delete(u.id);
     }
   });
-  it('moving a login to another group clears its PIN', async () => {
+  it('moving a login to another group clears its PIN; the Edit reply carries the PIN state', async () => {
     const u = (await s.c.repos.users.findByEmail('seniorgirls'))!;
     await s.call('PUT', `/accounts/users/${u.id}/pin`, admin, { pin: PIN });
-    expect((await s.call('PATCH', `/accounts/users/${u.id}`, admin, { displayName: 'Senior Girls Sample' })).status).toBe(200);
+    expect((await s.call('PATCH', `/accounts/users/${u.id}`, admin, { displayName: 'Senior Girls Sample' })).body.pin).toBe('set');
     expect((await s.call('GET', '/id-checks/pin', await s.login('seniorgirls'))).body).toEqual({ set: true });
-    await s.call('PATCH', `/accounts/users/${u.id}`, admin, { quad: 'b1012' });
+    expect((await s.call('PATCH', `/accounts/users/${u.id}`, admin, { quad: 'b1012' })).body.pin).toBe('none');
     expect((await s.call('GET', '/id-checks/pin', await s.login('seniorgirls'))).body).toEqual({ set: false });
   });
 });

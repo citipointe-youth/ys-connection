@@ -31,7 +31,7 @@ describe('opening', () => {
   beforeEach(() => svc.adminSet(admin, 'jg', { pin: '2580' }));
   it('the right PIN opens and clears the count', async () => {
     for (let left = 4; left >= 1; left--) {
-      const e = await failed(svc.open(jg, { pin: '9999'.replace('9', '1') }));
+      const e = await failed(svc.open(jg, { pin: '1999' }));
       expect(e).toMatchObject({ code: 'PIN_WRONG', statusCode: 400, extra: { triesLeft: left } });
       expect(e.message).toBe(`Wrong PIN. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
     }

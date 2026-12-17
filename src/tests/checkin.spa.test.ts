@@ -112,7 +112,7 @@ describe('B-13 "Your name" step and per-name batches (CI-R4, CI-W1, CI-W3)', () 
     expect(extractFn(HTML, 'doLogin')).toContain("_doorNameSet('')");
   });
   it('the API wrapper adds X-Door-Name (URI-encoded) for the checkin role only', () => {
-    const m = HTML.match(/const hdr = \(dn\) => \{[\s\S]*?\n(?=  const _del)/)![0];
+    const m = HTML.match(/const hdr = \(dn, pin\) => \{[\s\S]*?\n(?=  const _del)/)![0];
     const run = (user: unknown, dn?: string) => new Function('S', '_doorName', '_t', `${extractFn(HTML, '_isDoor')}; ${m}; return hdr(${dn === undefined ? '' : JSON.stringify(dn)});`)({ user }, () => 'Sample T', 'tok');
     expect(run({ role: 'checkin' })['X-Door-Name']).toBe('Sample%20T');
     expect(run({ role: 'checkin' }, 'Sämple H')['X-Door-Name']).toBe(encodeURIComponent('Sämple H'));

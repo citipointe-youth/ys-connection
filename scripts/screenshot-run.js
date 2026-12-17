@@ -1,6 +1,6 @@
 // Screenshot run + layout lint (layout round, Dec 2026; cut down from the camp app's). One memory-mode instance of THIS
-// worktree (port 4296), admin login (--login=admin|qo), widths 390,430 (--widths=390,430,820,1280).
-// node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width] [--login=admin|qo] [--widths=a,b]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
+// worktree (port 4296), admin login (--login=admin|qo|quad; quad = the shared Junior Girls login and its PIN screens only), widths 390,430 (--widths=390,430,820,1280).
+// node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width] [--login=admin|qo|quad] [--widths=a,b]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
 // Files: <screen>-<width>.png, index.json, layout-lint.json. The server is stopped by PID at the end / on error.
 // Hard data is fictional (Sample, Dummyton, Codeman), memory mode only, added through the API after login.
 process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || 'C:/Users/ThomasPC/AppData/Local/ms-playwright';
@@ -17,14 +17,14 @@ const OUT = (args.find((a) => !a.startsWith('--')) || 'C:/Users/ThomasPC/wt/ys-l
 const argOf = (n) => (args.find((a) => a.startsWith('--' + n + '=')) || '').slice(n.length + 3);
 const PORT = 4296, B = `http://127.0.0.1:${PORT}`;
 const LOGIN = argOf('login') || 'admin';
-if (!['admin', 'qo'].includes(LOGIN)) throw new Error('--login must be admin or qo');
-const LOGIN_EMAIL = LOGIN === 'qo' ? 'oversightjuniorgirls' : 'admin'; // the seeded quad oversight demo login (g79), same demo password
+const LOGIN_EMAIL = { admin: 'admin', qo: 'oversightjuniorgirls', quad: 'juniorgirls' }[LOGIN]; // the seeded g79 demo logins, same demo password
+if (!LOGIN_EMAIL) throw new Error('--login must be admin, qo or quad');
 const WIDTHS = { 390: 844, 430: 932, 820: 1180, 1280: 800 }; // phone, phone, iPad (touch), PC (mouse)
 const WIDTH_LIST = (argOf('widths') || '390,430').split(',').map(Number);
 if (WIDTH_LIST.some((w) => !WIDTHS[w])) throw new Error('--widths takes 390, 430, 820, 1280');
 const SYNC = 'screenshot-run-sync-token-not-real-0123456789';
 const index = [], lint = [];
-let proc, PW = null, HARD = [];
+let proc, PW = null, HARD = [], setPin;
 
 function start() {
   proc = spawn(process.execPath, [path.join(ROOT, 'node_modules/tsx/dist/cli.mjs'), 'src/index.ts'], {
@@ -120,7 +120,10 @@ async function seedIdChecks(tok) {
   }
   const users = await call('/accounts/users', 'GET', null, tok);
   const list = Array.isArray(users) ? users : (users && users.users) || [];
-  const ids = [list.find((u) => u.email === 'admin'), list.find((u) => u.email === 'oversightjuniorgirls')].filter(Boolean).map((u) => u.id);
+  const jg = list.find((u) => u.email === 'juniorgirls');
+  setPin = (pin) => call(`/accounts/users/${jg.id}/pin`, 'PUT', { pin }, tok);
+  await setPin('2580');
+  const ids = [list.find((u) => u.email === 'admin'), list.find((u) => u.email === 'oversightjuniorgirls'), jg].filter(Boolean).map((u) => u.id);
   for (const userId of ids) await call('/id-checks/access', 'PUT', { userId, leaderIds: ICL.map((l) => l.id), on: true }, tok);
   console.log(`seed: ${ICL.length} ID Checks leaders ticked for ${ids.length} logins`);
 
@@ -206,6 +209,8 @@ const SCREENS = [
   ['admin-leaders', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); }],
   ['admin-leader-sheet', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); await p.waitForTimeout(1200); await ev(p, "_laLeadOpen((_laLead.leaders.find((r) => r.alerts === 'blocked') || _laLead.leaders[0]).id)"); }],
   ['admin-logins', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); await p.waitForTimeout(500); await ev(p, "_laViewSet('accounts')"); }],
+  ['admin-quadpw', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('accounts')"); await p.waitForTimeout(800); await ev(p, "showSetPassword(_adminData.users.find((u) => u.pin === 'set').id)"); }],
+  ['ld-assign', async (p) => { await ev(p, "go('idcheck-grid')"); }],
   ['ld-ic', (p) => ev(p, "go('idchecks')")],
   ['ld-gifts', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('gifts')"); }],
   ['ld-lg', async (p) => { await ev(p, "go('idchecks')"); await p.waitForTimeout(800); await ev(p, "_icSetTab('lg')"); }],
@@ -219,6 +224,22 @@ const SCREENS = [
   // Elvanto forms + a console plan, so it is covered by auto-run.spa.test.ts, not a shot).
   ['admin-autorun', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "_setupSet('modules.intakeAdmin', 'on'); _setupSet('autoRun.save.at', '19:45')"); await p.waitForTimeout(600); await ev(p, "(document.getElementById('ar-save') || document.body).scrollIntoView({ block: 'center' })"); }],
   ['admin-setup-dirty', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('youthsetup')"); await p.waitForTimeout(600); await ev(p, "document.querySelector('.setup-bar').classList.add('dirty')"); }], // the floating Save bar
+];
+// Quad leader PIN (0076), in the order a person meets them; typed and tapped, so the run also walks the real flow.
+const tapText = (p, t) => p.locator('button:visible', { hasText: new RegExp('^' + t + '$') }).first().click();
+const tryPin = async (p, pin) => { await p.fill('#pin-in', pin); await tapText(p, 'Open'); await p.waitForTimeout(700); };
+const PIN_SCREENS = [
+  ['pin-connect', async (p) => { await setPin('2580'); await ev(p, "go('leaders')"); }],
+  ['pin-sheet', async (p) => { await tapText(p, 'Quad leader login'); }],
+  ['pin-wrong', async (p) => { await tapText(p, 'Quad leader login'); await tryPin(p, '1999'); }],
+  ['pin-ld', async (p) => { await tapText(p, 'Quad leader login'); await tryPin(p, '2580'); }],
+  ['pin-ld-lg', async (p) => { await ev(p, "_icSetTab('lg')"); }],
+  ['pin-change', async (p) => { await ev(p, "go('idchecks')"); await tapText(p, 'Change PIN'); }],
+  ['pin-leader', async (p) => { await p.evaluate((id) => _icOpenLeader(id), ICL[0].id); }],
+  ['pin-editor', async (p) => { await ev(p, "_icNew('note')"); }],
+  ['pin-exit', async (p) => { await tapText(p, 'Exit'); await p.waitForTimeout(1500); if (await p.evaluate(() => S.page !== 'leaders' || !!localStorage.getItem('yap_pin'))) throw new Error('Exit did not close the PIN session: ' + await p.evaluate(() => S.page + ' ' + !!localStorage.getItem('yap_pin'))); }],
+  ['pin-back', async (p) => { await p.goBack(); await p.waitForTimeout(800); if (await p.evaluate(() => S.page) !== 'home') throw new Error('Back after Exit should be Home'); await ev(p, "go('leaders')"); }],
+  ['pin-locked', async (p) => { await tapText(p, 'Quad leader login'); for (let i = 0; i < 5; i++) await tryPin(p, '1999'); }],
 ];
 async function newPage(browser, w) {
   const touch = w <= 1024; // 1280 is the PC: mouse, no touch emulation
@@ -257,7 +278,7 @@ async function runWidth(browser, w, which) {
   const { ctx, page } = await newPage(browser, w);
   try {
     await login(page);
-    for (const [screen, fn] of SCREENS) {
+    for (const [screen, fn] of LOGIN === 'quad' ? PIN_SCREENS : SCREENS) {
       if (which && !which.includes(screen)) continue;
       await wrap(`${screen}/${w}`, async () => {
         await page.evaluate(() => { try { closeModal(); } catch {} });
@@ -280,7 +301,7 @@ async function runWidth(browser, w, which) {
     for (const w of (oWidth ? [Number(oWidth)] : WIDTH_LIST)) {
       if (!WIDTHS[w]) throw new Error('unknown width ' + w);
       await wrap(`width ${w}`, () => runWidth(browser, w, oScreens ? oScreens.split(',') : null));
-      if (!oScreens || oScreens.split(',').includes('night-home')) await wrap(`night/${w}`, () => runNight(browser, w));
+      if (LOGIN !== 'quad' && (!oScreens || oScreens.split(',').includes('night-home'))) await wrap(`night/${w}`, () => runNight(browser, w));
     }
   } finally {
     if (browser) await browser.close().catch(() => {});
