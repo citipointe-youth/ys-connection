@@ -124,6 +124,8 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
     const lastOkAt = ago(60 * H), backup = { ok: true, at: lastOkAt, lastOkAt, code: null };
     expect((await kind(cons({ backup }, { linkRev: 33, lastSeenAt: ago(9 * D) })).plan(ctxA())).items).toEqual([{ key: `backup:${lastOkAt}`, leaderId: '', once: true, subs: [ADMIN],
       payload: { title: 'Database backups have stopped', body: 'No good backup for over 2 days. Open Admin > Is it working?', tag: `health:backup:${lastOkAt}` } }]);
+    const never = (await kind(cons({ backup: { ...backup, ok: false, lastOkAt: null } }, { linkRev: 33 })).plan(ctxA())).items[0]!;
+    expect(never.payload).toMatchObject({ title: 'No database backup yet', body: 'The last try failed. Open Admin > Is it working?' });
     expect((await kind(cons({ backup: null }, { linkRev: 33 })).plan(ctxA())).items).toEqual([]);
   });
   it('no push for digest or update failures; none with lastFriday null; none below rev 32; none with no console', async () => {
