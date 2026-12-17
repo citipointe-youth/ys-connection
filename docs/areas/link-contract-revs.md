@@ -76,3 +76,8 @@ No rev change. The claim's `hold` (parent texts held 21:30 to 07:00 site time) i
 
 ## 2026-12-11: flow steps, lane C (SW `ysc-v214`, no migration)
 No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and optional on the phone-bound API only: `GET /link/flows` rows gain `hold` (`updating` | `withAdmin`, oversight/admin) and the reply gains `needsAdmin`; new `POST /link/flows/dismiss`; new error code `LINK_ALREADY_DONE` (409) on a phone batch item. Flow actions wait 14 days instead of 3 (YS and console, either order works: an old console refuses at 3 days). The console account marker "You" is pushed as `Unassigned` (push schema unchanged; YS reads both). Ship YS first, then the console.
+
+## 2026-12-17: LINK_REV 33 (database backup health; no migration, SW `ysc-v225`)
+- The claim's `health` gains `backup {ok, at, lastOkAt, code}`: the console's daily backup of both databases. `ok`, `at` and `code` describe the last try, `lastOkAt` the last good one (null = none yet). `backup: null` or no key = backups are off on that console. Times and a short code only. A malformed member is dropped alone, like the others.
+- **`console-backup-late`** (now tier, pushed to admins once per `lastOkAt`): the last good backup is over 50 hours old (two missed days), or there has never been one and the last try failed. It reads the stored report against the clock, so a console that is switched off still raises it. One failed try is not late: the console emails about that itself.
+- Admin > Is it working? has a Backups row while backups are on. Fixture `claim-request-rev33.json`; 11.1 owns the sender. `MIN_CONSOLE_REV` stays 12. Ship YS first, then the console: an older app drops the member and nothing else changes.

@@ -143,6 +143,7 @@ export const TEXT: Record<string, Entry> = {
   'console-mail-failed': ['now', "The console can't send alert emails", 'Alerts show here and in Admin > Is it working? until email works again.'],
   'console-digest-failed': ['later', 'The Tuesday digest failed', "Leaders did not get this week's digest email."],
   'console-update-failed': ['later', "A console update didn't install", 'The console tries the update again by itself.'],
+  'console-backup-late': ['now', 'Database backups have stopped', 'No good backup for over 2 days. Check the console PC is on, then Backups in its Settings. Admin > Is it working? shows the last one.'],
 };
 
 // 6.5 App (client) rows and the two fallbacks.

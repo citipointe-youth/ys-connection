@@ -316,6 +316,6 @@ describe('render hook', () => {
   it('leaving Home stops the one timer; sw.js is bumped', () => {
     expect(html).toContain("/*NEWP-NIGHT*/ if (p !== 'home') _npNightStop();");
     expect(loadFns(['_npNightStop'], 'var NP = { t: 0 };')._npNightStop).toBeTypeOf('function');
-    expect(require('fs').readFileSync('public/sw.js', 'utf8')).toMatch(/^const CACHE = 'ysc-v224';/);
+    expect(require('fs').readFileSync('public/sw.js', 'utf8')).toMatch(/^const CACHE = 'ysc-v225';/);
   });
 });

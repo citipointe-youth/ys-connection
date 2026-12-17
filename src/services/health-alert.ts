@@ -1,6 +1,6 @@
 // Rev 32 (admin handover 3.2): the church PC's health report, pushed to the admins. Modelled on makeSilentKind: ctx.admins only,
-// one item per key, claimed once in prompt_sends (kind 'health'). Only the three `now` problems push (mail down, Friday run failed,
-// no Friday run this week); digest and update failures stay in the Error log. Fixed text only, never a name.
+// one item per key, claimed once in prompt_sends (kind 'health'). Only the `now` problems push (mail down, Friday run failed,
+// no Friday run this week, no good backup for 50 h); digest and update failures stay in the Error log. Fixed text only, never a name.
 import type { AlertItem, AlertKind } from './alert-run.service';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import { consoleHealthFlags, newest } from './console-health';
@@ -21,6 +21,7 @@ export function makeHealthKind(deps: { link: Pick<ILinkRepository, 'listConsoles
       if (codes['console-mail-failed'] && keys.mail) items.push(item(keys.mail, 'Console email is failing', `Alert emails from the church PC are not arriving. ${OPEN}`));
       if (codes['console-friday-failed'] && keys.friday) items.push(item(keys.friday, 'Friday run failed', `This week's Friday run failed. ${OPEN}`));
       if (codes['console-friday-missing'] && keys.fridayMissing) items.push(item(keys.fridayMissing, 'No Friday run this week', `The church PC is on but the Friday run didn't happen. ${OPEN}`));
+      if (codes['console-backup-late'] && keys.backup) items.push(item(keys.backup, 'Database backups have stopped', `No good backup for over 2 days. ${OPEN}`));
       return { skipped: null, items };
     },
   };

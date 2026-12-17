@@ -9081,7 +9081,7 @@ function _loginActivityBodyHtml(users) {
 // Three groups: Needs action, When you can, For info. Ignore / Delete show on every entry. "New" = since this device last opened it.
 const EL_GROUPS = [['now', 'Needs action', 'Nothing needs action now.'], ['later', 'When you can', ''], ['fyi', 'For info', '']];
 // C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setting change get a grey "Setting fix" tag.
-const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed']);
+const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late']);
 let _usErr = null;
 const _awRetry = (msg, fn) => `<div class="alert al-warn">${esc(msg)}</div><button class="btn btn-secondary btn-sm" onclick="${fn}">Try again</button>`;
 let _elRows = null, _elErr = null, _elShowIgnored = false, _elSeenAt = 0;
@@ -13112,7 +13112,7 @@ function _lkSeen(iso) {
 }
 // Rev 32 (admin handover 2.3): Admin > Is it working? status panel. Mirrors the server's console-health.ts (FRIDAY_STALE_MS, FUTURE_SKEW_MS);
 // src/tests/admin-status.spa.test.ts compares them. One pure function, no fetch, no timer: it repaints with the link status.
-const _ahStatusConsts = { FRIDAY_STALE_MS: (7 * 24 + 4) * 3600e3, FUTURE_SKEW_MS: 24 * 3600e3, DIGEST_MS: 8 * 24 * 3600e3 };
+const _ahStatusConsts = { FRIDAY_STALE_MS: (7 * 24 + 4) * 3600e3, FUTURE_SKEW_MS: 24 * 3600e3, DIGEST_MS: 8 * 24 * 3600e3, BACKUP_STALE_MS: 50 * 3600e3 };
 // Health rows from GET /link/status: { s: ok|warn|bad|off, label, text (the full sentence, shown in the sheet), short (the
 // row's state), rep (from the console's report) }. Offline PC: report rows keep their last values but never read green.
 function _ahRows(st, now) {
@@ -13144,6 +13144,10 @@ function _ahRows(st, now) {
   if (!h || (u && ut === null)) R('off', 'Console version', NR, nr);
   else if (u && u.ok === false) R('warn', 'Console version', "Update didn't install." + (u.code && u.code !== 'swap-failed' ? ' A newer release will be tried.' : ' The console retries by itself.'), "Update didn't install", 1);
   else if (u) R('ok', 'Console version', (st.consoleVersion ? st.consoleVersion + '. ' : '') + 'Last update OK.', st.consoleVersion || 'Up to date', 1);
+  const b = h && h.backup, bt = b ? ms(b.lastOkAt) : null; // null = backups are off on that console: no row
+  if (b && bt === null) R(b.ok === false && !b.lastOkAt ? 'bad' : 'off', 'Backups', b.ok === false && !b.lastOkAt ? 'No good backup yet.' : NR, b.ok === false && !b.lastOkAt ? 'None yet' : nr);
+  else if (b && now - bt > K.BACKUP_STALE_MS) R('bad', 'Backups', 'No good backup since ' + _lkSeen(b.lastOkAt) + '.', 'None since ' + _lkSeen(b.lastOkAt)); // not a "last report": late is late while the PC is off
+  else if (b) R(b.ok === false ? 'warn' : 'ok', 'Backups', (b.ok === false ? 'The last try failed. ' : '') + 'Last good backup ' + _lkSeen(b.lastOkAt) + '.', (b.ok === false ? 'Failed, last ' : 'Done ') + _lkSeen(b.lastOkAt), 1);
   if (offSince) rows.forEach((r) => { if (r.rep) { r.s = 'off'; r.text += ' (last report)'; r.short += ' (old)'; } });
   return { rows, seen, h };
 }
@@ -20180,7 +20184,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v224';
+const BUILD = 'ysc-v225';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
