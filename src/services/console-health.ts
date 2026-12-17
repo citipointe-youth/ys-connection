@@ -14,21 +14,24 @@ export const FRIDAY_STALE_MS = (7 * 24 + 4) * 3600e3;
 const DIGEST_WINDOW_MS = 8 * 24 * 3600e3;
 const SEEN_MS = 24 * 3600e3;
 
-/** The five rev 32 health codes, defined once (live counts, route console). */
-export const CONSOLE_HEALTH_CODES = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed'] as const;
+/** Rev 33: two missed daily backups. Judged on the time alone, so a console that is switched off still raises it. */
+export const BACKUP_STALE_MS = 50 * 3600e3;
+
+/** The console health codes, defined once (live counts, route console). */
+export const CONSOLE_HEALTH_CODES = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late'] as const;
 export type ConsoleHealthCode = (typeof CONSOLE_HEALTH_CODES)[number];
 
 /** The newest console by lastSeenAt: status(), the bus check, the error log and the health flags all use this one; a stale rev-31 console never supplies the flags. */
 export const newest = (cs: readonly ConsoleRow[]): ConsoleRow | null =>
   [...cs].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0] ?? null;
 
-/** The five codes (and the push once-keys) for one console at `now`. Pure; all false for null, linkRev < 32 or no report. */
+/** The codes (and the push once-keys) for one console at `now`. Pure; all false for null, linkRev < 32 or no report. */
 export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
   codes: Record<ConsoleHealthCode, boolean>;
-  keys: { mail?: string; friday?: string; fridayMissing?: string };
+  keys: { mail?: string; friday?: string; fridayMissing?: string; backup?: string };
 } {
   const codes = Object.fromEntries(CONSOLE_HEALTH_CODES.map((k) => [k, false])) as Record<ConsoleHealthCode, boolean>;
-  const keys: { mail?: string; friday?: string; fridayMissing?: string } = {};
+  const keys: { mail?: string; friday?: string; fridayMissing?: string; backup?: string } = {};
   const h = liveHealth(c);
   if (!c || !h) return { codes, keys };
   const t = now.getTime();
@@ -50,5 +53,10 @@ export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
   if (dg && dAt !== null && dg.outcome === 'failed' && t - dAt <= DIGEST_WINDOW_MS) codes['console-digest-failed'] = true;
   const u = h.update;
   if (u && u.ok === false && ok(u.at) !== null) codes['console-update-failed'] = true;
+  const b = h.backup, last = b ? ok(b.lastOkAt) : null;
+  if (b && (last !== null ? t - last > BACKUP_STALE_MS : b.lastOkAt === null && b.ok === false)) { // never one good copy, and the last try failed
+    codes['console-backup-late'] = true;
+    keys.backup = `backup:${b.lastOkAt ?? 'never'}`;
+  }
   return { codes, keys };
 }

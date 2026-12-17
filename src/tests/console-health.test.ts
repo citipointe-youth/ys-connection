@@ -11,7 +11,7 @@ const H = 3600e3, D = 24 * H;
 const con = (health: ConsoleHealth | null, o: Partial<ConsoleRow> = {}): ConsoleRow => ({ consoleId: '8f5a1c2e-0000-4000-8000-000000000001', label: 'Office PC',
   consoleVersion: '11.1@abc1234', contractVersion: 1, inWindow: true, pollSeconds: 60, capabilities: {}, linkRev: 32, lastSeenAt: ago(60_000), health, ...o } as ConsoleRow);
 const fri = (outcome: 'done' | 'issues' | 'failed', at: string) => ({ at, outcome, code: outcome === 'failed' ? 'NETWORK' : null });
-const none = { 'console-friday-failed': false, 'console-friday-missing': false, 'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false };
+const none = { 'console-friday-failed': false, 'console-friday-missing': false, 'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false, 'console-backup-late': false };
 const only = (...on: (keyof typeof none)[]) => ({ ...none, ...Object.fromEntries(on.map((k) => [k, true])) });
 
 describe('consoleHealthFlags', () => {
@@ -64,6 +64,17 @@ describe('consoleHealthFlags', () => {
     expect(consoleHealthFlags(mail(ago(H), ahead(FUTURE_SKEW_MS)), NOW).codes).toEqual(only('console-mail-failed'));
     expect(consoleHealthFlags(mail(ago(H), ahead(FUTURE_SKEW_MS + 1)), NOW)).toEqual({ codes: none, keys: {} }); // a future since alone makes mail absent
     expect(consoleHealthFlags(mail(ahead(FUTURE_SKEW_MS + 1), ago(H)), NOW).codes).toEqual(none);
+  });
+  it('rev 33 backup-late: over 50 h since the last good one, also with the PC off; never when off, fresh or in the future', () => {
+    const b = (lastOkAt: string | null, ok = true) => con({ backup: { ok, at: ago(H), lastOkAt, code: ok ? null : 'network' } });
+    const old = ago(50 * H + 1);
+    expect(consoleHealthFlags(b(old), NOW)).toEqual({ codes: only('console-backup-late'), keys: { backup: `backup:${old}` } });
+    expect(consoleHealthFlags({ ...b(old), lastSeenAt: ago(9 * D) }, NOW).codes).toEqual(only('console-backup-late'));
+    expect(consoleHealthFlags(b(ago(50 * H), false), NOW).codes).toEqual(none); // one failed try is the console's own email
+    expect(consoleHealthFlags(b(null, false), NOW)).toEqual({ codes: only('console-backup-late'), keys: { backup: 'backup:never' } });
+    expect(consoleHealthFlags(b(null), NOW).codes).toEqual(none); // just switched on
+    expect(consoleHealthFlags(b(ahead(2 * D)), NOW).codes).toEqual(none);
+    expect(consoleHealthFlags(con({ backup: null }), NOW).codes).toEqual(none);
   });
   it('one absent member leaves the others live', () => {
     const r = consoleHealthFlags(con({ lastFriday: fri('failed', ahead(2 * D)), update: { ok: false, at: ago(H), code: 'broken' } }), NOW);

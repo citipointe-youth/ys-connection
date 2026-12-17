@@ -637,6 +637,7 @@
      "bus-retention": "fyi",
      "chain-not-done": "fyi",
      "claimed-1h": "now",
+     "console-backup-late": "now",
      "console-cannot-read": "later",
      "console-digest-failed": "later",
      "console-friday-failed": "now",

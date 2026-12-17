@@ -120,6 +120,12 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
     expect(x).toEqual([{ key: `friday-missing:${stale.at}`, leaderId: '', once: true, subs: [ADMIN],
       payload: { title: 'No Friday run this week', body: "The church PC is on but the Friday run didn't happen. Open Admin > Is it working?", tag: `health:friday-missing:${stale.at}` } }]);
   });
+  it('rev 33: late backups push once per last good time, also when the PC is off', async () => {
+    const lastOkAt = ago(60 * H), backup = { ok: true, at: lastOkAt, lastOkAt, code: null };
+    expect((await kind(cons({ backup }, { linkRev: 33, lastSeenAt: ago(9 * D) })).plan(ctxA())).items).toEqual([{ key: `backup:${lastOkAt}`, leaderId: '', once: true, subs: [ADMIN],
+      payload: { title: 'Database backups have stopped', body: 'No good backup for over 2 days. Open Admin > Is it working?', tag: `health:backup:${lastOkAt}` } }]);
+    expect((await kind(cons({ backup: null }, { linkRev: 33 })).plan(ctxA())).items).toEqual([]);
+  });
   it('no push for digest or update failures; none with lastFriday null; none below rev 32; none with no console', async () => {
     const bad = { digest: { at: ago(D), outcome: 'failed' as const, code: null }, update: { ok: false, at: ago(H), code: 'broken' as const }, lastFriday: null };
     expect((await kind(cons(bad)).plan(ctxA())).items).toEqual([]);

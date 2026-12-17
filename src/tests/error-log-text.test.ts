@@ -224,9 +224,9 @@ describe('error-log-text', () => {
 });
 
 describe('rev 32: console health codes', () => {
-  it('five entries: tiers now/now/now/later/later, fixed lines under 140 chars, CONSOLE_HEALTH_CODES lists them', () => {
-    expect(CONSOLE_HEALTH_CODES).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed']);
-    expect(CONSOLE_HEALTH_CODES.map((c) => TEXT[c]![0])).toEqual(['now', 'now', 'now', 'later', 'later']);
+  it('six entries: tiers now/now/now/later/later/now, fixed lines under 140 chars, CONSOLE_HEALTH_CODES lists them', () => {
+    expect(CONSOLE_HEALTH_CODES).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late']);
+    expect(CONSOLE_HEALTH_CODES.map((c) => TEXT[c]![0])).toEqual(['now', 'now', 'now', 'later', 'later', 'now']);
     for (const c of CONSOLE_HEALTH_CODES) {
       const t = textFor('link', c, 'console', null);
       expect(t.line1.length, c).toBeGreaterThan(0);
@@ -234,8 +234,8 @@ describe('rev 32: console health codes', () => {
       expect(t.counted, c).toBe(false);
     }
   });
-  it('the three pushed codes point at Admin > Is it working?', () => {
-    for (const c of ['console-friday-failed', 'console-friday-missing', 'console-mail-failed']) expect(TEXT[c]![2]).toContain('Admin > Is it working?');
+  it('the pushed codes point at Admin > Is it working?', () => {
+    for (const c of ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-backup-late']) expect(TEXT[c]![2]).toContain('Admin > Is it working?');
   });
 });
 

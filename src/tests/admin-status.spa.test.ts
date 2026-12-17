@@ -2,7 +2,7 @@
 // _ahRows = the console's health rows (full sentence + short state); _awHtml = the page: headline, Needs you, Health, Tonight, More.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
-import { FRIDAY_STALE_MS, FUTURE_SKEW_MS } from '../services/console-health';
+import { BACKUP_STALE_MS, FRIDAY_STALE_MS, FUTURE_SKEW_MS } from '../services/console-health';
 
 const NOW = Date.parse('2026-12-08T03:00:00.000Z'); // Tue 1 pm Brisbane
 const H = 3600e3, D = 24 * H;
@@ -69,6 +69,17 @@ describe('the five named states (spec 2.4), as one-line rows', () => {
     const st = stOf({ health: { ...GOOD, lastFriday: { at, outcome: 'failed', code: 'NETWORK' } } });
     expect(headline(page({ st }))).toBe('1 problem');
     expect(hrow(st, 'Friday run')).toMatchObject({ s: 'bad', short: `Failed ${dayText(at)}`, text: `Failed ${dayText(at)}. See the error log.` });
+  });
+  it('rev 33 Backups: no row while off; green, failed-once, late (red even with the PC off), never', () => {
+    const b = (lastOkAt: string | null, ok = true, o = {}) => hrow(stOf({ health: { ...GOOD, backup: { ok, at: ago(H), lastOkAt, code: null } }, ...o }), 'Backups');
+    expect(hrow(stOf({ health: { ...GOOD, backup: null } }), 'Backups')).toBeUndefined();
+    const d = ago(5 * H), late = ago(60 * H);
+    expect(b(d)).toMatchObject({ s: 'ok', short: `Done ${seenText(d)}`, text: `Last good backup ${seenText(d)}.` });
+    expect(b(d, false)).toMatchObject({ s: 'warn', short: `Failed, last ${seenText(d)}` });
+    expect(b(late)).toMatchObject({ s: 'bad', short: `None since ${seenText(late)}` });
+    expect(b(late, true, { console: { lastSeenAt: ago(3 * D), online: false } })).toMatchObject({ s: 'bad', short: `None since ${seenText(late)}` });
+    expect(b(null, false)).toMatchObject({ s: 'bad', text: 'No good backup yet.' });
+    expect(b(null)).toMatchObject({ s: 'off' });
   });
   it('4 PC offline: Church PC bad and the report rows grey with (old); the sheet sentence says (last report)', () => {
     const last = ago(16 * 60_000), st = stOf({ console: { lastSeenAt: last, online: false } });
@@ -282,5 +293,6 @@ describe('guards and wiring', () => {
     expect(c.FRIDAY_STALE_MS).toBe(FRIDAY_STALE_MS);
     expect(c.FUTURE_SKEW_MS).toBe(FUTURE_SKEW_MS);
     expect(c.DIGEST_MS).toBe(8 * D);
+    expect(c.BACKUP_STALE_MS).toBe(BACKUP_STALE_MS);
   });
 });

@@ -71,7 +71,8 @@ export const LINK_CONTRACT_VERSION = 1;
 // stripped; null = none, clears; no key = keep the stored one; a bad value is dropped like dob). No new claim type. MIN_CONSOLE_REV stays 12.
 // Rev 32 (8 Dec 2026): claim += health; POST /sync/texts. Health {lastFriday, digest, mail, update} (outcomes, codes and times only; each member is dropped alone when malformed, so a bad
 // one never rejects the heartbeat); POST /sync/texts (the dates of the app's own sent parent texts, no names). MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 32;
+// Rev 33 (17 Dec 2026): health += backup {ok, at, lastOkAt, code}: the console's daily database backup. null = backups are off there. MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 33;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -239,6 +240,7 @@ export const ConsoleHealth = z.object({
   digest: opt(z.object({ at: Iso, outcome: z.enum(['done', 'failed']), code: Code.nullable() })),
   mail: opt(z.object({ ok: z.boolean(), at: Iso, code: z.enum(['auth', 'sender', 'other']).nullable(), since: Iso.nullable() })),
   update: opt(z.object({ ok: z.boolean(), at: Iso, code: z.enum(['swap-failed', 'rolled-back', 'broken', 'stage-failed']).nullable() })),
+  backup: opt(z.object({ ok: z.boolean(), at: Iso.nullable(), lastOkAt: Iso.nullable(), code: Code.nullable() })), // rev 33
 });
 export type ConsoleHealth = z.infer<typeof ConsoleHealth>;
 export const ClaimRequest = z.object({
