@@ -7,6 +7,7 @@ import type { PrayerRequest } from '../../core/entities/prayer';
 import type { Notice, NoticePushSub, NoticeKind, NoticeQuad } from '../../core/entities/notice';
 import type { Connection } from '../../core/entities/connection';
 import type { IdCheckEntry, IdCheckTick } from '../../core/entities/id-check';
+import type { QuadPin } from '../../core/entities/quad-pin';
 import type {
   ServiceSession,
   ServiceAttendance,
@@ -271,6 +272,22 @@ export interface IIdCheckRepository {
   attachArchived(name: string, leaderId: string, leaderName: string): Promise<number>;
   /** Gift picks only (spec 2026-12-08 §5.6-5.7): newest check with picks per leader. The one reader of content for a non-ticked viewer; it can never return a note. */
   giftPicks(leaderIds: string[]): Promise<Map<string, GiftPicks & { checkedOn: string }>>;
+}
+
+/** Quad leader PINs (0076), one per shared Junior/Senior login. */
+export interface IQuadPinRepository {
+  init(): Promise<void>;
+  find(userId: string): Promise<QuadPin | null>;
+  findAll(): Promise<QuadPin[]>;
+  /** A new PIN, or a replacement: unlocks and zeroes the count. */
+  set(userId: string, pinHash: string): Promise<void>;
+  clear(userId: string): Promise<void>;
+  /** Counts one try BEFORE the PIN is compared, atomically. null = locked, or no PIN: do not compare. */
+  countTry(userId: string): Promise<QuadPin | null>;
+  /** After a right PIN. Only while pinHash is still the stored one. */
+  clearTries(userId: string, pinHash: string): Promise<void>;
+  /** Compare and swap: false when the PIN was set again in between. */
+  change(userId: string, oldHash: string, newHash: string): Promise<boolean>;
 }
 
 export interface ILifegroupLeaderAttendanceRepository {
