@@ -124,9 +124,11 @@ describe('with the PIN open', () => {
     const at = '2026-12-01T00:00:00.000Z', r = s.c.repos;
     await r.serviceSessions.save({ id: randomUUID(), importId: null, sessionDate: '2026-12-04', sessionName: 'Friday', isRegular: true, isValid: true, totalAttendance: 9, sortOrder: 0, createdAt: at });
     for (const [who, tok, l, not] of [[jg, open, snr, snrNot], [sg, sgOpen, mine, unticked]] as const) {
-      const g = randomUUID();
-      await r.lifegroups.save({ id: g, fullName: `${l === snr ? 'Senior' : 'Junior'} Girls - Cross`, shortName: 'g', grade: null, gender: null, quad: null, createdAt: at } as any);
-      await r.lifegroupLeaderAttendance.saveMany([{ leaderId: l.id, lifegroupId: g, weekStart: '2026-11-28', attended: true }]);
+      for (const x of [l, not]) { // each on the roll of a group of its own
+        const g = randomUUID();
+        await r.lifegroups.save({ id: g, fullName: `${l === snr ? 'Senior' : 'Junior'} Girls - Cross ${x.id}`, shortName: 'g', grade: null, gender: null, quad: null, createdAt: at } as any);
+        await r.lifegroupLeaderAttendance.saveMany([{ leaderId: x.id, lifegroupId: g, weekStart: '2026-11-28', attended: true }]);
+      }
       const tick = (on: boolean) => s.call('PUT', '/id-checks/access', admin, { userId: who.id, leaderIds: [l.id], on });
       const ids = async (p: string) => (await s.call('GET', p, tok)).body.leaders.map((x: { id?: string; leaderId?: string }) => x.id ?? x.leaderId);
       await tick(true);
@@ -134,7 +136,7 @@ describe('with the PIN open', () => {
       expect(put.status).toBe(200);
       for (const p of ['/id-checks', '/id-checks/overview', '/id-checks/gifts', '/id-checks/lifegroups']) {
         expect(await ids(p), `${who.email} ${p}`).toContain(l.id);
-        expect(await ids(p), `${who.email} ${p}`).not.toContain(p.endsWith('lifegroups') ? snrNot.id : not.id); // Lifegroups lists the login's whole own quad
+        expect(await ids(p), `${who.email} ${p}`).not.toContain(not.id);
       }
       expect((await s.call('GET', `/id-checks/leaders/${l.id}`, tok)).status).toBe(200);
       expect((await s.call('GET', `/id-checks/leaders/${not.id}`, tok)).status).toBe(404);
