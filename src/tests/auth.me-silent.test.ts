@@ -42,12 +42,12 @@ describe('GET /auth/me silent check', () => {
   it('admin at 7 h silent -> one alert run of silent', async () => {
     const m = make();
     expect(await m.me('admin')).toMatchObject({ id: 'u1' });
-    expect(m.runs).toEqual([['silent']]);
+    expect(m.runs).toEqual([['silent', 'health']]);
   });
   it('oversight triggers it too', async () => {
     const m = make();
     await m.me('oversight');
-    expect(m.runs).toEqual([['silent']]);
+    expect(m.runs).toEqual([['silent', 'health']]);
   });
   it('not silent -> no alerts.run call', async () => {
     const m = make({ silentFor: 2 * H });

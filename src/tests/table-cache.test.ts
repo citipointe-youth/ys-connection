@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import postgres from 'postgres';
 import { PG_ARRAY_TYPES, parsePgArray, toPgArray } from '../repositories/supabase/pg-arrays';
 import { cachedTable } from '../repositories/supabase/table-cache';
+import { requestContext } from '../utils/request-context';
 
 describe('pg arrays', () => {
   it('round-trips the awkward values', () => {
@@ -14,6 +15,29 @@ describe('pg arrays', () => {
     expect(parsePgArray('{7,8,NULL}')).toEqual(['7', '8', null]);
   });
   it('undefined is refused, as postgres.js does', () => { expect(() => toPgArray([undefined])).toThrow('UNDEFINED_VALUE'); });
+});
+
+describe('cachedTable with a stand-in client', () => {
+  const fake = (v: string, rows: object[]) => {
+    const inRequest: boolean[] = []; let downloads = 0;
+    const sql = ((s: TemplateStringsArray | string) => {
+      if (typeof s === 'string') return s;
+      if (/as v from/.test(s.join(''))) return Promise.resolve([{ v }]);
+      if (/select \*/.test(s.join(''))) { downloads++; inRequest.push(requestContext.getStore() !== undefined); return Promise.resolve(rows); }
+      return '';
+    }) as never;
+    return { sql, inRequest, downloads: () => downloads };
+  };
+  it('the shared download is not one of the request\'s own queries, so that request timing out cannot cancel it for others', async () => {
+    const f = fake('1:5', [{ id: 1 }]);
+    await requestContext.run({ pendingQueries: new Set() } as never, () => cachedTable(f.sql, 'sample'));
+    expect(f.inRequest).toEqual([false]);
+  });
+  it('a download whose row count does not match the check is never kept', async () => {
+    const f = fake('2:5', [{ id: 1 }]);
+    await cachedTable(f.sql, 'sample'); await cachedTable(f.sql, 'sample');
+    expect(f.downloads()).toBe(2);
+  });
 });
 
 const url = process.env.LINK_TEST_DATABASE_URL;

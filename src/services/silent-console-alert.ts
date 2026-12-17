@@ -31,8 +31,8 @@ export function makeSilentKind(deps: { link: Pick<ILinkRepository, 'listConsoles
 }
 
 /** L8 T24: GET /auth/me by an admin or oversight login. At most once per 10 min per instance; the cheap pre-check first, then
- *  the silent run inside 3 s. Errors are swallowed and recorded by count only: `me` always answers. */
-export function makeSilentCheck(deps: { link: Pick<ILinkRepository, 'listConsoles'>; alerts: { run(now: Date, which: ['silent']): Promise<unknown> };
+ *  the silent run inside 3 s (with health: a PC that is off can't ask for its own late-backup push). Errors are swallowed and recorded by count only: `me` always answers. */
+export function makeSilentCheck(deps: { link: Pick<ILinkRepository, 'listConsoles'>; alerts: { run(now: Date, which: ['silent', 'health']): Promise<unknown> };
   errorLog: { record(r: { category: 'server'; code: string; route: string; count: number }): Promise<void> }; clock?: () => number }) {
   const clock = deps.clock ?? Date.now;
   let lastAt = -Infinity;
@@ -42,7 +42,7 @@ export function makeSilentCheck(deps: { link: Pick<ILinkRepository, 'listConsole
     if (now - lastAt < 10 * 60_000) return;
     lastAt = now;
     try {
-      await withTimeout((async () => { if (await silentSince(deps.link, new Date(now))) await deps.alerts.run(new Date(now), ['silent']); })(), 3_000);
+      await withTimeout((async () => { if (await silentSince(deps.link, new Date(now))) await deps.alerts.run(new Date(now), ['silent', 'health']); })(), 3_000);
     } catch {
       try { await deps.errorLog.record({ category: 'server', code: 'SILENT_CHECK_FAILED', route: 'auth/me', count: 1 }); } catch { /* me still answers */ }
     }
