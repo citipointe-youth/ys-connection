@@ -56,6 +56,18 @@ If you do not see **Lifegroup report**, your login does not send reports. Ask yo
 
 If a line says to do it in Elvanto, tell your admin.
 
-## 8. Change your password
+## 8. Quad leaders: Leaders Discipleship
+
+Your admin gives the quad leader a 4-digit PIN. Do not share it with the other leaders.
+
+1. Select **Connect** > **Quad leader login**.
+2. Type the PIN. Select **Open**.
+3. Select **Exit** when you finish. The page stays open on your phone until you do.
+
+To change the PIN, select **Change PIN** at the top of the page.
+
+Five wrong tries lock the PIN. If it locks, or you forget it, ask your admin for a new one.
+
+## 9. Change your password
 
 Select **More** > **Change password**. The login is shared, so ask your admin first. Then tell the other leaders the new password.
