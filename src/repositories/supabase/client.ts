@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { env } from '../../config/env';
+import { PG_ARRAY_TYPES } from './pg-arrays';
 import { requestContext, type CancellableQuery } from '../../utils/request-context';
 
 export type SqlClient = ReturnType<typeof postgres>;
@@ -49,6 +50,8 @@ function createRealClient(): SqlClient {
     // bigger pool — see the incident notes in CLAUDE.md.
     max: 2, // 7 Dec 2026: kept at 2 (not 1): a query on the outer client inside sql.begin would wait forever on max 1
     prepare: false,
+    fetch_types: false, // no pg_type download per connection; the array types are in pg-arrays.ts
+    types: PG_ARRAY_TYPES,
     // idle_timeout 30 s (W0 / I-1 fix 2, 5 Dec 2026): an idle backend held for 120 s pinned a Supavisor session slot
     // through a whole burst (the consent hub's 5 s polls across instances), so the pool refused new connections.
     // Trade-off: a warm instance reconnects more often (a fresh TCP+TLS to the pooler after 30 s idle); session

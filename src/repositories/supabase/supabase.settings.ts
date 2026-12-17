@@ -1,4 +1,5 @@
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import { toIso } from './client';
 import type {
   ISettingsRepository,
@@ -75,12 +76,12 @@ export class SupabaseSettingsRepository implements ISettingsRepository {
   }
 
   async findById(id: string): Promise<AppSettings | null> {
-    const rows = await this.sql`select * from app_settings where id = ${id}`;
+    const rows = (await cachedTable(this.sql, 'app_settings')).filter((r) => r.id === id);
     return rows[0] ? toAppSettings(rows[0]) : null;
   }
 
   async findAll(): Promise<AppSettings[]> {
-    const rows = await this.sql`select * from app_settings where id = ${SETTINGS_ID}`;
+    const rows = (await cachedTable(this.sql, 'app_settings')).filter((r) => r.id === SETTINGS_ID);
     return rows.map(toAppSettings);
   }
 
@@ -93,7 +94,7 @@ export class SupabaseSettingsRepository implements ISettingsRepository {
     // the 2026-07-05 503 incident (see CLAUDE.md). Only fall through to an insert of the
     // defaults if the row is genuinely missing (first-ever call), staying race-safe via
     // on-conflict for concurrent cold starts.
-    const existing = await this.sql`select * from app_settings where id = ${SETTINGS_ID}`;
+    const existing = (await cachedTable(this.sql, 'app_settings')).filter((r) => r.id === SETTINGS_ID);
     if (existing[0]) return toAppSettings(existing[0]);
 
     const now = new Date().toISOString();

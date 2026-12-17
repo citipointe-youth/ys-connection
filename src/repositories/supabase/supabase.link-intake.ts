@@ -2,6 +2,7 @@
 // field-crypto (AAD 'link_intake_rows.detail:<mode>:<date>:<key>'); one blob covers the phones, the DOB and the step keys.
 // A detail that will not decrypt reads as unreadable (logged with the row key only), never failing the whole read.
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import { toIso } from './client';
 import { chunk } from './bulk';
 import { maybeDecrypt, maybeEncrypt } from '../../utils/field-crypto';
@@ -63,8 +64,8 @@ export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
   }
 
   async dates(mode?: IntakeMode) {
-    const s = this.sql;
-    return (await s`select * from link_intake_dates ${mode ? s`where mode = ${mode}` : s``} order by date desc, mode`).map(toDate);
+    const rows = await cachedTable(this.sql, 'link_intake_dates', this.sql`order by date desc, mode`);
+    return rows.filter((r) => !mode || r.mode === mode).map(toDate);
   }
 
   async rows(mode: IntakeMode, date?: string) {

@@ -1,4 +1,5 @@
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import { toIso } from './client';
 import type { ILeaderRepository } from '../interfaces/entity-repositories';
 import type { Leader } from '../../core/entities/leader';
@@ -32,7 +33,7 @@ export class SupabaseLeaderRepository implements ILeaderRepository {
   }
 
   async findAll(): Promise<Leader[]> {
-    const rows = await this.sql`select * from leaders order by full_name`;
+    const rows = await cachedTable(this.sql, 'leaders', this.sql`order by full_name`);
     return rows.map(toLeader);
   }
 
@@ -42,8 +43,8 @@ export class SupabaseLeaderRepository implements ILeaderRepository {
   }
 
   async findActive(): Promise<Leader[]> {
-    const rows = await this.sql`select * from leaders where active = true order by full_name`;
-    return rows.map(toLeader);
+    const rows = await cachedTable(this.sql, 'leaders', this.sql`order by full_name`);
+    return rows.filter((r) => r.active === true).map(toLeader);
   }
 
   async save(leader: Leader): Promise<Leader> {

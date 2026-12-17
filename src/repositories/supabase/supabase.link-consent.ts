@@ -2,6 +2,7 @@
 // (names, consent dates) are a TEXT column encrypted with FIELD_ENCRYPTION_KEY (AAD link_consent_lookup.rows:<request_id>),
 // never jsonb. Answers are kept 24 h. The one log line names a request id, never a value.
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import { toIso } from './client';
 import { maybeEncrypt, maybeDecrypt } from '../../utils/field-crypto';
 import type { ConsentLookupStored, ConsentSnapshotStored } from '../interfaces/link.repository';
@@ -45,7 +46,7 @@ export async function putConsentSnapshot(sql: SqlClient, r: ConsentSnapshotStore
   return got.length > 0;
 }
 export async function readConsentSnapshots(sql: SqlClient): Promise<ConsentSnapshotStored[]> {
-  return (await sql`select * from link_consent_snapshot`).map((r) => {
+  return (await cachedTable(sql, 'link_consent_snapshot')).map((r) => {
     try { return { kind: r.kind, total: r.total ?? null, rows: JSON.parse(maybeDecrypt(r.rows, snapAad(r.kind)) ?? '[]'), takenAt: toIso(r.taken_at) }; }
     catch { logger.warn('consent snapshot unreadable', { kind: r.kind }); return { kind: r.kind, total: null, rows: [], takenAt: toIso(r.taken_at), unreadable: true as const }; }
   });
