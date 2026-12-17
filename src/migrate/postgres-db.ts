@@ -1,3 +1,4 @@
+import { dbSsl } from '../utils/db-ssl';
 import postgres from 'postgres';
 import type { MigrationDb } from './runner';
 
@@ -6,7 +7,7 @@ const LOCK_KEY = 7201010001; // fixed bigint: only one build migrates at a time
 export function postgresMigrationDb(url: string): MigrationDb {
   // Session pooler (port 5432) is required for the session-level advisory lock.
   // statement_timeout 0 / lock_timeout 60s are set as session statements in lock() (startup params are unreliable through the pooler).
-  const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
+  const sql = postgres(url, { max: 1, prepare: false, ssl: dbSsl(url), onnotice: () => {} });
   return {
     async lock() {
       await sql`set statement_timeout = 0`; // the role default (15 s) must not cut a long data migration

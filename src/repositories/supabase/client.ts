@@ -1,6 +1,7 @@
 import postgres from 'postgres';
 import { env } from '../../config/env';
 import { PG_ARRAY_TYPES } from './pg-arrays';
+import { dbSsl } from '../../utils/db-ssl';
 import { requestContext, type CancellableQuery } from '../../utils/request-context';
 
 export type SqlClient = ReturnType<typeof postgres>;
@@ -50,6 +51,7 @@ function createRealClient(): SqlClient {
     // bigger pool — see the incident notes in CLAUDE.md.
     max: 2, // 7 Dec 2026: kept at 2 (not 1): a query on the outer client inside sql.begin would wait forever on max 1
     prepare: false,
+    ssl: dbSsl(env.DATABASE_URL),
     fetch_types: false, // no pg_type download per connection; the array types are in pg-arrays.ts
     types: PG_ARRAY_TYPES,
     // idle_timeout 30 s (W0 / I-1 fix 2, 5 Dec 2026): an idle backend held for 120 s pinned a Supavisor session slot
