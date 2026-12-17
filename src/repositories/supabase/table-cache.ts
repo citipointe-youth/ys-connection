@@ -1,4 +1,5 @@
 import type { SqlClient } from './client';
+import { requestContext } from '../../utils/request-context';
 
 // Egress (Dec 2026): a whole-table read asks "has anything changed?" first and downloads the table only when the answer
 // differs from the copy this instance already holds. The fingerprint covers every row version (ctid + xmin), so ANY writer
@@ -35,8 +36,9 @@ export async function cachedTable(sql: SqlClient, table: string, order = sql``):
     const { held, loading } = s;
     p = (async () => {
       try {
-        const rows = [...(await sql`select * from ${sql(table)} ${order}`)] as Row[];
-        held.set(table, { v, rows });
+        // Outside the request's context: a request that times out cancels its own queries, and others may be waiting on this one.
+        const rows = await requestContext.exit(async () => [...(await sql`select * from ${sql(table)} ${order}`)] as Row[]);
+        if (String(v).startsWith(`${rows.length}:`)) held.set(table, { v, rows }); // keep only a download that matches its own count
         return rows;
       } finally { loading.delete(key); }
     })();

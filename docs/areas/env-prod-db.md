@@ -67,6 +67,6 @@ The 2026-07 production incident (every endpoint 503'ing together) had two causes
 
 ## Egress: whole-table reads check first (17 Dec 2026)
 
-- **`cachedTable(sql, table, order?)`** (`src/repositories/supabase/table-cache.ts`) is how a repo reads a whole table. It asks for a fingerprint (about 100 bytes) and downloads the rows only when the table changed since this instance last read it. Any writer changes the fingerprint, so it is as fresh as `select *`. Use it for a new `findAll` on a table that is read often and changes seldom; keep plain SQL for filtered reads. One `order` per table.
+- **`cachedTable(sql, table, order?)`** (`src/repositories/supabase/table-cache.ts`) is how a repo reads a whole table. It asks for a fingerprint (about 100 bytes) and downloads the rows only when the table changed since this instance last read it. Any writer changes the fingerprint, so it is as fresh as `select *`. Use it for a new `findAll` on a table that is read often and changes seldom; keep plain SQL for filtered reads. One `order` per table. A column added by hand does not change the fingerprint; a normal release is safe, because the migration runs before the new code starts.
 - **Array columns:** the client runs with `fetch_types: false`, so postgres.js knows only the array types listed in `pg-arrays.ts` (text, uuid, int4). **A migration that adds an array column of another type must add a line there**; `table-cache.test.ts` compares the real schema with the list on CI.
 - Baseline, before and after: spec `docs/superpowers/specs/2026-12-17-egress-design.md`.
