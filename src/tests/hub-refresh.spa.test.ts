@@ -46,19 +46,19 @@ describe('Refresh waits for the console (F5)', () => {
   it('an unreadable date (null) never holds it open', async () => {
     expect((await load({ dateAt: null })).I.hubAsk).toBe(0);
   });
-  it('gives up at 120s with "Console didn\'t answer", keeps old data, button usable again', async () => {
-    const r = await load({ askAgo: 121e3, dateAt: Date.now() - 864e5 });
+  it('gives up at 180s with "Console didn\'t answer", keeps old data, button usable again', async () => {
+    const r = await load({ askAgo: 181e3, dateAt: Date.now() - 864e5 });
     expect(r.I.hubAsk).toBe(0);
     expect(r.I.hubMsg).toBe("Console didn't answer");
     expect(r.I.hub.lists['intake|' + D]).toBeTruthy();
   });
-  it('4e: waits 120 s per date asked, so two dates are still open at 121 s and give up after 240 s', async () => {
+  it('4e: waits 180 s per date asked, so two dates are still open at 181 s and give up after 360 s', async () => {
     const two = ['intake|' + D, 'consent|' + D];
-    expect((await load({ askAgo: 121e3, dates: two, dateAt: Date.now() - 864e5 })).I.hubAsk).not.toBe(0);
-    expect((await load({ askAgo: 241e3, dates: two, dateAt: Date.now() - 864e5 })).I.hubMsg).toBe("Console didn't answer");
+    expect((await load({ askAgo: 181e3, dates: two, dateAt: Date.now() - 864e5 })).I.hubAsk).not.toBe(0);
+    expect((await load({ askAgo: 361e3, dates: two, dateAt: Date.now() - 864e5 })).I.hubMsg).toBe("Console didn't answer");
   });
-  it('still waiting at 119s', async () => {
-    expect((await load({ askAgo: 119e3, dateAt: Date.now() - 864e5 })).I.hubAsk).not.toBe(0);
+  it('still waiting at 179s', async () => {
+    expect((await load({ askAgo: 179e3, dateAt: Date.now() - 864e5 })).I.hubAsk).not.toBe(0);
   });
 });
 

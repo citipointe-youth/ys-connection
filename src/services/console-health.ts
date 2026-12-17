@@ -56,7 +56,7 @@ export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
   const b = h.backup, last = b ? ok(b.lastOkAt) : null;
   if (b && (last !== null ? t - last > BACKUP_STALE_MS : b.lastOkAt === null && b.ok === false)) { // never one good copy, and the last try failed
     codes['console-backup-late'] = true;
-    keys.backup = `backup:${b.lastOkAt ?? 'never'}`;
+    keys.backup = `backup:${b.lastOkAt ?? `never:${(b.at ?? '').slice(0, 10)}`}`; // dated: a later "never" (a moved PC) still pushes
   }
   return { codes, keys };
 }

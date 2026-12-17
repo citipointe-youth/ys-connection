@@ -21,7 +21,9 @@ export function makeHealthKind(deps: { link: Pick<ILinkRepository, 'listConsoles
       if (codes['console-mail-failed'] && keys.mail) items.push(item(keys.mail, 'Console email is failing', `Alert emails from the church PC are not arriving. ${OPEN}`));
       if (codes['console-friday-failed'] && keys.friday) items.push(item(keys.friday, 'Friday run failed', `This week's Friday run failed. ${OPEN}`));
       if (codes['console-friday-missing'] && keys.fridayMissing) items.push(item(keys.fridayMissing, 'No Friday run this week', `The church PC is on but the Friday run didn't happen. ${OPEN}`));
-      if (codes['console-backup-late'] && keys.backup) items.push(item(keys.backup, 'Database backups have stopped', `No good backup for over 2 days. ${OPEN}`));
+      if (codes['console-backup-late'] && keys.backup) items.push(keys.backup.startsWith('backup:never')
+        ? item(keys.backup, 'No database backup yet', `The last try failed. ${OPEN}`)
+        : item(keys.backup, 'Database backups have stopped', `No good backup for over 2 days. ${OPEN}`));
       return { skipped: null, items };
     },
   };

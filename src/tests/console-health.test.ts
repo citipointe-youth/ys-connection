@@ -71,7 +71,7 @@ describe('consoleHealthFlags', () => {
     expect(consoleHealthFlags(b(old), NOW)).toEqual({ codes: only('console-backup-late'), keys: { backup: `backup:${old}` } });
     expect(consoleHealthFlags({ ...b(old), lastSeenAt: ago(9 * D) }, NOW).codes).toEqual(only('console-backup-late'));
     expect(consoleHealthFlags(b(ago(50 * H), false), NOW).codes).toEqual(none); // one failed try is the console's own email
-    expect(consoleHealthFlags(b(null, false), NOW)).toEqual({ codes: only('console-backup-late'), keys: { backup: 'backup:never' } });
+    expect(consoleHealthFlags(b(null, false), NOW)).toEqual({ codes: only('console-backup-late'), keys: { backup: `backup:never:${ago(H).slice(0, 10)}` } });
     expect(consoleHealthFlags(b(null), NOW).codes).toEqual(none); // just switched on
     expect(consoleHealthFlags(b(ahead(2 * D)), NOW).codes).toEqual(none);
     expect(consoleHealthFlags(con({ backup: null }), NOW).codes).toEqual(none);

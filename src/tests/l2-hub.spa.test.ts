@@ -245,7 +245,7 @@ describe('L2-SPA T10 Refresh scope and retry', () => {
     vi.setSystemTime(T0 + 70e3); await F._hubLoad(true);
     expect(asks(calls)).toEqual(['intake|' + D, 'intake|' + D]);
     expect(I.hubMsg).toBe('');
-    vi.setSystemTime(T0 + 121e3); await F._hubLoad(true);
+    vi.setSystemTime(T0 + 181e3); await F._hubLoad(true);
     expect(asks(calls)).toHaveLength(2);
     expect(I.hubMsg).toBe("Console didn't answer");
   });

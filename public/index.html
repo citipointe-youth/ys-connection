@@ -17387,7 +17387,7 @@ async function _hubLoad(quiet) {
       I.hubRetry = true;
       for (const k of I.hubAskDates || []) { const l = I.hub.lists[k], [m, d] = k.split('|'); if (!(l && Date.parse(l.takenAt) >= I.hubAsk)) API.post('/link/intake/refresh', { mode: m, date: d }).catch(() => null); }
     }
-    if (I.hubAsk && I.hubRetry && Date.now() - I.hubAsk > 120e3 * Math.max(1, (I.hubAskDates || []).length)) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; } // 4e: 120 s per date asked, only after the retry
+    if (I.hubAsk && I.hubRetry && Date.now() - I.hubAsk > 180e3 * Math.max(1, (I.hubAskDates || []).length)) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; } // 4e: 180 s per date asked (up to 60 s before an idle console asks), only after the retry
     I.err = null;
     _ikFixRestore(); // S-1: once per intake state (the old Tidy up screens ran it)
     if (!_hubSnapApply(snap) && (!quiet || !I.lkPre)) _ikLkWarm(_ikSt()); // ponytail: an older console warms page 1 only (25 forms); rev 19 has them all
@@ -20184,7 +20184,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v225';
+const BUILD = 'ysc-v226';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
