@@ -4,5 +4,5 @@ Branch `feat/quad-leader-name`, from master `51386d79` (the quad leader PIN, shi
 
 - [x] Quad leader name: set by the admin beside the PIN; in the bar, on the Accounts row, author of new entries
 - [x] A leader ticked for a quad login shows and works on every Leaders Discipleship tab, whatever their quad
-- [ ] Review, screenshots, CI on real Postgres
+- [x] Review (one Opus reviewer), screenshots, CI on real Postgres
 - [ ] Ship, live checks
