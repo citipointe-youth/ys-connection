@@ -703,6 +703,7 @@
  },
  "BL2": [
   "DELETE /accounts/users/:id",
+  "DELETE /accounts/users/:id/pin",
   "DELETE /admin/errors",
   "DELETE /admin/errors/:id",
   "DELETE /admin/unsent/:id",
@@ -765,6 +766,7 @@
   "GET /id-checks/leaders/:id",
   "GET /id-checks/lifegroups",
   "GET /id-checks/overview",
+  "GET /id-checks/pin",
   "GET /import/history",
   "GET /intake/new-people",
   "GET /intake/new-people/:id",
@@ -863,6 +865,7 @@
   "POST /connections/allocations/import",
   "POST /id-checks/archived/attach",
   "POST /id-checks/archived/delete",
+  "POST /id-checks/pin/open",
   "POST /import/csv",
   "POST /import/group-csv",
   "POST /intake/new-people",
@@ -902,8 +905,10 @@
   "POST /sync/reconcile/latest",
   "POST /sync/result",
   "POST /sync/texts",
+  "PUT /accounts/users/:id/pin",
   "PUT /id-checks/access",
-  "PUT /id-checks/entries/:id"
+  "PUT /id-checks/entries/:id",
+  "PUT /id-checks/pin"
  ],
  "BL3": {
   "connectionAudit": true,

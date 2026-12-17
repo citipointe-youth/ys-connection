@@ -33,7 +33,7 @@ export function buildRoutes(services: Services): Route[] {
   const leader = makeLeaderController({ leader: services.leader });
   const prayer = makePrayerController({ prayer: services.prayer });
   const notice = makeNoticeController({ notice: services.notice });
-  const idCheck = makeIdCheckController({ idCheck: services.idCheck });
+  const idCheck = makeIdCheckController({ idCheck: services.idCheck, quadPin: services.quadPin, auth: services.auth });
   const newYouth = makeNewYouthController({ newYouth: services.newYouth });
   const newPerson = makeNewPersonController({ newPeople: services.newPeople });
   const connection = makeConnectionController({ connection: services.connection });
@@ -163,6 +163,9 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/id-checks/archived',         auth: true, handler: (r) => idCheck.archived(r) },
     { method: 'POST',   path: '/id-checks/archived/delete',  auth: true, scope: role('idcheck:assign'), handler: (r) => idCheck.archivedDelete(r) },
     { method: 'POST',   path: '/id-checks/archived/attach',  auth: true, scope: role('idcheck:assign'), handler: (r) => idCheck.archivedAttach(r) },
+    { method: 'GET',    path: '/id-checks/pin',              auth: true, handler: (r) => idCheck.pinStatus(r) },
+    { method: 'POST',   path: '/id-checks/pin/open',         auth: true, scope: svc('own shared login, PIN checked (quad-pin.service)'), handler: (r) => idCheck.pinOpen(r) },
+    { method: 'PUT',    path: '/id-checks/pin',              auth: true, scope: svc('own shared login, PIN checked (quad-pin.service)'), handler: (r) => idCheck.pinChange(r) },
     { method: 'GET',    path: '/id-checks/leaders/:id',      auth: true, handler: (r) => idCheck.leader(r) },
     { method: 'PUT',    path: '/id-checks/entries/:id',      auth: true, scope: svc('tick-only (seenLeader)'), handler: (r) => idCheck.upsert(r) },
     { method: 'DELETE', path: '/id-checks/entries/:id',      auth: true, scope: svc('tick-only (seenLeader)'), handler: (r) => idCheck.remove(r) },
@@ -217,6 +220,8 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'POST',   path: '/accounts/users/password',      auth: true, scope: svc('AD-?5: oversight resets quad logins (account.mayResetPassword)'), handler: (r) => account.setPassword(r) },
     { method: 'POST',   path: '/accounts/me/password',         auth: true, allowMustChangePassword: true, scope: svc('own account; a quad login only while it must change it'), handler: (r) => account.changeOwnPassword(r) },
     { method: 'PATCH',  path: '/accounts/users/:id/status',    auth: true, scope: role('admin:manage'), handler: (r) => account.toggleStatus(r) },
+    { method: 'PUT',    path: '/accounts/users/:id/pin',       auth: true, scope: role('admin:manage'), handler: (r) => idCheck.pinSet(r) },
+    { method: 'DELETE', path: '/accounts/users/:id/pin',       auth: true, scope: role('admin:manage'), handler: (r) => idCheck.pinClear(r) },
     { method: 'DELETE', path: '/accounts/users/:id',           auth: true, scope: role('admin:manage'), handler: (r) => account.remove(r) },
     { method: 'POST',   path: '/accounts/users/:id/preview',   auth: true, scope: role('admin:manage'), handler: (r) => account.preview(r) },
     { method: 'POST',   path: '/accounts/cohort-layout/preview', auth: true, scope: role('admin:manage'), handler: (r) => account.planCohortLayout(r) },

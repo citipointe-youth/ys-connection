@@ -2,7 +2,7 @@
 // answers 404 the same way, so the API never confirms who has records. Notes never go to any log (a privacy test pins
 // this file), and validation issues are rewritten so they never carry a submitted value.
 import { z } from 'zod';
-import { assertCan, assignedQuadsByLeader, can, canSeeIdChecks, inScope, isIdCheckTickTarget, isQuadOversight, leaderQuads, type StructureScope } from './access-control';
+import { assertCan, assignedQuadsByLeader, can, canSeeIdChecks, cohortScoped, inScope, isIdCheckTickTarget, leaderQuads, type StructureScope } from './access-control';
 import { buildLeaderLifegroups, LgQuery, type LgReply } from './leader-lifegroups';
 import { computeTerms, inRange, saturdayOf, type Terms } from './terms';
 import { dueOn, statusOf, sortRows, type IdCheckStatus } from './id-check-rhythm';
@@ -16,7 +16,7 @@ import type { IdCheckEntry, IdCheckTick } from '../core/entities/id-check';
 import type { Leader } from '../core/entities/leader';
 import type { Actor } from '../core/entities/user';
 import type { Quad } from '../core/types/enums';
-import { BadRequestError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
+import { AppError, BadRequestError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((v) => { const t = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; });
@@ -82,7 +82,7 @@ export interface IdCheckService {
   leader(a: Actor, leaderId: string): Promise<{ leader: { id: string; name: string }; entries: (IdCheckEntry & { mine: boolean })[] }>;
   upsert(a: Actor, id: string, body: unknown): Promise<{ updatedAt: string; finished: boolean }>;
   remove(a: Actor, id: string): Promise<void>;
-  grid(a: Actor): Promise<{ rows: IdCheckGridRow[]; columns: { id: string; name: string; role: string }[]; ticks: IdCheckTick[] }>;
+  grid(a: Actor): Promise<{ rows: IdCheckGridRow[]; columns: { id: string; name: string; role: string; quad: string | null }[]; ticks: IdCheckTick[] }>;
   setAccess(a: Actor, body: unknown): Promise<void>;
   archived(a: Actor): Promise<{ name: string; count: number; lastOn: string }[]>;
   archivedDelete(a: Actor, body: unknown): Promise<{ deleted: number }>;
@@ -101,10 +101,12 @@ export function makeIdCheckService(deps: {
   const now = deps.now ?? (() => new Date());
   const notFound = () => new NotFoundError('Leader not found');
 
-  // Off by default: every route answers 404 (ModuleDisabledError) and stored entries are kept.
-  async function assertOn() {
+  // Off by default: every route answers 404 (ModuleDisabledError) and stored entries are kept. Then the quad leader PIN: a shared
+  // Junior/Senior login gets its own code, so the app asks for the PIN instead of showing a refusal.
+  async function assertOn(a: Actor) {
     const cfg = (await deps.settings.getSettings()).ministryConfig;
     if (cfg.modules.idChecks !== 'on') throw new ModuleDisabledError('ID Checks');
+    if (a.role === 'quad' && !can(a, 'idcheck:use')) throw new AppError('PIN_REQUIRED', 'Enter the quad leader PIN.', 403);
     return cfg;
   }
   /** Active leader or null: a deactivated leader is treated as not found everywhere (known limit, spec §7.1). */
@@ -140,12 +142,12 @@ export function makeIdCheckService(deps: {
     ({ id: l.id, gender: l.gender, grades: [...new Set([...(g.get(l.id) ?? []), ...l.grades])].sort((x, y) => x - y), assigned: as.get(l.id) });
   /** Student leader accounts: the quad an admin gave each one adds that leader to the quad's lists (grades alone would never place a student). */
   const assignedQuads = async () => assignedQuadsByLeader(await deps.users.findAll());
-  /** T11 (Thomas 10 Dec): a quad oversight login lists only the leaders ticked for it; null = no tick limit (admin, all-quad oversight). */
+  /** T11 (Thomas 10 Dec): a quad login (quad oversight, or a shared login with the PIN open) lists only the leaders ticked for it; null = no tick limit (admin, all-quad oversight). */
   async function tickLimit(a: Actor): Promise<Set<string> | null> {
-    if (!isQuadOversight(a)) return null;
+    if (!cohortScoped(a)) return null;
     return new Set((await repo.ticks()).filter((t) => t.userId === a.id).map((t) => t.leaderId));
   }
-  /** Active leaders in the caller's scope (and, for quad oversight, ticked for it), each with its working grades. Scope first, then anything else. */
+  /** Active leaders in the caller's scope (and, for a quad login, ticked for it), each with its working grades. Scope first, then anything else. */
   async function scopedActive(a: Actor, cfg: { structure: StructureScope }) {
     const [g, only, as] = await Promise.all([gradesByLeader(), tickLimit(a), assignedQuads()]);
     return (await leaders.findActive()).map((l) => ({ l, w: withGrades(l, g, as) }))
@@ -164,7 +166,7 @@ export function makeIdCheckService(deps: {
 
   return {
     async list(a) {
-      const cfg = await assertOn();
+      const cfg = await assertOn(a);
       assertCan(a, 'idcheck:use');
       const { today, rhythm, row } = rhythmFor(cfg);
       const ticked = new Set((await repo.ticks()).filter((t) => t.userId === a.id).map((t) => t.leaderId));
@@ -181,7 +183,7 @@ export function makeIdCheckService(deps: {
     },
 
     async overview(a) {
-      const cfg = await assertOn();
+      const cfg = await assertOn(a);
       assertCan(a, 'idcheck:use');
       const { today, rhythm, row } = rhythmFor(cfg);
       const active = await scopedActive(a, cfg);
@@ -198,14 +200,14 @@ export function makeIdCheckService(deps: {
     },
 
     async leader(a, leaderId) {
-      await assertOn();
+      await assertOn(a);
       const l = await seenLeader(a, leaderId);
       const entries = (await repo.listByLeader(l.id)).map((e) => ({ ...e, mine: e.authorId === a.id }));
       return { leader: { id: l.id, name: l.fullName }, entries };
     },
 
     async upsert(a, rawId, body) {
-      await assertOn();
+      await assertOn(a);
       const id = parse(IdSchema, rawId);
       const d = parse(UpsertSchema, body);
       const l = await seenLeader(a, d.leaderId);
@@ -222,7 +224,7 @@ export function makeIdCheckService(deps: {
     },
 
     async remove(a, rawId) {
-      await assertOn();
+      await assertOn(a);
       const id = parse(IdSchema, rawId);
       const e = await repo.findEntry(id);
       const l = e?.leaderId ? await activeLeader(e.leaderId) : null;
@@ -233,7 +235,7 @@ export function makeIdCheckService(deps: {
     },
 
     async grid(a) {
-      await assertOn();
+      await assertOn(a);
       assertCan(a, 'idcheck:assign');
       const [active, users, grades, ticks] = await Promise.all([leaders.findActive(), deps.users.findAll(), gradesByLeader(), repo.ticks()]);
       const gOrder = (g: string | null) => (g === 'female' ? 0 : g === 'male' ? 1 : 2);
@@ -242,37 +244,37 @@ export function makeIdCheckService(deps: {
         .map((l) => ({ id: l.id, name: l.fullName, gender: l.gender, grades: grades.get(l.id) ?? [] }))
         .sort((x, y) => gOrder(x.gender) - gOrder(y.gender) || low(x.id) - low(y.id) || x.name.localeCompare(y.name));
       const columns = users.filter(isIdCheckTickTarget)
-        .map((u) => ({ id: u.id, name: u.displayName, role: u.role }))
+        .map((u) => ({ id: u.id, name: u.displayName, role: u.role, quad: u.quad ?? null }))
         .sort((x, y) => x.name.localeCompare(y.name));
       const rowIds = new Set(rows.map((r) => r.id)), colIds = new Set(columns.map((c) => c.id));
       return { rows, columns, ticks: ticks.filter((t) => rowIds.has(t.leaderId) && colIds.has(t.userId)) };
     },
 
     async setAccess(a, body) {
-      await assertOn();
+      await assertOn(a);
       assertCan(a, 'idcheck:assign');
       const d = parse(AccessSchema, body);
       const u = await deps.users.findById(d.userId);
-      if (!u || !isIdCheckTickTarget(u)) throw new BadRequestError('Pick an active oversight or admin account.');
+      if (!u || !isIdCheckTickTarget(u)) throw new BadRequestError('Pick an active oversight, admin or Junior/Senior account.');
       const active = new Set((await leaders.findActive()).map((l) => l.id));
       if (d.leaderIds.some((id) => !active.has(id))) throw new BadRequestError('Pick active leaders only.');
       await repo.setTicks(d.userId, [...new Set(d.leaderIds)], d.on);
     },
 
     async archived(a) {
-      await assertOn();
+      await assertOn(a);
       assertCan(a, 'idcheck:assign');
       return (await repo.archivedGroups()).map((g) => ({ name: g.name, count: g.count, lastOn: g.lastOn }));
     },
 
     async archivedDelete(a, body) {
-      await assertOn();
+      await assertOn(a);
       assertCan(a, 'idcheck:assign');
       return { deleted: await repo.deleteArchived(parse(NameSchema, body).name) };
     },
 
     async archivedAttach(a, body) {
-      await assertOn();
+      await assertOn(a);
       assertCan(a, 'idcheck:assign');
       const d = parse(AttachSchema, body);
       const l = await activeLeader(d.leaderId);
@@ -285,7 +287,7 @@ export function makeIdCheckService(deps: {
      * then decrypt: giftPicks only ever sees ids from scopedActive. No tickedFor/seenLeader here; the repo type cannot carry a note.
      */
     async gifts(a) {
-      const cfg = await assertOn();
+      const cfg = await assertOn(a);
       assertCan(a, 'idcheck:use');
       const ids = (await scopedActive(a, cfg)).map(({ l }) => l.id);
       const picks = await repo.giftPicks(ids);
@@ -298,11 +300,11 @@ export function makeIdCheckService(deps: {
     },
 
     async lifegroups(a, rawQ) {
-      const cfg = await assertOn();
+      const cfg = await assertOn(a);
       assertCan(a, 'idcheck:use');
       const q = parse(LgQuery, rawQ ?? {}) as z.infer<typeof LgQuery>; // defaults applied (parse's T is the input type)
       const viewerQuad = a.quad ?? null;
-      const Q: Quad | null = isQuadOversight(a) ? viewerQuad : q.group === 'all' ? null : q.group; // quad oversight: its own quad, the param is ignored
+      const Q: Quad | null = cohortScoped(a) ? viewerQuad : q.group === 'all' ? null : q.group; // a quad login: its own quad, the param is ignored
       const [allRows, lifegroups, active, settings, sess, lgWeeks, grades, allow, as] = await Promise.all([
         deps.lifegroupLeaderAttendance.findAll(), deps.lifegroups.findAll(), leaders.findActive(), deps.settings.getSettings(),
         deps.sessions.findAll(), deps.lifegroupWeeks.findAll(), gradesByLeader(), tickLimit(a), assignedQuads(),

@@ -139,6 +139,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Action>> = {
 export const isDoor = (a: { role: string }): boolean => a.role === 'checkin';
 export function can(actor: Actor, action: Action): boolean {
   if (action === 'import:run' && isQuadOversight(actor)) return false;
+  if (action === 'idcheck:use' && actor.role === 'quad') return !!actor.pinOpen && !!actor.quad; // Leaders Discipleship, behind the quad leader PIN
   return ROLE_PERMISSIONS[actor.role]?.has(action) ?? false;
 }
 
@@ -182,14 +183,14 @@ export function quadOversightLogins<U extends { role: UserRole; quad?: string | 
 }
 
 /** ID Checks (spec 2026-10-30 §7.4): the role must allow it AND the caller must be ticked. No admin short-cut;
- *  a tick held by an account that is no longer oversight/admin is inert. */
+ *  a tick held by an account that may not use it (e.g. a shared login with no open PIN) is inert. */
 export function canSeeIdChecks(actor: Actor, tickedUserIds: Set<string>): boolean {
   return can(actor, 'idcheck:use') && tickedUserIds.has(actor.id);
 }
 
-/** Who a tick may name: an active oversight or admin account. */
-export function isIdCheckTickTarget(u: { role: UserRole; status: string }): boolean {
-  return u.status === 'active' && (u.role === 'oversight' || u.role === 'admin');
+/** Who a tick may name: an active oversight or admin account, or a shared Junior/Senior login (its quad leader reads behind the PIN). */
+export function isIdCheckTickTarget(u: RoleQuad & { status: string }): boolean {
+  return u.status === 'active' && (u.role === 'oversight' || u.role === 'admin' || (u.role === 'quad' && !!u.quad));
 }
 
 /** L1: a junior leader receives only newp_assign and newp_follow (a new person given to them); notice:alerts holders any kind.

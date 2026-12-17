@@ -24,7 +24,7 @@ import {
   InMemoryConnectionAuditRepository,
   InMemoryBusRepository,
   InMemoryLinkRepository,
-  InMemoryErrorLogRepository, InMemoryUnsentRepository, InMemoryIdCheckRepository,
+  InMemoryErrorLogRepository, InMemoryUnsentRepository, InMemoryIdCheckRepository, InMemoryQuadPinRepository,
 } from './repositories/in-memory';
 import {
   SupabaseUserRepository,
@@ -49,7 +49,7 @@ import {
   SupabaseConnectionAuditRepository,
   SupabaseBusRepository,
   SupabaseLinkRepository,
-  SupabaseErrorLogRepository, SupabaseUnsentRepository, SupabaseIdCheckRepository,
+  SupabaseErrorLogRepository, SupabaseUnsentRepository, SupabaseIdCheckRepository, SupabaseQuadPinRepository,
   getSqlClient,
 } from './repositories/supabase/index';
 
@@ -72,7 +72,7 @@ import type {
   IAuditRepository,
   IConnectionAuditRepository,
   IBusRepository,
-  IIdCheckRepository,
+  IIdCheckRepository, IQuadPinRepository,
 } from './repositories/interfaces';
 import type { ILinkRepository } from './repositories/interfaces/link.repository';
 import type { IErrorLogRepository } from './repositories/interfaces/error-log.repository';
@@ -92,6 +92,7 @@ import { makeSilentKind, makeSilentCheck } from './services/silent-console-alert
 import { makeHealthKind } from './services/health-alert';
 import { makeLifegroupKind } from './services/lifegroup-reminder';
 import { makeIdCheckService, type IdCheckService } from './services/id-check.service';
+import { makeQuadPinService, type QuadPinService } from './services/quad-pin.service';
 import { makeConnectionService, type ConnectionService } from './services/connection.service';
 import { makeFollowupService, type FollowupService } from './services/followup.service';
 import { makeOverviewService, type OverviewService } from './services/overview.service';
@@ -166,6 +167,7 @@ export interface Services {
   notice: NoticeService;
   /** ID Checks (spec 2026-10-30): tick-only, notes encrypted at rest; nothing else reads its tables. */
   idCheck: IdCheckService;
+  quadPin: QuadPinService;
   connection: ConnectionService;
   followup: FollowupService;
   overview: OverviewService;
@@ -281,6 +283,7 @@ export async function buildContainer(): Promise<Container> {
   const idChecks: IIdCheckRepository = useSupabase
     ? new SupabaseIdCheckRepository(sql)
     : new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
+  const quadPins: IQuadPinRepository = useSupabase ? new SupabaseQuadPinRepository(sql) : new InMemoryQuadPinRepository(); // 0076
 
   // Home/Trends fan out to several endpoints in parallel that each independently
   // re-fetch the same full tables (e.g. studentRepo.findAll() runs 4x for one Home
@@ -318,7 +321,7 @@ export async function buildContainer(): Promise<Container> {
   ]);
 
   // ----- Services -----
-  const auth = makeAuthService(users, { settings });
+  const auth = makeAuthService(users, { settings, pins: quadPins });
   const dnc = makeDnc({ link, intake: intakeRepo, students, settings, // L5 (S7): a matched new person reads waiting until a mark
     newPeople: { waitingStudentIds: async () => new Set(await newPeopleRepo.matchedStudentIds()) } }); // R1/L2: one shared contact-state cache for every student read
   // End of night: newPeople is built below; read at call time (same late binding as afterImport).
@@ -350,7 +353,7 @@ export async function buildContainer(): Promise<Container> {
     (kind) => afterImport(kind),
     async () => groupIdsByName(await link.groups()), lifegroupLeaderAttendance);
   const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off());
-  const account = makeAccountService(users, settings, notices, { leaders, students, connections });
+  const account = makeAccountService(users, settings, notices, { leaders, students, connections }, quadPins);
   const admin = makeAdminService(
     students, leaders, connections,
     serviceSessions, serviceAttendance,
@@ -366,6 +369,7 @@ export async function buildContainer(): Promise<Container> {
     consentRows: () => intakeRepo.rows('consent') }); // consent audit B: get() reads a failed read as [] (link.service lets it throw)
   const idCheck = makeIdCheckService({ repo: idChecks, leaders, users, connections, students, settings,
     lifegroupLeaderAttendance, lifegroups, lifegroupWeeks, sessions: serviceSessions });
+  const quadPin = makeQuadPinService({ pins: quadPins, users, settings });
   const notice = makeNoticeService(notices, settings, undefined, { subs: noticePush, users, leaders, errorLog });
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const autoRuns = useSupabase ? new SupabaseAutoRunRepository(sql) : new InMemoryAutoRunRepository();
@@ -439,7 +443,7 @@ export async function buildContainer(): Promise<Container> {
   }, 30_000, Date.now, (h) => (h['db'] === 'ok' && (h['schema'] as { current: string | null }).current !== null ? 30_000 : 5_000)); // W0-2-04
 
   const services: Services = {
-    auth, student, leader, prayer, notice, idCheck, connection, followup, overview, atRisk, trends, lifegroupStats,
+    auth, student, leader, prayer, notice, idCheck, quadPin, connection, followup, overview, atRisk, trends, lifegroupStats,
     importService, settings: settingsSvc, account, admin, connectionAudit,
     leaderActivity: makeLeaderActivityService({ users, leaders, students, connections, settings, link, subs: noticePush }),
     bus: busSvc,

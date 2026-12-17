@@ -103,7 +103,7 @@ describe('(a) a non-ticked viewer gets picks only', () => {
     await setModule(true);
     const quad = actorOf(await addUser('Quad Sample', 'quad', 'b79'));
     for (const role of ['quad', 'leader', 'checkin'] as const) {
-      expect(await code(svc.gifts({ ...quad, role }))).toBe('FORBIDDEN');
+      expect(await code(svc.gifts({ ...quad, role }))).toBe(role === 'quad' ? 'PIN_REQUIRED' : 'FORBIDDEN');
     }
   });
   it('an inactive leader is absent', async () => {

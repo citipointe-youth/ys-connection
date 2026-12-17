@@ -187,7 +187,7 @@ describe('lifegroups service: reply shape and validation (g)', () => {
     expect(((await svc.lifegroups(admin, { group: 'x9' }).catch((e) => errorResponse(e))) as any).status).toBe(400);
     for (const role of ['quad', 'leader', 'checkin'] as const) {
       const a = actorOf(await addUser(role + ' Login', role, role === 'quad' ? 'g79' : null));
-      expect(await code(svc.lifegroups(a, {})), role).toBe('FORBIDDEN');
+      expect(await code(svc.lifegroups(a, {})), role).toBe(role === 'quad' ? 'PIN_REQUIRED' : 'FORBIDDEN');
     }
     await settings.updateSettings({ ministryConfig: MinistryConfigSchema.parse({ modules: { idChecks: 'off' } }) });
     expect(((await svc.lifegroups(admin, {}).catch((e) => errorResponse(e))) as any).status).toBe(404);
