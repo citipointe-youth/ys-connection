@@ -348,11 +348,9 @@ describe('Account Service — previewAccount()', () => {
     ).rejects.toBeInstanceOf(BadRequestError);
   });
 
-  it('rejects a leader account', async () => {
+  it('previews a Student leader account (17 Dec 2026)', async () => {
     const { svc, leaderUser } = await buildPreviewFixtures();
-    await expect(
-      svc.previewAccount(actorFor('u-admin', 'admin'), leaderUser.id),
-    ).rejects.toBeInstanceOf(BadRequestError);
+    expect((await svc.previewAccount(actorFor('u-admin', 'admin'), leaderUser.id)).id).toBe(leaderUser.id);
   });
 
   it('rejects an active grade account (L1: no Grade role)', async () => {

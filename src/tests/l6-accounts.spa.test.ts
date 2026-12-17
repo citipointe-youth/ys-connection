@@ -10,7 +10,7 @@ const f = loadFns(['_accRowHtml', '_accDangerHtml', '_laFilterUsers', '_laLastMs
 const user = (o: Record<string, unknown>) => ({ id: 'u1', displayName: 'Sample Dummyton', email: 'sample', role: 'leader', status: 'active', quad: null, ...o });
 
 describe('L6 Accounts', () => {
-  it('an active leader row: Edit and Reset password as labelled buttons; no Preview, Deactivate or Delete', () => {
+  it('an active leader row: Edit, Reset password and Preview as labelled buttons; no Deactivate or Delete', () => {
     const h = f._accRowHtml(user({}));
     expect(h).toContain('acc-row');
     expect(h).toContain("showEditUser('u1')");
@@ -18,7 +18,7 @@ describe('L6 Accounts', () => {
     expect(h).toContain('<span class="acc-lbl">Edit</span>');
     expect(h).toContain('<span class="acc-lbl">Reset password</span>');
     expect(h).toContain('aria-label="Edit Sample Dummyton"');
-    expect(h).not.toContain('confirmEnterPreview(');
+    expect(h).toContain("confirmEnterPreview('u1')"); // 17 Dec 2026: a Student leader can be previewed
     expect(h).not.toContain('toggleUserStatus(');
     expect(h).not.toContain('confirmDelUser(');
   });

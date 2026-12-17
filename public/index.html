@@ -8691,7 +8691,7 @@ function _accRowHtml(u) {
   const g = _loginGender(u), gc = g === 'female' ? ' acct-girls' : g === 'male' ? ' acct-boys' : '';
   const live = ['admin', 'oversight', 'quad', 'leader', 'checkin'].includes(u.role), nm = esc(u.displayName);
   const btn = (click, ic, label, aria) => `<button class="btn btn-ghost btn-sm" onclick="${click}" aria-label="${aria}"><span class="acc-ic">${icS(ic)}</span><span class="acc-lbl">${label}</span></button>`;
-  const acts = !live ? '' : ((u.role === 'quad' || u.role === 'checkin' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
+  const acts = !live ? '' : ((u.role === 'quad' || u.role === 'leader' || u.role === 'checkin' || _isQO(u)) && u.status === 'active' ? btn(`confirmEnterPreview('${u.id}')`, 'eye', 'Preview', 'Preview as ' + nm) : '')
     + btn(`showEditUser('${u.id}')`, 'edit', 'Edit', 'Edit ' + nm) + btn(`showSetPassword('${u.id}')`, 'key', 'Reset password', 'Reset password for ' + nm);
   return `<div class="li acc-row${gc}"><div class="acc-main"><div class="lk-nm">${nm}</div></div>
     <div class="lk-d acc-mail">${esc(u.email || '') + (_isQO(u) ? ' · ' + esc(quadLabel(u.quad)) : '')}</div>
@@ -20060,7 +20060,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v220';
+const BUILD = 'ysc-v221';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
