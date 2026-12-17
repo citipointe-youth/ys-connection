@@ -1,4 +1,5 @@
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import { toIso } from './client';
 import type { IStudentRepository } from '../interfaces/entity-repositories';
 import type { Student } from '../../core/entities/student';
@@ -68,14 +69,14 @@ export class SupabaseStudentRepository implements IStudentRepository {
   }
 
   async findAll(): Promise<Student[]> {
-    const rows = await this.sql`select * from students where graduated_at is null order by last_name`;
-    return rows.map(toStudent);
+    return (await this.all()).filter((r) => r.graduated_at === null).map(toStudent);
   }
 
   async findAllWithGraduated(): Promise<Student[]> {
-    const rows = await this.sql`select * from students order by last_name`;
-    return rows.map(toStudent);
+    return (await this.all()).map(toStudent);
   }
+
+  private all() { return cachedTable(this.sql, 'students', this.sql`order by last_name`); }
 
   async setGraduated(id: string, at: string | null): Promise<boolean> {
     const rows = await this.sql`update students set graduated_at = ${at}, updated_at = now() where id = ${id} returning id`;

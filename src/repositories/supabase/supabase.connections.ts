@@ -1,4 +1,5 @@
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import { toIso } from './client';
 import type { IConnectionRepository } from '../interfaces/entity-repositories';
 import type { Connection } from '../../core/entities/connection';
@@ -21,7 +22,7 @@ export class SupabaseConnectionRepository implements IConnectionRepository {
   }
 
   async findAll(): Promise<Connection[]> {
-    const rows = await this.sql`select * from connections order by created_at`;
+    const rows = await cachedTable(this.sql, 'connections', this.sql`order by created_at`);
     return Array.isArray(rows) ? rows.map(toConnection) : [];
   }
 

@@ -2,6 +2,7 @@
 // Every time compare uses the DB clock (now()). jsonb is written only via sql.json(). Notes are encrypted at rest with
 // the AAD 'link_outbox.note:' + id and decrypted only inside claim(), row by row. The one log line names a row id, never a value.
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import { toIso } from './client';
 import { chunk } from './bulk';
 import { isDnc } from '../../core/link-contract';
@@ -461,24 +462,24 @@ export class SupabaseLinkRepository implements ILinkRepository {
   }
 
   async mirrorState(): Promise<MirrorStateRow[]> {
-    return (await this.sql`select * from link_mirror_state order by kind`).map((r) => ({ kind: r.kind as MirrorKind,
+    return (await cachedTable(this.sql, 'link_mirror_state', this.sql`order by kind`)).map((r) => ({ kind: r.kind as MirrorKind,
       takenAt: toIso(r.taken_at), consoleId: r.console_id, rowCount: r.row_count, appliedAt: toIso(r.applied_at) }));
   }
   async roster(): Promise<LinkRosterRow[]> {
-    return (await this.sql`select * from link_roster order by last_name, first_name, person_id`).map(toRoster);
+    return (await cachedTable(this.sql, 'link_roster', this.sql`order by last_name, first_name, person_id`)).map(toRoster);
   }
   async services(): Promise<LinkServiceRow[]> {
-    return (await this.sql`select * from link_services order by starts_at, service_time_id`).map((r) => ({
+    return (await cachedTable(this.sql, 'link_services', this.sql`order by starts_at, service_time_id`)).map((r) => ({
       serviceTimeId: r.service_time_id, serviceId: r.service_id, name: r.name, startsAt: toIso(r.starts_at),
       ymd: ymd(r.ymd)!, rooms: r.rooms ?? [], checkedIn: r.checked_in ?? [] }));
   }
   async groups(): Promise<LinkGroupRow[]> {
-    return (await this.sql`select * from link_groups order by name, group_id`).map((r) => ({ groupId: r.group_id,
+    return (await cachedTable(this.sql, 'link_groups', this.sql`order by name, group_id`)).map((r) => ({ groupId: r.group_id,
       name: r.name, grade: r.grade ?? null, gender: r.gender ?? null, meets: r.meets, members: r.members ?? [],
       thisWeek: r.this_week, lastReport: r.last_report ?? null, history: r.history ?? [] }));
   }
   async flows(): Promise<LinkFlowRow[]> {
-    return (await this.sql`select * from link_flow_people order by flow_name, step_order, name, row_id`).map((r) => ({
+    return (await cachedTable(this.sql, 'link_flow_people', this.sql`order by flow_name, step_order, name, row_id`)).map((r) => ({
       rowId: r.row_id, flowId: r.flow_id, flowName: r.flow_name, stepId: r.step_id, stepName: r.step_name,
       stepOrder: r.step_order, personId: r.person_id ?? null, name: r.name, due: ymd(r.due), assignedTo: r.assigned_to,
       grade: r.grade ?? null, gender: r.gender ?? null, mobile: readMobile(r),

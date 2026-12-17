@@ -1,4 +1,5 @@
 import type { SqlClient } from './client';
+import { cachedTable } from './table-cache';
 import type {
   IServiceSessionRepository,
   IServiceAttendanceRepository,
@@ -124,7 +125,7 @@ export class SupabaseServiceSessionRepository implements IServiceSessionReposito
   }
 
   async findAll(): Promise<ServiceSession[]> {
-    const rows = await this.sql`select * from service_sessions order by sort_order`;
+    const rows = await cachedTable(this.sql, 'service_sessions', this.sql`order by sort_order`);
     return rows.map(toServiceSession);
   }
 
@@ -217,7 +218,7 @@ export class SupabaseServiceAttendanceRepository implements IServiceAttendanceRe
   }
 
   async findAll(): Promise<ServiceAttendance[]> {
-    const rows = await this.sql`select * from service_attendance`;
+    const rows = await cachedTable(this.sql, 'service_attendance');
     return rows.map(toServiceAttendance);
   }
 
@@ -281,7 +282,7 @@ export class SupabaseLifegroupRepository implements ILifegroupRepository {
   }
 
   async findAll(): Promise<Lifegroup[]> {
-    const rows = await this.sql`select * from lifegroups order by full_name`;
+    const rows = await cachedTable(this.sql, 'lifegroups', this.sql`order by full_name`);
     return rows.map(toLifegroup);
   }
 
@@ -376,7 +377,7 @@ export class SupabaseLifegroupWeekRepository implements ILifegroupWeekRepository
   }
 
   async findAll(): Promise<LifegroupWeek[]> {
-    const rows = await this.sql`select * from lifegroup_weeks order by week_num`;
+    const rows = await cachedTable(this.sql, 'lifegroup_weeks', this.sql`order by week_num`);
     return rows.map(toLifegroupWeek);
   }
 
@@ -453,7 +454,7 @@ export class SupabaseLifegroupAttendanceRepository implements ILifegroupAttendan
   }
 
   async findAll(): Promise<LifegroupAttendance[]> {
-    const rows = await this.sql`select * from lifegroup_attendance`;
+    const rows = await cachedTable(this.sql, 'lifegroup_attendance');
     return rows.map(toLifegroupAttendance);
   }
 
