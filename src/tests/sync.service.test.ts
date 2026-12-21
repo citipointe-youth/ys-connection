@@ -447,6 +447,63 @@ describe('sync.service push', () => {
     });
   });
 
+  describe('graduate first: a Year 12 is never lost to a half-done or glitched push', () => {
+    const pid = (i: number) => `a0000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    const T = (m: number) => `2026-10-16T09:${m}:00.000Z`;
+    // Students 0-4 are Year 12, 5-13 are Year 9. `grade` says what this push sends for student i.
+    const push = (takenAt: string, grade: (i: number) => number | null) => ({ ...fx('push-roster.json'), takenAt,
+      rows: Array.from({ length: 14 }, (_, i) => ({ personId: pid(i), firstName: 'Sample', lastName: `Dummyton${i}`, gender: 'male', grade: grade(i), kind: 'student' })) });
+    const good = (i: number) => (i < 5 ? 12 : 9);
+    const blank12 = (i: number) => (i < 5 ? null : 9);
+    async function seeded() {
+      const ctx = await setup();
+      for (let i = 0; i < 14; i++) await ctx.students.save({ id: `s${i}`, firstName: 'Sample', lastName: `Dummyton${i}`, gender: 'male', grade: good(i) } as any);
+      await ctx.svc.push('roster', push(T(10), good));
+      const graduated = async () => (await ctx.students.findAllWithGraduated()).filter((s) => s.graduatedAt).map((s) => s.id).sort();
+      return { ...ctx, graduated };
+    }
+    const all = ['s0', 's1', 's2', 's3', 's4'];
+
+    it('a graduation write that fails part-way is finished by the retry of the same push', async () => {
+      const { svc, students, graduated } = await seeded();
+      const real = students.setGraduated.bind(students);
+      let calls = 0;
+      const spy = vi.spyOn(students, 'setGraduated').mockImplementation(async (id, at) => {
+        if (++calls === 3) throw new Error('pool full');
+        return real(id, at);
+      });
+      await expect(svc.push('roster', push(T(20), blank12))).rejects.toThrow('pool full');
+      spy.mockRestore();
+      expect(await svc.push('roster', push(T(20), blank12))).toMatchObject({ applied: true });
+      expect(await graduated()).toEqual(all);
+    });
+
+    it('a roster save that fails after the graduations leaves them written, and the next push applies', async () => {
+      const { svc, link, graduated } = await seeded();
+      vi.spyOn(link, 'replaceMirror').mockRejectedValueOnce(new Error('pool full'));
+      await expect(svc.push('roster', push(T(20), blank12))).rejects.toThrow('pool full');
+      expect(await graduated()).toEqual(all);
+      expect(await svc.push('roster', push(T(30), blank12))).toMatchObject({ applied: true });
+      expect(await graduated()).toEqual(all);
+    });
+
+    it('a push no newer than the stored roster graduates nobody', async () => {
+      const { svc, graduated } = await seeded();
+      expect(await svc.push('roster', push(T(10), blank12))).toEqual({ applied: false });
+      expect(await svc.push('roster', push('2026-10-16T09:05:00.000Z', blank12))).toEqual({ applied: false });
+      expect(await graduated()).toEqual([]);
+    });
+
+    it('a mostly-blank push keeps the stored grades, so the next good push graduates the right students', async () => {
+      const { svc, link, graduated } = await seeded();
+      expect(await svc.push('roster', push(T(20), () => null))).toMatchObject({ applied: true });
+      expect(await graduated()).toEqual([]);
+      expect((await link.roster()).map((r) => r.grade).sort()).toEqual([12, 12, 12, 12, 12, 9, 9, 9, 9, 9, 9, 9, 9, 9].sort());
+      await svc.push('roster', push(T(30), blank12));
+      expect(await graduated()).toEqual(all);
+    });
+  });
+
   it('roster: an ambiguous name is counted', async () => {
     const { svc, students } = await setup();
     await students.save({ id: 's-a1', firstName: 'Alex', lastName: 'Sample', gender: 'male', grade: 9 } as any);

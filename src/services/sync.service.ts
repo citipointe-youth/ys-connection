@@ -408,6 +408,8 @@ export function makeSyncService(d: SyncDeps) {
         ? (req.rows as { name: string }[]).map((g) => ({ ...g, ...parseGroupName(g.name) }))
         : req.rows;
       // r25: the stored roster before this push, to see a Year 12 whose grade Elvanto has just blanked (graduations).
+      const inRows = req.rows as { personId: string; grade?: number | null; kind?: string }[]; // raw: unknown grades stay undefined
+      const glitch = k === 'roster' && gradeGlitch(inRows); // r25 guard
       const before = k === 'roster' ? await d.link.roster() : [];
       if (k === 'roster') {
         // D3: January graduates stay as rows (grade blank), and the console only sends a complete build, so a real roster does not halve.
@@ -421,20 +423,25 @@ export function makeSyncService(d: SyncDeps) {
           rows = pushed.map((r) => (lifts(r) ? { ...r, consent: old.get(r.personId) } : r));
           await flag('push-dnc-held', pk);
         }
-        // No grade key = unknown (Elvanto hid the field): keep the stored grade (a new row gets null). Null stays a real blank.
+        // No grade key = unknown (Elvanto hid the field): keep the stored grade (a new row gets null). Null stays a real blank,
+        // except in a glitch push: storing those blanks would stop a later good push from seeing 12 -> blank.
         const was = new Map(before.map((r) => [r.personId, r.grade]));
-        rows = (rows as { personId: string; grade?: number | null }[]).map((r) => (r.grade === undefined ? { ...r, grade: was.get(r.personId) ?? null } : r));
+        rows = (rows as { personId: string; grade?: number | null }[]).map((r) => (r.grade === undefined || (glitch && r.grade === null)
+          ? { ...r, grade: was.get(r.personId) ?? null } : r));
+        // Graduate BEFORE storing the roster, so a failure leaves the old grades for the next push to retry. A push no newer
+        // than the stored one graduates nobody (read after `before`; replaceMirror still makes its own check under its lock).
+        const stored = (await d.link.mirrorState()).find((m) => m.kind === k);
+        if (stored && Date.parse(req.takenAt) <= Date.parse(stored.takenAt)) return { applied: false };
+        if (glitch) console.warn('roster push: over half of the student grades are blank, graduations skipped, stored grades kept');
+        const grads = graduations(before, inRows, await d.students.findAll());
+        if (grads.length) await d.students.graduateMany(grads.map((s) => s.id), new Date().toISOString());
       }
       const res = await d.link.replaceMirror(k, rows, { takenAt: req.takenAt, consoleId: req.consoleId, ...(req.steps ? { steps: req.steps } : {}) });
       if (!res.applied) return { applied: false };
       if (k === 'roster' || k === 'flows') await refuseDncWaiting(d.link, d.dnc).catch(() => 0); // C19; the next claim retries a failure
       if (k === 'flows') await d.newPeople?.settlePicks?.(); // End of night: never throws
       if (k !== 'roster') return { applied: true, rows: res.rows };
-      const inRows = req.rows as { personId: string; grade?: number | null; kind?: string }[]; // raw: unknown grades stay undefined
-      if (gradeGlitch(inRows)) console.warn('roster push: over half of the student grades are blank, graduations skipped'); // r25 guard
-      const grads = graduations(before, inRows, await d.students.findAll());
       const at = new Date().toISOString();
-      for (const s of grads) await d.students.setGraduated(s.id, at);
       const changes = await rematchRoster(d.link, d.students);
       // Rev 23: DOB follows Elvanto. Re-read roster AND students after rematchRoster's grade/gender saves, so saveMany never writes stale rows.
       const dobByPerson = new Map((req.rows as { personId: string; dob?: string }[]).flatMap((r) => (r.dob ? [[r.personId, r.dob] as [string, string]] : [])));

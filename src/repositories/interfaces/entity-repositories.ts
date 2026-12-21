@@ -56,6 +56,8 @@ export interface IStudentRepository extends IRepository<Student> {
   deleteAll(): Promise<void>;
   /** r25: writes ONLY graduated_at (null = un-graduate). False when there is no such student. */
   setGraduated(id: string, at: string | null): Promise<boolean>;
+  /** The January rollover: graduate many in one write. */
+  graduateMany(ids: string[], at: string): Promise<void>;
   /** L2 T20a: writes ONLY one phone field (a phoneEdit that Saved), encrypted at rest like save(). */
   setPhone(id: string, field: 'mobile' | 'parentPhone', value: string): Promise<void>;
   /** Rev 31: writes ONLY parent_name (null clears). save/saveMany keep the stored value when the object carries none. */
