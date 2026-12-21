@@ -83,6 +83,10 @@ export class SupabaseStudentRepository implements IStudentRepository {
     return rows.length > 0;
   }
 
+  async graduateMany(ids: string[], at: string): Promise<void> {
+    if (ids.length) await this.sql`update students set graduated_at = ${at}, updated_at = now() where id in ${this.sql(ids)}`;
+  }
+
   async setParentNames(rows: { id: string; parentName: string | null }[]): Promise<void> {
     for (const batch of chunk(rows)) {
       await this.sql`update students s set parent_name = x.parent_name, updated_at = now()

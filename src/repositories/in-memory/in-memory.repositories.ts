@@ -110,6 +110,9 @@ export class InMemoryStudentRepository
     s.graduatedAt = at;
     return true;
   }
+  async graduateMany(ids: string[], at: string): Promise<void> {
+    for (const id of ids) await this.setGraduated(id, at);
+  }
   async setPhone(id: string, field: 'mobile' | 'parentPhone', value: string): Promise<void> {
     const s = this.store.get(id);
     if (s) s[field] = value;
