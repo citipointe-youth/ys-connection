@@ -1820,7 +1820,8 @@ describe('My car (MC-1 to MC-8)', () => {
   it('Y18: pills are off once the log is saved and while a swap runs; a bus driver keeps the car title', () => {
     const logged = mk({ myCar: mc(2, { log: { savedAt: '2026-12-08T09:31:00', note: '', stale: false } }) })._busMyCarHtml();
     expect(logged).toContain(`aria-pressed="true" disabled onclick="busSwapCar('rv1')"`);
-    expect(mk({ swapping: true })._busMyCarHtml()).toContain(`aria-pressed="true" disabled onclick="busSwapCar('rv1')"`);
+    const swap = mk({ swapping: true })._busMyCarHtml(); expect(swap).toContain(`aria-pressed="true" disabled onclick="busSwapCar('rv1')"`);
+    expect(swap).toContain('btn-full" disabled onclick="busLogNav'); expect(logged).toContain('btn-full" onclick="busLogNav'); // no log is saved for the old car mid-swap
     const bus = mk({ myCar: mc(2, { vehicle: { id: 'rv4', name: 'Big Bus', kind: 'bus', leaderIds: ['L1'], leaderNames: [] } }) })._busMyCarHtml();
     expect(bus).toContain('<div class="card-title">Big Bus'); expect(bus).not.toContain('gs-seg');
   });
@@ -2136,11 +2137,12 @@ describe('Y5 Not coming tonight', () => {
   const view = (rider: Record<string, unknown> = {}, readOnly = false) => ({ run: { readOnly }, busCharter: false,
     vehicles: [{ id: 'rv1', name: 'Frogs Van', running: true, kind: 'car', capacity: 6, colourIndex: 1 }],
     riders: [{ id: 'r1', name: 'Sophia Codeman', runVehicleId: 'rv1', address: 'Mansfield', droppedAt: null, ...rider }] });
-  const mk = (o: { v?: unknown; fail?: Record<string, string>; moved?: boolean; btn?: boolean } = {}) => loadFns(['busChipTap', 'busNotComing', '_busClearRouteMin', '_once', '_busShortName', '_busSuburb', '_busCarColour', 'esc'],
+  const mk = (o: { v?: unknown; fail?: Record<string, string>; moved?: boolean; btn?: boolean; lost?: 'landed' | 'offline'; undoCar?: string | null } = {}) => loadFns(['busChipTap', 'busNotComing', '_busClearRouteMin', '_once', '_busShortName', '_busSuburb', '_busCarColour', 'esc'],
     `const BUS = { view: ${JSON.stringify(o.v || view())}, routeMin: {} }; const BUS_CAR_COLOURS = ['#000']; const _inFlight = new Set();
      let __sent = [], __errs = [], __toast = null, __undo = null, __refresh = 0, __closed = 0, __modal = '', __busy = 0, __same = true; const __fail = ${JSON.stringify(o.fail || {})};
-     async function _busSend(m, p, b) { __sent.push([m, p, b]); if (__fail[m]) throw new Error(__fail[m]); if (m === 'DELETE') BUS.view.riders = []; return {}; }
-     async function busRefresh() { __refresh++; } function toastErr(m) { __errs.push(m); } function showUndoToast(m, f) { __toast = m; __undo = f; }
+     async function _busSend(m, p, b) { __sent.push([m, p, b]); if (__fail[m]) throw Object.assign(new Error(__fail[m]), { status: 400 });
+       if (m === 'DELETE' && '${o.lost || ''}') throw new Error('Cannot reach the server'); if (m === 'DELETE') BUS.view.riders = []; return { runVehicleId: ${JSON.stringify(o.undoCar === undefined ? 'rv1' : o.undoCar)} }; }
+     async function _busReread() { __refresh++; BUS.failed = ${o.lost === 'offline'}; if (${o.lost === 'landed'}) BUS.view.riders = []; } function toast(m) { __toast = m; } function toastErr(m) { __errs.push(m); } function showUndoToast(m, f) { __toast = m; __undo = f; }
      function modal(h) { __modal = h; } function closeModal() { __closed++; } function _here() { return {}; } function _stillSheet() { return __same; }
      function busy(btn, work) { __busy++; return work(); }
      function __set(v) { __same = v; } async function __runUndo() { await __undo(); }
@@ -2178,6 +2180,17 @@ describe('Y5 Not coming tonight', () => {
     const f = mk({ fail: { POST: 'This night is finished' } }); await f.busNotComing('r1'); await f.__runUndo();
     expect(f.__s().errs).toEqual(['This night is finished']); expect(f.__s().refresh).toBe(1);
   });
+  it('the reply was lost: the Board says whether it landed. Gone = the usual Undo; still there or no signal = the error', async () => {
+    const f = mk({ lost: 'landed' }); await f.busNotComing('r1');
+    expect([f.__s().errs, f.__s().toast, f.__s().undo]).toEqual([[], 'Sophia C is not coming tonight', true]);
+    const g = mk({ lost: 'offline' }); await g.busNotComing('r1');
+    expect([g.__s().errs, g.__s().undo]).toEqual([['Cannot reach the server'], false]);
+  });
+  it('Undo when their car filled up or went off says they need a car', async () => {
+    const f = mk({ undoCar: null }); await f.busNotComing('r1'); await f.__runUndo();
+    expect(f.__s().toast).toBe('Sophia C needs a car');
+    const g = mk(); await g.busNotComing('r1'); await g.__runUndo(); expect(g.__s().toast).toBe('Sophia C is not coming tonight');
+  });
   it('a slow reply never closes a sheet opened since', async () => {
     const f = mk(); f.__set(false); await f.busNotComing('r1');
     expect(f.__s().closed).toBe(0); expect(f.__s().toast).toBe('Sophia C is not coming tonight');
@@ -2187,7 +2200,7 @@ describe('Y5 Not coming tonight', () => {
 // A write must be followed by a read that began after it: joining a poll already in flight leaves the old screen up.
 describe('_busSend reads the Board again after the write, not from a poll already in flight', () => {
   it('waits for the poll in flight, then loads again', async () => {
-    const f = loadFns(['_busSend', 'busRefresh', ...TRIP], `
+    const f = loadFns(['_busSend', '_busReread', 'busRefresh', ...TRIP], `
       const BUS = { view: null, loading: null, loadingAs: null, gen: 0 }; const S = { page: 'x', user: null };
       let __server = 'old', __release; const __gate = new Promise((r) => { __release = r; });
       let __first = true;
@@ -2206,10 +2219,10 @@ describe('_busSend reads the Board again after the write, not from a poll alread
 // Y18: the new car first, then the others, so a failure never leaves the leader without a car. Real _busSend and busRefresh
 // against a stub server; `fail` names the call that breaks ('GET1' = the first Board read, 'PATCH2' = the second write).
 describe('Y18 change car (busSwapCar)', () => {
-  type Car = { id: string; running: boolean; kind: string; leaderIds: string[] };
+  type Car = { id: string; running: boolean; kind: string; leaderIds: string[]; loggedAt?: string };
   const car = (id: string, leaderIds: string[], o: Partial<Car> = {}): Car => ({ id, running: true, kind: 'car', leaderIds, ...o });
   const start = () => [car('rv1', ['me', 'sam']), car('rv2', ['kim']), car('rv3', [])];
-  const mk = (o: { cars?: Car[]; page?: Car[]; fail?: string; savedAt?: string; join?: boolean } = {}) => loadFns(['busSwapCar', '_busSend', 'busRefresh', ...TRIP],
+  const mk = (o: { cars?: Car[]; page?: Car[]; fail?: string; savedAt?: string; join?: boolean; after?: string; polling?: boolean } = {}) => loadFns(['busSwapCar', '_busSend', '_busReread', 'busRefresh', ...TRIP],
     `const __server = ${JSON.stringify(o.cars || start())};
      const BUS = { swapping: false, loading: null, loadingAs: null, gen: 0, failed: false, view: { run: { id: 1 }, vehicles: ${JSON.stringify(o.page || o.cars || start())} }, myCar: { log: null } };
      const S = { page: 'x', user: null }; let __writes = [], __errs = [], __toasts = [], __gets = 0, __patches = 0, __paints = [];
@@ -2218,13 +2231,15 @@ describe('Y18 change car (busSwapCar)', () => {
      function renderBus() { __paints.push(BUS.swapping); } function _busQs() { return ''; } function _busRoutingRetry(e) { throw e; }
      async function _busGet(p) { if (p !== '/bus/run') return { log: ${o.savedAt ? `{ savedAt: '${o.savedAt}' }` : 'null'} }; __gets++;
        if ('GET' + __gets === '${o.fail || ''}') throw new Error("Cannot reach the server");
+       if (${!!o.polling} && __gets === 1) { const old = __copy(); __server[1].leaderIds.push('late'); await null; return { run: { id: 1, version: 1 }, vehicles: old }; }
        return { run: { id: 1, version: __gets }, vehicles: __copy() }; }
      const API = { patch: async (url, body) => { const id = url.split('/').pop().replace('?', ''); __writes.push([id, body.leaderIds]);
        if ('PATCH' + (++__patches) === '${o.fail || ''}') throw new Error('Server said no');
        __server.find((v) => v.id === id).leaderIds = body.leaderIds;
-       if (__patches === 1 && ${!!o.join}) __server.find((v) => v.id === 'rv1').leaderIds.push('jo'); return {}; } };
+       if (__patches === 1 && ${!!o.join}) __server.find((v) => v.id === 'rv1').leaderIds.push('jo');
+       if (__patches === 1) { ${o.after || ''} } return {}; } };
      function __s() { return { writes: __writes, errs: __errs, toasts: __toasts, gets: __gets, paints: __paints, swapping: BUS.swapping, server: __server.map((v) => v.leaderIds) }; }`,
-    ['busSwapCar', '__s']);
+    ['busSwapCar', 'busRefresh', '__s']);
 
   it('adds me to the new car, then takes me off the old one, using the Board read between the two', async () => {
     const f = mk({ join: true }); await f.busSwapCar('rv2');
@@ -2259,6 +2274,21 @@ describe('Y18 change car (busSwapCar)', () => {
     const f = mk({ fail: 'PATCH2' }); await f.busSwapCar('rv2');
     expect(f.__s().errs).toEqual(['Server said no']); expect(f.__s().swapping).toBe(false);
     expect(f.__s().server).toEqual([['me', 'sam'], ['kim', 'me'], []]); expect(f.__s().gets).toBe(3);
+  });
+  it('the new car goes off, or another phone writes over its leaders, before my add shows: I stay on the old car and it says so', async () => {
+    for (const after of ['__server[1].running = false;', "__server[1].leaderIds = ['kim', 'jo'];"]) {
+      const f = mk({ after }); await f.busSwapCar('rv2');
+      expect(f.__s().writes, after).toHaveLength(1); expect(f.__s().server[0], after).toEqual(['me', 'sam']);
+      expect(f.__s().toasts, after).toEqual(['Car not changed. Try again.']);
+    }
+  });
+  it('a poll already in flight is not the fresh read: a leader who joined since stays on the car', async () => {
+    const f = mk({ polling: true }); const poll = f.busRefresh(); await f.busSwapCar('rv2'); await poll;
+    expect(f.__s().writes[0]).toEqual(['rv2', ['kim', 'late', 'me']]);
+  });
+  it('a car whose log is already saved is on record: joining it writes nothing', async () => {
+    const f = mk({ cars: [car('rv1', ['me']), car('rv2', ['kim'], { loggedAt: '2026-12-22T21:31:00' })] }); await f.busSwapCar('rv2');
+    expect([f.__s().writes, f.__s().toasts]).toEqual([[], ['The log for that car is saved, so its leaders cannot be changed here']]);
   });
   it('a stale screen: the log was saved, or the car went off, on another phone: nothing is written and it says why', async () => {
     const a = mk({ savedAt: '2026-12-22T21:31:00' }); await a.busSwapCar('rv2');
