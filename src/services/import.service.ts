@@ -814,6 +814,12 @@ export function makeImportService(
         }
       }
 
+      // C4: nobody ticked (rowCount = youth with a tick; leaders are left out) would replace saved attendance with nothing. Nothing is written yet.
+      if (rowCount === 0 && (await lifegroupAttendanceRepo.findAll()).some((a) => a.attended)) {
+        throw new BadRequestError('Nothing was changed. This file has nobody ticked in it, and importing it would erase the lifegroup attendance '
+          + 'already saved. Export the lifegroup report again with its attendance.');
+      }
+
       // Week rows from the per-group registry (chronological week numbers).
       let weekNum = 0;
       const weeksToCreate = [...weekByKey.values()]
