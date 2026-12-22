@@ -33,6 +33,14 @@ describe('Y19: a car that has driven stays on', () => {
     await w.svc.saveVehicle(w.admin, { ...fleet, name: 'Van 2' }); // a rename goes through the fleet car
     expect((await w.svc.getRun(w.admin)).vehicles.find((v) => v.id === w.van)).toMatchObject({ name: 'Van 2', running: true });
   });
+  it('Y19: archiving a car with one student home keeps it, and them, on tonight', async () => {
+    const w = await world();
+    await w.svc.setDropped(w.admin, w.b.id, { dropped: true });
+    const fleet = (await w.svc.getRun(w.admin)).fleet.find((v) => v.name === 'Ute')!;
+    await w.svc.saveVehicle(w.admin, { ...fleet, archived: true });
+    expect((await w.svc.getRun(w.admin)).vehicles.some((v) => v.id === w.ute)).toBe(true);
+    expect((await w.bus.getRunRider(w.b.id))!.runVehicleId).toBe(w.ute);
+  });
   it('a car with no log and nobody home turns off as today', async () => {
     const w = await world();
     await w.svc.setDropped(w.admin, w.a.id, { dropped: true }); // home in the other car does not count
