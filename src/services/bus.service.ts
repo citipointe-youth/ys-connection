@@ -73,7 +73,7 @@ export interface BusService {
   logLift(ctx: BusCtx, input: unknown): Promise<{ ok: true; runVehicleId: string; skipped: { name: string; car: string }[] }>;
   liftAddress(ctx: BusCtx, q: { personId?: string; studentId?: string; guestId?: string }): Promise<LiftAddressView>;
   /** Claim (no `lift`): `ask` true for exactly one caller per student per night. Yes (`lift: true`): tonight's Unassigned. */
-  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true; placed?: 'car' | 'needs'; carName?: string }>;
+  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true; placed?: 'car' | 'needs'; carName?: string; kept?: true }>;
   pendingGuests(ctx: BusCtx): Promise<PendingGuestView[]>;
   linkGuest(ctx: BusCtx, guestId: string, input: unknown): Promise<void>;
   dismissGuest(ctx: BusCtx, guestId: string): Promise<void>;
@@ -253,7 +253,7 @@ function routingFailedFor(err: unknown, fallbackMessage: string, ctx: BadPlaceCo
     const label = badPlaceLabel(err.badPlaceId, ctx);
     if (label) {
       console.error('[bus] routing failed: Google cannot locate a saved address (placeId only, never logged)');
-      return new AppError('ROUTING_BAD_ADDRESS', `Google can't locate ${label} — re-pick it from the suggestions (Fix address).`, 422);
+      return new AppError('ROUTING_BAD_ADDRESS', `Google can't locate ${label}. Pick it again from the suggestions.`, 422);
     }
   }
   return routingFailed(err, fallbackMessage);
@@ -1185,7 +1185,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         (recent.get(b.key)?.date ?? '').localeCompare(recent.get(a.key)?.date ?? '') || a.name.localeCompare(b.name);
       const hit = (kind: 'student' | 'guest', id: string, name: string, grade: number | null, gender: BusGender, key: string): BusSearchHit => {
         const h = home(key), rodeWeeks = weeks(key);
-        return { kind, id, ...(kind === 'student' ? { studentId: id } : { guestId: id }), name, grade, gender, suburb: h ? suburbOf(h.address) : '',
+        return { kind, id, ...(kind === 'student' ? { studentId: id } : { guestId: id }), name, grade, gender, suburb: h ? suburbOnly(h.address) : '',
           ...(rodeWeeks ? { rodeWeeks } : {}), consent: cv(kind === 'student' ? { studentId: id, guestId: null } : { studentId: null, guestId: id }) };
       };
       const studentHits = (await students.findAll()).filter((s) => nameMatches(q, s.firstName, s.lastName))
@@ -1846,11 +1846,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // fence BEFORE the already-riding early return, so it never learns the car of a student who is not checked in.
       if ((!riding || liftOnly(ctx.actor)) && !night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
       if (riding) { // a Change address on someone already placed still saves the address for future weeks; the row is not touched
-        if (v.newAddress) await resolveAddress({ studentId }, { newAddress: v.newAddress }, run);
-        return placedOf(riding);
+        const sent = v.newAddress ? await resolveAddress({ studentId }, { newAddress: v.newAddress }, run)
+          : v.addressId ? (await bus.listAddresses({ studentId })).find((a) => a.id === v.addressId) : undefined;
+        // Y21: say so when the address sent is not the one on tonight's row (same id, place or text = the same address).
+        const same = !!sent && (sent.id === riding.addressId || (!!sent.placeId && sent.placeId === riding.snapPlaceId) || sent.address === riding.snapAddress);
+        return { ...await placedOf(riding), ...((v.newAddress || v.addressId) && !same ? { kept: true as const } : {}) };
       }
       if (lockActive(run)) throw lockConflict(run);
-      // AL-6 + I5: no address in the body = the newest HOME address, never a Bus drop off row (none: placed bare, Fix address).
+      // AL-6 + I5: no address in the body = the newest HOME address, never a Bus drop off row (none: placed bare).
       const addressId = v.addressId ?? (v.newAddress ? undefined : latestHome(await bus.listAddresses({ studentId }))?.id); // I5: a "Bus drop off" row is never the default
       const where = { studentId, ...(addressId ? { addressId } : {}), ...(v.newAddress ? { newAddress: v.newAddress } : {}) };
       let rider: BusRunRider;

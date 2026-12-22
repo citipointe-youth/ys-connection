@@ -55,7 +55,7 @@ describe('roster', () => {
   });
   it('search returns minimal fields and saved address labels, newest first', async () => {
     const { svc, ctx } = await setup();
-    await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina' , placeId: 'fake:1-a-st-carina' } });
+    await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: '1 A St, Carina QLD' , placeId: 'fake:1-a-st-carina' } }); // Y36: no state = a blank
     const hits = await svc.search(ctx('quad'), 'tran');
     expect(hits[0]).toMatchObject({ kind: 'student', id: 's1', name: 'Jess Tranfake', grade: 9, gender: 'female' });
     expect(hits[0]).toMatchObject({ suburb: 'Carina' });
@@ -411,6 +411,13 @@ describe('/bus/search returns labels + suburb only, never the full street addres
     const hits = await svc.search(ctx('quad'), 'tran');
     expect(hits[0]).toMatchObject({ suburb: 'Carina' }); // PM-4: the suburb only; the street comes through GET /bus/lift (S3)
     expect(JSON.stringify(hits)).not.toContain('Wynnum Rd');
+  });
+  it('Y36: a unit address gives the suburb, an address with no state gives a blank, never a street', async () => {
+    const { svc, ctx } = await setup();
+    await svc.addRider(ctx('quad'), { studentId: 's1', newAddress: { label: 'Home', address: 'Unit 3, 24 Sample Rd, Carina QLD', placeId: 'fake:unit' } });
+    await svc.addRider(ctx('quad'), { studentId: 's2', newAddress: { label: 'Home', address: '24 Sample Rd, Carina', placeId: 'fake:nostate' } });
+    expect((await svc.search(ctx('quad'), 'Tran'))[0]!.suburb).toBe('Carina');
+    expect((await svc.search(ctx('quad'), 'Ode'))[0]!.suburb).toBe('');
   });
 });
 

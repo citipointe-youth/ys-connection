@@ -220,7 +220,7 @@ describe('generate', () => {
       await f.car('Van', 8, ['L1', 'L2']);
       await f.rider('s1');
       await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 422, code: 'ROUTING_BAD_ADDRESS',
-        message: "Google can't locate Jess Tranfake's address — re-pick it from the suggestions (Fix address)." });
+        message: "Google can't locate Jess Tranfake's address. Pick it again from the suggestions." });
     });
     it('names the car whose end address Google could not locate', async () => {
       const f = await busFixture({ routing: stubRouting({ solve: async () => {
@@ -233,7 +233,7 @@ describe('generate', () => {
       await f.svc.updateRunVehicle(f.admin, rv.id, { endsAt: 'address', endsPlaceId: 'fake:van-end', endsAddress: 'X' });
       await f.rider('s1');
       await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 422, code: 'ROUTING_BAD_ADDRESS',
-        message: "Google can't locate Van end address — re-pick it from the suggestions (Fix address)." });
+        message: "Google can't locate Van end address. Pick it again from the suggestions." });
     });
     it('names the church when the church address could not be located', async () => {
       const f = await busFixture({ routing: stubRouting({ solve: async () => {
@@ -242,7 +242,7 @@ describe('generate', () => {
       await f.car('Van', 8, ['L1', 'L2']);
       await f.rider('s1');
       await expect(f.svc.generate(f.admin, { mode: 'all' })).rejects.toMatchObject({ statusCode: 422, code: 'ROUTING_BAD_ADDRESS',
-        message: "Google can't locate the church address — re-pick it from the suggestions (Fix address)." });
+        message: "Google can't locate the church address. Pick it again from the suggestions." });
     });
     it('an unrecognised placeId (Place Details resolved it, then something else failed) falls back to the generic message', async () => {
       const f = await busFixture({ routing: stubRouting({ solve: async () => {

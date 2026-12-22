@@ -79,6 +79,13 @@ describe('names + suburb', () => {
     expect(nameMatches('zoe', 'Zoë', 'Ng')).toBe(true);
     expect(nameMatches('ril x', 'Riley', 'Kim')).toBe(false);
   });
+  it('Y8: folded text: apostrophes, accents, spaces and two-word names; still starts-with only', () => {
+    for (const [q, f, l] of [['obrien', 'Sam', "O'Brien"], ['o brien', 'Sam', "O'Brien"], ["o'brien", 'Sam', 'O\u2019Brien'], ['sam obr', 'Sam', "O'Brien"],
+      ['zoe', 'Zoë', 'Sample'], ['mary jane s', 'Mary Jane', 'Sample'], ['maryjane', 'Mary-Jane', 'Sample'], ['sample mary', 'Mary Jane', 'Sample']] as const)
+      expect(nameMatches(q, f, l), q).toBe(true);
+    for (const [q, f, l] of [['jane', 'Mary Jane', 'Sample'], ['brien', 'Sam', "O'Brien"], ["'-", 'Sam', "O'Brien"], ['  ', 'Sam', 'Sample']] as const)
+      expect(nameMatches(q, f, l), q).toBe(false);
+  });
   it('suburb from a Google-style address', () => {
     expect(suburbOf('24 Wynnum Rd, Carina QLD 4152, Australia')).toBe('Carina');
     expect(suburbOf('12 Smith St')).toBe('12 Smith St');
