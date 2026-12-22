@@ -784,7 +784,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 /* Single-list bus sheets (Leaders on car, Leader pool): the list takes the sheet's height
    instead of the 110px cap that multi-list sheets (Edit vehicle, Your car) need. */
 .mo-box.bus-fill{display:flex;flex-direction:column;max-height:min(85dvh,100%)}
-.mo-box.bus-fill > *{flex-shrink:0}
+.mo-box.bus-fill > *{flex-shrink:0} .mo-box.bus-fill > .mo-x{align-self:flex-end;margin-bottom:-28px} /* beside the title, as on every other sheet */
 .mo-box.bus-fill > .bus-checks{flex:1 1 auto;min-height:0;max-height:none}
 /* ── Car setup / Routes / My car (Task 7) ── */
 .veh-card{background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line);padding:var(--s2) var(--s3);margin-bottom:var(--s2)}
@@ -6349,7 +6349,7 @@ function renderConnectView() {
       const shows = _csLeaderShows(lq, l.fullName.toLowerCase(), assignedStudents.map(s => (s.firstName + ' ' + s.lastName).toLowerCase()));
       body += `<div class="connect-leader" data-name="${esc(l.fullName.toLowerCase())}"${shows ? '' : ' style="display:none"'}>
         <div class="connect-leader-head">
-          <div class="connect-leader-name" style="flex:1;display:flex;align-items:center;gap:4px">${gi?`<span style="display:inline-flex;flex:none">${gi}</span>`:''}${esc(l.fullName)}</div>
+          <div class="connect-leader-name" style="flex:1;display:flex;align-items:center;gap:4px">${gi?`<span style="display:inline-flex;flex:none">${gi}</span>`:''}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(l.fullName)}</span></div>
           ${ed?`<button class="btn btn-ghost btn-sm" style="padding:2px 5px" title="Edit leader" aria-label="Edit leader" onclick="showEditLeader('${l.id}')">${icS('edit')}</button>`:''}
         </div>
         <div class="connect-leader-sub">
@@ -12420,7 +12420,7 @@ function renderNewYouth() {
     NY.seen = true; // C-B5
     setApp(shell(`<div class="ph"><h1>New person</h1></div>
       ${NY.error ? `<div class="card"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
-      <div class="card"><span class="ny-dot" aria-hidden="true" style="background:${colour}"></span>${who ? `<p><strong>${esc(who)}</strong></p>` : ''}${m.lines.map((l) => `<p>${esc(l)}</p>`).join('')}${['sent', 'unconfirmed'].includes(NY.result.student) ? '<p class="lk-sub">On check-in once approved.</p>' : ''}</div>
+      <div class="card"><span class="ny-dot" aria-hidden="true" style="background:${colour}"></span>${who ? `<p><strong>${esc(who)}</strong></p>` : ''}${m.lines.map((l) => `<p>${esc(l)}</p>`).join('')}${NY.result.student === 'sent' ? '<p class="lk-sub">On check-in once approved.</p>' : ''}</div>
       ${m.retryParent ? `<button class="btn btn-primary btn-full" id="ny-send" onclick="nySend(null, ['parent'])">Send the parent form again</button>` : ''}
       ${NY.result.student === 'failed' ? `<button class="btn btn-primary btn-full" onclick="nyBack()">Back to the form</button>` : ''}
       ${failed ? '' : `<button class="btn btn-secondary btn-full" onclick="nySibling()">Add a brother or sister (same parent)</button>`}
