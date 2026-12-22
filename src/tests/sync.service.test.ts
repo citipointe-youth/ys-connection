@@ -502,6 +502,42 @@ describe('sync.service push', () => {
       await svc.push('roster', push(T(30), blank12));
       expect(await graduated()).toEqual(all);
     });
+
+    // Y7: s0 graduated (12 -> blank), then Elvanto shows them in a grade again.
+    async function withGraduates() {
+      const ctx = await seeded();
+      await ctx.svc.push('roster', push(T(20), blank12));
+      expect(await ctx.graduated()).toEqual(all);
+      return ctx;
+    }
+    const s0Back = (i: number) => (i === 0 ? 11 : blank12(i));
+
+    it('Y7: a graduated student pushed back in grade 11 has graduatedAt null after the push, and a second push changes nothing', async () => {
+      const { svc, students, graduated } = await withGraduates();
+      const spy = vi.spyOn(students, 'setGraduated');
+      expect(await svc.push('roster', push(T(30), s0Back))).toMatchObject({ applied: true });
+      expect(await graduated()).toEqual(['s1', 's2', 's3', 's4']);
+      expect((await students.findAll()).find((s) => s.id === 's0')).toMatchObject({ grade: 11, graduatedAt: null });
+      expect(spy.mock.calls).toEqual([['s0', null]]);
+      const before = await students.findAllWithGraduated();
+      expect(await svc.push('roster', push(T(40), s0Back))).toMatchObject({ applied: true });
+      expect(await students.findAllWithGraduated()).toEqual(before);
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('Y7: a roster push refused as shrunk or older clears nobody, nor does a mostly-blank one', async () => {
+      const { svc, graduated } = await withGraduates();
+      expect(await svc.push('roster', push(T(20), s0Back))).toEqual({ applied: false }); // no newer
+      expect(await svc.push('roster', push(T(15), s0Back))).toEqual({ applied: false });
+      await svc.push('roster', push(T(30), (i) => (i === 0 ? 11 : null))); // glitch: applied, but its grades are not trusted
+      expect(await graduated()).toEqual(all);
+      const big = { ...push(T(40), blank12) }; // 24 active rows, so the shrink guard (20+) is armed
+      big.rows = [...big.rows, ...Array.from({ length: 10 }, (_, n) => ({ ...big.rows[13]!, personId: pid(n + 14), lastName: `Codeman${n}` }))];
+      expect(await svc.push('roster', big)).toMatchObject({ applied: true, rows: 24 });
+      const few = push(T(50), s0Back); few.rows = few.rows.slice(0, 11);
+      expect(await svc.push('roster', few)).toEqual({ applied: false });
+      expect(await graduated()).toEqual(all);
+    });
   });
 
   it('roster: an ambiguous name is counted', async () => {

@@ -13,7 +13,7 @@ import type { IntakeService } from './link-intake.service';
 import type { Dnc } from './dnc';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
-import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, inQuietHours, parentNameFixes, brisbaneToday, flowRowDnc } from './link-rules';
+import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, returns, inQuietHours, parentNameFixes, brisbaneToday, flowRowDnc } from './link-rules';
 import type { MatchChange } from './link-rules';
 import type { Student } from '../core/entities/student';
 import { computeQuad } from '../core/types/enums';
@@ -443,6 +443,8 @@ export function makeSyncService(d: SyncDeps) {
       if (k !== 'roster') return { applied: true, rows: res.rows };
       const at = new Date().toISOString();
       const changes = await rematchRoster(d.link, d.students);
+      // Y7: a graduated student who is back in a grade in this push comes back.
+      for (const s of returns(await d.link.roster(), inRows, await d.students.findAllWithGraduated())) await d.students.setGraduated(s.id, null);
       // Rev 23: DOB follows Elvanto. Re-read roster AND students after rematchRoster's grade/gender saves, so saveMany never writes stale rows.
       const dobByPerson = new Map((req.rows as { personId: string; dob?: string }[]).flatMap((r) => (r.dob ? [[r.personId, r.dob] as [string, string]] : [])));
       if (dobByPerson.size) {
