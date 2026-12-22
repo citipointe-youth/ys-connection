@@ -237,6 +237,7 @@ describe('T13 write walk', () => {
   }, 120_000);
 
   it('service routes: out of scope is a 4xx with nothing changed for scoped logins; in scope prayers and notices pass', async () => {
+    const juniorGuys = structuredClone((await c.repos.users.findById(JUNIORGUYS_USER))!);
     const bad: string[] = [];
     for (const r of writes().filter((x) => classOf(x) === 'service')) {
       for (const who of SCOPED) {
@@ -263,6 +264,8 @@ describe('T13 write walk', () => {
         const mustPass = r.path.startsWith('/prayers/') || (key(r) === 'DELETE /notices/:id' && who !== 'juniorguys' && who !== 'junior');
         if (mustPass && res.status >= 400) bad.push(`${key(r)} in ${who} refused ${res.status} ${res.code}`);
       }
+      // The reset is real and signs that login out as soon as the account is read again (60 s): put the row back, or a slow run answers 401 from here on.
+      if (key(r) === 'POST /accounts/users/password') await c.repos.users.save(juniorGuys);
     }
     expect(bad).toEqual([]);
   }, 120_000);
