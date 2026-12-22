@@ -218,10 +218,10 @@ Builders and reviewers never ship. **Tom says yes to each of the four go-lives s
 
    > **What's new in the app**
    > 1. On youth night you stay signed in until midnight.
-   > 2. Drop Home: tap a student, then "Not coming tonight", to take them off the list.
-   > 3. Drop Home: swap your car with the buttons on My car.
+   > 2. Drop home: tap a student, then "Not coming tonight", to take them off the list.
+   > 3. Drop home: swap your car with the buttons on My car.
    > 4. "Connected" now counts active leaders only, so your number may drop.
-   > 5. "Not at a lifegroup" now lists only students marked away, so it may be shorter.
+   > 5. "Not At A Lifegroup Last Week" now lists only students marked away, so it may be shorter.
 5. Tom, once, when it suits: the saved cars' seat numbers mean total seats, leaders included (Y9). Prayers off in Youth Setup > Modules, after "Export prayers first?" (Y28).
 
 **Console part 1**

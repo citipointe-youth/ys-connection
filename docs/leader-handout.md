@@ -26,6 +26,8 @@ Your admin gives you a username and a password. The leaders of your group share 
 1. Type your username and your password.
 2. Select **Sign In**.
 
+On youth night you stay signed in until midnight. On other days you stay signed in for 12 hours.
+
 If your password fails, ask your admin. Do not try many times. Your admin's phone number: ____________
 
 ## 4. "Who are you?"
@@ -40,7 +42,24 @@ The phone remembers your name. Each leader uses their own phone.
 2. Type a name in the search box.
 3. Select **Check in** next to the person.
 
-## 6. Lifegroup report
+## 6. Drop home
+
+**A student does not need a lift**
+
+1. Select **More** > **Drop home**, then **Board**.
+2. Select the student.
+3. Select **Not coming tonight**.
+
+To put the student back, select **Undo** in the message at the bottom. If their car is full, the student goes to **Needs a car**.
+
+**Change your car**
+
+1. Select **My car**.
+2. Select the name of the car that you drive.
+
+You cannot change your car after you save its log.
+
+## 7. Lifegroup report
 
 1. Select **More** > **Lifegroup report**.
 2. Select your group.
@@ -50,13 +69,18 @@ The phone remembers your name. Each leader uses their own phone.
 
 If you do not see **Lifegroup report**, your login does not send reports. Ask your admin.
 
-## 7. "Waiting to send"
+## 8. Student numbers
+
+- On **Connect**, **Connected** counts only students who have an active leader.
+- On Home, **Not At A Lifegroup Last Week** shows only students who were marked away.
+
+## 9. "Waiting to send"
 
 **Waiting to send** means the app has your change. The app sends it to Elvanto soon, usually in under a minute. You do not need to do it again.
 
 If a line says to do it in Elvanto, tell your admin.
 
-## 8. Quad leaders: Leaders Discipleship
+## 10. Quad leaders: Leaders Discipleship
 
 Your admin gives the quad leader a 4-digit PIN. Do not share it with the other leaders.
 
@@ -70,6 +94,6 @@ The checks and notes that you save show your name. Your admin sets that name. Yo
 
 Five wrong tries lock the PIN. If it locks, or you forget it, ask your admin for a new one.
 
-## 9. Change your password
+## 11. Change your password
 
 Select **More** > **Change password**. The login is shared, so ask your admin first. Then tell the other leaders the new password.
