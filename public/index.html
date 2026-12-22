@@ -6164,6 +6164,7 @@ async function renderConnect() {
     if (!allFresh) _revalidateConnect();
     _loadPinSet().then((changed) => { if (changed && S.page === _pg) renderConnectView(); });
   } else {
+    CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Try again shows the loading screen, not the last failure
     setApp(shell(_skel('Connect')));
     try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet()]); }
     catch (e) {
@@ -13472,7 +13473,7 @@ async function _lkLateSettle() {
   const say = [];
   if (failed.length) say.push(failed.join(', ') + ' could not be added to the group');
   if (slow.length) say.push(slow.join(', ') + (slow.length === 1 ? ' was' : ' were') + ' not added in time');
-  if (say.length) toast('Report sent without them: ' + say.join('; ') + '. Add them in Elvanto.', 7000);
+  if (say.length) toast('Report sent without them: ' + say.join('; ') + '. ' + _lkSay('Add them in Elvanto.', 'Tell the admin.'), 7000);
 }
 // The switch went Off (or to Admin only for this login) mid-night: stop retrying, keep the queue, say so, refresh the
 // settings and leave the link page (APP-17). The next tap or a later boot tries again.
@@ -14087,7 +14088,7 @@ function _lkLists() {
 function _lkListHtml() {
   const l = _lkLists();
   if (!l) return LINK.loadErr ? `<div class="card"><p>${esc(LINK.loadErr)}</p><button class="btn btn-secondary btn-sm" onclick="renderLinkCheckin()">Try again</button></div>` : progBar('Loading');
-  const typed = !!String(LINK.q.search || '').trim();
+  const typed = !!_foldName(LINK.q.search);
   const q = String(LINK.q.search || '').trim();
   const add = typed && _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkNyFromDoor()">${icS('plus')} ${esc(`Add '${q}' as a new person`)}</button>` : '';
   return `${l.due.map(_lkRowHtml).join('') || (typed ? '<p class="lk-hint">Nobody here by that name.</p>' + add : '<p class="lk-hint">Type a name to check someone in.</p>')}
@@ -15170,9 +15171,9 @@ function _lkFqGet() {
   try { LINK.fq = sessionStorage.getItem('yap_lk_flowq') || ''; } catch (e) { LINK.fq = ''; }
   return LINK.fq;
 }
-// Every space-split term must be in the folded student + leader text.
+// Every space-split term must be in the student's or the leader's folded name (never across the two).
 function _lkFqHit(r, q) {
-  return _matchesQuery([r.name, _lkWho(r)].filter(Boolean).join(' '), q);
+  return String(q || '').split(/\s+/).every((t) => _matchesQuery(r.name, t) || _matchesQuery(_lkWho(r), t));
 }
 // Typing redraws only #lk-fbody (the list under the filter row), so the search box keeps focus and the phone keyboard.
 function _lkFqSet(v) {
