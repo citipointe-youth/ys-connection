@@ -78,11 +78,12 @@ function toFollowup(s: Student): FollowupStudent {
 const byName = (a: FollowupStudent, b: FollowupStudent) => a.fullName.localeCompare(b.fullName);
 
 // Assemble the three follow-up lists from the leader's students plus the
-// attendee sets for the most recent service session and lifegroup week.
+// attendance for the most recent service session and lifegroup week.
+// Y10: "not at a lifegroup" = marked away and not present in any group; a group that sent no report lists nobody.
 export function buildFollowup(
   students: Student[],
   latestSvcAttendees: Set<string>,
-  latestGrpAttendees: Set<string>,
+  latestGrp: { attended: Set<string>; absent: Set<string> },
   latestSvcDate: string | null,
   latestGrpDate: string | null,
   today: Date,
@@ -92,7 +93,7 @@ export function buildFollowup(
     ? students.filter((s) => isServiceEligible(s) && !latestSvcAttendees.has(s.id)).map(toFollowup).sort(byName)
     : [];
   const notSeenGroup = latestGrpDate
-    ? students.filter((s) => isGroupEligible(s) && !latestGrpAttendees.has(s.id)).map(toFollowup).sort(byName)
+    ? students.filter((s) => isGroupEligible(s) && latestGrp.absent.has(s.id) && !latestGrp.attended.has(s.id)).map(toFollowup).sort(byName)
     : [];
   return { birthdays, notSeenService, notSeenGroup };
 }
@@ -164,24 +165,22 @@ export function makeFollowupService(
 
       // Most recent lifegroup week. Week records are keyed PER (lifegroup,
       // weekStart), so one calendar week yields several rows. A student is "seen"
-      // if they attended ANY of their groups that week — so union the attendees
+      // if they attended ANY of their groups that week — so union the records
       // across every week record sharing the latest weekStart, not just one row.
       const latestGrpDate = weeks.reduce<string | null>(
         (max, w) => (!max || w.weekStart > max ? w.weekStart : max),
         null,
       );
-      let latestGrpAttendees = new Set<string>();
-      if (latestGrpDate) {
-        const latestWeekIds = new Set(weeks.filter((w) => w.weekStart === latestGrpDate).map((w) => w.id));
-        latestGrpAttendees = new Set(
-          grpAttRecords.filter((r) => r.attended && latestWeekIds.has(r.weekId)).map((r) => r.studentId),
-        );
+      const latestGrp = { attended: new Set<string>(), absent: new Set<string>() };
+      const latestWeekIds = new Set(weeks.filter((w) => w.weekStart === latestGrpDate).map((w) => w.id));
+      for (const r of grpAttRecords) {
+        if (latestWeekIds.has(r.weekId)) (r.attended ? latestGrp.attended : latestGrp.absent).add(r.studentId);
       }
 
       const lists = buildFollowup(
         myStudents,
         latestSvcAttendees,
-        latestGrpAttendees,
+        latestGrp,
         latestSession ? latestSession.sessionDate : null,
         latestGrpDate,
         new Date(),

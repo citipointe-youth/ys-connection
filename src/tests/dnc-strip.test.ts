@@ -129,6 +129,7 @@ describe('L2 T18: a DNC student by name key leaves follow-up and at-risk too, an
     // sK03 'ok' row is unmatched here; a namesake DNC row (inactive) marks it by name
     const roster = ROSTER.filter((r) => r.studentId !== 'sK03').concat([{ ...ROSTER[2]!, studentId: null, match: 'none', personId: 'p-nk', firstName: 'Kid2', lastName: 'Test', consent: 'all', active: false }]);
     const dnc = makeDnc({ link: { roster: async () => roster }, students: w.students, settings: w.settings });
+    await grp.saveMany(IDS.map((studentId) => ({ studentId, weekId: 'W1', lifegroupId: 'G1', groupMet: true, attended: false }))); // Y10: only marked-away is listed
     const gone = new Set([...DNC_IDS, 'sK03']);
     for (const role of ['leader', 'quad', 'admin']) {
       const f = await makeFollowupService(w.conns, w.students, w.leaders, sessions, att, weeks, grp, dnc).leaderFollowup(actor(role), 'L1');
