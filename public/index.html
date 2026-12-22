@@ -753,6 +753,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-kchip.F{border-color:#f9a8d4}.bus-kchip.M{border-color:#93c5fd}.bus-kchip small{color:var(--ink-3);font-weight:600}.bus-kchip.sub{border-radius:10px;text-align:left}.bus-ksub{display:block;font-weight:500;font-size:11.5px;line-height:1.2;color:var(--ink-2)}
 .bus-last{font-size:12px;color:color-mix(in srgb,var(--ink-2) 70%,var(--ink));margin:-6px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px}.bus-sub-chip{flex:none;margin-left:auto;font:inherit;font-size:12px;font-weight:600;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;cursor:pointer}.bus-sub-chip.on{background:var(--accent-bg,var(--surface-2));border-color:var(--accent);color:var(--ink)}.bus-links{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s2) 0} /* R19-U14 #22: AA contrast */
 .bus-sec{margin:4px 2px 8px}
+.bus-cars{margin-top:0}.bus-cars button:disabled{cursor:default}.bus-cars button:disabled:not([aria-pressed="true"]){opacity:.45}
 .bus-sec-row{display:flex;align-items:center;gap:6px}.bus-sec-row .card-title{flex:1;min-width:0}
 .bus-flt{width:auto;flex:none;padding:3px 22px 3px 8px;font-size:16px;background-position:right 7px center;border-radius:8px}
 .bus-rrow{padding:7px 10px;margin-bottom:5px;gap:8px}.bus-rrow .li-sub{margin-top:0}
@@ -12037,7 +12038,7 @@ const BUS = { view: null, myCar: null, pending: null, version: -1, tab: null, ia
   hist: null, histErr: '', histSub: 'nights', histPeople: [],
   analysis: null, analysisErr: '', mapUrl: null, extra: null, extraSeats: 8, trying: false,
   // L7: My car note draft ({ as, note, base }), My past car logs ({ as, logs }), the door's lift popup (per night, ids only).
-  logDraft: null, myLogs: null, myLogsOpen: false, lift: { day: null, ids: null, wait: [] } };
+  logDraft: null, myLogs: null, myLogsOpen: false, lift: { day: null, ids: null, wait: [] }, swapping: false };
 // I5: a focused input/textarea/select inside the page must not be ripped out from under a
 // typing leader by a background repaint — losing focus closes the phone's on-screen keyboard
 // every poll tick (<=10s), e.g. while searching #bus-q. BUS.pendingRepaint defers the repaint
@@ -19144,6 +19145,25 @@ async function busDriveCar(runVehicleId) {
   try { await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { leaderIds: [...new Set([...rv.leaderIds, me])] }); BUS.tab = 'mycar'; closeModal(); renderBus(); }
   catch (e) { toastErr(e.message); }
 }
+// Y18: the car pills on My car. The Board is read again first, so a stale screen never writes an old leader list, fills a car
+// that went off, or moves a leader out of a car whose log was saved on another phone.
+async function busSwapCar(id) {
+  const me = getMyLeaderId(), mine = (x) => (x.leaderIds || []).includes(me), car = (k) => BUS.view.vehicles.find((x) => x.id === k);
+  if (!me || !car(id) || BUS.swapping) return;
+  BUS.swapping = true; renderBus();
+  try {
+    await busRefresh(); // busRefresh never throws: without a fresh Board, write nothing
+    if (BUS.failed) return;
+    if (!car(id) || !car(id).running) { toast('That car is off for tonight'); return; }
+    if (BUS.myCar && BUS.myCar.log && BUS.myCar.log.savedAt) { toast('The log for this car is saved, so the car cannot be changed here'); return; }
+    // New car first: a failure between the two saves leaves the leader on both, never on none.
+    if (!mine(car(id))) await _busSend('PATCH', '/bus/run/vehicles/' + id, { leaderIds: [...car(id).leaderIds, me] });
+    if (BUS.failed) return;
+    for (const x of BUS.view.vehicles.filter((y) => y.running && y.id !== id && mine(y)))
+      await _busSend('PATCH', '/bus/run/vehicles/' + x.id, { leaderIds: car(x.id).leaderIds.filter((l) => l !== me) });
+  } catch (e) { toastErr(e.message); }
+  finally { BUS.swapping = false; await busRefresh(); }
+}
 // BB-15: the More menu. Everyone: Cars tonight, Log a lift on another day. Admin and oversight: Past, Forms; admin: Bus settings.
 function busMore() {
   const u = S.user, admin = u.role === 'admin', boss = admin || u.role === 'oversight';
@@ -19677,9 +19697,13 @@ function _busMyCarHtml() {
       ${tel ? `<a class="btn btn-ghost btn-sm" href="tel:${esc(tel)}">Call</a>` : ''}
       <label class="cbx-row"><input type="checkbox" aria-label="${esc('Home: ' + s.name)}" ${s.droppedAt ? 'checked' : ''} onchange="busToggleDropped('${s.id}', this.checked)"></label></div>`;
   }).join('');
-  return `<div class="card"><div class="card-title">${esc(rv.name)}</div>
+  // Y18: a button per car in place of the title. Off once the log is saved (the log keeps no leader names). A bus is never a pill, so its driver keeps the title.
+  const off = saved || BUS.swapping ? ' disabled' : '';
+  const head = rv.kind === 'bus' ? `<div class="card-title">${esc(rv.name)}</div>`
+    : `<div class="gs-seg bus-cars" role="group" aria-label="Car">${(v.vehicles || []).filter((x) => x.running && x.kind !== 'bus').map((x) => `<button type="button" aria-pressed="${x.id === rv.id}"${off} onclick="busSwapCar('${esc(x.id)}')">${esc(x.name)}</button>`).join('')}</div>`;
+  return `<div class="card">${head}
       <div class="card-sub">${esc((rv.leaderNames || []).join(', ') || 'No leader yet')}</div>${alerts}</div>
-    <button type="button" class="btn btn-primary btn-full" onclick="busLogNav(this, event)">${icS('map')} ${esc(saved ? 'Log saved ' + _busFmtTime(saved) : 'Log & navigate')}</button>${chunks}
+    <button type="button" class="btn btn-primary btn-full" onclick="busLogNav(this, event)">${icS('map')} ${esc(saved ? 'Navigate · log saved ' + _busFmtTime(saved) : 'Log & navigate')}</button>${chunks}
     <div class="card-title bus-sec" style="display:flex;align-items:center;justify-content:space-between;gap:8px">Stops
       ${stops.length > 1 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="busEditStops()">${icS('edit')} Edit stops</button>` : ''}</div>
     ${rows || '<div class="card-sub">No students in this car.</div>'}
