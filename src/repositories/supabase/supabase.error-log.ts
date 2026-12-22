@@ -37,7 +37,8 @@ export class SupabaseErrorLogRepository implements IErrorLogRepository {
                          else excluded.last_seen end,
         last_role = coalesce(excluded.last_role, error_log.last_role),
         message = excluded.message,
-        tier = excluded.tier`;
+        tier = excluded.tier,
+        ignored = case when ${set}::int > error_log.count then false else error_log.ignored end`;
   }
 
   async list(): Promise<ErrorLogRow[]> {
