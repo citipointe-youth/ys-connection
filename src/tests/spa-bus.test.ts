@@ -1767,8 +1767,9 @@ describe('My car (MC-1 to MC-8)', () => {
   const mc = (n = 2, over: Record<string, unknown> = {}) => ({ vehicle: { id: 'rv1', name: 'Frogs Van', kind: 'car', leaderIds: ['L1', 'L2'], leaderNames: ['Sample T', 'Sam L'], endsAt: 'church', seats: 5 },
     stops: Array.from({ length: n }, (_, i) => stop(i + 1)), warnings: [], log: null, churchAddress: '1 Church St, Dummyton QLD', churchPlaceId: 'PC', ...over });
   const FN = ['_busMyCarHtml', '_busLogDraftOf', 'busLogNote', '_busWarnText', '_busShortName', 'busLogNav', 'busAllHome', 'busToggleDropped', 'busEditStops', 'busMoveStop', 'busOptimiseMyCar', '_busMapsLinks', '_busSuburb', '_once', '_busFmtTime', 'dncChip', 'esc'];
-  const mk = (o: { myCar?: unknown; driving?: unknown; role?: string; failOn?: number; status?: number; logs?: boolean } = {}) => loadFns(FN,
-    `const BUS = { view: { driving: ${JSON.stringify(o.driving === undefined ? { carName: 'Frogs Van', students: 2 } : o.driving)}, run: {} }, myCar: ${JSON.stringify(o.myCar === undefined ? mc() : o.myCar)}, logDraft: null };
+  const cars = [{ id: 'rv1', name: 'Frogs Van', running: true, kind: 'car', leaderIds: ['L1', 'L2'] }];
+  const mk = (o: { myCar?: unknown; driving?: unknown; role?: string; failOn?: number; status?: number; logs?: boolean; cars?: unknown[]; swapping?: boolean } = {}) => loadFns(FN,
+    `const BUS = { swapping: ${!!o.swapping}, view: { driving: ${JSON.stringify(o.driving === undefined ? { carName: 'Frogs Van', students: 2 } : o.driving)}, run: {}, vehicles: ${JSON.stringify(o.cars || cars)} }, myCar: ${JSON.stringify(o.myCar === undefined ? mc() : o.myCar)}, logDraft: null };
      const S = { user: { role: '${o.role || 'leader'}' } }; const _inFlight = new Set();
      let __sent = [], __opened = [], __toasts = [], __errs = [], __modal = [], __order = [], __repaints = 0;
      const window = { open: (...a) => { __opened.push(a); __order.push('open'); } }; let __extHandled = false; function _extOpen(ev, u) { return !__extHandled; } function __handled(v) { __extHandled = v; }
@@ -1804,6 +1805,24 @@ describe('My car (MC-1 to MC-8)', () => {
     expect(h).toContain('1 leader alone with 1 student'); expect(h).toContain('No drop home consent 2026: Sample A');
     expect(mk({ myCar: mc(2, { churchAddress: null }), role: 'admin' })._busMyCarHtml()).toContain('Set the church address in Drop home settings');
     expect(mk({ myCar: mc(2, { churchAddress: null }) })._busMyCarHtml()).toContain('Ask an admin to set the church address');
+  });
+  it('Y18: one pill per running car that is not the bus, mine pressed, the leaders under them; no car title', () => {
+    const list = [...cars, { id: 'rv2', name: "O'Brien <i>Van</i>", running: true, kind: 'car', leaderIds: [] }, { id: 'rv3', name: 'Off Car', running: false, kind: 'car', leaderIds: [] },
+      { id: 'rv4', name: 'Big Bus', running: true, kind: 'bus', leaderIds: ['L1'] }];
+    const h = mk({ cars: list })._busMyCarHtml();
+    expect(h).toContain('<div class="gs-seg bus-cars" role="group" aria-label="Car">');
+    expect(h).toContain(`<button type="button" aria-pressed="true" onclick="busSwapCar('rv1')">Frogs Van</button>`);
+    expect(h).toContain(`<button type="button" aria-pressed="false" onclick="busSwapCar('rv2')">O&#39;Brien &lt;i&gt;Van&lt;/i&gt;</button>`);
+    expect(h).not.toContain('Off Car'); expect(h).not.toContain('Big Bus'); expect(h).not.toContain('<div class="card-title">Frogs Van');
+    expect(h.indexOf('aria-label="Car"')).toBeLessThan(h.indexOf('Sample T, Sam L'));
+    const one = mk()._busMyCarHtml(); expect(one.match(/aria-pressed="true"/g)).toHaveLength(1); expect(one).not.toContain('disabled');
+  });
+  it('Y18: pills are off once the log is saved and while a swap runs; a bus driver keeps the car title', () => {
+    const logged = mk({ myCar: mc(2, { log: { savedAt: '2026-12-08T09:31:00', note: '', stale: false } }) })._busMyCarHtml();
+    expect(logged).toContain(`aria-pressed="true" disabled onclick="busSwapCar('rv1')"`);
+    expect(mk({ swapping: true })._busMyCarHtml()).toContain(`aria-pressed="true" disabled onclick="busSwapCar('rv1')"`);
+    const bus = mk({ myCar: mc(2, { vehicle: { id: 'rv4', name: 'Big Bus', kind: 'bus', leaderIds: ['L1'], leaderNames: [] } }) })._busMyCarHtml();
+    expect(bus).toContain('<div class="card-title">Big Bus'); expect(bus).not.toContain('gs-seg');
   });
   it('the stops list has number, name, street, Call as tel: (hidden with no mobile) and a drop tick by id', () => {
     const c = mc(2); (c.stops[1] as Record<string, unknown>).mobile = null;
@@ -1848,10 +1867,11 @@ describe('My car (MC-1 to MC-8)', () => {
     expect(s.sent).toHaveLength(1); expect(s.sent[0].slice(0, 2)).toEqual(['POST', '/bus/my-car/log']); expect(s.sent[0][2]).toMatchObject({ note: '', base: null, warnings: [] });
     expect(s.sent[0][3]).toBeUndefined(); expect(JSON.stringify(s.sent)).not.toContain('date=');
   });
-  it('success reads "Log saved" with the local time; a re-tap saves and navigates again', async () => {
+  it('Y39: the button reads Log & navigate, then Navigate with the time the log was saved; a re-tap saves and navigates again', async () => {
     const f = mk(); await f.busLogNav({ nodeType: 1 });
     expect(f.__s().repaints).toBe(1);
-    const h = f.__s().BUS.myCar; expect(f._busMyCarHtml()).toMatch(/Log saved \d{1,2}:31/);
+    const h = f.__s().BUS.myCar; expect(f._busMyCarHtml()).toMatch(/Navigate · log saved \d{1,2}:31/);
+    expect(mk()._busMyCarHtml()).toContain('Log &amp; navigate');
     await f.busLogNav({ nodeType: 1 });
     expect(f.__s().opened).toHaveLength(2); expect(f.__s().sent).toHaveLength(2); expect(h).toBeTruthy();
   });
@@ -2180,5 +2200,71 @@ describe('_busSend reads the Board again after the write, not from a poll alread
     await f._busSend('DELETE', '/bus/riders/r1');
     await poll;
     expect(f.__s()).toBe('new');
+  });
+});
+
+// Y18: the new car first, then the others, so a failure never leaves the leader without a car. Real _busSend and busRefresh
+// against a stub server; `fail` names the call that breaks ('GET1' = the first Board read, 'PATCH2' = the second write).
+describe('Y18 change car (busSwapCar)', () => {
+  type Car = { id: string; running: boolean; kind: string; leaderIds: string[] };
+  const car = (id: string, leaderIds: string[], o: Partial<Car> = {}): Car => ({ id, running: true, kind: 'car', leaderIds, ...o });
+  const start = () => [car('rv1', ['me', 'sam']), car('rv2', ['kim']), car('rv3', [])];
+  const mk = (o: { cars?: Car[]; page?: Car[]; fail?: string; savedAt?: string; join?: boolean } = {}) => loadFns(['busSwapCar', '_busSend', 'busRefresh', ...TRIP],
+    `const __server = ${JSON.stringify(o.cars || start())};
+     const BUS = { swapping: false, loading: null, loadingAs: null, gen: 0, failed: false, view: { run: { id: 1 }, vehicles: ${JSON.stringify(o.page || o.cars || start())} }, myCar: { log: null } };
+     const S = { page: 'x', user: null }; let __writes = [], __errs = [], __toasts = [], __gets = 0, __patches = 0, __paints = [];
+     const __copy = () => JSON.parse(JSON.stringify(__server));
+     function getMyLeaderId() { return 'me'; } function _modOn() { return false; } function toast(m) { __toasts.push(m); } function toastErr(m) { __errs.push(m); }
+     function renderBus() { __paints.push(BUS.swapping); } function _busQs() { return ''; } function _busRoutingRetry(e) { throw e; }
+     async function _busGet(p) { if (p !== '/bus/run') return { log: ${o.savedAt ? `{ savedAt: '${o.savedAt}' }` : 'null'} }; __gets++;
+       if ('GET' + __gets === '${o.fail || ''}') throw new Error("Cannot reach the server");
+       return { run: { id: 1, version: __gets }, vehicles: __copy() }; }
+     const API = { patch: async (url, body) => { const id = url.split('/').pop().replace('?', ''); __writes.push([id, body.leaderIds]);
+       if ('PATCH' + (++__patches) === '${o.fail || ''}') throw new Error('Server said no');
+       __server.find((v) => v.id === id).leaderIds = body.leaderIds;
+       if (__patches === 1 && ${!!o.join}) __server.find((v) => v.id === 'rv1').leaderIds.push('jo'); return {}; } };
+     function __s() { return { writes: __writes, errs: __errs, toasts: __toasts, gets: __gets, paints: __paints, swapping: BUS.swapping, server: __server.map((v) => v.leaderIds) }; }`,
+    ['busSwapCar', '__s']);
+
+  it('adds me to the new car, then takes me off the old one, using the Board read between the two', async () => {
+    const f = mk({ join: true }); await f.busSwapCar('rv2');
+    expect(f.__s().writes).toEqual([['rv2', ['kim', 'me']], ['rv1', ['sam', 'jo']]]);
+    expect(f.__s().swapping).toBe(false); expect(f.__s().errs).toEqual([]);
+  });
+  it('reads the leaders from the refreshed Board, not from the page as first drawn', async () => {
+    const f = mk({ cars: [car('rv1', ['me']), car('rv2', ['kim', 'new'])], page: [car('rv1', ['me']), car('rv2', ['kim'])] }); await f.busSwapCar('rv2');
+    expect(f.__s().writes[0]).toEqual(['rv2', ['kim', 'new', 'me']]);
+  });
+  it('listed on two cars already: every other running car loses me', async () => {
+    const f = mk({ cars: [car('rv1', ['me', 'sam']), car('rv2', []), car('rv3', ['me'])] }); await f.busSwapCar('rv2');
+    expect(f.__s().server).toEqual([['sam'], ['me'], []]);
+  });
+  it('the pressed pill writes nothing, unless another car lists me too: then only the removals', async () => {
+    const f = mk(); await f.busSwapCar('rv1'); expect(f.__s().writes).toEqual([]);
+    const g = mk({ cars: [car('rv1', ['me']), car('rv2', ['me', 'kim'])] }); await g.busSwapCar('rv1');
+    expect(g.__s().writes).toEqual([['rv2', ['kim']]]);
+  });
+  it('a double tap swaps once', async () => {
+    const f = mk(); await Promise.all([f.busSwapCar('rv2'), f.busSwapCar('rv3')]);
+    expect(f.__s().writes.map((w: unknown[]) => w[0])).toEqual(['rv2', 'rv1']);
+  });
+  it('offline at the first read, or a refused first save: no further write, the words, pills back on', async () => {
+    for (const [fail, writes, words] of [['GET1', 0, 'Cannot reach the server'], ['PATCH1', 1, 'Server said no'], ['GET2', 1, 'Cannot reach the server']] as const) {
+      const f = mk({ fail }); await f.busSwapCar('rv2');
+      expect(f.__s().writes, fail).toHaveLength(writes); expect(f.__s().errs, fail).toContain(words);
+      expect(f.__s().swapping, fail).toBe(false); expect(f.__s().server[0], fail).toContain('me');
+    }
+  });
+  it('a refused second save: the words, a fresh read, pills back on, and I am still on a car', async () => {
+    const f = mk({ fail: 'PATCH2' }); await f.busSwapCar('rv2');
+    expect(f.__s().errs).toEqual(['Server said no']); expect(f.__s().swapping).toBe(false);
+    expect(f.__s().server).toEqual([['me', 'sam'], ['kim', 'me'], []]); expect(f.__s().gets).toBe(3);
+  });
+  it('a stale screen: the log was saved, or the car went off, on another phone: nothing is written and it says why', async () => {
+    const a = mk({ savedAt: '2026-12-22T21:31:00' }); await a.busSwapCar('rv2');
+    expect(a.__s().writes).toEqual([]); expect(a.__s().toasts).toEqual(['The log for this car is saved, so the car cannot be changed here']);
+    const b = mk({ cars: [car('rv1', ['me']), car('rv2', [], { running: false })] }); await b.busSwapCar('rv2');
+    expect(b.__s().writes).toEqual([]); expect(b.__s().toasts).toEqual(['That car is off for tonight']);
+    expect(b.__s().swapping).toBe(false);
   });
 });
