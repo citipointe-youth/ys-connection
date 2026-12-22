@@ -316,6 +316,24 @@ describe('PrayerService — modules.prayers toggle', () => {
     expect((await s.list(ADMIN)).map((x) => x.id)).toEqual([p.id]);
   });
 
+  it('Y28: rows are still there after the switch is turned on again', async () => {
+    const prayers = new InMemoryPrayerRepository();
+    const studentRepo = new InMemoryStudentRepository();
+    const settings = new InMemorySettingsRepository();
+    await prayers.init(); await studentRepo.init(); await settings.init();
+    const s = makePrayerService(prayers, studentRepo, settings);
+    const turn = async (on: boolean) => {
+      const { ministryConfig } = await settings.getSettings();
+      await settings.updateSettings({ ministryConfig: { ...ministryConfig, modules: { ...ministryConfig.modules, prayers: on } } });
+    };
+    await turn(true);
+    const p = await s.create(ADMIN, { text: 'Sample prayer' });
+    await turn(false);
+    await expect(s.list(ADMIN)).rejects.toMatchObject({ code: 'MODULE_DISABLED' });
+    await turn(true);
+    expect((await s.list(ADMIN)).map((x) => [x.id, x.text])).toEqual([[p.id, 'Sample prayer']]);
+  });
+
   it('reads the settings once per call (list and create)', async () => {
     const prayers = new InMemoryPrayerRepository();
     const studentRepo = new InMemoryStudentRepository();
