@@ -85,6 +85,23 @@ describe('InMemoryErrorLogRepository', () => {
     await new SupabaseErrorLogRepository(sql).record(entry({ id: 'a', foldKey: 'X|503' }));
     expect(q[0]).toMatch(/where fold_key = \?\s+and not ignored/);
   });
+  it('Y13: a higher live count un-ignores; equal, lower or no count does not', async () => {
+    const r = new InMemoryErrorLogRepository(), ign = async () => (await r.list())[0]!.ignored;
+    await r.record(entry(), 1); await r.setFlags('x', { ignored: true });
+    await r.record(entry(), 1); expect(await ign()).toBe(true);
+    await r.record(entry()); expect(await ign()).toBe(true);
+    await r.record(entry(), 12); expect(await ign()).toBe(false);
+    await r.setFlags('x', { ignored: true });
+    await r.record(entry(), 3); expect(await ign()).toBe(true);
+  });
+  it('Y13: the Supabase upsert un-ignores only when the given count is higher than the stored one', async () => {
+    const q: string[] = [], vals: unknown[][] = [];
+    const sql = ((s: TemplateStringsArray, ...v: unknown[]) => { q.push(s.join('?')); vals.push(v); return Promise.resolve([]); }) as any;
+    await new SupabaseErrorLogRepository(sql).record(entry(), 12);
+    expect(q[0]).toMatch(/ignored = case when \?::int > error_log\.count then false else error_log\.ignored end/);
+    const at = q[0]!.slice(0, q[0]!.indexOf('ignored = case when')).split('?').length - 1; // the placeholder's position
+    expect(vals[0]![at]).toBe(12);
+  });
   it('setCount 0 deletes the row; setCount n stores n', async () => {
     const r = new InMemoryErrorLogRepository();
     await r.record(entry({ id: 'p', category: 'link', code: 'pending-24h', tier: 'now' }), 2);
