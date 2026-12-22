@@ -162,3 +162,12 @@ describe('Y29 a Student leader Home asks for no lifegroups', () => {
     expect(!!f.LINK.hlgAt).toBe(!!calls);
   });
 });
+
+describe('Y25 a student who shares a leader name', () => {
+  it('is kept with a grade, hidden without one; (Leader) names stay hidden', () => {
+    const { f } = mk({ students: [st({ id: 'a', firstName: 'Lee', lastName: 'Codeman', grade: 9 }), st({ id: 'b', firstName: 'Lou', lastName: 'Codeman', grade: null }),
+      st({ id: 'c', firstName: 'Sam', lastName: 'Sample (Leader)', grade: 9 })] });
+    f._sS.leaderNames = new Set(['lee codeman', 'lou codeman']);
+    expect(f._stuSearchable().map((s: any) => s.id)).toEqual(['a']);
+  });
+});

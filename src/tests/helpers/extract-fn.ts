@@ -9,7 +9,7 @@ export function loadIndexHtml(): string {
 // L1-SPA: a function that asks a role predicate (_isQO, _seesAll, _quadOf, _canImport, _leaderEditable) brings the
 // predicates it uses along, so harnesses that extract one nav/scope function keep working. extractFnRaw = the bare function.
 const ROLE_FNS = ['_isQO', '_seesAll', '_quadOf', '_canImport', '_leaderEditable', '_isDoor'];
-const PIN_FNS = ['_pinBarHtml', '_pinBtnHtml', '_pinSave', '_pinTok', '_icModOn', '_matchesQuery', '_foldName']; // callers first
+const PIN_FNS = ['_pinBarHtml', '_pinBtnHtml', '_pinSave', '_pinTok', '_icModOn', '_matchesQuery', '_foldName', '_attnForget', '_stuListed']; // callers first
 export function extractFn(source: string, name: string): string {
   let out = extractFnRaw(source, name);
   if (ROLE_FNS.includes(name)) return out;

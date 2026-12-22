@@ -193,6 +193,16 @@ const failing = async (page, match, js) => {
   await page.route(match, (r) => r.fulfill({ status: 500, json: { error: { message: 'shot' } } }));
   try { await ev(page, js); await page.getByText('Could not load.').waitFor({ timeout: 10000 }); } finally { await page.unroute(match); }
 };
+// Y4 / Y25: states the memory seed cannot make: a status reply with lifegroups 2 days old, and three students with no grade or
+// gender in the /students reply (the seed's own gradeless lifegroup youths are left out, so the sheet is three rows). The route is taken off again once Is it working? has painted.
+const workingWith = async (p, match, change) => {
+  await p.route(match, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: change(await res.json()) }); });
+  try { await ev(p, "Cache.clear(); go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); await p.waitForTimeout(2500); }
+  finally { await p.unroute(match); }
+};
+const staleStatus = (p) => workingWith(p, '**/link/status', (j) => ({ ...j, staleLists: [{ kind: 'groups', takenAt: new Date(Date.now() - 49 * 36e5).toISOString() }] }));
+const noGrade = (p) => workingWith(p, '**/students', (j) => [...j.filter((s) => s.grade != null && s.gender), ...[['Ruby', 'Codeman', { grade: null }], ['Jay', 'Sample', { gender: null }], ['Ari', 'Dummyton', { grade: null, gender: null }]]
+  .map(([firstName, lastName, o]) => ({ ...j[0], id: 'ng-' + firstName, firstName, lastName, grade: 9, gender: 'female', ...o }))]);
 // [screen, async (page) => void]: each one starts from a fresh navigation
 const SCREENS = [
   ['home', (p) => ev(p, "go('home')")],
@@ -214,6 +224,10 @@ const SCREENS = [
   // Admin health round (10 Dec): Is it working? rows (console-link above) and three of its sheets; Connect (sticky M/F filters), Birthdays.
   ...[['aw-log', 'log'], ['aw-sys', 'sys'], ['aw-pc', 'pc']].map(([n, k]) => [n, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); await p.waitForTimeout(1500); await ev(p, `_awOpen('${k}')`); }]),
   ['connect', (p) => ev(p, "go('leaders')")],
+  ['admin-working-stale', staleStatus],
+  ['admin-working-stale-sheet', async (p) => { await staleStatus(p); await ev(p, "_awOpen('log', 'Elvanto lists')"); }],
+  ['admin-nograde', noGrade],
+  ['admin-nograde-sheet', async (p) => { await noGrade(p); await ev(p, "_awOpen('ng')"); }],
   // Y11: the same two screens with their reads answering 500.
   ['home-followup-failed', (p) => failing(p, (u) => u.pathname.startsWith('/connections/leader/') || (u.pathname === '/leaders' && u.search.includes('pick=1')), "Cache.clear(); go('home')")],
   ['connect-failed', (p) => failing(p, (u) => u.pathname === '/leaders', "Cache.clear(); go('leaders')")],

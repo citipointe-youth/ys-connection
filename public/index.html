@@ -5432,6 +5432,16 @@ function _attnDismiss(key, n) {
   try { const m = _attnSeen(); m[key] = n; localStorage.setItem('ys-attn-dismissed', JSON.stringify(m)); } catch (e) { /* no storage: the line stays */ }
   const el = document.getElementById('home-attn'); if (el) el.innerHTML = _attnHtml(_attnMine());
 }
+// Y13: a dismissed line is forgotten once the reply it is counted from was read and the line is gone, so it shows again when the
+// problem returns. src: per line key, that reply (null = failed or not read: keep).
+function _attnForget(a, src) {
+  try {
+    const m = _attnSeen(), on = _attnLines(a).map((l) => l[2]), gone = Object.keys(m).filter((k) => src[k] && !on.includes(k));
+    if (!gone.length) return;
+    for (const k of gone) delete m[k];
+    localStorage.setItem('ys-attn-dismissed', JSON.stringify(m));
+  } catch (e) { /* no storage: nothing is dismissed */ }
+}
 // Y2-7: the Home "needs you" line lands on Needs action already open (the default from More stays collapsed).
 function _ikOpenNeed() { const I = _ik(); I.hubOpen = I.hubOpen || {}; I.hubOpen.need = true; }
 function _attnHtml(a) {
@@ -5463,6 +5473,8 @@ async function _attnLoad(force) {
     if (S.user !== u) return; // signed out or swapped while reading
     if (lk && st && !stFresh) lk.status = st;
     _attn = _attnCounts({ uid: u.id, role, errs, unsent, setup, acts, unclear, st, ik }, Date.now());
+    _attnForget(_attn, { errors: errs, unsent, unclear, waiting: acts, offline: st, dnc: st,
+      fix: setup && (setup.checks || []).some((c) => c.id === 'defaultPasswords') ? setup : null, needsYou: ik }); // a slow accounts read leaves that check out
     _attnPaint();
   })().finally(() => { _attnBusy = null; });
   return _attnBusy;
@@ -5586,7 +5598,7 @@ async function _renderHomeInner(stale, fromCache) {
   if (gs) sc = sc.filter(s => gs.includes(s.grade));
   // Birthdays this week: the quad's own card, from its (grade-picked) /students; admin/oversight never get one.
   _homeBirthdaysCtx = null;
-  const _connSet = new Set((conns || []).map(a => a.studentId));
+  const _connSet = new Set((conns || []).filter(a => a.leaderActive !== false).map(a => a.studentId)); // Y3
   const n = _homeNums(sc, trends, lgStats, gs, u);
 
   // ── Hero (always first; flat navy, DS-Q8): name, the grade control (HC-X2), this term, Prev term, Trends (_homeHeroHtml) ──
@@ -5777,7 +5789,7 @@ async function renderHomeFollowup(fromCache) {
     h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week', null, true);
   }
   h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet', 'svc');
-  h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Everyone was seen' : 'No lifegroup data yet', 'grp');
+  h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Nobody marked away' : 'No lifegroup data yet', 'grp');
   host.innerHTML = h;
 }
 
@@ -6065,7 +6077,7 @@ async function submitEditLeader(id) {
       const gender = genderEl?.value || null;
       await API.patch(`/leaders/${id}`, { fullName, gender, grades, active });
     }
-    Cache.del('/leaders', '/overview');
+    Cache.del('/leaders', '/connections', '/overview');
     closeModal(); toast('Leader updated'); await renderConnect();
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; }
 }
@@ -6188,6 +6200,7 @@ async function loadConnectData(G) {
   const allocs = {};
   for (const a of connectsRaw) { if (!allocs[a.studentId]) allocs[a.studentId]=[]; allocs[a.studentId].push(a.leaderId); }
   _aS.students = students; _aS.leaders = leaders; _aS.allocs = allocs;
+  _aS.offLeaders = new Set(connectsRaw.filter((a) => a.leaderActive === false).map((a) => a.leaderId)); // Y3
 }
 
 // Setup: leaders marked inactive, collapsed (GET /leaders?inactive=1, same scoping as /leaders; Setup roles only).
@@ -6238,7 +6251,9 @@ function renderConnectView() {
   // Pending and "Students not Connected" track the active filter too, instead of
   // always reflecting the login's full unfiltered remit.
   const inChipFilter = s => (!gf.size || gf.has(s.grade)) && (!df.size || df.has(s.gender));
-  const connectedStudentIds = new Set(Object.keys(allocs).filter(id => allocs[id].length > 0));
+  // Y3: connected means an active leader. The inactive leader's rows stay in allocs.
+  const off = _aS.offLeaders || new Set();
+  const connectedStudentIds = new Set(Object.keys(allocs).filter(id => allocs[id].some(l => !off.has(l))));
   const ownScope = students.filter(_hasAttended).filter(inOwnScope);
   const connectable = vgOn ? _vgStudents(ownScope, vg) : ownScope.filter(inChipFilter);
   const totalStudents = connectable.length;
@@ -7359,12 +7374,12 @@ function _stuFilter(list) {
   if (search) vis = vis.filter(s => _matchesQuery(`${s.firstName} ${s.lastName}`, search));
   return vis;
 }
-function _stuSearchable() {
-  return _sS.students.filter(s => {
-    const full = `${s.firstName} ${s.lastName}`.trim();
-    return !_ROLE_SUFFIX_RE.test(full) && !_sS.leaderNames.has(full.toLowerCase());
-  });
+// Y25: a student who shares a leader's name is still listed when they have a grade; a leader's own gradeless row is not.
+function _stuListed(s, leaderNames) {
+  const full = `${s.firstName} ${s.lastName}`.trim();
+  return !_ROLE_SUFFIX_RE.test(full) && (s.grade != null || !leaderNames.has(full.toLowerCase()));
 }
+function _stuSearchable() { return _sS.students.filter(s => _stuListed(s, _sS.leaderNames)); }
 function _visStudents() { return _stuFilter(_stuSearchable()).filter(_hasAttended); }
 
 // Just the results list (one .stu-card, L4 T4) — re-rendered on every
@@ -8895,7 +8910,7 @@ async function renderAdminView(settings, users, history) {
   setApp(shell(body));
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
-    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad();
+    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad(); _ngLoad(); // Y25
     if (_modOn('busConsentForm')) _busUnmatchedLoad(); // CN-3, admin only (this page is)
     if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6
     if (_awTonightOn()) _tonightLoad(); // L6 CI-X3
@@ -9159,6 +9174,7 @@ async function elWho(code) {
     'recon-lifegroups': ["Reports that don't match Elvanto", d.lifegroups.map((x) => li(`${esc(x.group)}, ${esc(x.date)}${x.missing.length ? `: missing ${x.missing.map((m) => esc(m)).join(', ')}` : ': marked did not meet'}${_elRsBtn({ kind: 'lifegroup', groupId: x.groupId, date: x.date })}`))],
     'recon-members': ['Member changes not in Elvanto', d.members.map((x) => li(`${x.op === 'add' ? 'Add' : 'Remove'} ${esc(x.name)}, ${esc(x.group)}${_elRsBtn({ kind: 'member', groupId: x.groupId, personId: x.personId, op: x.op })}`))],
     'recon-lifegroup-noid': ['Lifegroups with no Elvanto group id', d.noId.map((g) => li(esc(g)))],
+    'recon-lifegroup-absent': ['Lifegroups not in the Friday file', (d.absent || []).map((g) => li(esc(g)))],
   }[code];
   if (!sec) return;
   const when = d.ranAt ? `Checked ${esc(fmtDay(d.ranAt, true))}` : 'Not checked yet';
@@ -13145,6 +13161,13 @@ function _ahRows(st, now) {
   if (offSince) R('bad', 'Church PC', 'The console is offline since ' + _lkSeen(offSince) + '.', 'Offline since ' + _lkSeen(offSince));
   else if (seen) R('ok', 'Church PC', 'Checked in at ' + _lkSeen(c.lastSeenAt) + '.', 'Seen ' + _lkSeen(c.lastSeenAt));
   else R('off', 'Church PC', 'Never checked in.', 'Never seen');
+  // Y4: the server lists the Elvanto lists over 12 h old while the PC is up. It judges nothing for a PC never seen, so that is not Up to date.
+  const lists = st.staleLists, LN = { roster: 'People', services: 'Services', groups: 'Lifegroups', flows: 'Flows' }, age = (x) => Math.floor((now - Date.parse(x.takenAt)) / 864e5);
+  if (!seen || !lists) R('off', 'Elvanto lists', NR, nr);
+  else if (offSince && !lists.length) R('off', 'Elvanto lists', 'Not checked while the PC is offline.', 'Not checked');
+  else if (!lists.length) R('ok', 'Elvanto lists', 'All up to date.', 'Up to date', 1);
+  else R('bad', 'Elvanto lists', lists.map((x) => (LN[x.kind] || x.kind) + ' not updated since ' + _lkSeen(x.takenAt) + '.').join(' '),
+    lists.map((x) => (LN[x.kind] || x.kind) + (age(x) >= 2 ? ' ' + age(x) + ' days old' : ' not updating')).join(', '), 1);
   const f = h && h.lastFriday, ft = f ? ms(f.at) : null;
   if (!h || (f && ft === null)) R('off', 'Friday run', NR, nr);
   else if (!f) R('off', 'Friday run', 'No Friday run yet.', 'None yet');
@@ -13173,13 +13196,27 @@ function _ahRows(st, now) {
   return { rows, seen, h };
 }
 // Admin health round (10 Dec 2026): the state behind Is it working?. Loaders fill it, then _awPaint() redraws #aw.
-const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null };
+const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null };
+// Y25: students in no grade or gender group, so in no list. A failed read leaves null (no line).
+async function _ngLoad() {
+  try {
+    const [students, leaders] = await Promise.all([API.get('/students'), API.get('/leaders')]);
+    const names = new Set(leaders.map(l => (l.fullName || '').trim().toLowerCase()).filter(Boolean));
+    _aw.ng = students.filter(s => (s.grade == null || !s.gender) && !s.graduatedAt && _stuListed(s, names));
+  } catch (e) { _aw.ng = null; }
+  _awPaint();
+}
+function _ngPaint() {
+  const el = document.getElementById('aw-ng'); if (!el || !_aw.ng) return;
+  const chip = (t) => `<span class="chip c-neutral">${t}</span>`;
+  el.innerHTML = _aw.ng.map(s => `<div class="li"><div class="li-body">${esc(`${s.firstName} ${s.lastName}`.trim())}</div>${s.grade == null ? chip('No grade') : ''}${s.gender ? '' : chip('No gender')}</div>`).join('');
+}
 function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
 function _awModel() {
   const link = _modOn('liveLink');
   return { st: link && typeof LINK !== 'undefined' ? LINK.status : null, attn: _attnMine(), now: Date.now(), stErr: link && typeof LINK !== 'undefined' ? LINK.statusErr : null, errs: _elRows, elErr: _elErr, unsent: _usRows, usErr: _usErr,
     nc: _aw.nc, unm: _modOn('busConsentForm') ? _aw.unm : null, setup: SETUP.status, setupErr: SETUP.error, tn: _aw.tn, tnErr: _aw.tnErr,
-    tonightOn: _awTonightOn(), link, imp: _canImport(S.user), intake: _modOn('intakeAdmin') };
+    tonightOn: _awTonightOn(), link, imp: _canImport(S.user), intake: _modOn('intakeAdmin'), ng: _aw.ng };
 }
 function _awPaint() { const el = document.getElementById('aw'); if (el) el.innerHTML = _awHtml(_awModel()); }
 // One pure function for the page: a headline, then Needs you (every action item), Health, Tonight and More. One row style
@@ -13201,6 +13238,7 @@ function _awHtml(m) {
   const fixes = m.setup ? (m.setup.checks || []).filter((c) => c.state === 'fix').length : 0;
   const now = (m.errs || []).filter((e) => !e.ignored && e.tier === 'now' && String(e.code || '').indexOf('console-') !== 0 && !own(String(e.code || '')));
   now.forEach((e) => N.push(['bad', e.line1, _laRelTime(e.lastSeen), "_awOpen('log')"]));
+  if (m.ng && m.ng.length) N.push(['warn', m.ng.length === 1 ? '1 student has no grade or gender' : m.ng.length + ' students have no grade or gender', '', "_awOpen('ng')"]);
   if (m.unsent && m.unsent.length) N.push(['warn', m.unsent.length === 1 ? 'New person not sent' : 'New people not sent', String(m.unsent.length), "_awOpen('unsent')"]);
   if (m.unm && m.unm.length) N.push(['warn', 'Drop home forms not matched', String(m.unm.length), "_awOpen('unm')"]);
   const nc = m.nc ? _ncGroups(m.nc) : null;
@@ -13241,13 +13279,14 @@ function _awHtml(m) {
 // The sub-view behind a row: a sheet holding the section's own element, which its painter fills (and keeps fresh).
 // log: arg = a Health row's label, whose full sentence heads the sheet.
 function _awOpen(k, arg) {
-  const [title, id] = { log: ['Error log', 'err-log'], unsent: ['New people not sent', 'unsent-list'], unm: ['Drop home forms not matched', 'bus-unm'], nc: ['No consent mark', 'nc-mark'], pc: ['Church PC', 'lk-status'], sys: ['System check', 'sys-check'], tn: ['Tonight', 'aw-tn'] }[k] || [];
+  const [title, id] = { log: ['Error log', 'err-log'], unsent: ['New people not sent', 'unsent-list'], unm: ['Drop home forms not matched', 'bus-unm'], nc: ['No consent mark', 'nc-mark'], pc: ['Church PC', 'lk-status'], sys: ['System check', 'sys-check'], tn: ['Tonight', 'aw-tn'], ng: ['No grade or gender', 'aw-ng'] }[k] || [];
   if (!title) return;
   const st = typeof LINK !== 'undefined' && LINK.status, r = k === 'log' && arg && st ? _ahRows(st, Date.now()).rows.find((x) => x.label === arg) : null;
   modal(`<div class="mo-title">${title}</div>${r ? `<p class="lk-sub"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>` : ''}<div id="${id}">${progBar('Loading')}</div>`);
   if (k === 'log') { _elPaint(); try { localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {} } else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
   else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends
   else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true));
+  else if (k === 'ng') _ngPaint();
   else _awTnPaint();
 }
 // The Tonight sheet is the oversight page's list: kinds with problems open.
