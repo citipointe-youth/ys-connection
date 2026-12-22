@@ -99,7 +99,7 @@ describe('Y8 each search with its own filter', () => {
   it('Flows search (_lkFqHit)', () => {
     const { _lkFqHit } = loadFns(['_lkFqHit']);
     both((q) => NAMES.filter((name) => _lkFqHit({ name }, q)).join());
-    const r = { name: 'Jo Lee', assignedTo: 'Anna Park' };
+    const r = { name: 'Jo Sample', assignedTo: 'Anna Codeman' };
     expect(['jo', 'anna jo', 'lean'].map((q) => _lkFqHit(r, q))).toEqual([true, true, false]); // never across the two names
   });
   it('Consents hub (_hubSearch)', () => {
