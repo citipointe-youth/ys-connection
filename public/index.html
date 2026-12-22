@@ -5734,14 +5734,21 @@ async function renderHomeFollowup(fromCache) {
   // F-01: a saved "I am" now outside this login's leaders (403) shows the picker too. The saved id is kept;
   // the user's own pick goes through chooseHomeLeader -> _lkSwitchLeader (the guard).
   let data, out = false;
+  // Y11: a failed load says so in this block, with a way to try again.
+  const failed = () => { host.innerHTML = `<div class="sh" style="font-size:var(--f-13)">Follow Up</div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`; };
   if (mine) {
     try { data = await G(`/connections/leader/${mine}/followup`); }
-    catch (e) { if (e && e.status === 403 && !(S.user && S.user.role === 'leader')) out = true; else { host.innerHTML = ''; return; } }
+    catch (e) {
+      if (!(e && e.status === 403)) { failed(); return; }
+      if (S.user && S.user.role === 'leader') { host.innerHTML = ''; return; }
+      out = true;
+    }
   }
   // No identity yet → offer a picker built from the leaders in scope.
   if (!mine || out) {
     let leaders = [];
-    try { leaders = await G('/leaders?pick=1'); } catch {} // F-01: only this login's own leaders
+    try { leaders = await G('/leaders?pick=1'); } // F-01: only this login's own leaders
+    catch (e) { if (e && e.status === 403) host.innerHTML = ''; else failed(); return; }
     if (!leaders.length) { host.innerHTML = ''; return; }
     const opts = leaders.map(l => `<option value="${l.id}">${esc(l.fullName)}</option>`).join('');
     host.innerHTML = `<div class="sh" style="font-size:var(--f-13)">Follow Up ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</div>
@@ -6158,7 +6165,13 @@ async function renderConnect() {
     _loadPinSet().then((changed) => { if (changed && S.page === _pg) renderConnectView(); });
   } else {
     setApp(shell(_skel('Connect')));
-    await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet()]);
+    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet()]); }
+    catch (e) {
+      if (S.page !== _pg) return;
+      CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Y11: this card, not the one setApp draws for a failed read (QA 22)
+      setApp(shell(`<div class="ph"><div class="ph-title">Connect</div></div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderConnect()">Try again</button></div>`));
+      return;
+    }
     if (S.page !== _pg) return;
   }
   renderConnectView();
@@ -6167,9 +6180,9 @@ async function renderConnect() {
 
 async function loadConnectData(G) {
   const [students, leaders, connectsRaw] = await Promise.all([
-    G('/students?crossGrade=1').catch(() => []),
-    G('/leaders').catch(() => []),
-    G('/connections?crossGrade=1').catch(() => []),
+    G('/students?crossGrade=1'),
+    G('/leaders'),
+    G('/connections?crossGrade=1'),
   ]);
   const allocs = {};
   for (const a of connectsRaw) { if (!allocs[a.studentId]) allocs[a.studentId]=[]; allocs[a.studentId].push(a.leaderId); }
