@@ -1,3 +1,4 @@
+import { matchFold } from './link-rules';
 import type { BusEligibility, BusGender, BusRunRider, BusRunVehicle, BusWarning } from '../core/entities/bus';
 
 export const PURGE_DAYS = 28;
@@ -51,9 +52,13 @@ export function tidyName(s: string): string {
     .replace(/\bMc(\p{L})/gu, (_, c: string) => 'Mc' + c.toUpperCase());
 }
 
+/** Y8: search only (normName decides who is the same person). Folded text; each word starts the first or last name, or the whole query starts
+ *  the last name ("o brien") or the full name ("mary jane s"). */
 export function nameMatches(query: string, first: string, last: string): boolean {
-  const f = normName(first), l = normName(last);
-  return normName(query).split(' ').filter(Boolean).every((t) => f.startsWith(t) || l.startsWith(t));
+  const f = matchFold(first), l = matchFold(last), q = matchFold(query);
+  if (!q) return false; // nothing but spaces or punctuation
+  return (f + l).startsWith(q) || l.startsWith(q)
+    || query.trim().split(/\s+/).map(matchFold).every((t) => f.startsWith(t) || l.startsWith(t));
 }
 
 export function riderKey(r: { studentId: string | null; guestId: string | null }): string {

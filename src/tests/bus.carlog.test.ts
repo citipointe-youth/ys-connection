@@ -17,6 +17,38 @@ async function world() {
   return { ...f, van, ute, a, b, me: f.ctx('quad', 'L1') };
 }
 
+describe('Y19: a car that has driven stays on', () => {
+  it('Y19: a logged car, and a car with one student home, are not turned off', async () => {
+    const w = await world();
+    await w.svc.saveCarLog(w.me, { note: 'Van log' }); // Van: logged, nobody home
+    await w.svc.setDropped(w.admin, w.b.id, { dropped: true }); // Ute: no log, one home
+    const runId = (await w.svc.getRun(w.admin)).run.id;
+    const state = async () => [await w.bus.listRunVehicles(runId), await w.bus.listRunRiders(runId), (await w.bus.getRun(runId))!.version];
+    const before = await state();
+    for (const id of [w.van, w.ute]) await expect(w.svc.updateRunVehicle(w.admin, id, { running: false }))
+      .rejects.toMatchObject({ statusCode: 400, message: 'This car has already driven tonight' });
+    expect(await state()).toEqual(before);
+    expect(await w.svc.updateRunVehicle(w.admin, w.van, { leaderIds: ['L1', 'L3'] })).toMatchObject({ leaderIds: ['L1', 'L3'], running: true }); // any other edit still saves
+    const fleet = (await w.svc.getRun(w.admin)).fleet.find((v) => v.name === 'Van')!;
+    await w.svc.saveVehicle(w.admin, { ...fleet, name: 'Van 2' }); // a rename goes through the fleet car
+    expect((await w.svc.getRun(w.admin)).vehicles.find((v) => v.id === w.van)).toMatchObject({ name: 'Van 2', running: true });
+  });
+  it('Y19: archiving a car with one student home keeps it, and them, on tonight', async () => {
+    const w = await world();
+    await w.svc.setDropped(w.admin, w.b.id, { dropped: true });
+    const fleet = (await w.svc.getRun(w.admin)).fleet.find((v) => v.name === 'Ute')!;
+    await w.svc.saveVehicle(w.admin, { ...fleet, archived: true });
+    expect((await w.svc.getRun(w.admin)).vehicles.some((v) => v.id === w.ute)).toBe(true);
+    expect((await w.bus.getRunRider(w.b.id))!.runVehicleId).toBe(w.ute);
+  });
+  it('a car with no log and nobody home turns off as today', async () => {
+    const w = await world();
+    await w.svc.setDropped(w.admin, w.a.id, { dropped: true }); // home in the other car does not count
+    expect((await w.svc.updateRunVehicle(w.admin, w.ute, { running: false })).running).toBe(false);
+    expect((await w.bus.getRunRider(w.b.id))!.runVehicleId).toBeNull();
+  });
+});
+
 describe('setElsewhere', () => {
   it('saves and clears the note; writes no address; leaves snapAddress and droppedAt', async () => {
     const w = await world();
@@ -175,7 +207,7 @@ describe('G2-9 deletes: a logged car keeps its riders', () => {
     expect(rvs.some((v) => v.id === w.van)).toBe(false);
     expect(riders.find((r) => r.id === w.a.id)!.runVehicleId).toBeNull();
   });
-  it('a mistaken guest on a logged car is kept as not riding; on an unlogged car the hard delete stays', async () => {
+  it('Y5: a mistaken guest is kept as not riding, on a logged car and on an unlogged one', async () => {
     const w = await world();
     const add = async () => {
       const g = await w.svc.createGuest(w.admin, { firstName: 'Casey', lastName: 'Dummyton', grade: 9, gender: 'male', phone: null });
@@ -187,11 +219,11 @@ describe('G2-9 deletes: a logged car keeps its riders', () => {
     await w.svc.removeRider(w.admin, kept.r.id);
     expect((await w.bus.getRunRider(kept.r.id))!.notRiding).toBe(true);
     expect(await w.bus.getGuest(kept.g.id)).not.toBeNull();
-    const gone = await add();
-    await w.svc.moveRider(w.admin, gone.r.id, { runVehicleId: w.ute });
-    await w.svc.removeRider(w.admin, gone.r.id);
-    expect(await w.bus.getRunRider(gone.r.id)).toBeNull();
-    expect(await w.bus.getGuest(gone.g.id)).toBeNull();
+    const off = await add();
+    await w.svc.moveRider(w.admin, off.r.id, { runVehicleId: w.ute });
+    await w.svc.removeRider(w.admin, off.r.id);
+    expect((await w.bus.getRunRider(off.r.id))!.notRiding).toBe(true);
+    expect(await w.bus.getGuest(off.g.id)).not.toBeNull();
   });
   it('linkGuest: the guest row on a car stays (repointed), the unassigned student row goes; the opposite is unchanged', async () => {
     const w = await world();
