@@ -19,7 +19,7 @@ function healthy(): Record<string, any> {
     '/admin/errors': { rows: [{ id: 'e1', tier: 'later' }, { id: 'e2', tier: 'fyi' }, { id: 'e3', tier: 'now', ignored: true }] },
     '/admin/unsent': { rows: [] },
     '/setup/status': { needsAdmin: false, checks: [{ id: 'database', label: 'Database connection', state: 'ok' },
-      { id: 'google', label: 'Google', state: 'optional' }, { id: 'peopleFlow', label: 'New People flow: New People 2026', state: 'ok' }] },
+      { id: 'google', label: 'Google', state: 'optional' }, { id: 'peopleFlow', label: 'New People flow: New People 2026', state: 'ok' }, { id: 'defaultPasswords', label: 'Default passwords', state: 'ok' }] },
     '/link/actions?serviceDate=2026-10-20': [{ id: 'a1', type: 'checkIn', status: 'sent', createdAt: ago(3 * 36e5) }],
     '/link/actions?status=unclear': [],
     '/link/status': { console: { online: true, lastSeenAt: ago(30_000), capabilities: { checkIn: 'live' } }, consoleLinkRev: 13, appLinkRev: 13 },
@@ -322,6 +322,10 @@ describe('Y13: a dismissed line returns when the problem does', () => {
     const clean = healthy(); clean['/admin/errors'] = [];
     expect(await load('admin', clean, all)).toEqual({});
     expect(await load('admin', broken(), all)).toEqual(all);
+  });
+  it('a System check reply without the accounts check (a slow read) forgets nothing', async () => {
+    const r = healthy(); r['/setup/status'].checks.pop();
+    expect(await load('admin', r, { fix: 1 })).toEqual({ fix: 1 });
   });
   it('a login that never reads a source keeps its line', async () => {
     expect(await load('oversight', healthy(), { errors: 3, unsent: 2, fix: 1, needsYou: 1 })).toEqual({ errors: 3, unsent: 2, fix: 1, needsYou: 1 });

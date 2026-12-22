@@ -86,7 +86,8 @@ describe('the five named states (spec 2.4), as one-line rows', () => {
     const html = page({ st, attn: attnOf({ offlineAt: last }) });
     expect(headline(html)).toBe('1 problem');
     expect(rows(html, 'Health')[0]).toMatchObject({ dot: 'bad', label: 'Church PC', state: `Offline since ${seenText(last)}`, click: "_awOpen('pc')" });
-    for (const l of ['Elvanto lists', 'Friday run', 'Alert email', 'Tuesday digest', 'Console version']) {
+    expect(hrow(st, 'Elvanto lists')).toMatchObject({ s: 'off', short: 'Not checked' }); // the server judges no list then: never "Up to date"
+    for (const l of ['Friday run', 'Alert email', 'Tuesday digest', 'Console version']) {
       const r = hrow(st, l)!;
       expect(r.s, l).toBe('off'); expect(r.text, l).toMatch(/ \(last report\)$/); expect(r.short, l).toMatch(/ \(old\)$/);
     }
