@@ -12258,11 +12258,11 @@ function _nyMessageRaw(r) {
   if (r.result !== undefined && r.student === undefined) { // drop home consent form (one form, no parent step)
     const bl = [];
     if (r.repeat) bl.push('This was already sent a moment ago, so it was not sent again.');
-    bl.push(r.result === 'sent' ? 'Drop home consent form was sent.' : r.result === 'failed' ? "Drop home consent form wasn't accepted by Elvanto." : "Drop home consent form was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again.");
+    bl.push(r.result === 'sent' ? 'Drop home consent form was sent.' : r.result === 'failed' ? "Drop home consent form wasn't accepted by Elvanto." : "Drop home consent form was sent, but Elvanto didn't confirm it. Tell the admin before sending again.");
     if (r.queued) bl.push('Saved for the admin to resend.');
     return { tone: r.result === 'sent' ? 'good' : r.result === 'failed' ? 'bad' : 'warn', retryParent: false, lines: bl };
   }
-  const say = { sent: 'was sent.', failed: "wasn't accepted by Elvanto.", unconfirmed: "was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again." };
+  const say = { sent: 'was sent.', failed: "wasn't accepted by Elvanto.", unconfirmed: "was sent, but Elvanto didn't confirm it. Tell the admin before sending again." };
   const lines = [];
   if (r.repeat) lines.push('This was already sent a moment ago, so it was not sent again.');
   if (r.student !== 'skipped') lines.push('Student form ' + say[r.student]);
@@ -12277,7 +12277,7 @@ function _nyMessageRaw(r) {
 // Vercel itself answers a bare 502 when a function dies, possibly after the student POST. Anything else may have landed in Elvanto.
 function _nyErrorText(e) {
   if (['BAD_REQUEST', 'MODULE_DISABLED', 'RATE_LIMITED', 'ELVANTO_UNREACHABLE', 'ELVANTO_FORM_CHANGED', 'ELVANTO_NOT_SET'].includes(e.code)) return { unsent: true, text: e.message };
-  return { unsent: false, text: "We don't know if the forms went in. Check the forms list in Elvanto before sending again." };
+  return { unsent: false, text: "We don't know if the forms went in. Tell the admin before sending again." };
 }
 // Date of birth (T11): typed as DD/MM/YYYY, slashes added as you type. The server still gets YYYY-MM-DD,
 // the same value the old date picker sent. Digits only are kept, so backspace works the normal way.
@@ -12425,7 +12425,7 @@ function renderNewYouth() {
   }
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph w-form"><h1>New person</h1></div>
-    ${pend ? `<div class="card w-form"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
+    ${pend ? `<div class="card w-form"><p>A send at ${esc(pendAt)} didn't finish on this phone. Tell the admin before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
     ${NY.sibling ? `<div class="card w-form">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
     <form id="ny-form" style="max-width:680px;margin:0 auto" onsubmit="nySend(event)" oninput="_nyInput(event)" novalidate autocomplete="off">
     <div class="card lk-svc" id="ny-hostc">${_nyHostHtml()}</div>
@@ -12520,7 +12520,7 @@ async function nySend(ev, send) {
     mine.reqId = result && result.student === 'failed' ? req.id : null;
     if (typeof Cache !== 'undefined') Cache.del('/intake/new-people'); // CI-X1: the door re-reads "New tonight"
     if (here()) renderNewYouth();
-    else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Check Elvanto', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
+    else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Tell the admin', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
   } catch (e) {
     mine.sending = false;
     if (e.status === 401 || _nyErrorText(e).unsent) rset(null); // refused before any POST: nothing to warn about
