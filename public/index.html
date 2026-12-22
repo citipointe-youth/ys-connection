@@ -2792,7 +2792,7 @@ function _pinTok() {
   try { const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
 }
 function _pinSave(token) { try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
-// The server refused the PIN session `tok` (changed, reset, cleared or past 12 hours): ask again over the page, so nothing typed is lost.
+// The server refused the PIN session `tok` (changed, reset, cleared, or ended with the sign-in): ask again over the page, so nothing typed is lost.
 function _pinLost(tok) {
   if (!S.user || S.user.role !== 'quad' || _pinTok() !== tok) return; // a late reply to an older PIN session
   _pinSave(null);
