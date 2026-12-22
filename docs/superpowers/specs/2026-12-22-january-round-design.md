@@ -455,6 +455,11 @@ well, "Consent on file". Both assume consent over a no. The rule:
 
 - The no is looked for whatever the "not received" date says, old or not. Its date is the later of its total non-consent date and its consent date.
 - After the no has been copied, the profile refuses too: the row must stay "No contact" and finish (off step 0), not fall back to `PROFILE_NO` halfway through a save.
+- A yes newer than the no but on or before an old "not received" date cancels the no, and the date rule above still applies to that yes: the row goes to the parent-text check.
+- The no is already on the profile and a newer yes form is linked: today's `PROFILE_NO` hold, unchanged. An older no and an older yes both linked while the profile refuses: "No contact".
+- Two older linked nos: the newest one is used.
+- The student has already left step 0 and the no never reached the profile: "No contact", Ready, with the copy still to do. This is the one exception to "must still read Moved on".
+- The two holds use existing words. `docs/areas/youth-intake.md` and the admin guide say how to clear them: set the opt-out, or a newer consent date, on the Elvanto profile. The builder proves that with a test.
 - `keeps` is also used by the intake-week read to decide whether a parent is texted. Leave that use alone: change `consentOnFile` only.
 
 **Guards that must not weaken:** `PROFILE_NO` still comes before any assumed consent; `refuses` still throws away an on-file yes over a refusal; the writer's own
