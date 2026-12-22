@@ -12,7 +12,7 @@ import { MINISTRY_CONFIG_DEFAULTS, assertGradesInRange } from '../core/ministry-
 import { AppError, NotFoundError } from '../core/errors/app-error';
 import { makeDnc, type Contact, type ContactState, type Dnc, type Nc } from './dnc';
 import { isRealDob } from './terms';
-import { offRoster } from './link-rules';
+import { matchFold, offRoster } from './link-rules';
 
 /** R1: every student read carries `dnc`; phones are null for a DNC student unless admin/oversight. */
 export type StudentView = Student & { dnc: boolean; contact: ContactState; /** rev 30: admin ?nc=1 only, unmarked rows only */ nc?: Nc;
@@ -166,15 +166,16 @@ export function makeStudentService(
         );
       }
       if (filter?.query) {
-        const q = filter.query.toLowerCase();
-        students = students.filter((s) =>
-          `${s.firstName} ${s.lastName}`.toLowerCase().includes(q),
-        );
+        const words = filter.query.split(/\s+/).map(matchFold).filter(Boolean); // Y8: every typed word, folded, is inside the folded full name; punctuation alone finds nobody
+        students = students.filter((s) => { const name = matchFold(s.firstName + s.lastName); return words.length > 0 && words.every((w) => name.includes(w)); });
       }
 
       const mark = await gate.forActor(actor);
       const ncs = filter?.nc && actor.role === 'admin' ? await gate.ncMap() : null; // rev 30: display buckets, admin only
-      return students.map((s) => { const v: StudentView = mark(s, s.id, scopeOf(s)), nc = ncs?.get(s.id); return { ...v, ...(nc ? { nc } : {}), ...(firstIds.has(s.id) ? { firstVisit: true as const } : {}) }; })
+      // Y22: the crossGrade rows outside the login's own group keep the name, never the birth date or the at-risk mark.
+      const outside = (s: Student) => cohortScoped(actor) && !canAccessStudent(actor, s.grade, s.gender, structure);
+      return students.map((s) => { const v: StudentView = mark(s, s.id, scopeOf(s)), nc = ncs?.get(s.id); return { ...v, ...(nc ? { nc } : {}), ...(firstIds.has(s.id) ? { firstVisit: true as const } : {}),
+        ...(outside(s) ? { dateOfBirth: null, atRiskStatus: null } : {}) }; })
         .sort((a, b) => a.lastName.localeCompare(b.lastName));
     },
 
