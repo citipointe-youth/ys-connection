@@ -420,7 +420,7 @@ unreadable, or the student form this row is for has no date, or it is earlier th
 
 | Place that reads the date | Change |
 |---|---|
-| `consentOnFile` filter (gather) | also look when the date is old, and then keep only a yes dated **after** it |
+| `consentOnFile` filter (gather) | also look when the date is old **and the student still has a step 0 row** (`s.row`; without it, "Moved on" would turn into "Not found in consent step"), and then keep only a yes dated **after** it |
 | the two "on file" branches (planner) | taken when the field is blank **or** the date is old |
 | the `textProof` skip, and `direct` | the date counts when it is not old, **or** step 0 is already completed (a finished row never goes back to "waiting") |
 | `settled`, and the intake-week read (`onFileFacts`) | **no change.** A student who has left step 0 must still read "Moved on", or they would sit in "Not found in consent step" for good |
@@ -443,6 +443,20 @@ result with no date, so it must add this one. If either date cannot be read, tha
 - The old date stays on the profile. The `consentNotReceived` writer already refuses to replace a date, and a second write would loop as "not saved".
 - An Inactive student with only an old date falls back to today's Inactive rule.
 
+**An older form that says no (live bug, fixed here).** Today `keeps` in `consentOnFile` drops a console-linked, approved form from before this week when it says no contact
+(`contact` or `total`). With a clean profile, no form this week and a texted parent, the row is then Ready as "No reply: assume consent"; with an older linked yes as
+well, "Consent on file". Both assume consent over a no. The rule:
+
+| No form this week, and an older linked form says no | What the admin sees | Steps |
+|---|---|---|
+| nothing newer says yes | "No contact", Ready, as for a no in this week's window | `consentFix` (copies the no), then off step 0 |
+| a linked yes, or a yes on the profile, dated **after** the no | as today ("Consent on file") | as today; the old no is never copied over it |
+| both a no and a yes, and the no is the same day or newer, or either date cannot be read | "Two consent forms" (linked yes) or "Unsure consent form" (yes on the profile) | none |
+
+- The no is looked for whatever the "not received" date says, old or not. Its date is the later of its total non-consent date and its consent date.
+- After the no has been copied, the profile refuses too: the row must stay "No contact" and finish (off step 0), not fall back to `PROFILE_NO` halfway through a save.
+- `keeps` is also used by the intake-week read to decide whether a parent is texted. Leave that use alone: change `consentOnFile` only.
+
 **Guards that must not weaken:** `PROFILE_NO` still comes before any assumed consent; `refuses` still throws away an on-file yes over a refusal; the writer's own
 "consent present" refusal; the 9:00 wait; every `textProof` hold; the unsure, late and two-form holds. The change can only **add** a text check or use a newer yes. No new
 hold words, so YS's copy (`IK_HOLD`) does not change.
@@ -450,7 +464,7 @@ hold words, so YS's copy (`IK_HOLD`) does not change.
 **Done when** (`spike/verify-youth-plan.js`, `spike/verify-consent-on-file.js`; their fixtures use '2026-10-02' and 'x' as dates, which do not read: change them to
 dd/mm/yyyy): the date one day before the form: held for the text; same day: Ready as today; step 0 done with an old date and no newer yes: still done; gone from step 0 with an old
 date: still "Moved on"; each table row above; a yes dated before the old date, and one with no date: not used; old date + newer yes + profile says no contact: `PROFILE_NO`, never
-assumed; the 22 Nov case with an old date is now held, on purpose. Update `docs/areas/youth-intake.md` and close the line in `docs/areas/open-items.md`.
+assumed; each row of the older-no table, including a save that walks to the end; `node C:\dev\review-2026-12-22\accept\consent.js <console folder>` passes in full; the 22 Nov case with an old date is now held, on purpose. Update `docs/areas/youth-intake.md` and close the line in `docs/areas/open-items.md`.
 
 ### C5 (console half). Lifegroup settings say what they are
 In `CONFIG_FIELDS` (`gui/public/render.js`), keys unchanged:
