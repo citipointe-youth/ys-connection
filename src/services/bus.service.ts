@@ -998,7 +998,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const order = res.routes[0]?.stops ?? [];
       if (order.length !== mapped.length) return false;
       const next = [...dropped, ...order.map((i) => mapped[i]!), ...inCar.filter((x) => !x.snapPlaceId)];
-      for (const [i, x] of next.entries()) if (x.stopOrder !== i + 1) await bus.saveRunRider({ ...x, stopOrder: i + 1 });
+      for (const [i, x] of next.entries()) if (x.stopOrder !== i + 1) await bus.setStopOrder(x.id, rv.id, i + 1); // Y5: `all` was read before the solve, never write it back
       return true;
     } catch (err) {
       console.error('[bus] reorder skipped:', err instanceof Error ? err.message : err);

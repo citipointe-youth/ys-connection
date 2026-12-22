@@ -32,6 +32,22 @@ describe('InMemoryBusRepository', () => {
   });
 });
 
+describe('setStopOrder (Y5)', () => {
+  it('writes only the stop order, and nothing for a row in another car, not riding, or gone', async () => {
+    const r = new InMemoryBusRepository(); await r.init();
+    const row = (id: string, over: Partial<BusRunRider> = {}): BusRunRider => ({ id, runId: 'a', studentId: id, guestId: null, addressId: null, runVehicleId: 'v1',
+      stopOrder: 1, pinned: true, addedBy: 'Sample', addedAt: '2026-10-09T09:00:00.000Z', snapName: 'Casey Sample', snapGrade: 9, snapGender: null, snapAddress: '1 Sample St',
+      snapPlaceId: null, droppedAt: null, droppedBy: null, notRiding: false, noShow: false, note: null, wasGuest: false, droppedElsewhere: null, ...over });
+    const rows = [row('r1'), row('r2', { runVehicleId: 'v2' }), row('r3', { notRiding: true })];
+    for (const x of rows) await r.saveRunRider(x);
+    for (const id of ['r1', 'r2', 'r3', 'gone']) await r.setStopOrder(id, 'v1', 5);
+    expect(await r.getRunRider('r1')).toEqual({ ...rows[0], stopOrder: 5 });
+    expect(await r.getRunRider('r2')).toEqual(rows[1]);
+    expect(await r.getRunRider('r3')).toEqual(rows[2]);
+    expect(await r.getRunRider('gone')).toBeNull();
+  });
+});
+
 describe('run lock + undo (R2)', () => {
   it('tryLock only succeeds when unlocked or expired; release/setUndo/setPoolIds touch only their own fields', async () => {
     const r = new InMemoryBusRepository(); await r.init();

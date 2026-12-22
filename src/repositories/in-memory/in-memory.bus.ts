@@ -82,6 +82,10 @@ export class InMemoryBusRepository implements IBusRepository {
   async listRunRiders(runId: string) { return [...this.riders.values()].filter((r) => r.runId === runId).sort((a, b) => a.addedAt.localeCompare(b.addedAt)).map(c); }
   async getRunRider(id: string) { const r = this.riders.get(id); return r ? c(r) : null; }
   async saveRunRider(r: BusRunRider) { this.riders.set(r.id, c(r)); return c(r); }
+  async setStopOrder(id: string, runVehicleId: string, n: number) {
+    const r = this.riders.get(id);
+    if (r && r.runVehicleId === runVehicleId && !r.notRiding) r.stopOrder = n;
+  }
   async deleteRunRider(id: string) { this.riders.delete(id); }
   async listRunRidersOf(ids: string[]) { return [...this.riders.values()].filter((r) => ids.includes(r.runId)).map(c); }
   async listRunVehiclesOf(ids: string[]) { return [...this.runVehicles.values()].filter((v) => ids.includes(v.runId)).map(c); }

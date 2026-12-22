@@ -226,6 +226,9 @@ export class SupabaseBusRepository implements IBusRepository {
       returning *`;
     return toRider(r[0]!);
   }
+  async setStopOrder(id: string, runVehicleId: string, n: number) {
+    await this.sql`update bus_run_riders set stop_order = ${n} where id = ${id} and run_vehicle_id = ${runVehicleId} and not_riding = false`;
+  }
   async deleteRunRider(id: string) { await this.sql`delete from bus_run_riders where id = ${id}`; }
   async listRunRidersOf(ids: string[]) {
     return ids.length ? (await this.sql`select * from bus_run_riders where run_id = any(${ids}::uuid[]) order by added_at`).map(toRider) : [];
