@@ -77,6 +77,20 @@ describe('Student Service — crossGrade (Connect Setup Add Students picker)', (
   });
 });
 
+describe('Student Service — name filter', () => {
+  it('Y8: the name filter folds accents, apostrophes and spaces', async () => {
+    const { svc } = await makeService();
+    for (const [firstName, lastName] of [['Sam', "O'Brien"], ['Zoë', 'Sample'], ['Mary Jane', 'Dummyton']] as const) {
+      await svc.create(ADMIN, { firstName, lastName, gender: 'female', grade: 9 });
+    }
+    const find = async (query: string) => (await svc.list(ADMIN, { query })).map((s) => s.firstName);
+    for (const q of ['obrien', 'o brien', 'O’Brien', 'brien sam']) expect([q, await find(q)]).toEqual([q, ['Sam']]);
+    expect(await find('zoe')).toEqual(['Zoë']);
+    for (const q of ['mary jane', 'maryjane', 'mary dummyton']) expect([q, await find(q)]).toEqual([q, ['Mary Jane']]);
+    expect(await find('mary codeman')).toEqual([]); // every word must be there
+  });
+});
+
 describe('Student Service — cascade delete of prayers on student removal (M1, 2026-07-19)', () => {
   const mkPrayer = (id: string, studentId: string | null): PrayerRequest => ({
     id, studentId, text: 't', status: 'open', answerNote: null,
