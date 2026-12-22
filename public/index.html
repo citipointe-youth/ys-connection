@@ -9303,10 +9303,14 @@ async function usDelete(id) {
 // browser's own note (localStorage, per year); pressing a row's button never ticks it. Full Reset lives in Youth Setup,
 // Danger zone (doFullReset).
 function _soyRows() {
+  const pins = _modOn('idChecks') && _cohortModel() === 'grades-quads'; // Y6: quad PINs and ticks need ID checks and the four logins
   return [['grades', "Check each leader's grades", 'Open leaders', "go('leaders')"],
     ['left', 'Remove leaders who have left', 'Open leaders', "go('leaders')"],
     _cohortModel() === 'grades-quads' ? ['pw', 'Change the four Junior/Senior passwords', 'Change', 'showQuadPasswords()'] : null,
-    _modOn('idChecks') ? ['ic', 'ID checks due this term (Intentional Discipleship): <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
+    _modOn('idChecks') ? ['ic', 'ID checks due this term (Intentional Discipleship): <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null,
+    pins ? ['qpin', 'Set quad leader PINs and names', 'Open accounts', "switchAdminTab('accounts')"] : null,
+    pins ? ['qtick', 'Tick leaders nobody looks after', 'Assign leaders', "go('idcheck-grid')"] : null,
+    ['slead', 'Check Student leader accounts', 'Open accounts', "switchAdminTab('accounts')"]].filter(Boolean);
 }
 function _soyTicks(year) {
   try { const v = JSON.parse(localStorage.getItem('ysc.soy.' + year) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -9325,6 +9329,7 @@ function _startYearHtml() {
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
     <p class="lk-sub">Ticks are kept on this phone.</p>
+    <p class="lk-sub">Keep last year's lifegroups active in Elvanto until Term 1 ends.</p>
     ${_busOn() ? '<p class="lk-sub">Drop home consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
 // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
