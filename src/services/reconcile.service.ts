@@ -44,7 +44,7 @@ export interface WhoLatest { ranAt: string | null; ok: boolean | null;
   checkins: { name: string; date: string; personId: string }[]; unmatched: { name: string; grade: number | null }[];
   lifegroups: { group: string; date: string; missing: string[]; groupId: string }[];
   members: { group: string; name: string; op: 'add' | 'remove'; groupId: string; personId: string }[];
-  noId: string[] }
+  noId: string[]; absent: string[] }
 export interface ReconcileService { rematch(): Promise<void>; run(): Promise<void>; latest(body: unknown): Promise<ReconcileLatest>; whoLatest(actor: Actor): Promise<WhoLatest>;
   resend(actor: Actor, body: unknown): Promise<{ ok: true; type: ActionType; id: string }> }
 
@@ -118,12 +118,13 @@ export function makeReconcileService(d: ReconcileDeps): ReconcileService {
           const r = checkUnmatched(roster); items.unmatched = r.items; await rec(CODE.unmatched, r.count); return { count: r.count };
         }),
         one('lifegroups', async () => {
-          const [lifegroups, weeks, attendance, actions, settings] = await Promise.all([d.lifegroups.findAll(), d.lifegroupWeeks.findAll(),
-            d.lifegroupAttendance.findAll(), d.link.listActions({ types: ['submitReport', 'editReport'], statuses: ['sent'] }), d.settings.getSettings()]);
-          const r = checkLifegroups({ actions, lifegroups, weeks, attendance, roster, today, sinceIso, beforeIso,
+          const [lifegroups, weeks, attendance, actions, settings, groups] = await Promise.all([d.lifegroups.findAll(), d.lifegroupWeeks.findAll(),
+            d.lifegroupAttendance.findAll(), d.link.listActions({ types: ['submitReport', 'editReport'], statuses: ['sent'] }), d.settings.getSettings(),
+            d.link.groups()]);
+          const r = checkLifegroups({ actions, lifegroups, weeks, attendance, roster, groups, today, sinceIso, beforeIso,
             serviceDayOfWeek: settings.ministryConfig.structure.serviceDayOfWeek });
-          items.lifegroups = r.items; items.noId = r.noId;
-          await rec(CODE.lifegroups, r.count); await rec('recon-lifegroup-noid', r.noId.length);
+          items.lifegroups = r.items; items.noId = r.noId; items.absent = r.absent;
+          await rec(CODE.lifegroups, r.count); await rec('recon-lifegroup-noid', r.noId.length); await rec('recon-lifegroup-absent', r.absent.length);
           return { count: r.count, noId: r.noId.length };
         }),
         one('members', async () => {
@@ -173,20 +174,23 @@ export function makeReconcileService(d: ReconcileDeps): ReconcileService {
     assertCan(actor, 'admin:manage');
     await needLink();
     const run = await d.runs.latest();
-    const empty: WhoLatest = { ranAt: null, ok: null, checkins: [], unmatched: [], lifegroups: [], members: [], noId: [] };
+    const empty: WhoLatest = { ranAt: null, ok: null, checkins: [], unmatched: [], lifegroups: [], members: [], noId: [], absent: [] };
     if (!run) return empty;
-    const [roster, lgs] = await Promise.all([d.link.roster(), d.lifegroups.findAll()]);
+    const [roster, lgs, groups] = await Promise.all([d.link.roster(), d.lifegroups.findAll(), d.link.groups()]);
     const person = new Map(roster.map((r) => [r.personId, r]));
     const nm = rosterNameOf(roster);
     const byGroup = new Map(lgs.filter((g) => g.elvantoGroupId).map((g) => [g.elvantoGroupId as string, g.fullName]));
     const byLg = new Map(lgs.map((g) => [g.id, g.fullName]));
-    const grp = (id: string) => byGroup.get(id) ?? '(group not in the last import)';
+    const gone = '(group not in the last import)';
+    const grp = (id: string) => byGroup.get(id) ?? gone;
+    const elvantoName = new Map(groups.map((g) => [g.groupId, g.name]));
     return { ranAt: run.ranAt, ok: run.ok,
       checkins: run.items.checkins.map((x) => ({ name: nm(x.personId), date: x.date, personId: x.personId })),
       unmatched: run.items.unmatched.map((id) => ({ name: nm(id), grade: person.get(id)?.grade ?? null })),
       lifegroups: run.items.lifegroups.map((x) => ({ group: grp(x.groupId), date: x.date, missing: x.personIds.map(nm), groupId: x.groupId })),
       members: run.items.members.map((x) => ({ group: grp(x.groupId), name: nm(x.personId), op: x.op, groupId: x.groupId, personId: x.personId })),
-      noId: run.items.noId.map((id) => byLg.get(id) ?? '(gone)') };
+      noId: run.items.noId.map((id) => byLg.get(id) ?? '(gone)'),
+      absent: (run.items.absent ?? []).map((id) => elvantoName.get(id) ?? gone).sort((a, b) => a.localeCompare(b)) };
   }
 
   /**

@@ -52,7 +52,7 @@ const rep = (o: Record<string, unknown>, resultAt = '2026-10-20T08:00:00Z', type
   ({ type, status: 'sent', resultAt, payload: { groupId: G1, date: '2026-10-20', didNotMeet: false, attendees: [P(1)], ...o } });
 const LG = [{ id: 'lg1', elvantoGroupId: G1 }, { id: 'lg2', elvantoGroupId: null }];
 const weeks = [{ id: 'w1', weekKey: '2026-10-17' }];        // saturdayOf('2026-10-20', 5) = 2026-10-17
-const base = { lifegroups: LG, weeks, roster: [ros(1), ros(2), ros(3, { kind: 'leader' })], today: '2026-10-23',
+const base = { lifegroups: LG, groups: [], weeks, roster: [ros(1), ros(2), ros(3, { kind: 'leader' })], today: '2026-10-23',
   sinceIso: '2026-10-09T00:00:00Z', beforeIso: '2026-10-23T11:15:00Z', serviceDayOfWeek: 5 };
 
 describe('check 3 lifegroup reports', () => {
@@ -76,12 +76,29 @@ describe('check 3 lifegroup reports', () => {
   });
   it('group with no id skipped and counted in noId', () => {
     const r = checkLifegroups({ ...base, actions: [rep({ groupId: G2 })], attendance: [] });
-    expect(r).toEqual({ count: 0, items: [], noId: ['lg2'] });
+    expect(r).toEqual({ count: 0, items: [], noId: ['lg2'], absent: [G2] });
   });
   it('newest edit wins', () => {
     const r = checkLifegroups({ ...base, attendance: [{ weekId: 'w1', lifegroupId: 'lg1', studentId: 's1', attended: true }],
       actions: [rep({ attendees: [P(1), P(2)] }, '2026-10-20T08:00:00Z'), rep({ attendees: [P(1)] }, '2026-10-21T08:00:00Z', 'editReport')] });
     expect(r.count).toBe(0);
+  });
+  it('C9: a leader of group A ticked in A is not missing; the same person ticked in B, where they are a member, is', () => {
+    const grp = (groupId: string, leader: boolean) => ({ groupId, name: 'Sample', members: [{ personId: P(1), name: 'Sample Codeman', leader }] });
+    const r = checkLifegroups({ ...base, attendance: [], lifegroups: [{ id: 'lg1', elvantoGroupId: G1 }, { id: 'lg2', elvantoGroupId: G2 }],
+      groups: [grp(G1, true), grp(G2, false)], actions: [rep({}), rep({ groupId: G2 })] });
+    expect(r.items).toEqual([{ groupId: G2, date: '2026-10-20', personIds: [P(1)] }]);
+  });
+  it('C5: a sent report for a group not in the last import gives absent = [groupId], once, however many reports', () => {
+    const r = checkLifegroups({ ...base, attendance: [], actions: [rep({ groupId: G2 }), rep({ groupId: G2, date: '2026-10-13' })] });
+    expect(r.absent).toEqual([G2]);
+  });
+  it('C5: "did not meet" never counts; a group whose name (trimmed, any case) is a noId lifegroup is not in absent', () => {
+    expect(checkLifegroups({ ...base, attendance: [], actions: [rep({ groupId: G2, didNotMeet: true, attendees: [] })] }).absent).toEqual([]);
+    const r = checkLifegroups({ ...base, attendance: [], lifegroups: [{ id: 'lg2', elvantoGroupId: null, fullName: 'Grade 9 Dummyton' }],
+      groups: [{ groupId: G2, name: '  grade 9 DUMMYTON ', members: [] }], actions: [rep({ groupId: G2 })] });
+    expect(r.absent).toEqual([]);
+    expect(r.noId).toEqual(['lg2']);
   });
   it('outside the window, after the import, or a future date is ignored', () => {
     const att: never[] = [];
