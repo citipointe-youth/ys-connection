@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeLeaderService } from '../services/leader.service';
-import { InMemoryLeaderRepository } from '../repositories/in-memory';
+import { InMemoryLeaderRepository, InMemoryStudentRepository, InMemoryConnectionRepository } from '../repositories/in-memory';
+import { makeOverviewService, invalidateOverviewCache } from '../services/overview.service';
 import type { Actor } from '../core/entities/user';
 import { ForbiddenError, BadRequestError } from '../core/errors/app-error';
 
@@ -232,5 +233,26 @@ describe('F2 (review 2026-10-16): leader detail + self-service writes are limite
     const JL = actor('leader', { leaderId: me.id });
     expect((await s.get(JL, me.id)).id).toBe(me.id);
     await expect(s.get(JL, other.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe('Y3: leader active state and the overview counts', () => {
+  it('Y3: turning a leader inactive refreshes the counts at once', async () => {
+    invalidateOverviewCache();
+    const [leaders, students, conns] = [new InMemoryLeaderRepository(), new InMemoryStudentRepository(), new InMemoryConnectionRepository()];
+    await Promise.all([leaders.init(), students.init(), conns.init()]);
+    const leaderSvc = makeLeaderService(leaders);
+    const overview = makeOverviewService(students, leaders, conns);
+    const now = new Date().toISOString();
+    await students.save({
+      id: 's1', firstName: 'Sample', lastName: 'Codeman', gender: 'female', grade: 9, quad: 'g79', mobile: null, parentPhone: null, dateOfBirth: null,
+      svcAttended: 1, svcTotal: 1, grpAttended: 0, grpTotal: 0, grpMetWeeks: 0, prevSvcAttended: 0, prevSvcTotal: 0, prevGrpAttended: 0, prevGrpTotal: 0,
+      atRiskStatus: null, dataSource: null, createdAt: now, updatedAt: now,
+    });
+    const leader = await leaderSvc.create(ADMIN, { fullName: 'Sample Leader', gender: 'female', grades: [9] });
+    await conns.save({ id: 'c1', studentId: 's1', leaderId: leader.id, assignedByRole: 'admin' as any, createdAt: now });
+    expect((await overview.getStats(ADMIN)).connectedTotal).toBe(1);
+    await leaderSvc.update(ADMIN, leader.id, { active: false });
+    expect((await overview.getStats(ADMIN)).connectedTotal).toBe(0);
   });
 });
