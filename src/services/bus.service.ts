@@ -1301,6 +1301,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run); // I1: a solve in flight is using this car's current seats/running state
       const rv = (await bus.listRunVehicles(run.id)).find((x) => x.id === id);
       if (!rv) throw new NotFoundError('Car not found');
+      // Y19: turning a car off strips its riders, so one with a saved log or a student marked home stays on.
+      if (v.running === false && rv.running && (rv.loggedAt || (await bus.listRunRiders(run.id)).some((r) => r.runVehicleId === id && r.droppedAt)))
+        throw new BadRequestError('This car has already driven tonight');
       if (isBus(rv) && ((v.endsAt && v.endsAt !== 'address') || v.endsPlaceId === null)) throw new BadRequestError(BUS_NEEDS_DROP); // L6
       // Y3-1b: a hand-made patch must not blank the address of a car that still ends at one (looks at the patch's own nulls only).
       if ((v.endsAddress === null || v.endsPlaceId === null) && (v.endsAt ?? rv.endsAt) === 'address') throw new BadRequestError('Pick the address from the suggestions list');

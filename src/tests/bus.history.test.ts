@@ -480,7 +480,9 @@ describe('L7 fixer: past car logs', () => {
   }
   it('a logged car turned off later keeps its log in Past and My past car logs', async () => {
     const f = await logged();
-    await f.svc.updateRunVehicle(f.admin, f.A, { running: false });
+    // Y19: the service refuses this now; old nights can still hold such a car.
+    await f.bus.saveRunVehicle({ ...(await f.bus.listRunVehicles(f.runId)).find((v) => v.id === f.A)!, running: false });
+    for (const r of await f.bus.listRunRiders(f.runId)) if (r.runVehicleId === f.A) await f.bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
     const h = await f.svc.history(f.at('admin', WK2));
     expect(h.logs.find((l) => l.runVehicleId === f.A)).toMatchObject({ note: 'Wk1' });
     const mine = (await f.svc.myLogs(f.at('quad', WK2, 'L1'))).logs;
