@@ -73,7 +73,7 @@ export interface BusService {
   logLift(ctx: BusCtx, input: unknown): Promise<{ ok: true; runVehicleId: string; skipped: { name: string; car: string }[] }>;
   liftAddress(ctx: BusCtx, q: { personId?: string; studentId?: string; guestId?: string }): Promise<LiftAddressView>;
   /** Claim (no `lift`): `ask` true for exactly one caller per student per night. Yes (`lift: true`): tonight's Unassigned. */
-  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true; placed?: 'car' | 'needs'; carName?: string }>;
+  lift(ctx: BusCtx, input: unknown): Promise<{ ask: boolean } | { ok: true; placed?: 'car' | 'needs'; carName?: string; kept?: true }>;
   pendingGuests(ctx: BusCtx): Promise<PendingGuestView[]>;
   linkGuest(ctx: BusCtx, guestId: string, input: unknown): Promise<void>;
   dismissGuest(ctx: BusCtx, guestId: string): Promise<void>;
@@ -181,7 +181,8 @@ const OwnCarNewRider = z.object({
 const OwnCarIn = z.object({ car: z.object({ name: z.string().trim().min(1).max(40), seats: z.number().int().min(2).max(15),
   plate: z.string().max(12).nullable().default(null), ...EndsFields }), riderIds: z.array(z.string()),
   newRiders: z.array(OwnCarNewRider).default([]) });
-const MoveIn = z.object({ runVehicleId: z.string().nullable().optional(), unpin: z.boolean().optional() })
+// Y5: restore = the Undo of "Not coming tonight": only with it may the row be "not riding".
+const MoveIn = z.object({ runVehicleId: z.string().nullable().optional(), unpin: z.boolean().optional(), restore: z.boolean().optional() })
   .refine((v) => v.unpin === true || v.runVehicleId !== undefined, 'runVehicleId required');
 // Task A (owner, 2026-10-08): "Edit my car" reorder/remove — riderIds is the NEW order of
 // everyone staying, removeIds is who's coming off (their union must equal the car's current
@@ -252,7 +253,7 @@ function routingFailedFor(err: unknown, fallbackMessage: string, ctx: BadPlaceCo
     const label = badPlaceLabel(err.badPlaceId, ctx);
     if (label) {
       console.error('[bus] routing failed: Google cannot locate a saved address (placeId only, never logged)');
-      return new AppError('ROUTING_BAD_ADDRESS', `Google can't locate ${label} — re-pick it from the suggestions (Fix address).`, 422);
+      return new AppError('ROUTING_BAD_ADDRESS', `Google can't locate ${label}. Pick it again from the suggestions.`, 422);
     }
   }
   return routingFailed(err, fallbackMessage);
@@ -804,8 +805,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   }
 
   async function pendingGuestList(): Promise<PendingGuestView[]> {
-    const all = await students.findAll();
-    return (await bus.listGuests()).filter((g) => !g.linkedStudentId && !g.dismissed).map((g) => {
+    const [all, open] = [await students.findAll(), (await bus.listGuests()).filter((g) => !g.linkedStudentId && !g.dismissed)];
+    // Y5: a walk-in whose rows are all "not riding" was taken off again: not a new person to link. No row at all still counts.
+    // Only the runs they can be on (one made at most 21 days before them: a night opens a week ahead and takes changes for 14 days):
+    // reading 3 years of riders would hold every Board load for seconds.
+    const from = open.length ? addDays(open.reduce((a, g) => (g.createdAt < a ? g.createdAt : a), open[0]!.createdAt).slice(0, 10), -30) : '';
+    const rows = open.length ? await bus.listRunRidersOf((await bus.listRuns()).filter((x) => x.createdAt >= from).map((x) => x.id)) : [];
+    const seen = new Set(rows.map((r) => r.guestId)), rode = new Set(rows.filter((r) => !r.notRiding).map((r) => r.guestId));
+    return open.filter((g) => !seen.has(g.id) || rode.has(g.id)).map((g) => {
       // Task 2 (owner): also suggest a student whose OWN mobile or parent phone matches the
       // guest's phone — ranked first (a phone match is stronger evidence than a name match),
       // deduped against the name-based matches below.
@@ -998,7 +1005,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const order = res.routes[0]?.stops ?? [];
       if (order.length !== mapped.length) return false;
       const next = [...dropped, ...order.map((i) => mapped[i]!), ...inCar.filter((x) => !x.snapPlaceId)];
-      for (const [i, x] of next.entries()) if (x.stopOrder !== i + 1) await bus.saveRunRider({ ...x, stopOrder: i + 1 });
+      for (const [i, x] of next.entries()) if (x.stopOrder !== i + 1) await bus.setStopOrder(x.id, rv.id, i + 1); // Y5: `all` was read before the solve, never write it back
       return true;
     } catch (err) {
       console.error('[bus] reorder skipped:', err instanceof Error ? err.message : err);
@@ -1139,7 +1146,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     },
     // Task C (owner, 2026-10-08): trash a "Past riders" row — forgets every saved address for
     // this person (so they drop out of the list) and, if they're an unlinked guest, deletes the
-    // guest too (same reasoning removeRider uses for an orphaned walk-in). Refused if they're on
+    // guest too. Refused if they're on
     // tonight's run — that's not what this button is for.
     async deletePastRider(ctx, who) {
       const c = await gate(ctx, 'bus:analysis'); // PM-2
@@ -1181,7 +1188,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         (recent.get(b.key)?.date ?? '').localeCompare(recent.get(a.key)?.date ?? '') || a.name.localeCompare(b.name);
       const hit = (kind: 'student' | 'guest', id: string, name: string, grade: number | null, gender: BusGender, key: string): BusSearchHit => {
         const h = home(key), rodeWeeks = weeks(key);
-        return { kind, id, ...(kind === 'student' ? { studentId: id } : { guestId: id }), name, grade, gender, suburb: h ? suburbOf(h.address) : '',
+        return { kind, id, ...(kind === 'student' ? { studentId: id } : { guestId: id }), name, grade, gender, suburb: h ? suburbOnly(h.address) : '',
           ...(rodeWeeks ? { rodeWeeks } : {}), consent: cv(kind === 'student' ? { studentId: id, guestId: null } : { studentId: null, guestId: id }) };
       };
       const studentHits = (await students.findAll()).filter((s) => nameMatches(q, s.firstName, s.lastName))
@@ -1226,20 +1233,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run); // a solve in flight is working off this run's current roster
       const r = await bus.getRunRider(riderId);
       if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
-      // Task 5 (owner): "New Person" is a guest, not a platform student. If this is their only
-      // bus_run_riders row in ANY run (and they were never linked to a real student) it was a
-      // mistaken entry: fully delete the row, the guest and their saved addresses so "Pending new
-      // people" drops accordingly. Anyone else is kept as a "not riding" row (history), never deleted.
-      let mistaken = false;
-      if (r.guestId && !inLog(r, await bus.listRunVehicles(run.id))) { // L7 G2-9: a rider in a car log is never hard-deleted
-        const g = await bus.getGuest(r.guestId);
-        if (g && !g.linkedStudentId) {
-          const rows = await bus.listRunRidersOf((await bus.listRuns()).map((x) => x.id));
-          mistaken = !rows.some((x) => x.guestId === r.guestId && x.id !== r.id);
-        }
-      }
-      if (mistaken) { await bus.deleteRunRider(riderId); await bus.deleteGuest(r.guestId!); }
-      else await bus.saveRunRider({ ...r, ...OFF_CAR, notRiding: true });
+      if (r.droppedAt) throw new BadRequestError('Already marked home');
+      // Y5: every row is kept as "not riding" (history, and Undo = moveRider with `restore`), a first-time walk-in too; purgeGuests clears those.
+      await bus.saveRunRider({ ...r, ...OFF_CAR, notRiding: true });
       await bus.setUndo(run.id, null, null); // I2: a since-removed rider makes the pre-generate snapshot stale
       await touch(ctx, run);
     },
@@ -1279,13 +1275,13 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         const rvs = await bus.listRunVehicles(run.id);
         const rv = rvs.find((x) => x.vehicleId === saved.id);
         if (rv && saved.archived) {
-          // L7 G2-9: a logged car stays on tonight's run with its riders; the archive takes effect from next week's run.
-          if (!rv.loggedAt) {
+          // L7 G2-9, Y19: a logged car, or one with a student marked home, stays on tonight's run with its riders; the archive takes effect from next week's run.
+          const inCar = (await bus.listRunRiders(run.id)).filter((x) => x.runVehicleId === rv.id);
+          if (!rv.loggedAt && !inCar.some((r) => r.droppedAt)) {
             // M2: unassign the car's riders explicitly rather than relying on the DB's FK
             // ON DELETE SET NULL on run_vehicle_id alone — that only nulls run_vehicle_id,
             // leaving stop_order/pinned stale (same pattern removeOwnCar already uses).
-            for (const r of (await bus.listRunRiders(run.id)).filter((x) => x.runVehicleId === rv.id))
-              await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
+            for (const r of inCar) await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
             await bus.deleteRunVehicle(rv.id);
           }
         }
@@ -1308,6 +1304,9 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       if (lockActive(run)) throw lockConflict(run); // I1: a solve in flight is using this car's current seats/running state
       const rv = (await bus.listRunVehicles(run.id)).find((x) => x.id === id);
       if (!rv) throw new NotFoundError('Car not found');
+      // Y19: turning a car off strips its riders, so one with a saved log or a student marked home stays on.
+      if (v.running === false && rv.running && (rv.loggedAt || (await bus.listRunRiders(run.id)).some((r) => r.runVehicleId === id && r.droppedAt)))
+        throw new BadRequestError('This car has already driven tonight');
       if (isBus(rv) && ((v.endsAt && v.endsAt !== 'address') || v.endsPlaceId === null)) throw new BadRequestError(BUS_NEEDS_DROP); // L6
       // Y3-1b: a hand-made patch must not blank the address of a car that still ends at one (looks at the patch's own nulls only).
       if ((v.endsAddress === null || v.endsPlaceId === null) && (v.endsAt ?? rv.endsAt) === 'address') throw new BadRequestError('Pick the address from the suggestions list');
@@ -1456,7 +1455,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       await touch(ctx, run);
     },
     // Task A (owner, 2026-10-08): "Edit my car" on the My car tab — the acting leader (fleet
-    // leader or own-car owner) reorders/removes stops on THEIR car by hand. Unlike removeRider,
+    // leader or own-car owner) reorders/removes stops on THEIR car by hand. As in removeRider,
     // an unlinked guest taken off here is never hard-deleted — they're meant to reappear in the
     // Students tab's Past riders, same as anyone else taken off a car (their saved address is
     // untouched). Order is exactly what's given — no re-solve — so it sticks until the rider's
@@ -1503,12 +1502,36 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const v = parseIn(MoveIn, input);
       const run = await writableRun(ctx, c);
       if (lockActive(run)) throw lockConflict(run);
-      const r = await bus.getRunRider(riderId);
-      if (!r || r.runId !== run.id || r.notRiding) throw new NotFoundError('Student not found');
+      const row = await bus.getRunRider(riderId);
+      if (!row || row.runId !== run.id || (row.notRiding && !v.restore)) throw new NotFoundError('Student not found');
+      if (v.restore && !row.notRiding) return { ...await riderOut(ctx, c, row), reordered: true }; // Y5: Undo tapped twice, or already put back
+      const r = { ...row, notRiding: false };
       const rvs = await bus.listRunVehicles(run.id);
       const owner = r.studentId ? { studentId: r.studentId } : { guestId: r.guestId! };
       const target = v.runVehicleId ? rvs.find((x) => x.id === v.runVehicleId && x.running) : null;
       const ontoBus = !!target && isBus(target);
+      const seatsIn = async (rv: BusRunVehicle) => {
+        const inCar = (await ridingOf(run.id)).filter((x) => x.runVehicleId === rv.id && x.id !== r.id);
+        // I7: a leader removed from the roster can still be named in this car's raw leaderIds —
+        // vehicleViews/prepareFleet already filter them out of capacity/eligibility; Move must too,
+        // or a free seat behind a now-deleted leader gets rejected as "full".
+        const knownLeaders = new Set((await leaders.findAll()).map((l) => l.id));
+        return { inCar, full: inCar.length >= capacityOf(rv.seats, rv.leaderIds.filter((id) => knownLeaders.has(id)).length) };
+      };
+      if (v.restore && !ontoBus) {
+        // Taken off a charter bus and not going back on one: their home address (or none), as when moved off a bus below.
+        const owned = await bus.listAddresses(owner);
+        if (owned.find((a) => a.id === r.addressId)?.vehicleId) {
+          const home = latestHome(owned);
+          Object.assign(r, home ? { addressId: home.id, snapAddress: home.address, snapPlaceId: home.placeId } : { addressId: null, ...NO_SEAT });
+        }
+        if (!target || (await seatsIn(target)).full) { // no way back to that car: Needs a car, and Undo still succeeds
+          const saved = await bus.saveRunRider({ ...r, ...OFF_CAR });
+          await bus.setUndo(run.id, null, null);
+          await touch(ctx, run);
+          return { ...await riderOut(ctx, c, saved), reordered: true };
+        }
+      }
       let cur = r;
       // BUS-2: onto a bus = their bus choice (never "full"); off a bus = back to their home address. busPatch seats both.
       if (!v.unpin && (ontoBus || rvs.some((x) => x.id === r.runVehicleId && isBus(x)))) {
@@ -1535,13 +1558,8 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       }
       const rv = target;
       if (!rv) throw new NotFoundError('Car not found');
-      const inCar = (await ridingOf(run.id)).filter((x) => x.runVehicleId === rv.id && x.id !== r.id);
-      // I7: a leader removed from the roster can still be named in this car's raw leaderIds —
-      // vehicleViews/prepareFleet already filter them out of capacity/eligibility; Move must too,
-      // or a free seat behind a now-deleted leader gets rejected as "full".
-      const knownLeaders = new Set((await leaders.findAll()).map((l) => l.id));
-      const activeLeaderCount = rv.leaderIds.filter((id) => knownLeaders.has(id)).length;
-      if (inCar.length >= capacityOf(rv.seats, activeLeaderCount)) throw new BadRequestError(`${rv.name} is full`);
+      const { inCar, full } = await seatsIn(rv);
+      if (full) throw new BadRequestError(`${rv.name} is full`);
       const maxStop = Math.max(0, ...inCar.map((x) => x.stopOrder ?? 0));
       const saved = await bus.saveRunRider({ ...cur, runVehicleId: rv.id, stopOrder: maxStop + 1, pinned: true });
       const re = await reorderCar(ctx, c, run, rv); // R1 appended last; R2 re-orders with a single-car solve (falls back to appended)
@@ -1831,11 +1849,14 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       // fence BEFORE the already-riding early return, so it never learns the car of a student who is not checked in.
       if ((!riding || liftOnly(ctx.actor)) && !night.isCandidate(studentId) && !(await checkedInTonight(ctx, v.personId))) throw new BadRequestError('Check them in first');
       if (riding) { // a Change address on someone already placed still saves the address for future weeks; the row is not touched
-        if (v.newAddress) await resolveAddress({ studentId }, { newAddress: v.newAddress }, run);
-        return placedOf(riding);
+        const sent = v.newAddress ? await resolveAddress({ studentId }, { newAddress: v.newAddress }, run)
+          : v.addressId ? (await bus.listAddresses({ studentId })).find((a) => a.id === v.addressId) : undefined;
+        // Y21: say so when the address sent is not the one on tonight's row (same id, place or text = the same address).
+        const same = !!sent && (sent.id === riding.addressId || (!!sent.placeId && sent.placeId === riding.snapPlaceId) || sent.address === riding.snapAddress);
+        return { ...await placedOf(riding), ...((v.newAddress || v.addressId) && !same ? { kept: true as const } : {}) };
       }
       if (lockActive(run)) throw lockConflict(run);
-      // AL-6 + I5: no address in the body = the newest HOME address, never a Bus drop off row (none: placed bare, Fix address).
+      // AL-6 + I5: no address in the body = the newest HOME address, never a Bus drop off row (none: placed bare).
       const addressId = v.addressId ?? (v.newAddress ? undefined : latestHome(await bus.listAddresses({ studentId }))?.id); // I5: a "Bus drop off" row is never the default
       const where = { studentId, ...(addressId ? { addressId } : {}), ...(v.newAddress ? { newAddress: v.newAddress } : {}) };
       let rider: BusRunRider;
@@ -2050,7 +2071,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         const placed = placementsFrom(result, prep.stopRiderIds, carIds);
         const before = new Map(prep.riders.map((r) => [r.id, r]));
         // saveRunRider is an upsert: only write riders that still exist and weren't moved while Google was solving.
-        const unchanged = (r: BusRunRider) => { const b0 = before.get(r.id); return !!b0 && b0.runVehicleId === r.runVehicleId && b0.pinned === r.pinned; };
+        const unchanged = (r: BusRunRider) => { const b0 = before.get(r.id); return !!b0 && b0.runVehicleId === r.runVehicleId && b0.pinned === r.pinned && b0.droppedAt === r.droppedAt; };
         const current = await ridingOf(run.id);
         await bus.setUndo(run.id, prep.riders.map((r) => ({ riderId: r.id, runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned })),
           new Date(Date.now() + UNDO_MS).toISOString());

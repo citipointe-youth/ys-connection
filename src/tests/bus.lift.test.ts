@@ -406,6 +406,28 @@ describe('S2 POST /bus/lift: address, carry-over, undo', () => {
     expect((await w.bus.listAddresses({ studentId: 's2' })).map((a) => a.label)).toContain('Nan');
     expect((await w.tonightRows('s2'))[0]).toMatchObject({ id: before!.id, addressId: 'ad2' });
   });
+  it('Y21: already riding with a different address answers kept and leaves the row alone', async () => {
+    const w = await lw();
+    await w.ride('s2'); await w.addr('ad2', 's2'); await w.addr('ad2b', 's2'); await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2' });
+    const said = (over: object) => w.svc.lift(w.me, { personId: 'p2', lift: true, ...over });
+    expect(await said({ addressId: 'ad2' })).toEqual({ ok: true, placed: 'car', carName: 'Frogs Van' }); // a first add: no kept
+    const before = await w.tonightRows('s2');
+    expect(await said({ newAddress: { label: 'Nan', address: '9 Test Rd, Testville', placeId: 'fake:nan' } })).toEqual({ ok: true, placed: 'car', carName: 'Frogs Van', kept: true });
+    expect(await said({ addressId: 'ad2b' })).toMatchObject({ kept: true });
+    expect(await w.tonightRows('s2')).toEqual(before);
+    expect((await w.bus.listAddresses({ studentId: 's2' })).map((a) => a.address)).toContain('9 Test Rd, Testville'); // saved for later weeks
+    // the same address again: same id, same place, or same text; and no address at all
+    for (const same of [{ addressId: 'ad2' }, { newAddress: { label: '', address: 'Ad2 Sample Street', placeId: 'fake:ad2' } },
+      { newAddress: { label: '', address: 'ad2 Sample St, Testville', placeId: 'fake:other' } }, {}]) expect(await said(same)).not.toHaveProperty('kept');
+    expect(await w.tonightRows('s2')).toEqual(before);
+  });
+  it('Y21: an address id that is not this student\'s says nothing about whose it is', async () => {
+    const w = await lw();
+    await w.ride('s2'); await w.addr('ad1', 's1'); await w.addr('ad2', 's2'); await w.pastRide(addDays(TONIGHT, -7), { studentId: 's2' });
+    await w.svc.lift(w.me, { personId: 'p2', lift: true, addressId: 'ad2' });
+    const [foreign, unknown] = [await w.svc.lift(w.me, { personId: 'p2', lift: true, addressId: 'ad1' }), await w.svc.lift(w.me, { personId: 'p2', lift: true, addressId: 'nope' })];
+    expect(foreign).toEqual(unknown);
+  });
   it('a pending check-in counts (accepted risk Q2)', async () => {
     const w = await lw();
     await w.link.insertAction({ id: generateId(), type: 'checkIn', payload: { personId: 'p4', serviceTimeId: 'st1' }, note: null, dedupeKey: 'k1',
