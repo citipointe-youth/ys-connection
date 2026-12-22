@@ -118,6 +118,29 @@ describe('student.service.list threads structure (multi-grade junior-girls login
   }
 });
 
+describe('Y22: the cross-grade list outside a login\'s group', () => {
+  const DOB = '2012-03-04';
+  const rows = async (actor: Actor) => {
+    const { students, studentSvc } = await harness('grades-quads', 'strict');
+    for (const s of await students.findAll()) await students.save({ ...s, dateOfBirth: DOB });
+    return { list: await studentSvc.list(actor, { crossGrade: true }), stored: await students.findAll() };
+  };
+  const of = (list: { grade: number | null; gender: string }[], grade: number) => list.find((s) => s.grade === grade && s.gender === 'female') as Student;
+  const groupOversight: Actor = { id: 'jgo', role: 'oversight', displayName: 'JGO', grade: null, quad: 'g79' };
+
+  for (const actor of [juniorGirls, groupOversight]) it(`Y22: crossGrade rows outside the login's group carry no birth date and no at-risk mark (${actor.role})`, async () => {
+    const { list, stored } = await rows(actor);
+    const out = of(list, 10), was = of(stored, 10);
+    expect([out.dateOfBirth, out.atRiskStatus]).toEqual([null, null]);
+    expect([out.id, out.firstName, out.grade, out.gender]).toEqual([was.id, was.firstName, 10, 'female']);
+    expect([of(list, 8).dateOfBirth, of(list, 8).atRiskStatus]).toEqual([DOB, 'stopped']);
+  });
+  for (const role of ['admin', 'oversight'] as const) it(`Y22: ${role} of every group still sees the grade 10 values`, async () => {
+    const { list } = await rows({ id: 'all', role, displayName: 'All', grade: null, quad: null });
+    expect([of(list, 10).dateOfBirth, of(list, 10).atRiskStatus]).toEqual([DOB, 'stopped']);
+  });
+});
+
 describe('atrisk.service.list threads structure', () => {
   it('junior-girls sees only grades 7-9 female under strict, whichever cohortModel', async () => {
     const strict = await harness('grades-quads', 'strict');
