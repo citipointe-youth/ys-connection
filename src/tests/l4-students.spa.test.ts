@@ -1,6 +1,6 @@
 // L4 T7 (HC-X1, HC-?1 A, HC-?2 A, HC-?4 A, HC-?5 B, HC-B1, HC-B2, RW-Q6, DS-B4, FL-B4): one Students screen, three views.
 import { describe, expect, it } from 'vitest';
-import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
+import { loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
 const AR_SEC_SRC = html.match(/^const AR_SEC = \[[\s\S]*?^\];/m)![0];
@@ -36,6 +36,7 @@ function mk(opts: { user?: any; me?: string | null; view?: string | null; grades
     function setApp(h) { __E.html = h; } function shell(b) { return b; }
     var __res = { innerHTML: '', focus() { __E.focus++; } };
     var document = { getElementById: (id) => (id === 'stu-results' ? __res : id === 'stu-search' ? __res : id === 'stu-count' ? { textContent: '' } : null), activeElement: null };
+    __E.doc = document; __res.setSelectionRange = (a, b) => { __E.sel = [a, b]; };
     function requestAnimationFrame(fn) { fn(); }
     function _stuGradLoad() {} function renderStudents() { renderStudentView(); }
     const _STUD_SORT_KEYS = { name: s => (s.firstName + ' ' + s.lastName).toLowerCase() };
@@ -105,7 +106,7 @@ describe('L4 T7 Students screen', () => {
     f.renderStudentView();
     f.toggleSF('d', 'female');
     expect(E.focus).toBe(0);
-    expect(extractFn(html, 'renderStudentView')).not.toContain('.focus(');
+    // Y17: the only focus call is the put-back when the box already had it (tested below).
   });
   it('quad oversight scoped (L1-SPA S4)', () => {
     const qo = mk({ user: { id: 'o', role: 'oversight', quad: 'g79' }, view: 'all', students: [st({})] });
@@ -124,5 +125,40 @@ describe('L4 T7 Students screen', () => {
     expect([...E.html.matchAll(/onclick="_stuSetView\('(\w+)'\)"/g)].map((m) => m[1])).toEqual(['mine', 'health', 'all']);
     expect(html).not.toContain('function renderMyStudents');
     expect(html).not.toContain('function renderAtRisk');
+  });
+});
+
+describe('Y17 the Students search keeps the caret', () => {
+  it('a redraw keeps focus and caret on the new box', () => {
+    const { f, E } = mk({ view: 'all', search: 'Zoe' });
+    E.doc.activeElement = { id: 'stu-search', selectionStart: 1, selectionEnd: 2 };
+    f.renderStudentView();
+    expect(E.html).toContain('value="Zoe"');
+    expect(E.focus).toBe(1);
+    expect(E.sel).toEqual([1, 2]);
+  });
+  it('a redraw while the box is not focused grabs nothing', () => {
+    const { f, E } = mk({ view: 'all', search: 'Zoe' });
+    E.doc.activeElement = { id: 'something-else' };
+    f.renderStudentView();
+    expect(E.focus).toBe(0);
+    expect(E.sel).toBeUndefined();
+  });
+});
+
+describe('Y29 a Student leader Home asks for no lifegroups', () => {
+  const load = (role: string) => {
+    const E = { calls: 0 };
+    (globalThis as any).__y29 = E;
+    const f = loadFns(['_lkHomeLgLoad'], `var S = { user: { role: '${role}' } }; var LINK = { ldrs: [] };
+      function _linkOn() { return true; } function getMyLeaderId() { return 'L1'; } function _lkHomeDraw() {}
+      function _lkLoadGroups() { globalThis.__y29.calls++; return Promise.resolve(false); }`, ['_lkHomeLgLoad', 'LINK']);
+    return { f, E };
+  };
+  it.each([['leader', 0], ['quad', 1]])('%s', async (role, calls) => {
+    const { f, E } = load(role as string);
+    await f._lkHomeLgLoad();
+    expect(E.calls).toBe(calls);
+    expect(!!f.LINK.hlgAt).toBe(!!calls);
   });
 });

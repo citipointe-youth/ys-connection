@@ -188,6 +188,11 @@ const pickGrade8 = async (page) => { const b = page.locator('.ph .gs-seg button'
 const ownHard = () => (HARD[LOGIN === 'qo' ? 1 : 0] || {}).id;
 // --login=qo skips what only an admin can reach (and the boy's sheet): those came out as Home, a stuck spinner or an error.
 const QO_SKIP = /^(admin-|aw-|preview-|console-link$|ld-assign$|student-hard1$|audit$|new-person$)/;
+// The page painted while the matching reads answer 500; the route is taken off again before the next screen.
+const failing = async (page, match, js) => {
+  await page.route(match, (r) => r.fulfill({ status: 500, json: { error: { message: 'shot' } } }));
+  try { await ev(page, js); await page.getByText('Could not load.').waitFor({ timeout: 10000 }); } finally { await page.unroute(match); }
+};
 // [screen, async (page) => void]: each one starts from a fresh navigation
 const SCREENS = [
   ['home', (p) => ev(p, "go('home')")],
@@ -209,6 +214,9 @@ const SCREENS = [
   // Admin health round (10 Dec): Is it working? rows (console-link above) and three of its sheets; Connect (sticky M/F filters), Birthdays.
   ...[['aw-log', 'log'], ['aw-sys', 'sys'], ['aw-pc', 'pc']].map(([n, k]) => [n, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); await p.waitForTimeout(1500); await ev(p, `_awOpen('${k}')`); }]),
   ['connect', (p) => ev(p, "go('leaders')")],
+  // Y11: the same two screens with their reads answering 500.
+  ['home-followup-failed', (p) => failing(p, (u) => u.pathname.startsWith('/connections/leader/') || (u.pathname === '/leaders' && u.search.includes('pick=1')), "Cache.clear(); go('home')")],
+  ['connect-failed', (p) => failing(p, (u) => u.pathname === '/leaders', "Cache.clear(); go('leaders')")],
   // The seed has no birthdays in range: give the cached students one each over the next 7 weeks, then re-render.
   ['birthdays', async (p) => { await ev(p, "go('birthdays')"); await p.waitForTimeout(1500); await ev(p, "{ for (const k of ['/leaders', '/connections']) Cache.set(k, Cache.getStale(k) || []); const t = new Date(); Cache.set('/students', (Cache.getStale('/students') || []).map((s, i) => { const d = new Date(t.getFullYear() - 13 - (i % 5), t.getMonth(), t.getDate() + 1 + (i * 2) % 50); return { ...s, dateOfBirth: d.toISOString().slice(0, 10) }; })); renderUpcomingBirthdays(); }"); }],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
