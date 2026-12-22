@@ -110,6 +110,59 @@ describe('CI-A1 midnight expiry', () => {
   });
 });
 
+describe('Y15 the normal session', () => {
+  type W = Awaited<ReturnType<typeof world>>;
+  const signIn = async (w: W) => (await w.auth.login({ email: 'quadlogin', password: PW })).token;
+  const endsAt = async (w: W, token: string | null, end: string) => {
+    w.at(new Date(Date.parse(end) - 1000).toISOString()); expect(await w.auth.resolveToken(token!)).not.toBeNull();
+    w.at(new Date(Date.parse(end) + 1000).toISOString()); expect(await w.auth.resolveToken(token!)).toBeNull();
+  };
+  const ends = async (at: string, end: string, structure = {}) => {
+    const w = await world(structure); w.at(at);
+    await endsAt(w, await signIn(w), end);
+  };
+  const FRI_9AM = '2026-10-08T23:00:00Z', FRI_MIDNIGHT = '2026-10-09T14:00:00Z';
+  it('Friday 9 am: midnight', () => ends(FRI_9AM, FRI_MIDNIGHT));
+  it('Friday 3 pm: 12 h, so 3 am', () => ends('2026-10-09T05:00:00Z', '2026-10-09T17:00:00Z'));
+  it('Friday 12:10 am: midnight, the longest session', () => ends('2026-10-08T14:10:00Z', FRI_MIDNIGHT));
+  it('Thursday 11:50 pm and Saturday 12:10 am: 12 h', async () => {
+    await ends('2026-10-08T13:50:00Z', '2026-10-09T01:50:00Z');
+    await ends('2026-10-09T14:10:00Z', '2026-10-10T02:10:00Z');
+  });
+  it('Tuesday: 12 h', () => ends('2026-10-05T23:00:00Z', '2026-10-06T11:00:00Z'));
+  it('another zone and service day', () => ends('2026-10-09T20:00:00Z', '2026-10-10T11:00:00Z', { timeZone: 'Pacific/Auckland', serviceDayOfWeek: 6 })); // Sat 9 am NZDT (+13)
+  it('daylight-saving Sundays in Sydney end at the wall-clock midnight (a 23 h and a 25 h day)', async () => {
+    const syd = { timeZone: 'Australia/Sydney', serviceDayOfWeek: 0 };
+    await ends('2026-10-03T14:10:00Z', '2026-10-04T13:00:00Z', syd); // 00:10 AEST, midnight AEDT
+    await ends('2026-04-04T13:10:00Z', '2026-04-05T14:00:00Z', syd); // 00:10 AEDT, midnight AEST
+  });
+  it('issueTokenFor without ttlMs follows the same rule', async () => {
+    const w = await world(); w.at(FRI_9AM);
+    await endsAt(w, await w.auth.issueTokenFor('u-quad'), FRI_MIDNIGHT);
+    w.at('2026-10-05T23:00:00Z');
+    await endsAt(w, await w.auth.issueTokenFor('u-quad'), '2026-10-06T11:00:00Z');
+  });
+  it('a 60 s preview token on a Friday still ends after 60 s', async () => {
+    const w = await world(); w.at(FRI_9AM);
+    await endsAt(w, await w.auth.issueTokenFor('u-quad', undefined, 60_000), '2026-10-08T23:01:00Z');
+  });
+  it('settings.getSettings throwing gives 12 h and the sign-in succeeds', async () => {
+    const w = await world(); w.at(FRI_9AM);
+    w.settings.getSettings = async () => { throw new Error('unreadable'); };
+    await endsAt(w, await signIn(w), '2026-10-09T11:00:00Z');
+  });
+  it('an account turned off while the settings are read stays off (the sign-in saves the whole row)', async () => {
+    const w = await world(); w.at(FRI_9AM);
+    const real = w.settings.getSettings.bind(w.settings);
+    w.settings.getSettings = async () => {
+      await w.users.save({ ...(await w.users.findById('u-quad'))!, status: 'inactive' });
+      return real();
+    };
+    await expect(signIn(w)).rejects.toMatchObject({ statusCode: 401 });
+    expect((await w.users.findById('u-quad'))!.status).toBe('inactive');
+  });
+});
+
 describe('CI-A3 no self password change', () => {
   it.each([false, true])('changeOwnPassword for a checkin actor (mustChangePassword %s) throws SHARED_PASSWORD and changes nothing', async (must) => {
     const w = await world();
