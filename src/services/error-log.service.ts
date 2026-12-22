@@ -12,7 +12,8 @@ import type { ISettingsRepository } from '../repositories/interfaces/entity-repo
 import type { ActionType } from '../core/link-types';
 import { ACTION_TYPES } from '../core/link-contract';
 import { CONSOLE_HEALTH_CODES, ERROR_TIERS, TEXT, TIER_RANK, textFor } from './error-log-text';
-import { consoleHealthFlags, newest } from './console-health';
+import { consoleHealthFlags, newest, staleLists } from './console-health';
+import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import { assertCan } from './access-control';
 import { createLogger } from '../utils/logger';
 import { RateLimiter } from '../utils/rate-limiter';
@@ -90,11 +91,11 @@ const Tier = z.enum(ERROR_TIERS);
 export interface ErrorLogDeps {
   repo: IErrorLogRepository;
   /** For the stale-pending sweep on the admin view. */
-  link?: Pick<ILinkRepository, 'listActions'> & Partial<Pick<ILinkRepository, 'listConsoles'>>;
+  link?: Pick<ILinkRepository, 'listActions'> & Partial<Pick<ILinkRepository, 'listConsoles' | 'mirrorState'>>;
   now?: () => Date;
   /** Spec 2026-10-22 §7: re-evaluates audit-feed-stale (setCount) before the admin view reads. */
   auditFeed?: () => Promise<void>;
-  /** Modular setup: with Live Elvanto link off the admin view leaves out the link and reconcile entries (they are kept). */
+  /** Y4 reads the modules from this too. Modular setup: with Live Elvanto link off the admin view leaves out the link and reconcile entries (they are kept). */
   settings?: Pick<ISettingsRepository, 'getSettings'>;
 }
 
@@ -163,9 +164,14 @@ export function makeErrorLogService(d: ErrorLogDeps) {
     for (const r of existing) {
       if (r.category === 'link' && r.code === 'claimed-1h' && !claimed.has(r.route)) await record({ category: 'link', code: 'claimed-1h', route: r.route }, 0);
     }
-    // Rev 32: the newest console's health report as five live-count rows (route console). A false code is cleared by an explicit count 0 (the clear loop below skips COUNT_CODES).
+    // Rev 32: the newest console's health as live-count rows (route console). A false code is cleared by an explicit count 0 (the clear loop below skips COUNT_CODES).
     if (link.listConsoles) {
-      const { codes } = consoleHealthFlags(newest(await link.listConsoles()), now());
+      const con = newest(await link.listConsoles());
+      const { codes } = consoleHealthFlags(con, now());
+      if (link.mirrorState) { // Y4: old lists are judged from the mirrors, report or not
+        const modules = d.settings ? (await d.settings.getSettings()).ministryConfig.modules : MINISTRY_CONFIG_DEFAULTS.modules;
+        codes['console-lists-stale'] = staleLists(await link.mirrorState(), modules, con, now()).length > 0;
+      }
       for (const code of CONSOLE_HEALTH_CODES) {
         if (codes[code]) await record({ category: 'link', code, route: 'console' }, 1);
         else if (existing.some((r) => r.category === 'link' && r.code === code)) await record({ category: 'link', code, route: 'console' }, 0);

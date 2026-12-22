@@ -27,6 +27,7 @@ export class InMemoryErrorLogRepository implements IErrorLogRepository {
         tier: e.tier, foldKey: e.foldKey });
       return;
     }
+    if (setCount !== undefined && setCount > old.count) old.ignored = false; // Y13: it got worse, show it again
     const count = setCount ?? old.count + (e.n ?? 1);
     if (count !== old.count) old.lastSeen = e.at;
     Object.assign(old, { count, lastRole: e.role ?? old.lastRole, message: e.message, tier: e.tier });

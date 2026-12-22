@@ -1,6 +1,7 @@
 // Rev 32 (admin handover Y1-5): the pure health flags shared by sweepStale and the health push.
 import { describe, it, expect } from 'vitest';
-import { FRIDAY_STALE_MS, FUTURE_SKEW_MS, consoleHealthFlags, newest, liveHealth } from '../services/console-health';
+import { FRIDAY_STALE_MS, FUTURE_SKEW_MS, STALE_LIST_MS, consoleHealthFlags, newest, liveHealth, staleLists } from '../services/console-health';
+import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import type { ConsoleRow } from '../core/link-types';
 import type { ConsoleHealth } from '../core/link-contract';
 
@@ -11,7 +12,7 @@ const H = 3600e3, D = 24 * H;
 const con = (health: ConsoleHealth | null, o: Partial<ConsoleRow> = {}): ConsoleRow => ({ consoleId: '8f5a1c2e-0000-4000-8000-000000000001', label: 'Office PC',
   consoleVersion: '11.1@abc1234', contractVersion: 1, inWindow: true, pollSeconds: 60, capabilities: {}, linkRev: 32, lastSeenAt: ago(60_000), health, ...o } as ConsoleRow);
 const fri = (outcome: 'done' | 'issues' | 'failed', at: string) => ({ at, outcome, code: outcome === 'failed' ? 'NETWORK' : null });
-const none = { 'console-friday-failed': false, 'console-friday-missing': false, 'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false, 'console-backup-late': false };
+const none = { 'console-friday-failed': false, 'console-friday-missing': false, 'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false, 'console-backup-late': false, 'console-lists-stale': false };
 const only = (...on: (keyof typeof none)[]) => ({ ...none, ...Object.fromEntries(on.map((k) => [k, true])) });
 
 describe('consoleHealthFlags', () => {
@@ -99,5 +100,30 @@ describe('newest and liveHealth', () => {
     expect(liveHealth(con({ mail: null }))).toEqual({ mail: null });
     expect(liveHealth(con({}))).toBeNull(); // R-L1 M4: a block whose every member failed validation is no report
     expect(liveHealth(con({ mail: undefined }))).toBeNull();
+  });
+});
+
+describe('staleLists (Y4)', () => {
+  const on = { ...MINISTRY_CONFIG_DEFAULTS.modules, checkin: 'on', flows: 'on' } as any, seen = { lastSeenAt: ago(60_000) };
+  const m = (kind: string, ageMs: number | null, rowCount = 5) => ({ kind, takenAt: ageMs === null ? null : ago(ageMs), rowCount }) as any;
+  const kinds = (ms: any[], mod = on, c: any = seen) => staleLists(ms, mod, c, NOW).map((x) => x.kind);
+  it('11 h 59 is good, 12 h 1 min is stale', () => {
+    expect(STALE_LIST_MS).toBe(12 * H);
+    expect(kinds([m('roster', 12 * H - 60_000)])).toEqual([]);
+    expect(kinds([m('roster', 12 * H + 60_000)])).toEqual(['roster']);
+    expect(staleLists([m('roster', 2 * D)], on, seen, NOW)).toEqual([{ kind: 'roster', takenAt: ago(2 * D) }]);
+  });
+  it('skips: no lists, never taken, console away over 1 h, no console', () => {
+    expect(kinds([])).toEqual([]);
+    expect(kinds([m('roster', null)])).toEqual([]);
+    expect(kinds([m('roster', 2 * D)], on, { lastSeenAt: ago(H + 60_000) })).toEqual([]);
+    expect(kinds([m('roster', 2 * D)], on, null)).toEqual([]);
+  });
+  it('services and flows follow their modules; an empty flows list is never stale; roster and groups never skip', () => {
+    const off = { ...on, checkin: 'off', lifegroupReport: 'off', flows: 'off' } as any, all = ['roster', 'groups', 'services', 'flows'].map((k) => m(k, 2 * D));
+    expect(kinds(all, off)).toEqual(['roster', 'groups']);
+    expect(kinds(all)).toEqual(['roster', 'groups', 'services', 'flows']);
+    for (const k of ['checkin', 'lifegroupReport', 'flows']) expect(kinds([m('services', 2 * D)], { ...off, [k]: 'on' })).toEqual(['services']);
+    expect(kinds([m('flows', 2 * D, 0)])).toEqual([]);
   });
 });

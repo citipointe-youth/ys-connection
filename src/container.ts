@@ -376,7 +376,7 @@ export async function buildContainer(): Promise<Container> {
   const autoRuns = useSupabase ? new SupabaseAutoRunRepository(sql) : new InMemoryAutoRunRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
     makeLifegroupKind({ link }), makeConsentWeekKind('consentText'), makeConsentWeekKind('consentRecord'),
-    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }), makeHealthKind({ link }),
+    makeDncKind({ link, connections, students, claims: alertSends }), makeDncLiftKind({ link }), makeSilentKind({ link }), makeHealthKind({ link, errorRows: errorLogRepo }),
     ...makeNewPersonKinds({ repo: newPeopleRepo, students, dnc, roster: dnc.roster, link, settings })]); // L5 T9
   // T10: failed or unconfirmed New person sends are kept (encrypted) for the admin to resend.
   const unsent = useSupabase ? new SupabaseUnsentRepository(sql) : new InMemoryUnsentRepository();

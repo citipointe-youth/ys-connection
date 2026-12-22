@@ -1,4 +1,6 @@
 // L1 T10 (F-05, G1-10): the round's push kinds, one always-run list, login-wide and junior recipients.
+import { InMemoryErrorLogRepository } from '../repositories/in-memory/error-log.repository';
+import { makeErrorLogService } from '../services/error-log.service';
 import { describe, it, expect } from 'vitest';
 import { InMemoryNoticePushRepository, InMemoryAlertSendRepository, InMemorySettingsRepository } from '../repositories/in-memory/in-memory.repositories';
 import { makeAlertRun, ALWAYS_RUN_KINDS, type AlertKind, type AlertCtx } from '../services/alert-run.service';
@@ -104,7 +106,8 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
   const ADMIN = { id: 'a1', userId: 'u1' } as never, LEADER = { id: 'l1', userId: 'u2' } as never;
   const ctxA = (admins: unknown[] = [ADMIN]): AlertCtx => ({ now: HNOW, tz: 'Australia/Brisbane', admins, logins: [ADMIN, LEADER], subs: [LEADER] } as unknown as AlertCtx);
   const cons = (health: object | null, o: object = {}) => ({ consoleId: 'c1', label: 'PC', linkRev: 32, lastSeenAt: ago(60_000), health, ...o } as never);
-  const kind = (...cs: unknown[]) => makeHealthKind({ link: { listConsoles: async () => cs as never } });
+  const noRows = { list: async () => [] };
+  const kind = (...cs: unknown[]) => makeHealthKind({ link: { listConsoles: async () => cs as never }, errorRows: noRows });
   const MAIL = { ok: false, at: ago(H), code: 'auth' as const, since: ago(2 * D) };
   const FRI_FAIL = { at: ago(2 * D), outcome: 'failed' as const, code: 'NETWORK' };
 
@@ -135,6 +138,26 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
     expect((await kind().plan(ctxA())).items).toEqual([]);
     expect((await kind(cons(null)).plan(ctxA())).items).toEqual([]);
   });
+  it('Y4: old lists push once per streak, an hour in, so a PC catching up after a night off says nothing', async () => {
+    const at = (min: number) => new Date(HNOW.getTime() + min * 60_000);
+    const m = (k: string, age: number) => ({ kind: k, takenAt: ago(age), rowCount: 5 });
+    let t = at(0), mirrors: object[] = [];
+    const link = { listActions: async () => [], listConsoles: async () => [cons(null, { lastSeenAt: t.toISOString() })] as never, mirrorState: async () => mirrors as never };
+    const repo = new InMemoryErrorLogRepository();
+    const log = makeErrorLogService({ repo, link, now: () => t });
+    const run = async (min: number, now: object[]) => { t = at(min); mirrors = now; await log.sweep();
+      return (await makeHealthKind({ link, errorRows: repo }).plan({ ...ctxA(), now: t, modules: MINISTRY_CONFIG_DEFAULTS.modules })).items; };
+    const old = [m('groups', 2 * D), m('roster', 14 * H)];
+    expect(await run(0, old)).toEqual([]);
+    expect(await run(40, [m('groups', 0), m('roster', 0)])).toEqual([]); // caught up in time: the row is gone, nothing sent
+    expect(await run(100, old)).toEqual([]);                             // a new streak starts its own hour
+    expect(await run(159, old)).toEqual([]);
+    const key = `lists:${at(100).toISOString()}`;
+    expect(await run(160, old)).toEqual([{ key, leaderId: '', once: true, subs: [ADMIN],
+      payload: { title: 'Elvanto lists are out of date', body: 'Open Is it working?', tag: `health:${key}` } }]);
+    expect((await run(200, [m('groups', 0), m('roster', 14 * H)])).map((i) => i.key)).toEqual([key]); // the oldest recovers, another has not: the same key
+    expect(await run(210, [m('groups', 0), m('roster', 0)])).toEqual([]);
+  });
   it('Review Focus 4: zero admins gives no items, so claimOnce burns no key', async () => {
     expect((await kind(cons({ mail: MAIL, lastFriday: FRI_FAIL })).plan(ctxA([]))).items).toEqual([]);
   });
@@ -160,7 +183,7 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
     const run = makeAlertRun({ subs, users: { findAll: async () => [{ id: 'u1', role: 'admin', status: 'active' }, { id: 'u2', role: 'leader', leaderId: lid(1), status: 'active' }] as never },
       leaders: { findAll: async () => [] }, settings: { getSettings: async () => ({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, notices: 'on' } } }) } as never,
       claims, sender: async (s: { endpoint: string }, p: string) => { sent.push(s.endpoint); bodies.push(JSON.parse(p).tag); }, env: VAPID, errorLog: { record: async () => {} } } as never,
-    [makeHealthKind({ link: { listConsoles: async () => [cons(health)] as never } })]);
+    [makeHealthKind({ link: { listConsoles: async () => [cons(health)] as never }, errorRows: noRows })]);
     const r1 = await run.run(HNOW, ['health']);
     expect(r1.health).toMatchObject({ sent: 2, failed: 0 });
     expect(new Set(sent)).toEqual(new Set(['https://push.example.com/adm'])); // the admin's device only, never the leader's

@@ -64,6 +64,14 @@ export const TEXT: Record<string, Entry> = {
   CONSENT_ADDRESS_UNMATCHED: ['fyi', 'A consent form address was not found on Google', 'Nothing to do; the leader picked the address by hand.'],
   UNSENT_SAVE_FAILED: ['now', 'A failed new-person send could not be saved, so they may be lost', `Re-enter them from the welcome-desk form. FIELD_ENCRYPTION_KEY in Vercel needs checking.${TELL}`],
   NY_REQ_FAILED: ['fyi', 'The new-person double-tap guard was skipped (database blip)', 'Nothing to do; the send went ahead. If it repeats, check Admin > Is it working? > New people not sent for a duplicate.'],
+  // Y12: words for seven alerts that had the generic line.
+  NEWP_MATCH_FAILED: ['later', 'A new person was not matched to their student record.', 'Open Drop home and link them by hand.'],
+  NEWP_PICK_FAILED: ['later', "A new person's leader was not saved.", 'Open Connect and pick the leader again.'],
+  NEWP_RECORD_FAILED: ['later', 'A new person was sent, but their card was not made.', 'Do not send them again. Tell their leader.'],
+  'auto-run-failed': ['now', 'The Friday auto save and texts did not run.', 'No admin account is active. Turn one on in Accounts, then run it by hand.'],
+  'auto-run-error': ['now', 'The Friday auto save and texts did not run.', 'Open Consents and run it by hand.'],
+  'intake-purge-open': ['later', ['{n} old form was removed without being done.', '{n} old forms were removed without being done.'], 'Forms older than 8 weeks are removed. Check Elvanto for those families.'],
+  'svc6m-failed': ['later', 'Recent youth attendance could not be counted.', 'Held consent forms show no attendance. It is tried again at the next save.'],
   // 6.2 Elvanto link sweeps/results and reconcile
   // D1 (2026-10-24): unclear and lease-lost are live counts per type (setCount), so they carry {n}.
   unclear: ['now', ['{type} sent but Elvanto never confirmed it', '{n} {type} actions sent but Elvanto never confirmed them'], UNCLEAR_FIX],
@@ -85,6 +93,7 @@ export const TEXT: Record<string, Entry> = {
   'recon-unmatched': ['later', ['1 roster student has no student record in YS', '{n} roster students have no student record in YS'], 'Tap Who?; fix the name in Elvanto or match them in Admin > Elvanto link > Matching. New youth clear after the next import.'],
   'recon-lifegroups': ['now', ["1 lifegroup report from the app doesn't match Elvanto", "{n} lifegroup reports from the app don't match Elvanto"], "Tap Who?, then Send again on each row. If it still shows after the next import, fix that report in Elvanto."],
   'recon-lifegroup-noid': ['later', ['1 lifegroup has no Elvanto group id', '{n} lifegroups have no Elvanto group id'], 'Tap Who?; make the console push that group (YS link groups) so its name matches, then re-import groups.'],
+  'recon-lifegroup-absent': ['later', ["1 lifegroup's report is not in the Friday file.", "{n} lifegroups' reports are not in the Friday file."], "Check the group's category in Elvanto. The console reads only the categories in Sync settings."],
   'recon-members': ['now', ["1 group member change from the app isn't in Elvanto", "{n} group member changes from the app aren't in Elvanto"], 'Tap Who?, then Send again on each row. If it still shows after the next import, change the group in Elvanto.'],
   'recon-failed': ['later', 'The {route} check failed to run', `The details are in the server logs for that time.${TELL}`],
   // 6.3 Link refusal reasons (code = reason, route = action type)
@@ -144,6 +153,7 @@ export const TEXT: Record<string, Entry> = {
   'console-digest-failed': ['later', 'The Tuesday digest failed', "Leaders did not get this week's digest email."],
   'console-update-failed': ['later', "A console update didn't install", 'The console tries the update again by itself.'],
   'console-backup-late': ['now', 'Database backups have stopped', 'No good backup for over 2 days, or none yet. Check the console PC is on, then its Backups settings. See Admin > Is it working?'],
+  'console-lists-stale': ['now', 'Elvanto lists are out of date', 'Restart the console on the church PC. Check its Elvanto login if this stays.'],
 };
 
 // 6.5 App (client) rows and the two fallbacks.

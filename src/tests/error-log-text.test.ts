@@ -224,9 +224,9 @@ describe('error-log-text', () => {
 });
 
 describe('rev 32: console health codes', () => {
-  it('six entries: tiers now/now/now/later/later/now, fixed lines under 140 chars, CONSOLE_HEALTH_CODES lists them', () => {
-    expect(CONSOLE_HEALTH_CODES).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late']);
-    expect(CONSOLE_HEALTH_CODES.map((c) => TEXT[c]![0])).toEqual(['now', 'now', 'now', 'later', 'later', 'now']);
+  it('seven entries: tiers now/now/now/later/later/now/now, fixed lines under 140 chars, CONSOLE_HEALTH_CODES lists them', () => {
+    expect(CONSOLE_HEALTH_CODES).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale']);
+    expect(CONSOLE_HEALTH_CODES.map((c) => TEXT[c]![0])).toEqual(['now', 'now', 'now', 'later', 'later', 'now', 'now']);
     for (const c of CONSOLE_HEALTH_CODES) {
       const t = textFor('link', c, 'console', null);
       expect(t.line1.length, c).toBeGreaterThan(0);
@@ -254,5 +254,23 @@ describe('L3-3 (C7): no console page names, Setup issue codes', () => {
     const m = loadIndexHtml().match(/^const EL_SETUP = new Set\(\[([^\]]*)\]\)/m);
     expect(m).not.toBeNull();
     expect(m![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, '')).filter(Boolean).sort()).toEqual([...SETUP_CODES].sort());
+  });
+});
+
+describe('Y12 + C5: plain words for eight alerts', () => {
+  it.each([
+    ['intake-purge-open', 'link', 'later', '1 old form was removed without being done.', '3 old forms were removed without being done.', 'Forms older than 8 weeks are removed. Check Elvanto for those families.'],
+    ['recon-lifegroup-absent', 'reconcile', 'later', "1 lifegroup's report is not in the Friday file.", "3 lifegroups' reports are not in the Friday file.", "Check the group's category in Elvanto. The console reads only the categories in Sync settings."],
+    ['svc6m-failed', 'link', 'later', 'Recent youth attendance could not be counted.', 'Recent youth attendance could not be counted.', 'Held consent forms show no attendance. It is tried again at the next save.'],
+    ['auto-run-failed', 'server', 'now', 'The Friday auto save and texts did not run.', 'The Friday auto save and texts did not run.', 'No admin account is active. Turn one on in Accounts, then run it by hand.'],
+    ['auto-run-error', 'server', 'now', 'The Friday auto save and texts did not run.', 'The Friday auto save and texts did not run.', 'Open Consents and run it by hand.'],
+    ['NEWP_MATCH_FAILED', 'server', 'later', 'A new person was not matched to their student record.', 'A new person was not matched to their student record.', 'Open Drop home and link them by hand.'],
+    ['NEWP_PICK_FAILED', 'server', 'later', "A new person's leader was not saved.", "A new person's leader was not saved.", 'Open Connect and pick the leader again.'],
+    ['NEWP_RECORD_FAILED', 'server', 'later', 'A new person was sent, but their card was not made.', 'A new person was sent, but their card was not made.', 'Do not send them again. Tell their leader.'],
+  ])('%s has its words, one and many', (code, cat, tier, one, many, line2) => {
+    expect(TEXT[code]![0]).toBe(tier);
+    expect(textFor(cat, code, '', null, 1).line1).toBe(one);
+    expect(textFor(cat, code, '', null, 3).line1).toBe(many);
+    expect(textFor(cat, code, '', null, 3).line2).toBe(line2);
   });
 });

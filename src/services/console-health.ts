@@ -1,6 +1,7 @@
 // Rev 32: the console's health report (claim.health, stored on link_console.health), read by status(), sweepStale and the health push.
 // A console below rev 32 never reported health, and a rolled-back console's old report must not stay live: every reader goes through here.
-import type { ConsoleRow } from '../core/link-types';
+import type { ConsoleRow, MirrorKind, MirrorStateRow } from '../core/link-types';
+import type { MinistryConfig } from '../core/ministry-config';
 
 export const HEALTH_MIN_REV = 32;
 /** The report of this console, or null while its linkRev < 32 or it has sent none. */
@@ -17,15 +18,34 @@ const SEEN_MS = 24 * 3600e3;
 /** Rev 33: two missed daily backups. Judged on the time alone, so a console that is switched off still raises it. */
 export const BACKUP_STALE_MS = 50 * 3600e3;
 
+/** Y4: a pushed Elvanto list older than this is out of date. */
+export const STALE_LIST_MS = 12 * 3600e3;
+const LIST_SEEN_MS = 3600e3; // a console away longer than this is the offline line's job
+
+/** Y4: the lists the console should have refreshed and has not. Pure; needs no health report. */
+export function staleLists(mirrors: Pick<MirrorStateRow, 'kind' | 'takenAt' | 'rowCount'>[], modules: MinistryConfig['modules'],
+  console: Pick<ConsoleRow, 'lastSeenAt'> | null, now: Date): { kind: MirrorKind; takenAt: string }[] {
+  const t = now.getTime();
+  if (!console || t - Date.parse(console.lastSeenAt) > LIST_SEEN_MS) return [];
+  const on = (k: 'checkin' | 'lifegroupReport' | 'flows') => modules[k] !== 'off';
+  return mirrors.filter((m) => {
+    if (!m.takenAt || t - Date.parse(m.takenAt) <= STALE_LIST_MS) return false;
+    if (m.kind === 'services') return on('checkin') || on('lifegroupReport') || on('flows');
+    if (m.kind === 'flows') return on('flows') && m.rowCount > 0; // the console rightly stops sending an empty flow list
+    return true;
+  }).map((m) => ({ kind: m.kind, takenAt: m.takenAt }));
+}
+
 /** The console health codes, defined once (live counts, route console). */
-export const CONSOLE_HEALTH_CODES = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late'] as const;
+export const CONSOLE_HEALTH_CODES = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale'] as const;
 export type ConsoleHealthCode = (typeof CONSOLE_HEALTH_CODES)[number];
 
 /** The newest console by lastSeenAt: status(), the bus check, the error log and the health flags all use this one; a stale rev-31 console never supplies the flags. */
 export const newest = (cs: readonly ConsoleRow[]): ConsoleRow | null =>
   [...cs].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0] ?? null;
 
-/** The codes (and the push once-keys) for one console at `now`. Pure; all false for null, linkRev < 32 or no report. */
+/** The codes (and the push once-keys) for one console at `now`. Pure; all false for null, linkRev < 32 or no report.
+ *  console-lists-stale is not judged here (it needs no report): see staleLists. */
 export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
   codes: Record<ConsoleHealthCode, boolean>;
   keys: { mail?: string; friday?: string; fridayMissing?: string; backup?: string };
