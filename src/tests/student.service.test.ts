@@ -84,6 +84,7 @@ describe('Student Service — name filter', () => {
       await svc.create(ADMIN, { firstName, lastName, gender: 'female', grade: 9 });
     }
     const find = async (query: string) => (await svc.list(ADMIN, { query })).map((s) => s.firstName);
+    for (const q of ['-', "'", ' . ']) expect([q, await find(q)]).toEqual([q, []]); // no letters: nobody, not everybody
     for (const q of ['obrien', 'o brien', 'O’Brien', 'brien sam']) expect([q, await find(q)]).toEqual([q, ['Sam']]);
     expect(await find('zoe')).toEqual(['Zoë']);
     for (const q of ['mary jane', 'maryjane', 'mary dummyton']) expect([q, await find(q)]).toEqual([q, ['Mary Jane']]);

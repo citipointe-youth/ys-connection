@@ -444,7 +444,9 @@ export function makeSyncService(d: SyncDeps) {
       const at = new Date().toISOString();
       const changes = await rematchRoster(d.link, d.students);
       // Y7: a graduated student who is back in a grade in this push comes back.
-      for (const s of returns(await d.link.roster(), inRows, await d.students.findAllWithGraduated())) await d.students.setGraduated(s.id, null);
+      const back = returns(await d.link.roster(), inRows, await d.students.findAllWithGraduated());
+      for (const s of back) await d.students.setGraduated(s.id, null);
+      if (back.length) console.warn(`roster push: ${back.length} graduated student(s) are back: ${back.map((s) => s.id).join(', ')}`); // ids only: the trace of a wrong return
       // Rev 23: DOB follows Elvanto. Re-read roster AND students after rematchRoster's grade/gender saves, so saveMany never writes stale rows.
       const dobByPerson = new Map((req.rows as { personId: string; dob?: string }[]).flatMap((r) => (r.dob ? [[r.personId, r.dob] as [string, string]] : [])));
       if (dobByPerson.size) {

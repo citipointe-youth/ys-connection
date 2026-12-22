@@ -166,8 +166,8 @@ export function makeStudentService(
         );
       }
       if (filter?.query) {
-        const words = filter.query.split(/\s+/).map(matchFold); // Y8: every typed word, folded, is inside the folded full name
-        students = students.filter((s) => { const name = matchFold(s.firstName + s.lastName); return words.every((w) => name.includes(w)); });
+        const words = filter.query.split(/\s+/).map(matchFold).filter(Boolean); // Y8: every typed word, folded, is inside the folded full name; punctuation alone finds nobody
+        students = students.filter((s) => { const name = matchFold(s.firstName + s.lastName); return words.length > 0 && words.every((w) => name.includes(w)); });
       }
 
       const mark = await gate.forActor(actor);
