@@ -77,25 +77,32 @@ describe('buildFollowup', () => {
   const ineligible = student({ id: 's3', firstName: 'Cara', svcAttended: 0, grpAttended: 0 });
 
   it('birthdays list contains only students with a birthday this week', () => {
-    const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), new Set(['s1']), '2026-06-19', '2026-06-15', wed);
+    const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), { attended: new Set(['s1']), absent: new Set(['s2']) }, '2026-06-19', '2026-06-15', wed);
     expect(r.birthdays.map(s => s.id)).toEqual(['s1']);
   });
   it('notSeenService = eligible students NOT in the latest-service attendee set', () => {
-    const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), new Set(['s1']), '2026-06-19', '2026-06-15', wed);
+    const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), { attended: new Set(['s1']), absent: new Set(['s2']) }, '2026-06-19', '2026-06-15', wed);
     expect(r.notSeenService.map(s => s.id)).toEqual(['s2']);
   });
-  it('notSeenGroup = group-eligible students NOT in the latest-week attendee set', () => {
-    const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), new Set(['s1']), '2026-06-19', '2026-06-15', wed);
+  it('notSeenGroup = group-eligible students marked away in the latest week', () => {
+    const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), { attended: new Set(['s1']), absent: new Set(['s2']) }, '2026-06-19', '2026-06-15', wed);
     expect(r.notSeenGroup.map(s => s.id)).toEqual(['s2']);
   });
+  it('Y10: only a student marked away is listed; no record or present in any group is not', () => {
+    const run = (attended: string[], absent: string[]) => buildFollowup([eligibleSeen, eligibleMissed], new Set(),
+      { attended: new Set(attended), absent: new Set(absent) }, null, '2026-06-15', wed).notSeenGroup.map((s) => s.id);
+    expect(run([], [])).toEqual([]);
+    expect(run([], ['s2'])).toEqual(['s2']);
+    expect(run(['s2'], ['s2'])).toEqual([]);
+  });
   it('returns empty service/group lists when there is no latest session/week', () => {
-    const r = buildFollowup([eligibleMissed], new Set(), new Set(), null, null, wed);
+    const r = buildFollowup([eligibleMissed], new Set(), { attended: new Set(), absent: new Set() }, null, null, wed);
     expect(r.notSeenService).toEqual([]);
     expect(r.notSeenGroup).toEqual([]);
   });
   it('lists are sorted by full name', () => {
     const zed = student({ id: 's9', firstName: 'Zed', svcAttended: 2 });
-    const r = buildFollowup([zed, eligibleMissed], new Set(), new Set(), '2026-06-19', null, wed);
+    const r = buildFollowup([zed, eligibleMissed], new Set(), { attended: new Set(), absent: new Set() }, '2026-06-19', null, wed);
     expect(r.notSeenService.map(s => s.fullName)).toEqual(['Bea Student', 'Zed Student']);
   });
 });
@@ -138,7 +145,12 @@ describe('makeFollowupService.leaderFollowup', () => {
     await svcAttRepo.saveMany([{ studentId: seen.id, sessionId: latest.id, attended: true }]); // missed has no record for latest
 
     const week = await weekRepo.save({ id: 'W1', importId: 'i', weekNum: 1, weekKey: '2026-06-08', weekStart: '2026-06-08', weekEnd: '2026-06-14' } as any);
-    await grpAttRepo.saveMany([{ studentId: seen.id, weekId: week.id, lifegroupId: 'g', groupMet: true, attended: true }]);
+    const silent = await studentRepo.save({ id: 'S3', firstName: 'Cody', lastName: 'C', svcAttended: 2, grpAttended: 2, ...base } as any); // their group sent no report
+    await connRepo.save({ id: 'C3', studentId: silent.id, leaderId: leader.id, createdAt: '2026-01-01T00:00:00.000Z' } as any);
+    await grpAttRepo.saveMany([
+      { studentId: seen.id, weekId: week.id, lifegroupId: 'g', groupMet: true, attended: true },
+      { studentId: missed.id, weekId: week.id, lifegroupId: 'g', groupMet: true, attended: false },
+    ]);
 
     const svc = makeFollowupService(connRepo, studentRepo, leaderRepo, sessionRepo, svcAttRepo, weekRepo, grpAttRepo);
     const out = await svc.leaderFollowup(ADMIN, leader.id);
@@ -146,7 +158,7 @@ describe('makeFollowupService.leaderFollowup', () => {
     expect(out.leader.fullName).toBe('Em Leader');
     expect(out.latestSvcDate).toBe('2026-06-12');
     expect(out.latestGrpDate).toBe('2026-06-08');
-    expect(out.notSeenService.map((s) => s.id)).toEqual(['S2']);
+    expect(out.notSeenService.map((s) => s.id)).toEqual(['S2', 'S3']);
     expect(out.notSeenGroup.map((s) => s.id)).toEqual(['S2']);
   });
 

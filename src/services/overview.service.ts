@@ -89,7 +89,9 @@ export function makeOverviewService(
           : true,
       );
 
-      const connectedIds = new Set(allConns.map((a) => a.studentId));
+      // Y3: a connection counts only while its leader is active (allLeaders is findActive()).
+      const activeIds = new Set(allLeaders.map((l) => l.id));
+      const connectedIds = new Set(allConns.filter((a) => activeIds.has(a.leaderId)).map((a) => a.studentId));
 
       // Connection metrics only count students who have ATTENDED a service or
       // lifegroup in the current or previous term — students who never attended

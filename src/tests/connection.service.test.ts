@@ -53,10 +53,21 @@ async function buildServices() {
     fullName: 'James Leader', gender: 'male', grades: [9],
   });
 
-  return { studentSvc, leaderSvc, connSvc, student, student2, student3, leaderF, leaderM };
+  return { studentSvc, leaderSvc, connSvc, connRepo, student, student2, student3, leaderF, leaderM };
 }
 
 describe('Connection Service', () => {
+  it('Y3: listAll marks leaderActive false for an inactive or missing leader, true otherwise', async () => {
+    const { connSvc, connRepo, leaderSvc, student, leaderF } = await buildServices();
+    const gone = await leaderSvc.create(ADMIN, { fullName: 'Sample Gone', gender: 'female', grades: [9] });
+    await connSvc.assign(ADMIN, { studentId: student.id, leaderId: leaderF.id });
+    await connSvc.assign(ADMIN, { studentId: student.id, leaderId: gone.id });
+    await leaderSvc.update(ADMIN, gone.id, { active: false });
+    await connRepo.save({ id: 'orphan', studentId: student.id, leaderId: 'no-such-leader', assignedByRole: 'admin' as any, createdAt: student.createdAt });
+    const rows = await connSvc.listAll(ADMIN);
+    expect(Object.fromEntries(rows.map((r) => [r.leaderId, r.leaderActive]))).toEqual({ [leaderF.id]: true, [gone.id]: false, 'no-such-leader': false });
+  });
+
   // leaderSummary must carry dateOfBirth so My Students shows it without a
   // separate, role-scoped /students lookup (which misses cross-grade students).
   it('leaderSummary includes dateOfBirth for connected students', async () => {
