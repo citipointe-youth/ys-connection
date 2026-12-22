@@ -9081,7 +9081,7 @@ function _loginActivityBodyHtml(users) {
 // Three groups: Needs action, When you can, For info. Ignore / Delete show on every entry. "New" = since this device last opened it.
 const EL_GROUPS = [['now', 'Needs action', 'Nothing needs action now.'], ['later', 'When you can', ''], ['fyi', 'For info', '']];
 // C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setting change get a grey "Setting fix" tag.
-const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late']);
+const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale']);
 let _usErr = null;
 const _awRetry = (msg, fn) => `<div class="alert al-warn">${esc(msg)}</div><button class="btn btn-secondary btn-sm" onclick="${fn}">Try again</button>`;
 let _elRows = null, _elErr = null, _elShowIgnored = false, _elSeenAt = 0;

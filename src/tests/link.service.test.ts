@@ -273,6 +273,14 @@ describe('D1 status', () => {
     expect(s.console.online).toBe(false);
   });
 
+  it('Y4: staleLists goes to the admin only', async () => {
+    const h = await setup();
+    h.clock.now = new Date(NOW.getTime() + 13 * 3600_000);
+    await registerConsole(h.link, CONSOLE, CAPS);
+    expect((await h.svc.status(ADMIN)).staleLists).toContainEqual({ kind: 'roster', takenAt: '2026-10-16T08:00:00.000Z' });
+    expect(await h.svc.status(OVERSIGHT)).not.toHaveProperty('staleLists');
+  });
+
   it('no console yet: online false, capabilities null', async () => {
     const h = await setup('on', { console: false });
     const s = await h.svc.status(GRADE);
