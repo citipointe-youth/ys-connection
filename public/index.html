@@ -13145,6 +13145,12 @@ function _ahRows(st, now) {
   if (offSince) R('bad', 'Church PC', 'The console is offline since ' + _lkSeen(offSince) + '.', 'Offline since ' + _lkSeen(offSince));
   else if (seen) R('ok', 'Church PC', 'Checked in at ' + _lkSeen(c.lastSeenAt) + '.', 'Seen ' + _lkSeen(c.lastSeenAt));
   else R('off', 'Church PC', 'Never checked in.', 'Never seen');
+  // Y4: the server lists the Elvanto lists over 12 h old while the PC is up. It judges nothing for a PC never seen, so that is not Up to date.
+  const lists = st.staleLists, LN = { roster: 'People', services: 'Services', groups: 'Lifegroups', flows: 'Flows' }, age = (x) => Math.floor((now - Date.parse(x.takenAt)) / 864e5);
+  if (!seen || !lists) R('off', 'Elvanto lists', NR, nr);
+  else if (!lists.length) R('ok', 'Elvanto lists', 'All up to date.', 'Up to date', 1);
+  else R('bad', 'Elvanto lists', lists.map((x) => (LN[x.kind] || x.kind) + ' not updated since ' + _lkSeen(x.takenAt) + '.').join(' '),
+    lists.map((x) => (LN[x.kind] || x.kind) + (age(x) >= 2 ? ' ' + age(x) + ' days old' : ' not updating')).join(', '), 1);
   const f = h && h.lastFriday, ft = f ? ms(f.at) : null;
   if (!h || (f && ft === null)) R('off', 'Friday run', NR, nr);
   else if (!f) R('off', 'Friday run', 'No Friday run yet.', 'None yet');
