@@ -72,4 +72,22 @@ describe('Overview Service', () => {
     invalidateOverviewCache();
     expect((await svc.getStats(ADMIN)).ministryTotal).toBe(1);
   });
+
+  it('Y3: a student with only an inactive leader is not connected; adding an active one connects them', async () => {
+    const { overviewSvc, leaderRepo, connRepo, s1 } = await makeServices();
+    const quad: Actor = { ...actor('quad'), quad: 'g79' as any };
+    const link = async (leaderId: string, active: boolean) => {
+      await leaderRepo.save({ id: leaderId, fullName: 'Sample Leader', gender: 'female', grades: [9], active, createdByGrade: null, smsTemplate: null, createdAt: s1.createdAt, updatedAt: s1.createdAt });
+      await connRepo.save({ id: 'c-' + leaderId, studentId: s1.id, leaderId, assignedByRole: 'admin' as any, createdAt: s1.createdAt });
+      invalidateOverviewCache();
+    };
+
+    await link('gone', false);
+    for (const who of [ADMIN, quad]) {
+      const st = await overviewSvc.getStats(who);
+      expect([st.connectedTotal, st.unconnectedTotal]).toEqual([0, 1]);
+    }
+    await link('here', true); // one inactive and one active leader: connected
+    for (const who of [ADMIN, quad]) expect((await overviewSvc.getStats(who)).connectedTotal).toBe(1);
+  });
 });
