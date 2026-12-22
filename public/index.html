@@ -5432,6 +5432,16 @@ function _attnDismiss(key, n) {
   try { const m = _attnSeen(); m[key] = n; localStorage.setItem('ys-attn-dismissed', JSON.stringify(m)); } catch (e) { /* no storage: the line stays */ }
   const el = document.getElementById('home-attn'); if (el) el.innerHTML = _attnHtml(_attnMine());
 }
+// Y13: a dismissed line is forgotten once the reply it is counted from was read and the line is gone, so it shows again when the
+// problem returns. src: per line key, that reply (null = failed or not read: keep).
+function _attnForget(a, src) {
+  try {
+    const m = _attnSeen(), on = _attnLines(a).map((l) => l[2]), gone = Object.keys(m).filter((k) => src[k] && !on.includes(k));
+    if (!gone.length) return;
+    for (const k of gone) delete m[k];
+    localStorage.setItem('ys-attn-dismissed', JSON.stringify(m));
+  } catch (e) { /* no storage: nothing is dismissed */ }
+}
 // Y2-7: the Home "needs you" line lands on Needs action already open (the default from More stays collapsed).
 function _ikOpenNeed() { const I = _ik(); I.hubOpen = I.hubOpen || {}; I.hubOpen.need = true; }
 function _attnHtml(a) {
@@ -5463,6 +5473,7 @@ async function _attnLoad(force) {
     if (S.user !== u) return; // signed out or swapped while reading
     if (lk && st && !stFresh) lk.status = st;
     _attn = _attnCounts({ uid: u.id, role, errs, unsent, setup, acts, unclear, st, ik }, Date.now());
+    _attnForget(_attn, { errors: errs, unsent, unclear, waiting: acts, offline: st, dnc: st, fix: setup, needsYou: ik });
     _attnPaint();
   })().finally(() => { _attnBusy = null; });
   return _attnBusy;

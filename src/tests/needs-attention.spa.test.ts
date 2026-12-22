@@ -10,7 +10,7 @@ const ADMIN_TABS = [/^const ADMIN_TABS = .*$/m, /^const ADMIN_TAB_HOME = .*$/m].
 const NOW = Date.parse('2026-10-20T10:00:00.000Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
-const ATTN = ['_modOn', '_attnCounts', '_attnSeen', '_attnDismiss', '_attnLines', '_attnHtml', '_attnBadges', '_attnMine', '_attnSlot', '_attnLoad', '_adminTabsHtml',
+const ATTN = ['_modOn', '_attnCounts', '_attnSeen', '_attnDismiss', '_attnLines', '_attnHtml', '_attnBadges', '_attnMine', '_attnSlot', '_attnLoad', '_attnForget', '_adminTabsHtml',
   '_lkSeen', '_lkTime', '_lkAt', 'fmtDay', 'esc'];
 
 // The routes, as each one answers today. A healthy Brisbane: every count zero, the console online.
@@ -291,5 +291,39 @@ describe('Needs attention: Dismiss', () => {
     expect(f._attnHtml(a)).toBe('');
     expect(f._attnHtml({ ...a, errors: 3 })).toContain('3 problems in the error log');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Y13: a dismissed line returns when the problem does', () => {
+  async function load(role: string, routes: Record<string, any>, dismissed: Record<string, number>) {
+    at();
+    const store: Record<string, string> = { 'ys-attn-dismissed': JSON.stringify(dismissed) };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+    const { f } = run(role, routes);
+    await f._attnLoad(true);
+    vi.unstubAllGlobals();
+    return JSON.parse(store['ys-attn-dismissed']!);
+  }
+  const offline = () => { const r = healthy(); r['/link/status'] = { console: { online: false, lastSeenAt: ago(20 * 60_000) } }; return r; };
+  it('offline dismissed: kept while offline, forgotten once a good read shows the console online', async () => {
+    expect(await load('admin', offline(), { offline: 1 })).toEqual({ offline: 1 });
+    expect(await load('admin', healthy(), { offline: 1, dnc: 1 })).toEqual({});
+  });
+  it('a failed status read forgets nothing', async () => {
+    const r = healthy(); delete r['/link/status'];
+    expect(await load('admin', r, { offline: 1, dnc: 1 })).toEqual({ offline: 1, dnc: 1 });
+  });
+  it('a failed unclear read keeps the unclear line, even though today\'s actions loaded', async () => {
+    const r = healthy(); delete r['/link/actions?status=unclear'];
+    expect(await load('admin', r, { unclear: 1, waiting: 1 })).toEqual({ unclear: 1 });
+  });
+  it('the other sources: read and gone is forgotten, still there is kept', async () => {
+    const all = { errors: 3, unsent: 2, unclear: 1, waiting: 2, fix: 2, needsYou: 2 };
+    const clean = healthy(); clean['/admin/errors'] = [];
+    expect(await load('admin', clean, all)).toEqual({});
+    expect(await load('admin', broken(), all)).toEqual(all);
+  });
+  it('a login that never reads a source keeps its line', async () => {
+    expect(await load('oversight', healthy(), { errors: 3, unsent: 2, fix: 1, needsYou: 1 })).toEqual({ errors: 3, unsent: 2, fix: 1, needsYou: 1 });
   });
 });
