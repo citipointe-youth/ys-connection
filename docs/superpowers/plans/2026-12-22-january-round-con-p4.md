@@ -40,11 +40,20 @@
 
 - [ ] **Step 1: failing tests:**
   - 390 px, already in settings with the Backups card open: `PhoneSync.open({ section: 'config', focus: 'cfg-notifyTo' })`; after 200 ms Sync settings is open, Backups is shut, the field has focus and its top is below the bar. The same call again: still open. (Today the late click shuts it.)
-  - The same with a changed, unsaved field in Backups: the "You have unsaved changes" question shows and nothing moved; Keep editing leaves it so; Discard does what it does today for a title tap (the page reads everything again).
+  - The same with a changed, unsaved field in Backups: the "You have unsaved changes" question shows and nothing moved; Keep editing leaves it so (picking a field of the **same** card moves to it, asks nothing, and the edit still counts as unsaved: a later pick in another card asks); Discard does what it does today for a title tap (the page reads everything again).
   - 390 px from Home, and 1280 px from Home: both land as today.
   - A long card scrolled half way at 390 and 1280: its title is at the bar's bottom edge (within 4 px) and is not covered by it.
-- [ ] **Step 2:** `npm test -- drive-console` fails (it runs `spike/phone-checks` too). **Step 3: build.** In `openTarget`, when `phone()` and `root.classList.contains('phone-settings')`: do not call `C.openAdvanced`. If another card is open, do what the title handler does: `guard(function () { var was = open; open = null; collapse(was); openCard(section(to.section)); land(); })`; else open and land. `openCard` already skips an open card. Keep the row, focus and scroll lines as one `land()` used by both paths.
-  `console.js`: a `ResizeObserver` on `.hdr` sets `--hdr-h`. CSS: `html { scroll-padding-top: calc(var(--hdr-h, 56px) + 8px); }`; `.col > section[data-section] > .card-title { position: sticky; top: var(--hdr-h, 56px); }` with the card's own background and a `z-index` under the bar. A parent with `overflow: hidden` stops sticky: find and fix that one rule.
+- [ ] **Step 2:** `npm test -- drive-console` fails (it runs `spike/phone-checks` too). **Step 3: build.** Move the row, focus and scroll lines into `land(to)`, used by both paths. In `openTarget`, **before** `goScreen('sync')` (it closes the settings list, and `openAdvanced`'s late click then shuts the card):
+```js
+var sec = section(to.section);
+if (phone() && sec && settingsCard(sec) && root.classList.contains('phone-settings')) {
+  if (sec === open) land(to);                      // not openCard: it would forget which edits are unsaved
+  else guard(function () { var was = open; open = null; collapse(was); openCard(sec); land(to); });
+  return;
+}
+```
+  The rest stays, ending in `land(to)`. (Tried on the phone drive: each jump lands, the question is asked, no extra history entries.)
+  `console.js`: a `ResizeObserver` on `.hdr` sets `--hdr-h`. CSS: `html { scroll-padding-top: calc(var(--hdr-h, 56px) + 8px); }`; `.col > section[data-section] > .card-title { position: sticky; top: var(--hdr-h, 56px); }` with the card's own background and a `z-index` under the bar. A parent with `overflow: hidden` stops sticky (`.card` has none today).
 - [ ] **Step 4:** `npm test -- drive-console` passes. **Step 5:** commit: `fix(console): a jump lands on an open card under the bar (C7)`.
 
 ### Task 2: the search box (C7)
@@ -55,12 +64,12 @@
   - For each `CONFIG_FIELDS` entry that is shown on the page: type its label, Enter; that field is in view below the bar, its card is open, and it carries the outline class, gone after 4 s (5 s check).
   - "Alerts sent" gives a row that reads "Alerts sent to · Sync settings". A page name gives "Flows · Page". At most 8 rows. "zzzz" gives "No matches" and Enter does nothing. Escape clears.
   - A module that is off: neither its settings nor its page is listed; on again: listed.
-  - Order: labels that start with the text, then labels that hold it, then help text that holds it.
+  - Order: the label that **is** the text, then labels that start with it, then labels that hold it, then help text that holds it.
   - 390 px: the magnifier (`aria-label="Search"`) opens the box as a second row of the bar with focus in it; again closes it. `document.documentElement.scrollWidth` is 390 with the back button showing.
   - The same result picked twice: the card is open. Text stays in the box over a status poll.
 - [ ] **Step 2:** fails. **Step 3: build** `search.js` as one function: `items()` reads the page on each input; `find(items, q)` sorts and cuts to 8; `go(item)`.
-  `items()`: for each `.col > section[data-section]` that is not `hidden` and whose module is on: the card's title text, then `.cfg-field, .sync-row, .check, label.choice, button` inside it (label from `.cfg-label, .sync-label, .check-label`, else its own text; help from `.cfg-tip-text, .cfg-help`), leaving out anything inside the title, a button inside one of the others, and anything hidden for a reason other than the card being shut. Decide "hidden" from `hidden` attributes and the module's own switch class up the tree, not from computed style, so the page is not opened and shut to measure it. If one switched-off setting is hidden by CSS alone, add that class to the check. Then `#app-nav [data-nav], #app-nav [data-ix-tool], #nav-health` without `hidden` and not the More button.
-  `go(item)`: a page item clicks its nav entry; a setting uses `PhoneSync.open({ section, focus })` (give the element an id if it has none), then the outline class for 4 s; a card on the Sync screen itself goes through `ElvantoConsole.go('sync')` first. The box is a real `<input type="search" placeholder="Search" aria-label="Search">`; results are buttons in a list under it.
+  `items()`: for each `.col > section[data-section]` that is not `hidden` and whose module is on: the card's title text, then `.cfg-field, .sync-row, .check, label.choice, button` inside it (label from `.cfg-label, .sync-label, .check-label`, else its own text; help from `.cfg-tip-text, .cfg-help`), leaving out anything inside the title, a button inside one of the others, and anything hidden for a reason other than the card being shut. Hidden: walk up to the section and look for `hidden` or `getComputedStyle(node).display === 'none'`, passing over only the direct children of a shut card (`section.is-collapsed > *`) and the section itself when it is not shown because the settings list is shut. That covers what CSS alone hides (such as `.is-remote`), with no list of classes and nothing opened to measure. Then `#app-nav [data-nav], #app-nav [data-ix-tool], #nav-health` without `hidden` and not the More button.
+  `go(item)`: a page item clicks its nav entry; a setting in a `section[data-advanced]` card uses `PhoneSync.open({ section, focus })` (give the element an id if it has none), then the outline class for 4 s when the card is open (after Discard, or not at all after Keep editing). The two cards on the Sync screen itself (`schedule`, `adhoc`) do not use it: `ElvantoConsole.go('sync')`, stop if it returns false, click the title if the card is shut, then scroll, focus and outline. The box is a real `<input type="search" placeholder="Search" aria-label="Search">`; results are buttons in a list under it.
 - [ ] **Step 4:** `npm test -- drive-console`, `verify-server` pass. **Step 5:** `docs/areas/` page that describes the bar (`grep -ln "app-nav" docs/areas/*.md`): what is searched, that a new setting needs nothing. **Step 6:** commit: `feat(console): search in the top bar (C7)`.
 - [ ] **Step 7: pictures.** Add to `spike/shoot-console.js`: typing, no matches, a picked field, the phone's open box, the phone's landing, a long card scrolled. Run them at 390, 820 and 1280 into `C:/dev/review-2026-12-22/shots/con-p4`, open every one and compare with the approved set. Commit the script: `test(shots): search`.
 

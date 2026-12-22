@@ -10,7 +10,7 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\con-b`, branch `jan/con-b`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (consent). **Runs beside:** every other lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\con-b`, branch `jan/con-b`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (consent). **Runs beside:** con-a, con-c, con-d.
 
 ## Global Constraints
 
@@ -19,7 +19,7 @@
 - Read the repo's `CLAUDE.md` and the nested `CLAUDE.md` of each folder you edit. Files are LF only. No personal data in a log, an email or a fixture.
 - Run tests with `npm test -- <part of the file name>`; every script here sets a temporary `LOCALAPPDATA` before its first require. Finish with `npm test -- verify-syntax`.
 - Spec: section 5, C6, **all of it**, at commit f1fa040c or later (it gained the older-no table and its edge cases on 22 Dec). Read it before the code.
-- `node C:/dev/review-2026-12-22/accept/consent.js C:/Users/ThomasPC/wt/con-b` must pass **in full** before review (about 90 seconds; `--all` lists every failure, `--today` checks the unchanged rules). You may not edit it. If you think one of its cases contradicts the spec, stop and report the case; do not bend the code to it.
+- `node C:/dev/review-2026-12-22/accept/consent.js C:/Users/ThomasPC/wt/con-b` must pass **in full** before review (about 2 minutes, so allow the command 5; `--all` lists every failure, `--today` checks the unchanged rules). You may not edit it. If you think one of its cases contradicts the spec, stop and report the case; do not bend the code to it.
 - `keeps` and `onFileFacts` (the intake week's "does this parent get a text") do not change. Nor do `PROFILE_NO`, `refuses`, the 9:00 wait, `textProof`, `settled`, the writers, or any hold text.
 - You alone own `src/youth-plan.js` and `src/youth-gather.js`.
 
@@ -35,7 +35,7 @@
 
 ### Task 1: an old date does not decide this form
 
-**Files:** Modify `src/youth-plan.js` (helper after `isoDay` 231; `planConsent`: `direct` near 962, the two "on file" branches, the `textProof` skip near 1043; exports 1101), `src/youth-gather.js` (import line 5, `blockOf` 116, `consentOnFile` 462). Tests: `spike/verify-youth-plan.js`, `spike/verify-consent-on-file.js`.
+**Files:** Modify `src/youth-plan.js` (helper after `isoDay` 231; `clash` in Task 2 goes after `onFile` is known; `planConsent`: `direct` near 962, the two "on file" branches, the `textProof` skip near 1043; exports 1101 gain `oldNotReceived` and `isoDay`), `src/youth-gather.js` (import line 5, `blockOf` 116, `consentOnFile` 462). Tests: `spike/verify-youth-plan.js`, `spike/verify-consent-on-file.js`.
 
 **Interfaces – Produces:** `oldNotReceived(s) -> boolean`; blocks from `blockOf` carry `consentDate` (the text of the form's own consent date field, `''` when none).
 
@@ -60,7 +60,7 @@ const oldNotReceived = (s) => { const nr = String((s.facts && s.facts.notReceive
 
 **Files:** Modify `src/youth-gather.js` (`consentOnFile`), `src/youth-plan.js` (`planConsent`: `form` near 960, one hold branch), `docs/areas/youth-intake.md` (135, 173, 193, 211, 222), `docs/areas/open-items.md` (35, closed), `docs/admin-guide.md` (one paragraph). Tests: the same two scripts.
 
-- [ ] **Step 1: failing tests** in `verify-consent-on-file.js`, gather then plan, student of this week, no form this week, parent texted, linked approved form that says no (once with a total date, once with the opt-out box):
+- [ ] **Step 1: change the one test that flips on purpose:** `verify-consent-on-file.js` 326-331, the `no-contact` form in the loop: the older no now joins the list (`onFile` `'link'`). `declined` and `still pending` stay as they are. **Then failing tests** in the same file, gather then plan, student of this week, no form this week, parent texted, linked approved form that says no (once with a total date, once with the opt-out box):
 
 | Case | Row |
 |---|---|

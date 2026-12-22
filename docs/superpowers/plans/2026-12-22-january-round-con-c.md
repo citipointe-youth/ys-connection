@@ -10,7 +10,7 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\con-c`, branch `jan/con-c`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, standard. **Runs beside:** every other lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\con-c`, branch `jan/con-c`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, standard. **Runs beside:** con-a, con-b, con-d.
 
 ## Global Constraints
 
@@ -18,7 +18,7 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read the repo's `CLAUDE.md` and the nested `CLAUDE.md` of each folder you edit. Files are LF only. No personal data in a log, an email or a fixture.
 - Run tests with `npm test -- <part of the file name>`; every script here sets a temporary `LOCALAPPDATA` before its first require. Finish with `npm test -- verify-syntax`.
-- You own `scripts/update.js`, `src/readiness.js` and `src/missed-run.js`. `src/ys-link.js` (what YS is told) is lane con-a's; `docs/update-runbook.md` is lane con-f's, except the one paragraph named in Task 1.
+- You own `scripts/update.js`, `src/readiness.js` and `src/missed-run.js`. `src/ys-link.js` (what YS is told) is lane con-a's; `docs/update-runbook.md` is lane con-f's after you are merged; you change only the journal line named in Task 1.
 - Never run `scripts/update.js` or `scripts/release.sh`. The tests drive the updater through `fakeWorld` in `spike/verify-update.js`.
 - The church PC runs the old updater until the release after this one. Say so in the commit body of Task 1.
 
@@ -42,7 +42,7 @@
   - `fetch`, `node-upgrade-needed`, `not-on-master` leave it; two such passes an hour apart leave it equal.
   - a bad pass on a journal with none seeds it from the `lastCheck` that was there **before** this pass; with no `lastCheck` either it stays null.
   - the `node -e` text, run with `ELVANTO_SYNC_NO_SMTP=1` and a temporary `LOCALAPPDATA`, exits without a connection; the text contains the `liveSmtp` line before `send` (read it from the source, as the script does elsewhere for spawned text).
-- [ ] **Step 2:** `npm test -- verify-update` fails. **Step 3: build.** Before `j.lastCheck = iso()` keep `const prev = j.lastCheck`. After it: good = `c.target` or reason `up-to-date`/`soak` → `j.lastGoodCheck = iso()`; else `j.lastGoodCheck = j.lastGoodCheck || prev || null`. Email text, in front of the existing `require('./src/notify').send(…)`: `const e=require('./src/notify/email'),live=e.liveSmtp(process.env,require('path').join(process.cwd(),'gui','server.js'));e.liveSmtp=()=>live;` (the way `spike/verify-credentials.js:10` names the console entry).
+- [ ] **Step 2:** `npm test -- verify-update` fails. **Step 3: build.** `EMPTY` gains `lastGoodCheck: null`. Before `j.lastCheck = iso()` keep `const prev = j.lastCheck`. After it: good = `c.target` or reason `up-to-date`/`soak` → `j.lastGoodCheck = iso()`; else `j.lastGoodCheck = j.lastGoodCheck || prev || null`. Email text, in front of the existing `require('./src/notify').send(…)`: `const e=require('./src/notify/email'),live=e.liveSmtp(process.env,require('path').join(process.cwd(),'gui','server.js'));e.liveSmtp=()=>live;` (the way `spike/verify-credentials.js:10` names the console entry).
 - [ ] **Step 4:** passes. **Step 5:** commit: `fix(update): updater emails are sent; the journal keeps the last good check (C2)`.
 
 ### Task 2: the Updates row (C2)
