@@ -1145,6 +1145,7 @@ describe('F1.4 leader sheet', () => {
     h.fns._lkTickLeader('l1');
     expect(h.fns._lkLeadersFoot()).toMatch(/id="lk-lq-go" onclick="_lkLeadersSubmit\(\)">Submit \(1\)</);
     expect(html).toMatch(/\.mo-box > \.bus-sheet-actions\{position:sticky/);
+    expect(html).toMatch(/\.bus-sheet-actions, \.mo-actions\{flex-wrap:wrap\}/); // a failed save's line goes under the buttons, not between them
   });
   it('Submit queues exactly one checkIn per ticked leader and nothing else; they show as Done at once', () => {
     vi.useFakeTimers();

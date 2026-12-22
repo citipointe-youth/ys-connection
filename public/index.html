@@ -882,6 +882,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
    Save alone spanning the full width. */
 .mo-box > .bus-sheet-actions{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;background:var(--surface);box-shadow:0 -14px 10px -4px var(--surface);padding-top:2px}
 .mo-box > .bus-sheet-actions > .btn{flex:1;min-width:0}
+.bus-sheet-actions, .mo-actions{flex-wrap:wrap} /* a failed save's .btn-err (100% wide) goes under the buttons; without this it squeezed them */
 /* Typing (keyboard up): the floating Save/Cancel drops back into the flow so it doesn't cover the
    few lines still visible above the keyboard (owner, 2026-10-08). */
 .mo-box:has(.fi:focus, textarea:focus) > .bus-sheet-actions, .mo-box:has(.fi:focus, textarea:focus) > .btn-primary.btn-full,
@@ -9179,7 +9180,7 @@ async function elWho(code) {
   }[code];
   if (!sec) return;
   const when = d.ranAt ? `Checked ${esc(fmtDay(d.ranAt, true))}` : 'Not checked yet';
-  modal(`<h3>${esc(sec[0])}</h3><p class="help">${when}</p>${sec[1].length ? `<ul>${sec[1].join('')}</ul>${sec[2] || ''}` : '<p>Nobody now.</p>'}`);
+  modal(`<h3>${esc(sec[0])}</h3><p class="help">${when}</p>${sec[1].length ? `<ul style="margin:0;padding-left:18px">${sec[1].join('')}</ul>${sec[2] || ''}` : '<p>Nobody now.</p>'}`);
 }
 // end elWho
 // T10: Match on an unmatched roster name closes the sheet and opens Admin > Elvanto link > Matching, Unmatched filter.
@@ -20288,7 +20289,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v228';
+const BUILD = 'ysc-v229';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
