@@ -195,7 +195,7 @@ Ship with Y29, which makes that redraw more common.
 students outside a group login's grades.
 **Wanted:** for a `cohortScoped` actor, a row that fails `canAccessStudent` is sent with `dateOfBirth: null` and `atRiskStatus: null`. Everything else on
 the row stays. Filter in the service, so both routes get it.
-**Done when:** the visibility-matrix test shows null outside and real values inside the login's group; admin and oversight are unchanged; Connect still
+**Done when:** the visibility-matrix test shows null outside and real values inside the login's group; admin and all-group oversight are unchanged (oversight of one group gets the nulls too); Connect still
 draws those rows.
 
 ### Y25. Students the app hides are findable
