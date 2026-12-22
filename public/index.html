@@ -5912,7 +5912,7 @@ async function submitAddLeader(btn) {
   return _once(btn, async () => { try {
     await API.post('/leaders', { fullName:name, gender, grades, requestId: _reqId(btn, [name, gender, grades]) });
     Cache.del('/leaders', '/connections', '/overview', '/link/admin/leaders-missing');
-    closeModal(); toast(_aS.gf.size || _aS.df.size || (_aS.lq && !name.toLowerCase().includes(_aS.lq)) ? 'Leader added. A filter may hide them: clear the filter or search to see them.' : 'Leader added'); await _loadMissingLeaders(); await renderConnect(); // step 7 AD-X4: the fold count is fresh
+    closeModal(); toast(_aS.gf.size || _aS.df.size || !_matchesQuery(name, _aS.lq) ? 'Leader added. A filter may hide them: clear the filter or search to see them.' : 'Leader added'); await _loadMissingLeaders(); await renderConnect(); // step 7 AD-X4: the fold count is fresh
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; } });
 }
 
@@ -6347,13 +6347,13 @@ function renderConnectView() {
 // T14: the one box also finds students. A student on a leader's card keeps that card, with the row highlighted and scrolled
 // into its window; an unconnected student opens the "Students not Connected" box, filtered to the match.
 // One rule for which leader cards a search keeps: the leader's name or one of their students matches (q is lower case).
-function _csLeaderShows(q, name, studentNames) { return !q || name.includes(q) || studentNames.some(n => n.includes(q)); }
+function _csLeaderShows(q, name, studentNames) { return _matchesQuery(name, q) || studentNames.some(n => _matchesQuery(n, q)); }
 function _csLeaderQ(v) {
   const q = _aS.lq = String(v || '').trim().toLowerCase();
   for (const c of document.querySelectorAll('.connect-leader')) {
     let first = null;
     for (const r of c.querySelectorAll('.connect-stud-row')) {
-      const hit = !!q && (r.dataset.name || '').includes(q);
+      const hit = !!_foldName(q) && _matchesQuery(r.dataset.name, q);
       r.classList.toggle('cs-hit', hit);
       if (hit && !first) first = r;
     }
@@ -6364,7 +6364,7 @@ function _csLeaderQ(v) {
   const ub = document.getElementById('connect-unalloc');
   if (ub) {
     let n = 0;
-    for (const r of ub.querySelectorAll('.cs-un-row')) { const hit = !q || (r.dataset.name || '').includes(q); r.style.display = hit ? '' : 'none'; if (hit && q) n++; }
+    for (const r of ub.querySelectorAll('.cs-un-row')) { const hit = _matchesQuery(r.dataset.name, q); r.style.display = hit ? '' : 'none'; if (hit && _foldName(q)) n++; }
     if (q && n) { ub.classList.add('open'); ub.dataset.auto = '1'; }
     else if (!q && ub.dataset.auto) { ub.classList.remove('open'); delete ub.dataset.auto; }
   }
@@ -6498,15 +6498,13 @@ function filterPicker() {
 
   const leaderGender = window._pickerGender || '';
   let list = pool;
-  if (q) {
+  if (_foldName(q)) {
     // Searching surfaces students across grades (and otherwise-hidden no-grade
     // ones), but stays WITHIN the leader's gender — a definite opposite-gender
     // student is never offered (unknown-gender youth can still be found).
-    const terms = q.split(/\s+/).filter(Boolean);
     list = pool.filter(s => {
       if (leaderGender && (s.gender === 'male' || s.gender === 'female') && s.gender !== leaderGender) return false;
-      const text = `${s.firstName} ${s.lastName} ${s.grade||''}`.toLowerCase();
-      return terms.every(t => text.includes(t));
+      return _matchesQuery(`${s.firstName} ${s.lastName} ${s.grade||''}`, q);
     });
   } else {
     // Default view: only the leader's own grade(s) + gender. Students with no
@@ -7070,9 +7068,9 @@ function _prayerFilterStudents() {
   const q = (document.getElementById('pr-student-q') || {}).value?.trim().toLowerCase() || '';
   const el = document.getElementById('pr-student-results');
   if (!el) return;
-  if (!q) { el.innerHTML = ''; return; }
+  if (!_foldName(q)) { el.innerHTML = ''; return; }
   const matches = (Cache.getStale('/students') || [])
-    .filter(s => `${s.firstName} ${s.lastName}`.toLowerCase().includes(q))
+    .filter(s => _matchesQuery(`${s.firstName} ${s.lastName}`, q))
     .slice(0, 8);
   el.innerHTML = matches.length
     ? matches.map(s => `<button type="button" onclick="_prayerPickStudent('${s.id}')" style="display:flex;justify-content:space-between;width:100%;text-align:left;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:var(--f-13)">
@@ -7332,11 +7330,12 @@ async function _stuUngrad(id) {
 // Names carrying a leader-role suffix in the attendance export — mirrors the
 // importer's LEADER_RE so "(Leader)" AND "(Assistant leader)" are both hidden.
 const _ROLE_SUFFIX_RE = /\(\s*(?:assistant\s+)?leaders?\s*\)/i;
+// Y8: the client copy of matchFold (services/link-rules.ts): accents, case, apostrophes, spaces, dots and hyphens do not count.
+function _foldName(s) { return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['\u2018\u2019\u201a\u201b\u2032\s.-]/g, ''); }
+// Every typed word is inside the folded name, in any order. A query that folds to nothing matches everyone.
 function _matchesQuery(name, q) {
-  const tokens = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (!tokens.length) return true;
-  const n = String(name || '').toLowerCase();
-  return tokens.every(t => n.includes(t));
+  const n = _foldName(name);
+  return String(q || '').split(/\s+/).map(_foldName).filter(Boolean).every(t => n.includes(t));
 }
 // Grade (the shared pick), gender chips and the name search, on any list.
 function _stuFilter(list) {
@@ -7488,7 +7487,7 @@ function sdEligibleLeaders() {
 function sdLeaderSearch(sid) {
   const q = ((document.getElementById('sd-lq') || {}).value || '').toLowerCase().trim();
   let list = sdEligibleLeaders();
-  if (q) list = list.filter(l => l.fullName.toLowerCase().includes(q));
+  if (q) list = list.filter(l => _matchesQuery(l.fullName, q));
   list = list.slice(0, 12);
   const el = document.getElementById('sd-llist'); if (!el) return;
   if (!list.length) {
@@ -11580,7 +11579,7 @@ function STG_SHORT(){return {0:'No data',1:'Interacted',2:L('service'),3:'Regula
 function plist(){
   const m=model();
   let list;
-  if(PF.q){const q=norm(PF.q);list=m.people.filter(p=>norm(p.name).includes(q));}
+  if(_foldName(PF.q)){list=m.people.filter(p=>_matchesQuery(p.name,PF.q));}
   else list=m.people.filter(p=>p.stage>0);
   if(PF.stage)list=list.filter(p=>p.stage===+PF.stage);
   if(PF.quad)list=list.filter(p=>PF.quad==='none'?!p.quad:p.quad===PF.quad);
@@ -13932,7 +13931,7 @@ function _lkDropHomeBtn() {
 }
 function _lkDropHomeList(q) {
   const d = LINK.people[LINK.svc], t = String(q || '').trim();
-  if (!d || !t) return '<p class="lk-hint">Type a name.</p>';
+  if (!d || !_foldName(t)) return '<p class="lk-hint">Type a name.</p>';
   const all = _lkMerge(d.people || [], _lkQGet(), LINK.svc).filter((p) => p.personId && !p.leader);
   const hits = _lkFilter(all, { search: t }).slice(0, 20);
   return hits.map((p) => `<div class="li lk-row" role="button" tabindex="0" onclick="_lkDropHome(${_icJs(p.personId)})"><span class="lk-chip">${p.grade != null ? esc(_gradeWord() + ' ' + p.grade) : '–'}</span><div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div></div>${p.checkedIn ? '<span class="lk-d">Checked in</span>' : ''}</div>`).join('') || '<p class="lk-hint">Nobody here by that name.</p>';
@@ -14028,11 +14027,7 @@ function _lkSetSearch(v) {
 }
 // Search matches every typed word, in any order.
 function _lkFilter(list, q) {
-  const toks = String((q && q.search) || '').toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter((p) => {
-    const n = String(p.name || '').toLowerCase();
-    return toks.every((t) => n.indexOf(t) >= 0);
-  });
+  return list.filter((p) => _matchesQuery(p.name, q && q.search));
 }
 // CI-R5: newest check-in first by ActionView.at; a row without a time sorts after every row with one (stable, so the old order holds).
 function _doorAtCmp(a, b) {
@@ -14063,7 +14058,7 @@ function _lkLists() {
   const byNew = (a, b) => (seen[b.personId] - seen[a.personId]) || String(a.name || '').localeCompare(String(b.name || ''));
   // CI-R5: the door's list is newest first by the stored time (rows without one last), then this phone's order
   done.sort(_isDoor() ? (a, b) => _doorAtCmp(a, b) || byNew(a, b) : byNew);
-  return { due: String(LINK.q.search || '').trim() ? _lkFilter(all, LINK.q) : [], done };
+  return { due: _foldName(LINK.q.search) ? _lkFilter(all, LINK.q) : [], done };
 }
 // T7: matches while typing, then Checked in. R2-G6 (operator ruling): it starts closed with the 3 most recent rows and
 // a "Show all N" button; APP-74: no more than those 3 rows are built while closed. R2-G1 G0: the header says how fresh
@@ -14402,7 +14397,6 @@ function _lkIamPick(then) {
   return _sheetLoad('<div class="mo-title">Who are you?</div>', () => (LINK.ldrs ? Promise.resolve(body(LINK.ldrs)) : _lkLoadLeaders().then(body)), { onClose: () => { LINK.iamThen = null; } });
 }
 function _lkIamListHtml(q, ls) {
-  const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   // F-01 (FX3): a grade/quad login may pick only its own leaders: the server's /leaders?pick=1 list (leaderInScope),
   // loaded once per session into LINK.iamPick (undefined = not asked, null = loading, 'err' = failed, Set = loaded).
   // FAIL CLOSED: no names until the list is in; a failure shows a retry. Admin, oversight and junior leader: unchanged.
@@ -14416,10 +14410,10 @@ function _lkIamListHtml(q, ls) {
   if (scoped && LINK.iamPick === 'err') return `<p class="lk-sub">Couldn't load the names. <button type="button" class="btn btn-secondary btn-sm" onclick="_lkIamRetry()">Try again</button></p>`;
   if (scoped && !(LINK.iamPick instanceof Set)) return '<p class="lk-sub">Loading names…</p>';
   const xs = (ls || LINK.ldrs || []).filter((l) => l && l.active !== false && (!scoped || LINK.iamPick.has(l.id)))
-    .filter((l) => toks.every((t) => String(l.fullName || '').toLowerCase().indexOf(t) >= 0))
+    .filter((l) => _matchesQuery(l.fullName, q))
     .sort((a, b) => String(a.fullName || '').localeCompare(String(b.fullName || '')));
   return xs.length ? xs.map((l) => `<button type="button" class="lk-opt" onclick="_lkIamUse('${esc(l.id)}')"><span class="lk-opt-t">${esc(l.fullName)}</span></button>`).join('')
-    : `<p class="lk-sub">${toks.length ? 'No name matches.' : (S.user && S.user.role === 'admin' ? 'No leaders found. Add leaders in Setup.' : 'No leaders found. Ask your admin to add leaders.')}</p>`;
+    : `<p class="lk-sub">${_foldName(q) ? 'No name matches.' : (S.user && S.user.role === 'admin' ? 'No leaders found. Add leaders in Setup.' : 'No leaders found. Ask your admin to add leaders.')}</p>`;
 }
 function _lkIamFilter(v) { const el = document.getElementById('lk-iam-list'); if (el) el.innerHTML = _lkIamListHtml(v); }
 function _lkIamRetry() { LINK.iamPick = undefined; _lkIamFilter(LINK.iamQ || ''); }
@@ -15006,11 +15000,10 @@ function _lkYpSet(k, v) {
 }
 // Picker rows not excluded (in the group, or an add on the way), name words in any order, grade ('none' = no grade).
 function _lkYouthFilter(rows, q, grade, exclude, gender) {
-  const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   return (rows || []).filter((r) => !(exclude || {})[r.personId]
     && (!grade || (grade === 'none' ? r.grade == null : String(r.grade) === String(grade)))
     && (!gender || r.gender === gender)
-    && toks.every((t) => String(r.name || '').toLowerCase().indexOf(t) >= 0));
+    && _matchesQuery(r.name, q));
 }
 function _lkYpDraw() {
   const el = document.getElementById('lk-yp-list'), p = LINK.yp;
@@ -15156,10 +15149,9 @@ function _lkFqGet() {
   try { LINK.fq = sessionStorage.getItem('yap_lk_flowq') || ''; } catch (e) { LINK.fq = ''; }
   return LINK.fq;
 }
-// Every space-split term must be in the student + leader text (case-blind substring).
+// Every space-split term must be in the folded student + leader text.
 function _lkFqHit(r, q) {
-  const t = [r.name, _lkWho(r)].filter(Boolean).join(' ').toLowerCase();
-  return String(q || '').toLowerCase().split(/\s+/).filter(Boolean).every((w) => t.includes(w));
+  return _matchesQuery([r.name, _lkWho(r)].filter(Boolean).join(' '), q);
 }
 // Typing redraws only #lk-fbody (the list under the filter row), so the search box keeps focus and the phone keyboard.
 function _lkFqSet(v) {
@@ -17326,8 +17318,9 @@ function _hubModel(src, now, cut, st, fixes) {
 // Every query word in the name, any order. A consent form is one hit per child (_ikClSplit: "Jo & Bo Sample", "Jo Sample, Bo Sample").
 function _hubSearch(M, forms, q) {
   const ws = _hubFold(q).split(' ').filter(Boolean);
-  if (!ws.length) return null;
-  const hit = (n) => { const x = _hubFold(n); return ws.every((w) => x.includes(w)); };
+  const typed = ws.join(' '); // _hubFold dropped the commas
+  if (!_foldName(typed)) return null;
+  const hit = (n) => _matchesQuery(n, typed);
   const out = [];
   (forms || []).forEach((r, i) => {
     const one = _ikFormName(r.name), names = _ikClSplit(r.formName || one) || [one];
@@ -19544,8 +19537,7 @@ async function busArchiveVehicle(id) {
 }
 // Hide (never remove) rows whose name doesn't match, so checked state survives filtering.
 function _busFilterChecks(listId, q) {
-  q = q.trim().toLowerCase();
-  for (const row of document.querySelectorAll('#' + listId + ' .cbx-row')) row.style.display = row.dataset.name.includes(q) ? '' : 'none';
+  for (const row of document.querySelectorAll('#' + listId + ' .cbx-row')) row.style.display = _matchesQuery(row.dataset.name, q) ? '' : 'none';
 }
 
 
@@ -19816,11 +19808,7 @@ async function busOpenForms() {
 async function busLoadForms() {
   try { BUS.forms = await _busGet('/bus/consent/forms'); BUS.formsErr = ''; } catch (e) { BUS.formsErr = e.message || 'Could not load the forms.'; }
 }
-function _busFormHits(rows, q) {
-  const f = (s) => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const ws = f(q).split(/\s+/).filter(Boolean);
-  return (rows || []).filter((r) => ws.every((w) => f(r.name).includes(w)));
-}
+function _busFormHits(rows, q) { return (rows || []).filter((r) => _matchesQuery(r.name, q)); }
 function busFormsQ(v) { BUS.formsQ = v; const el = document.getElementById('bus-forms-list'); if (el) el.innerHTML = _busFormsListHtml(); }
 function _busFormsListHtml() {
   const rows = _busFormHits((BUS.forms && BUS.forms.rows) || [], BUS.formsQ || '');
