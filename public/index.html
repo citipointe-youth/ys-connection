@@ -9328,8 +9328,8 @@ function _startYearHtml() {
     ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1">
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
-    <p class="lk-sub">Ticks are kept on this phone.</p>
     <p class="lk-sub">Keep last year's lifegroups active in Elvanto until Term 1 ends.</p>
+    <p class="lk-sub">Ticks are kept on this phone.</p>
     ${_busOn() ? '<p class="lk-sub">Drop home consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
 // r22 L3 (A4): say plainly what the cascade takes too (no apostrophes: the text sits in the confirm body).
