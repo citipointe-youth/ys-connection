@@ -642,6 +642,7 @@
      "console-digest-failed": "later",
      "console-friday-failed": "now",
      "console-friday-missing": "now",
+     "console-lists-stale": "now",
      "console-mail-failed": "now",
      "console-update-failed": "later",
      "cron-bad-token": "later",

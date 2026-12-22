@@ -144,6 +144,7 @@ export const TEXT: Record<string, Entry> = {
   'console-digest-failed': ['later', 'The Tuesday digest failed', "Leaders did not get this week's digest email."],
   'console-update-failed': ['later', "A console update didn't install", 'The console tries the update again by itself.'],
   'console-backup-late': ['now', 'Database backups have stopped', 'No good backup for over 2 days, or none yet. Check the console PC is on, then its Backups settings. See Admin > Is it working?'],
+  'console-lists-stale': ['now', 'Elvanto lists are out of date', 'Restart the console on the church PC. Check its Elvanto login if this stays.'],
 };
 
 // 6.5 App (client) rows and the two fallbacks.
