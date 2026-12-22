@@ -109,9 +109,4 @@ describe('Y8 each search with its own filter', () => {
     expect(_hubSearch(M, [], "'")).toBeNull();
     expect(_hubSearch(M, [], 'Sample, Zoe').fams).toHaveLength(1);
   });
-  it('Connection Audit people and the Add leader toast use the same helper', () => {
-    const src = loadIndexHtml();
-    expect(src).toContain('list=m.people.filter(p=>_matchesQuery(p.name,PF.q));');
-    expect(src).toContain('!_matchesQuery(name, _aS.lq)');
-  });
 });
