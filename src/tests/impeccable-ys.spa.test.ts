@@ -128,7 +128,7 @@ describe('#8 form fields have accessible names', () => {
   });
 });
 
-describe('#10 the service worker serves the cached shell after 3 s on a slow network', () => {
+describe('#10 the service worker serves the cached shell after 1 s on a slow network', () => {
   const sw = (fetch: () => Promise<any>, cache: any) => {
     const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8');
     const handlers: Record<string, any> = {}, puts: any[] = [], waits: any[] = [];
@@ -139,13 +139,16 @@ describe('#10 the service worker serves the cached shell after 3 s on a slow net
     handlers.fetch({ request: { method: 'GET', url: 'https://x.test/' }, respondWith: (p: any) => { out = p; }, waitUntil: (p: any) => waits.push(p) });
     return { out: () => out, puts, waits, src };
   };
-  it('a hung fetch: the cached shell at 3 s; the late network copy is still cached', async () => {
+  it('Y29: the shell waits 1 s for the network', () => {
+    expect(sw(() => Promise.resolve({ ok: false }), null).src).toMatch(/const SHELL_WAIT_MS = 1000;/);
+  });
+  it('a hung fetch: the cached shell at 1 s; the late network copy is still cached', async () => {
     vi.useFakeTimers();
     let land!: (r: any) => void;
     const net = { ok: true, clone: () => 'fresh-copy' };
     const t = sw(() => new Promise((r) => { land = r; }), 'shell');
     let got: any = null; t.out().then((r: any) => { got = r; });
-    await vi.advanceTimersByTimeAsync(2900);
+    await vi.advanceTimersByTimeAsync(900);
     expect(got).toBeNull();
     await vi.advanceTimersByTimeAsync(200);
     expect(got).toBe('shell');
