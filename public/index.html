@@ -5597,7 +5597,7 @@ async function _renderHomeInner(stale, fromCache) {
   if (gs) sc = sc.filter(s => gs.includes(s.grade));
   // Birthdays this week: the quad's own card, from its (grade-picked) /students; admin/oversight never get one.
   _homeBirthdaysCtx = null;
-  const _connSet = new Set((conns || []).map(a => a.studentId));
+  const _connSet = new Set((conns || []).filter(a => a.leaderActive !== false).map(a => a.studentId)); // Y3
   const n = _homeNums(sc, trends, lgStats, gs, u);
 
   // ── Hero (always first; flat navy, DS-Q8): name, the grade control (HC-X2), this term, Prev term, Trends (_homeHeroHtml) ──
@@ -5788,7 +5788,7 @@ async function renderHomeFollowup(fromCache) {
     h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week', null, true);
   }
   h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet', 'svc');
-  h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Everyone was seen' : 'No lifegroup data yet', 'grp');
+  h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Nobody marked away' : 'No lifegroup data yet', 'grp');
   host.innerHTML = h;
 }
 
@@ -6076,7 +6076,7 @@ async function submitEditLeader(id) {
       const gender = genderEl?.value || null;
       await API.patch(`/leaders/${id}`, { fullName, gender, grades, active });
     }
-    Cache.del('/leaders', '/overview');
+    Cache.del('/leaders', '/connections', '/overview');
     closeModal(); toast('Leader updated'); await renderConnect();
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; }
 }
@@ -6199,6 +6199,7 @@ async function loadConnectData(G) {
   const allocs = {};
   for (const a of connectsRaw) { if (!allocs[a.studentId]) allocs[a.studentId]=[]; allocs[a.studentId].push(a.leaderId); }
   _aS.students = students; _aS.leaders = leaders; _aS.allocs = allocs;
+  _aS.offLeaders = new Set(connectsRaw.filter((a) => a.leaderActive === false).map((a) => a.leaderId)); // Y3
 }
 
 // Setup: leaders marked inactive, collapsed (GET /leaders?inactive=1, same scoping as /leaders; Setup roles only).
@@ -6249,7 +6250,9 @@ function renderConnectView() {
   // Pending and "Students not Connected" track the active filter too, instead of
   // always reflecting the login's full unfiltered remit.
   const inChipFilter = s => (!gf.size || gf.has(s.grade)) && (!df.size || df.has(s.gender));
-  const connectedStudentIds = new Set(Object.keys(allocs).filter(id => allocs[id].length > 0));
+  // Y3: connected means an active leader. The inactive leader's rows stay in allocs.
+  const off = _aS.offLeaders || new Set();
+  const connectedStudentIds = new Set(Object.keys(allocs).filter(id => allocs[id].some(l => !off.has(l))));
   const ownScope = students.filter(_hasAttended).filter(inOwnScope);
   const connectable = vgOn ? _vgStudents(ownScope, vg) : ownScope.filter(inChipFilter);
   const totalStudents = connectable.length;
