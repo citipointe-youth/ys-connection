@@ -180,8 +180,10 @@ describe('L5 T18 copy and layout', () => {
     const t = harness(); t.h.NY.result = { student: 'sent', parent: 'sent' }; t.h.NY.last = { firstName: 'Avery', lastName: 'Sample' };
     t.h.renderNewYouth();
     expect(t.last()).toContain('<p class="lk-sub">On check-in once approved.</p>');
-    t.h.NY.result = { student: 'failed', parent: 'skipped' }; t.h.renderNewYouth();
-    expect(t.last()).not.toContain('On check-in once approved.');
+    for (const student of ['failed', 'unconfirmed']) { // unconfirmed: nothing may be waiting for approval
+      t.h.NY.result = { student, parent: 'skipped' }; t.h.renderNewYouth();
+      expect(t.last()).not.toContain('On check-in once approved.');
+    }
   });
   it('Y-?4 A: one column, max 680, every size', () => {
     const t = harness(); t.h.renderNewYouth();
