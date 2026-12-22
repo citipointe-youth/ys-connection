@@ -175,7 +175,7 @@ describe('G2-9 deletes: a logged car keeps its riders', () => {
     expect(rvs.some((v) => v.id === w.van)).toBe(false);
     expect(riders.find((r) => r.id === w.a.id)!.runVehicleId).toBeNull();
   });
-  it('a mistaken guest on a logged car is kept as not riding; on an unlogged car the hard delete stays', async () => {
+  it('Y5: a mistaken guest is kept as not riding, on a logged car and on an unlogged one', async () => {
     const w = await world();
     const add = async () => {
       const g = await w.svc.createGuest(w.admin, { firstName: 'Casey', lastName: 'Dummyton', grade: 9, gender: 'male', phone: null });
@@ -187,11 +187,11 @@ describe('G2-9 deletes: a logged car keeps its riders', () => {
     await w.svc.removeRider(w.admin, kept.r.id);
     expect((await w.bus.getRunRider(kept.r.id))!.notRiding).toBe(true);
     expect(await w.bus.getGuest(kept.g.id)).not.toBeNull();
-    const gone = await add();
-    await w.svc.moveRider(w.admin, gone.r.id, { runVehicleId: w.ute });
-    await w.svc.removeRider(w.admin, gone.r.id);
-    expect(await w.bus.getRunRider(gone.r.id)).toBeNull();
-    expect(await w.bus.getGuest(gone.g.id)).toBeNull();
+    const off = await add();
+    await w.svc.moveRider(w.admin, off.r.id, { runVehicleId: w.ute });
+    await w.svc.removeRider(w.admin, off.r.id);
+    expect((await w.bus.getRunRider(off.r.id))!.notRiding).toBe(true);
+    expect(await w.bus.getGuest(off.g.id)).not.toBeNull();
   });
   it('linkGuest: the guest row on a car stays (repointed), the unassigned student row goes; the opposite is unchanged', async () => {
     const w = await world();

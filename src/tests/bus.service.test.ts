@@ -623,18 +623,18 @@ describe('Y3-2: a blank address label stays blank', () => {
   });
 });
 
-// Task 5 (owner): deleting a "New Person" (a guest) from tonight fully removes them — including
-// their saved addresses — once they have no bus_run_riders row left in any run and were never
-// linked to a real student. Students are never deleted by this path.
-describe('Task 5: removing a rider fully deletes an orphaned guest', () => {
-  it('a guest with no other run rows is deleted entirely, including their saved address', async () => {
+// Y5 (22 Dec 2026): taking a "New Person" (a guest) off tonight keeps the row, the guest and the
+// saved addresses, so Undo can put them back; the 28-day guest purge clears them later.
+describe('Y5: removing a rider keeps an unlinked guest', () => {
+  it('a guest with no other run rows is kept with their address, and leaves the pending new people', async () => {
     const { svc, bus, ctx } = await setup();
     const g = await svc.createGuest(ctx('quad'), { firstName: 'Harper', lastName: 'Ng', grade: 8, gender: 'female', phone: '0400 111 222' });
     const r = await svc.addRider(ctx('quad'), { guestId: g.id, newAddress: { address: '3 C St, Wynnum', placeId: 'fake:3-c-st' } });
     expect(await bus.listAddresses({ guestId: g.id })).toHaveLength(1);
     await svc.removeRider(ctx('quad'), r.id);
-    expect(await bus.getGuest(g.id)).toBeNull();
-    expect(await bus.listAddresses({ guestId: g.id })).toHaveLength(0);
+    expect(await bus.getGuest(g.id)).not.toBeNull();
+    expect(await bus.getRunRider(r.id)).toMatchObject({ guestId: g.id, notRiding: true });
+    expect(await bus.listAddresses({ guestId: g.id })).toHaveLength(1);
     const pending = await svc.pendingGuests(ctx('oversight'));
     expect(pending.map((p) => p.id)).not.toContain(g.id); // pending-new-people count drops too
   });
