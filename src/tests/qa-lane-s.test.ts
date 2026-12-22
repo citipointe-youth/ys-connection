@@ -17,10 +17,10 @@ const ADMIN: Actor = { id: 'u-admin', role: 'admin', displayName: 'Admin', grade
 function importer() {
   const r = {
     students: new InMemoryStudentRepository(), sessions: new InMemoryServiceSessionRepository(), attendance: new InMemoryServiceAttendanceRepository(),
-    settings: new InMemorySettingsRepository(),
+    settings: new InMemorySettingsRepository(), groupAttendance: new InMemoryLifegroupAttendanceRepository(),
   };
   const svc = makeImportService(r.students, r.sessions, r.attendance, new InMemoryImportRepository(), r.settings, new InMemoryLifegroupRepository(),
-    new InMemoryLifegroupWeekRepository(), new InMemoryLifegroupAttendanceRepository(), new InMemoryLeaderRepository());
+    new InMemoryLifegroupWeekRepository(), r.groupAttendance, new InMemoryLeaderRepository());
   return { ...r, svc };
 }
 const row = (extra: Record<string, unknown> = {}) => ({ first_name: 'Amy', last_name: 'Lee', gender: 'f', grade: 8, ...extra });
@@ -41,6 +41,28 @@ describe('#18 an import with no attendance never wipes attendance', () => {
     const again = await svc.importServiceCsv(ADMIN, [row({ '2026-02-13': true })], 'full2.csv');
     expect(again.sessionsAdded).toBe(1);
     expect((await attendance.findAll()).filter((a) => a.attended)).toHaveLength(1);
+  });
+});
+
+describe('C4 a lifegroup file with nobody ticked never wipes lifegroup attendance', () => {
+  const file = (student: boolean, leader = false) => ({ groups: [{ name: 'Grade 8 Girls', meetings: ['2026-02-10'], members: [
+    { first_name: 'Sample', last_name: 'Codeman', attendance: [student] },
+    { first_name: 'Testa (leader)', last_name: 'Dummyton', attendance: [leader] },
+  ] }] });
+  const NOBODY = 'Nothing was changed. This file has nobody ticked in it, and importing it would erase the lifegroup attendance already saved. '
+    + 'Export the lifegroup report again with its attendance.';
+  it('C4: a lifegroup file with nobody ticked is refused once attendance is saved, and changes nothing', async () => {
+    const { svc, groupAttendance } = importer();
+    await svc.importGroupCsv(ADMIN, file(true), 'full.csv');
+    const before = await groupAttendance.findAll();
+    expect(before.filter((a) => a.attended)).toHaveLength(1);
+    await expect(svc.importGroupCsv(ADMIN, file(false), 'blank.csv')).rejects.toThrow(NOBODY);
+    await expect(svc.importGroupCsv(ADMIN, file(false, true), 'leader-only.csv')).rejects.toThrow(NOBODY);
+    expect(await groupAttendance.findAll()).toEqual(before);
+  });
+  it('accepts an all-unticked file on an empty database', async () => {
+    const { svc } = importer();
+    await expect(svc.importGroupCsv(ADMIN, file(false), 'first.csv')).resolves.toMatchObject({ groupsAdded: 1 });
   });
 });
 

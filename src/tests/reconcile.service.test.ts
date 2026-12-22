@@ -15,7 +15,7 @@ import type { OutboxRow } from '../core/link-types';
 const P = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const NOW = new Date('2026-10-23T11:20:00Z');            // Fri 23 Oct 9:20 pm Brisbane
 
-async function harness(o: { actions?: Partial<OutboxRow>[]; throwIn?: 'lifegroups'; hang?: 'sessions' | 'roster'; budgetMs?: number; auditFeed?: () => Promise<void> } = {}) {
+async function harness(o: { actions?: Partial<OutboxRow>[]; throwIn?: 'lifegroups'; hang?: 'sessions' | 'roster'; budgetMs?: number; auditFeed?: () => Promise<void>; lgs?: unknown[] } = {}) {
   const link = new InMemoryLinkRepository();
   await link.replaceMirror('roster', [
     { personId: P(1), firstName: 'Ava', lastName: 'Test', gender: 'female', grade: 9, kind: 'student' },
@@ -28,7 +28,7 @@ async function harness(o: { actions?: Partial<OutboxRow>[]; throwIn?: 'lifegroup
   const errRepo = new InMemoryErrorLogRepository();
   const errorLog = makeErrorLogService({ repo: errRepo, now: () => NOW });
   const runs = new InMemoryReconcileRunRepository();
-  const lifegroups = { findAll: async () => { if (o.throwIn === 'lifegroups') throw new Error('x'); return [{ id: 'lg1', elvantoGroupId: null, fullName: 'Grade 9 Girls' }] as any; },
+  const lifegroups = { findAll: async () => { if (o.throwIn === 'lifegroups') throw new Error('x'); return (o.lgs ?? [{ id: 'lg1', elvantoGroupId: null, fullName: 'Grade 9 Girls' }]) as any; },
     findRoll: async () => [] };
   const svc = makeReconcileService({ link, students, lifegroups, lifegroupWeeks: { findAll: async () => [] },
     lifegroupAttendance: { findAll: async () => [] }, serviceSessions: { findAll: () => (o.hang === 'sessions' ? new Promise(() => {}) : Promise.resolve([])) },
@@ -180,7 +180,43 @@ describe('reconcile.whoLatest', () => {
   });
   it('no run gives empty sections', async () => {
     const { svc } = await harness();
-    expect(await svc.whoLatest(ADMIN)).toEqual({ ranAt: null, ok: null, checkins: [], unmatched: [], lifegroups: [], members: [], noId: [] });
+    expect(await svc.whoLatest(ADMIN)).toEqual({ ranAt: null, ok: null, checkins: [], unmatched: [], lifegroups: [], members: [], noId: [], absent: [] });
+  });
+});
+
+describe('left-out lifegroups (january round C5)', () => {
+  const ADMIN = { id: 'u-admin', role: 'admin', displayName: 'A', grade: null, quad: null } as any;
+  const G = P(50);
+  const REP = { type: 'submitReport' as const, status: 'sent' as const, resultAt: '2026-10-21T00:00:00.000Z',
+    payload: { groupId: G, date: '2026-10-20', didNotMeet: false, attendees: [] } };
+  async function setup() {
+    const lgs: unknown[] = [];
+    const h = await harness({ actions: [REP], lgs });
+    await h.link.replaceMirror('groups', [{ groupId: G, name: 'Grade 9 Dummyton', grade: 9, gender: 'female', meets: 'Tue 6:30 PM',
+      members: [], thisWeek: 'reported', lastReport: null, history: [] }], { takenAt: NOW.toISOString(), consoleId: P(99) });
+    return { ...h, lgs };
+  }
+  it('records recon-lifegroup-absent with count 1 and names the group; the entry clears after an import that has it', async () => {
+    const h = await setup();
+    await h.svc.run();
+    expect((await codes(h.errRepo))['recon-lifegroup-absent']).toBe(1);
+    expect((await h.svc.whoLatest(ADMIN)).absent).toEqual(['Grade 9 Dummyton']);
+    h.lgs.push({ id: 'lg1', elvantoGroupId: G, fullName: 'Grade 9 Dummyton' });
+    await h.svc.run();
+    expect((await codes(h.errRepo))['recon-lifegroup-absent']).toBeUndefined();
+  });
+  it('a stored run without absent reads as []', async () => {
+    const h = await setup();
+    await h.runs.save({ id: 'run1', ranAt: NOW.toISOString(), importId: null, ok: true,
+      checks: { checkins: { count: 0 }, unmatched: { count: 0 }, lifegroups: { count: 0, noId: 0 }, members: { count: 0 } },
+      items: { checkins: [], unmatched: [], lifegroups: [], noId: [], members: [] } });
+    expect((await h.svc.whoLatest(ADMIN)).absent).toEqual([]);
+  });
+  it("the console's reconcile reply carries no absent key", async () => {
+    const h = await setup();
+    await h.svc.run();
+    const r = await h.svc.latest({ contractVersion: 1, consoleId: P(99) });
+    expect(r.run!.checks.lifegroups).toEqual({ count: 0, noId: 0 });
   });
 });
 
