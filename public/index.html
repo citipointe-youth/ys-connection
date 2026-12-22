@@ -5473,7 +5473,8 @@ async function _attnLoad(force) {
     if (S.user !== u) return; // signed out or swapped while reading
     if (lk && st && !stFresh) lk.status = st;
     _attn = _attnCounts({ uid: u.id, role, errs, unsent, setup, acts, unclear, st, ik }, Date.now());
-    _attnForget(_attn, { errors: errs, unsent, unclear, waiting: acts, offline: st, dnc: st, fix: setup, needsYou: ik });
+    _attnForget(_attn, { errors: errs, unsent, unclear, waiting: acts, offline: st, dnc: st,
+      fix: setup && (setup.checks || []).some((c) => c.id === 'defaultPasswords') ? setup : null, needsYou: ik }); // a slow accounts read leaves that check out
     _attnPaint();
   })().finally(() => { _attnBusy = null; });
   return _attnBusy;
@@ -13163,6 +13164,7 @@ function _ahRows(st, now) {
   // Y4: the server lists the Elvanto lists over 12 h old while the PC is up. It judges nothing for a PC never seen, so that is not Up to date.
   const lists = st.staleLists, LN = { roster: 'People', services: 'Services', groups: 'Lifegroups', flows: 'Flows' }, age = (x) => Math.floor((now - Date.parse(x.takenAt)) / 864e5);
   if (!seen || !lists) R('off', 'Elvanto lists', NR, nr);
+  else if (offSince && !lists.length) R('off', 'Elvanto lists', 'Not checked while the PC is offline.', 'Not checked');
   else if (!lists.length) R('ok', 'Elvanto lists', 'All up to date.', 'Up to date', 1);
   else R('bad', 'Elvanto lists', lists.map((x) => (LN[x.kind] || x.kind) + ' not updated since ' + _lkSeen(x.takenAt) + '.').join(' '),
     lists.map((x) => (LN[x.kind] || x.kind) + (age(x) >= 2 ? ' ' + age(x) + ' days old' : ' not updating')).join(', '), 1);
