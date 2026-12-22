@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const OUT = (args.find((a) => !a.startsWith('--')) || 'C:/Users/ThomasPC/wt/ys-layout-shots/after/').replace(/\\/g, '/').replace(/\/?$/, '/');
 const argOf = (n) => (args.find((a) => a.startsWith('--' + n + '=')) || '').slice(n.length + 3);
-const PORT = 4296, B = `http://127.0.0.1:${PORT}`;
+const PORT = Number(argOf('port') || 4296), B = `http://127.0.0.1:${PORT}`; // --port: several runs side by side
 const LOGIN = argOf('login') || 'admin';
 const LOGIN_EMAIL = { admin: 'admin', qo: 'oversightjuniorgirls', quad: 'juniorgirls' }[LOGIN]; // the seeded g79 demo logins, same demo password
 if (!LOGIN_EMAIL) throw new Error('--login must be admin, qo or quad');
@@ -177,13 +177,17 @@ async function shot(page, screen, w, how) {
   const file = `${screen}-${w}.png`;
   await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
   await page.waitForTimeout(200);
-  await page.screenshot({ path: OUT + file, fullPage: true });
+  await page.screenshot({ path: OUT + file, fullPage: true, animations: 'disabled' }); // or an iPad/PC sheet is caught half faded in
   for (const f of await page.evaluate(layoutLint).catch((e) => [{ rule: 'error', sel: String(e).slice(0, 120) }])) lint.push({ shot: file, screen, width: w, ...f });
-  index.push({ file, screen, width: w, how });
+  index.push({ file, screen, login: LOGIN, width: w, how });
 }
 const wrap = async (what, fn) => { try { await fn(); } catch (e) { index.push({ error: what, message: String(e).split('\n')[0].slice(0, 200) }); } };
 const ev = (page, js) => page.evaluate(js);
 const pickGrade8 = async (page) => { const b = page.locator('.ph .gs-seg button', { hasText: /^\s*8\s*$/ }).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(600); } };
+// The first hard student this login may open (HARD[0] is a boy: not the Junior Girls oversight's).
+const ownHard = () => (HARD[LOGIN === 'qo' ? 1 : 0] || {}).id;
+// --login=qo skips what only an admin can reach (and the boy's sheet): those came out as Home, a stuck spinner or an error.
+const QO_SKIP = /^(admin-|aw-|preview-|console-link$|ld-assign$|student-hard1$|audit$|new-person$)/;
 // [screen, async (page) => void]: each one starts from a fresh navigation
 const SCREENS = [
   ['home', (p) => ev(p, "go('home')")],
@@ -192,10 +196,12 @@ const SCREENS = [
   ['students-all', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(800); await ev(p, "_stuSetView('all')"); await pickGrade8(p); }],
   ...[0, 1, 2].map((i) => [`student-hard${i + 1}`, async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => showStudentDetail(id), HARD[i] && HARD[i].id); }]),
   // 7 Dec: states behind a tap (the round only shot first paints): the call sheet, a phone edit open, the admin tabs.
-  ['call-sheet', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => callSheet(id), HARD[0] && HARD[0].id); }],
-  ['phone-edit', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => showStudentDetail(id), HARD[0] && HARD[0].id); await p.waitForTimeout(1500); await ev(p, "_peOpen('mobile')"); }],
+  ['call-sheet', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => callSheet(id), ownHard()); }],
+  ['phone-edit', async (p) => { await ev(p, "go('students')"); await p.waitForTimeout(600); await p.evaluate((id) => showStudentDetail(id), ownHard()); await p.waitForTimeout(1500); await ev(p, "_peOpen('mobile')"); }],
   ['notices', (p) => ev(p, "go('notices')")],
-  ['bus', (p) => ev(p, "go('bus')")],
+  // With nobody picked on the device, Bus opens "Who are you?" once over the Board: shot on its own, then the Board without it.
+  ['bus-whoami', (p) => ev(p, "BUS.iamAsked = false; go('bus')")],
+  ['bus', (p) => ev(p, "BUS.iamAsked = true; go('bus')")],
   ['new-person', (p) => ev(p, 'nyOpen()')],
   ['audit', (p) => ev(p, "go('ca-week')")],
   ['checkin', (p) => ev(p, "go('link-checkin')")],
@@ -204,7 +210,7 @@ const SCREENS = [
   ...[['aw-log', 'log'], ['aw-sys', 'sys'], ['aw-pc', 'pc']].map(([n, k]) => [n, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); await p.waitForTimeout(1500); await ev(p, `_awOpen('${k}')`); }]),
   ['connect', (p) => ev(p, "go('leaders')")],
   // The seed has no birthdays in range: give the cached students one each over the next 7 weeks, then re-render.
-  ['birthdays', async (p) => { await ev(p, "go('birthdays')"); await p.waitForTimeout(1500); await ev(p, "{ const t = new Date(); Cache.set('/students', (Cache.getStale('/students') || []).map((s, i) => { const d = new Date(t.getFullYear() - 13 - (i % 5), t.getMonth(), t.getDate() + 1 + (i * 2) % 50); return { ...s, dateOfBirth: d.toISOString().slice(0, 10) }; })); renderUpcomingBirthdays(); }"); }],
+  ['birthdays', async (p) => { await ev(p, "go('birthdays')"); await p.waitForTimeout(1500); await ev(p, "{ for (const k of ['/leaders', '/connections']) Cache.set(k, Cache.getStale(k) || []); const t = new Date(); Cache.set('/students', (Cache.getStale('/students') || []).map((s, i) => { const d = new Date(t.getFullYear() - 13 - (i % 5), t.getMonth(), t.getDate() + 1 + (i * 2) % 50); return { ...s, dateOfBirth: d.toISOString().slice(0, 10) }; })); renderUpcomingBirthdays(); }"); }],
   ...['accounts', 'youthsetup', 'startyear'].map((t) => [`admin-${t}`, async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, `switchAdminTab('${t}')`); }]),
   ['admin-leaders', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); }],
   ['admin-leader-sheet', async (p) => { await ev(p, "go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('loginActivity')"); await p.waitForTimeout(1200); await ev(p, "_laLeadOpen((_laLead.leaders.find((r) => r.alerts === 'blocked') || _laLead.leaders[0]).id)"); }],
@@ -283,11 +289,12 @@ async function runWidth(browser, w, which) {
   try {
     await login(page);
     for (const [screen, fn] of LOGIN === 'quad' ? PIN_SCREENS : SCREENS) {
-      if (which && !which.includes(screen)) continue;
+      if ((which && !which.includes(screen)) || (LOGIN === 'qo' && QO_SKIP.test(screen))) continue;
       await wrap(`${screen}/${w}`, async () => {
-        await page.evaluate(() => { try { closeModal(); } catch {} });
+        // Y42: close the last sheet and drop any unsaved Youth Setup draft, or "Discard changes?" covers the later pictures.
+        await page.evaluate(() => { try { closeModal(); _setupDraft = null; _setupClean = null; } catch {} });
         await fn(page); await page.waitForTimeout(1500);
-        await page.evaluate(() => document.querySelectorAll('details.stu-sec').forEach((d) => { d.open = true; })); // Health folds Stable
+        await page.evaluate(() => document.querySelectorAll('details.stu-sec, details#stu-notseen').forEach((d) => { d.open = true; })); // Health folds Stable; out of term every row is under Not seen
         await shot(page, screen, w, screen);
       });
     }
