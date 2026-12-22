@@ -5,6 +5,7 @@ export interface ReconcileItems {
   unmatched: string[];
   lifegroups: { groupId: string; date: string; personIds: string[] }[];
   noId: string[];                       // lifegroup ids
+  absent?: string[];                    // Elvanto group ids; missing on runs stored before the January 2027 round
   members: { groupId: string; personId: string; op: 'add' | 'remove' }[];
 }
 export interface ReconcileRun { id: string; ranAt: string; importId: string | null; ok: boolean; checks: ReconcileChecks; items: ReconcileItems }
