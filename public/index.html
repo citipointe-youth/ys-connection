@@ -19086,14 +19086,14 @@ async function busMap() {
   const el = document.getElementById('bus-map'); if (!el) return;
   el.outerHTML = u ? `<img class="an-map" src="${esc(u)}" alt="Map of tonight's cars">` : `<div class="an-map an-map-empty">${esc(msg)}</div>`;
 }
-// BB-10: "+ car". Name, Seats for students, Last stop (optional), Leader. Two calls in order: the car (POST /bus/vehicles), then its leader
+// BB-10: "+ car". Name, Total seats (Y9), Last stop (optional), Leader. Two calls in order: the car (POST /bus/vehicles), then its leader
 // (PATCH /bus/run/vehicles/:id). If the second fails the car stays and the sheet offers Retry on the leader only.
 function busCarSheet() {
   const leaders = ((BUS.view && BUS.view.leaders) || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const opt = (l) => `<option value="${esc(l.id)}">${esc(l.name)}${l.gender === 'female' ? ' · female' : l.gender === 'male' ? ' · male' : ''}</option>`;
   modal(`<div class="mo-title">Add a car</div>
     <div class="fg"><label class="fl" for="ac-name">Name</label><input class="fi" id="ac-name" autocomplete="off"></div>
-    <div class="fg"><label class="fl" for="ac-seats">Seats for students</label><input class="fi" id="ac-seats" type="number" min="1" max="60" value="4"></div>
+    <div class="fg"><label class="fl" for="ac-seats">Total seats, leaders included</label><input class="fi" id="ac-seats" type="number" min="1" max="60" value="5"></div>
     <div class="fg"><label class="fl" for="ac-last">Last stop (optional)</label>${_busAcField('ac-last', '', null, 'Street address, suburb')}</div>
     <div class="fg"><label class="fl" for="ac-leader">Leader</label><select class="fs" id="ac-leader"><option value="">No leader yet</option>${leaders.map(opt).join('')}</select></div>
     <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
@@ -19587,7 +19587,7 @@ function busEditVehicle(vehicleId) {
   }).join('');
   modal(`<div class="mo-title">Edit ${esc(rv.name)}</div>
     <div class="fg"><label class="fl" for="ve-name">Name</label><input class="fi" id="ve-name" value="${esc(rv.name)}"></div>
-    <div class="fg"><label class="fl" for="ve-seats">Seats for students</label><input class="fi" id="ve-seats" type="number" min="1" max="60" value="${esc(String(rv.seats))}"></div>
+    <div class="fg"><label class="fl" for="ve-seats">Total seats, leaders included</label><input class="fi" id="ve-seats" type="number" min="1" max="60" value="${esc(String(rv.seats))}"></div>
     ${_busEndsAtField('ve', rv.endsAt, rv.endsAddress, undefined, rv.endsPlaceId, false, rv.endsAt === 'address' && !rv.endsPlaceId)}
     <div class="fg"><div class="fl">Leaders</div>
       <div class="sbar"><span class="si">${icS('search')}</span><input type="search" placeholder="Search leaders" aria-label="Search leaders" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_busFilterChecks('ve-leaders', this.value)"></div>
@@ -19785,6 +19785,12 @@ async function _busAddrConfirm(who, name, onSaved) {
           : API.post('/bus/riders?' + _busQs(), { ...(who.studentId ? { studentId: who.studentId } : { guestId: who.guestId }), ...addr });
         let res;
         try { res = await busy(btn, () => send().catch((e) => (e && e.status === 409 ? new Promise((x) => setTimeout(x, 5000)).then(send) : Promise.reject(e))), { done: null }); } catch (e) { return; } // busy drew the error line
+        if (res && res.kept) { // Y21: tonight's row was not touched, so neither the added toast nor its Undo
+          if (_stillSheet(hs)) closeModal();
+          toast(S.user && !['checkin', 'leader'].includes(S.user.role) ? `Already on tonight's list. To change tonight's stop, search ${String(nm).split(' ')[0]} on the Board.`
+            : "Already on tonight's list. Tell a Drop Home leader to change tonight's stop.", 9000);
+          return;
+        }
         let out = { placed: res && res.placed, carName: res && res.carName };
         if (!who.personId) { // a Board add: the rider row names the car after the re-read
           await busRefresh();

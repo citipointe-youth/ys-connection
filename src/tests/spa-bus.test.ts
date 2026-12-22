@@ -1647,7 +1647,7 @@ describe('Add a car, edit sheet, More menu, Cars tonight (BB-9, BB-10, BB-14, BB
   it('Add a car sheet: the four fields with the exact words; leaders carry their gender; names are escaped', () => {
     const f = mk(); f.busCarSheet();
     const h = f.__s().modal[0];
-    for (const w of ['Add a car', 'Name', 'Seats for students', 'Last stop (optional)', 'Leader', 'No leader yet', 'Sample Tran · female', 'No Gender<']) expect(h, w).toContain(w);
+    for (const w of ['Add a car', 'Name', 'Total seats, leaders included', 'id="ac-seats" type="number" min="1" max="60" value="5"', 'Last stop (optional)', 'Leader', 'No leader yet', 'Sample Tran · female', 'No Gender<']) expect(h, w).toContain(w);
     expect(h).toContain('Sam O&#39;Neil &lt;b&gt; · male'); expect(h).not.toContain('<b>');
     expect(h).not.toMatch(/Charter|plate|Plate/);
   });
@@ -2266,5 +2266,44 @@ describe('Y18 change car (busSwapCar)', () => {
     const b = mk({ cars: [car('rv1', ['me']), car('rv2', [], { running: false })] }); await b.busSwapCar('rv2');
     expect(b.__s().writes).toEqual([]); expect(b.__s().toasts).toEqual(['That car is off for tonight']);
     expect(b.__s().swapping).toBe(false);
+  });
+});
+
+// Y21: the server kept tonight's row; say so, and never claim the student was added.
+describe('Y21 the address was kept', () => {
+  const mk = (role: string, kept: boolean) => loadFns(['_busAddrConfirm', 'esc'],
+    `const BUS = { ac: {}, acHits: {}, addrC: null, addrOpening: false }; const S = { user: { role: '${role}' } }; let __toasts = [], __closed = 0, __saved = 0;
+     const API = { post: async () => ({ ok: true, placed: 'car', carName: 'Frogs Van'${kept ? ', kept: true' : ''} }) };
+     async function _busGet() { return { name: 'Zara K', address: { id: 'a1', label: '', address: '1 Sample St' } }; }
+     function _busQs() { return 'now=N'; } function _busBlockWrite() { return false; } function _busAcField() { return ''; } function _busReadAddress() { return { addressId: 'a1' }; }
+     function busy(btn, work) { return Promise.resolve().then(work); } async function busRefresh() {} function _lkDoorRefocus() {}
+     function _here() { return {}; } function _still() { return true; } function _stillSheet() { return true; }
+     function modal() {} function closeModal() { __closed++; } function toast(m, o) { __toasts.push([m, o]); } function toastErr() {}
+     function __onSaved() { __saved++; } function __s() { return { toasts: __toasts, closed: __closed, saved: __saved, BUS }; }`, ['_busAddrConfirm', '__s', '__onSaved']);
+  const go = async (role: string, kept: boolean, name = 'Zara K', withSaved = true) => {
+    const f = mk(role, kept); await f._busAddrConfirm({ personId: 'p1' }, name, withSaved ? f.__onSaved : undefined);
+    await f.__s().BUS.addrC.go({ getAttribute: () => null }); return f.__s();
+  };
+  it('a login with the Board is told to search the first name there, for 9 s; no added toast, the sheet closes', async () => {
+    for (const role of ['quad', 'oversight', 'admin']) {
+      const s = await go(role, true);
+      expect(s.toasts, role).toEqual([["Already on tonight's list. To change tonight's stop, search Zara on the Board.", 9000]]);
+      expect([s.closed, s.saved], role).toEqual([1, 0]);
+    }
+    expect((await go('admin', true, "D'Arcy W", false)).toasts[0]![0]).toContain("search D'Arcy on the Board.");
+  });
+  it('the door and Student leader logins have no Board: tell a Drop Home leader', async () => {
+    for (const role of ['checkin', 'leader']) {
+      expect((await go(role, true)).toasts, role).toEqual([["Already on tonight's list. Tell a Drop Home leader to change tonight's stop.", 9000]]);
+    }
+  });
+  it('without kept nothing changes', async () => {
+    const s = await go('admin', false); expect([s.toasts, s.saved, s.closed]).toEqual([[], 1, 1]);
+    expect((await go('admin', false, 'Zara K', false)).toasts[0]![0]).toBe('Zara K added · Frogs Van');
+  });
+  it('Y9: no screen says Seats for students; Edit car has the total label and the stored number', () => {
+    const html = loadIndexHtml();
+    expect(html).not.toContain('Seats for students');
+    expect(html).toContain('<label class="fl" for="ve-seats">Total seats, leaders included</label><input class="fi" id="ve-seats" type="number" min="1" max="60" value="${esc(String(rv.seats))}">');
   });
 });
