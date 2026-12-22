@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { typedName } from '../core/validation/text';
 import { generateId } from '../utils/id';
+import { invalidateOverviewCache } from './overview.service';
 import { assertCan, cohortScoped, isQuadOversight, canAccessGrade, canSetViewGrades, quadGenderOf, quadGradesOf, leaderInScope, assertLeaderInScope } from './access-control';
 import type { ILeaderRepository, ISettingsRepository } from '../repositories/interfaces/entity-repositories';
 import { MINISTRY_CONFIG_DEFAULTS, gradeRange, assertGradesInRange } from '../core/ministry-config';
@@ -173,7 +174,9 @@ export function makeLeaderService(repo: ILeaderRepository, settings?: ISettingsR
         smsTemplate: patch.smsTemplate !== undefined ? patch.smsTemplate : existing.smsTemplate,
         updatedAt: new Date().toISOString(),
       };
-      return repo.save(updated);
+      const saved = await repo.save(updated);
+      invalidateOverviewCache(); // Y3: active decides who counts as connected
+      return saved;
     },
 
     async remove(actor, id) {

@@ -53,7 +53,8 @@ export interface ExportRow {
 export interface ConnectionService {
   listByStudent(actor: Actor, studentId: string): Promise<ConnectionWithNames[]>;
   listByLeader(actor: Actor, leaderId: string): Promise<ConnectionWithNames[]>;
-  listAll(actor: Actor, opts?: { crossGrade?: boolean }): Promise<ConnectionWithNames[]>;
+  /** leaderActive false = the leader is inactive or gone: the row stays, but counts as no connection (Y3). */
+  listAll(actor: Actor, opts?: { crossGrade?: boolean }): Promise<(ConnectionWithNames & { leaderActive: boolean })[]>;
   assign(actor: Actor, input: unknown): Promise<Connection>;
   unassign(actor: Actor, studentId: string, leaderId: string): Promise<void>;
   leaderSummary(actor: Actor, leaderId: string): Promise<{ students: (ReturnType<typeof summariseStudent> & { dnc: boolean })[]; leader: { id: string; fullName: string } }>;
@@ -188,7 +189,8 @@ export function makeConnectionService(
         }
         return true;
       });
-      return enrichWith(filtered, studentsById, leadersById);
+      return enrichWith(filtered, studentsById, leadersById)
+        .map((c) => ({ ...c, leaderActive: leadersById.get(c.leaderId)?.active === true }));
     },
 
     async assign(actor, input) {
