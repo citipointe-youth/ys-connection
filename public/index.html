@@ -12163,10 +12163,11 @@ async function _busSend(method, path, body, extra) {
   const go = (x) => { const url = path + '?' + _busQs(x); return method === 'POST' ? API.post(url, body || {}) : method === 'PATCH' ? API.patch(url, body || {}) : API.del(url); };
   let res;
   try { res = await go(extra); } catch (e) { res = await _busRoutingRetry(e, () => go(_busOverride(extra))); }
-  if (BUS.loading) await BUS.loading; // a poll already in flight began before this write: let it land, then read again
-  await busRefresh();
+  await _busReread();
   return res;
 }
+// A read that starts now: one already in flight began before the caller's write or tap, so let it land first.
+async function _busReread() { if (BUS.loading) await BUS.loading; await busRefresh(); }
 // T10: admin-only header line, amber from 80 %, red from 100 % of the free 1,000.
 function _busRoutingLine(g) {
   if (!g || typeof g.routingUsed !== 'number') return '';
@@ -18989,9 +18990,15 @@ function busNotComing(riderId, btn) {
     const name = _busShortName(r.name), was = r.runVehicleId || null, h = _here(), url = '/bus/riders/' + riderId;
     const send = () => _busSend('DELETE', url);
     try { await (btn ? busy(btn, send, { done: null }) : send()); }
-    catch (e) { if (_stillSheet(h)) closeModal(); toastErr(e.message); busRefresh(); return; }
+    catch (e) {
+      if (_stillSheet(h)) closeModal();
+      await _busReread();
+      // No reply is not a no: if the Board loads and the student is gone, it landed.
+      if (e.status || BUS.failed || BUS.view.riders.some((x) => x.id === riderId)) { toastErr(e.message); return; }
+    }
     _busClearRouteMin(was, was); if (_stillSheet(h)) closeModal();
-    showUndoToast(`${name} is not coming tonight`, () => _busSend('POST', url + '/move', { runVehicleId: was, restore: true }).catch((e) => { toastErr(e.message); busRefresh(); }));
+    showUndoToast(`${name} is not coming tonight`, () => _busSend('POST', url + '/move', { runVehicleId: was, restore: true })
+      .then((x) => { if (was && !x.runVehicleId) toast(`${name} needs a car`); }, (e) => { toastErr(e.message); return _busReread(); }));
   });
 }
 // BB-8: the sticky bar. N on Fill is the server's v.fillable (0 = disabled; always 0 on a past night).
@@ -19146,19 +19153,22 @@ async function busDriveCar(runVehicleId) {
   catch (e) { toastErr(e.message); }
 }
 // Y18: the car pills on My car. The Board is read again first, so a stale screen never writes an old leader list, fills a car
-// that went off, or moves a leader out of a car whose log was saved on another phone.
+// that went off, or moves a leader out of (or into) a car whose log is saved.
 async function busSwapCar(id) {
   const me = getMyLeaderId(), mine = (x) => (x.leaderIds || []).includes(me), car = (k) => BUS.view.vehicles.find((x) => x.id === k);
   if (!me || !car(id) || BUS.swapping) return;
   BUS.swapping = true; renderBus();
   try {
-    await busRefresh(); // busRefresh never throws: without a fresh Board, write nothing
+    await _busReread(); // never throws: without a fresh Board, write nothing
     if (BUS.failed) return;
     if (!car(id) || !car(id).running) { toast('That car is off for tonight'); return; }
     if (BUS.myCar && BUS.myCar.log && BUS.myCar.log.savedAt) { toast('The log for this car is saved, so the car cannot be changed here'); return; }
+    if (car(id).loggedAt && !mine(car(id))) { toast('The log for that car is saved, so its leaders cannot be changed here'); return; }
     // New car first: a failure between the two saves leaves the leader on both, never on none.
     if (!mine(car(id))) await _busSend('PATCH', '/bus/run/vehicles/' + id, { leaderIds: [...car(id).leaderIds, me] });
     if (BUS.failed) return;
+    // It went off, or another phone wrote over its leaders: stay on the old car.
+    if (!car(id) || !car(id).running || !mine(car(id))) { toast('Car not changed. Try again.'); return; }
     for (const x of BUS.view.vehicles.filter((y) => y.running && y.id !== id && mine(y)))
       await _busSend('PATCH', '/bus/run/vehicles/' + x.id, { leaderIds: car(x.id).leaderIds.filter((l) => l !== me) });
   } catch (e) { toastErr(e.message); }
@@ -19703,7 +19713,7 @@ function _busMyCarHtml() {
     : `<div class="gs-seg bus-cars" role="group" aria-label="Car">${(v.vehicles || []).filter((x) => x.running && x.kind !== 'bus').map((x) => `<button type="button" aria-pressed="${x.id === rv.id}"${off} onclick="busSwapCar('${esc(x.id)}')">${esc(x.name)}</button>`).join('')}</div>`;
   return `<div class="card">${head}
       <div class="card-sub">${esc((rv.leaderNames || []).join(', ') || 'No leader yet')}</div>${alerts}</div>
-    <button type="button" class="btn btn-primary btn-full" onclick="busLogNav(this, event)">${icS('map')} ${esc(saved ? 'Navigate · log saved ' + _busFmtTime(saved) : 'Log & navigate')}</button>${chunks}
+    <button type="button" class="btn btn-primary btn-full"${BUS.swapping ? ' disabled' : ''} onclick="busLogNav(this, event)">${icS('map')} ${esc(saved ? 'Navigate · log saved ' + _busFmtTime(saved) : 'Log & navigate')}</button>${chunks}
     <div class="card-title bus-sec" style="display:flex;align-items:center;justify-content:space-between;gap:8px">Stops
       ${stops.length > 1 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="busEditStops()">${icS('edit')} Edit stops</button>` : ''}</div>
     ${rows || '<div class="card-sub">No students in this car.</div>'}
