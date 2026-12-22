@@ -17,7 +17,7 @@ import type {
   LinkServiceRow, LogEvent, Match, MirrorKind, MirrorStateRow, NeedsAdminView, OutboxRow, Status,
 } from '../core/link-types';
 import { MATCHES } from '../core/link-types';
-import { liveHealth, newest } from './console-health';
+import { liveHealth, newest, staleLists } from './console-health';
 import { ACTION_TYPES, type ConsoleHealth, CONSENT_LOOKUP_KINDS, CONSENT_TYPES, type ConsentLookupKind, LINK_REV, MIRROR_KINDS, NOTE_FAILED_DETAIL, PAYLOAD_SCHEMAS, RECHECK_TYPES, Uuid, isDnc } from '../core/link-contract';
 import {
   AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError,
@@ -125,6 +125,8 @@ export interface LinkStatus {
   nextServiceAt?: string | null;
   /** Rev 32 (admin only): the newest console's health report (null = none yet, or its linkRev < 32) and its version tag. */
   health?: ConsoleHealth | null; consoleVersion?: string | null;
+  /** Y4 (admin only): the Elvanto lists over 12 h old while the console is up (console-health staleLists). */
+  staleLists?: { kind: MirrorKind; takenAt: string }[];
 }
 /** `isDefault`: the default service of its own day (spec §2.3; APP-43), so the report form needs no copy of the rule. */
 export interface ServiceView { serviceTimeId: string; serviceId: string; name: string; startsAt: string; ymd: string; isDefault: boolean }
@@ -1185,7 +1187,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       })) as LinkStatus['mirrors'];
       return { console, mirrors: m, consoleLinkRev: n?.linkRev ?? null, appLinkRev: LINK_REV,
         ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
-        ...(actor.role === 'admin' ? { health: liveHealth(n), consoleVersion: n?.consoleVersion ?? null } : {}),
+        ...(actor.role === 'admin' ? { health: liveHealth(n), consoleVersion: n?.consoleVersion ?? null, staleLists: staleLists(mirrors, mods, n, new Date(t)) } : {}),
         ...(services ? { nextServiceAt: services.reduce<string | null>((a, s) => (Date.parse(s.startsAt) >= t && (!a || Date.parse(s.startsAt) < Date.parse(a)) ? s.startsAt : a), null) } : {}) };
     },
 

@@ -745,4 +745,25 @@ describe('rev 32: console-* health codes in sweepStale', () => {
     const { svc } = mk();
     expect(await codes(svc)).toEqual([]);
   });
+  it('Y4: old lists raise console-lists-stale with no health report, and a fresh list clears it', async () => {
+    const { link, svc } = mk();
+    await claim(link, CID, 32); // health: null
+    await link.replaceMirror('groups', [], { takenAt: ago(2 * DAY), consoleId: CID });
+    await svc.sweep();
+    expect(await codes(svc)).toMatchObject([{ code: 'console-lists-stale', category: 'link', route: 'console', tier: 'now', count: 1, line1: 'Elvanto lists are out of date',
+      line2: 'Restart the console on the church PC. Check its Elvanto login if this stays.' }]);
+    await link.replaceMirror('groups', [], { takenAt: ago(0), consoleId: CID });
+    expect(await codes(svc)).toEqual([]);
+  });
+  it('Y4: the sweep reads the module settings (an old services list counts only while a link screen is on)', async () => {
+    const { link, repo, clock } = mk();
+    await claim(link, CID, 32);
+    await link.replaceMirror('services', [], { takenAt: ago(2 * DAY), consoleId: CID });
+    const run = async (checkin: 'on' | 'off') => {
+      const settings = { getSettings: async () => ({ ministryConfig: { modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, checkin } } }) as never };
+      return codes(makeErrorLogService({ repo, link, settings, now: () => clock.now }));
+    };
+    expect(await run('off')).toEqual([]);
+    expect((await run('on')).map((r) => r.code)).toEqual(['console-lists-stale']);
+  });
 });

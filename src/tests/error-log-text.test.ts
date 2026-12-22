@@ -224,9 +224,9 @@ describe('error-log-text', () => {
 });
 
 describe('rev 32: console health codes', () => {
-  it('six entries: tiers now/now/now/later/later/now, fixed lines under 140 chars, CONSOLE_HEALTH_CODES lists them', () => {
-    expect(CONSOLE_HEALTH_CODES).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late']);
-    expect(CONSOLE_HEALTH_CODES.map((c) => TEXT[c]![0])).toEqual(['now', 'now', 'now', 'later', 'later', 'now']);
+  it('seven entries: tiers now/now/now/later/later/now/now, fixed lines under 140 chars, CONSOLE_HEALTH_CODES lists them', () => {
+    expect(CONSOLE_HEALTH_CODES).toEqual(['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale']);
+    expect(CONSOLE_HEALTH_CODES.map((c) => TEXT[c]![0])).toEqual(['now', 'now', 'now', 'later', 'later', 'now', 'now']);
     for (const c of CONSOLE_HEALTH_CODES) {
       const t = textFor('link', c, 'console', null);
       expect(t.line1.length, c).toBeGreaterThan(0);

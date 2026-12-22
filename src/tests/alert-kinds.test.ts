@@ -135,6 +135,16 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
     expect((await kind().plan(ctxA())).items).toEqual([]);
     expect((await kind(cons(null)).plan(ctxA())).items).toEqual([]);
   });
+  it('Y4: old lists push once per streak, keyed on the oldest stale takenAt', async () => {
+    const m = (k: string, age: number) => ({ kind: k, takenAt: ago(age), rowCount: 5 });
+    const plan = async (mirrors: object[]) => (await makeHealthKind({ link: { listConsoles: async () => [cons(null)] as never, mirrorState: async () => mirrors as never } })
+      .plan({ ...ctxA(), modules: MINISTRY_CONFIG_DEFAULTS.modules })).items;
+    const key = `lists:${ago(2 * D)}`;
+    expect(await plan([m('roster', 2 * D)])).toEqual([{ key, leaderId: '', once: true, subs: [ADMIN],
+      payload: { title: 'Elvanto lists are out of date', body: 'Open Is it working?', tag: `health:${key}` } }]);
+    expect((await plan([m('groups', 13 * H), m('roster', 2 * D)])).map((i) => i.key)).toEqual([key]); // a second list goes stale later: the same key
+    expect(await plan([m('roster', H)])).toEqual([]);
+  });
   it('Review Focus 4: zero admins gives no items, so claimOnce burns no key', async () => {
     expect((await kind(cons({ mail: MAIL, lastFriday: FRI_FAIL })).plan(ctxA([]))).items).toEqual([]);
   });
