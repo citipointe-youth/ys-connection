@@ -85,10 +85,41 @@ async function seed() {
   const ro = await call('/link/admin/roster', 'GET', null, tok);
   const rows = Array.isArray(ro) ? ro : (ro && ro.rows) || [];
   console.log(`seed: ${HARD.length} hard students, roster matched ${rows.filter((x) => x.studentId).length}/${rows.length}`);
+  await seedBus(tok);
   await seedIdChecks(tok);
   await seedSignIns(tok);
   return Date.now();
 }
+// Drop home: three cars (one long name, to see the car pills wrap), each with a leader, and four seed students to move about
+// (not walk-ins: those would put a "New people" card on the other screens).
+let DRIVER;
+async function seedBus(tok) {
+  const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+  const q = `?now=${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  await call('/settings', 'PATCH', { ministryConfig: { busMinistry: { churchAddress: '1 Church Road, Sampleton QLD', churchPlaceId: 'shot-church' } } }, tok);
+  const cars = [];
+  for (const [i, name] of ['Blue car', 'Frogs Van', 'Featherstonehaugh-Codeman Van'].entries()) {
+    const leader = await call('/leaders', 'POST', { fullName: ['Sarah Codeman', 'James Sample', 'Priya Dummyton'][i], gender: i === 1 ? 'male' : 'female', grades: [9] }, tok);
+    const car = await call('/bus/vehicles' + q, 'POST', { name, plate: null, seats: 6, kind: 'car', endsAt: 'church', endsAddress: null, endsPlaceId: null, requestId: require('crypto').randomUUID() }, tok);
+    cars.push({ vehicleId: car.id, leaderId: leader.id });
+  }
+  const run = await call('/bus/run' + q, 'GET', null, tok);
+  for (const c of cars) {
+    c.id = ((run.vehicles || []).find((v) => v.vehicleId === c.vehicleId) || {}).id;
+    await call(`/bus/run/vehicles/${c.id}${q}`, 'PATCH', { leaderIds: [c.leaderId] }, tok);
+  }
+  DRIVER = cars[0].leaderId;
+  const riders = (await call('/students', 'GET', null, tok)).filter((s) => s.grade && s.gender === 'female' && !HARD.some((h) => h.id === s.id)).slice(0, 4);
+  if (riders.length < 4) console.warn(`seed: only ${riders.length} drop home riders`);
+  for (const [i, s] of riders.entries()) {
+    const r = await call('/bus/riders' + q, 'POST', { studentId: s.id, newAddress: { address: `${i + 3} Example Road, Sampleton QLD`, placeId: 'shot-' + i } }, tok);
+    await call(`/bus/riders/${r.id}/move${q}`, 'POST', { runVehicleId: cars[i < 3 ? 0 : 1].id }, tok);
+  }
+}
+// The Undo toast from bus-undo stays up while the mouse rests on it: tap it away before the next picture.
+const noToast = (p) => ev(p, "{ const t = document.getElementById('toast'); if (t) t.click(); }");
+const myCar = async (p) => { await noToast(p); await p.evaluate((id) => { localStorage.setItem('yap_leader_id', id); BUS.iamAsked = true; BUS.tab = 'mycar'; BUS.myCar = null; BUS.view = null; go('bus'); }, DRIVER); await p.waitForSelector('.bus-cars', { timeout: 10000 }); };
+const busTray = async (p) => { await ev(p, "BUS.iamAsked = true; BUS.tab = 'board'; BUS.view = null; go('bus')"); await p.locator('.bus-kchip[aria-label^="Move "]').first().click(); };
 // Login activity > Leaders: one phone per reason alerts are not on, plus a phone with nobody picked (no VAPID keys here, so never "on").
 async function seedSignIns(tok) {
   const kids = await call('/students', 'GET', null, tok), gradeOf = { g79: 9, b79: 9, g1012: 11, b1012: 11 };
@@ -217,6 +248,17 @@ const SCREENS = [
   // With nobody picked on the device, Bus opens "Who are you?" once over the Board: shot on its own, then the Board without it.
   ['bus-whoami', (p) => ev(p, "BUS.iamAsked = false; go('bus')")],
   ['bus', (p) => ev(p, "BUS.iamAsked = true; go('bus')")],
+  // Jan round (Y5, Y18, Y39, Y9, Y21). The logged car and the kept answer are set on this phone only: the server keeps no such state to undo.
+  ['bus-tray', busTray],
+  ['bus-undo', async (p) => { await busTray(p); await tapText(p, 'Not coming tonight'); await p.getByText('is not coming tonight').waitFor({ timeout: 10000 }); }],
+  ['mycar-pills', myCar],
+  ['mycar-logged', async (p) => { await myCar(p); await ev(p, "BUS.myCar.log = { savedAt: new Date().toISOString().slice(0, 11) + '21:31:00', note: '', stale: false }; renderBus()"); }],
+  ['bus-addcar', async (p) => { await noToast(p); await ev(p, "BUS.iamAsked = true; go('bus'); BUS.tab = 'board'; renderBus()"); await p.waitForTimeout(800); await ev(p, 'busCarSheet()'); }],
+  ['checkin-kept', async (p) => {
+    await p.route('**/bus/lift?**', (r) => r.fulfill({ json: r.request().method() === 'GET' ? { name: 'Zara K', address: { id: 'a1', label: 'Home', address: '4 Example Street, Sampleton QLD' } } : { ok: true, placed: 'car', kept: true } }));
+    try { await ev(p, "go('link-checkin')"); await p.waitForTimeout(800); await ev(p, "_busAddrConfirm({ personId: 'shot' }, 'Zara K')"); await tapText(p, 'Confirm'); await p.getByText("Already on tonight's list").waitFor({ timeout: 10000 }); }
+    finally { await p.unroute('**/bus/lift?**'); }
+  }],
   ['new-person', (p) => ev(p, 'nyOpen()')],
   ['audit', (p) => ev(p, "go('ca-week')")],
   ['checkin', (p) => ev(p, "go('link-checkin')")],
