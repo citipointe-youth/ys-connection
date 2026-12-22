@@ -20,7 +20,7 @@ export function deriveActorGender(user: User): 'male' | 'female' | null {
 // L1 (decision 10): a stored row whose role is no longer in USER_ROLES (a retired Grade login) answers as inactive.
 const usable = (u: User | null | undefined): u is User => !!u && u.status === 'active' && (USER_ROLES as readonly string[]).includes(u.role);
 
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours (longer on the service day: sessionEnd)
 // Admin account-preview tokens (see the `preview` param on issueTokenFor below)
 // get a much shorter TTL than a normal login. A preview is meant to be a quick
 // admin QA check, and every preview mints a full, real session token for the
@@ -53,7 +53,7 @@ function secretOrThrow(): string {
 
 // The signed token carries the actor as a hint and `pw`, a fingerprint of the password hash.
 // F5 (review 2026-10-16): resolveToken re-reads the account (per-instance cache 60 s), so a
-// deactivation, demotion or password reset bites within a minute, not at the 12 h expiry.
+// deactivation, demotion or password reset bites within a minute, not when the token ends.
 /** F5: a short fingerprint of the stored password hash, carried in the token so a password reset revokes it. */
 export function passwordFingerprint(hash: string | undefined | null): string {
   return hash ? createHash('sha256').update(hash).digest('hex').slice(0, 16) : '';
@@ -127,7 +127,7 @@ export interface AuthService {
   // the freshly-derived actor before signing (used by the admin account-
   // preview feature to force mustChangePassword:false on a minted token
   // without touching the target account's real DB state). `ttlMs` overrides
-  // the default 12h TTL (used by preview to mint a short-lived token — see
+  // the normal end, sessionEnd (used by preview to mint a short-lived token — see
   // PREVIEW_TOKEN_TTL_MS above).
   issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number): Promise<string | null>;
   /** Quad leader PIN: a second token for the same session (same account, same end) that also carries a fingerprint of the PIN hash.
@@ -172,7 +172,7 @@ export function makeAuthService(users: IUserRepository,
     pins?: Pick<IQuadPinRepository, 'find'> } = {}): AuthService {
   const now = opts.now ?? Date.now; // tests drive the clock; production is Date.now
   // F5 (review 2026-10-16): tokens stay stateless, but each request re-reads the account through a small per-instance
-  // cache, so a deactivation, demotion or password reset bites within USER_TTL instead of at the 12 h expiry.
+  // cache, so a deactivation, demotion or password reset bites within USER_TTL instead of when the token ends.
   const USER_TTL = opts.userTtlMs ?? 60_000;
   const recent = new Map<string, { user: User | null; at: number }>();
   async function currentUser(id: string, force = false): Promise<User | null> {
@@ -181,6 +181,16 @@ export function makeAuthService(users: IUserRepository,
     const user = (await users.findById(id)) ?? null;
     recent.set(id, { user, at: now() });
     return user;
+  }
+  // Y15: a normal session lasts 12 h, or to the next local midnight on the service day if that is later. Unreadable settings = 12 h.
+  async function sessionEnd(): Promise<number> {
+    const at = now(), plain = at + TOKEN_TTL_MS;
+    try {
+      const s = (await opts.settings?.getSettings())?.ministryConfig.structure;
+      if (!s) return plain;
+      const day = brisbaneToday(new Date(at), s.timeZone);
+      return weekdayOf(day) === s.serviceDayOfWeek ? Math.max(plain, instantOf(addDays(day, 1), '00:00', s.timeZone)) : plain;
+    } catch { return plain; }
   }
   return {
     async login(input: unknown) {
@@ -194,6 +204,7 @@ export function makeAuthService(users: IUserRepository,
 
       const valid = await verifyPassword(password, user.passwordHash);
       if (!valid) throw new UnauthorizedError(LOGIN_ERROR);
+      let expiresAt = await sessionEnd(); // before the re-read below, so the settings read never sits between it and the save
       // Re-read after the slow bcrypt check: a retire (Simple logins on, role off, lock) that
       // landed meanwhile must win. The full-row saves below would otherwise write 'active' back.
       const fresh = await users.findById(user.id);
@@ -204,7 +215,6 @@ export function makeAuthService(users: IUserRepository,
 
       // CI-A1/A2: the door login, only after the password is right (the wrong-password error stays uniform). No settings
       // wired = closed (fail closed). Checked before the login-history write, so a refused sign-in leaves no trace.
-      let expiresAt = now() + TOKEN_TTL_MS;
       if (isDoor(fresh)) {
         const structure = (await opts.settings?.getSettings())?.ministryConfig.structure;
         const win = structure ? checkinWindow(now(), structure) : null;
@@ -262,7 +272,8 @@ export function makeAuthService(users: IUserRepository,
       if (!usable(user)) return null;
       recent.delete(userId); // F5: as in login
       const actor = actorOverrides ? { ...toActor(user), ...actorOverrides } : toActor(user);
-      return signSession(actor, now() + (ttlMs ?? TOKEN_TTL_MS), passwordFingerprint(user.passwordHash));
+      const expiresAt = ttlMs !== undefined || isDoor(user) ? now() + (ttlMs ?? TOKEN_TTL_MS) : await sessionEnd();
+      return signSession(actor, expiresAt, passwordFingerprint(user.passwordHash));
     },
 
     pinToken(token: string, pinHash: string) {

@@ -492,6 +492,21 @@ export function graduations<S extends MatchStudent>(before: LinkRosterRow[], inc
   return [...out.values()];
 }
 
+/**
+ * Y7: the graduated students Elvanto shows in a grade again: matched (auto or manual) to an active `student` row that this
+ * push sent with a whole-number grade 6 to 12. The grade is read from the push, never from the stored row. autoMatch never
+ * offers a graduated student as a new match, so only the link from before counts: a released or ambiguous row brings nobody back.
+ */
+export function returns<S extends MatchStudent>(roster: LinkRosterRow[], incoming: GradeIn[], students: S[]): S[] {
+  if (gradeGlitch(incoming)) return [];
+  const byId = new Map(students.map((s) => [s.id, s]));
+  const grades = new Map(incoming.map((x) => [x.personId, x.grade]));
+  return roster.flatMap((r) => {
+    const s = matchedStudent(r, byId, new Map()), g = grades.get(r.personId);
+    return s?.graduatedAt && r.active && r.kind === 'student' && g != null && Number.isInteger(g) && g >= 6 && g <= 12 ? [s] : [];
+  });
+}
+
 /** Below this many active student rows the stored roster is not a real one (same floor as the D3 shrink guard). */
 export const OFF_ROSTER_MIN_ACTIVE = 20;
 

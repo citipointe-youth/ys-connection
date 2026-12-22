@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
  nameFold, serviceDay,   brisbaneToday, addDays, weekdayOf, brisbaneHHMM, pickList, defaultService, lastMeetingDate, meetsWeekday, meetsTime, rosterPersonMatcher, dedupeKey,
-  LINK_CUTOFF_DAYS, LEASE_LOST_MS, applyOutcome, autoMatch, effectiveCheckState, dobFixes, genderFixes, gradeFixes, graduations, gradeGlitch, peopleFlowName, peopleFlowNames, inQuietHours, isConsentStep, flowHold,
+  LINK_CUTOFF_DAYS, LEASE_LOST_MS, applyOutcome, autoMatch, effectiveCheckState, dobFixes, genderFixes, gradeFixes, graduations, returns, gradeGlitch, type MatchStudent, peopleFlowName, peopleFlowNames, inQuietHours, isConsentStep, flowHold,
 } from '../services/link-rules';
 import type { LinkServiceRow, OutboxRow, LinkRosterRow, ResultItem } from '../core/link-types';
 import { readLinkSyncToken } from '../config/env';
@@ -399,6 +399,38 @@ describe('graduations (r25: Elvanto blanks a Year 12 grade)', () => {
     const g = [{ ...stu('s1', 'Amy', 'Ng', 'female', 12), graduatedAt: '2026-01-01' }];
     expect(autoMatch([ros(1, 'Amy', 'Ng', 'female', { grade: null, studentId: 's1', match: 'auto' })], g)).toEqual([]);
     expect(autoMatch([ros(2, 'Amy', 'Ng', 'female', { grade: 7 })], g)).toEqual([]);
+  });
+});
+
+describe('returns (Y7: a graduated student back in a grade)', () => {
+  const grad = (id: string): MatchStudent => ({ ...stu(id, 'Amy', 'Ng', 'female', 12), graduatedAt: '2026-01-01' });
+  const row = (over: Partial<LinkRosterRow> = {}) => ros(1, 'Amy', 'Ng', 'female', { grade: 11, studentId: 's1', match: 'auto', ...over });
+  const rest = [{ personId: U(9), grade: 10 }, { personId: U(8), grade: 9 }];
+  const ids = (r: LinkRosterRow[], grade: number | null | undefined, st = [grad('s1')], more: { personId: string; grade: number | null }[] = rest) =>
+    returns(r, [{ personId: U(1), grade }, ...more], st).map((s) => s.id);
+  it('an active matched student row (auto or manual) pushed in grade 6 to 12 comes back', () => {
+    for (const g of [6, 11, 12]) expect(ids([row()], g)).toEqual(['s1']);
+    expect(ids([row({ match: 'manual' })], 11)).toEqual(['s1']);
+  });
+  it('not on a blank, missing or impossible grade, whatever the stored row says', () => {
+    for (const g of [null, undefined, 5, 13, 8.5]) expect([g, ids([row()], g)]).toEqual([g, []]);
+    expect(returns([row()], rest, [grad('s1')])).toEqual([]); // not in this push at all
+  });
+  it('not archived, not a leader or other row, not an unsettled match', () => {
+    expect(ids([row({ active: false })], 11)).toEqual([]);
+    for (const kind of ['leader', 'other'] as const) expect(ids([row({ kind })], 11)).toEqual([]);
+    for (const match of ['none', 'ignored', 'ambiguous'] as const) expect(ids([row({ match })], 11)).toEqual([]);
+    expect(ids([row({ match: 'ambiguous', studentId: null })], 11, [grad('s1'), grad('s2')])).toEqual([]);
+  });
+  it('two students of one name, one graduated: only the one the row is matched to counts', () => {
+    const two = [grad('s1'), { ...stu('s2', 'Amy', 'Ng', 'female', 11), graduatedAt: null }];
+    expect(ids([row({ studentId: 's2' })], 11, two)).toEqual([]);
+    expect(ids([row({ match: 'none', studentId: null })], 11, two)).toEqual([]);
+  });
+  it('nobody on a glitch push, and nobody who is not graduated', () => {
+    const blank = Array.from({ length: 5 }, (_, i) => ({ personId: U(i + 20), grade: null }));
+    expect(ids([row()], 11, [grad('s1')], blank)).toEqual([]);
+    expect(ids([row()], 11, [{ ...grad('s1'), graduatedAt: null }])).toEqual([]);
   });
 });
 
