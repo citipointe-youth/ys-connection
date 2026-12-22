@@ -214,6 +214,8 @@ export interface IBusRepository {
   listRunRiders(runId: string): Promise<BusRunRider[]>;
   getRunRider(id: string): Promise<BusRunRider | null>;
   saveRunRider(r: BusRunRider): Promise<BusRunRider>;
+  /** Y5: writes ONLY stop_order, and only while the row is still in that car and still riding (a re-order must not undo a change made during the solve). */
+  setStopOrder(riderId: string, runVehicleId: string, stopOrder: number): Promise<void>;
   deleteRunRider(id: string): Promise<void>;
   /** Batch reads for history (one query, not one per night). Empty ids → []. */
   listRunRidersOf(runIds: string[]): Promise<BusRunRider[]>;
