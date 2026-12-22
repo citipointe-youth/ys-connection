@@ -229,6 +229,47 @@ describe('Y4: the Elvanto lists row', () => {
   });
 });
 
+describe('Y25: students with no grade or gender', () => {
+  const s = (firstName: string, o: any = {}) => ({ firstName, lastName: 'Sample', grade: 9, gender: 'female', ...o });
+  async function load(students: any, leaders: any = [{ fullName: 'Lee Sample' }]) {
+    const E: any = { students, leaders, html: '' };
+    (globalThis as any).__ng = E;
+    const f = loadFns(['_ngLoad', '_stuListed', '_ngPaint', 'esc'], `var __E = globalThis.__ng; var _aw = { ng: 'before' }; function _awPaint() {}
+      const _ROLE_SUFFIX_RE = /\\(\\s*(?:assistant\\s+)?leaders?\\s*\\)/i;
+      const API = { get: async (p) => { const x = p === '/students' ? __E.students : __E.leaders; if (!x) throw new Error(p); return x; } };
+      var document = { getElementById: (id) => (id === 'aw-ng' ? __E : null) };`, ['_ngLoad', '_ngPaint', '_aw']);
+    await f._ngLoad();
+    f._ngPaint();
+    return { ng: f._aw.ng, html: E.innerHTML as string };
+  }
+  it('counts by the Students page rule, graduated left out', async () => {
+    const { ng } = await load([s('Ada'), s('Ruby', { grade: null }), s('Jay', { gender: null }), s('Gone', { grade: null, graduatedAt: '2026-01-01' }),
+      s('Lee', { grade: null }), s('Ari', { grade: null, lastName: 'Sample (Leader)' })]);
+    expect(ng.map((x: any) => x.firstName)).toEqual(['Ruby', 'Jay']);
+  });
+  it('a failed read leaves null', async () => {
+    expect((await load(null)).ng).toBeNull();
+    expect((await load([s('Ruby', { grade: null })], null)).ng).toBeNull();
+  });
+  it('the sheet: one row per student with the chips that apply, escaped', async () => {
+    const { html } = await load([s('Ruby', { grade: null }), s('Jay', { gender: null }), s('<b>', { grade: null, gender: null })]);
+    const chip = (t: string) => `<span class="chip c-neutral">${t}</span>`;
+    expect(html).toContain(`<div class="li"><div class="li-body">Ruby Sample</div>${chip('No grade')}</div>`);
+    expect(html).toContain(`<div class="li"><div class="li-body">Jay Sample</div>${chip('No gender')}</div>`);
+    expect(html).toContain(`<div class="li"><div class="li-body">&lt;b&gt; Sample</div>${chip('No grade')}${chip('No gender')}</div>`);
+  });
+  it('the row: amber, opens the sheet, one and many; none or unread gives no line', () => {
+    expect(rows(page({ ng: [{}] }), 'Needs you')).toEqual([{ dot: 'warn', label: '1 student has no grade or gender', state: '', click: "_awOpen('ng')" }]);
+    expect(rows(page({ ng: [{}, {}, {}] }), 'Needs you')[0]!.label).toBe('3 students have no grade or gender');
+    expect(headline(page({ ng: [{}, {}, {}] }))).toBe('1 problem');
+    for (const ng of [[], null]) expect(rows(page({ ng }), 'Needs you')[0]!.label).toBe('Nothing waiting');
+  });
+  it('the Is it working? tab loads them', () => {
+    expect(extractFn(src, 'renderAdminView')).toContain('_ngLoad()');
+    expect(extractFn(src, '_awOpen')).toContain("ng: ['No grade or gender', 'aw-ng']");
+  });
+});
+
 describe('Tonight and More', () => {
   const tn = { t: { checkins: { n: 5, problems: [{ name: 'Sample' }], more: 2 }, reports: { n: 2, problems: [] }, flows: { n: 1, problems: [] } }, np: { n: 2, names: ['Sample'] } };
   it('Tonight: four one-line rows; a kind with problems says N not in and opens them', () => {
@@ -291,10 +332,10 @@ describe('guards and wiring', () => {
       function esc(s) { return String(s); } function progBar() { return ''; } function modal() {} function _ahRows() { return { rows: [] }; }
       function _tonightHtml() { __c.push('tn'); return ''; } function _elPaint() { __c.push('log'); } function _usPaint() { __c.push('unsent'); }
       function _unmPaint() { __c.push('unm'); } function _ncPaint() { __c.push('nc'); } function _sysPaint() { __c.push('sys'); }
-      function _lkAdmStatusHtml(f) { __c.push('pc' + f); return ''; } function _lkAdmDraw() {}`.replace(/__c/g, 'globalThis.__awc'));
+      function _lkAdmStatusHtml(f) { __c.push('pc' + f); return ''; } function _lkAdmDraw() {} function _ngPaint() { __c.push('ng'); }`.replace(/__c/g, 'globalThis.__awc'));
     (globalThis as any).__awc = calls;
-    for (const k of ['log', 'unsent', 'unm', 'nc', 'sys', 'pc', 'tn']) g._awOpen(k);
-    expect(calls).toEqual(['log', 'unsent', 'unm', 'nc', 'sys', 'pctrue', 'tn']);
+    for (const k of ['log', 'unsent', 'unm', 'nc', 'sys', 'pc', 'tn', 'ng']) g._awOpen(k);
+    expect(calls).toEqual(['log', 'unsent', 'unm', 'nc', 'sys', 'pctrue', 'tn', 'ng']);
   });
   it("a health block with no member ({}) reads as no report, never All good", () => {
     expect(headline(page({ st: stOf({ health: {} }) }))).toBe("Can't tell yet. Waiting for the PC's first report.");
