@@ -37,7 +37,7 @@ describe('New youth SPA', () => {
     const m = nyMessage({ student: 'unconfirmed', parent: 'sent', dryRun: false });
     expect(m.tone).toBe('warn');
     expect(m.retryParent).toBe(false);
-    expect(m.lines[0]).toMatch(/Check the forms list in Elvanto/);
+    expect(m.lines[0]).toMatch(/Tell the admin before sending again/);
   });
   it('repeat and dry run say so', () => {
     expect(nyMessage({ student: 'sent', parent: 'sent', dryRun: false, repeat: true }).lines[0]).toMatch(/already sent/);
@@ -53,7 +53,7 @@ describe('New youth SPA', () => {
     for (const status of [502, 400, 404, 429]) {
       const r = nyErrorText(Object.assign(new Error('Bad Gateway'), { status }));
       expect(r.unsent).toBe(false);
-      expect(r.text).toMatch(/Check the forms list in Elvanto before sending again/);
+      expect(r.text).toMatch(/Tell the admin before sending again/);
       expect(r.text).not.toMatch(/Bad Gateway|try again/i);
     }
   });
@@ -64,7 +64,7 @@ describe('New youth SPA', () => {
     for (const e of [new Error("Can't reach the server"), Object.assign(new Error('Please try again'), { status: 503 }), Object.assign(new Error('x'), { status: 500 })]) {
       const r = nyErrorText(e);
       expect(r.unsent).toBe(false);
-      expect(r.text).toMatch(/Check the forms list in Elvanto before sending again/);
+      expect(r.text).toMatch(/Tell the admin before sending again/);
       expect(r.text).not.toMatch(/try again/i);
     }
   });
@@ -131,7 +131,7 @@ describe('nySend failure paths', () => {
     t.h.NY = fresh({ result: { student: 'sent', parent: 'failed', dryRun: false }, last: { ...t.body } });
     await t.h.nySend(null, ['parent']);
     expect(t.h.NY.unknown).toBe(true);
-    expect(t.last()).toMatch(/Check the forms list in Elvanto before sending again/);
+    expect(t.last()).toMatch(/Tell the admin before sending again/);
     expect(t.last()).not.toContain('id="ny-send"');
     expect(t.last()).not.toContain('Send the parent form again');
     expect(t.last()).not.toContain('nyBack()'); // the full form would send the student a second time
@@ -162,7 +162,7 @@ describe('nySend failure paths', () => {
     expect(t.h.NY.last).toEqual(t.body);
     expect(t.pages).toHaveLength(1);
     const out = t.last();
-    expect(out).toMatch(/Check the forms list in Elvanto before sending again/);
+    expect(out).toMatch(/Tell the admin before sending again/);
     expect(out).toContain('A T');
     expect(out).toContain('nyBack()');
     expect(out).toContain('Back to the form');
@@ -214,7 +214,7 @@ describe('leaving the screen mid-send (I2)', () => {
     d.res({ student: 'sent', parent: 'unconfirmed', dryRun: false });
     await sending;
     expect(t.pages).toHaveLength(0);
-    expect(t.toasts[0]![0]).toBe('Check Elvanto'); // L3 Y13 (WD-X3): two words, the page has the rest
+    expect(t.toasts[0]![0]).toBe('Tell the admin'); // L3 Y13 (WD-X3): two words, the page has the rest
   });
   it('an unknown-outcome failure after leaving still tells the host to check Elvanto, in a long toast', async () => {
     const d = deferred();
@@ -224,7 +224,7 @@ describe('leaving the screen mid-send (I2)', () => {
     d.rej(new Error("Can't reach the server"));
     await sending;
     expect(t.pages).toHaveLength(0);
-    expect(t.toasts[0]![0]).toMatch(/Check the forms list in Elvanto before sending again/);
+    expect(t.toasts[0]![0]).toMatch(/Tell the admin before sending again/);
     expect(t.toasts[0]![1]).toBeGreaterThanOrEqual(8000);
   });
   it('coming back to the screen mid-send shows a Sending page, not a blank form, and the reply then lands', async () => {

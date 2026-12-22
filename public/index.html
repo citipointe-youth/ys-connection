@@ -2792,7 +2792,7 @@ function _pinTok() {
   try { const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
 }
 function _pinSave(token) { try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
-// The server refused the PIN session `tok` (changed, reset, cleared or past 12 hours): ask again over the page, so nothing typed is lost.
+// The server refused the PIN session `tok` (changed, reset, cleared, or ended with the sign-in): ask again over the page, so nothing typed is lost.
 function _pinLost(tok) {
   if (!S.user || S.user.role !== 'quad' || _pinTok() !== tok) return; // a late reply to an older PIN session
   _pinSave(null);
@@ -5734,14 +5734,21 @@ async function renderHomeFollowup(fromCache) {
   // F-01: a saved "I am" now outside this login's leaders (403) shows the picker too. The saved id is kept;
   // the user's own pick goes through chooseHomeLeader -> _lkSwitchLeader (the guard).
   let data, out = false;
+  // Y11: a failed load says so in this block, with a way to try again.
+  const failed = () => { host.innerHTML = `<div class="sh" style="font-size:var(--f-13)">Follow Up</div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`; };
   if (mine) {
     try { data = await G(`/connections/leader/${mine}/followup`); }
-    catch (e) { if (e && e.status === 403 && !(S.user && S.user.role === 'leader')) out = true; else { host.innerHTML = ''; return; } }
+    catch (e) {
+      if (!(e && e.status === 403)) { failed(); return; }
+      if (S.user && S.user.role === 'leader') { host.innerHTML = ''; return; }
+      out = true;
+    }
   }
   // No identity yet → offer a picker built from the leaders in scope.
   if (!mine || out) {
     let leaders = [];
-    try { leaders = await G('/leaders?pick=1'); } catch {} // F-01: only this login's own leaders
+    try { leaders = await G('/leaders?pick=1'); } // F-01: only this login's own leaders
+    catch (e) { if (e && e.status === 403) host.innerHTML = ''; else failed(); return; }
     if (!leaders.length) { host.innerHTML = ''; return; }
     const opts = leaders.map(l => `<option value="${l.id}">${esc(l.fullName)}</option>`).join('');
     host.innerHTML = `<div class="sh" style="font-size:var(--f-13)">Follow Up ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</div>
@@ -5912,7 +5919,7 @@ async function submitAddLeader(btn) {
   return _once(btn, async () => { try {
     await API.post('/leaders', { fullName:name, gender, grades, requestId: _reqId(btn, [name, gender, grades]) });
     Cache.del('/leaders', '/connections', '/overview', '/link/admin/leaders-missing');
-    closeModal(); toast(_aS.gf.size || _aS.df.size || (_aS.lq && !name.toLowerCase().includes(_aS.lq)) ? 'Leader added. A filter may hide them: clear the filter or search to see them.' : 'Leader added'); await _loadMissingLeaders(); await renderConnect(); // step 7 AD-X4: the fold count is fresh
+    closeModal(); toast(_aS.gf.size || _aS.df.size || !_matchesQuery(name, _aS.lq) ? 'Leader added. A filter may hide them: clear the filter or search to see them.' : 'Leader added'); await _loadMissingLeaders(); await renderConnect(); // step 7 AD-X4: the fold count is fresh
   } catch (e) { errEl.innerHTML=`<div class="alert al-err">${esc(e.message)}</div>`; } });
 }
 
@@ -6157,8 +6164,15 @@ async function renderConnect() {
     if (!allFresh) _revalidateConnect();
     _loadPinSet().then((changed) => { if (changed && S.page === _pg) renderConnectView(); });
   } else {
+    CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Try again shows the loading screen, not the last failure
     setApp(shell(_skel('Connect')));
-    await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet()]);
+    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet()]); }
+    catch (e) {
+      if (S.page !== _pg) return;
+      CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Y11: this card, not the one setApp draws for a failed read (QA 22)
+      setApp(shell(`<div class="ph"><div class="ph-title">Connect</div></div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderConnect()">Try again</button></div>`));
+      return;
+    }
     if (S.page !== _pg) return;
   }
   renderConnectView();
@@ -6167,9 +6181,9 @@ async function renderConnect() {
 
 async function loadConnectData(G) {
   const [students, leaders, connectsRaw] = await Promise.all([
-    G('/students?crossGrade=1').catch(() => []),
-    G('/leaders').catch(() => []),
-    G('/connections?crossGrade=1').catch(() => []),
+    G('/students?crossGrade=1'),
+    G('/leaders'),
+    G('/connections?crossGrade=1'),
   ]);
   const allocs = {};
   for (const a of connectsRaw) { if (!allocs[a.studentId]) allocs[a.studentId]=[]; allocs[a.studentId].push(a.leaderId); }
@@ -6347,13 +6361,13 @@ function renderConnectView() {
 // T14: the one box also finds students. A student on a leader's card keeps that card, with the row highlighted and scrolled
 // into its window; an unconnected student opens the "Students not Connected" box, filtered to the match.
 // One rule for which leader cards a search keeps: the leader's name or one of their students matches (q is lower case).
-function _csLeaderShows(q, name, studentNames) { return !q || name.includes(q) || studentNames.some(n => n.includes(q)); }
+function _csLeaderShows(q, name, studentNames) { return _matchesQuery(name, q) || studentNames.some(n => _matchesQuery(n, q)); }
 function _csLeaderQ(v) {
   const q = _aS.lq = String(v || '').trim().toLowerCase();
   for (const c of document.querySelectorAll('.connect-leader')) {
     let first = null;
     for (const r of c.querySelectorAll('.connect-stud-row')) {
-      const hit = !!q && (r.dataset.name || '').includes(q);
+      const hit = !!_foldName(q) && _matchesQuery(r.dataset.name, q);
       r.classList.toggle('cs-hit', hit);
       if (hit && !first) first = r;
     }
@@ -6364,7 +6378,7 @@ function _csLeaderQ(v) {
   const ub = document.getElementById('connect-unalloc');
   if (ub) {
     let n = 0;
-    for (const r of ub.querySelectorAll('.cs-un-row')) { const hit = !q || (r.dataset.name || '').includes(q); r.style.display = hit ? '' : 'none'; if (hit && q) n++; }
+    for (const r of ub.querySelectorAll('.cs-un-row')) { const hit = _matchesQuery(r.dataset.name, q); r.style.display = hit ? '' : 'none'; if (hit && _foldName(q)) n++; }
     if (q && n) { ub.classList.add('open'); ub.dataset.auto = '1'; }
     else if (!q && ub.dataset.auto) { ub.classList.remove('open'); delete ub.dataset.auto; }
   }
@@ -6498,15 +6512,13 @@ function filterPicker() {
 
   const leaderGender = window._pickerGender || '';
   let list = pool;
-  if (q) {
+  if (_foldName(q)) {
     // Searching surfaces students across grades (and otherwise-hidden no-grade
     // ones), but stays WITHIN the leader's gender — a definite opposite-gender
     // student is never offered (unknown-gender youth can still be found).
-    const terms = q.split(/\s+/).filter(Boolean);
     list = pool.filter(s => {
       if (leaderGender && (s.gender === 'male' || s.gender === 'female') && s.gender !== leaderGender) return false;
-      const text = `${s.firstName} ${s.lastName} ${s.grade||''}`.toLowerCase();
-      return terms.every(t => text.includes(t));
+      return _matchesQuery(`${s.firstName} ${s.lastName} ${s.grade||''}`, q);
     });
   } else {
     // Default view: only the leader's own grade(s) + gender. Students with no
@@ -7070,9 +7082,9 @@ function _prayerFilterStudents() {
   const q = (document.getElementById('pr-student-q') || {}).value?.trim().toLowerCase() || '';
   const el = document.getElementById('pr-student-results');
   if (!el) return;
-  if (!q) { el.innerHTML = ''; return; }
+  if (!_foldName(q)) { el.innerHTML = ''; return; }
   const matches = (Cache.getStale('/students') || [])
-    .filter(s => `${s.firstName} ${s.lastName}`.toLowerCase().includes(q))
+    .filter(s => _matchesQuery(`${s.firstName} ${s.lastName}`, q))
     .slice(0, 8);
   el.innerHTML = matches.length
     ? matches.map(s => `<button type="button" onclick="_prayerPickStudent('${s.id}')" style="display:flex;justify-content:space-between;width:100%;text-align:left;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:var(--f-13)">
@@ -7332,11 +7344,12 @@ async function _stuUngrad(id) {
 // Names carrying a leader-role suffix in the attendance export — mirrors the
 // importer's LEADER_RE so "(Leader)" AND "(Assistant leader)" are both hidden.
 const _ROLE_SUFFIX_RE = /\(\s*(?:assistant\s+)?leaders?\s*\)/i;
+// Y8: the client copy of matchFold (services/link-rules.ts): accents, case, apostrophes, spaces, dots and hyphens do not count.
+function _foldName(s) { return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['\u2018\u2019\u201a\u201b\u2032\s.-]/g, ''); }
+// Every typed word is inside the folded name, in any order. A query that folds to nothing matches everyone.
 function _matchesQuery(name, q) {
-  const tokens = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (!tokens.length) return true;
-  const n = String(name || '').toLowerCase();
-  return tokens.every(t => n.includes(t));
+  const n = _foldName(name);
+  return String(q || '').split(/\s+/).map(_foldName).filter(Boolean).every(t => n.includes(t));
 }
 // Grade (the shared pick), gender chips and the name search, on any list.
 function _stuFilter(list) {
@@ -7449,7 +7462,10 @@ function renderStudentView() {
   // L4 T10: list and pane side by side from 1024 (.stu-two); the pane keeps its student across repaints of this page.
   if (_lastRenderedPage !== 'students') { _sS.sel = null; _sS.pane = null; }
   body = `<div class="stu-two"><div style="min-width:0">${body}</div><div class="stu-pane" id="stu-pane">${_sS.pane || '<div class="stu-pane-empty">Pick a student to see them here.</div>'}</div></div>`;
+  // Y17: a redraw while someone is typing keeps the focus and the caret.
+  const a = document.activeElement, keep = a && a.id === 'stu-search' ? [a.selectionStart, a.selectionEnd] : null;
   setApp(shell(body)); // FL-B4: a chip or grade tap never moves focus to the search field
+  if (keep) { const b = document.getElementById('stu-search'); if (b) { b.focus(); try { b.setSelectionRange(keep[0], keep[1]); } catch (e) {} } }
 }
 
 function toggleSF(type, val) { // gender only ('d'); grades go through the shared _gsBar
@@ -7488,7 +7504,7 @@ function sdEligibleLeaders() {
 function sdLeaderSearch(sid) {
   const q = ((document.getElementById('sd-lq') || {}).value || '').toLowerCase().trim();
   let list = sdEligibleLeaders();
-  if (q) list = list.filter(l => l.fullName.toLowerCase().includes(q));
+  if (q) list = list.filter(l => _matchesQuery(l.fullName, q));
   list = list.slice(0, 12);
   const el = document.getElementById('sd-llist'); if (!el) return;
   if (!list.length) {
@@ -9288,10 +9304,14 @@ async function usDelete(id) {
 // browser's own note (localStorage, per year); pressing a row's button never ticks it. Full Reset lives in Youth Setup,
 // Danger zone (doFullReset).
 function _soyRows() {
+  const pins = _modOn('idChecks') && _cohortModel() === 'grades-quads'; // Y6: quad PINs and ticks need ID checks and the four logins
   return [['grades', "Check each leader's grades", 'Open leaders', "go('leaders')"],
     ['left', 'Remove leaders who have left', 'Open leaders', "go('leaders')"],
     _cohortModel() === 'grades-quads' ? ['pw', 'Change the four Junior/Senior passwords', 'Change', 'showQuadPasswords()'] : null,
-    _modOn('idChecks') ? ['ic', 'ID checks due this term (Intentional Discipleship): <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null].filter(Boolean);
+    _modOn('idChecks') ? ['ic', 'ID checks due this term (Intentional Discipleship): <span id="soy-ic">-</span>', 'Open ID Checks', "go('idchecks')"] : null,
+    pins ? ['qpin', 'Set quad leader PINs and names', 'Open accounts', "switchAdminTab('accounts')"] : null,
+    pins ? ['qtick', 'Tick leaders nobody looks after', 'Assign leaders', "go('idcheck-grid')"] : null,
+    ['slead', 'Check Student leader accounts', 'Open accounts', "switchAdminTab('accounts')"]].filter(Boolean);
 }
 function _soyTicks(year) {
   try { const v = JSON.parse(localStorage.getItem('ysc.soy.' + year) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -9309,6 +9329,7 @@ function _startYearHtml() {
     ${rows.map(([id, label, btn, click]) => `<div class="soy-row"><label style="display:flex;align-items:center;gap:8px;flex:1">
       <input type="checkbox" ${ticks.includes(id) ? 'checked' : ''} onchange="_soyTick('${id}', this.checked)"><span>${label}</span></label>
       <button class="btn btn-secondary btn-sm" onclick="${click}">${esc(btn)}</button></div>`).join('')}
+    <p class="lk-sub">Keep last year's lifegroups active in Elvanto until Term 1 ends.</p>
     <p class="lk-sub">Ticks are kept on this phone.</p>
     ${_busOn() ? '<p class="lk-sub">Drop home consent resets on 1 January by itself.</p>' : ''}</div>`;
 }
@@ -11580,7 +11601,7 @@ function STG_SHORT(){return {0:'No data',1:'Interacted',2:L('service'),3:'Regula
 function plist(){
   const m=model();
   let list;
-  if(PF.q){const q=norm(PF.q);list=m.people.filter(p=>norm(p.name).includes(q));}
+  if(_foldName(PF.q)){list=m.people.filter(p=>_matchesQuery(p.name,PF.q));}
   else list=m.people.filter(p=>p.stage>0);
   if(PF.stage)list=list.filter(p=>p.stage===+PF.stage);
   if(PF.quad)list=list.filter(p=>PF.quad==='none'?!p.quad:p.quad===PF.quad);
@@ -12238,11 +12259,11 @@ function _nyMessageRaw(r) {
   if (r.result !== undefined && r.student === undefined) { // drop home consent form (one form, no parent step)
     const bl = [];
     if (r.repeat) bl.push('This was already sent a moment ago, so it was not sent again.');
-    bl.push(r.result === 'sent' ? 'Drop home consent form was sent.' : r.result === 'failed' ? "Drop home consent form wasn't accepted by Elvanto." : "Drop home consent form was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again.");
+    bl.push(r.result === 'sent' ? 'Drop home consent form was sent.' : r.result === 'failed' ? "Drop home consent form wasn't accepted by Elvanto." : "Drop home consent form was sent, but Elvanto didn't confirm it. Tell the admin before sending again.");
     if (r.queued) bl.push('Saved for the admin to resend.');
     return { tone: r.result === 'sent' ? 'good' : r.result === 'failed' ? 'bad' : 'warn', retryParent: false, lines: bl };
   }
-  const say = { sent: 'was sent.', failed: "wasn't accepted by Elvanto.", unconfirmed: "was sent, but Elvanto didn't confirm it. Check the forms list in Elvanto before sending again." };
+  const say = { sent: 'was sent.', failed: "wasn't accepted by Elvanto.", unconfirmed: "was sent, but Elvanto didn't confirm it. Tell the admin before sending again." };
   const lines = [];
   if (r.repeat) lines.push('This was already sent a moment ago, so it was not sent again.');
   if (r.student !== 'skipped') lines.push('Student form ' + say[r.student]);
@@ -12257,7 +12278,7 @@ function _nyMessageRaw(r) {
 // Vercel itself answers a bare 502 when a function dies, possibly after the student POST. Anything else may have landed in Elvanto.
 function _nyErrorText(e) {
   if (['BAD_REQUEST', 'MODULE_DISABLED', 'RATE_LIMITED', 'ELVANTO_UNREACHABLE', 'ELVANTO_FORM_CHANGED', 'ELVANTO_NOT_SET'].includes(e.code)) return { unsent: true, text: e.message };
-  return { unsent: false, text: "We don't know if the forms went in. Check the forms list in Elvanto before sending again." };
+  return { unsent: false, text: "We don't know if the forms went in. Tell the admin before sending again." };
 }
 // Date of birth (T11): typed as DD/MM/YYYY, slashes added as you type. The server still gets YYYY-MM-DD,
 // the same value the old date picker sent. Digits only are kept, so backspace works the normal way.
@@ -12405,7 +12426,7 @@ function renderNewYouth() {
   }
   const pendAt = pend ? new Date(pend.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
   setApp(shell(`<div class="ph w-form"><h1>New person</h1></div>
-    ${pend ? `<div class="card w-form"><p>A send at ${esc(pendAt)} didn't finish on this phone. Check Elvanto before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
+    ${pend ? `<div class="card w-form"><p>A send at ${esc(pendAt)} didn't finish on this phone. Tell the admin before sending again.</p><button type="button" class="btn btn-secondary btn-sm" onclick="_nyReqDismiss()">Dismiss</button></div>` : ''}
     ${NY.sibling ? `<div class="card w-form">Brother or sister of the last student. Only the student form will be sent: the parent form was sent with the last student.</div>` : ''}
     <form id="ny-form" style="max-width:680px;margin:0 auto" onsubmit="nySend(event)" oninput="_nyInput(event)" novalidate autocomplete="off">
     <div class="card lk-svc" id="ny-hostc">${_nyHostHtml()}</div>
@@ -12500,7 +12521,7 @@ async function nySend(ev, send) {
     mine.reqId = result && result.student === 'failed' ? req.id : null;
     if (typeof Cache !== 'undefined') Cache.del('/intake/new-people'); // CI-X1: the door re-reads "New tonight"
     if (here()) renderNewYouth();
-    else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Check Elvanto', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
+    else { const tn = _nyMessage(result).tone; toast(tn === 'good' ? 'Sent' : tn === 'bad' ? 'Not sent' : 'Tell the admin', { tone: tn === 'good' ? 'ok' : tn === 'bad' ? 'bad' : 'info', dur: 5000 }); } // L3 WD-X3: the host left the screen: two words, the page has the rest
   } catch (e) {
     mine.sending = false;
     if (e.status === 401 || _nyErrorText(e).unsent) rset(null); // refused before any POST: nothing to warn about
@@ -13452,7 +13473,7 @@ async function _lkLateSettle() {
   const say = [];
   if (failed.length) say.push(failed.join(', ') + ' could not be added to the group');
   if (slow.length) say.push(slow.join(', ') + (slow.length === 1 ? ' was' : ' were') + ' not added in time');
-  if (say.length) toast('Report sent without them: ' + say.join('; ') + '. Add them in Elvanto.', 7000);
+  if (say.length) toast('Report sent without them: ' + say.join('; ') + '. ' + _lkSay('Add them in Elvanto.', 'Tell the admin.'), 7000);
 }
 // The switch went Off (or to Admin only for this login) mid-night: stop retrying, keep the queue, say so, refresh the
 // settings and leave the link page (APP-17). The next tap or a later boot tries again.
@@ -13932,7 +13953,7 @@ function _lkDropHomeBtn() {
 }
 function _lkDropHomeList(q) {
   const d = LINK.people[LINK.svc], t = String(q || '').trim();
-  if (!d || !t) return '<p class="lk-hint">Type a name.</p>';
+  if (!d || !_foldName(t)) return '<p class="lk-hint">Type a name.</p>';
   const all = _lkMerge(d.people || [], _lkQGet(), LINK.svc).filter((p) => p.personId && !p.leader);
   const hits = _lkFilter(all, { search: t }).slice(0, 20);
   return hits.map((p) => `<div class="li lk-row" role="button" tabindex="0" onclick="_lkDropHome(${_icJs(p.personId)})"><span class="lk-chip">${p.grade != null ? esc(_gradeWord() + ' ' + p.grade) : '–'}</span><div class="lk-grow"><div class="lk-nm">${esc(p.name || 'Unknown person')}</div></div>${p.checkedIn ? '<span class="lk-d">Checked in</span>' : ''}</div>`).join('') || '<p class="lk-hint">Nobody here by that name.</p>';
@@ -14028,11 +14049,7 @@ function _lkSetSearch(v) {
 }
 // Search matches every typed word, in any order.
 function _lkFilter(list, q) {
-  const toks = String((q && q.search) || '').toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter((p) => {
-    const n = String(p.name || '').toLowerCase();
-    return toks.every((t) => n.indexOf(t) >= 0);
-  });
+  return list.filter((p) => _matchesQuery(p.name, q && q.search));
 }
 // CI-R5: newest check-in first by ActionView.at; a row without a time sorts after every row with one (stable, so the old order holds).
 function _doorAtCmp(a, b) {
@@ -14063,7 +14080,7 @@ function _lkLists() {
   const byNew = (a, b) => (seen[b.personId] - seen[a.personId]) || String(a.name || '').localeCompare(String(b.name || ''));
   // CI-R5: the door's list is newest first by the stored time (rows without one last), then this phone's order
   done.sort(_isDoor() ? (a, b) => _doorAtCmp(a, b) || byNew(a, b) : byNew);
-  return { due: String(LINK.q.search || '').trim() ? _lkFilter(all, LINK.q) : [], done };
+  return { due: _foldName(LINK.q.search) ? _lkFilter(all, LINK.q) : [], done };
 }
 // T7: matches while typing, then Checked in. R2-G6 (operator ruling): it starts closed with the 3 most recent rows and
 // a "Show all N" button; APP-74: no more than those 3 rows are built while closed. R2-G1 G0: the header says how fresh
@@ -14071,7 +14088,7 @@ function _lkLists() {
 function _lkListHtml() {
   const l = _lkLists();
   if (!l) return LINK.loadErr ? `<div class="card"><p>${esc(LINK.loadErr)}</p><button class="btn btn-secondary btn-sm" onclick="renderLinkCheckin()">Try again</button></div>` : progBar('Loading');
-  const typed = !!String(LINK.q.search || '').trim();
+  const typed = !!_foldName(LINK.q.search);
   const q = String(LINK.q.search || '').trim();
   const add = typed && _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb" onclick="_lkNyFromDoor()">${icS('plus')} ${esc(`Add '${q}' as a new person`)}</button>` : '';
   return `${l.due.map(_lkRowHtml).join('') || (typed ? '<p class="lk-hint">Nobody here by that name.</p>' + add : '<p class="lk-hint">Type a name to check someone in.</p>')}
@@ -14402,7 +14419,6 @@ function _lkIamPick(then) {
   return _sheetLoad('<div class="mo-title">Who are you?</div>', () => (LINK.ldrs ? Promise.resolve(body(LINK.ldrs)) : _lkLoadLeaders().then(body)), { onClose: () => { LINK.iamThen = null; } });
 }
 function _lkIamListHtml(q, ls) {
-  const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   // F-01 (FX3): a grade/quad login may pick only its own leaders: the server's /leaders?pick=1 list (leaderInScope),
   // loaded once per session into LINK.iamPick (undefined = not asked, null = loading, 'err' = failed, Set = loaded).
   // FAIL CLOSED: no names until the list is in; a failure shows a retry. Admin, oversight and junior leader: unchanged.
@@ -14416,10 +14432,10 @@ function _lkIamListHtml(q, ls) {
   if (scoped && LINK.iamPick === 'err') return `<p class="lk-sub">Couldn't load the names. <button type="button" class="btn btn-secondary btn-sm" onclick="_lkIamRetry()">Try again</button></p>`;
   if (scoped && !(LINK.iamPick instanceof Set)) return '<p class="lk-sub">Loading names…</p>';
   const xs = (ls || LINK.ldrs || []).filter((l) => l && l.active !== false && (!scoped || LINK.iamPick.has(l.id)))
-    .filter((l) => toks.every((t) => String(l.fullName || '').toLowerCase().indexOf(t) >= 0))
+    .filter((l) => _matchesQuery(l.fullName, q))
     .sort((a, b) => String(a.fullName || '').localeCompare(String(b.fullName || '')));
   return xs.length ? xs.map((l) => `<button type="button" class="lk-opt" onclick="_lkIamUse('${esc(l.id)}')"><span class="lk-opt-t">${esc(l.fullName)}</span></button>`).join('')
-    : `<p class="lk-sub">${toks.length ? 'No name matches.' : (S.user && S.user.role === 'admin' ? 'No leaders found. Add leaders in Setup.' : 'No leaders found. Ask your admin to add leaders.')}</p>`;
+    : `<p class="lk-sub">${_foldName(q) ? 'No name matches.' : (S.user && S.user.role === 'admin' ? 'No leaders found. Add leaders in Setup.' : 'No leaders found. Ask your admin to add leaders.')}</p>`;
 }
 function _lkIamFilter(v) { const el = document.getElementById('lk-iam-list'); if (el) el.innerHTML = _lkIamListHtml(v); }
 function _lkIamRetry() { LINK.iamPick = undefined; _lkIamFilter(LINK.iamQ || ''); }
@@ -15006,11 +15022,10 @@ function _lkYpSet(k, v) {
 }
 // Picker rows not excluded (in the group, or an add on the way), name words in any order, grade ('none' = no grade).
 function _lkYouthFilter(rows, q, grade, exclude, gender) {
-  const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   return (rows || []).filter((r) => !(exclude || {})[r.personId]
     && (!grade || (grade === 'none' ? r.grade == null : String(r.grade) === String(grade)))
     && (!gender || r.gender === gender)
-    && toks.every((t) => String(r.name || '').toLowerCase().indexOf(t) >= 0));
+    && _matchesQuery(r.name, q));
 }
 function _lkYpDraw() {
   const el = document.getElementById('lk-yp-list'), p = LINK.yp;
@@ -15156,10 +15171,9 @@ function _lkFqGet() {
   try { LINK.fq = sessionStorage.getItem('yap_lk_flowq') || ''; } catch (e) { LINK.fq = ''; }
   return LINK.fq;
 }
-// Every space-split term must be in the student + leader text (case-blind substring).
+// Every space-split term must be in the student's or the leader's folded name (never across the two).
 function _lkFqHit(r, q) {
-  const t = [r.name, _lkWho(r)].filter(Boolean).join(' ').toLowerCase();
-  return String(q || '').toLowerCase().split(/\s+/).filter(Boolean).every((w) => t.includes(w));
+  return String(q || '').split(/\s+/).every((t) => _matchesQuery(r.name, t) || _matchesQuery(_lkWho(r), t));
 }
 // Typing redraws only #lk-fbody (the list under the filter row), so the search box keeps focus and the phone keyboard.
 function _lkFqSet(v) {
@@ -15467,6 +15481,7 @@ function _lkHomeDraw() {
   _npNightDraw();
 }
 async function _lkHomeLgLoad() {
+  if (S.user && S.user.role === 'leader') return; // Y29: a Student leader never gets lifegroups, so do not ask
   if (!_linkOn('lifegroupReport') || !getMyLeaderId() || Date.now() - (LINK.hlgAt || 0) < 30000) return;
   LINK.hlgAt = Date.now();
   if (await _lkLoadGroups(true)) _lkHomeDraw();
@@ -17326,8 +17341,9 @@ function _hubModel(src, now, cut, st, fixes) {
 // Every query word in the name, any order. A consent form is one hit per child (_ikClSplit: "Jo & Bo Sample", "Jo Sample, Bo Sample").
 function _hubSearch(M, forms, q) {
   const ws = _hubFold(q).split(' ').filter(Boolean);
-  if (!ws.length) return null;
-  const hit = (n) => { const x = _hubFold(n); return ws.every((w) => x.includes(w)); };
+  const typed = ws.join(' '); // _hubFold dropped the commas
+  if (!_foldName(typed)) return null;
+  const hit = (n) => _matchesQuery(n, typed);
   const out = [];
   (forms || []).forEach((r, i) => {
     const one = _ikFormName(r.name), names = _ikClSplit(r.formName || one) || [one];
@@ -19544,8 +19560,7 @@ async function busArchiveVehicle(id) {
 }
 // Hide (never remove) rows whose name doesn't match, so checked state survives filtering.
 function _busFilterChecks(listId, q) {
-  q = q.trim().toLowerCase();
-  for (const row of document.querySelectorAll('#' + listId + ' .cbx-row')) row.style.display = row.dataset.name.includes(q) ? '' : 'none';
+  for (const row of document.querySelectorAll('#' + listId + ' .cbx-row')) row.style.display = _matchesQuery(row.dataset.name, q) ? '' : 'none';
 }
 
 
@@ -19816,11 +19831,7 @@ async function busOpenForms() {
 async function busLoadForms() {
   try { BUS.forms = await _busGet('/bus/consent/forms'); BUS.formsErr = ''; } catch (e) { BUS.formsErr = e.message || 'Could not load the forms.'; }
 }
-function _busFormHits(rows, q) {
-  const f = (s) => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const ws = f(q).split(/\s+/).filter(Boolean);
-  return (rows || []).filter((r) => ws.every((w) => f(r.name).includes(w)));
-}
+function _busFormHits(rows, q) { return (rows || []).filter((r) => _matchesQuery(r.name, q)); }
 function busFormsQ(v) { BUS.formsQ = v; const el = document.getElementById('bus-forms-list'); if (el) el.innerHTML = _busFormsListHtml(); }
 function _busFormsListHtml() {
   const rows = _busFormHits((BUS.forms && BUS.forms.rows) || [], BUS.formsQ || '');
@@ -20094,7 +20105,7 @@ async function _reauthGo() {
     const res = await API.post('/auth/login', { email: S.user.email, password: pw, ..._deviceSays() });
     API.setToken(res.token); S.user = res.user;
     S.reauth = false; document.getElementById('reauth').remove();
-    if (res.user.mustChangePassword) render(); else toast("You're signed in. Save again when ready.");
+    if (res.user.mustChangePassword) render(); else { toast("You're signed in. Save again when ready."); _lkFlush(); } // Y15: the waiting taps go now
   } catch (e) { btn.disabled = false; document.getElementById('ra-err').innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
 }
 function _reauthDrop() { S.reauth = false; document.getElementById('reauth').remove(); _handleAuthExpired(true); }

@@ -91,7 +91,7 @@ describe('C-B5 an unseen New person outcome survives reopening New person', () =
     t.S.page = 'home';
     t.h.nyOpen();
     expect(t.h.NY.unknown).toBe(true);
-    expect(t.last()).toMatch(/Check the forms list in Elvanto before sending again/);
+    expect(t.last()).toMatch(/Tell the admin before sending again/);
     t.S.page = 'home';
     t.h.nyOpen(); // now seen: a fresh form
     expect(t.h.NY.unknown).toBe(false);
@@ -163,7 +163,7 @@ describe('C-B9/D3 New person request id + unsent marker', () => {
   it('the form page warns about an unfinished send on this phone, with Dismiss', () => {
     const t = nyHarness(async () => ({}), { [KEY]: JSON.stringify({ id: 'x', first: 'Alex', h: 'h', at: Date.now() }) });
     t.h.renderNewYouth();
-    expect(t.last()).toMatch(/A send at .+ didn't finish on this phone\. Check Elvanto before sending again\./);
+    expect(t.last()).toMatch(/A send at .+ didn't finish on this phone\. Tell the admin before sending again\./);
     expect(t.last()).toContain('Dismiss');
     expect(extractFn(html, '_nyReqDismiss')).toContain('renderNewYouth');
   });

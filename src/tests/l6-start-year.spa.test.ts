@@ -19,7 +19,7 @@ describe('L6 Start of year', () => {
   it('the wizard is gone', () => {
     expect(HTML).not.toMatch(/renderNewYearWizard|wizStep|_wizStepCard|let _wiz /);
   });
-  it('all four rows with the words; 0 of 4 done', () => {
+  it('all seven rows with the words; 0 of 7 done', () => {
     const h = mk()._startYearHtml();
     expect(h).toContain('Start of year');
     expect(h).toContain('Elvanto moves students up a grade and graduates Year 12s by itself. These are the human jobs.');
@@ -27,7 +27,21 @@ describe('L6 Start of year', () => {
     expect(h).toContain('onclick="showQuadPasswords()"');
     expect(h).toContain("go('idchecks')");
     expect(h).toContain('Drop home consent resets on 1 January by itself.');
-    expect(h).toContain('0 of 4 done');
+    expect(h).toContain('0 of 7 done');
+  });
+  it('Y6: PINs and names, unlooked-after leaders and Student leaders come last, with their buttons', () => {
+    const f = mk(), rows = f._startYearHtml();
+    for (const [id, label, btn, click] of [['qpin', 'Set quad leader PINs and names', 'Open accounts', "switchAdminTab('accounts')"],
+      ['qtick', 'Tick leaders nobody looks after', 'Assign leaders', "go('idcheck-grid')"], ['slead', 'Check Student leader accounts', 'Open accounts', "switchAdminTab('accounts')"]]) {
+      expect(rows).toMatch(new RegExp(`_soyTick\\('${id}'[^]*?<span>${label}</span></label>\\s*<button class="btn btn-secondary btn-sm" onclick="${click!.replace(/[()]/g, '\\$&')}">${btn}</button>`));
+    }
+    expect([...rows.matchAll(/_soyTick\('(\w+)'/g)].map((m) => m[1]).slice(-3)).toEqual(['qpin', 'qtick', 'slead']);
+    expect(rows).toContain("<p class=\"lk-sub\">Keep last year's lifegroups active in Elvanto until Term 1 ends.</p>");
+    for (const off of [mk({ ic: false }), mk({ js: false })]) {
+      const h = off._startYearHtml();
+      expect(h).not.toContain('Set quad leader PINs'); expect(h).not.toContain('Tick leaders nobody');
+      expect(h).toContain('Check Student leader accounts');
+    }
   });
   it('L3-8 (C13): the help line, and the phrase Intentional Discipleship appears once on the whole page', () => {
     expect(mk()._startYearHtml()).toContain('Ticks are kept on this phone.');
@@ -47,8 +61,9 @@ describe('L6 Start of year', () => {
     expect(src).toContain("_icGet('/id-checks').then(");
     expect(src).toContain('_icDueText(d)');
   });
-  it('ID Checks off: three rows; Junior/Senior off: no passwords row', () => {
-    expect(mk({ ic: false })._startYearHtml()).toContain('0 of 3 done');
+  it('ID Checks off: four rows; Junior/Senior off: no passwords, PIN or tick row', () => {
+    expect(mk({ ic: false })._startYearHtml()).toContain('0 of 4 done');
+    expect(mk({ js: false })._startYearHtml()).toContain('0 of 4 done');
     expect(mk({ ic: false })._startYearHtml()).not.toContain('ID checks due');
     expect(mk({ js: false })._startYearHtml()).not.toContain('Junior/Senior passwords');
   });
@@ -56,10 +71,10 @@ describe('L6 Start of year', () => {
     const f = mk();
     f._soyTick('grades', true);
     expect(JSON.parse(f.__s['ysc.soy.2026'])).toEqual(['grades']);
-    expect(f._startYearHtml()).toContain('1 of 4 done');
+    expect(f._startYearHtml()).toContain('1 of 7 done'); // a tick saved earlier this year still shows
     const t = mk({ store: 'throw' });
     expect(() => t._soyTick('grades', true)).not.toThrow();
-    expect(t._startYearHtml()).toContain('0 of 4 done');
+    expect(t._startYearHtml()).toContain('0 of 7 done');
   });
   it('doFullReset asks for RESET and posts the wipe guard', () => {
     const d = extractFn(HTML, 'doFullReset') + extractFn(HTML, '_fullResetGo');

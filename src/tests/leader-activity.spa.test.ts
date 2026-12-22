@@ -31,3 +31,23 @@ describe('Leaders view', () => {
     expect(f._deviceSays()).toEqual({ deviceId: 'd', deviceLabel: 'iPhone', iam: 'L1', iamOf: 'u1', notif: 'none', home: false });
   });
 });
+
+describe('Y15 signing in again sends the waiting taps', () => {
+  const run = async (reply: 'ok' | 'bad' | 'mustChange') => {
+    const E = { flushed: 0, rendered: 0 };
+    (globalThis as any).__y15 = E;
+    const { _reauthGo } = loadFns(['_reauthGo'], `var __E = globalThis.__y15; var S = { user: { email: 'sample' }, reauth: true };
+      var els = { 'ra-pw': { value: 'x' }, 'ra-go': {}, 'reauth': { remove() {} }, 'ra-err': {} };
+      var document = { getElementById: (id) => els[id] };
+      var API = { post: async () => { if ('${reply}' === 'bad') throw new Error('no'); return { token: 't', user: { mustChangePassword: ${reply === 'mustChange'} } }; }, setToken() {} };
+      function _deviceSays() { return {}; } function toast() {} function render() { __E.rendered++; } function esc(s) { return s; }
+      function _lkFlush() { __E.flushed++; }`);
+    await _reauthGo();
+    return E;
+  };
+  it('a good sign-in sends them once', async () => { expect((await run('ok')).flushed).toBe(1); });
+  it('a refused one, or a forced password change, sends nothing', async () => {
+    expect((await run('bad')).flushed).toBe(0);
+    expect(await run('mustChange')).toEqual({ flushed: 0, rendered: 1 });
+  });
+});
