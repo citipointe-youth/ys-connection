@@ -12162,6 +12162,7 @@ async function _busSend(method, path, body, extra) {
   const go = (x) => { const url = path + '?' + _busQs(x); return method === 'POST' ? API.post(url, body || {}) : method === 'PATCH' ? API.patch(url, body || {}) : API.del(url); };
   let res;
   try { res = await go(extra); } catch (e) { res = await _busRoutingRetry(e, () => go(_busOverride(extra))); }
+  if (BUS.loading) await BUS.loading; // a poll already in flight began before this write: let it land, then read again
   await busRefresh();
   return res;
 }
@@ -18973,9 +18974,24 @@ function busChipTap(riderId) {
       <span class="li-body">${esc(x.name)}</span><span class="chip ${full ? 'c-neutral' : 'c-accent'}">${esc(tag)}</span></button>`;
   }).join('');
   const where = r.address ? ` (${esc(_busSuburb(r.address))})` : '';
+  const off = r.droppedAt ? '' : `<button type="button" class="li bus-move" onclick="busNotComing('${riderId}', this)"><span class="li-body">Not coming tonight</span></button>`;
   modal(`<div class="mo-title">Move ${esc(_busShortName(r.name))}${where} to:</div>${rows}
-    ${r.runVehicleId ? `<button type="button" class="li bus-move" onclick="busMove('${riderId}',null)"><span class="li-body">Needs a car</span></button>` : ''}
+    ${r.runVehicleId ? `<button type="button" class="li bus-move" onclick="busMove('${riderId}',null)"><span class="li-body">Needs a car</span></button>` : ''}${off}
     <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button></div>`);
+}
+// Y5: one tap in the move tray. Name and car are read before the DELETE (the rider is gone from the Board after it). Keyed by
+// rider, not button: a second DELETE would answer "Student not found" over the Undo toast. Undo = the restore move.
+function busNotComing(riderId, btn) {
+  const r = (BUS.view.riders || []).find((x) => x.id === riderId);
+  if (!r) return Promise.resolve();
+  return _once('nc:' + riderId, async () => {
+    const name = _busShortName(r.name), was = r.runVehicleId || null, h = _here(), url = '/bus/riders/' + riderId;
+    const send = () => _busSend('DELETE', url);
+    try { await (btn ? busy(btn, send, { done: null }) : send()); }
+    catch (e) { if (_stillSheet(h)) closeModal(); toastErr(e.message); busRefresh(); return; }
+    _busClearRouteMin(was, was); if (_stillSheet(h)) closeModal();
+    showUndoToast(`${name} is not coming tonight`, () => _busSend('POST', url + '/move', { runVehicleId: was, restore: true }).catch((e) => { toastErr(e.message); busRefresh(); }));
+  });
 }
 // BB-8: the sticky bar. N on Fill is the server's v.fillable (0 = disabled; always 0 on a past night).
 function _busBarHtml(v) {

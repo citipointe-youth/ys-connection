@@ -2110,3 +2110,75 @@ describe('T10 Map over the routing limit (thermo M1)', () => {
     expect(f.__out()).not.toContain('Map unavailable');
   });
 });
+
+// Y5: one row in the move tray takes a student off tonight; Undo is the restore move.
+describe('Y5 Not coming tonight', () => {
+  const view = (rider: Record<string, unknown> = {}, readOnly = false) => ({ run: { readOnly }, busCharter: false,
+    vehicles: [{ id: 'rv1', name: 'Frogs Van', running: true, kind: 'car', capacity: 6, colourIndex: 1 }],
+    riders: [{ id: 'r1', name: 'Sophia Codeman', runVehicleId: 'rv1', address: 'Mansfield', droppedAt: null, ...rider }] });
+  const mk = (o: { v?: unknown; fail?: Record<string, string>; moved?: boolean; btn?: boolean } = {}) => loadFns(['busChipTap', 'busNotComing', '_busClearRouteMin', '_once', '_busShortName', '_busSuburb', '_busCarColour', 'esc'],
+    `const BUS = { view: ${JSON.stringify(o.v || view())}, routeMin: {} }; const BUS_CAR_COLOURS = ['#000']; const _inFlight = new Set();
+     let __sent = [], __errs = [], __toast = null, __undo = null, __refresh = 0, __closed = 0, __modal = '', __busy = 0, __same = true; const __fail = ${JSON.stringify(o.fail || {})};
+     async function _busSend(m, p, b) { __sent.push([m, p, b]); if (__fail[m]) throw new Error(__fail[m]); if (m === 'DELETE') BUS.view.riders = []; return {}; }
+     async function busRefresh() { __refresh++; } function toastErr(m) { __errs.push(m); } function showUndoToast(m, f) { __toast = m; __undo = f; }
+     function modal(h) { __modal = h; } function closeModal() { __closed++; } function _here() { return {}; } function _stillSheet() { return __same; }
+     function busy(btn, work) { __busy++; return work(); }
+     function __set(v) { __same = v; } async function __runUndo() { await __undo(); }
+     function __s() { return { sent: __sent, errs: __errs, toast: __toast, undo: !!__undo, refresh: __refresh, closed: __closed, modal: __modal, busy: __busy }; }`,
+    ['busChipTap', 'busNotComing', '__s', '__set', '__runUndo']);
+
+  it('the tray row sits after Needs a car, above Cancel; none for a student marked home; no tray on a finished night', () => {
+    const f = mk(); f.busChipTap('r1'); const m = f.__s().modal;
+    expect(m).toContain("busNotComing('r1', this)");
+    expect(m.indexOf('Needs a car')).toBeLessThan(m.indexOf('Not coming tonight'));
+    expect(m.indexOf('Not coming tonight')).toBeLessThan(m.indexOf('Cancel'));
+    const home = mk({ v: view({ droppedAt: '2026-12-22T21:00:00' }) }); home.busChipTap('r1');
+    expect(home.__s().modal).toContain('Needs a car'); expect(home.__s().modal).not.toContain('Not coming tonight');
+    const done = mk({ v: view({}, true) }); done.busChipTap('r1'); expect(done.__s().modal).toBe('');
+  });
+  it('one tap: DELETE, the sheet closes, the toast offers Undo; Undo restores the car they had', async () => {
+    const f = mk(); await f.busNotComing('r1', { nodeType: 1 });
+    expect(f.__s().sent).toEqual([['DELETE', '/bus/riders/r1', undefined]]);
+    expect([f.__s().closed, f.__s().toast, f.__s().busy]).toEqual([1, 'Sophia C is not coming tonight', 1]);
+    await f.__runUndo();
+    expect(f.__s().sent[1]).toEqual(['POST', '/bus/riders/r1/move', { runVehicleId: 'rv1', restore: true }]);
+    const none = mk({ v: view({ runVehicleId: null }) }); await none.busNotComing('r1'); await none.__runUndo();
+    expect(none.__s().sent[1]![2]).toEqual({ runVehicleId: null, restore: true });
+  });
+  it('a double tap sends one DELETE', async () => {
+    const f = mk(); await Promise.all([f.busNotComing('r1'), f.busNotComing('r1')]);
+    expect(f.__s().sent).toHaveLength(1);
+  });
+  it('a refused DELETE shows the words, refreshes the Board and offers no Undo', async () => {
+    const f = mk({ fail: { DELETE: 'Already marked home' } }); await f.busNotComing('r1');
+    expect(f.__s().errs).toEqual(['Already marked home']);
+    expect([f.__s().refresh, f.__s().undo, f.__s().closed]).toEqual([1, false, 1]);
+  });
+  it('a refused Undo shows the words and refreshes', async () => {
+    const f = mk({ fail: { POST: 'This night is finished' } }); await f.busNotComing('r1'); await f.__runUndo();
+    expect(f.__s().errs).toEqual(['This night is finished']); expect(f.__s().refresh).toBe(1);
+  });
+  it('a slow reply never closes a sheet opened since', async () => {
+    const f = mk(); f.__set(false); await f.busNotComing('r1');
+    expect(f.__s().closed).toBe(0); expect(f.__s().toast).toBe('Sophia C is not coming tonight');
+  });
+});
+
+// A write must be followed by a read that began after it: joining a poll already in flight leaves the old screen up.
+describe('_busSend reads the Board again after the write, not from a poll already in flight', () => {
+  it('waits for the poll in flight, then loads again', async () => {
+    const f = loadFns(['_busSend', 'busRefresh', ...TRIP], `
+      const BUS = { view: null, loading: null, loadingAs: null, gen: 0 }; const S = { page: 'x', user: null };
+      let __server = 'old', __release; const __gate = new Promise((r) => { __release = r; });
+      let __first = true;
+      async function _busGet(p) { const seen = __server; if (p === '/bus/run') { if (__first) { __first = false; await __gate; } return { run: { id: 1, version: 1 }, seen }; } return {}; }
+      function getMyLeaderId() { return null; } function _modOn() { return false; } function toastErr() {}
+      const API = { del: async () => { __server = 'new'; setTimeout(__release, 0); } };
+      function _busQs() { return ''; } function _busRoutingRetry(e) { throw e; }
+      function __s() { return BUS.view.seen; }`, ['_busSend', 'busRefresh', '__s']);
+    const poll = f.busRefresh();
+    await f._busSend('DELETE', '/bus/riders/r1');
+    await poll;
+    expect(f.__s()).toBe('new');
+  });
+});
