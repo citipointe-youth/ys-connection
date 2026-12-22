@@ -7448,7 +7448,10 @@ function renderStudentView() {
   // L4 T10: list and pane side by side from 1024 (.stu-two); the pane keeps its student across repaints of this page.
   if (_lastRenderedPage !== 'students') { _sS.sel = null; _sS.pane = null; }
   body = `<div class="stu-two"><div style="min-width:0">${body}</div><div class="stu-pane" id="stu-pane">${_sS.pane || '<div class="stu-pane-empty">Pick a student to see them here.</div>'}</div></div>`;
+  // Y17: a redraw while someone is typing keeps the focus and the caret.
+  const a = document.activeElement, keep = a && a.id === 'stu-search' ? [a.selectionStart, a.selectionEnd] : null;
   setApp(shell(body)); // FL-B4: a chip or grade tap never moves focus to the search field
+  if (keep) { const b = document.getElementById('stu-search'); if (b) { b.focus(); try { b.setSelectionRange(keep[0], keep[1]); } catch (e) {} } }
 }
 
 function toggleSF(type, val) { // gender only ('d'); grades go through the shared _gsBar
@@ -15459,6 +15462,7 @@ function _lkHomeDraw() {
   _npNightDraw();
 }
 async function _lkHomeLgLoad() {
+  if (S.user && S.user.role === 'leader') return; // Y29: a Student leader never gets lifegroups, so do not ask
   if (!_linkOn('lifegroupReport') || !getMyLeaderId() || Date.now() - (LINK.hlgAt || 0) < 30000) return;
   LINK.hlgAt = Date.now();
   if (await _lkLoadGroups(true)) _lkHomeDraw();
@@ -20082,7 +20086,7 @@ async function _reauthGo() {
     const res = await API.post('/auth/login', { email: S.user.email, password: pw, ..._deviceSays() });
     API.setToken(res.token); S.user = res.user;
     S.reauth = false; document.getElementById('reauth').remove();
-    if (res.user.mustChangePassword) render(); else toast("You're signed in. Save again when ready.");
+    if (res.user.mustChangePassword) render(); else { toast("You're signed in. Save again when ready."); _lkFlush(); } // Y15: the waiting taps go now
   } catch (e) { btn.disabled = false; document.getElementById('ra-err').innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
 }
 function _reauthDrop() { S.reauth = false; document.getElementById('reauth').remove(); _handleAuthExpired(true); }
