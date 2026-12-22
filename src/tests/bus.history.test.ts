@@ -122,6 +122,16 @@ describe('Y5: take off tonight, and put back', () => {
       expect(await row(f, a.id)).toMatchObject({ notRiding: false, runVehicleId: null, stopOrder: null, pinned: false, snapPlaceId: 'fake:s1' });
     }
   });
+  it('pendingGuests reads only the nights an open walk-in can be on, never years of riders', async () => {
+    const f = await fixture();
+    await walkIn(f);
+    const old = (await f.bus.listRuns())[0]!;
+    await f.bus.insertRunIfAbsent({ ...old, id: 'old-run', serviceDate: '2024-02-02', createdAt: '2024-02-01T00:00:00.000Z' });
+    const read: string[][] = [], real = f.bus.listRunRidersOf.bind(f.bus);
+    f.bus.listRunRidersOf = async (ids) => { read.push(ids); return real(ids); };
+    await f.svc.pendingGuests(f.admin);
+    expect(read).toEqual([[old.id]]);
+  });
   it('restore twice changes nothing the second time', async () => {
     const f = await fixture();
     const c1 = await f.car('Van A', 8, ['L1']), c2 = await f.car('Van B', 8, ['L2']);

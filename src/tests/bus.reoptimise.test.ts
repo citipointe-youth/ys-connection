@@ -37,6 +37,25 @@ describe('re-optimise with dropped riders', () => {
     expect((await row(d.id)).stopOrder).toEqual(expect.any(Number));
   });
 
+  it('Y19: a home tick made while Generate is solving keeps the student in the car that took them', async () => {
+    const fake = new FakeRoutingProvider();
+    let during: (() => Promise<void>) | null = null;
+    const f = await busFixture({ routing: stubRouting({ solve: async (p, s) => {
+      const act = during; during = null;
+      const res = await fake.solve(p, s);
+      if (!act) return res;
+      await act();
+      return { skipped: [], routes: p.vehicles.map((_, v) => ({ ...res.routes[0]!, vehicle: v, stops: v === 1 ? p.stops.map((__, i) => i) : [] })) }; // all into Van B
+    } }) });
+    const c1 = await f.car('Van A', 8, ['L1']), c2 = await f.car('Van B', 8, ['L2']);
+    const a = await f.rider('s1'), b = await f.rider('s2');
+    for (const r of [a, b]) await f.svc.moveRider(f.admin, r.id, { runVehicleId: c1 });
+    during = async () => { await f.svc.setDropped(f.admin, a.id, { dropped: true }); };
+    await f.svc.generate(f.admin, { mode: 'all' });
+    expect((await f.bus.getRunRider(a.id))!.runVehicleId).toBe(c1);
+    expect((await f.bus.getRunRider(b.id))!.runVehicleId).toBe(c2);
+  });
+
   it('moveRider sequences the rest from the last drop-off, not the church, and reports reordered', async () => {
     const { provider, calls } = recordingRouting();
     const f = await busFixture({ routing: provider });

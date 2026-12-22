@@ -807,7 +807,10 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
   async function pendingGuestList(): Promise<PendingGuestView[]> {
     const [all, open] = [await students.findAll(), (await bus.listGuests()).filter((g) => !g.linkedStudentId && !g.dismissed)];
     // Y5: a walk-in whose rows are all "not riding" was taken off again: not a new person to link. No row at all still counts.
-    const rows = open.length ? await bus.listRunRidersOf((await bus.listRuns()).map((x) => x.id)) : [];
+    // Only the runs they can be on (one made at most 21 days before them: a night opens a week ahead and takes changes for 14 days):
+    // reading 3 years of riders would hold every Board load for seconds.
+    const from = open.length ? addDays(open.reduce((a, g) => (g.createdAt < a ? g.createdAt : a), open[0]!.createdAt).slice(0, 10), -30) : '';
+    const rows = open.length ? await bus.listRunRidersOf((await bus.listRuns()).filter((x) => x.createdAt >= from).map((x) => x.id)) : [];
     const seen = new Set(rows.map((r) => r.guestId)), rode = new Set(rows.filter((r) => !r.notRiding).map((r) => r.guestId));
     return open.filter((g) => !seen.has(g.id) || rode.has(g.id)).map((g) => {
       // Task 2 (owner): also suggest a student whose OWN mobile or parent phone matches the
@@ -1272,13 +1275,13 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         const rvs = await bus.listRunVehicles(run.id);
         const rv = rvs.find((x) => x.vehicleId === saved.id);
         if (rv && saved.archived) {
-          // L7 G2-9: a logged car stays on tonight's run with its riders; the archive takes effect from next week's run.
-          if (!rv.loggedAt) {
+          // L7 G2-9, Y19: a logged car, or one with a student marked home, stays on tonight's run with its riders; the archive takes effect from next week's run.
+          const inCar = (await bus.listRunRiders(run.id)).filter((x) => x.runVehicleId === rv.id);
+          if (!rv.loggedAt && !inCar.some((r) => r.droppedAt)) {
             // M2: unassign the car's riders explicitly rather than relying on the DB's FK
             // ON DELETE SET NULL on run_vehicle_id alone — that only nulls run_vehicle_id,
             // leaving stop_order/pinned stale (same pattern removeOwnCar already uses).
-            for (const r of (await bus.listRunRiders(run.id)).filter((x) => x.runVehicleId === rv.id))
-              await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
+            for (const r of inCar) await bus.saveRunRider({ ...r, runVehicleId: null, stopOrder: null, pinned: false });
             await bus.deleteRunVehicle(rv.id);
           }
         }
@@ -2068,7 +2071,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
         const placed = placementsFrom(result, prep.stopRiderIds, carIds);
         const before = new Map(prep.riders.map((r) => [r.id, r]));
         // saveRunRider is an upsert: only write riders that still exist and weren't moved while Google was solving.
-        const unchanged = (r: BusRunRider) => { const b0 = before.get(r.id); return !!b0 && b0.runVehicleId === r.runVehicleId && b0.pinned === r.pinned; };
+        const unchanged = (r: BusRunRider) => { const b0 = before.get(r.id); return !!b0 && b0.runVehicleId === r.runVehicleId && b0.pinned === r.pinned && b0.droppedAt === r.droppedAt; };
         const current = await ridingOf(run.id);
         await bus.setUndo(run.id, prep.riders.map((r) => ({ riderId: r.id, runVehicleId: r.runVehicleId, stopOrder: r.stopOrder, pinned: r.pinned })),
           new Date(Date.now() + UNDO_MS).toISOString());
