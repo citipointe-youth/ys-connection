@@ -18,7 +18,7 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read `docs/areas/spa-rules.md` before the first edit. You are the only builder in `public/index.html`. Run `node scripts/check-spa-syntax.js` after every edit of it.
 - No contractions inside single-quoted JS strings; `esc()` every piece of data; no bigger buttons; do not bump `ysc-vN` (the part 2 close step does).
-- Add any new helper to the NAMES list of each test that loads a function which now calls it.
+- Add `_gr` to the end of `PIN_FNS` in `src/tests/helpers/extract-fn.ts`, so every test that loads a function which calls it gets it.
 - Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 199e07ea -- public/index.html`.
 
 ## Review Focus
@@ -33,12 +33,12 @@
 
 ### Task 1: Y33
 
-**Files:** Modify `public/index.html` (lines near 3379, 4362, 5653, 11228, 12105, 15211, 18755, 18764, 18886, 19120, 19171, 19418), `src/services/dnc-alert.ts:28`. Tests: create `src/tests/jan-grade-words.spa.test.ts`; `dnc-alert.test.ts` (44, 46, 77, 82, 125 pin `(Yr 9)` with the default grade word: they become `(Gr 9)`).
+**Files:** Modify `public/index.html` (lines near 3379, 4362, 5653, 11228, 12105, 15211, 18755, 18764, 18886, 19120, 19171, 19418), `src/services/dnc-alert.ts:28`, `src/container.ts` (399). Tests: create `src/tests/jan-grade-words.spa.test.ts`; `dnc-alert.test.ts` (44, 46, 77, 82, 125 pin `(Yr 9)` with the default grade word: they become `(Gr 9)`).
 
 **Interfaces – Produces:** global `_gr(grade): string` → `Gr 8`, or `Yr 8` when `_gradeWord() === 'Year'`. The summary line at 3379 uses the same word through it.
 
 - [ ] **Step 1: failing tests**: `_gr(8)` in both locations; `_busGradeChip(8, 'female')` contains `>Gr 8<` and keeps `c-girl`; `_gsfx('male')` is ` Guys`; the source has none of the old forms: `expect(HTML).not.toMatch(/♂ Boys|'Boys'|>Y\$\{|\(Y\$\{|`Y\$\{|'Y' \+ g/)`; the push label reads `Zara (Gr 8)`, and `Zara (Yr 8)` with `gradeLabel: 'Year'`.
-- [ ] **Step 2:** fails. **Step 3: build.** Replace each place. `dncText(names, word = 'Gr')`; the alert kind passes `Yr` when `ctx.structure.gradeLabel` is `Year`, and any other caller (`grep -rn "dncText(" src`) gets the word from its own settings. Leave the readers near 14520 and in `src/core/types/enums.ts`.
+- [ ] **Step 2:** fails. **Step 3: build.** Replace each place. `dncText(names, word = 'Gr')`; the alert kind passes `Yr` when `ctx.structure.gradeLabel` is `Year`, and `makeDncFeedJob`, the other caller, has no settings today: give its deps `settings` (from `container.ts`) and read the same field. Leave the readers near 14520 and in `src/core/types/enums.ts`.
 - [ ] **Step 4:** `npx vitest run src/tests/jan-grade-words.spa.test.ts` and every test file that pinned the old text (`grep -rln "Y8\|Y9\|Y10\|Boys" src/tests` and check each hit) pass; tests about Elvanto group names are untouched. `grep -n "Boys" public/index.html src -r` shows only readers and comments.
 - [ ] **Step 5:** pictures at 390 of Board, Drop Home search, Flows, Home numbers, Connect: into `C:/dev/review-2026-12-22/shots/ys-p1`; layout check 0. **Step 6:** commit: `feat(words): Gr 8 and Guys everywhere (Y33)`.
 

@@ -10,12 +10,13 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\ys-c`, branch `jan/ys-c`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, standard. **Runs beside:** ys-a, ys-b, ys-d, ys-e, ys-s1 and any console lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\ys-c`, branch `jan/ys-c`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, standard. **Runs beside:** ys-a, ys-b, ys-d, ys-e and any console lane.
 
 ## Global Constraints
 
 - Read `C:\dev\review-2026-12-22\accept\RULES.md` first. It binds every task here (read-only Elvanto and production, no runner scripts, invented names, explicit-path commits, no push, targeted tests only, commit trailers).
 - Every commit message below ends with the two trailer lines in that file.
+- No docs step: lane ys-s2 writes your lines in `docs/areas/spa-ui.md`.
 - In `public/` touch only `sw.js` line `SHELL_WAIT_MS`. Do not raise `CACHE`: that is done once, at the close lane.
 
 ## Review Focus

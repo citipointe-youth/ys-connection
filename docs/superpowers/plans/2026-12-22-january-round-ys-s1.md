@@ -10,7 +10,7 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\ys-s1`, branch `jan/ys-s1`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, deep (whole-app search and Home). **Runs beside:** ys-a, ys-b, ys-c, ys-d, ys-e and any console lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\ys-s1`, branch `jan/ys-s1`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, deep (whole-app search and Home). **Runs beside:** ys-b, ys-c, ys-d, ys-e and any console lane. Starts after y42-shots and ys-a are merged.
 
 ## Global Constraints
 
@@ -18,9 +18,9 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read `docs/areas/spa-rules.md` before the first edit. You are the only builder in `public/index.html`. Run `node scripts/check-spa-syntax.js` after every edit of it.
 - No contractions inside single-quoted JS strings; `esc()` every piece of data; no bigger buttons, one line per row; do not bump `ysc-vN` (the close lane does).
-- Test files pull functions by name (`loadFns(NAMES, …)`): when a function starts to call a new helper, add the helper to the NAMES list of each test that loads it.
+- Test files pull functions by name (`loadFns(NAMES, …)`): when a function starts to call a new helper, add the helper's name to the end of `PIN_FNS` in `src/tests/helpers/extract-fn.ts` (callers first), and every test that loads the function gets it. You are the only lane in that file.
+- `src/tests/baseline-modules.spa.test.ts` compares the shape of Home, Bus and Setup exactly. If it goes red, regenerate with `UPDATE_BASELINE=1 npx vitest run src/tests/baseline-modules.spa.test.ts` only when the diff is a change you meant.
 - Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 199e07ea -- public/index.html`.
-- Leave the line `const EL_SETUP = …` (near 9084) alone: lane ys-a edits it.
 
 ## Review Focus
 
@@ -34,7 +34,7 @@
 
 ### Task 1: Y8 every name search folds
 
-**Files:** Modify `public/index.html`; Test: create `src/tests/jan-search.spa.test.ts`; NAMES lists in the tests that load `_matchesQuery`, `_lkFilter`, `_lkYouthFilter`, `_busFilterChecks` or `_csLeaderShows`.
+**Files:** Modify `public/index.html`; Test: create `src/tests/jan-search.spa.test.ts`; `src/tests/helpers/extract-fn.ts` (`'_matchesQuery', '_foldName'` at the end of `PIN_FNS`).
 
 **Interfaces – Produces:** global `_foldName(s): string`, the client copy of `matchFold` in `src/services/link-rules.ts`: NFKD, accents stripped, lower case, all `'`, `’`, spaces, dots and hyphens removed. `_matchesQuery(name, q)` keeps its signature.
 
@@ -51,8 +51,8 @@ it('the client folds as the server does', () => { for (const s of ["O'Brien", 'O
 
   Then one behaviour test for each search that has its own filter code, driving the real function: Check-in (`_lkFilter`), the "I am" list and `_lkYouthFilter`, Connect's leader rows (`_csLeaderShows`), Connect's "Add Students" (`filterPicker`), the prayer picker (`_prayerFilterStudents`), the leader search on a student (`sdLeaderSearch`), the car leader ticks (`_busFilterChecks`): `obrien` shows Sam O'Brien and hides Zoë Sample.
 - [ ] **Step 2:** `npx vitest run src/tests/jan-search.spa.test.ts` fails.
-- [ ] **Step 3: build.** `_matchesQuery` folds the name once and each whitespace token of `q`; empty folded tokens are dropped. Every search below calls `_matchesQuery` on the full name instead of its own `includes`: `_lkFilter` (14030), the "I am" list (14419), `_lkYouthFilter` (15007-15013), `_prayerFilterStudents` (7070), `filterPicker` (6490), `sdLeaderSearch` (7491), `_csLeaderShows` (6349) and the first draw and toast that use the same query (5915), `_busFilterChecks` (19547). Rows that carry the name in `data-name` (`cs-un-row` 6254, `connect-stud-row` 6304, `connect-leader` 6319, `cbx-row` 19495) keep the plain `esc()`d name there; the filter folds it. Then `grep -n "toLowerCase().includes" public/index.html`: list in the commit body any person search you left and why.
-- [ ] **Step 4:** passes, with the test files whose NAMES lists you changed. **Step 5:** commit: `feat(search): names are found without accents or apostrophes (Y8 screens)`.
+- [ ] **Step 3: build.** `_matchesQuery` folds the name once and each whitespace token of `q`; empty folded tokens are dropped. Every search below calls `_matchesQuery` on the text it matches today (`filterPicker` includes the grade: keep it) instead of its own `includes`: `_lkFilter` (14030), the "I am" list (14419), `_lkYouthFilter` (15007-15013), `_prayerFilterStudents` (7070), `filterPicker` (6490), `sdLeaderSearch` (7491), `_csLeaderShows` (6349), `_csLeaderQ` (6356 and 6367) and the first draw and toast that use the same query (5915), `_busFilterChecks` (19547). Rows that carry the name in `data-name` (`cs-un-row` 6254, `connect-stud-row` 6304, `connect-leader` 6319, `cbx-row` 19495) keep the plain `esc()`d name there; the filter folds it. Request drop home and the Consents list use `_lkFilter` and `_lkYouthFilter`, so they follow. `_busFormHits` (19819) strips accents already: call `_matchesQuery` there instead. Flows has its own compare in `_lkFqHit` (15160): the same change. The Consents hub (`_hubSearch`, 17327) folds with `_hubFold`: call `_matchesQuery` in its `hit`. Then `grep -n "toLowerCase().includes\|toLowerCase().indexOf" public/index.html`: list in the commit body any person search you left and why.
+- [ ] **Step 4:** passes, with every file from `grep -ln "_matchesQuery\|_lkFilter\|_lkYouthFilter\|_lkIamListHtml\|_csLeaderShows\|_csLeaderQ\|filterPicker\|sdLeaderSearch\|_busFilterChecks\|_busFormHits\|_lkFqHit\|_hubSearch" src/tests/*.ts`. **Step 5:** commit: `feat(search): names are found without accents or apostrophes (Y8 screens)`.
 
 ### Task 2: Y17 the Students search keeps the caret; Y29 and Y15 client lines
 
@@ -71,10 +71,10 @@ it('the client folds as the server does', () => { for (const s of ["O'Brien", 'O
 
 **Interfaces – Produces:** `loadConnectData(G)` rejects when a read fails; both callers handle it.
 
-- [ ] **Step 1: failing tests.** Home, for a 429 and a 500 on `/connections/leader/:id/followup` and on `/leaders?pick=1`: the block has the heading `Follow Up`, `Could not load.` and a `Try again` button that calls `renderHomeFollowup()`; a 403 still shows the name picker; an empty leaders list with status 200 still empties the block. Connect, one case per path in `CONNECT_PATHS` failing with 429: title `Connect`, the same card, button `renderConnect()`, and the page has no `Everyone is allocated!`; with a stale copy of all paths and a failing refresh, the copy stays; empty lists with status 200 show today's words.
+- [ ] **Step 1: failing tests.** Home, for a 429 and a 500 on `/connections/leader/:id/followup` and on `/leaders?pick=1`: the block has the heading `Follow Up`, `Could not load.` and a `Try again` button that calls `renderHomeFollowup()`; a 403 does what it does today, per role (the name picker, or an empty block for a Student leader); an empty leaders list with status 200 still empties the block. Connect, one case per path in `CONNECT_PATHS` failing with 429: title `Connect`, the same card, button `renderConnect()`, and the page has no `Everyone is allocated!`; with a stale copy of all paths and a failing refresh, the copy stays; empty lists with status 200 show today's words.
 - [ ] **Step 2:** fails. **Step 3: build.** Card markup for both (no new component):
-  `<div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`. Home puts `<div class="sh" style="font-size:var(--f-13)">Follow Up</div>` above it. Connect uses the page's own `ph` title. Remove the three `.catch(() => [])` in `loadConnectData`; the non-cached branch of `renderConnect` catches, checks `S.page !== _pg`, draws the card and returns. Other callers of `loadConnectData` (`grep -n "loadConnectData("`) keep their screen on a failure.
-- [ ] **Step 4:** passes. **Step 5:** commit: `feat(app): a failed load says so and offers Try again (Y11)`.
+  `<div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`. Home puts `<div class="sh" style="font-size:var(--f-13)">Follow Up</div>` above it. Connect uses the page's own `ph` title. Remove the three `.catch(() => [])` in `loadConnectData`; the non-cached branch of `renderConnect` catches, checks `S.page !== _pg`, draws the card and returns.
+- [ ] **Step 4:** passes, with every file from `grep -ln "renderHomeFollowup\|renderConnect\b\|loadConnectData" src/tests/*.ts`. **Step 5:** commit: `feat(app): a failed load says so and offers Try again (Y11)`.
 
 ### Task 4: Y14 tell the admin
 
@@ -96,10 +96,10 @@ it('the client folds as the server does', () => { for (const s of ["O'Brien", 'O
 - [ ] **Step 1: failing tests**: with quad logins and ID checks on, the last three rows are `qpin`, `qtick`, `slead` with the labels, buttons and clicks in the spec's Y6 table, and the count reads `0 of 7 done`; ID checks off: neither `qpin` nor `qtick`; no quad logins: neither; `slead` always; a stored `["grades"]` reads `1 of 7 done`; the line `Keep last year's lifegroups active in Elvanto until Term 1 ends.` is there. The old "0 of 4 done" expectation changes to 7.
 - [ ] **Step 2:** fails. **Step 3:** three rows in `_soyRows`, one `<p class="lk-sub">` in `_startYearHtml` after the ticks line. **Step 4:** passes. **Step 5:** commit: `feat(admin): start of year lists PINs, ticks and Student leaders (Y6)`.
 
-### Task 6: pictures
+### Task 6: pictures and docs
 
-- [ ] Add screenshot steps to `scripts/screenshot-run.js` `SCREENS` only for screens that have none (see `C:\dev\review-2026-12-22\shots\ys-gaps.md`): `home-followup-failed`, `connect-failed` (route the read to a 500), `admin-startyear`. Run `node scripts/screenshot-run.js C:/dev/review-2026-12-22/shots/ys-s1 --only=home-followup-failed,connect-failed,admin-startyear:390`; open the three pictures; the layout check reports 0. Commit: `test(shots): failed loads and start of year`.
+- [ ] Add screenshot steps to `scripts/screenshot-run.js` `SCREENS` only for screens that have none (see `C:\dev\review-2026-12-22\shots\ys-gaps.md`): `home-followup-failed`, `connect-failed` (route the read to a 500), `admin-startyear`. Run `node scripts/screenshot-run.js C:/dev/review-2026-12-22/shots/ys-s1 --only=home-followup-failed,connect-failed,admin-startyear:390`; open the three pictures; the layout check reports 0. `docs/areas/spa-ui.md`: one short paragraph for folded search, the failed-load card, the seven start-of-year rows, the kept caret and the taps sent after signing in again. Commit: `test(shots): failed loads and start of year; docs`.
 
 ### Lane done
 
-`npx tsc --noEmit`, `node scripts/check-spa-syntax.js`, `npx vitest run src/tests/spa-xss-guard.test.ts` and every file named above. Report commits, changed NAMES lists, anything left out.
+`npx tsc --noEmit`, `node scripts/check-spa-syntax.js`, `npx vitest run src/tests/spa-xss-guard.test.ts` and every file named above. Report commits, anything left out.

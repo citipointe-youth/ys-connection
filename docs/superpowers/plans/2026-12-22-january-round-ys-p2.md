@@ -18,7 +18,7 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read `docs/areas/spa-rules.md` before the first edit. You are the only builder in `public/index.html`. Run `node scripts/check-spa-syntax.js` after every edit of it.
 - No contractions inside single-quoted JS strings; `esc()` every piece of data; no bigger buttons; do not bump `ysc-vN` (the part 2 close step does).
-- Add any new helper to the NAMES list of each test that loads a function which now calls it.
+- Add any new helper to the end of `PIN_FNS` in `src/tests/helpers/extract-fn.ts`, so every test that loads a function which calls it gets it.
 - Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 199e07ea -- public/index.html`.
 
 ## Review Focus
@@ -48,7 +48,7 @@ it('Y26: never checked counts from the later of the start and the day added', ()
 });
 ```
 
-  Service: a leader created `2027-02-02T15:00:00Z` (3 Feb in Brisbane) is due `2027-04-03` in both `list` and `overview`. Screen: `lastCheckOn: null` with `dueOn` after `today` reads `Due 3 Apr` (through `fmtDay`); on or before today reads `Due now`.
+  Service: a leader created `2027-02-02T15:00:00Z` (3 Feb in Brisbane) is due `2027-04-03` in both `list` and `overview`. Screen: `lastCheckOn: null` with `dueOn` after `today` reads `Due 3 Apr` (through `fmtDay`); on or before today reads `Due now`. The grey `Never` pill stays.
 - [ ] **Step 2:** fails. **Step 3: build.** In `dueOn`, only the `!last` case uses `added`: `addMonths(added && added > cycleStart ? added : cycleStart, CATCH_UP_MONTHS)`. The site day of `createdAt` uses the same `Intl.DateTimeFormat` line as `today`. The list already gets `today` in its data; use that, not the phone's clock.
 - [ ] **Step 4:** the three files pass with `id-check.overview.test.ts`. **Step 5:** commit: `feat(idchecks): a new leader gets the catch-up months (Y26)`.
 
@@ -64,7 +64,7 @@ it('Y26: never checked counts from the later of the start and the day added', ()
 
 ### Task 3: Y23 pause lifegroup reminders until a date
 
-**Files:** Modify `src/core/ministry-config.ts` (after `idChecks`), `src/services/alert-run.service.ts` (`AlertCtx`, line 120), `src/services/lifegroup-reminder.ts`, `public/index.html` (defaults 9608, `_setupNoticesHtml` 9745 and its caller), `docs/areas/notices-prayers.md`. Tests: `ministry-config.test.ts`, `lifegroup-reminder.test.ts`, `l6-youth-setup.spa.test.ts`. Pictures `y23-before.png`, `y23-a.png`.
+**Files:** Modify `src/core/ministry-config.ts` (after `idChecks`), `src/services/alert-run.service.ts` (`AlertCtx` at 28, filled near 119), `src/services/lifegroup-reminder.ts`, `public/index.html` (defaults 9608, `_setupNoticesHtml` 9745 and its caller), `docs/areas/notices-prayers.md`. Tests: `ministry-config.test.ts`, `lifegroup-reminder.test.ts`, `l6-youth-setup.spa.test.ts`. Pictures `y23-before.png`, `y23-a.png`.
 
 **Interfaces – Produces:** `ministryConfig.lifegroupReminders.pauseUntil: '' | YYYY-MM-DD`; `AlertCtx.lgPauseUntil?: string`.
 
@@ -78,4 +78,4 @@ it('Y26: never checked counts from the later of the start and the day added', ()
 
 ### Lane done
 
-`npx tsc --noEmit`, `node scripts/check-spa-syntax.js`, `npx vitest run src/tests/spa-xss-guard.test.ts` and every file named above.
+`npx tsc --noEmit`, `node scripts/check-spa-syntax.js`, `npx vitest run src/tests/spa-xss-guard.test.ts src/tests/baseline-modules.spa.test.ts` and every file named above.

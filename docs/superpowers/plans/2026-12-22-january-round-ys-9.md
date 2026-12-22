@@ -22,7 +22,7 @@
 **Files:** Modify `docs/leader-handout.md`.
 
 - [ ] **Step 1:** in the handout's own plain style, in the sections where each belongs: signed in until midnight on youth night; a new short section "Drop Home" with "Not coming tonight", Undo, and the car buttons on My car; "Connected" counts active leaders only; "Not at a lifegroup" lists only students marked away. Every quoted button name is copied from `public/index.html` and checked with `grep`.
-- [ ] **Step 2:** `node scripts/check-guide-style.js` (see its header for arguments) passes.
+- [ ] **Step 2:** `node scripts/check-guide-style.js docs/leader-handout.md` passes. It bans words such as "tap", "press", "just" and "should", except inside **bold** button names.
 - [ ] **Step 3:** the message for Tom to send is in the spec, N1, and in the index file. Check its five button names the same way and that it is under 1000 characters. Do not send it.
 - [ ] **Step 4:** commit `docs/leader-handout.md`: `docs(handout): January changes for leaders (N1)`.
 

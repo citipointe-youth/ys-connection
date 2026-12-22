@@ -18,7 +18,8 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read `docs/areas/spa-rules.md` before the first edit. You are the only builder in `public/index.html`. Run `node scripts/check-spa-syntax.js` after every edit of it.
 - No contractions inside single-quoted JS strings; `esc()` every piece of data; no bigger buttons, one line per row; do not bump `ysc-vN` (the close lane does).
-- Test files pull functions by name (`loadFns(NAMES, …)`): when a function starts to call a new helper, add the helper to the NAMES list of each test that loads it.
+- Test files pull functions by name (`loadFns(NAMES, …)`): when a function starts to call a new helper, add the helper's name to the end of `PIN_FNS` in `src/tests/helpers/extract-fn.ts` (callers first), and every test that loads the function gets it.
+- `src/tests/baseline-modules.spa.test.ts` compares the shape of Home, Bus and Setup exactly. If it goes red, regenerate with `UPDATE_BASELINE=1 npx vitest run src/tests/baseline-modules.spa.test.ts` only when the diff is a change you meant.
 - Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 199e07ea -- public/index.html`.
 
 **Consumes:** `LINK.status.staleLists?: { kind: 'roster'|'groups'|'services'|'flows'; takenAt: string }[]` and `mirrors` (ys-a); `/admin/reconcile/latest` → `absent: string[]` (ys-b); `leaderActive: boolean` on `/connections` rows (ys-c).
@@ -62,7 +63,7 @@
 **Files:** Modify `public/index.html` (`loadConnectData` 6168, `connectedStudentIds` 6227, `_connSet` 5589); Tests: the files that cover the Connect and Home counts (`grep -ln "_connSet\|connectedStudentIds\|renderConnectView" src/tests/*.ts`).
 
 - [ ] **Step 1: failing tests**: a student whose only row has `leaderActive: false` is in "Students not Connected" and not in the connected count; with a second row `leaderActive: true` they are connected; a row with no `leaderActive` (older cached copy) counts as connected; `_aS.allocs` still holds every row, so the leader's own list is unchanged; the admin Home count agrees.
-- [ ] **Step 2:** fails. **Step 3: build.** In `loadConnectData` also set `_aS.connected = new Set(connectsRaw.filter((a) => a.leaderActive !== false).map((a) => a.studentId))`; `connectedStudentIds` uses it. A connection added or removed on the page without a reload must update it too: `grep -n "_aS.allocs\[" public/index.html` and change the set at the same places. `_connSet` gets the same filter.
+- [ ] **Step 2:** fails. **Step 3: build.** In `loadConnectData` also set `_aS.offLeaders = new Set(connectsRaw.filter((a) => a.leaderActive === false).map((a) => a.leaderId))`. `connectedStudentIds` keeps an id when one of its `_aS.allocs[id]` leaders is not in `(_aS.offLeaders || new Set())`. `allocs` is already changed in place when a connection is added or removed, so nothing else needs an update. `_connSet` skips rows with `leaderActive === false`.
 - [ ] **Step 4:** passes. **Step 5:** commit: `feat(connect): connected means an active leader (Y3)`.
 
 ### Task 5: Y25 hidden students are findable
@@ -70,12 +71,12 @@
 **Files:** Modify `public/index.html` (`_stuSearchable` 7349, `_awModel` 13162, `_awHtml` 13171, `_awOpen` 13222, the Is it working? loaders near 8878); Tests `l4-students.spa.test.ts`, `admin-status.spa.test.ts`. Pictures `y25-before.png`, `y25-a.png`, `y25-a2.png`.
 
 - [ ] **Step 1: failing tests**: `_stuSearchable` keeps a grade 9 student called the same as an active leader, drops that name with `grade: null`, still drops `(Leader)` names; `_awHtml` with `ng` of 1 → `1 student has no grade or gender`, of 3 → `3 students have no grade or gender`, amber, `_awOpen('ng')`; of 0 or null → no line; the sheet: title `No grade or gender`, one row per student by name, chips `No grade` and/or `No gender`; graduated students are left out.
-- [ ] **Step 2:** fails. **Step 3: build.** Filter: `!_sS.leaderNames.has(full.toLowerCase()) || s.grade != null`. `_aw.ng` = `/students` rows with no grade or no gender and no `graduatedAt`, and not a leader's own entry (same `_stuSearchable` name rules), loaded with the page's other loaders through `API.get('/students')`, repainted with `_awPaint()`; a failed read leaves `null`. Sheet row: `<div class="li"><div class="li-body">NAME</div><span class="chip c-neutral">No grade</span></div>`.
+- [ ] **Step 2:** fails. **Step 3: build.** Put the name rule in one small function that takes a student and the leader names; `_stuSearchable` and the new count both use it. Rule: not a role suffix, and (`s.grade != null` or the name is not a leader's). `_aw.ng` = `/students` rows with no grade or no gender and no `graduatedAt` that pass it. `_sS.leaderNames` is only filled on the Students page, so load `/students` and `/leaders` together with the page's other loaders (`API.get`), repainted with `_awPaint()`; a failed read leaves `null`. Sheet row: `<div class="li"><div class="li-body">NAME</div><span class="chip c-neutral">No grade</span></div>`.
 - [ ] **Step 4:** passes. **Step 5:** commit: `feat(admin): students with no grade or gender are listed (Y25)`.
 
 ### Task 6: pictures and docs
 
-- [ ] Screenshot steps for screens that have none: `admin-working-stale` (status reply with groups 2 days old), `admin-working-stale-sheet`, `admin-nograde-sheet`. Run them at 390 into `C:/dev/review-2026-12-22/shots/ys-s2`, open them, layout check 0. One paragraph each in `docs/areas/spa-ui.md` (new row, new sheet) and `docs/areas/error-log-reconcile.md` (dismissed lines). Commit: `test(shots): old lists and no grade; docs`.
+- [ ] Screenshot steps for screens that have none: `admin-working-stale` (status reply with groups 2 days old), `admin-working-stale-sheet`, `admin-nograde-sheet`. Run them at 390 into `C:/dev/review-2026-12-22/shots/ys-s2`, open them, layout check 0. Docs: `docs/areas/spa-ui.md` (new row, new sheet; for lane ys-c: connected means an active leader, and "Not at a lifegroup" lists only students marked away); `docs/areas/error-log-reconcile.md` (dismissed lines; for lane ys-b: a group's own leaders are not "missing", and `recon-lifegroup-absent`). Commit: `test(shots): old lists and no grade; docs`.
 
 ### Lane done
 
