@@ -60,7 +60,8 @@ from a days-old list with no warning. (A refused Elvanto password shows up this 
 - New code `console-lists-stale` in `CONSOLE_HEALTH_CODES` and in the SPA mirror `EL_SETUP` (a test pins the two together). Judge it on its own:
   `consoleHealthFlags` returns early when the console sent no health report. `sweepStale` (`error-log.service.ts`) and `makeHealthKind`
   (`health-alert.ts`, wired in `container.ts`) need `mirrorState` and the module settings added to their deps. Once-key
-  `lists:<oldest stale takenAt>`, so one streak is one push.
+  `lists:<lastSeen of its Error log row>` (when the streak began), sent once that row is 1 h old, so one streak is one push and a PC catching
+  up after a night off sends none.
 - **Error log text:** `['now', 'Elvanto lists are out of date', 'Restart the console on the church PC. Check its Elvanto login if this stays.']`.
 - **Push to admins:** title "Elvanto lists are out of date", body "Open Is it working?" (same sender as "Console email is failing").
 - **Is it working?** (`_ahRows`): row "Elvanto lists", after "Church PC". Good: "Up to date". Bad: "Lifegroups 2 days old", or "Lifegroups not updating" under
