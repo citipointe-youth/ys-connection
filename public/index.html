@@ -11081,7 +11081,6 @@ let TERM='ALL';            // selected term key, or 'ALL' for year-to-date
 let QF='',FOPEN='',TJUMP='',AUDIT_SRC=null; // shared quad chip ('' All, 'none' No quad); Follow up list to open; Term report section to scroll to; per-list status when the year has no row yet (Y8)
 
 // ---------- utils ----------
-function norm(n){return String(n||'').toLowerCase().replace(/\s+/g,' ').trim();}
 // Mirrors computeQuad() in src/core/types/enums.ts — used here to attribute an
 // unmatched (caOnly) Connect/Decision submitter to a quad from the grade/gender
 // their CRM export carries, since they have no platform student record to read
@@ -17382,8 +17381,7 @@ function _hubModel(src, now, cut, st, fixes) {
 }
 // Every query word in the name, any order. A consent form is one hit per child (_ikClSplit: "Jo & Bo Sample", "Jo Sample, Bo Sample").
 function _hubSearch(M, forms, q) {
-  const ws = _hubFold(q).split(' ').filter(Boolean);
-  const typed = ws.join(' '); // _hubFold dropped the commas
+  const typed = _hubFold(q); // drops the commas
   if (!_foldName(typed)) return null;
   const hit = (n) => _matchesQuery(n, typed);
   const out = [];
@@ -20290,7 +20288,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v227';
+const BUILD = 'ysc-v228';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
