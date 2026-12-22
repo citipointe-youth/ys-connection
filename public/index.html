@@ -7373,12 +7373,12 @@ function _stuFilter(list) {
   if (search) vis = vis.filter(s => _matchesQuery(`${s.firstName} ${s.lastName}`, search));
   return vis;
 }
-function _stuSearchable() {
-  return _sS.students.filter(s => {
-    const full = `${s.firstName} ${s.lastName}`.trim();
-    return !_ROLE_SUFFIX_RE.test(full) && !_sS.leaderNames.has(full.toLowerCase());
-  });
+// Y25: a student who shares a leader's name is still listed when they have a grade; a leader's own gradeless row is not.
+function _stuListed(s, leaderNames) {
+  const full = `${s.firstName} ${s.lastName}`.trim();
+  return !_ROLE_SUFFIX_RE.test(full) && (s.grade != null || !leaderNames.has(full.toLowerCase()));
 }
+function _stuSearchable() { return _sS.students.filter(s => _stuListed(s, _sS.leaderNames)); }
 function _visStudents() { return _stuFilter(_stuSearchable()).filter(_hasAttended); }
 
 // Just the results list (one .stu-card, L4 T4) — re-rendered on every
@@ -8909,7 +8909,7 @@ async function renderAdminView(settings, users, history) {
   setApp(shell(body));
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
-    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad();
+    _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad(); _ngLoad(); // Y25
     if (_modOn('busConsentForm')) _busUnmatchedLoad(); // CN-3, admin only (this page is)
     if (_modOn('liveLink')) { if (!LINK.adm) LINK.adm = _lkAdmFresh(); _lkStatusLoad(); _lkAdmLoadActs(); } // L6 HC-Q6
     if (_awTonightOn()) _tonightLoad(); // L6 CI-X3
@@ -13194,13 +13194,27 @@ function _ahRows(st, now) {
   return { rows, seen, h };
 }
 // Admin health round (10 Dec 2026): the state behind Is it working?. Loaders fill it, then _awPaint() redraws #aw.
-const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null };
+const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null };
+// Y25: students in no grade or gender group, so in no list. A failed read leaves null (no line).
+async function _ngLoad() {
+  try {
+    const [students, leaders] = await Promise.all([API.get('/students'), API.get('/leaders')]);
+    const names = new Set(leaders.map(l => (l.fullName || '').trim().toLowerCase()).filter(Boolean));
+    _aw.ng = students.filter(s => (s.grade == null || !s.gender) && !s.graduatedAt && _stuListed(s, names));
+  } catch (e) { _aw.ng = null; }
+  _awPaint();
+}
+function _ngPaint() {
+  const el = document.getElementById('aw-ng'); if (!el || !_aw.ng) return;
+  const chip = (t) => `<span class="chip c-neutral">${t}</span>`;
+  el.innerHTML = _aw.ng.map(s => `<div class="li"><div class="li-body">${esc(`${s.firstName} ${s.lastName}`.trim())}</div>${s.grade == null ? chip('No grade') : ''}${s.gender ? '' : chip('No gender')}</div>`).join('');
+}
 function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
 function _awModel() {
   const link = _modOn('liveLink');
   return { st: link && typeof LINK !== 'undefined' ? LINK.status : null, attn: _attnMine(), now: Date.now(), stErr: link && typeof LINK !== 'undefined' ? LINK.statusErr : null, errs: _elRows, elErr: _elErr, unsent: _usRows, usErr: _usErr,
     nc: _aw.nc, unm: _modOn('busConsentForm') ? _aw.unm : null, setup: SETUP.status, setupErr: SETUP.error, tn: _aw.tn, tnErr: _aw.tnErr,
-    tonightOn: _awTonightOn(), link, imp: _canImport(S.user), intake: _modOn('intakeAdmin') };
+    tonightOn: _awTonightOn(), link, imp: _canImport(S.user), intake: _modOn('intakeAdmin'), ng: _aw.ng };
 }
 function _awPaint() { const el = document.getElementById('aw'); if (el) el.innerHTML = _awHtml(_awModel()); }
 // One pure function for the page: a headline, then Needs you (every action item), Health, Tonight and More. One row style
@@ -13222,6 +13236,7 @@ function _awHtml(m) {
   const fixes = m.setup ? (m.setup.checks || []).filter((c) => c.state === 'fix').length : 0;
   const now = (m.errs || []).filter((e) => !e.ignored && e.tier === 'now' && String(e.code || '').indexOf('console-') !== 0 && !own(String(e.code || '')));
   now.forEach((e) => N.push(['bad', e.line1, _laRelTime(e.lastSeen), "_awOpen('log')"]));
+  if (m.ng && m.ng.length) N.push(['warn', m.ng.length === 1 ? '1 student has no grade or gender' : m.ng.length + ' students have no grade or gender', '', "_awOpen('ng')"]);
   if (m.unsent && m.unsent.length) N.push(['warn', m.unsent.length === 1 ? 'New person not sent' : 'New people not sent', String(m.unsent.length), "_awOpen('unsent')"]);
   if (m.unm && m.unm.length) N.push(['warn', 'Drop home forms not matched', String(m.unm.length), "_awOpen('unm')"]);
   const nc = m.nc ? _ncGroups(m.nc) : null;
@@ -13262,13 +13277,14 @@ function _awHtml(m) {
 // The sub-view behind a row: a sheet holding the section's own element, which its painter fills (and keeps fresh).
 // log: arg = a Health row's label, whose full sentence heads the sheet.
 function _awOpen(k, arg) {
-  const [title, id] = { log: ['Error log', 'err-log'], unsent: ['New people not sent', 'unsent-list'], unm: ['Drop home forms not matched', 'bus-unm'], nc: ['No consent mark', 'nc-mark'], pc: ['Church PC', 'lk-status'], sys: ['System check', 'sys-check'], tn: ['Tonight', 'aw-tn'] }[k] || [];
+  const [title, id] = { log: ['Error log', 'err-log'], unsent: ['New people not sent', 'unsent-list'], unm: ['Drop home forms not matched', 'bus-unm'], nc: ['No consent mark', 'nc-mark'], pc: ['Church PC', 'lk-status'], sys: ['System check', 'sys-check'], tn: ['Tonight', 'aw-tn'], ng: ['No grade or gender', 'aw-ng'] }[k] || [];
   if (!title) return;
   const st = typeof LINK !== 'undefined' && LINK.status, r = k === 'log' && arg && st ? _ahRows(st, Date.now()).rows.find((x) => x.label === arg) : null;
   modal(`<div class="mo-title">${title}</div>${r ? `<p class="lk-sub"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>` : ''}<div id="${id}">${progBar('Loading')}</div>`);
   if (k === 'log') { _elPaint(); try { localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {} } else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
   else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends
   else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true));
+  else if (k === 'ng') _ngPaint();
   else _awTnPaint();
 }
 // The Tonight sheet is the oversight page's list: kinds with problems open.
