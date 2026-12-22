@@ -10,7 +10,7 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\ys-d`, branch `jan/ys-d`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (sign-in, access, personal data). **Runs beside:** ys-a, ys-b, ys-c, ys-e, ys-s1 and any console lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\ys-d`, branch `jan/ys-d`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (sign-in, access, personal data). **Runs beside:** ys-a, ys-b, ys-c, ys-e and any console lane.
 
 ## Global Constraints
 
@@ -90,14 +90,14 @@ const sessionEnd = async (): Promise<number> => {
 **Interfaces – Produces:** `returns<S extends MatchStudent>(roster: LinkRosterRow[], incoming: GradeIn[], students: S[]): S[]`.
 
 - [ ] **Step 1: failing tests**, pure function: a graduated student matched to an active `student` row with incoming grade 11 is returned; grade blank, missing, 5, 13 or 8.5 is not; archived (`active: false`) is not; a leader kind is not; two students the row could match (`match: 'ambiguous'`, no `studentId`) is not; a glitch push (`gradeGlitch`) gives `[]`; a student with `graduatedAt: null` is not returned. Sync: `a graduated student pushed back in grade 11 has graduatedAt null after the push, and a second push changes nothing`; `a roster push refused as shrunk or older clears nobody`.
-- [ ] **Step 2:** fails. **Step 3: build.** The function reuses `matchedStudent(r, byId, now)` as `graduations` does, reading the grade from `incoming`, not from the stored row. In the service, inside the same `k === 'roster'` path and after `rematchRoster`: `if (!glitch) for (const s of returns(await d.link.roster(), inRows, await d.students.findAllWithGraduated())) await d.students.setGraduated(s.id, null);`. The early returns above already stop a refused push from getting here. If `rematchRoster` does not match graduated students, use their stored roster `studentId`; if there is none, no change (say so in a comment, do not widen matching).
-- [ ] **Step 4:** both test files pass. **Step 5:** one line in `docs/areas/elvanto-link.md`. Commit: `feat(link): a student back in a grade is no longer graduated (Y7)`.
+- [ ] **Step 2:** fails. **Step 3: build.** The function reuses `matchedStudent(r, byId, now)` as `graduations` does, reading the grade from `incoming`, not from the stored row. In the service, inside the same `k === 'roster'` path and after `rematchRoster`: `for (const s of returns(await d.link.roster(), inRows, await d.students.findAllWithGraduated())) await d.students.setGraduated(s.id, null);` (`returns` itself gives `[]` on a glitch push). The early returns above already stop a refused push from getting here. If `rematchRoster` does not match graduated students, use their stored roster `studentId`; if there is none, no change (say so in a comment, do not widen matching).
+- [ ] **Step 4:** `npx vitest run src/tests/link-rules.test.ts src/tests/sync.service.test.ts src/tests/sync.guard.test.ts src/tests/off-roster.test.ts` passes. **Step 5:** one line in `docs/areas/elvanto-link.md`. Commit: `feat(link): a student back in a grade is no longer graduated (Y7)`.
 
 ### Task 4: Y28 prayers off keeps the rows (test only)
 
 **Files:** Test `src/tests/prayer.service.test.ts` (the switch describe near 313).
 
-- [ ] **Step 1:** add `Y28: rows are still there after the switch is turned on again`: create one prayer with it on; turn `modules.prayers` off, `list` rejects with `MODULE_DISABLED`; turn it on, `list` returns the same id and text. It must pass with no source change; if it does not, stop and report. **Step 2:** commit: `test(prayers): rows survive the switch (Y28)`.
+- [ ] **Step 1:** add `Y28: rows are still there after the switch is turned on again`: create one prayer with it on; turn `modules.prayers` off, `list` rejects with `MODULE_DISABLED`; turn it on, `list` returns the same id and text. `withModule` makes a new repository each call: build one repository and one settings store and switch the setting between reads. It must pass with no source change; if it does not, stop and report. **Step 2:** commit: `test(prayers): rows survive the switch (Y28)`.
 
 ### Lane done
 

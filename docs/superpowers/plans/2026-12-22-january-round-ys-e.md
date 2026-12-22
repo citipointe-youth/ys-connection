@@ -10,12 +10,13 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\ys-e`, branch `jan/ys-e`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (lost writes, home addresses). **Runs beside:** ys-a, ys-b, ys-c, ys-d, ys-s1 and any console lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\ys-e`, branch `jan/ys-e`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (lost writes, home addresses). **Runs beside:** ys-a, ys-b, ys-c, ys-d and any console lane.
 
 ## Global Constraints
 
 - Read `C:\dev\review-2026-12-22\accept\RULES.md` first. It binds every task here (read-only Elvanto and production, no runner scripts, invented names, explicit-path commits, no push, targeted tests only, commit trailers).
 - Every commit message below ends with the two trailer lines in that file.
+- `bus.service.ts` alone is about 55k tokens and the bus tests as much again: read by function (`grep -n`, then a line range), never a whole file.
 - You are the only builder in `src/services/bus.service.ts`. Do not touch `public/`: lane ys-s3 builds the screens on your interfaces.
 - `C:\dev\review-2026-12-22\accept\access.test.ts` must pass before review (Lane done). Do not edit it.
 
@@ -31,7 +32,7 @@
 
 ### Task 1: a re-order writes only the stop order (Y5.1)
 
-**Files:** Modify `src/repositories/interfaces/entity-repositories.ts` (near 216), `src/repositories/in-memory/in-memory.bus.ts` (near 84), `src/repositories/supabase/supabase.bus.ts` (near 209), `src/services/bus.service.ts` (`reorderCar`, line 978). Tests: `bus.reoptimise.test.ts`; the Supabase bus SQL test if one exists (`grep -ln SupabaseBusRepository src/tests/*.ts`).
+**Files:** Modify `src/repositories/interfaces/entity-repositories.ts` (near 216), `src/repositories/in-memory/in-memory.bus.ts` (near 84), `src/repositories/supabase/supabase.bus.ts` (near 209), `src/services/bus.service.ts` (`reorderCar`, line 978). Tests: `bus.reoptimise.test.ts`, `bus.repo.test.ts` (`setStopOrder` does nothing for a row in another car or not riding). No test runs the Supabase SQL here: read it twice.
 
 **Interfaces – Produces:** `setStopOrder(riderId: string, runVehicleId: string, stopOrder: number): Promise<void>`: writes only while the row still has that id, is still in that car and is not `notRiding`.
 
@@ -51,20 +52,20 @@
   - `restore twice changes nothing the second time` (deep-equal rows). `Without restore a taken-off row is 404`.
   - `a student already home is refused: Already marked home`, rows unchanged.
   - `a walk-in whose only rows are not riding is not in pendingGuests; one with no row still is; restored, they are back`.
-- [ ] **Step 2: tests that change on purpose** (they pin the hard delete): `bus.history.test.ts` "keeps the exception…", `bus.carlog.test.ts` near 178 (second half), and `bus.service.test.ts` "Task 5" first case (near 630): guest, address and row are kept, and the guest is not in `pendingGuests`. Reword their titles.
+- [ ] **Step 2: tests that change on purpose** (they pin the hard delete, and are the only ones that go red): `bus.history.test.ts` "keeps the exception…", `bus.carlog.test.ts` near 178 (second half), and `bus.service.test.ts` "Task 5" first case (near 630): guest, address and row are kept, and the guest is not in `pendingGuests`. Reword their titles.
 - [ ] **Step 3: build.**
   - `removeRider`: drop the `mistaken` branch; `if (r.droppedAt) throw new BadRequestError('Already marked home')`; the rest stays (`OFF_CAR`, `notRiding: true`, `setUndo(null)`, `touch`, lift stamp untouched).
   - `MoveIn`: add `restore: z.boolean().optional()`.
-  - `moveRider`: `if (!r || r.runId !== run.id || (r.notRiding && !v.restore)) 404`. Then, for `restore`: a row already riding returns `{ ...riderOut, reordered: true }` with no write. Otherwise work on `r = { ...r, notRiding: false }`; when the target is null, missing, off or full, save `{ ...r, ...OFF_CAR }`, `setUndo`, `touch`, return `reordered: true`; else fall through to the normal path, so capacity, bus seating and the re-order are the same code. A row whose address is a bus drop-off and whose bus is off gets its latest home address or `NO_SEAT`, as the off-a-bus branch does today.
+  - `moveRider`: `if (!r || r.runId !== run.id || (r.notRiding && !v.restore)) 404`. Then, for `restore`: a row already riding returns `{ ...riderOut, reordered: true }` with no write. Otherwise work on `r = { ...r, notRiding: false }`; when the target is null, missing, off or full (check this before the normal path, which throws), save `{ ...r, ...OFF_CAR }`, `setUndo`, `touch`, return `reordered: true`; else fall through to the normal path, so capacity, bus seating and the re-order are the same code. A row whose address is a bus drop-off and whose bus is off gets its latest home address or `NO_SEAT`, as the off-a-bus branch does today.
   - `pendingGuestList`: read the guests' rows once (`listRunRidersOf` over `listRuns`, the calls `removeRider` used) and skip a guest with at least one row and all of them `notRiding`. Skip the read when there is no unlinked guest.
 - [ ] **Step 4:** `npx vitest run src/tests/bus.history.test.ts src/tests/bus.carlog.test.ts src/tests/bus.service.test.ts src/tests/bus.lift.test.ts src/tests/bus.past-riders.test.ts src/tests/bus.junior-privacy.test.ts` passes. **Step 5:** commit: `feat(bus): take a student off tonight and undo it (Y5 server)`.
 
 ### Task 3: Y19 a car that has driven cannot be turned off
 
-**Files:** Modify `src/services/bus.service.ts` (`updateRunVehicle` 1302); Test `bus.carlog.test.ts`.
+**Files:** Modify `src/services/bus.service.ts` (`updateRunVehicle` 1302); Tests `bus.carlog.test.ts`, `bus.history.test.ts` (378).
 
-- [ ] **Step 1: failing test** `Y19: a logged car, and a car with one student home, are not turned off`: both reject with status 400 `This car has already driven tonight`; the car is still running and every rider row is deep-equal; renaming the logged car still works; a car with neither turns off as today.
-- [ ] **Step 2:** fails. **Step 3:** after `rv` is found and before any write: `if (v.running === false && rv.running && (rv.loggedAt || (await bus.listRunRiders(run.id)).some((r) => r.runVehicleId === id && r.droppedAt))) throw new BadRequestError('This car has already driven tonight');`. **Step 4:** passes. **Step 5:** commit: `fix(bus): a car that has driven stays on (Y19)`.
+- [ ] **Step 1: failing test** `Y19: a logged car, and a car with one student home, are not turned off`: both reject with status 400 `This car has already driven tonight`; the car is still running and every rider row is deep-equal; renaming the logged car still works; a car with neither turns off as today. `bus.history.test.ts` "a logged car turned off later keeps its log…" turns such a car off through the service: old nights can hold one, so keep the case and turn the car off through the repository (`f.bus.saveRunVehicle({ …, running: false })`).
+- [ ] **Step 2:** fails. **Step 3:** after `rv` is found and before any write: `if (v.running === false && rv.running && (rv.loggedAt || (await bus.listRunRiders(run.id)).some((r) => r.runVehicleId === id && r.droppedAt))) throw new BadRequestError('This car has already driven tonight');`. **Step 4:** passes with `src/tests/bus.history.test.ts src/tests/bus.cars.test.ts src/tests/bus.charter.test.ts`. **Step 5:** commit: `fix(bus): a car that has driven stays on (Y19)`.
 
 ### Task 4: Y21 `kept`, the routing words; Y36 suburb; Y8 names
 
@@ -77,8 +78,8 @@
   - generate: the three messages become `Google can't locate Jess Tranfake's address. Pick it again from the suggestions.`, `Google can't locate Van end address. Pick it again from the suggestions.`, `Google can't locate the church address. Pick it again from the suggestions.`
   - search: `Y36`: an address `Unit 3, 24 Sample Rd, Carina QLD` gives suburb `Carina`; `24 Sample Rd, Carina` (no state) gives `''`.
   - bus-logic: `nameMatches('obrien', 'Sam', "O'Brien")`, `('zoe', 'Zoë', 'Sample')`, `('mary jane s', 'Mary Jane', 'Sample')`, `('o brien', 'Sam', "O'Brien")` are true; `('jane', 'Mary Jane', 'Sample')` stays false. The existing cases near 78 pass unchanged.
-- [ ] **Step 2:** fails. **Step 3: build.** `kept`: the sent address (`v.addressId`, or the row `resolveAddress` returned) differs from the riding row when its id is not `riding.addressId`, and its `placeId` is not `riding.snapPlaceId`, and its text is not `riding.snapAddress`. `search` uses `suburbOnly`. `nameMatches`: fold with `matchFold` from `link-rules`; true when every token starts the folded first or last name, or when the whole folded query starts `matchFold(first + last)`. `o brien` passes by an all-tokens-joined compare against the folded last name too. Keep `normName` as it is.
-- [ ] **Step 4:** `npx vitest run src/tests/bus.lift.test.ts src/tests/bus.generate.test.ts src/tests/bus-logic.test.ts src/tests/bus.service.test.ts src/tests/bus.junior-privacy.test.ts` passes. `grep -rn "Fix address" src/services` finds nothing. **Step 5:** `docs/areas/bus.md`: removal and restore, the driven-car rule, `kept`, stop-order-only re-order, 28-day purge now clears walk-ins. **Step 6:** commit: `feat(bus): address kept tonight is said, suburbs only, folded names (Y21, Y36, Y8)`.
+- [ ] **Step 2:** fails. **Step 3: build.** `kept`: the sent address (`v.addressId`, or the row `resolveAddress` returned) differs from the riding row when its id is not `riding.addressId`, and its `placeId` is not `riding.snapPlaceId`, and its text is not `riding.snapAddress`. `search` uses `suburbOnly`. `nameMatches`: fold with `matchFold` from `link-rules`; true when `matchFold(first + last)` or `matchFold(last)` starts with the whole folded query, or when every token starts the folded first or last name. That covers `o brien` and `mary jane s`. Keep `normName` as it is.
+- [ ] **Step 4:** `npx vitest run src/tests/bus.lift.test.ts src/tests/bus.generate.test.ts src/tests/bus-logic.test.ts src/tests/bus.service.test.ts src/tests/bus.junior-privacy.test.ts` passes. `grep -rn "Fix address" src/services` finds nothing (reword the comment in `lift` too). **Step 5:** `docs/areas/bus.md`: removal and restore, the driven-car rule, `kept`, stop-order-only re-order, 28-day purge now clears walk-ins. **Step 6:** commit: `feat(bus): address kept tonight is said, suburbs only, folded names (Y21, Y36, Y8)`.
 
 ### Lane done
 

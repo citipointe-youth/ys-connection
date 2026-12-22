@@ -33,7 +33,7 @@ File names: `2026-12-22-january-round-<lane>.md`. Worktree `C:\Users\ThomasPC\wt
 | ys-c | Y3 server, Y10, Y29 | 3 | Sonnet high | Sonnet standard | wave 1 |
 | ys-d | Y15 server, Y22, Y8 list, Y7, Y28 test | 4 | Opus medium | **Opus deep** | wave 1 |
 | ys-e | Y5 server, Y19, Y21 server, Y36, Y8 Drop Home | 4 | Opus medium | **Opus deep** | wave 1, only builder in `bus.service.ts` |
-| ys-s1 | Y8, Y17, Y15 and Y29 client, Y11, Y14, Y6 | 6 | Sonnet high | Sonnet deep | wave 1, only builder in `index.html` |
+| ys-s1 | Y8, Y17, Y15 and Y29 client, Y11, Y14, Y6 | 6 | Sonnet high | Sonnet deep | after y42-shots and ys-a merged; only builder in `index.html` |
 | ys-s2 | Y4 row, C5 sheet, Y13 client, Y3 client, Y25 | 6 | Sonnet high | Sonnet standard | after a, b, c, s1 merged |
 | ys-s3 | Y5, Y18, Y39, Y21, Y9 screens | 4 | Sonnet high | Sonnet deep | after e and s2 merged |
 | ys-9 | N1, `ysc-v228`, `CLAUDE.md` | 2 | Sonnet medium | none, the gates | last, in `wt\ys-jan` |
@@ -57,7 +57,7 @@ File names: `2026-12-22-january-round-<lane>.md`. Worktree `C:\Users\ThomasPC\wt
 
 **Totals: 22 builders, 21 lane reviewers.**
 
-**Places** (ceilings: 4 Opus, 6 Sonnet, 8 Haiku, 10 in all). Wave 1 is ys-a, b, c, d, e, s1 and con-a, b, c, d: 4 Opus and 6 Sonnet, exactly full. While `jan/y42-shots` still runs, hold back ys-s1: it uses that picture script. A reviewer takes the place its builder left. con-e and con-f go in as soon as con-a, b and c are merged. con-d takes its pictures after con-a is merged.
+**Places** (ceilings: 4 Opus, 6 Sonnet, 8 Haiku, 10 in all). Wave 1 is ys-a, b, c, d, e and con-a, b, c, d: 4 Opus and 5 Sonnet. ys-s1 takes the sixth Sonnet place, or the one ys-a leaves, as soon as `jan/y42-shots` (the picture script) and ys-a (one line of `index.html`) are merged; review and merge ys-a first. A reviewer takes the place its builder left. con-e and con-f go in as soon as con-a, b and c are merged. con-d takes its pictures after con-a is merged.
 
 **Contracts between lanes that run together.** A builder codes to the lane file and does not wait:
 
@@ -71,7 +71,7 @@ File names: `2026-12-22-january-round-<lane>.md`. Worktree `C:\Users\ThomasPC\wt
 | con-a | con-d | `friday`, `fridays`, `mail` in `/api/status` |
 | con-p2 | con-p3 | `settingsFromBackup` in `/api/status` |
 
-**Files two live lanes both touch, by agreement:** `index.html` line `const EL_SETUP` is ys-a's, the rest ys-s1's. Git merges these cleanly. The console has none: con-e and con-f wait for con-a, b and c, and in part 2 `gui/server.js` is con-p2's alone.
+**No two live lanes share a file.** In YS, ys-s1 waits for ys-a, and `docs/areas/error-log-reconcile.md` is ys-a's until ys-s2. `src/tests/fixtures/baseline-nav.json` is ys-a's in wave 1, then the screen lanes' in turn. In the console, con-e and con-f wait for con-a, b and c, and in part 2 `gui/server.js` is con-p2's alone.
 
 ## 3. Running a lane
 
@@ -90,7 +90,7 @@ Console target: `C:\Users\ThomasPC\OneDrive\Desktop\AIProjects\Project 11.1 - El
 
 **The consent reviewer (con-b) also gets** `C:\dev\review-2026-12-22\reviewer-only\consent-trial.patch`: a trial build of the same rule, to compare with. The builder is not told about it.
 
-**Must pass before a lane goes to review:** con-b: `accept\consent.js` in full. ys-c, ys-d, ys-e, ys-s3: `accept\access.test.ts`, their own `[AFTER]` checks and every `[NOW]` check. The main session runs both files again on `feat/jan-round` after the last merge of each part: all green. If a lane reports a new route or a detail newly shown to a login, the main session, not the builder, decides whether the table in the access file changes.
+**Must pass before a lane goes to review:** con-b: `accept\consent.js` in full. ys-c, ys-d, ys-e, ys-s3, ys-p3: `accept\access.test.ts`, their own `[AFTER]` checks and every `[NOW]` check. The main session runs both files again on `feat/jan-round` after the last merge of each part: all green. If a lane reports a new route or a detail newly shown to a login, the main session, not the builder, decides whether the table in the access file changes.
 
 **Merge order**
 - YS part 1: y42-shots, ys-a, ys-b, ys-c, ys-d, ys-e, ys-s1, then ys-s2, ys-s3, ys-9.

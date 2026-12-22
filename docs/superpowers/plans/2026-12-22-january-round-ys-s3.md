@@ -18,7 +18,8 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read `docs/areas/spa-rules.md` before the first edit. You are the only builder in `public/index.html`. Run `node scripts/check-spa-syntax.js` after every edit of it.
 - No contractions inside single-quoted JS strings; `esc()` every piece of data; no bigger buttons, one line per row; do not bump `ysc-vN` (the close lane does).
-- Test files pull functions by name (`loadFns(NAMES, …)`): when a function starts to call a new helper, add the helper to the NAMES list of each test that loads it.
+- Test files pull functions by name (`loadFns(NAMES, …)`): when a function starts to call a new helper, add the helper's name to the end of `PIN_FNS` in `src/tests/helpers/extract-fn.ts` (callers first), and every test that loads the function gets it.
+- `src/tests/spa-bus.test.ts` is about 45k tokens: read the parts you need by `grep -n`, never the whole file.
 - Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 199e07ea -- public/index.html`.
 - Keep every `/*BUS-HOOK*/` mark.
 
@@ -53,7 +54,7 @@
 - [ ] **Step 1: failing tests**
   - Markup: a `gs-seg` with `role="group"` and `aria-label="Car"`; one button per running non-bus car, `aria-pressed="true"` on mine only; one running car gives one pressed pill; the car-name title is gone, the leaders line is under the pills; a bus and a car that is off are never pills; every pill is `disabled` when `mc.log.savedAt` is set or `BUS.swapping`.
   - Swap: with me and Sam in car 1 and Kim in car 2, `busSwapCar('rv2')` sends, in order, `PATCH rv2 { leaderIds: ['kim','me'] }`, then `PATCH rv1 { leaderIds: ['sam'] }`; the second list is read from the view as refreshed after the first call (let the stub add a leader to car 1 in between: they stay). With me also in car 3, a third PATCH removes me there.
-  - Failure: first call fails → no second call, toast, pills back on; second call fails → toast with the server's words, refresh, pills back on. Tapping the pressed pill sends nothing unless I am also on another car, then only the removals.
+  - Failure: first call fails → no second call, toast, pills back on; second call fails → toast with the server's words, refresh, pills back on; the read between the two fails → no second call, pills back on. Tapping the pressed pill sends nothing unless I am also on another car, then only the removals.
   - Y39: with a saved log the button reads `Navigate · log saved 9:31`; without one `Log & navigate` (change the pinned text near 1851).
 - [ ] **Step 2:** fails. **Step 3: build.**
 
@@ -66,6 +67,7 @@ async function busSwapCar(id) {
     // New car first: a failure between the two saves leaves the leader on both, never on none.
     if (!mine(car(id))) await _busSend('PATCH', '/bus/run/vehicles/' + id, { leaderIds: [...car(id).leaderIds, me] });
     await busRefresh(); // _busSend may have shared a poll that began before the save; this one is new
+    if (BUS.failed) return; // busRefresh never throws: without a fresh Board, do not write another leader list
     for (const x of BUS.view.vehicles.filter((y) => y.running && y.id !== id && mine(y)))
       await _busSend('PATCH', '/bus/run/vehicles/' + x.id, { leaderIds: car(x.id).leaderIds.filter((l) => l !== me) });
   } catch (e) { toastErr(e.message); }
@@ -73,7 +75,7 @@ async function busSwapCar(id) {
 }
 ```
 
-  `busRefresh()` reloads `BUS.myCar` and redraws. If the leader left the page meanwhile, `renderBus()` must not run: guard the first call with `S.page === 'bus'`. The note draft (`BUS.logDraft`) belongs to the leader, not the car: do not touch it. `busDrivingSheet` and `busDriveCar` stay as they are.
+  This order was tried against a stub server (stale poll, each failure, three cars) and holds. `busRefresh()` reloads `BUS.myCar` and redraws only on the Bus page. The pressed pill is the car in `mc.vehicle`. The note draft (`BUS.logDraft`) belongs to the leader, not the car: do not touch it. `busDrivingSheet` and `busDriveCar` stay as they are.
 - [ ] **Step 4:** `npx vitest run src/tests/spa-bus.test.ts` passes. **Step 5:** commit: `feat(bus): change car with buttons on My car (Y18, Y39)`.
 
 ### Task 3: Y21 the address was kept; Y9 seats
@@ -81,8 +83,8 @@ async function busSwapCar(id) {
 **Files:** Modify `public/index.html` (`_busAddrConfirm` near 19669, line 19024 and its comment 19017, line 19499); Test `src/tests/spa-bus.test.ts` (1650 pins the seats label). Pictures `y9-before.png`, `y9-a.png`, `y21-before.png`, `y21-a.png`.
 
 - [ ] **Step 1: failing tests**: `kept: true` for a `quad`, `oversight` or `admin` login toasts `Already on tonight's list. To change tonight's stop, search Zara on the Board.` for 9000 ms; for `checkin` and `leader` it toasts `Already on tonight's list. Tell a Drop Home leader to change tonight's stop.`; the sheet closes and the "added" toast with Undo does not show; without `kept` nothing changes. Add a car: label `Total seats, leaders included`, value 5; Edit car: the same label, the stored number.
-- [ ] **Step 2:** fails. **Step 3: build.** In the sheet's `go`: when `res && res.kept`, close, toast, return before `onSaved`. Data still refreshes: call what `onSaved` refreshes if that is the only path (check `_lkDropHome` 13961). `grep -n "Seats for students" public/index.html` finds nothing.
-- [ ] **Step 4:** passes. **Step 5:** commit: `feat(bus): say when tonight's stop did not change; total seats (Y21, Y9)`.
+- [ ] **Step 2:** fails. **Step 3: build.** In the sheet's `go`: when `res && res.kept`, close, toast, return before `onSaved`. `onSaved` in `_lkDropHome` refreshes nothing else, so there is nothing more to call. Only the `personId` path posts `/bus/lift`. `grep -n "Seats for students" public/index.html` finds nothing.
+- [ ] **Step 4:** passes, with `src/tests/checkin.spa.test.ts`. **Step 5:** commit: `feat(bus): say when tonight's stop did not change; total seats (Y21, Y9)`.
 
 ### Task 4: pictures and docs
 
@@ -90,7 +92,7 @@ async function busSwapCar(id) {
 
 ### Lane done
 
-`npx tsc --noEmit`, `node scripts/check-spa-syntax.js`, `npx vitest run src/tests/spa-bus.test.ts src/tests/spa-xss-guard.test.ts`; then the acceptance file (190 checks, about 160 s), with its own command, which copies it in and takes it out again (never commit it, never edit it):
+`npx tsc --noEmit`, `node scripts/check-spa-syntax.js`, `npx vitest run src/tests/spa-bus.test.ts src/tests/checkin.spa.test.ts src/tests/baseline-modules.spa.test.ts src/tests/spa-xss-guard.test.ts`; then the acceptance file (190 checks, about 160 s), with its own command, which copies it in and takes it out again (never commit it, never edit it):
 
 ```bash
 WT=/c/Users/ThomasPC/wt/ys-s3; T=src/tests/zz-accept-access.test.ts; cp /c/dev/review-2026-12-22/accept/access.test.ts "$WT/$T" && (cd "$WT" && npx vitest run "$T"; rm -f "$T")

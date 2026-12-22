@@ -10,13 +10,14 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\ys-a`, branch `jan/ys-a`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, standard. **Runs beside:** ys-b, ys-c, ys-d, ys-e, ys-s1 and any console lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\ys-a`, branch `jan/ys-a`. **Builder:** Sonnet, high. **Reviewer:** Sonnet, standard. **Runs beside:** ys-b, ys-c, ys-d, ys-e and any console lane.
 
 ## Global Constraints
 
 - Read `C:\dev\review-2026-12-22\accept\RULES.md` first. It binds every task here (read-only Elvanto and production, no runner scripts, invented names, explicit-path commits, no push, targeted tests only, commit trailers).
 - Every commit message below ends with the two trailer lines in that file.
-- Do not touch `public/` except the one line `const EL_SETUP = …` in Task 1. Lane ys-s1 owns the rest of `index.html` and leaves that line alone.
+- Do not touch `public/` except the one line `const EL_SETUP = …` in Task 1. Merge early: lane ys-s1 waits for you.
+- `src/tests/fixtures/baseline-nav.json` holds every `TEXT` code with its tier and is compared exactly. After each change of `TEXT`, run `UPDATE_BASELINE=1 npx vitest run src/tests/baseline-modules.spa.test.ts`; its diff must be only your new `serverCodes` lines. Commit it with that task.
 - `error-log-text.ts` is yours alone, so you also add the text for lane ys-b's code (Task 2).
 
 ## Review Focus
@@ -70,7 +71,7 @@ Set the module values in the shape `MINISTRY_CONFIG_DEFAULTS.modules` uses (bool
 
 - [ ] **Step 2:** `npx vitest run src/tests/console-health.test.ts src/tests/error-log.test.ts src/tests/alert-kinds.test.ts` fails on the missing export.
 - [ ] **Step 3: build.** `consoleHealthFlags` keeps its early return and sets the new code `false`; `sweepStale` overrides that one code with `staleLists(...).length > 0` before its loop. Add `mirrorState` to the `Partial<Pick<…>>` in `ErrorLogDeps` and to the `Pick` in `makeHealthKind` as optional. No settings dep is needed in `makeHealthKind`: `AlertCtx` already carries `modules`. Text entry: `['now', 'Elvanto lists are out of date', 'Restart the console on the church PC. Check its Elvanto login if this stays.']`. Add `'console-lists-stale'` to `EL_SETUP`.
-- [ ] **Step 4: tests that change on purpose.** `console-health.test.ts` `none` gains the key. `error-log-text.test.ts` near 227: seven entries, `CONSOLE_HEALTH_CODES` list and tiers list each gain the new last item (`'now'`).
+- [ ] **Step 4: tests that change on purpose.** `console-health.test.ts` `none` gains the key. `error-log-text.test.ts` near 227: seven entries, `CONSOLE_HEALTH_CODES` list and tiers list each gain the new last item (`'now'`). The baseline fixture gains the code.
 - [ ] **Step 5:** the command in Step 2 plus `src/tests/error-log-text.test.ts src/tests/admin-status.spa.test.ts` passes; `npx tsc --noEmit` and `node scripts/check-spa-syntax.js` are clean.
 - [ ] **Step 6:** one paragraph in `docs/areas/error-log-reconcile.md`: the 12 h rule, the skips, the once-key.
 - [ ] **Step 7:** commit the files above: `feat(alerts): old Elvanto lists raise an alert (Y4 server)`.
@@ -85,19 +86,19 @@ Set the module values in the shape `MINISTRY_CONFIG_DEFAULTS.modules` uses (bool
 
 ```ts
 it.each([
-  ['intake-purge-open', 'later', '1 old form was removed without being done.', '3 old forms were removed without being done.', 'Forms older than 8 weeks are removed. Check Elvanto for those families.'],
-  ['recon-lifegroup-absent', 'later', "1 lifegroup's report is not in the Friday file.", "3 lifegroups' reports are not in the Friday file.", "Check the group's category in Elvanto. The console reads only the categories in Sync settings."],
-])('%s has its words, one and many', (code, tier, one, many, line2) => {
+  ['intake-purge-open', 'link', 'later', '1 old form was removed without being done.', '3 old forms were removed without being done.', 'Forms older than 8 weeks are removed. Check Elvanto for those families.'],
+  ['recon-lifegroup-absent', 'reconcile', 'later', "1 lifegroup's report is not in the Friday file.", "3 lifegroups' reports are not in the Friday file.", "Check the group's category in Elvanto. The console reads only the categories in Sync settings."],
+])('%s has its words, one and many', (code, cat, tier, one, many, line2) => {
   expect(TEXT[code]![0]).toBe(tier);
-  expect(textFor('sync', code, '', null, 1).line1).toBe(one);
-  expect(textFor('sync', code, '', null, 3).line1).toBe(many);
-  expect(textFor('sync', code, '', null, 3).line2).toBe(line2);
+  expect(textFor(cat, code, '', null, 1).line1).toBe(one);
+  expect(textFor(cat, code, '', null, 3).line1).toBe(many);
+  expect(textFor(cat, code, '', null, 3).line2).toBe(line2);
 });
 ```
 
-The six codes without `{n}` are asserted the same way with a fixed line 1. Pass each code's real category (grep where it is recorded).
-- [ ] **Step 2:** run the file: fails. **Step 3:** add the eight entries in the file's `[tier, line1 | [one, many], line2]` form. A counted entry needs its code in `COUNT_CODES` only if the service sets a live count; `recon-*` already does, `intake-purge-open` keeps how it is raised today.
-- [ ] **Step 4:** `npx vitest run src/tests/error-log-text.test.ts` passes. **Step 5:** commit both files: `feat(alerts): plain words for seven alerts (Y12, C5 text)`.
+The six codes without `{n}` are asserted the same way with a fixed line 1. Categories: `intake-purge-open` and `svc6m-failed` are `link`; `auto-run-*` and `NEWP_*` are `server`; `recon-*` is `reconcile` (the test above passes its category as a column).
+- [ ] **Step 2:** run the file: fails. **Step 3:** add the eight entries in the file's `[tier, line1 | [one, many], line2]` form. Do not touch `COUNT_CODES`.
+- [ ] **Step 4:** `npx vitest run src/tests/error-log-text.test.ts src/tests/baseline-modules.spa.test.ts` passes. **Step 5:** commit the three files: `feat(alerts): plain words for seven alerts (Y12, C5 text)`.
 
 ### Task 3: Y13a an ignored row comes back when its count grows
 
@@ -118,7 +119,7 @@ it('Y13: a higher live count un-ignores; equal, lower or no count does not', asy
 ```
 
 (Use the repo's own list method and `setCount` argument position.) For Supabase extend the fake-`sql` test near line 82: the upsert text contains `ignored = case when` and compares the given count with `error_log.count`.
-- [ ] **Step 2:** fails. **Step 3:** in-memory: before the count is stored, `if (setCount !== undefined && setCount > old.count) old.ignored = false`. Supabase: `ignored = case when ${setCount ?? null}::int > error_log.count then false else error_log.ignored end` (null compares as not true).
+- [ ] **Step 2:** fails. **Step 3:** in-memory: before the count is stored, `if (setCount !== undefined && setCount > old.count) old.ignored = false`. Supabase: `ignored = case when ${set}::int > error_log.count then false else error_log.ignored end` (`set` is the `setCount ?? null` already there; null compares as not true).
 - [ ] **Step 4:** `npx vitest run src/tests/error-log.test.ts` passes. **Step 5:** commit the three files: `feat(alerts): an ignored alert returns when it gets worse (Y13)`.
 
 ### Lane done
