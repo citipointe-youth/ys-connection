@@ -47,7 +47,7 @@
 - [ ] **Step 3:** `npm test -- verify-attendance` and `npm test -- verify-digest` fail.
 - [ ] **Step 4: build.** `nameKey` joins last and first with a comma, lower case, inner spaces collapsed, trimmed; the group side splits the member cell at its first comma. `dropUngraded` builds an old-to-new index map and re-points each session's `Set`. In `parseGroupCsv` a skipped member row does not raise `members`; per week it raises `metaCount` only.
   In `buildAndSend`, straight after the "unreadable" checks and before the "row(s) skipped" loop (make `service` and `groups` `let`): when `service.people.length` and nobody has a grade, ``log('WARN nobody in the service file has a grade - graduated students are still counted this time')``; else call `dropUngraded`, parse the groups again with `skipNames`, and ``log(`left out ${dropped} people with no grade`)``. `studentTeam` and `flows` are not touched.
-- [ ] **Step 5:** `npm test -- verify-attendance`, `npm test -- verify-digest`, `npm test -- verify-friday-check-digest` pass.
+- [ ] **Step 5:** `npm test -- verify-attendance`, `npm test -- verify-digest`, `npm test -- verify-friday-check-digest`, `npm test -- verify-orchestration` pass (the last one runs the digest on attendance fixtures; lane con-p2 owns that file, so if an expectation there must change, report it and do not edit it).
 - [ ] **Step 6:** `jobs-digest.md`: people with no grade are left out of service and lifegroup numbers, last year's weeks included, so they read lower than the emails of 2026; Student Team and flows are not changed. **Step 7:** commit: `feat(digest): graduated students are left out (C16)`.
 
 ### Lane done

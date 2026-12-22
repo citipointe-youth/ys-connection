@@ -38,13 +38,13 @@ File names: `2026-12-22-january-round-<lane>.md`. Worktree `C:\Users\ThomasPC\wt
 | ys-s3 | Y5, Y18, Y39, Y21, Y9 screens | 4 | Sonnet high | Sonnet deep | after e and s2 merged |
 | ys-9 | N1, `ysc-v228`, `CLAUDE.md` | 2 | Sonnet medium | none, the gates | last, in `wt\ys-jan` |
 | **Console part 1** | | | | | |
-| (running) `jan/con-shots` | picture script | | started already | main session | **in progress, merges first** |
+| `jan/con-shots` | picture script | | done | main session | **merged** (0ca83a89) |
 | con-a | C4, C1 server, C2 "To YS" | 4 | Opus medium | **Opus deep** | wave 1 |
 | con-b | C6, with the older-no rule | 2 | Opus medium | **Opus deep** | wave 1 |
 | con-c | C2, C13 | 3 | Sonnet high | Sonnet standard | wave 1 |
 | con-d | C1 client, C3 lines, C5 words | 3 | Sonnet high | Sonnet deep | wave 1, only builder in `phone-sync.js` |
-| con-e | C3 server, Health words, C23 mail path | 2 | Sonnet high | Sonnet standard | when a Sonnet place is free |
-| con-f | C23, C5 guide words | 2 | Sonnet medium | Haiku light | when a Sonnet place is free |
+| con-e | C3 server, Health words, C23 mail path | 2 | Sonnet high | Sonnet standard | after con-a, b, c merged |
+| con-f | C23, C5 guide words | 2 | Sonnet medium | Haiku light | after con-a, b, c merged |
 | **YS part 2** | | | | | |
 | ys-p1 | Y33 | 1 | Sonnet medium | Haiku light | YS part 1 is live |
 | ys-p2 | Y26, Y38, Y23 | 4 | Sonnet high | Sonnet standard | after ys-p1 |
@@ -57,7 +57,7 @@ File names: `2026-12-22-january-round-<lane>.md`. Worktree `C:\Users\ThomasPC\wt
 
 **Totals: 22 builders, 21 lane reviewers.**
 
-**Places** (ceilings: 4 Opus, 6 Sonnet, 8 Haiku, 10 in all). Wave 1 is ys-a, b, c, d, e, s1 and con-a, b, c, d: 4 Opus and 6 Sonnet, exactly full. While the two picture jobs still run, hold back ys-s1 and con-d: they are the two that use the picture scripts. A reviewer takes the place its builder left. con-e and con-f go in before ys-s2.
+**Places** (ceilings: 4 Opus, 6 Sonnet, 8 Haiku, 10 in all). Wave 1 is ys-a, b, c, d, e, s1 and con-a, b, c, d: 4 Opus and 6 Sonnet, exactly full. While `jan/y42-shots` still runs, hold back ys-s1: it uses that picture script. A reviewer takes the place its builder left. con-e and con-f go in as soon as con-a, b and c are merged. con-d takes its pictures after con-a is merged.
 
 **Contracts between lanes that run together.** A builder codes to the lane file and does not wait:
 
@@ -71,7 +71,7 @@ File names: `2026-12-22-january-round-<lane>.md`. Worktree `C:\Users\ThomasPC\wt
 | con-a | con-d | `friday`, `fridays`, `mail` in `/api/status` |
 | con-p2 | con-p3 | `settingsFromBackup` in `/api/status` |
 
-**Files two live lanes both touch, by agreement:** `index.html` line `const EL_SETUP` is ys-a's, the rest ys-s1's. `gui/server.js`: `statusPayload` con-a, the start callback con-e; in part 2, line 118 con-p3, the rest con-p2. Git merges these cleanly.
+**Files two live lanes both touch, by agreement:** `index.html` line `const EL_SETUP` is ys-a's, the rest ys-s1's. Git merges these cleanly. The console has none: con-e and con-f wait for con-a, b and c, and in part 2 `gui/server.js` is con-p2's alone.
 
 ## 3. Running a lane
 
@@ -94,7 +94,7 @@ Console target: `C:\Users\ThomasPC\OneDrive\Desktop\AIProjects\Project 11.1 - El
 
 **Merge order**
 - YS part 1: y42-shots, ys-a, ys-b, ys-c, ys-d, ys-e, ys-s1, then ys-s2, ys-s3, ys-9.
-- Console part 1: con-shots, con-c, con-a, con-b, con-e, con-f, con-d.
+- Console part 1: con-c, con-a, con-b, con-e, con-f, con-d.
 - YS part 2: ys-p1, ys-p2, ys-p3. Console part 2: con-p1, con-p2, con-p3, con-p4.
 
 **Full suites: one at a time on this PC, main session only.** YS and console suites never run together; targeted tests in lanes may run beside one. Run each in the background.
@@ -121,7 +121,7 @@ A thermo finding that adds a helper or a module must pass the ponytail ladder fi
 ## 5. Pictures: how
 
 - YS: `node scripts/screenshot-run.js <outDir> [--only=screen[,screen]:width] [--login=admin|qo|quad] [--widths=390,430,820,1280]`. Memory mode, demo people, port 4296: one run at a time. The layout check must report 0.
-- Console: `node spike/shoot-console.js <outDir>`, widths 390, 820, 1280, made-up data, files `<screen>--<state>--<width>.png`.
+- Console: `node spike/shoot-console.js <outDir>`, widths 390, 820, 1280, made-up data, files `<screen>--<state>--<width>.png`. Its clock is Tue 9 Feb 2027, so every date differs from the ones below; the words do not.
 - BEFORE sets: `C:\dev\review-2026-12-22\shots\ys-before` and `shots\console-before`. AFTER sets: `shots\ys-after-1`, `shots\console-after-1`, then `-2`. Lanes keep their own small sets in `shots\<lane>`.
 - Light theme only: neither app has a dark one.
 - Many states need a tap or a prepared record that no script step makes (`shots\ys-gaps.md`, `shots\console-gaps.md`). They carry **W** below: the capture agent reaches them in the walks of section 6, on the local memory-mode app (YS) or the script's own offline console, and saves each as `walk-<journey>-<nn>-<screen>--<width>.png`. It commits nothing.
@@ -177,7 +177,7 @@ Phone is 390 px. All people invented.
 | the landing of each of those buttons **W** | the row or field in view, focused | none |
 | Home, pop-up check timed out | amber with Fix, "Run now" on | before set |
 | Sync page history | "Check only" | none |
-| Health: all fine, updater stuck, not installed, waiting 4 days | the lines in spec C2; "Checked when this PC was set up." | c2-after |
+| Health: all fine, updater stuck, not installed, waiting 4 days, a check after a failed Friday | "can't reach GitHub, no update check since …"; "Update … not installed (node-upgrade-needed)"; "Update … approved, waiting for a quiet time since …"; "Checked when this PC was set up."; the weekly row still says "failed" | c2-after |
 | Sync settings, the two lifegroup fields and their help | "Youth and location filters", "Lifegroup categories" | c5-after, c5-after-filters |
 
 **Journeys:** Home on a good Friday, a failed Friday, a missed Friday, each followed to the screen its button opens and back. New youth list, a held "Two consent forms" row, a held "Unsure consent form" row, a "No contact" row and "Consent on file" (C6, one picture each, **W**).

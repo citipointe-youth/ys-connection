@@ -10,7 +10,7 @@
 
 **Spec:** `C:\Users\ThomasPC\wt\ys-jan\docs\superpowers\specs\2026-12-22-january-round-design.md`, sections named per task. Read only those.
 
-**Where:** worktree `C:\Users\ThomasPC\wt\con-a`, branch `jan/con-a`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (the weekly write path). **Runs beside:** every other lane.
+**Where:** worktree `C:\Users\ThomasPC\wt\con-a`, branch `jan/con-a`. **Builder:** Opus, medium. **Reviewer:** Opus, deep (the weekly write path). **Runs beside:** con-b, con-c, con-d.
 
 ## Global Constraints
 
@@ -19,7 +19,7 @@
 - Read the repo's `CLAUDE.md` and the nested `CLAUDE.md` of each folder you edit. Files are LF only. No personal data in a log, an email or a fixture.
 - Run tests with `npm test -- <part of the file name>`; every script here sets a temporary `LOCALAPPDATA` before its first require. Finish with `npm test -- verify-syntax`.
 - `src/run.js` and `src/run-digest.js` are never required or run by you. Tests read their source text or run them as a child under `spike/mock-preload.js`, the way `verify-orchestration.js`, `verify-narrow-gate.js` and `verify-parallel-orchestration.js` already do. Extend those; do not invent a second way.
-- You own `src/run.js`, `src/run-digest.js`, `src/state.js`, `src/elvanto.js`, `src/ys-link.js`, `src/health.js`, `gui/run-supervisor.js` and `statusPayload` in `gui/server.js`. Lane con-e edits the `server.listen` callback of `gui/server.js`; leave that alone. Do not touch `gui/public/`.
+- You own `src/run.js`, `src/run-digest.js`, `src/state.js`, `src/elvanto.js`, `src/ys-link.js`, `src/health.js`, `gui/run-supervisor.js` and `statusPayload` in `gui/server.js`. Lane con-e starts after you are merged and edits the `server.listen` callback of `gui/server.js`; leave that alone. Do not touch `gui/public/`.
 
 ## Review Focus
 
@@ -79,11 +79,11 @@ from `ysLinkModule.fridays({ runs, tracked, tz, now })`, where `tracked` is `run
   - failed 9:10 then done 9:20 the same week: `done`, one row. Exit 2: `issues`. Exit 3 is never the answer.
   - `old`: a run exactly 7 days 4 h ago is false; one minute more is true.
   - two checks in one week: only the newest is a row. Six weeks of runs: four rows, newest first.
-  - tracked: a finished weekly run newer than the newest weekly row, exit code null: `failed` with `noResult: true` and `at` = its `finishedAt`; the same with `check: true` changes nothing; the same with `job: 'digest'` changes nothing; when history already has a row at or after `finishedAt` the tracked run is ignored.
+  - tracked: a finished weekly run newer than the newest weekly row, exit code null: `failed` with `noResult: true` and `at` = its `finishedAt`; the same with `check: true` changes nothing; the same with `job: 'digest'` changes nothing; when history already has a weekly row (code not 3) at or after its `startedAt` the tracked run is ignored (the run writes its row a moment **before** `finishedAt`, so `finishedAt` never matches). A manual run on a Saturday that finished with its own row: one row in `fridays`, not two.
   - `healthRun` skips `check` rows (this also corrects what YS is told). No runs: `friday: null`, `fridays: []`.
-  - health: the weekly row of `jobs()` after a failed Friday and a check says `failed`. `finished` and `did nothing (not needed)` stay for the cases that have them today.
+  - health: the weekly row of `jobs()` after a failed Friday and a check says `failed`; exit 2 still says `failed` (never `finished`), a noop alone still says `did nothing (not needed)`. `finished` and `did nothing (not needed)` stay for the cases that have them today.
   - server: `/api/status` has the three keys. No history: `null`, `[]`, `null`.
-- [ ] **Step 2:** fail. **Step 3: build.** `healthRun`: add `&& h.check !== true` to its filter. `fridays`: put the tracked run in front of `runs` as `{ at: finishedAt, code: exitCode, job: 'weekly' }` under the rules above, take `healthRun(runs, 'weekly', tz, true)` for `friday`, and group by `weekKey` (a row without one uses the site day of `at`) for `fridays`, each group answered by `healthRun` over that group. `src/health.js jobs()`: the weekly and other rows use `healthRun` on that job (`withIssues` false) with `words` kept for a noop; the site's time zone comes from the merged settings, as `healthNow`'s caller passes `site.timeZone`.
+- [ ] **Step 2:** fail. **Step 3: build.** `healthRun`: add `&& h.check !== true` to its filter. `fridays`: put the tracked run in front of `runs` as `{ at: finishedAt, code: exitCode, job: 'weekly', weekKey: state.syncWeekKey(new Date(finishedAt)) }` under the rules above, take `healthRun(runs, 'weekly', tz, true)` for `friday`, and group by `weekKey` (a row without one uses the site day of `at`) for `fridays`, each group answered by `healthRun` over that group. `src/health.js jobs()`: `healthRun` only **picks** the run for each job; find that history entry by its `at` and pass it to `words`, which does not change (`healthRun`'s own `done` for exit 2 must not reach this row: exit 2 is never shown as success); the site's time zone comes from the merged settings, as `healthNow`'s caller passes `site.timeZone`.
 - [ ] **Step 4:** `npm test -- verify-ys-link-health`, `verify-health`, `verify-server` pass. **Step 5:** `docs/areas/ys-link.md`: checks are skipped. **Step 6:** commit: `feat(console): one Friday answer for Home, Health and YS (C1)`.
 
 ### Task 4: YS hears when updates are stuck (C2, "To YS" and Health)

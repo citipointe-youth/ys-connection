@@ -18,7 +18,7 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read the repo's `CLAUDE.md` and the nested `CLAUDE.md` of each folder you edit. Files are LF only. No personal data in a log, an email or a fixture.
 - Run tests with `npm test -- <part of the file name>`; every script here sets a temporary `LOCALAPPDATA` before its first require. Finish with `npm test -- verify-syntax`.
-- You own `gui/public/phone-sync.js`, `copy.js`, `interact.js`, `spike/drive-console.js`, and **line 118 only** of `gui/server.js`.
+- You own `gui/public/phone-sync.js`, `copy.js`, `interact.js`, `console.css` and `spike/drive-console.js`. Not `gui/server.js`: lane con-p2 makes the log read passive there (it does not count as someone using Interact).
 - Rows show no name: the log holds ids only. Never add one.
 - The approved picture `C:\dev\review-2026-12-22\proto\console\c12-after.png` is right for the layout. Its button words are not: each save uses its own two answers.
 
@@ -34,7 +34,7 @@
 
 ### Task 1: the rows on Home (C12)
 
-**Spec:** section 7, C12. **Files:** Modify `gui/public/phone-sync.js` (`attention` 136-153), `gui/public/copy.js` (339, 341), `gui/server.js:118`, `gui/public/console.css` (only if the row needs it). Tests: `spike/drive-console.js` (12d, near 2452 and 2617), `spike/verify-server.js`.
+**Spec:** section 7, C12. **Files:** Modify `gui/public/phone-sync.js` (`attention` 136-153), `gui/public/copy.js` (339, 341), `gui/public/console.css` (only if the row needs it). Tests: `spike/drive-console.js` (12d, near 2452 and 2617).
 
 **Interfaces – Consumes:** `GET /api/interact/sent-log -> { entries, location, corrupt }`; `IxLogic.unclearRows(entries, [], { location, today })`; `POST /api/interact/sent-log/resolve { key, note: 'landed' | 'not-landed' }`.
 
@@ -46,9 +46,8 @@
   - The post answers 500: the row stays with the error text and the buttons are enabled.
   - Two status polls with the same count: one log read, and a row half way through an answer is not redrawn. The count changes: a new read.
   - The log read fails: the count line alone, as today.
-  In `verify-server.js`: `GET /api/interact/sent-log` does not change `lastInteractUse` (a source check on `PASSIVE_INTERACT` if the value cannot be read).
-- [ ] **Step 3:** `npm test -- drive-console` and `verify-server` fail. **Step 4: build.** `PASSIVE_INTERACT = new Set(['session', 'sent-log'])`. In `attention(s)`, after the count lines: a holder `div` that this function does not empty on every poll; read the log when the count is over 0 and differs from the count last read, or after an answer; empty the holder at 0. Each row: `el('div', 'ix-unclear-row')`, the text ``what + ' · ' + when``, the link, and two `btn btn-tint` buttons. The parent-text test uses the raw entry's `role` and `action` (a drawn row holds the display word). The rows sit together after the last count line, whichever screens the counts name. After a good answer remove the row and call `C.refresh()`.
-- [ ] **Step 5:** `npm test -- drive-console` (it runs `spike/phone-checks` too) and `verify-server` pass. **Step 6:** commit: `feat(console): settle an unclear save on Home (C12)`.
+- [ ] **Step 3:** `npm test -- drive-console` fails. **Step 4: build.** In `attention(s)`, after the count lines: a holder `div` that this function does not empty on every poll; read the log when the count is over 0 and differs from the count last read, or after an answer; empty the holder at 0. Each row: `el('div', 'ix-unclear-row')`, the text ``what + ' · ' + when``, the link, and two `btn btn-tint` buttons. The parent-text test uses the raw entry's `role` and `action` (a drawn row holds the display word). The rows sit together after the last count line, whichever screens the counts name. After a good answer remove the row and call `C.refresh()`.
+- [ ] **Step 5:** `npm test -- drive-console` (it runs `spike/phone-checks` too) passes. **Step 6:** commit: `feat(console): settle an unclear save on Home (C12)`.
 
 ### Task 2: both answers while read-only; the damaged-settings line (C12, C10)
 
@@ -57,7 +56,7 @@
 - [ ] **Step 1: failing tests:** with the "save" switch off, an unclear save in New youth shows both answers, in the family's box and in the panel, and the page has no button that saves to Elvanto (the check the file already uses for read-only). With the switch on, nothing changes. `settingsFromBackup: true` in the status gives a line of severity `later` with "The settings file was damaged. The last good copy is in use." and the action "Open", which opens Sync settings; `false` or missing gives none.
 - [ ] **Step 2:** fails. **Step 3: build.** Remove the two `.filter(function () { return advSave; })` / `return !youthTool || advSave;` filters. Leave every other `advSave`. In `attentionLines`, `put(A.settingsDamaged, { section: 'config' }, 'later', 'Open')` when the field is true; `Is it working?` counts it as it counts the other lines.
 - [ ] **Step 4:** `npm test -- drive-console`, `verify-ix`, `verify-phone-edit` pass. **Step 5:** commit: `feat(console): both answers while New youth is read-only; say when the settings copy is in use (C12, C10)`.
-- [ ] **Step 6: pictures.** Add to `spike/shoot-console.js` only the states it lacks: the parent-text row on Home, and Home after an answer. Run it for `home` at 390 and 1280 into `C:/dev/review-2026-12-22/shots/con-p3`, open every picture, and compare with `c12-after.png` and `shots/console-before`. Commit the script: `test(shots): unclear saves on Home`.
+- [ ] **Step 6: pictures.** Add to `spike/shoot-console.js` only the states it lacks: Home after an answer (the unclear save, the parent text and the damaged file are there; the damaged file's line shows once con-p2 is merged). Run it for `home` at 390 and 1280 into `C:/dev/review-2026-12-22/shots/con-p3`, open every picture, and compare with `c12-after.png` and `shots/console-before`. Commit the script: `test(shots): unclear saves on Home`.
 
 ### Lane done
 
