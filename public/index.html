@@ -9159,6 +9159,7 @@ async function elWho(code) {
     'recon-lifegroups': ["Reports that don't match Elvanto", d.lifegroups.map((x) => li(`${esc(x.group)}, ${esc(x.date)}${x.missing.length ? `: missing ${x.missing.map((m) => esc(m)).join(', ')}` : ': marked did not meet'}${_elRsBtn({ kind: 'lifegroup', groupId: x.groupId, date: x.date })}`))],
     'recon-members': ['Member changes not in Elvanto', d.members.map((x) => li(`${x.op === 'add' ? 'Add' : 'Remove'} ${esc(x.name)}, ${esc(x.group)}${_elRsBtn({ kind: 'member', groupId: x.groupId, personId: x.personId, op: x.op })}`))],
     'recon-lifegroup-noid': ['Lifegroups with no Elvanto group id', d.noId.map((g) => li(esc(g)))],
+    'recon-lifegroup-absent': ['Lifegroups not in the Friday file', (d.absent || []).map((g) => li(esc(g)))],
   }[code];
   if (!sec) return;
   const when = d.ranAt ? `Checked ${esc(fmtDay(d.ranAt, true))}` : 'Not checked yet';

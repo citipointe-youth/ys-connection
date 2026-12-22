@@ -70,3 +70,25 @@ describe('T10 Who? > Match on unmatched roster students', () => {
     expect(env.shown).not.toContain('Match pairs them');
   });
 });
+
+describe('C5 Who? > lifegroups left out of the Friday file', () => {
+  const open = async (latest: object) => {
+    const env: any = { latest: { checkins: [], unmatched: [], lifegroups: [], members: [], noId: [], ...latest } };
+    (globalThis as any).__c5 = env;
+    const { elWho } = loadFns(['elWho', 'esc'], `
+      var __e = globalThis.__c5; var _elRs = []; function _linkAdminOn() { return true; }
+      function fmtDay() { return ''; } function toast() {} function modal(h) { __e.shown = h; }
+      const API = { fresh: async () => __e.latest };
+    `);
+    await elWho('recon-lifegroup-absent');
+    return env.shown as string;
+  };
+  it('names each group, escaped', async () => {
+    const h = await open({ absent: ['Grade 9 Boys <b>'] });
+    expect(h).toContain('<h3>Lifegroups not in the Friday file</h3>');
+    expect(h).toContain('<li>Grade 9 Boys &lt;b&gt;</li>');
+  });
+  it('an older server reply with no absent list reads Nobody now', async () => {
+    expect(await open({})).toContain('Nobody now.');
+  });
+});
