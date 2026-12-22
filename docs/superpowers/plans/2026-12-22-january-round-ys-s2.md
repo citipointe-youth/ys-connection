@@ -66,6 +66,10 @@
 - [ ] **Step 2:** fails. **Step 3: build.** In `loadConnectData` also set `_aS.offLeaders = new Set(connectsRaw.filter((a) => a.leaderActive === false).map((a) => a.leaderId))`. `connectedStudentIds` keeps an id when one of its `_aS.allocs[id]` leaders is not in `(_aS.offLeaders || new Set())`. `allocs` is already changed in place when a connection is added or removed, so nothing else needs an update. `_connSet` skips rows with `leaderActive === false`.
 - [ ] **Step 4:** passes. **Step 5:** commit: `feat(connect): connected means an active leader (Y3)`.
 
+**Added after the ys-c review (22 Dec), same commit as this task:**
+- [ ] The lifegroup line of the Follow Up card (`grpTitle` list, near index.html:5773) says "Everyone was seen" when its list is empty. Since Y10 a group that sent no report lists nobody, so that can be false: change the words to "Nobody marked away". The Friday line keeps its words.
+- [ ] Edit leader (near index.html:6061): add `'/connections'` to its `Cache.del('/leaders', '/overview')`, so Connect and Home count a leader turned off at once.
+
 ### Task 5: Y25 hidden students are findable
 
 **Files:** Modify `public/index.html` (`_stuSearchable` 7349, `_awModel` 13162, `_awHtml` 13171, `_awOpen` 13222, the Is it working? loaders near 8878); Tests `l4-students.spa.test.ts`, `admin-status.spa.test.ts`. Pictures `y25-before.png`, `y25-a.png`, `y25-a2.png`.
