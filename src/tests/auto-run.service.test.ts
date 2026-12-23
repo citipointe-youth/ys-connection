@@ -727,7 +727,7 @@ describe('pass', () => {
     await p.tick(2);
     await p.tick(4);
     expect(await p.all(['intakeText'])).toHaveLength(0); // saves still pending
-    expect(p.st.refreshed.length).toBeGreaterThan(2); // every saved tick asks again
+    expect(p.st.refreshed.length).toBeGreaterThan(2); // a saved tick that waits asks again
     p.clock.now = atT(5);
     await p.consoleDone('sent'); // all final, resultAt T+5m
     await p.tick(6);
@@ -741,6 +741,21 @@ describe('pass', () => {
     await p.tick(10);
     expect(await p.all(['intakeText'])).toHaveLength(3);
     expect(p.pushes.map((x) => x.body)).toEqual(['Auto-save at 19:45: 3 will go, then parents texted. Tap to skip.']);
+  });
+
+  it('a tick asks for a read only when the plan is too old or the texts need a newer one', async () => {
+    const p = await pm({ auto: SAVE_ON(true), n: 3 });
+    await p.tick(-10);
+    await p.tick(0);
+    p.clock.now = atT(5);
+    await p.consoleDone('sent');
+    const n = p.st.refreshed.length;
+    await p.tick(6);
+    expect(p.st.refreshed.length - n).toBe(1); // no push since the results
+    await p.push('intake', atT(7));
+    await p.tick(8);
+    expect((await p.runs.get('save', DATE))!.state).toBe('done');
+    expect(p.st.refreshed.length - n).toBe(1); // the texts had what they needed
   });
 
   it('two ticks on saved make one text pass', async () => {

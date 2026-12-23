@@ -149,7 +149,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   // ---- the pass (spec 3.2-3.3). Every state change is ONE conditional update, so a Skip, a second tick or a lapsed lease can
   // only ever stop or repeat work whose ids are deterministic (a repeat replays, never doubles).
   type Phase = 'save' | 'record' | 'text';
-  interface Ctx { kind: AutoRunKind; date: string; deadline: number; cfg: MinistryConfig; actor: Actor; lease: string; asked: boolean; mine: AutoRun }
+  interface Ctx { kind: AutoRunKind; date: string; deadline: number; cfg: MinistryConfig; actor: Actor; lease: string; mine: AutoRun }
   const leaseOf = (now: Date) => new Date(now.getTime() + LEASE_MS).toISOString();
 
   const fail = async (kind: AutoRunKind, date: string, from: AutoRunState, why: keyof typeof WHY) => {
@@ -161,9 +161,10 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     if (kind === 'record') await pushAdmins('record', date, `Consent recorded for ${longDate(date)}: ${saved - a} recorded, ${a} assumed, ${saved} moved on${bad ? `, ${bad} not done` : ''}`);
     else if (bad) await pushAdmins('save', date, `Auto-save: ${saved} saved, ${bad} need you.`);
   }
-  /** Nothing to do this tick (stale plan, saves not final): give the lease back so the next tick can take it, and ask for a fresh plan. */
+  /** Nothing to do this tick (stale plan, saves not final): give the lease back so the next tick can take it, and ask for a fresh plan
+   *  (the console does no timed plan push in the service window). The only ask of the pass: each one is a whole read of the date on the console. */
   async function wait(c: Ctx): Promise<void> {
-    if (!c.asked) await d.intakeRepo.askRefresh(MODE_OF[c.kind], c.date);
+    await d.intakeRepo.askRefresh(MODE_OF[c.kind], c.date);
     await d.runs.update(c.kind, c.date, { states: [c.mine.state] }, { leaseUntil: null });
   }
 
@@ -221,7 +222,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     if (!text) return resultPush(kind, date, c2);
     if (picked === 0) { // no saves picked: the text pass goes at once
       const m = await d.runs.update(kind, date, { states: ['saved'] }, { leaseUntil: c.lease });
-      if (m) await textStep({ ...c, mine: m, asked: true });
+      if (m) await textStep({ ...c, mine: m });
     }
   }
 
@@ -271,15 +272,14 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       await d.runs.update(kind, date, { states: ['saved'] }, { state: 'done', leaseUntil: null });
       return;
     }
-    const asked = row?.state === 'running' || row?.state === 'saved';
-    if (asked) await d.intakeRepo.askRefresh(MODE_OF[kind], date); // the console does no timed plan push in the service window
+    const going = row?.state === 'running' || row?.state === 'saved';
     let mine: AutoRun | null = null;
     if (!row) {
       if (kind === 'record' && await d.runs.insert({ kind, date, state: 'running', noticedAt: null, warnedAt: null, counts: {}, leaseUntil: lease }))
         mine = await d.runs.get(kind, date);
     } else if (row.state === 'warned') {
       if (row.warnedAt && Date.parse(row.warnedAt) <= t - 10 * MIN) mine = await d.runs.update(kind, date, { states: ['warned'] }, { state: 'running', leaseUntil: lease });
-    } else if (asked) mine = await d.runs.update(kind, date, { states: [row.state], leaseBefore: now.toISOString() }, { leaseUntil: lease });
+    } else if (going) mine = await d.runs.update(kind, date, { states: [row.state], leaseBefore: now.toISOString() }, { leaseUntil: lease });
     if (!mine) return;
     if (!moduleOn(kind, cfg.modules)) return fail(kind, date, mine.state, 'module-off');
     const admin = (await d.users.findByRole('admin'))[0];
@@ -287,7 +287,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       if (await d.runs.update(kind, date, { states: [mine.state] }, { state: 'failed' })) await d.errorLog.record({ category: 'server', code: 'auto-run-failed', route: 'alerts', count: 1 });
       return;
     }
-    const c: Ctx = { kind, date, deadline, cfg, actor: toActor(admin), lease, asked, mine };
+    const c: Ctx = { kind, date, deadline, cfg, actor: toActor(admin), lease, mine };
     return mine.state === 'saved' ? textStep(c) : savePass(c);
   }
 
