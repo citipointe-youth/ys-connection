@@ -194,7 +194,7 @@ describe('L2-SPA T9 card date and This week', () => {
     expect(h).toContain('<span class="lk-d">Sat 21 Nov</span>');
     expect(f._hubFamRow({ title: 'Sample Dummyton', date: '', kids: [{ name: 'Sample Dummyton', reasons: [] }] }, 0)).not.toContain('<span class="lk-d">');
   });
-  const page = (lists: any) => loadFns(['esc', '_icJs', '_hubNewest', '_hubPage'], `const __I = { hub: { lists: ${JSON.stringify(lists)} } }; const _ik = () => __I; const _ikSt = () => ({});
+  const page = (lists: any) => loadFns(['esc', '_icJs', '_hubNewest', '_hubPage', '_hubTopHtml'], `const __I = { hub: { lists: ${JSON.stringify(lists)} } }; const _ik = () => __I; const _ikSt = () => ({});
     const _hubCheckedAt = () => null; const _hubAge = () => null; const icS = () => ''; const progBar = () => ''; const _hubWk = () => 'all'; const _ikBanner = () => ''; const _hubBodyHtml = () => '';
     const _ikModuleOn = () => false; const _ikConsentHelp = () => ''; const _lkSeen = (x) => x;`, ['_hubPage'])._hubPage();
   it('This week opens the newest consent date first', () => {

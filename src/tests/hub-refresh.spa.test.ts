@@ -10,7 +10,7 @@ const D = '2026-11-27', D2 = '2026-11-20', IN = 'intake|' + D, CO = 'consent|' +
 const BEFORE = '2026-11-26T20:00:00.000Z', AFTER = '2026-11-27T00:01:00.000Z';
 const ASK = '2026-11-27T00:00:00.000Z'; // the server's time of the ask
 const list = (o: any = {}) => ({ takenAt: BEFORE, stale: false, refreshAskedAt: null, rows: [{ key: 'k', status: 'ready' }], ...o });
-const NAMES = ['esc', '_hubLoad', '_hubRefresh', '_hubAsked', '_hubAskAt', '_hubAskOne', '_hubCheckedAt', '_hubLanded', '_hubAskText', '_hubAge', '_hubPage', '_ikBanner', '_hubNewest', '_hubWk', '_hubSetWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays'];
+const NAMES = ['esc', '_hubLoad', '_hubRefresh', '_hubAsked', '_hubAskAt', '_hubAskOne', '_hubCheckedAt', '_hubLanded', '_hubAskText', '_hubAge', '_hubPage', '_hubTopHtml', '_ikBanner', '_hubNewest', '_hubWk', '_hubSetWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays'];
 
 function hub(lists: any, o: any = {}) {
   vi.useFakeTimers(); vi.setSystemTime(T0);
