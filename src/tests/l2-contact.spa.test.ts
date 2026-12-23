@@ -287,6 +287,13 @@ describe('rev 30 No consent mark groups, Elvanto buttons, profile category', () 
     expect(ina).toContain('No action needed.');
     expect(ina).toContain('Codeman4');
   });
+  it('Needs linking has a Link in Matching button only when someone in it has a same-name Elvanto person', () => {
+    const go = (nsId?: string, cfg?: any) => html([mk(1, null, { nc: { bucket: 'needsLink', ...(nsId ? { nsId } : {}) } }), mk(2, 'notSeen')], cfg, 'needsLink');
+    expect(go(U(300))).toContain("go('link-admin')");
+    expect(go()).not.toContain('Link in Matching');
+    expect(go(U(300), { ministryConfig: { modules: { liveLink: false } } })).not.toContain('Link in Matching');
+    expect(html([mk(1, 'notSeen', { nc: { bucket: 'notSeen', nsId: U(300) } })])).not.toContain('Link in Matching');
+  });
   it('a leader group appears with its rows, and counts as no action', () => {
     const h = html([mk(1, 'leader'), mk(2, 'needsConsent')]);
     expect(chips(h)).toContain('Leaders (1)');

@@ -4998,7 +4998,7 @@ function _ncMarkHtml(list, cfg, pick) {
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
     + `<div class="lk-acts lk-mt lk-mb" style="align-items:center"><select class="fs" style="width:auto;flex:1;min-width:0;min-height:30px;padding-top:2px;padding-bottom:2px" id="nc-group" aria-label="Show" onchange="_aw.ncG=this.value;_ncPaint()">${has.map((f) => `<option value="${f[0]}"${f === cur ? ' selected' : ''}>${f[1]} (${G.g[f[0]].length})</option>`).join('')}</select><button type="button" class="btn btn-secondary btn-sm" onclick="_ncExport()">Export</button></div>`
     + (cur[2] ? '' : '<p class="lk-sub">No action needed.</p>')
-    + (cur[0] === 'needsLink' && !(mc.modules && mc.modules.liveLink === false) ? '<div class="lk-acts lk-mb"><button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();go(\'link-admin\')">Link in Matching</button></div>' : '')
+    + (cur[0] === 'needsLink' && g.some((s) => s.nc.nsId) && !(mc.modules && mc.modules.liveLink === false) ? '<div class="lk-acts lk-mb"><button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();go(\'link-admin\')">Link in Matching</button></div>' : '')
     + g.slice(0, 50).map(tile).join('') + (g.length > 50 ? `<p class="lk-d">and ${g.length - 50} more</p>` : '');
 }
 // DS-Q20: busy() draws Saved only on a resolved PATCH; a refusal shows the server text (409: plus Reload) and puts the switch back.
@@ -16105,7 +16105,7 @@ async function _lkLinkAll() {
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
   let ok = 0, err = '';
   // ponytail: one existing Match call each (0 to 3 a week); a bulk route if the list ever runs to dozens
-  for (const r of xs) { try { await API.post('/link/admin/roster/' + encodeURIComponent(r.personId), { studentId: r.studentId, proposed: true }); ok++; } catch (e) { err = e.message || 'Could not save.'; } }
+  for (const r of xs) { try { await API.post('/link/admin/roster/' + encodeURIComponent(r.personId), { studentId: r.studentId, proposed: true }); ok++; } catch (e) { err = e.message || 'Could not save.'; break; } } // the first problem stops the run, as Create all does
   A.linking = false;
   toast(`Linked ${ok}.` + (ok < n ? ` ${n - ok} not linked: ${err}` : ''));
   Cache.del('/students');

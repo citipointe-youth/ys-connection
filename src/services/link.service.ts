@@ -417,7 +417,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   async function proposals(): Promise<LinkProposal[]> {
     const nc = await d.dnc?.ncMap?.();
     const need = new Set([...(nc ?? [])].filter(([, n]) => n.bucket === 'needsLink').map(([id]) => id));
-    return need.size ? linkProposals(need, ...await Promise.all([d.link.roster(), d.students.findAll()])) : [];
+    return need.size ? linkProposals(need, ...await Promise.all([d.link.roster(), d.students.findAllWithGraduated()])) : [];
   }
   /** The Matching rows (rosterForMatching) with their roster row; `twice` = Elvanto has this folded name on another active student row. */
   async function matchRows(structure: { gradeMin: number; gradeMax: number }, only?: Match) {

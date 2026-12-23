@@ -1,7 +1,7 @@
 // Matching: "YS students to link" (operator 24 Dec 2026, option 1). A Needs linking student with a free same-name Elvanto student row is
 // listed with Elvanto's own name and grade under it; Link all links the ticked ones. Unclear or clashing rows are never pre-ticked. Fictional names.
 import { describe, it, expect } from 'vitest';
-import { linkProposals } from '../services/link-rules';
+import { autoMatch, linkProposals } from '../services/link-rules';
 import { makeLinkService } from '../services/link.service';
 import { InMemoryLinkRepository, InMemoryStudentRepository, InMemorySettingsRepository } from '../repositories/in-memory';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
@@ -26,6 +26,22 @@ describe('linkProposals', () => {
     expect(run([stu(1, 'Ann', 'Sample'), stu(2, 'Ann', 'Sample')], [row(11, 'Ann', 'Sample')], [u(1)])).toEqual([[u(11), 'several']]); // twice in YS, even when only one needs linking
     for (const other of [{ studentId: u(9), match: 'auto', active: true }, { match: 'ignored' }, { kind: 'leader', active: true }])
       expect(run([stu(1, 'Ann', 'Sample')], [row(11, 'Ann', 'Sample'), row(12, 'Ann', 'Sample', other)])).toEqual([[u(11), 'several']]);
+  });
+  it('a graduated student of the same name counts as another person', () => {
+    expect(run([stu(1, 'Ann', 'Sample'), stu(2, 'Ann', 'Sample', { graduatedAt: '2025-12-01' })], [row(11, 'Ann', 'Sample')])).toEqual([[u(11), 'several']]);
+  });
+  it('a student already linked to any row is never offered another (the Needs linking group is up to 60 s old)', () => {
+    expect(run([stu(1, 'Ann', 'Sample')], [row(11, 'Ann', 'Sample', { studentId: u(1), match: 'manual' }), row(12, 'Ann', 'Sample')])).toEqual([]);
+  });
+  it('a later Do not contact row of the same name takes the student from a hand-made link to an inactive row; other hand-made links stay', () => {
+    const held = (x: any = {}) => row(11, 'Ann', 'Sample', { studentId: u(1), match: 'manual', ...x }), dnc = (x: any = {}) => row(12, 'Ann', 'Sample', { consent: 'contact', active: true, ...x });
+    const go = (roster: any[], s = [stu(1, 'Ann', 'Sample')]) => autoMatch(roster, s as any).map((c) => [c.personId, c.studentId, c.match]);
+    expect(go([held(), dnc()])).toEqual([[u(11), null, 'none'], [u(12), u(1), 'auto']]);
+    expect(go([held(), dnc({ kind: 'other' })])).toEqual([[u(11), null, 'none']]); // unlinked, so the name rule holds the flag
+    expect(go([held(), row(12, 'Ann', 'Sample', { active: true })])).toEqual([]);
+    expect(go([held({ active: true }), dnc()])).toEqual([]); // an active row is the admin's own pick, as before
+    expect(go([held({ consent: 'all' }), dnc()])).toEqual([]);
+    expect(go([held(), dnc()], [stu(1, 'Annabel', 'Other')])).toEqual([]); // named differently in YS: letting go would not bring the flag
   });
   it('never: a name with a Do not contact row, a student not in Needs linking, a graduated one, a held, ignored or leader row', () => {
     const s = [stu(1, 'Ann', 'Sample')];
@@ -104,6 +120,11 @@ describe('the box on the Matching page', () => {
     expect(E.toasts).toEqual(['Linked 1. 1 not linked: This changed since the list was read. Check it again.']);
     expect(E.loads).toBe(1);
   });
+  it('stops at the first problem (no network, signed out)', async () => {
+    const { f, E } = mk([L(1), L(2), L(3)], async () => { throw new Error('No connection.'); });
+    await f._lkLinkAll();
+    expect([E.posts.length, E.toasts]).toEqual([1, ['Linked 0. 3 not linked: No connection.']]);
+  });
   it('at most 50 at a time, and a second tap while it runs does nothing', async () => {
     let go: () => void = () => {}; const gate = new Promise<void>((r) => { go = r; });
     const { f, E } = mk(Array.from({ length: 60 }, (_, i) => L(i + 1, { personId: u(100 + i) })), () => gate);
@@ -112,10 +133,8 @@ describe('the box on the Matching page', () => {
     expect(f._lkLinkBoxHtml()).toContain('Linking'); go(); await first;
     expect([E.asks.length, E.posts.length]).toEqual([1, 50]);
   });
-  it('the Matching card draws the box, and Needs linking has a way there', () => {
+  it('the Matching card draws the box', () => {
     const html = loadIndexHtml();
     expect(extractFn(html, '_lkAdmMatchHtml')).toContain('_lkLinkBoxHtml()');
-    expect(extractFn(html, '_ncMarkHtml')).toContain("cur[0] === 'needsLink'");
-    expect(extractFn(html, '_ncMarkHtml')).toContain('Link in Matching');
   });
 });
