@@ -4940,7 +4940,7 @@ function _sysPaint() {
     + `<button class="btn btn-secondary btn-sm" onclick="SETUP.status=null;renderSystemCheck()">Check again</button>`;
 }
 // L2-SPA T6 (L2-design 7, I-3): No consent mark, admin only. Is it working? shows the to-do count as a Needs you row (or the
-// no-action count lower down); the sheet (#nc-mark) has the switch, one chip per group and the tiles: name, gender, grade
+// no-action count lower down); the sheet (#nc-mark) has the switch, a dropdown of the groups, Export and the tiles: name, gender, grade
 // and two links, never a phone or parent detail. The switch saves ministryConfig.hideUnmarkedPhones with L6's expectUpdatedAt.
 async function _ncMarkLoad() {
   if (!S.user || S.user.role !== 'admin') return;
@@ -4959,27 +4959,44 @@ function _ncGroups(list) {
   const todo = F.reduce((a, f) => a + (f[2] ? g[f[0]].length : 0), 0);
   return { F, un, g, todo, none: un.length - todo };
 }
-// pick = the group chip last tapped; else the first group with anyone in it (to-do groups come first).
-function _ncMarkHtml(list, cfg, pick) {
-  if (!S.user || S.user.role !== 'admin') return '';
-  const G = _ncGroups(list), un = G.un;
-  if (!un.length) return '';
+// pick = the group last picked; else the first group with anyone in it (to-do groups come first). has = the groups with anyone in them.
+function _ncCur(G, pick) { const has = G.F.filter((f) => G.g[f[0]].length); return { has, cur: has.find((f) => f[0] === pick) || has[0] }; }
+// [url, label] of a student's Elvanto link: their profile, the one same-name profile, else a search by name. ['', ''] with no https address set.
+function _ncLink(s, cfg) {
   const mc = (cfg && cfg.ministryConfig) || {}, base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
   const elv = /^https:\/\//i.test(base) ? base : '';
   const ELV_FIND = '/admin/people/?search='; // THOMAS-CHECK: unverified Elvanto search URL (the profile URL is the proven one)
+  const prof = (id) => elv + '/admin/people/person/?id=' + encodeURIComponent(id), nsId = s.nc && s.nc.nsId;
+  return !elv ? ['', ''] : s.elvantoId ? [prof(s.elvantoId), 'Open in Elvanto'] : nsId ? [prof(nsId), 'Same name in Elvanto'] : [elv + ELV_FIND + encodeURIComponent(_ncName(s)), 'Find in Elvanto'];
+}
+function _ncName(s) { return `${s.firstName || ''} ${s.lastName || ''}`.trim(); }
+// The whole group shown (not only its first 50): name, gender, grade, Elvanto link. Never a phone or parent detail.
+function _ncCsvRows(list, cfg, pick) {
+  const G = _ncGroups(list), { cur } = _ncCur(G, pick), safe = (c) => /^[=+\-@\t\r]/.test(c) ? "'" + c : c; // a name can't run as a formula in Excel
+  return [['Name', 'Gender', 'Grade', 'Elvanto link']].concat((cur ? G.g[cur[0]] : []).map((s) => [_ncName(s), s.gender || '', s.grade == null ? '' : String(s.grade), _ncLink(s, cfg)[0]].map(safe)));
+}
+function _ncExport() {
+  if (!S.user || S.user.role !== 'admin' || !_aw.nc) return;
+  const cur = _ncCur(_ncGroups(_aw.nc), _aw.ncG).cur;
+  if (cur) _downloadText('no-consent-mark-' + cur[1].toLowerCase().replace(/ /g, '-') + '-' + _siteDay(Date.now()) + '.csv', '\ufeff' + rowsToCsv(_ncCsvRows(_aw.nc, (_adminData && _adminData.settings) || S.settings || {}, _aw.ncG)), 'text/csv');
+}
+function _ncMarkHtml(list, cfg, pick) {
+  if (!S.user || S.user.role !== 'admin') return '';
+  const G = _ncGroups(list);
+  if (!G.un.length) return '';
+  const mc = (cfg && cfg.ministryConfig) || {};
   const tile = (s) => {
-    const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim(), sub = [s.gender || '', s.grade == null ? '' : 'Gr ' + s.grade].filter(Boolean).join(' · ');
-    const prof = (id) => elv + '/admin/people/person/?id=' + encodeURIComponent(id), nsId = s.nc && s.nc.nsId;
-    const [href, lbl] = !elv ? ['', ''] : s.elvantoId ? [prof(s.elvantoId), 'Open in Elvanto'] : nsId ? [prof(nsId), 'Same name in Elvanto'] : [elv + ELV_FIND + encodeURIComponent(nm), 'Find in Elvanto'];
+    const nm = _ncName(s), sub = [s.gender || '', s.grade == null ? '' : 'Gr ' + s.grade].filter(Boolean).join(' · ');
+    const [href, lbl] = _ncLink(s, cfg);
     const go = href ? `<a class="btn btn-secondary btn-sm" href="${esc(href)}" target="_blank" rel="noopener">${lbl}</a>` : '';
     return `<div class="pe-row" style="flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span style="flex:1;min-width:140px"><b>${esc(nm)}</b> <span class="lk-d">${esc(sub)}</span></span><button type="button" class="btn btn-secondary btn-sm" onclick="_stuOpen(${_icJs(s.id)})">Open in YS</button>${go}</div>`;
   };
-  const on = !!mc.hideUnmarkedPhones, has = G.F.filter((f) => G.g[f[0]].length), cur = has.find((f) => f[0] === pick) || has[0];
+  const on = !!mc.hideUnmarkedPhones, { has, cur } = _ncCur(G, pick);
   if (!cur) return ''; // an unknown bucket only
   const g = G.g[cur[0]];
   return `<p class="lk-sub">${G.todo} to do · ${G.none} no action needed</p>`
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
-    + `<div class="lk-acts lk-mt lk-mb" style="flex-wrap:wrap">${has.map((f) => `<button type="button" class="btn btn-sm ${f === cur ? 'btn-primary' : 'btn-secondary'}" onclick="_aw.ncG=${_icJs(f[0])};_ncPaint()">${f[1]} (${G.g[f[0]].length})</button>`).join('')}</div>`
+    + `<div class="lk-acts lk-mt lk-mb" style="align-items:center"><select class="fs" style="width:auto;flex:1;min-width:0;min-height:30px;padding-top:2px;padding-bottom:2px" id="nc-group" aria-label="Show" onchange="_aw.ncG=this.value;_ncPaint()">${has.map((f) => `<option value="${f[0]}"${f === cur ? ' selected' : ''}>${f[1]} (${G.g[f[0]].length})</option>`).join('')}</select><button type="button" class="btn btn-secondary btn-sm" onclick="_ncExport()">Export</button></div>`
     + (cur[2] ? '' : '<p class="lk-sub">No action needed.</p>')
     + g.slice(0, 50).map(tile).join('') + (g.length > 50 ? `<p class="lk-d">and ${g.length - 50} more</p>` : '');
 }
@@ -20342,7 +20359,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v231';
+const BUILD = 'ysc-v232';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

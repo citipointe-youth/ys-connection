@@ -182,7 +182,8 @@ describe('L2-SPA T5 DNC routing', () => {
 const AT = '2026-12-05T01:00:00.000Z';
 function nc(o: { role?: string; patch?: (p: string, b: any) => Promise<any> } = {}) {
   (globalThis as any).__l2c = { patches: [] as any[], gets: [] as string[], opened: [] as string[], errs: [] as any[], els: {} as Record<string, any>, renders: 0 };
-  return loadFns(['esc', 'icS', '_icJs', 'busy', '_ncGroups', '_ncMarkHtml', '_ncHideSave', '_ncMarkLoad', '_ncPaint'], `
+  return loadFns(['esc', 'icS', '_icJs', 'busy', '_ncGroups', '_ncCur', '_ncLink', '_ncName', '_ncCsvRows', '_ncExport', 'rowsToCsv', '_ncMarkHtml', '_ncHideSave', '_ncMarkLoad', '_ncPaint'], `
+    function _siteDay() { return '2026-12-24'; } function _downloadText(...a) { E.dl = a; }
     var E = globalThis.__l2c; const IC = {};
     var S = { user: { role: ${JSON.stringify(o.role ?? 'admin')} }, settings: null };
     var _adminData = { settings: { updatedAt: '${AT}', ministryConfig: { hideUnmarkedPhones: false, elvanto: { baseUrl: 'https://x.elvanto.com.au' } } } };
@@ -192,7 +193,7 @@ function nc(o: { role?: string; patch?: (p: string, b: any) => Promise<any> } = 
     function renderAdmin() { E.renders++; }
     var _aw = { nc: null, ncG: null }; function _awPaint() { E.aw = (E.aw || 0) + 1; }
     var document = { getElementById: (id) => E.els[id] || null, createElement: () => ({ className: '', textContent: '', setAttribute() {} }) };
-  `, ['_ncMarkHtml', '_ncHideSave', '_ncMarkLoad', 'S', '_adminData', 'E']);
+  `, ['_ncMarkHtml', '_ncHideSave', '_ncMarkLoad', '_ncExport', '_aw', 'S', '_adminData', 'E']);
 }
 function btnEl() {
   const b: any = { innerHTML: '', attrs: {}, after: [] as any[], setAttribute(k: string, v: string) { this.attrs[k] = v; }, removeAttribute(k: string) { delete this.attrs[k]; },
@@ -267,13 +268,13 @@ describe('L2-SPA T6 No consent mark', () => {
   });
 });
 
-// Admin health round (10 Dec 2026): the five rev 30 folds became one chip per group in the sheet; one group's tiles show at a time.
+// Admin health round (10 Dec 2026): the five rev 30 folds became one dropdown in the sheet (chips until ysc-v231); one group's tiles show at a time.
 describe('rev 30 No consent mark groups, Elvanto buttons, profile category', () => {
   const mk = (n: number, bucket: string | null, extra: any = {}) => stu(n, { elvantoId: null, ...(bucket ? { nc: { bucket } } : {}), ...extra });
-  const chips = (h: string) => [...h.matchAll(/onclick="_aw\.ncG=[^"]*">([^<]*)<\/button>/g)].map((m) => m[1]);
+  const chips = (h: string) => [...h.matchAll(/<option value="[^"]*"[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
   const count = (h: string, s: string) => h.split(s).length - 1;
   const html = (rows: any[], cfg?: any, pick?: string) => { const f = nc(); return f._ncMarkHtml(rows, cfg ?? f._adminData.settings, pick) as string; };
-  it('group chips in order, empty ones hidden; the first group shows; a no-action group says so', () => {
+  it('groups in order, empty ones hidden; the first group shows; a no-action group says so', () => {
     const rows = [mk(1, 'needsConsent'), mk(2, null), mk(3, 'needsLink'), mk(4, 'inactive'), mk(5, 'notSeen')];
     const h = html(rows);
     expect(h).toContain('3 to do · 2 no action needed');
@@ -307,6 +308,19 @@ describe('rev 30 No consent mark groups, Elvanto buttons, profile category', () 
     expect(find).toContain('>Find in Elvanto<');
     const none = html([stu(1, { elvantoId: 'a' })], { ministryConfig: { elvanto: { baseUrl: 'http://x' } } });
     expect(none).not.toContain('in Elvanto'); expect(none).not.toContain('Open in Elvanto');
+  });
+  it('Export: the whole group shown as a CSV (name, gender, grade, Elvanto link), a formula name made safe, no phone; admin only', () => {
+    const rows = [mk(1, 'needsConsent'), ...Array.from({ length: 60 }, (_, i) => mk(i + 2, 'needsLink', { mobile: '0400000021', parentPhone: '0400000022' })), mk(70, 'needsLink', { firstName: '=Sample', grade: null, nc: { bucket: 'needsLink', nsId: 'n1' } })];
+    const f = nc(); f._aw.nc = rows; f._aw.ncG = 'needsLink'; f._ncExport();
+    const [name, csv, mime] = (globalThis as any).__l2c.dl, lines = csv.replace('\ufeff', '').split('\r\n');
+    expect([name, mime]).toEqual(['no-consent-mark-needs-linking-2026-12-24.csv', 'text/csv']);
+    expect(lines).toHaveLength(62);
+    expect(lines[0]).toBe('"Name","Gender","Grade","Elvanto link"');
+    expect(lines[1]).toBe('"Sample Codeman2","female","9","https://x.elvanto.com.au/admin/people/?search=Sample%20Codeman2"');
+    expect(lines[61]).toBe('"\'=Sample Codeman70","female","","https://x.elvanto.com.au/admin/people/person/?id=n1"');
+    expect(csv).not.toContain('04000000');
+    const l = nc({ role: 'leader' }); l._aw.nc = rows; l._ncExport();
+    expect((globalThis as any).__l2c.dl).toBeUndefined();
   });
   it('no 44px heights, no phone text', () => {
     const h = html([mk(1, 'needsConsent', { mobile: '0400000021' })]);
