@@ -372,12 +372,13 @@ export const nameKey = (first: string, last: string) => `${matchFold(first)}|${m
 
 /** Matching, "YS students to link" (operator 2026-12-24): a Needs linking student (`need`) beside each free same-name Elvanto student
  *  row. `why` = the admin has to look, so it is never pre-ticked. A name with a DO NOT CONTACT row is never listed (linking the student
- *  to another row would drop the flag). Clear ones first, then by name. */
+ *  to another row would drop the flag), nor a student any row already holds. `students` = graduated ones too: they count as a namesake.
+ *  Clear ones first, then by name. */
 export interface LinkProposal { studentId: string; name: string; grade: number | null; personId: string; elvantoName: string; elvantoGrade: number | null; why?: 'several' | 'gender' | 'grade' }
 export function linkProposals(need: ReadonlySet<string>, roster: LinkRosterRow[], students: MatchStudent[]): LinkProposal[] {
   const group = <T extends { firstName: string; lastName: string }>(xs: T[]) => { const m = new Map<string, T[]>(); for (const x of xs) { const k = nameKey(x.firstName, x.lastName); m.set(k, [...(m.get(k) ?? []), x]); } return m; };
-  const live = students.filter((s) => !s.graduatedAt), inYs = group(live), inElv = group(roster), full = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
-  return live.filter((s) => need.has(s.id)).flatMap((s) => {
+  const held = new Set(roster.map((r) => r.studentId)), inYs = group(students), inElv = group(roster), full = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
+  return students.filter((s) => need.has(s.id) && !s.graduatedAt && !held.has(s.id)).flatMap((s) => {
     const k = nameKey(s.firstName, s.lastName), same = inElv.get(k) ?? [];
     if (same.some((r) => isDnc(r.consent))) return [];
     return same.filter((r) => r.kind === 'student' && !r.studentId && r.match !== 'ignored').map((r): LinkProposal => {
@@ -573,9 +574,11 @@ export function genderFixes<S extends MatchStudent>(roster: LinkRosterRow[], stu
  * Youth demographic) keeps its auto student while no ACTIVE row has the name key, and a none/ambiguous one links, after
  * the active rows, when it is the only inactive student row with the key and exactly one free student fits name, gender
  * and grade. An active same-name row releases it (APP-11 B); an admin's manual match of another row releases it too.
+ * 2026-12-24 (Link all makes manual matches of inactive rows): the one time a live manual row changes: a non-DNC INACTIVE student row lets
+ * go of a student of its own name once a DNC row has that name, so the flag reaches the student (that row, or the dnc.ts name check).
  */
 export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): MatchChange[] {
-  const studentIds = new Set(students.map((s) => s.id));
+  const studentIds = new Set(students.map((s) => s.id)), keyById = new Map(students.map((s) => [s.id, nameKey(s.firstName, s.lastName)]));
   const byKey = new Map<string, MatchStudent[]>();
   for (const s of students) {
     if (s.graduatedAt) continue; // r25: a graduated student keeps its match (studentIds) but is never a new candidate
@@ -603,6 +606,8 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
     let studentId = r.studentId;
     let match = r.match;
     if (studentId && !studentIds.has(studentId)) { studentId = null; match = 'none'; }
+    const k = nameKey(r.firstName, r.lastName);
+    if (match === 'manual' && studentId && !r.active && r.kind === 'student' && !isDnc(r.consent) && dncNameKeys.has(k) && keyById.get(studentId) === k) { studentId = null; match = 'none'; }
     if (!eligible(r) && !dncHold(r) && (match === 'auto' || match === 'ambiguous') && !(offStudent(r) && match === 'auto' && studentId)) { studentId = null; match = 'none'; }
     return { r, studentId, match };
   });
