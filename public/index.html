@@ -10031,7 +10031,7 @@ function confirmSaveMinistrySetup() {
     if (arS.at) risky += red(esc('Auto-save writes to Elvanto every Friday at ' + t12(arS.at) + ' with nobody tapping. ' + IK_UNDO + (arS.text ? ' It also texts parents.' : '')));
     else if (((saved.autoRun || {}).save || {}).at) risky += '<div class="alert al-warn" style="margin-bottom:10px">Auto-save turns off.</div>';
   }
-  if (diff.includes('autoRun.record') && arR.at) risky += red(esc('Auto-record records consent every Friday at ' + t12(arR.at) + ' with nobody tapping. ' + IK_UNDO));
+  if (diff.includes('autoRun.record') && arR.at) risky += red(esc('Auto-record records consent every Friday at ' + t12(arR.at) + ' with nobody tapping. ' + IK_UNDO + ' It includes older students still on step 0 whose parent was texted and never replied: marked "Consent not received", then step 0 is completed.'));
   if (!risky) { saveMinistrySetup(false); return; } // VA-B4: no risk, no sheet
   modal(`<div class="mo-title">Save Youth Setup?</div>
     ${risky}
@@ -10165,7 +10165,7 @@ function _arLastLine(kind, r, textOn) {
   const c = r.counts || {}, day = _lkDay(r.date) + ': ', t = Date.parse(r.at), fin = isFinite(t);
   if (r.state === 'skipped') return day + 'skipped' + (r.skippedBy ? ' by ' + r.skippedBy : '') + (fin ? ' at ' + _siteHHMM(t) : '');
   if (r.state === 'missed') return day + 'did not run (the church PC did not check in)';
-  if (r.state === 'done') return day + (kind === 'save' ? (c.saved || 0) + ' saved' + (textOn ? ', ' + (c.texted || 0) + ' texted' : '') : ((c.saved || 0) - (c.assumed || 0)) + ' recorded, ' + (c.assumed || 0) + ' assumed');
+  if (r.state === 'done') return day + (kind === 'save' ? (c.saved || 0) + ' saved' + (textOn ? ', ' + (c.texted || 0) + ' texted' : '') : ((c.saved || 0) - (c.assumed || 0) - (c.notReceived || 0)) + ' recorded, ' + (c.assumed || 0) + ' assumed' + (c.notReceived ? ', ' + c.notReceived + ' not received' : ''));
   if (r.state === 'failed' || (fin && Date.now() - t > 3 * 3600e3)) return day + 'did not finish. Check Is it working?'; // an open row older than 3 h never finished (the kind was turned Off, or the PC went away)
   return day + 'in progress';
 }
@@ -10182,7 +10182,7 @@ function _arSetHtml(md, cfg) {
     + `<label class="fg" style="display:flex;align-items:center;gap:8px;margin:0 0 4px 28px${sv.at ? ';cursor:pointer' : ';opacity:.7'}"><input type="checkbox" id="ar-text" ${sv.at && sv.text ? 'checked' : ''} ${sv.at ? '' : 'disabled'} onchange="_setupSet('autoRun.save.text', this.checked)"> <span>Also text the parents</span></label>`
     + (sv.at ? '' : help('Pick a time first.'))
     + row(`<label class="fl" for="ar-record" style="margin:0">Auto-record consent</label>${_arSel('record', rc.at, '07:30')}`)
-    + help("Records consent for the week's ready rows at this time on the service day. One push with the result.")
+    + help("Records consent for the week's ready rows at this time on the service day, and marks older students not received when the parent was texted and never replied. One push with the result.")
     + note('record');
 }
 // The consentweek sheet: the run's state line + Skip (an Auto-save only; Auto-record has no Skip), and the need-a-look rows first.
@@ -17471,7 +17471,7 @@ async function _hubLoad(quiet) {
     const want = [['intake', I.dates], ['consent', (h.consent && h.consent.dates) || []]].flatMap(([m, ds]) => ds.map((x) => m + '|' + x.date));
     const prev = (I.hub && I.hub.lists) || {}, got = h.lists || {}, failed = h.failed || [];
     const lists = _intakeOn(I.head) ? Object.fromEntries(want.map((k) => [k, got[k] || (failed.includes(k) ? prev[k] : null)]).filter(([, l]) => l)) : {};
-    I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now(), bulk: h.bulk || (I.hub && I.hub.bulk) || {}, autoRun: h.autoRun || (I.hub && I.hub.autoRun) || null }; I.hubFailed = failed.filter((k) => !lists[k]); // CH-Q4: Refresh asks these
+    I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now(), bulk: h.bulk || (I.hub && I.hub.bulk) || {}, nr: h.notReceived || null, autoRun: h.autoRun || (I.hub && I.hub.autoRun) || null }; I.hubFailed = failed.filter((k) => !lists[k]); // CH-Q4: Refresh asks these
     I.hubBack = 0;
     if (I.hubPend) _hubKeepPend(I);
     // the console's push now says it; or (CH-B2) the server disagrees, nothing of mine is queued or in flight and my reply is over 5 s old
@@ -17835,8 +17835,40 @@ function _hubTextAll(n) { return 'Text all ' + n + (n === 1 ? ' parent' : ' pare
 function _hubBulkHtml(stage, M) {
   const b = (kind, label) => _hubBulkBtn(M, kind, label);
   const h = stage === 'elvanto' ? b('save', (n) => 'Save all ' + n) + b('text', _hubTextAll)
-    : stage === 'decided' ? b('consent', (n) => 'Save all ' + n) + b('approve', (n) => 'Approve all ' + n) : '';
+    : stage === 'decided' ? b('consent', (n) => 'Save all ' + n) + b('approve', (n) => 'Approve all ' + n) + _hubNrBtn() : '';
   return h ? `<div class="strip">${h}</div>` : '';
+}
+// "Mark all not received" (24 Dec 2026): step-0 students the server picked (hub.notReceived: parent texted, Friday passed, no reply), at most 50 a time.
+// Each is the step sheet's own Complete, signed "I am"; the server adds the not-received mark. Auto-record takes the same rows.
+function _hubNrRows() {
+  const nr = (_ik().hub || {}).nr;
+  return nr && !_lkCapOff('completeStep') ? nr.ids.map(_lkFlowRow).filter((r) => r && _lkFlowFree(r)).slice(0, 50) : [];
+}
+function _hubNrBtn() {
+  const n = _hubNrRows().length;
+  return n ? `<button type="button" class="btn btn-primary btn-sm" onclick="_hubNrOpen()">Mark all ${n} not received</button>` : '';
+}
+function _hubNrOpen() {
+  const rows = _hubNrRows(), n = rows.length, left = (((_ik().hub || {}).nr || {}).left || []).map(_lkFlowRow).filter(Boolean).map((r) => _ikFormName(r.name));
+  if (!n) return;
+  if (!getMyLeaderId()) { _lkIamPick(_hubNrOpen); return; }
+  modal(`<div class="mo-title">Mark ${n} not received?</div>`
+    + rows.map((r) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(_ikFormName(r.name))}</span></div>`).join('')
+    + `<div class="ik-line">${esc('Writes to Elvanto. Marks "Consent not received" (dated today) on each profile, then completes step 0. ' + IK_UNDO)}</div>`
+    + (left.length ? `<p class="lk-sub lk-mt">${esc('Not included (no parent text recorded, or something to check first): ' + left.join(', ') + '.')}</p>` : '')
+    + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubNrGo()">Mark ${n}</button></div>`);
+}
+function _hubNrGo() {
+  const rows = _hubNrRows(), lid = getMyLeaderId();
+  closeModal();
+  if (!rows.length || !lid) return;
+  rows.forEach((r, i) => {
+    if (LINK.fres) delete LINK.fres[r.rowId];
+    _lkPush({ kind: 'action', id: _lkUuid(), type: 'completeStep',
+      payload: { rowId: r.rowId, flowId: r.flowId, stepId: r.stepId, personId: r.personId || null, notePrivate: false }, note: null, leaderId: lid, _f: r.rowId }, i === rows.length - 1);
+  });
+  toast(rows.length + ' queued to mark not received', 2500);
+  _ikDraw();
 }
 // One confirm for the group: the server picker reads each row's detail and names the blocked ones (skipped). Rows with a change still
 // going (I.resend, I.debT) are dropped here. cw {date} = that date only; wk (landing button) = that week, by each row's own date.
@@ -20359,7 +20391,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v232';
+const BUILD = 'ysc-v233';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

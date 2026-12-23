@@ -520,6 +520,19 @@ describe('rev 10: the consent Friday counts from the parent-texted date (R8); Ma
     expect(consentStepAllowed(r(null, '2026-10-07'), [], NOW, BNE)).toBe('notReceived');
     expect(consentStepAllowed(r(null, null), [], NOW, BNE)).toBeNull();
   });
+  it('24 Dec: only the server\'s own auto run may Complete without "I am" (a phone saying it is Auto run may not), signed Auto-record', async () => {
+    const h = await rev10();
+    const item = { ...done(FB, P_B), note: null, leaderId: null };
+    const phone = await h.svc.batch(ADMIN, { items: [item], device: { id: 'auto-run', label: 'Auto run' } });
+    expect(phone.results[0]).toMatchObject({ outcome: 'refused', code: 'BAD_REQUEST' });
+    const noted = await h.svc.batch(ADMIN, { items: [{ ...item, id: nid(), note: 'x' }] }, { auto: true });
+    expect(noted.results[0]).toMatchObject({ outcome: 'refused' });
+    const auto = await h.svc.batch(ADMIN, { items: [item] }, { auto: true });
+    expect(auto.results[0]).toMatchObject({ outcome: 'saved' });
+    expect((await h.link.getAction(item.id))!).toMatchObject({ leaderId: null, leaderName: 'Auto-record', payload: { notReceived: true } });
+    expect((await h.svc.batch(ADMIN, { items: [item] }, { auto: true })).results[0]).toMatchObject({ outcome: 'replay' });
+    expect((await h.svc.flows(ADMIN)).rows.find((x) => x.rowId === FB)).toMatchObject({ textedOn: '2026-10-05' });
+  });
   it('the flows push stores textedOn (rev 10 fixture); a row without it (an older console) reads null', async () => {
     const h = await rev10();
     const fx = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'elvanto-link', 'push-flows-rev10.json'), 'utf8'));

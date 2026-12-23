@@ -7,6 +7,7 @@ import { isDnc } from '../core/link-contract';
 import type { ActionType, LinkRosterRow } from '../core/link-types';
 import type { IntakeMode, PlanStatus } from '../repositories/interfaces/link-intake.repository';
 import type { IntakeActionView } from './link-intake.service';
+import { addDays } from './link-rules';
 import { nameKey } from './name-key';
 
 export type PickKind = 'save' | 'text' | 'consent' | 'approve';
@@ -113,6 +114,42 @@ export function needALook(lists: Record<string, HubList>, date: string, dnc: Dnc
     // ponytail: a "Same person?" hold is a needs-you row, so it is counted here; the console's separate mismatch list is not in `lists`.
     return (r.status === 'needs-you' && !isWaiting(r)) || last?.status === 'unclear';
   }).length;
+}
+
+/** The FlowView fields "Mark all not received" reads (GET /link/flows as the admin). */
+export interface NrFlow { rowId: string; flowId: string; stepId: string; personId: string | null; name: string; dnc: boolean; notReceivedOk: boolean;
+  consentFriday: string | null; textedOn?: string | null; openAction: unknown; hold?: string | null }
+/** 24 Dec 2026: the step-0 students the hub's "Mark all not received" and Auto-record take in one go. notReceivedOk is the batch's own verdict
+ *  (Friday passed, no consent, no consent row, not do not contact); on top: a recorded parent text, nothing on its way, no consent form of theirs on
+ *  file, no unfinished intake, and that Friday's list read after its cut-off (a late reply may not be in an older one). `left` = markable one by one
+ *  only. null = the form copy was not read, so nobody can be called "no reply". `snap` = link.consentSnapshot(); its rows are the console's. */
+export function notReceivedAll(flows: NrFlow[], lists: Record<string, HubList>, snap: unknown,
+  o: { cut: (friday: string) => number; today: string; dnc: DncTest }): { rows: NrFlow[]; left: string[] } | null {
+  type Form = { personId?: string | null; linked?: { personId?: string } | null; linkedIds?: string[]; blocks?: { personId?: string | null; linkedId?: string | null }[] };
+  const kinds = (snap as { kinds?: Record<string, { rows?: unknown[] } | null> } | null)?.kinds, replied = new Set<string>();
+  for (const k of ['forms', 'mismatches', 'unlinked']) {
+    const rows = kinds?.[k]?.rows as Form[] | undefined;
+    if (!rows) return null;
+    for (const r of rows) for (const id of [r.personId, r.linked?.personId, ...(r.linkedIds ?? []), ...(r.blocks ?? []).flatMap((b) => [b.personId, b.linkedId])]) if (id) replied.add(id.toLowerCase());
+  }
+  const busy = new Set<string>(), gone = new Set<string>();
+  for (const [k, l] of Object.entries(lists)) for (const r of l.rows) {
+    const p = personOf(modeOf(k), r);
+    if (p && r.declined) gone.add(p); // _hubFamilies hides a declined person's step-0 row
+    else if (p && modeOf(k) === 'intake' && (r.status !== 'done' || r.hasText)) busy.add(p);
+  }
+  const readSince = (fri: string) => {
+    const l = lists['consent|' + fri];
+    return l ? !!l.takenAt && Date.parse(l.takenAt) >= o.cut(fri) : fri < addDays(o.today, -28); // no list = cleared out (INTAKE_KEEP_DAYS), else never read
+  };
+  const rows: NrFlow[] = [], left: string[] = [];
+  for (const f of flows) {
+    if (!f.notReceivedOk || !f.personId || !f.consentFriday || f.dnc || f.openAction || f.hold || gone.has(f.personId)) continue;
+    const ok = !!f.textedOn && !replied.has(f.personId.toLowerCase()) && !busy.has(f.personId) && readSince(f.consentFriday)
+      && !o.dnc({ personId: f.personId, title: f.name } as HubRow);
+    if (ok) rows.push(f); else left.push(f.rowId);
+  }
+  return { rows, left };
 }
 
 export interface PickItem { key: string; title: string; outcome: string; assume?: boolean; sendTo?: string; stepText?: string; payload: Record<string, unknown> }

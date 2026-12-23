@@ -253,6 +253,20 @@ describe('GET /link/intake*, POST /link/intake/refresh', () => {
     await h.intake.hub(ADMIN, { view: '1' }, MORE);
     expect(await h.intakeRepo.viewedAt()).toBe(NOW.toISOString());
   });
+  it('24 Dec: hub carries the Mark all not received rows; null when a list or the form copy was not read', async () => {
+    const h = await setup();
+    const SNAP = { kinds: { forms: { rows: [] }, mismatches: { rows: [] }, unlinked: { rows: [] } } };
+    const fl = (rowId: string, textedOn: string | null) => ({ rowId, flowId: 'f', stepId: 's', personId: 'p-' + rowId, name: 'Sample, Jo', dnc: false, notReceivedOk: true,
+      consentFriday: '2026-08-07', textedOn, openAction: null });
+    const more = { snapshot: async () => SNAP, flows: async () => ({ rows: [fl('a', '2026-08-01'), fl('b', null)] }) };
+    expect((await h.intake.hub(ADMIN, {}, more)).notReceived).toEqual({ ids: ['a'], left: ['b'] });
+    expect(await h.intake.notReceived(more)).toEqual([{ key: 'a', title: 'Sample, Jo', outcome: '', payload: { rowId: 'a', flowId: 'f', stepId: 's', personId: 'p-a', notePrivate: false } }]);
+    expect((await h.intake.hub(ADMIN, {}, MORE)).notReceived).toBeNull(); // no form copy
+    const rows = h.intakeRepo.rows.bind(h.intakeRepo);
+    h.clock.now = new Date(NOW.getTime() + 10_000); // past the 2.5 s list cache
+    vi.spyOn(h.intakeRepo, 'rows').mockImplementation(async (m, d) => { if (m === 'intake' && d) throw new Error('pool'); return rows(m, d); });
+    expect((await h.intake.hub(ADMIN, {}, more)).notReceived).toBeNull();
+  });
   it('CH-X4: a date whose read fails is named in failed, the rest still come; a failed snap/flows is null', async () => {
     const h = await setup();
     const rows = h.intakeRepo.rows.bind(h.intakeRepo);

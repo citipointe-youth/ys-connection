@@ -5,13 +5,13 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Actor } from '../core/entities/user';
 import type { MinistryConfig } from '../core/ministry-config';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../core/errors/app-error';
+import { BadRequestError, ForbiddenError, ModuleDisabledError, NotFoundError } from '../core/errors/app-error';
 import type { AutoRun, AutoRunCounts, AutoRunKind, AutoRunState, IAutoRunRepository } from '../repositories/interfaces/auto-run.repository';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { INoticePushRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ErrorLogService } from './error-log.service';
-import type { IntakeService } from './link-intake.service';
+import { INTAKE_STALE_MS, type IntakeService } from './link-intake.service';
 import type { PickItem } from './hub-pick';
 import type { LinkService } from './link.service';
 import { adminSubs } from './alert-run.service';
@@ -25,8 +25,9 @@ import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-se
 const MIN = 60_000;
 const KEEP_MS = 30 * 86_400_000;
 const CHUNK = 20;
+const CAP = 50; // every bulk path caps at 50
 const LEASE_MS = 2 * MIN;
-const TYPE_OF = { save: 'intakeSave', record: 'consentSave', text: 'intakeText' } as const;
+const TYPE_OF = { save: 'intakeSave', record: 'consentSave', text: 'intakeText', notReceived: 'completeStep' } as const;
 const FINAL = ['sent', 'refused', 'cancelled', 'unclear'];
 const WHY = { 'module-off': 'the module is switched off', 'capability-off': 'the church PC cannot do it yet',
   'stale-plan': 'the plan was too old, open the list to refresh' } as const;
@@ -44,9 +45,9 @@ export interface AutoRunDeps {
   settings: Pick<ISettingsRepository, 'getSettings'>;
   users: Pick<IUserRepository, 'findAll' | 'findById' | 'findByRole'>;
   subs: Pick<INoticePushRepository, 'findAll' | 'delete'>;
-  intake: Pick<IntakeService, 'pick' | 'counts'>;
+  intake: Pick<IntakeService, 'pick' | 'counts' | 'notReceived'>;
   intakeRepo: Pick<ILinkIntakeRepository, 'askRefresh' | 'dates'>;
-  link: Pick<LinkService, 'batch'>;
+  link: Pick<LinkService, 'batch' | 'flows' | 'consentSnapshot'>;
   linkRepo: Pick<ILinkRepository, 'getAction'>;
   errorLog: Pick<ErrorLogService, 'record'>;
   sender?: PushSender;
@@ -77,7 +78,7 @@ export function planOf(cfg: MinistryConfig, kind: AutoRunKind, now: Date): { dat
 }
 
 /** The deterministic outbox id of one auto item (lower-case uuid from a sha256), so a repeat pass replays instead of doubling. */
-export function autoId(kind: AutoRunKind, date: string, phase: 'save' | 'record' | 'text', rowKey: string): string {
+export function autoId(kind: AutoRunKind, date: string, phase: 'save' | 'record' | 'text' | 'notReceived', rowKey: string): string {
   const h = createHash('sha256').update(`auto:${kind}:${date}:${phase}:${rowKey}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
@@ -149,7 +150,9 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   // ---- the pass (spec 3.2-3.3). Every state change is ONE conditional update, so a Skip, a second tick or a lapsed lease can
   // only ever stop or repeat work whose ids are deterministic (a repeat replays, never doubles).
   type Phase = 'save' | 'record' | 'text';
-  interface Ctx { kind: AutoRunKind; date: string; deadline: number; cfg: MinistryConfig; actor: Actor; lease: string; mine: AutoRun }
+  interface Item { id: string; it: PickItem; nr?: boolean } // nr = an older step-0 student with no reply (completeStep), part of a record pass
+  interface Tally { ok: number; assumed: number; nr: number; refused: number }
+  interface Ctx { kind: AutoRunKind; date: string; now: Date; deadline: number; cfg: MinistryConfig; actor: Actor; lease: string; mine: AutoRun }
   const leaseOf = (now: Date) => new Date(now.getTime() + LEASE_MS).toISOString();
 
   const fail = async (kind: AutoRunKind, date: string, from: AutoRunState, why: keyof typeof WHY) => {
@@ -157,8 +160,8 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   };
   /** The result push: record always (once); save only when something needs the admin (Q4). */
   async function resultPush(kind: AutoRunKind, date: string, c: AutoRunCounts): Promise<void> {
-    const bad = (c.refused ?? 0) + (c.left ?? 0), saved = c.saved ?? 0, a = c.assumed ?? 0;
-    if (kind === 'record') await pushAdmins('record', date, `Consent recorded for ${longDate(date)}: ${saved - a} recorded, ${a} assumed, ${saved} moved on${bad ? `, ${bad} not done` : ''}`);
+    const bad = (c.refused ?? 0) + (c.left ?? 0), saved = c.saved ?? 0, a = c.assumed ?? 0, nr = c.notReceived ?? 0;
+    if (kind === 'record') await pushAdmins('record', date, `Consent recorded for ${longDate(date)}: ${saved - a - nr} recorded, ${a} assumed, ${nr ? `${nr} not received, ` : ''}${saved} moved on${bad ? `, ${bad} not done` : ''}`);
     else if (bad) await pushAdmins('save', date, `Auto-save: ${saved} saved, ${bad} need you.`);
   }
   /** Nothing to do this tick (stale plan, saves not final): give the lease back so the next tick can take it, and ask for a fresh plan
@@ -169,14 +172,14 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
   }
 
   /** One phase's items in chunks of 20: a heartbeat before each (null = Skip or a lost row: stop), none after the deadline. */
-  async function post(c: Ctx, phase: Phase, state: 'running' | 'saved', items: { id: string; it: PickItem }[], progress: (r: { ok: number; assumed: number; refused: number }) => AutoRunCounts) {
-    const r = { ok: 0, assumed: 0, refused: 0, stale: 0, unavail: 0, stopped: false, cut: false };
+  async function post(c: Ctx, phase: Phase, state: 'running' | 'saved', items: Item[], progress: (r: Tally) => AutoRunCounts) {
+    const r = { ok: 0, assumed: 0, nr: 0, refused: 0, stale: 0, unavail: 0, stopped: false, cut: false };
     for (const part of chunk(items, CHUNK)) {
       if (clock() > c.deadline - 15000) { r.cut = true; break; }
       if (!(await d.runs.update(c.kind, c.date, { states: [state] }, { leaseUntil: c.lease, counts: progress(r) }))) { r.stopped = true; break; }
       let res: { id: string; outcome: string; code?: string }[];
       try {
-        res = (await d.link.batch(c.actor, { items: part.map((x) => ({ kind: 'action', id: x.id, type: TYPE_OF[phase], payload: x.it.payload, note: null, leaderId: null })), device: DEVICE })).results;
+        res = (await d.link.batch(c.actor, { items: part.map((x) => ({ kind: 'action', id: x.id, type: TYPE_OF[x.nr ? 'notReceived' : phase], payload: x.it.payload, note: null, leaderId: null })), device: DEVICE }, { auto: true })).results;
       } catch { r.cut = true; break; } // a DB fault (503): the ids make the next tick's retry safe
       // I-2: a Skip that landed while this chunk was being inserted never saw its rows; cancel them now (the result is not needed)
       if ((await d.runs.get(c.kind, c.date))?.state !== state) {
@@ -189,28 +192,38 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
         const o = res.find((y) => y.id === x.id);
         // M-1: a replay of a save the console already refused / could not read is not a save (a resumed pass re-picks it)
         const dead = o?.outcome === 'replay' && ['refused', 'unclear'].includes((await d.linkRepo.getAction(x.id))?.status ?? '');
-        if (o && !dead && ['saved', 'replay', 'duplicate'].includes(o.outcome)) { r.ok++; if (x.it.assume) r.assumed++; }
+        if (o && !dead && ['saved', 'replay', 'duplicate'].includes(o.outcome)) { r.ok++; if (x.it.assume) r.assumed++; if (x.nr) r.nr++; }
         else { r.refused++; if (o?.code === 'INTAKE_STALE') r.stale++; if (o?.code === 'LINK_UNAVAILABLE') r.unavail++; }
       }
     }
     return r;
   }
 
+  /** The older step-0 students with no reply. None when Flow steps is off (step 0 can't be completed then); any other failed read throws, and the next tick resumes. */
+  async function older(c: Ctx): Promise<PickItem[]> {
+    try { return await d.intake.notReceived({ flows: () => d.link.flows(c.actor), snapshot: () => d.link.consentSnapshot(c.actor) }); }
+    catch (e) { if (e instanceof ModuleDisabledError) return []; throw e; }
+  }
+
   /** The save (kind save) or record (kind record) pass on a `running` row we hold the lease of. */
   async function savePass(c: Ctx): Promise<void> {
     const { kind, date, mine } = c, base = mine.counts, resume = mine.ids.length > 0;
+    // 24 Dec 2026: a list read before the cut-off still has the no-replies as "Waiting": wait for one read after it (and under 2 h old), never finish with 0.
+    if (kind === 'record' && !resume && Date.parse((await d.intakeRepo.dates('consent')).find((x) => x.date === date)?.takenAt ?? '1970-01-01')
+      < Math.max(instantOf(date, c.cfg.structure.consentCutoff, c.cfg.structure.timeZone), c.now.getTime() - INTAKE_STALE_MS)) return wait(c);
     const pk = await d.intake.pick(kind === 'save' ? 'save' : 'consent', { date });
-    let items = pk.items.map((it) => ({ it, id: autoId(kind, date, kind, it.key) }));
+    let items: Item[] = pk.items.map((it) => ({ it, id: autoId(kind, date, kind, it.key) }));
+    if (kind === 'record') items = [...items, ...(await older(c)).map((it) => ({ it, nr: true, id: autoId(kind, date, 'notReceived', it.key) }))].slice(0, CAP);
     if (resume) { const planned = new Set(mine.ids); items = items.filter((x) => planned.has(x.id)); } // the same ids, never a new row
-    const saved0 = base.saved ?? 0, assumed0 = base.assumed ?? 0;
+    const saved0 = base.saved ?? 0, assumed0 = base.assumed ?? 0, nr0 = base.notReceived ?? 0;
     if (!items.length && saved0 === 0 && pk.skipped.some((s) => /over 2 hours old/.test(s.why))) return wait(c); // the plan is stale: retry each tick
     const picked = resume ? base.picked ?? items.length : items.length;
-    const counts = (ok: number, assumed: number, refused: number): AutoRunCounts =>
-      ({ ...base, picked, saved: saved0 + ok, refused, ...(kind === 'record' ? { assumed: assumed0 + assumed } : {}) });
-    if (!resume && items.length && !(await d.runs.update(kind, date, { states: ['running'] }, { ids: items.map((x) => x.id), counts: counts(0, 0, 0) }))) return;
-    const r = await post(c, kind, 'running', items, (x) => counts(x.ok, x.assumed, x.refused));
+    const counts = (x: Tally): AutoRunCounts => ({ ...base, picked, saved: saved0 + x.ok, refused: x.refused,
+      ...(kind === 'record' ? { assumed: assumed0 + x.assumed, ...(nr0 + x.nr ? { notReceived: nr0 + x.nr } : {}) } : {}) });
+    if (!resume && items.length && !(await d.runs.update(kind, date, { states: ['running'] }, { ids: items.map((x) => x.id), counts: counts({ ok: 0, assumed: 0, nr: 0, refused: 0 }) }))) return;
+    const r = await post(c, kind, 'running', items, counts);
     if (r.stopped) return;
-    const c2 = counts(r.ok, r.assumed, r.refused);
+    const c2 = counts(r);
     if (r.cut) { await d.runs.update(kind, date, { states: ['running'] }, { counts: c2 }); return; } // budget or DB fault: stay running
     if (r.ok === 0 && saved0 === 0 && r.refused > 0) {
       if (r.stale > 0) return wait(c); // any item IntakeStale: the plan is old, no rows, ask again (M-3)
@@ -287,7 +300,7 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       if (await d.runs.update(kind, date, { states: [mine.state] }, { state: 'failed' })) await d.errorLog.record({ category: 'server', code: 'auto-run-failed', route: 'alerts', count: 1 });
       return;
     }
-    const c: Ctx = { kind, date, deadline, cfg, actor: toActor(admin), lease, mine };
+    const c: Ctx = { kind, date, now, deadline, cfg, actor: toActor(admin), lease, mine };
     return mine.state === 'saved' ? textStep(c) : savePass(c);
   }
 

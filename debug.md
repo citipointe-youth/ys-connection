@@ -40,7 +40,8 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 - Run state: `GET /link/hub` `autoRun` (latest row per kind) or table `auto_runs` (kind, date, state, counts). Service `src/services/auto-run.service.ts` (`schedule`, `pass`, `closeLate`, `promptHold`), ticked from `sync.controller.ts` `alerts`. Error log codes `auto-run-error` (tick threw) and `auto-run-failed` (no active admin account).
 - No push but the run went: VAPID or no admin phone subscribed (Q1: runs anyway). `missed` = no console check-in between T and T+2h. `failed` + "plan too old" = the console never re-pushed the plan in the window.
 - Console prompt held or not: `promptHold` (`wait` leaves the kind out of the reply, `done` replies zeros); held only in [T-24h, T+2h) of that date.
-- Which rows go: `src/services/hub-pick.ts` (`candidates`, `gate`); the SPA reads the same picker through `GET /link/hub/pick`.
+- Auto-record stays `running` then `failed` + "plan too old": no consent list read after that day's cut-off arrived by T+2h (24 Dec 2026; before that it ended `done` with 0).
+- Which rows go: `src/services/hub-pick.ts` (`candidates`, `gate`, `notReceivedAll`); the SPA reads the same picker through `GET /link/hub/pick`.
 
 ### Call sheet: Parent name missing, or the template fills the wrong name
 
