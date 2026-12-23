@@ -175,6 +175,8 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   were dropped on purpose (operator 7 Dec). Not a regression.
 - **Error log Who? 'Roster students with no YS record'**: each row has Match (`elMatch`) → Admin >
   Elvanto link > Matching, Unmatched filter (admin only: drawn when `_linkAdminOn()`).
+- **A student shows Do not contact but has no Elvanto link**: a flagged Elvanto person has nearly the same name (`dncKey`: spelling and
+  spacing ignored). On purpose. If it is a different person, link the student to their own Elvanto profile in Matching.
 - **A Needs linking student is not in "YS students to link"**: by design when the app's copy of Elvanto has no free same-name student
   row, a row with that name is Do not contact, or the row is held by a second YS record (`linkProposals`). The group is up to 60 s old.
 - **Message template refused as too long**: `leader.service.ts` `smsTemplate` max is 1500 chars (was

@@ -4,7 +4,7 @@
 // non-admin/oversight login gets mobile / parentPhone stripped to null for a DNC student.
 import { isDnc } from '../core/link-contract';
 import { can, canAccessGrade, canSeeDncPhones, cohortScoped, type StructureScope } from './access-control';
-import { brisbaneToday, consentFriday, consentPending, isConsentStep, peopleFlowNames } from './link-rules';
+import { brisbaneToday, consentFriday, consentPending, dncKey, isConsentStep, peopleFlowNames } from './link-rules';
 import { nameKey } from './name-key';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
@@ -109,13 +109,13 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
     const cfg = settings?.ministryConfig ?? MINISTRY_CONFIG_DEFAULTS, site = cfg.structure, t = new Date();
     const people = peopleFlowNames(flows.map((f) => f.flowName), brisbaneToday(t, site.timeZone), cfg.elvanto?.peopleFlowPrefix ?? '');
     const byStudent = new Map(roster.filter((r) => r.studentId).map((r) => [r.studentId!, r]));
-    const dncByKey = new Map(roster.filter((r) => isDnc(r.consent)).map((r) => [nameKey(r.firstName, r.lastName), r]));
+    const dncByKey = new Map(roster.filter((r) => isDnc(r.consent)).map((r) => [dncKey(r.firstName, r.lastName), r]));
     const namesakes = new Map<string, LinkRosterRow[]>(); // rev 30: unmatched roster rows by name key, any kind, active or not
     for (const r of roster) if (!r.studentId) { const k = nameKey(r.firstName, r.lastName); namesakes.set(k, [...(namesakes.get(k) ?? []), r]); }
     const entry = (id: string, names: { firstName: string; lastName: string; grade: number | null; gender: string | null;
       svcAttended?: number; grpAttended?: number; prevSvcAttended?: number; prevGrpAttended?: number } | null): Entry => {
       const m = byStudent.get(id), flag = m ? m.consent ?? 'unknown' : null;
-      const hit = !m && names ? dncByKey.get(nameKey(names.firstName, names.lastName)) : undefined;
+      const hit = !m && names ? dncByKey.get(dncKey(names.firstName, names.lastName)) : undefined;
       // waiting (a): a New People consent-step row of the matched person still inside its consent week
       const f = m ? flows.find((x) => x.personId === m.personId && isConsentStep(x, people)
         && consentPending({ personId: x.personId, consent: flag, due: x.due, textedOn: x.textedOn }, consentRows, t, site)) : undefined;
