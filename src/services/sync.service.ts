@@ -2,8 +2,8 @@
 // (spec docs/superpowers/specs/2026-10-12-elvanto-link-app-design.md §8.1; contract §3).
 // Called after the sync-token check. Never logs a body or a note: claimed notes are decrypted.
 import type { z } from 'zod';
-import { CONSENT_LOOKUP_KINDS, CONSENT_TYPES, ClaimRequest, INTAKE_TYPES, LINK_CONTRACT_VERSION, LINK_REV, LeadersRequest, MIN_CONSOLE_REV, PUSH_KINDS, PUSH_SCHEMAS, ResultRequest, TextsRequest, isDnc } from '../core/link-contract';
-import type { ClaimResponse, LeadersResponse, PushResponse, TextsResponse } from '../core/link-contract';
+import { CONSENT_LOOKUP_KINDS, CONSENT_TYPES, ClaimRequest, ConsentsRequest, INTAKE_TYPES, LINK_CONTRACT_VERSION, LINK_REV, LeadersRequest, MIN_CONSOLE_REV, PUSH_KINDS, PUSH_SCHEMAS, ResultRequest, TextsRequest, isDnc } from '../core/link-contract';
+import type { ClaimResponse, ConsentsResponse, LeadersResponse, PushResponse, TextsResponse } from '../core/link-contract';
 import { LinkContractMismatch, SyncValidation } from '../core/errors/link-errors';
 import { ModuleDisabledError } from '../core/errors/app-error';
 import type { ActionType, ClaimArgs, LinkFlowStep, LinkRosterRow, MirrorKind, OutboxRow, PushKind, ResultReply } from '../core/link-types';
@@ -92,7 +92,7 @@ export interface SyncDeps {
   /** L1 (F-03): housekeeping jobs run after the link purges, in order. Lanes append theirs in the container. */
   jobs?: HousekeepJob[];
   /** L2 fix N2: a phoneEdit is re-checked against DNC when leased. Without it, no re-check. */
-  dnc?: Pick<Dnc, 'contact'> & Partial<Pick<Dnc, 'ids'>>;
+  dnc?: Pick<Dnc, 'contact'> & Partial<Pick<Dnc, 'ids' | 'linkedStates'>>;
   /** L5 (5.6): after a roster push, match new people (with the roster and students already read here, when there are). */
   newPeople?: { rematch(): Promise<void>; settlePicks?(): Promise<void> };
 }
@@ -288,6 +288,12 @@ export function makeSyncService(d: SyncDeps) {
       }
       out.sort((a, b) => b.at - a.at);
       return { texts: out.slice(0, 200).map(({ row, at }) => ({ row, ymd: brisbaneToday(new Date(at), tz) })), truncated: out.length > 200 };
+    },
+
+    /** Rev 34: the contact state the app shows per linked student (read only, ids and counts only). */
+    async consents(body: unknown): Promise<z.infer<typeof ConsentsResponse>> {
+      parseBody(ConsentsRequest, body);
+      return (await d.dnc?.linkedStates?.()) ?? { people: [], unlinked: { attended: 0, other: 0 } };
     },
 
     async result(body: unknown): Promise<ResultReply> {

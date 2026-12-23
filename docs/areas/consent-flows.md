@@ -88,6 +88,10 @@ Spec: in the 11.1 console repo (`docs/superpowers/specs/2026-11-21-consent-autom
 - `GET /students?nc=1` adds `nc {bucket, nsId?}` to unmarked rows for role admin only; every other reply is unchanged.
 - Category (roster `category`, migration 0067): set / null clears / absent keeps. `contactDetail.category` shows on the profile for admin and oversight (null for others).
 
+## Consent match with Elvanto (24 Dec 2026, `LINK_REV` 34)
+
+The end-of-year audit (11.1 `audit/`) compares each Elvanto profile with the contact state shown here, through `POST /sync/consents` (`dnc.linkedStates`; ids, states and counts). It fixes Elvanto only: YS follows with the next roster push. Contract: `link-contract-revs.md`.
+
 ## Mark all not received (24 Dec 2026, SW `ysc-v233`; no migration, no `LINK_REV` change, no console release)
 Brings back "Mark all N" from Consents Other for step-0 students who are on no consent list (Save all only covers list rows).
 - **One picker:** `notReceivedAll` (`hub-pick.ts`) = `notReceivedOk` (the batch's own verdict: Friday passed, no consent, no consent row, not DNC) plus: a recorded parent text (`FlowView.textedOn`, admin / oversight only), nothing on its way or with the admin, no DNC namesake, no consent form of theirs **or with their surname** on file (snapshot `forms` / `mismatches` / `unlinked`: an unmatched form has no person, a sibling's form may name them), no unfinished intake, a consent Friday within 5 weeks (`NR_BACK_DAYS`: a Decline is forgotten with its list row 8 weeks after the intake), and that Friday's consent list and the form copy read after its cut-off. A declined person is out. Anything not read (a list, flows, roster, or a form copy missing, over 2 h old or with unreadable forms) = null = no button; the copy is re-read every 30 min outside the service window.
