@@ -12,12 +12,12 @@ const hubView = (o: { lists?: any; failed?: string[] } = {}) => ({ head: { conso
 // replies: one per call, a { status } object is thrown.
 function hub(replies: any[], I: any = { gen: 0 }) {
   (globalThis as any).__urls = []; (globalThis as any).__replies = replies; (globalThis as any).__I = I;
-  return loadFns(['_hubLoad'], `${KINDS}
+  return loadFns(['_hubLoad', '_hubLanded', '_hubAskAt', '_hubAskOne'], `${KINDS}
     const _ik = () => globalThis.__I; const _ikSt = () => ({}); const LINK = {};
     const API = { fresh: (u) => { globalThis.__urls.push(u); const r = globalThis.__replies.shift(); return r && r.status ? Promise.reject(r) : Promise.resolve(r); } };
     const _linkOn = () => false; const _ikModuleOn = () => true; const _intakeOn = () => true; const _hubSnapApply = () => true; const _ikLkWarm = () => [];
     const _usLoad = () => Promise.resolve(); const _ikDraw = () => {}; const _ikSchedule = () => {}; const _ikFixRestore = () => {};
-    const _lkTime = () => '7:52pm'; const _hubTitle = () => 'Consents';`, ['_hubLoad']);
+    const _hubTitle = () => 'Consents';`, ['_hubLoad']);
 }
 
 describe('W0 Y8: the hub reads /link/hub once', () => {
@@ -55,10 +55,10 @@ describe('W0 Y8: the hub reads /link/hub once', () => {
     const D2 = '2026-11-28', ask = Date.now() - 1000;
     const fresh = { ...LIST, date: D2, takenAt: new Date().toISOString() };
     const view = { ...hubView({ lists: { ['consent|' + D2]: fresh }, failed: ['consent|' + D] }), consent: { dates: [{ date: D }, { date: D2 }], nearPurge: 0 } };
-    const F = hub([view], { gen: 0, hubAsk: ask, hubAskDates: ['consent|' + D, 'consent|' + D2], hub: { lists: { ['consent|' + D]: LIST } } });
+    const F = hub([view], { gen: 0, hubAsk: ask, hubAskDates: ['consent|' + D, 'consent|' + D2], hubAsks: { ['consent|' + D]: new Date(ask).toISOString(), ['consent|' + D2]: new Date(ask).toISOString() }, hub: { lists: { ['consent|' + D]: LIST } } });
     await F._hubLoad(true);
     expect((globalThis as any).__I.hubAsk).toBe(0);
-    expect((globalThis as any).__I.hubMsg).toBe('Updated 7:52pm');
+    expect((globalThis as any).__I.hubMsg).toBe('Could not load 1 of 2');
   });
   it('a 503 keeps every list the hub had', async () => {
     const F = hub([hubView(), { status: 503 }]);
@@ -80,6 +80,9 @@ describe('W0 Y8: _ikSchedule backs off', () => {
     expect(delays).toEqual([20000]);
     (globalThis as any).__I = { hubAsk: 1, resend: {} }; delays.length = 0;
     F._ikSchedule();
-    expect(delays).toEqual([5000]);
+    expect(delays).toEqual([20000]); // a Refresh alone
+    (globalThis as any).__I = { hubAsk: 1, resend: { k: 1 } }; delays.length = 0;
+    F._ikSchedule();
+    expect(delays).toEqual([5000]); // something of mine is on its way
   });
 });

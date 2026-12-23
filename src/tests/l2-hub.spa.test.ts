@@ -34,7 +34,7 @@ function env(I: any, o: Opt = {}) {
     const _ikQFind = (t, r, d) => (__d.queued ? __d.queued(t, r, d) : null); const _ikSame = () => false; const _ikLocal = () => {};
     const _ikOutcome = (rs, id) => (rs || []).find((r) => r.id === id) || null;
     const _ikPost = (items) => { __d.calls.posts.push({ p: '/link/batch', items }); return Promise.resolve(__d.post ? __d.post(items) : items.map((i) => ({ kind: 'action', id: i.id, outcome: 'saved' }))); };
-    const API = { post: (p, b) => { __d.calls.posts.push({ p, b }); return Promise.resolve({}); }, fresh: (p) => Promise.resolve(__d.fresh ? __d.fresh(p) : {}) };
+    const API = { post: (p, b) => { __d.calls.posts.push({ p, b }); return Promise.resolve(p === '/link/intake/refresh' ? { asked: true, at: new Date().toISOString() } : {}); }, fresh: (p) => Promise.resolve(__d.fresh ? __d.fresh(p) : {}) };
     ${o.pre || ''}`, [...RET, ...(o.ret || [])]);
   return { F, calls, I: F._ik() };
 }
@@ -195,7 +195,7 @@ describe('L2-SPA T9 card date and This week', () => {
     expect(f._hubFamRow({ title: 'Sample Dummyton', date: '', kids: [{ name: 'Sample Dummyton', reasons: [] }] }, 0)).not.toContain('<span class="lk-d">');
   });
   const page = (lists: any) => loadFns(['esc', '_icJs', '_hubNewest', '_hubPage'], `const __I = { hub: { lists: ${JSON.stringify(lists)} } }; const _ik = () => __I; const _ikSt = () => ({});
-    const _hubCheckedAt = () => null; const icS = () => ''; const progBar = () => ''; const _hubWk = () => 'all'; const _ikBanner = () => ''; const _hubBodyHtml = () => '';
+    const _hubCheckedAt = () => null; const _hubAge = () => null; const icS = () => ''; const progBar = () => ''; const _hubWk = () => 'all'; const _ikBanner = () => ''; const _hubBodyHtml = () => '';
     const _ikModuleOn = () => false; const _ikConsentHelp = () => ''; const _lkSeen = (x) => x;`, ['_hubPage'])._hubPage();
   it('This week opens the newest consent date first', () => {
     const h = page({ 'consent|2026-11-14': {}, 'consent|2026-11-21': {}, 'intake|2026-11-28': {} });
@@ -213,7 +213,7 @@ describe('L2-SPA T9 card date and This week', () => {
 // ---- Task 10: Refresh asks only open lists and retries once (CH-Q4, R-2) ----
 describe('L2-SPA T10 Refresh scope and retry', () => {
   const D = '2026-11-20', D2 = '2026-11-13', T0 = Date.parse('2026-11-21T00:00:00Z');
-  const R10 = { names: ['_hubRefresh', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubWk'], ret: ['_hubRefresh'], pre: 'const _hubProg = () => {};' };
+  const R10 = { names: ['_hubRefresh', '_hubAsked', '_hubAskAt', '_hubAskOne', '_hubLanded', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubWk'], ret: ['_hubRefresh'] };
   const asks = (c: any) => c.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
   const run = async (lists: any, extra: any = {}, fresh?: any) => {
     vi.useFakeTimers(); vi.setSystemTime(T0);
@@ -230,14 +230,14 @@ describe('L2-SPA T10 Refresh scope and retry', () => {
     const { calls } = await run({ ['intake|' + D]: { date: D, rows: [row({ status: 'done' })] } }, { hubFailed: ['intake|' + D2] });
     expect(asks(calls)).toEqual(['intake|' + D2]);
   });
-  it('nothing open -> only the forms refresh', async () => {
-    const { calls } = await run({ ['intake|' + D]: { date: D, rows: [row({ status: 'done' })] } });
-    expect(asks(calls)).toEqual([]);
-    expect(calls.posts.map((x: any) => x.p)).toEqual(['/link/consents/refresh']);
+  it('nothing open -> the newest list and the forms refresh, so Checked still moves', async () => {
+    const { calls } = await run({ ['intake|' + D]: { date: D, rows: [row({ status: 'done' })] }, ['intake|' + D2]: { date: D2, rows: [row({ status: 'done' })] } });
+    expect(asks(calls)).toEqual(['intake|' + D]);
+    expect(calls.posts.map((x: any) => x.p)).toEqual(['/link/consents/refresh', '/link/intake/refresh']);
   });
   const hubRead = (takenAt: string) => () => ({ head: {}, intake: { dates: [{ date: D }] }, consent: { dates: [] }, lists: { ['intake|' + D]: { date: D, takenAt, rows: [row()] } } });
   it('an unmoved takenAt at 60 s -> exactly one re-ask, then "Console didn\'t answer"', async () => {
-    const { F, calls, I } = await run({ ['intake|' + D]: { date: D, rows: [row()] } }, {}, hubRead('2026-11-20T00:00:00Z'));
+    const { F, calls, I } = await run({ ['intake|' + D]: { date: D, takenAt: '2026-11-20T00:00:00Z', rows: [row()] } }, {}, hubRead('2026-11-20T00:00:00Z'));
     expect(asks(calls)).toEqual(['intake|' + D]);
     vi.setSystemTime(T0 + 30e3); await F._hubLoad(true);
     expect(asks(calls)).toHaveLength(1);
@@ -249,12 +249,12 @@ describe('L2-SPA T10 Refresh scope and retry', () => {
     expect(asks(calls)).toHaveLength(2);
     expect(I.hubMsg).toBe("Console didn't answer");
   });
-  it('a moved takenAt -> no re-ask, Updated', async () => {
+  it('a moved takenAt -> no re-ask, no message', async () => {
     const { F, calls, I } = await run({ ['intake|' + D]: { date: D, rows: [row()] } }, {}, hubRead(new Date(T0 + 1000).toISOString()));
     vi.setSystemTime(T0 + 61e3); await F._hubLoad(true);
     expect(asks(calls)).toHaveLength(1);
     expect(I.hubAsk).toBe(0);
-    expect(I.hubMsg).toMatch(/^Updated/);
+    expect(I.hubMsg).toBe('');
   });
 });
 

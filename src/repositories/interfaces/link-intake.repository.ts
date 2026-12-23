@@ -41,8 +41,8 @@ export interface ILinkIntakeRepository {
   rows(mode: IntakeMode, date?: string): Promise<IntakeRowLite[]>;
   /** The decrypted detail; `unreadable` when it would not decrypt (detail is then null). */
   detail(mode: IntakeMode, date: string, key: string): Promise<{ row: IntakeRowLite; detail: unknown; unreadable: boolean } | null>;
-  /** Marks a Refresh ask. An open ask keeps its first time (false); one nobody answered for 20 min starts again. */
-  askRefresh(mode: IntakeMode, date: string): Promise<boolean>;
+  /** Marks a Refresh ask. An open ask keeps its first time (asked: false); one nobody answered for 20 min starts again. `at` = the stored ask time. */
+  askRefresh(mode: IntakeMode, date: string): Promise<{ asked: boolean; at: string }>;
   markViewed(): Promise<void>;
   viewedAt(): Promise<string | null>;
   /** Deletes done rows older than `before` and any row older than `openBefore` (YYYY-MM-DD, exclusive), then dates with no rows left. */

@@ -87,12 +87,13 @@ export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
   }
 
   async askRefresh(mode: IntakeMode, date: string) {
-    const r = await this.sql`
+    const [r] = await this.sql`
       insert into link_intake_dates (mode, date, refresh_asked_at) values (${mode}, ${date}, now())
-      on conflict (mode, date) do update set refresh_asked_at = now()
-        where link_intake_dates.refresh_asked_at is null or link_intake_dates.refresh_asked_at < now() - interval '20 minutes'
-      returning mode`;
-    return r.length > 0;
+      on conflict (mode, date) do update set refresh_asked_at = case
+        when link_intake_dates.refresh_asked_at is null or link_intake_dates.refresh_asked_at < now() - interval '20 minutes' then now()
+        else link_intake_dates.refresh_asked_at end
+      returning refresh_asked_at, refresh_asked_at = now() as asked`;
+    return { asked: r!.asked === true, at: iso(r!.refresh_asked_at)! };
   }
 
   async markViewed() {

@@ -40,7 +40,7 @@ function make(o: { auto?: Auto; env?: Record<string, string>; users?: any[]; nee
     users: { findAll: async () => users as any, findById: async (id: string) => (users.find((u) => u.id === id) ?? null) as any, findByRole: async () => users.filter((u) => u.role === 'admin') as any },
     subs,
     intake: { pick: async () => ({ items: [], skipped: [] }) as any, counts: async () => ({ ...counts }) },
-    intakeRepo: { askRefresh: async (m: string, d: string) => { refreshed.push(`${m}|${d}`); return true; }, dates: async () => [] },
+    intakeRepo: { askRefresh: async (m: string, d: string) => { refreshed.push(`${m}|${d}`); return { asked: true, at: '' }; }, dates: async () => [] },
     link: { batch: async (_a: any, b: any) => { batches.push(b); return { results: b.items.map((i: any) => ({ id: i.id, kind: 'cancel', outcome: 'cancelled' })) }; } } as any,
     linkRepo: { getAction: async (id: string) => ({ id, status: statuses[id] ?? 'pending' }) } as any,
     errorLog: { record: async (r: any) => { logged.push(r); } },
@@ -502,7 +502,7 @@ describe('pass', () => {
     const pushes: any[] = [], sender: PushSender = async (_s, p) => { pushes.push(JSON.parse(p)); };
     const runs = new InMemoryAutoRunRepository();
     const intakeStub = { pick: (k: any) => pick(k), counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
-    const wrapped = { askRefresh: async (m: string, d: string) => { st.refreshed.push(`${m}|${d}`); return true; }, dates: (m?: any) => intakeRepo.dates(m) };
+    const wrapped = { askRefresh: async (m: string, d: string) => { st.refreshed.push(`${m}|${d}`); return { asked: true, at: '' }; }, dates: (m?: any) => intakeRepo.dates(m) };
     const auto_ = makeAutoRun({
       runs, settings, users, subs, intake: intakeStub as any, intakeRepo: wrapped as any,
       link: { batch: async (a: any, b: any) => { batches.push(b); if (hook.before) await hook.before(b); const r = await svc.batch(a, b); if (hook.after) await hook.after(b, r); return r; } },
