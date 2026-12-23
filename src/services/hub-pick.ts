@@ -7,8 +7,7 @@ import { isDnc } from '../core/link-contract';
 import type { ActionType, LinkRosterRow } from '../core/link-types';
 import type { IntakeMode, PlanStatus } from '../repositories/interfaces/link-intake.repository';
 import type { IntakeActionView } from './link-intake.service';
-import { addDays, matchFold } from './link-rules';
-import { nameKey } from './name-key';
+import { addDays, dncKey, matchFold } from './link-rules';
 
 export type PickKind = 'save' | 'text' | 'consent' | 'approve';
 
@@ -41,13 +40,13 @@ const textNext = (r: HubRow) => {
 
 /** The title's names as roster name keys: the whole title, plus each `Last, First` pair (_ikFormName's split: "Sample, Jo, Sample, Bo"). */
 const titleKeys = (title: string) => {
-  const p = title.split(',').map((x) => x.trim()), keys = [nameKey(title, '')]; // a title already in First Last form is its own key
-  if (p.length >= 2 && p.length % 2 === 0 && p.every(Boolean)) for (let i = 0; i < p.length; i += 2) keys.push(nameKey(p[i + 1]!, p[i]!));
+  const p = title.split(',').map((x) => x.trim()), keys = [dncKey(title, '')]; // a title already in First Last form is its own key
+  if (p.length >= 2 && p.length % 2 === 0 && p.every(Boolean)) for (let i = 0; i < p.length; i += 2) keys.push(dncKey(p[i + 1]!, p[i]!));
   return keys;
 };
 export function dncTest(roster: LinkRosterRow[]): DncTest {
   const rows = roster.filter((r) => isDnc(r.consent));
-  const ids = new Set(rows.map((r) => r.personId)), names = new Set(rows.map((r) => nameKey(r.firstName, r.lastName)));
+  const ids = new Set(rows.map((r) => r.personId)), names = new Set(rows.map((r) => dncKey(r.firstName, r.lastName)));
   return (row) => (!!row.personId && ids.has(row.personId)) || titleKeys(row.title).some((k) => names.has(k));
 }
 
