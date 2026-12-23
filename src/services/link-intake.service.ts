@@ -320,7 +320,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
   type More = { snapshot: () => Promise<unknown>; flows: () => Promise<unknown> };
   const nrOf = (s: AppSettings, flows: unknown, lists: Lists, snap: unknown, rows: LinkRosterRow[]) => {
     const st = s.ministryConfig.structure;
-    return notReceivedAll((flows as { rows: NrFlow[] }).rows, lists, snap, { cut: (d) => instantOf(d, st.consentCutoff, st.timeZone), today: brisbaneToday(clock(), st.timeZone), dnc: dncTest(rows) });
+    return notReceivedAll((flows as { rows: NrFlow[] }).rows, lists, snap, { cut: (d) => instantOf(d, st.consentCutoff, st.timeZone), now: clock().getTime(), today: brisbaneToday(clock(), st.timeZone), dnc: dncTest(rows) });
   };
   /** Auto-record's older students (24 Dec 2026): the same rows as the hub's "Mark all not received", as completeStep items. A failed read throws. */
   const notReceived = async (more: More): Promise<PickItem[]> => {

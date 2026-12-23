@@ -11,6 +11,7 @@ import type { ILinkIntakeRepository } from '../repositories/interfaces/link-inta
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { INoticePushRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { ErrorLogService } from './error-log.service';
+import { newest } from './console-health';
 import { INTAKE_STALE_MS, type IntakeService } from './link-intake.service';
 import type { PickItem } from './hub-pick';
 import type { LinkService } from './link.service';
@@ -48,7 +49,7 @@ export interface AutoRunDeps {
   intake: Pick<IntakeService, 'pick' | 'counts' | 'notReceived'>;
   intakeRepo: Pick<ILinkIntakeRepository, 'askRefresh' | 'dates'>;
   link: Pick<LinkService, 'batch' | 'flows' | 'consentSnapshot'>;
-  linkRepo: Pick<ILinkRepository, 'getAction'>;
+  linkRepo: Pick<ILinkRepository, 'getAction' | 'listConsoles'>;
   errorLog: Pick<ErrorLogService, 'record'>;
   sender?: PushSender;
   env?: Record<string, string | undefined>;
@@ -62,6 +63,11 @@ export interface AutoRunService {
   state(): Promise<{ save: RunView | null; record: RunView | null }>;
 }
 
+/** When this kind runs on `date`. Record: never before that day's consent cut-off (24 Dec 2026), as it needs a list read after it. */
+const timeOf = (cfg: MinistryConfig, kind: AutoRunKind, date: string) => {
+  const s = cfg.structure, T = instantOf(date, cfg.autoRun[kind].at!, s.timeZone);
+  return kind === 'record' ? Math.max(T, instantOf(date, s.consentCutoff, s.timeZone)) : T;
+};
 /** Decision 2: the latest service day D (candidates: 8 days ago to tomorrow) with instantOf(D, at) - 30m <= now. Null = Off. */
 export function planOf(cfg: MinistryConfig, kind: AutoRunKind, now: Date): { date: string; T: number } | null {
   const at = cfg.autoRun[kind].at;
@@ -71,7 +77,7 @@ export function planOf(cfg: MinistryConfig, kind: AutoRunKind, now: Date): { dat
   for (let i = -8; i <= 1; i++) {
     const date = addDays(today, i);
     if (weekdayOf(date) !== cfg.structure.serviceDayOfWeek) continue;
-    const T = instantOf(date, at, tz);
+    const T = timeOf(cfg, kind, date);
     if (T - 30 * MIN <= now.getTime() && (!best || T > best.T)) best = { date, T };
   }
   return best;
@@ -199,10 +205,16 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     return r;
   }
 
-  /** The older step-0 students with no reply. None when Flow steps is off (step 0 can't be completed then); any other failed read throws, and the next tick resumes. */
+  /** The older step-0 students with no reply. None when Flow steps is off or the console can't Complete; a failed read is logged and leaves them for next
+   *  week's run or the button: it never holds up that Friday's own list. */
   async function older(c: Ctx): Promise<PickItem[]> {
-    try { return await d.intake.notReceived({ flows: () => d.link.flows(c.actor), snapshot: () => d.link.consentSnapshot(c.actor) }); }
-    catch (e) { if (e instanceof ModuleDisabledError) return []; throw e; }
+    try {
+      if (newest(await d.linkRepo.listConsoles())?.capabilities.completeStep !== 'live') return [];
+      return await d.intake.notReceived({ flows: () => d.link.flows(c.actor), snapshot: () => d.link.consentSnapshot(c.actor) });
+    } catch (e) {
+      if (!(e instanceof ModuleDisabledError)) await d.errorLog.record({ category: 'server', code: 'auto-run-error', route: 'alerts', count: 1 }).catch(() => {});
+      return [];
+    }
   }
 
   /** The save (kind save) or record (kind record) pass on a `running` row we hold the lease of. */
@@ -213,8 +225,9 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
       < Math.max(instantOf(date, c.cfg.structure.consentCutoff, c.cfg.structure.timeZone), c.now.getTime() - INTAKE_STALE_MS)) return wait(c);
     const pk = await d.intake.pick(kind === 'save' ? 'save' : 'consent', { date });
     let items: Item[] = pk.items.map((it) => ({ it, id: autoId(kind, date, kind, it.key) }));
-    if (kind === 'record') items = [...items, ...(await older(c)).map((it) => ({ it, nr: true, id: autoId(kind, date, 'notReceived', it.key) }))].slice(0, CAP);
+    if (kind === 'record') items = [...items, ...(await older(c)).map((it) => ({ it, nr: true, id: autoId(kind, date, 'notReceived', it.key) }))];
     if (resume) { const planned = new Set(mine.ids); items = items.filter((x) => planned.has(x.id)); } // the same ids, never a new row
+    items = items.slice(0, CAP);
     const saved0 = base.saved ?? 0, assumed0 = base.assumed ?? 0, nr0 = base.notReceived ?? 0;
     if (!items.length && saved0 === 0 && pk.skipped.some((s) => /over 2 hours old/.test(s.why))) return wait(c); // the plan is stale: retry each tick
     const picked = resume ? base.picked ?? items.length : items.length;
@@ -244,8 +257,8 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     const { date, mine } = c, base = mine.counts;
     const acts = await Promise.all(mine.ids.map((id) => d.linkRepo.getAction(id)));
     const taken = (await d.intakeRepo.dates('intake')).find((x) => x.date === date)?.takenAt ?? null;
-    const newest = Math.max(0, ...acts.map((a) => (a?.resultAt ? Date.parse(a.resultAt) : 0)));
-    if (!acts.every((a) => !a || FINAL.includes(a.status)) || !taken || Date.parse(taken) <= newest) return wait(c);
+    const last = Math.max(0, ...acts.map((a) => (a?.resultAt ? Date.parse(a.resultAt) : 0)));
+    if (!acts.every((a) => !a || FINAL.includes(a.status)) || !taken || Date.parse(taken) <= last) return wait(c);
     const pk = await d.intake.pick('text', { date });
     const items = pk.items.map((it) => ({ it, id: autoId('save', date, 'text', it.key) }));
     if (items.length && !(await d.runs.update('save', date, { states: ['saved'] }, { ids: [...new Set([...mine.ids, ...items.map((x) => x.id)])] }))) return;
@@ -347,11 +360,11 @@ export function makeAutoRun(d: AutoRunDeps): AutoRunService {
     /** Spec 3.6 / Decision 6: what the console's own prompt for this kind and date does while an auto run is due. */
     async promptHold(kind, date) {
       const cfg = (await d.settings.getSettings()).ministryConfig, k = cfg.autoRun[kind];
-      if (!k.at || !moduleOn(kind, cfg.modules) || !eligible(kind, k.setAt, instantOf(date, k.at, cfg.structure.timeZone))) return 'pass';
+      if (!k.at || !moduleOn(kind, cfg.modules) || !eligible(kind, k.setAt, timeOf(cfg, kind, date))) return 'pass';
       const row = await d.runs.get(kind, date);
       // M-9: no row and a date the tick will never run (not a service day, or outside [T-24h, T+2h)): do not hold the console's prompt.
       // Not planOf(now): the console's prompt can come before the plan window (06:30 vs auto-record 07:30), and must wait then.
-      const T = instantOf(date, k.at, cfg.structure.timeZone), now = clock();
+      const T = timeOf(cfg, kind, date), now = clock();
       if (!row && (weekdayOf(date) !== cfg.structure.serviceDayOfWeek || now < T - 24 * 60 * MIN || now >= T + 120 * MIN)) return 'pass';
       if (!row || ['noticed', 'warned', 'running', 'saved'].includes(row.state)) return 'wait';
       // I-1: a save run that texted nobody (Text off) leaves the console's parent-text prompt to go

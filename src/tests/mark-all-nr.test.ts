@@ -13,10 +13,12 @@ const list = (date: string, rows: HubRow[] = [], takenAt = '2026-12-24T01:00:00.
 const row = (key: string, over: Partial<HubRow> = {}): HubRow =>
   ({ key, status: 'ready', title: 'Dummyton, Jo', reason: '', outcome: '', hasText: false, declined: false, personId: null, family: null, actions: [], ...over });
 const LISTS = { 'consent|2026-12-04': list('2026-12-04') };
-const snap = (over: Record<string, unknown> = {}) => ({ kinds: { forms: { rows: [] }, mismatches: { rows: [] }, unlinked: { rows: [] }, ...over } });
+const NOW = Date.parse('2026-12-24T02:00:00.000Z');
+const kind = (rows: unknown[], over: Record<string, unknown> = {}) => ({ total: rows.length, takenAt: '2026-12-24T01:30:00.000Z', rows, ...over });
+const snap = (over: Record<string, unknown> = {}) => ({ kinds: { forms: kind([]), mismatches: kind([]), unlinked: kind([]), ...over } });
 const NONE = dncTest([]);
 const run = (flows: NrFlow[], o: { lists?: Record<string, HubList>; snap?: unknown; dnc?: ReturnType<typeof dncTest> } = {}) => {
-  const r = notReceivedAll(flows, o.lists ?? LISTS, 'snap' in o ? o.snap : snap(), { cut, today: NOW_YMD, dnc: o.dnc ?? NONE });
+  const r = notReceivedAll(flows, o.lists ?? LISTS, 'snap' in o ? o.snap : snap(), { cut, now: NOW, today: NOW_YMD, dnc: o.dnc ?? NONE });
   return r && { ids: r.rows.map((x) => x.rowId), left: r.left };
 };
 
@@ -36,15 +38,34 @@ describe('notReceivedAll', () => {
     expect(run([f('a', { openAction: {} }), f('b', { hold: 'updating' }), f('c', { hold: 'withAdmin' })])!.ids).toEqual([]);
   });
   it('a consent form of theirs on file (linked, mismatch, or linked by the console) is never "no reply"', () => {
-    expect(run([f('a')], { snap: snap({ forms: { rows: [{ personId: 'p-a' }] } }) })).toEqual({ ids: [], left: ['a'] });
-    expect(run([f('a')], { snap: snap({ mismatches: { rows: [{ personId: 'P-A' }] } }) })!.ids).toEqual([]);
-    expect(run([f('a')], { snap: snap({ unlinked: { rows: [{ linked: { personId: 'p-a' } }] } }) })!.ids).toEqual([]);
-    expect(run([f('a')], { snap: snap({ unlinked: { rows: [{ linked: { personId: 'p-z' }, linkedIds: ['p-z', 'p-a'] }] } }) })!.ids).toEqual([]);
-    expect(run([f('a')], { snap: snap({ unlinked: { rows: [{ linked: null, blocks: [{ personId: 'p-a', linkedId: null }] }] } }) })!.ids).toEqual([]);
+    expect(run([f('a')], { snap: snap({ forms: kind([{ personId: 'p-a' }]) }) })).toEqual({ ids: [], left: ['a'] });
+    expect(run([f('a')], { snap: snap({ mismatches: kind([{ personId: 'P-A' }]) }) })!.ids).toEqual([]);
+    expect(run([f('a')], { snap: snap({ unlinked: kind([{ linked: { personId: 'p-a' } }]) }) })!.ids).toEqual([]);
+    expect(run([f('a')], { snap: snap({ unlinked: kind([{ linked: { personId: 'p-z' }, linkedIds: ['p-z', 'p-a'] }]) }) })!.ids).toEqual([]);
+    expect(run([f('a')], { snap: snap({ unlinked: kind([{ linked: null, blocks: [{ personId: 'p-a', linkedId: null }] }]) }) })!.ids).toEqual([]);
   });
   it('the form lists not read: nothing at all (null), never a guess', () => {
     expect(run([f('a')], { snap: null })).toBeNull();
     expect(run([f('a')], { snap: snap({ forms: null }) })).toBeNull();
+    expect(run([f('a')], { snap: snap({ forms: kind([], { takenAt: '2026-12-23T23:00:00.000Z' }) }) })).toBeNull(); // 3 h old: a failed push leaves the old copy
+    expect(run([f('a')], { snap: snap({ forms: kind([], { takenAt: undefined }) }) })).toBeNull();
+    expect(run([f('a')], { snap: snap({ unlinked: kind([], { total: 1 }) }) })).toBeNull(); // a form the console could not read
+    expect(run([f('a')], { snap: snap({ unlinked: kind([], { total: null }) }) })).toBeNull();
+  });
+  it('a form with their surname on it (not matched to anyone, a sibling, another spelling of the first name) = check first', () => {
+    const who = f('a', { name: 'Sample-Codeman, Jo' });
+    for (const r of [{ name: 'Joseph Sample', linked: null }, { name: '', formName: 'Riley & Jo SAMPLE', linked: null }, { name: 'x', linked: null, blocks: [{ name: "Jo Code'man", personId: null, linkedId: null }] }, { name: 'x', names: ['Codeman, Jo'], linked: null }])
+      expect(run([who], { snap: snap({ unlinked: kind([r]) }) })).toEqual({ ids: [], left: ['a'] });
+    expect(run([who], { snap: snap({ forms: kind([{ personId: 'p-sibling', name: 'Kim Sample' }]) }) })).toEqual({ ids: [], left: ['a'] });
+    expect(run([who], { snap: snap({ unlinked: kind([{ name: 'Jo Dummyton', linked: null }]) }) })!.ids).toEqual(['a']);
+  });
+  it('the form copy must also be newer than their cut-off', () => {
+    const l = { 'consent|2026-12-24': list('2026-12-24', [], '2026-12-24T01:50:00.000Z') }, at = (iso: string) => ({ forms: kind([], { takenAt: iso }) });
+    const go = (iso: string) => notReceivedAll([f('a', { consentFriday: '2026-12-24' })], l, snap(at(iso)), { cut: () => Date.parse('2026-12-24T01:00:00.000Z'), now: NOW, today: NOW_YMD, dnc: NONE })!.rows.length;
+    expect([go('2026-12-24T00:30:00.000Z'), go('2026-12-24T01:30:00.000Z')]).toEqual([0, 1]);
+  });
+  it('over 6 weeks ago stays one by one: a Decline is only remembered for 8 weeks', () => {
+    expect(run([f('a', { consentFriday: '2026-11-06' }), f('b', { consentFriday: '2026-11-13' })], { lists: {} })).toEqual({ ids: ['b'], left: ['a'] });
   });
   it('an unfinished intake is left; a declined person is in neither list', () => {
     const with_ = (r: Partial<HubRow>) => ({ ...LISTS, 'intake|2026-11-27': list('2026-11-27', [row('k', { personId: 'p-a', ...r })]) });
@@ -99,14 +120,21 @@ describe('the hub button', () => {
   });
   it('sends one Complete per person, signed, never with its own notReceived; at most 50', () => {
     const { F, x } = env();
-    F._hubNrGo();
+    F._hubNrOpen(); F._hubNrGo();
     expect(x.pushed.map((p: any) => p[0])).toEqual(['a', 'b'].map((k, i) => ({ kind: 'action', id: 'id' + (i + 1), type: 'completeStep',
       payload: { rowId: k, flowId: 'fl', stepId: 's0', personId: 'p-' + k, notePrivate: false }, note: null, leaderId: 'L1', _f: k })));
     expect(x.pushed.map((p: any) => p[1])).toEqual([false, true]);
     const big = env({ ids: Array.from({ length: 60 }, (_, i) => 'r' + i) });
     big.x.flows = Array.from({ length: 60 }, (_, i) => ({ rowId: 'r' + i, name: 'Sample' }));
-    big.F._hubNrGo();
+    big.F._hubNrOpen(); big.F._hubNrGo(); big.F._hubNrGo(); // a double tap
     expect(big.x.pushed).toHaveLength(50);
+  });
+  it('sends only the people the confirm named, less any no longer free', () => {
+    const { F, x } = env();
+    F._hubNrOpen();
+    x.I.hub.nr = { ids: ['b', 'c'], left: [] }; // a poll lands while the sheet is open
+    F._hubNrGo();
+    expect(x.pushed.map((p: any) => p[0].payload.rowId)).toEqual(['b']);
   });
   it('sits in the Decision strip beside Save all', () => {
     expect(loadIndexHtml()).toMatch(/stage === 'decided' \? [^;]*_hubNrBtn\(\)/);
