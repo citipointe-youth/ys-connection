@@ -12,7 +12,7 @@ const hubView = (o: { lists?: any; failed?: string[] } = {}) => ({ head: { conso
 // replies: one per call, a { status } object is thrown.
 function hub(replies: any[], I: any = { gen: 0 }) {
   (globalThis as any).__urls = []; (globalThis as any).__replies = replies; (globalThis as any).__I = I;
-  return loadFns(['_hubLoad', '_hubLanded', '_hubAskAt', '_hubAskOne'], `${KINDS}
+  return loadFns(['_hubLoad', '_hubLanded', '_hubList', '_hubAskOne'], `${KINDS}
     const _ik = () => globalThis.__I; const _ikSt = () => ({}); const LINK = {};
     const API = { fresh: (u) => { globalThis.__urls.push(u); const r = globalThis.__replies.shift(); return r && r.status ? Promise.reject(r) : Promise.resolve(r); } };
     const _linkOn = () => false; const _ikModuleOn = () => true; const _intakeOn = () => true; const _hubSnapApply = () => true; const _ikLkWarm = () => [];
@@ -58,7 +58,7 @@ describe('W0 Y8: the hub reads /link/hub once', () => {
     const F = hub([view], { gen: 0, hubAsk: ask, hubAsks: { ['consent|' + D]: new Date(ask).toISOString(), ['consent|' + D2]: new Date(ask).toISOString() }, hub: { lists: { ['consent|' + D]: LIST } } });
     await F._hubLoad(true);
     expect((globalThis as any).__I.hubAsk).toBe(0);
-    expect((globalThis as any).__I.hubMsg).toBe('Could not load 1 of 2');
+    expect((globalThis as any).__I.hubMsg).toBe("1 of 2 lists didn't load");
   });
   it('a 503 keeps every list the hub had', async () => {
     const F = hub([hubView(), { status: 503 }]);

@@ -213,7 +213,7 @@ describe('L2-SPA T9 card date and This week', () => {
 // ---- Task 10: Refresh asks only open lists and retries once (CH-Q4, R-2) ----
 describe('L2-SPA T10 Refresh scope and retry', () => {
   const D = '2026-11-20', D2 = '2026-11-13', T0 = Date.parse('2026-11-21T00:00:00Z');
-  const R10 = { names: ['_hubRefresh', '_hubAsked', '_hubAskAt', '_hubAskOne', '_hubLanded', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubWk'], ret: ['_hubRefresh'] };
+  const R10 = { names: ['_hubRefresh', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubWk'], ret: ['_hubRefresh'] };
   const asks = (c: any) => c.posts.filter((x: any) => x.p === '/link/intake/refresh').map((x: any) => x.b.mode + '|' + x.b.date).sort();
   const run = async (lists: any, extra: any = {}, fresh?: any) => {
     vi.useFakeTimers(); vi.setSystemTime(T0);
