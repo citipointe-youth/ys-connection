@@ -41,6 +41,8 @@ describe('linkProposals', () => {
     expect(go([held(), row(12, 'Ann', 'Sample', { active: true })])).toEqual([]);
     expect(go([held({ active: true }), dnc()])).toEqual([]); // an active row is the admin's own pick, as before
     expect(go([held({ consent: 'all' }), dnc()])).toEqual([]);
+    expect(go([held({ firstName: 'Annie' }), dnc()])).toEqual([[u(11), null, 'none'], [u(12), u(1), 'auto']]); // renamed since the link, on either side: the YS name decides, as in dnc.ts
+    expect(go([held(), dnc({ firstName: 'Annie' })], [stu(1, 'Annie', 'Sample')])).toEqual([[u(11), null, 'none'], [u(12), u(1), 'auto']]);
     expect(go([held(), dnc()], [stu(1, 'Annabel', 'Other')])).toEqual([]); // named differently in YS: letting go would not bring the flag
   });
   it('never: a name with a Do not contact row, a student not in Needs linking, a graduated one, a held, ignored or leader row', () => {
