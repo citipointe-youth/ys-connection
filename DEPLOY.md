@@ -8,7 +8,7 @@ Pushing `master` builds on Vercel and the build applies migrations (`vercel-buil
 **Ship B pre-check (L1, review X1), operator only, before the push:** `select count(*) from users where role = 'oversight' and quad is not null;` (counts only). From Ship B such a row is quad oversight (one quad, no import). If the count is above 0, clear those quads first (`update users set quad = null where role = 'oversight' and quad is not null and id in (<ids>);`) unless Thomas rules that login should be quad oversight.
 **Rollback below Ship B (L1, review M1), operator only:** `ysc-v194` has no quad oversight, so an `oversight` row with a `quad` becomes all-quad oversight there (every quad's students, DNC phones, flows, import; with Notices on, every feed row). BEFORE the Instant Rollback run `select id from users where role = 'oversight' and quad is not null and status = 'active';` (note the ids), then `update users set status = 'inactive' where role = 'oversight' and quad is not null and status = 'active';`. After the roll-forward: `update users set status = 'active' where id in (<ids>);`. With Notices on, v194 admin/oversight also list the system feed rows until they age out (30 days).
 **End of night (migration `0074`, additive; SW `ysc-v218`; no `LINK_REV` change, no console release):** the mode starts ON at the ship (`newPersonFollowUp` defaults to `night`). To go back to the old behaviour without a rollback: Youth Setup > Modules > Leader claims. Vercel Instant Rollback: the columns stay, unused, but the old build does not clear last names, so the operator (never Claude) runs `update new_people set last_name = null where first_name is null;` in the Supabase SQL editor after the rollback, and again after rolling forward. An older build treats a Friday pick as an ordinary assign row: it connects the pair at the match and does not set the flow assignee.
-**Do not contact name check ignores spelling (server only: no migration, no SW change, stays `ysc-v234`, no `LINK_REV` change, no console release):** rollback = Vercel Instant Rollback to the build of 8e6a401, nothing to undo.
+**Do not contact name check ignores spelling (no migration; SW `ysc-v235`; no `LINK_REV` change, no console release):** rollback = Vercel Instant Rollback to `ysc-v234`, nothing to undo.
 **YS students to link on Matching (no migration; SW `ysc-v234`; no `LINK_REV` change, no console release):** rollback = Vercel Instant Rollback to `ysc-v233`. Links already made stay (Matching > Set by hand > Clear undoes one).
 **Mark all not received + Auto-record older students (no migration; SW `ysc-v233`; no `LINK_REV` change, no console release):** rollback = Vercel Instant Rollback to `ysc-v232`. Marks already sent stay in Elvanto (clear "Youth Parent Consent Not Received" on the profile by hand). On the older build Auto-record goes back to that Friday's list only.
 **No consent mark dropdown + Export (no migration; SW `ysc-v232`; no `LINK_REV` change, no console release):** rollback = Vercel Instant Rollback to `ysc-v231`, nothing to undo.
@@ -52,7 +52,7 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 - master sha: 5a02451 (feat/matching-link-box)
 - last ship: 2026-12-24 07:30 EAST
 - migration: 0077
-- SW version: ysc-v234
+- SW version: ysc-v235
 - promote: auto (Vercel promotes every master build); check /health after the build
 - pending branches: chore/ship docs/nov-debug feat/bday-b1 feat/bday-b2 feat/jan-round fix/pool-txn-mode proto/round-2026-12-22 round-2026-12 ux17/bus 
 <!-- /live -->
