@@ -14,13 +14,13 @@ const NAMES = ['esc', '_hubLoad', '_hubRefresh', '_hubAsked', '_hubAskAt', '_hub
 
 function hub(lists: any, o: any = {}) {
   vi.useFakeTimers(); vi.setSystemTime(T0);
-  const g: any = ((globalThis as any).__h = { posts: [] as any[], at: ASK as string | null, view: { lists, failed: [] as string[], snap: { live: true, kinds: {} } } });
+  const g: any = ((globalThis as any).__h = { posts: [] as any[], at: ASK as string | null, lost: [] as string[], view: { lists, failed: [] as string[], snap: { live: true, kinds: {} } } });
   const F = loadFns(NAMES, `${KINDS}
     const __h = globalThis.__h, __I = ${JSON.stringify({ gen: 0, hubWk: 'all', lkPre: 1, hub: { lists, snap: { live: true, kinds: {} } }, ...o })};
     const _ik = () => __I; const _ikSt = () => ({ console: { online: true, lastSeenAt: 'x' } }); const LINK = {};
     const localStorage = { getItem: () => null, setItem: () => {} };
     const _ikLk = (k) => ({ res: ((__I.hub.snap || {}).kinds || {})[k] || null });
-    const API = { post: (p, b) => { __h.posts.push(p === '/link/intake/refresh' ? b.mode + '|' + b.date : p); return __h.at ? Promise.resolve({ asked: true, at: __h.at }) : Promise.reject({ status: 503 }); },
+    const API = { post: (p, b) => { __h.posts.push(p === '/link/intake/refresh' ? b.mode + '|' + b.date : p); return __h.at && !__h.lost.includes(b.mode + '|' + b.date) ? Promise.resolve({ asked: true, at: __h.at }) : Promise.reject({ status: 503 }); },
       fresh: () => { const dates = (m) => Object.keys(__h.view.lists).concat(__h.view.failed).filter((k) => k.startsWith(m + '|')).map((k) => ({ date: k.split('|')[1] }));
         return Promise.resolve({ head: {}, intake: { dates: dates('intake') }, consent: { dates: dates('consent') }, flows: null, ...__h.view }); } };
     const _ikModuleOn = () => false; const _ikConsentHelp = () => ''; const _intakeOn = () => true; const _hubSnapApply = () => true; const _ikLkWarm = () => []; const _hubRows = () => null;
@@ -146,15 +146,15 @@ describe('landed', () => {
     await h.poll(40, { lists: { [IN]: list({ takenAt: ASK }) } });
     expect(h.I.hubAsk).toBe(0);
   });
-  it('an ask that did not get through: a moved takenAt is not a landing; asked again at 60 s, even while the app shows an ask', async () => {
-    const h = hub({ [IN]: list() });
-    h.srv.at = null; await h.F._hubRefresh();
+  it('one of two asks did not get through: a moved takenAt is not a landing; asked again at 60 s, even while the app shows an ask', async () => {
+    const h = hub(fri), co = list({ refreshAskedAt: ASK });
+    h.srv.lost = [IN]; await h.F._hubRefresh();
     const n = h.posts.length;
-    await h.poll(20, { lists: { [IN]: list({ takenAt: AFTER, refreshAskedAt: BEFORE }) } });
-    expect(h.I.hubAsk).not.toBe(0);
-    h.srv.at = '2026-11-27T00:01:01.000Z';
+    await h.poll(20, { lists: { [IN]: list({ takenAt: AFTER, refreshAskedAt: BEFORE }), [CO]: co } });
+    expect(h.text()).toContain('Updating 1 of 2…');
+    h.srv.lost = []; h.srv.at = '2026-11-27T00:01:01.000Z';
     await h.poll(61, {}); expect(h.posts.slice(n)).toEqual([IN]); expect(h.I.hubAsk).not.toBe(0);
-    await h.poll(81, { lists: { [IN]: list({ takenAt: '2026-11-27T00:01:10.000Z' }) } });
+    await h.poll(81, { lists: { [IN]: list({ takenAt: '2026-11-27T00:01:10.000Z' }), [CO]: list({ takenAt: '2026-11-27T00:01:10.000Z' }) } });
     expect(h.I.hubAsk).toBe(0);
   });
   it('a phone clock 5 min fast changes nothing', async () => {
@@ -289,9 +289,19 @@ describe('a tap that never reached the server', () => {
   it('says Not sent, not that the console did not answer', async () => {
     const h = hub(fri);
     h.srv.at = null; await h.F._hubRefresh();
+    expect(h.text()).toContain('Refresh · Not sent. Try again.'); // at once, not after the wait
     await h.poll(61, {}); await h.poll(481, {});
     expect(h.text()).toContain('Refresh · Not sent. Try again.');
     expect(h.text()).not.toContain('Console');
+    h.srv.at = ASK; vi.setSystemTime(T0); await h.F._hubRefresh(); // the next tap gets through
+    expect(h.text()).toContain('Updating 1 of 2…');
+    expect(h.text()).not.toContain('Not sent');
+  });
+  it('says so at once when the page itself cannot load either', async () => {
+    const h = hub(fri);
+    h.srv.at = null; Object.defineProperty(h.srv, 'view', { get() { throw new Error('offline'); } });
+    await h.F._hubRefresh();
+    expect(h.text()).toContain('Refresh · Not sent. Try again.');
   });
   it('with a list that did not load: both, one full stop', async () => {
     const h = hub(fri);
