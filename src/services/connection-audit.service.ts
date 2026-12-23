@@ -12,13 +12,12 @@ import type { LinkFlowRow, LinkRosterRow } from '../core/link-types';
 import { BadRequestError, ModuleDisabledError } from '../core/errors/app-error';
 import type { AppSettings } from '../core/entities/settings';
 import type { ErrorLogService } from './error-log.service';
-import { brisbaneToday, consentPending, dncKey, isConsentStep, matchFold } from './link-rules';
+import { brisbaneToday, consentPending, dncKey, isConsentStep } from './link-rules';
 import { peopleFlowOf, peoplePrefix, shownConsent } from './link.service';
 import { parseSource } from './audit-parse';
 import { auditConfigOf, buildYear, sourcesMeta } from './audit-build';
 import { upgradeSnapshot } from './audit-upgrade';
 
-const nameKey = (first: string, last: string) => `${matchFold(first)}|${matchFold(last)}`; // the build's keyOf (audit-build.ts:27)
 
 export type { AuditSummary } from '../repositories/interfaces/entity-repositories';
 
