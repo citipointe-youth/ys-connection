@@ -31,7 +31,7 @@ export const declinedOf = (held: Map<string, boolean>, x: { key: string; decline
   held.has(x.key) ? held.get(x.key)! || (x.declined === true && !undoOpen?.has(x.key)) : x.declined === true;
 
 export interface ILinkIntakeRepository {
-  /** takenAt <= the stored one for (mode, date) -> not applied. Done rows are stored without detail. Clears refreshAskedAt. */
+  /** takenAt <= the stored one for (mode, date) -> not applied. Done rows are stored without detail. Clears refreshAskedAt, unless the ask was made after takenAt (the read may have missed what the tap was about). */
   /** L2 (CH-X2, design 3.2): YS owns `declined`. A key already held keeps YS's value, and a pushed `declined: true` can only turn it on
    *  (not while an undo for that key is open, `opts.undoOpen`); a key YS never held for that date is seeded from the push. */
   replace(mode: IntakeMode, meta: IntakePushMeta, rows: IntakeRowWrite[], opts?: { undoOpen?: Set<string> }): Promise<{ applied: boolean; rows: number }>;
@@ -41,7 +41,7 @@ export interface ILinkIntakeRepository {
   rows(mode: IntakeMode, date?: string): Promise<IntakeRowLite[]>;
   /** The decrypted detail; `unreadable` when it would not decrypt (detail is then null). */
   detail(mode: IntakeMode, date: string, key: string): Promise<{ row: IntakeRowLite; detail: unknown; unreadable: boolean } | null>;
-  /** Marks a Refresh ask; false when one was asked for the same (mode, date) under 60 s ago. */
+  /** Marks a Refresh ask. An open ask keeps its first time (false); one nobody answered for 20 min starts again. */
   askRefresh(mode: IntakeMode, date: string): Promise<boolean>;
   markViewed(): Promise<void>;
   viewedAt(): Promise<string | null>;

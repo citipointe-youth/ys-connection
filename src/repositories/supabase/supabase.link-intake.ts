@@ -50,7 +50,7 @@ export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
                 ${m.inputs?.at ?? null}, null, now())
         on conflict (mode, date) do update set taken_at = excluded.taken_at, console_id = excluded.console_id,
           row_count = excluded.row_count, cut = excluded.cut, inputs_from = excluded.inputs_from, inputs_at = excluded.inputs_at,
-          refresh_asked_at = null, applied_at = now()`;
+          refresh_asked_at = case when excluded.taken_at >= link_intake_dates.refresh_asked_at then null else link_intake_dates.refresh_asked_at end, applied_at = now()`;
       return { applied: true, rows: rows.length };
     });
   }
@@ -90,7 +90,7 @@ export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
     const r = await this.sql`
       insert into link_intake_dates (mode, date, refresh_asked_at) values (${mode}, ${date}, now())
       on conflict (mode, date) do update set refresh_asked_at = now()
-        where link_intake_dates.refresh_asked_at is null or link_intake_dates.refresh_asked_at < now() - interval '60 seconds'
+        where link_intake_dates.refresh_asked_at is null or link_intake_dates.refresh_asked_at < now() - interval '20 minutes'
       returning mode`;
     return r.length > 0;
   }

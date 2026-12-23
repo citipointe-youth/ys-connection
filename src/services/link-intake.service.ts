@@ -25,7 +25,7 @@ export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are d
 export const INTAKE_NOTE_MAX = 1900;
 const HURRY_LOOKUP_MS = 5 * 60_000;           // L8: a consentLookup made in the last 5 min (any status: its own claim leased it)
 const HURRY_VIEW_MS = 30 * 60_000;             // R1: an admin opened Intake in the last 30 min
-const REFRESH_ASK_MS = 10 * 60_000;            // R2: a refresh ask is offered to the console for 10 min only
+const REFRESH_ASK_MS = 20 * 60_000;            // R2: a refresh ask is offered to the console for 20 min only (All can ask up to 16 dates, about 2 min each, so the last ones may expire unread); both repos restart it after the same time
 const REFRESH_BACK_DAYS = 56;                  // a Refresh may ask for a date up to 8 weeks back
 const NEAR_PURGE_DAYS = REFRESH_BACK_DAYS - 14;  // F4 (2026-11-21): an unprocessed row this old is listed as near the clear-out
 const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text (rev 27, 4a)
@@ -382,7 +382,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         hasText: x.row.hasText, declined: x.row.declined, takenAt: x.row.takenAt }, detail: x.detail, unreadable: x.unreadable, actions: acts };
     },
 
-    /** POST /link/intake/refresh {mode, date}: asks the console to push that date now (once per 60 s). */
+    /** POST /link/intake/refresh {mode, date}: asks the console to push that date now (an open ask keeps its first time). */
     async refresh(actor: Actor, body: unknown) {
       const s = await gate(actor);
       const f = z.object({ mode: Mode, date: Ymd }).parse(body ?? {});
@@ -426,7 +426,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         d.link.listActions({ statuses: ['pending'] }), d.intake.viewedAt(), d.intake.dates()]);
       const hurry = soon(pending) || (!!viewed && t.getTime() - Date.parse(viewed) < HURRY_VIEW_MS) || await lookedUp();
       const refresh = dates.filter((x) => (mode === 'on' || x.mode === 'consent') && x.refreshAskedAt && t.getTime() - Date.parse(x.refreshAskedAt) < REFRESH_ASK_MS && x.date >= addDays(today, -REFRESH_BACK_DAYS) && x.date <= (x.mode === 'consent' ? addDays(today, 7) : today))
-        .sort((a, b) => Date.parse(b.refreshAskedAt!) - Date.parse(a.refreshAskedAt!)).slice(0, 4)
+        .sort((a, b) => Date.parse(a.refreshAskedAt!) - Date.parse(b.refreshAskedAt!)).slice(0, 4)
         .map((x) => ({ mode: x.mode, date: x.date }));
       return { mode, hurry, refresh };
     },
