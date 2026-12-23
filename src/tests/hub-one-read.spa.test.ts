@@ -55,7 +55,7 @@ describe('W0 Y8: the hub reads /link/hub once', () => {
     const D2 = '2026-11-28', ask = Date.now() - 1000;
     const fresh = { ...LIST, date: D2, takenAt: new Date().toISOString() };
     const view = { ...hubView({ lists: { ['consent|' + D2]: fresh }, failed: ['consent|' + D] }), consent: { dates: [{ date: D }, { date: D2 }], nearPurge: 0 } };
-    const F = hub([view], { gen: 0, hubAsk: ask, hubAskDates: ['consent|' + D, 'consent|' + D2], hubAsks: { ['consent|' + D]: new Date(ask).toISOString(), ['consent|' + D2]: new Date(ask).toISOString() }, hub: { lists: { ['consent|' + D]: LIST } } });
+    const F = hub([view], { gen: 0, hubAsk: ask, hubAsks: { ['consent|' + D]: new Date(ask).toISOString(), ['consent|' + D2]: new Date(ask).toISOString() }, hub: { lists: { ['consent|' + D]: LIST } } });
     await F._hubLoad(true);
     expect((globalThis as any).__I.hubAsk).toBe(0);
     expect((globalThis as any).__I.hubMsg).toBe('Could not load 1 of 2');

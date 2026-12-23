@@ -195,7 +195,7 @@ describe('L2-SPA T9 card date and This week', () => {
     expect(f._hubFamRow({ title: 'Sample Dummyton', date: '', kids: [{ name: 'Sample Dummyton', reasons: [] }] }, 0)).not.toContain('<span class="lk-d">');
   });
   const page = (lists: any) => loadFns(['esc', '_icJs', '_hubNewest', '_hubPage', '_hubTopHtml'], `const __I = { hub: { lists: ${JSON.stringify(lists)} } }; const _ik = () => __I; const _ikSt = () => ({});
-    const _hubCheckedAt = () => null; const _hubAge = () => null; const icS = () => ''; const progBar = () => ''; const _hubWk = () => 'all'; const _ikBanner = () => ''; const _hubBodyHtml = () => '';
+    const _hubCheckedAt = () => null; const _hubAge = () => null; const _hubAsked = () => []; const icS = () => ''; const progBar = () => ''; const _hubWk = () => 'all'; const _ikBanner = () => ''; const _hubBodyHtml = () => '';
     const _ikModuleOn = () => false; const _ikConsentHelp = () => ''; const _lkSeen = (x) => x;`, ['_hubPage'])._hubPage();
   it('This week opens the newest consent date first', () => {
     const h = page({ 'consent|2026-11-14': {}, 'consent|2026-11-21': {}, 'intake|2026-11-28': {} });
@@ -245,7 +245,7 @@ describe('L2-SPA T10 Refresh scope and retry', () => {
     vi.setSystemTime(T0 + 70e3); await F._hubLoad(true);
     expect(asks(calls)).toEqual(['intake|' + D, 'intake|' + D]);
     expect(I.hubMsg).toBe('');
-    vi.setSystemTime(T0 + 181e3); await F._hubLoad(true);
+    vi.setSystemTime(T0 + 241e3); await F._hubLoad(true);
     expect(asks(calls)).toHaveLength(2);
     expect(I.hubMsg).toBe("Console didn't answer");
   });

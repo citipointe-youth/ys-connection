@@ -80,3 +80,43 @@ describe('Save all marks every row at once', () => {
     expect(I.hubPend).toEqual([]);
   });
 });
+
+describe('Save all: a row that did not save says why on the row', () => {
+  const draw = (kids: any[]) => {
+    const F = loadFns(['esc', '_hubFamRow', '_hubSaveTag', '_ikAct', '_ikOpenAct'], `const __I = globalThis.__I; const _ik = () => __I; const icS = () => ''; const _lkDay = (x) => x;
+      const _hubChip = () => ''; const _hubChoicePending = () => false; const _hubSvcLine = () => ''; const _hubDeclBtn = () => ''; const IK_HOLD = {};`, ['_hubFamRow']);
+    return F._hubFamRow({ title: 'Sample Dummyton', date: '', kids }, 0).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  };
+  const run = async (reply: (items: any[]) => Promise<any>, lists: any) => {
+    (globalThis as any).__post = reply;
+    const F = loadFns(['esc', '_ikSaveAllGo', '_ikOutcome', '_ikAct'], `const S = { page: 'link-intake' };
+      const __I = { key: null, saErr: {}, saWas: {}, hub: { lists: ${JSON.stringify(lists)} }, sa: { type: 'consentSave', items: [{ key: 'k0', title: 'Sample Dummyton', payload: { date: '2026-11-27', row: 'k0' } }] } };
+      const _ik = () => __I; const closeModal = () => {}; const _ikQFind = () => null; const _ikSame = () => false; const _lkUuid = () => 'new'; const _ikPost = (x) => globalThis.__post(x);
+      const toast = () => {}; const _ikDraw = () => {}; const _ikLoad = () => {}; const _hubLoad = () => {};`, ['_ikSaveAllGo', '_ik']);
+    await F._ikSaveAllGo();
+    return ((globalThis as any).__I = F._ik());
+  };
+  const refuse = (items: any[]) => Promise.resolve(items.map((i) => ({ kind: 'action', id: i.id, outcome: 'refused', message: 'Read it again.' })));
+  const kid = (I: any, o: any = {}) => ({ name: 'Sample Dummyton', reasons: [], consent: { row: I.hub.lists[HK].rows[0] }, ...o });
+  const plain = { [HK]: { rows: [{ key: 'k0', actions: [] }] } };
+
+  it('refused: the reason is drawn under the name; with two children it names the child', async () => {
+    const I = await run(refuse, plain);
+    expect(draw([kid(I)])).toContain('Read it again.');
+    expect(draw([kid(I), { name: 'Liam Sample', reasons: [] }])).toContain('Sample Dummyton: Read it again.');
+  });
+  it('not sent: the words are drawn, and go once the resend lands', async () => {
+    const I = await run(() => Promise.reject({ status: 503 }), plain);
+    expect(draw([kid(I)])).toContain('Not sent yet. It goes again by itself.');
+    I.hub.lists[HK].rows[0].actions = [{ id: 'new', type: 'consentSave', status: 'pending', createdAt: '2026-11-27T00:00:00.000Z' }];
+    const t = draw([kid(I)]);
+    expect(t).toContain('Saving…');
+    expect(t).not.toContain('Not sent yet');
+  });
+  it('an earlier intake save still reads Saved, and the refused consent save still says why', async () => {
+    const I = await run(refuse, plain);
+    const t = draw([kid(I, { intake: { row: { key: 'i0', actions: [{ id: 'old', type: 'intakeSave', status: 'sent', createdAt: '2026-11-20T00:00:00.000Z' }] } } })]);
+    expect(t).toContain('Saved');
+    expect(t).toContain('Read it again.');
+  });
+});
