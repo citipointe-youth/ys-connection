@@ -389,7 +389,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const today = brisbaneToday(clock(), s.ministryConfig.structure.timeZone);
       // T14: a consent date may be the coming Friday (its repliers are pushed early)
       if (f.date > (f.mode === 'consent' ? addDays(today, 7) : today) || f.date < addDays(today, -REFRESH_BACK_DAYS)) throw new BadRequestError('Pick a date in the last 8 weeks.');
-      return { asked: await d.intake.askRefresh(f.mode, f.date) };
+      return d.intake.askRefresh(f.mode, f.date); // { asked, at }: the hub knows a list landed once its takenAt is at or after `at`
     },
 
     /** Module turned Off (settings save): drop every stored plan and cancel the intake rows nobody has leased yet. */

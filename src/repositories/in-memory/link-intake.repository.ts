@@ -49,10 +49,10 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
   async askRefresh(mode: IntakeMode, date: string) {
     const now = this.clock();
     const prev = this.d.get(k2(mode, date));
-    if (prev?.refreshAskedAt && now.getTime() - Date.parse(prev.refreshAskedAt) < 20 * 60_000) return false;
+    if (prev?.refreshAskedAt && now.getTime() - Date.parse(prev.refreshAskedAt) < 20 * 60_000) return { asked: false, at: prev.refreshAskedAt };
     this.d.set(k2(mode, date), prev ? { ...prev, refreshAskedAt: now.toISOString() } : { mode, date, takenAt: null, consoleId: null,
       rowCount: 0, cut: false, inputsFrom: null, inputsAt: null, refreshAskedAt: now.toISOString() });
-    return true;
+    return { asked: true, at: now.toISOString() };
   }
   async markViewed() { this.viewed = this.clock().toISOString(); }
   async viewedAt() { return this.viewed; }

@@ -120,11 +120,11 @@ describe('intake repo (memory)', () => {
   });
   it('refresh asks: an open ask keeps its first time; only a push whose read began at or after it clears it', async () => {
     const h = await setup();
-    expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(true);
-    expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(false);
-    expect(await h.intakeRepo.askRefresh('consent', DATE)).toBe(true);
+    expect((await h.intakeRepo.askRefresh('intake', DATE)).asked).toBe(true);
+    expect((await h.intakeRepo.askRefresh('intake', DATE)).asked).toBe(false);
+    expect((await h.intakeRepo.askRefresh('consent', DATE)).asked).toBe(true);
     h.clock.now = new Date(NOW.getTime() + 61_000);
-    expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(false);
+    expect((await h.intakeRepo.askRefresh('intake', DATE)).asked).toBe(false);
     const ask = async () => (await h.intakeRepo.dates('intake'))[0]!.refreshAskedAt;
     expect(await ask()).toBe(NOW.toISOString());
     await h.sync.push('intakePlan', { ...fx('push-intake.json'), takenAt: '2026-10-16T09:49:59.000Z' });
@@ -136,7 +136,7 @@ describe('intake repo (memory)', () => {
     const h = await setup();
     await h.intakeRepo.askRefresh('intake', DATE);
     h.clock.now = new Date(NOW.getTime() + 20 * 60_000);
-    expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(true);
+    expect((await h.intakeRepo.askRefresh('intake', DATE)).asked).toBe(true);
     expect((await h.intakeRepo.dates('intake'))[0]!.refreshAskedAt).toBe(h.clock.now.toISOString());
   });
   it('six asks: the hint carries the four oldest, oldest first', async () => {
@@ -191,6 +191,7 @@ describe('intake repo (Supabase): SQL text + encryption at rest', () => {
   });
   it('the refresh rate limit and the module-Off clear are in SQL', () => {
     expect(src).toContain("link_intake_dates.refresh_asked_at < now() - interval '20 minutes'");
+    expect(src).toContain('returning refresh_asked_at, refresh_asked_at = now() as asked'); // the stored ask time goes back to the phone
     expect(src).toContain('refresh_asked_at = case when excluded.taken_at >= link_intake_dates.refresh_asked_at then null else link_intake_dates.refresh_asked_at end');
     expect(src).toMatch(/delete from link_intake_rows`; await tx`delete from link_intake_dates`; await tx`delete from link_intake_view`/);
   });
@@ -338,11 +339,11 @@ describe('GET /link/intake*, POST /link/intake/refresh', () => {
     await expect(h.intake.refresh(ADMIN, { mode: 'intake', date: '2026-08-01' })).rejects.toMatchObject({ statusCode: 400 });
     // T14: a consent date may be up to a week ahead (its repliers are pushed early)
     await expect(h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-31' })).rejects.toMatchObject({ statusCode: 400 });
-    expect(await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-09' })).toEqual({ asked: true });
-    expect(await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-09' })).toEqual({ asked: false });
+    expect(await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-09' })).toEqual({ asked: true, at: NOW.toISOString() });
+    expect(await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-09' })).toEqual({ asked: false, at: NOW.toISOString() });
     const reply = await h.sync.claim({ ...fx('claim-request.json'), linkRev: 12 });
     expect(reply.intake!.refresh).toEqual([{ mode: 'consent', date: '2026-10-09' }]);
-    expect(await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-23' })).toEqual({ asked: true });
+    expect(await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-23' })).toEqual({ asked: true, at: NOW.toISOString() });
     expect((await h.intake.hint(await h.settings.getSettings())).refresh).toContainEqual({ mode: 'consent', date: '2026-10-23' });
   });
   it('R2: a refresh ask is offered for 20 min only', async () => {

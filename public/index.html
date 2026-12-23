@@ -17039,6 +17039,7 @@ async function _ikSheetGo() {
 async function renderLinkIntake() {
   const I = _ik();
   I.lkPre = 0; // ux18: each page entry warms the Tidy up lists once
+  if (!I.hubAsk) I.hubMsg = '';
   setApp(shell(`<div class="ph ik-ph"><h1>${esc(_hubTitle())}</h1></div><div id="ik-page" onfocusout="_ikFocusOut()">${_ikPageHtml()}</div>`));
   await (I.key ? _ikLoad(!!I.dates) : _hubLoad(!!I.hub));
 }
@@ -17445,16 +17446,7 @@ async function _hubLoad(quiet) {
     const dAt = I.declAt = I.declAt || {}, mk = I.mk || {};
     for (const k of Object.keys(I.decl || {})) { const [m, d, key] = k.split('|'); if (m === 'form') continue; const rs = (I.hub.lists[m + '|' + d] || {}).rows, x = rs && rs.find((y) => y.key === key); if (!x || !!x.declined === I.decl[k] || (!_ikQFind('intakeMark', key, d) && !mk[k] && Date.now() - (dAt[k] || 0) > 5000)) { delete I.decl[k]; delete dAt[k]; } }
     if (fl) { LINK.flows = fl.rows || []; LINK.fSteps = fl.steps || []; } // the step sheet (Remove, Mark consent) reads LINK.flows
-    // Only the lists Refresh asked for count; an unreadable one (null) never holds it open, but one of them must be newer.
-    // F5 (2026-11-21): the plan dates it asked for count too, and a non-live snapshot's lookups do not (they reload on their own).
-    const asked = (snap && snap.live ? IK_LK_KINDS.map((k) => snap.kinds && snap.kinds[k]) : [])
-      .concat((I.hubAskDates || []).map((k) => (failed.includes(k) ? null : I.hub.lists[k] || null))); // W0-2-11: a kept (failed) list is old, so it never holds Refresh open
-    if (I.hubAsk && asked.some(Boolean) && asked.every((k) => !k || Date.parse(k.takenAt) >= I.hubAsk)) { I.hubAsk = 0; I.hubMsg = 'Updated ' + _lkTime(new Date().toISOString()); }
-    if (I.hubAsk && !I.hubRetry && Date.now() - I.hubAsk > 60e3) { // R-2: a list whose takenAt has not moved 60 s after the ask is asked once more (the server rate-limits at 60 s)
-      I.hubRetry = true;
-      for (const k of I.hubAskDates || []) { const l = I.hub.lists[k], [m, d] = k.split('|'); if (!(l && Date.parse(l.takenAt) >= I.hubAsk)) API.post('/link/intake/refresh', { mode: m, date: d }).catch(() => null); }
-    }
-    if (I.hubAsk && I.hubRetry && Date.now() - I.hubAsk > 180e3 * Math.max(1, (I.hubAskDates || []).length)) { I.hubAsk = 0; I.hubMsg = "Console didn't answer"; } // 4e: 180 s per date asked (up to 60 s before an idle console asks), only after the retry
+    if (I.hubAsk) _hubLanded(I, failed);
     I.err = null;
     _ikFixRestore(); // S-1: once per intake state (the old Tidy up screens ran it)
     if (!_hubSnapApply(snap) && (!quiet || !I.lkPre)) _ikLkWarm(_ikSt()); // ponytail: an older console warms page 1 only (25 forms); rev 19 has them all
@@ -17479,45 +17471,48 @@ async function _hubLoad(quiet) {
 }
 // The newest stored list date for a mode ('intake' or 'consent'): the one Refresh re-reads, and so the one the Checked label counts.
 function _hubNewest(L, m) { return Object.keys(L || {}).filter((k) => k.startsWith(m + '|')).sort().pop(); }
-function _hubCheckedAt() {
-  const h = _ik().hub || {}, ts = ['intake', 'consent'].map((m) => { const l = (h.lists || {})[_hubNewest(h.lists, m)]; return l && l.takenAt; })
-    .concat(['unlinked', 'mismatches', 'forms'].map((k) => { const x = _ikLk(k); return x.res && x.res.takenAt; })).filter(Boolean).map(Date.parse);
-  return ts.length ? new Date(Math.min(...ts)).toISOString() : null;
+// The lists Refresh asks for, and the only ones Checked counts: the shown week's, newest date first (same day: the last read first), with a row not done
+// and not declined, or never read, or that failed to load; none = the week's newest list, so a Refresh always moves Checked.
+function _hubAsked() {
+  const I = _ik(), L = (I.hub || {}).lists || {}, dl = I.decl || {}, wk = _hubWk(), today = _siteDay(Date.now()), day = (k) => k.split('|')[1];
+  const all = [...new Set(Object.keys(L).concat(I.hubFailed || []))].filter((k) => _hubInWeek(day(k), wk, today)).sort((a, b) => day(b).localeCompare(day(a)) || String((L[b] || {}).takenAt || '').localeCompare((L[a] || {}).takenAt || ''));
+  const open = all.filter((k) => !L[k] || L[k].takenAt === null || (L[k].rows || []).some((r) => { const v = dl[k + '|' + r.key]; return r.status !== 'done' && !(v !== undefined ? v : r.declined); }));
+  return open.length ? open : all.slice(0, 1);
 }
-// 4e: how far the console is through this week's dates (POST /sync/push/progress, read back from /link/status): done of total.
-async function _hubProg(I, dates) {
-  try {
-    const c = ((await API.fresh('/link/status', true)) || {}).console, p = (c && c.progress) || {};
-    let done = 0, total = 0;
-    for (const [m, d] of dates) { const x = p['intake:' + m + ':' + d]; if (x && x.total) { done += x.done || 0; total += x.total; } }
-    if (_ik() === I && I.hubAsk) { I.hubProg = total ? { done, total } : null; _ikDraw(); }
-  } catch (e) { /* the label just stays as it was */ }
+function _hubAskAt(k) { const h = _ik().hub || {}; return k.includes('|') ? (h.lists || {})[k] : ((h.snap || {}).kinds || {})[k]; }
+function _hubCheckedAt() { // null when any of them was never read or did not load: the time never says more than the screen
+  const ks = _hubAsked(), ts = (ks.length ? ks.map(_hubAskAt) : IK_LK_KINDS.map((k) => _ikLk(k).res)).map((l) => l && l.takenAt);
+  return ts.every(Boolean) ? new Date(Math.min(...ts.map(Date.parse))).toISOString() : null;
 }
-// Refresh: the console re-reads the consent lists (rev 19 ask; an older console: the on-demand lookups) and every listed plan date
-// (R3 2026-10-30: not only the newest, so an older week's rows can still be saved).
+// Has the console read what Refresh asked for? A plan list has landed when its takenAt is at or after the ask time the server gave (I.hubAsks; none = the
+// ask did not get through, still open), so the phone's own clock never matters. A consent kind has no ask time: its takenAt moved. An unreadable list never holds it open.
+async function _hubAskOne(asks, k) { const [m, d] = k.split('|'), r = await API.post('/link/intake/refresh', { mode: m, date: d }).catch(() => null); if (r && r.at) asks[k] = r.at; }
+function _hubLanded(I, failed) {
+  const asks = I.hubAsks || {}, ks = Object.keys(asks), n = ks.length, bad = ks.filter((k) => failed.includes(k) || !_hubAskAt(k));
+  const open = ks.filter((k) => { const l = _hubAskAt(k); return !bad.includes(k) && (k.includes('|') ? !(asks[k] && Date.parse(l.takenAt) >= Date.parse(asks[k])) : l.takenAt === asks[k]); }), ago = Date.now() - I.hubAsk;
+  I.hubDone = n - open.length;
+  if (!I.hubRetry && ago > 60e3) { // an ask lost on the way, or not held by the app after 60 s: once more
+    I.hubRetry = true;
+    for (const k of open) if (k.includes('|') && !(asks[k] && _hubAskAt(k).refreshAskedAt)) _hubAskOne(asks, k);
+  }
+  if (!(!open.length && bad.length < n) && !(I.hubRetry && ago > Math.min(180e3 * Math.max(1, (I.hubAskDates || []).length), 20 * 60e3))) return; // an ask dies at 20 min on the server
+  const dates = bad.filter((k) => k.includes('|'));
+  I.hubAsk = 0;
+  I.hubMsg = [open.length && "Console didn't answer" + (open.length < n ? ' for ' + open.length + ' of ' + n : ''), dates.length && 'Could not load ' + dates.length + ' of ' + n].filter(Boolean).join('. ');
+}
+// Refresh: the console re-reads the consent lists (rev 19 ask; an older console: the on-demand lookups) and each list of _hubAsked, newest first.
 async function _hubRefresh() {
   const I = _ik();
   if (I.hubAsk) return;
-  I.hubAsk = Date.now(); I.hubMsg = ''; I.hubAskDates = []; I.hubRetry = false; _ikDraw();
-  // Only the week on screen (Current / Last; All = every week), one week at a time, newest first.
-  // CH-Q4: only a list with a row not done and not declined, or one that failed to load (none = the forms refresh alone).
-  const h = I.hub || {}, wk = _hubWk(), today = _siteDay(Date.now()), byWeek = new Map(), L = h.lists || {}, dl = I.decl || {};
-  const open = (k) => !L[k] || (L[k].rows || []).some((r) => { const v = dl[k + '|' + r.key]; return r.status !== 'done' && !(v !== undefined ? v : r.declined); });
-  for (const k of [...new Set(Object.keys(L).concat(I.hubFailed || []))].sort((a, b) => b.split('|')[1].localeCompare(a.split('|')[1]))) {
-    const [m, d] = k.split('|');
-    if ((m === 'intake' || m === 'consent') && _hubInWeek(d, wk, today) && open(k)) { const w = _lkWeekStart(d); if (!byWeek.has(w)) byWeek.set(w, []); byWeek.get(w).push([m, d]); I.hubAskDates.push(k); }
-  }
-  const weeks = [...byWeek.values()], forms = API.post('/link/consents/refresh', {}).catch(() => null);
-  for (let i = 0; i < weeks.length; i++) {
-    I.hubWeek = { x: i + 1, y: weeks.length }; I.hubProg = null; _ikDraw();
-    const pt = setInterval(() => _hubProg(I, weeks[i]), 4000);
-    try { await Promise.all(weeks[i].map(([m, d]) => API.post('/link/intake/refresh', { mode: m, date: d }).catch(() => null))); } finally { clearInterval(pt); }
-    if (_ik() !== I) return;
-  }
+  const live = !!(I.hub && I.hub.snap && I.hub.snap.live), dates = _hubAsked(), ks = dates.length ? dates : live ? IK_LK_KINDS : [];
+  Object.assign(I, { hubAsk: Date.now(), hubMsg: '', hubRetry: false, hubDone: 0, hubAskDates: dates, hubAsks: Object.fromEntries(ks.map((k) => [k, k.includes('|') ? null : (_hubAskAt(k) || {}).takenAt || null])) });
+  const asks = I.hubAsks;
+  _ikDraw();
+  const forms = API.post('/link/consents/refresh', {}).catch(() => null);
+  for (const k of dates) { await _hubAskOne(asks, k); if (_ik() !== I) return; }
   await forms;
-  I.hubWeek = null; I.hubProg = null;
   if (_ik() !== I) return;
-  if (!(h.snap && h.snap.live)) { for (const k of ['unlinked', 'mismatches', 'forms']) _ikLkGo(k, 1, ''); if (!I.hubAskDates.length) I.hubAsk = 0; } // F5: the ask stays open (5 s polls) while a date waits
+  if (!live) { for (const k of IK_LK_KINDS) _ikLkGo(k, 1, ''); if (!dates.length) I.hubAsk = 0; }
   _hubLoad(true);
 }
 function _hubQ(v) { const I = _ik(); I.hubQ = v; const el = document.getElementById('hub-res'); if (el) { el.innerHTML = _hubBodyHtml(); _usPaint(); } }
@@ -17738,7 +17733,7 @@ function _hubInWeek(ymd, wk, today) {
   return !!d && d >= s && d <= _lkAddDays(s, 6);
 }
 function _hubWk() { const I = _ik(); if (!I.hubWk) { try { I.hubWk = localStorage.getItem('yap_hub_wk'); } catch (e) {} } return I.hubWk === 'last' || I.hubWk === 'all' ? I.hubWk : 'cur'; } // C4: a phone that never chose shows the current week; a stored All is kept
-function _hubSetWk(v) { _ik().hubWk = v; try { localStorage.setItem('yap_hub_wk', v); } catch (e) {} _ikDraw(); }
+function _hubSetWk(v) { const I = _ik(); I.hubWk = v; if (!I.hubAsk) I.hubMsg = ''; try { localStorage.setItem('yap_hub_wk', v); } catch (e) {} _ikDraw(); }
 function _hubBodyHtml() {
   const I = _ik(), st = _ikSt(), M = _hubM(), q = String(I.hubQ || '').trim(), row = (f) => _hubFamRow(f, M.fams.indexOf(f));
   I.hubShown = M.fams;
@@ -17909,15 +17904,18 @@ function _cwNext() {
   if (_hubBulkAt('text', ch.date).n) { I.cwChain = null; _hubBulkOpen('text', null, { date: ch.date, auto: true }); return; }
   if (Date.now() - ch.at > 600e3) { I.cwChain = null; toast('No parents to text yet. Open the list to see why.'); }
 }
+// The list half of the banner: never read, or over 2 hours old (the server's own flag). Not while a Refresh runs.
+function _hubAge(I) { const ls = I.hubAsk ? [] : _hubAsked().map(_hubAskAt).filter(Boolean); return ls.length ? { takenAt: ls.every((l) => l.takenAt), stale: ls.some((l) => l.stale) } : null; }
+function _hubAskText(I) { const n = (I.hubAskDates || []).length; return n > 1 ? 'Updating ' + Math.min((I.hubDone || 0) + 1, n) + ' of ' + n + '…' : 'Updating…'; }
 function _hubPage() {
   const I = _ik(), st = _ikSt(), at = _hubCheckedAt(), L = (I.hub && I.hub.lists) || {};
   const wk = _hubNewest(L, 'consent') || _hubNewest(L, 'intake'), wd = wk && wk.split('|'); // CH-Q3: the push's sheet, newest consent date first
   if (!I.hub) return I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="_hubLoad(false)">Try again</button>` : progBar('Loading');
   return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
-    + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? (I.hubWeek && I.hubWeek.y > 1 ? 'Reading week ' + I.hubWeek.x + ' of ' + I.hubWeek.y : 'Updating…') + (I.hubProg ? ' (' + I.hubProg.done + ' of ' + I.hubProg.total + ')' : '') : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
+    + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? _hubAskText(I) : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
     + `<div class="tbbar" role="group" aria-label="Show">${[['cur', 'Current week'], ['last', 'Last week'], ['all', 'All']].map(([k, l]) => `<button type="button" class="tbbtn ${_hubWk() === k ? 'on' : ''}" aria-pressed="${_hubWk() === k}" onclick="_hubSetWk('${k}')">${esc(l)}</button>`).join('')}</div>`
     + (wd ? `<div style="margin-bottom:var(--s3)"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">Open this week's sheet</button></div>` : '')
-    + _ikBanner(st, null) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '')
+    + _ikBanner(st, _hubAge(I)) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '')
     + `<div id="hub-res">${_hubBodyHtml()}</div>` + (_ikModuleOn() ? _ikConsentHelp() : ''); // the help is the intake consent rules
 }
 // A family row opens its child's current row (Form in / In Elvanto: the intake row; later: the consent row; a step-0 person in no plan:
@@ -18038,22 +18036,23 @@ function _ikAfterLoad() {
   // Legacy A10 (F2): an UNCLEAR (lease-lost) row also holds the open-row slot, so it blocks too (else a POST + toast every 5 s).
   if (key && I.resend[key] && !(I.busyKey && I.busyKey[key]) && !(det.actions || []).some((a) => a && a.type === 'intakeAnswer' && (a.status === 'claimed' || a.status === 'unclear')) && !_ikQFind('intakeAnswer', key, I.date)) { delete I.resend[key]; _ikAnswerSend(false); }
 }
-// Every 5 s while something of mine is Pending; otherwise the 60 s link tick reloads.
+// Every 5 s while something of mine is Pending, every 20 s for a Refresh alone (a read takes minutes and each poll reads every list); otherwise the 60 s link tick reloads.
 function _ikSchedule() {
   const I = _ik();
   if (I.poll) { clearTimeout(I.poll); I.poll = null; }
   if (S.page !== 'link-intake') return;
   const busy = (I.list && (I.list.rows || []).some((r) => (r.actions || []).some(_ikOpenAct)))
-    || (I.det && (I.det.actions || []).some(_ikOpenAct)) || Object.keys(I.resend).length > 0 || (!!I.hubAsk && !I.key)
+    || (I.det && (I.det.actions || []).some(_ikOpenAct)) || Object.keys(I.resend).length > 0
     || (!!I.hubSend && !I.hubSend.stale && I.hubSend.done < I.hubSend.ids.length)
     || Object.values(I.mk || {}).some(Boolean) || (!I.key && !!I.hub && _hubM().fams.some((f) => f.kids.some(_hubChoicePending))); // CH-B5: a choice or mark on its way
   // GAP-2: 5 s while pending. A poll that fires while the phone is away (e.g. in Messages, watching for the text) re-arms
   // instead of dying, so the result shows within ~5 s of coming back, not at the next 60 s link tick.
-  if (busy) I.poll = setTimeout(() => {
+  const ask = !!I.hubAsk && !I.key;
+  if (busy || ask) I.poll = setTimeout(() => {
     I.poll = null;
     if (_ik() !== I || S.page !== 'link-intake') return;
     if (document.visibilityState === 'hidden') _ikSchedule(); else if (I.key && !String(I.key).startsWith('flow:')) _ikLoad(true); else _hubLoad(true);
-  }, I.key && !String(I.key).startsWith('flow:') ? 5000 : I.hubBack || 5000); // I-1 fix 3: the hub waits out a 503 back-off; a family page keeps 5 s
+  }, I.key && !String(I.key).startsWith('flow:') ? 5000 : Math.max(busy ? 5000 : 20000, I.hubBack || 0)); // I-1 fix 3: the hub waits out a 503 back-off; a family page keeps 5 s
   for (const k of IK_LK_KINDS) { const x = I.lk && I.lk[k]; if (x && (x.st === 'waiting' || x.st === 'working') && !x.poll) _ikLkPoll(k); }
   if (!I.fixPoll) _ikFixPoll();
 }
