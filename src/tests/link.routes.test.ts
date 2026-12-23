@@ -19,6 +19,7 @@ const j = async (r: Response): Promise<any> => r.json();
 const SPEC_ROUTES = [
   'POST /sync/claim', 'POST /sync/result', 'POST /sync/push/:kind', 'POST /sync/leaders', 'POST /sync/reconcile/latest', 'POST /sync/night-summary',
   'POST /sync/texts', // rev 32: the dates of the app's own sent parent texts
+  'POST /sync/consents', // rev 34: the contact state shown per linked student
   'POST /sync/alerts', 'GET /sync/alerts', // F4 leader alerts (GET = Vercel cron, cron secret)
   'GET /link/status', 'GET /link/checkin', 'GET /link/actions', 'GET /link/tonight', // L6
   'POST /link/batch', 'GET /link/lifegroups', 'GET /link/flows', 'POST /link/flows/assign', 'POST /link/flows/dismiss',
