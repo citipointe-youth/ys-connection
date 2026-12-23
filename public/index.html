@@ -1114,6 +1114,7 @@ button.npn-h{cursor:pointer}
 .ik-ph{margin-bottom:8px}.ik-ph h1{font-size:22px}
 .ik-stl{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:-8px 0 10px}
 .ik-lnk{background:none;border:0;padding:0 4px;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer;min-height:44px}
+.ik-stl .ik-lnk:disabled{color:var(--ink-2);text-decoration:none;cursor:default} /* "Updating…" is a status, not a link */
 .ik-chg-dnc{color:#b91c1c;font-weight:700}.ik-ict{font-size:11px;font-weight:700;color:#b91c1c}
 /* UI standard (E): a Mismatches field as two columns, Form | Profile; an empty side reads "blank" in muted italics. */
 .ik-mis{font-size:13px;margin-top:var(--s2)}.ik-mis b{display:block;font-weight:600;margin-bottom:2px}
@@ -17756,7 +17757,7 @@ function _hubInWeek(ymd, wk, today) {
   return !!d && d >= s && d <= _lkAddDays(s, 6);
 }
 function _hubWk() { const I = _ik(); if (!I.hubWk) { try { I.hubWk = localStorage.getItem('yap_hub_wk'); } catch (e) {} } return I.hubWk === 'last' || I.hubWk === 'all' ? I.hubWk : 'cur'; } // C4: a phone that never chose shows the current week; a stored All is kept
-function _hubSetWk(v) { const I = _ik(); I.hubWk = v; if (!I.hubAsk && v !== I.hubAskWk) I.hubMsg = ''; // the asked week keeps a message it has not shown yet
+function _hubSetWk(v) { const I = _ik(); if (!I.hubAsk && _hubWk() === I.hubAskWk) I.hubMsg = ''; I.hubWk = v; // cleared on leaving its own week, so one that came in elsewhere is still seen
   try { localStorage.setItem('yap_hub_wk', v); } catch (e) {} _ikDraw(); }
 function _hubBodyHtml() {
   const I = _ik(), st = _ikSt(), M = _hubM(), q = String(I.hubQ || '').trim(), row = (f) => _hubFamRow(f, M.fams.indexOf(f));
@@ -20338,7 +20339,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v230';
+const BUILD = 'ysc-v231';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

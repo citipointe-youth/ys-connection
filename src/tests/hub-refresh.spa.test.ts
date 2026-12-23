@@ -130,7 +130,7 @@ describe('the words in every state', () => {
     expect(h.I.hubMsg).toBe('Could not load 1 of 2');
   });
   it('another week clears the last message', async () => {
-    const h = hub({ [IN]: list() }, { hubMsg: "Console didn't answer" });
+    const h = hub({ [IN]: list() }, { hubMsg: "Console didn't answer", hubAskWk: 'all' });
     h.F._hubSetWk('last');
     expect(h.I.hubMsg).toBe('');
     expect(extractFn(HTML, 'renderLinkIntake')).toContain("if (!I.hubAsk) I.hubMsg = '';");
@@ -251,7 +251,7 @@ describe('a refresh belongs to its week', () => {
     h.F._hubSetWk('last');
     await h.poll(61, {}); await h.poll(241, {});
     expect(h.text()).not.toMatch(/didn't answer|Updating/);
-    h.F._hubSetWk('cur');
+    h.F._hubSetWk('all'); h.F._hubSetWk('cur');
     expect(h.text()).toContain("Refresh · Console didn't answer");
     h.F._hubSetWk('last');
     expect(h.text()).not.toContain("didn't answer");
