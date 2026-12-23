@@ -82,6 +82,7 @@ describe('L6 Youth Setup save path', () => {
     expect(run(on('19:45'), on('19:45', true)).m).toContain('It also texts parents.'); // text alone
     const rec = run(off, { autoRun: { save: { at: null, text: false }, record: { at: '07:30' } } });
     expect(rec.m).toContain("Auto-record records consent every Friday at 7:30 am with nobody tapping. Can't be undone from the app.");
+    expect(rec.m).toContain('or at the consent cut-off if that is later');
     expect(rec.m).toContain('older students'); // 24 Dec 2026
     expect(rec.m).toContain('Consent not received');
     expect(rec.m).not.toContain('Auto-save');

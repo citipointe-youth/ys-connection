@@ -41,7 +41,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 - No push but the run went: VAPID or no admin phone subscribed (Q1: runs anyway). `missed` = no console check-in between T and T+2h. `failed` + "plan too old" = the console never re-pushed the plan in the window.
 - Console prompt held or not: `promptHold` (`wait` leaves the kind out of the reply, `done` replies zeros); held only in [T-24h, T+2h) of that date.
 - Auto-record stays `running` then `failed` + "plan too old": no consent list read after that day's cut-off arrived by T+2h (24 Dec 2026; before that it ended `done` with 0).
-- "Mark all not received" is missing or someone is not in it: `notReceivedAll` in `hub-pick.ts` (form copy over 2 h old, e.g. during youth; an unreadable form; a form with the same surname; over 6 weeks ago; no recorded parent text).
+- "Mark all not received" is missing or someone is not in it: `notReceivedAll` in `hub-pick.ts` (form copy over 2 h old, e.g. during youth; an unreadable form; a form with the same surname; over 5 weeks ago; no recorded parent text).
 - Which rows go: `src/services/hub-pick.ts` (`candidates`, `gate`, `notReceivedAll`); the SPA reads the same picker through `GET /link/hub/pick`.
 
 ### Call sheet: Parent name missing, or the template fills the wrong name
