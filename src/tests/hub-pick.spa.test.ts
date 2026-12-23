@@ -90,7 +90,7 @@ describe('hub-pick spa: button counts read hub.bulk', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-09T02:00:00Z')); // a Wednesday, site time
     (globalThis as any).__b = { hub: { bulk: { save: { '2026-12-11': { n: 2, assume: 0 }, '2026-11-20': { n: 3, assume: 0 } }, text: { '2026-12-11': { n: 1, assume: 0 } } } }, saBusy: false };
     const B = loadFns(['esc', '_hubBulkAt', '_hubBulkN', '_hubBulkBtn', '_hubTextAll', '_hubBulkHtml', '_hubInWeek', '_lkWeekStart', '_lkAddDays'],
-      `const I = globalThis.__b, _ik = () => I;`, ['_hubBulkBtn', '_hubBulkHtml', '_hubBulkN']);
+      `const I = globalThis.__b, _ik = () => I, _hubNrBtn = () => '';`, ['_hubBulkBtn', '_hubBulkHtml', '_hubBulkN']);
     const M = { fams: [{ kids: [kid('2026-12-11'), kid('2026-11-20')] }] };
     expect(B._hubBulkN(M, 'save')).toBe(5);
     expect(B._hubBulkN(M, 'save', 'cur')).toBe(2);

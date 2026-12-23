@@ -7,7 +7,7 @@ import { isDnc } from '../core/link-contract';
 import type { ActionType, LinkRosterRow } from '../core/link-types';
 import type { IntakeMode, PlanStatus } from '../repositories/interfaces/link-intake.repository';
 import type { IntakeActionView } from './link-intake.service';
-import { addDays } from './link-rules';
+import { addDays, matchFold } from './link-rules';
 import { nameKey } from './name-key';
 
 export type PickKind = 'save' | 'text' | 'consent' | 'approve';
@@ -119,19 +119,27 @@ export function needALook(lists: Record<string, HubList>, date: string, dnc: Dnc
 /** The FlowView fields "Mark all not received" reads (GET /link/flows as the admin). */
 export interface NrFlow { rowId: string; flowId: string; stepId: string; personId: string | null; name: string; dnc: boolean; notReceivedOk: boolean;
   consentFriday: string | null; textedOn?: string | null; openAction: unknown; hold?: string | null }
+const NR_FRESH_MS = 2 * 3_600_000; // the console re-reads the form copy every 30 min
+const NR_BACK_DAYS = 42; // a Decline goes with its list row after 56 days, and the row can be two weeks older than the consent Friday
 /** 24 Dec 2026: the step-0 students the hub's "Mark all not received" and Auto-record take in one go. notReceivedOk is the batch's own verdict
- *  (Friday passed, no consent, no consent row, not do not contact); on top: a recorded parent text, nothing on its way, no consent form of theirs on
- *  file, no unfinished intake, and that Friday's list read after its cut-off (a late reply may not be in an older one). `left` = markable one by one
- *  only. null = the form copy was not read, so nobody can be called "no reply". `snap` = link.consentSnapshot(); its rows are the console's. */
+ *  (Friday passed, no consent, no consent row, not do not contact); on top: a recorded parent text, nothing on its way, no consent form of theirs or
+ *  with their surname on file (a sibling's form may name them; an unmatched one has no person), no unfinished intake, that Friday within NR_BACK_DAYS,
+ *  and its list and the form copy both read after its cut-off. `left` = markable one by one only. null = the form copy is missing, over 2 h old or
+ *  has forms the console could not read, so nobody can be called "no reply". `snap` = link.consentSnapshot(); its rows are the console's. */
 export function notReceivedAll(flows: NrFlow[], lists: Record<string, HubList>, snap: unknown,
-  o: { cut: (friday: string) => number; today: string; dnc: DncTest }): { rows: NrFlow[]; left: string[] } | null {
-  type Form = { personId?: string | null; linked?: { personId?: string } | null; linkedIds?: string[]; blocks?: { personId?: string | null; linkedId?: string | null }[] };
-  const kinds = (snap as { kinds?: Record<string, { rows?: unknown[] } | null> } | null)?.kinds, replied = new Set<string>();
+  o: { cut: (friday: string) => number; now: number; today: string; dnc: DncTest }): { rows: NrFlow[]; left: string[] } | null {
+  type Form = { name?: string; formName?: string; names?: string[]; personId?: string | null; linked?: { personId?: string } | null; linkedIds?: string[]; blocks?: { name?: string; personId?: string | null; linkedId?: string | null }[] };
+  const kinds = (snap as { kinds?: Record<string, { rows?: unknown[]; total?: number | null; takenAt?: string } | null> } | null)?.kinds;
+  const replied = new Set<string>(), words = new Set<string>(), wordsOf = (s = '') => s.split(/[\s,&-]+/).map(matchFold).filter(Boolean);
+  let read = Infinity; // the oldest of the three copies
   for (const k of ['forms', 'mismatches', 'unlinked']) {
-    const rows = kinds?.[k]?.rows as Form[] | undefined;
-    if (!rows) return null;
+    const c = kinds?.[k], rows = c?.rows as Form[] | undefined;
+    if (!c || !rows || c.total == null || c.total > rows.length) return null;
+    read = Math.min(read, Date.parse(c.takenAt ?? ''));
+    for (const r of rows) for (const s of [r.name, r.formName, ...(r.names ?? []), ...(r.blocks ?? []).map((b) => b.name)]) for (const w of wordsOf(s)) words.add(w);
     for (const r of rows) for (const id of [r.personId, r.linked?.personId, ...(r.linkedIds ?? []), ...(r.blocks ?? []).flatMap((b) => [b.personId, b.linkedId])]) if (id) replied.add(id.toLowerCase());
   }
+  if (!(read >= o.now - NR_FRESH_MS)) return null; // NaN too
   const busy = new Set<string>(), gone = new Set<string>();
   for (const [k, l] of Object.entries(lists)) for (const r of l.rows) {
     const p = personOf(modeOf(k), r);
@@ -139,13 +147,15 @@ export function notReceivedAll(flows: NrFlow[], lists: Record<string, HubList>, 
     else if (p && modeOf(k) === 'intake' && (r.status !== 'done' || r.hasText)) busy.add(p);
   }
   const readSince = (fri: string) => {
+    if (read < o.cut(fri) || fri < addDays(o.today, -NR_BACK_DAYS)) return false;
     const l = lists['consent|' + fri];
     return l ? !!l.takenAt && Date.parse(l.takenAt) >= o.cut(fri) : fri < addDays(o.today, -28); // no list = cleared out (INTAKE_KEEP_DAYS), else never read
   };
+  const surname = (n: string) => wordsOf(n.includes(',') ? n.split(',')[0] : n.trim().split(/\s+/).pop());
   const rows: NrFlow[] = [], left: string[] = [];
   for (const f of flows) {
     if (!f.notReceivedOk || !f.personId || !f.consentFriday || f.dnc || f.openAction || f.hold || gone.has(f.personId)) continue;
-    const ok = !!f.textedOn && !replied.has(f.personId.toLowerCase()) && !busy.has(f.personId) && readSince(f.consentFriday)
+    const ok = !!f.textedOn && !replied.has(f.personId.toLowerCase()) && !surname(f.name).some((w) => words.has(w)) && !busy.has(f.personId) && readSince(f.consentFriday)
       && !o.dnc({ personId: f.personId, title: f.name } as HubRow);
     if (ok) rows.push(f); else left.push(f.rowId);
   }

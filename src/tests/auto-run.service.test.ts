@@ -394,7 +394,8 @@ describe('auto run: promptHold and state', () => {
     const at0630 = instantOf(RD, '06:30', TZ), at1945 = instantOf(RD, '19:45', TZ);
     expect(await make({ auto: rec(), clock: at0630 }).svc.promptHold('record', RD)).toBe('wait');
     expect(await make({ auto: { save: { at: '21:00', setAt: SET_OLD } }, clock: at1945 }).svc.promptHold('save', RD)).toBe('wait');
-    expect(await make({ auto: rec(), clock: instantOf(RD, '09:31', TZ) }).svc.promptHold('record', RD)).toBe('pass'); // past T+2h, no row
+    expect(await make({ auto: rec(), clock: instantOf(RD, '10:59', TZ) }).svc.promptHold('record', RD)).toBe('wait'); // 24 Dec: the 2 h run from the 09:00 cut-off
+    expect(await make({ auto: rec(), clock: instantOf(RD, '11:01', TZ) }).svc.promptHold('record', RD)).toBe('pass'); // past it, no row
   });
   it('a done row: done; skipped / missed / failed: pass; noticed / warned / running / saved: wait', async () => {
     const m = make({ auto: { save: { at: '19:45', setAt: '2026-10-01T00:00:00.000Z' } } });
@@ -416,7 +417,7 @@ describe('auto run: promptHold and state', () => {
     expect(await make({ auto: { save: { at: '19:45', setAt: atT(-29).toISOString() } } }).svc.promptHold('save', DATE)).toBe('pass');
     expect(await make({ auto: { save: { at: '19:45', setAt: atT(-31).toISOString() } } }).svc.promptHold('save', DATE)).toBe('wait');
     expect(await make({ auto: { save: { at: '19:45', setAt: null } } }).svc.promptHold('save', DATE)).toBe('pass');
-    const T2 = instantOf(RD, '07:30', TZ);
+    const T2 = instantOf(RD, '09:00', TZ); // 07:30, but never before the cut-off (24 Dec)
     expect(await make({ auto: rec(new Date(T2 + MIN).toISOString()), clock: T2 - 60 * MIN }).svc.promptHold('record', RD)).toBe('pass');
     expect(await make({ auto: rec(new Date(T2 - 20 * MIN).toISOString()), clock: T2 - 60 * MIN }).svc.promptHold('record', RD)).toBe('wait');
   });
@@ -485,7 +486,7 @@ describe('pass', () => {
     const item = (kind: 'save' | 'consent' | 'text', i: number, drop = 0) => ({ key: ROW(i), title: `Sample ${i}`, outcome: '', assume: kind === 'consent' && i <= assume,
       payload: kind === 'text' ? { date: DATE, row: ROW(i), key: `complete:parent:${i}` } : { date: DATE, row: ROW(i), confirmed: [`step${i}`], ...(kind === 'save' ? { one: false } : {}) } });
     const idOf = (kind: 'save' | 'consent' | 'text', key: string) => kind === 'consent' ? autoId('record', DATE, 'record', key) : autoId('save', DATE, kind, key);
-    const st = { n, picks: { save: n, consent: n, text: n } as Record<string, number>, nr: [] as any[], skipped: [] as any[], textCount: 0, needLook: 0, refreshed: [] as string[], repick: false };
+    const st = { n, picks: { save: n, consent: n, text: n } as Record<string, number>, nr: [] as any[], nrErr: false, skipped: [] as any[], textCount: 0, needLook: 0, refreshed: [] as string[], repick: false };
     const pick = async (kind: 'save' | 'consent' | 'text') => {
       const items: any[] = [];
       for (let i = 1; i <= st.picks[kind]!; i++) {
@@ -498,13 +499,13 @@ describe('pass', () => {
     const batches: any[] = [];
     // the link service's own Complete rules are tested in link.rev6; here every one is accepted, when the server says it is the auto run
     const nrBatch = (b: any, o: any, r: any) => ({ results: b.items.map((x: any) => (x.type !== 'completeStep' ? r.results.find((y: any) => y.id === x.id)
-      : { id: x.id, kind: 'action', outcome: o?.auto === true ? 'saved' : 'refused' })) });
+      : (st.nr = st.nr.filter((y) => y.key !== x.payload.rowId), { id: x.id, kind: 'action', outcome: o?.auto === true ? 'saved' : 'refused' }))) }); // an accepted one has an open action, so it is not picked again
     const admin = { id: ADMIN_ID };
     const subs = new InMemoryNoticePushRepository();
     await subs.save(sub('d1', ADMIN_ID));
     const pushes: any[] = [], sender: PushSender = async (_s, p) => { pushes.push(JSON.parse(p)); };
     const runs = new InMemoryAutoRunRepository();
-    const intakeStub = { pick: (k: any) => pick(k), notReceived: async () => st.nr, counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
+    const intakeStub = { pick: (k: any) => pick(k), notReceived: async () => { if (st.nrErr) throw new Error('pool'); return st.nr; }, counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
     const wrapped = { askRefresh: async (m: string, d: string) => { st.refreshed.push(`${m}|${d}`); return { asked: true, at: '' }; }, dates: (m?: any) => intakeRepo.dates(m) };
     const auto_ = makeAutoRun({
       runs, settings, users, subs, intake: intakeStub as any, intakeRepo: wrapped as any,
@@ -987,6 +988,47 @@ describe('pass', () => {
     await p.tick(at915 + 15);
     expect((await p.runs.get('record', DATE))!).toMatchObject({ state: 'done', counts: { saved: 2 } });
     expect(p.pushes).toHaveLength(1);
+  });
+  it('24 Dec: a time before the cut-off runs at the cut-off, with its own 2 hours, and holds the console prompt till then', async () => {
+    const m = (hhmm: string) => (instantOf(DATE, hhmm, TZ) - T) / MIN;
+    const p = await pm({ auto: { record: { at: '06:30', setAt: SET_OLD } }, n: 2, takenAt: m('08:20') });
+    await p.tick(m('06:30')); await p.tick(m('08:45'));
+    expect(await p.runs.get('record', DATE)).toBeNull();
+    p.real.ms = instantOf(DATE, '08:45', TZ);
+    expect(await p.svc.promptHold('record', DATE)).toBe('wait');
+    await p.tick(m('09:00'));
+    expect((await p.runs.get('record', DATE))!.state).toBe('running'); // waits for a list read after 09:00
+    await p.push('consent', atT(m('09:05')));
+    await p.tick(m('09:15'));
+    expect((await p.runs.get('record', DATE))!).toMatchObject({ state: 'done', counts: { saved: 2 } });
+  });
+  it('24 Dec: the older students failing to load, or Complete switched off, never stops the list rows', async () => {
+    const p = await pm({ auto: REC_ON(), n: 2 });
+    p.st.nrErr = true;
+    await p.tick(0);
+    expect((await p.runs.get('record', DATE))!).toMatchObject({ state: 'done', counts: { saved: 2 } });
+    const caps = { ...CAPS } as Record<string, string>; delete caps.completeStep;
+    const q = await pm({ auto: REC_ON(), n: 2, caps } as any);
+    q.st.nr = [NR(1)];
+    await q.tick(0);
+    expect(q.batches.flatMap((b) => b.items).some((x: any) => x.type === 'completeStep')).toBe(false);
+    expect((await q.runs.get('record', DATE))!.counts).toMatchObject({ saved: 2, refused: 0 });
+  });
+  it('24 Dec: cut after the first chunk, then resumed: every planned person once, a new list row never pushes one out', async () => {
+    const p = await pm({ auto: REC_ON(), n: 10 });
+    p.st.nr = Array.from({ length: 45 }, (_, i) => NR(i));
+    let n = 0;
+    p.hook.before = async () => { if (++n === 2) throw new Error('pool'); };
+    await p.tick(0);
+    expect((await p.runs.get('record', DATE))!).toMatchObject({ state: 'running', counts: { picked: 50, saved: 20, notReceived: 10 } });
+    p.hook.before = undefined;
+    p.st.picks.consent = 14; // 4 more rows turned ready between the ticks
+    await p.tick(15);
+    const done = (await p.runs.get('record', DATE))!;
+    expect(new Set(done.ids).size).toBe(50);
+    const sent = p.batches.flatMap((b) => b.items.map((x: any) => x.id));
+    expect(done.ids.every((id) => sent.includes(id))).toBe(true);
+    expect(sent.every((id: string) => done.ids.includes(id))).toBe(true);
   });
   it('24 Dec: no list after the cut-off by T+2h: failed with a push, never a quiet 0', async () => {
     const at915 = (instantOf(DATE, '09:15', TZ) - T) / MIN;

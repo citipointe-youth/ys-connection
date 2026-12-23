@@ -17842,7 +17842,7 @@ function _hubBulkHtml(stage, M) {
 // Each is the step sheet's own Complete, signed "I am"; the server adds the not-received mark. Auto-record takes the same rows.
 function _hubNrRows() {
   const nr = (_ik().hub || {}).nr;
-  return nr && !_lkCapOff('completeStep') ? nr.ids.map(_lkFlowRow).filter((r) => r && _lkFlowFree(r)).slice(0, 50) : [];
+  return nr && !_lkCapOff('completeStep') ? nr.ids.map(_lkFlowRow).filter((r) => r && _lkFlowFree(r)).slice(0, 50) : []; // the confirm's list is kept in I.nrAsk
 }
 function _hubNrBtn() {
   const n = _hubNrRows().length;
@@ -17852,6 +17852,7 @@ function _hubNrOpen() {
   const rows = _hubNrRows(), n = rows.length, left = (((_ik().hub || {}).nr || {}).left || []).map(_lkFlowRow).filter(Boolean).map((r) => _ikFormName(r.name));
   if (!n) return;
   if (!getMyLeaderId()) { _lkIamPick(_hubNrOpen); return; }
+  _ik().nrAsk = rows.map((r) => r.rowId);
   modal(`<div class="mo-title">Mark ${n} not received?</div>`
     + rows.map((r) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(_ikFormName(r.name))}</span></div>`).join('')
     + `<div class="ik-line">${esc('Writes to Elvanto. Marks "Consent not received" (dated today) on each profile, then completes step 0. ' + IK_UNDO)}</div>`
@@ -17859,7 +17860,9 @@ function _hubNrOpen() {
     + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_hubNrGo()">Mark ${n}</button></div>`);
 }
 function _hubNrGo() {
-  const rows = _hubNrRows(), lid = getMyLeaderId();
+  // only the people the confirm named (a poll can change the list under it), once (a double tap finds none)
+  const I = _ik(), now = (I.hub && I.hub.nr && I.hub.nr.ids) || [], rows = (I.nrAsk || []).filter((id) => now.includes(id)).map(_lkFlowRow).filter((r) => r && _lkFlowFree(r)), lid = getMyLeaderId();
+  I.nrAsk = null;
   closeModal();
   if (!rows.length || !lid) return;
   rows.forEach((r, i) => {
