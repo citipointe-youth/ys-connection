@@ -17511,12 +17511,13 @@ function _hubLanded(I, failed) {
     I.hubRetry = true;
     for (const k of open) if (k.includes('|') && !(asks[k] && _hubAskAt(k).refreshAskedAt)) _hubAskOne(asks, k);
   }
+  const unsent = !!I.hubSent && open.length > 0 && open.every((k) => k.includes('|') && !asks[k]); // no ask got through: the console was never asked, so say so at once
   const limit = Math.min(240e3 * Math.max(1, ks.filter((k) => k.includes('|')).length), 20 * 60e3); // an ask dies at 20 min on the server
-  if (!(!open.length && bad.length < n) && !((I.hubRetry || !I.hubAsk) && ago > limit)) {
+  if (!unsent && !(!open.length && bad.length < n) && !((I.hubRetry || !I.hubAsk) && ago > limit)) {
     if (!I.hubAsk && open.length && ago <= limit) Object.assign(I, { hubAsk: I.hubAskFrom, hubMsg: '' }); // it ended on a list that did not load, and that list is here now, not yet read: wait on
     return;
   }
-  const dates = bad.filter((k) => k.includes('|')), unsent = open.every((k) => k.includes('|') && !asks[k]); // no ask got through: the console was never asked
+  const dates = bad.filter((k) => k.includes('|'));
   I.hubAsk = 0;
   I.hubMsg = [open.length && (unsent ? 'Not sent. Try again.' : "Console didn't answer" + (open.length < n ? ' for ' + open.length + ' of ' + n : '')), dates.length && 'Could not load ' + dates.length + ' of ' + n].filter(Boolean).join('. ').replace('..', '.');
 }
@@ -17525,13 +17526,14 @@ async function _hubRefresh() {
   const I = _ik();
   if (I.hubAsk && I.hubAskWk === _hubWk()) return; // another week's refresh does not block this one
   const live = !!(I.hub && I.hub.snap && I.hub.snap.live), dates = _hubAsked(), ks = dates.length ? dates : live ? IK_LK_KINDS : [];
-  Object.assign(I, { hubAsk: Date.now(), hubAskFrom: Date.now(), hubAskWk: _hubWk(), hubMsg: '', hubRetry: false, hubDone: 0, hubAsks: Object.fromEntries(ks.map((k) => [k, k.includes('|') ? null : (_hubAskAt(k) || {}).takenAt || null])) });
+  Object.assign(I, { hubAsk: Date.now(), hubAskFrom: Date.now(), hubAskWk: _hubWk(), hubMsg: '', hubRetry: false, hubSent: false, hubDone: 0, hubAsks: Object.fromEntries(ks.map((k) => [k, k.includes('|') ? null : (_hubAskAt(k) || {}).takenAt || null])) });
   const asks = I.hubAsks;
   _ikDraw();
   const forms = API.post('/link/consents/refresh', {}).catch(() => null);
   for (const k of dates) { await _hubAskOne(asks, k); if (_ik() !== I) return; }
   await forms;
   if (_ik() !== I) return;
+  if (I.hubAsks === asks) { I.hubSent = true; _hubLanded(I, I.hubFailed || []); }
   if (!live) { for (const k of IK_LK_KINDS) _ikLkGo(k, 1, ''); if (!dates.length && I.hubAsks === asks) I.hubAsk = 0; }
   _hubLoad(true);
 }
