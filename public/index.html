@@ -4998,6 +4998,7 @@ function _ncMarkHtml(list, cfg, pick) {
     + `<div class="pe-row"><label class="swtch${on ? ' on' : ''}"><input type="checkbox" id="nc-hide"${on ? ' checked' : ''} aria-label="Hide phones with no consent mark" onchange="this.parentNode.classList.toggle('on',this.checked);_ncHideSave(document.getElementById('nc-hide-st'),this.checked)"></label><span style="flex:1">Hide phones with no consent mark</span><span id="nc-hide-st" class="lk-d"></span></div><div id="nc-hide-err"></div>`
     + `<div class="lk-acts lk-mt lk-mb" style="align-items:center"><select class="fs" style="width:auto;flex:1;min-width:0;min-height:30px;padding-top:2px;padding-bottom:2px" id="nc-group" aria-label="Show" onchange="_aw.ncG=this.value;_ncPaint()">${has.map((f) => `<option value="${f[0]}"${f === cur ? ' selected' : ''}>${f[1]} (${G.g[f[0]].length})</option>`).join('')}</select><button type="button" class="btn btn-secondary btn-sm" onclick="_ncExport()">Export</button></div>`
     + (cur[2] ? '' : '<p class="lk-sub">No action needed.</p>')
+    + (cur[0] === 'needsLink' && !(mc.modules && mc.modules.liveLink === false) ? '<div class="lk-acts lk-mb"><button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();go(\'link-admin\')">Link in Matching</button></div>' : '')
     + g.slice(0, 50).map(tile).join('') + (g.length > 50 ? `<p class="lk-d">and ${g.length - 50} more</p>` : '');
 }
 // DS-Q20: busy() draws Saved only on a resolved PATCH; a refusal shows the server text (409: plus Reload) and puts the switch back.
@@ -15959,7 +15960,7 @@ function _nyLinkLoad() {
 }
 // ── Elvanto link admin page (F4.2; spec §11.4 second bullet, §6.3). link:admin = admin only (T9). ──
 function _lkAdmFresh() {
-  return { acts: null, aErr: null, roster: null, rErr: null, mf: 'none',
+  return { acts: null, aErr: null, roster: null, toLink: [], lkTick: {}, rErr: null, mf: 'none',
     from: null, to: null, login: '', event: '', log: null, lErr: null };
 }
 // The latest youth night (structure.serviceDayOfWeek; Brisbane Friday) on or before the given day (location date).
@@ -16079,6 +16080,37 @@ function _lkAdmStatusHtml(flat) {
       ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">It's in Elvanto</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not in Elvanto: send again</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
     ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
 }
+// Matching, YS students to link (operator 24 Dec 2026): Needs linking students with a free same-name Elvanto person, that person's own name
+// and grade in small grey text under each, so the list can be checked before Link all. The server decides who is listed and `why` one is not ticked.
+function _lkLinkSel() { const A = LINK.adm; return (A.toLink || []).filter((r) => { const t = A.lkTick[r.studentId + r.personId]; return t == null ? !r.why : t; }).slice(0, 50); }
+function _lkLinkBoxHtml() {
+  const A = LINK.adm, xs = A.toLink || [], sel = _lkLinkSel(), n = sel.length;
+  if (!xs.length) return '';
+  const WHY = { several: 'More than one person has this name', gender: 'Genders differ', grade: 'Grades differ' }, yr = (g) => (g == null ? 'no grade' : _gradeWord() + ' ' + g);
+  return `<div class="lk-sec">YS students to link (${xs.length})</div>` + xs.map((r, i) => `<label class="lk-log-row" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox"${sel.includes(r) ? ' checked' : ''}${A.linking ? ' disabled' : ''} onchange="_lkLinkTick(${i},this.checked)"><span><b>${esc(r.name)}</b> · ${esc(yr(r.grade))}<span class="lk-d">Elvanto: ${esc(r.elvantoName)} · ${esc(yr(r.elvantoGrade))}${WHY[r.why] ? ' · ' + WHY[r.why] : ''}</span></span></label>`).join('')
+    + `<div class="lk-acts lk-mt lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkLinkAll()"${n && !A.linking ? '' : ' disabled'}>${A.linking ? 'Linking…' : `Link all (${n})`}</button></div>`;
+}
+// One student links to one Elvanto person: a tick clears any other row of either.
+function _lkLinkTick(i, on) {
+  const A = LINK.adm, r = A.toLink[i];
+  if (on) A.toLink.forEach((x) => { if (x !== r && (x.studentId === r.studentId || x.personId === r.personId)) A.lkTick[x.studentId + x.personId] = false; });
+  A.lkTick[r.studentId + r.personId] = on;
+  _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+}
+async function _lkLinkAll() {
+  const A = LINK.adm, xs = _lkLinkSel(), n = xs.length;
+  if (!n || A.linking) return;
+  if (!(await _lkAsk(`Link ${n} YS ${n === 1 ? 'student' : 'students'} to the Elvanto ${n === 1 ? 'person' : 'people'} shown under their ${n === 1 ? 'name' : 'names'}? To undo one: Set by hand, Clear.`, 'Link', 'Cancel', 'Link to Elvanto')) || A.linking) return;
+  A.linking = true;
+  _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+  let ok = 0, err = '';
+  // ponytail: one existing Match call each (0 to 3 a week); a bulk route if the list ever runs to dozens
+  for (const r of xs) { try { await API.post('/link/admin/roster/' + encodeURIComponent(r.personId), { studentId: r.studentId, proposed: true }); ok++; } catch (e) { err = e.message || 'Could not save.'; } }
+  A.linking = false;
+  toast(`Linked ${ok}.` + (ok < n ? ` ${n - ok} not linked: ${err}` : ''));
+  Cache.del('/students');
+  await _lkAdmLoadRoster();
+}
 // Matching: Unmatched / Several possible / Set by hand. Elvanto person in bold; YS candidates with grade and birth date.
 function _lkAdmMatchHtml() {
   const A = LINK.adm, f = A.mf;
@@ -16131,7 +16163,7 @@ function _lkAdmMatchHtml() {
       body = (hand.length ? `<div class="lk-sec">Matched by hand</div>${list(hand)}` : '') + (out.length ? `<div class="lk-sec">Marked Not in YS</div>${list(out)}` : '');
     }
   }
-  return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div><div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}</div>${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
+  return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}</div>${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
 }
 function _lkAdmLogListHtml() {
   const A = LINK.adm;
@@ -16237,7 +16269,7 @@ async function _lkAdmLoadActs() {
   _awPaint(); // Is it working? rows
 }
 async function _lkAdmLoadRoster() {
-  try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.rErr = null; }
+  try { const r = await API.fresh('/link/admin/roster'); LINK.adm.roster = (r && r.rows) || []; LINK.adm.toLink = (r && r.toLink) || []; LINK.adm.rErr = null; }
   catch (e) { LINK.adm.rErr = e.message || 'Could not load the roster.'; }
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
   _npUnmatchedLoad(); // L5 G1-7: the new people to link, under Matching
@@ -20394,7 +20426,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v233';
+const BUILD = 'ysc-v234';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
