@@ -43,7 +43,7 @@ import { groupScopeOf } from '../core/types/enums';
 import {
   LINK_CUTOFF_DAYS, FLOW_CUTOFF_DAYS, FLOW_KEEP_DAYS, FLOW_ACTION_TYPES, DNC_CANCEL, flowHold, flowRowDnc, shownConsent, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
   noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowNames, consentStepAllowed, consentPending, consentFriday,
-  instantOf, rosterPersonMatcher, nameKey as matchKey, linkProposals, type LinkProposal, type SiteTime,
+  instantOf, rosterPersonMatcher, dncKey, linkProposals, type LinkProposal, type SiteTime,
 } from './link-rules';
 import { checkInEvidence, saveRosterFixes } from './sync.service';
 
@@ -1740,8 +1740,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // L2 fix (residual): an unmatched DNC row holds its namesake students by name (autoMatch's key; findAll skips graduated, as autoMatch does). An
       // ignore, or a match to another student, would let a same-name profile take one and drop the flag silently. Refuse both.
       if (isDnc(self.consent) && !self.studentId && (b.ignore || target)) {
-        const k = matchKey(self.firstName, self.lastName);
-        const names = (await d.students.findAll()).filter((s) => matchKey(s.firstName, s.lastName) === k);
+        const k = dncKey(self.firstName, self.lastName);
+        const names = (await d.students.findAll()).filter((s) => dncKey(s.firstName, s.lastName) === k);
         if (names.length && !names.some((s) => s.id === target)) {
           throw new ConflictError('A student with this name is Do Not Contact through this Elvanto profile. Match the student to it, or clear the flag in Elvanto, first.');
         }

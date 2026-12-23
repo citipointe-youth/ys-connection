@@ -12,7 +12,7 @@ import type { LinkFlowRow, LinkRosterRow } from '../core/link-types';
 import { BadRequestError, ModuleDisabledError } from '../core/errors/app-error';
 import type { AppSettings } from '../core/entities/settings';
 import type { ErrorLogService } from './error-log.service';
-import { brisbaneToday, consentPending, isConsentStep, matchFold } from './link-rules';
+import { brisbaneToday, consentPending, dncKey, isConsentStep, matchFold } from './link-rules';
 import { peopleFlowOf, peoplePrefix, shownConsent } from './link.service';
 import { parseSource } from './audit-parse';
 import { auditConfigOf, buildYear, sourcesMeta } from './audit-build';
@@ -51,10 +51,10 @@ export function maskDnc(students: AuditSnapshotV2['students'],
   roster: readonly Pick<LinkRosterRow, 'personId' | 'firstName' | 'lastName' | 'consent'>[], keep: boolean): AuditStudentView[] {
   const dncRows = roster.filter((r) => isDnc(r.consent));
   const dnc = new Set(dncRows.map((r) => r.personId));
-  const dncKeys = new Set(dncRows.map((r) => nameKey(r.firstName, r.lastName)));
+  const dncKeys = new Set(dncRows.map((r) => dncKey(r.firstName, r.lastName)));
   return students.map((s) => {
     const d = s.personId ? dnc.has(s.personId)
-      : (s.id.startsWith('n:') && dncKeys.has(s.id.slice(2))) || dncKeys.has(nameKey(s.firstName, s.lastName));
+      : (s.id.startsWith('n:') && dncKeys.has(dncKey(s.id.slice(2), ''))) || dncKeys.has(dncKey(s.firstName, s.lastName));
     return { ...s, dnc: d, phone: d && !keep ? null : s.phone };
   });
 }

@@ -369,9 +369,9 @@ export interface MatchChange { personId: string; studentId: string | null; match
  *  "Faux-Cook" and "FauxCook" agree. First and last stay separate; a surname alone never matches. */
 export const matchFold = (s: string) => nameFold(s).replace(/[\s'.-]/g, '');
 export const nameKey = (first: string, last: string) => `${matchFold(first)}|${matchFold(last)}`;
-/** The one key for "does a DO NOT CONTACT person have this name": matchFold with first and last joined, so neither spelling nor where the
- *  name is split hides a flag. Wider than nameKey on purpose (fail closed). */
-export const dncKey = (first: string, last: string) => matchFold(first + last);
+/** The one key for "does a DO NOT CONTACT person have this name": letters and digits only (after matchFold), first and last joined, so neither
+ *  spelling nor where the name is split hides a flag. Wider than nameKey on purpose (fail closed). */
+export const dncKey = (first: string, last: string) => matchFold(`${first} ${last}`).replace(/[^\p{L}\p{M}\p{N}]|\p{Lm}/gu, '');
 
 /** Matching, "YS students to link" (operator 2026-12-24): a Needs linking student (`need`) beside each free same-name Elvanto student
  *  row. `why` = the admin has to look, so it is never pre-ticked. A name with a DO NOT CONTACT row is never listed (linking the student
@@ -618,7 +618,7 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
   // Y5-S2: a name key with a released (none/ambiguous) DNC row: an active same-name row never auto-matches (fail closed, IA-5;
   // the admin matches by hand). An `ignored` DNC row does not block.
   const dncKeys = new Set(state.filter((x) => dncHold(x.r) && !x.studentId && (x.match === 'none' || x.match === 'ambiguous'))
-    .map((x) => nameKey(x.r.firstName, x.r.lastName)));
+    .map((x) => dncKey(x.r.firstName, x.r.lastName)));
 
   const changes: MatchChange[] = [];
   for (const x of state) {
@@ -631,7 +631,7 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
     } else if (eligible(r) && (match === 'none' || match === 'ambiguous')) {
       const k = nameKey(r.firstName, r.lastName);
       const fits = (byKey.get(k) ?? []).filter((s) => genderFits(r.gender, s.gender));
-      const hits = dncKeys.has(k) ? [] : fits.filter((s) => !taken.has(s.id));
+      const hits = dncKeys.has(dncKey(r.firstName, r.lastName)) ? [] : fits.filter((s) => !taken.has(s.id));
       // B16: grade breaks an ambiguous tie only when exactly one candidate's grade matches (and no other roster row
       // has the same name and grade).
       const sameGrade = fits.filter((s) => r.grade != null && s.grade === r.grade);
@@ -646,7 +646,7 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
   }
   for (const x of state) { // Tom 2026-12-07: inactive student rows, after every active row has had its pick
     const r = x.r, k = nameKey(r.firstName, r.lastName);
-    if (!offStudent(r) || x.studentId || x.match !== 'none' || dncKeys.has(k) || offKeyCount.get(k) !== 1 || r.grade == null) continue;
+    if (!offStudent(r) || x.studentId || x.match !== 'none' || dncKeys.has(dncKey(r.firstName, r.lastName)) || offKeyCount.get(k) !== 1 || r.grade == null) continue;
     const hits = (byKey.get(k) ?? []).filter((s) => genderFits(r.gender, s.gender) && s.grade === r.grade);
     if (hits.length === 1 && !taken.has(hits[0]!.id)) { x.studentId = hits[0]!.id; x.match = 'auto'; taken.add(x.studentId); }
   }
