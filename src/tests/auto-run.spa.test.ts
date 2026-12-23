@@ -59,7 +59,7 @@ describe('auto-run spa: settings controls', () => {
     return flush().then(() => {
       const h = e._arSetHtml({ intakeAdmin: 'on' }, { autoRun: { save: { at: '19:45', text: true }, record: { at: '07:30' } } });
       expect(h).toContain("Saves the week&#39;s ready new youth to Elvanto at this time on the service day. You get a push with a Skip 15 min before.");
-      expect(h).toContain("Records consent for the week&#39;s ready rows at this time on the service day, and marks older students not received when the parent was texted and never replied. One push with the result.");
+      expect(h).toContain("Records consent for the week&#39;s ready rows at this time on the service day (or at the consent cut-off if later), and marks older students not received when the parent was texted and never replied. One push with the result.");
       expect(h.indexOf('<select')).toBeLessThan(h.indexOf('DAY 2026-12-11: 3 saved, 1 texted'));
       expect(h.indexOf('DAY 2026-12-11: 3 saved, 1 texted')).toBeLessThan(h.indexOf('id="ar-text"'));
     });

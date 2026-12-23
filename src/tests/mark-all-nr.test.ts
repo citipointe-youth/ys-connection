@@ -59,13 +59,19 @@ describe('notReceivedAll', () => {
     expect(run([who], { snap: snap({ forms: kind([{ personId: 'p-sibling', name: 'Kim Sample' }]) }) })).toEqual({ ids: [], left: ['a'] });
     expect(run([who], { snap: snap({ unlinked: kind([{ name: 'Jo Dummyton', linked: null }]) }) })!.ids).toEqual(['a']);
   });
+  it('a surname written another way on the form still counts: spaces, hyphens, apostrophes, dashes, slashes', () => {
+    const pairs = [["O'Sample", 'Joey O Sample'], ['McSample', 'Joey Mc Sample'], ['Van Der Sample', 'Joey Vandersample'], ['Faux-Cook', 'Joey FauxCook'], ['Sample', 'Joey Sample\u2013Cook'], ['Sample', 'Joey Sample/Cook'],
+      ['O Sample', "Joey O'Sample"], ['Mc Sample', 'Joey McSample'], ['Vandersample', 'Joey Van Der Sample'], ['FauxCook', 'Joey Faux-Cook'], ['Sample\u2013Cook', 'Joey Sample'], ['Li', 'Jo Li']];
+    for (const [last, form] of pairs) expect([last, run([f('a', { name: `${last}, Jo` })], { snap: snap({ unlinked: kind([{ name: form, linked: null }]) }) })!.ids]).toEqual([last, []]);
+    expect(run([f('a', { name: 'De Codeman, Jo' })], { snap: snap({ unlinked: kind([{ name: 'Adele Sample', linked: null }]) }) })!.ids).toEqual(['a']); // "de" alone is not a surname
+  });
   it('the form copy must also be newer than their cut-off', () => {
     const l = { 'consent|2026-12-24': list('2026-12-24', [], '2026-12-24T01:50:00.000Z') }, at = (iso: string) => ({ forms: kind([], { takenAt: iso }) });
     const go = (iso: string) => notReceivedAll([f('a', { consentFriday: '2026-12-24' })], l, snap(at(iso)), { cut: () => Date.parse('2026-12-24T01:00:00.000Z'), now: NOW, today: NOW_YMD, dnc: NONE })!.rows.length;
-    expect([go('2026-12-24T00:30:00.000Z'), go('2026-12-24T01:30:00.000Z')]).toEqual([0, 1]);
+    expect([go('2026-12-24T00:30:00.000Z'), go('2026-12-24T01:04:00.000Z'), go('2026-12-24T01:30:00.000Z')]).toEqual([0, 0, 1]); // the console may reuse a form list up to 5 min old
   });
-  it('over 6 weeks ago stays one by one: a Decline is only remembered for 8 weeks', () => {
-    expect(run([f('a', { consentFriday: '2026-11-06' }), f('b', { consentFriday: '2026-11-13' })], { lists: {} })).toEqual({ ids: ['b'], left: ['a'] });
+  it('over 5 weeks ago stays one by one: a Decline is only remembered for 8 weeks after the intake, which can be 3 weeks before the consent Friday', () => {
+    expect(run([f('a', { consentFriday: '2026-11-13' }), f('b', { consentFriday: '2026-11-20' })], { lists: {} })).toEqual({ ids: ['b'], left: ['a'] });
   });
   it('an unfinished intake is left; a declined person is in neither list', () => {
     const with_ = (r: Partial<HubRow>) => ({ ...LISTS, 'intake|2026-11-27': list('2026-11-27', [row('k', { personId: 'p-a', ...r })]) });
@@ -78,7 +84,7 @@ describe('notReceivedAll', () => {
     const early = { 'consent|2026-12-04': list('2026-12-04', [], '2026-12-03T19:59:00.000Z') };
     expect(run([f('a')], { lists: early })).toEqual({ ids: [], left: ['a'] });
     expect(run([f('a')], { lists: { 'consent|2026-12-04': { ...list('2026-12-04'), takenAt: null } } })!.ids).toEqual([]);
-    expect(run([f('a', { consentFriday: '2026-11-13' })], { lists: {} })!.ids).toEqual(['a']); // cleared out long ago: nothing left to wait for
+    expect(run([f('a', { consentFriday: '2026-11-20' })], { lists: {} })!.ids).toEqual(['a']); // cleared out long ago: nothing left to wait for
     expect(run([f('a', { consentFriday: '2026-12-18' })], { lists: {} })!.ids).toEqual([]); // a recent Friday never read
   });
 });
