@@ -17,11 +17,11 @@ describe('dnc.linkedStates', () => {
   it('gives each linked student its shown state and counts the unlinked, no names', async () => {
     const dnc = makeDnc({
       link: { roster: async () => [row('p1', 's1', { consent: 'ok', consentOn: '2026-02-01', notReceivedOn: '2026-01-01' }), row('p2', 's2', { notReceivedOn: '2026-01-01' }),
-        row('p3', 's3', { consent: 'contact', notReceivedOn: '2026-01-01' }), row('p4', 's4', { active: false }), row('p5', null), row('p6', 'gone')] } as never,
+        row('p3', 's3', { consent: 'contact', notReceivedOn: '2026-01-01' }), row('p4', 's4', { active: false }), row('p5', null), row('p6', 'gone', { consent: 'all' })] } as never,
       students: { findAll: async () => [stu('s1', 'A'), stu('s2', 'B'), stu('s3', 'C'), stu('s4', 'D'), stu('s5', 'E', { prevGrpAttended: 1 }), stu('s6', 'F')] } as never });
     const r = await dnc.linkedStates();
-    expect(r).toEqual({ people: [{ personId: 'p1', state: 'ok' }, { personId: 'p2', state: 'assumed' }, { personId: 'p3', state: 'dnc' }, { personId: 'p4', state: 'unmarked' }],
-      unlinked: { attended: 1, other: 1 } }); // p6: a graduated student is not listed
+    expect(r).toEqual({ people: [{ personId: 'p1', state: 'ok' }, { personId: 'p2', state: 'assumed' }, { personId: 'p3', state: 'dnc' }, { personId: 'p4', state: 'unmarked' }, { personId: 'p6', state: 'dnc' }],
+      unlinked: { attended: 1, other: 1 } }); // p6: graduated, still linked
   });
 });
 
