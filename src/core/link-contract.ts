@@ -256,7 +256,7 @@ export const ClaimRequest = z.object({
 // Rev 32: POST /sync/texts. One entry per app-sent parent text (an intakeText action with status sent): the step-1 row and its site-time day. No names.
 export const TextsRequest = z.object({ contractVersion: Version, consoleId: Uuid });
 export const TextsResponse = z.object({ texts: z.array(z.object({ row: z.string().min(1).max(200), ymd: Ymd })).max(200), truncated: z.boolean() });
-// Rev 34: POST /sync/consents. One entry per linked, non-graduated student: its Elvanto person and the contact state shown (dnc.ts ContactState);
+// Rev 34: POST /sync/consents. One entry per linked student (graduated ones too): its Elvanto person and the contact state shown (dnc.ts ContactState);
 // unlinked = how many have no Elvanto person (attended = this or last term). Ids and counts only.
 export const ConsentsRequest = TextsRequest;
 export const ConsentsResponse = z.object({ people: z.array(z.object({ personId: z.string().min(1).max(100), state: z.enum(['dnc', 'ok', 'assumed', 'waiting', 'unmarked']) })),
