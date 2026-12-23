@@ -575,7 +575,7 @@ export function genderFixes<S extends MatchStudent>(roster: LinkRosterRow[], stu
  * the active rows, when it is the only inactive student row with the key and exactly one free student fits name, gender
  * and grade. An active same-name row releases it (APP-11 B); an admin's manual match of another row releases it too.
  * 2026-12-24 (Link all makes manual matches of inactive rows): the one time a live manual row changes: a non-DNC INACTIVE student row lets
- * go of a student of its own name once a DNC row has that name, so the flag reaches the student (that row, or the dnc.ts name check).
+ * go of its student once a DNC row has the student's YS name, so the flag reaches the student (that row, or the dnc.ts name check).
  */
 export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): MatchChange[] {
   const studentIds = new Set(students.map((s) => s.id)), keyById = new Map(students.map((s) => [s.id, nameKey(s.firstName, s.lastName)]));
@@ -606,8 +606,7 @@ export function autoMatch(roster: LinkRosterRow[], students: MatchStudent[]): Ma
     let studentId = r.studentId;
     let match = r.match;
     if (studentId && !studentIds.has(studentId)) { studentId = null; match = 'none'; }
-    const k = nameKey(r.firstName, r.lastName);
-    if (match === 'manual' && studentId && !r.active && r.kind === 'student' && !isDnc(r.consent) && dncNameKeys.has(k) && keyById.get(studentId) === k) { studentId = null; match = 'none'; }
+    if (match === 'manual' && studentId && !r.active && r.kind === 'student' && !isDnc(r.consent) && dncNameKeys.has(keyById.get(studentId)!)) { studentId = null; match = 'none'; }
     if (!eligible(r) && !dncHold(r) && (match === 'auto' || match === 'ambiguous') && !(offStudent(r) && match === 'auto' && studentId)) { studentId = null; match = 'none'; }
     return { r, studentId, match };
   });
