@@ -16863,6 +16863,16 @@ function _ikUnlocal(key, a) {
   [I.det && I.det.row && I.det.row.key === key ? I.det : null, I.list && (I.list.rows || []).find((x) => x.key === key)]
     .forEach((o) => { if (o) o.actions = (o.actions || []).filter((y) => y !== a); });
 }
+// Save all marks its rows before the server knows them (I.hubPend: { hk 'mode|date', key, a the action, at its reply's time }): put a mark back on a
+// freshly loaded row that does not carry the action yet; it ends once the row does, or 10 s after the reply.
+function _hubKeepPend(I) {
+  I.hubPend = I.hubPend.filter((p) => {
+    const row = ((I.hub.lists[p.hk] || {}).rows || []).find((x) => x.key === p.key);
+    if (!row || (row.actions || []).some((x) => x.id === p.a.id) || (p.at && Date.now() - p.at > 10e3)) return false;
+    row.actions = [p.a].concat(row.actions || []);
+    return true;
+  });
+}
 // Send the answer set now. One open answer row per family: the server cancels a still-pending one in the same
 // statement as the insert (S-4, supersede), so no cancel item is sent.
 async function _ikAnswerSend(undo) {
@@ -17045,7 +17055,11 @@ async function renderLinkIntake() {
 }
 function _ikDraw() {
   try {
-    const el = document.getElementById('ik-page'), a = document.activeElement;
+    const el = document.getElementById('ik-page'), a = document.activeElement, res = document.getElementById('hub-res');
+    if (el && a && a.id === 'hub-q' && res && !_ik().key) { // typing in the search box never holds back the status or the results
+      document.getElementById('hub-top').innerHTML = _hubTopHtml(); res.innerHTML = _hubBodyHtml(); _usPaint(); _ik().pendingDraw = false;
+      return;
+    }
     if (el && a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio' && el.contains(a)) { _ik().pendingDraw = true; return; }
     _ik().pendingDraw = false;
     if (el && S.page === 'link-intake') { el.innerHTML = _ikPageHtml(); if (!_ik().key) _usPaint(); } } catch (e) {}
@@ -17441,6 +17455,7 @@ async function _hubLoad(quiet) {
     const lists = _intakeOn(I.head) ? Object.fromEntries(want.map((k) => [k, got[k] || (failed.includes(k) ? prev[k] : null)]).filter(([, l]) => l)) : {};
     I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now(), bulk: h.bulk || (I.hub && I.hub.bulk) || {}, autoRun: h.autoRun || (I.hub && I.hub.autoRun) || null }; I.hubFailed = failed.filter((k) => !lists[k]); // CH-Q4: Refresh asks these
     I.hubBack = 0;
+    if (I.hubPend) _hubKeepPend(I);
     // the console's push now says it; or (CH-B2) the server disagrees, nothing of mine is queued or in flight and my reply is over 5 s old
     // (the server's 2.5 s hub cache can answer the read right after the tap from before it), so a refused Decline shows as not declined
     const dAt = I.declAt = I.declAt || {}, mk = I.mk || {};
@@ -17784,7 +17799,7 @@ function _hubBulkN(M, kind, wk) {
 }
 function _hubBulkBtn(M, kind, label, wk) {
   const n = _hubBulkN(M, kind, wk);
-  return n ? `<button type="button" class="btn btn-primary btn-sm"${_ik().saBusy ? ' disabled' : ''} onclick="_hubBulkOpen('${kind}'${wk ? ", '" + wk + "'" : ''})">${esc(label(n))}</button>` : '';
+  return n ? `<button type="button" class="btn btn-primary btn-sm"${_ik().saBusy || (_ik().hubPend || []).length ? ' disabled' : ''} onclick="_hubBulkOpen('${kind}'${wk ? ", '" + wk + "'" : ''})">${esc(label(n))}</button>` : '';
 }
 function _hubTextAll(n) { return 'Text all ' + n + (n === 1 ? ' parent' : ' parents'); }
 function _hubBulkHtml(stage, M) {
@@ -17907,16 +17922,19 @@ function _cwNext() {
 // The list half of the banner: never read, or over 2 hours old (the server's own flag). Not while a Refresh runs.
 function _hubAge(I) { const ls = I.hubAsk ? [] : _hubAsked().map(_hubAskAt).filter(Boolean); return ls.length ? { takenAt: ls.every((l) => l.takenAt), stale: ls.some((l) => l.stale) } : null; }
 function _hubAskText(I) { const n = (I.hubAskDates || []).length; return n > 1 ? 'Updating ' + Math.min((I.hubDone || 0) + 1, n) + ' of ' + n + '…' : 'Updating…'; }
-function _hubPage() {
+function _hubTopHtml() {
   const I = _ik(), st = _ikSt(), at = _hubCheckedAt(), L = (I.hub && I.hub.lists) || {};
   const wk = _hubNewest(L, 'consent') || _hubNewest(L, 'intake'), wd = wk && wk.split('|'); // CH-Q3: the push's sheet, newest consent date first
-  if (!I.hub) return I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="_hubLoad(false)">Try again</button>` : progBar('Loading');
-  return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
-    + `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? _hubAskText(I) : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
+  return `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${I.hubAsk ? ' disabled' : ''} onclick="_hubRefresh()">${I.hubAsk ? _hubAskText(I) : 'Refresh'}</button>${!I.hubAsk && I.hubMsg ? `<span class="lk-d" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>`
     + `<div class="tbbar" role="group" aria-label="Show">${[['cur', 'Current week'], ['last', 'Last week'], ['all', 'All']].map(([k, l]) => `<button type="button" class="tbbtn ${_hubWk() === k ? 'on' : ''}" aria-pressed="${_hubWk() === k}" onclick="_hubSetWk('${k}')">${esc(l)}</button>`).join('')}</div>`
     + (wd ? `<div style="margin-bottom:var(--s3)"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">Open this week's sheet</button></div>` : '')
-    + _ikBanner(st, _hubAge(I)) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '')
-    + `<div id="hub-res">${_hubBodyHtml()}</div>` + (_ikModuleOn() ? _ikConsentHelp() : ''); // the help is the intake consent rules
+    + _ikBanner(st, _hubAge(I)) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '');
+}
+function _hubPage() {
+  const I = _ik();
+  if (!I.hub) return I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="_hubLoad(false)">Try again</button>` : progBar('Loading');
+  return `<div class="sbar"><input id="hub-q" type="search" maxlength="60" placeholder="Search a name or consent form" aria-label="Search a name or consent form" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(I.hubQ || '')}" oninput="_hubQ(this.value)"></div>`
+    + `<div id="hub-top">${_hubTopHtml()}</div><div id="hub-res">${_hubBodyHtml()}</div>` + (_ikModuleOn() ? _ikConsentHelp() : ''); // the help is the intake consent rules
 }
 // A family row opens its child's current row (Form in / In Elvanto: the intake row; later: the consent row; a step-0 person in no plan:
 // the flow card). Several children: chips on the strip switch child without a new back step.
@@ -17925,7 +17943,7 @@ function _hubOpen(fi, ci, swap) {
   if (!c) return;
   const early = c.stage === 'form' || c.stage === 'elvanto', t = early ? c.intake || c.consent : c.consent || c.intake;
   if (!swap) navPush();
-  I.hubFam = f; I.hubKid = ci || 0;
+  I.hubFam = f; I.hubKid = ci || 0; I.moreOpen = false;
   if (t) {
     const mode = t === c.intake ? 'intake' : 'consent';
     Object.assign(I, { tab: mode, date: t.date, list: (I.hub.lists || {})[mode + '|' + t.date] || null, key: t.row.key, det: null, detErr: null, pick: null });
@@ -17974,7 +17992,7 @@ function _hubMoreHtml(det, list, st, keeps) {
     out.push(...(keeps || []), '<button type="button" class="btn btn-secondary btn-sm" onclick="_ikAnswersSave()">Save answers</button>');
   }
   out.push(..._hubKidMore(c));
-  return out.length ? `<details class="lk-done"><summary>More ${icS('chevd')}</summary><div class="card">${out.map((h) => `<div class="lk-mt">${h}</div>`).join('')}</div></details>` : '';
+  return out.length ? `<details class="lk-done"${_ik().moreOpen ? ' open' : ''} ontoggle="_ik().moreOpen = this.open"><summary>More ${icS('chevd')}</summary><div class="card">${out.map((h) => `<div class="lk-mt">${h}</div>`).join('')}</div></details>` : '';
 }
 function _hubKidNow() { const I = _ik(); return I.hubFam && I.hubFam.kids[I.hubKid]; }
 function _hubRemove() { const c = _hubKidNow(); if (c && c.flow) { _lkOpenStep(c.flow.rowId); _lkRemoveAsk(); } }
@@ -17988,7 +18006,7 @@ function _hubFlowCard() {
     : r.notReceivedOk ? 'No consent reply by ' + _lkDay(f) + '. Mark consent records "Consent not received" (dated today), then completes step 0.' : 'Do the consent check in Elvanto.';
   const more = _hubKidMore(c);
   return `<div class="card"><div class="lk-d">${esc(line)}</div>${c.next && c.next[0] === 'mark' ? '<button type="button" class="btn btn-primary btn-full lk-mt" onclick="_hubMark()">Mark consent</button>' : ''}</div>`
-    + (more.length ? `<details class="lk-done"><summary>More ${icS('chevd')}</summary><div class="card">${more.map((h) => `<div class="lk-mt">${h}</div>`).join('')}</div></details>` : '');
+    + (more.length ? `<details class="lk-done"${_ik().moreOpen ? ' open' : ''} ontoggle="_ik().moreOpen = this.open"><summary>More ${icS('chevd')}</summary><div class="card">${more.map((h) => `<div class="lk-mt">${h}</div>`).join('')}</div></details>` : '');
 }
 
 // ── Loading, tabs, dates, refresh, polling ──
@@ -18104,6 +18122,14 @@ async function _ikSaveAllGo() {
   I.saErr = {};
   // RV-I-m4: a row whose earlier save is still kept with the same payload goes again with that id (replay, never twice).
   const all = x.items.map((it) => { const p = it.payload || {}, was = _ikQFind(x.type, p.row, p.date); return { it, id: was && _ikSame(was.payload, p) ? was.id : _lkUuid() }; });
+  // Every row says Saving at once, not after its chunk of 20 is answered.
+  const hold = all.map((p) => ({ key: p.it.key, hk: (x.type === 'consentSave' ? 'consent' : 'intake') + '|' + (p.it.payload || {}).date, at: 0,
+    a: { id: p.id, type: x.type, status: 'pending', reason: null, detail: null, steps: null, stop: null, createdAt: new Date().toISOString(), resultAt: null } }));
+  const lists = () => (I.hub || {}).lists || {}, rowOf = (h) => ((lists()[h.hk] || {}).rows || []).find((y) => y.key === h.key);
+  hold.forEach((h) => { const row = rowOf(h); if (row) row.actions = [h.a].concat(row.actions || []); });
+  const drop = (h) => { const row = rowOf(h); if (row) row.actions = (row.actions || []).filter((y) => y !== h.a); I.hubPend = I.hubPend.filter((y) => y !== h); };
+  I.hubPend = (I.hubPend || []).concat(hold);
+  _ikDraw();
   let ok = 0;
   const ids = [], decl = []; // CH-X2: rows refused as declined (an old screen) get one plain toast, never the server sentence
   for (let i = 0; i < all.length; i += 20) { // S-3: 20 a call keeps each well inside the server's 20 s guard
@@ -18114,16 +18140,18 @@ async function _ikSaveAllGo() {
       if (_ik() !== I) return;
       // No answer or a 5xx: _ikPost keeps the chunk on the phone and resends it with the same ids.
       const msg = !e || !e.status || e.status >= 500 ? 'Not sent yet. It goes again by itself.' : e.message || 'Not saved. Try again.';
-      part.forEach((p) => { I.saErr[p.it.key] = msg; });
+      part.forEach((p, j) => { I.saErr[p.it.key] = msg; drop(hold[i + j]); });
       continue;
     }
     if (_ik() !== I) return;
-    for (const p of part) {
-      const r = _ikOutcome(res, p.id);
+    for (const [j, p] of part.entries()) {
+      const r = _ikOutcome(res, p.id), h = hold[i + j];
       if (r && (r.outcome === 'saved' || r.outcome === 'replay')) {
-        ok++; ids.push(p.id);
-        _ikLocal(p.it.key, { id: p.id, type: x.type, status: 'pending', reason: null, detail: null, steps: null, stop: null, createdAt: new Date().toISOString(), resultAt: null });
-      } else if (r && r.message === 'This one is declined. Undo the decline first.') // the server's words (checkIntakeItem)
+        ok++; ids.push(p.id); h.at = Date.now();
+        continue;
+      }
+      drop(h);
+      if (r && r.message === 'This one is declined. Undo the decline first.') // the server's words (checkIntakeItem)
         decl.push(p.it.title);
       else if (!(r && r.outcome === 'duplicate')) I.saErr[p.it.key] = (r && r.message) || 'Not saved. Try again.';
     }
