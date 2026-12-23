@@ -18,6 +18,11 @@ describe('reserved blocks and shared css (T0.2)', () => {
     const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'));
     expect(css).not.toContain('prefers-color-scheme');
   });
+  it('phone: the group bar sticks under the header and the matrix column labels stick in their frame (23 Dec)', () => {
+    expect(extractFn(HTML, '_icGroupBar')).toContain('class="gs-seg ic-bar lk-sticky"');
+    expect(HTML).toMatch(/\.ic-mx,#ic-grid\{max-height:calc\(100dvh[^}]*overflow-y:auto\}/);
+    expect(HTML).toMatch(/\.ic-mx thead,#ic-grid thead\{position:sticky;top:0/);
+  });
 });
 
 // ── T0.3: labels, three tabs, group bar, initials chips ──
