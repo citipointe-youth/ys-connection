@@ -28,7 +28,7 @@ function hub(lists: any, o: any = {}) {
     const _lkSeen = (x) => x; const icS = () => ''; const progBar = () => ''; const _icJs = (x) => x; const _hubBodyHtml = () => ''; const _hubTitle = () => 'Consents';`,
     ['_hubLoad', '_hubRefresh', '_hubPage', '_hubSetWk', '_ik']);
   const poll = async (sec: number, v: any) => { Object.assign(g.view, v); vi.setSystemTime(T0 + sec * 1000); await F._hubLoad(true); };
-  return { F, I: F._ik(), srv: g, posts: g.posts as string[], poll, text: () => F._hubPage().replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') };
+  return { F, I: F._ik(), srv: g, posts: g.posts as string[], poll, text: () => F._hubPage().replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ') };
 }
 afterEach(() => { vi.useRealTimers(); });
 
@@ -102,11 +102,11 @@ describe('the words in every state', () => {
   it('timed out: none landed, or how many did not', async () => {
     const h = hub({ [IN]: list(), [CO]: list() });
     await h.F._hubRefresh();
-    await h.poll(359, {}); expect(h.I.hubAsk).not.toBe(0);
-    await h.poll(361, {}); expect(h.I.hubMsg).toBe("Console didn't answer");
+    await h.poll(479, {}); expect(h.I.hubAsk).not.toBe(0);
+    await h.poll(481, {}); expect(h.I.hubMsg).toBe("Console didn't answer");
     const p = hub({ [IN]: list(), [CO]: list() });
     await p.F._hubRefresh();
-    await p.poll(361, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list({ refreshAskedAt: BEFORE }) } });
+    await p.poll(481, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list({ refreshAskedAt: BEFORE }) } });
     expect(p.I.hubMsg).toBe("Console didn't answer for 1 of 2");
     expect(p.text()).toContain('Checked ' + BEFORE);
   });
@@ -119,7 +119,7 @@ describe('the words in every state', () => {
   it('one landed, one unanswered, one not loaded: both are said', async () => {
     const h = hub({ [IN]: list(), [CO]: list(), [OLD]: list() });
     await h.F._hubRefresh();
-    await h.poll(541, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list() }, failed: [OLD] });
+    await h.poll(721, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list() }, failed: [OLD] });
     expect(h.I.hubMsg).toBe("Console didn't answer for 1 of 3. Could not load 1 of 3");
   });
   it('a list the app could not load never holds it open, and is said', async () => {
@@ -179,5 +179,124 @@ describe('landed', () => {
     const o = hub({}, { hub: { lists: {}, snap: { live: false } } });
     await o.F._hubRefresh();
     expect(o.I.hubAsk).toBe(0);
+  });
+});
+
+const UPD = 'Updating';
+const fri = { [IN]: list(), [CO]: list() };
+
+describe('a finished message is taken back', () => {
+  it('timed out, then the list lands: the time moves and the message goes', async () => {
+    const h = hub(fri);
+    await h.F._hubRefresh();
+    await h.poll(481, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list({ refreshAskedAt: BEFORE }) } });
+    expect(h.text()).toContain("Refresh · Console didn't answer for 1 of 2");
+    await h.poll(540, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list({ takenAt: AFTER }) } });
+    expect(h.text()).toContain('Checked ' + AFTER + ' · Refresh');
+    expect(h.text()).not.toContain("didn't answer");
+  });
+  it('one read may take 4 min a list before it counts as unanswered', async () => {
+    const h = hub({ [IN]: list() });
+    await h.F._hubRefresh();
+    await h.poll(61, {});
+    await h.poll(239, {}); expect(h.text()).toContain('Updating…');
+    await h.poll(241, {}); expect(h.text()).toContain("Refresh · Console didn't answer");
+  });
+  it('a list that did not load, then loads freshly read: the message goes', async () => {
+    const h = hub(fri);
+    await h.F._hubRefresh();
+    await h.poll(20, { lists: { [IN]: list({ takenAt: AFTER }) }, failed: [CO] });
+    expect(h.text()).toContain('Refresh · Could not load 1 of 2');
+    await h.poll(80, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list({ takenAt: AFTER }) }, failed: [] });
+    expect(h.text()).not.toContain('Could not load');
+  });
+  it('a list that did not load, then loads not yet read: the wait goes on, nobody is blamed', async () => {
+    const h = hub(fri);
+    await h.F._hubRefresh();
+    await h.poll(20, { lists: { [IN]: list({ takenAt: AFTER }) }, failed: [CO] });
+    await h.poll(40, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list({ refreshAskedAt: BEFORE }) }, failed: [] });
+    expect(h.text()).toContain('Updating 2 of 2…');
+    expect(h.text()).not.toMatch(/didn't answer|Could not load/);
+    await h.poll(100, { lists: { [IN]: list({ takenAt: AFTER }), [CO]: list({ takenAt: AFTER }) } });
+    expect(h.text()).toContain('Checked ' + AFTER + ' · Refresh');
+    expect(h.text()).not.toMatch(/Updating|didn't answer|Could not load/);
+  });
+});
+
+describe('a refresh belongs to its week', () => {
+  const last = { rows: [{ key: 'k', status: 'ready' }], stale: true };
+  const both = { [IN]: list(), [OLD]: list(last) };
+  it('another week shows plain Refresh and its own age warning, and can start its own', async () => {
+    const h = hub(both, { hubWk: 'cur' });
+    await h.F._hubRefresh();
+    expect(h.text()).toContain(UPD);
+    h.F._hubSetWk('last');
+    expect(h.text()).not.toContain(UPD);
+    expect(h.text()).toContain('Over 2 hours old. Tap Refresh.');
+    expect(h.F._hubPage()).not.toContain(' disabled');
+    const n = h.posts.length;
+    await h.F._hubRefresh();
+    expect(h.posts.slice(n).filter((x) => x.includes('|'))).toEqual([OLD]);
+    expect(h.text()).toContain(UPD);
+  });
+  it('back on the asked week it is still running', async () => {
+    const h = hub(both, { hubWk: 'cur' });
+    await h.F._hubRefresh();
+    h.F._hubSetWk('last'); h.F._hubSetWk('cur');
+    expect(h.text()).toContain(UPD);
+  });
+  it('timed out while another week is shown: said on its own week, not this one; a late landing takes it back', async () => {
+    const h = hub(both, { hubWk: 'cur' });
+    await h.F._hubRefresh();
+    h.F._hubSetWk('last');
+    await h.poll(61, {}); await h.poll(241, {});
+    expect(h.text()).not.toMatch(/didn't answer|Updating/);
+    h.F._hubSetWk('cur');
+    expect(h.text()).toContain("Refresh · Console didn't answer");
+    h.F._hubSetWk('last');
+    expect(h.text()).not.toContain("didn't answer");
+    await h.poll(300, { lists: { [IN]: list({ takenAt: AFTER }), [OLD]: list(last) } });
+    h.F._hubSetWk('cur');
+    expect(h.text()).toContain('Checked ' + AFTER + ' · Refresh');
+    expect(h.text()).not.toContain("didn't answer");
+  });
+  it('seen, then another week, then the late landing: nothing left to say', async () => {
+    const h = hub(both, { hubWk: 'cur' });
+    await h.F._hubRefresh();
+    await h.poll(61, {}); await h.poll(241, {});
+    expect(h.text()).toContain("Console didn't answer");
+    h.F._hubSetWk('last');
+    expect(h.text()).not.toContain("didn't answer");
+    await h.poll(300, { lists: { [IN]: list({ takenAt: AFTER }), [OLD]: list(last) } });
+    expect(h.text()).not.toMatch(/didn't answer|Updating/);
+    h.F._hubSetWk('cur');
+    expect(h.text()).toContain('Checked ' + AFTER + ' · Refresh');
+    expect(h.text()).not.toContain("didn't answer");
+  });
+});
+
+describe('a list that does not load says so before any tap', () => {
+  it('Could not load beside Refresh, gone once it loads', async () => {
+    const h = hub({ [IN]: list() }, { hubFailed: [CO] });
+    expect(h.text()).toContain('Refresh · Could not load 1 of 2');
+    await h.poll(60, { lists: fri });
+    expect(h.text()).not.toContain('Could not load');
+    expect(h.text()).toContain('Checked ' + BEFORE);
+  });
+});
+
+describe('a tap that never reached the server', () => {
+  it('says Not sent, not that the console did not answer', async () => {
+    const h = hub(fri);
+    h.srv.at = null; await h.F._hubRefresh();
+    await h.poll(61, {}); await h.poll(481, {});
+    expect(h.text()).toContain('Refresh · Not sent. Try again.');
+    expect(h.text()).not.toContain('Console');
+  });
+  it('with a list that did not load: both, one full stop', async () => {
+    const h = hub(fri);
+    h.srv.at = null; await h.F._hubRefresh();
+    await h.poll(61, {}); await h.poll(481, { lists: { [IN]: list() }, failed: [CO] });
+    expect(h.text()).toContain('Refresh · Not sent. Try again. Could not load 1 of 2');
   });
 });
