@@ -1297,6 +1297,16 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 .ic-mx tfoot td{font-weight:600;color:var(--ink-2);border-bottom:0;background:var(--surface)}
 @media(min-width:600px){.ic-lgh{-webkit-line-clamp:3}}
 @media(min-width:1024px){.ic-mx th:first-child,.ic-mx td:first-child{width:180px;min-width:180px;max-width:180px}}
+/* 23 Dec: below PC width the matrices scroll inside a frame that fits between the stuck group bar (52px) and the bottom nav, so the
+   column labels stay put. A sideways scroller cannot stick its header to the page. Not on a phone held sideways: too short. */
+@media(max-width:1023.98px) and (min-height:500.02px){
+.ic-mx,#ic-grid{max-height:calc(100dvh - var(--hdr-h,56px) - 52px - var(--nav-h) - var(--safe-b) - var(--s3));overflow-y:auto}
+.ic-mx{display:grid;grid-template-columns:max-content}
+.ic-mx>table,.ic-mx::after{grid-area:1/1}
+.ic-mx::after{justify-self:end;width:14px;margin:0} /* same grid cell as the table, so the cue runs its full height */
+.ic-mx thead,#ic-grid thead{position:sticky;top:0;z-index:2}
+#ic-grid thead th{background:var(--surface)}
+}
 /* ── END LEADERS DISCIPLESHIP CSS ── */
 </style>
 </head>
@@ -2944,7 +2954,7 @@ function _icTabsHtml() {
 function _icGroupBar() {
   if (!_seesAll()) return '';
   const codes = ['all'].concat(Object.keys(_IC_GROUPS));
-  return '<div class="gs-seg ic-bar">' + codes.map((c) => '<button type="button" aria-pressed="' + (_IC.group === c) + '" onclick="_icSetGroup(' + _icJs(c) + ')">' + (c === 'all' ? 'All' : _IC_GROUPS[c].label) + '</button>').join('') + '</div>';
+  return '<div class="gs-seg ic-bar lk-sticky">' + codes.map((c) => '<button type="button" aria-pressed="' + (_IC.group === c) + '" onclick="_icSetGroup(' + _icJs(c) + ')">' + (c === 'all' ? 'All' : _IC_GROUPS[c].label) + '</button>').join('') + '</div>';
 }
 function _icFrame(inner) { return _pinBarHtml() + '<div class="sh">Leaders Discipleship</div>' + _icTabsHtml() + _icGroupBar() + inner; }
 async function _icLoadOv() { if (!_IC.ov) _IC.ov = await _icGet('/id-checks/overview'); return _IC.ov; }
@@ -20289,7 +20299,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v229';
+const BUILD = 'ysc-v230';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
