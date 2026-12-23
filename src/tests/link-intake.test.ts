@@ -118,15 +118,31 @@ describe('intake repo (memory)', () => {
     await h.sync.push('intakePlan', p);
     expect((await h.intakeRepo.rows('intake', DATE))[0]!.hasText).toBe(true);
   });
-  it('refresh asks: once per (mode, date) per 60 s; a landing push clears it', async () => {
+  it('refresh asks: an open ask keeps its first time; only a push whose read began at or after it clears it', async () => {
     const h = await setup();
     expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(true);
     expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(false);
     expect(await h.intakeRepo.askRefresh('consent', DATE)).toBe(true);
     h.clock.now = new Date(NOW.getTime() + 61_000);
+    expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(false);
+    const ask = async () => (await h.intakeRepo.dates('intake'))[0]!.refreshAskedAt;
+    expect(await ask()).toBe(NOW.toISOString());
+    await h.sync.push('intakePlan', { ...fx('push-intake.json'), takenAt: '2026-10-16T09:49:59.000Z' });
+    expect(await ask()).toBe(NOW.toISOString()); // that read began before the tap
+    await h.sync.push('intakePlan', { ...fx('push-intake.json'), takenAt: NOW.toISOString() });
+    expect(await ask()).toBeNull();
+  });
+  it('an ask nobody answered starts again after 20 min', async () => {
+    const h = await setup();
+    await h.intakeRepo.askRefresh('intake', DATE);
+    h.clock.now = new Date(NOW.getTime() + 20 * 60_000);
     expect(await h.intakeRepo.askRefresh('intake', DATE)).toBe(true);
-    await h.sync.push('intakePlan', { ...fx('push-intake.json'), takenAt: '2026-10-16T09:51:00.000Z' });
-    expect((await h.intakeRepo.dates('intake'))[0]!.refreshAskedAt).toBeNull();
+    expect((await h.intakeRepo.dates('intake'))[0]!.refreshAskedAt).toBe(h.clock.now.toISOString());
+  });
+  it('six asks: the hint carries the four oldest, oldest first', async () => {
+    const h = await setup(), days = ['2026-10-16', '2026-10-09', '2026-10-02', '2026-09-25', '2026-09-18', '2026-09-11'];
+    for (const [i, date] of days.entries()) { h.clock.now = new Date(NOW.getTime() + i * 1000); await h.intake.refresh(ADMIN, { mode: 'intake', date }); }
+    expect((await h.intake.hint(await h.settings.getSettings())).refresh.map((x) => x.date)).toEqual(days.slice(0, 4));
   });
   it('purge drops done rows older than the cut-off, keeps unprocessed ones and their date; clear drops everything', async () => {
     const h = await setup();
@@ -174,7 +190,8 @@ describe('intake repo (Supabase): SQL text + encryption at rest', () => {
     expect(src).toMatch(/catch \{ return \{ row: toLite\(r\), detail: null, unreadable: true \}; \}/);
   });
   it('the refresh rate limit and the module-Off clear are in SQL', () => {
-    expect(src).toContain("link_intake_dates.refresh_asked_at < now() - interval '60 seconds'");
+    expect(src).toContain("link_intake_dates.refresh_asked_at < now() - interval '20 minutes'");
+    expect(src).toContain('refresh_asked_at = case when excluded.taken_at >= link_intake_dates.refresh_asked_at then null else link_intake_dates.refresh_asked_at end');
     expect(src).toMatch(/delete from link_intake_rows`; await tx`delete from link_intake_dates`; await tx`delete from link_intake_view`/);
   });
   it('the purge deletes done rows only, and a date only once none of its rows is left', () => {
@@ -315,7 +332,7 @@ describe('GET /link/intake*, POST /link/intake/refresh', () => {
     expect(d.actions.map((x) => x.id)).toEqual([a.id]);
     await expect(h.intake.list(ADMIN, { mode: 'bogus' })).rejects.toBeTruthy();
   });
-  it('refresh: within 8 weeks only; asked once per minute; the claim hint carries it', async () => {
+  it('refresh: within 8 weeks only; an open ask is not asked again; the claim hint carries it', async () => {
     const h = await setup();
     await expect(h.intake.refresh(ADMIN, { mode: 'intake', date: '2026-10-17' })).rejects.toMatchObject({ statusCode: 400 });
     await expect(h.intake.refresh(ADMIN, { mode: 'intake', date: '2026-08-01' })).rejects.toMatchObject({ statusCode: 400 });
@@ -328,12 +345,12 @@ describe('GET /link/intake*, POST /link/intake/refresh', () => {
     expect(await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-23' })).toEqual({ asked: true });
     expect((await h.intake.hint(await h.settings.getSettings())).refresh).toContainEqual({ mode: 'consent', date: '2026-10-23' });
   });
-  it('R2: a refresh ask is offered for 10 min only', async () => {
+  it('R2: a refresh ask is offered for 20 min only', async () => {
     const h = await setup();
     await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-09' });
     h.clock.now = new Date(NOW.getTime() + 60_000);
     expect((await h.intake.hint(await h.settings.getSettings())).refresh).toHaveLength(1);
-    h.clock.now = new Date(NOW.getTime() + 11 * 60_000);
+    h.clock.now = new Date(NOW.getTime() + 21 * 60_000);
     expect((await h.intake.hint(await h.settings.getSettings())).refresh).toEqual([]);
   });
   it('R6: list purges at most hourly, and only the dates list marks the view', async () => {

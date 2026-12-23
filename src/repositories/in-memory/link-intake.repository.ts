@@ -24,8 +24,9 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
       this.r.set(`${k2(mode, m.date)}|${x.key}`, { lite: { ...clone(rest), declined: declinedOf(held, x, opts.undoOpen), mode, date: m.date, takenAt: m.takenAt, doneAt: done ? now : null },
         detail: done ? null : clone(detail) });
     }
+    const ask = prev?.refreshAskedAt ?? null; // kept when this read began before it
     this.d.set(k2(mode, m.date), { mode, date: m.date, takenAt: m.takenAt, consoleId: m.consoleId, rowCount: rows.length, cut: m.cut,
-      inputsFrom: m.inputs?.from ?? null, inputsAt: m.inputs?.at ?? null, refreshAskedAt: null });
+      inputsFrom: m.inputs?.from ?? null, inputsAt: m.inputs?.at ?? null, refreshAskedAt: ask && Date.parse(m.takenAt) < Date.parse(ask) ? ask : null });
     return { applied: true, rows: rows.length };
   }
   async setDeclined(mode: IntakeMode, date: string, key: string, declined: boolean) {
@@ -48,7 +49,7 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
   async askRefresh(mode: IntakeMode, date: string) {
     const now = this.clock();
     const prev = this.d.get(k2(mode, date));
-    if (prev?.refreshAskedAt && now.getTime() - Date.parse(prev.refreshAskedAt) < 60_000) return false;
+    if (prev?.refreshAskedAt && now.getTime() - Date.parse(prev.refreshAskedAt) < 20 * 60_000) return false;
     this.d.set(k2(mode, date), prev ? { ...prev, refreshAskedAt: now.toISOString() } : { mode, date, takenAt: null, consoleId: null,
       rowCount: 0, cut: false, inputsFrom: null, inputsAt: null, refreshAskedAt: now.toISOString() });
     return true;
