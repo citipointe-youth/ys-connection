@@ -370,6 +370,24 @@ export interface MatchChange { personId: string; studentId: string | null; match
 export const matchFold = (s: string) => nameFold(s).replace(/[\s'.-]/g, '');
 export const nameKey = (first: string, last: string) => `${matchFold(first)}|${matchFold(last)}`;
 
+/** Matching, "YS students to link" (operator 2026-12-24): a Needs linking student (`need`) beside each free same-name Elvanto student
+ *  row. `why` = the admin has to look, so it is never pre-ticked. A name with a DO NOT CONTACT row is never listed (linking the student
+ *  to another row would drop the flag). Clear ones first, then by name. */
+export interface LinkProposal { studentId: string; name: string; grade: number | null; personId: string; elvantoName: string; elvantoGrade: number | null; why?: 'several' | 'gender' | 'grade' }
+export function linkProposals(need: ReadonlySet<string>, roster: LinkRosterRow[], students: MatchStudent[]): LinkProposal[] {
+  const group = <T extends { firstName: string; lastName: string }>(xs: T[]) => { const m = new Map<string, T[]>(); for (const x of xs) { const k = nameKey(x.firstName, x.lastName); m.set(k, [...(m.get(k) ?? []), x]); } return m; };
+  const live = students.filter((s) => !s.graduatedAt), inYs = group(live), inElv = group(roster), full = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
+  return live.filter((s) => need.has(s.id)).flatMap((s) => {
+    const k = nameKey(s.firstName, s.lastName), same = inElv.get(k) ?? [];
+    if (same.some((r) => isDnc(r.consent))) return [];
+    return same.filter((r) => r.kind === 'student' && !r.studentId && r.match !== 'ignored').map((r): LinkProposal => {
+      const why = same.length > 1 || inYs.get(k)!.length > 1 ? 'several' : !genderFits(r.gender, s.gender) ? 'gender'
+        : r.grade != null && s.grade != null && r.grade !== s.grade ? 'grade' : undefined;
+      return { studentId: s.id, name: full(s), grade: s.grade ?? null, personId: r.personId, elvantoName: full(r), elvantoGrade: r.grade, ...(why ? { why } : {}) };
+    });
+  }).sort((a, b) => Number(!!a.why) - Number(!!b.why) || a.name.localeCompare(b.name));
+}
+
 /**
  * Read-time name match (decision 20; B11): one active roster row of kind leader with the X8-folded name. No leader row
  * means Not linked (never a same-name student or other, APP-10). Two active app leaders with the same folded name are

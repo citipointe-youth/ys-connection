@@ -43,7 +43,7 @@ import { groupScopeOf } from '../core/types/enums';
 import {
   LINK_CUTOFF_DAYS, FLOW_CUTOFF_DAYS, FLOW_KEEP_DAYS, FLOW_ACTION_TYPES, DNC_CANCEL, flowHold, flowRowDnc, shownConsent, addDays, auMobile, brisbaneToday, dedupeKey, defaultService, effectiveCheckState, effectiveMembers, lastMeetingDate, meetsWeekday,
   noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowNames, consentStepAllowed, consentPending, consentFriday,
-  instantOf, rosterPersonMatcher, nameKey as matchKey, type SiteTime,
+  instantOf, rosterPersonMatcher, nameKey as matchKey, linkProposals, type LinkProposal, type SiteTime,
 } from './link-rules';
 import { checkInEvidence, saveRosterFixes } from './sync.service';
 
@@ -224,7 +224,7 @@ export interface LinkService {
   assignFlow(actor: Actor, body: unknown): Promise<{ ok: true }>;
   /** C11: Dismiss one Needs admin item (admin, oversight in its quad). */
   dismissFlow(actor: Actor, body: unknown): Promise<{ ok: true }>;
-  rosterForMatching(actor: Actor, q: unknown): Promise<{ rows: MatchRow[] }>;
+  rosterForMatching(actor: Actor, q: unknown): Promise<{ rows: MatchRow[]; /** YS students to link (Needs linking) */ toLink: LinkProposal[] }>;
   setMatch(actor: Actor, personId: string, body: unknown): Promise<{ personId: string; studentId: string | null; match: Match }>;
   createStudents(actor: Actor, body: unknown): Promise<{ created: number; skipped: Record<string, number> }>;
   /** CY-A1: the admin says whether an unclear row landed in Elvanto (the console's own `resolved` transition). */
@@ -279,7 +279,7 @@ export interface LinkServiceDeps {
   /** T4 (X19): the pushed intake plans, to check an intake batch item. Without it every intake item is refused. */
   intake?: ILinkIntakeRepository;
   /** L2 T19: the phone gate for a phoneEdit (design 1.2) and a junior leader's own students. Without them every phoneEdit is refused. */
-  dnc?: Pick<Dnc, 'phonesFor' | 'contact'> & Partial<Pick<Dnc, 'ids'>>; // ids: the student half of the C17 dncGuard (without it the row's own flags only)
+  dnc?: Pick<Dnc, 'phonesFor' | 'contact'> & Partial<Pick<Dnc, 'ids' | 'ncMap'>>; // ids: the student half of the C17 dncGuard (without it the row's own flags only)
   connections?: Pick<IConnectionRepository, 'findByLeader'>;
   /** L5 (5.6): after createStudents and setMatch, match new people. Never throws. */
   newPeople?: { rematch(): Promise<void>; settlePicks?(): Promise<void> };
@@ -413,6 +413,12 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
    * any of those screens is usable (its own mode, then link:use), else 404. 'any' = any link screen, and the admin
    * always (its page reads status and actions, and cancels through the batch).
    */
+  /** YS students to link: the Needs linking bucket (dnc.ts, up to 60 s old) against the roster and students as they are now. */
+  async function proposals(): Promise<LinkProposal[]> {
+    const nc = await d.dnc?.ncMap?.();
+    const need = new Set([...(nc ?? [])].filter(([, n]) => n.bucket === 'needsLink').map(([id]) => id));
+    return need.size ? linkProposals(need, ...await Promise.all([d.link.roster(), d.students.findAll()])) : [];
+  }
   /** The Matching rows (rosterForMatching) with their roster row; `twice` = Elvanto has this folded name on another active student row. */
   async function matchRows(structure: { gradeMin: number; gradeMax: number }, only?: Match) {
       // r25: graduated students too: one still blocks Create for its name (sameNameInYs) but is never a candidate.
@@ -1676,7 +1682,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     async rosterForMatching(actor, q) {
       const st = (await gate(actor, 'admin')).ministryConfig.structure;
       const f = z.object({ match: z.enum(MATCHES).optional() }).parse(q ?? {});
-      return { rows: (await matchRows(st, f.match)).map((x) => x.row) };
+      const [rows, toLink] = await Promise.all([matchRows(st, f.match), proposals()]);
+      return { rows: rows.map((x) => x.row), toLink };
     },
 
     /** L3 r3 (operator 2026-10-21): a YS student for each Unmatched row with nothing to pair with (no candidate, no
@@ -1714,9 +1721,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
 
     async setMatch(actor, personId, body) {
       await gate(actor, 'admin');
-      const b = z.object({ studentId: Uuid.nullable(), ignore: z.literal(true).optional() }).parse(body ?? {});
+      const b = z.object({ studentId: Uuid.nullable(), ignore: z.literal(true).optional(), proposed: z.literal(true).optional() }).parse(body ?? {});
       if (b.ignore && b.studentId) throw new BadRequestError('Ignore or match, not both.'); // L2 fix guard-bypass
       const target = b.ignore ? null : b.studentId;
+      // Link all: the pair must still be on offer (a DO NOT CONTACT row or another link may have arrived since the list was read).
+      if (b.proposed && !(await proposals()).some((p) => p.personId === personId && p.studentId === target)) throw new ConflictError('This changed since the list was read. Check it again.');
       const roster = await d.link.roster();
       if (!roster.some((r) => r.personId === personId)) throw new NotFoundError('This person is not in the roster.');
       let change: { personId: string; studentId: string | null; match: Match };
