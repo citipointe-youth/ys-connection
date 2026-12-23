@@ -47,10 +47,10 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 **Rollback below bus/remove-fixed-leaders (43e253b; 0026 is also not additive, it dropped `bus_leader_prefs.fixed_vehicle_id`)**: before an Instant Rollback to a build older than 0026, the owner also runs in the Supabase SQL editor: `alter table bus_leader_prefs add column if not exists fixed_vehicle_id uuid;` (any such target is also below 0044, so run the bc18 SQL above too).
 
 <!-- live -->
-- master sha: 6bc465f (feat/nc-export)
-- last ship: 2026-12-24 06:47 EAST
+- master sha: 1dc659d (feat/mark-all-nr)
+- last ship: 2026-12-24 07:14 EAST
 - migration: 0077
-- SW version: ysc-v232
+- SW version: ysc-v233
 - promote: auto (Vercel promotes every master build); check /health after the build
 - pending branches: chore/ship docs/nov-debug feat/bday-b1 feat/bday-b2 feat/jan-round fix/pool-txn-mode proto/round-2026-12-22 round-2026-12 ux17/bus 
 <!-- /live -->
