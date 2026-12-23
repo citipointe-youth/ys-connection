@@ -17,8 +17,8 @@ import type { IServiceAttendanceRepository, ISettingsRepository } from '../repos
 import type { ErrorLogService } from './error-log.service';
 import type { LinkStatus } from './link.service';
 import { canUseIntakeAdmin } from './access-control';
-import { addDays, brisbaneToday, weekdayOf } from './link-rules';
-import { candidates, dncTest, gate as gatePick, isWaiting, needALook, type HubList, type PickItem, type PickKind } from './hub-pick';
+import { addDays, brisbaneToday, instantOf, weekdayOf } from './link-rules';
+import { candidates, dncTest, gate as gatePick, isWaiting, needALook, notReceivedAll, type HubList, type NrFlow, type PickItem, type PickKind } from './hub-pick';
 
 export const INTAKE_STALE_MS = 2 * 3_600_000;  // a plan older than this greys out; Save / Text refuse
 export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are deleted, and a date once it has no rows left; unprocessed rows stay until REFRESH_BACK_DAYS (consent hub: Done shows the last 4 weeks; was 14)
@@ -317,6 +317,18 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     return { items, skipped };
   };
 
+  type More = { snapshot: () => Promise<unknown>; flows: () => Promise<unknown> };
+  const nrOf = (s: AppSettings, flows: unknown, lists: Lists, snap: unknown, rows: LinkRosterRow[]) => {
+    const st = s.ministryConfig.structure;
+    return notReceivedAll((flows as { rows: NrFlow[] }).rows, lists, snap, { cut: (d) => instantOf(d, st.consentCutoff, st.timeZone), today: brisbaneToday(clock(), st.timeZone), dnc: dncTest(rows) });
+  };
+  /** Auto-record's older students (24 Dec 2026): the same rows as the hub's "Mark all not received", as completeStep items. A failed read throws. */
+  const notReceived = async (more: More): Promise<PickItem[]> => {
+    const s = await d.settings.getSettings(), lists = await allLists(s.ministryConfig.structure.timeZone, s.ministryConfig.modules.intakeAdmin === 'on');
+    return (nrOf(s, await more.flows(), lists, await more.snapshot(), await roster())?.rows ?? []).map((f) => ({ key: f.rowId, title: f.name, outcome: '',
+      payload: { rowId: f.rowId, flowId: f.flowId, stepId: f.stepId, personId: f.personId, notePrivate: false } }));
+  };
+
   return {
     /** GET /link/intake?mode=[&date=]: the dates (counts), or one date's rows with their latest outbox actions. */
     async list(actor: Actor, q: unknown) {
@@ -331,7 +343,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
 
     /** CH-X4: GET /link/hub, the whole consent hub in one call: both modes' dates, every date's list, the snapshot and flows.
      *  A date whose read fails is named in `failed` (the SPA keeps its last copy); a mode's dates read failing throws (503: the SPA backs off). */
-    async hub(actor: Actor, q: { view?: string }, more: { snapshot: () => Promise<unknown>; flows: () => Promise<unknown> }) {
+    async hub(actor: Actor, q: { view?: string }, more: More) {
       const s = await d.settings.getSettings();
       consentsGate(actor, s);
       const tz = s.ministryConfig.structure.timeZone;
@@ -349,10 +361,13 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       // Auto run: list-level counts of the picker's rows (the 5 s poll reads nothing new but the roster, cached 60 s) and the last run per kind.
       const [rost, autoRun] = await Promise.all([roster().catch(() => null), d.autoRunState ? d.autoRunState().catch(() => null) : null]);
       const bulk = rost ? bulkCounts(lists as unknown as Lists, rost) : null;
-      return { head, intake, consent, lists, failed, snap, flows, bulk, autoRun: autoRun ?? null };
+      // "Mark all not received": null (no button) unless every list, the form copy, the flows and the roster were read.
+      const nr = flows && rost && !failed.length ? nrOf(s, flows, lists as unknown as Lists, snap, rost) : null;
+      return { head, intake, consent, lists, failed, snap, flows, bulk, notReceived: nr && { ids: nr.rows.map((f) => f.rowId), left: nr.left }, autoRun: autoRun ?? null };
     },
 
     pick,
+    notReceived,
     /** GET /link/hub/pick?kind=&date=|wk=: admin only; the module gates as the batch types need. */
     async pickFor(actor: Actor, q: unknown) {
       const s = await d.settings.getSettings();

@@ -59,7 +59,7 @@ describe('auto-run spa: settings controls', () => {
     return flush().then(() => {
       const h = e._arSetHtml({ intakeAdmin: 'on' }, { autoRun: { save: { at: '19:45', text: true }, record: { at: '07:30' } } });
       expect(h).toContain("Saves the week&#39;s ready new youth to Elvanto at this time on the service day. You get a push with a Skip 15 min before.");
-      expect(h).toContain("Records consent for the week&#39;s ready rows at this time on the service day. One push with the result.");
+      expect(h).toContain("Records consent for the week&#39;s ready rows at this time on the service day, and marks older students not received when the parent was texted and never replied. One push with the result.");
       expect(h.indexOf('<select')).toBeLessThan(h.indexOf('DAY 2026-12-11: 3 saved, 1 texted'));
       expect(h.indexOf('DAY 2026-12-11: 3 saved, 1 texted')).toBeLessThan(h.indexOf('id="ar-text"'));
     });
@@ -95,6 +95,7 @@ describe('auto-run spa: settings controls', () => {
     expect(L({ state: 'done', counts: { saved: 3, texted: 1 } }, 'save', true)).toBe('DAY 2026-12-11: 3 saved, 1 texted');
     expect(L({ state: 'done', counts: { saved: 3, texted: 0 } }, 'save', false)).toBe('DAY 2026-12-11: 3 saved'); // Text off: no texted part
     expect(L({ state: 'done', counts: { saved: 4, assumed: 1 } }, 'record')).toBe('DAY 2026-12-11: 3 recorded, 1 assumed');
+    expect(L({ state: 'done', counts: { saved: 6, assumed: 1, notReceived: 2 } }, 'record')).toBe('DAY 2026-12-11: 3 recorded, 1 assumed, 2 not received');
     expect(L({ state: 'skipped', skippedBy: 'Codeman', at: '2026-12-11T09:41:00Z' })).toBe('DAY 2026-12-11: skipped by Codeman at 19:41');
     expect(L({ state: 'skipped', at: 'bad' })).toBe('DAY 2026-12-11: skipped');
     expect(L({ state: 'missed' })).toBe('DAY 2026-12-11: did not run (the church PC did not check in)');

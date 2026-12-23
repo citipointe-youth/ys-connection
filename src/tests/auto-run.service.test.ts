@@ -39,7 +39,7 @@ function make(o: { auto?: Auto; env?: Record<string, string>; users?: any[]; nee
     settings: { getSettings: async () => ({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, intakeAdmin: o.module ?? 'on' }, autoRun: MinistryConfigSchema.parse({ autoRun: auto }).autoRun } }) } as any,
     users: { findAll: async () => users as any, findById: async (id: string) => (users.find((u) => u.id === id) ?? null) as any, findByRole: async () => users.filter((u) => u.role === 'admin') as any },
     subs,
-    intake: { pick: async () => ({ items: [], skipped: [] }) as any, counts: async () => ({ ...counts }) },
+    intake: { notReceived: async () => [], pick: async () => ({ items: [], skipped: [] }) as any, counts: async () => ({ ...counts }) },
     intakeRepo: { askRefresh: async (m: string, d: string) => { refreshed.push(`${m}|${d}`); return { asked: true, at: '' }; }, dates: async () => [] },
     link: { batch: async (_a: any, b: any) => { batches.push(b); return { results: b.items.map((i: any) => ({ id: i.id, kind: 'cancel', outcome: 'cancelled' })) }; } } as any,
     linkRepo: { getAction: async (id: string) => ({ id, status: statuses[id] ?? 'pending' }) } as any,
@@ -485,7 +485,7 @@ describe('pass', () => {
     const item = (kind: 'save' | 'consent' | 'text', i: number, drop = 0) => ({ key: ROW(i), title: `Sample ${i}`, outcome: '', assume: kind === 'consent' && i <= assume,
       payload: kind === 'text' ? { date: DATE, row: ROW(i), key: `complete:parent:${i}` } : { date: DATE, row: ROW(i), confirmed: [`step${i}`], ...(kind === 'save' ? { one: false } : {}) } });
     const idOf = (kind: 'save' | 'consent' | 'text', key: string) => kind === 'consent' ? autoId('record', DATE, 'record', key) : autoId('save', DATE, kind, key);
-    const st = { n, picks: { save: n, consent: n, text: n } as Record<string, number>, skipped: [] as any[], textCount: 0, needLook: 0, refreshed: [] as string[], repick: false };
+    const st = { n, picks: { save: n, consent: n, text: n } as Record<string, number>, nr: [] as any[], skipped: [] as any[], textCount: 0, needLook: 0, refreshed: [] as string[], repick: false };
     const pick = async (kind: 'save' | 'consent' | 'text') => {
       const items: any[] = [];
       for (let i = 1; i <= st.picks[kind]!; i++) {
@@ -496,16 +496,19 @@ describe('pass', () => {
     };
     const hook: { before?: (b: any) => Promise<void>; after?: (b: any, r: any) => Promise<void>; fail?: boolean } = {};
     const batches: any[] = [];
+    // the link service's own Complete rules are tested in link.rev6; here every one is accepted, when the server says it is the auto run
+    const nrBatch = (b: any, o: any, r: any) => ({ results: b.items.map((x: any) => (x.type !== 'completeStep' ? r.results.find((y: any) => y.id === x.id)
+      : { id: x.id, kind: 'action', outcome: o?.auto === true ? 'saved' : 'refused' })) });
     const admin = { id: ADMIN_ID };
     const subs = new InMemoryNoticePushRepository();
     await subs.save(sub('d1', ADMIN_ID));
     const pushes: any[] = [], sender: PushSender = async (_s, p) => { pushes.push(JSON.parse(p)); };
     const runs = new InMemoryAutoRunRepository();
-    const intakeStub = { pick: (k: any) => pick(k), counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
+    const intakeStub = { pick: (k: any) => pick(k), notReceived: async () => st.nr, counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
     const wrapped = { askRefresh: async (m: string, d: string) => { st.refreshed.push(`${m}|${d}`); return { asked: true, at: '' }; }, dates: (m?: any) => intakeRepo.dates(m) };
     const auto_ = makeAutoRun({
       runs, settings, users, subs, intake: intakeStub as any, intakeRepo: wrapped as any,
-      link: { batch: async (a: any, b: any) => { batches.push(b); if (hook.before) await hook.before(b); const r = await svc.batch(a, b); if (hook.after) await hook.after(b, r); return r; } },
+      link: { batch: async (a: any, b: any, o: any) => { batches.push(b); if (hook.before) await hook.before(b); const r = st.nr.length && b.items.some((x: any) => x.type === 'completeStep') ? nrBatch(b, o, b.items.every((x: any) => x.type === 'completeStep') ? { results: [] } : await svc.batch(a, { ...b, items: b.items.filter((x: any) => x.type !== 'completeStep') })) : await svc.batch(a, b, o); if (hook.after) await hook.after(b, r); return r; } } as any,
       linkRepo: link as any, errorLog, sender, env: VAPID, clock: () => real.ms,
     });
     const tick = async (min: number, budget = 45_000) => { clock.now = atT(min); await auto_.tick(clock.now, real.ms + budget); };
@@ -937,5 +940,60 @@ describe('pass', () => {
     await p.tick(0);
     expect((await p.runs.get('save', DATE))!.state).toBe('running');
     expect(p.st.refreshed.length).toBeGreaterThan(n0);
+  });
+
+  // ---- 24 Dec 2026: older step-0 students with no reply, and the list read before the cut-off
+  const NR = (i: number) => ({ key: `nr${i}`, title: `Dummyton ${i}`, outcome: '', payload: { rowId: `nr${i}`, flowId: 'f', stepId: 's', personId: `p${i}`, notePrivate: false } });
+
+  it('24 Dec: record also completes the older students with no reply; the push counts them apart', async () => {
+    const p = await pm({ auto: REC_ON(), n: 4, assume: 1 });
+    p.st.nr = [NR(1), NR(2)];
+    await p.tick(0);
+    const sent = p.batches.flatMap((b) => b.items).filter((x: any) => x.type === 'completeStep');
+    expect(sent.map((x: any) => [x.id, x.payload, x.leaderId])).toEqual([1, 2].map((i) => [autoId('record', DATE, 'notReceived', `nr${i}`), NR(i).payload, null]));
+    expect((await p.runs.get('record', DATE))).toMatchObject({ state: 'done', counts: { picked: 6, saved: 6, assumed: 1, notReceived: 2 } });
+    expect(p.pushes.map((x) => x.body)).toEqual(['Consent recorded for Fri 11 Dec: 3 recorded, 1 assumed, 2 not received, 6 moved on']);
+  });
+  it('24 Dec: with nobody on the list, the older students still go', async () => {
+    const p = await pm({ auto: REC_ON(), n: 0 });
+    p.st.nr = [NR(1)];
+    await p.tick(0);
+    expect((await p.runs.get('record', DATE))).toMatchObject({ state: 'done', counts: { saved: 1, notReceived: 1 } });
+  });
+  it('24 Dec: the cap of 50 covers both together, the list first', async () => {
+    const p = await pm({ auto: REC_ON(), n: 48 });
+    p.st.nr = [NR(1), NR(2), NR(3), NR(4)];
+    await p.tick(0);
+    expect((await p.runs.get('record', DATE))!.counts).toMatchObject({ picked: 50, notReceived: 2 });
+  });
+  it('24 Dec: a save run never takes them', async () => {
+    const p = await pm({ n: 2 });
+    p.st.nr = [NR(1)];
+    await p.tick(-10); await p.tick(0);
+    expect(p.batches.flatMap((b) => b.items).every((x: any) => x.type === 'intakeSave')).toBe(true);
+  });
+  it('24 Dec: a list read before the cut-off is waited out, not finished with 0 (the no-replies are still "Waiting" on it)', async () => {
+    const REC7: Auto = { record: { at: '09:15', setAt: SET_OLD } }; // cut-off 09:00 by default
+    const at915 = (instantOf(DATE, '09:15', TZ) - T) / MIN;
+    const p = await pm({ auto: REC7, n: 2, takenAt: at915 - 45 }); // read 08:30: under 2 h old, before the cut-off
+    p.st.picks.consent = 0; // the picker takes no waiting rows
+    p.st.nr = [NR(1)];
+    await p.tick(at915);
+    expect((await p.runs.get('record', DATE))!).toMatchObject({ state: 'running', leaseUntil: null });
+    expect(p.batches).toHaveLength(0);
+    expect(p.st.refreshed).toEqual([`consent|${DATE}`]);
+    await p.push('consent', atT(at915 + 5));
+    p.st.picks.consent = 2; p.st.nr = [];
+    await p.tick(at915 + 15);
+    expect((await p.runs.get('record', DATE))!).toMatchObject({ state: 'done', counts: { saved: 2 } });
+    expect(p.pushes).toHaveLength(1);
+  });
+  it('24 Dec: no list after the cut-off by T+2h: failed with a push, never a quiet 0', async () => {
+    const at915 = (instantOf(DATE, '09:15', TZ) - T) / MIN;
+    const p = await pm({ auto: { record: { at: '09:15', setAt: SET_OLD } }, n: 2, takenAt: at915 - 45 });
+    p.st.picks.consent = 0;
+    await p.tick(at915); await p.tick(at915 + 121);
+    expect((await p.runs.get('record', DATE))!.state).toBe('failed');
+    expect(p.pushes).toHaveLength(1);
   });
 });

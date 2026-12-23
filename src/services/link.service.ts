@@ -169,6 +169,8 @@ export interface FlowView { rowId: string; flowId: string; stepId: string; flowN
    *  Complete is open as "consent not received" (that Friday 9:00 passed, no consent on the profile, a rev 9 console). The batch
    *  still refuses it while a consent row for the person is open. */
   consentFriday: string | null; notReceivedOk: boolean;
+  /** 24 Dec 2026: the recorded parent-text date, consent step and admin / oversight only ("Mark all not received" needs one). */
+  textedOn?: string | null;
   /** Rev 13: distinct service days this term since the student form (form day counts); null = unknown, the line is hidden. */
   serviceVisits: number | null;
   /** S-1 / D7: the newest Complete/Remove of the last 7 days when it was refused and nothing is open; else the key is absent. */
@@ -209,7 +211,8 @@ export interface LinkService {
   status(actor: Actor): Promise<LinkStatus>;
   checkin(actor: Actor, serviceTimeId?: string): Promise<CheckinView>;
   listActions(actor: Actor, q: unknown): Promise<ActionListRow[]>;
-  batch(actor: Actor, body: unknown): Promise<{ results: BatchItemResult[] }>;
+  /** `auto` = the server's own Auto run (never from a request): its Complete needs no "I am" and is signed Auto-record. */
+  batch(actor: Actor, body: unknown, o?: { auto?: true }): Promise<{ results: BatchItemResult[] }>;
   /** `q.leaderId` = the device's "I am": each group then says whether that leader leads it (`mine`). */
   lifegroups(actor: Actor, q?: unknown): Promise<{ groups: LifegroupView[] }>;
   /** `steps` (link:admin only): every pushed flow step, hidden ones included, for the Youth Setup hidden-step picker. */
@@ -397,7 +400,7 @@ const refused = (id: string, kind: ItemKind, e: AppError): ItemResult => ({ id, 
 
 interface Target { kind: LinkLogRow['targetKind']; id: string | null; name: string | null }
 /** B8: when the tap happened (server clock) and the ids of the batch it came in (they never make each other stale). */
-interface Tap { at: Date; batchIds: Set<string>; deviceId: string | null }
+interface Tap { at: Date; batchIds: Set<string>; deviceId: string | null; auto?: boolean }
 interface Who { id: string | null; name: string | null }
 
 // ---------------------------------------------------------------- service
@@ -754,8 +757,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     if (it.type === 'doorSearch' && (note === null || note.trim().length < DOOR_Q_MIN)) throw new BadRequestError(`Type at least ${DOOR_Q_MIN} letters of the name.`);
     const member = MEMBER_TYPES.includes(it.type);
     // Rev 6: a removal needs "I am" only when it carries a note (the note is signed with it).
-    const needMe = it.type === 'removeFromFlowStep' ? note !== null : noteType || (member && !isAdminRole(c.actor));
-    const me = it.type === 'phoneEdit' ? { id: null, name: c.actor.displayName } : await resolveLeader(c, it.leaderId, needMe); // design 5.3: leader_id null
+    const auto = !!tap?.auto && it.type === 'completeStep' && note === null && it.leaderId == null; // Auto-record: nobody tapped, so nobody is named
+    const needMe = auto ? false : it.type === 'removeFromFlowStep' ? note !== null : noteType || (member && !isAdminRole(c.actor));
+    const me = it.type === 'phoneEdit' ? { id: null, name: c.actor.displayName } : auto ? { id: null, name: 'Auto-record' } : await resolveLeader(c, it.leaderId, needMe); // design 5.3: leader_id null
     Object.assign(who, me);
     // X1: the claim row carries "Self identified leader: <name> — <note>", so the leader's part is capped to fit 1,900.
     const room = Math.min(LINK_NOTE_MAX, noteRoom(me.name));
@@ -1272,7 +1276,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         ...(c.admin && fixKeyOf(r) ? { fixKey: fixKeyOf(r)! } : {}) }));
     },
 
-    async batch(actor, body) {
+    async batch(actor, body, o) {
       // T10: each action item is checked against its own module; L2 T19: a batch of phone edits only needs no link module.
       const items0 = (body as { items?: unknown } | null)?.items;
       const phoneOnly = !isDoor(actor) && Array.isArray(items0) && items0.length > 0 && items0.every((x) => (x as { type?: unknown } | null)?.type === 'phoneEdit');
@@ -1292,7 +1296,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       }
       // A real per-phone id only (the SPA sends 'unknown' when it has none): that never exempts anything.
       const deviceId = device.id && device.id !== 'unknown' ? device.id : null;
-      const tapOf = (queuedAt: string | undefined): Tap => ({ batchIds, deviceId,
+      const tapOf = (queuedAt: string | undefined): Tap => ({ batchIds, deviceId, auto: o?.auto,
         at: new Date(queuedAt ? Math.min(c.t.getTime(), Date.parse(queuedAt) + skew) : c.t.getTime()) });
       for (const rawItem of b.items) {
         const pi = BatchItem.safeParse(rawItem);
@@ -1442,6 +1446,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
               seesDnc(f) ? 'keep' : 'scoped', hideUnmarked) ? f.mobile : null, mobileIsParent: f.mobileIsParent, serviceVisits: f.serviceVisits ?? null,
             assignedLeaderId: l?.id ?? null, assignedLeaderName: l?.fullName ?? null, ...currentFields(currentOf(f, l, leaders), personOf),
             consent, dnc, consentStep: isConsentStep(f, people), ...consentWait(f, consent, cRows, now, people, c.time),
+            ...(isAdmin && isConsentStep(f, people) ? { textedOn: f.textedOn ?? null } : {}),
             ...refusedLast(o, (byRow.get(f.rowId) ?? []).filter((r) => r.status !== 'pending' && r.status !== 'claimed' && r.status !== 'unclear' && r.serviceDate >= backFrom)),
             ...(isAdmin ? { hold: holdOf(f.rowId) } : {}) };
         });
