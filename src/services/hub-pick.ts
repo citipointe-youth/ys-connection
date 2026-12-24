@@ -55,10 +55,11 @@ export function dncTest(roster: LinkRosterRow[]): DncTest {
 }
 
 type TextRow = Pick<HubRow, 'personId' | 'title' | 'family'> & { parentId?: string | null };
+/** The same parent form, or the same parent in Elvanto. */
+const sameParent = (a: TextRow, b: TextRow) => (!!a.family && a.family === b.family) || (!!a.parentId && a.parentId === b.parentId);
 /** A parent text is off when this student, or any listed student (declined and done ones too) with the same parent, is do not contact.
  *  The one test behind Text all / auto run (`candidates`), a single text (link.service) and a waiting one (sync.service). */
-export const textDnc = (row: TextRow, all: TextRow[], dnc: DncTest) => dnc(row as HubRow) || all.some((r) =>
-  ((!!row.family && r.family === row.family) || (!!row.parentId && r.parentId === row.parentId)) && dnc(r as HubRow));
+export const textDnc = (row: TextRow, all: TextRow[], dnc: DncTest) => dnc(row as HubRow) || all.some((r) => sameParent(r, row) && dnc(r as HubRow));
 
 const modeOf = (k: string): IntakeMode => (k.startsWith('consent|') ? 'consent' : 'intake');
 const personOf = (m: IntakeMode, r: HubRow) => r.personId ?? (m === 'consent' ? r.key : null);
@@ -110,6 +111,15 @@ export function candidates(lists: Record<string, HubList>, kind: PickKind, dnc: 
       && !ir.actions.some((a) => a.type === 'intakeText' && (a.status === 'sent' || a.status === 'unclear')) && !textDnc(ir, intakeRows, dnc)) out.push(k.intake!);
     if (kind === 'consent' && st === 'decided' && cr && !stray(cr) && readyRow(cr)) out.push(k.consent!); // a stray approve: Approve all, not Save all
     if (kind === 'approve' && st === 'decided' && cr && stray(cr) && readyRow(cr)) out.push(k.consent!);
+  }
+  if (kind === 'text') { // one per parent, so the button's number is what goes: the newest list that is not stale gives the row
+    const of = (c: Cand) => lists[`${c.mode}|${c.date}`]!;
+    // Texted from another week's row: open or unclear, or sent after this list was read (a text still to do on a later read is a new step).
+    const texted = (c: Cand) => intakeRows.some((r) => r !== c.row && sameParent(r, c.row) && r.actions.some((a) => a.type === 'intakeText'
+      && (openAct(a) || a.status === 'unclear' || (a.status === 'sent' && Date.parse(a.resultAt ?? '') >= Date.parse(of(c).takenAt ?? '')))));
+    const order = out.filter((c) => !texted(c)).sort((a, b) => Number(of(a).stale) - Number(of(b).stale) || b.date.localeCompare(a.date));
+    const keep = new Set(order.filter((c, i) => !order.slice(0, i).some((o) => sameParent(o.row, c.row))));
+    out.splice(0, out.length, ...out.filter((c) => keep.has(c)));
   }
   return out.sort((a, b) => a.row.title.localeCompare(b.row.title) || a.row.key.localeCompare(b.row.key));
 }
