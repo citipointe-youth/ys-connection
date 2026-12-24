@@ -128,7 +128,7 @@ const rowKeyOf = (r: OutboxRow) => {
 export interface IntakeServiceDeps {
   intake: ILinkIntakeRepository; link: ILinkRepository; settings: ISettingsRepository;
   /** GET /link/status, for the console banner (online, last seen, capabilities, consoleLinkRev). */
-  status: (actor: Actor) => Promise<LinkStatus>;
+  status: (actor: Actor, head?: boolean) => Promise<LinkStatus>;
   /** Rev 28: the attended-services count for Inactive-held consent rows (svc6m). Absent = the key is never added. */
   attendance?: Pick<IServiceAttendanceRepository, 'countAttendedSince'>;
   /** The one 60 s cached roster read (makeDnc's). Absent = an uncached `link.roster()`. */
@@ -270,7 +270,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
   const readList = (mode: IntakeMode, date: string | undefined, tz: string): Promise<DateList> =>
     memo(`${mode}|${date ?? ''}`, () => readListRaw(mode, date, tz));
   const headOf = async (actor: Actor) => {
-    const st = await d.status(actor);
+    const st = await d.status(actor, true);
     return { console: st.console, consoleLinkRev: st.consoleLinkRev, appLinkRev: st.appLinkRev };
   };
 

@@ -216,7 +216,8 @@ export interface GroupMembersView { groupId: string; canEdit: boolean; members: 
 export interface YouthRow { personId: string; name: string; grade: number | null; gender: 'male' | 'female' | null }
 
 export interface LinkService {
-  status(actor: Actor): Promise<LinkStatus>;
+  /** `head`: the console fields only (a list's header), so nothing counts the roster. */
+  status(actor: Actor, head?: boolean): Promise<LinkStatus>;
   checkin(actor: Actor, serviceTimeId?: string): Promise<CheckinView>;
   listActions(actor: Actor, q: unknown): Promise<ActionListRow[]>;
   /** `auto` = the server's own Auto run (never from a request): its Complete needs no "I am" and is signed Auto-record. */
@@ -1209,13 +1210,13 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   const dev = (x: Partial<Device> | undefined): Device => ({ id: x?.id ?? null, label: x?.label ?? null });
 
   return {
-    async status(actor) {
+    async status(actor, head) {
       const settings = await gate(actor, 'any');
       const t = clock().getTime();
       // Y6c: the DNC state is for admin/oversight only, and only once a link screen is on (one roster read, in parallel).
       const mods = settings.ministryConfig.modules;
-      const boss = isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
-      const admin = actor.role === 'admin'; // the admin's Needs you counts people to match with every screen off too
+      const boss = !head && isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
+      const admin = !head && actor.role === 'admin'; // the admin's Needs you counts people to match with every screen off too
       const [consoles, mirrors, roster0, services] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss || admin ? d.link.roster() : null,
         boss ? d.link.services() : null]);
       // L1: quad oversight's DNC state counts its own quad's roster rows only.
