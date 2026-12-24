@@ -77,6 +77,8 @@ export interface ILinkRepository {
   /** F1 (2026-10-22): Create's claim on an Elvanto person (link_created_students, the person id is the key). true = this caller
    *  makes the student; false = someone already did (or is), so a second create is a no-op. */
   claimCreate(personId: string): Promise<boolean>;
+  /** person id -> the YS student Create made for them (finished claims). The claim never lets a second one be made. */
+  madeStudents(): Promise<Map<string, string>>;
   /** F1: the student the claim made, or null to release the claim (the create failed). */
   settleCreate(personId: string, studentId: string | null): Promise<void>;
   /** T13 (migration 0073): the Elvanto leaders the admin hid for good (link_declined_leaders, keyed on the person id). */

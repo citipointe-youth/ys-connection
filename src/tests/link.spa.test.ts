@@ -17,7 +17,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_smsGreeting', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkComplete', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
-  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkLinkSel', '_lkLinkBoxHtml', '_lkAdmCreate', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
+  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkLinkSel', '_lkLinkBoxHtml', '_lkAdmCreate', '_lkSkipText', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
   '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_genderHidden', '_genderPolicy', '_lkYpAdd', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
@@ -2377,7 +2377,7 @@ describe('F4.2 admin page', () => {
     expect(out.split('Not a YS student yet.').length - 1).toBe(2);
   });
   it('round 2026-10-21 (L3 r3): Create all / Create on the no-candidate rows, after a confirm with the count', async () => {
-    const h = makeEnv({ role: 'admin', post: () => Promise.resolve({ created: 1, skipped: { sameNameTwice: 1 } }) });
+    const h = makeEnv({ role: 'admin', post: () => Promise.resolve({ created: 0, skipped: { sameNameTwice: 1 }, skips: [{ personId: P(450), why: 'sameNameTwice' }] }) });
     h.get().LINK.adm.roster = [
       { personId: P(450), name: 'Make Me', grade: 8, kind: 'student', match: 'none', studentId: null, candidates: [], create: true },
       { personId: P(451), name: 'Has One', grade: 9, kind: 'student', match: 'none', studentId: null, candidates: [{ studentId: P(452), name: 'Has One', grade: 9, dob: null }] },
@@ -2394,7 +2394,10 @@ describe('F4.2 admin page', () => {
     h.answers.push(true);
     await h.fns._lkAdmCreate(`${P(450)}`);
     expect(h.calls.posts[0]).toMatchObject({ p: '/link/admin/create-students', b: { personIds: [P(450)] } });
-    expect(h.calls.toasts.pop()).toBe('Created and linked 1. 1 skipped: same name twice in Elvanto.');
+    expect(h.calls.toasts.pop()).toBe('Created and linked 0 of 1. Not created: Make Me (same name twice in Elvanto).');
+    expect(h.fns._lkSkipText([], { sameNameTwice: 2 })).toBe('2 not created: same name twice in Elvanto.'); // an older app's reply names nobody
+    const many = [1, 2, 3, 4, 5].map((i) => ({ personId: P(450), why: i < 3 ? 'candidate' : 'alreadyMade' }));
+    expect(h.fns._lkSkipText(many, {})).toBe('Not created: Make Me (has a possible YS match), Make Me (has a possible YS match), Make Me (a YS student was already made for them) and 2 more.');
   });
   it('round 2026-10-21 (L3 r4): Create all sends batches of 10, sums them, stops on an error, and ignores a second tap', async () => {
     let n = 0, release: () => void = () => {};
@@ -2414,8 +2417,21 @@ describe('F4.2 admin page', () => {
     release();
     await first;
     expect(h.calls.posts.map((x: any) => x.b.personIds.length)).toEqual([10, 10, 5].slice(0, 3));
-    expect(h.calls.toasts.pop()).toBe('Created and linked 20. Server busy');
+    expect(h.calls.toasts.pop()).toBe('Created and linked 20 of 25. 5 not finished: Server busy');
     expect(h.get().LINK.adm.creating).toBe(false);
+  });
+  it('24 Dec 2026: the student made for this person before is offered with Match and says so; one held elsewhere says why there is no Create', () => {
+    const h = makeEnv({ role: 'admin' });
+    h.get().LINK.adm.roster = [
+      { personId: P(540), name: 'Mae Codeman', grade: 8, kind: 'student', match: 'none', studentId: null, candidates: [{ studentId: P(541), name: 'Mae Dummyton', grade: 8, dob: null, made: true }] },
+      { personId: P(542), name: 'Held Away', grade: 8, kind: 'student', match: 'none', studentId: null, candidates: [], noCreate: 'alreadyMade' },
+    ];
+    const out = h.fns._lkAdmMatchHtml();
+    expect(strip(out)).toContain('In YS: Mae Dummyton');
+    expect(strip(out)).toContain('made for them before');
+    expect(out).toContain(`_lkAdmMatch('${P(540)}','${P(541)}')`);
+    expect(strip(out)).toContain('Their YS student is linked to someone else, or graduated.');
+    expect(out).not.toContain('_lkAdmCreate');
   });
   it('round 2026-10-21 (L3 r4): a row with no gender or no grade says why there is no Create', () => {
     const h = makeEnv({ role: 'admin' });

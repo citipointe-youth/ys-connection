@@ -1282,7 +1282,8 @@ describe('D6 admin: matching, log', () => {
       { takenAt: '2026-10-16T09:30:00.000Z', consoleId: CONSOLE });
     const before = (await h.students.findAll()).length;
     // P_BEN has a candidate; P_EVE1/P_EVE2 share one name in Elvanto (a likely duplicate): both skipped.
-    expect(await h.svc.createStudents(ADMIN, { personIds: [P_NIA, P_BEN, P_EVE1, P_EVE2] })).toEqual({ created: 1, skipped: { candidate: 1, sameNameTwice: 2 } });
+    expect(await h.svc.createStudents(ADMIN, { personIds: [P_NIA, P_BEN, P_EVE1, P_EVE2] })).toEqual({ created: 1, skipped: { candidate: 1, sameNameTwice: 2 },
+      skips: [{ personId: P_BEN, why: 'candidate' }, { personId: P_EVE1, why: 'sameNameTwice' }, { personId: P_EVE2, why: 'sameNameTwice' }] });
     const r = (await h.link.roster()).find((x) => x.personId === P_NIA)!;
     expect(r).toMatchObject({ match: 'manual' });
     const s = (await h.students.findById(r.studentId!))!;
@@ -1292,11 +1293,11 @@ describe('D6 admin: matching, log', () => {
     expect(loadFns(['_hasAttended'])._hasAttended(s)).toBe(false);
     expect((await h.students.findAll()).length).toBe(before + 1);
     // Idempotent: a second tap creates nothing, never a duplicate.
-    expect(await h.svc.createStudents(ADMIN, { personIds: [P_NIA, P_BEN, P_EVE1, P_EVE2] })).toEqual({ created: 0, skipped: { notUnmatched: 1, candidate: 1, sameNameTwice: 2 } });
+    expect(await h.svc.createStudents(ADMIN, { personIds: [P_NIA, P_BEN, P_EVE1, P_EVE2] })).toMatchObject({ created: 0, skipped: { notUnmatched: 1, candidate: 1, sameNameTwice: 2 } });
     expect((await h.students.findAll()).length).toBe(before + 1);
     // One row: only that row; a row that is already linked is skipped.
-    expect(await h.svc.createStudents(ADMIN, { personIds: [P_NIA] })).toEqual({ created: 0, skipped: { notUnmatched: 1 } });
-    expect(await h.svc.createStudents(ADMIN, { personIds: [P_BEN] })).toEqual({ created: 0, skipped: { candidate: 1 } });
+    expect(await h.svc.createStudents(ADMIN, { personIds: [P_NIA] })).toEqual({ created: 0, skipped: { notUnmatched: 1 }, skips: [{ personId: P_NIA, why: 'notUnmatched' }] });
+    expect(await h.svc.createStudents(ADMIN, { personIds: [P_BEN] })).toMatchObject({ created: 0, skipped: { candidate: 1 } });
     await expect(h.svc.createStudents(OVERSIGHT, { personIds: [P_NIA] })).rejects.toThrow();
     await expect(h.svc.createStudents(ADMIN, {})).rejects.toThrow(); // ids are required (the SPA sends batches)
     // Check-in still finds them (the roster lists them, as before).
@@ -1321,9 +1322,9 @@ describe('D6 admin: matching, log', () => {
     expect(row(P_NOGR)).toMatchObject({ noCreate: 'badData' });
     expect(row(P_NOLAST)).toMatchObject({ noCreate: 'badData' });
     const before = (await h.students.findAll()).length;
-    expect(await h.svc.createStudents(ADMIN, { personIds: [P_A, P_A] })).toEqual({ created: 1, skipped: {} });
+    expect(await h.svc.createStudents(ADMIN, { personIds: [P_A, P_A] })).toEqual({ created: 1, skipped: {}, skips: [] });
     expect(await h.svc.createStudents(ADMIN, { personIds: [P_NOG, P_NOGR, P_NOLAST] }))
-      .toEqual({ created: 0, skipped: { noGender: 1, badData: 2 } });
+      .toMatchObject({ created: 0, skipped: { noGender: 1, badData: 2 } });
     expect((await h.students.findAll()).length).toBe(before + 1); // never created as 'other', never a duplicate
   });
 
@@ -1339,6 +1340,32 @@ describe('D6 admin: matching, log', () => {
     expect(a.created + b.created).toBe(1);
     expect((await h.students.findAll()).length).toBe(before + 1);
     expect((await h.link.roster()).find((x) => x.personId === P_TWIN)).toMatchObject({ match: 'manual' });
+  });
+  it('24 Dec 2026: a person whose YS student was made before and came unlinked is offered that student (any surname), never Create', async () => {
+    const P_MADE = u(140);
+    const now = await h.link.roster();
+    const push = (lastName: string) => h.link.replaceMirror('roster', [...now.filter((r) => r.active).map((r) => ({ personId: r.personId, firstName: r.firstName,
+      lastName: r.lastName, gender: r.gender, grade: r.grade, kind: r.kind })),
+      { personId: P_MADE, firstName: 'Mae', lastName, gender: 'female' as const, grade: 8, kind: 'student' as const }], { takenAt: '2026-10-16T09:30:00.000Z', consoleId: CONSOLE });
+    const row = async () => (await h.svc.rosterForMatching(ADMIN, { match: 'none' })).rows.find((x) => x.personId === P_MADE);
+    await push('Dummyton');
+    expect((await h.svc.createStudents(ADMIN, { personIds: [P_MADE] })).created).toBe(1);
+    const sid = (await h.link.roster()).find((x) => x.personId === P_MADE)!.studentId!;
+    await push('Codeman'); // the surname changed in Elvanto
+    await h.svc.setMatch(ADMIN, P_MADE, { studentId: null }); // Set by hand > Clear
+    const r = (await row())!;
+    expect(r.candidates).toEqual([{ studentId: sid, name: 'Mae Dummyton', grade: 8, dob: null, made: true }]);
+    expect(r.create).toBeUndefined();
+    const before = (await h.students.findAll()).length;
+    expect(await h.svc.createStudents(ADMIN, { personIds: [P_MADE] })).toEqual({ created: 0, skipped: { candidate: 1 }, skips: [{ personId: P_MADE, why: 'candidate' }] });
+    // Held by someone else: nothing to offer, and still no Create that could never work.
+    await h.link.setMatches([{ personId: P_EVE1, studentId: sid, match: 'manual' }]);
+    expect(await row()).toMatchObject({ candidates: [], noCreate: 'alreadyMade' });
+    expect(await h.svc.createStudents(ADMIN, { personIds: [P_MADE] })).toMatchObject({ created: 0, skipped: { alreadyMade: 1 } });
+    await h.link.setMatches([{ personId: P_EVE1, studentId: null, match: 'none' }]);
+    await h.svc.setMatch(ADMIN, P_MADE, { studentId: sid }); // Match puts it right
+    expect(await row()).toBeUndefined();
+    expect((await h.students.findAll()).length).toBe(before);
   });
   it('F1: a create that fails releases its claim, so a later Create can still make the student', async () => {
     const P_LATE = u(126);
@@ -1439,11 +1466,11 @@ describe('UX batch 2026-10-12 (lane Y1)', () => {
 
   it('T1: status carries consoleLinkRev (null before any console) and appLinkRev', async () => {
     const h = await setup();
-    expect(await h.svc.status(ADMIN)).toMatchObject({ consoleLinkRev: 1, appLinkRev: 34 }); // rev 27: consent hub (unclearMark, consentApprove, blocks, Consent on file); rev 26: tolerant claim capabilities; rev 24: intakeMark + declined + unclear name; rev 23: roster dob; rev 22: flows admins + reassignStep; rev 21: flows offered + consentSnap.askedAt; rev 20: doorSearch; rev 18: bus consent forms; rev 16: Connection Audit push; rev 15: L7 recheck + L2 multi-name consent links; rev 14: X1 claim site; rev 13: flows serviceVisits; rev 12: C01 re-hand; rev 11: P4 consentLookup since; rev 10: R8 flows textedOn; rev 9: R4 notReceived; rev 8: Consents Other; fix16 C-1
+    expect(await h.svc.status(ADMIN)).toMatchObject({ consoleLinkRev: 1, appLinkRev: 35 }); // rev 27: consent hub (unclearMark, consentApprove, blocks, Consent on file); rev 26: tolerant claim capabilities; rev 24: intakeMark + declined + unclear name; rev 23: roster dob; rev 22: flows admins + reassignStep; rev 21: flows offered + consentSnap.askedAt; rev 20: doorSearch; rev 18: bus consent forms; rev 16: Connection Audit push; rev 15: L7 recheck + L2 multi-name consent links; rev 14: X1 claim site; rev 13: flows serviceVisits; rev 12: C01 re-hand; rev 11: P4 consentLookup since; rev 10: R8 flows textedOn; rev 9: R4 notReceived; rev 8: Consents Other; fix16 C-1
     await registerConsole(h.link, CONSOLE, CAPS, 60, 2);
     expect((await h.svc.status(GRADE)).consoleLinkRev).toBe(2);
     const none = await setup('on', { console: false });
-    expect(await none.svc.status(ADMIN)).toMatchObject({ consoleLinkRev: null, appLinkRev: 34 });
+    expect(await none.svc.status(ADMIN)).toMatchObject({ consoleLinkRev: null, appLinkRev: 35 });
   });
 
   it('T3: a checked-in person with no roster row is listed by the pushed name (leader by room name); no name, not listed', async () => {

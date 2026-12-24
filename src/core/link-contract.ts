@@ -73,7 +73,8 @@ export const LINK_CONTRACT_VERSION = 1;
 // one never rejects the heartbeat); POST /sync/texts (the dates of the app's own sent parent texts, no names). MIN_CONSOLE_REV stays 12.
 // Rev 33 (17 Dec 2026): health += backup {ok, at, lastOkAt, code}: the console's daily database backup. null = backups are off there. MIN_CONSOLE_REV stays 12.
 // Rev 34 (24 Dec 2026): POST /sync/consents (the contact state the app shows per linked student, for the end-of-year audit; no names). MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 34;
+// Rev 35 (24 Dec 2026): the /sync/consents reply += notLinked (Elvanto people with no YS student on purpose: leader, or marked Not in YS). MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 35;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -260,7 +261,8 @@ export const TextsResponse = z.object({ texts: z.array(z.object({ row: z.string(
 // unlinked = how many have no Elvanto person (attended = this or last term). Ids and counts only.
 export const ConsentsRequest = TextsRequest;
 export const ConsentsResponse = z.object({ people: z.array(z.object({ personId: z.string().min(1).max(100), state: z.enum(['dnc', 'ok', 'assumed', 'waiting', 'unmarked']) })),
-  unlinked: z.object({ attended: z.number().int().min(0), other: z.number().int().min(0) }) });
+  unlinked: z.object({ attended: z.number().int().min(0), other: z.number().int().min(0) }),
+  notLinked: z.array(z.object({ personId: z.string().min(1).max(100), why: z.enum(['leader', 'notInYs']) })).optional() }); // rev 35
 export const ClaimRow = z.object({
   id: Uuid, type: z.enum(ACTION_TYPES), attempts: z.number().int().min(1), reclaimed: z.boolean(),
   createdAt: Iso, serviceDate: Ymd, by: z.object({ login: z.string(), leaderName: z.string() }),

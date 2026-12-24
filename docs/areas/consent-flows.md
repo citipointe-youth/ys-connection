@@ -90,7 +90,7 @@ Spec: in the 11.1 console repo (`docs/superpowers/specs/2026-11-21-consent-autom
 
 ## Consent match with Elvanto (24 Dec 2026, `LINK_REV` 34)
 
-The end-of-year audit (11.1 `audit/`) compares each Elvanto profile with the contact state shown here, through `POST /sync/consents` (`dnc.linkedStates`; ids, states and counts). It fixes Elvanto only: YS follows with the next roster push. Contract: `link-contract-revs.md`.
+The end-of-year audit (11.1 `audit/`) compares each Elvanto profile with the contact state shown here, through `POST /sync/consents` (`dnc.linkedStates`; ids, states and counts; rev 35 adds `notLinked`: leaders and people marked Not in YS, so the audit's Not linked list agrees with Unmatched). It fixes Elvanto only: YS follows with the next roster push. Contract: `link-contract-revs.md`.
 
 ## Mark all not received (24 Dec 2026, SW `ysc-v233`; no migration, no `LINK_REV` change, no console release)
 Brings back "Mark all N" from Consents Other for step-0 students who are on no consent list (Save all only covers list rows).

@@ -184,7 +184,9 @@ export interface ConsentLookupView { id: string; kind: ConsentLookupKind; status
   reason: string | null; page: number; pageSize: number; total: number | null; takenAt: string | null; rows: unknown[];
   /** S5: while working, how far the console has got (null = not known). */
   progress?: ProgressView | null }
-export interface MatchCandidate { studentId: string; name: string; grade: number | null; dob: string | null }
+export interface MatchCandidate { studentId: string; name: string; grade: number | null; dob: string | null;
+  /** The YS student Create made for this very person before (any name): only Match can bring them back together. */
+  made?: true }
 /** A roster row the admin may need to act on (APP-40: no unused fields, so fewer minors' details on the wire). */
 export interface MatchRow { personId: string; name: string; grade: number | null; kind: LinkRosterRow['kind'];
   active: boolean; studentId: string | null; match: Match; candidates: MatchCandidate[];
@@ -195,9 +197,10 @@ export interface MatchRow { personId: string; name: string; grade: number | null
   seenIn?: ('flow' | 'lifegroup')[];
   /** L3 r3: Create (and Create all) may make a YS student for this row. */
   create?: true;
-  /** L3 r4: why a no-candidate Unmatched row has no Create: no male/female gender, or no usable grade or name. */
-  noCreate?: 'noGender' | 'badData' }
-type CreateBlock = 'notUnmatched' | 'candidate' | 'sameNameInYs' | 'sameNameTwice' | 'noGender' | 'badData';
+  /** L3 r4: why a no-candidate Unmatched row has no Create: no male/female gender, or no usable grade or name; alreadyMade = the student Create
+   *  made for them is held by someone else or graduated (the create claim lets no second one be made). */
+  noCreate?: 'noGender' | 'badData' | 'alreadyMade' }
+type CreateBlock = 'notUnmatched' | 'candidate' | 'alreadyMade' | 'sameNameInYs' | 'sameNameTwice' | 'noGender' | 'badData';
 /** T5: a group member as this login may see them: studentId only when that student is in its scope (canAccessStudent). */
 export interface MemberView { personId: string; name: string; leader: boolean; grade: number | null; studentId: string | null }
 /** T6: a member change of the last 3 days (not cancelled), newest first. name = the roster's (an add is not a member yet). */
@@ -226,7 +229,7 @@ export interface LinkService {
   dismissFlow(actor: Actor, body: unknown): Promise<{ ok: true }>;
   rosterForMatching(actor: Actor, q: unknown): Promise<{ rows: MatchRow[]; /** YS students to link (Needs linking) */ toLink: LinkProposal[] }>;
   setMatch(actor: Actor, personId: string, body: unknown): Promise<{ personId: string; studentId: string | null; match: Match }>;
-  createStudents(actor: Actor, body: unknown): Promise<{ created: number; skipped: Record<string, number> }>;
+  createStudents(actor: Actor, body: unknown): Promise<{ created: number; skipped: Record<string, number>; skips: { personId: string; why: string }[] }>;
   /** CY-A1: the admin says whether an unclear row landed in Elvanto (the console's own `resolved` transition). */
   resolveUnclear(actor: Actor, id: string, body: unknown): Promise<{ ok: true; status: 'sent' | 'refused'; marked?: true }>;
   /** L7 (rev 15): ask the console to re-check an unclear row in Elvanto (read only). The open re-check's id if one is queued. */
@@ -422,7 +425,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   /** The Matching rows (rosterForMatching) with their roster row; `twice` = Elvanto has this folded name on another active student row. */
   async function matchRows(structure: { gradeMin: number; gradeMax: number }, only?: Match) {
       // r25: graduated students too: one still blocks Create for its name (sameNameInYs) but is never a candidate.
-      const [roster, students, flows, groups] = await Promise.all([d.link.roster(), d.students.findAllWithGraduated(), d.link.flows(), d.link.groups()]);
+      const [roster, students, flows, groups, made] = await Promise.all([d.link.roster(), d.students.findAllWithGraduated(), d.link.flows(), d.link.groups(), d.link.madeStudents()]);
       // L3 r2: a person not in YS Students still shows in YS through the Elvanto mirror (Flows, Lifegroups).
       const inFlow = new Set(flows.map((f) => f.personId)), inGroup = new Set(groups.flatMap((g) => g.members.map((m) => m.personId)));
       const seenOf = (r: LinkRosterRow) => { const x = [inFlow.has(r.personId) && 'flow', inGroup.has(r.personId) && 'lifegroup'].filter(Boolean) as ('flow' | 'lifegroup')[]; return r.match === 'none' && x.length ? x : undefined; };
@@ -431,7 +434,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const rows = roster.filter((r) => ((r.active && r.kind === 'student' && r.match !== 'auto') || (!r.active && r.studentId))
         && (!only || r.match === only));
       // Candidates: same surname (matchFold), whose first name starts like the person's either way or whose grade is
-      // within 1, and not already held by an active roster person.
+      // within 1, and not already held by an active roster person. Also the student Create made for them before, whatever its name.
       const heldBy = new Set(roster.filter((r) => r.active && r.studentId).map((r) => r.studentId!));
       const bySurname = new Map<string, typeof students>();
       if (rows.some((r) => r.match === 'none' || r.match === 'ambiguous')) {
@@ -440,10 +443,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const candidatesOf = (r: LinkRosterRow): MatchCandidate[] => {
         if (r.match !== 'none' && r.match !== 'ambiguous') return [];
         const f = matchFold(r.firstName);
-        return (bySurname.get(matchFold(r.lastName)) ?? [])
-          .filter((s) => !s.graduatedAt && !heldBy.has(s.id) && (f.startsWith(matchFold(s.firstName)) || matchFold(s.firstName).startsWith(f)
+        const mine = made.get(r.personId), same = bySurname.get(matchFold(r.lastName)) ?? [];
+        return [...same, ...students.filter((s) => s.id === mine && !same.includes(s))]
+          .filter((s) => !s.graduatedAt && !heldBy.has(s.id) && (s.id === mine || f.startsWith(matchFold(s.firstName)) || matchFold(s.firstName).startsWith(f)
             || (r.grade != null && s.grade != null && Math.abs(s.grade - r.grade) <= 1)))
-          .map((s) => ({ studentId: s.id, name: fullName(s), grade: s.grade, dob: s.dateOfBirth }));
+          .map((s) => ({ studentId: s.id, name: fullName(s), grade: s.grade, dob: s.dateOfBirth, ...(s.id === mine ? { made: true as const } : {}) }));
       };
       // L3: why a `none` row with a same-name YS student is still unpaired (the same tests autoMatch applies).
       const holderOf = new Map(roster.filter((r) => r.studentId).map((r) => [r.studentId!, r.personId]));
@@ -463,11 +467,11 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       return rows.map((r) => {
         const candidates = candidatesOf(r), why = whyOf(r), seenIn = seenOf(r);
         // L3 r4: the ONE Create eligibility rule, for the list (create / noCreate) and for createStudents.
-        const block: CreateBlock | null = !r.active || r.match !== 'none' || r.studentId ? 'notUnmatched' : candidates.length ? 'candidate'
+        const block: CreateBlock | null = !r.active || r.match !== 'none' || r.studentId ? 'notUnmatched' : candidates.length ? 'candidate' : made.has(r.personId) ? 'alreadyMade'
           : why ? 'sameNameInYs' : (keyCount.get(keyOf(r)) ?? 0) > 1 ? 'sameNameTwice'
           : r.gender !== 'male' && r.gender !== 'female' ? 'noGender' // operator ruling: never created as 'other'
           : !r.firstName.trim() || !r.lastName.trim() || r.grade == null || !grades.has(r.grade) ? 'badData' : null;
-        const noCreate = block === 'noGender' || block === 'badData' ? block : undefined;
+        const noCreate = block === 'noGender' || block === 'badData' || block === 'alreadyMade' ? block : undefined;
         const row: MatchRow = { personId: r.personId, name: fullName(r), grade: r.grade, kind: r.kind, active: r.active,
           studentId: r.studentId, match: r.match, candidates, ...(why ? { why } : {}), ...(seenIn ? { seenIn } : {}),
           ...(block === null ? { create: true as const } : {}), ...(noCreate ? { noCreate } : {}) };
@@ -1698,25 +1702,26 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const ids = [...new Set(b.personIds)];
       const students = makeStudentService(d.students, d.settings);
       const skipped: Record<string, number> = {};
-      const skip = (k: string) => { skipped[k] = (skipped[k] ?? 0) + 1; };
+      const skips: { personId: string; why: string }[] = [];
+      const skip = (k: string, id: string) => { skipped[k] = (skipped[k] ?? 0) + 1; skips.push({ personId: id, why: k }); };
       let created = 0;
       for (const id of ids) {
         // Re-read right before each create: a row another call (or this one) has just linked is no longer eligible.
         const x = (await matchRows(st)).find((m) => m.r.personId === id);
         const block = x ? x.block : 'notUnmatched';
-        if (block || !x) { skip(block ?? 'notUnmatched'); continue; }
-        if (!(await d.link.claimCreate(id))) { skip('notUnmatched'); continue; } // F1: another create has it
+        if (block || !x) { skip(block ?? 'notUnmatched', id); continue; }
+        if (!(await d.link.claimCreate(id))) { skip('notUnmatched', id); continue; } // F1: another create has it
         let s;
         try {
           s = await students.create(actor, { firstName: x.r.firstName, lastName: x.r.lastName, gender: x.r.gender as 'male' | 'female',
             grade: x.r.grade, dataSource: 'Elvanto link' }); // never a birthday: the roster has none
-        } catch (e) { await d.link.settleCreate(id, null); if (isDbError(e)) throw e; skip('badData'); continue; }
+        } catch (e) { await d.link.settleCreate(id, null); if (isDbError(e)) throw e; skip('badData', id); continue; }
         await d.link.settleCreate(id, s.id);
         await d.link.setMatches([{ personId: id, studentId: s.id, match: 'manual' }]); // the same record a manual Match writes
         created++;
       }
       if (created) await d.newPeople?.rematch();
-      return { created, skipped };
+      return { created, skipped, skips };
     },
 
     async setMatch(actor, personId, body) {
