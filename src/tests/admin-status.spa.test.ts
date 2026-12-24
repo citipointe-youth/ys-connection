@@ -111,6 +111,32 @@ describe('the five named states (spec 2.4), as one-line rows', () => {
   });
 });
 
+describe('item 2 (25 Dec 2026): people to match', () => {
+  const needs = (matching: any, dnc = false) => rows(page({ st: { ...stOf(), matching }, attn: attnOf({ dnc }) }), 'Needs you').map((r) => [r.label, r.state, r.click]);
+  it('one row with the count, opening the tab that has people; none waiting gives no row', () => {
+    expect(needs({ none: 0, ambiguous: 0 })).toEqual([['Nothing waiting', '', '']]);
+    expect(needs({ none: 1, ambiguous: 0 })).toEqual([['1 person to match', '', "_lkGoMatch('none')"]]);
+    expect(needs({ none: 0, ambiguous: 3 })).toEqual([['3 people to match', '', "_lkGoMatch('ambiguous')"]]);
+    expect(needs({ none: 2, ambiguous: 3 })).toEqual([['5 people to match', '', "_lkGoMatch('none')"]]);
+  });
+  it('never both rows: the Do not contact words move onto the count; an old server keeps the old row', () => {
+    expect(needs({ none: 2, ambiguous: 0 }, true)).toEqual([['2 people to match', 'Do not contact not fully on', "_lkGoMatch('none')"]]);
+    expect(needs({ none: 0, ambiguous: 0 }, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
+    expect(needs(undefined, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
+  });
+  it('_lkGoMatch opens Matching on that tab and scrolls to it', () => {
+    vi.useFakeTimers();
+    const E = { went: [] as string[], scrolled: 0 };
+    (globalThis as any).__gm = E;
+    const f = loadFns(['_lkGoMatch'], `var LINK = { adm: null }; function _lkAdmFresh() { return { mf: 'none', roster: null }; }
+      function go(p) { globalThis.__gm.went.push(p); }
+      var document = { getElementById: (id) => (id === 'lk-adm-match' ? { scrollIntoView: () => { globalThis.__gm.scrolled++; } } : null) };`, ['_lkGoMatch', 'LINK']);
+    f._lkGoMatch('ambiguous');
+    vi.runAllTimers(); vi.useRealTimers();
+    expect([E.went, E.scrolled, f.LINK.adm.mf]).toEqual([['link-admin'], 1, 'ambiguous']);
+  });
+});
+
 describe('Needs you: no repeats', () => {
   it('console-*, ignored and later errors are not Needs you rows; unclear and unsent-form errors fold into their own rows', () => {
     const errs = [err({ id: 'a', code: 'console-friday-failed' }), err({ id: 'b', ignored: true }), err({ id: 'c', tier: 'later' }),
@@ -252,12 +278,10 @@ describe('Y25: students with no grade or gender', () => {
     expect((await load(null)).ng).toBeNull();
     expect((await load([s('Ruby', { grade: null })], null)).ng).toBeNull();
   });
-  it('the sheet: one row per student with the chips that apply, escaped', async () => {
+  it('the sheet: one row per student, a select for each thing missing, escaped', async () => {
     const { html } = await load([s('Ruby', { grade: null }), s('Jay', { gender: null }), s('<b>', { grade: null, gender: null })]);
-    const chip = (t: string) => `<span class="chip c-neutral">${t}</span>`;
-    expect(html).toContain(`<div class="li"><div class="li-body">Ruby Sample</div>${chip('No grade')}</div>`);
-    expect(html).toContain(`<div class="li"><div class="li-body">Jay Sample</div>${chip('No gender')}</div>`);
-    expect(html).toContain(`<div class="li"><div class="li-body">&lt;b&gt; Sample</div>${chip('No grade')}${chip('No gender')}</div>`);
+    const rows = html.split('<div class="li">').slice(1).map((r) => [/<div class="li-body">(.*?)<\/div>/.exec(r)![1], [...r.matchAll(/<option value="">(.*?)<\/option>/g)].map((m) => m[1])]);
+    expect(rows).toEqual([['Ruby Sample', ['No grade']], ['Jay Sample', ['No gender']], ['&lt;b&gt; Sample', ['No grade', 'No gender']]]);
   });
   it('the row: amber, opens the sheet, one and many; none or unread gives no line', () => {
     expect(rows(page({ ng: [{}] }), 'Needs you')).toEqual([{ dot: 'warn', label: '1 student has no grade or gender', state: '', click: "_awOpen('ng')" }]);

@@ -388,7 +388,7 @@ export async function buildContainer(): Promise<Container> {
   const linkSvc = makeLinkService({ link, settings, students, leaders, users, serviceSessions, serviceAttendance,
     limiter: new RateLimiter(LINK_RATE_MAX, LINK_RATE_WINDOW_MS), errorLog, intake: intakeRepo, dnc, connections, newPeople });
   let autoRunState: () => Promise<unknown> = async () => null; // late-bound like afterImport: autoRun needs intake
-  const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a) => linkSvc.status(a), errorLog,
+  const intake = makeIntakeService({ intake: intakeRepo, link, settings, attendance: serviceAttendance, roster: dnc.roster, status: (a, head) => linkSvc.status(a, head), errorLog,
     autoRunState: () => autoRunState() });
   const autoRun = makeAutoRun({ runs: autoRuns, settings, users, subs: noticePush, intake, intakeRepo, link: linkSvc, linkRepo: link, errorLog });
   autoRunState = () => autoRun.state();

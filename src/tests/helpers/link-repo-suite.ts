@@ -633,6 +633,28 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         expect(Date.now() - Date.parse(at(r, b).dncSince!)).toBeLessThan(60_000);
         expect(at(r, a).consent).toBe('contact');
       });
+      it('rev 36: mergeRoster writes a row exactly as replaceMirror does, turns only `gone` inactive and leaves mirrorState', async () => {
+        const [a, b, x, y, other, gone] = Array.from({ length: 6 }, () => randomUUID()) as [string, string, string, string, string, string];
+        const c = randomUUID();
+        const old = (p: string, q: string): LinkRosterPushRow[] => [{ ...roster(p), consent: 'contact', consentOn: '2026-03-12', category: 'Inactive' },
+          { ...roster(q, 'Jo'), consent: 'ok' }];
+        const next = (p: string, q: string): LinkRosterPushRow[] => [{ ...roster(p, 'Alexa'), consent: 'unknown', grade: 10 },
+          { ...roster(q, 'Jo'), consent: 'all', consentOn: '2026-04-01', category: 'Church Member' }];
+        const rest = [roster(other, 'Kit'), roster(gone, 'Lu')];
+        await repo.replaceMirror('roster', [...old(a, b), ...old(x, y), ...rest], { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+        await repo.replaceMirror('roster', [...next(a, b), ...old(x, y), ...rest], { takenAt: '2026-10-16T09:00:00.000Z', consoleId: c });
+        const state = await repo.mirrorState();
+        expect(await repo.mergeRoster(next(x, y), [gone])).toBe(2);
+        const rows = await repo.roster();
+        const of = (id: string) => { const { personId: _p, updatedAt: _u, dncSince, ...r } = rows.find((z) => z.personId === id)!; return { ...r, dnc: !!dncSince }; };
+        expect(of(x)).toEqual(of(a));
+        expect(of(y)).toEqual(of(b));
+        expect(of(x)).toMatchObject({ consent: 'contact', consentOn: '2026-03-12', firstName: 'Alexa', grade: 10 });
+        expect(of(y)).toMatchObject({ consent: 'all', dnc: true, category: 'Church Member' });
+        expect(of(gone)).toMatchObject({ active: false });
+        expect(of(other)).toMatchObject({ active: true });
+        expect(await repo.mirrorState()).toEqual(state);
+      });
       it('services, groups and flows replace fully; mirrorState shows each kind', async () => {
         const c = randomUUID();
         const svc = (id: string): LinkServiceRow => ({ serviceTimeId: id, serviceId: randomUUID(), name: 'Friday Night',

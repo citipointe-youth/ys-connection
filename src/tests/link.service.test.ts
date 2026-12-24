@@ -1249,7 +1249,7 @@ describe('D6 admin: matching, log', () => {
     expect(all.map((x) => x.personId).sort()).toEqual([P_BEN, P_EVE1, P_EVE2, P_TOM].sort()); // no auto, leader or other
     expect(all.some((x) => x.match === 'auto')).toBe(false);
     for (const x of all) {
-      expect(Object.keys(x).filter((k) => !['why', 'seenIn', 'create', 'noCreate'].includes(k)).sort()).toEqual(['active', 'candidates', 'grade', 'kind', 'match', 'name', 'personId', 'studentId']);
+      expect(Object.keys(x).filter((k) => !['why', 'seenIn', 'create', 'noCreate'].includes(k)).sort()).toEqual(['active', 'candidates', 'gender', 'grade', 'kind', 'match', 'name', 'personId', 'studentId']);
       for (const c of x.candidates) expect(Object.keys(c).sort()).toEqual(['dob', 'grade', 'name', 'studentId']);
     }
     expect(all.find((x) => x.personId === P_TOM)!.candidates).toEqual([]); // manual: no candidates computed
@@ -1442,13 +1442,26 @@ describe('Y6c status dncReady (admin and oversight only)', () => {
     expect((await h.svc.status(ADMIN)).dncReady).toBe(true);
     expect((await h.svc.status(OVERSIGHT)).dncReady).toBe(true);
   });
-  it('fix round: not sent while every link screen is off (a site that does not use the link yet), and no roster read', async () => {
+  it('fix round: not sent while every link screen is off (a site that does not use the link yet), and only the admin reads the roster', async () => {
     const h = await setup('off');
     const read = vi.spyOn(h.link, 'roster');
     expect(await h.svc.status(ADMIN)).not.toHaveProperty('dncReady');
-    expect(read).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1); // item 2: Needs you counts the people to match with every screen off
     const one = await setup({ flows: 'admin' });
     expect((await one.svc.status(ADMIN)).dncReady).toBe(false);
+  });
+  it('item 2: matching (admin only) counts what the Unmatched and Several possible tabs show', async () => {
+    const h = await setup();
+    const row = (n: number, o: object = {}) => ({ personId: u(n), firstName: 'Sam', lastName: `Sample${n}`, gender: 'female' as const, grade: 9, kind: 'student' as const, ...o });
+    await h.link.replaceMirror('roster', [row(901), row(902), row(903), row(904), row(905), row(906, { kind: 'leader' }), row(908)], { takenAt: '2026-10-16T08:10:00.000Z', consoleId: CONSOLE });
+    await h.link.setMatches([{ personId: u(902), studentId: null, match: 'ambiguous' }, { personId: u(903), studentId: S_BEN, match: 'manual' },
+      { personId: u(904), studentId: null, match: 'ignored' }, { personId: u(905), studentId: u(955), match: 'auto' }]);
+    const tabs = (await h.svc.rosterForMatching(ADMIN, {})).rows.filter((r) => r.kind === 'student' && (r.match === 'none' || r.match === 'ambiguous'));
+    const n = (m: string) => tabs.filter((r) => r.match === m).length;
+    expect((await h.svc.status(ADMIN)).matching).toEqual({ none: n('none'), ambiguous: 1 });
+    expect(n('none')).toBe(2);
+    expect(await h.svc.status(OVERSIGHT)).not.toHaveProperty('matching');
+    expect((await (await setup('off')).svc.status(ADMIN)).matching).toBeDefined();
   });
   it('dncFullyOn: never pushed = not on; inactive, leader and other rows do not count', () => {
     const row = (o: object) => ({ active: true, kind: 'student' as const, match: 'auto' as const, ...o });

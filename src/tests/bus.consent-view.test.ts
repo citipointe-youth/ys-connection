@@ -129,7 +129,7 @@ describe('status, check and prefill', () => {
     await t.bus.upsertConsentForms([form({ studentId: null, first: 'Nobody', last: 'Known' })]);
     const s = await t.svc.consentStatus(t.ctx('admin'));
     expect(s).toMatchObject({ year: 2026, lastChecked: '', lastNew: 0, checking: false, canCheck: true });
-    expect(s.unmatched).toEqual([{ name: 'Nobody Known', submittedAt: '2026-10-05T01:00:00.000Z' }]);
+    expect(s.unmatched).toEqual([{ name: 'Nobody Known', submittedAt: '2026-10-05T01:00:00.000Z', submissionId: expect.any(String) }]);
         expect((await t.svc.consentStatus(t.ctx('quad'))).unmatched).toBeNull();
   });
   it('prefill: app data + the latest form (any year); a quad login gets name, grade, gender only', async () => {

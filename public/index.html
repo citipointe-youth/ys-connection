@@ -1075,6 +1075,7 @@ button.npn-h{cursor:pointer}
 .lk-cf{gap:4px}.lk-cf .fc{font-size:12px;padding:6px 0;min-width:0} /* six chips fit a 375px phone */
 @media(pointer:coarse){.lk-ff .fc{min-height:44px}} /* impeccable 2026-10-24 #7: back to the I1 44px chip ruling (36px above won on order) */
 .lk-acts{display:flex;gap:8px;justify-content:flex-end}
+.ng-f{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}.ng-f .fs{width:auto;flex:none}.ng-f .lk-st{margin:0}
 .lk-late{color:#b91c1c;font-weight:700}
 .lk-dh{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:44px;font:inherit;text-align:left;cursor:pointer;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
 .lk-dt{flex:1;min-width:0;font-size:14px;font-weight:700}
@@ -1197,6 +1198,7 @@ button.rc-go{padding:0;text-align:left}
 .tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);align-items:center;cursor:pointer;font-weight:600}
 .tn-row{display:flex;gap:var(--s2);padding:var(--s1) 0 var(--s1) var(--s3);font-size:var(--f-13)}
 .tn-row>.lk-d{margin:0;color:var(--ink-3)}
+a.tn-row{color:inherit;text-decoration:none}
 /* L6 END */
 /* L5 START (shared: door grid, keyboard door strip, new-person hero and Let go bar) */
 .lk-door{display:block}
@@ -8819,7 +8821,12 @@ async function _busUnmatchedLoad() {
 }
 function _unmPaint() {
   const el = document.getElementById('bus-unm'); if (!el || !_aw.unm) return;
-  el.innerHTML = _aw.unm.length ? _aw.unm.map((u) => `<div class="tn-row">${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}</div>`).join('') : '<p class="lk-sub">None now.</p>';
+  // Item 4 (25 Dec 2026): the row opens the form in Elvanto (the console builds the same address).
+  const base = String((((S.settings || {}).ministryConfig || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
+  const txt = (u) => `${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}`;
+  el.innerHTML = _aw.unm.length ? _aw.unm.map((u) => u.submissionId && /^https:\/\//i.test(base)
+    ? `<a class="tn-row" href="${esc(base + '/admin/forms/form_submission/?id=' + encodeURIComponent(u.submissionId))}" target="_blank" rel="noopener">${txt(u)} ›</a>`
+    : `<div class="tn-row">${txt(u)}</div>`).join('') : '<p class="lk-sub">None now.</p>';
 }
 // Tonight: #tonight is the oversight page (More > Tonight); the admin gets four rows in Is it working? from _aw.tn.
 async function _tonightLoad() {
@@ -13228,7 +13235,8 @@ function _ahRows(st, now) {
   return { rows, seen, h };
 }
 // Admin health round (10 Dec 2026): the state behind Is it working?. Loaders fill it, then _awPaint() redraws #aw.
-const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null };
+// ngL = the no-grade sheet's rows as opened (a saved row stays until it is reopened); ngE = the grade/gender saves, by 'id:field'.
+const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null, ngL: null, ngE: {} };
 // Y25: students in no grade or gender group, so in no list. A failed read leaves null (no line).
 async function _ngLoad() {
   try {
@@ -13239,9 +13247,47 @@ async function _ngLoad() {
   _awPaint();
 }
 function _ngPaint() {
-  const el = document.getElementById('aw-ng'); if (!el || !_aw.ng) return;
-  const chip = (t) => `<span class="chip c-neutral">${t}</span>`;
-  el.innerHTML = _aw.ng.map(s => `<div class="li"><div class="li-body">${esc(`${s.firstName} ${s.lastName}`.trim())}</div>${s.grade == null ? chip('No grade') : ''}${s.gender ? '' : chip('No gender')}</div>`).join('');
+  const el = document.getElementById('aw-ng'), xs = _aw.ngL || _aw.ng; if (!el || !xs) return;
+  el.innerHTML = xs.map(s => `<div class="li"><div class="li-body">${esc(`${s.firstName} ${s.lastName}`.trim())}</div>${s.grade == null ? _ngField('studentId', s.id, 'grade') : ''}${s.gender ? '' : _ngField('studentId', s.id, 'gender')}</div>`).join('');
+}
+// Rev 36: one missing grade or gender, set where it shows (this sheet, and Matching). kind = studentId | personId.
+function _ngLabel(field, v) { return field === 'grade' ? _gradeWord() + ' ' + v : v === 'male' ? 'Male' : 'Female'; }
+function _ngField(kind, id, field) {
+  const key = id + ':' + field, e = (_aw.ngE || {})[key] || {};
+  const vals = field === 'grade' ? _gradeList().map(String) : ['male', 'female'];
+  const opts = `<option value="">${field === 'grade' ? 'No grade' : 'No gender'}</option>`
+    + vals.map((v) => `<option value="${v}"${e.value === v ? ' selected' : ''}>${_ngLabel(field, v)}</option>`).join('');
+  const said = e.differs ? `Elvanto has ${esc(e.differs)}. <button type="button" class="btn btn-secondary btn-sm" onclick="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},${_icJs(e.value)},true)">Replace with ${_ngLabel(field, e.value)}</button> <button type="button" class="btn btn-secondary btn-sm" onclick="_ngKeep(${_icJs(key)})">Keep Elvanto's</button>` : esc(e.s || '');
+  return `<span class="ng-f"><select class="fs" aria-label="${field === 'grade' ? _gradeWord() : 'Gender'}"${e.busy ? ' disabled' : ''} onchange="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},this.value)">${opts}</select>${said ? `<span class="lk-st grey" role="status">${said}</span>` : ''}</span>`;
+}
+function _ngDraw() {
+  _ngPaint();
+  if (typeof LINK !== 'undefined' && LINK.adm) _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+}
+function _ngKeep(key) { _aw.ngE[key] = { s: "Kept Elvanto's." }; _ngDraw(); }
+// Saves on change: the YS student first (the server does it), then the Elvanto profile. replace = over the value Elvanto named.
+async function _ngSet(kind, id, field, value, replace) {
+  const key = id + ':' + field, E = _aw.ngE, was = E[key] || {};
+  if (!value || was.busy) return;
+  const seen = replace ? was.differs : null, e = E[key] = { value, s: 'Saving', busy: true };
+  const done = (s, o) => { Object.assign(e, { s, busy: false }, o); _ngDraw(); };
+  _ngDraw();
+  let r;
+  try { r = await API.post('/link/admin/profile', { [kind]: id, field, value, ...(seen ? { seen } : {}) }); }
+  catch (x) { return done(x.message || 'Could not save.'); }
+  const ys = r.ys ? 'Saved in YS. ' : '';
+  if (r.ys) { Cache.del('/students'); _ngLoad(); }
+  if (r.elvanto !== 'queued') return done(ys + { notLinked: 'Not linked to Elvanto, so not sent.', off: 'The Elvanto link is off, so not sent.', needsUpdate: 'Not sent: the church PC needs an update.' }[r.elvanto]);
+  e.s = ys + 'Sending to Elvanto.'; _ngDraw();
+  const a = await _lkActPoll(r.id, () => _aw.ngE === E && E[key] === e, () => {});
+  if (!a) { e.busy = false; return _ngDraw(); }
+  if (a.status === 'sent') done(r.ys ? 'Saved in YS and Elvanto.' : 'Saved in Elvanto.');
+  else if (a.status === 'refused' && a.reason === 'value-differs') done('', { differs: a.detail || 'another value' });
+  else if (a.status === 'refused') done(ys + 'Not saved in Elvanto: ' + (a.detail || 'try again.'));
+  else done(a.status === 'unclear' ? 'Not sure it saved in Elvanto. Check it there.' : '');
+  // The church PC read the profile back: show what Elvanto holds now.
+  Cache.del('/students'); _ngLoad();
+  if (typeof LINK !== 'undefined' && LINK.adm) await _lkAdmLoadRoster();
 }
 function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
 function _awModel() {
@@ -13278,7 +13324,10 @@ function _awHtml(m) {
   if (a && a.needsYou && m.intake) N.push(['warn', a.needsYou === 1 ? 'Family waiting' : 'Families waiting', String(a.needsYou), "_ikOpenNeed();go('link-intake')"]);
   if (a && a.unclear) N.push(['warn', 'Saves to check in Elvanto', String(a.unclear), "_awOpen('pc')"]);
   if (a && a.waiting) N.push(['warn', 'First-timers not in Elvanto', String(a.waiting), "_awOpen('pc')"]);
-  if (a && a.dnc) N.push(['warn', 'Do not contact not fully on', 'Finish Matching', "go('link-admin')"]);
+  // Item 2 (25 Dec 2026): the count carries the Do not contact words; an old server or a never-pushed roster keeps that row.
+  const mt = m.st && m.st.matching, nm = mt ? mt.none + mt.ambiguous : 0;
+  if (nm) N.push(['warn', nm === 1 ? '1 person to match' : nm + ' people to match', a && a.dnc ? 'Do not contact not fully on' : '', `_lkGoMatch('${mt.none ? 'none' : 'ambiguous'}')`]);
+  else if (a && a.dnc) N.push(['warn', 'Do not contact not fully on', 'Finish Matching', "go('link-admin')"]);
   // Health: the console's report, then System check. A problem row opens its fix.
   const H = m.st ? _ahRows(m.st, m.now) : null, hs = [];
   if (H) H.rows.forEach((r) => hs.push(row(r.s, r.label, r.short, r.label === 'Church PC' ? "_awOpen('pc')" : r.s === 'bad' || r.s === 'warn' ? `_awOpen('log','${r.label}')` : '')));
@@ -13318,7 +13367,7 @@ function _awOpen(k, arg) {
   if (k === 'log') { _elPaint(); try { localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {} } else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
   else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends
   else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true));
-  else if (k === 'ng') _ngPaint();
+  else if (k === 'ng') { _aw.ngL = _aw.ng; _aw.ngE = {}; _ngPaint(); }
   else _awTnPaint();
 }
 // The Tonight sheet is the oversight page's list: kinds with problems open.
@@ -15963,6 +16012,13 @@ function _lkAdmFresh() {
   return { acts: null, aErr: null, roster: null, toLink: [], lkTick: {}, rErr: null, mf: 'none',
     from: null, to: null, login: '', event: '', log: null, lErr: null };
 }
+// Needs you > people to match: the link admin page on that Matching tab (renderLinkAdmin keeps LINK.adm).
+function _lkGoMatch(f) {
+  if (!LINK.adm) LINK.adm = _lkAdmFresh();
+  LINK.adm.mf = f;
+  go('link-admin');
+  setTimeout(() => { const el = document.getElementById('lk-adm-match'); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
+}
 // The latest youth night (structure.serviceDayOfWeek; Brisbane Friday) on or before the given day (location date).
 function _lkLastFriday(ymd) {
   const t = Date.parse(String(ymd || '') + 'T00:00:00Z');
@@ -15977,7 +16033,7 @@ function _lkEvents() {
     checkIn: 'Check-in', checkOut: 'Check-out', addGroupMember: 'Add to lifegroup', removeGroupMember: 'Remove from lifegroup',
     removeFromFlowStep: 'Remove from flow step' };
   ['firstTimerCheckIn', 'submitReport', 'editReport', 'completeStep', 'intakeAnswer', 'intakeSave', 'intakeText',
-    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'unclearMark', 'consentChoice', 'phoneEdit'].forEach((k) => { ev[k] = _lkVerb(k); });
+    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'unclearMark', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet'].forEach((k) => { ev[k] = _lkVerb(k); });
   return ev;
 }
 // "Cody -> Sam (iPhone · Safari)": the arrow is the SVG icon; every value escaped.
@@ -16016,7 +16072,7 @@ async function _lkLogExport() {
 function _lkVerb(t) {
   return { checkIn: 'Check in', checkOut: 'Check out', firstTimerCheckIn: 'First-timer check-in', submitReport: 'Lifegroup report',
     editReport: 'Report edit', completeStep: 'Flow step', intakeAnswer: 'Intake answer', intakeSave: 'Intake save', intakeText: 'Intake text',
-    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link', consentApprove: 'Consent approve', unclearMark: 'Unclear mark', consentChoice: 'Consent choice', phoneEdit: 'Phone edit' }[t] || t;
+    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link', consentApprove: 'Consent approve', unclearMark: 'Unclear mark', consentChoice: 'Consent choice', phoneEdit: 'Phone edit', rosterRefresh: 'Matching refresh', profileSet: 'Grade or gender' }[t] || t;
 }
 // APP-63: words for the admin page, never raw codes (an unknown code still shows as itself).
 function _lkWord(kind, v) {
@@ -16109,7 +16165,65 @@ async function _lkLinkAll() {
   A.linking = false;
   toast(`Linked ${ok}.` + (ok < n ? ` ${n - ok} not linked: ${err}` : ''));
   Cache.del('/students');
+  _lkStatusLoad();
   await _lkAdmLoadRoster();
+}
+// Rev 36: one claimed row's answer, asked every 3 s for about 3 minutes (as _pePoll). null = no answer yet, or the screen went away.
+async function _lkActPoll(id, here, waiting) {
+  for (let n = 0; n < 60; n++) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    if (!S.user || !here()) return null;
+    let a = null;
+    try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(id), true)) || [])[0] || null; } catch (e) { a = null; }
+    if (!S.user || !here()) return null;
+    if (!a) continue;
+    if (a.status !== 'pending' && a.status !== 'claimed') return a;
+    waiting(a);
+  }
+  return null;
+}
+function _lkRfWait(a) {
+  const c = (LINK.status && LINK.status.console) || {};
+  if (a.status === 'claimed') return 'Reading Elvanto';
+  if (a.reason === 'console-busy' || c.inWindow) return 'Waiting: the church PC is busy with the service';
+  return c.online === false ? 'Waiting: church PC offline since ' + _lkDayTime(c.lastSeenAt) : 'Waiting for the church PC';
+}
+// Matching's Refresh: the church PC reads these people from Elvanto now (read only), 25 to a request, one request after another.
+async function _lkAdmRefresh(ids) {
+  const A = LINK.adm; A.rf = A.rf || {};
+  ids = (ids || []).filter((id) => !(A.rf[id] && A.rf[id].busy));
+  if (!ids.length) return;
+  const say = (xs, s, busy) => { xs.forEach((id) => { A.rf[id] = { s, busy }; }); _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); };
+  const find = (id) => (A.roster || []).find((r) => r.personId === id);
+  const tab = A.mf; // the tab they were on when tapped
+  A.rfNote = '';
+  say(ids, 'Waiting for the church PC', true);
+  let done = 0, left = 0;
+  for (let i = 0; i < ids.length; i += 25) {
+    const part = ids.slice(i, i + 25), rest = ids.slice(i), was = part.map((id) => JSON.stringify(find(id)));
+    let a;
+    try {
+      const { id } = await API.post('/link/admin/roster/refresh', { personIds: part });
+      a = await _lkActPoll(id, () => LINK.adm === A, (x) => say(part, _lkRfWait(x), true));
+    } catch (e) { say(rest, e.code === 'LINK_UNAVAILABLE' ? 'The church PC needs an update.' : e.message || 'Could not ask.', false); return; }
+    if (!S.user || LINK.adm !== A) return;
+    if (!a) { rest.forEach((id) => { A.rf[id].busy = false; }); _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); return; } // the last waiting words stay
+    await _lkAdmLoadRoster();
+    Cache.del('/students');
+    _lkStatusLoad(); // Needs you's count
+    if (a.status === 'sent') {
+      const at = 'Updated ' + _lkTime(new Date().toISOString());
+      part.forEach((id, k) => { A.rf[id] = { s: JSON.stringify(find(id)) === was[k] ? 'No change' : at, busy: false }; });
+      done += part.length;
+      left += part.filter((id) => tab !== 'manual' && (!find(id) || find(id).match !== tab)).length;
+      A.rfNote = left ? `${done} updated, ${left} paired or gone` : '';
+      _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+    } else {
+      say(part, a.reason === 'too-old' ? 'Not read in time. Refresh again.'
+        : a.reason === 'console-cannot-read' ? (part.length === 1 ? "Couldn't be read from Elvanto. Try again." : "Some couldn't be read. Refresh again.")
+          : "Didn't finish. Refresh again.", false);
+    }
+  }
 }
 // Matching: Unmatched / Several possible / Set by hand. Elvanto person in bold; YS candidates with grade and birth date.
 function _lkAdmMatchHtml() {
@@ -16120,7 +16234,7 @@ function _lkAdmMatchHtml() {
   const WHY1 = { later: 'Same name in YS. It pairs by itself at the next update, or tap Match.',
     gender: 'Same name in YS, but the genders differ. Check the gender, then Match.',
     held: 'Same name in YS, already matched to another Elvanto profile (likely a duplicate).' };
-  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: 'No gender in Elvanto. Set it there.', badData: 'No grade or name in Elvanto. Set it there, or use Match.' };
+  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: 'No gender in Elvanto. Set it here.', badData: 'No grade or name in Elvanto. Set the grade here, or use Match.' };
   // C8: Several possible shows ONE fact that tells the candidates apart (day and month when those differ, else grade; never the year),
   // and the Elvanto profile link, built as _ncMarkHtml builds it (admin only screen).
   const mc = ((S.settings && S.settings.ministryConfig) || {}), base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
@@ -16136,13 +16250,18 @@ function _lkAdmMatchHtml() {
     // L3 r2: not in YS Students, but Flows / Lifegroups show them (Elvanto's data), so they look like they are in YS.
     const seen1 = (r.seenIn || []).map((x) => (x === 'flow' ? 'Flows' : 'Lifegroups')).join(' and ');
     const cs = r.candidates || [];
+    const rf = (A.rf || {})[r.personId];
+    // Rev 36: set what Elvanto lacks, here; a field just saved keeps its line.
+    const sets = f === 'manual' ? '' : ['grade', 'gender'].filter((k) => (k === 'grade' ? r.grade == null : !r.gender) || ((typeof _aw !== 'undefined' && _aw.ngE) || {})[r.personId + ':' + k])
+      .map((k) => _ngField('personId', r.personId, k)).join('');
     const cands = f === 'manual' ? '' : cs.map((c) => `<div class="lk-kv lk-cand"><span>In YS: ${esc(c.name)} · ${f === 'ambiguous' ? esc(fact(cs, c)) : esc(yr(c.grade)) + ' · ' + (c.dob ? 'born ' + esc(c.dob) : 'no birth date')}${c.made ? ' · made for them before' : ''}</span>
       <button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','${esc(c.studentId)}')">Match</button></div>`).join('');
     const acts = f === 'manual' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','')">${r.match === 'ignored' ? 'Undo' : 'Clear'}</button>`
       : (f === 'none' && r.create ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmCreate('${pid}')"${A.creating ? ' disabled' : ''}>Create</button>` : '')
         + `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmIgnore('${pid}')">Not in YS</button>`;
+    const again = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(['${pid}'])"${rf && rf.busy ? ' disabled' : ''}>Refresh</button>`;
     return `<div class="lk-log-row"><div class="lk-log-top"><b>Elvanto: ${esc(r.name)}</b><span class="lk-d">${esc(yr(r.grade))}${r.match === 'ignored' ? ' · Not in YS' : ''}${r.active === false ? ' · No longer in Elvanto' : ''}</span></div>
-      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}<div class="lk-acts">${acts}${prof}</div></div>`;
+      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}${rf ? `<div class="lk-st ${rf.busy ? 'wait' : 'grey'}" role="status">${esc(rf.s)}</div>` : ''}${sets ? `<div class="lk-acts">${sets}</div>` : ''}<div class="lk-acts">${again}${acts}${prof}</div></div>`;
   };
   // Round 2026-10-21 (L3): same names pair up by themselves (autoMatch), so say why someone is still listed. YS students
   // come mostly from attendance imports, so a new youth is usually in Elvanto (and in this list) before they are in YS.
@@ -16151,11 +16270,12 @@ function _lkAdmMatchHtml() {
   // L3 r3: Create all = a YS student for each Unmatched row the server marked `create` (nothing to pair with).
   const nNew = f === 'none' && A.roster ? A.roster.filter((r) => r.kind === 'student' && r.match === 'none' && r.create).length : 0;
   let body;
+  const shown = [];
   if (A.rErr) body = `<p class="lk-sub">${esc(A.rErr)}</p>`;
   else if (!A.roster) body = progBar('Loading');
   else {
     const xs = A.roster.filter((r) => r.kind === 'student' && (f === 'manual' ? r.match === 'manual' || r.match === 'ignored' : r.match === f));
-    const list = (ys) => ys.slice(0, 60).map(row).join('') + (ys.length > 60 ? `<p class="lk-hint">Showing 60 of ${ys.length}.</p>` : '');
+    const list = (ys) => (shown.push(...ys.slice(0, 60)), ys.slice(0, 60).map(row).join('')) + (ys.length > 60 ? `<p class="lk-hint">Showing 60 of ${ys.length}.</p>` : '');
     if (!xs.length) body = '<p class="lk-sub">Nobody here.</p>';
     else if (f !== 'manual') body = list(xs);
     else {
@@ -16163,7 +16283,9 @@ function _lkAdmMatchHtml() {
       body = (hand.length ? `<div class="lk-sec">Matched by hand</div>${list(hand)}` : '') + (out.length ? `<div class="lk-sec">Marked Not in YS</div>${list(out)}` : '');
     }
   }
-  return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}</div>${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
+  A.rfShown = shown.slice(0, 60).map((r) => r.personId);
+  const all = A.rfShown.length ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(LINK.adm.rfShown)">Refresh all (${A.rfShown.length})</button>` : '';
+  return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}${all}</div>${A.rfNote ? `<p class="lk-sub" role="status">${esc(A.rfNote)}</p>` : ''}${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
 }
 function _lkAdmLogListHtml() {
   const A = LINK.adm;
@@ -16274,10 +16396,11 @@ async function _lkAdmLoadRoster() {
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
   _npUnmatchedLoad(); // L5 G1-7: the new people to link, under Matching
 }
-function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
+function _lkAdmFilter(f) { LINK.adm.mf = f; LINK.adm.rfNote = ''; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
 async function _lkAdmSet(personId, body) {
   try { await API.post('/link/admin/roster/' + encodeURIComponent(personId), body); }
   catch (e) { toastErr(e.message || 'Could not save.'); return; }
+  _lkStatusLoad(); // Needs you's count
   await _lkAdmLoadRoster();
 }
 function _lkAdmMatch(personId, studentId) { return _lkAdmSet(personId, { studentId: studentId || null }); }
@@ -16319,6 +16442,7 @@ async function _lkAdmCreate(personId) {
   const left = n - created - Object.values(skipped).reduce((t, x) => t + x, 0);
   toast([`Created and linked ${created}${created < n ? ' of ' + n : ''}.`, _lkSkipText(skips, skipped), err && `${left} not finished: ${err}`].filter(Boolean).join(' '), skips.length ? { dur: 8000 } : undefined); // names and reasons: time to read them
   if (typeof Cache !== 'undefined') Cache.del('/students');
+  _lkStatusLoad();
   await _lkAdmLoadRoster();
 }
 async function _lkAdmLoadLog() {

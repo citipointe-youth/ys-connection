@@ -27,9 +27,9 @@ import {
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
-import { contactState, dncFullyOn, phonesVisible, type Dnc } from './dnc';
+import { contactState, dncFullyOn, phonesVisible, toMatch, type Dnc } from './dnc';
 import { makeStudentService } from './student.service';
-import { gradeRange, hiddenStepsOf } from '../core/ministry-config';
+import { assertGradesInRange, gradeRange, hiddenStepsOf } from '../core/ministry-config';
 import { LINK_FEATURES } from '../core/module-tree';
 import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
@@ -122,6 +122,8 @@ export interface LinkStatus {
   consoleLinkRev: number | null; appLinkRev: number;
   /** Y6c (admin/oversight only): false = DNC is not fully on yet (roster never pushed, or active students unmatched). */
   dncReady?: boolean;
+  /** Item 2 (25 Dec 2026, admin only): the people under Matching's Unmatched and Several possible tabs. */
+  matching?: { none: number; ambiguous: number };
   /** L6 HC-Q6 (admin/oversight only): the next service start in the services mirror, for "Check-in opens Fri 6:00 pm". */
   nextServiceAt?: string | null;
   /** Rev 32 (admin only): the newest console's health report (null = none yet, or its linkRev < 32) and its version tag. */
@@ -191,7 +193,7 @@ export interface MatchCandidate { studentId: string; name: string; grade: number
   /** The YS student Create made for this very person before (any name): only Match can bring them back together. */
   made?: true }
 /** A roster row the admin may need to act on (APP-40: no unused fields, so fewer minors' details on the wire). */
-export interface MatchRow { personId: string; name: string; grade: number | null; kind: LinkRosterRow['kind'];
+export interface MatchRow { personId: string; name: string; grade: number | null; gender: LinkRosterRow['gender']; kind: LinkRosterRow['kind'];
   active: boolean; studentId: string | null; match: Match; candidates: MatchCandidate[];
   /** L3 (2026-10-21), `none` rows only: a same-name YS student exists. later = free and the gender fits (pairs at the next
    *  roster push or import); gender = genderFits refuses every free one; held = another roster row holds it. */
@@ -214,7 +216,8 @@ export interface GroupMembersView { groupId: string; canEdit: boolean; members: 
 export interface YouthRow { personId: string; name: string; grade: number | null; gender: 'male' | 'female' | null }
 
 export interface LinkService {
-  status(actor: Actor): Promise<LinkStatus>;
+  /** `head`: the console fields only (a list's header), so nothing counts the roster. */
+  status(actor: Actor, head?: boolean): Promise<LinkStatus>;
   checkin(actor: Actor, serviceTimeId?: string): Promise<CheckinView>;
   listActions(actor: Actor, q: unknown): Promise<ActionListRow[]>;
   /** `auto` = the server's own Auto run (never from a request): its Complete needs no "I am" and is signed Auto-record. */
@@ -237,6 +240,10 @@ export interface LinkService {
   resolveUnclear(actor: Actor, id: string, body: unknown): Promise<{ ok: true; status: 'sent' | 'refused'; marked?: true }>;
   /** L7 (rev 15): ask the console to re-check an unclear row in Elvanto (read only). The open re-check's id if one is queued. */
   recheckUnclear(actor: Actor, id: string): Promise<{ id: string }>;
+  /** Rev 36: Matching's "Refresh from Elvanto": the console reads these roster people again now. */
+  refreshRoster(actor: Actor, body: unknown): Promise<{ id: string }>;
+  /** Rev 36: the admin sets a grade or gender: saved on the YS student, and sent to the Elvanto profile when linked. */
+  setProfile(actor: Actor, body: unknown): Promise<{ ys: boolean; elvanto: 'queued' | 'notLinked' | 'off' | 'needsUpdate'; id?: string }>;
   /** L7: what one re-check found, in plain words (admin only). */
   recheckState(actor: Actor, id: string): Promise<RecheckView>;
   log(actor: Actor, q: unknown): Promise<{ rows: LinkLogRow[] }>;
@@ -412,6 +419,10 @@ interface Who { id: string | null; name: string | null }
 
 // ---------------------------------------------------------------- service
 
+/** Rev 36: the two admin types go only to a console that has said linkRev >= 36 and lists the type live. */
+const takesRev36 = (con: ConsoleRow | null | undefined, type: 'rosterRefresh' | 'profileSet'): boolean =>
+  !!con && (con.linkRev ?? 1) >= 36 && (con.capabilities[type] ?? 'off') !== 'off';
+
 export function makeLinkService(d: LinkServiceDeps): LinkService {
   const clock = d.now ?? (() => new Date());
 
@@ -476,7 +487,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           : r.gender !== 'male' && r.gender !== 'female' ? 'noGender' // operator ruling: never created as 'other'
           : !r.firstName.trim() || !r.lastName.trim() || r.grade == null || !grades.has(r.grade) ? 'badData' : null;
         const noCreate = block === 'noGender' || block === 'badData' || block === 'alreadyMade' ? block : undefined;
-        const row: MatchRow = { personId: r.personId, name: fullName(r), grade: r.grade, kind: r.kind, active: r.active,
+        const row: MatchRow = { personId: r.personId, name: fullName(r), grade: r.grade, gender: r.gender, kind: r.kind, active: r.active,
           studentId: r.studentId, match: r.match, candidates, ...(why ? { why } : {}), ...(seenIn ? { seenIn } : {}),
           ...(block === null ? { create: true as const } : {}), ...(noCreate ? { noCreate } : {}) };
         return { r, row, block };
@@ -734,6 +745,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // Rev 6: the Consents screen's two types = intake's gate; removeFromFlowStep = the flows screen + admin/oversight.
     if (it.type === 'recheck') throw new BadRequestError('Use Check again in Admin > Elvanto link.'); // L7: admin route only
     if (it.type === 'unclearMark') throw new BadRequestError("Use It's in Elvanto or Not in Elvanto: send again, in Admin > Elvanto link."); // rev 27: the server queues it (resolveUnclear), never a phone
+    if (it.type === 'rosterRefresh' || it.type === 'profileSet') throw new BadRequestError('Use Matching in Admin > Elvanto link.'); // rev 36: admin routes only
     const intake = isIntakeType(it.type);
     const consentType = isConsentType(it.type);
     if (intake) intakeGate(c.actor, c.settings);
@@ -1198,13 +1210,14 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   const dev = (x: Partial<Device> | undefined): Device => ({ id: x?.id ?? null, label: x?.label ?? null });
 
   return {
-    async status(actor) {
+    async status(actor, head) {
       const settings = await gate(actor, 'any');
       const t = clock().getTime();
       // Y6c: the DNC state is for admin/oversight only, and only once a link screen is on (one roster read, in parallel).
       const mods = settings.ministryConfig.modules;
-      const boss = isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
-      const [consoles, mirrors, roster0, services] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null,
+      const boss = !head && isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
+      const admin = !head && actor.role === 'admin'; // the admin's Needs you counts people to match with every screen off too
+      const [consoles, mirrors, roster0, services] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss || admin ? d.link.roster() : null,
         boss ? d.link.services() : null]);
       // L1: quad oversight's DNC state counts its own quad's roster rows only.
       const roster = roster0 && !seesAll(actor) ? roster0.filter((r) => personVisible(actor, r, settings.ministryConfig.structure)) : roster0;
@@ -1220,8 +1233,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return [k, { takenAt: at, ageSeconds: at ? Math.round((t - Date.parse(at)) / 1000) : null }];
       })) as LinkStatus['mirrors'];
       return { console, mirrors: m, consoleLinkRev: n?.linkRev ?? null, appLinkRev: LINK_REV,
-        ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
-        ...(actor.role === 'admin' ? { health: liveHealth(n), consoleVersion: n?.consoleVersion ?? null, staleLists: staleLists(mirrors, mods, n, new Date(t)) } : {}),
+        ...(boss && roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
+        ...(admin && roster ? { matching: { none: roster.filter((r) => toMatch(r) && r.match === 'none').length,
+          ambiguous: roster.filter((r) => toMatch(r) && r.match === 'ambiguous').length } } : {}),
+        ...(admin ? { health: liveHealth(n), consoleVersion: n?.consoleVersion ?? null, staleLists: staleLists(mirrors, mods, n, new Date(t)) } : {}),
         ...(services ? { nextServiceAt: services.reduce<string | null>((a, s) => (Date.parse(s.startsAt) >= t && (!a || Date.parse(s.startsAt) < Date.parse(a)) ? s.startsAt : a), null) } : {}) };
     },
 
@@ -1299,7 +1314,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         for (const r of rows) if (r.status === 'unclear' || r.type === 'firstTimerCheckIn') names.set(r.id, (await targetOf(c, r)).name);
       }
       const doorLogin = isDoor(actor); // CI-7: tonight's rows only, and no names of who did what
-      return rows.filter((r) => r.type !== 'recheck' && (!doorLogin || r.serviceDate === c.today)).map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
+      // Rev 36: a refresh that lost its lease wrote nothing, so it never asks "It's in Elvanto?" (the ids read still shows it).
+      return rows.filter((r) => r.type !== 'recheck' && !(f.status === 'unclear' && r.type === 'rosterRefresh') && (!doorLogin || r.serviceDate === c.today)).map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
         ...(c.admin ? { detail: r.detail } : {}), createdAt: r.createdAt, resultAt: r.resultAt,
         ...(doorLogin ? {} : { leaderName: r.leaderName, login: logins.get(r.createdBy) ?? '' }), hasNote: r.hasNote === true, ...(names.has(r.id) ? { name: names.get(r.id) } : {}),
         ...(r.status === 'sent' && r.detail === NOTE_FAILED_DETAIL ? { note: 'failed' as const } : {}),
@@ -1812,6 +1828,57 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'action', targetId: id,
         targetName: null, outboxId: id, outcome: b.data.landed ? 'sent' : 'refused:not-landed' })]);
       return { ok: true, status, ...(marked ? { marked: true as const } : {}) };
+    },
+
+    async setProfile(actor, body) {
+      // Not gate(): with the link off the YS student still saves.
+      const settings = await d.settings.getSettings();
+      if (!can(actor, 'link:admin')) throw new ForbiddenError('Only the admin can do this.');
+      const parsed = z.object({ studentId: z.string().min(1).max(100).optional(), personId: Uuid.optional(),
+        field: z.enum(['grade', 'gender']), value: z.string(), seen: z.string().min(1).max(40).nullable().optional() }).strict().safeParse(body);
+      const b = parsed.success ? parsed.data : null;
+      if (!b || !b.studentId === !b.personId || !(b.field === 'grade' ? /^([6-9]|1[0-2])$/ : /^(male|female)$/).test(b.value)) throw new BadRequestError('Choose a grade or a gender.');
+      const roster = await d.link.roster();
+      const person = b.personId ? roster.find((r) => r.personId === b.personId) : roster.find((r) => r.active && r.studentId === b.studentId);
+      if (b.personId && !person) throw new BadRequestError('That person is not on the Elvanto list.');
+      const studentId = b.studentId ?? (person && (person.match === 'auto' || person.match === 'manual') ? person.studentId : null);
+      if (b.field === 'grade') assertGradesInRange(settings.ministryConfig.structure, [Number(b.value)]);
+      const m = settings.ministryConfig.modules, c = context(actor, settings);
+      const con = person ? newest(await c.consoles()) : null;
+      const no = !person ? 'notLinked' as const : m.liveLink === false || LINK_FEATURES.every((f) => m[f] === 'off') ? 'off' as const
+        : !takesRev36(con, 'profileSet') ? 'needsUpdate' as const : null;
+      if (!studentId && no) {
+        throw new ConflictError(no === 'off' ? 'The Elvanto link is off, so nothing was saved.' : 'The church PC needs an update, so nothing was saved.');
+      }
+      const payload = no || !person ? null : { personId: person.personId, field: b.field, value: b.value, seen: b.seen ?? null };
+      const key = payload ? dedupeKey('profileSet', payload) : null;
+      const open = key ? (await d.link.listActions({ types: ['profileSet'], statuses: OPEN })).filter((r) => r.dedupeKey === key) : [];
+      // Before anything is saved: never report a row already on its way as this value being saved.
+      if (open.some((r) => r.status === 'claimed')) throw new ConflictError('Still sending the last change.');
+      if (studentId) {
+        await makeStudentService(d.students, d.settings).update(actor, studentId, b.field === 'grade' ? { grade: Number(b.value) } : { gender: b.value as 'male' | 'female' });
+      }
+      if (!payload) return { ys: !!studentId, elvanto: no! };
+      for (const u of open.filter((r) => r.status === 'unclear')) await settleUnclear(c, u, false);
+      const id = randomUUID();
+      await d.link.insertAction({ id, type: 'profileSet', payload, note: null, dedupeKey: key!, serviceDate: c.today,
+        studentId: studentId ?? null, personId: payload.personId, createdBy: actor.id, leaderId: null, leaderName: actor.displayName,
+        supersede: { type: 'profileSet', dedupeKey: key! } });
+      return { ys: !!studentId, elvanto: 'queued', id };
+    },
+
+    async refreshRoster(actor, body) {
+      const c = context(actor, await gate(actor, 'admin'));
+      const b = z.object({ personIds: z.array(Uuid).min(1).max(25) }).strict().safeParse(body);
+      if (!b.success) throw new BadRequestError('Choose 1 to 25 people.');
+      const known = new Set((await c.roster()).map((r) => r.personId));
+      if (!b.data.personIds.every((id) => known.has(id))) throw new BadRequestError('Someone there is not on the Elvanto list.');
+      const con = newest(await c.consoles());
+      if (!takesRev36(con, 'rosterRefresh')) throw new LinkUnavailable();
+      const id = randomUUID(), payload = { ref: id, personIds: b.data.personIds };
+      await d.link.insertAction({ id, type: 'rosterRefresh', payload, note: null, dedupeKey: dedupeKey('rosterRefresh', payload),
+        serviceDate: c.today, studentId: null, personId: null, createdBy: actor.id, leaderId: null, leaderName: actor.displayName });
+      return { id };
     },
 
     /** L7 (rev 15): Check again. The row must be unclear and of a type the console can re-check; the newest console must list

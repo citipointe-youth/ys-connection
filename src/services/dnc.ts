@@ -15,8 +15,9 @@ import type { Consent, LinkRosterRow } from '../core/link-types';
 
 // Y6c: the DNC flag above only reaches a student through a matched roster row, so DNC is fully on once the roster was
 // pushed and no active roster student is still unmatched (none / ambiguous). Not in YS (ignored) is a decision, not a gap.
+export const toMatch = (r: Pick<LinkRosterRow, 'active' | 'kind' | 'match'>) => r.active && r.kind === 'student' && (r.match === 'none' || r.match === 'ambiguous');
 export function dncFullyOn(rosterPushed: boolean, rows: Pick<LinkRosterRow, 'active' | 'kind' | 'match'>[]): boolean {
-  return rosterPushed && !rows.some((r) => r.active && r.kind === 'student' && (r.match === 'none' || r.match === 'ambiguous'));
+  return rosterPushed && !rows.some(toMatch);
 }
 
 // L2 (design 1.1): one contact state per student, derived at read time, never stored. Precedence dnc > ok > assumed > waiting > unmarked.

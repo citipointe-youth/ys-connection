@@ -23,7 +23,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
   '_lkFfHtml', '_lkFmGet', '_lkFmPick', '_lkFgGet', '_lkFgAll', '_lkFgOn', '_lkFgPick', '_lkFgHtml', '_lkNeedsHtml', '_lkNeedsReason', '_lkFfPick', '_lkFqGet', '_lkFqSet', '_lkFqHit', '_lkFlowShown', '_lkFlowBucket', '_lkTickable', '_lkSelIds', '_lkSel', '_lkSelAll', '_lkSelClear', '_lkFlowsDraw',
   '_lkBulkOpen', '_lkBulkSend', '_lkRemoveHtml', '_lkRemoveAsk', '_lkRemoveBack', '_lkRemoveSend', '_lkStepBtns', 'dncChip', 'dncBanner',
-  '_structure', '_gradeWord', 'gradeBands', '_juniorMin', '_ikModuleOn'];
+  '_structure', '_gradeWord', 'gradeBands', '_juniorMin', '_ikModuleOn', '_ngField', '_ngLabel', '_gradeList', '_icJs'];
 
 const SVC = { serviceTimeId: '11111111-1111-4111-8111-111111111111', serviceId: '22222222-2222-4222-8222-222222222222',
   name: 'Youth', startsAt: '2026-10-16T08:30:00.000Z', ymd: '2026-10-16' };
@@ -84,7 +84,7 @@ function makeEnv(e: Partial<Env> = {}) {
   const post = env.post ?? (() => Promise.resolve({ results: [] }));
   const answers: any[] = [];
   const fns = new Function('__ls', '__post', '__calls', '__answers',
-    `function _npTonightHtml() { return ""; } function _npNightDraw() {} function _npOdReplaces() { return false; } function _npUnmatchedLoad() {} function _lkAdmLoadDecl() {} function _ahStatusHtml() { return ""; } function _awPaint() {} function _attnMine() { return {}; } /* rev 32: the Is it working? panel is tested in admin-status.spa.test.ts */ /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
+    `function _npTonightHtml() { return ""; } function _npNightDraw() {} function _npOdReplaces() { return false; } function _npUnmatchedLoad() {} var _aw = { ngE: {} }; function _lkAdmLoadDecl() {} function _ahStatusHtml() { return ""; } function _awPaint() {} function _attnMine() { return {}; } /* rev 32: the Is it working? panel is tested in admin-status.spa.test.ts */ /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
   )(ls, (p: string, b: any, ms?: number) => { calls.posts.push({ p, b, ms }); return post(p, b, ms); }, calls, answers);
   return { fns, calls, env, answers, get: () => fns.__get() as { S: any; LINK: any } };
 }
@@ -2442,8 +2442,8 @@ describe('F4.2 admin page', () => {
       { personId: P(531), name: 'No Grade', grade: null, kind: 'student', match: 'none', studentId: null, candidates: [], noCreate: 'badData' },
     ];
     const out = strip(h.fns._lkAdmMatchHtml());
-    expect(out).toContain('No gender in Elvanto. Set it there.');
-    expect(out).toContain('No grade or name in Elvanto. Set it there, or use Match.');
+    expect(out).toContain('No gender in Elvanto. Set it here.');
+    expect(out).toContain('No grade or name in Elvanto. Set the grade here, or use Match.');
     expect(out).not.toContain('Create all');
   });
   it('round 2026-10-21 (L3): each tab says why a person is listed (Unmatched = no YS student of that name yet)', () => {
