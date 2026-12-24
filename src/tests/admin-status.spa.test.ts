@@ -81,6 +81,17 @@ describe('the five named states (spec 2.4), as one-line rows', () => {
     expect(b(null, false)).toMatchObject({ s: 'bad', text: 'No good backup yet.' });
     expect(b(null)).toMatchObject({ s: 'off' });
   });
+  it('a form list Elvanto shows only in part: one red row whose sheet says which filter to clear; no row otherwise', () => {
+    for (const [kind, label, many] of [['consent', 'Consent form', 'consent forms'], ['child', 'Student form', 'student forms'], ['parent', 'Parent form', 'parent forms']]) {
+      const st = stOf({ health: { ...GOOD, formsShort: { kind, n: 2, last: 25 } } });
+      expect(hrow(st, label!)).toMatchObject({ s: 'bad', short: 'Clear its filter in Elvanto',
+        text: `Elvanto shows 2 of 25 ${many}. Clear the filter on the ${kind === 'consent' ? 'parent consent form' : label!.toLowerCase()} in Elvanto.` });
+      expect(headline(page({ st }))).toBe('1 problem');
+    }
+    const labels = health(stOf({ health: { ...GOOD, formsShort: null } })).rows.map((r) => r.label);
+    expect(labels).toEqual(health(stOf()).rows.map((r) => r.label));
+    expect(labels.join()).not.toMatch(/ form/);
+  });
   it('4 PC offline: Church PC bad and the report rows grey with (old); the sheet sentence says (last report)', () => {
     const last = ago(16 * 60_000), st = stOf({ console: { lastSeenAt: last, online: false } });
     const html = page({ st, attn: attnOf({ offlineAt: last }) });

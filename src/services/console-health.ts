@@ -37,7 +37,7 @@ export function staleLists(mirrors: Pick<MirrorStateRow, 'kind' | 'takenAt' | 'r
 }
 
 /** The console health codes, defined once (live counts, route console). */
-export const CONSOLE_HEALTH_CODES = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale'] as const;
+export const CONSOLE_HEALTH_CODES = ['console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale', 'console-forms-short'] as const;
 export type ConsoleHealthCode = (typeof CONSOLE_HEALTH_CODES)[number];
 
 /** The newest console by lastSeenAt: status(), the bus check, the error log and the health flags all use this one; a stale rev-31 console never supplies the flags. */
@@ -73,6 +73,7 @@ export function consoleHealthFlags(c: ConsoleRow | null, now: Date): {
   if (dg && dAt !== null && dg.outcome === 'failed' && t - dAt <= DIGEST_WINDOW_MS) codes['console-digest-failed'] = true;
   const u = h.update;
   if (u && u.ok === false && ok(u.at) !== null) codes['console-update-failed'] = true;
+  if (h.formsShort) codes['console-forms-short'] = true; // the console clears it at the next whole list
   const b = h.backup, last = b ? ok(b.lastOkAt) : null;
   if (b && (last !== null ? t - last > BACKUP_STALE_MS : b.lastOkAt === null && b.ok === false)) { // never one good copy, and the last try failed
     codes['console-backup-late'] = true;

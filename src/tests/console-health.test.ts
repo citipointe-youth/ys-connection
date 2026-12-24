@@ -12,7 +12,7 @@ const H = 3600e3, D = 24 * H;
 const con = (health: ConsoleHealth | null, o: Partial<ConsoleRow> = {}): ConsoleRow => ({ consoleId: '8f5a1c2e-0000-4000-8000-000000000001', label: 'Office PC',
   consoleVersion: '11.1@abc1234', contractVersion: 1, inWindow: true, pollSeconds: 60, capabilities: {}, linkRev: 32, lastSeenAt: ago(60_000), health, ...o } as ConsoleRow);
 const fri = (outcome: 'done' | 'issues' | 'failed', at: string) => ({ at, outcome, code: outcome === 'failed' ? 'NETWORK' : null });
-const none = { 'console-friday-failed': false, 'console-friday-missing': false, 'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false, 'console-backup-late': false, 'console-lists-stale': false };
+const none = { 'console-friday-failed': false, 'console-friday-missing': false, 'console-mail-failed': false, 'console-digest-failed': false, 'console-update-failed': false, 'console-backup-late': false, 'console-lists-stale': false, 'console-forms-short': false };
 const only = (...on: (keyof typeof none)[]) => ({ ...none, ...Object.fromEntries(on.map((k) => [k, true])) });
 
 describe('consoleHealthFlags', () => {
@@ -55,6 +55,11 @@ describe('consoleHealthFlags', () => {
     expect(consoleHealthFlags(con({ digest: { at: ago(8 * D + 1), outcome: 'failed', code: 'NETWORK' } }), NOW).codes).toEqual(none);
     expect(consoleHealthFlags(con({ update: { ok: false, at: ago(40 * D), code: 'swap-failed' } }), NOW).codes).toEqual(only('console-update-failed'));
     expect(consoleHealthFlags(con({ update: { ok: true, at: ago(H), code: null } }), NOW).codes).toEqual(none);
+  });
+  it('forms-short while the report says so, with no push key; null or absent (an older console) is quiet', () => {
+    expect(consoleHealthFlags(con({ formsShort: { kind: 'child', n: 2, last: 25 } }), NOW)).toEqual({ codes: only('console-forms-short'), keys: {} });
+    expect(consoleHealthFlags(con({ formsShort: null }), NOW).codes).toEqual(none);
+    expect(consoleHealthFlags(con({ update: null }), NOW).codes).toEqual(none);
   });
   it('Review Focus 1: an at/since later than now + 24 h is "not reported" (exactly 24 h allowed, 24 h + 1 ms not)', () => {
     expect(consoleHealthFlags(con({ lastFriday: fri('failed', ahead(FUTURE_SKEW_MS)) }), NOW).codes).toEqual(only('console-friday-failed'));
