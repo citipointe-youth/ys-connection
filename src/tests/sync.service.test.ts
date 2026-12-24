@@ -151,7 +151,7 @@ describe('sync.service claim', () => {
     expect(ClaimResponse.parse(reply)).toBeTruthy();
     expect(reply.contractVersion).toBe(1);
     // X19: the intake types are in claim-response-rev4.json (this console lists no intake capability).
-    expect(reply.rows.map((r) => r.type).sort()).toEqual(Object.keys(PAYLOAD_SCHEMAS).filter((t) => !(INTAKE_TYPES as readonly string[]).includes(t) && !['removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'consentApprove', 'phoneEdit'].includes(t)).sort()); // rev 6 types (rev 15 recheck: claim-response-rev15.json; rev 18 busConsentCheck: claim-response-rev18.json; rev 20 doorSearch: claim-response-rev20.json): claim-response-rev6.json
+    expect(reply.rows.map((r) => r.type).sort()).toEqual(Object.keys(PAYLOAD_SCHEMAS).filter((t) => !(INTAKE_TYPES as readonly string[]).includes(t) && !['removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'consentApprove', 'phoneEdit', 'rosterRefresh', 'profileSet'].includes(t)).sort()); // rev 6 types (rev 15 recheck: claim-response-rev15.json; rev 18 busConsentCheck: claim-response-rev18.json; rev 20 doorSearch: claim-response-rev20.json): claim-response-rev6.json
     for (const row of reply.rows) {
       expect(PAYLOAD_SCHEMAS[row.type as ActionType].safeParse(row.payload).success).toBe(true);
     }
