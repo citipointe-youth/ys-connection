@@ -17821,6 +17821,21 @@ function _hubInWeek(ymd, wk, today) {
 function _hubWk() { const I = _ik(); if (!I.hubWk) { try { I.hubWk = localStorage.getItem('yap_hub_wk'); } catch (e) {} } return I.hubWk === 'last' || I.hubWk === 'all' ? I.hubWk : 'cur'; } // C4: a phone that never chose shows the current week; a stored All is kept
 function _hubSetWk(v) { const I = _ik(); if (!I.hubAsk && _hubWk() === I.hubAskWk) I.hubMsg = ''; I.hubWk = v; // cleared on leaving its own week, so one that came in elsewhere is still seen
   try { localStorage.setItem('yap_hub_wk', v); } catch (e) {} _ikDraw(); }
+// 25 Dec 2026: parents on Parent Consent step 1 whose family is on no intake list (the audit's 2b adds them), in every week view so none is missed.
+// Display only, outside every count: the text goes from Elvanto. Never open the step sheet from here (its Complete has no night hold and no check of the child).
+function _hubLoneParents() {
+  const I = _ik(), h = I.hub || {}, all = (h.flows || []).filter((r) => r.personId && !r.dnc && _lkFlowKind(r) === 'parent');
+  if (!all.length || !_ikModuleOn() || (I.hubFailed || []).some((k) => k.startsWith('intake|'))) return '';
+  const f = _lkFirstStep('parent'), known = new Set();
+  for (const [k, l] of Object.entries(h.lists || {})) if (k.startsWith('intake|')) for (const r of (l && l.rows) || []) if (r.parentId) known.add(r.parentId);
+  const rows = all.filter((r) => r.flowId === f.flowId && r.stepId === f.stepId && !known.has(r.personId));
+  if (!rows.length) return '';
+  const base = String((((S.settings && S.settings.ministryConfig) || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
+  const link = (r) => (/^https:\/\//i.test(base) ? `<a class="btn btn-secondary btn-sm" href="${esc(base + '/admin/people/person/?id=' + encodeURIComponent(r.personId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '');
+  return `<details class="lk-done"${(I.hubOpen || {}).parents ? ' open' : ''} ontoggle="_hubToggle('parents', this.open)"><summary>${esc('Parents to text (' + rows.length + ')')} ${icS('chevd')}</summary>`
+    + '<div class="lk-hint">Not on a list here. Check the student is OK to contact, then text from Elvanto.</div>'
+    + rows.map((r) => `<div class="li lk-row rc"><div class="rc-top"><div class="lk-nm">${esc(_ikFormName(r.name))}</div>${link(r)}</div>${r.due ? `<div class="lk-d">${esc('Due ' + _lkDay(r.due))}</div>` : ''}</div>`).join('') + '</details>';
+}
 function _hubBodyHtml() {
   const I = _ik(), st = _ikSt(), M = _hubM(), q = String(I.hubQ || '').trim(), row = (f) => _hubFamRow(f, M.fams.indexOf(f));
   I.hubShown = M.fams;
@@ -17849,6 +17864,7 @@ function _hubBodyHtml() {
   return (I.hubDeclChip || '') + _hubSendHtml() + (tx ? `<div class="strip">${tx}</div>` : '') + `<details class="lk-done"${open.need ? ' open' : ''} ontoggle="_hubToggle('need', this.open)"><summary>${esc('Needs action (' + n + ')')} ${icS('chevd')}</summary>` + need.map(row).join('') + unl.map(([f, i]) => _ikClRow(f, i, '', st)).join('')
     + loose.map((i) => _ikMisRow(mis[i], i, '', st)).join('') + '<div id="unsent-list"></div>' + (n ? '' : '<div class="lk-hint">Nothing needs you.</div>') + '</details>'
     + (lat.length ? `<details class="lk-done"${open.later ? ' open' : ''} ontoggle="_hubToggle('later', this.open)"><summary>${esc('Left pending (' + lat.length + ')')} ${icS('chevd')}</summary>` + lat.map(([f, i]) => _ikClRow(f, i, '', st)).join('') + '</details>' : '')
+    + _hubLoneParents()
     + HUB_STAGES.map(([k, label]) => {
       const fs = fams.filter((f) => f.stage === k && !(k === 'done' && f.date < old));
       return `<details class="lk-done"${open[k] ? ' open' : ''} ontoggle="_hubToggle('${k}', this.open)"><summary>${esc(label + ' (' + fs.length + ')')} ${icS('chevd')}</summary>`
