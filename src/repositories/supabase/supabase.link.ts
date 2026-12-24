@@ -68,6 +68,39 @@ export interface SupabaseLinkOptions {
   decrypt?: (note: string, id: string) => string;
 }
 
+/** The roster rows one console build or refresh carries, written the one way (rev 36: replaceMirror and mergeRoster). */
+async function upsertRoster(tx: any, push: LinkRosterPushRow[]): Promise<void> {
+  const anyDates = push.some((p) => p.consentOn || p.notReceivedOn); // a push with no dates at all keeps the stored ones
+  const stamp = new Date().toISOString(); // L2: a new DNC row's dnc_since
+  // rev 28: the dates follow the flag's stickiness, and a push carrying no dates at all leaves them
+  const keepDates = tx`(${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all')))`;
+  for (const b of chunk(push)) {
+    await tx`
+      insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
+        last_name: p.lastName, gender: p.gender, grade: p.grade, kind: p.kind, active: true, consent: p.consent ?? null,
+        consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null, dnc_since: isDnc(p.consent) ? stamp : null,
+        category: p.category ?? null })))}
+      on conflict (person_id) do update set first_name = excluded.first_name, last_name = excluded.last_name,
+        gender = excluded.gender, grade = excluded.grade, kind = excluded.kind, active = true,
+        -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
+        consent = case when (excluded.consent is null or excluded.consent = 'unknown')
+          and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end,
+        consent_on = case when ${keepDates} then link_roster.consent_on else excluded.consent_on end,
+        not_received_on = case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end,
+        -- L2 (0064): a new stamp on each change into or out of DNC, judged on the post-sticky flag
+        dnc_since = case when (coalesce(excluded.consent in ('contact', 'all'), false)
+            or (coalesce(excluded.consent, 'unknown') = 'unknown' and coalesce(link_roster.consent in ('contact', 'all'), false)))
+          is distinct from coalesce(link_roster.consent in ('contact', 'all'), false) then now() else link_roster.dnc_since end,
+        updated_at = now()`;
+    // rev 30: a category key sets or clears (null); no key keeps. The upsert above never touches the column on conflict.
+    const cats = b.filter((p) => p.category !== undefined).map((p) => ({ person_id: p.personId, category: p.category ?? null }));
+    if (cats.length) {
+      await tx`update link_roster l set category = x.category
+        from jsonb_to_recordset(${tx.json(cats)}) as x(person_id uuid, category text) where l.person_id = x.person_id`;
+    }
+  }
+}
+
 export class SupabaseLinkRepository implements ILinkRepository {
   private decrypt: (note: string, id: string) => string;
   constructor(private sql: SqlClient, opts: SupabaseLinkOptions = {}) {
@@ -379,6 +412,16 @@ export class SupabaseLinkRepository implements ILinkRepository {
     });
   }
 
+  async mergeRoster(rows: LinkRosterPushRow[], gone: string[]): Promise<number> {
+    if (!rows.length && !gone.length) return 0;
+    return this.sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${'link_mirror:roster'}))`;
+      await upsertRoster(tx, rows);
+      if (gone.length) await tx`update link_roster set active = false, updated_at = now() where active and person_id in ${tx(gone)}`;
+      return rows.length;
+    });
+  }
+
   async replaceMirror(kind: MirrorKind, rows: unknown[], meta: { takenAt: string; consoleId: string; steps?: LinkFlowStep[] }) {
     return this.sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext(${'link_mirror:' + kind}))`;
@@ -387,35 +430,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
       if (st?.stale) return { applied: false, rows: 0 };
       if (kind === 'roster') {
         const push = rows as LinkRosterPushRow[];
-        const anyDates = push.some((p) => p.consentOn || p.notReceivedOn); // a push with no dates at all keeps the stored ones
-        const stamp = new Date().toISOString(); // L2: a new DNC row's dnc_since
-        // rev 28: the dates follow the flag's stickiness, and a push carrying no dates at all leaves them
-        const keepDates = tx`(${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all')))`;
-        for (const b of chunk(push)) {
-          await tx`
-            insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
-              last_name: p.lastName, gender: p.gender, grade: p.grade, kind: p.kind, active: true, consent: p.consent ?? null,
-              consent_on: p.consentOn ?? null, not_received_on: p.notReceivedOn ?? null, dnc_since: isDnc(p.consent) ? stamp : null,
-              category: p.category ?? null })))}
-            on conflict (person_id) do update set first_name = excluded.first_name, last_name = excluded.last_name,
-              gender = excluded.gender, grade = excluded.grade, kind = excluded.kind, active = true,
-              -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
-              consent = case when (excluded.consent is null or excluded.consent = 'unknown')
-                and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end,
-              consent_on = case when ${keepDates} then link_roster.consent_on else excluded.consent_on end,
-              not_received_on = case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end,
-              -- L2 (0064): a new stamp on each change into or out of DNC, judged on the post-sticky flag
-              dnc_since = case when (coalesce(excluded.consent in ('contact', 'all'), false)
-                  or (coalesce(excluded.consent, 'unknown') = 'unknown' and coalesce(link_roster.consent in ('contact', 'all'), false)))
-                is distinct from coalesce(link_roster.consent in ('contact', 'all'), false) then now() else link_roster.dnc_since end,
-              updated_at = now()`;
-          // rev 30: a category key sets or clears (null); no key keeps. The upsert above never touches the column on conflict.
-          const cats = b.filter((p) => p.category !== undefined).map((p) => ({ person_id: p.personId, category: p.category ?? null }));
-          if (cats.length) {
-            await tx`update link_roster l set category = x.category
-              from jsonb_to_recordset(${tx.json(cats)}) as x(person_id uuid, category text) where l.person_id = x.person_id`;
-          }
-        }
+        await upsertRoster(tx, push);
         const ids = push.map((p) => p.personId);
         if (ids.length) {
           await tx`update link_roster set active = false, updated_at = now() where active and person_id not in ${tx(ids)}`;
