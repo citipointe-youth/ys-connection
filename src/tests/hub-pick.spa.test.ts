@@ -106,7 +106,7 @@ describe('hub-pick spa: button counts read hub.bulk', () => {
 });
 
 describe('hub-pick spa: the stepsLeft table, the same rows as the server (hub-pick.test.ts)', () => {
-  const T = loadFns(['_hubStage', '_hubNext', '_hubStray', '_hubTextNext', '_hubFriday', '_hubAddDays', '_hubFriAfter', '_hubMarkOk']);
+  const T = loadFns(['_hubStage', '_hubNext', '_hubStray', '_hubTexted', '_hubTextNext', '_hubFriday', '_hubAddDays', '_hubFriAfter', '_hubMarkOk']);
   it.each(STEPS_LEFT_TABLE)('stepsLeft %s, newest save %s: (save %s) the card offers the text %s', (stepsLeft, s, _save, wantText, over) => {
     const ir = { key: 'r1', status: 'ready', title: 'Sample, Codeman', reason: '', outcome: '', hasText: true, stepsLeft, actions: s ? [{ type: 'intakeSave', status: s }] : [], ...over };
     const c: any = { name: 'Codeman Sample', personId: 'p', intake: { date: D, row: ir }, consent: null, flow: null, mis: null };

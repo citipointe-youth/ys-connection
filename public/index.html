@@ -17409,13 +17409,15 @@ function _hubTextNext(ir) {
   const s = (ir.actions || []).find((a) => a && a.type === 'intakeSave' && a.status !== 'cancelled');
   return (!!s && s.status === 'sent') || (ir.stepsLeft === false && (!s || s.status === 'refused'));
 }
+// The newest text of this row went out; the console has not sent the finished row back yet.
+function _hubTexted(ir) { return ((((ir && ir.actions) || []).find((a) => a && a.type === 'intakeText')) || {}).status === 'sent'; }
 function _hubStray(cr) { return !!cr && cr.status === 'ready' && !cr.outcome; }
 function _hubNext(c) {
   const ir = c.intake && c.intake.row, cr = c.consent && c.consent.row;
   if (_hubStray(cr)) return ['consent', 'Approve to ' + c.name];
   if (c.mis) return ['fix', 'Make profile match'];
   if (c.stage === 'form' || (c.stage === 'elvanto' && ir && ir.status === 'ready' && !_hubTextNext(ir))) return ['save', 'Save to Elvanto'];
-  if (c.stage === 'elvanto') return ['text', 'Text parent'];
+  if (c.stage === 'elvanto') return _hubTexted(ir) ? null : ['text', 'Text parent'];
   // Rev 36: do not contact on step 0 with no consent row to do it. Elvanto's own flag (consent), not dnc: that also counts YS's name list, which the
   // console cannot check. Consent already on the profile and no row: the server takes a plain Complete (consentDone).
   const f = c.flow, open = cr && cr.status !== 'done';
@@ -17429,6 +17431,7 @@ function _hubNext(c) {
 function _hubWhy(c) {
   const f = c.flow, cr = c.consent && c.consent.row, fri = _hubFriday(c);
   if (c.stage === 'done') return f ? 'Done. Still on step 0 in the last list.' : '';
+  if (c.stage === 'elvanto' && _hubTexted(c.intake && c.intake.row)) return 'Text sent. Waiting for the console.';
   if (f && f.hold === 'withAdmin') return 'With the admin, under Needs admin.';
   if (f && !_lkFlowFree(f)) return (_lkFlowAct(f) || {}).status === 'unclear' ? 'Not sure it saved. Check it in Elvanto.' : 'Waiting for the console.';
   if (f && f.dnc) return 'Do not contact.';

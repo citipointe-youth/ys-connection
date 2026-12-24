@@ -4,7 +4,7 @@ import { loadIndexHtml, loadFns } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^const HUB_INACT = [\s\S]*?^};$/m)![0]; // rev 28: _hubDeclBtn reads the choice buttons' constants
-const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubFriAfter', '_hubMarkOk', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
+const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubFriAfter', '_hubMarkOk', '_hubStage', '_hubStray', '_hubTexted', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText'];
 const F = loadFns(NAMES, `${STAGES}\nconst _lkSeen = (x) => x; const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; var S = { settings: { ministryConfig: { structure: { serviceDayOfWeek: 5, consentCutoff: '09:00' } } } };`, NAMES);
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -96,7 +96,7 @@ describe('search per child', () => {
 });
 
 // Task 10 adds its bulk helpers to LANDING_NAMES (ruling R5).
-const LANDING_NAMES = ['_hubSendHtml', 'esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
+const LANDING_NAMES = ['_hubSendHtml', 'esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
   '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubLoneParents', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
 describe('landing', () => {
@@ -222,7 +222,7 @@ describe('final-review fixes', () => {
 });
 
 describe('family page', () => {
-  const NAMES2 = ['esc', '_hubNextHtml', '_hubStray', '_ikTextOpen', '_hubKidMore', '_hubMarkOk', '_hubFriday', '_hubFriAfter', '_hubAddDays', '_hubUnlinkIdx', '_ikTextStep', '_ikIsText', '_ikTodo', '_ikStepText'];
+  const NAMES2 = ['esc', '_hubNextHtml', '_hubStray', '_hubTexted', '_ikTextOpen', '_hubKidMore', '_hubMarkOk', '_hubFriday', '_hubFriAfter', '_hubAddDays', '_hubUnlinkIdx', '_ikTextStep', '_ikIsText', '_ikTodo', '_ikStepText'];
   const mk = (I: any) => loadFns(NAMES2, `const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({}); const icS = () => '';
     const _ikTextBlock = () => ''; const _ikSaveHtml = (det, list, st, label) => '<button>' + label + '</button>';
     let __m = ''; const modal = (h) => { __m = h; }; const _ikSheetHtml = (t) => t;
@@ -619,6 +619,14 @@ describe('every card shows an action or a reason (25 Dec 2026)', () => {
     Object.assign(X._ik(), { hubFam: { kids: [c] }, hubKid: 0 });
     return { X, c };
   };
+  it('a parent text already sent: no second Text parent button, and the card says why', () => {
+    const sent = { intake: { date: '2026-10-16', row: irow({ status: 'done', hasText: true, actions: [{ id: 't', type: 'intakeText', status: 'sent' }] }) }, stage: 'elvanto' };
+    const { X, c } = at({}, {}, sent);
+    expect(X._hubNext(c)).toBeNull();
+    expect(X._hubWhy(c)).toBe('Text sent. Waiting for the console.');
+    c.intake.row.actions[0].status = 'refused';
+    expect(X._hubNext(c)).toEqual(['text', 'Text parent']);
+  });
   it('do not contact on step 0: one button, one confirm, and never a visitor flag of its own', () => {
     const { X, c } = at({}, { dnc: true, consent: 'all' });
     expect(X._hubNext(c)).toEqual(['off', 'Take off New People']);

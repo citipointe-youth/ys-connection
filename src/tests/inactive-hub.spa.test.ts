@@ -8,7 +8,7 @@ import { loadIndexHtml, loadFns } from './helpers/extract-fn';
 const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0];
 const CONSTS = [HTML.match(/^const HUB_CHOICE = [\s\S]*?^};$/m)![0], HTML.match(/^const HUB_INACT = .*$/m)![0], HTML.match(/^const HUB_LEFT_VISITOR = .*$/m)![0], HTML.match(/^const HUB_NO_PARENT = .*$/m)![0]].join('\n');
-const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
+const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikFixText', '_hubChip', '_hubFamRow', '_hubWhy', '_icJs', '_hubDeclBtn',
   '_hubSaveTag', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubChoiceBtns', '_hubSvcLine', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
