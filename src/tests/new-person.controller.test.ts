@@ -87,7 +87,7 @@ describe('L5 T11 new people routes', () => {
     expect([...ACTION_TYPES]).toEqual(['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
       'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'removeFromFlowStep', 'consentLookup',
       'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove',
-      'consentChoice', 'phoneEdit']);
+      'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet']);
   });
 
   it('a full lifecycle logs no name; New person off answers 404', async () => {

@@ -1,0 +1,10 @@
+{
+  "contractVersion": 1,
+  "consoleId": "8f5a1c2e-0000-4000-8000-000000000001",
+  "takenAt": "2026-12-25T01:05:10.000Z",
+  "requestId": "d9000000-0000-4000-8000-000000000001",
+  "rows": [
+    { "personId": "9e000000-0000-4000-8000-000000000051", "firstName": "Sam", "lastName": "Sample", "gender": "female", "grade": 9, "kind": "student", "consent": "ok" }
+  ],
+  "gone": ["9e000000-0000-4000-8000-000000000052"]
+}

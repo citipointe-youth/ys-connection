@@ -23,7 +23,15 @@ const flat = (s: string) => s.replace(/\s+/g, ' ');
 describe('SupabaseLinkRepository SQL text', () => {
   it('BK1: a door search (addRoster) never blanks a stored grade; the full roster build (replaceMirror) still can', () => {
     expect(flat(method('addRoster'))).toContain('grade = coalesce(excluded.grade, link_roster.grade)');
-    expect(flat(method('replaceMirror'))).toContain('grade = excluded.grade');
+    expect(flat(src)).toContain('grade = excluded.grade, kind = excluded.kind');
+  });
+  it('rev 36: the full roster and a refresh write rows through one upsert (upsertRoster), under the same lock', () => {
+    expect(method('replaceMirror')).toContain('upsertRoster(tx,');
+    const m = method('mergeRoster');
+    expect(m).toContain('upsertRoster(tx,');
+    expect(m).toContain("'link_mirror:roster'");
+    expect(flat(m)).toContain('set active = false, updated_at = now() where active and person_id in');
+    expect(m).not.toContain('link_mirror_state');
   });
   it('claim: one transaction; console heartbeat on the DB clock', () => {
     const c = flat(method('claim'));

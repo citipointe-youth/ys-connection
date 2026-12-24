@@ -7,7 +7,7 @@ import type { ClaimResponse, ConsentsResponse, LeadersResponse, PushResponse, Te
 import { LinkContractMismatch, SyncValidation } from '../core/errors/link-errors';
 import { ModuleDisabledError } from '../core/errors/app-error';
 import type { ActionType, ClaimArgs, LinkFlowStep, LinkRosterRow, MirrorKind, OutboxRow, PushKind, ResultReply } from '../core/link-types';
-import type { AuditPushBody, BusConsentFormsPushBody, BusConsentFormsResponse, ConsentLookupPush, ConsentPush, ConsentSnapshotPush, DoorSearchPush, IntakePush } from '../core/link-contract';
+import type { AuditPushBody, BusConsentFormsPushBody, BusConsentFormsResponse, ConsentLookupPush, ConsentPush, ConsentSnapshotPush, DoorSearchPush, IntakePush, RosterRowsPush } from '../core/link-contract';
 import type { ConnectionAuditService, IngestResult } from './connection-audit.service';
 import type { IntakeService } from './link-intake.service';
 import type { Dnc } from './dnc';
@@ -32,6 +32,13 @@ const noFieldCode = (d: string) => (NO_DATE.test(d) ? 'fix-no-date' : NO_TOTAL.t
 const FUTURE_LIMIT_MS = 5 * 60_000;
 const SHRINK_MIN_ACTIVE = 20; // a roster (or flow list) under half of this many active rows is a fault or an attack, not a change
 const DNC_LIFT_LIMIT = 5;
+
+/** D3: only a readable 'ok' lifts a flag (stickyConsent keeps it on unknown or missing). More than the limit in one push = those rows keep it; null = none held. */
+function holdDncLifts<T extends { personId: string; consent?: string }>(before: LinkRosterRow[], rows: T[]): T[] | null {
+  const old = new Map(before.map((r) => [r.personId, r.consent]));
+  const lifts = (r: T) => r.consent === 'ok' && isDnc(old.get(r.personId));
+  return rows.filter(lifts).length > DNC_LIFT_LIMIT ? rows.map((r) => (lifts(r) ? { ...r, consent: old.get(r.personId) as T['consent'] } : r)) : null;
+}
 
 /** r25: grade follows Elvanto (gradeFixes, quad recomputed), THEN gender fixes on the updated grades (genderFixes needs
  *  the grades to agree), in one write. Idempotent. `all` must include graduated students. Never logs a name. */
@@ -195,7 +202,9 @@ export function makeSyncService(d: SyncDeps) {
       const m = settings.ministryConfig.modules;
       const screensOff = LINK_FEATURES.every((f) => m[f] === 'off');
       // Modular setup: Live Elvanto link off stops every lease too.
-      const max = m.liveLink === false || (screensOff && m.intakeAdmin !== 'on' && !m.busMinistry) ? 0 : req.max;
+      // Rev 36: Matching works with every screen off, so its refresh is still leased then (the filter below keeps everything else out).
+      const stopped = screensOff && m.intakeAdmin !== 'on' && !m.busMinistry;
+      const max = m.liveLink === false ? 0 : req.max;
       const hub = consentsHubOn(m); // the Consents hub's types: on with the Public consent form or Intakes
       const swept: NonNullable<ClaimArgs['swept']> = [];
       // Intake off: strip the four intake keys, so a queued row (an irreversible intakeText SMS included) is never leased.
@@ -206,7 +215,7 @@ export function makeSyncService(d: SyncDeps) {
       // Fix round 1: Bus on keeps the claim leasing, but the screens' stop button still holds. With every link screen off,
       // only busConsentCheck (and the intake types while intake is on, the consent types while the hub is on) stays listed, so an older queued row is never sent.
       if (screensOff) {
-        const keep = new Set<string>(['busConsentCheck', ...(m.intakeAdmin === 'on' ? INTAKE_TYPES : []), ...(hub ? CONSENT_TYPES : [])]);
+        const keep = new Set<string>(['rosterRefresh', ...(stopped ? [] : ['busConsentCheck', ...(m.intakeAdmin === 'on' ? INTAKE_TYPES : []), ...(hub ? CONSENT_TYPES : [])])]);
         for (const t of Object.keys(capabilities) as (keyof typeof capabilities)[]) if (!keep.has(t)) delete capabilities[t];
       }
       const checked = await refuseDncWaiting(d.link, d.dnc, d.intakeRows).then(() => true, () => false); // C19: before anything is leased; a failed read must not fail the claim, it only holds the parent texts
@@ -416,7 +425,27 @@ export function makeSyncService(d: SyncDeps) {
         return ok ? { applied: true, rows: req.rows.length } : { applied: false };
       }
       // Modular setup: Live Elvanto link off refuses the mirror and audit pushes, so no console copy lands while the link is off.
-      if (['roster', 'services', 'groups', 'flows', 'audit'].includes(pk) && (await d.settings.getSettings()).ministryConfig.modules.liveLink === false) throw new ModuleDisabledError('Elvanto link');
+      if (['roster', 'services', 'groups', 'flows', 'audit', 'rosterRows'].includes(pk) && (await d.settings.getSettings()).ministryConfig.modules.liveLink === false) throw new ModuleDisabledError('Elvanto link');
+      if (pk === 'rosterRows') { // rev 36: the people a claimed rosterRefresh / profileSet row named, read just now
+        const req = parseBody(PUSH_SCHEMAS.rosterRows, body) as z.infer<typeof RosterRowsPush>;
+        const row = await d.link.getAction(req.requestId);
+        if (!row || (row.type !== 'rosterRefresh' && row.type !== 'profileSet') || row.status !== 'claimed' || row.leaseOwner !== req.consoleId) return { applied: false };
+        const p = row.payload as { personId?: string; personIds?: string[] };
+        const named = new Set(row.type === 'rosterRefresh' ? p.personIds : [p.personId]);
+        if (![...req.rows.map((r) => r.personId), ...req.gone].every((id) => named.has(id))) return { applied: false };
+        const before = await d.link.roster();
+        const was = new Map(before.map((r) => [r.personId, r.grade]));
+        // No grade key keeps the stored one. A blank over Year 12 keeps 12 too: the next FULL roster must still see 12 -> blank to graduate them.
+        let rows = req.rows.map((r) => (r.grade === undefined || (r.grade === null && was.get(r.personId) === 12) ? { ...r, grade: was.get(r.personId) ?? null } : { ...r, grade: r.grade }));
+        const held = holdDncLifts(before, rows);
+        if (held) { rows = held; await flag('push-dnc-held', pk); }
+        await d.link.mergeRoster(rows, req.gone);
+        await rematchRoster(d.link, d.students);
+        await refuseDncWaiting(d.link, d.dnc).catch(() => 0);
+        await d.newPeople?.rematch();
+        await d.newPeople?.settlePicks?.();
+        return { applied: true, rows: rows.length };
+      }
       if (pk === 'audit') { // rev 16: not a mirror (no link_mirror_state); its own store, staleness and transaction
         const req = parseBody(PUSH_SCHEMAS.audit, body) as AuditPushBody;
         if (!d.audit) return { applied: false };
@@ -439,14 +468,8 @@ export function makeSyncService(d: SyncDeps) {
         // D3: January graduates stay as rows (grade blank), and the console only sends a complete build, so a real roster does not halve.
         const active = before.filter((r) => r.active).length;
         if (active >= SHRINK_MIN_ACTIVE && rows.length < active / 2) { await flag('push-roster-shrink', pk); return { applied: false }; }
-        // D3: only a readable 'ok' lifts a flag (stickyConsent keeps it on unknown or missing). Over the limit, those rows keep it; the rest applies.
-        const old = new Map(before.map((r) => [r.personId, r.consent]));
-        const lifts = (r: { personId: string; consent?: string }) => r.consent === 'ok' && isDnc(old.get(r.personId));
-        const pushed = rows as { personId: string; consent?: string }[];
-        if (pushed.filter(lifts).length > DNC_LIFT_LIMIT) {
-          rows = pushed.map((r) => (lifts(r) ? { ...r, consent: old.get(r.personId) } : r));
-          await flag('push-dnc-held', pk);
-        }
+        const held = holdDncLifts(before, rows as { personId: string; consent?: string }[]);
+        if (held) { rows = held; await flag('push-dnc-held', pk); } // the rest applies
         // No grade key = unknown (Elvanto hid the field): keep the stored grade (a new row gets null). Null stays a real blank,
         // except in a glitch push: storing those blanks would stop a later good push from seeing 12 -> blank.
         const was = new Map(before.map((r) => [r.personId, r.grade]));

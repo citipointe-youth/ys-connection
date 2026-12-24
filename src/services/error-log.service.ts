@@ -180,7 +180,7 @@ export function makeErrorLogService(d: ErrorLogDeps) {
     // Open unclear actions (lease-lost is an unclear with that reason), counted per (code, type). Recheck rows show on their own row.
     const open = new Map<string, number>();
     for (const r of await link.listActions({ statuses: ['unclear'] })) {
-      if (r.type !== 'recheck') { const k = `${r.reason === 'lease-lost' ? 'lease-lost' : 'unclear'}|${r.type}`; open.set(k, (open.get(k) ?? 0) + 1); }
+      if (r.type !== 'recheck' && r.type !== 'rosterRefresh') { const k = `${r.reason === 'lease-lost' ? 'lease-lost' : 'unclear'}|${r.type}`; open.set(k, (open.get(k) ?? 0) + 1); }
     }
     for (const [k, n] of open) { const [code, route] = k.split('|') as [string, string]; await record({ category: 'link', code, route }, n); }
     const events: ErrorLogRow[] = [];
