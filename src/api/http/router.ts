@@ -307,6 +307,7 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'GET',    path: '/link/admin/leaders-missing', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.leadersMissing(r) }, // L6 AD-X4
     { method: 'POST',   path: '/link/admin/leaders-missing/:personId', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.declineLeader(r) }, // T13 Decline
     { method: 'POST',   path: '/link/admin/roster/refresh', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.refreshRoster(r) }, // rev 36, before :personId
+    { method: 'POST',   path: '/link/admin/profile', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.setProfile(r) }, // rev 36
     { method: 'POST',   path: '/link/admin/roster/:personId', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.setMatch(r) },
     { method: 'POST',   path: '/link/admin/create-students', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.createStudents(r) },
     { method: 'POST',   path: '/link/admin/unclear/:id', auth: true, scope: role('link:admin'), handler: (r) => linkCtl.resolveUnclear(r) }, // CY-A1

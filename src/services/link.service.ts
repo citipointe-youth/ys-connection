@@ -29,7 +29,7 @@ import {
 } from '../core/errors/link-errors';
 import { contactState, dncFullyOn, phonesVisible, toMatch, type Dnc } from './dnc';
 import { makeStudentService } from './student.service';
-import { gradeRange, hiddenStepsOf } from '../core/ministry-config';
+import { assertGradesInRange, gradeRange, hiddenStepsOf } from '../core/ministry-config';
 import { LINK_FEATURES } from '../core/module-tree';
 import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
@@ -190,7 +190,7 @@ export interface MatchCandidate { studentId: string; name: string; grade: number
   /** The YS student Create made for this very person before (any name): only Match can bring them back together. */
   made?: true }
 /** A roster row the admin may need to act on (APP-40: no unused fields, so fewer minors' details on the wire). */
-export interface MatchRow { personId: string; name: string; grade: number | null; kind: LinkRosterRow['kind'];
+export interface MatchRow { personId: string; name: string; grade: number | null; gender: LinkRosterRow['gender']; kind: LinkRosterRow['kind'];
   active: boolean; studentId: string | null; match: Match; candidates: MatchCandidate[];
   /** L3 (2026-10-21), `none` rows only: a same-name YS student exists. later = free and the gender fits (pairs at the next
    *  roster push or import); gender = genderFits refuses every free one; held = another roster row holds it. */
@@ -238,6 +238,8 @@ export interface LinkService {
   recheckUnclear(actor: Actor, id: string): Promise<{ id: string }>;
   /** Rev 36: Matching's "Refresh from Elvanto": the console reads these roster people again now. */
   refreshRoster(actor: Actor, body: unknown): Promise<{ id: string }>;
+  /** Rev 36: the admin sets a grade or gender: saved on the YS student, and sent to the Elvanto profile when linked. */
+  setProfile(actor: Actor, body: unknown): Promise<{ ys: boolean; elvanto: 'queued' | 'notLinked' | 'off' | 'needsUpdate'; id?: string }>;
   /** L7: what one re-check found, in plain words (admin only). */
   recheckState(actor: Actor, id: string): Promise<RecheckView>;
   log(actor: Actor, q: unknown): Promise<{ rows: LinkLogRow[] }>;
@@ -480,7 +482,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           : r.gender !== 'male' && r.gender !== 'female' ? 'noGender' // operator ruling: never created as 'other'
           : !r.firstName.trim() || !r.lastName.trim() || r.grade == null || !grades.has(r.grade) ? 'badData' : null;
         const noCreate = block === 'noGender' || block === 'badData' || block === 'alreadyMade' ? block : undefined;
-        const row: MatchRow = { personId: r.personId, name: fullName(r), grade: r.grade, kind: r.kind, active: r.active,
+        const row: MatchRow = { personId: r.personId, name: fullName(r), grade: r.grade, gender: r.gender, kind: r.kind, active: r.active,
           studentId: r.studentId, match: r.match, candidates, ...(why ? { why } : {}), ...(seenIn ? { seenIn } : {}),
           ...(block === null ? { create: true as const } : {}), ...(noCreate ? { noCreate } : {}) };
         return { r, row, block };
@@ -1805,6 +1807,43 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'action', targetId: id,
         targetName: null, outboxId: id, outcome: b.data.landed ? 'sent' : 'refused:not-landed' })]);
       return { ok: true, status, ...(marked ? { marked: true as const } : {}) };
+    },
+
+    async setProfile(actor, body) {
+      // Not gate(): with the link off the YS student still saves.
+      const settings = await d.settings.getSettings();
+      if (!can(actor, 'link:admin')) throw new ForbiddenError('Only the admin can do this.');
+      const parsed = z.object({ studentId: z.string().min(1).max(100).optional(), personId: Uuid.optional(),
+        field: z.enum(['grade', 'gender']), value: z.string(), seen: z.string().min(1).max(40).nullable().optional() }).strict().safeParse(body);
+      const b = parsed.success ? parsed.data : null;
+      if (!b || !b.studentId === !b.personId || !(b.field === 'grade' ? /^([6-9]|1[0-2])$/ : /^(male|female)$/).test(b.value)) throw new BadRequestError('Choose a grade or a gender.');
+      const roster = await d.link.roster();
+      const person = b.personId ? roster.find((r) => r.personId === b.personId) : roster.find((r) => r.active && r.studentId === b.studentId);
+      if (b.personId && !person) throw new BadRequestError('That person is not on the Elvanto list.');
+      const studentId = b.studentId ?? (person && (person.match === 'auto' || person.match === 'manual') ? person.studentId : null);
+      if (b.field === 'grade') assertGradesInRange(settings.ministryConfig.structure, [Number(b.value)]);
+      const m = settings.ministryConfig.modules, c = context(actor, settings);
+      const con = person ? newest(await c.consoles()) : null;
+      const no = !person ? 'notLinked' as const : m.liveLink === false || LINK_FEATURES.every((f) => m[f] === 'off') ? 'off' as const
+        : !takesRev36(con, 'profileSet') ? 'needsUpdate' as const : null;
+      if (!studentId && no) {
+        throw new ConflictError(no === 'off' ? 'The Elvanto link is off, so nothing was saved.' : 'The church PC needs an update, so nothing was saved.');
+      }
+      const payload = no || !person ? null : { personId: person.personId, field: b.field, value: b.value, seen: b.seen ?? null };
+      const key = payload ? dedupeKey('profileSet', payload) : null;
+      const open = key ? (await d.link.listActions({ types: ['profileSet'], statuses: OPEN })).filter((r) => r.dedupeKey === key) : [];
+      // Before anything is saved: never report a row already on its way as this value being saved.
+      if (open.some((r) => r.status === 'claimed')) throw new ConflictError('Still sending the last change.');
+      if (studentId) {
+        await makeStudentService(d.students, d.settings).update(actor, studentId, b.field === 'grade' ? { grade: Number(b.value) } : { gender: b.value as 'male' | 'female' });
+      }
+      if (!payload) return { ys: !!studentId, elvanto: no! };
+      for (const u of open.filter((r) => r.status === 'unclear')) await settleUnclear(c, u, false);
+      const id = randomUUID();
+      await d.link.insertAction({ id, type: 'profileSet', payload, note: null, dedupeKey: key!, serviceDate: c.today,
+        studentId: studentId ?? null, personId: payload.personId, createdBy: actor.id, leaderId: null, leaderName: actor.displayName,
+        supersede: { type: 'profileSet', dedupeKey: key! } });
+      return { ys: !!studentId, elvanto: 'queued', id };
     },
 
     async refreshRoster(actor, body) {
