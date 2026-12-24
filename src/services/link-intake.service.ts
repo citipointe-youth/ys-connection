@@ -21,11 +21,12 @@ import { addDays, brisbaneToday, instantOf, weekdayOf } from './link-rules';
 import { candidates, dncTest, gate as gatePick, isWaiting, needALook, notReceivedAll, type HubList, type NrFlow, type PickItem, type PickKind } from './hub-pick';
 
 export const INTAKE_STALE_MS = 2 * 3_600_000;  // a plan older than this greys out; Save / Text refuse
-export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are deleted, and a date once it has no rows left; unprocessed rows stay until REFRESH_BACK_DAYS (consent hub: Done shows the last 4 weeks; was 14)
+export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are deleted, and a date once it has no rows left (8 weeks when its last push was empty); unprocessed rows stay until REFRESH_BACK_DAYS (consent hub: Done shows the last 4 weeks; was 14)
 export const INTAKE_NOTE_MAX = 1900;
 const HURRY_LOOKUP_MS = 5 * 60_000;           // L8: a consentLookup made in the last 5 min (any status: its own claim leased it)
 const HURRY_VIEW_MS = 30 * 60_000;             // R1: an admin opened Intake in the last 30 min
 const REFRESH_ASK_MS = 20 * 60_000;            // R2: a refresh ask is offered to the console for 20 min only (All can ask up to 16 dates, about 2 min each, so the last ones may expire unread); both repos restart it after the same time
+const EMPTY_ASK_MS = 86_400_000;               // a past week with no rows at all is asked for again once a day
 const REFRESH_BACK_DAYS = 56;                  // a Refresh may ask for a date up to 8 weeks back
 const NEAR_PURGE_DAYS = REFRESH_BACK_DAYS - 14;  // F4 (2026-11-21): an unprocessed row this old is listed as near the clear-out
 const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text (rev 27, 4a)
@@ -440,6 +441,12 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const [pending, viewed, dates] = await Promise.all([
         d.link.listActions({ statuses: ['pending'] }), d.intake.viewedAt(), d.intake.dates()]);
       const hurry = soon(pending) || (!!viewed && t.getTime() - Date.parse(viewed) < HURRY_VIEW_MS) || await lookedUp();
+      // A past week whose last push was empty may have been emptied by a filter Elvanto remembered: ask for it again, one a claim, each once a day (goes
+      // out with the next claim). A finished week has rowCount > 0, its done rows purged or not.
+      const cutoff = (settings.ministryConfig.structure ?? MINISTRY_CONFIG_DEFAULTS.structure).consentCutoff;
+      const empty = mode === 'off' || inWindow ? undefined : dates.find((x) => x.takenAt && x.rowCount === 0 && x.date >= addDays(today, -REFRESH_BACK_DAYS)
+        && t.getTime() >= instantOf(x.date, cutoff, tz) && t.getTime() - Math.max(Date.parse(x.takenAt), Date.parse(x.refreshAskedAt ?? '') || 0) >= EMPTY_ASK_MS);
+      if (empty) await d.intake.askRefresh(empty.mode, empty.date);
       const refresh = dates.filter((x) => (mode === 'on' || x.mode === 'consent') && x.refreshAskedAt && t.getTime() - Date.parse(x.refreshAskedAt) < REFRESH_ASK_MS && x.date >= addDays(today, -REFRESH_BACK_DAYS) && x.date <= (x.mode === 'consent' ? addDays(today, 7) : today))
         .sort((a, b) => Date.parse(a.refreshAskedAt!) - Date.parse(b.refreshAskedAt!)).slice(0, 4)
         .map((x) => ({ mode: x.mode, date: x.date }));
@@ -480,8 +487,12 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         if (x.mode === mode && x.date === req.date && (x.mark === 'decline' || x.mark === 'undo') && !newest.has(String(x.row))) newest.set(String(x.row), x.mark);
       }
       const undoOpen = new Set([...newest].filter(([, m]) => m === 'undo').map(([k]) => k));
-      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen });
+      // Rev 36: an empty push clears a week with unfinished rows only when the console proved its form lists (listsOk), or the consent week is not over yet.
+      const sv = settings.ministryConfig.structure ?? MINISTRY_CONFIG_DEFAULTS.structure;
+      const early = mode === 'consent' && clock().getTime() < instantOf(req.date, sv.consentCutoff, sv.timeZone);
+      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen, keepOpen: !req.listsOk && !early });
       cache.clear(); // I-1 fix 4: a push is new data
+      if (res.kept) await d.errorLog?.record({ category: 'link', code: 'push-empty-week', route: kind, role: 'console', count: res.kept });
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };
     },
   };

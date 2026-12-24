@@ -619,3 +619,36 @@ describe('T20a: a New People person inside the consent week shows no number on /
     expect((await h.svc.flows(ADMIN)).rows.find((r) => r.rowId === FR_C_UNK)!.mobile).toBe('0400000001');
   });
 });
+
+describe('rev 36: do not contact on step 0 (removeFromFlowStep.visitor), consent already on the profile (consentDone)', () => {
+  const dncRoster = [{ personId: P_UNK, firstName: 'Sample', lastName: 'Codeman', gender: 'female', grade: 8, kind: 'student', consent: 'contact' }] as never;
+  const go = async (rev: number) => {
+    const h = await setup();
+    await h.link.replaceMirror('roster', dncRoster, { takenAt: '2026-10-16T08:20:00.000Z', consoleId: CONSOLE });
+    await h.sync.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC', consoleVersion: '1', inWindow: false, pollSeconds: 60, capabilities: ALL, max: 0, leaseSeconds: 300, linkRev: rev });
+    const send = async (rowId: string, personId: string, flowId: string, stepId: string, extra: object = {}) => {
+      const it = { ...remove(rowId, personId), payload: { rowId, flowId, stepId, personId, ...extra } };
+      return { it, r: await h.one(ADMIN, it), p: (await h.link.getAction(it.id))?.payload };
+    };
+    return { h, send };
+  };
+  it('the server sets visitor for a do-not-contact person on step 0, and the same tap sent again is a replay', async () => {
+    const { h, send } = await go(36), a = await send(FR_C_UNK, P_UNK, NP, STEP0);
+    expect(a.p).toEqual({ rowId: FR_C_UNK, flowId: NP, stepId: STEP0, personId: P_UNK, visitor: true });
+    expect((await h.one(ADMIN, a.it)).outcome).toBe('replay');
+  });
+  it('a visitor sent by a phone is dropped: contact allowed, a later step, or an older console', async () => {
+    const { send } = await go(36);
+    expect((await send(FR_C_OK, P_OK, NP, STEP0, { visitor: true })).p).not.toHaveProperty('visitor');
+    expect((await send(FR_DNC, P_DNC, FLOW, STEP1, { visitor: true })).p).not.toHaveProperty('visitor');
+    const old = await go(35), b = await old.send(FR_C_UNK, P_UNK, NP, STEP0, { visitor: true });
+    expect(b.r.outcome).toBe('saved');
+    expect(b.p).not.toHaveProperty('visitor');
+  });
+  it('consentDone is the batch verdict: consent on the profile and no open consent row, step 0 only', async () => {
+    const h = await setup(), done = async () => Object.fromEntries((await h.svc.flows(ADMIN)).rows.map((r) => [r.rowId, r.consentDone]));
+    expect(await done()).toMatchObject({ [FR_C_OK]: true, [FR_C_OK2]: true, [FR_C_UNK]: false, [FR_OK]: false, [FR_DNC]: false });
+    await h.intake.replace('consent', { date: '2026-10-16', takenAt: NOW.toISOString(), consoleId: CONSOLE, cut: false, inputs: null }, [consentRow(P_OK2, 'needs-you')] as never);
+    expect((await done())[FR_C_OK2]).toBe(false);
+  });
+});
