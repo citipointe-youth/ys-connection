@@ -320,7 +320,7 @@ describe('rev 30 No consent mark groups, Elvanto buttons, profile category', () 
     const rows = [mk(1, 'needsConsent'), ...Array.from({ length: 60 }, (_, i) => mk(i + 2, 'needsLink', { mobile: '0400000021', parentPhone: '0400000022' })), mk(70, 'needsLink', { firstName: '=Sample', grade: null, nc: { bucket: 'needsLink', nsId: 'n1' } })];
     const f = nc(); f._aw.nc = rows; f._aw.ncG = 'needsLink'; f._ncExport();
     const [name, csv, mime] = (globalThis as any).__l2c.dl, lines = csv.replace('\ufeff', '').split('\r\n');
-    expect([name, mime]).toEqual(['no-consent-mark-needs-linking-2026-12-24.csv', 'text/csv']);
+    expect([name, mime]).toEqual([`no-consent-mark-needs-linking-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Brisbane' }).format(new Date())}.csv`, 'text/csv']);
     expect(lines).toHaveLength(62);
     expect(lines[0]).toBe('"Name","Gender","Grade","Elvanto link"');
     expect(lines[1]).toBe('"Sample Codeman2","female","9","https://x.elvanto.com.au/admin/people/?search=Sample%20Codeman2"');
