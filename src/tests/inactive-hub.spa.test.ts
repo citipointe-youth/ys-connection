@@ -9,7 +9,7 @@ const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0];
 const CONSTS = [HTML.match(/^const HUB_CHOICE = [\s\S]*?^};$/m)![0], HTML.match(/^const HUB_INACT = .*$/m)![0], HTML.match(/^const HUB_LEFT_VISITOR = .*$/m)![0], HTML.match(/^const HUB_NO_PARENT = .*$/m)![0]].join('\n');
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
-  '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikFixText', '_hubChip', '_hubFamRow', '_icJs', '_hubDeclBtn',
+  '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikFixText', '_hubChip', '_hubFamRow', '_hubWhy', '_icJs', '_hubDeclBtn',
   '_hubSaveTag', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_hubChoiceBtns', '_hubSvcLine', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const DATE = '2026-11-27';
@@ -28,7 +28,7 @@ function env(o: { caps?: any; detail?: any; post?: (b: any) => any } = {}) {
     const _ikOutcome = (rs, id) => (rs || []).find((r) => r.id === id) || null;
     const _ikPost = (items) => { __d.calls.posts.push(items); return Promise.resolve(__d.post ? __d.post(items) : items.map((i) => ({ kind: 'action', id: i.id, outcome: 'saved' }))); };
     const API = { fresh: () => Promise.resolve(__d.detail) };`,
-    ['_hubModel', '_hubFamRow', '_hubDeclBtn', '_hubChoiceBtns', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow', '_ik']);
+    ['_hubModel', '_hubFamRow', '_hubWhy', '_hubDeclBtn', '_hubChoiceBtns', '_hubChoiceAsk', '_hubChoiceGo', '_hubMarkRow', '_ik']);
   return { F, calls };
 }
 const card = (F: any, cons: any, intake: any = null) => {
