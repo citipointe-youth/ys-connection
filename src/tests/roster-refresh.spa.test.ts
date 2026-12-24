@@ -87,6 +87,18 @@ describe('Refresh', () => {
     expect(h.f.LINK.adm.rf.p0).toMatchObject({ s: 'Waiting for the church PC', busy: false });
     expect(h.E.loads).toBe(0);
   });
+  it('unchanged waiting words never redraw (a redraw closes a grade list the admin has open)', async () => {
+    const h = env({ end: { status: 'pending' } });
+    await h.f._lkAdmRefresh(ids(1));
+    expect(h.E.draws).toHaveLength(2); // asked, then given up
+  });
+  it('the people after an unanswered part were never asked for, and say so', async () => {
+    const h = env({ end: { status: 'pending' } });
+    await h.f._lkAdmRefresh(ids(30));
+    expect(h.E.posts).toHaveLength(1);
+    expect(h.f.LINK.adm.rf.p24.s).toBe('Waiting for the church PC');
+    expect(h.f.LINK.adm.rf.p29).toMatchObject({ s: 'Not asked yet. Refresh again.', busy: false });
+  });
 });
 
 describe('the Matching rows', () => {
