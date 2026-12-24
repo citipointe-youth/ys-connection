@@ -74,7 +74,9 @@ export const LINK_CONTRACT_VERSION = 1;
 // Rev 33 (17 Dec 2026): health += backup {ok, at, lastOkAt, code}: the console's daily database backup. null = backups are off there. MIN_CONSOLE_REV stays 12.
 // Rev 34 (24 Dec 2026): POST /sync/consents (the contact state the app shows per linked student, for the end-of-year audit; no names). MIN_CONSOLE_REV stays 12.
 // Rev 35 (24 Dec 2026): the /sync/consents reply += notLinked (Elvanto people with no YS student on purpose: leader, or marked Not in YS). MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 35;
+// Rev 36 (25 Dec 2026): types rosterRefresh (read people again now; read only) and profileSet (grade or gender on the Elvanto profile, never over an
+// unseen value), push kind rosterRows, reason value-differs. Both types are offered only once the console's last claim said linkRev >= 36. MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 36;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -84,7 +86,7 @@ export const NOTE_FAILED_DETAIL = 'Removed; the note was not saved.';
 
 export const ACTION_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText',
-  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice', 'phoneEdit'] as const;
+  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet'] as const;
 /** Rev 15 (L7): the unclear saves the console can re-check (read only). Not the intake chains, lookups or console-local links. */
 export const RECHECK_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'removeFromFlowStep', 'consentFix', 'reassignStep'] as const; // rev 22: reassignStep (the row's assignee uuid re-read)
@@ -108,7 +110,7 @@ export const OUTCOMES = ['sent', 'already', 'refused', 'unclear', 'retry', 'reso
 // off (or not listed) = the app refuses new rows of that type and never leases them. X-2: no 'locked' capability any more;
 // the refused reason 'locked' (Elvanto's 423) stays.
 export const CAPABILITIES = ['live', 'off'] as const;
-export const PUSH_KINDS = ['roster', 'services', 'groups', 'flows', 'intakePlan', 'consentPlan', 'consentLookup', 'progress', 'audit', 'busConsentForms', 'consentSnapshot', 'doorSearch'] as const;
+export const PUSH_KINDS = ['roster', 'services', 'groups', 'flows', 'intakePlan', 'consentPlan', 'consentLookup', 'progress', 'audit', 'busConsentForms', 'consentSnapshot', 'doorSearch', 'rosterRows'] as const;
 /** The four mirror kinds (link_mirror_state); intakePlan / consentPlan are stored per (mode, date) instead (X19). */
 export const MIRROR_KINDS = ['roster', 'services', 'groups', 'flows'] as const;
 export const INTAKE_MODES = ['off', 'on'] as const; // X19 (R3): a plain switch, no shadow
@@ -120,7 +122,8 @@ export const REASONS = ['locked', 'no-room', 'person-unknown', 'report-exists', 
   'console-cannot-read', 'unknown', 'lease-lost', 'note-unreadable', 'already', 'console-busy', 'awaiting-approval',
   'group-unknown', 'leader-member', // X18 (T6): the group is gone in Elvanto; a leader is removed in Elvanto only
   'needs-you', 'plan-changed', 'saved-before', 'chain-not-done', 'bad-answer', // X19 (T4): intake chains
-  'form-unknown'] as const; // rev 6: consentFix's form is not that person's newest approved consent form
+  'form-unknown', // rev 6: consentFix's form is not that person's newest approved consent form
+  'value-differs'] as const; // rev 36: profileSet: Elvanto holds another value than the one shown; detail = Elvanto's own label
 // Spec 3.1 (+ the two existing transient 503 codes from error.middleware.ts).
 export const SYNC_ERROR_CODES = ['UNAUTHORIZED', 'LINK_OFF', 'LINK_CONTRACT_MISMATCH', 'VALIDATION_ERROR',
   'SERVICE_UNAVAILABLE', 'REQUEST_TIMEOUT'] as const;
@@ -225,6 +228,11 @@ export const PAYLOAD_SCHEMAS = {
   consentChoice: z.object({ date: Ymd, row: Uuid, choice: z.enum(['visitor', 'keepInactive', 'churchMember', 'addToStep0', 'assume']) }).strict(),
   // Rev 29: write one phone field on the person's Elvanto profile. The number is the encrypted note (04 + 8 digits), never the payload.
   phoneEdit: z.object({ personId: Uuid, field: z.enum(['mobile', 'parentPhone']) }).strict(),
+  // Rev 36: read these people from Elvanto again now (read only; the console pushes rosterRows, then answers). ref = the row's own id.
+  rosterRefresh: z.object({ ref: Uuid, personIds: z.array(Uuid).min(1).max(25) }).strict(),
+  // Rev 36: set the grade or gender on the Elvanto profile. seen = Elvanto's label the admin was shown (null = blank); another value there is refused.
+  profileSet: z.object({ personId: Uuid, field: z.enum(['grade', 'gender']), value: z.string().max(10), seen: z.string().min(1).max(40).nullable() }).strict()
+    .refine((p) => (p.field === 'grade' ? /^([6-9]|1[0-2])$/ : /^(male|female)$/).test(p.value), 'not a value of that field'),
 } satisfies Record<(typeof ACTION_TYPES)[number], z.ZodTypeAny>;
 
 // ---- POST /sync/claim (spec 3.2)
@@ -505,9 +513,13 @@ export const DoorSearchRow = z.object({ personId: Uuid, firstName: Name, lastNam
 export const DoorSearchPush = z.object({ contractVersion: Version, consoleId: Uuid, takenAt: Iso, requestId: Uuid,
   rows: z.array(DoorSearchRow).min(1).max(10) }).strict();
 
+/** Rev 36: the people one claimed rosterRefresh or profileSet row named, read just now. gone = archived or not a youth: made inactive. Nobody else is touched. */
+export const RosterRowsPush = z.object({ contractVersion: Version, consoleId: Uuid, takenAt: Iso, requestId: Uuid,
+  rows: z.array(RosterRow).max(25), gone: z.array(Uuid).max(25) }).strict();
+
 export const PUSH_SCHEMAS = { roster: push(RosterRow), services: push(ServiceRow), groups: push(GroupRow),
   flows: push(FlowRow).extend({ steps: z.array(FlowStep).max(2000).optional() }), // T12: optional (rev 5)
-  intakePlan: IntakePush, consentPlan: ConsentPush, consentLookup: ConsentLookupPush, progress: ProgressPush, audit: AuditPush, busConsentForms: BusConsentFormsPush, consentSnapshot: ConsentSnapshotPush, doorSearch: DoorSearchPush } satisfies Record<(typeof PUSH_KINDS)[number], z.ZodTypeAny>;
+  intakePlan: IntakePush, consentPlan: ConsentPush, consentLookup: ConsentLookupPush, progress: ProgressPush, audit: AuditPush, busConsentForms: BusConsentFormsPush, consentSnapshot: ConsentSnapshotPush, doorSearch: DoorSearchPush, rosterRows: RosterRowsPush } satisfies Record<(typeof PUSH_KINDS)[number], z.ZodTypeAny>;
 export const PushResponse = z.object({ applied: z.boolean(), rows: z.number().int().min(0).optional(),
   matched: z.object({ auto: z.number().int().min(0), ambiguous: z.number().int().min(0) }).optional() });
 
