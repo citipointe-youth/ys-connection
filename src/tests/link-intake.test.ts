@@ -72,7 +72,7 @@ async function setup(o: { intake?: 'off' | 'on'; push?: boolean; rev?: number; c
   const svc: LinkService = makeLinkService({ link, settings, students, leaders, users, serviceSessions: sessions,
     serviceAttendance: attendance, limiter: { isBlocked: () => false }, now, errorLog, intake: intakeRepo });
   const intake = makeIntakeService({ intake: intakeRepo, link, settings, status: (a) => svc.status(a), now, errorLog });
-  const sync = makeSyncService({ link, settings, students, users, now, errorLog, intake });
+  const sync = makeSyncService({ link, settings, students, users, now, errorLog, intake, intakeRows: () => intakeRepo.rows('intake') });
   // The console: rev 4 with the intake capabilities (unless the test says otherwise).
   await link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true,
     pollSeconds: 60, capabilities: o.caps ?? INTAKE_CAPS, linkRev: o.rev ?? 4 }, max: 0, leaseSeconds: 180, cutoffDays: 3,
@@ -1050,5 +1050,105 @@ describe('B1: Decline cancels waiting work', () => {
     const u2 = await one(h2, act('intakeMark', markP({ mark: 'undo' })));
     expect(u2.cancelled).toBeUndefined();
     expect(await status(h2, s2.id)).toBe('pending');
+  });
+});
+
+// ---------------------------------------------------------------- 25 Dec 2026: stepsLeft / parentId (0078) and the do-not-contact check on a parent text
+
+describe('parent texts: stepsLeft, one text per parent, do not contact', () => {
+  const OLD = '2026-10-09', PAR = u(901), KID = u(902), SIB = u(903), K1 = u(911), K2 = u(912);
+  const TEXT = row1().steps[4].key as string;
+  type Mk = { key: string; title?: string; student?: string | null; parent?: string | null; family?: string | null; left?: boolean; textKey?: string; status?: string; holds?: string[] };
+  const prof = (id: string | null | undefined) => (id ? { id, name: 'Sample Sample', archived: false } : null);
+  /** A pushed row: the student steps done (or one left), the parent text to do. */
+  const mk = (o: Mk) => {
+    const r = clone(row1());
+    return { ...r, key: o.key, title: o.title ?? 'Sample, Codeman', status: o.status ?? 'ready', holds: (o.holds ?? []).map((text) => ({ role: 'student', text })), verdicts: [],
+      match: { ...r.match, parentSub: o.family ?? null }, profiles: { student: prof(o.student), parent: prof(o.parent) },
+      steps: r.steps.map((s: any, i: number) => ({ ...s, key: i === 4 ? o.textKey ?? s.key : s.key, state: i === 4 ? 'todo' : i === 0 && o.left ? 'todo' : 'done' })) };
+  };
+  const pushRows = (h: Hx, date: string, rows: unknown[]) => h.sync.push('intakePlan', { ...fx('push-intake.json'), date, takenAt: new Date(h.clock.now.getTime() - 60_000).toISOString(), rows });
+  const roster = (h: Hx, dnc: string[]) => h.link.replaceMirror('roster', [[KID, 'Codeman'], [SIB, 'Dummyton']].map(([personId, firstName]) =>
+    ({ personId, firstName, lastName: 'Sample', gender: null, grade: 8, kind: 'student', consent: dnc.includes(personId!) ? 'contact' : 'ok' })) as never, { takenAt: h.clock.now.toISOString(), consoleId: CONSOLE });
+  const textOf = (row: string, date = DATE, key = TEXT) => act('intakeText', { date, row, key });
+
+  it('ingest: stepsLeft is false when only the text is to do, true with a waiting step; only student steps count while waiting for the parent form; parentId is kept', async () => {
+    const h = await setup({ push: false });
+    const wait = mk({ key: u(922), parent: PAR }); wait.steps[2].state = 'wait';
+    const held = mk({ key: u(923), status: 'needs-you', holds: ['Waiting for parent form'] }); held.steps[1].state = 'todo'; // a parent step
+    const heldKid = mk({ key: u(924), status: 'needs-you', holds: ['Waiting for parent form'], left: true });
+    await pushRows(h, DATE, [mk({ key: u(921), parent: PAR }), wait, held, heldKid]);
+    const rows = await h.intakeRepo.rows('intake', DATE), of = (k: string) => rows.find((r) => r.key === k)!;
+    expect([921, 922, 923, 924].map((n) => of(u(n)).stepsLeft)).toEqual([false, true, false, true]);
+    expect([of(u(921)).parentId, of(u(923)).parentId]).toEqual([PAR, null]);
+    await h.sync.push('consentPlan', fx('push-consent.json'));
+    expect((await h.intakeRepo.rows('consent', DATE)).every((r) => r.stepsLeft === null && r.parentId === null)).toBe(true);
+    const list = await h.intake.list(ADMIN, { mode: 'intake', date: DATE }) as any;
+    expect(list.rows.find((r: any) => r.key === u(921))).toMatchObject({ stepsLeft: false, parentId: PAR });
+  });
+  it('Supabase: both columns are written, listed and read back', () => {
+    const src = readFileSync(join(__dirname, '..', 'repositories', 'supabase', 'supabase.link-intake.ts'), 'utf8');
+    expect(src).toContain('steps_left: x.stepsLeft ?? null, parent_id: x.parentId ?? null');
+    expect(src).toContain('stepsLeft: r.steps_left ?? null, parentId: r.parent_id ?? null');
+    expect(src).toMatch(/svc6m, steps_left, parent_id, taken_at, done_at from link_intake_rows/);
+  });
+  it('rows whose student steps were done in Elvanto: Text all offers them, Save all does not, and the hub counts agree', async () => {
+    const h = await setup({ push: false }), keys = [1, 2, 3].map((n) => `complete:parent:${u(930 + n)}`);
+    await pushRows(h, DATE, keys.map((textKey, i) => mk({ key: u(941 + i), textKey })));
+    expect((await h.intake.pick('text')).items.map((x) => x.payload.key)).toEqual(keys);
+    expect((await h.intake.pick('save')).items).toEqual([]);
+    expect(await h.intake.counts(DATE)).toMatchObject({ save: 0, text: 3 });
+  });
+  it('one parent on two week lists: one item, the other named as skipped; after it is queued or sent, none', async () => {
+    const h = await setup({ push: false });
+    await pushRows(h, OLD, [mk({ key: K1, student: KID, parent: PAR })]);
+    await pushRows(h, DATE, [mk({ key: K2, title: 'Sample, Dummyton', student: SIB, parent: PAR })]);
+    const p = await h.intake.pick('text');
+    expect([p.items.length, p.skipped]).toEqual([1, [{ title: 'Sample, Dummyton', why: 'same parent, one text only' }]]);
+    const r = await one(h, act('intakeText', p.items[0]!.payload));
+    expect(r.outcome).toBe('saved');
+    h.clock.now = new Date(NOW.getTime() + 3000); // past the 2.5 s list cache
+    expect((await h.intake.pick('text')).items).toEqual([]);
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60, capabilities: INTAKE_CAPS, linkRev: 28 },
+      max: 3, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    await h.link.applyResults(CONSOLE, [{ id: r.id, outcome: 'sent', sentLogKey: 'k' }], NOW);
+    h.clock.now = new Date(NOW.getTime() + 6000);
+    expect((await h.intake.pick('text')).items).toEqual([]);
+    // the single button on the other week's row: the same parent, so nothing new is queued
+    expect(await one(h, textOf(K2))).toMatchObject({ outcome: 'duplicate', existingId: r.id });
+    expect(await h.link.listActions({ types: ['intakeText'] })).toHaveLength(1);
+  });
+  it('the same text from two logins: the second is a duplicate; the same while the first is unclear', async () => {
+    const h = await setup({ push: false }), AD2 = actor(u(7), 'admin');
+    await pushRows(h, DATE, [mk({ key: K1, parent: PAR })]);
+    const a = await one(h, textOf(K1));
+    expect(a.outcome).toBe('saved');
+    expect(await one(h, textOf(K1), AD2)).toMatchObject({ outcome: 'duplicate', existingId: a.id });
+    await h.link.claim({ console: { consoleId: CONSOLE, label: 'Desk', contractVersion: 1, consoleVersion: 't', inWindow: true, pollSeconds: 60, capabilities: INTAKE_CAPS, linkRev: 28 },
+      max: 3, leaseSeconds: 180, cutoffDays: 3, leaseLostMs: 3_600_000 });
+    await h.link.applyResults(CONSOLE, [{ id: a.id, outcome: 'unclear', reason: 'not-confirmed', detail: 'x' }] as never, NOW);
+    expect((await h.link.getAction(a.id))!.status).toBe('unclear');
+    expect(await one(h, textOf(K1), AD2)).toMatchObject({ outcome: 'duplicate', existingId: a.id });
+  });
+  it.each([
+    ['the student', [mk({ key: K1, student: KID })], null],
+    ['a brother or sister on the same parent form', [mk({ key: K1, student: KID, family: SUB_P }), mk({ key: K2, title: 'Sample, Dummyton', student: SIB, family: SUB_P })], null],
+    ['a brother or sister with the same parent in another week', [mk({ key: K1, student: KID, parent: PAR })], [mk({ key: K2, title: 'Sample, Dummyton', student: SIB, parent: PAR })]],
+  ])('a single text is refused when %s is do not contact, and nothing is queued', async (who, now, old) => {
+    const h = await setup({ push: false });
+    await pushRows(h, DATE, now);
+    if (old) await pushRows(h, OLD, old);
+    await roster(h, [who === 'the student' ? KID : SIB]);
+    expect(await one(h, textOf(K1))).toMatchObject({ outcome: 'refused', code: 'LINK_DNC', message: "Do not contact: this parent can't be texted." });
+    expect(await h.link.listActions({ types: ['intakeText'] })).toEqual([]);
+  });
+  it('another family is unaffected; a roster that cannot be read queues nothing', async () => {
+    const h = await setup({ push: false });
+    await pushRows(h, DATE, [mk({ key: K1, student: KID, parent: PAR }), mk({ key: K2, title: 'Sample, Dummyton', student: SIB, parent: u(999), textKey: 'complete:parent:other' })]);
+    await roster(h, [SIB]);
+    expect((await one(h, textOf(K1))).outcome).toBe('saved');
+    vi.spyOn(h.link, 'roster').mockRejectedValue(new Error('pool'));
+    await one(h, textOf(K2, DATE, 'complete:parent:other')).catch(() => null);
+    expect(await h.link.listActions({ types: ['intakeText'] })).toHaveLength(1);
   });
 });

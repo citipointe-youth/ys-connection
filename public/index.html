@@ -17400,10 +17400,12 @@ function _hubReasons(c, st, fixes) {
 // with no outcome (every student's Ready row has one); its one step approves the form to that profile.
 // Text-parent next (2026-10-24 fix): the console keeps a row 'ready' until its parent text goes, so a ready row whose latest
 // save already went (sent) is waiting on the text, not a save. One predicate for the row label, the profile and Text all.
+// 25 Dec 2026: so is one with no step left to save (stepsLeft false: done in Elvanto) and no save open or unclear. Same rule as hub-pick.ts textNext.
 function _hubTextNext(ir) {
   if (!ir || !ir.hasText) return false;
+  if (ir.status !== 'ready') return true;
   const s = (ir.actions || []).find((a) => a && a.type === 'intakeSave' && a.status !== 'cancelled');
-  return ir.status !== 'ready' || (!!s && s.status === 'sent');
+  return (!!s && s.status === 'sent') || (ir.stepsLeft === false && (!s || s.status === 'refused'));
 }
 function _hubStray(cr) { return !!cr && cr.status === 'ready' && !cr.outcome; }
 function _hubNext(c) {
