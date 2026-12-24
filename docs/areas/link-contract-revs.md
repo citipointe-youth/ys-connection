@@ -90,3 +90,11 @@ No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and opt
 ## 2026-12-24: LINK_REV 35 (why someone is not linked; no migration, SW `ysc-v236`)
 - The `POST /sync/consents` reply gains `notLinked: [{personId, why}]`: Elvanto people with no YS student on purpose. `leader` = an active roster row of kind leader, `notInYs` = marked Not in YS on Matching. Anyone else without a student is Unmatched and gets no entry. Ids only.
 - Fixture `consents-response-rev35.json` (11.1 keeps a byte copy). `MIN_CONSOLE_REV` stays 12. Ship YS first; a rev-34 console ignores the field, a rev-35 console without it lists everyone as before.
+
+## 2026-12-25: LINK_REV 36 (consent hub round; YS ships first; migration `0078`)
+- Claim types `rosterRefresh {ref, personIds: 1-25}` (read those people again now; read only) and `profileSet {personId, field: grade|gender, value, seen: string|null}` (grade 6-12 or male/female; never over a value the admin was not shown). Both are offered only once the console's last claim said `linkRev >= 36`.
+- Push `rosterRows {contractVersion, consoleId, takenAt, requestId, rows: up to 25 roster rows, gone: up to 25 ids}`: applied only for a claimed `rosterRefresh` / `profileSet` row of the same console and only for the people it named (else `applied: false`; also refused with the link off).
+- Result reason `value-differs` (`profileSet`; `detail` = what Elvanto holds).
+- `removeFromFlowStep` payload may carry `visitor: true` (server-set only; a phone's is stripped): the console moves a New People person to Visitors before removing them.
+- Intake / consent push envelope may carry `listsOk: true`, on an empty push only (the console proved its form lists whole). A rev 35 app drops the key.
+- `MIN_CONSOLE_REV` stays 12. Fixtures: `claim-response-rev36.json`, `push-rosterRows.json`, `result-request-rev36.json` (+ manifest).
