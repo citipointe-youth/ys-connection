@@ -443,6 +443,15 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         expect((await repo.listActions({ statuses: ['unclear'] })).map((r) => r.id)).toContain(u.id);
         expect(await repo.getAction(s.id)).toBeNull();
       });
+      it('rev 37: a settled consentClear (its payload says which consent answers were seen) goes after 14 days; an unclear one waits', async () => {
+        const mk = () => { const personId = randomUUID(); return repo.insertAction(newRow({ type: 'consentClear', personId, payload: { personId, date: '07/10/2026', seen: '0123456789abcdef' } })); };
+        const u = await mk(), s = await mk(), fresh = await mk(), args = claimArgs();
+        await repo.claim(args);
+        await repo.applyResults(args.console.consoleId, [{ id: u.id, outcome: 'unclear', sentLogKey: 'k-u' }, { id: s.id, outcome: 'sent', sentLogKey: 'k-s' }, { id: fresh.id, outcome: 'sent', sentLogKey: 'k-f' }], new Date());
+        for (const id of [u.id, s.id]) await h.backdate('link_outbox', id, 'created_at', ago(15 * DAY));
+        await repo.housekeep();
+        expect([await repo.getAction(u.id), await repo.getAction(s.id), await repo.getAction(fresh.id)].map((r) => r && r.status)).toEqual(['unclear', null, 'sent']);
+      });
       it('L2 T16 (RB-B5): claim stamps claimedAt', async () => {
         const a = await repo.insertAction(newRow());
         expect((await repo.getAction(a.id))!.claimedAt ?? null).toBeNull();

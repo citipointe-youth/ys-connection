@@ -168,7 +168,7 @@ describe('the wiring in index.html', () => {
   });
   it('a consentApprove post and its restore after the app was closed', () => {
     expect(HTML).toMatch(/type: 'consentApprove', payload: \{ subId: p\.sub, block: p\.bi, personId: p\.personId, decision: p\.decision \}/);
-    expect(HTML).toContain("['consentFix', 'consentLink', 'consentApprove'].map");
+    expect(HTML).toContain("['consentFix', 'consentLink', 'consentApprove', 'consentClear'].map");
   });
 });
 

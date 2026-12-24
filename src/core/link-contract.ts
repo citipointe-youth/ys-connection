@@ -76,7 +76,10 @@ export const LINK_CONTRACT_VERSION = 1;
 // Rev 35 (24 Dec 2026): the /sync/consents reply += notLinked (Elvanto people with no YS student on purpose: leader, or marked Not in YS). MIN_CONSOLE_REV stays 12.
 // Rev 36 (25 Dec 2026): types rosterRefresh (read people again now; read only) and profileSet (grade or gender on the Elvanto profile, never over an
 // unseen value), push kind rosterRows, reason value-differs. Both types are offered only once the console's last claim said linkRev >= 36. MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 36;
+// Rev 37 (25 Dec 2026, hub round 2): a Mismatches row may have no diffs and say how the profile's own answers clash (notReceived + seen, bothDates; the
+// console sends such a row only to an app at rev >= 37); type consentClear (blank that assumed date), offered only once the console's last claim said
+// linkRev >= 37; claim health += formsShort; the /sync/consents reply += dncOnly (sent to any console: an older reader ignores it). MIN_CONSOLE_REV stays 12.
+export const LINK_REV = 37;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -86,7 +89,7 @@ export const NOTE_FAILED_DETAIL = 'Removed; the note was not saved.';
 
 export const ACTION_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText',
-  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet'] as const;
+  'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet', 'consentClear'] as const;
 /** Rev 15 (L7): the unclear saves the console can re-check (read only). Not the intake chains, lookups or console-local links. */
 export const RECHECK_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
   'addGroupMember', 'removeGroupMember', 'removeFromFlowStep', 'consentFix', 'reassignStep'] as const; // rev 22: reassignStep (the row's assignee uuid re-read)
@@ -94,7 +97,7 @@ export const RECHECK_TYPES = ['checkIn', 'checkOut', 'submitReport', 'editReport
 export const CONSENT_LOOKUP_KINDS = ['forms', 'mismatches', 'unlinked', 'other'] as const;
 export type ConsentLookupKind = (typeof CONSENT_LOOKUP_KINDS)[number];
 /** Rev 6: the Consents screen's two types (admin only, module intakeAdmin; never leased while it is off). */
-export const CONSENT_TYPES = ['consentLookup', 'consentFix', 'consentLink', 'consentApprove'] as const;
+export const CONSENT_TYPES = ['consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'consentClear'] as const;
 /** Rev 6 (R1): the profile consent flag. contact = the "contact with my child" opt-out; all = TOTAL non-consent date. */
 export const CONSENT_FLAGS = ['ok', 'contact', 'all', 'unknown'] as const;
 export const isDnc = (c: string | null | undefined) => c === 'contact' || c === 'all';
@@ -135,6 +138,7 @@ const Name = z.string().trim().min(1).max(60).transform(stripHidden); // L1 T1: 
 const Text = (max: number) => z.string().max(max);
 // Push tolerance: a value over the limit is cut, not a reason to refuse the whole push (optional, additive fields only).
 const Cut = (max: number) => z.string().transform((s) => s.slice(0, max));
+const Seen16 = z.string().regex(/^[0-9a-f]{16}$/); // rev 37: the console's hash of a profile's consent answers
 const Grade = z.number().int().min(6).max(12).nullable(); // T2: grade 6 since LINK_REV 2
 const LinkRev = z.number().int().min(1).optional();
 const SubBlock = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9]$/);
@@ -200,6 +204,8 @@ export const PAYLOAD_SCHEMAS = {
     since: Iso.optional() }).strict(), // ux18 P4 (LINK_REV 11, optional): only rows NEW since this time; the app sends it only to a console at link_rev >= 11 (console-since-spec.md)
   // Rev 6 (R2 c): make the profile's consent fields match this (newest approved) consent form. The form always wins.
   consentFix: z.object({ personId: Uuid, subId: Uuid }).strict(),
+  // rev 37: blank the assumed (Consent Not Received) date; date and seen are the Mismatches row's, and the console refuses when either is no longer so
+  consentClear: z.object({ personId: Uuid, date: z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/), seen: Seen16 }).strict(),
   // Run 2026-10-15b (L6), console-local (no Elvanto write): link an unlinked consent form to a person (personId), or undo it (null).
   // Rev 15 (L2): a link ADDS that person (a form may name several children); null unlinks every person.
   consentLink: z.object({ subId: Uuid, personId: Uuid.nullable() }).strict(),
@@ -273,7 +279,8 @@ export const TextsResponse = z.object({ texts: z.array(z.object({ row: z.string(
 export const ConsentsRequest = TextsRequest;
 export const ConsentsResponse = z.object({ people: z.array(z.object({ personId: z.string().min(1).max(100), state: z.enum(['dnc', 'ok', 'assumed', 'waiting', 'unmarked']) })),
   unlinked: z.object({ attended: z.number().int().min(0), other: z.number().int().min(0) }),
-  notLinked: z.array(z.object({ personId: z.string().min(1).max(100), why: z.enum(['leader', 'notInYs']) })).optional() }); // rev 35
+  notLinked: z.array(z.object({ personId: z.string().min(1).max(100), why: z.enum(['leader', 'notInYs']) })).optional(), // rev 35
+  dncOnly: z.array(z.string().min(1).max(100)).optional() }); // rev 37: do not contact people with no YS student (always sent, even empty: a missing one means "not read")
 export const ClaimRow = z.object({
   id: Uuid, type: z.enum(ACTION_TYPES), attempts: z.number().int().min(1), reclaimed: z.boolean(),
   createdAt: Iso, serviceDate: Ymd, by: z.object({ login: z.string(), leaderName: z.string() }),
@@ -422,8 +429,13 @@ export const ConsentFormRow = z.object({ subId: Uuid, personId: Uuid.nullable(),
 const ConsentSide = z.object({ consentDate: Dmy40, total: Dmy40, optOuts: OptOuts }).strict();
 export const CONSENT_DIFFS = ['consent date', 'TOTAL non-consent date', 'opt-outs'] as const;
 export const ConsentMismatchRow = z.object({ subId: Uuid, personId: Uuid, name: Cut(120), submitted: Ymd.nullable(),
-  diffs: z.array(z.enum(CONSENT_DIFFS)).min(1).max(3), form: ConsentSide, profile: ConsentSide,
-  linked: z.boolean().optional() }).strict(); // linked: rev 7 (C-1, F-36)
+  diffs: z.array(z.enum(CONSENT_DIFFS)).max(3), form: ConsentSide, profile: ConsentSide,
+  linked: z.boolean().optional(), // rev 7 (C-1, F-36)
+  // Rev 37: the profile matches its form (no diffs) but its own answers clash. notReceived = an assumed date beside a real answer, a refusal
+  // included (seen = the console's hash of those answers, absent when it cannot read the date: no Clear); bothDates = a consent date beside a total refusal.
+  notReceived: Cut(40).pipe(z.string().min(1)).optional(), seen: Seen16.optional(), bothDates: z.literal(true).optional() }).strict()
+  .refine((r) => r.diffs.length > 0 || !!r.notReceived || !!r.bothDates, 'a mismatch needs a difference or a clash')
+  .refine((r) => !r.seen || /^\d{2}\/\d{2}\/\d{4}$/.test(r.notReceived ?? ''), 'seen needs its date');
 // Rev 27 (3c): one child block of an unlinked consent form. personId = Elvanto's own link (null = "No Person Linked"); linkedId = the console link
 // naming this block; status = this block's Elvanto status; later = the admin's "Leave pending (attach later)" mark.
 const ConsentBlock = z.object({ i: z.number().int().min(0).max(9), name: Cut(80), personId: Uuid.nullable(), linkedId: Uuid.nullable(),

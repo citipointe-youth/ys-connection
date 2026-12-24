@@ -16057,7 +16057,7 @@ function _lkEvents() {
     checkIn: 'Check-in', checkOut: 'Check-out', addGroupMember: 'Add to lifegroup', removeGroupMember: 'Remove from lifegroup',
     removeFromFlowStep: 'Remove from flow step' };
   ['firstTimerCheckIn', 'submitReport', 'editReport', 'completeStep', 'intakeAnswer', 'intakeSave', 'intakeText',
-    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'unclearMark', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet'].forEach((k) => { ev[k] = _lkVerb(k); });
+    'consentSave', 'intakeMark', 'consentLookup', 'consentFix', 'consentLink', 'consentApprove', 'unclearMark', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet', 'consentClear'].forEach((k) => { ev[k] = _lkVerb(k); });
   return ev;
 }
 // "Cody -> Sam (iPhone · Safari)": the arrow is the SVG icon; every value escaped.
@@ -16096,7 +16096,7 @@ async function _lkLogExport() {
 function _lkVerb(t) {
   return { checkIn: 'Check in', checkOut: 'Check out', firstTimerCheckIn: 'First-timer check-in', submitReport: 'Lifegroup report',
     editReport: 'Report edit', completeStep: 'Flow step', intakeAnswer: 'Intake answer', intakeSave: 'Intake save', intakeText: 'Intake text',
-    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link', consentApprove: 'Consent approve', unclearMark: 'Unclear mark', consentChoice: 'Consent choice', phoneEdit: 'Phone edit', rosterRefresh: 'Matching refresh', profileSet: 'Grade or gender' }[t] || t;
+    consentSave: 'Consent save', intakeMark: 'Intake decline', consentLookup: 'Consent lookup', consentFix: 'Consent fix', consentLink: 'Consent link', consentApprove: 'Consent approve', unclearMark: 'Unclear mark', consentChoice: 'Consent choice', phoneEdit: 'Phone edit', rosterRefresh: 'Matching refresh', profileSet: 'Grade or gender', consentClear: 'Consent clear' }[t] || t;
 }
 // APP-63: words for the admin page, never raw codes (an unknown code still shows as itself).
 function _lkWord(kind, v) {
@@ -17618,7 +17618,7 @@ function _hubFamilies(src) {
     if (c) c.flow = r;
     else add('p:' + r.personId, { name: _ikFormName(r.name), personId: r.personId, intake: null, consent: null, flow: r, mis: null });
   }
-  ((src && src.mis) || []).forEach((m, i) => { if (m && dp.has(m.personId) && !byPerson.has(m.personId)) return; const c = m && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); });
+  ((src && src.mis) || []).forEach((m, i) => { const clash = m && (m.notReceived || m.bothDates); if (m && !clash && dp.has(m.personId) && !byPerson.has(m.personId)) return; const c = m && !clash && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); }); // rev 37: a clash is its own row (the form matches, so nothing "differs"), shown for a declined person too
   return { fams: [...fams.values()], loose, declined };
 }
 function _hubModel(src, now, cut, st, fixes) {
@@ -18037,7 +18037,7 @@ function _hubBodyHtml() {
     return h || `<div class="lk-hint">${esc('Nobody matches "' + q + '".')}</div>`;
   }
   const wk = _hubWk(), today = _siteDay(Date.now()), inWk = (d) => _hubInWeek(d, wk, today), fams = M.fams.filter((f) => inWk(f.date));
-  const mis = _hubRows('mismatches') || [], need = fams.filter((f) => f.needs), loose = M.loose.filter((i) => inWk(mis[i] && mis[i].submitted));
+  const mis = _hubRows('mismatches') || [], need = fams.filter((f) => f.needs), loose = M.loose.filter((i) => mis[i] && (mis[i].notReceived || mis[i].bothDates || inWk(mis[i].submitted))); // rev 37: a clash has no week of its own
   // Over 63 days old: too old for any weekly list (the console's own line for sending old Pending forms), so it shows in every week view.
   const aged = _hubAddDays(today, -63), inWkOrOld = (d) => inWk(d) || (!!d && d < aged);
   const unl = (_hubRows('unlinked') || []).map((f, i) => [f, i]).filter(([f]) => inWkOrOld(f && f.submitted) && _ikClNeeds(f)); // keep each form's own index
@@ -18726,6 +18726,7 @@ function _ikDncLine(dnc, name) {
 
 // One Mismatches row (the hub's Needs action and Tidy up share it).
 function _ikMisRow(m, i, grey, st) {
+  if (m.notReceived || m.bothDates) return _ikClashRow(m, i, grey, st);
   const I = _ik();
   const fx = I.fixes[m.personId], ft = _ikFixText(fx, st, m.name), open = !!fx && ['asking', 'pending', 'claimed'].includes(fx.status), done = !!fx && (fx.status === 'sent' || fx.status === 'unclear');
   const caps = (st && st.console && st.console.capabilities) || {}, noFix = !caps.consentFix || caps.consentFix === 'off';
@@ -18739,6 +18740,35 @@ function _ikMisRow(m, i, grey, st) {
     + (done || oldLink || noFix ? (!done && oldLink ? '<div class="lk-d">Linked on the console; fix in Elvanto.</div>' : '')
       : `<div class="rc-foot"><button type="button" class="btn btn-secondary btn-sm"${open ? ' disabled' : ''} onclick="_ikFixOpen(${i})">Make profile match form</button></div>`)
     + '</div>';
+}
+
+// Rev 37 (audit item 11): the profile matches its form but its own answers clash. An assumed date beside a real answer gets Clear (consentClear, one
+// save) first; nothing to clear (a consent date beside a total refusal), or a console that cannot, gets Open in Elvanto.
+function _ikClashAns(p) {
+  return p.total ? 'no consent at all ' + _ikDmy(p.total) : (p.optOuts || []).some((o) => IK_CONTACT_RE.test(o)) ? 'do not contact' : 'consent ' + _ikDmy(p.consentDate);
+}
+function _ikClashRow(m, i, grey, st) {
+  const p = m.profile || {}, fx = _ik().fixes['cr:' + m.personId], open = !!fx && ['asking', 'pending', 'claimed'].includes(fx.status), sent = !!fx && fx.status === 'sent';
+  const cap = ((st && st.console && st.console.capabilities) || {}).consentClear, can = !!m.seen && !!cap && cap !== 'off';
+  const ft = sent ? ['ok', 'Done: the assumed date is cleared.']
+    : fx && fx.status === 'refused' && fx.reason === 'step-moved' ? ['bad', (fx.detail || 'Not sent: the profile changed in Elvanto.') + ' Tap Refresh.'] : _ikFixText(fx, st, m.name);
+  const base = String((((S.settings && S.settings.ministryConfig) || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
+  const say = (m.notReceived ? 'Not received ' + _ikDmy(m.notReceived) + ', but ' + (m.bothDates && !can ? 'consent ' + _ikDmy(p.consentDate) + ' and ' : '') + _ikClashAns(p) : 'Consent ' + _ikDmy(p.consentDate) + ', but ' + _ikClashAns(p))
+    + (m.bothDates && !can ? '. Same on the form: fix both.' : ''); // the profile matches its form: fixing only the profile makes it an ordinary mismatch
+  return `<div class="li lk-row rc${grey}"><div class="rc-top"><div class="lk-nm">${esc(m.name)}<div class="lk-d">${esc(say)}</div></div>`
+    + (can && !sent && !(fx && fx.status === 'unclear') ? `<button type="button" class="btn btn-secondary btn-sm"${open ? ' disabled' : ''} onclick="_ikClearOpen(${i})">Clear</button>` : '')
+    + (!can && /^https:\/\//i.test(base) ? `<a class="btn btn-secondary btn-sm" href="${esc(base + '/admin/people/person/?id=' + encodeURIComponent(m.personId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '') + '</div>'
+    + (ft ? `<div class="lk-st ${ft[0]}" role="status">${esc(ft[1])}</div>` : '') + '</div>';
+}
+function _ikClearOpen(i) {
+  const m = ((_ikLk('mismatches').res || {}).rows || [])[i];
+  if (!m || !m.seen) return;
+  const payload = { personId: m.personId, date: m.notReceived, seen: m.seen };
+  _ik().fixPick = { key: 'cr:' + m.personId, type: 'consentClear', payload, personId: m.personId, subId: m.notReceived + m.seen }; // subId: what a no-answer retry must match to reuse its id
+  modal(`<div class="mo-title">${esc('Clear ' + m.name + "'s Not received date?")}</div>`
+    + `<div class="ik-step"><span class="ik-dot"></span><span>${esc('Consent Not Received: blank (now ' + _ikDmy(m.notReceived) + ')')}</span></div>`
+    + '<p class="lk-sub lk-mt">Everything else on the profile stays.</p>'
+    + '<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_ikFixGo()">Clear</button></div>');
 }
 
 // ── Unlinked consent forms (run 2026-10-15b, L6) ──
@@ -19080,20 +19110,21 @@ async function _ikFixGo() {
   closeModal();
   I.fixPick = null;
   if (!p) return;
+  const key = p.key || p.personId; // rev 37: consentClear has its own key, type and payload
   // C-B9: a try that got no answer may have landed (or is kept by _ikPost): the same form again reuses its id (replay).
-  const was = I.fixes[p.personId], id = was && was.status === 'failed' && was.noAns && was.sub === p.subId ? was.id : _lkUuid();
-  I.fixes[p.personId] = { id, status: 'asking', since: Date.now() };
+  const was = I.fixes[key], id = was && was.status === 'failed' && was.noAns && was.sub === p.subId ? was.id : _lkUuid();
+  I.fixes[key] = { id, status: 'asking', since: Date.now() };
   _ikDraw();
   try {
-    const r = _ikOutcome(await _ikPost([{ kind: 'action', id, type: 'consentFix', payload: { personId: p.personId, subId: p.subId }, note: null, leaderId: null }]), id);
+    const r = _ikOutcome(await _ikPost([{ kind: 'action', id, type: p.type || 'consentFix', payload: p.payload || { personId: p.personId, subId: p.subId }, note: null, leaderId: null }]), id);
     if (_ik() !== I) return;
-    if (r && (r.outcome === 'saved' || r.outcome === 'replay')) I.fixes[p.personId] = { id, status: 'pending', since: Date.now(), dnc: p.dnc };
-    else if (r && r.outcome === 'duplicate' && r.existingId) I.fixes[p.personId] = { id: r.existingId, status: (r.action && r.action.status) || 'pending', since: Date.now() };
-    else I.fixes[p.personId] = { id, status: 'failed', detail: (r && r.message) || 'Not sent. Try again.' };
+    if (r && (r.outcome === 'saved' || r.outcome === 'replay')) I.fixes[key] = { id, status: 'pending', since: Date.now(), dnc: p.dnc };
+    else if (r && r.outcome === 'duplicate' && r.existingId) I.fixes[key] = { id: r.existingId, status: (r.action && r.action.status) || 'pending', since: Date.now() };
+    else I.fixes[key] = { id, status: 'failed', detail: (r && r.message) || 'Not sent. Try again.' };
   } catch (e) {
     if (_ik() !== I) return;
     const noAns = !e || !e.status || e.status >= 500;
-    I.fixes[p.personId] = { id, status: 'failed', detail: noAns ? 'Not sent yet. It goes again by itself.' : e.message || 'Not sent. Try again.', noAns, sub: p.subId };
+    I.fixes[key] = { id, status: 'failed', detail: noAns ? 'Not sent yet. It goes again by itself.' : e.message || 'Not sent. Try again.', noAns, sub: p.subId };
   }
   _ikDraw(); _ikFixPoll();
 }
@@ -19118,14 +19149,14 @@ function _ikFixPoll() {
   }, slow ? 15000 : 3000);
 }
 // S-1: after the app was closed, the fix / link lines come back from the server, once per intake state. The newest row per
-// fixKey (consentFix: personId, consentLink: 'cn:'+subId) is shown while it is open, or refused (D7: the existing
+// fixKey (consentFix: personId, consentClear: 'cr:'+personId, consentLink: 'cn:'+subId) is shown while it is open, or refused (D7: the existing
 // reason-only line, ruling 3); a live entry on this phone is never
 // replaced. A server that sends no fixKey changes nothing.
 async function _ikFixRestore() {
   const I = _ik();
   if (I.fixRestored) return;
   I.fixRestored = true;
-  const lists = await Promise.all(['consentFix', 'consentLink', 'consentApprove'].map((t) => API.fresh('/link/actions?type=' + t, true).catch(() => [])));
+  const lists = await Promise.all(['consentFix', 'consentLink', 'consentApprove', 'consentClear'].map((t) => API.fresh('/link/actions?type=' + t, true).catch(() => [])));
   if (_ik() !== I) return;
   const newest = {};
   for (const a of [].concat(...lists.map((l) => (Array.isArray(l) ? l : [])))) {

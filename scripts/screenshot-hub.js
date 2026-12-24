@@ -1,4 +1,4 @@
-// Screenshot scenes for the rev 36 hub round (25 Dec 2026), loaded by screenshot-run.js --hub: a pretend rev 36 console posts
+// Screenshot scenes for the rev 36 and 37 hub rounds (25 Dec 2026), loaded by screenshot-run.js --hub: a pretend rev 37 console posts
 // claims, pushes and results to the run's own memory-mode server. Fictional names only (Sample, Dummyton, Codeman).
 //   node scripts/screenshot-run.js <outDir> --hub --widths=390
 const fs = require('fs');
@@ -20,7 +20,7 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
     return j;
   };
   const push = (kind, body) => sync('/sync/push/' + kind, { contractVersion: 1, consoleId: CONSOLE_ID, takenAt: new Date().toISOString(), ...body });
-  const claim = async (max) => (await sync('/sync/claim', { ...claimBase, inWindow: false, linkRev: 36, capabilities: caps, max })).rows;
+  const claim = async (max) => (await sync('/sync/claim', { ...claimBase, inWindow: false, linkRev: 37, capabilities: caps, max })).rows;
   const result = (r) => sync('/sync/result', { contractVersion: 1, consoleId: CONSOLE_ID, results: [r] });
   const lease = async (type) => {
     const row = (await claim(20)).find((r) => r.type === type);
@@ -32,7 +32,7 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
 
   async function seed(tok) {
     const types = ['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn', 'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText',
-      'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet'];
+      'removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove', 'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet', 'consentClear'];
     caps = Object.fromEntries(types.map((t) => [t, 'live']));
     const mc = ((await call('/settings', 'GET', null, tok)) || {}).ministryConfig || {};
     // New youth forms (the parent of Intakes) only turns on once "Check forms" has filled every Elvanto id: dummy ids here.
@@ -65,8 +65,16 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
       submissionId: uid('bc', i + 1), childIndex: 0, submittedAt: new Date(Date.now() - (i + 2) * 864e5).toISOString(), first, last, grade: 9, gender: 'female', mobile: '0400000001', school: 'Test State High',
       address: { line1: `${i + 1} Example Road`, line2: '', postcode: '4000', city: 'Sampleton', state: 'QLD' }, parentName: 'Jo Sample', parentPhone: '0400000002', pickup: true, pickupBy: '' })) });
 
-    // Consent hub. The console's standing copy is empty, so the page does not queue lookups of its own.
-    for (const kind of ['unlinked', 'mismatches', 'forms']) await push('consentSnapshot', { kind, total: 0, rows: [] });
+    // Consent hub. The console's standing copy is there, so the page does not queue lookups of its own. Mismatches: one form that differs, and four
+    // profiles whose own answers clash (rev 37).
+    for (const kind of ['unlinked', 'forms']) await push('consentSnapshot', { kind, total: 0, rows: [] });
+    const dmy = (n) => day(n).split('-').reverse().join('/'), side = (consentDate, total = '', optOuts = []) => ({ consentDate, total, optOuts });
+    const mis = (n, name, profile, o) => ({ subId: uid('5e', n), personId: P(500 + n), name, submitted: day(-20), diffs: [], form: profile, profile, ...o });
+    const assumed = { notReceived: dmy(-22), seen: '0123456789abcdef' };
+    const mismatches = [mis(1, 'Quinn Sample', side('', '', []), { diffs: ['consent date'], submitted: day(0), form: side(dmy(-1)) }), mis(2, 'Taylor Dummyton', side(dmy(-20)), assumed),
+      mis(3, 'Alexandrina Codeman-Dummyton-Sample', side('', dmy(-20)), assumed), mis(4, 'Drew Codeman', side(dmy(-20), '', ['Contact with my child']), assumed),
+      mis(5, 'Jesse Sample', side(dmy(-30), dmy(-20)), { bothDates: true }), mis(6, 'Reese Dummyton', side(dmy(-30), dmy(-20)), { ...assumed, bothDates: true })];
+    await push('consentSnapshot', { kind: 'mismatches', total: mismatches.length, rows: mismatches });
     const step = (key, action, role, text, state, sms = null) => ({ key, action, role, text, state, alone: false, locked: false, sms, alts: [] });
     const family = (n, child, parent, status, done, holds = []) => {
       const sub = uid('5b', n), psub = uid('5c', n);
@@ -112,6 +120,8 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
   const STAGES = ['form', 'elvanto', 'consent', 'decided', 'done'];
   const card = async (p, name) => { await hub(p); await folds(p, STAGES); await p.locator('#hub-res .li', { hasText: name }).first().click(); await wait(p, 1000); };
 
+  const clearTap = async (p) => { await hub(p); await folds(p, ['need']); await p.locator('#hub-res .li', { hasText: 'Taylor Dummyton' }).getByRole('button', { name: 'Clear' }).click(); await wait(p, 800); };
+
   let refreshRow;
   const screens = [
     ['2-needsyou-matching', working],
@@ -143,6 +153,12 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
     }],
     ['5-hub-stages', async (p) => { await hub(p); await folds(p, STAGES); }],
     ['5-hub-needs-action', async (p) => { await hub(p); await folds(p, ['need']); }],
+    ['8-hub-mismatches', async (p) => { await hub(p); await folds(p, ['need']); await p.locator('#hub-res .li', { hasText: 'Quinn Sample' }).first().scrollIntoViewIfNeeded(); }],
+    ['8-hub-clear-confirm', clearTap],
+    ['8-hub-cleared', async (p) => {
+      await clearTap(p); await ev(p, '_ikFixGo()'); await wait(p, 1200);
+      const row = await lease('consentClear'); await result({ id: row.id, outcome: 'sent', sentLogKey: 'clearNotReceived:ys:' + P(502) + ':01234567' }); await wait(p, 5000);
+    }],
     ['5-hub-parents-closed', hub],
     ['5-hub-parents-open', async (p) => { await hub(p); await folds(p, ['parents']); }],
     ['5-hub-waiting-card', (p) => card(p, 'Riley Sample')],
