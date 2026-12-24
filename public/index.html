@@ -16655,7 +16655,7 @@ const IK_HOLD = {
   'Parent category unknown': "Couldn't read the parent's category, so the console can't tell if they need Affiliate. Check it in Elvanto.",
   'Notes unreadable': "Couldn't read the parent's notes, so the console can't tell if the note is already there. Press Refresh.",
   'Parent mobile needs fixing': "The parent's mobile in Elvanto isn't a valid 04 number, so the consent text can't be sent. Fix it on their profile.",
-  "Parent text held: couldn't check a brother or sister. Check in Elvanto": "This parent's other child is archived, Inactive or unreadable, so the console can't tell if they are do not contact. Everything else is saved. Check them in Elvanto: if contact is fine, complete the parent's Parent Consent step 1 there (it sends the text). If not, Decline this family.",
+  "Parent text held: couldn't check a brother or sister. Check in Elvanto": "The console couldn't check this parent's other child, so it can't tell if they are do not contact. Everything else is saved. Check them in Elvanto: if contact is fine, complete the parent's Parent Consent step 1 there (it sends the text). If not, Decline this family.",
   'Not in consent step 1 yet': "The parent isn't in Parent Consent step 1 yet. Check it in Elvanto.",
   'Waiting for parent form': "No parent form yet. Save adds the student to Elvanto now; the parent is added when their form comes in. If it's in under another name, choose it under Parent form below.",
   'Siblings share one parent form': 'More than one student matches this parent form. If they are siblings, press Same family; if not, choose the right parent form below.',
@@ -17799,6 +17799,7 @@ function _hubFamRow(f, fi) {
     + f.kids.map((c) => _hubSvcLine(c, many)).join('')
     + f.kids.map((c, ci) => _hubDeclBtn(c, many, fi, ci)).join('') + '</div>';
 }
+// Inactive profiles show their consent fields (16 Dec 2026): the Inactive hold and its buttons are only the fallback for a page with none.
 // Rev 28 (inactive consent buttons): the consent row's services count ("Services: not known" = no matched student; no key = not an Inactive hold)
 // and, after a Leave-inactive that stopped half way, its state line.
 const HUB_INACT = 'Profile is Inactive';
