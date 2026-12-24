@@ -111,6 +111,32 @@ describe('the five named states (spec 2.4), as one-line rows', () => {
   });
 });
 
+describe('item 2 (25 Dec 2026): people to match', () => {
+  const needs = (matching: any, dnc = false) => rows(page({ st: { ...stOf(), matching }, attn: attnOf({ dnc }) }), 'Needs you').map((r) => [r.label, r.state, r.click]);
+  it('one row with the count, opening the tab that has people; none waiting gives no row', () => {
+    expect(needs({ none: 0, ambiguous: 0 })).toEqual([['Nothing waiting', '', '']]);
+    expect(needs({ none: 1, ambiguous: 0 })).toEqual([['1 person to match', '', "_lkGoMatch('none')"]]);
+    expect(needs({ none: 0, ambiguous: 3 })).toEqual([['3 people to match', '', "_lkGoMatch('ambiguous')"]]);
+    expect(needs({ none: 2, ambiguous: 3 })).toEqual([['5 people to match', '', "_lkGoMatch('none')"]]);
+  });
+  it('never both rows: the Do not contact words move onto the count; an old server keeps the old row', () => {
+    expect(needs({ none: 2, ambiguous: 0 }, true)).toEqual([['2 people to match', 'Do not contact not fully on', "_lkGoMatch('none')"]]);
+    expect(needs({ none: 0, ambiguous: 0 }, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
+    expect(needs(undefined, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
+  });
+  it('_lkGoMatch opens Matching on that tab and scrolls to it', () => {
+    vi.useFakeTimers();
+    const E = { went: [] as string[], scrolled: 0 };
+    (globalThis as any).__gm = E;
+    const f = loadFns(['_lkGoMatch'], `var LINK = { adm: null }; function _lkAdmFresh() { return { mf: 'none', roster: null }; }
+      function go(p) { globalThis.__gm.went.push(p); }
+      var document = { getElementById: (id) => (id === 'lk-adm-match' ? { scrollIntoView: () => { globalThis.__gm.scrolled++; } } : null) };`, ['_lkGoMatch', 'LINK']);
+    f._lkGoMatch('ambiguous');
+    vi.runAllTimers(); vi.useRealTimers();
+    expect([E.went, E.scrolled, f.LINK.adm.mf]).toEqual([['link-admin'], 1, 'ambiguous']);
+  });
+});
+
 describe('Needs you: no repeats', () => {
   it('console-*, ignored and later errors are not Needs you rows; unclear and unsent-form errors fold into their own rows', () => {
     const errs = [err({ id: 'a', code: 'console-friday-failed' }), err({ id: 'b', ignored: true }), err({ id: 'c', tier: 'later' }),

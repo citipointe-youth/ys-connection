@@ -13284,7 +13284,10 @@ function _awHtml(m) {
   if (a && a.needsYou && m.intake) N.push(['warn', a.needsYou === 1 ? 'Family waiting' : 'Families waiting', String(a.needsYou), "_ikOpenNeed();go('link-intake')"]);
   if (a && a.unclear) N.push(['warn', 'Saves to check in Elvanto', String(a.unclear), "_awOpen('pc')"]);
   if (a && a.waiting) N.push(['warn', 'First-timers not in Elvanto', String(a.waiting), "_awOpen('pc')"]);
-  if (a && a.dnc) N.push(['warn', 'Do not contact not fully on', 'Finish Matching', "go('link-admin')"]);
+  // Item 2 (25 Dec 2026): the count carries the Do not contact words; an old server or a never-pushed roster keeps that row.
+  const mt = m.st && m.st.matching, nm = mt ? mt.none + mt.ambiguous : 0;
+  if (nm) N.push(['warn', nm === 1 ? '1 person to match' : nm + ' people to match', a && a.dnc ? 'Do not contact not fully on' : '', `_lkGoMatch('${mt.none ? 'none' : 'ambiguous'}')`]);
+  else if (a && a.dnc) N.push(['warn', 'Do not contact not fully on', 'Finish Matching', "go('link-admin')"]);
   // Health: the console's report, then System check. A problem row opens its fix.
   const H = m.st ? _ahRows(m.st, m.now) : null, hs = [];
   if (H) H.rows.forEach((r) => hs.push(row(r.s, r.label, r.short, r.label === 'Church PC' ? "_awOpen('pc')" : r.s === 'bad' || r.s === 'warn' ? `_awOpen('log','${r.label}')` : '')));
@@ -15969,6 +15972,13 @@ function _lkAdmFresh() {
   return { acts: null, aErr: null, roster: null, toLink: [], lkTick: {}, rErr: null, mf: 'none',
     from: null, to: null, login: '', event: '', log: null, lErr: null };
 }
+// Needs you > people to match: the link admin page on that Matching tab (renderLinkAdmin keeps LINK.adm).
+function _lkGoMatch(f) {
+  if (!LINK.adm) LINK.adm = _lkAdmFresh();
+  LINK.adm.mf = f;
+  go('link-admin');
+  setTimeout(() => { const el = document.getElementById('lk-adm-match'); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
+}
 // The latest youth night (structure.serviceDayOfWeek; Brisbane Friday) on or before the given day (location date).
 function _lkLastFriday(ymd) {
   const t = Date.parse(String(ymd || '') + 'T00:00:00Z');
@@ -16115,6 +16125,7 @@ async function _lkLinkAll() {
   A.linking = false;
   toast(`Linked ${ok}.` + (ok < n ? ` ${n - ok} not linked: ${err}` : ''));
   Cache.del('/students');
+  _lkStatusLoad();
   await _lkAdmLoadRoster();
 }
 // Matching: Unmatched / Several possible / Set by hand. Elvanto person in bold; YS candidates with grade and birth date.
@@ -16284,6 +16295,7 @@ function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMat
 async function _lkAdmSet(personId, body) {
   try { await API.post('/link/admin/roster/' + encodeURIComponent(personId), body); }
   catch (e) { toastErr(e.message || 'Could not save.'); return; }
+  _lkStatusLoad(); // Needs you's count
   await _lkAdmLoadRoster();
 }
 function _lkAdmMatch(personId, studentId) { return _lkAdmSet(personId, { studentId: studentId || null }); }
@@ -16325,6 +16337,7 @@ async function _lkAdmCreate(personId) {
   const left = n - created - Object.values(skipped).reduce((t, x) => t + x, 0);
   toast([`Created and linked ${created}${created < n ? ' of ' + n : ''}.`, _lkSkipText(skips, skipped), err && `${left} not finished: ${err}`].filter(Boolean).join(' '), skips.length ? { dur: 8000 } : undefined); // names and reasons: time to read them
   if (typeof Cache !== 'undefined') Cache.del('/students');
+  _lkStatusLoad();
   await _lkAdmLoadRoster();
 }
 async function _lkAdmLoadLog() {

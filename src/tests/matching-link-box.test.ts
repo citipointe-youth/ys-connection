@@ -92,7 +92,7 @@ describe('the box on the Matching page', () => {
     const f = loadFns(['esc', '_lkLinkSel', '_lkLinkBoxHtml', '_lkLinkTick', '_lkLinkAll'], `const { E, post, yes } = globalThis.__mlb; const LINK = { adm: { toLink: ${JSON.stringify(toLink)}, lkTick: {} } };
       const _gradeWord = () => 'Year'; const _lkAdmDraw = () => {}; const _lkAdmMatchHtml = () => ''; const Cache = { del() {} };
       const API = { post: (p, b) => { E.posts.push([p, b]); return post(p, b); } }; const toast = (m) => E.toasts.push(m);
-      const _lkAsk = async (t) => { E.asks.push(t); return yes; }; const _lkAdmLoadRoster = async () => { E.loads++; };`) as any;
+      const _lkAsk = async (t) => { E.asks.push(t); return yes; }; const _lkAdmLoadRoster = async () => { E.loads++; }; const _lkStatusLoad = () => {};`) as any;
     return { f, E };
   };
   it('lists each student with the Elvanto name and grade in small grey text, ticked only when clear, all escaped', () => {

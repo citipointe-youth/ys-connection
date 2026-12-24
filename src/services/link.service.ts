@@ -27,7 +27,7 @@ import {
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
-import { contactState, dncFullyOn, phonesVisible, type Dnc } from './dnc';
+import { contactState, dncFullyOn, phonesVisible, toMatch, type Dnc } from './dnc';
 import { makeStudentService } from './student.service';
 import { gradeRange, hiddenStepsOf } from '../core/ministry-config';
 import { LINK_FEATURES } from '../core/module-tree';
@@ -121,6 +121,8 @@ export interface LinkStatus {
   consoleLinkRev: number | null; appLinkRev: number;
   /** Y6c (admin/oversight only): false = DNC is not fully on yet (roster never pushed, or active students unmatched). */
   dncReady?: boolean;
+  /** Item 2 (25 Dec 2026, admin only): the people under Matching's Unmatched and Several possible tabs. */
+  matching?: { none: number; ambiguous: number };
   /** L6 HC-Q6 (admin/oversight only): the next service start in the services mirror, for "Check-in opens Fri 6:00 pm". */
   nextServiceAt?: string | null;
   /** Rev 32 (admin only): the newest console's health report (null = none yet, or its linkRev < 32) and its version tag. */
@@ -1184,7 +1186,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       // Y6c: the DNC state is for admin/oversight only, and only once a link screen is on (one roster read, in parallel).
       const mods = settings.ministryConfig.modules;
       const boss = isAdminRole(actor) && LINK_FEATURES.some((f) => mods[f] !== 'off');
-      const [consoles, mirrors, roster0, services] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss ? d.link.roster() : null,
+      const admin = actor.role === 'admin'; // the admin's Needs you counts people to match with every screen off too
+      const [consoles, mirrors, roster0, services] = await Promise.all([d.link.listConsoles(), d.link.mirrorState(), boss || admin ? d.link.roster() : null,
         boss ? d.link.services() : null]);
       // L1: quad oversight's DNC state counts its own quad's roster rows only.
       const roster = roster0 && !seesAll(actor) ? roster0.filter((r) => personVisible(actor, r, settings.ministryConfig.structure)) : roster0;
@@ -1200,8 +1203,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return [k, { takenAt: at, ageSeconds: at ? Math.round((t - Date.parse(at)) / 1000) : null }];
       })) as LinkStatus['mirrors'];
       return { console, mirrors: m, consoleLinkRev: n?.linkRev ?? null, appLinkRev: LINK_REV,
-        ...(roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
-        ...(actor.role === 'admin' ? { health: liveHealth(n), consoleVersion: n?.consoleVersion ?? null, staleLists: staleLists(mirrors, mods, n, new Date(t)) } : {}),
+        ...(boss && roster ? { dncReady: dncFullyOn(m.roster.takenAt !== null, roster) } : {}),
+        ...(admin && roster ? { matching: { none: roster.filter((r) => toMatch(r) && r.match === 'none').length,
+          ambiguous: roster.filter((r) => toMatch(r) && r.match === 'ambiguous').length } } : {}),
+        ...(admin ? { health: liveHealth(n), consoleVersion: n?.consoleVersion ?? null, staleLists: staleLists(mirrors, mods, n, new Date(t)) } : {}),
         ...(services ? { nextServiceAt: services.reduce<string | null>((a, s) => (Date.parse(s.startsAt) >= t && (!a || Date.parse(s.startsAt) < Date.parse(a)) ? s.startsAt : a), null) } : {}) };
     },
 
