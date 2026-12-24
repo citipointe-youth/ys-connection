@@ -11,7 +11,7 @@ const PRELUDE = `var S = { user: { role: 'admin' }, settings: null };
   function _ngLoad() { E.loads++; }
   var Cache = { del: (p) => E.cache.push(p) };
   var document = { getElementById: (id) => (id === 'aw-ng' ? E.el : null) };
-  function _gradeWord() { return 'Year'; } function _gradeList() { return [7, 8, 9]; }`;
+  function _gradeWord() { return E.word || 'Year'; } function _gradeList() { return [7, 8, 9]; }`;
 function env(o: { reply?: any; end?: any; ng?: any[]; error?: string; st?: any; students?: any[] } = {}) {
   const E: any = { st: o.st, posts: [] as any[], loads: 0, cache: [] as string[], el: { innerHTML: '' },
     ng: o.ng ?? [{ id: 's1', firstName: 'Ruby', lastName: 'Sample', grade: null, gender: 'female' }] };
@@ -21,7 +21,7 @@ function env(o: { reply?: any; end?: any; ng?: any[]; error?: string; st?: any; 
     fresh: async () => [o.end ?? { status: 'sent' }],
   };
   (globalThis as any).__ps = E;
-  const f = loadFns(['_ngSet', '_ngKeep', '_ngDraw', '_ngPaint', '_ngField', '_lkActPoll', '_lkRfWait', 'esc', '_icJs'], PRELUDE, ['_ngSet', '_ngKeep', '_ngPaint', '_aw']);
+  const f = loadFns(['_ngSet', '_ngKeep', '_ngDraw', '_ngPaint', '_ngField', '_ngHas', '_lkActPoll', '_lkRfWait', 'esc', '_icJs'], PRELUDE, ['_ngSet', '_ngKeep', '_ngPaint', '_aw']);
   return { E, f, said: (k = 's1:grade') => f._aw.ngE[k]?.s as string };
 }
 
@@ -79,6 +79,8 @@ describe('the Needs you sheet', () => {
     await h.f._ngSet('studentId', 's1', 'grade', '9');
     await h.f._ngKeep('s1:grade');
     expect(h.said()).toBe('YS has Year 9, Elvanto has Year 5.');
+    h.E.word = 'Grade'; await h.f._ngSet('studentId', 's1', 'grade', '9'); await h.f._ngKeep('s1:grade'); // one word for both
+    expect(h.said()).toBe('YS has Grade 9, Elvanto has Grade 5.');
   });
   it('the church PC offline is said while it waits', async () => {
     const h = env({ end: { status: 'pending' }, st: { console: { online: false, lastSeenAt: 'x' } } });
@@ -88,6 +90,15 @@ describe('the Needs you sheet', () => {
 });
 
 describe('Matching', () => {
+  it('a row missing both says both', () => {
+    (globalThis as any).__ps = { ng: [], el: null };
+    const f = loadFns(['_lkAdmMatchHtml', '_ngField', 'esc', '_icJs'], `var S = { settings: null };
+      var _aw = { ngE: {} };
+      var LINK = { adm: { mf: 'none', roster: [{ personId: 'p1', name: 'Sam Sample', grade: null, gender: null, kind: 'student', match: 'none', noCreate: 'noGender', candidates: [] }] } };
+      function _lkLinkBoxHtml() { return ''; } function helpTip() { return ''; } function progBar() { return ''; }
+      function _gradeWord() { return 'Year'; } function _gradeList() { return [7, 8, 9]; }`, ['_lkAdmMatchHtml']);
+    expect(f._lkAdmMatchHtml()).toContain('No grade or gender in Elvanto.');
+  });
   it('a select on Unmatched and Several possible rows that miss a value, posting the Elvanto person; none on Set by hand', () => {
     (globalThis as any).__ps = { ng: [], el: null };
     const f = loadFns(['_lkAdmMatchHtml', '_ngField', 'esc', '_icJs'], `var S = { settings: null };
@@ -102,8 +113,10 @@ describe('Matching', () => {
     expect(html).toContain('_ngSet(&quot;personId&quot;,&quot;p1&quot;,&quot;grade&quot;,this.value)');
     expect(html).not.toContain('_ngSet(&quot;personId&quot;,&quot;p1&quot;,&quot;gender&quot;');
     expect(html).toContain('_ngSet(&quot;personId&quot;,&quot;p2&quot;,&quot;gender&quot;,this.value)');
-    expect(html).toContain('No gender in Elvanto. Set it here.');
-    expect(html).toContain('No grade or name in Elvanto. Set the grade here, or use Match.');
+    expect(html).toContain('No gender in Elvanto.');
+    expect(html).toContain('No grade in Elvanto.');
+    // one line: the selects share the row's buttons and name their field
+    expect(html).toMatch(/<div class="lk-acts ng-acts"><select class="fs ng-sel"[^>]*><option value="">Year<\/option>/);
     f.LINK.adm.mf = 'manual';
     expect(f._lkAdmMatchHtml()).not.toContain('_ngSet(');
   });

@@ -119,8 +119,8 @@ describe('item 2 (25 Dec 2026): people to match', () => {
     expect(needs({ none: 0, ambiguous: 3 })).toEqual([['3 people to match', '', "_lkGoMatch('ambiguous')"]]);
     expect(needs({ none: 2, ambiguous: 3 })).toEqual([['5 people to match', '', "_lkGoMatch('none')"]]);
   });
-  it('never both rows: the Do not contact words move onto the count; an old server keeps the old row', () => {
-    expect(needs({ none: 2, ambiguous: 0 }, true)).toEqual([['2 people to match', 'Do not contact not fully on', "_lkGoMatch('none')"]]);
+  it('never both rows: the count replaces the Do not contact row; an old server keeps the old row', () => {
+    expect(needs({ none: 2, ambiguous: 0 }, true)).toEqual([['2 people to match', '', "_lkGoMatch('none')"]]);
     expect(needs({ none: 0, ambiguous: 0 }, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
     expect(needs(undefined, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
   });

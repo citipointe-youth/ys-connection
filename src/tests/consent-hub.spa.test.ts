@@ -631,6 +631,7 @@ describe('every card shows an action or a reason (25 Dec 2026)', () => {
     const { X, c } = at({}, { dnc: true, consent: 'all' });
     expect(X._hubNext(c)).toEqual(['off', 'Take off New People']);
     expect(text(X._hubFlowCard())).toContain('Do not contact. Take off New People');
+    c.next = X._hubNext(c); expect(text(X._hubFamRow({ title: 'T', kids: [c] }, 0))).toContain('Take off New People'); // the row names it too (IA-6)
     X._hubOffAsk();
     expect(X.__modals[0]).toContain('Take Sample &lt;b&gt;Codeman off New People?');
     expect(text(X.__modals[0])).toContain('Moves them to Visitors in Elvanto if they are New People. They stay do not contact.');
@@ -654,7 +655,7 @@ describe('every card shows an action or a reason (25 Dec 2026)', () => {
   it('consent already on the profile: Complete step 0; when it cannot be sent, why', () => {
     const { X, c } = at({}, { consent: 'ok', consentDone: true });
     expect(X._hubNext(c)).toEqual(['mark', 'Complete step 0']);
-    expect(text(X._hubFlowCard())).toContain('Consent is on the profile. Completes step 0. Complete step 0');
+    expect(text(X._hubFlowCard())).toContain('Consent is on the profile. Complete step 0');
     c.flow.consent = 'unknown';
     expect(X._hubNext(c)).toBeNull();
     expect(X._hubWhy(c)).toContain('Do the consent check first');

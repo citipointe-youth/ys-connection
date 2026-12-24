@@ -2442,8 +2442,8 @@ describe('F4.2 admin page', () => {
       { personId: P(531), name: 'No Grade', grade: null, kind: 'student', match: 'none', studentId: null, candidates: [], noCreate: 'badData' },
     ];
     const out = strip(h.fns._lkAdmMatchHtml());
-    expect(out).toContain('No gender in Elvanto. Set it here.');
-    expect(out).toContain('No grade or name in Elvanto. Set the grade here, or use Match.');
+    expect(out).toContain('No gender in Elvanto.');
+    expect(out).toContain('No grade in Elvanto.');
     expect(out).not.toContain('Create all');
   });
   it('round 2026-10-21 (L3): each tab says why a person is listed (Unmatched = no YS student of that name yet)', () => {
