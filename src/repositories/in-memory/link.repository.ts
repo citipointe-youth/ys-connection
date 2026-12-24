@@ -237,28 +237,38 @@ export class InMemoryLinkRepository implements ILinkRepository {
     this.progress.set(consoleId, { ...Object.fromEntries(keep), [key]: { ...clone(p), at: this.nowIso() } });
   }
 
+  private upsertRoster(push: LinkRosterPushRow[], now: string): void {
+    // rev 28: a push carrying no dates at all was built by a console that did not know them yet: keep the stored ones
+    const anyDates = push.some((p) => p.consentOn || p.notReceivedOn);
+    for (const p of push) {
+      const old = this.rosterRows.get(p.personId);
+      const consent = stickyConsent(old?.consent, p.consent);
+      const sticky = (!p.consent || p.consent === 'unknown') && (old?.consent === 'contact' || old?.consent === 'all'); // the flag was kept: keep its dates too
+      const keepDates = !!old && (!anyDates || sticky);
+      this.rosterRows.set(p.personId, { personId: p.personId, firstName: p.firstName, lastName: p.lastName,
+        gender: p.gender, grade: p.grade, kind: p.kind, active: true, studentId: old?.studentId ?? null,
+        match: old?.match ?? 'none', updatedAt: now, consent,
+        consentOn: keepDates ? old.consentOn ?? null : p.consentOn ?? null,
+        notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null, // rev 28: absent = null (see anyDates)
+        category: p.category !== undefined ? p.category : old?.category ?? null, // rev 30: absent or dropped-bad (undefined) keeps, null clears
+        dncSince: isDnc(consent) !== isDnc(old?.consent) ? now : old?.dncSince ?? null }); // L2: stamped on each DNC transition (post-sticky)
+    }
+  }
+
+  async mergeRoster(rows: LinkRosterPushRow[], gone: string[]): Promise<number> {
+    const now = this.nowIso();
+    this.upsertRoster(rows, now);
+    for (const id of gone) { const r = this.rosterRows.get(id); if (r?.active) { r.active = false; r.updatedAt = now; } }
+    return rows.length;
+  }
+
   async replaceMirror(kind: MirrorKind, rows: unknown[], meta: { takenAt: string; consoleId: string; steps?: LinkFlowStep[] }) {
     const prev = this.mirror.get(kind);
     if (prev && Date.parse(meta.takenAt) <= Date.parse(prev.takenAt)) return { applied: false, rows: 0 };
     const now = this.nowIso();
     if (kind === 'roster') {
-      const seen = new Set<string>();
-      // rev 28: a push carrying no dates at all was built by a console that did not know them yet: keep the stored ones
-      const anyDates = (rows as LinkRosterPushRow[]).some((p) => p.consentOn || p.notReceivedOn);
-      for (const p of rows as LinkRosterPushRow[]) {
-        seen.add(p.personId);
-        const old = this.rosterRows.get(p.personId);
-        const consent = stickyConsent(old?.consent, p.consent);
-        const sticky = (!p.consent || p.consent === 'unknown') && (old?.consent === 'contact' || old?.consent === 'all'); // the flag was kept: keep its dates too
-        const keepDates = !!old && (!anyDates || sticky);
-        this.rosterRows.set(p.personId, { personId: p.personId, firstName: p.firstName, lastName: p.lastName,
-          gender: p.gender, grade: p.grade, kind: p.kind, active: true, studentId: old?.studentId ?? null,
-          match: old?.match ?? 'none', updatedAt: now, consent,
-          consentOn: keepDates ? old.consentOn ?? null : p.consentOn ?? null,
-          notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null, // rev 28: absent = null (see anyDates)
-          category: p.category !== undefined ? p.category : old?.category ?? null, // rev 30: absent or dropped-bad (undefined) keeps, null clears
-          dncSince: isDnc(consent) !== isDnc(old?.consent) ? now : old?.dncSince ?? null }); // L2: stamped on each DNC transition (post-sticky)
-      }
+      const seen = new Set((rows as LinkRosterPushRow[]).map((p) => p.personId));
+      this.upsertRoster(rows as LinkRosterPushRow[], now);
       for (const r of this.rosterRows.values()) if (!seen.has(r.personId) && r.active) { r.active = false; r.updatedAt = now; }
     } else if (kind === 'services') {
       this.serviceRows = clone(rows as LinkServiceRow[]);
