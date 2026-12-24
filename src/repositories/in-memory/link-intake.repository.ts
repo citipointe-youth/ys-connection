@@ -12,9 +12,14 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
   private viewed: string | null = null;
   constructor(private clock: () => Date = () => new Date()) {}
 
-  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string> } = {}) {
+  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string>; keepOpen?: boolean } = {}) {
     const prev = this.d.get(k2(mode, m.date));
     if (prev?.takenAt && Date.parse(m.takenAt) <= Date.parse(prev.takenAt)) return { applied: false, rows: 0 };
+    const ask0 = prev?.refreshAskedAt ?? null, ask = ask0 && Date.parse(m.takenAt) < Date.parse(ask0) ? ask0 : null; // kept when this read began before it
+    if (opts.keepOpen && !rows.length) {
+      const kept = [...this.r.values()].filter((x) => x.lite.mode === mode && x.lite.date === m.date && x.lite.status !== 'done' && !x.lite.declined).length;
+      if (kept) { this.d.set(k2(mode, m.date), { ...prev!, refreshAskedAt: ask }); return { applied: false, rows: 0, kept }; }
+    }
     const now = this.clock().toISOString();
     const held = new Map<string, boolean>();
     for (const [k, x] of [...this.r]) if (k.startsWith(k2(mode, m.date) + '|')) { held.set(x.lite.key, x.lite.declined); this.r.delete(k); }
@@ -24,9 +29,8 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
       this.r.set(`${k2(mode, m.date)}|${x.key}`, { lite: { ...clone(rest), declined: declinedOf(held, x, opts.undoOpen), mode, date: m.date, takenAt: m.takenAt, doneAt: done ? now : null },
         detail: done ? null : clone(detail) });
     }
-    const ask = prev?.refreshAskedAt ?? null; // kept when this read began before it
     this.d.set(k2(mode, m.date), { mode, date: m.date, takenAt: m.takenAt, consoleId: m.consoleId, rowCount: rows.length, cut: m.cut,
-      inputsFrom: m.inputs?.from ?? null, inputsAt: m.inputs?.at ?? null, refreshAskedAt: ask && Date.parse(m.takenAt) < Date.parse(ask) ? ask : null });
+      inputsFrom: m.inputs?.from ?? null, inputsAt: m.inputs?.at ?? null, refreshAskedAt: ask });
     return { applied: true, rows: rows.length };
   }
   async setDeclined(mode: IntakeMode, date: string, key: string, declined: boolean) {
@@ -60,7 +64,7 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
     let open = 0;
     for (const [k, x] of this.r) if ((x.lite.date < before && x.lite.status === 'done') || x.lite.date < openBefore) { if (x.lite.status !== 'done' && !x.lite.declined) open++; this.r.delete(k); }
     const kept = new Set([...this.r.values()].map((x) => k2(x.lite.mode, x.lite.date)));
-    for (const [k, x] of this.d) if (x.date < before && !kept.has(k)) this.d.delete(k);
+    for (const [k, x] of this.d) if (x.date < before && !kept.has(k) && (x.rowCount > 0 || !x.takenAt || x.date < openBefore)) this.d.delete(k);
     return open;
   }
   async clear() { this.d.clear(); this.r.clear(); this.viewed = null; }

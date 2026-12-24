@@ -392,7 +392,7 @@ export async function buildContainer(): Promise<Container> {
     autoRunState: () => autoRunState() });
   const autoRun = makeAutoRun({ runs: autoRuns, settings, users, subs: noticePush, intake, intakeRepo, link: linkSvc, linkRepo: link, errorLog });
   autoRunState = () => autoRun.state();
-  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, leaders, dnc, audit: connectionAudit, newPeople,
+  const sync = makeSyncService({ link, settings, students, users, errorLog, intake, intakeRows: () => intakeRepo.rows('intake'), leaders, dnc, audit: connectionAudit, newPeople,
     busConsent: (req) => ingestBusConsentForms({ bus, students, settings }, req),
     // L1 (F-03): lanes append their jobs here in their merges.
     jobs: [{ name: 'notices', run: () => notices.deleteBefore(new Date(Date.now() - NOTICE_HISTORY_DAYS * 86_400_000).toISOString()) },

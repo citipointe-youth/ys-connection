@@ -1,6 +1,7 @@
 // Auto run, task 8: the SPA's bulk paths read the server picker (GET /link/hub/pick) and the hub.bulk counts; no client-side row picking.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadFns, loadIndexHtml } from './helpers/extract-fn';
+import { STEPS_LEFT_TABLE } from './helpers/steps-left-table';
 
 const D = '2026-12-11';
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -101,5 +102,15 @@ describe('hub-pick spa: button counts read hub.bulk', () => {
     const h = B._hubBulkHtml('elvanto', M).replace(/<[^>]*>/g, '|');
     expect(h).toContain('Save all 5'); expect(h).toContain('Text all 1 parent');
     expect(B._hubBulkHtml('decided', M)).toBe('');
+  });
+});
+
+describe('hub-pick spa: the stepsLeft table, the same rows as the server (hub-pick.test.ts)', () => {
+  const T = loadFns(['_hubStage', '_hubNext', '_hubStray', '_hubTexted', '_hubTextNext', '_hubFriday', '_hubAddDays', '_hubFriAfter', '_hubMarkOk']);
+  it.each(STEPS_LEFT_TABLE)('stepsLeft %s, newest save %s: (save %s) the card offers the text %s', (stepsLeft, s, _save, wantText, over) => {
+    const ir = { key: 'r1', status: 'ready', title: 'Sample, Codeman', reason: '', outcome: '', hasText: true, stepsLeft, actions: s ? [{ type: 'intakeSave', status: s }] : [], ...over };
+    const c: any = { name: 'Codeman Sample', personId: 'p', intake: { date: D, row: ir }, consent: null, flow: null, mis: null };
+    c.stage = T._hubStage(c, 0, () => 1, true);
+    expect((T._hubNext(c) || [])[0] === 'text').toBe(wantText);
   });
 });

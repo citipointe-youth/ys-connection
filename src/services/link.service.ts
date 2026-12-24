@@ -23,7 +23,7 @@ import {
   AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError,
 } from '../core/errors/app-error';
 import {
-  ConsentCheckFirst, LinkAlreadyDone, LinkBusyRow, LinkDnc, LinkEditInElvanto, LinkIdExists, LinkIdReused, LinkNotYours, LinkOpenDuplicate, LinkStale,
+  ConsentCheckFirst, LinkAlreadyDone, LinkBusyRow, LinkDnc, LinkEditInElvanto, LinkIdExists, LinkIdReused, LinkNotYours, LinkOpenDuplicate, LinkStale, LinkTextDnc,
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
@@ -35,7 +35,8 @@ import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
-import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
+import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, liveTexts, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
+import { dncTest, textDnc } from './hub-pick';
 import { canAssignFlow,
   can, canLifegroupReport, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
@@ -171,6 +172,8 @@ export interface FlowView { rowId: string; flowId: string; stepId: string; flowN
    *  Complete is open as "consent not received" (that Friday 9:00 passed, no consent on the profile, a rev 9 console). The batch
    *  still refuses it while a consent row for the person is open. */
   consentFriday: string | null; notReceivedOk: boolean;
+  /** Rev 36: on the consent step with consent on the profile (or a done consent row) and no open one: the batch takes a plain Complete. */
+  consentDone: boolean;
   /** 24 Dec 2026: the recorded parent-text date, consent step and admin / oversight only ("Mark all not received" needs one). */
   textedOn?: string | null;
   /** Rev 13: distinct service days this term since the student form (form day counts); null = unknown, the line is hidden. */
@@ -331,9 +334,10 @@ export function progressOf(con: ConsoleRow | null, key: string, now: number, aft
  *  Complete exactly when the batch takes it. `consent` is the row's shown (sticky) flag. R8 (rev 10): the Friday counts from
  *  the row's textedOn when the console sent one, else its due date (one date for the step list and Consents Other). */
 function consentWait(f: LinkFlowRow, consent: string, consentRows: { key: string; status: string }[], now: Date,
-  people: string | readonly string[] | null, s: SiteTime): { consentFriday: string | null; notReceivedOk: boolean } {
-  const fri = isConsentStep(f, people) ? consentFriday(f.due, f.textedOn, s.serviceDayOfWeek) : null;
-  return { consentFriday: fri, notReceivedOk: !!fri && consentStepAllowed({ personId: f.personId, consent, due: f.due, textedOn: f.textedOn }, consentRows, now, s) === 'notReceived' };
+  people: string | readonly string[] | null, s: SiteTime): { consentFriday: string | null; notReceivedOk: boolean; consentDone: boolean } {
+  if (!isConsentStep(f, people)) return { consentFriday: null, notReceivedOk: false, consentDone: false };
+  const fri = consentFriday(f.due, f.textedOn, s.serviceDayOfWeek), v = consentStepAllowed({ personId: f.personId, consent, due: f.due, textedOn: f.textedOn }, consentRows, now, s);
+  return { consentFriday: fri, notReceivedOk: !!fri && v === 'notReceived', consentDone: v === 'done' };
 }
 /** E3: this year's New People flow among the pushed flow rows. */
 export const peopleFlowOf = (flows: LinkFlowRow[], now: Date, tz: string, prefix: string) =>
@@ -543,6 +547,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       flowSteps: memo(() => d.link.flowSteps()), // r30: offered (rev 21)
       // Rev 6: read once per batch. ponytail: a Complete and a Remove for one row queued in the SAME batch are not seen by each other.
       openFlowRows: memo(() => d.link.listActions({ types: FLOW_ROW_TYPES, statuses: OPEN })),
+      intakeRows: memo(async () => (d.intake ? d.intake.rows('intake') : [])),
       consentRows: memo(async () => (d.intake ? d.intake.rows('consent') : [])),
       // C17/C18: the one dncGuard. Admin sees every row; anyone else loses a DO NOT CONTACT row from every path that carries a flow row.
       dncHide: memo(async (): Promise<(f: LinkFlowRow) => boolean> => {
@@ -590,7 +595,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     const people = peopleFlowOf(flows, now, c.time.timeZone, peoplePrefix(c.settings));
     return rows.map((o) => {
       const f = flows.find((x) => x.rowId === o.rowId && isConsentStep(x, people));
-      if (!f) return { ...o, flowId: null, stepId: null, dnc: false, consentFriday: null, notReceivedOk: false, marking: false };
+      if (!f) return { ...o, flowId: null, stepId: null, dnc: false, consentFriday: null, notReceivedOk: false, consentDone: false, marking: false };
       const consent = shownConsent(f, byId);
       return { ...o, flowId: f.flowId, stepId: f.stepId, dnc: isDnc(consent), ...consentWait(f, consent, cRows, now, people, c.time),
         marking: open.some((r) => r.type === 'completeStep' && (r.payload as { rowId?: string }).rowId === f.rowId) };
@@ -719,7 +724,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const me0 = it.type === 'phoneEdit' ? { id: null } : await resolveLeader(c, it.leaderId, false);
       // R4 (rev 9): notReceived is the server's own mark on a stored completeStep, never part of what the phone sent.
       // 2026-10-24: so is assignTo for a non-admin (the server sets it to the current assignee).
+      // Rev 36: visitor on a removeFromFlowStep, the same.
       const sent = (x: unknown) => {
+        if (it.type === 'removeFromFlowStep' && x && typeof x === 'object') { const { visitor: _v, ...rest } = x as Record<string, unknown>; return rest; }
         if (it.type !== 'completeStep' || !x || typeof x !== 'object') return x;
         const { notReceived: _n, ...rest } = x as Record<string, unknown>;
         if (!isAdminRole(c.actor)) delete rest.assignTo;
@@ -895,6 +902,12 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     } else if (intake) { // X19 (T4): date pushed, plan fresh, keys in the stored plan; the console re-plans before each step
       if (!d.intake) throw new LinkUnavailable();
       await checkIntakeItem(d.intake, it.type, p, note, c.t);
+      if (it.type === 'intakeText') { // 25 Dec 2026: never the parent of a do-not-contact student, and one text per parent. A failed read refuses.
+        const rows = await c.intakeRows(), row = rows.find((r) => r.date === p.date && r.key === p.row);
+        if (!row || textDnc(row, rows, dncTest(roster))) throw new LinkTextDnc();
+        const twin = (await liveTexts(d.link)).find((a) => a.payload.key === p.key);
+        if (twin) return dup(twin); // the same parent, on this row or another week's list; a sent one too (the dedupe key holds the open ones)
+      }
       serviceDate = p.date as string;
     } else if (it.type === 'consentLookup' || it.type === 'doorSearch') { // rev 6 (R2 b/c), rev 20: a read request; ref is its own id (one dedupe key per request)
       if ((p as { ref: string }).ref !== it.id) throw new BadRequestError('A lookup ref must be its own id.');
@@ -925,6 +938,13 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const other = it.type === 'completeStep' ? 'removeFromFlowStep' : 'completeStep';
       if (it.type !== 'reassignStep' && (await c.openFlowRows()).some((r) => r.type === other && (r.payload as { rowId?: string }).rowId === row.rowId)) {
         throw new LinkBusyRow();
+      }
+      if (it.type === 'removeFromFlowStep') {
+        // Rev 36: a do-not-contact person coming off step 0 goes to Visitors first when they are New People. Set here, never taken from the phone; a
+        // console before 36 does not know it. Elvanto's own flag only (the console checks the profile), not YS's name list.
+        delete (p as { visitor?: true }).visitor;
+        if (row.personId && isDnc(shownConsent(row, new Map(roster.map((x) => [x.personId, x])))) && (newest(await c.consoles())?.linkRev ?? 1) >= 36
+          && isConsentStep(row, peopleFlowOf(await c.flows(), clock(), c.time.timeZone, peoplePrefix(c.settings)))) (p as { visitor?: true }).visitor = true;
       }
       if (it.type === 'reassignStep') {
         // Rev 22 (2026-11-06): only one of the step's admins (who Elvanto's Re-assign lists for THIS step; unknown = refused, fail

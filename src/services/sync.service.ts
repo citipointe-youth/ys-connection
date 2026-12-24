@@ -11,6 +11,8 @@ import type { AuditPushBody, BusConsentFormsPushBody, BusConsentFormsResponse, C
 import type { ConnectionAuditService, IngestResult } from './connection-audit.service';
 import type { IntakeService } from './link-intake.service';
 import type { Dnc } from './dnc';
+import { dncTest, textDnc } from './hub-pick';
+import type { IntakeRowLite } from '../repositories/interfaces/link-intake.repository';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, returns, inQuietHours, parentNameFixes, brisbaneToday, flowRowDnc } from './link-rules';
@@ -28,7 +30,7 @@ const NO_TOTAL = /has no TOTAL non-consent date field/;
 const noFieldCode = (d: string) => (NO_DATE.test(d) ? 'fix-no-date' : NO_TOTAL.test(d) ? 'fix-no-total' : null);
 // D3 (security review 2026-11-04): the bounds on a push made with a stolen token. Real pushes carry the server's clock (or a synced PC's).
 const FUTURE_LIMIT_MS = 5 * 60_000;
-const SHRINK_MIN_ACTIVE = 20; // a roster under half of this many active rows is a fault or an attack, not a change
+const SHRINK_MIN_ACTIVE = 20; // a roster (or flow list) under half of this many active rows is a fault or an attack, not a change
 const DNC_LIFT_LIMIT = 5;
 
 /** D3: only a readable 'ok' lifts a flag (stickyConsent keeps it on unknown or missing). More than the limit in one push = those rows keep it; null = none held. */
@@ -53,16 +55,30 @@ export async function saveRosterFixes(repo: IStudentRepository, roster: LinkRost
  * C19 (flow steps round): a waiting (pending) Complete whose person is now DO NOT CONTACT is cancelled for good (detail cancelled-by:dnc;
  * the admin's Needs admin list shows it, the leader's own-action poll just reads cancelled). A claimed one runs to its end (nothing can stop it).
  * Run after a roster or flows push and at every claim, before anything is leased. Returns how many it cancelled.
+ * 25 Dec 2026: a waiting parent text too, when its student or a listed one with the same parent is DO NOT CONTACT. One whose row left the plan
+ * cannot be checked, so it is cancelled as well (Text all offers it again if the row comes back). Throws when a read fails: the claim then holds texts.
  */
-export async function refuseDncWaiting(link: ILinkRepository, dnc?: Partial<Pick<Dnc, 'ids'>>): Promise<number> {
-  const waiting = await link.listActions({ types: ['completeStep'], statuses: ['pending'] });
+export async function refuseDncWaiting(link: ILinkRepository, dnc?: Partial<Pick<Dnc, 'ids'>>, intakeRows?: SyncDeps['intakeRows']): Promise<number> {
+  const waiting = await link.listActions({ types: ['completeStep', 'intakeText'], statuses: ['pending'] });
   if (!waiting.length) return 0;
-  const [flows, roster, ids] = await Promise.all([link.flows(), link.roster(), dnc?.ids?.()]);
-  const byId = new Map(roster.map((r) => [r.personId, r]));
+  const steps = waiting.filter((w) => w.type === 'completeStep'), texts = waiting.filter((w) => w.type === 'intakeText');
+  const roster = await link.roster();
   let n = 0;
-  for (const w of waiting) {
-    const f = flows.find((x) => x.rowId === (w.payload as { rowId?: string }).rowId);
-    if (f && flowRowDnc(f, byId, ids) && await link.cancelPending(w.id, 'dnc')) n++;
+  if (steps.length) {
+    const [flows, ids] = await Promise.all([link.flows(), dnc?.ids?.()]);
+    const byId = new Map(roster.map((r) => [r.personId, r]));
+    for (const w of steps) {
+      const f = flows.find((x) => x.rowId === (w.payload as { rowId?: string }).rowId);
+      if (f && flowRowDnc(f, byId, ids) && await link.cancelPending(w.id, 'dnc')) n++;
+    }
+  }
+  if (texts.length) {
+    if (!intakeRows) throw new Error('intake rows not wired');
+    const rows = await intakeRows(), isOff = dncTest(roster);
+    for (const w of texts) {
+      const row = rows.find((r) => r.date === w.payload.date && r.key === w.payload.row);
+      if ((!row || textDnc(row, rows, isOff)) && await link.cancelPending(w.id, row ? 'dnc' : 'not-in-plan')) n++;
+    }
   }
   return n;
 }
@@ -90,6 +106,8 @@ export interface SyncDeps {
   errorLog?: Pick<ErrorLogService, 'record'> & Partial<Pick<ErrorLogService, 'sweep'>>;
   /** T4 (X19): the claim hint and the intakePlan / consentPlan pushes. Without it those pushes are not applied. */
   intake?: Pick<IntakeService, 'hint' | 'push' | 'settleRefused'>;
+  /** 25 Dec 2026: every stored intake row, for the do-not-contact check on a waiting parent text. Without it a waiting text is never leased. */
+  intakeRows?: () => Promise<IntakeRowLite[]>;
   /** T8 (rev 5): POST /sync/leaders. Without it the reply is an empty list. */
   leaders?: Pick<ILeaderRepository, 'findActive'>;
   /** Rev 16 (spec 2026-10-22): push kind audit, one Connection Audit source per body. Without it that push is not applied. */
@@ -200,14 +218,14 @@ export function makeSyncService(d: SyncDeps) {
         const keep = new Set<string>(['rosterRefresh', ...(stopped ? [] : ['busConsentCheck', ...(m.intakeAdmin === 'on' ? INTAKE_TYPES : []), ...(hub ? CONSENT_TYPES : [])])]);
         for (const t of Object.keys(capabilities) as (keyof typeof capabilities)[]) if (!keep.has(t)) delete capabilities[t];
       }
-      await refuseDncWaiting(d.link, d.dnc).catch(() => 0); // C19: before anything is leased; a failed read must not fail the claim
+      const checked = await refuseDncWaiting(d.link, d.dnc, d.intakeRows).then(() => true, () => false); // C19: before anything is leased; a failed read must not fail the claim, it only holds the parent texts
       const claimed = await d.link.claim({
         console: { consoleId: req.consoleId, label: req.consoleLabel, contractVersion: req.contractVersion,
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,
           capabilities, linkRev, ...(req.health && Object.values(req.health).some((v) => v !== undefined) ? { health: req.health } : {}) },
         max, leaseSeconds: req.leaseSeconds, cutoffDays: LINK_CUTOFF_DAYS, leaseLostMs: LEASE_LOST_MS, swept,
         // B3 (11 Dec 2026): parent texts wait 21:30 to 07:00 site time. Queued, never dropped; capabilities stay as the console sent them.
-        ...(inQuietHours(now(), settings.ministryConfig.structure.timeZone) ? { hold: ['intakeText' as const] } : {}),
+        ...(!checked || inQuietHours(now(), settings.ministryConfig.structure.timeZone) ? { hold: ['intakeText' as const] } : {}),
       });
       await d.intake?.settleRefused(swept.filter((s) => s.type === 'intakeMark').map((s) => s.id)); // L2 fix X2-2: a swept Decline/Undo puts the flag back
       // L2 fix N2 (fail closed): DNC re-checked at the lease. A phoneEdit whose student turned DNC after the tap is refused locked and
@@ -465,9 +483,15 @@ export function makeSyncService(d: SyncDeps) {
         const grads = graduations(before, inRows, await d.students.findAll());
         if (grads.length) await d.students.graduateMany(grads.map((s) => s.id), new Date().toISOString());
       }
+      // Flows: the same rule, but a real drop (a new year's flow) must get through, so the list is held for a day only (a refusal leaves takenAt alone).
+      // No rows and no steps = the console's own flow list was emptied on purpose.
+      if (k === 'flows' && (rows.length || req.steps?.length)) {
+        const st = (await d.link.mirrorState()).find((m) => m.kind === 'flows');
+        if (st && st.rowCount >= SHRINK_MIN_ACTIVE && rows.length < st.rowCount / 2 && now().getTime() - Date.parse(st.takenAt) < 86_400_000) { await flag('push-flows-shrink', pk); return { applied: false }; }
+      }
       const res = await d.link.replaceMirror(k, rows, { takenAt: req.takenAt, consoleId: req.consoleId, ...(req.steps ? { steps: req.steps } : {}) });
       if (!res.applied) return { applied: false };
-      if (k === 'roster' || k === 'flows') await refuseDncWaiting(d.link, d.dnc).catch(() => 0); // C19; the next claim retries a failure
+      if (k === 'roster' || k === 'flows') await refuseDncWaiting(d.link, d.dnc, d.intakeRows).catch(() => 0); // C19; the next claim retries a failure
       if (k === 'flows') await d.newPeople?.settlePicks?.(); // End of night: never throws
       if (k !== 'roster') return { applied: true, rows: res.rows };
       const at = new Date().toISOString();

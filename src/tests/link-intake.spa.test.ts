@@ -26,8 +26,8 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   // nav/save fix round 2026-10-16: C0 still-here guard (C-B1 _ikAnswersSave, C-B4 _ikSaveAllOpen)
   '_navSnap', '_navSame', '_here', '_still',
   // consent hub landing (2026-10-23)
-  '_ikMisRow', '_hubPage', '_hubTopHtml', '_hubBodyHtml', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubAge', '_hubAskText', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
-  '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubReasons', '_hubNext', '_hubTextNext', '_hubChoicePending', '_hubFamilies', '_hubModel', '_hubSearch',
+  '_ikMisRow', '_hubPage', '_hubTopHtml', '_hubBodyHtml', '_hubLoneParents', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubAge', '_hubAskText', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubWhy', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
+  '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubReasons', '_hubNext', '_hubTextNext', '_hubChoicePending', '_hubFamilies', '_hubModel', '_hubSearch',
   'fmtPhone', '_ikHoldRows', '_ikHoldLinks', '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
 const HTML = loadIndexHtml();
 const BODY = SITE_TIME_SRC + '\n' + FNS.map((n) => extractFn(HTML, n)).join('\n');
@@ -672,7 +672,7 @@ describe('consent hub Checked label (Y2)', () => {
   const setup = (consentTakenAt: string, fresh: string) => {
     const e = makeEnv(); const I = e.fns._ik(); const mins = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
     const rows = [{ key: 'k', status: 'ready' }]; I.hubWk = 'all';
-    I.hub = { lists: { 'consent|2026-10-09': { takenAt: mins(10_000), rows: [] }, 'consent|2026-11-06': { takenAt: consentTakenAt, rows }, 'intake|2026-10-30': { takenAt: fresh, rows } } };
+    I.hub = { lists: { 'consent|2026-10-09': { takenAt: mins(10_000), rows: [{ key: 'd', status: 'done' }] }, 'consent|2026-11-06': { takenAt: consentTakenAt, rows }, 'intake|2026-10-30': { takenAt: fresh, rows } } };
     for (const k of ['unlinked', 'mismatches', 'forms']) e.fns._ikLk(k).res = { takenAt: fresh };
     return e.fns;
   };
