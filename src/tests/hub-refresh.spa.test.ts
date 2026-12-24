@@ -330,3 +330,9 @@ describe('a tap that never reached the server', () => {
     expect(h.text()).toContain("Refresh · Not sent. Try again. 1 of 2 lists didn't load");
   });
 });
+
+it('a consent week with no rows is asked for once its cut-off has passed (it may have been emptied); before that, or an intake one, it is not', async () => {
+  const e = list({ rows: [] }), asks = async (lists: any) => { const h = hub(lists); await h.F._hubRefresh(); return h.posts.filter((x) => x.includes('|')).sort(); };
+  expect(await asks({ [IN]: list(), ['consent|' + D2]: e })).toEqual(['consent|' + D2, IN]);
+  expect(await asks({ [IN]: list(), ['consent|2026-12-04']: e, [OLD]: e })).toEqual([IN]);
+});
