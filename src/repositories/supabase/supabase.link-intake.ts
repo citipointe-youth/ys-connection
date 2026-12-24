@@ -17,7 +17,8 @@ export const detailAad = (mode: string, date: string, key: string) => `link_inta
 function toLite(r: Row): IntakeRowLite {
   return { mode: r.mode as IntakeMode, date: ymd(r.date), key: r.key, status: r.status as PlanStatus, title: r.title,
     reason: r.reason ?? '', outcome: r.outcome ?? '', personId: r.person_id ?? null, family: r.family ?? null,
-    fromApp: r.from_app, hasText: r.has_text, declined: r.declined === true, svc6m: r.svc6m ?? null, takenAt: toIso(r.taken_at), doneAt: iso(r.done_at) };
+    fromApp: r.from_app, hasText: r.has_text, declined: r.declined === true, svc6m: r.svc6m ?? null,
+    stepsLeft: r.steps_left ?? null, parentId: r.parent_id ?? null, takenAt: toIso(r.taken_at), doneAt: iso(r.done_at) };
 }
 function toDate(r: Row): IntakeDateRow {
   return { mode: r.mode as IntakeMode, date: ymd(r.date), takenAt: iso(r.taken_at), consoleId: r.console_id ?? null,
@@ -28,19 +29,27 @@ function toDate(r: Row): IntakeDateRow {
 export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
   constructor(private sql: SqlClient) {}
 
-  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string> } = {}) {
+  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string>; keepOpen?: boolean } = {}) {
     return this.sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext(${`link_intake:${mode}:${m.date}`}))`;
       const [st] = await tx`
         select ${m.takenAt}::timestamptz <= taken_at as stale from link_intake_dates where mode = ${mode} and date = ${m.date}`;
       if (st?.stale) return { applied: false, rows: 0 };
+      if (opts.keepOpen && !rows.length) {
+        const [o] = await tx`select count(*)::int as n from link_intake_rows where mode = ${mode} and date = ${m.date} and status <> 'done' and not declined`;
+        if (o!.n) {
+          await tx`update link_intake_dates set refresh_asked_at = null where mode = ${mode} and date = ${m.date} and refresh_asked_at <= ${m.takenAt}::timestamptz`;
+          return { applied: false, rows: 0, kept: o!.n as number };
+        }
+      }
       const held = new Map<string, boolean>((await tx`
         delete from link_intake_rows where mode = ${mode} and date = ${m.date} returning key, declined`).map((r) => [r.key as string, r.declined === true]));
       for (const b of chunk(rows)) {
         await tx`insert into link_intake_rows ${tx(b.map((x) => {
           const done = x.status === 'done';
           return { mode, date: m.date, key: x.key, status: x.status, title: x.title, reason: x.reason, outcome: x.outcome, person_id: x.personId, family: x.family, from_app: x.fromApp,
-            has_text: x.hasText, declined: declinedOf(held, x, opts.undoOpen), svc6m: x.svc6m ?? null, taken_at: m.takenAt, done_at: done ? new Date().toISOString() : null,
+            has_text: x.hasText, declined: declinedOf(held, x, opts.undoOpen), svc6m: x.svc6m ?? null,
+            steps_left: x.stepsLeft ?? null, parent_id: x.parentId ?? null, taken_at: m.takenAt, done_at: done ? new Date().toISOString() : null,
             detail: done ? null : maybeEncrypt(JSON.stringify(x.detail), detailAad(mode, m.date, x.key)) };
         }))}`;
       }
@@ -71,7 +80,7 @@ export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
   async rows(mode: IntakeMode, date?: string) {
     const s = this.sql;
     return (await s`
-      select mode, date, key, status, title, reason, outcome, person_id, family, from_app, has_text, declined, svc6m, taken_at, done_at from link_intake_rows
+      select mode, date, key, status, title, reason, outcome, person_id, family, from_app, has_text, declined, svc6m, steps_left, parent_id, taken_at, done_at from link_intake_rows
       where mode = ${mode} ${date ? s`and date = ${date}` : s``} order by date, title, key`).map(toLite);
   }
 
@@ -108,7 +117,8 @@ export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
   // ponytail: no advisory lock, so a push to an old date racing the date delete could orphan its rows; old dates are rarely pushed.
   async purge(before: string, openBefore: string) {
     const gone = await this.sql`delete from link_intake_rows where (date < ${before} and status = 'done') or date < ${openBefore} returning status, declined`;
-    await this.sql`delete from link_intake_dates d where date < ${before} and not exists (select 1 from link_intake_rows r where r.mode = d.mode and r.date = d.date)`;
+    await this.sql`delete from link_intake_dates d where date < ${before} and not exists (select 1 from link_intake_rows r where r.mode = d.mode and r.date = d.date)
+      and (row_count > 0 or taken_at is null or date < ${openBefore})`;
     return gone.filter((r) => r.status !== 'done' && !r.declined).length;
   }
 

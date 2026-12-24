@@ -18,14 +18,15 @@ import type { ErrorLogService } from './error-log.service';
 import type { LinkStatus } from './link.service';
 import { canUseIntakeAdmin } from './access-control';
 import { addDays, brisbaneToday, instantOf, weekdayOf } from './link-rules';
-import { candidates, dncTest, gate as gatePick, isWaiting, needALook, notReceivedAll, type HubList, type NrFlow, type PickItem, type PickKind } from './hub-pick';
+import { candidates, dncTest, gate as gatePick, isWaiting, needALook, notReceivedAll, todoOf, type HubList, type NrFlow, type PickItem, type PickKind } from './hub-pick';
 
 export const INTAKE_STALE_MS = 2 * 3_600_000;  // a plan older than this greys out; Save / Text refuse
-export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are deleted, and a date once it has no rows left; unprocessed rows stay until REFRESH_BACK_DAYS (consent hub: Done shows the last 4 weeks; was 14)
+export const INTAKE_KEEP_DAYS = 28;           // done rows older than this are deleted, and a date once it has no rows left (8 weeks when its last push was empty); unprocessed rows stay until REFRESH_BACK_DAYS (consent hub: Done shows the last 4 weeks; was 14)
 export const INTAKE_NOTE_MAX = 1900;
 const HURRY_LOOKUP_MS = 5 * 60_000;           // L8: a consentLookup made in the last 5 min (any status: its own claim leased it)
 const HURRY_VIEW_MS = 30 * 60_000;             // R1: an admin opened Intake in the last 30 min
 const REFRESH_ASK_MS = 20 * 60_000;            // R2: a refresh ask is offered to the console for 20 min only (All can ask up to 16 dates, about 2 min each, so the last ones may expire unread); both repos restart it after the same time
+const EMPTY_ASK_MS = 86_400_000;               // a past week with no rows at all is asked for again once a day
 const REFRESH_BACK_DAYS = 56;                  // a Refresh may ask for a date up to 8 weeks back
 const NEAR_PURGE_DAYS = REFRESH_BACK_DAYS - 14;  // F4 (2026-11-21): an unprocessed row this old is listed as near the clear-out
 const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text (rev 27, 4a)
@@ -200,6 +201,9 @@ export async function cancelWaiting(link: Pick<ILinkRepository, 'listActions' | 
   return { cancelled, inFlight };
 }
 
+/** The parent texts that are waiting, with the console, sent or unclear. Their step key (payload.key) is one per parent, not per week list. */
+export const liveTexts = (link: Pick<ILinkRepository, 'listActions'>) => link.listActions({ types: ['intakeText'], statuses: ['pending', 'claimed', 'sent', 'unclear'] });
+
 export function makeIntakeService(d: IntakeServiceDeps) {
   const clock = d.now ?? (() => new Date());
   const gate = async (actor: Actor) => { const s = await d.settings.getSettings(); intakeGate(actor, s); return s; };
@@ -246,7 +250,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     const heldSet = new Set(mode === 'consent' && d.attendance ? rows.filter((r) => r.reason.startsWith(INACTIVE_HOLD) || r.reason === INACTIVE_FLAG) : []);
     return { ...(x ? dateView(x) : { date: date, takenAt: null, stale: true, cut: false, inputs: null, refreshAskedAt: null }),
       rows: rows.map((r) => ({ key: r.key, status: r.status, title: r.title, reason: r.reason, outcome: r.outcome, fromApp: r.fromApp, hasText: r.hasText, declined: r.declined,
-        personId: r.personId, family: r.family,
+        personId: r.personId, family: r.family, stepsLeft: r.stepsLeft ?? null, parentId: r.parentId ?? null,
         ...(heldSet.has(r) ? { svc6m: r.svc6m ?? null } : {}),
         actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
   };
@@ -305,6 +309,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       cs = cs.filter((c) => c.date >= from && c.date <= addDays(from, 6));
     }
     const items: PickItem[] = [], skipped: { title: string; why: string }[] = [], acts = new Map<string, OutboxRow[]>();
+    const texted = new Set(kind === 'text' ? (await liveTexts(d.link)).map((a) => String(a.payload.key)) : []); // one parent can be on two week lists: one text
     for (const c of cs.slice(0, PICK_CAP)) { // one at a time, never Promise.all (the Supavisor pool)
       const x = await d.intake.detail(c.mode, c.date, c.row.key);
       if (!x) { skipped.push({ title: c.row.title, why: "couldn't load" }); continue; }
@@ -312,7 +317,11 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       if (!acts.has(ak)) acts.set(ak, await actionsOf(c.mode, c.date));
       const actions = acts.get(ak)!.filter((a) => rowKeyOf(a) === c.row.key).slice(0, 5).map(actionView);
       const r = gatePick({ row: x.row, detail: x.detail, unreadable: x.unreadable, actions }, lists[ak]!, kind);
-      if ('item' in r) items.push(r.item); else skipped.push(r.skip);
+      if ('skip' in r) { skipped.push(r.skip); continue; }
+      const key = kind === 'text' ? String(r.item.payload.key) : null;
+      if (key && texted.has(key)) { skipped.push({ title: c.row.title, why: 'same parent, one text only' }); continue; }
+      if (key) texted.add(key);
+      items.push(r.item);
     }
     return { items, skipped };
   };
@@ -440,6 +449,12 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const [pending, viewed, dates] = await Promise.all([
         d.link.listActions({ statuses: ['pending'] }), d.intake.viewedAt(), d.intake.dates()]);
       const hurry = soon(pending) || (!!viewed && t.getTime() - Date.parse(viewed) < HURRY_VIEW_MS) || await lookedUp();
+      // A past week whose last push was empty may have been emptied by a filter Elvanto remembered: ask for it again, one a claim, each once a day (goes
+      // out with the next claim). A finished week has rowCount > 0, its done rows purged or not.
+      const cutoff = (settings.ministryConfig.structure ?? MINISTRY_CONFIG_DEFAULTS.structure).consentCutoff;
+      const empty = mode === 'off' || inWindow ? undefined : dates.find((x) => x.takenAt && x.rowCount === 0 && x.date >= addDays(today, -REFRESH_BACK_DAYS)
+        && t.getTime() >= instantOf(x.date, cutoff, tz) && t.getTime() - Math.max(Date.parse(x.takenAt), Date.parse(x.refreshAskedAt ?? '') || 0) >= EMPTY_ASK_MS);
+      if (empty) await d.intake.askRefresh(empty.mode, empty.date);
       const refresh = dates.filter((x) => (mode === 'on' || x.mode === 'consent') && x.refreshAskedAt && t.getTime() - Date.parse(x.refreshAskedAt) < REFRESH_ASK_MS && x.date >= addDays(today, -REFRESH_BACK_DAYS) && x.date <= (x.mode === 'consent' ? addDays(today, 7) : today))
         .sort((a, b) => Date.parse(a.refreshAskedAt!) - Date.parse(b.refreshAskedAt!)).slice(0, 4)
         .map((x) => ({ mode: x.mode, date: x.date }));
@@ -459,6 +474,8 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         hasText: mode === 'intake' && r.steps.some((s) => s.state === 'todo' && s.key.startsWith('complete:parent:')),
         personId: mode === 'consent' ? r.key : ('profiles' in r && r.profiles.student ? r.profiles.student.id : null),
         family: mode === 'intake' && 'match' in r ? r.match.parentSub : null,
+        stepsLeft: mode === 'intake' ? todoOf(r).length > 0 : null, // 0078: a waiting step counts as left
+        parentId: mode === 'intake' && 'parent' in r.profiles ? r.profiles.parent?.id ?? null : null,
         detail: r }));
       // Rev 28 svc6m, once per push: one roster read and one count for this date's held rows. 3 Dec: no roster row, or a matched student with no
       // attendance rows, is 0 (the roster is everyone seen in the same 182 days); review I3: a roster row with no matched student, or an empty roster, is null.
@@ -480,8 +497,12 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         if (x.mode === mode && x.date === req.date && (x.mark === 'decline' || x.mark === 'undo') && !newest.has(String(x.row))) newest.set(String(x.row), x.mark);
       }
       const undoOpen = new Set([...newest].filter(([, m]) => m === 'undo').map(([k]) => k));
-      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen });
+      // Rev 36: an empty push clears a week with unfinished rows only when the console proved its form lists (listsOk), or the consent week is not over yet.
+      const sv = settings.ministryConfig.structure ?? MINISTRY_CONFIG_DEFAULTS.structure;
+      const early = mode === 'consent' && clock().getTime() < instantOf(req.date, sv.consentCutoff, sv.timeZone);
+      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen, keepOpen: !req.listsOk && !early });
       cache.clear(); // I-1 fix 4: a push is new data
+      if (res.kept) await d.errorLog?.record({ category: 'link', code: 'push-empty-week', route: kind, role: 'console', count: res.kept });
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };
     },
   };

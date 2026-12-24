@@ -13,7 +13,9 @@ export type PickKind = 'save' | 'text' | 'consent' | 'approve';
 
 /** One list row as readListRaw returns it (the GET /link/hub shape). Newest action first, none cancelled. */
 export interface HubRow { key: string; status: PlanStatus; title: string; reason: string; outcome: string; hasText: boolean;
-  declined: boolean; personId: string | null; family: string | null; actions: IntakeActionView[] }
+  declined: boolean; personId: string | null; family: string | null;
+  /** 0078: does a family Save still have a step to do, and the parent's Elvanto person. null/absent = pushed before it. */
+  stepsLeft?: boolean | null; parentId?: string | null; actions: IntakeActionView[] }
 export interface HubList { date: string; takenAt: string | null; stale: boolean; rows: HubRow[] }
 export interface Cand { mode: IntakeMode; date: string; row: HubRow }
 /** True when the row's person is on the DNC list (roster consent contact/all), by id or by name. */
@@ -31,11 +33,13 @@ const readyRow = (r: HubRow) => {
 };
 /** An existing student's consent form the console matched to ONE profile: ready with no outcome (_hubStray). */
 const stray = (r: HubRow) => r.status === 'ready' && !r.outcome;
-/** A ready row whose latest save already went is waiting on the parent text, not a save (_hubTextNext). */
+/** A ready row is waiting on the parent text, not a save, once its latest save went, or when no step is left to save (the student's steps were
+ *  done in Elvanto) and no save is open or unclear (_hubTextNext). */
 const textNext = (r: HubRow) => {
   if (!r.hasText) return false;
+  if (r.status !== 'ready') return true;
   const s = r.actions.find((a) => a.type === 'intakeSave' && a.status !== 'cancelled');
-  return r.status !== 'ready' || (!!s && s.status === 'sent');
+  return s?.status === 'sent' || (r.stepsLeft === false && (!s || s.status === 'refused'));
 };
 
 /** The title's names as roster name keys: the whole title, plus each `Last, First` pair (_ikFormName's split: "Sample, Jo, Sample, Bo"). */
@@ -49,6 +53,13 @@ export function dncTest(roster: LinkRosterRow[]): DncTest {
   const ids = new Set(rows.map((r) => r.personId)), names = new Set(rows.map((r) => dncKey(r.firstName, r.lastName)));
   return (row) => (!!row.personId && ids.has(row.personId)) || titleKeys(row.title).some((k) => names.has(k));
 }
+
+type TextRow = Pick<HubRow, 'personId' | 'title' | 'family'> & { parentId?: string | null };
+/** The same parent form, or the same parent in Elvanto. */
+const sameParent = (a: TextRow, b: TextRow) => (!!a.family && a.family === b.family) || (!!a.parentId && a.parentId === b.parentId);
+/** A parent text is off when this student, or any listed student (declined and done ones too) with the same parent, is do not contact.
+ *  The one test behind Text all / auto run (`candidates`), a single text (link.service) and a waiting one (sync.service). */
+export const textDnc = (row: TextRow, all: TextRow[], dnc: DncTest) => dnc(row as HubRow) || all.some((r) => sameParent(r, row) && dnc(r as HubRow));
 
 const modeOf = (k: string): IntakeMode => (k.startsWith('consent|') ? 'consent' : 'intake');
 const personOf = (m: IntakeMode, r: HubRow) => r.personId ?? (m === 'consent' ? r.key : null);
@@ -91,15 +102,24 @@ function stageOf(ir: HubRow | undefined, cr: HubRow | undefined): 'elvanto' | 'd
 
 /** The rows a bulk of this kind would take, list level (= _hubBulkRows). `lists` is keyed '<mode>|<date>' as hub().lists. */
 export function candidates(lists: Record<string, HubList>, kind: PickKind, dnc: DncTest): Cand[] {
-  const out: Cand[] = [];
+  const out: Cand[] = [], intakeRows = Object.entries(lists).flatMap(([k, l]) => (modeOf(k) === 'intake' ? l?.rows ?? [] : []));
   for (const k of kidsOf(lists)) {
     const ir = k.intake?.row, cr = k.consent?.row, st = stageOf(ir, cr);
-    if (kind === 'save' && st === 'elvanto' && ir && readyRow(ir)) out.push(k.intake!);
+    if (kind === 'save' && st === 'elvanto' && ir && readyRow(ir) && ir.stepsLeft !== false) out.push(k.intake!);
     // 2.1(2): a text already sent or unclear never goes again (only an open one blocked it). 2.1(3): never a DNC person's parents.
     if (kind === 'text' && st === 'elvanto' && ir && textNext(ir) && !ir.actions.some(openAct)
-      && !ir.actions.some((a) => a.type === 'intakeText' && (a.status === 'sent' || a.status === 'unclear')) && !dnc(ir)) out.push(k.intake!);
+      && !ir.actions.some((a) => a.type === 'intakeText' && (a.status === 'sent' || a.status === 'unclear')) && !textDnc(ir, intakeRows, dnc)) out.push(k.intake!);
     if (kind === 'consent' && st === 'decided' && cr && !stray(cr) && readyRow(cr)) out.push(k.consent!); // a stray approve: Approve all, not Save all
     if (kind === 'approve' && st === 'decided' && cr && stray(cr) && readyRow(cr)) out.push(k.consent!);
+  }
+  if (kind === 'text') { // one per parent, so the button's number is what goes: the newest list that is not stale gives the row
+    const of = (c: Cand) => lists[`${c.mode}|${c.date}`]!;
+    // Texted from another week's row: open or unclear, or sent after this list was read (a text still to do on a later read is a new step).
+    const texted = (c: Cand) => intakeRows.some((r) => r !== c.row && sameParent(r, c.row) && r.actions.some((a) => a.type === 'intakeText'
+      && (openAct(a) || a.status === 'unclear' || (a.status === 'sent' && Date.parse(a.resultAt ?? '') >= Date.parse(of(c).takenAt ?? '')))));
+    const order = out.filter((c) => !texted(c)).sort((a, b) => Number(of(a).stale) - Number(of(b).stale) || b.date.localeCompare(a.date));
+    const keep = new Set(order.filter((c, i) => !order.slice(0, i).some((o) => sameParent(o.row, c.row))));
+    out.splice(0, out.length, ...out.filter((c) => keep.has(c)));
   }
   return out.sort((a, b) => a.row.title.localeCompare(b.row.title) || a.row.key.localeCompare(b.row.key));
 }
@@ -149,7 +169,7 @@ export function notReceivedAll(flows: NrFlow[], lists: Record<string, HubList>, 
     if (read < o.cut(fri) + 5 * 60_000 || // the console may reuse a form list up to 5 min old
       fri < addDays(o.today, -NR_BACK_DAYS)) return false;
     const l = lists['consent|' + fri];
-    return l ? !!l.takenAt && Date.parse(l.takenAt) >= o.cut(fri) : fri < addDays(o.today, -28); // no list = cleared out (INTAKE_KEEP_DAYS), else never read
+    return l ? l.rows.length > 0 && !!l.takenAt && Date.parse(l.takenAt) >= o.cut(fri) : fri < addDays(o.today, -28); // no rows = maybe emptied (a filter in Elvanto); no list = cleared out (INTAKE_KEEP_DAYS), else never read
   };
   // Their surname, or any part of it over 2 letters, anywhere in a form's name. Too wide on purpose: a false hit only means one at a time.
   const onForm = (n: string) => {
@@ -167,13 +187,13 @@ export function notReceivedAll(flows: NrFlow[], lists: Record<string, HubList>, 
 }
 
 export interface PickItem { key: string; title: string; outcome: string; assume?: boolean; sendTo?: string; stepText?: string; payload: Record<string, unknown> }
-interface Step { key: string; state: string; role?: string; text?: string; sms?: { name?: string; last3?: string } }
+interface Step { key: string; state: string; role?: string; text?: string; sms?: { name?: string; last3?: string } | null }
 interface Plan { holds?: { text: string }[]; steps?: Step[]; outcome?: string }
 /** The GET /link/intake/row reply shape (intake.row). */
 export interface RowDetail { row: { key: string; status: PlanStatus; title: string }; detail: unknown; unreadable: boolean; actions: IntakeActionView[] }
 
 /** Steps a family Save confirms: not done, not the parent text; held only by "Waiting for parent form" = the student's own steps (_ikTodo). */
-const todoOf = (d: Plan | null) => {
+export const todoOf = (d: Plan | null) => {
   const hs = d?.holds ?? [], wait = hs.length > 0 && hs.every((h) => h.text === 'Waiting for parent form');
   return (d?.steps ?? []).filter((s) => s.state !== 'done' && !isText(s) && (!wait || s.role === 'student'));
 };

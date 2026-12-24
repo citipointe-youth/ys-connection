@@ -163,7 +163,7 @@ describe('hub polish: block rows and the form foot', () => {
 
 describe('the wiring in index.html', () => {
   it('the hub list counts with _ikClNeeds and lists Left pending apart', () => {
-    expect(HTML).toMatch(/inWk\(f && f\.submitted\) && _ikClNeeds\(f\)/);
+    expect(HTML).toMatch(/inWkOrOld\(f && f\.submitted\) && _ikClNeeds\(f\)/);
     expect(HTML).toContain("Left pending (' + lat.length + ')");
   });
   it('a consentApprove post and its restore after the app was closed', () => {

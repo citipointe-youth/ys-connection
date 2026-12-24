@@ -214,7 +214,7 @@ describe('Y2-7 decline message and the Home line', () => {
     const I: any = { hubOpen: {}, hubQ: '' };
     const env: Record<string, any> = {
       _ik: () => I, esc: (x: any) => String(x), icS: () => '', _ikSt: () => ({}), _hubM: () => ({ fams: [], declined: [], loose: [] }), _hubRows: () => [], _hubWk: () => 'all', _siteDay: () => '2026-11-24',
-      _hubInWeek: () => true, _hubAddDays: () => '2026-10-27', _hubBulkBtn: () => '', _hubBulkHtml: () => '', _hubSendHtml: () => '', HUB_STAGES: [],
+      _hubInWeek: () => true, _hubAddDays: () => '2026-10-27', _hubBulkBtn: () => '', _hubBulkHtml: () => '', _hubSendHtml: () => '', _hubLoneParents: () => '', HUB_STAGES: [],
       _seen: {}, _attnSeen: () => ({}), _modOn: () => true,
     };
     const f = withStubs(['_ikOpenNeed', '_hubBodyHtml', '_attnHtml', '_attnLines'], env);
