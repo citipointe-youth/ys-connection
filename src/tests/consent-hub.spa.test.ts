@@ -98,7 +98,7 @@ describe('search per child', () => {
 // Task 10 adds its bulk helpers to LANDING_NAMES (ruling R5).
 const LANDING_NAMES = ['_hubSendHtml', 'esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
+  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubLoneParents', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
 describe('landing', () => {
   const env = (I: any) => loadFns(LANDING_NAMES,
     `${STAGES}\nconst IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({});
@@ -142,6 +142,59 @@ describe('landing', () => {
     const F2 = env({ ...I, hubQ: 'zz' });
     F2._hubSnapApply({ live: true, kinds: { forms: { rows: [{ name: 'Jo & Bo Sample' }], total: 1, takenAt: 't' } } });
     expect(F2._hubBodyHtml()).toContain('Nobody matches');
+  });
+});
+
+describe('Parents to text (25 Dec 2026): on Parent Consent step 1 with no family on the lists, display only', () => {
+  const PF = 'Youth - Parent Consent 2026', PAR = P(301);
+  const step1 = (o: any = {}) => ({ rowId: P(401), flowId: 'pf', stepId: 'p1', stepOrder: 1, flowName: PF, stepName: '1. Text', personId: PAR, name: 'Sample, Codeman', due: '2026-12-11', dnc: false, ...o });
+  const irowP = (o: any = {}) => ({ key: P(102), status: 'ready', title: 'Bo Sample', reason: '', outcome: '', hasText: false, personId: P(2), family: null, parentId: null, actions: [], ...o });
+  const body = (o: { flows: any; rows?: any[]; wk?: string; on?: boolean; failed?: string[]; base?: string; bulk?: any; open?: any }) => {
+    const I2 = { hub: { lists: { 'intake|2026-12-11': { date: '2026-12-11', rows: o.rows || [] } }, flows: o.flows, bulk: o.bulk }, fixes: {}, hubQ: '', hubWk: o.wk || 'cur', hubFailed: o.failed || [], hubOpen: o.open || {} };
+    const st = { settings: { ministryConfig: { elvanto: { baseUrl: o.base ?? 'https://your-org.elvanto.com.au/', peopleFlowPrefix: 'Youth - New People 2026', consentFlowPrefix: PF } } } };
+    const F2 = loadFns([...LANDING_NAMES, '_lkFlowKind', '_lkFirstStep'],
+      `${STAGES}\nvar S = ${JSON.stringify(st)}; const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = ${JSON.stringify(I2)}; const _ik = () => __I; const _ikSt = () => ({});
+       const LINK = { flows: __I.hub.flows || [], fSteps: [{ flowId: 'pf', stepId: 'p1', stepOrder: 1, flowName: '${PF}' }, { flowId: 'pf', stepId: 'p2', stepOrder: 2, flowName: '${PF}' }] };
+       const _ikModuleOn = () => ${o.on !== false}; const _lkCapOff = () => false;
+       const _ikLk = () => ({ st: 'idle', res: null }); const _ikLkBusy = () => false; const _lkSeen = (x) => x; const _lkDay = (x) => 'day ' + x; const icS = () => ''; const _usRows = [];`, ['_hubBodyHtml']);
+    return F2._hubBodyHtml() as string;
+  };
+  const fold = (h: string) => /<details class="lk-done"[^>]*ontoggle="_hubToggle\('parents'[\s\S]*?<\/details>/.exec(h)?.[0] ?? '';
+  it('listed with its count in every week view, closed at first, with name, due date and Open in Elvanto', () => {
+    for (const wk of ['cur', 'last', 'all']) {
+      const f = fold(body({ flows: [step1()], wk }));
+      expect(f).toContain('Parents to text (1)');
+      expect(f).toContain('Codeman Sample');
+      expect(f).toContain('day 2026-12-11');
+      expect(f).toContain(`href="https://your-org.elvanto.com.au/admin/people/person/?id=${PAR}" target="_blank" rel="noopener"`);
+      expect(f).not.toContain(' open ');
+    }
+    expect(fold(body({ flows: [step1()], open: { parents: true } }))).toContain(' open ');
+  });
+  it('display only: nothing in it opens the step sheet or sends, and no count or Text all changes', () => {
+    const o = { rows: [irowP()], bulk: { text: { '2026-12-11': { n: 2, assume: 0 } } }, wk: 'all' };
+    const h = body({ ...o, flows: [step1()] }), f = fold(h);
+    expect(f).not.toMatch(/onclick|<button/);
+    expect(h.replace(f, '')).toBe(body({ ...o, flows: [] }));
+  });
+  it.each([['ready', {}], ['done', { status: 'done' }], ['needs-you', { status: 'needs-you' }], ['declined', { declined: true }]])('a parent with an intake row (%s) is not listed', (_n, o) => {
+    expect(fold(body({ flows: [step1()], rows: [irowP({ parentId: PAR, ...o })] }))).toBe('');
+  });
+  it('not listed: do not contact, step 2, another flow (last year, New People), no person', () => {
+    const no = [step1({ dnc: true }), step1({ stepId: 'p2', stepOrder: 2 }), step1({ flowId: 'old', stepId: 'o1', flowName: 'Youth - Parent Consent 2025' }),
+      step1({ flowId: 'np', stepId: 'n1', flowName: 'Youth - New People 2026' }), step1({ personId: null })];
+    expect(fold(body({ flows: no }))).toBe('');
+  });
+  it('no fold: flows not read, New youth & consent off, or an intake list that failed to load (its parents would look missing)', () => {
+    expect(fold(body({ flows: null }))).toBe('');
+    expect(fold(body({ flows: [step1()], on: false }))).toBe('');
+    expect(fold(body({ flows: [step1()], failed: ['intake|2026-12-04'] }))).toBe('');
+  });
+  it('the name is escaped; no link without an https address', () => {
+    const f = fold(body({ flows: [step1({ name: '<b>Sample</b>' })], base: 'javascript:x' }));
+    expect(f).toContain('&lt;b&gt;');
+    expect(f).not.toContain('<b>');
+    expect(f).not.toContain('href');
   });
 });
 
@@ -248,7 +301,7 @@ describe('Sending X of N (fix round 24 Oct, Task 5)', () => {
       const _ikLocal = () => {}; const toast = () => {}; const _ikDraw = () => {}; const _ikLoad = () => {}; const _hubLoad = () => {};`, ['_ikSaveAllGo', '_ik']);
     return F2;
   };
-  const body = (hubSend: any) => loadFns(['esc', '_hubBodyHtml', '_hubSendHtml', '_hubAddDays', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays'], `${STG}
+  const body = (hubSend: any) => loadFns(['esc', '_hubBodyHtml', '_hubLoneParents', '_hubSendHtml', '_hubAddDays', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays'], `${STG}
     const __I = { hubSend: ${JSON.stringify(hubSend)}, hubQ: '' }; const _ik = () => __I; const _ikSt = () => ({});
     const _hubM = () => ({ fams: [], loose: [], declined: [] }); const _hubRows = () => []; const _hubBulkHtml = () => ''; const _hubBulkBtn = () => ''; const _hubTextAll = () => '';
     const _hubSearch = () => ({ fams: [], forms: [] }); const _hubFamRow = () => ''; const icS = () => '';`, ['_hubBodyHtml', '_ik']);

@@ -26,7 +26,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   // nav/save fix round 2026-10-16: C0 still-here guard (C-B1 _ikAnswersSave, C-B4 _ikSaveAllOpen)
   '_navSnap', '_navSame', '_here', '_still',
   // consent hub landing (2026-10-23)
-  '_ikMisRow', '_hubPage', '_hubTopHtml', '_hubBodyHtml', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubAge', '_hubAskText', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
+  '_ikMisRow', '_hubPage', '_hubTopHtml', '_hubBodyHtml', '_hubLoneParents', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubAge', '_hubAskText', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
   '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubReasons', '_hubNext', '_hubTextNext', '_hubChoicePending', '_hubFamilies', '_hubModel', '_hubSearch',
   'fmtPhone', '_ikHoldRows', '_ikHoldLinks', '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
 const HTML = loadIndexHtml();
