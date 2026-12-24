@@ -110,7 +110,7 @@ export interface BusService {
 export interface LiftAddressView { name: string; grade: number | null; gender: BusGender;
   address: { id: string; label: string; address: string; placeId: string | null } | null; checkedIn: boolean }
 export interface BusConsentStatus { year: number; lastChecked: string; lastNew: number; checking: boolean; canCheck: boolean;
-  unmatched: { name: string; submittedAt: string }[] | null }
+  unmatched: { name: string; submittedAt: string; submissionId: string }[] | null }
 /** F4 (pre-flight): structural, so this lane needs no NewYouthService type; Task 10 wires the real one. */
 export type BusConsentSender = { sendBusConsent(actor: Actor, input: unknown): Promise<{ result: 'sent' | 'failed' | 'unconfirmed' | 'skipped';
   dropoff: string | null; queued?: boolean; repeat?: boolean }> };
@@ -1577,7 +1577,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       return { year: Number(ctx.localNow.slice(0, 4)), lastChecked: c.busMinistry.consentLastChecked, lastNew: c.busMinistry.consentLastNew,
         checking: open.length > 0, canCheck: !!ext.link, // CN-2: any Bus login may queue a check
         unmatched: coord ? forms.filter((f) => !f.studentId && !f.guestId).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
-          .map((f) => ({ name: `${f.first} ${f.last}`, submittedAt: f.submittedAt })) : null };
+          .map((f) => ({ name: `${f.first} ${f.last}`, submittedAt: f.submittedAt, submissionId: f.submissionId })) : null };
     },
     async consentCheck(ctx) {
       await gateConsent(ctx, 'bus:use'); // CN-2: any Bus login
