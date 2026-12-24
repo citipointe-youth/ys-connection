@@ -13264,7 +13264,14 @@ function _ngDraw() {
   _ngPaint();
   if (typeof LINK !== 'undefined' && LINK.adm) _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
 }
-function _ngKeep(key) { _aw.ngE[key] = { s: "Kept Elvanto's." }; _ngDraw(); }
+// YS follows Elvanto by itself, except a value it can't use: then both are named.
+async function _ngKeep(key) {
+  const E = _aw.ngE, e = E[key], [id, field] = key.split(':');
+  const st = (await API.get('/students').catch(() => [])).find((x) => x.id === id);
+  if (E[key] !== e) return;
+  E[key] = { s: st && String(st[field]) === e.value ? `YS has ${_ngLabel(field, e.value)}, Elvanto has ${e.differs}.` : "Kept Elvanto's." };
+  _ngDraw();
+}
 // Saves on change: the YS student first (the server does it), then the Elvanto profile. replace = over the value Elvanto named.
 async function _ngSet(kind, id, field, value, replace) {
   const key = id + ':' + field, E = _aw.ngE, was = E[key] || {};
@@ -13279,7 +13286,10 @@ async function _ngSet(kind, id, field, value, replace) {
   if (r.ys) { Cache.del('/students'); _ngLoad(); }
   if (r.elvanto !== 'queued') return done(ys + { notLinked: 'Not linked to Elvanto, so not sent.', off: 'The Elvanto link is off, so not sent.', needsUpdate: 'Not sent: the church PC needs an update.' }[r.elvanto]);
   e.s = ys + 'Sending to Elvanto.'; _ngDraw();
-  const a = await _lkActPoll(r.id, () => _aw.ngE === E && E[key] === e, () => {});
+  const a = await _lkActPoll(r.id, () => _aw.ngE === E && E[key] === e, (x) => {
+    const s = ys + (x.status === 'claimed' ? 'Sending to Elvanto.' : _lkRfWait(x) + '.');
+    if (e.s !== s) { e.s = s; _ngDraw(); }
+  });
   if (!a) { e.busy = false; return _ngDraw(); }
   if (a.status === 'sent') done(r.ys ? 'Saved in YS and Elvanto.' : 'Saved in Elvanto.');
   else if (a.status === 'refused' && a.reason === 'value-differs') done('', { differs: a.detail || 'another value' });
@@ -13287,7 +13297,7 @@ async function _ngSet(kind, id, field, value, replace) {
   else done(a.status === 'unclear' ? 'Not sure it saved in Elvanto. Check it there.' : '');
   // The church PC read the profile back: show what Elvanto holds now.
   Cache.del('/students'); _ngLoad();
-  if (typeof LINK !== 'undefined' && LINK.adm) await _lkAdmLoadRoster();
+  if (typeof LINK !== 'undefined' && LINK.adm) { _lkStatusLoad(); await _lkAdmLoadRoster(); } // Needs you's count: they may pair now
 }
 function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
 function _awModel() {
@@ -16204,10 +16214,10 @@ async function _lkAdmRefresh(ids) {
     let a;
     try {
       const { id } = await API.post('/link/admin/roster/refresh', { personIds: part });
-      a = await _lkActPoll(id, () => LINK.adm === A, (x) => say(part, _lkRfWait(x), true));
+      a = await _lkActPoll(id, () => LINK.adm === A, (x) => { const w = _lkRfWait(x); if (A.rf[part[0]].s !== w) say(part, w, true); }); // unchanged = no redraw: it would close an open select
     } catch (e) { say(rest, e.code === 'LINK_UNAVAILABLE' ? 'The church PC needs an update.' : e.message || 'Could not ask.', false); return; }
     if (!S.user || LINK.adm !== A) return;
-    if (!a) { rest.forEach((id) => { A.rf[id].busy = false; }); _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); return; } // the last waiting words stay
+    if (!a) { part.forEach((id) => { A.rf[id].busy = false; }); rest.slice(part.length).forEach((id) => { A.rf[id] = { s: 'Not asked yet. Refresh again.', busy: false }; }); _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); return; } // the last waiting words stay
     await _lkAdmLoadRoster();
     Cache.del('/students');
     _lkStatusLoad(); // Needs you's count

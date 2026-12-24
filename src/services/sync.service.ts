@@ -441,7 +441,7 @@ export function makeSyncService(d: SyncDeps) {
         if (held) { rows = held; await flag('push-dnc-held', pk); }
         await d.link.mergeRoster(rows, req.gone);
         await rematchRoster(d.link, d.students);
-        await refuseDncWaiting(d.link, d.dnc).catch(() => 0);
+        await refuseDncWaiting(d.link, d.dnc, d.intakeRows).catch(() => 0);
         await d.newPeople?.rematch();
         await d.newPeople?.settlePicks?.();
         return { applied: true, rows: rows.length };

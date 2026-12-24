@@ -65,6 +65,16 @@ describe('rev 36 Matching refresh: queue', () => {
       await expect(h.svc.refreshRoster(ADMIN, { personIds })).rejects.toMatchObject({ statusCode: 400 });
     }
   });
+  it('the same people asked again while waiting are one request; over 100 people waiting is refused', async () => {
+    const ids = Array.from({ length: 125 }, (_, i) => u(1000 + i));
+    const h = await setup({ roster: ids.map((i) => row(i)) });
+    const ask = (from: number) => h.svc.refreshRoster(ADMIN, { personIds: ids.slice(from, from + 25) });
+    const a = await ask(0);
+    expect(await h.svc.refreshRoster(ADMIN, { personIds: ids.slice(0, 25).reverse() })).toEqual(a);
+    for (const n of [25, 50, 75]) await ask(n);
+    await expect(ask(100)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await h.link.listActions({ types: ['rosterRefresh'] })).toHaveLength(4);
+  });
   it('refused while the church PC is rev 35, or does not list it', async () => {
     for (const o of [{ linkRev: 35 }, { caps: { checkIn: 'live' } as Capabilities }]) {
       const h = await setup(o);
