@@ -16237,14 +16237,14 @@ async function _lkAdmRefresh(ids) {
 }
 // Matching: Unmatched / Several possible / Set by hand. Elvanto person in bold; YS candidates with grade and birth date.
 function _lkAdmMatchHtml() {
-  const A = LINK.adm, f = A.mf;
+  const A = LINK.adm, f = A.mf, old = (LINK.status || {}).consoleLinkRev < 36; // a console before rev 36 can do neither Refresh nor a grade or gender
   const tabs = [['none', 'Unmatched'], ['ambiguous', 'Several possible'], ['manual', 'Set by hand']];
   const yr = (g) => _gradeWord() + ' ' + (g == null ? '-' : g);
   // L3: the server's per-row reason (rosterForMatching `why`) when a same-name YS student exists but autoMatch left it.
   const WHY1 = { later: 'Same name in YS. It pairs by itself at the next update, or tap Match.',
     gender: 'Same name in YS, but the genders differ. Check the gender, then Match.',
     held: 'Same name in YS, already matched to another Elvanto profile (likely a duplicate).' };
-  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: 'No gender in Elvanto. Set it here.', badData: 'No grade or name in Elvanto. Set the grade here, or use Match.' };
+  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: `No gender in Elvanto. Set it ${old ? 'there' : 'here'}.`, badData: `No grade or name in Elvanto. Set ${old ? 'it there' : 'the grade here'}, or use Match.` };
   // C8: Several possible shows ONE fact that tells the candidates apart (day and month when those differ, else grade; never the year),
   // and the Elvanto profile link, built as _ncMarkHtml builds it (admin only screen).
   const mc = ((S.settings && S.settings.ministryConfig) || {}), base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
@@ -16262,14 +16262,14 @@ function _lkAdmMatchHtml() {
     const cs = r.candidates || [];
     const rf = (A.rf || {})[r.personId];
     // Rev 36: set what Elvanto lacks, here; a field just saved keeps its line.
-    const sets = f === 'manual' ? '' : ['grade', 'gender'].filter((k) => (k === 'grade' ? r.grade == null : !r.gender) || ((typeof _aw !== 'undefined' && _aw.ngE) || {})[r.personId + ':' + k])
+    const sets = f === 'manual' || old ? '' : ['grade', 'gender'].filter((k) => (k === 'grade' ? r.grade == null : !r.gender) || ((typeof _aw !== 'undefined' && _aw.ngE) || {})[r.personId + ':' + k])
       .map((k) => _ngField('personId', r.personId, k)).join('');
     const cands = f === 'manual' ? '' : cs.map((c) => `<div class="lk-kv lk-cand"><span>In YS: ${esc(c.name)} · ${f === 'ambiguous' ? esc(fact(cs, c)) : esc(yr(c.grade)) + ' · ' + (c.dob ? 'born ' + esc(c.dob) : 'no birth date')}${c.made ? ' · made for them before' : ''}</span>
       <button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','${esc(c.studentId)}')">Match</button></div>`).join('');
     const acts = f === 'manual' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','')">${r.match === 'ignored' ? 'Undo' : 'Clear'}</button>`
       : (f === 'none' && r.create ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmCreate('${pid}')"${A.creating ? ' disabled' : ''}>Create</button>` : '')
         + `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmIgnore('${pid}')">Not in YS</button>`;
-    const again = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(['${pid}'])"${rf && rf.busy ? ' disabled' : ''}>Refresh</button>`;
+    const again = old ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(['${pid}'])"${rf && rf.busy ? ' disabled' : ''}>Refresh</button>`;
     return `<div class="lk-log-row"><div class="lk-log-top"><b>Elvanto: ${esc(r.name)}</b><span class="lk-d">${esc(yr(r.grade))}${r.match === 'ignored' ? ' · Not in YS' : ''}${r.active === false ? ' · No longer in Elvanto' : ''}</span></div>
       ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}${rf ? `<div class="lk-st ${rf.busy ? 'wait' : 'grey'}" role="status">${esc(rf.s)}</div>` : ''}${sets ? `<div class="lk-acts">${sets}</div>` : ''}<div class="lk-acts">${again}${acts}${prof}</div></div>`;
   };
@@ -16294,7 +16294,7 @@ function _lkAdmMatchHtml() {
     }
   }
   A.rfShown = shown.slice(0, 60).map((r) => r.personId);
-  const all = A.rfShown.length ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(LINK.adm.rfShown)">Refresh all (${A.rfShown.length})</button>` : '';
+  const all = A.rfShown.length && !old ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(LINK.adm.rfShown)">Refresh all (${A.rfShown.length})</button>` : '';
   return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}${all}</div>${A.rfNote ? `<p class="lk-sub" role="status">${esc(A.rfNote)}</p>` : ''}${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
 }
 function _lkAdmLogListHtml() {

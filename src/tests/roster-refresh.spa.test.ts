@@ -119,4 +119,17 @@ describe('the Matching rows', () => {
     expect(html).toContain('1 updated, 1 paired or gone');
     expect(f.LINK.adm.rfShown).toEqual(['p<1', 'p2']);
   });
+  it('a console before rev 36 can do neither, so no Refresh and no grade or gender list; Match and Not in YS stay', () => {
+    const f = loadFns(['_lkAdmMatchHtml', '_ngField', 'esc', '_icJs'], `var S = { settings: null }, _aw = { ngE: {} };
+      var LINK = { status: { consoleLinkRev: 35 }, adm: { mf: 'none', roster: [
+        { personId: 'p1', name: 'Sam Sample', grade: null, gender: 'female', kind: 'student', match: 'none', noCreate: 'badData', candidates: [] },
+        { personId: 'p2', name: 'Alex Dummyton', grade: 9, gender: null, kind: 'student', match: 'none', noCreate: 'noGender', candidates: [{ studentId: 's2', name: 'Alex Dummyton', grade: 9 }] }] } };
+      function _lkLinkBoxHtml() { return ''; } function helpTip() { return ''; } function progBar() { return ''; }
+      function _gradeWord() { return 'Year'; } function _gradeList() { return [7, 8, 9]; }`, ['_lkAdmMatchHtml', 'LINK']);
+    const old = f._lkAdmMatchHtml();
+    expect(old).not.toMatch(/_lkAdmRefresh|_ngSet|Set it here|Set the grade here/);
+    expect(old).toMatch(/_lkAdmMatch\('p2','s2'\)[\s\S]*_lkAdmIgnore\('p2'\)/);
+    f.LINK.status.consoleLinkRev = 36;
+    expect(f._lkAdmMatchHtml()).toMatch(/_ngSet[\s\S]*_lkAdmRefresh/);
+  });
 });
