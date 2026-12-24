@@ -472,6 +472,15 @@ describe('/link/batch intake items', () => {
     const calls = h.errorLog.record.mock.calls.map((c: any[]) => c[0]).filter((r: any) => r.code === 'intake-purge-open');
     expect(calls).toEqual([{ category: 'link', code: 'intake-purge-open', route: 'intake purge', count: 1 }]);
   });
+  it('a declined row past the limit is not a form removed without being done', async () => {
+    const h = await setup();
+    const px = fx('push-intake.json');
+    px.date = new Date(NOW.getTime() - 50 * 864e5).toISOString().slice(0, 10); px.rows = [{ ...px.rows[0], status: 'needs-you', declined: true }];
+    expect(await h.sync.push('intakePlan', px)).toMatchObject({ applied: true });
+    h.clock.now = new Date(NOW.getTime() + 7 * 864e5);
+    await h.intake.list(ADMIN, { mode: 'intake' });
+    expect(h.errorLog.record.mock.calls.filter((c: any[]) => c[0].code === 'intake-purge-open')).toEqual([]);
+  });
   it('rev 25 resend: only keys the console named stuck, and only the writers safe to repeat', async () => {
     const h = await setup();
     const r = row1(), cat = r.steps.find((s: any) => s.action === 'category').key, nw = r.steps.find((s: any) => s.action === 'approveNew').key;
