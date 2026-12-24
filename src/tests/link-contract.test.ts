@@ -17,6 +17,8 @@ const REV27: string[] = ['unclearMark', 'consentApprove'];
 // Rev 28 (2026-12-03): the type 0060 adds; every older migration test lists the types as they were.
 const REV28: string[] = ['consentChoice'];
 const REV29: string[] = ['phoneEdit'];
+// Rev 36 (2026-12-25): the two types 0078 adds; every older migration test lists the types as they were.
+const REV36: string[] = ['rosterRefresh', 'profileSet'];
 const load = (f: string): any => JSON.parse(readFileSync(join(DIR, f), 'utf8'));
 // Hash the re-serialised JSON, never the raw bytes: core.autocrlf makes working copies CRLF while blobs are LF,
 // and JSON.stringify(JSON.parse(x)) is identical for both.
@@ -146,6 +148,10 @@ const FIXTURES: Record<string, z.ZodTypeAny> = {
   'consents-response-rev35.json': C.ConsentsResponse,
   'claim-request-rev29.json': C.ClaimRequest, // rev 29 (2026-12-05, phoneEdit): phoneEdit offered
   'claim-response-rev29.json': C.ClaimResponse,
+  // rev 36 (2026-12-25): rosterRefresh + profileSet, push kind rosterRows, result reason value-differs
+  'claim-response-rev36.json': C.ClaimResponse,
+  'push-rosterRows.json': C.PUSH_SCHEMAS.rosterRows,
+  'result-request-rev36.json': C.ResultRequest,
   'idempotent-actions-rev25.json': z.tuple(C.IDEMPOTENT_ACTIONS.map((a) => z.literal(a)) as any), // rev 25: the writers safe to repeat, in order (11.1 sent-log IDEMPOTENT compares)
 };
 
@@ -159,7 +165,7 @@ describe('link contract: every fixture parses with its schema', () => {
       ...C.ClaimResponse.parse(load('claim-response-rev18.json')).rows, ...C.ClaimResponse.parse(load('claim-response-rev20.json')).rows,
       ...C.ClaimResponse.parse(load('claim-response-rev22.json')).rows, ...C.ClaimResponse.parse(load('claim-response-rev24.json')).rows,
       ...C.ClaimResponse.parse(load('claim-response-rev27.json')).rows, ...C.ClaimResponse.parse(load('claim-response-rev28.json')).rows,
-      ...C.ClaimResponse.parse(load('claim-response-rev29.json')).rows];
+      ...C.ClaimResponse.parse(load('claim-response-rev29.json')).rows, ...C.ClaimResponse.parse(load('claim-response-rev36.json')).rows];
     expect([...new Set(rows.map((r) => r.type))].sort()).toEqual([...C.ACTION_TYPES].sort());
     for (const r of rows) (C.PAYLOAD_SCHEMAS[r.type] as z.ZodTypeAny).parse(r.payload);
   });
@@ -398,14 +404,14 @@ describe('X19 (UX batch 2026-10-13 T4): intake + consents, optional for an older
   it('0021: the type check lists every ACTION_TYPE; RLS on every table it creates; additive', () => {
     const sql = readFileSync(MIG, 'utf8');
     const check = sql.slice(sql.indexOf('add constraint link_outbox_type_check'), sql.indexOf('));') + 2);
-    const REV6: string[] = ['removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', ...REV27, ...REV28, ...REV29];
+    const REV6: string[] = ['removeFromFlowStep', 'consentLookup', 'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', ...REV27, ...REV28, ...REV29, ...REV36];
     expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => !REV6.includes(t)).sort());
     const sql27 = readFileSync(join(ROOT, 'supabase', 'migrations', '0027_link_rev6.sql'), 'utf8');
     const at27 = sql27.indexOf('add constraint link_outbox_type_check'), check27 = sql27.slice(at27, sql27.indexOf('));', at27) + 2);
-    expect([...check27.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => t !== 'consentLink' && t !== 'recheck' && t !== 'busConsentCheck' && t !== 'doorSearch' && t !== 'reassignStep' && t !== 'intakeMark' && !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t)).sort()); // 0027: every type then
+    expect([...check27.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => t !== 'consentLink' && t !== 'recheck' && t !== 'busConsentCheck' && t !== 'doorSearch' && t !== 'reassignStep' && t !== 'intakeMark' && !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t) && !REV36.includes(t)).sort()); // 0027: every type then
     const sql31 = readFileSync(join(ROOT, 'supabase', 'migrations', '0031_link_consent_link.sql'), 'utf8');
     const at31 = sql31.indexOf('add constraint link_outbox_type_check'), check31 = sql31.slice(at31, sql31.indexOf('));', at31) + 2);
-    expect([...check31.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => t !== 'recheck' && t !== 'busConsentCheck' && t !== 'doorSearch' && t !== 'reassignStep' && t !== 'intakeMark' && !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t)).sort()); // 0031: every type then
+    expect([...check31.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => t !== 'recheck' && t !== 'busConsentCheck' && t !== 'doorSearch' && t !== 'reassignStep' && t !== 'intakeMark' && !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t) && !REV36.includes(t)).sort()); // 0031: every type then
     expect(sql31).toMatch(/kind in \('forms','mismatches','unlinked'\)/);
     expect(sql31).not.toMatch(/\b(drop table|rename|alter column)\b/i);
     expect(sql27).toMatch(/alter table link_consent_lookup enable row level security/);
@@ -508,7 +514,7 @@ describe('link contract: rev 6 (R1 consent, R4 remove, R2 consent lookup / fix)'
     (C.PAYLOAD_SCHEMAS[p.type] as z.ZodTypeAny).parse(p.payload); // the ref row's own payload, by its own type
     expect(C.LINK_REV).toBeGreaterThanOrEqual(15);
     expect(C.MIN_CONSOLE_REV).toBe(12);
-    const not: string[] = [...C.INTAKE_TYPES, 'consentLookup', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', ...REV27, ...REV28, ...REV29];
+    const not: string[] = [...C.INTAKE_TYPES, 'consentLookup', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', ...REV27, ...REV28, ...REV29, ...REV36];
     expect([...C.RECHECK_TYPES].sort()).toEqual(C.ACTION_TYPES.filter((t) => !not.includes(t)).sort());
     const req = load('claim-request.json');
     expect(C.ClaimRequest.parse({ ...req, capabilities: { ...req.capabilities, recheck: 'live' } }).capabilities.recheck).toBe('live');
@@ -520,7 +526,7 @@ describe('link contract: rev 6 (R1 consent, R4 remove, R2 consent lookup / fix)'
   it('0041: widens only the outbox type check, adding recheck (every other type kept)', () => {
     const sql = readFileSync(join(ROOT, 'supabase', 'migrations', '0041_link_recheck.sql'), 'utf8');
     const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
-    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => t !== 'busConsentCheck' && t !== 'doorSearch' && t !== 'reassignStep' && t !== 'intakeMark' && !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t)).sort()); // 0041: every type then
+    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => t !== 'busConsentCheck' && t !== 'doorSearch' && t !== 'reassignStep' && t !== 'intakeMark' && !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t) && !REV36.includes(t)).sort()); // 0041: every type then
     expect(sql).not.toMatch(/\b(drop table|rename|alter column|delete|truncate)\b/i);
   });
   it('rev 15 (L2): an unlinked row may carry formName and linkedIds (2-10 uuids); both optional; MIN_CONSOLE_REV stays 12', () => {
@@ -661,7 +667,7 @@ describe('link contract: rev 18 (bus consent forms, spec 2026-10-22 bus consent 
   it('0057 (the newest outbox type check, after 0049): it lists every ACTION_TYPES value', () => {
     const sql = readFileSync(join(ROOT, 'supabase', 'migrations', '0057_link_intake_mark.sql'), 'utf8');
     const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
-    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t)).sort());
+    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t) && !REV36.includes(t)).sort());
   });
   it('0044: two new tables with RLS, unique (submission_id, child_index), drops bus_consents and nothing else', () => {
     const sql = readFileSync(join(ROOT, 'supabase', 'migrations', '0044_bus_consent_forms.sql'), 'utf8');
@@ -789,7 +795,7 @@ describe('link contract: rev 24 (intakeMark, declined plan rows, unclear name)',
   it('0057 widens the type check with intakeMark only (every type listed)', () => {
     const sql = readFileSync(join(ROOT, 'supabase', 'migrations', '0057_link_intake_mark.sql'), 'utf8');
     const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
-    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t)).sort());
+    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => !REV27.includes(t) && !REV28.includes(t) && !REV29.includes(t) && !REV36.includes(t)).sort());
     expect(sql).not.toMatch(/(drop table|rename|alter column)/i);
   });
 });
@@ -874,7 +880,7 @@ describe('link contract: rev 27 (consent hub, 2026-12-02)', () => {
   it('0059 widens the type check with the two new types only (every type listed, additive)', () => {
     const sql = readFileSync(join(ROOT, 'supabase', 'migrations', '0059_link_rev27.sql'), 'utf8');
     const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
-    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => !REV28.includes(t) && !REV29.includes(t)).sort()); // 0060 (rev 28) adds consentChoice
+    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(C.ACTION_TYPES.filter((t) => !REV28.includes(t) && !REV29.includes(t) && !REV36.includes(t)).sort()); // 0060 (rev 28) adds consentChoice
     expect(sql).not.toMatch(/(drop table|rename|alter column)/i);
   });
 });
@@ -1030,5 +1036,26 @@ describe("link contract: rev 32 claim health + /sync/texts", () => {
     const t = load("texts-response-rev32.json");
     for (const x of t.texts) expect(Object.keys(x).sort()).toEqual(["row", "ymd"]);
     expect(Object.keys(C.TextsResponse.parse({ texts: [{ row: "r", ymd: "2026-12-05", name: "Sample Dummyton" }], truncated: false }).texts[0]!).sort()).toEqual(["row", "ymd"]);
+  });
+});
+
+describe('link contract: rev 36 (2026-12-25, Matching refresh + grade / gender)', () => {
+  const P = '9e000000-0000-4000-8000-000000000051';
+  it('rosterRefresh names 1 to 25 people', () => {
+    const ids = (n: number) => ({ ref: P, personIds: Array.from({ length: n }, () => P) });
+    C.PAYLOAD_SCHEMAS.rosterRefresh.parse(ids(25));
+    rejects(C.PAYLOAD_SCHEMAS.rosterRefresh, ids(26));
+    rejects(C.PAYLOAD_SCHEMAS.rosterRefresh, ids(0));
+  });
+  it('profileSet takes only a value of its field, and always says what was seen', () => {
+    const set = (field: string, value: string) => ({ personId: P, field, value, seen: null });
+    for (const [f, v] of [['grade', '6'], ['grade', '12'], ['gender', 'male'], ['gender', 'female']]) C.PAYLOAD_SCHEMAS.profileSet.parse(set(f!, v!));
+    for (const [f, v] of [['grade', '5'], ['grade', '13'], ['grade', 'male'], ['gender', 'other'], ['gender', '9']]) rejects(C.PAYLOAD_SCHEMAS.profileSet, set(f!, v!));
+    rejects(C.PAYLOAD_SCHEMAS.profileSet, { personId: P, field: 'grade', value: '9' });
+    rejects(C.PAYLOAD_SCHEMAS.profileSet, { ...set('grade', '9'), seen: '' });
+  });
+  it('the value-differs result carries Elvanto’s own label', () => {
+    const r = C.ResultRequest.parse(load('result-request-rev36.json')).results;
+    expect(r.find((x) => x.outcome === 'refused')).toMatchObject({ reason: 'value-differs', detail: 'Year 8' });
   });
 });

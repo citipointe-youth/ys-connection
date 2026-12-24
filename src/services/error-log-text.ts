@@ -137,6 +137,7 @@ export const TEXT: Record<string, Entry> = {
   'needs-you': ['later', 'An intake step is waiting for you', 'Open More > New youth & consent for that date and finish it.'],
   'plan-changed': ['fyi', 'An intake plan changed before it was saved', 'Nothing to do; the next refresh redoes it.'],
   'saved-before': ['later', 'A save was confirmed before but Elvanto does not show it', 'Check it in Elvanto.'],
+  'value-differs': ['later', 'Elvanto already has a different {type}', 'In Admin > Is it working?, open the No grade or gender row and choose.'],
   'chain-not-done': ['fyi', 'An intake step ran before the one before it finished', 'Nothing to do; the chain retries.'],
   'bad-answer': ['fyi', "An intake answer didn't fit the Elvanto field", `Nothing to do if rare. If it repeats, the console's answer mapping needs fixing.${TELL}`],
   // 6.4 Connection Audit (spec 2026-10-22 §7; category audit, setCount). Route = the source code, shown by its screen name.
