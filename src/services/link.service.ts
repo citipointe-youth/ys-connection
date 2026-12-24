@@ -236,6 +236,8 @@ export interface LinkService {
   resolveUnclear(actor: Actor, id: string, body: unknown): Promise<{ ok: true; status: 'sent' | 'refused'; marked?: true }>;
   /** L7 (rev 15): ask the console to re-check an unclear row in Elvanto (read only). The open re-check's id if one is queued. */
   recheckUnclear(actor: Actor, id: string): Promise<{ id: string }>;
+  /** Rev 36: Matching's "Refresh from Elvanto": the console reads these roster people again now. */
+  refreshRoster(actor: Actor, body: unknown): Promise<{ id: string }>;
   /** L7: what one re-check found, in plain words (admin only). */
   recheckState(actor: Actor, id: string): Promise<RecheckView>;
   log(actor: Actor, q: unknown): Promise<{ rows: LinkLogRow[] }>;
@@ -409,6 +411,10 @@ interface Tap { at: Date; batchIds: Set<string>; deviceId: string | null; auto?:
 interface Who { id: string | null; name: string | null }
 
 // ---------------------------------------------------------------- service
+
+/** Rev 36: the two admin types go only to a console that has said linkRev >= 36 and lists the type live. */
+const takesRev36 = (con: ConsoleRow | null | undefined, type: 'rosterRefresh' | 'profileSet'): boolean =>
+  !!con && (con.linkRev ?? 1) >= 36 && (con.capabilities[type] ?? 'off') !== 'off';
 
 export function makeLinkService(d: LinkServiceDeps): LinkService {
   const clock = d.now ?? (() => new Date());
@@ -729,6 +735,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // Rev 6: the Consents screen's two types = intake's gate; removeFromFlowStep = the flows screen + admin/oversight.
     if (it.type === 'recheck') throw new BadRequestError('Use Check again in Admin > Elvanto link.'); // L7: admin route only
     if (it.type === 'unclearMark') throw new BadRequestError("Use It's in Elvanto or Not in Elvanto: send again, in Admin > Elvanto link."); // rev 27: the server queues it (resolveUnclear), never a phone
+    if (it.type === 'rosterRefresh' || it.type === 'profileSet') throw new BadRequestError('Use Matching in Admin > Elvanto link.'); // rev 36: admin routes only
     const intake = isIntakeType(it.type);
     const consentType = isConsentType(it.type);
     if (intake) intakeGate(c.actor, c.settings);
@@ -1284,7 +1291,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         for (const r of rows) if (r.status === 'unclear' || r.type === 'firstTimerCheckIn') names.set(r.id, (await targetOf(c, r)).name);
       }
       const doorLogin = isDoor(actor); // CI-7: tonight's rows only, and no names of who did what
-      return rows.filter((r) => r.type !== 'recheck' && (!doorLogin || r.serviceDate === c.today)).map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
+      // Rev 36: a refresh that lost its lease wrote nothing, so it never asks "It's in Elvanto?" (the ids read still shows it).
+      return rows.filter((r) => r.type !== 'recheck' && !(f.status === 'unclear' && r.type === 'rosterRefresh') && (!doorLogin || r.serviceDate === c.today)).map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
         ...(c.admin ? { detail: r.detail } : {}), createdAt: r.createdAt, resultAt: r.resultAt,
         ...(doorLogin ? {} : { leaderName: r.leaderName, login: logins.get(r.createdBy) ?? '' }), hasNote: r.hasNote === true, ...(names.has(r.id) ? { name: names.get(r.id) } : {}),
         ...(r.status === 'sent' && r.detail === NOTE_FAILED_DETAIL ? { note: 'failed' as const } : {}),
@@ -1797,6 +1805,20 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       await d.link.addLog([await logRow(c, { id: null, label: null }, { event: 'resolve', targetKind: 'action', targetId: id,
         targetName: null, outboxId: id, outcome: b.data.landed ? 'sent' : 'refused:not-landed' })]);
       return { ok: true, status, ...(marked ? { marked: true as const } : {}) };
+    },
+
+    async refreshRoster(actor, body) {
+      const c = context(actor, await gate(actor, 'admin'));
+      const b = z.object({ personIds: z.array(Uuid).min(1).max(25) }).strict().safeParse(body);
+      if (!b.success) throw new BadRequestError('Choose 1 to 25 people.');
+      const known = new Set((await c.roster()).map((r) => r.personId));
+      if (!b.data.personIds.every((id) => known.has(id))) throw new BadRequestError('Someone there is not on the Elvanto list.');
+      const con = newest(await c.consoles());
+      if (!takesRev36(con, 'rosterRefresh')) throw new LinkUnavailable();
+      const id = randomUUID(), payload = { ref: id, personIds: b.data.personIds };
+      await d.link.insertAction({ id, type: 'rosterRefresh', payload, note: null, dedupeKey: dedupeKey('rosterRefresh', payload),
+        serviceDate: c.today, studentId: null, personId: null, createdBy: actor.id, leaderId: null, leaderName: actor.displayName });
+      return { id };
     },
 
     /** L7 (rev 15): Check again. The row must be unclear and of a type the console can re-check; the newest console must list
