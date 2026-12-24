@@ -5,21 +5,23 @@ import { loadFns } from './helpers/extract-fn';
 const PRELUDE = `var S = { user: { role: 'admin' }, settings: null };
   var E = globalThis.__ps, API = E.API;
   var setTimeout = (ok) => ok();
-  var LINK = { adm: null };
+  var LINK = { adm: null, status: E.st };
+  function _lkDayTime() { return 'Thu 3:00 pm'; }
   var _aw = { ng: E.ng, ngE: {} };
   function _ngLoad() { E.loads++; }
   var Cache = { del: (p) => E.cache.push(p) };
   var document = { getElementById: (id) => (id === 'aw-ng' ? E.el : null) };
   function _gradeWord() { return 'Year'; } function _gradeList() { return [7, 8, 9]; }`;
-function env(o: { reply?: any; end?: any; ng?: any[]; error?: string } = {}) {
-  const E: any = { posts: [] as any[], loads: 0, cache: [] as string[], el: { innerHTML: '' },
+function env(o: { reply?: any; end?: any; ng?: any[]; error?: string; st?: any; students?: any[] } = {}) {
+  const E: any = { st: o.st, posts: [] as any[], loads: 0, cache: [] as string[], el: { innerHTML: '' },
     ng: o.ng ?? [{ id: 's1', firstName: 'Ruby', lastName: 'Sample', grade: null, gender: 'female' }] };
   E.API = {
     post: async (p: string, b: any) => { if (o.error) throw new Error(o.error); E.posts.push([p, b]); return o.reply ?? { ys: true, elvanto: 'queued', id: 'a1' }; },
+    get: async () => o.students ?? [],
     fresh: async () => [o.end ?? { status: 'sent' }],
   };
   (globalThis as any).__ps = E;
-  const f = loadFns(['_ngSet', '_ngKeep', '_ngDraw', '_ngPaint', '_ngField', '_lkActPoll', 'esc', '_icJs'], PRELUDE, ['_ngSet', '_ngKeep', '_ngPaint', '_aw']);
+  const f = loadFns(['_ngSet', '_ngKeep', '_ngDraw', '_ngPaint', '_ngField', '_lkActPoll', '_lkRfWait', 'esc', '_icJs'], PRELUDE, ['_ngSet', '_ngKeep', '_ngPaint', '_aw']);
   return { E, f, said: (k = 's1:grade') => f._aw.ngE[k]?.s as string };
 }
 
@@ -44,7 +46,8 @@ describe('the Needs you sheet', () => {
       [{ ys: false, elvanto: 'queued', id: 'a1' }, { status: 'sent' }, 'Saved in Elvanto.'],
       [null, { status: 'refused', reason: 'locked', detail: 'Elvanto hides that field.' }, 'Saved in YS. Not saved in Elvanto: Elvanto hides that field.'],
       [null, { status: 'unclear' }, 'Not sure it saved in Elvanto. Check it there.'],
-      [null, { status: 'pending' }, 'Saved in YS. Sending to Elvanto.'],
+      [null, { status: 'pending' }, 'Saved in YS. Waiting for the church PC.'],
+      [null, { status: 'claimed' }, 'Saved in YS. Sending to Elvanto.'],
     ] as const) {
       const h = env({ reply, end });
       await h.f._ngSet('studentId', 's1', 'grade', '8');
@@ -67,9 +70,20 @@ describe('the Needs you sheet', () => {
     expect(h.E.el.innerHTML).toContain('_ngKeep(&quot;s1:grade&quot;)">Keep Elvanto\'s</button>');
     await h.f._ngSet('studentId', 's1', 'grade', '9', true);
     expect(h.E.posts[1][1]).toEqual({ studentId: 's1', field: 'grade', value: '9', seen: 'Year <8>' });
-    h.f._ngKeep('s1:grade');
+    await h.f._ngKeep('s1:grade');
     expect(h.E.posts).toHaveLength(2);
     expect(h.said()).toBe("Kept Elvanto's.");
+  });
+  it("Keep when YS could not take Elvanto's value: both values are named", async () => {
+    const h = env({ end: { status: 'refused', reason: 'value-differs', detail: 'Year 5' }, students: [{ id: 's1', grade: 9 }] });
+    await h.f._ngSet('studentId', 's1', 'grade', '9');
+    await h.f._ngKeep('s1:grade');
+    expect(h.said()).toBe('YS has Year 9, Elvanto has Year 5.');
+  });
+  it('the church PC offline is said while it waits', async () => {
+    const h = env({ end: { status: 'pending' }, st: { console: { online: false, lastSeenAt: 'x' } } });
+    await h.f._ngSet('studentId', 's1', 'grade', '8');
+    expect(h.said()).toBe('Saved in YS. Waiting: church PC offline since Thu 3:00 pm.');
   });
 });
 
