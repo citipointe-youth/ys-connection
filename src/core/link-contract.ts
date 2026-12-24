@@ -78,7 +78,7 @@ export const LINK_CONTRACT_VERSION = 1;
 // unseen value), push kind rosterRows, reason value-differs. Both types are offered only once the console's last claim said linkRev >= 36. MIN_CONSOLE_REV stays 12.
 // Rev 37 (25 Dec 2026, hub round 2): a Mismatches row may have no diffs and say how the profile's own answers clash (notReceived + seen, bothDates; the
 // console sends such a row only to an app at rev >= 37); type consentClear (blank that assumed date), offered only once the console's last claim said
-// linkRev >= 37; claim health += formsShort. MIN_CONSOLE_REV stays 12.
+// linkRev >= 37; claim health += formsShort; the /sync/consents reply += dncOnly (sent to any console: an older reader ignores it). MIN_CONSOLE_REV stays 12.
 export const LINK_REV = 37;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
@@ -277,7 +277,8 @@ export const TextsResponse = z.object({ texts: z.array(z.object({ row: z.string(
 export const ConsentsRequest = TextsRequest;
 export const ConsentsResponse = z.object({ people: z.array(z.object({ personId: z.string().min(1).max(100), state: z.enum(['dnc', 'ok', 'assumed', 'waiting', 'unmarked']) })),
   unlinked: z.object({ attended: z.number().int().min(0), other: z.number().int().min(0) }),
-  notLinked: z.array(z.object({ personId: z.string().min(1).max(100), why: z.enum(['leader', 'notInYs']) })).optional() }); // rev 35
+  notLinked: z.array(z.object({ personId: z.string().min(1).max(100), why: z.enum(['leader', 'notInYs']) })).optional(), // rev 35
+  dncOnly: z.array(z.string().min(1).max(100)).optional() }); // rev 37: do not contact people with no YS student (always sent, even empty: a missing one means "not read")
 export const ClaimRow = z.object({
   id: Uuid, type: z.enum(ACTION_TYPES), attempts: z.number().int().min(1), reclaimed: z.boolean(),
   createdAt: Iso, serviceDate: Ymd, by: z.object({ login: z.string(), leaderName: z.string() }),

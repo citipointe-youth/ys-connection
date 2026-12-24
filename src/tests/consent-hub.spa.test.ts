@@ -76,6 +76,13 @@ describe('families', () => {
     expect(M.loose).toEqual([0]);
     expect(M.fams.flatMap((f: any) => f.kids).every((c: any) => !c.mis)).toBe(true);
   });
+  it('rev 37: a declined person\'s clash row still shows (their profile is wrong either way); an ordinary mismatch stays hidden', () => {
+    const lists = { 'intake|2026-10-16': { date: '2026-10-16', rows: [irow({ n: 1, title: 'Jo Sample', personId: P(1), declined: true })] } };
+    const loose = (m: any) => F._hubModel({ lists, flows: [], mis: [{ personId: P(1), ...m }] }, 0, CUT, {}, {}).loose;
+    expect(loose({ diffs: [], bothDates: true })).toEqual([0]);
+    expect(loose({ diffs: [], notReceived: '07/10/2026' })).toEqual([0]);
+    expect(loose({ diffs: ['opt-outs'] })).toEqual([]);
+  });
 });
 
 describe('next step', () => {

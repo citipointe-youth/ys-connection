@@ -17615,7 +17615,7 @@ function _hubFamilies(src) {
     if (c) c.flow = r;
     else add('p:' + r.personId, { name: _ikFormName(r.name), personId: r.personId, intake: null, consent: null, flow: r, mis: null });
   }
-  ((src && src.mis) || []).forEach((m, i) => { if (m && dp.has(m.personId) && !byPerson.has(m.personId)) return; const c = m && !(m.notReceived || m.bothDates) && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); }); // rev 37: a clash is its own row (the form matches, so nothing "differs")
+  ((src && src.mis) || []).forEach((m, i) => { const clash = m && (m.notReceived || m.bothDates); if (m && !clash && dp.has(m.personId) && !byPerson.has(m.personId)) return; const c = m && !clash && byPerson.get(m.personId); if (c) c.mis = { row: m, i }; else loose.push(i); }); // rev 37: a clash is its own row (the form matches, so nothing "differs"), shown for a declined person too
   return { fams: [...fams.values()], loose, declined };
 }
 function _hubModel(src, now, cut, st, fixes) {
@@ -18746,9 +18746,11 @@ function _ikClashAns(p) {
 function _ikClashRow(m, i, grey, st) {
   const p = m.profile || {}, fx = _ik().fixes['cr:' + m.personId], open = !!fx && ['asking', 'pending', 'claimed'].includes(fx.status), sent = !!fx && fx.status === 'sent';
   const cap = ((st && st.console && st.console.capabilities) || {}).consentClear, can = !!m.seen && !!cap && cap !== 'off';
-  const ft = sent ? ['ok', 'Done: the assumed date is cleared.'] : _ikFixText(fx, st, m.name);
+  const ft = sent ? ['ok', 'Done: the assumed date is cleared.']
+    : fx && fx.status === 'refused' && fx.reason === 'step-moved' ? ['bad', (fx.detail || 'Not sent: the profile changed in Elvanto.') + ' Tap Refresh.'] : _ikFixText(fx, st, m.name);
   const base = String((((S.settings && S.settings.ministryConfig) || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
-  const say = m.notReceived ? 'Not received ' + _ikDmy(m.notReceived) + ', but ' + (m.bothDates ? 'consent ' + _ikDmy(p.consentDate) + ' and ' : '') + _ikClashAns(p) : 'Consent ' + _ikDmy(p.consentDate) + ', but ' + _ikClashAns(p);
+  const say = (m.notReceived ? 'Not received ' + _ikDmy(m.notReceived) + ', but ' + (m.bothDates && !can ? 'consent ' + _ikDmy(p.consentDate) + ' and ' : '') + _ikClashAns(p) : 'Consent ' + _ikDmy(p.consentDate) + ', but ' + _ikClashAns(p))
+    + (m.bothDates && !can ? '. Same on the form: fix both.' : ''); // the profile matches its form: fixing only the profile makes it an ordinary mismatch
   return `<div class="li lk-row rc${grey}"><div class="rc-top"><div class="lk-nm">${esc(m.name)}<div class="lk-d">${esc(say)}</div></div>`
     + (can && !sent && !(fx && fx.status === 'unclear') ? `<button type="button" class="btn btn-secondary btn-sm"${open ? ' disabled' : ''} onclick="_ikClearOpen(${i})">Clear</button>` : '')
     + (!can && /^https:\/\//i.test(base) ? `<a class="btn btn-secondary btn-sm" href="${esc(base + '/admin/people/person/?id=' + encodeURIComponent(m.personId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '') + '</div>'

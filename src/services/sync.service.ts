@@ -320,7 +320,7 @@ export function makeSyncService(d: SyncDeps) {
     /** Rev 34: the contact state the app shows per linked student (read only, ids and counts only). */
     async consents(body: unknown): Promise<z.infer<typeof ConsentsResponse>> {
       parseBody(ConsentsRequest, body);
-      return (await d.dnc?.linkedStates?.()) ?? { people: [], unlinked: { attended: 0, other: 0 }, notLinked: [] };
+      return (await d.dnc?.linkedStates?.()) ?? { people: [], unlinked: { attended: 0, other: 0 }, notLinked: [], dncOnly: [] };
     },
 
     async result(body: unknown): Promise<ResultReply> {

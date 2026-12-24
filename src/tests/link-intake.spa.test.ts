@@ -737,9 +737,22 @@ describe('consent hub: mismatch rows and lookups, called directly', () => {
     });
     it('a consent date beside a total refusal: no save, Open in Elvanto', () => {
       const h = env().fns._ikMisRow(clash({ notReceived: undefined, seen: undefined, bothDates: true, profile: side({ total: '08/10/2026' }) }), 0, '', st);
-      expect(yr(h)).toContain('Consent Fri 9 Oct, but no consent at all Thu 8 Oct');
+      expect(yr(h)).toContain('Consent Fri 9 Oct, but no consent at all Thu 8 Oct. Same on the form: fix both.');
       expect(h).not.toContain('_ikClearOpen(');
       expect(h).toContain(`href="https://sampleton.elvanto.com.au/admin/people/person/?id=${P(4)}"`);
+    });
+    it('three dates: with Clear, only what Clear settles; without it, all three and the form', () => {
+      const f = env().fns, m = clash({ bothDates: true, profile: side({ total: '08/10/2026' }) });
+      const h = yr(f._ikMisRow(m, 0, '', st));
+      expect(h).toContain('Not received Wed 7 Oct, but no consent at all Thu 8 Oct'); expect(h).not.toContain('on the form');
+      expect(yr(f._ikMisRow(m, 0, '', ST6()))).toContain('Not received Wed 7 Oct, but consent Fri 9 Oct and no consent at all Thu 8 Oct. Same on the form: fix both.');
+    });
+    it('a Clear refused because the profile changed: the console\'s words, and Refresh (the hub has no search for this)', () => {
+      const e = env();
+      e.fns._ik().fixes['cr:' + P(4)] = { id: P(9), status: 'refused', reason: 'step-moved', detail: 'The consent answers on this profile changed in Elvanto. Nothing was sent.' };
+      const h = strip(e.fns._ikMisRow(clash(), 0, '', st));
+      expect(h).toContain('The consent answers on this profile changed in Elvanto. Nothing was sent. Tap Refresh.');
+      expect(h).not.toContain('Search again');
     });
     it('no Clear without the capability, or for a date the console could not read: Open in Elvanto instead', () => {
       const f = env().fns;

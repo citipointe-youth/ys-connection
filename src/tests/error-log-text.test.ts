@@ -69,6 +69,13 @@ describe('error-log-text', () => {
     expect(textFor('server', 'SETUP_INCOMPLETE', 'POST /auth/login', 503).tier).toBe('now');
   });
 
+  it('rev 37: a refused Clear is not called a flow step', () => {
+    const t = textFor('link', 'step-moved', 'consentClear', null);
+    expect(t.tier).toBe('fyi');
+    expect(t.line1 + t.line2).not.toMatch(/flow step|leader/i);
+    expect(textFor('link', 'step-moved', 'completeStep', null).line1).toBe('A flow step changed in Elvanto first');
+  });
+
   it('2026-10-24: fix-no-date / fix-no-total are fyi and name the missing field', () => {
     expect(textFor('link', 'fix-no-date', 'consentFix', null, 1)).toMatchObject({ tier: 'fyi', counted: true });
     expect(textFor('link', 'fix-no-date', 'consentFix', null, 1).line1).toMatch(/consent date field/);

@@ -211,7 +211,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
       () => this.sql`delete from link_log where at < now() - interval '400 days'`,
       () => this.sql`
         delete from link_outbox
-        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice') and created_at < now() - interval '14 days'
+        where type in ('intakeAnswer','intakeSave','consentSave','intakeText','intakeMark','unclearMark','consentChoice','consentClear') and created_at < now() - interval '14 days'
           and status not in ('pending','claimed','unclear')`, // L2 RB-B4: an unclear row waits for its resolve
     ];
     let bad = false;
