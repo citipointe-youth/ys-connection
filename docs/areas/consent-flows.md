@@ -140,3 +140,9 @@ With `modules.newPersonFollowUp = 'night'`, Home shows a collapsed **Overdue** l
 - **Complete step 0**: the form is done and consent is fine but the child is still on step 0 (also a finished row). A child with no next step shows a grey reason line.
 - Unlinked forms older than 63 days show in every week view. Emptied consent weeks count as asked.
 - **Parents to text (n)**: a closed list of parents on Parent Consent step 1 who are in no intake list, with Open in Elvanto. Display only, in no count; DNC parents left out; hidden when the module is off, a list failed to load, or an open row predates `stepsLeft`.
+
+## Consent hub round 2 (25 Dec 2026, `LINK_REV` 37, migration `0079`, SW `ysc-v238`)
+- **Dates that clash** (Needs action, every week view, declined people too): a profile that matches its form but holds an assumed date beside a real answer gets **Clear** (confirm first; only that date is blanked). A consent date beside "no consent at all" gets Open in Elvanto: the form holds both, so fix both. Only people the Mismatches scan covers are listed; the end-of-year audit finds the rest. Auto-run and Save all never take these rows.
+- **Pending forms** (console): a pending form can add or tighten do not contact, never lift it; only an approved one can.
+- **Archived brother or sister** (console): holds the parent text only on a known no (a saved form flag, YS's own state, a refusing consent form); anything it cannot read still holds.
+- **Inactive people show their consent fields**, so an Inactive no contact student comes off New People like anyone else and stays Inactive.
