@@ -96,5 +96,5 @@ No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and opt
 - Push `rosterRows {contractVersion, consoleId, takenAt, requestId, rows: up to 25 roster rows, gone: up to 25 ids}`: applied only for a claimed `rosterRefresh` / `profileSet` row of the same console and only for the people it named (else `applied: false`; also refused with the link off).
 - Result reason `value-differs` (`profileSet`; `detail` = what Elvanto holds).
 - `removeFromFlowStep` payload may carry `visitor: true` (server-set only; a phone's is stripped): the console moves a New People person to Visitors before removing them.
-- Intake / consent push envelope may carry `listsOk: true`, on an empty push only (the console proved its form lists whole). A rev 35 app drops the key.
+- Intake / consent push envelope may carry `listsOk`: `true` on an empty push (the console proved its form lists whole), `false` on any push while they are not proved yet; absent = a push with rows from proved lists, or an older console. A rev 35 app drops the key.
 - `MIN_CONSOLE_REV` stays 12. Fixtures: `claim-response-rev36.json`, `push-rosterRows.json`, `result-request-rev36.json` (+ manifest).

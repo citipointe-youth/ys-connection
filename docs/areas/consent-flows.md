@@ -126,7 +126,7 @@ With `modules.newPersonFollowUp = 'night'`, Home shows a collapsed **Overdue** l
 ## Consent hub round (25 Dec 2026, `LINK_REV` 36, migration `0078`, SW `ysc-v237`)
 
 **Empty weeks** (debug.md "A consent week emptied itself")
-- An empty intake push, or an empty consent push past that date's cut-off, without `listsOk` keeps the week's open rows and its `takenAt`; only the answered ask is cleared (error code `push-empty-week`). With `listsOk`, and before a consent cut-off, empty is taken as empty.
+- An empty intake push, or an empty consent push past that date's cut-off, without `listsOk` keeps the week's open rows and its `takenAt`; only the answered ask is cleared (error code `push-empty-week`). With `listsOk`, and before a consent cut-off, empty is taken as empty. `listsOk: false` (a console's first day of counting its forms) also refuses a push that drops 3 or more rows and leaves under half the week. Tested on both repositories in `link-intake.repository.test.ts` (real Postgres in CI).
 - A past week (cut-off passed, within 56 days) whose last push had no rows is asked for again: one per claim, each at most once a day, not in the service window. Such a consent week has not been "read", so Mark all not received leaves its people alone.
 - A flows push under half the stored size, when the stored one is 20 rows or more and under 24 h old, is refused (`push-flows-shrink`). No rows and no steps = emptied on purpose, taken.
 
