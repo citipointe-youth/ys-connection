@@ -29,9 +29,9 @@ const REFRESH_ASK_MS = 20 * 60_000;            // R2: a refresh ask is offered t
 const EMPTY_ASK_MS = 86_400_000;               // a past week with no rows at all is asked for again once a day
 const REFRESH_BACK_DAYS = 56;                  // a Refresh may ask for a date up to 8 weeks back
 const NEAR_PURGE_DAYS = REFRESH_BACK_DAYS - 14;  // F4 (2026-11-21): an unprocessed row this old is listed as near the clear-out
-const INACTIVE_HOLD = 'Profile is Inactive';  // the console's consent hold text (rev 27, 4a)
+const INACTIVE_HOLD = 'Profile is Inactive';  // the console's hold text (rev 27, 4a). Inactive profiles show their consent fields: this is the fallback for a page with none
 // L2 T21 (CH-Q9): the server no longer infers a Leave-inactive default from step keys; the console's choice step says what it does.
-// 3 Dec hotfix 2 (Tom): the console holds an Inactive student (no mark) with no parent in the consent flow under this text (no buttons). At ingest
+// 3 Dec hotfix 2 (Tom): the console holds an Inactive student (no mark, no consent fields on the page) with no parent in the consent flow under this text (no buttons). At ingest
 // one with no service in 6 months (svc6m 0) is stored done, so only those who came to services stay in Needs action. Not known (null) stays.
 export const INACTIVE_FLAG = 'Inactive: no parent in the consent flow';
 const SVC_WINDOW_DAYS = 182;                  // "services in 6 months"

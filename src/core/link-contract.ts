@@ -252,6 +252,8 @@ export const ConsoleHealth = z.object({
   mail: opt(z.object({ ok: z.boolean(), at: Iso, code: z.enum(['auth', 'sender', 'other']).nullable(), since: Iso.nullable() })),
   update: opt(z.object({ ok: z.boolean(), at: Iso, code: z.enum(['swap-failed', 'rolled-back', 'broken', 'stage-failed']).nullable() })),
   backup: opt(z.object({ ok: z.boolean(), at: Iso.nullable(), lastOkAt: Iso.nullable(), code: Code.nullable() })), // rev 33
+  // A form list the console refuses as far too short (a filter left on in Elvanto). Counts only; an older console sends no key.
+  formsShort: opt(z.object({ kind: z.enum(['consent', 'child', 'parent']), n: z.number().int().min(0), last: z.number().int().min(0) })),
 });
 export type ConsoleHealth = z.infer<typeof ConsoleHealth>;
 export const ClaimRequest = z.object({
