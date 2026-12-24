@@ -193,7 +193,8 @@ export const PAYLOAD_SCHEMAS = {
   intakeText: z.object({ date: Ymd, row: Uuid,
     key: StepKey.refine((k) => k.startsWith('complete:parent:'), 'the parent text step') }).strict(),
   // Rev 6 (R4): admin/oversight; the optional note (encrypted outbox note) goes to the person's Elvanto notes.
-  removeFromFlowStep: z.object({ rowId: Uuid, flowId: Uuid, stepId: Uuid, personId: Uuid.nullable() }).strict(),
+  // Rev 36: visitor is set by the SERVER only (never the phone) for a do-not-contact person on step 0: New People goes to Visitors first, then the removal.
+  removeFromFlowStep: z.object({ rowId: Uuid, flowId: Uuid, stepId: Uuid, personId: Uuid.nullable(), visitor: z.literal(true).optional() }).strict(),
   // Rev 6 (R2 b/c): a read request; ref = the row's own id (each request its own dedupe key). The search text is the note.
   consentLookup: z.object({ kind: z.enum(CONSENT_LOOKUP_KINDS), page: z.number().int().min(1).max(1000), ref: Uuid,
     since: Iso.optional() }).strict(), // ux18 P4 (LINK_REV 11, optional): only rows NEW since this time; the app sends it only to a console at link_rev >= 11 (console-since-spec.md)
@@ -402,7 +403,8 @@ export const ConsentRow = z.object({ key: Uuid, status: PlanStatus, declined: z.
   consentNote: Cut(40), textedOn: Ymd.nullable(),
   profiles: z.object({ student: Profile.nullable() }).strict(),
   steps: z.array(Step).max(6), links: Links }).strict(); // rev 28: 6 (was 4)
-const intakeEnvelope = { contractVersion: Version, consoleId: Uuid, takenAt: Iso, date: Ymd, cut: z.boolean() };
+const intakeEnvelope = { contractVersion: Version, consoleId: Uuid, takenAt: Iso, date: Ymd, cut: z.boolean(),
+  listsOk: z.literal(true).optional() }; // rev 36: on an empty push only: the console proved its form lists whole, so the week really is empty
 const uniqueKeys = (p: { rows: { key: string }[] }) => new Set(p.rows.map((r) => r.key)).size === p.rows.length;
 const UNIQUE = 'row keys must be unique within a push';
 export const IntakePush = z.object({ ...intakeEnvelope,
