@@ -94,7 +94,7 @@ describe('fix round 1', () => {
     expect(html).toContain("unm: ['Drop home forms not matched', 'bus-unm']"); expect(html).toContain("_modOn('busConsentForm')) _busUnmatchedLoad()");
     expect(html).toContain("'Drop home forms not matched'");
     const { _busUnmatchedLoad, el, _aw } = loadFns(['_busUnmatchedLoad', '_unmPaint'], "const esc = (s) => String(s).replace(/</g, '&lt;'); const fmtDay = () => '1 Dec'; const el = { innerHTML: '' }; const document = { getElementById: () => el }; const _busGet = async () => ({ unmatched: [{ name: '<i>Zed', submittedAt: 'x' }] }); const _aw = { unm: null }; function _awPaint() {} var S = { settings: null };", ['_busUnmatchedLoad', 'el', '_aw']);
-    return _busUnmatchedLoad().then(() => { expect(_aw.unm).toHaveLength(1); expect(el.innerHTML).toContain('&lt;i>Zed · 1 Dec'); });
+    return _busUnmatchedLoad().then(() => { expect(_aw.unm).toHaveLength(1); expect(el.innerHTML).toContain('&lt;i>Zed · <span style="white-space:nowrap">1 Dec</span>'); });
   });
   it('a blank declaration saves as the default', () => {
     expect(loadIndexHtml()).toMatch(/bus-decl'\)\.value\.trim\(\) \|\| MINISTRY_CONFIG_DEFAULTS_CLIENT\.busMinistry\.consentDeclaration/);

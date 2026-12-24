@@ -88,6 +88,15 @@ describe('the Needs you sheet', () => {
 });
 
 describe('Matching', () => {
+  it('a row missing both says both', () => {
+    (globalThis as any).__ps = { ng: [], el: null };
+    const f = loadFns(['_lkAdmMatchHtml', '_ngField', 'esc', '_icJs'], `var S = { settings: null };
+      var _aw = { ngE: {} };
+      var LINK = { adm: { mf: 'none', roster: [{ personId: 'p1', name: 'Sam Sample', grade: null, gender: null, kind: 'student', match: 'none', noCreate: 'noGender', candidates: [] }] } };
+      function _lkLinkBoxHtml() { return ''; } function helpTip() { return ''; } function progBar() { return ''; }
+      function _gradeWord() { return 'Year'; } function _gradeList() { return [7, 8, 9]; }`, ['_lkAdmMatchHtml']);
+    expect(f._lkAdmMatchHtml()).toContain('No grade or gender in Elvanto.');
+  });
   it('a select on Unmatched and Several possible rows that miss a value, posting the Elvanto person; none on Set by hand', () => {
     (globalThis as any).__ps = { ng: [], el: null };
     const f = loadFns(['_lkAdmMatchHtml', '_ngField', 'esc', '_icJs'], `var S = { settings: null };
@@ -102,8 +111,10 @@ describe('Matching', () => {
     expect(html).toContain('_ngSet(&quot;personId&quot;,&quot;p1&quot;,&quot;grade&quot;,this.value)');
     expect(html).not.toContain('_ngSet(&quot;personId&quot;,&quot;p1&quot;,&quot;gender&quot;');
     expect(html).toContain('_ngSet(&quot;personId&quot;,&quot;p2&quot;,&quot;gender&quot;,this.value)');
-    expect(html).toContain('No gender in Elvanto. Set it here.');
-    expect(html).toContain('No grade or name in Elvanto. Set the grade here, or use Match.');
+    expect(html).toContain('No gender in Elvanto.');
+    expect(html).toContain('No grade in Elvanto.');
+    // one line: the selects share the row's buttons and name their field
+    expect(html).toMatch(/<div class="lk-acts ng-acts"><select class="fs ng-sel"[^>]*><option value="">Year<\/option>/);
     f.LINK.adm.mf = 'manual';
     expect(f._lkAdmMatchHtml()).not.toContain('_ngSet(');
   });

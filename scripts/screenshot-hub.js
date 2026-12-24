@@ -57,11 +57,11 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
     // Elvanto people: Jay (matched by hand), and four Unmatched rows that lack a grade, a gender or both.
     const person = (n, firstName, lastName, gender, grade) => ({ personId: P(n), firstName, lastName, gender, grade, kind: 'student' });
     await push('roster', { rows: [person(1, 'Jayden', 'Sample', 'male', null), person(2, 'Avery', 'Dummyton', null, 9), person(3, 'Charlie', 'Codeman', 'female', null),
-      person(4, 'Morgan', 'Sample', null, null), person(5, 'Wilhelmina-Josephine', 'Featherstonehaugh-Dummyton', null, null)] });
+      person(4, 'Morgan', 'Sample', null, null), person(5, 'Alexandrina', 'Codeman-Dummyton-Sample', null, null)] });
     await call('/link/admin/roster/' + P(1), 'POST', { studentId: jay.id }, tok);
 
     // Drop home forms the console could not match.
-    await push('busConsentForms', { checkedAt: new Date().toISOString(), rows: [['Sasha', 'Sample'], ['Frankie', 'Dummyton'], ['Wilhelmina-Josephine', 'Featherstonehaugh-Codeman']].map(([first, last], i) => ({
+    await push('busConsentForms', { checkedAt: new Date().toISOString(), rows: [['Sasha', 'Sample'], ['Frankie', 'Dummyton'], ['Alexandrina', 'Codeman-Dummyton-Sample']].map(([first, last], i) => ({
       submissionId: uid('bc', i + 1), childIndex: 0, submittedAt: new Date(Date.now() - (i + 2) * 864e5).toISOString(), first, last, grade: 9, gender: 'female', mobile: '0400000001', school: 'Test State High',
       address: { line1: `${i + 1} Example Road`, line2: '', postcode: '4000', city: 'Sampleton', state: 'QLD' }, parentName: 'Jo Sample', parentPhone: '0400000002', pickup: true, pickupBy: '' })) });
 
@@ -93,7 +93,7 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
       flowRow(2, people, 'Casey Dummyton', { grade: 10, gender: 'male', consent: 'contact', textedOn: null }),
       flowRow(3, people, 'Jordan Codeman', { grade: 8, gender: 'female', consent: 'ok', textedOn: null }),
       flowRow(4, parents, 'Robin Sample', {}), flowRow(5, parents, 'Alex Dummyton', {}),
-      flowRow(6, parents, 'Wilhelmina-Josephine Featherstonehaugh-Codeman', {})] });
+      flowRow(6, parents, 'Alexandrina Codeman-Dummyton-Sample', {})] });
     await claim(0);
     return Date.now();
   }
@@ -134,6 +134,12 @@ module.exports = function hubScenes({ call, B, SYNC, ev }) {
       const row = await lease('profileSet');
       await push('rosterRows', { requestId: row.id, rows: [{ personId: P(1), firstName: 'Jayden', lastName: 'Sample', gender: 'male', grade: 8, kind: 'student' }], gone: [] });
       await result({ id: row.id, outcome: 'refused', reason: 'value-differs', detail: 'Year 8' }); await wait(p, 5000);
+    }],
+    // Busy: a grade picked on a Matching row, claimed by the pretend console and not yet answered.
+    ['3-grade-sending', async (p) => {
+      await matching(p);
+      await p.locator('#lk-adm-match .lk-log-row', { hasText: 'Charlie Codeman' }).locator('select[aria-label="Grade"]').selectOption('9'); await wait(p, 1200);
+      await lease('profileSet'); await wait(p, 4000);
     }],
     ['5-hub-stages', async (p) => { await hub(p); await folds(p, STAGES); }],
     ['5-hub-needs-action', async (p) => { await hub(p); await folds(p, ['need']); }],

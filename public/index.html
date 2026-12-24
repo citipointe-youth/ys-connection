@@ -1075,7 +1075,14 @@ button.npn-h{cursor:pointer}
 .lk-cf{gap:4px}.lk-cf .fc{font-size:12px;padding:6px 0;min-width:0} /* six chips fit a 375px phone */
 @media(pointer:coarse){.lk-ff .fc{min-height:44px}} /* impeccable 2026-10-24 #7: back to the I1 44px chip ruling (36px above won on order) */
 .lk-acts{display:flex;gap:8px;justify-content:flex-end}
-.ng-f{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}.ng-f .fs{width:auto;flex:none}.ng-f .lk-st{margin:0}
+/* Rev 36: a grade or gender select at btn-sm size, on the row's own button line; what it says goes under the line (order). */
+.fs.ng-sel{width:auto;height:30px;padding:0 20px 0 7px;font-size:13px;border-radius:6px;background-position:right 6px center}.fs.ng-sel:disabled{opacity:.45}
+.ng-said{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-basis:100%;order:1;margin:0}.ng-said>span{display:flex;gap:6px}
+.ng-acts{flex-wrap:wrap;align-items:center;gap:6px}.ng-btns{display:flex;gap:6px}#aw-ng .li{flex-wrap:wrap;gap:6px}
+.ng-hd{display:flex;align-items:center}.ng-hd>.btn{margin-left:auto}
+#lk-adm-match .lk-log-top>.lk-d{flex:none;max-width:55%} /* a long name never splits "Grade -" */
+.aw-row[onclick^="_lkGoMatch"]>.aw-l{flex:1 0 auto} /* the count is always readable; the words beside it give way */
+.par-row{color:inherit;text-decoration:none}.par-row .lk-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lk-late{color:#b91c1c;font-weight:700}
 .lk-dh{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:44px;font:inherit;text-align:left;cursor:pointer;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
 .lk-dt{flex:1;min-width:0;font-size:14px;font-weight:700}
@@ -8823,9 +8830,9 @@ function _unmPaint() {
   const el = document.getElementById('bus-unm'); if (!el || !_aw.unm) return;
   // Item 4 (25 Dec 2026): the row opens the form in Elvanto (the console builds the same address).
   const base = String((((S.settings || {}).ministryConfig || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
-  const txt = (u) => `${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}`;
+  const txt = (u, go = '') => `<span>${esc(u.name)} · <span style="white-space:nowrap">${esc(fmtDay(u.submittedAt))}${go}</span></span>`;
   el.innerHTML = _aw.unm.length ? _aw.unm.map((u) => u.submissionId && /^https:\/\//i.test(base)
-    ? `<a class="tn-row" href="${esc(base + '/admin/forms/form_submission/?id=' + encodeURIComponent(u.submissionId))}" target="_blank" rel="noopener">${txt(u)} ›</a>`
+    ? `<a class="tn-row" href="${esc(base + '/admin/forms/form_submission/?id=' + encodeURIComponent(u.submissionId))}" target="_blank" rel="noopener">${txt(u, ' ›')}</a>`
     : `<div class="tn-row">${txt(u)}</div>`).join('') : '<p class="lk-sub">None now.</p>';
 }
 // Tonight: #tonight is the oversight page (More > Tonight); the admin gets four rows in Is it working? from _aw.tn.
@@ -13255,10 +13262,12 @@ function _ngLabel(field, v) { return field === 'grade' ? _gradeWord() + ' ' + v 
 function _ngField(kind, id, field) {
   const key = id + ':' + field, e = (_aw.ngE || {})[key] || {};
   const vals = field === 'grade' ? _gradeList().map(String) : ['male', 'female'];
-  const opts = `<option value="">${field === 'grade' ? 'No grade' : 'No gender'}</option>`
+  const what = field === 'grade' ? _gradeWord() : 'Gender';
+  // Matching (personId) names the field, so both selects fit beside the row's buttons.
+  const opts = `<option value="">${kind === 'personId' ? what : field === 'grade' ? 'No grade' : 'No gender'}</option>`
     + vals.map((v) => `<option value="${v}"${e.value === v ? ' selected' : ''}>${_ngLabel(field, v)}</option>`).join('');
-  const said = e.differs ? `Elvanto has ${esc(e.differs)}. <button type="button" class="btn btn-secondary btn-sm" onclick="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},${_icJs(e.value)},true)">Replace with ${_ngLabel(field, e.value)}</button> <button type="button" class="btn btn-secondary btn-sm" onclick="_ngKeep(${_icJs(key)})">Keep Elvanto's</button>` : esc(e.s || '');
-  return `<span class="ng-f"><select class="fs" aria-label="${field === 'grade' ? _gradeWord() : 'Gender'}"${e.busy ? ' disabled' : ''} onchange="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},this.value)">${opts}</select>${said ? `<span class="lk-st grey" role="status">${said}</span>` : ''}</span>`;
+  const said = e.differs ? `Elvanto has ${esc(e.differs)}.<span><button type="button" class="btn btn-secondary btn-sm" onclick="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},${_icJs(e.value)},true)">Replace with ${_ngLabel(field, e.value)}</button> <button type="button" class="btn btn-secondary btn-sm" onclick="_ngKeep(${_icJs(key)})">Keep Elvanto's</button></span>` : esc(e.s || '');
+  return `<select class="fs ng-sel" aria-label="${what}"${e.busy ? ' disabled' : ''} onchange="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},this.value)">${opts}</select>${said ? `<div class="lk-st grey ng-said" role="status">${said}</div>` : ''}`;
 }
 function _ngDraw() {
   _ngPaint();
@@ -16244,7 +16253,7 @@ function _lkAdmMatchHtml() {
   const WHY1 = { later: 'Same name in YS. It pairs by itself at the next update, or tap Match.',
     gender: 'Same name in YS, but the genders differ. Check the gender, then Match.',
     held: 'Same name in YS, already matched to another Elvanto profile (likely a duplicate).' };
-  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: 'No gender in Elvanto. Set it here.', badData: 'No grade or name in Elvanto. Set the grade here, or use Match.' };
+  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: 'No gender in Elvanto.', badData: 'No grade or name in Elvanto. Set it there, or use Match.' };
   // C8: Several possible shows ONE fact that tells the candidates apart (day and month when those differ, else grade; never the year),
   // and the Elvanto profile link, built as _ncMarkHtml builds it (admin only screen).
   const mc = ((S.settings && S.settings.ministryConfig) || {}), base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
@@ -16271,7 +16280,7 @@ function _lkAdmMatchHtml() {
         + `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmIgnore('${pid}')">Not in YS</button>`;
     const again = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(['${pid}'])"${rf && rf.busy ? ' disabled' : ''}>Refresh</button>`;
     return `<div class="lk-log-row"><div class="lk-log-top"><b>Elvanto: ${esc(r.name)}</b><span class="lk-d">${esc(yr(r.grade))}${r.match === 'ignored' ? ' · Not in YS' : ''}${r.active === false ? ' · No longer in Elvanto' : ''}</span></div>
-      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}${rf ? `<div class="lk-st ${rf.busy ? 'wait' : 'grey'}" role="status">${esc(rf.s)}</div>` : ''}${sets ? `<div class="lk-acts">${sets}</div>` : ''}<div class="lk-acts">${again}${acts}${prof}</div></div>`;
+      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + (r.grade == null && r.noCreate === 'noGender' ? 'No grade or gender in Elvanto.' : r.grade == null && r.noCreate === 'badData' ? 'No grade in Elvanto.' : NOC[r.noCreate]) : ''}</p>`)}<div class="lk-acts ng-acts">${sets}<span class="ng-btns">${again}${acts}${prof}</span></div>${rf ? `<div class="lk-st ${rf.busy ? 'wait' : 'grey'}" role="status">${esc(rf.s)}</div>` : ''}</div>`;
   };
   // Round 2026-10-21 (L3): same names pair up by themselves (autoMatch), so say why someone is still listed. YS students
   // come mostly from attendance imports, so a new youth is usually in Elvanto (and in this list) before they are in YS.
@@ -16295,7 +16304,7 @@ function _lkAdmMatchHtml() {
   }
   A.rfShown = shown.slice(0, 60).map((r) => r.personId);
   const all = A.rfShown.length ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(LINK.adm.rfShown)">Refresh all (${A.rfShown.length})</button>` : '';
-  return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}${all}</div>${A.rfNote ? `<p class="lk-sub" role="status">${esc(A.rfNote)}</p>` : ''}${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
+  return `<div class="lk-sec ng-hd">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}${all}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}</div>${A.rfNote ? `<p class="lk-sub" role="status">${esc(A.rfNote)}</p>` : ''}${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
 }
 function _lkAdmLogListHtml() {
   const A = LINK.adm;
@@ -17993,10 +18002,13 @@ function _hubLoneParents() {
   const rows = all.filter((r) => r.flowId === f.flowId && r.stepId === f.stepId && !known.has(r.personId));
   if (!rows.length) return '';
   const base = String((((S.settings && S.settings.ministryConfig) || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
-  const link = (r) => (/^https:\/\//i.test(base) ? `<a class="btn btn-secondary btn-sm" href="${esc(base + '/admin/people/person/?id=' + encodeURIComponent(r.personId))}" target="_blank" rel="noopener">Open in Elvanto</a>` : '');
+  const row = (r) => {
+    const link = /^https:\/\//i.test(base), tag = link ? 'a' : 'div';
+    return `<${tag} class="li lk-row rc par-row"${link ? ` href="${esc(base + '/admin/people/person/?id=' + encodeURIComponent(r.personId))}" target="_blank" rel="noopener"` : ''}><div class="rc-top"><div class="lk-nm">${esc(_ikFormName(r.name))}</div>${r.due ? `<span class="lk-d">${esc('Due ' + _lkDay(r.due))}</span>` : ''}${link ? icS('chevr') : ''}</div></${tag}>`;
+  };
   return `<details class="lk-done"${(I.hubOpen || {}).parents ? ' open' : ''} ontoggle="_hubToggle('parents', this.open)"><summary>${esc('Parents to text (' + rows.length + ')')} ${icS('chevd')}</summary>`
-    + '<div class="lk-hint">Not on a list here. Check the student is OK to contact, then text from Elvanto.</div>'
-    + rows.map((r) => `<div class="li lk-row rc"><div class="rc-top"><div class="lk-nm">${esc(_ikFormName(r.name))}</div>${link(r)}</div>${r.due ? `<div class="lk-d">${esc('Due ' + _lkDay(r.due))}</div>` : ''}</div>`).join('') + '</details>';
+    + '<div class="lk-hint">Check the student is OK to contact, then text from Elvanto.</div>'
+    + rows.map(row).join('') + '</details>';
 }
 function _hubBodyHtml() {
   const I = _ik(), st = _ikSt(), M = _hubM(), q = String(I.hubQ || '').trim(), row = (f) => _hubFamRow(f, M.fams.indexOf(f));
