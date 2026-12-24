@@ -701,7 +701,8 @@
      "too-old": "later",
      "unclear": "now",
      "unkept-notes": "fyi",
-     "unknown": "later"
+     "unknown": "later",
+     "value-differs": "later"
     },
     "clientCodes": {
      "HTTP_401": "fyi",
@@ -890,7 +891,9 @@
   "POST /leaders",
   "POST /link/admin/create-students",
   "POST /link/admin/leaders-missing/:personId",
+  "POST /link/admin/profile",
   "POST /link/admin/roster/:personId",
+  "POST /link/admin/roster/refresh",
   "POST /link/admin/unclear/:id",
   "POST /link/admin/unclear/:id/recheck",
   "POST /link/auto-run/skip",
