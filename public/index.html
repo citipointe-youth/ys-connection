@@ -16128,6 +16128,63 @@ async function _lkLinkAll() {
   _lkStatusLoad();
   await _lkAdmLoadRoster();
 }
+// Rev 36: one claimed row's answer, asked every 3 s for about 3 minutes (as _pePoll). null = no answer yet, or the screen went away.
+async function _lkActPoll(id, here, waiting) {
+  for (let n = 0; n < 60; n++) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    if (!S.user || !here()) return null;
+    let a = null;
+    try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(id), true)) || [])[0] || null; } catch (e) { a = null; }
+    if (!S.user || !here()) return null;
+    if (!a) continue;
+    if (a.status !== 'pending' && a.status !== 'claimed') return a;
+    waiting(a);
+  }
+  return null;
+}
+function _lkRfWait(a) {
+  const c = (LINK.status && LINK.status.console) || {};
+  if (a.status === 'claimed') return 'Reading Elvanto';
+  if (a.reason === 'console-busy' || c.inWindow) return 'Waiting: the church PC is busy with the service';
+  return c.online === false ? 'Waiting: church PC offline since ' + _lkDayTime(c.lastSeenAt) : 'Waiting for the church PC';
+}
+// Matching's Refresh: the church PC reads these people from Elvanto now (read only), 25 to a request, one request after another.
+async function _lkAdmRefresh(ids) {
+  const A = LINK.adm; A.rf = A.rf || {};
+  ids = (ids || []).filter((id) => !(A.rf[id] && A.rf[id].busy));
+  if (!ids.length) return;
+  const say = (xs, s, busy) => { xs.forEach((id) => { A.rf[id] = { s, busy }; }); _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); };
+  const find = (id) => (A.roster || []).find((r) => r.personId === id);
+  const tab = A.mf; // the tab they were on when tapped
+  A.rfNote = '';
+  say(ids, 'Waiting for the church PC', true);
+  let done = 0, left = 0;
+  for (let i = 0; i < ids.length; i += 25) {
+    const part = ids.slice(i, i + 25), rest = ids.slice(i), was = part.map((id) => JSON.stringify(find(id)));
+    let a;
+    try {
+      const { id } = await API.post('/link/admin/roster/refresh', { personIds: part });
+      a = await _lkActPoll(id, () => LINK.adm === A, (x) => say(part, _lkRfWait(x), true));
+    } catch (e) { say(rest, e.code === 'LINK_UNAVAILABLE' ? 'The church PC needs an update.' : e.message || 'Could not ask.', false); return; }
+    if (!S.user || LINK.adm !== A) return;
+    if (!a) { rest.forEach((id) => { A.rf[id].busy = false; }); _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); return; } // the last waiting words stay
+    await _lkAdmLoadRoster();
+    Cache.del('/students');
+    _lkStatusLoad(); // Needs you's count
+    if (a.status === 'sent') {
+      const at = 'Updated ' + _lkTime(new Date().toISOString());
+      part.forEach((id, k) => { A.rf[id] = { s: JSON.stringify(find(id)) === was[k] ? 'No change' : at, busy: false }; });
+      done += part.length;
+      left += part.filter((id) => tab !== 'manual' && (!find(id) || find(id).match !== tab)).length;
+      A.rfNote = left ? `${done} updated, ${left} paired or gone` : '';
+      _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+    } else {
+      say(part, a.reason === 'too-old' ? 'Not read in time. Refresh again.'
+        : a.reason === 'console-cannot-read' ? (part.length === 1 ? "Couldn't be read from Elvanto. Try again." : "Some couldn't be read. Refresh again.")
+          : "Didn't finish. Refresh again.", false);
+    }
+  }
+}
 // Matching: Unmatched / Several possible / Set by hand. Elvanto person in bold; YS candidates with grade and birth date.
 function _lkAdmMatchHtml() {
   const A = LINK.adm, f = A.mf;
@@ -16153,13 +16210,15 @@ function _lkAdmMatchHtml() {
     // L3 r2: not in YS Students, but Flows / Lifegroups show them (Elvanto's data), so they look like they are in YS.
     const seen1 = (r.seenIn || []).map((x) => (x === 'flow' ? 'Flows' : 'Lifegroups')).join(' and ');
     const cs = r.candidates || [];
+    const rf = (A.rf || {})[r.personId];
     const cands = f === 'manual' ? '' : cs.map((c) => `<div class="lk-kv lk-cand"><span>In YS: ${esc(c.name)} · ${f === 'ambiguous' ? esc(fact(cs, c)) : esc(yr(c.grade)) + ' · ' + (c.dob ? 'born ' + esc(c.dob) : 'no birth date')}${c.made ? ' · made for them before' : ''}</span>
       <button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','${esc(c.studentId)}')">Match</button></div>`).join('');
     const acts = f === 'manual' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','')">${r.match === 'ignored' ? 'Undo' : 'Clear'}</button>`
       : (f === 'none' && r.create ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmCreate('${pid}')"${A.creating ? ' disabled' : ''}>Create</button>` : '')
         + `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmIgnore('${pid}')">Not in YS</button>`;
+    const again = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(['${pid}'])"${rf && rf.busy ? ' disabled' : ''}>Refresh</button>`;
     return `<div class="lk-log-row"><div class="lk-log-top"><b>Elvanto: ${esc(r.name)}</b><span class="lk-d">${esc(yr(r.grade))}${r.match === 'ignored' ? ' · Not in YS' : ''}${r.active === false ? ' · No longer in Elvanto' : ''}</span></div>
-      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}<div class="lk-acts">${acts}${prof}</div></div>`;
+      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}${rf ? `<div class="lk-st ${rf.busy ? 'wait' : 'grey'}" role="status">${esc(rf.s)}</div>` : ''}<div class="lk-acts">${again}${acts}${prof}</div></div>`;
   };
   // Round 2026-10-21 (L3): same names pair up by themselves (autoMatch), so say why someone is still listed. YS students
   // come mostly from attendance imports, so a new youth is usually in Elvanto (and in this list) before they are in YS.
@@ -16168,11 +16227,12 @@ function _lkAdmMatchHtml() {
   // L3 r3: Create all = a YS student for each Unmatched row the server marked `create` (nothing to pair with).
   const nNew = f === 'none' && A.roster ? A.roster.filter((r) => r.kind === 'student' && r.match === 'none' && r.create).length : 0;
   let body;
+  const shown = [];
   if (A.rErr) body = `<p class="lk-sub">${esc(A.rErr)}</p>`;
   else if (!A.roster) body = progBar('Loading');
   else {
     const xs = A.roster.filter((r) => r.kind === 'student' && (f === 'manual' ? r.match === 'manual' || r.match === 'ignored' : r.match === f));
-    const list = (ys) => ys.slice(0, 60).map(row).join('') + (ys.length > 60 ? `<p class="lk-hint">Showing 60 of ${ys.length}.</p>` : '');
+    const list = (ys) => (shown.push(...ys.slice(0, 60)), ys.slice(0, 60).map(row).join('')) + (ys.length > 60 ? `<p class="lk-hint">Showing 60 of ${ys.length}.</p>` : '');
     if (!xs.length) body = '<p class="lk-sub">Nobody here.</p>';
     else if (f !== 'manual') body = list(xs);
     else {
@@ -16180,7 +16240,9 @@ function _lkAdmMatchHtml() {
       body = (hand.length ? `<div class="lk-sec">Matched by hand</div>${list(hand)}` : '') + (out.length ? `<div class="lk-sec">Marked Not in YS</div>${list(out)}` : '');
     }
   }
-  return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}</div>${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
+  A.rfShown = shown.slice(0, 60).map((r) => r.personId);
+  const all = A.rfShown.length ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(LINK.adm.rfShown)">Refresh all (${A.rfShown.length})</button>` : '';
+  return `<div class="lk-sec">Matching ${helpTip("Pairs each Elvanto student with their YS student so check-ins and reports land on the right person; most pair themselves by name.")}</div>${A.rErr ? '' : _lkLinkBoxHtml()}<div class="lk-tabs">${tabs.map((t) => `<button type="button" class="btn btn-sm ${f === t[0] ? 'btn-primary' : 'btn-secondary'}" onclick="_lkAdmFilter('${t[0]}')">${t[1]}</button>`).join('')}${all}</div>${A.rfNote ? `<p class="lk-sub" role="status">${esc(A.rfNote)}</p>` : ''}${why ? `<p class="lk-sub">${why}</p>` : ''}${nNew ? `<div class="lk-acts lk-mb"><button type="button" class="btn btn-primary btn-sm" onclick="_lkAdmCreate(null)"${A.creating ? ' disabled' : ''}>${A.creating ? 'Creating…' : `Create all (${nNew})`}</button></div>` : ''}${body}`;
 }
 function _lkAdmLogListHtml() {
   const A = LINK.adm;
@@ -16291,7 +16353,7 @@ async function _lkAdmLoadRoster() {
   _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
   _npUnmatchedLoad(); // L5 G1-7: the new people to link, under Matching
 }
-function _lkAdmFilter(f) { LINK.adm.mf = f; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
+function _lkAdmFilter(f) { LINK.adm.mf = f; LINK.adm.rfNote = ''; _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml()); }
 async function _lkAdmSet(personId, body) {
   try { await API.post('/link/admin/roster/' + encodeURIComponent(personId), body); }
   catch (e) { toastErr(e.message || 'Could not save.'); return; }
