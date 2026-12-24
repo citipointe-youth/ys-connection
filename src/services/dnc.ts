@@ -69,7 +69,9 @@ export interface Dnc {
   phonesFor(actor: Actor, student: { id: string; grade: number | null; gender?: string | null }): Promise<boolean>;
   /** Rev 30: the bucket of every unmarked, non-graduated student (display only). */ ncMap(): Promise<Map<string, Nc>>;
   /** Rev 34: the state of every linked student by Elvanto person (graduated ones too), and how many current students are not linked. No names. */
-  linkedStates(): Promise<{ people: { personId: string; state: ContactState }[]; unlinked: { attended: number; other: number } }>;
+  linkedStates(): Promise<{ people: { personId: string; state: ContactState }[]; unlinked: { attended: number; other: number };
+    /** Rev 35: Elvanto people with no YS student on purpose: a leader, or marked Not in YS on Matching. */
+    notLinked: { personId: string; why: 'leader' | 'notInYs' }[] }>;
   /** Rev 30: the matched roster row's category (active or not), null = none. */ category(studentId: string): Promise<string | null>;
 }
 export interface DncDeps {
@@ -149,8 +151,9 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
     roster: rows,
     async ncMap() { return new Map([...(await load()).byId].flatMap(([id, e]) => (e.nc ? [[id, e.nc] as const] : []))); },
     async linkedStates() {
-      const L = await load(), un = [...L.byId.values()].filter((e) => !e.elvantoId), attended = un.filter((e) => e.attended).length;
-      return { people: (await rows()).flatMap((r) => (r.studentId ? [{ personId: r.personId, state: entryOf(L, r.studentId).contact.state }] : [])), unlinked: { attended, other: un.length - attended } };
+      const L = await load(), all = await rows(), un = [...L.byId.values()].filter((e) => !e.elvantoId), attended = un.filter((e) => e.attended).length;
+      return { people: all.flatMap((r) => (r.studentId ? [{ personId: r.personId, state: entryOf(L, r.studentId).contact.state }] : [])), unlinked: { attended, other: un.length - attended },
+        notLinked: all.flatMap((r): { personId: string; why: 'leader' | 'notInYs' }[] => (r.studentId ? [] : r.match === 'ignored' ? [{ personId: r.personId, why: 'notInYs' }] : r.active && r.kind === 'leader' ? [{ personId: r.personId, why: 'leader' }] : [])) };
     },
     async category(studentId) { return entryOf(await load(), studentId).category; },
     async ids() { return new Set((await load()).dncIds); },

@@ -86,3 +86,7 @@ No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and opt
 - **`POST /sync/consents`** (sync token, same guard as claim; body `{contractVersion, consoleId}`): `{people: [{personId, state}], unlinked: {attended, other}}`. One entry per linked student (graduated ones too); `state` is the one the app shows (`dnc.ts` `contactState`: `dnc` > `ok` > `assumed` > `waiting` > `unmarked`). `unlinked` counts the students with no Elvanto person (`attended` = this or last term). No names, dates or numbers.
 - Read only. The console asks when the end-of-year audit's check runs (its Consent match card), never on a schedule.
 - Fixtures `consents-request-rev34.json`, `consents-response-rev34.json`; 11.1 keeps byte copies. `MIN_CONSOLE_REV` stays 12. Ship YS first, then the console: a rev-34 console against an older app gets a 404 and the audit says YS could not be read.
+
+## 2026-12-24: LINK_REV 35 (why someone is not linked; no migration, SW `ysc-v236`)
+- The `POST /sync/consents` reply gains `notLinked: [{personId, why}]`: Elvanto people with no YS student on purpose. `leader` = an active roster row of kind leader, `notInYs` = marked Not in YS on Matching. Anyone else without a student is Unmatched and gets no entry. Ids only.
+- Fixture `consents-response-rev35.json` (11.1 keeps a byte copy). `MIN_CONSOLE_REV` stays 12. Ship YS first; a rev-34 console ignores the field, a rev-35 console without it lists everyone as before.

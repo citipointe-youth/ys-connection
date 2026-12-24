@@ -1,4 +1,4 @@
-const CACHE = 'ysc-v235';
+const CACHE = 'ysc-v236';
 const SHELL_WAIT_MS = 1000; // Y29: then the cached shell, if any (impeccable 2026-10-24 #10)
 const APP_SHELL = ['/'];
 

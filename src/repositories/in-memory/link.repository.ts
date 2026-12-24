@@ -210,6 +210,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     this.created.set(personId, { studentId: null, at: now });
     return true;
   }
+  async madeStudents(): Promise<Map<string, string>> { return new Map([...this.created].flatMap(([p, c]) => (c.studentId ? [[p, c.studentId] as const] : []))); }
   async settleCreate(personId: string, studentId: string | null): Promise<void> {
     const c = this.created.get(personId);
     if (studentId) { if (c) c.studentId = studentId; } else if (c && !c.studentId) this.created.delete(personId);

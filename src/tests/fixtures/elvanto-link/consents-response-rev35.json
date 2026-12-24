@@ -1,0 +1,14 @@
+{
+  "people": [
+    { "personId": "9e000000-0000-4000-8000-0000000000c1", "state": "ok" },
+    { "personId": "9e000000-0000-4000-8000-0000000000c2", "state": "assumed" },
+    { "personId": "9e000000-0000-4000-8000-0000000000c3", "state": "dnc" },
+    { "personId": "9e000000-0000-4000-8000-0000000000c4", "state": "waiting" },
+    { "personId": "9e000000-0000-4000-8000-0000000000c5", "state": "unmarked" }
+  ],
+  "unlinked": { "attended": 2, "other": 3 },
+  "notLinked": [
+    { "personId": "9e000000-0000-4000-8000-0000000000c6", "why": "leader" },
+    { "personId": "9e000000-0000-4000-8000-0000000000c7", "why": "notInYs" }
+  ]
+}

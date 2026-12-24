@@ -548,6 +548,11 @@ export class SupabaseLinkRepository implements ILinkRepository {
     return r.length === 1;
   }
 
+  async madeStudents(): Promise<Map<string, string>> {
+    const r = await this.sql`select person_id, student_id from link_created_students where student_id is not null`;
+    return new Map(r.map((x) => [x['person_id'] as string, x['student_id'] as string]));
+  }
+
   async settleCreate(personId: string, studentId: string | null): Promise<void> {
     if (studentId) await this.sql`update link_created_students set student_id = ${studentId} where person_id = ${personId}`;
     else await this.sql`delete from link_created_students where person_id = ${personId} and student_id is null`;
