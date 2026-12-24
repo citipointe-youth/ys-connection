@@ -9,6 +9,7 @@ import {
 } from '../repositories/in-memory';
 import { MINISTRY_CONFIG_DEFAULTS } from '../core/ministry-config';
 import { computeQuad } from '../core/types/enums';
+import { LinkOpenDuplicate } from '../core/errors/link-errors';
 import type { Actor } from '../core/entities/user';
 import type { Capabilities } from '../core/link-types';
 
@@ -104,6 +105,12 @@ describe('rev 36 grade and gender', () => {
     await h.claim();
     await expect(h.set({ studentId: S1, field: 'grade', value: '12' })).rejects.toMatchObject({ statusCode: 409, message: 'Still sending the last change.' });
     expect((await h.link.getAction(b.id!))!.status).toBe('claimed');
+  });
+  it('the last change leaving for Elvanto between the check and the queue: it says Elvanto did not get this one', async () => {
+    const h = await setup();
+    h.link.insertAction = async () => { throw new LinkOpenDuplicate(u(900)); };
+    await expect(h.set({ studentId: S1, field: 'grade', value: '10' })).rejects.toMatchObject({ statusCode: 409,
+      message: 'Saved in YS. Not sent to Elvanto: it is still getting the last change. Choose again soon.' });
   });
   it('an unsure one is settled as not saved, then the new one queues', async () => {
     const h = await setup();

@@ -48,7 +48,7 @@ Board More and My car More. Sheet: Day (`<input type="date">`, today-14 to today
 ## Consent
 - Parent consent = the Elvanto bus consent form (spec 2026-10-22). Chip per calendar year (site zone); warning only, never blocks. The Board shows only the passive "No bus consent 2026: Eli W" warning; consent form detail is `bus:analysis` only.
 - **Automatic check:** the SPA fires `POST /bus/consent/check` quietly on a Board load when `GET /bus/consent/status` `lastChecked` is over 15 minutes old, only when `modules.busConsentForm` is on and today is a service day. Any login may queue it; the server dedupes (`CHECK_STALE_MS` 10 min). No banner or button on Bus; Forms (More, oversight/admin) keeps the last-checked line.
-- **Unmatched forms moved to Admin** (a card on the Admin working tab, `#bus-unm`); `consentStatus().unmatched` is `null` for anyone without `bus:analysis`.
+- **Unmatched forms moved to Admin** (a card on the Admin working tab, `#bus-unm`); `consentStatus().unmatched` is `null` for anyone without `bus:analysis`. Each row opens the form in Elvanto (`/admin/forms/form_submission/?id=<submissionId>`).
 
 ## Owner rules (decided 2026-10-06, still live)
 - **Female-leader rule:** a girl is placed only in a car with at least one female leader (leaders with no gender count as not female). Enforced by `canTake` in carry-over, Fill and Suggest, and by `buildFleetProblem` (`allowedVehicles`) in the old Generate. A hand move is only warned. **Google reads an empty `allowedVehicleIndices` as "any vehicle"**, so `GoogleRoutingProvider.solve` drops stops with `allowedVehicles: []` and reports them skipped; do not remove that.
