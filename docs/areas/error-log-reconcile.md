@@ -29,3 +29,7 @@
 - **Setup issue tag:** `SETUP_CODES` (`error-log-text.ts`: `LINK_OFF`, `PUSH_OFF`, `SETUP_INCOMPLETE`, `UNSENT_SAVE_FAILED`, `note-unreadable` and the six `console-*` codes) are drawn with a grey "Setting fix" tag (was "Setup issue" until 10 Dec) in the admin Error log; the SPA keeps the same list (`EL_SETUP`) and a test pins both.
 - **Admin Error log display (SPA only):** a row whose line 2 starts "Nothing to do" is not drawn unless the sentence goes on with an "if" or "unless" clause (ruling I3: plain "Nothing to do" rows are hidden, conditional ones stay; so `NETWORK` and `HTTP_403`, "Nothing to do unless ...", stay visible). The server list and the Friday email still carry every row.
 - **Words:** the unclear-save marks read "It's in Elvanto" / "Not in Elvanto: send again" (modal "Is it in Elvanto?"; toasts "Marked: in Elvanto" / "Marked: send again"). The fix lines (`UNCLEAR_FIX`, `locked`, `pending-24h`, `claimed-1h`) name Admin > Elvanto link, not console pages. The new-person form failures (`STUDENT_FORM_FAILED`, `PARENT_FORM_FAILED`) point at Admin > Is it working? > Unsent new people.
+
+## Short-list codes (25 Dec 2026)
+- `push-flows-shrink` and `push-empty-week` (both Needs action): the console sent a list far shorter than the one held, so YS kept its own. Almost always a filter left on in Elvanto (flow steps; student and parent forms). Rules: `consent-flows.md`.
+- The `intake-purge-open` count leaves declined rows out.

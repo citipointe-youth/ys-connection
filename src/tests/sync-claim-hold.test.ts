@@ -31,7 +31,7 @@ async function setup(start: Date, o: { intakeRows?: () => Promise<never[]> } = {
   const claim = async (o: Record<string, unknown> = {}) => (await sync.claim({ ...CLAIM, linkRev: 28, capabilities: CAPS, max: 6, ...o })).rows.map((r: any) => r.type as string);
   const roster = (rows: [personId: string, first: string, consent: string][]) => sync.push('roster', { contractVersion: 1, consoleId: CLAIM.consoleId, takenAt: clock.now.toISOString(),
     rows: rows.map(([personId, firstName, consent]) => ({ personId, firstName, lastName: 'Sample', gender: null, grade: 8, kind: 'student', consent })) });
-  return { clock, link, queue, claim, plan, roster };
+  return { clock, link, sync, queue, claim, plan, roster };
 }
 
 describe('B3: claim holds intakeText in quiet hours', () => {
@@ -70,6 +70,18 @@ describe('B3: claim holds intakeText in quiet hours', () => {
 
 describe('25 Dec 2026: a waiting parent text is checked against do not contact again before it is leased', () => {
   const KID = '9e000000-0000-4000-8000-000000000001', SIB = '9e000000-0000-4000-8000-000000000002';
+  it('rev 36: a Matching refresh that brings the flag cancels the waiting text at once, not at the next claim', async () => {
+    const h = await setup(BRISBANE('21:40', '2026-12-10'));
+    h.plan[0]!.personId = KID;
+    await h.roster([[KID, 'Codeman', 'ok']]);
+    const t = await h.queue('intakeText'), id = crypto.randomUUID();
+    await h.link.insertAction({ id, type: 'rosterRefresh', payload: { ref: id, personIds: [KID] }, note: null, dedupeKey: 'rr:' + id, serviceDate: DATE,
+      studentId: null, personId: null, createdBy: 'u', leaderId: null, leaderName: null } as never);
+    expect(await h.claim({ linkRev: 36, capabilities: { ...CAPS, rosterRefresh: 'live' } })).toEqual(['rosterRefresh']);
+    expect(await h.sync.push('rosterRows', { contractVersion: 1, consoleId: CLAIM.consoleId, takenAt: h.clock.now.toISOString(), requestId: id, gone: [],
+      rows: [{ personId: KID, firstName: 'Codeman', lastName: 'Sample', gender: null, grade: 8, kind: 'student', consent: 'all' }] })).toMatchObject({ applied: true });
+    expect((await h.link.getAction(t))!.status).toBe('cancelled');
+  });
   it('queued 21:40, the student turns do not contact at 23:00: cancelled at that push, nothing leased at 07:00', async () => {
     const h = await setup(BRISBANE('21:40', '2026-12-10'));
     h.plan[0]!.personId = KID;

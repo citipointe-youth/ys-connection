@@ -1863,7 +1863,9 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const id = randomUUID();
       await d.link.insertAction({ id, type: 'profileSet', payload, note: null, dedupeKey: key!, serviceDate: c.today,
         studentId: studentId ?? null, personId: payload.personId, createdBy: actor.id, leaderId: null, leaderName: actor.displayName,
-        supersede: { type: 'profileSet', dedupeKey: key! } });
+        supersede: { type: 'profileSet', dedupeKey: key! } }).catch((e: unknown) => { // the waiting one was claimed since the check above
+        throw e instanceof LinkOpenDuplicate ? new ConflictError(`${studentId ? 'Saved in YS. ' : ''}Not sent to Elvanto: it is still getting the last change. Choose again soon.`) : e;
+      });
       return { ys: !!studentId, elvanto: 'queued', id };
     },
 
@@ -1875,6 +1877,12 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (!b.data.personIds.every((id) => known.has(id))) throw new BadRequestError('Someone there is not on the Elvanto list.');
       const con = newest(await c.consoles());
       if (!takesRev36(con, 'rosterRefresh')) throw new LinkUnavailable();
+      // Repeated taps never pile up on the church PC: the same people still waiting are that request, and 100 people at most are open.
+      const idsOf = (r: OutboxRow) => (r.payload as { personIds: string[] }).personIds, setOf = (ids: string[]) => [...new Set(ids)].sort().join();
+      const open = await d.link.listActions({ types: ['rosterRefresh'], statuses: ['pending', 'claimed'] });
+      const same = open.find((r) => r.status === 'pending' && setOf(idsOf(r)) === setOf(b.data.personIds));
+      if (same) return { id: same.id };
+      if (open.reduce((n, r) => n + idsOf(r).length, b.data.personIds.length) > 100) throw new ConflictError('The church PC still has earlier refreshes to do. Try again soon.');
       const id = randomUUID(), payload = { ref: id, personIds: b.data.personIds };
       await d.link.insertAction({ id, type: 'rosterRefresh', payload, note: null, dedupeKey: dedupeKey('rosterRefresh', payload),
         serviceDate: c.today, studentId: null, personId: null, createdBy: actor.id, leaderId: null, leaderName: actor.displayName });
