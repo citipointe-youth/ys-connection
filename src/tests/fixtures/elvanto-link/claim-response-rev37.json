@@ -1,0 +1,25 @@
+{
+  "contractVersion": 1,
+  "serverTime": "2026-12-25T01:05:09.000Z",
+  "linkRev": 37,
+  "rows": [
+    {
+      "id": "d9000000-0000-4000-8000-000000000004",
+      "type": "consentClear",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-25T01:05:01.000Z",
+      "serviceDate": "2026-12-25",
+      "by": {
+        "login": "admin",
+        "leaderName": "Sample Dummyton"
+      },
+      "payload": {
+        "personId": "9e000000-0000-4000-8000-000000000061",
+        "date": "07/10/2026",
+        "seen": "0123456789abcdef"
+      },
+      "note": null
+    }
+  ]
+}

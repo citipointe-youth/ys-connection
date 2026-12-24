@@ -10,7 +10,7 @@ describe('migration 0064 (dnc_since, phoneEdit)', () => {
   it('the type check lists ACTION_TYPES as of rev 29 (0078 adds the rev 36 ones)', () => {
     const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
     expect(at).toBeGreaterThan(-1);
-    expect(new Set([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]))).toEqual(new Set(ACTION_TYPES.filter((t) => t !== 'rosterRefresh' && t !== 'profileSet')));
+    expect(new Set([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]))).toEqual(new Set(ACTION_TYPES.filter((t) => t !== 'rosterRefresh' && t !== 'profileSet' && t !== 'consentClear')));
   });
   it('is additive', () => expect(sql).not.toMatch(/drop table|drop column/i));
 });

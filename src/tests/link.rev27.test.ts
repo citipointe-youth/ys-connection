@@ -132,6 +132,26 @@ describe('rev 27 (3b): consentApprove and block marks', () => {
   });
 });
 
+describe('rev 37: consentClear (an assumed date beside a real answer)', () => {
+  const clear = (o: object = {}) => ({ kind: 'action', id: nid(), type: 'consentClear', payload: { personId: P_OK, date: '07/10/2026', seen: '0123456789abcdef', ...o }, note: null, leaderId: null });
+  const CAPS = { ...ALL, consentClear: 'live' };
+  const at = (h: Awaited<ReturnType<typeof setup>>, linkRev: number, max = 0) => h.sync.claim({ contractVersion: 1, consoleId: CONSOLE, consoleLabel: 'PC', consoleVersion: '1',
+    inWindow: false, pollSeconds: 60, capabilities: CAPS, max, leaseSeconds: 300, linkRev });
+  it('admin only, one open per person, claimed with exactly what the admin saw, restored under cr:<person>', async () => {
+    const h = await setup(); await at(h, 37);
+    expect(h.oc(await h.one(OVERSIGHT, clear()))).toBe('FORBIDDEN');
+    expect(h.oc(await h.one(ADMIN, clear({ seen: '' })))).toBe('VALIDATION_ERROR');
+    expect(h.oc(await h.one(ADMIN, clear()))).toBe('saved');
+    expect(h.oc(await h.one(ADMIN, clear()))).toBe('duplicate');
+    expect(((await h.svc.listActions(ADMIN, { type: 'consentClear' })) as any[]).map((a) => a.fixKey)).toEqual([`cr:${P_OK}`]);
+    expect((await at(h, 37, 20)).rows.map((r) => [r.type, r.payload])).toEqual([['consentClear', { personId: P_OK, date: '07/10/2026', seen: '0123456789abcdef' }]]);
+  });
+  it('a console that has not said linkRev >= 37 gets none (LINK_UNAVAILABLE)', async () => {
+    const h = await setup(); await at(h, 36);
+    expect(h.oc(await h.one(ADMIN, clear()))).toBe('LINK_UNAVAILABLE');
+  });
+});
+
 describe('rev 27 (2b): the push comes from the ref row (type and date)', () => {
   it('an unclear intakeSave marks with push {intake, date}; the key never comes from the request', async () => {
     const h = await setup();
