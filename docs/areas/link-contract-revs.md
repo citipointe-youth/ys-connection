@@ -98,3 +98,10 @@ No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and opt
 - `removeFromFlowStep` payload may carry `visitor: true` (server-set only; a phone's is stripped): the console moves a New People person to Visitors before removing them.
 - Intake / consent push envelope may carry `listsOk`: `true` on an empty push (the console proved its form lists whole), `false` on any push while they are not proved yet; absent = a push with rows from proved lists, or an older console. A rev 35 app drops the key.
 - `MIN_CONSOLE_REV` stays 12. Fixtures: `claim-response-rev36.json`, `push-rosterRows.json`, `result-request-rev36.json` (+ manifest).
+
+## 2026-12-25: LINK_REV 37 (consent hub round 2; YS ships first; migration `0079`, SW `ysc-v238`)
+- Claim type `consentClear {personId, date, seen}`: blanks an assumed ("Consent Not Received") date that sits beside a real answer. Offered only once the console's last claim said `linkRev >= 37`. The console reads first and refuses when the date or any consent answer changed since the admin saw them (`seen`). A settled row is deleted after 14 days; an unclear one settled in YS is passed on as `unclearMark`.
+- Push `mismatches` rows may have empty `diffs` plus `notReceived`, `seen` and `bothDates: true`: the profile matches its form but its own answers clash. The console sends them only to an app at rev >= 37.
+- Claim `health` gains `formsShort {kind: consent|child|parent, n, last} | null`: the console refused that Elvanto form list as far too short (usually a filter left on the form). Shown in Admin > Is it working? (`console-forms-short`), clears by itself, no push.
+- `POST /sync/consents` reply gains `dncOnly: [personId]`: roster rows that are do not contact (`contact` or `all`) with no YS student, active or not. Always sent, even empty: the console reads a missing array as "not read" and holds. Ids only; `people` and `notLinked` unchanged.
+- `MIN_CONSOLE_REV` stays 12. Fixtures: `claim-request-rev37.json`, `claim-response-rev37.json`, `push-consent-lookup-mismatches-rev37.json`, `consents-response-rev37.json` (+ manifest).
