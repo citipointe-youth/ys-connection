@@ -160,6 +160,7 @@ export function dedupeKey(type: ActionType, payload: Record<string, unknown>): s
     case 'removeFromFlowStep': return `rm:${p.rowId}`;
     case 'consentLookup': return `cl:${p.ref}`;
     case 'consentFix': return `cf:${p.personId}`;
+    case 'consentClear': return `nr:${p.personId}`; // rev 37: one open Clear per person
     // Rev 15 (L2): one open link per form AND person (a form may name several children); one open unlink per form.
     case 'consentLink': return p.personId ? `cn:${p.subId}:${p.personId}` : `cn:${p.subId}`;
     case 'busConsentCheck': return 'bcc'; // rev 18: one open bus consent check at a time

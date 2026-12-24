@@ -83,11 +83,11 @@ describe('L5 T11 new people routes', () => {
   });
 
   it('G1-16: LINK_REV stays 29 and ACTION_TYPES is unchanged', () => {
-    expect(LINK_REV).toBe(36);
+    expect(LINK_REV).toBe(37);
     expect([...ACTION_TYPES]).toEqual(['checkIn', 'checkOut', 'submitReport', 'editReport', 'completeStep', 'firstTimerCheckIn',
       'addGroupMember', 'removeGroupMember', 'intakeAnswer', 'intakeSave', 'consentSave', 'intakeText', 'removeFromFlowStep', 'consentLookup',
       'consentFix', 'consentLink', 'recheck', 'busConsentCheck', 'doorSearch', 'reassignStep', 'intakeMark', 'unclearMark', 'consentApprove',
-      'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet']);
+      'consentChoice', 'phoneEdit', 'rosterRefresh', 'profileSet', 'consentClear']);
   });
 
   it('a full lifecycle logs no name; New person off answers 404', async () => {
