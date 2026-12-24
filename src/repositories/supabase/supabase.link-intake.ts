@@ -29,15 +29,17 @@ function toDate(r: Row): IntakeDateRow {
 export class SupabaseLinkIntakeRepository implements ILinkIntakeRepository {
   constructor(private sql: SqlClient) {}
 
-  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string>; keepOpen?: boolean } = {}) {
+  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string>; keepOpen?: boolean; keepMost?: boolean } = {}) {
     return this.sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext(${`link_intake:${mode}:${m.date}`}))`;
       const [st] = await tx`
         select ${m.takenAt}::timestamptz <= taken_at as stale from link_intake_dates where mode = ${mode} and date = ${m.date}`;
       if (st?.stale) return { applied: false, rows: 0 };
-      if (opts.keepOpen && !rows.length) {
-        const [o] = await tx`select count(*)::int as n from link_intake_rows where mode = ${mode} and date = ${m.date} and status <> 'done' and not declined`;
-        if (o!.n) {
+      if (rows.length ? opts.keepMost : opts.keepOpen) {
+        const [o] = rows.length
+          ? await tx`select count(*) filter (where key::text <> all(${rows.map((x) => x.key.toLowerCase())}::text[]))::int as n, count(*)::int as had from link_intake_rows where mode = ${mode} and date = ${m.date}`
+          : await tx`select count(*)::int as n from link_intake_rows where mode = ${mode} and date = ${m.date} and status <> 'done' and not declined`;
+        if (rows.length ? o!.n >= 3 && rows.length < o!.had / 2 : o!.n) {
           await tx`update link_intake_dates set refresh_asked_at = null where mode = ${mode} and date = ${m.date} and refresh_asked_at <= ${m.takenAt}::timestamptz`;
           return { applied: false, rows: 0, kept: o!.n as number };
         }

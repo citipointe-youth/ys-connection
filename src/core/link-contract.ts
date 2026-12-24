@@ -404,7 +404,7 @@ export const ConsentRow = z.object({ key: Uuid, status: PlanStatus, declined: z.
   profiles: z.object({ student: Profile.nullable() }).strict(),
   steps: z.array(Step).max(6), links: Links }).strict(); // rev 28: 6 (was 4)
 const intakeEnvelope = { contractVersion: Version, consoleId: Uuid, takenAt: Iso, date: Ymd, cut: z.boolean(),
-  listsOk: z.literal(true).optional() }; // rev 36: on an empty push only: the console proved its form lists whole, so the week really is empty
+  listsOk: z.boolean().optional() }; // rev 36: true (on an empty push only) = the console proved its form lists whole, so the week really is empty; false = not proved yet; absent on a push with rows = proved, or an older console
 const uniqueKeys = (p: { rows: { key: string }[] }) => new Set(p.rows.map((r) => r.key)).size === p.rows.length;
 const UNIQUE = 'row keys must be unique within a push';
 export const IntakePush = z.object({ ...intakeEnvelope,

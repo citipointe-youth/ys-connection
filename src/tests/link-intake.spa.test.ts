@@ -780,6 +780,12 @@ describe('L3-2 hold links and Set mobile under the hold (C6)', () => {
     expect(holdDiv(h, 'This profile is archived')).not.toContain('Parent profile');
     expect(h).toContain('onclick="return _extOpen(event,this.href)"');
   });
+  it('a held parent text says what is left to do and links the parent profile', () => {
+    const h = head(DETAIL({ holds: [{ role: 'parent', text: "Parent text held: couldn't check a brother or sister. Check in Elvanto" }], links: LKS }));
+    expect(h).toContain('Parent Consent step 1 there');
+    expect(h).toContain('Everything else is saved');
+    expect(h).toContain(B + 'people/person/?id=3');
+  });
   it('form holds show the form link: Waiting for parent form -> the student form, Late consent form -> the consent form', () => {
     const d = DETAIL({ holds: [{ role: 'pair', text: 'Waiting for parent form' }, { role: 'student', text: 'Late consent form' }], links: LKS });
     const h = head(d);
