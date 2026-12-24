@@ -17,7 +17,7 @@ const one = { name: 'Sam <Sample>', submittedAt: '2026-10-05T01:00:00.000Z', sub
 describe('unmatched drop home forms', () => {
   it('links each row to its form submission, escaped', () => {
     const h = paint([one], 'https://demo.elvanto.com.au/');
-    expect(h).toContain('<a class="tn-row" href="https://demo.elvanto.com.au/admin/forms/form_submission/?id=a%20b%261" target="_blank" rel="noopener">Sam &lt;Sample> · 5 Oct ›</a>');
+    expect(h).toContain('<a class="tn-row" href="https://demo.elvanto.com.au/admin/forms/form_submission/?id=a%20b%261" target="_blank" rel="noopener"><span>Sam &lt;Sample> · <span style="white-space:nowrap">5 Oct ›</span></span></a>');
   });
   it('is a plain row with no id (old server), no address, or a non-https address', () => {
     for (const h of [paint([{ ...one, submissionId: undefined }], 'https://demo.elvanto.com.au'), paint([one], ''), paint([one], 'http://demo.elvanto.com.au')]) {
