@@ -640,7 +640,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     }
     if (isIntakeType(r.type)) return { kind: null, id: null, name: r.resultName ?? null }; // rev 24: the family's name an unclear result carried
     if (r.type === 'doorSearch') return { kind: null, id: null, name: null }; // X19: the family is in the plan, not the roster; rev 20: the typed name stays in the note
-    if (MEMBER_TYPES.includes(r.type) || r.type === 'phoneEdit') { // L2 F-10: an unclear phone edit names the student
+    if (p.personId && !p.rowId) { // every person type (L2 F-10 phone edit, consentFix, consentApprove, consentClear, profileSet, the group moves): an unclear one names whose profile to open
       const x = (await c.roster()).find((y) => y.personId === p.personId);
       return { kind: 'person', id: p.personId ?? null, name: x ? fullName(x) : null };
     }
@@ -1118,7 +1118,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   /** CY-A1 resolve, shared by resolveUnclear and (L2 fix X2-3) a new phoneEdit over an unclear one: settle the row, then tell the
    *  console's sent-log (rev 27 unclearMark). null = the row was no longer unclear (nothing written). */
   async function settleUnclear(c: Ctx, row: OutboxRow, landed: boolean): Promise<{ marked: boolean } | null> {
-    const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit'].includes(row.type) ? unclearMarkPayload(row, landed) : null;
+    const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit', 'consentClear'].includes(row.type) ? unclearMarkPayload(row, landed) : null;
     const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id: row.id, outcome: 'resolved', landed }], c.t);
     if (!res.applied.includes(row.id)) return null;
     let marked = false;

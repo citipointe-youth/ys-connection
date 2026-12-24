@@ -150,6 +150,27 @@ describe('rev 37: consentClear (an assumed date beside a real answer)', () => {
     const h = await setup(); await at(h, 36);
     expect(h.oc(await h.one(ADMIN, clear()))).toBe('LINK_UNAVAILABLE');
   });
+  it('an unclear Clear names the person, and settling it passes the verdict to the console (its key would block the next Clear)', async () => {
+    const h = await setup(); await at(h, 37);
+    await h.link.replaceMirror('roster', [{ personId: P_OK, firstName: 'Ava', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student' }] as never, { takenAt: '2026-10-16T08:00:00.000Z', consoleId: CONSOLE });
+    const c = clear(), key = `clearNotReceived:ys:${P_OK}:0a1b2c3d`;
+    expect(h.oc(await h.one(ADMIN, c))).toBe('saved');
+    await at(h, 37, 20);
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: [{ id: c.id, outcome: 'unclear', sentLogKey: key }] });
+    expect(((await h.svc.listActions(ADMIN, { status: 'unclear' })) as any[]).map((a) => [a.type, a.name])).toEqual([['consentClear', 'Ava Sample']]);
+    expect(await h.svc.resolveUnclear(ADMIN, c.id, { landed: false })).toMatchObject({ marked: true });
+    expect((await h.link.listActions({ types: ['unclearMark'] })).map((r) => r.payload)).toEqual([{ ref: c.id, landed: false, sentLogKey: key, push: null }]);
+  });
+  it('an unclear consentFix or consentApprove names the person too', async () => {
+    const h = await setup();
+    await h.link.replaceMirror('roster', [{ personId: P_OK, firstName: 'Ava', lastName: 'Sample', gender: 'female', grade: 8, kind: 'student' }] as never, { takenAt: '2026-10-16T08:00:00.000Z', consoleId: CONSOLE });
+    const ids = [nid(), nid()];
+    expect(h.oc(await h.one(ADMIN, { kind: 'action', id: ids[0], type: 'consentFix', payload: { personId: P_OK, subId: SUB }, note: null, leaderId: null }))).toBe('saved');
+    expect(h.oc(await h.one(ADMIN, { kind: 'action', id: ids[1], type: 'consentApprove', payload: { subId: SUB, block: 1, personId: P_OK, decision: 'approve' }, note: null, leaderId: null }))).toBe('saved');
+    await h.claim(20);
+    await h.sync.result({ contractVersion: 1, consoleId: CONSOLE, results: ids.map((id, i) => ({ id, outcome: 'unclear', sentLogKey: 'k' + i })) });
+    expect(((await h.svc.listActions(ADMIN, { status: 'unclear' })) as any[]).map((a) => a.name)).toEqual(['Ava Sample', 'Ava Sample']);
+  });
 });
 
 describe('rev 27 (2b): the push comes from the ref row (type and date)', () => {

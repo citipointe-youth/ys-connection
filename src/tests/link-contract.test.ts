@@ -156,12 +156,19 @@ const FIXTURES: Record<string, z.ZodTypeAny> = {
   'claim-request-rev37.json': C.ClaimRequest,
   'claim-response-rev37.json': C.ClaimResponse,
   'push-consent-lookup-mismatches-rev37.json': C.PUSH_SCHEMAS.consentLookup,
+  'consents-response-rev37.json': C.ConsentsResponse, // dncOnly
   'idempotent-actions-rev25.json': z.tuple(C.IDEMPOTENT_ACTIONS.map((a) => z.literal(a)) as any), // rev 25: the writers safe to repeat, in order (11.1 sent-log IDEMPOTENT compares)
 };
 
 describe('link contract: every fixture parses with its schema', () => {
   it('covers every fixture file', () => expect(Object.keys(FIXTURES).sort()).toEqual(Object.keys(load('manifest.json').files).sort()));
   for (const [f, schema] of Object.entries(FIXTURES)) it(f, () => { schema.parse(load(f)); });
+
+  it('rev 37: the consents reply is the rev 35 one plus dncOnly, ids only', () => {
+    const { dncOnly, ...rest } = C.ConsentsResponse.parse(load('consents-response-rev37.json')) as any;
+    expect(rest).toEqual(load('consents-response-rev35.json'));
+    expect(dncOnly).toEqual(['9e000000-0000-4000-8000-0000000000c8', '9e000000-0000-4000-8000-0000000000c9']);
+  });
 
   it('claim-response (+ claim-response-rev4, X19) has one row per action type; each payload parses with its type schema', () => {
     const rows = [...C.ClaimResponse.parse(load('claim-response.json')).rows, ...C.ClaimResponse.parse(load('claim-response-rev4.json')).rows,
