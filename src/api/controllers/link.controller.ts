@@ -42,6 +42,7 @@ export function makeLinkController(deps: { link: LinkService; intake?: IntakeSer
     createStudents: (r: HttpRequest) => L.createStudents(actor(r), r.body),
     resolveUnclear: (r: HttpRequest) => L.resolveUnclear(actor(r), r.params['id']!, r.body), // CY-A1
     recheckUnclear: (r: HttpRequest) => L.recheckUnclear(actor(r), r.params['id']!), // L7
+    refreshRoster: (r: HttpRequest) => L.refreshRoster(actor(r), r.body), // rev 36
     recheckState: (r: HttpRequest) => L.recheckState(actor(r), r.params['id']!), // L7
     log: (r: HttpRequest) => L.log(actor(r), r.query),
   };
