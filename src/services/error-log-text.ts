@@ -25,12 +25,12 @@ const LABELS: Record<(typeof ACTION_TYPES)[number], string> = {
   doorSearch: 'Door Elvanto search',
   reassignStep: 'Flow reassign',
   intakeMark: 'Intake mark',
-  unclearMark: 'Unclear mark', consentApprove: 'Consent approve', consentChoice: 'Consent choice', phoneEdit: 'Phone edit', rosterRefresh: 'Matching refresh', profileSet: 'Grade or gender',
+  unclearMark: 'Unclear mark', consentApprove: 'Consent approve', consentChoice: 'Consent choice', phoneEdit: 'Phone edit', rosterRefresh: 'Matching refresh', profileSet: 'Grade or gender', consentClear: 'Consent clear',
 };
 // Spec 2026-10-22 §6.1: the audit source codes as the screens name them (a stored row never carries display text).
 const AUDIT_ROUTE_NAMES: Record<string, string> = { service: 'Youth service', group: 'Lifegroups', team: 'Student team',
   connect: 'Connect forms', decision: 'Decision forms' };
-const CONSENT_RAISE = new Set(['consentSave', 'consentFix', 'consentLink', 'consentApprove']);
+const CONSENT_RAISE = new Set(['consentSave', 'consentFix', 'consentLink', 'consentApprove', 'consentClear']);
 const LEADER_TOLD = 'Nothing to do; the leader was told to';
 const UNCLEAR_FIX = "Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again in Admin > Elvanto link.";
 // L7 (2026-10-21): only where Check again is there: a RECHECK_TYPES row while the newest console lists recheck live.
@@ -174,6 +174,8 @@ const FALLBACK_LINK: Entry = ['later', 'The console refused {type} ({code})', `A
 const lc = (s: string) => s.toLowerCase().replace('elvanto link action', 'Elvanto link action'); // proper noun mid-sentence
 // L2 T20a: an unclear phone edit (the number is gone from YS; the next import brings it if it landed).
 const PHONE_UNCLEAR: Entry = ['now', ['1 phone save may not have reached Elvanto', '{n} phone saves may not have reached Elvanto'], UNCLEAR_FIX];
+// Rev 37: step-moved on a Clear is the profile's answers, not a flow step.
+const CLEAR_MOVED: Entry = ['fyi', 'Consent answers changed in Elvanto before a Clear', 'Nothing to do; the admin was told to tap Refresh.'];
 const own = <T>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined); // codes can be untrusted
 function label(route: string): string {
   const t = route.startsWith('POST /link/batch ') ? route.slice('POST /link/batch '.length) : route;
@@ -188,7 +190,7 @@ export function textFor(category: string, code: string, route: string, status: n
     else if (own(CLIENT, code)) e = CLIENT[code]!;
     else if (own(TEXT, code)) e = ['fyi', TEXT[code]![1], TEXT[code]![2]]; // a client copy of a server code: the server row acts
     else e = CLIENT.OTHER!;
-  } else e = (category === 'link' && code === 'unclear' && route === 'phoneEdit' ? PHONE_UNCLEAR : own(TEXT, code)) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
+  } else e = (category === 'link' && code === 'unclear' && route === 'phoneEdit' ? PHONE_UNCLEAR : category === 'link' && code === 'step-moved' && route === 'consentClear' ? CLEAR_MOVED : own(TEXT, code)) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
   let tier = e[0];
   if (category === 'link' && code === 'too-old' && route === 'consentLookup') tier = 'fyi';
   if (category === 'link' && tier === 'later' && CONSENT_RAISE.has(route)) tier = 'now';

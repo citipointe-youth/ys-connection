@@ -145,7 +145,7 @@ export interface ActionListRow { id: string; type: ActionType; status: Status; r
   name?: string | null;
   /** C-1 (F-37): 'failed' = a sent remove whose Elvanto note was not saved; missing otherwise. */
   note?: 'failed';
-  /** S-1 / D7 (link:admin only): the consent fix/link screen's key: personId (consentFix), 'cn:'+subId (consentLink). */
+  /** S-1 / D7 (link:admin only): the consent fix/link screen's key: personId (consentFix), 'cr:'+personId (consentClear), 'cn:'+subId (consentLink). */
   fixKey?: string }
 /** T8: `history` newest first (<= 8, the last report included); the list comes sorted grade, girls then boys. */
 export interface LifegroupView { groupId: string; name: string; grade: number | null; gender: LinkGroupRow['gender'];
@@ -310,6 +310,7 @@ const refusedLast = (open: OutboxRow | undefined, rows: OutboxRow[]): { lastRefu
 function fixKeyOf(r: OutboxRow): string | null {
   const p = r.payload as { personId?: unknown; subId?: unknown; block?: unknown };
   if (r.type === 'consentFix' && typeof p.personId === 'string') return p.personId;
+  if (r.type === 'consentClear' && typeof p.personId === 'string') return `cr:${p.personId}`; // rev 37
   if (r.type === 'consentApprove' && typeof p.subId === 'string') return `ca:${p.subId}:${String(p.block)}`; // rev 27: one key per child block
   // L2 fix round 1: a link is keyed per person (cn:<sub>:<person>, as the SPA keys it and as dedupeKey); an unlink per form.
   if (r.type === 'consentLink' && typeof p.subId === 'string') return typeof p.personId === 'string' ? `cn:${p.subId}:${p.personId}` : `cn:${p.subId}`;
@@ -639,7 +640,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     }
     if (isIntakeType(r.type)) return { kind: null, id: null, name: r.resultName ?? null }; // rev 24: the family's name an unclear result carried
     if (r.type === 'doorSearch') return { kind: null, id: null, name: null }; // X19: the family is in the plan, not the roster; rev 20: the typed name stays in the note
-    if (MEMBER_TYPES.includes(r.type) || r.type === 'phoneEdit') { // L2 F-10: an unclear phone edit names the student
+    if (p.personId && !p.rowId) { // every person type (L2 F-10 phone edit, consentFix, consentApprove, consentClear, profileSet, the group moves): an unclear one names whose profile to open
       const x = (await c.roster()).find((y) => y.personId === p.personId);
       return { kind: 'person', id: p.personId ?? null, name: x ? fullName(x) : null };
     }
@@ -763,6 +764,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     if (it.type === 'intakeMark' && ((it.payload.row as string | undefined)?.includes(':') || it.payload.mark === 'later') && con && (con.linkRev ?? 1) < 27) throw new LinkUnavailable();
     // L2 T19 (rule 5): a phone edit only to a console that has said linkRev >= 29 (and none seen yet = nothing to send it).
     if (it.type === 'phoneEdit' && (!con || (con.linkRev ?? 1) < 29)) throw new LinkUnavailable();
+    if (it.type === 'consentClear' && (!con || (con.linkRev ?? 1) < 37)) throw new LinkUnavailable(); // rev 37 (rule 5)
     // 3b. the 3-day cut-off (14 for the flow types) counts from the tap, not from when the phone got a signal (B8 / APP-16 A)
     if (tap && tap.at.getTime() < c.t.getTime() - (FLOW_ACTION_TYPES.includes(it.type) ? FLOW_CUTOFF_DAYS : LINK_CUTOFF_DAYS) * 86_400_000) throw new LinkTooOld(); // C13: flow actions wait 14 days
     // 4. type checks, note, "I am"
@@ -914,7 +916,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if ((p as { ref: string }).ref !== it.id) throw new BadRequestError('A lookup ref must be its own id.');
     } else if (it.type === 'consentLink') { // L6: console-local; nothing is checked in Elvanto, the app names the form and the person
       personId = (p as { personId: string | null }).personId;
-    } else if (it.type === 'consentFix' || it.type === 'consentApprove') { // consentFix (rev 6): the console re-checks the form, the app only names the person; consentApprove (rev 27): one child block, personId null for an unlinked one
+    } else if (it.type === 'consentFix' || it.type === 'consentClear' || it.type === 'consentApprove') { // consentFix (rev 6), consentClear (rev 37): the console re-checks the form, the app only names the person; consentApprove (rev 27): one child block, personId null for an unlinked one
       personId = (p as { personId: string | null }).personId;
     } else { // completeStep, removeFromFlowStep (rev 6), reassignStep (rev 22)
       const sp = p as unknown as { rowId: string; flowId: string; stepId: string; personId: string | null };
@@ -1116,7 +1118,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   /** CY-A1 resolve, shared by resolveUnclear and (L2 fix X2-3) a new phoneEdit over an unclear one: settle the row, then tell the
    *  console's sent-log (rev 27 unclearMark). null = the row was no longer unclear (nothing written). */
   async function settleUnclear(c: Ctx, row: OutboxRow, landed: boolean): Promise<{ marked: boolean } | null> {
-    const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit'].includes(row.type) ? unclearMarkPayload(row, landed) : null;
+    const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit', 'consentClear'].includes(row.type) ? unclearMarkPayload(row, landed) : null;
     const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id: row.id, outcome: 'resolved', landed }], c.t);
     if (!res.applied.includes(row.id)) return null;
     let marked = false;

@@ -26,7 +26,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   // nav/save fix round 2026-10-16: C0 still-here guard (C-B1 _ikAnswersSave, C-B4 _ikSaveAllOpen)
   '_navSnap', '_navSame', '_here', '_still',
   // consent hub landing (2026-10-23)
-  '_ikMisRow', '_hubPage', '_hubTopHtml', '_hubBodyHtml', '_hubLoneParents', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubAge', '_hubAskText', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubWhy', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
+  '_ikMisRow', '_ikClashRow', '_ikClashAns', '_ikClearOpen', '_hubPage', '_hubTopHtml', '_hubBodyHtml', '_hubLoneParents', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubAge', '_hubAskText', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubWhy', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
   '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubReasons', '_hubNext', '_hubTextNext', '_hubChoicePending', '_hubFamilies', '_hubModel', '_hubSearch',
   'fmtPhone', '_ikHoldRows', '_ikHoldLinks', '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
 const HTML = loadIndexHtml();
@@ -720,6 +720,64 @@ describe('consent hub: mismatch rows and lookups, called directly', () => {
     expect(h).not.toContain(HOSTILE);
     expect(h).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(h).not.toContain(P(4));
+  });
+  describe('rev 37: a profile whose own answers clash', () => {
+    const side = (o: any = {}) => ({ consentDate: '09/10/2026', total: '', optOuts: [], ...o });
+    const clash = (o: any = {}) => ({ subId: P(3), personId: P(4), name: 'Ava Sample', submitted: '2026-10-09', diffs: [], form: side(), profile: side(), notReceived: '07/10/2026', seen: '0123456789abcdef', ...o });
+    const st = { ...ST6({ consentClear: 'live' }), consoleLinkRev: 37 };
+    const env = (o: any = {}) => { const e = makeEnv(o); e.get().S.settings.ministryConfig.elvanto = { baseUrl: 'https://sampleton.elvanto.com.au/' }; return e; };
+    const yr = (h: string) => strip(h).replace(/ 2026\b/g, '');
+    it('an assumed date beside a real answer: what clashes, and Clear', () => {
+      const f = env().fns, h = f._ikMisRow(clash(), 2, '', st);
+      expect(yr(h)).toContain('Not received Wed 7 Oct, but consent Fri 9 Oct');
+      expect(h).toContain('onclick="_ikClearOpen(2)"');
+      expect(h).not.toContain('_ikFixOpen(');
+      expect(yr(f._ikMisRow(clash({ profile: side({ consentDate: '', total: '09/10/2026' }) }), 0, '', st))).toContain('Not received Wed 7 Oct, but no consent at all Fri 9 Oct');
+      expect(yr(f._ikMisRow(clash({ profile: side({ optOuts: ['Contact with my child'] }) }), 0, '', st))).toContain('Not received Wed 7 Oct, but do not contact');
+    });
+    it('a consent date beside a total refusal: no save, Open in Elvanto', () => {
+      const h = env().fns._ikMisRow(clash({ notReceived: undefined, seen: undefined, bothDates: true, profile: side({ total: '08/10/2026' }) }), 0, '', st);
+      expect(yr(h)).toContain('Consent Fri 9 Oct, but no consent at all Thu 8 Oct. Same on the form: fix both.');
+      expect(h).not.toContain('_ikClearOpen(');
+      expect(h).toContain(`href="https://sampleton.elvanto.com.au/admin/people/person/?id=${P(4)}"`);
+    });
+    it('three dates: with Clear, only what Clear settles; without it, all three and the form', () => {
+      const f = env().fns, m = clash({ bothDates: true, profile: side({ total: '08/10/2026' }) });
+      const h = yr(f._ikMisRow(m, 0, '', st));
+      expect(h).toContain('Not received Wed 7 Oct, but no consent at all Thu 8 Oct'); expect(h).not.toContain('on the form');
+      expect(yr(f._ikMisRow(m, 0, '', ST6()))).toContain('Not received Wed 7 Oct, but consent Fri 9 Oct and no consent at all Thu 8 Oct. Same on the form: fix both.');
+    });
+    it('a Clear refused because the profile changed: the console\'s words, and Refresh (the hub has no search for this)', () => {
+      const e = env();
+      e.fns._ik().fixes['cr:' + P(4)] = { id: P(9), status: 'refused', reason: 'step-moved', detail: 'The consent answers on this profile changed in Elvanto. Nothing was sent.' };
+      const h = strip(e.fns._ikMisRow(clash(), 0, '', st));
+      expect(h).toContain('The consent answers on this profile changed in Elvanto. Nothing was sent. Tap Refresh.');
+      expect(h).not.toContain('Search again');
+    });
+    it('no Clear without the capability, or for a date the console could not read: Open in Elvanto instead', () => {
+      const f = env().fns;
+      for (const h of [f._ikMisRow(clash(), 0, '', ST6()), f._ikMisRow(clash({ notReceived: 'last week', seen: undefined }), 0, '', st)]) {
+        expect(h).not.toContain('_ikClearOpen('); expect(h).toContain('Open in Elvanto');
+      }
+    });
+    it('a hostile name and value render inert', () => {
+      const h = env().fns._ikMisRow(clash({ name: HOSTILE, notReceived: HOSTILE, seen: undefined, personId: '"><img src=x onerror=alert(1)>' }), 0, '', st);
+      expect(h).not.toContain('<img');
+    });
+    it('Clear confirms, then sends once with the date and answers shown; the row says so', async () => {
+      const e = env({ post: (_p: string, b: any) => ({ results: b.items.map((i: any) => ({ id: i.id, kind: 'action', outcome: 'saved' })) }) });
+      Object.assign(e.fns._ikLk('mismatches'), { st: 'ready', resQ: '', res: { page: 1, pageSize: 25, total: 1, rows: [clash()] } });
+      e.fns._ikClearOpen(0);
+      expect(yr(e.calls.modals[0]!)).toContain('Everything else on the profile stays');
+      await e.fns._ikFixGo(); await e.fns._ikFixGo();
+      expect(e.calls.posts.flatMap((p) => p.b.items).map((i: any) => [i.type, i.payload, i.note])).toEqual([['consentClear', { personId: P(4), date: '07/10/2026', seen: '0123456789abcdef' }, null]]);
+      const f = e.fns._ik().fixes;
+      expect(Object.keys(f)).toEqual(['cr:' + P(4)]);
+      expect(e.fns._ikMisRow(clash(), 0, '', st)).toContain(' disabled');
+      f['cr:' + P(4)].status = 'sent';
+      const done = e.fns._ikMisRow(clash(), 0, '', st);
+      expect(done).toContain('Done: the assumed date is cleared.'); expect(done).not.toContain('_ikClearOpen(');
+    });
   });
   it('_ikLkGo posts one consentLookup and waits', async () => {
     const e = makeEnv({ post: (_p, b) => ({ results: b.items.map((i: any) => ({ id: i.id, kind: 'action', outcome: 'saved' })) }) });

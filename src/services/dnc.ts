@@ -72,7 +72,9 @@ export interface Dnc {
   /** Rev 34: the state of every linked student by Elvanto person (graduated ones too), and how many current students are not linked. No names. */
   linkedStates(): Promise<{ people: { personId: string; state: ContactState }[]; unlinked: { attended: number; other: number };
     /** Rev 35: Elvanto people with no YS student on purpose: a leader, or marked Not in YS on Matching. */
-    notLinked: { personId: string; why: 'leader' | 'notInYs' }[] }>;
+    notLinked: { personId: string; why: 'leader' | 'notInYs' }[];
+    /** Rev 37: Elvanto people held as do not contact ('contact' or 'all') who have no YS student: any kind, active or not (archived in Elvanto = not active). */
+    dncOnly: string[] }>;
   /** Rev 30: the matched roster row's category (active or not), null = none. */ category(studentId: string): Promise<string | null>;
 }
 export interface DncDeps {
@@ -154,7 +156,8 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
     async linkedStates() {
       const L = await load(), all = await rows(), un = [...L.byId.values()].filter((e) => !e.elvantoId), attended = un.filter((e) => e.attended).length;
       return { people: all.flatMap((r) => (r.studentId ? [{ personId: r.personId, state: entryOf(L, r.studentId).contact.state }] : [])), unlinked: { attended, other: un.length - attended },
-        notLinked: all.flatMap((r): { personId: string; why: 'leader' | 'notInYs' }[] => (r.studentId ? [] : r.match === 'ignored' ? [{ personId: r.personId, why: 'notInYs' }] : r.active && r.kind === 'leader' ? [{ personId: r.personId, why: 'leader' }] : [])) };
+        notLinked: all.flatMap((r): { personId: string; why: 'leader' | 'notInYs' }[] => (r.studentId ? [] : r.match === 'ignored' ? [{ personId: r.personId, why: 'notInYs' }] : r.active && r.kind === 'leader' ? [{ personId: r.personId, why: 'leader' }] : [])),
+        dncOnly: all.filter((r) => !r.studentId && isDnc(r.consent)).map((r) => r.personId) };
     },
     async category(studentId) { return entryOf(await load(), studentId).category; },
     async ids() { return new Set((await load()).dncIds); },

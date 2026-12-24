@@ -29,7 +29,7 @@ describe('migration 0060 (rev 28)', () => {
   });
   it('widens the outbox type check to every contract type, consentChoice included', () => {
     const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
-    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(ACTION_TYPES.filter((t) => t !== 'phoneEdit' && t !== 'rosterRefresh' && t !== 'profileSet').sort()); // 0064 (rev 29) adds phoneEdit, 0078 (rev 36) the other two
+    expect([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual(ACTION_TYPES.filter((t) => t !== 'phoneEdit' && t !== 'rosterRefresh' && t !== 'profileSet' && t !== 'consentClear').sort()); // 0064 (rev 29) adds phoneEdit, 0078 (rev 36) the next two, 0079 (rev 37) consentClear
     expect(check).toContain("'consentChoice'");
   });
 });

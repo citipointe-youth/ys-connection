@@ -1,0 +1,15 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ACTION_TYPES } from '../core/link-contract';
+
+const sql = readFileSync(join(__dirname, '..', '..', 'supabase', 'migrations', '0079_consent_clear.sql'), 'utf8');
+
+describe('migration 0079 (consentClear)', () => {
+  it('the type check lists exactly ACTION_TYPES', () => {
+    const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
+    expect(at).toBeGreaterThan(-1);
+    expect(new Set([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]))).toEqual(new Set(ACTION_TYPES));
+  });
+  it('is additive', () => expect(sql).not.toMatch(/drop table|drop column/i));
+});

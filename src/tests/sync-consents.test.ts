@@ -22,7 +22,15 @@ describe('dnc.linkedStates', () => {
       students: { findAll: async () => [stu('s1', 'A'), stu('s2', 'B'), stu('s3', 'C'), stu('s4', 'D'), stu('s5', 'E', { prevGrpAttended: 1 }), stu('s6', 'F')] } as never });
     const r = await dnc.linkedStates();
     expect(r).toEqual({ people: [{ personId: 'p1', state: 'ok' }, { personId: 'p2', state: 'assumed' }, { personId: 'p3', state: 'dnc' }, { personId: 'p4', state: 'unmarked' }, { personId: 'p6', state: 'dnc' }, { personId: 'p10', state: 'unmarked' }],
-      unlinked: { attended: 1, other: 0 }, notLinked: [{ personId: 'p7', why: 'leader' }, { personId: 'p9', why: 'notInYs' }] }); // p6: graduated, still linked; p5: Unmatched, so no reason
+      unlinked: { attended: 1, other: 0 }, notLinked: [{ personId: 'p7', why: 'leader' }, { personId: 'p9', why: 'notInYs' }], dncOnly: [] }); // p6: graduated, still linked; p5: Unmatched, so no reason
+  });
+  it('rev 37 dncOnly: every do not contact roster person with no YS student, by id only; the other lists do not change', async () => {
+    const roster = [row('d1', null, { consent: 'contact' }), row('d2', null, { consent: 'all' }), row('d3', null, { consent: 'all', active: false }), row('d4', null, { consent: 'contact', match: 'ignored' }),
+      row('d5', null, { consent: 'contact', match: 'ambiguous' }), row('d6', null, { consent: 'all', kind: 'leader' }), row('n1', null, { consent: 'ok' }), row('n2', null), row('n3', 's1', { consent: 'all' })];
+    const r = await makeDnc({ link: { roster: async () => roster } as never, students: { findAll: async () => [stu('s1', 'A')] } as never }).linkedStates();
+    expect(r.dncOnly).toEqual(['d1', 'd2', 'd3', 'd4', 'd5', 'd6']);
+    expect(r.people).toEqual([{ personId: 'n3', state: 'dnc' }]);
+    expect(r.notLinked).toEqual([{ personId: 'd4', why: 'notInYs' }, { personId: 'd6', why: 'leader' }]);
   });
 });
 
@@ -48,7 +56,8 @@ describe('POST /sync/consents', () => {
     expect(r.status).toBe(200);
     const b = await r.json() as { people: object[]; unlinked: { attended: number; other: number } };
     expect(ConsentsResponse.safeParse(b).success).toBe(true);
-    expect(Object.keys(b).sort()).toEqual(['notLinked', 'people', 'unlinked']);
+    expect(Object.keys(b).sort()).toEqual(['dncOnly', 'notLinked', 'people', 'unlinked']); // dncOnly always, even empty: a missing one means "not read"
+    expect((b as { dncOnly?: unknown }).dncOnly).toEqual([]);
     for (const p of b.people) expect(Object.keys(p).sort()).toEqual(['personId', 'state']);
   });
 });

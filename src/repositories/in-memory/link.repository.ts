@@ -118,7 +118,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     // X19: an intake row's note goes once it is final; the row itself after 14 days.
     for (const [id, { row }] of this.outbox) {
       if (row.type === 'phoneEdit' && row.status !== 'pending' && row.status !== 'claimed') row.note = null; // L2 T20a: the wipe backstop
-      if (!INTAKE.includes(row.type) || row.status === 'pending' || row.status === 'claimed') continue;
+      if (!(INTAKE.includes(row.type) || row.type === 'consentClear') || row.status === 'pending' || row.status === 'claimed') continue;
       row.note = null;
       if (row.status !== 'unclear' && Date.parse(row.createdAt) < now - 14 * DAY) this.outbox.delete(id);
     }

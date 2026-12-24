@@ -71,6 +71,18 @@ describe('families', () => {
     expect(M.fams.some((f: any) => f.title === 'Kim Other' && f.kids[0].flow)).toBe(true);
     expect(M.loose).toEqual([1]);
   });
+  it('rev 37: a clash row is its own row, never "differs" on the family (its form matches)', () => {
+    const M = F._hubModel({ ...src, mis: [{ personId: P(2), diffs: [], bothDates: true }] }, CUT('2026-10-23') - 1, CUT, {}, {});
+    expect(M.loose).toEqual([0]);
+    expect(M.fams.flatMap((f: any) => f.kids).every((c: any) => !c.mis)).toBe(true);
+  });
+  it('rev 37: a declined person\'s clash row still shows (their profile is wrong either way); an ordinary mismatch stays hidden', () => {
+    const lists = { 'intake|2026-10-16': { date: '2026-10-16', rows: [irow({ n: 1, title: 'Jo Sample', personId: P(1), declined: true })] } };
+    const loose = (m: any) => F._hubModel({ lists, flows: [], mis: [{ personId: P(1), ...m }] }, 0, CUT, {}, {}).loose;
+    expect(loose({ diffs: [], bothDates: true })).toEqual([0]);
+    expect(loose({ diffs: [], notReceived: '07/10/2026' })).toEqual([0]);
+    expect(loose({ diffs: ['opt-outs'] })).toEqual([]);
+  });
 });
 
 describe('next step', () => {
@@ -115,6 +127,12 @@ describe('landing', () => {
     expect(h).toContain('Needs action (4)');
     expect(h).toContain('Form in (1)');
     expect(h).toContain('Done (0)');
+  });
+  it('rev 37: a clash has no week of its own, so it shows in every week view; an ordinary old mismatch does not', () => {
+    const F2 = env({ ...I, hubWk: 'cur' }), rows = [{ personId: P(77), submitted: '2026-01-02', diffs: [], bothDates: true }, { personId: P(78), submitted: '2026-01-02', diffs: ['opt-outs'] }];
+    F2._hubSnapApply({ live: true, kinds: { mismatches: { rows, total: 2, takenAt: 't' }, forms: null } });
+    const h = F2._hubBodyHtml();
+    expect(h).toContain('<div class="mis">0</div>'); expect(h).not.toContain('<div class="mis">1</div>');
   });
   it('Needs action is a collapsed details by default (count in the summary), open when remembered', () => {
     const F2 = env(I);

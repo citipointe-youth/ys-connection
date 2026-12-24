@@ -7,10 +7,10 @@ const sql = readFileSync(join(__dirname, '..', '..', 'supabase', 'migrations', '
 
 describe('migration 0078 (hub round)', () => {
   it('adds steps_left and parent_id', () => { expect(sql).toMatch(/steps_left boolean/); expect(sql).toMatch(/parent_id text/); });
-  it('the type check lists exactly ACTION_TYPES', () => {
+  it('the type check lists ACTION_TYPES as of rev 36 (0079 adds consentClear)', () => {
     const at = sql.indexOf('add constraint link_outbox_type_check'), check = sql.slice(at, sql.indexOf('));', at) + 2);
     expect(at).toBeGreaterThan(-1);
-    expect(new Set([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]))).toEqual(new Set(ACTION_TYPES));
+    expect(new Set([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]))).toEqual(new Set(ACTION_TYPES.filter((t) => t !== 'consentClear')));
   });
   it('is additive', () => expect(sql).not.toMatch(/drop table|drop column/i));
 });
