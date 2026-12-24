@@ -6,7 +6,7 @@ import { DECLINED_REFUSAL } from '../services/link-intake.service';
 
 const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^const HUB_INACT = [\s\S]*?^};$/m)![0];
-const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
+const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
   '_hubRows', '_hubM', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs',
   '_hubDeclBtn', '_hubDeclAsk', '_hubDeclAlsoGo', '_hubDeclForm', '_hubPersonRows', '_hubDeclAll', '_hubUndoAll', '_hubMarkRow', '_hubSaveTag', '_hubLoad', '_ikSaveAllGo', '_ikClDecl',
