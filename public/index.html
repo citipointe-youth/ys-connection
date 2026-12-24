@@ -1197,6 +1197,7 @@ button.rc-go{padding:0;text-align:left}
 .tn-grp>summary{display:flex;justify-content:space-between;gap:var(--s2);align-items:center;cursor:pointer;font-weight:600}
 .tn-row{display:flex;gap:var(--s2);padding:var(--s1) 0 var(--s1) var(--s3);font-size:var(--f-13)}
 .tn-row>.lk-d{margin:0;color:var(--ink-3)}
+a.tn-row{color:inherit;text-decoration:none}
 /* L6 END */
 /* L5 START (shared: door grid, keyboard door strip, new-person hero and Let go bar) */
 .lk-door{display:block}
@@ -8819,7 +8820,12 @@ async function _busUnmatchedLoad() {
 }
 function _unmPaint() {
   const el = document.getElementById('bus-unm'); if (!el || !_aw.unm) return;
-  el.innerHTML = _aw.unm.length ? _aw.unm.map((u) => `<div class="tn-row">${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}</div>`).join('') : '<p class="lk-sub">None now.</p>';
+  // Item 4 (25 Dec 2026): the row opens the form in Elvanto (the console builds the same address).
+  const base = String((((S.settings || {}).ministryConfig || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
+  const txt = (u) => `${esc(u.name)} · ${esc(fmtDay(u.submittedAt))}`;
+  el.innerHTML = _aw.unm.length ? _aw.unm.map((u) => u.submissionId && /^https:\/\//i.test(base)
+    ? `<a class="tn-row" href="${esc(base + '/admin/forms/form_submission/?id=' + encodeURIComponent(u.submissionId))}" target="_blank" rel="noopener">${txt(u)} ›</a>`
+    : `<div class="tn-row">${txt(u)}</div>`).join('') : '<p class="lk-sub">None now.</p>';
 }
 // Tonight: #tonight is the oversight page (More > Tonight); the admin gets four rows in Is it working? from _aw.tn.
 async function _tonightLoad() {
