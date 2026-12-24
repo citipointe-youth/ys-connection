@@ -149,8 +149,8 @@ describe('Parents to text (25 Dec 2026): on Parent Consent step 1 with no family
   const PF = 'Youth - Parent Consent 2026', PAR = P(301);
   const step1 = (o: any = {}) => ({ rowId: P(401), flowId: 'pf', stepId: 'p1', stepOrder: 1, flowName: PF, stepName: '1. Text', personId: PAR, name: 'Sample, Codeman', due: '2026-12-11', dnc: false, ...o });
   const irowP = (o: any = {}) => ({ key: P(102), status: 'ready', title: 'Bo Sample', reason: '', outcome: '', hasText: false, personId: P(2), family: null, parentId: null, actions: [], ...o });
-  const body = (o: { flows: any; rows?: any[]; wk?: string; on?: boolean; failed?: string[]; base?: string; bulk?: any; open?: any }) => {
-    const I2 = { hub: { lists: { 'intake|2026-12-11': { date: '2026-12-11', rows: o.rows || [] } }, flows: o.flows, bulk: o.bulk }, fixes: {}, hubQ: '', hubWk: o.wk || 'cur', hubFailed: o.failed || [], hubOpen: o.open || {} };
+  const body = (o: { flows: any; rows?: any[]; wk?: string; on?: boolean; failed?: string[]; base?: string; bulk?: any; open?: any; noList?: boolean }) => {
+    const I2 = { hub: { lists: o.noList ? {} : { 'intake|2026-12-11': { date: '2026-12-11', rows: o.rows || [] } }, flows: o.flows, bulk: o.bulk }, fixes: {}, hubQ: '', hubWk: o.wk || 'cur', hubFailed: o.failed || [], hubOpen: o.open || {} };
     const st = { settings: { ministryConfig: { elvanto: { baseUrl: o.base ?? 'https://your-org.elvanto.com.au/', peopleFlowPrefix: 'Youth - New People 2026', consentFlowPrefix: PF } } } };
     const F2 = loadFns([...LANDING_NAMES, '_lkFlowKind', '_lkFirstStep'],
       `${STAGES}\nvar S = ${JSON.stringify(st)}; const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = ${JSON.stringify(I2)}; const _ik = () => __I; const _ikSt = () => ({});
@@ -189,6 +189,11 @@ describe('Parents to text (25 Dec 2026): on Parent Consent step 1 with no family
     expect(fold(body({ flows: null }))).toBe('');
     expect(fold(body({ flows: [step1()], on: false }))).toBe('');
     expect(fold(body({ flows: [step1()], failed: ['intake|2026-12-04'] }))).toBe('');
+  });
+  it('no fold while the parents on the lists are not known: no intake list here (console off or old), or an open row from before 0078', () => {
+    expect(fold(body({ flows: [step1()], noList: true }))).toBe('');
+    expect(fold(body({ flows: [step1()], rows: [irowP({ stepsLeft: null })] }))).toBe('');
+    expect(fold(body({ flows: [step1()], rows: [irowP({ stepsLeft: null, status: 'done' })] }))).toContain('(1)');
   });
   it('the name is escaped; no link without an https address', () => {
     const f = fold(body({ flows: [step1({ name: '<b>Sample</b>' })], base: 'javascript:x' }));

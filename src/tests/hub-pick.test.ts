@@ -106,6 +106,28 @@ describe('stepsLeft: one rule for Save all / Text all (25 Dec 2026)', () => {
   });
 });
 
+describe('Text all counts a parent once (two week lists)', () => {
+  const D3 = '2099-01-01';
+  const r = (key: string, o: Partial<HubRow> = {}) => row(key, 'Sample, ' + key, { hasText: true, stepsLeft: false, parentId: 'par', ...o });
+  const two = (a: Partial<HubRow>, b: Partial<HubRow> = {}, stale = false) => ({ [`intake|${D2}`]: list(D2, [r('r1', a)]), [`intake|${D3}`]: { ...list(D3, [r('r2', b)]), stale } });
+  const texted = (status: string, resultAt: string | null) => ({ ...act('intakeText', status), resultAt } as IntakeActionView);
+  it('the newest list that is not over 2 hours old gives the row, so nobody is left behind a stale one', () => {
+    expect(keys(two({}), 'text')).toEqual(['r2']);
+    expect(keys(two({}, {}, true), 'text')).toEqual(['r1']);
+    expect(keys(two({ parentId: 'other' }), 'text')).toEqual(['r1', 'r2']);
+    expect(keys(two({ parentId: null }, { parentId: null }), 'text')).toEqual(['r1', 'r2']); // not known: the pick goes by the step key
+  });
+  it.each(['pending', 'claimed', 'unclear'])('a %s text on the other week stops it', (st) => {
+    expect(keys(two({ actions: [texted(st, null)] }), 'text')).toEqual([]);
+  });
+  it('a sent one stops it until this list is read again: a text still to do after that is a new step', () => {
+    const at = Date.parse(list(D3, []).takenAt!);
+    expect(keys(two({ actions: [texted('sent', new Date(at + 1000).toISOString())] }), 'text')).toEqual([]);
+    expect(keys(two({ actions: [texted('sent', new Date(at - 1000).toISOString())] }), 'text')).toEqual(['r2']);
+    expect(keys(two({ actions: [texted('refused', null)] }), 'text')).toEqual(['r2']);
+  });
+});
+
 describe('needALook', () => {
   it('counts held and unclear intake rows of the date, not waiting, declined, DNC, done or ready', () => {
     const lists = { [`intake|${D2}`]: list(D2, [

@@ -398,7 +398,7 @@ describe('/link/batch intake items', () => {
       act('intakeText', { date: DATE, row: SUB_S, key: text })])).results;
     expect(res.map((r) => r.outcome)).toEqual(['saved', 'saved', 'saved', 'saved']);
     const rows = await h.link.listActions({ types: [...INTAKE_TYPES] });
-    expect(rows.map((r) => r.dedupeKey).sort()).toEqual([`cs:${DATE}:${P_STU}`, `ia:${DATE}:${SUB_S}`, `is:${DATE}:${SUB_S}`, `it:${DATE}:${SUB_S}`]);
+    expect(rows.map((r) => r.dedupeKey).sort()).toEqual([`cs:${DATE}:${P_STU}`, `ia:${DATE}:${SUB_S}`, `is:${DATE}:${SUB_S}`, `it:${text}`]);
     expect(rows.every((r) => r.serviceDate === DATE && r.personId === null)).toBe(true);
     expect(h.link._peekNote(res[0]!.id)).toBe(NOTE);
     expect(dedupeKey('intakeAnswer', answerP())).toBe(`ia:${DATE}:${SUB_S}`);
@@ -1101,7 +1101,7 @@ describe('parent texts: stepsLeft, one text per parent, do not contact', () => {
   });
   it('one parent on two week lists: one item, the other named as skipped; after it is queued or sent, none', async () => {
     const h = await setup({ push: false });
-    await pushRows(h, OLD, [mk({ key: K1, student: KID, parent: PAR })]);
+    await pushRows(h, OLD, [mk({ key: K1, student: KID })]); // no parent profile on this one: only the step key says it is the same parent
     await pushRows(h, DATE, [mk({ key: K2, title: 'Sample, Dummyton', student: SIB, parent: PAR })]);
     const p = await h.intake.pick('text');
     expect([p.items.length, p.skipped]).toEqual([1, [{ title: 'Sample, Dummyton', why: 'same parent, one text only' }]]);
@@ -1116,6 +1116,16 @@ describe('parent texts: stepsLeft, one text per parent, do not contact', () => {
     expect((await h.intake.pick('text')).items).toEqual([]);
     // the single button on the other week's row: the same parent, so nothing new is queued
     expect(await one(h, textOf(K2))).toMatchObject({ outcome: 'duplicate', existingId: r.id });
+    // and on the texted row itself, from a phone whose list still shows the button
+    expect(await one(h, textOf(K1, OLD), actor(u(7), 'admin'))).toMatchObject({ outcome: 'duplicate', existingId: r.id });
+    expect(await h.link.listActions({ types: ['intakeText'] })).toHaveLength(1);
+  });
+  it('two taps at the same moment on two week lists: one text is queued', async () => {
+    const h = await setup({ push: false });
+    await pushRows(h, OLD, [mk({ key: K1, parent: PAR })]);
+    await pushRows(h, DATE, [mk({ key: K2, parent: PAR })]);
+    const r = await Promise.all([one(h, textOf(K1, OLD)), one(h, textOf(K2), actor(u(7), 'admin'))]);
+    expect(r.map((x) => x.outcome).sort()).toEqual(['duplicate', 'saved']);
     expect(await h.link.listActions({ types: ['intakeText'] })).toHaveLength(1);
   });
   it('the same text from two logins: the second is a duplicate; the same while the first is unclear', async () => {

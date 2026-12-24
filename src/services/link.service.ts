@@ -889,8 +889,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (it.type === 'intakeText') { // 25 Dec 2026: never the parent of a do-not-contact student, and one text per parent. A failed read refuses.
         const rows = await c.intakeRows(), row = rows.find((r) => r.date === p.date && r.key === p.row);
         if (!row || textDnc(row, rows, dncTest(roster))) throw new LinkTextDnc();
-        const twin = (await liveTexts(d.link)).find((a) => a.payload.key === p.key && (a.payload.date !== p.date || a.payload.row !== p.row));
-        if (twin) return dup(twin); // the same parent on another week's list
+        const twin = (await liveTexts(d.link)).find((a) => a.payload.key === p.key);
+        if (twin) return dup(twin); // the same parent, on this row or another week's list; a sent one too (the dedupe key holds the open ones)
       }
       serviceDate = p.date as string;
     } else if (it.type === 'consentLookup' || it.type === 'doorSearch') { // rev 6 (R2 b/c), rev 20: a read request; ref is its own id (one dedupe key per request)

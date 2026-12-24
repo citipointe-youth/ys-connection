@@ -17826,8 +17826,10 @@ function _hubSetWk(v) { const I = _ik(); if (!I.hubAsk && _hubWk() === I.hubAskW
 function _hubLoneParents() {
   const I = _ik(), h = I.hub || {}, all = (h.flows || []).filter((r) => r.personId && !r.dnc && _lkFlowKind(r) === 'parent');
   if (!all.length || !_ikModuleOn() || (I.hubFailed || []).some((k) => k.startsWith('intake|'))) return '';
-  const f = _lkFirstStep('parent'), known = new Set();
-  for (const [k, l] of Object.entries(h.lists || {})) if (k.startsWith('intake|')) for (const r of (l && l.rows) || []) if (r.parentId) known.add(r.parentId);
+  const f = _lkFirstStep('parent'), known = new Set(), ls = Object.entries(h.lists || {}).filter(([k, l]) => k.startsWith('intake|') && l);
+  // Parents not known yet (no list: the console is off or old; an open row from before 0078, read again within days): say nothing.
+  if (!f || !ls.length || ls.some(([, l]) => (l.rows || []).some((r) => r.stepsLeft === null && r.status !== 'done' && !r.declined))) return '';
+  for (const [, l] of ls) for (const r of l.rows || []) if (r.parentId) known.add(r.parentId);
   const rows = all.filter((r) => r.flowId === f.flowId && r.stepId === f.stepId && !known.has(r.personId));
   if (!rows.length) return '';
   const base = String((((S.settings && S.settings.ministryConfig) || {}).elvanto || {}).baseUrl || '').trim().replace(/\/+$/, '');
