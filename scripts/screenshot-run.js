@@ -1,6 +1,7 @@
 // Screenshot run + layout lint (layout round, Dec 2026; cut down from the camp app's). One memory-mode instance of THIS
 // worktree (port 4296), admin login (--login=admin|qo|quad; quad = the shared Junior Girls login and its PIN screens only), widths 390,430 (--widths=390,430,820,1280).
 // node scripts/screenshot-run.js [outDir] [--only=screen[,screen]:width] [--login=admin|qo|quad] [--widths=a,b]   (default outDir C:/Users/ThomasPC/wt/ys-layout-shots/after/)
+// --hub: the rev 36 hub round's scenes and seed instead (screenshot-hub.js), admin only.
 // Files: <screen>-<width>.png, index.json, layout-lint.json. The server is stopped by PID at the end / on error.
 // Hard data is fictional (Sample, Dummyton, Codeman), memory mode only, added through the API after login.
 process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || 'C:/Users/ThomasPC/AppData/Local/ms-playwright';
@@ -52,6 +53,7 @@ async function call(p, method, body, tok) {
 // on one student, and the "assumed" consent line through a roster push (notReceivedOn set, no flag). Names start "Aa" to sort first.
 async function seed() {
   const tok = (await call('/auth/login', 'POST', { email: 'admin', password: PW })).token;
+  if (HUB) return HUB.seed(tok);
   const st = await call('/settings', 'GET', null, tok);
   const mc = (st && st.ministryConfig) || {};
   // newYouthForms needs Elvanto forms set up, so New person stays off; Check-in follows it (missing = newYouthForms).
@@ -315,6 +317,7 @@ const PIN_SCREENS = [
   ['pin-back', async (p) => { await p.goBack(); await p.waitForTimeout(800); if (await p.evaluate(() => S.page) !== 'home') throw new Error('Back after Exit should be Home'); await ev(p, "go('leaders')"); }],
   ['pin-locked', async (p) => { await tapText(p, 'Quad leader login'); for (let i = 0; i < 5; i++) await tryPin(p, '1999'); }],
 ];
+const HUB = args.includes('--hub') ? require('./screenshot-hub')({ call, B, SYNC, ev }) : null;
 async function newPage(browser, w) {
   const touch = w <= 1024; // 1280 is the PC: mouse, no touch emulation
   const ctx = await browser.newContext({ viewport: { width: w, height: WIDTHS[w] }, deviceScaleFactor: 2, isMobile: touch, hasTouch: touch });
@@ -352,7 +355,7 @@ async function runWidth(browser, w, which) {
   const { ctx, page } = await newPage(browser, w);
   try {
     await login(page);
-    for (const [screen, fn] of LOGIN === 'quad' ? PIN_SCREENS : SCREENS) {
+    for (const [screen, fn] of HUB ? HUB.screens : LOGIN === 'quad' ? PIN_SCREENS : SCREENS) {
       if ((which && !which.includes(screen)) || (LOGIN === 'qo' && QO_SKIP.test(screen))) continue;
       await wrap(`${screen}/${w}`, async () => {
         // Y42: close the last sheet and drop any unsaved Youth Setup draft, or "Discard changes?" covers the later pictures.
@@ -376,7 +379,7 @@ async function runWidth(browser, w, which) {
     for (const w of (oWidth ? [Number(oWidth)] : WIDTH_LIST)) {
       if (!WIDTHS[w]) throw new Error('unknown width ' + w);
       await wrap(`width ${w}`, () => runWidth(browser, w, oScreens ? oScreens.split(',') : null));
-      if (LOGIN !== 'quad' && (!oScreens || oScreens.split(',').includes('night-home'))) await wrap(`night/${w}`, () => runNight(browser, w));
+      if (!HUB && LOGIN !== 'quad' && (!oScreens || oScreens.split(',').includes('night-home'))) await wrap(`night/${w}`, () => runNight(browser, w));
     }
   } finally {
     if (browser) await browser.close().catch(() => {});
