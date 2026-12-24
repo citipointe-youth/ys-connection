@@ -446,6 +446,7 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
       it('rev 37: a settled consentClear (its payload says which consent answers were seen) goes after 14 days; an unclear one waits', async () => {
         const mk = () => { const personId = randomUUID(); return repo.insertAction(newRow({ type: 'consentClear', personId, payload: { personId, date: '07/10/2026', seen: '0123456789abcdef' } })); };
         const u = await mk(), s = await mk(), fresh = await mk(), args = claimArgs();
+        args.console.capabilities = { ...args.console.capabilities, consentClear: 'live' };
         await repo.claim(args);
         await repo.applyResults(args.console.consoleId, [{ id: u.id, outcome: 'unclear', sentLogKey: 'k-u' }, { id: s.id, outcome: 'sent', sentLogKey: 'k-s' }, { id: fresh.id, outcome: 'sent', sentLogKey: 'k-f' }], new Date());
         for (const id of [u.id, s.id]) await h.backdate('link_outbox', id, 'created_at', ago(15 * DAY));

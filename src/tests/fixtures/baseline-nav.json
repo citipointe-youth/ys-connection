@@ -645,6 +645,7 @@
      "console-backup-late": "now",
      "console-cannot-read": "later",
      "console-digest-failed": "later",
+     "console-forms-short": "now",
      "console-friday-failed": "now",
      "console-friday-missing": "now",
      "console-lists-stale": "now",
