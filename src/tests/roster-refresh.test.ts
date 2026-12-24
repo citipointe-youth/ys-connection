@@ -168,6 +168,15 @@ describe("rev 36 Matching refresh: the console's answer", () => {
     expect(await h.person(P1)).toMatchObject({ match: 'auto', studentId: u(202) });
     expect(await create()).toBe(true);
   });
+  it('no phone number reaches the Matching reply', async () => {
+    const h = await setup({ roster: [row(P1, { consent: 'all' })] });
+    await h.student(u(203), 'Kit', 'Sample1', { mobile: '0400 111 222', parentPhone: '0400 333 444' });
+    const id = await h.claimed([P1]);
+    await h.push(id, [row(P1, { consent: 'all' })]);
+    const reply = JSON.stringify(await h.svc.rosterForMatching(ADMIN, {}));
+    expect(reply).toContain('Kit Sample1'); // the candidate is there
+    expect(reply).not.toMatch(/0400|mobile|phone/i);
+  });
   it('a lease lost to another console is not asked about as unclear; its own ids still read it', async () => {
     const h = await setup();
     const id = await h.claimed([P1]);
