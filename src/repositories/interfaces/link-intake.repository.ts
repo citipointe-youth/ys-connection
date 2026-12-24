@@ -37,8 +37,9 @@ export interface ILinkIntakeRepository {
   /** L2 (CH-X2, design 3.2): YS owns `declined`. A key already held keeps YS's value, and a pushed `declined: true` can only turn it on
    *  (not while an undo for that key is open, `opts.undoOpen`); a key YS never held for that date is seeded from the push. */
   /** Rev 36: `keepOpen` = an empty push is not proof: while the week has rows not done and not declined it stays as it is (takenAt too), and only an
-   *  ask that read answers is cleared. `kept` = how many such rows. */
-  replace(mode: IntakeMode, meta: IntakePushMeta, rows: IntakeRowWrite[], opts?: { undoOpen?: Set<string>; keepOpen?: boolean }): Promise<{ applied: boolean; rows: number; kept?: number }>;
+   *  ask that read answers is cleared. `kept` = how many such rows.
+   *  `keepMost` = the same for a push without 3 or more of the week's rows and under half its size (`kept` = the rows it lacks). */
+  replace(mode: IntakeMode, meta: IntakePushMeta, rows: IntakeRowWrite[], opts?: { undoOpen?: Set<string>; keepOpen?: boolean; keepMost?: boolean }): Promise<{ applied: boolean; rows: number; kept?: number }>;
   /** L2: an accepted Decline / Undo (intakeMark of mode intake|consent). false = no such row. */
   setDeclined(mode: IntakeMode, date: string, key: string, declined: boolean): Promise<boolean>;
   dates(mode?: IntakeMode): Promise<IntakeDateRow[]>;
