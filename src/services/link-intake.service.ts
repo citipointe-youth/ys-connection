@@ -488,9 +488,10 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       }
       const undoOpen = new Set([...newest].filter(([, m]) => m === 'undo').map(([k]) => k));
       // Rev 36: an empty push clears a week with unfinished rows only when the console proved its form lists (listsOk), or the consent week is not over yet.
+      // listsOk false (a console's first day of counting its forms): the same when the push lost most of the week's rows. An older console never says it.
       const sv = settings.ministryConfig.structure ?? MINISTRY_CONFIG_DEFAULTS.structure;
       const early = mode === 'consent' && clock().getTime() < instantOf(req.date, sv.consentCutoff, sv.timeZone);
-      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen, keepOpen: !req.listsOk && !early });
+      const res = await d.intake.replace(mode, { date: req.date, takenAt: req.takenAt, consoleId: req.consoleId, cut: req.cut, inputs }, rows, { undoOpen, keepOpen: !req.listsOk && !early, keepMost: req.listsOk === false && !early });
       cache.clear(); // I-1 fix 4: a push is new data
       if (res.kept) await d.errorLog?.record({ category: 'link', code: 'push-empty-week', route: kind, role: 'console', count: res.kept });
       return res.applied ? { applied: true, rows: res.rows } : { applied: false };

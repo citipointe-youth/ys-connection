@@ -16506,6 +16506,7 @@ const IK_HOLD = {
   'Parent category unknown': "Couldn't read the parent's category, so the console can't tell if they need Affiliate. Check it in Elvanto.",
   'Notes unreadable': "Couldn't read the parent's notes, so the console can't tell if the note is already there. Press Refresh.",
   'Parent mobile needs fixing': "The parent's mobile in Elvanto isn't a valid 04 number, so the consent text can't be sent. Fix it on their profile.",
+  "Parent text held: couldn't check a brother or sister. Check in Elvanto": "This parent's other child is archived, Inactive or unreadable, so the console can't tell if they are do not contact. Everything else is saved. Check them in Elvanto: if contact is fine, complete the parent's Parent Consent step 1 there (it sends the text). If not, Decline this family.",
   'Not in consent step 1 yet': "The parent isn't in Parent Consent step 1 yet. Check it in Elvanto.",
   'Waiting for parent form': "No parent form yet. Save adds the student to Elvanto now; the parent is added when their form comes in. If it's in under another name, choose it under Parent form below.",
   'Siblings share one parent form': 'More than one student matches this parent form. If they are siblings, press Same family; if not, choose the right parent form below.',
@@ -16573,7 +16574,7 @@ function _ikHoldLines(d) { return _ikHoldRows(d).map((r) => r.text); }
 // no matching link = nothing drawn. Profile holds: the profile of the hold's role (no role: both). Form holds: the first form link that exists.
 function _ikHoldLinks(h, d) {
   const t = String((h && h.text) || ''), ls = ((d && d.links) || []).filter((l) => Array.isArray(l) && /^https:\/\//.test(String(l[1] || '')));
-  const labs = ['Parent mobile needs fixing', 'Saved before, not in Elvanto now', 'Profile archived'].includes(t) ? (h.role === 'parent' ? ['Parent profile'] : h.role === 'student' ? ['Student profile'] : ['Student profile', 'Parent profile'])
+  const labs = ["Parent text held: couldn't check a brother or sister. Check in Elvanto", 'Parent mobile needs fixing', 'Saved before, not in Elvanto now', 'Profile archived'].includes(t) ? (h.role === 'parent' ? ['Parent profile'] : h.role === 'student' ? ['Student profile'] : ['Student profile', 'Parent profile'])
     : t === 'Waiting for parent form' ? ['Parent form', 'Student form'] : t === 'Late consent form' ? ['Consent form'] : [];
   const hit = labs.map((lab) => ls.find((l) => String(l[0]).indexOf(lab) === 0)).filter(Boolean), out = /profile/.test(labs[0] || '') ? hit : hit.slice(0, 1);
   return out.length ? `<div class="lk-d">${out.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener" onclick="return _extOpen(event,this.href)">${esc(String(l[0]).split(' · ')[0])}</a>`).join(' · ')}</div>` : '';

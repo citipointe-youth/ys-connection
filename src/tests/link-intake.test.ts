@@ -1080,6 +1080,17 @@ describe('an emptied week', () => {
     expect(await b.sync.push('intakePlan', empty())).toEqual({ applied: true, rows: 0 });
     expect(await b.intakeRepo.rows('intake', DATE)).toEqual([]);
   });
+  it('listsOk false (not proved yet): a push without most of the week is refused too; proved, an older console, or a few rows fewer is taken', async () => {
+    const go = async (o: Record<string, unknown>, held: number) => {
+      const h = await setup({ push: false });
+      await put(h, 'intake', DATE, '2026-10-16T09:00:00.000Z', Array.from({ length: held }, (_, i) => wr(u(i + 1), i ? 'done' : 'ready')));
+      const r = await h.sync.push('intakePlan', { ...fx('push-intake.json'), takenAt: '2026-10-16T09:45:00.000Z', ...o });
+      return [r.applied, (await h.intakeRepo.rows('intake', DATE)).length];
+    };
+    expect(await go({ listsOk: false }, 25)).toEqual([false, 25]);
+    expect(await go({}, 25)).toEqual([true, 2]);
+    expect(await go({ listsOk: false }, 4)).toEqual([true, 2]);
+  });
   it('a consent week before its cut-off is exempt; after it, not', async () => {
     const h = await setup(), early = '2026-10-23';
     await put(h, 'consent', early, '2026-10-16T09:00:00.000Z', [wr(u(1), 'ready')]);
