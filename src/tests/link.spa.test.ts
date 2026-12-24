@@ -40,7 +40,7 @@ interface Env { storage: Map<string, string>; failStorage?: boolean; quota?: boo
 
 function makeEnv(e: Partial<Env> = {}) {
   const env: Env = { storage: e.storage ?? new Map(), ...e } as Env;
-  const calls = { posts: [] as any[], toasts: [] as string[], modals: [] as string[], closed: 0, asks: [] as string[], apps: [] as string[], gos: [] as string[] };
+  const calls = { posts: [] as any[], toasts: [] as string[], modals: [] as string[], closed: 0, asks: [] as string[], toastOpts: undefined as any, apps: [] as string[], gos: [] as string[] };
   const ls = {
     getItem: (k: string) => { if (env.failStorage) throw new Error('blocked'); return env.storage.has(k) ? env.storage.get(k)! : null; },
     setItem: (k: string, v: string) => { if (env.failStorage) throw new Error('blocked'); if (env.quota) throw new Error('QuotaExceededError'); env.storage.set(k, String(v)); },
@@ -63,7 +63,7 @@ function makeEnv(e: Partial<Env> = {}) {
     const setApp = (h) => __calls.apps.push(h);
     const go = (p) => __calls.gos.push(p);
     const shell = (h) => h;
-    const toast = (m) => __calls.toasts.push(m);
+    const toast = (m, o) => { __calls.toastOpts = o; return __calls.toasts.push(m); };
     const toastErr = toast; // L3 Y12: error paths call toastErr
     const modal = (h) => __calls.modals.push(h);
     // L3 Y19: a sheet opens with its title at once and fills when its data is in
@@ -2395,6 +2395,7 @@ describe('F4.2 admin page', () => {
     await h.fns._lkAdmCreate(`${P(450)}`);
     expect(h.calls.posts[0]).toMatchObject({ p: '/link/admin/create-students', b: { personIds: [P(450)] } });
     expect(h.calls.toasts.pop()).toBe('Created and linked 0 of 1. Not created: Make Me (same name twice in Elvanto).');
+    expect(h.calls.toastOpts).toEqual({ dur: 8000 }); // names and reasons need longer than the usual 2.5 s
     expect(h.fns._lkSkipText([], { sameNameTwice: 2 })).toBe('2 not created: same name twice in Elvanto.'); // an older app's reply names nobody
     const many = [1, 2, 3, 4, 5].map((i) => ({ personId: P(450), why: i < 3 ? 'candidate' : 'alreadyMade' }));
     expect(h.fns._lkSkipText(many, {})).toBe('Not created: Make Me (has a possible YS match), Make Me (has a possible YS match), Make Me (a YS student was already made for them) and 2 more.');
@@ -2431,6 +2432,7 @@ describe('F4.2 admin page', () => {
     expect(strip(out)).toContain('made for them before');
     expect(out).toContain(`_lkAdmMatch('${P(540)}','${P(541)}')`);
     expect(strip(out)).toContain('Their YS student is linked to someone else, or graduated.');
+    expect(strip(out)).not.toContain('Not a YS student yet.');
     expect(out).not.toContain('_lkAdmCreate');
   });
   it('round 2026-10-21 (L3 r4): a row with no gender or no grade says why there is no Create', () => {
