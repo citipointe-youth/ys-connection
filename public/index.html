@@ -1075,6 +1075,7 @@ button.npn-h{cursor:pointer}
 .lk-cf{gap:4px}.lk-cf .fc{font-size:12px;padding:6px 0;min-width:0} /* six chips fit a 375px phone */
 @media(pointer:coarse){.lk-ff .fc{min-height:44px}} /* impeccable 2026-10-24 #7: back to the I1 44px chip ruling (36px above won on order) */
 .lk-acts{display:flex;gap:8px;justify-content:flex-end}
+.ng-f{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}.ng-f .fs{width:auto;flex:none}.ng-f .lk-st{margin:0}
 .lk-late{color:#b91c1c;font-weight:700}
 .lk-dh{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:44px;font:inherit;text-align:left;cursor:pointer;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
 .lk-dt{flex:1;min-width:0;font-size:14px;font-weight:700}
@@ -13234,7 +13235,8 @@ function _ahRows(st, now) {
   return { rows, seen, h };
 }
 // Admin health round (10 Dec 2026): the state behind Is it working?. Loaders fill it, then _awPaint() redraws #aw.
-const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null };
+// ngL = the no-grade sheet's rows as opened (a saved row stays until it is reopened); ngE = the grade/gender saves, by 'id:field'.
+const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null, ngL: null, ngE: {} };
 // Y25: students in no grade or gender group, so in no list. A failed read leaves null (no line).
 async function _ngLoad() {
   try {
@@ -13245,9 +13247,47 @@ async function _ngLoad() {
   _awPaint();
 }
 function _ngPaint() {
-  const el = document.getElementById('aw-ng'); if (!el || !_aw.ng) return;
-  const chip = (t) => `<span class="chip c-neutral">${t}</span>`;
-  el.innerHTML = _aw.ng.map(s => `<div class="li"><div class="li-body">${esc(`${s.firstName} ${s.lastName}`.trim())}</div>${s.grade == null ? chip('No grade') : ''}${s.gender ? '' : chip('No gender')}</div>`).join('');
+  const el = document.getElementById('aw-ng'), xs = _aw.ngL || _aw.ng; if (!el || !xs) return;
+  el.innerHTML = xs.map(s => `<div class="li"><div class="li-body">${esc(`${s.firstName} ${s.lastName}`.trim())}</div>${s.grade == null ? _ngField('studentId', s.id, 'grade') : ''}${s.gender ? '' : _ngField('studentId', s.id, 'gender')}</div>`).join('');
+}
+// Rev 36: one missing grade or gender, set where it shows (this sheet, and Matching). kind = studentId | personId.
+function _ngLabel(field, v) { return field === 'grade' ? _gradeWord() + ' ' + v : v === 'male' ? 'Male' : 'Female'; }
+function _ngField(kind, id, field) {
+  const key = id + ':' + field, e = (_aw.ngE || {})[key] || {};
+  const vals = field === 'grade' ? _gradeList().map(String) : ['male', 'female'];
+  const opts = `<option value="">${field === 'grade' ? 'No grade' : 'No gender'}</option>`
+    + vals.map((v) => `<option value="${v}"${e.value === v ? ' selected' : ''}>${_ngLabel(field, v)}</option>`).join('');
+  const said = e.differs ? `Elvanto has ${esc(e.differs)}. <button type="button" class="btn btn-secondary btn-sm" onclick="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},${_icJs(e.value)},true)">Replace with ${_ngLabel(field, e.value)}</button> <button type="button" class="btn btn-secondary btn-sm" onclick="_ngKeep(${_icJs(key)})">Keep Elvanto's</button>` : esc(e.s || '');
+  return `<span class="ng-f"><select class="fs" aria-label="${field === 'grade' ? _gradeWord() : 'Gender'}"${e.busy ? ' disabled' : ''} onchange="_ngSet(${_icJs(kind)},${_icJs(id)},${_icJs(field)},this.value)">${opts}</select>${said ? `<span class="lk-st grey" role="status">${said}</span>` : ''}</span>`;
+}
+function _ngDraw() {
+  _ngPaint();
+  if (typeof LINK !== 'undefined' && LINK.adm) _lkAdmDraw('lk-adm-match', _lkAdmMatchHtml());
+}
+function _ngKeep(key) { _aw.ngE[key] = { s: "Kept Elvanto's." }; _ngDraw(); }
+// Saves on change: the YS student first (the server does it), then the Elvanto profile. replace = over the value Elvanto named.
+async function _ngSet(kind, id, field, value, replace) {
+  const key = id + ':' + field, E = _aw.ngE, was = E[key] || {};
+  if (!value || was.busy) return;
+  const seen = replace ? was.differs : null, e = E[key] = { value, s: 'Saving', busy: true };
+  const done = (s, o) => { Object.assign(e, { s, busy: false }, o); _ngDraw(); };
+  _ngDraw();
+  let r;
+  try { r = await API.post('/link/admin/profile', { [kind]: id, field, value, ...(seen ? { seen } : {}) }); }
+  catch (x) { return done(x.message || 'Could not save.'); }
+  const ys = r.ys ? 'Saved in YS. ' : '';
+  if (r.ys) { Cache.del('/students'); _ngLoad(); }
+  if (r.elvanto !== 'queued') return done(ys + { notLinked: 'Not linked to Elvanto, so not sent.', off: 'The Elvanto link is off, so not sent.', needsUpdate: 'Not sent: the church PC needs an update.' }[r.elvanto]);
+  e.s = ys + 'Sending to Elvanto.'; _ngDraw();
+  const a = await _lkActPoll(r.id, () => _aw.ngE === E && E[key] === e, () => {});
+  if (!a) { e.busy = false; return _ngDraw(); }
+  if (a.status === 'sent') done(r.ys ? 'Saved in YS and Elvanto.' : 'Saved in Elvanto.');
+  else if (a.status === 'refused' && a.reason === 'value-differs') done('', { differs: a.detail || 'another value' });
+  else if (a.status === 'refused') done(ys + 'Not saved in Elvanto: ' + (a.detail || 'try again.'));
+  else done(a.status === 'unclear' ? 'Not sure it saved in Elvanto. Check it there.' : '');
+  // The church PC read the profile back: show what Elvanto holds now.
+  Cache.del('/students'); _ngLoad();
+  if (typeof LINK !== 'undefined' && LINK.adm) await _lkAdmLoadRoster();
 }
 function _awTonightOn() { return _linkOn('checkin') || _linkOn('lifegroupReport') || _linkOn('flows'); }
 function _awModel() {
@@ -13327,7 +13367,7 @@ function _awOpen(k, arg) {
   if (k === 'log') { _elPaint(); try { localStorage.setItem('yap_errlog_seen', String(Date.now())); } catch (e) {} } else if (k === 'unsent') _usPaint(); else if (k === 'unm') _unmPaint(); else if (k === 'nc') _ncPaint();
   else if (k === 'sys') { if (SETUP.status || SETUP.error) _sysPaint(); } // else renderSystemCheck paints it when the load ends
   else if (k === 'pc') _lkAdmDraw('lk-status', _lkAdmStatusHtml(true));
-  else if (k === 'ng') _ngPaint();
+  else if (k === 'ng') { _aw.ngL = _aw.ng; _aw.ngE = {}; _ngPaint(); }
   else _awTnPaint();
 }
 // The Tonight sheet is the oversight page's list: kinds with problems open.
@@ -16194,7 +16234,7 @@ function _lkAdmMatchHtml() {
   const WHY1 = { later: 'Same name in YS. It pairs by itself at the next update, or tap Match.',
     gender: 'Same name in YS, but the genders differ. Check the gender, then Match.',
     held: 'Same name in YS, already matched to another Elvanto profile (likely a duplicate).' };
-  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: 'No gender in Elvanto. Set it there.', badData: 'No grade or name in Elvanto. Set it there, or use Match.' };
+  const NOC = { alreadyMade: 'Their YS student is linked to someone else, or graduated.', noGender: 'No gender in Elvanto. Set it here.', badData: 'No grade or name in Elvanto. Set the grade here, or use Match.' };
   // C8: Several possible shows ONE fact that tells the candidates apart (day and month when those differ, else grade; never the year),
   // and the Elvanto profile link, built as _ncMarkHtml builds it (admin only screen).
   const mc = ((S.settings && S.settings.ministryConfig) || {}), base = String((mc.elvanto && mc.elvanto.baseUrl) || '').trim().replace(/\/+$/, '');
@@ -16211,6 +16251,9 @@ function _lkAdmMatchHtml() {
     const seen1 = (r.seenIn || []).map((x) => (x === 'flow' ? 'Flows' : 'Lifegroups')).join(' and ');
     const cs = r.candidates || [];
     const rf = (A.rf || {})[r.personId];
+    // Rev 36: set what Elvanto lacks, here; a field just saved keeps its line.
+    const sets = f === 'manual' ? '' : ['grade', 'gender'].filter((k) => (k === 'grade' ? r.grade == null : !r.gender) || ((typeof _aw !== 'undefined' && _aw.ngE) || {})[r.personId + ':' + k])
+      .map((k) => _ngField('personId', r.personId, k)).join('');
     const cands = f === 'manual' ? '' : cs.map((c) => `<div class="lk-kv lk-cand"><span>In YS: ${esc(c.name)} · ${f === 'ambiguous' ? esc(fact(cs, c)) : esc(yr(c.grade)) + ' · ' + (c.dob ? 'born ' + esc(c.dob) : 'no birth date')}${c.made ? ' · made for them before' : ''}</span>
       <button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','${esc(c.studentId)}')">Match</button></div>`).join('');
     const acts = f === 'manual' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmMatch('${pid}','')">${r.match === 'ignored' ? 'Undo' : 'Clear'}</button>`
@@ -16218,7 +16261,7 @@ function _lkAdmMatchHtml() {
         + `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmIgnore('${pid}')">Not in YS</button>`;
     const again = `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmRefresh(['${pid}'])"${rf && rf.busy ? ' disabled' : ''}>Refresh</button>`;
     return `<div class="lk-log-row"><div class="lk-log-top"><b>Elvanto: ${esc(r.name)}</b><span class="lk-d">${esc(yr(r.grade))}${r.match === 'ignored' ? ' · Not in YS' : ''}${r.active === false ? ' · No longer in Elvanto' : ''}</span></div>
-      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}${rf ? `<div class="lk-st ${rf.busy ? 'wait' : 'grey'}" role="status">${esc(rf.s)}</div>` : ''}<div class="lk-acts">${again}${acts}${prof}</div></div>`;
+      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}${rf ? `<div class="lk-st ${rf.busy ? 'wait' : 'grey'}" role="status">${esc(rf.s)}</div>` : ''}${sets ? `<div class="lk-acts">${sets}</div>` : ''}<div class="lk-acts">${again}${acts}${prof}</div></div>`;
   };
   // Round 2026-10-21 (L3): same names pair up by themselves (autoMatch), so say why someone is still listed. YS students
   // come mostly from attendance imports, so a new youth is usually in Elvanto (and in this list) before they are in YS.
