@@ -34,6 +34,16 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ## Symptom router
 
+### A consent week emptied itself (28 rows, then 3, then 0) and never came back (25 Dec 2026)
+
+- Cause: Elvanto remembered a "Pending" filter on the student and child form, so the intake week read 2 of 25 rows; the console's consent plan found no approved students; the empty push replaced the week, and both sides then forgot to ask for it again.
+- Fix: the console refuses a form list far shorter than the last good one (all three lists) and says `listsOk` when whole; YS keeps a week on an empty push without it, asks again daily, and keeps the week 8 weeks. Check: clear the filter on the forms in Elvanto. A person on step 0 with consent but no consent row now gets **Complete step 0**.
+
+### Save all did nothing; Text all found nobody (25 Dec 2026)
+
+- Cause: rows `ready` with no action left (the steps were already done in Elvanto). Text next wanted a sent `intakeSave`, so they counted as saves, and the save skipped them.
+- Fix: `link_intake_rows.steps_left` (0078), stored at ingest; `false` = text next, never in Save all.
+
 ### Auto run: no warning push, the save or record did not run, or the console prompt went anyway (2026-12-07)
 
 - Settings: Admin > Youth Setup > Modules (`_arSetHtml`, `ministryConfig.autoRun`). A time set less than 30 min before T (save) / after T (record) does not fire that night (`setAt`); a module switched off means no pushes and no run.

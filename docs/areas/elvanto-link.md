@@ -114,3 +114,10 @@ Per-name consent on unlinked forms (`blocks`; Approve in Elvanto / Decline / Lea
 - **Phone API, additive:** `GET /link/flows` rows may carry `hold: 'updating' | 'withAdmin'` (oversight/admin only) and the reply `needsAdmin` (admin/oversight only). Unknown fields are ignored by older phones.
 - **Console account:** the console pushes Elvanto's own-account marker "You" as `assignedTo: 'Unassigned'`; YS also reads "You" from an older console as unassigned (`_lkWho`).
 - **Mid-way DNC:** `refuseDncWaiting` cancels waiting `completeStep` rows of a person who became DNC (detail `cancelled-by:dnc`) at roster/flows pushes and at claims. Rules: `consent-flows.md`.
+
+## Matching refresh, grade and gender (25 Dec 2026, `LINK_REV` 36; no migration of its own)
+- **Refresh** (per row, and "Refresh all (n)", up to 60 shown, 25 per request): `POST /link/admin/roster/refresh {personIds}` queues `rosterRefresh`; the console reads those people and pushes `rosterRows`, which is merged and re-matched. An identical waiting ask is reused; no more than 100 ids may be open. While it waits it says "Waiting for the church PC." (or that the PC is offline).
+- **Grade / gender** selects on Matching rows that lack them and on the "No grade or gender" sheet: `POST /link/admin/profile {studentId | personId, field, value, seen?}`. The YS student is saved first (also with the link off), then `profileSet` goes if the person is linked and the console is rev 36. Elvanto holding another value = "Elvanto has X. Replace with ...?" or Keep; nothing is overwritten unseen. A newer choice replaces one still waiting; one already being sent answers "Choose again".
+- Needs you shows "N people to match" (admin status `matching {none, ambiguous}`).
+- A phone may not queue `rosterRefresh` or `profileSet` through the action batch.
+- Drop home > Forms: an unmatched form links to it in Elvanto (`submissionId`, https Elvanto address only).
