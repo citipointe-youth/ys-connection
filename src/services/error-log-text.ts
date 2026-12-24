@@ -157,6 +157,7 @@ export const TEXT: Record<string, Entry> = {
   'console-update-failed': ['later', "A console update didn't install", 'The console tries the update again by itself.'],
   'console-backup-late': ['now', 'Database backups have stopped', 'No good backup for over 2 days, or none yet. Check the console PC is on, then its Backups settings. See Admin > Is it working?'],
   'console-lists-stale': ['now', 'Elvanto lists are out of date', 'Restart the console on the church PC. Check its Elvanto login if this stays.'],
+  'console-forms-short': ['now', 'Elvanto is showing only part of a form list', 'Clear the filter on that form in Elvanto. Admin > Is it working? names the form.'],
 };
 
 // 6.5 App (client) rows and the two fallbacks.

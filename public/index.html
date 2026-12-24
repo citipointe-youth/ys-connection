@@ -9157,7 +9157,7 @@ function _loginActivityBodyHtml(users) {
 // Three groups: Needs action, When you can, For info. Ignore / Delete show on every entry. "New" = since this device last opened it.
 const EL_GROUPS = [['now', 'Needs action', 'Nothing needs action now.'], ['later', 'When you can', ''], ['fyi', 'For info', '']];
 // C7: mirrors SETUP_CODES in error-log-text.ts (a test pins both): codes whose fix is a setting change get a grey "Setting fix" tag.
-const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale']);
+const EL_SETUP = new Set(['LINK_OFF', 'PUSH_OFF', 'SETUP_INCOMPLETE', 'UNSENT_SAVE_FAILED', 'note-unreadable', 'console-friday-failed', 'console-friday-missing', 'console-mail-failed', 'console-digest-failed', 'console-update-failed', 'console-backup-late', 'console-lists-stale', 'console-forms-short']);
 let _usErr = null;
 const _awRetry = (msg, fn) => `<div class="alert al-warn">${esc(msg)}</div><button class="btn btn-secondary btn-sm" onclick="${fn}">Try again</button>`;
 let _elRows = null, _elErr = null, _elShowIgnored = false, _elSeenAt = 0;
@@ -13214,6 +13214,9 @@ function _ahRows(st, now) {
   else if (!lists.length) R('ok', 'Elvanto lists', 'All up to date.', 'Up to date', 1);
   else R('bad', 'Elvanto lists', lists.map((x) => (LN[x.kind] || x.kind) + ' not updated since ' + _lkSeen(x.takenAt) + '.').join(' '),
     lists.map((x) => (LN[x.kind] || x.kind) + (age(x) >= 2 ? ' ' + age(x) + ' days old' : ' not updating')).join(', '), 1);
+  // A form list the console refuses as far too short (a filter left on in Elvanto): no row once it reads whole again.
+  const fs = h && h.formsShort, FN = fs && { consent: ['Consent form', 'parent consent form'], child: ['Student form', 'student form'], parent: ['Parent form', 'parent form'] }[fs.kind];
+  if (FN) R('bad', FN[0], 'Elvanto shows ' + fs.n + ' of ' + fs.last + ' ' + FN[0].toLowerCase() + 's. Clear the filter on the ' + FN[1] + ' in Elvanto.', 'Clear its filter in Elvanto', 1);
   const f = h && h.lastFriday, ft = f ? ms(f.at) : null;
   if (!h || (f && ft === null)) R('off', 'Friday run', NR, nr);
   else if (!f) R('off', 'Friday run', 'No Friday run yet.', 'None yet');
