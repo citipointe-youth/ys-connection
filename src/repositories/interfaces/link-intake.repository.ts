@@ -20,6 +20,8 @@ export interface IntakeRowLite {
   personId: string | null; family: string | null;
   /** Consent rows held Inactive: services attended in the last 182 days, worked out once when the plan was pushed (0061). null/absent = not known. */
   svc6m?: number | null;
+  /** Intake rows (0078): does a family Save still have a step to do, and the parent's Elvanto person. null/absent = not known (pushed before it). */
+  stepsLeft?: boolean | null; parentId?: string | null;
 }
 export interface IntakePushMeta {
   date: string; takenAt: string; consoleId: string; cut: boolean; inputs: { from: 'console' | 'app'; at: string } | null;

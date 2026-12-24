@@ -1,6 +1,7 @@
 // Auto run, Task 1: the server port of the SPA's bulk row picker (src/services/hub-pick.ts). Fictional names only.
 import { describe, it, expect } from 'vitest';
 import { candidates, dncTest, gate, needALook, type HubList, type HubRow, type PickKind, type RowDetail } from '../services/hub-pick';
+import { STEPS_LEFT_TABLE } from './helpers/steps-left-table';
 import type { IntakeActionView } from '../services/link-intake.service';
 import type { LinkRosterRow } from '../core/link-types';
 
@@ -80,6 +81,31 @@ describe('candidates parity table', () => {
   });
 });
 
+describe('stepsLeft: one rule for Save all / Text all (25 Dec 2026)', () => {
+  it.each(STEPS_LEFT_TABLE)('stepsLeft %s, newest save %s: save %s, text %s', (stepsLeft, s, wantSave, wantText, over) => {
+    const lists = { [`intake|${D2}`]: list(D2, [row('r1', 'Sample, Codeman', { hasText: true, stepsLeft, actions: s ? [act('intakeSave', s)] : [], ...over } as Partial<HubRow>)]) };
+    expect([keys(lists, 'save'), keys(lists, 'text')]).toEqual([wantSave ? ['r1'] : [], wantText ? ['r1'] : []]);
+  });
+  const ready = (over: Partial<HubRow> = {}) => row('r1', 'Sample, Codeman', { hasText: true, stepsLeft: false, personId: P1, ...over });
+  it.each(['sent', 'unclear', 'pending', 'claimed'])('an intakeText that is %s is never picked again', (st) => {
+    expect(keys({ [`intake|${D2}`]: list(D2, [ready({ actions: [act('intakeText', st)] })]) }, 'text')).toEqual([]);
+  });
+  it('do not contact by id or by name, or declined on another date: not picked', () => {
+    const one = { [`intake|${D2}`]: list(D2, [ready()]) };
+    expect(keys(one, 'text')).toEqual(['r1']);
+    expect(keys(one, 'text', dncTest([rosterRow(P1, 'Other', 'Name', 'contact')]))).toEqual([]);
+    expect(keys(one, 'text', dncTest([rosterRow('x', 'Codeman', 'Sample', 'all')]))).toEqual([]);
+    expect(keys({ ...one, [`intake|${D1}`]: list(D1, [row('old', 'Sample, Codeman', { personId: P1, declined: true })]) }, 'text')).toEqual([]);
+  });
+  it('a do-not-contact brother or sister (same parent form, or same parent in another week, declined too) stops the text', () => {
+    const dnc = dncTest([rosterRow(P2, 'Dummyton', 'Sample', 'contact')]), sib = (o: Partial<HubRow>) => row('r2', 'Sample, Dummyton', { personId: P2, ...o });
+    expect(keys({ [`intake|${D2}`]: list(D2, [ready({ family: 'f1' }), sib({ family: 'f1' })]) }, 'text', dnc)).toEqual([]);
+    expect(keys({ [`intake|${D2}`]: list(D2, [ready({ parentId: 'par' })]), [`intake|${D1}`]: list(D1, [sib({ parentId: 'par', status: 'done' })]) }, 'text', dnc)).toEqual([]);
+    expect(keys({ [`intake|${D2}`]: list(D2, [ready({ parentId: 'par' })]), [`intake|${D1}`]: list(D1, [sib({ parentId: 'par', declined: true })]) }, 'text', dnc)).toEqual([]);
+    expect(keys({ [`intake|${D2}`]: list(D2, [ready({ family: null, parentId: null }), sib({ family: null, parentId: null })]) }, 'text', dnc)).toEqual(['r1']); // no shared id = another family
+  });
+});
+
 describe('needALook', () => {
   it('counts held and unclear intake rows of the date, not waiting, declined, DNC, done or ready', () => {
     const lists = { [`intake|${D2}`]: list(D2, [
@@ -135,6 +161,10 @@ describe('gate', () => {
     const sent = [act('intakeSave', 'sent')], t1 = row('r1', 'Sample, Codeman', { hasText: true, actions: sent });
     expect(gate(det(t1, { holds: [], steps: [step('s1', 'student', 'done'), plan.steps[2]] }), L, 'text')).toEqual({ item: { key: 'r1', title: 'Sample, Codeman', outcome: '',
       stepText: 'Step complete:parent:1', sendTo: 'Text Codeman Sample (…123)', payload: { date: D2, row: 'r1', key: 'complete:parent:1' } } });
+    expect(gate(det(t1, plan), L, 'text')).toMatchObject({ skip: { why: 'save first' } });
+  });
+  it('the list says no steps are left but the stored plan has one: save first', () => {
+    const t1 = row('r1', 'Sample, Codeman', { hasText: true, stepsLeft: false });
     expect(gate(det(t1, plan), L, 'text')).toMatchObject({ skip: { why: 'save first' } });
   });
   it('a text already sent or unclear in the detail actions is never sent again', () => {

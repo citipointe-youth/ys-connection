@@ -4,6 +4,7 @@ import { InMemoryAutoRunRepository, InMemoryNoticePushRepository } from '../repo
 import { MINISTRY_CONFIG_DEFAULTS, MinistryConfigSchema } from '../core/ministry-config';
 import { autoId, makeAutoRun, planOf } from '../services/auto-run.service';
 import { makeLinkService } from '../services/link.service';
+import { makeIntakeService } from '../services/link-intake.service';
 import { InMemoryLinkRepository } from '../repositories/in-memory/link.repository';
 import { InMemoryLinkIntakeRepository } from '../repositories/in-memory/link-intake.repository';
 import { InMemorySettingsRepository, InMemoryUserRepository, InMemoryStudentRepository, InMemoryLeaderRepository, InMemoryServiceSessionRepository, InMemoryServiceAttendanceRepository } from '../repositories/in-memory';
@@ -450,7 +451,7 @@ describe('pass', () => {
   const actor = (id: string): any => ({ id, role: 'admin', displayName: 'Skipper Login', grade: null, grades: [], quad: null, gender: null, leaderId: null });
 
   async function pm(o: { auto?: Auto; n?: number; assume?: number; caps?: any; module?: 'on' | 'off'; adminStatus?: string; noAdmin?: boolean;
-    takenAt?: number; plan?: boolean } = {}) {
+    takenAt?: number; plan?: boolean; realPick?: boolean } = {}) {
     const clock = { now: atT(-40) }, real = { ms: 1_000_000 };
     const now = () => clock.now;
     const link = new InMemoryLinkRepository({ now });
@@ -505,7 +506,8 @@ describe('pass', () => {
     await subs.save(sub('d1', ADMIN_ID));
     const pushes: any[] = [], sender: PushSender = async (_s, p) => { pushes.push(JSON.parse(p)); };
     const runs = new InMemoryAutoRunRepository();
-    const intakeStub = { pick: (k: any) => pick(k), notReceived: async () => { if (st.nrErr) throw new Error('pool'); return st.nr; }, counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
+    const real_ = o.realPick ? makeIntakeService({ intake: intakeRepo, link, settings, status: (a: any) => svc.status(a), now } as any) : null; // the server's own picker
+    const intakeStub = real_ ?? { pick: (k: any) => pick(k), notReceived: async () => { if (st.nrErr) throw new Error('pool'); return st.nr; }, counts: async () => ({ save: st.picks.save!, text: st.textCount, needLook: st.needLook }) };
     const wrapped = { askRefresh: async (m: string, d: string) => { st.refreshed.push(`${m}|${d}`); return { asked: true, at: '' }; }, dates: (m?: any) => intakeRepo.dates(m) };
     const auto_ = makeAutoRun({
       runs, settings, users, subs, intake: intakeStub as any, intakeRepo: wrapped as any,
@@ -1037,5 +1039,22 @@ describe('pass', () => {
     await p.tick(at915); await p.tick(at915 + 121);
     expect((await p.runs.get('record', DATE))!.state).toBe('failed');
     expect(p.pushes).toHaveLength(1);
+  });
+  it('25 Dec: a date with only 3 rows whose student steps are done queues 3 texts and no save; another run queues none', async () => {
+    const p = await pm({ auto: SAVE_ON(true), realPick: true, plan: false });
+    const rows = (t: Date) => p.push('intake', t, p.rows('intake').map((r, i) => ({ ...r, stepsLeft: false, parentId: `par${i}`,
+      detail: { holds: [], steps: [{ key: `step${i}`, state: 'done' }, { key: `complete:parent:${i}`, state: 'todo', text: 'Text' }] } })) as never);
+    await rows(atT(-12));
+    await p.tick(-10); await p.tick(0); await p.tick(1);
+    expect(await save(p)).toEqual([]);
+    const texts = await p.all(['intakeText']);
+    expect(texts.map((x) => (x.payload as any).key).sort()).toEqual([0, 1, 2].map((i) => `complete:parent:${i}`));
+    expect((await p.runs.get('save', DATE))!).toMatchObject({ state: 'done', counts: { texted: 3 } });
+    await p.consoleDone();
+    await rows(atT(5)); // the plan still shows the step open (Elvanto's read lags)
+    await p.runs.update('save', DATE, { states: ['done'] }, { state: 'saved', leaseUntil: null }); // the text step again
+    await p.tick(10);
+    expect((await p.runs.get('save', DATE))!.state).toBe('done');
+    expect(await p.all(['intakeText'])).toHaveLength(3);
   });
 });
