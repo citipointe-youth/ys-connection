@@ -278,12 +278,10 @@ describe('Y25: students with no grade or gender', () => {
     expect((await load(null)).ng).toBeNull();
     expect((await load([s('Ruby', { grade: null })], null)).ng).toBeNull();
   });
-  it('the sheet: one row per student with the chips that apply, escaped', async () => {
+  it('the sheet: one row per student, a select for each thing missing, escaped', async () => {
     const { html } = await load([s('Ruby', { grade: null }), s('Jay', { gender: null }), s('<b>', { grade: null, gender: null })]);
-    const chip = (t: string) => `<span class="chip c-neutral">${t}</span>`;
-    expect(html).toContain(`<div class="li"><div class="li-body">Ruby Sample</div>${chip('No grade')}</div>`);
-    expect(html).toContain(`<div class="li"><div class="li-body">Jay Sample</div>${chip('No gender')}</div>`);
-    expect(html).toContain(`<div class="li"><div class="li-body">&lt;b&gt; Sample</div>${chip('No grade')}${chip('No gender')}</div>`);
+    const rows = html.split('<div class="li">').slice(1).map((r) => [/<div class="li-body">(.*?)<\/div>/.exec(r)![1], [...r.matchAll(/<option value="">(.*?)<\/option>/g)].map((m) => m[1])]);
+    expect(rows).toEqual([['Ruby Sample', ['No grade']], ['Jay Sample', ['No gender']], ['&lt;b&gt; Sample', ['No grade', 'No gender']]]);
   });
   it('the row: amber, opens the sheet, one and many; none or unread gives no line', () => {
     expect(rows(page({ ng: [{}] }), 'Needs you')).toEqual([{ dot: 'warn', label: '1 student has no grade or gender', state: '', click: "_awOpen('ng')" }]);
