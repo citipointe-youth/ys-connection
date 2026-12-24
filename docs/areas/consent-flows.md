@@ -78,7 +78,7 @@ Spec: in the 11.1 console repo (`docs/superpowers/specs/2026-11-21-consent-autom
 - **Phone edit is never queued:** `phoneEdit` posts straight to `/link/batch` online only, never the `_lkPush`/`_ikPost` queues or storage (`spa-ui.md`).
 - **Card and week (CH-Q2, CH-Q3):** a family row shows its date; the hub head has a "This week" button (`_cwOpen` for the newest consent, else intake, week).
 - **Sending (CH-Q5, CH-B5, CH-B6, CH-Q6):** a choice says "Sent. This card updates by itself."; Save all says "Saving n."; the auto-refresh holds while a mark or a choice is in flight; "Still saving" (stale) = not all done and the console not seen for 10 min (`_ikSt().console.lastSeenAt`; unknown = stale).
-- **Visitor (CH-?2 B, CH-Q9):** a held row whose reason is `Inactive: no parent in the consent flow` (`HUB_NO_PARENT`) offers Visitor only; `HUB_DEFAULT` and the old Leave-inactive default line are gone.
+- **Visitor (CH-?2 B, CH-Q9):** a held row whose reason is `Inactive: no parent in the consent flow` (`HUB_NO_PARENT`) offers Visitor only; `HUB_DEFAULT` and the old Leave-inactive default line are gone. Inactive profiles show their consent fields (16 Dec 2026): this hold and the three Inactive buttons are only the fallback for a page with none.
 - **Unclear age (RB-?3 A):** the admin Status card's unclear rows show their age (`_lkAge`: today, n days, n weeks).
 - **LT-B7:** a person-less intake row with the same key on two dates is one kid (keyed `k:<row key>`, the newer date wins), and its Decline or Undo marks every date of that key. The Decline step-0 box finds its card by (mode, date, row key), not by list index.
 
