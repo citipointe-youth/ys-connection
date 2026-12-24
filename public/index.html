@@ -16142,7 +16142,7 @@ function _lkAdmMatchHtml() {
       : (f === 'none' && r.create ? `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmCreate('${pid}')"${A.creating ? ' disabled' : ''}>Create</button>` : '')
         + `<button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmIgnore('${pid}')">Not in YS</button>`;
     return `<div class="lk-log-row"><div class="lk-log-top"><b>Elvanto: ${esc(r.name)}</b><span class="lk-d">${esc(yr(r.grade))}${r.match === 'ignored' ? ' · Not in YS' : ''}${r.active === false ? ' · No longer in Elvanto' : ''}</span></div>
-      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">Not a YS student yet.${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}<div class="lk-acts">${acts}${prof}</div></div>`;
+      ${why1 ? `<p class="lk-sub">${why1}</p>` : ''}${cands || (f === 'manual' || why1 ? '' : `<p class="lk-sub">${r.noCreate === 'alreadyMade' ? '' : 'Not a YS student yet.'}${r.create ? ' Safe to Create; they show once they attend.' : ''}${seen1 ? ' YS shows them from Elvanto, in ' + seen1 + '.' : ''}${NOC[r.noCreate] ? ' ' + NOC[r.noCreate] : ''}</p>`)}<div class="lk-acts">${acts}${prof}</div></div>`;
   };
   // Round 2026-10-21 (L3): same names pair up by themselves (autoMatch), so say why someone is still listed. YS students
   // come mostly from attendance imports, so a new youth is usually in Elvanto (and in this list) before they are in YS.
@@ -16285,7 +16285,7 @@ function _lkAdmIgnore(personId) { return _lkAdmSet(personId, { studentId: null, 
 // Who was not created and why, by name (skips); the counts alone from a server that names nobody.
 function _lkSkipText(skips, skipped) {
   const SKIP = { candidate: 'has a possible YS match', sameNameInYs: 'same name already in YS', sameNameTwice: 'same name twice in Elvanto', alreadyMade: 'a YS student was already made for them',
-    notUnmatched: 'already linked or marked', noGender: 'no gender in Elvanto (set it there or use Match)', badData: 'name or grade not usable' };
+    notUnmatched: 'already linked or marked', noGender: 'no gender in Elvanto, set it there or use Match', badData: 'name or grade not usable' };
   const nameOf = (id) => ((LINK.adm.roster || []).find((r) => r.personId === id) || {}).name || 'Someone';
   if (skips.length) return 'Not created: ' + skips.slice(0, 3).map((s) => `${nameOf(s.personId)} (${SKIP[s.why] || s.why})`).join(', ') + (skips.length > 3 ? ` and ${skips.length - 3} more` : '') + '.';
   const sk = Object.keys(skipped);
@@ -16317,7 +16317,7 @@ async function _lkAdmCreate(personId) {
     }
   } finally { A.creating = false; }
   const left = n - created - Object.values(skipped).reduce((t, x) => t + x, 0);
-  toast([`Created and linked ${created}${created < n ? ' of ' + n : ''}.`, _lkSkipText(skips, skipped), err && `${left} not finished: ${err}`].filter(Boolean).join(' '));
+  toast([`Created and linked ${created}${created < n ? ' of ' + n : ''}.`, _lkSkipText(skips, skipped), err && `${left} not finished: ${err}`].filter(Boolean).join(' '), skips.length ? { dur: 8000 } : undefined); // names and reasons: time to read them
   if (typeof Cache !== 'undefined') Cache.del('/students');
   await _lkAdmLoadRoster();
 }
