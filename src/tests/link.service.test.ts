@@ -1249,7 +1249,7 @@ describe('D6 admin: matching, log', () => {
     expect(all.map((x) => x.personId).sort()).toEqual([P_BEN, P_EVE1, P_EVE2, P_TOM].sort()); // no auto, leader or other
     expect(all.some((x) => x.match === 'auto')).toBe(false);
     for (const x of all) {
-      expect(Object.keys(x).filter((k) => !['why', 'seenIn', 'create', 'noCreate'].includes(k)).sort()).toEqual(['active', 'candidates', 'grade', 'kind', 'match', 'name', 'personId', 'studentId']);
+      expect(Object.keys(x).filter((k) => !['why', 'seenIn', 'create', 'noCreate'].includes(k)).sort()).toEqual(['active', 'candidates', 'gender', 'grade', 'kind', 'match', 'name', 'personId', 'studentId']);
       for (const c of x.candidates) expect(Object.keys(c).sort()).toEqual(['dob', 'grade', 'name', 'studentId']);
     }
     expect(all.find((x) => x.personId === P_TOM)!.candidates).toEqual([]); // manual: no candidates computed
