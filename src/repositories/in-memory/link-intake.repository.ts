@@ -12,12 +12,14 @@ export class InMemoryLinkIntakeRepository implements ILinkIntakeRepository {
   private viewed: string | null = null;
   constructor(private clock: () => Date = () => new Date()) {}
 
-  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string>; keepOpen?: boolean } = {}) {
+  async replace(mode: IntakeMode, m: IntakePushMeta, rows: IntakeRowWrite[], opts: { undoOpen?: Set<string>; keepOpen?: boolean; keepMost?: boolean } = {}) {
     const prev = this.d.get(k2(mode, m.date));
     if (prev?.takenAt && Date.parse(m.takenAt) <= Date.parse(prev.takenAt)) return { applied: false, rows: 0 };
     const ask0 = prev?.refreshAskedAt ?? null, ask = ask0 && Date.parse(m.takenAt) < Date.parse(ask0) ? ask0 : null; // kept when this read began before it
-    if (opts.keepOpen && !rows.length) {
-      const kept = [...this.r.values()].filter((x) => x.lite.mode === mode && x.lite.date === m.date && x.lite.status !== 'done' && !x.lite.declined).length;
+    if (rows.length ? opts.keepMost : opts.keepOpen) {
+      const had = [...this.r.values()].filter((x) => x.lite.mode === mode && x.lite.date === m.date).map((x) => x.lite), now = new Set(rows.map((x) => x.key));
+      const gone = had.filter((x) => (rows.length ? !now.has(x.key) : x.status !== 'done' && !x.declined)).length;
+      const kept = !rows.length || (gone >= 3 && rows.length < had.length / 2) ? gone : 0;
       if (kept) { this.d.set(k2(mode, m.date), { ...prev!, refreshAskedAt: ask }); return { applied: false, rows: 0, kept }; }
     }
     const now = this.clock().toISOString();

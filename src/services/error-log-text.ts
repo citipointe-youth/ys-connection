@@ -81,7 +81,7 @@ export const TEXT: Record<string, Entry> = {
   'push-future-time': ['now', 'A console sent {route} data dated in the future, so it was refused', `Check the console PC's clock. If it is right, LINK_SYNC_TOKEN needs replacing.${TELL}`],
   'push-roster-shrink': ['now', 'A console sent a roster under half the current size, so it was refused', `The app kept its roster. If nobody touched the console, LINK_SYNC_TOKEN needs replacing.${TELL}`],
   'push-flows-shrink': ['now', 'The console sent a flow list under half the current size, so it was refused for a day', 'Clear any filter on the flow steps in Elvanto. If the drop is real, it is taken a day later.'],
-  'push-empty-week': ['now', 'The console sent an empty week, so the app kept the one it had', 'Clear any filter on the student and parent forms in Elvanto.'],
+  'push-empty-week': ['now', 'The console sent an empty or much shorter week, so the app kept the one it had', 'Clear any filter on the student and parent forms in Elvanto.'],
   'push-dob-held': ['now', 'A roster tried to change over 20 stored birthdays at once, so the changes were held', `Check a few in Elvanto; first fills still applied. If not real, LINK_SYNC_TOKEN needs replacing.${TELL}`],
   'push-dnc-held': ['now', 'A roster tried to lift over 5 Do Not Contact flags at once, so they stayed on', `Check them in Elvanto. If the lifts are not real, LINK_SYNC_TOKEN needs replacing.${TELL}`],
   'sync-bad-token': ['later', 'A request to the console link used a wrong token', 'Expected just after the token changes, or from a console holding an old one. If no console is failing, someone is guessing.'],
