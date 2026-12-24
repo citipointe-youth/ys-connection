@@ -149,7 +149,7 @@ export function notReceivedAll(flows: NrFlow[], lists: Record<string, HubList>, 
     if (read < o.cut(fri) + 5 * 60_000 || // the console may reuse a form list up to 5 min old
       fri < addDays(o.today, -NR_BACK_DAYS)) return false;
     const l = lists['consent|' + fri];
-    return l ? !!l.takenAt && Date.parse(l.takenAt) >= o.cut(fri) : fri < addDays(o.today, -28); // no list = cleared out (INTAKE_KEEP_DAYS), else never read
+    return l ? l.rows.length > 0 && !!l.takenAt && Date.parse(l.takenAt) >= o.cut(fri) : fri < addDays(o.today, -28); // no rows = maybe emptied (a filter in Elvanto); no list = cleared out (INTAKE_KEEP_DAYS), else never read
   };
   // Their surname, or any part of it over 2 letters, anywhere in a form's name. Too wide on purpose: a false hit only means one at a time.
   const onForm = (n: string) => {

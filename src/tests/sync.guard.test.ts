@@ -155,3 +155,30 @@ describe('D6: a console id with no link_console row', () => {
     }
   });
 });
+
+describe('a flow list far smaller than the live one is refused for a day', () => {
+  const frow = (i: number) => ({ rowId: `b0000000-0000-4000-8000-${String(i).padStart(12, '0')}`, flowId: person(900), flowName: 'New People', stepId: person(901), stepName: 'Step 0', stepOrder: 1,
+    personId: person(i), name: `Dummyton${i}, Sample`, due: null, assignedTo: '' });
+  const STEPS = [{ flowId: person(900), flowName: 'New People', stepId: person(901), stepName: 'Step 0', stepOrder: 1 }];
+  const flows = (n: number, min: number, steps: unknown[] | null = STEPS) => ({ contractVersion: LINK_CONTRACT_VERSION, consoleId: CONSOLE, takenAt: at(min), rows: Array.from({ length: n }, (_, i) => frow(i)), ...(steps ? { steps } : {}) });
+  const go = async (had: number, min: number, n: number, steps: unknown[] | null = STEPS) => {
+    const x = await setup();
+    await x.seed(range(1));
+    await x.link.replaceMirror('flows', flows(had, min).rows as never, { takenAt: at(min), consoleId: CONSOLE });
+    const r = await x.svc.push('flows', flows(n, 0, steps));
+    return { r, codes: x.codes(), rows: (await x.link.flows()).length };
+  };
+  it('40 -> 15 is refused and logged, and an empty list with steps too', async () => {
+    expect(await go(40, -15, 15)).toEqual({ r: { applied: false }, codes: ['push-flows-shrink|flows'], rows: 40 });
+    expect(await go(40, -15, 0)).toMatchObject({ r: { applied: false }, rows: 40 });
+  });
+  it('taken: 40 -> 15 a day later, 40 -> 25, 10 -> 2, and a list emptied on purpose (no rows, no steps)', async () => {
+    expect(await go(40, -1440, 15)).toEqual({ r: { applied: true, rows: 15 }, codes: [], rows: 15 });
+    expect((await go(40, -15, 25)).rows).toBe(25);
+    expect((await go(10, -15, 2)).rows).toBe(2);
+    expect(await go(40, -15, 0, null)).toMatchObject({ r: { applied: true }, codes: [], rows: 0 });
+  });
+  it('both new codes have their own wording', () => {
+    for (const code of ['push-flows-shrink', 'push-empty-week']) expect(textFor('link', code, 'flows', null).line1, code).toMatch(/^The console sent/);
+  });
+});

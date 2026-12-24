@@ -28,7 +28,7 @@ const NO_TOTAL = /has no TOTAL non-consent date field/;
 const noFieldCode = (d: string) => (NO_DATE.test(d) ? 'fix-no-date' : NO_TOTAL.test(d) ? 'fix-no-total' : null);
 // D3 (security review 2026-11-04): the bounds on a push made with a stolen token. Real pushes carry the server's clock (or a synced PC's).
 const FUTURE_LIMIT_MS = 5 * 60_000;
-const SHRINK_MIN_ACTIVE = 20; // a roster under half of this many active rows is a fault or an attack, not a change
+const SHRINK_MIN_ACTIVE = 20; // a roster (or flow list) under half of this many active rows is a fault or an attack, not a change
 const DNC_LIFT_LIMIT = 5;
 
 /** r25: grade follows Elvanto (gradeFixes, quad recomputed), THEN gender fixes on the updated grades (genderFixes needs
@@ -441,6 +441,12 @@ export function makeSyncService(d: SyncDeps) {
         if (glitch) console.warn('roster push: over half of the student grades are blank, graduations skipped, stored grades kept');
         const grads = graduations(before, inRows, await d.students.findAll());
         if (grads.length) await d.students.graduateMany(grads.map((s) => s.id), new Date().toISOString());
+      }
+      // Flows: the same rule, but a real drop (a new year's flow) must get through, so the list is held for a day only (a refusal leaves takenAt alone).
+      // No rows and no steps = the console's own flow list was emptied on purpose.
+      if (k === 'flows' && (rows.length || req.steps?.length)) {
+        const st = (await d.link.mirrorState()).find((m) => m.kind === 'flows');
+        if (st && st.rowCount >= SHRINK_MIN_ACTIVE && rows.length < st.rowCount / 2 && now().getTime() - Date.parse(st.takenAt) < 86_400_000) { await flag('push-flows-shrink', pk); return { applied: false }; }
       }
       const res = await d.link.replaceMirror(k, rows, { takenAt: req.takenAt, consoleId: req.consoleId, ...(req.steps ? { steps: req.steps } : {}) });
       if (!res.applied) return { applied: false };

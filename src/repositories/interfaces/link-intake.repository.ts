@@ -34,7 +34,9 @@ export interface ILinkIntakeRepository {
   /** takenAt <= the stored one for (mode, date) -> not applied. Done rows are stored without detail. Clears refreshAskedAt, unless the ask was made after takenAt (the read may have missed what the tap was about). */
   /** L2 (CH-X2, design 3.2): YS owns `declined`. A key already held keeps YS's value, and a pushed `declined: true` can only turn it on
    *  (not while an undo for that key is open, `opts.undoOpen`); a key YS never held for that date is seeded from the push. */
-  replace(mode: IntakeMode, meta: IntakePushMeta, rows: IntakeRowWrite[], opts?: { undoOpen?: Set<string> }): Promise<{ applied: boolean; rows: number }>;
+  /** Rev 36: `keepOpen` = an empty push is not proof: while the week has rows not done and not declined it stays as it is (takenAt too), and only an
+   *  ask that read answers is cleared. `kept` = how many such rows. */
+  replace(mode: IntakeMode, meta: IntakePushMeta, rows: IntakeRowWrite[], opts?: { undoOpen?: Set<string>; keepOpen?: boolean }): Promise<{ applied: boolean; rows: number; kept?: number }>;
   /** L2: an accepted Decline / Undo (intakeMark of mode intake|consent). false = no such row. */
   setDeclined(mode: IntakeMode, date: string, key: string, declined: boolean): Promise<boolean>;
   dates(mode?: IntakeMode): Promise<IntakeDateRow[]>;
@@ -45,7 +47,8 @@ export interface ILinkIntakeRepository {
   askRefresh(mode: IntakeMode, date: string): Promise<{ asked: boolean; at: string }>;
   markViewed(): Promise<void>;
   viewedAt(): Promise<string | null>;
-  /** Deletes done rows older than `before` and any row older than `openBefore` (YYYY-MM-DD, exclusive), then dates with no rows left. */
+  /** Deletes done rows older than `before` and any row older than `openBefore` (YYYY-MM-DD, exclusive), then dates with no rows left (a date whose last push was
+   *  empty waits for `openBefore`: a missing date reads as a finished week, and that one may have been emptied by a filter in Elvanto). */
   /** Returns how many unprocessed (not done) rows went (F4: they were never saved). */
   purge(before: string, openBefore: string): Promise<number>;
   /** Module Off: deletes every link_intake_* row. */
