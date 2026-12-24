@@ -1,0 +1,62 @@
+{
+  "contractVersion": 1,
+  "serverTime": "2026-12-25T01:05:09.000Z",
+  "linkRev": 36,
+  "rows": [
+    {
+      "id": "d9000000-0000-4000-8000-000000000001",
+      "type": "rosterRefresh",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-25T01:05:01.000Z",
+      "serviceDate": "2026-12-25",
+      "by": {
+        "login": "leader",
+        "leaderName": "Sample Dummyton"
+      },
+      "payload": {
+        "ref": "d9000000-0000-4000-8000-000000000001",
+        "personIds": ["9e000000-0000-4000-8000-000000000051", "9e000000-0000-4000-8000-000000000052"]
+      },
+      "note": null
+    },
+    {
+      "id": "d9000000-0000-4000-8000-000000000002",
+      "type": "profileSet",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-25T01:05:02.000Z",
+      "serviceDate": "2026-12-25",
+      "by": {
+        "login": "leader",
+        "leaderName": "Sample Dummyton"
+      },
+      "payload": {
+        "personId": "9e000000-0000-4000-8000-000000000051",
+        "field": "grade",
+        "value": "9",
+        "seen": null
+      },
+      "note": null
+    },
+    {
+      "id": "d9000000-0000-4000-8000-000000000003",
+      "type": "profileSet",
+      "attempts": 1,
+      "reclaimed": false,
+      "createdAt": "2026-12-25T01:05:03.000Z",
+      "serviceDate": "2026-12-25",
+      "by": {
+        "login": "leader",
+        "leaderName": "Sample Dummyton"
+      },
+      "payload": {
+        "personId": "9e000000-0000-4000-8000-000000000052",
+        "field": "gender",
+        "value": "female",
+        "seen": "Male"
+      },
+      "note": null
+    }
+  ]
+}
