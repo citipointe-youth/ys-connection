@@ -679,6 +679,8 @@
      "plan-changed": "fyi",
      "push-dnc-held": "now",
      "push-dob-held": "now",
+     "push-empty-week": "now",
+     "push-flows-shrink": "now",
      "push-future-time": "now",
      "push-roster-shrink": "now",
      "recon-checkins": "now",

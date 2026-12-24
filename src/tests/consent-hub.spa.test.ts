@@ -98,7 +98,7 @@ describe('search per child', () => {
 // Task 10 adds its bulk helpers to LANDING_NAMES (ruling R5).
 const LANDING_NAMES = ['_hubSendHtml', 'esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
+  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
 describe('landing', () => {
   const env = (I: any) => loadFns(LANDING_NAMES,
     `${STAGES}\nconst IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({});
@@ -504,5 +504,130 @@ describe('L3-1 late hold copy (C3 hub)', () => {
     expect(passed).toBe("Check Elvanto. A late text can't be assumed from the app.");
     expect(passed).not.toMatch(/console|clears/i);
     expect(mk(false)).toBe('Wait for the Fri 20 Nov check, or look in Elvanto.');
+  });
+});
+
+describe('every card shows an action or a reason (25 Dec 2026)', () => {
+  const FN = [...NAMES, '_hubChip', '_hubSaveTag', '_hubFamRow', '_hubWhy', '_hubFlowCard', '_hubKidNow', '_hubKidMore', '_hubUnlinkIdx', '_hubOffAsk', '_hubOffGo', '_ikFamilyPage',
+    '_lkFlowFree', '_lkFlowAct', '_lkStepBlock', '_lkConsentWait', '_lkCanRemove', '_lkCanComplete'];
+  const mk = (I: any = {}) => loadFns([...new Set(FN)], `${STAGES}
+    const S = { page: 'link-intake', user: { role: 'admin' }, settings: { ministryConfig: { structure: { serviceDayOfWeek: 5, consentCutoff: '09:00' } } } };
+    const LK_FLOW_TYPES = ['completeStep', 'removeFromFlowStep'], IK_FIX_REASON = {}, IK_HOLD = {}, LINK = { fres: {} }, __q = [], __modals = [];
+    const __I = Object.assign({ head: { consoleLinkRev: 36 }, hub: { flows: [], lists: {} } }, ${JSON.stringify(I)}), _ik = () => __I, _ikSt = () => ({});
+    const _lkSeen = (x) => x, _lkDay = (x) => x, icS = () => '', _ikSeenLine = () => '', _hubChoicePending = () => false, _hubSvcLine = () => '', _hubDeclBtn = () => '', _hubRows = () => [];
+    const _lkQGet = () => __q, _lkHubOwned = () => false, _lkMemOff = () => false, _lkCapOff = () => false, _lkPeopleFlowFound = () => true, _lkUuid = () => 'new-id';
+    const _lkPush = (it) => { __q.push(it); }, closeModal = () => {}, modal = (h) => { __modals.push(h); }, _ikDraw = () => {};
+    const _hubStripHtml = () => '', _ikBanner = () => '', _ikAns = () => ({}), _ikFamilyHtml = () => 'FAMILY', _ikConsentHtml = () => 'CONSENT', _ikResultHtml = () => '', progBar = () => '';`,
+    [...new Set(FN), '_ik', 'LINK', '__q', '__modals']);
+  const text = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+  const NAME = 'Sample <b>Codeman', FRI = '2026-10-23', BEFORE = CUT(FRI) - 1000, AFTER = Date.parse('2026-10-23T09:00:00+10:00');
+  const FLOWS: Record<string, any> = { none: null, free: {}, dnc: { dnc: true, consent: 'contact' }, nameDnc: { dnc: true, consent: 'ok' }, consentDone: { consent: 'ok', consentDone: true },
+    openAction: { openAction: { id: 'a', type: 'completeStep', status: 'pending' } }, updating: { hold: 'updating' }, withAdmin: { hold: 'withAdmin' }, noDates: { consentFriday: null, due: null } };
+  const ROWS: Record<string, any> = { none: null, needs: { status: 'needs-you', reason: 'Check the match' }, ready: { status: 'ready', outcome: 'Contact allowed' }, done: { status: 'done' } };
+  const INTAKES: Record<string, any> = { none: null, needs: { status: 'needs-you', reason: '' }, ready: { status: 'ready' }, text: { status: 'done', hasText: true }, done: { status: 'done' } };
+
+  it('every stage, consent row, step-0 state, side of the cut-off and console', () => {
+    vi.useFakeTimers();
+    try {
+      const seen = new Set<string>(), bad: string[] = [];
+      for (const rev of [35, 36]) {
+        const X = mk({ head: { consoleLinkRev: rev } });
+        for (const now of [BEFORE, AFTER]) for (const [ik, i] of Object.entries(INTAKES)) for (const [rk, r] of Object.entries(ROWS)) for (const [fk, f] of Object.entries(FLOWS)) for (const known of [true, false]) {
+          if ((!i && !r && !f) || (f && !known)) continue;
+          vi.setSystemTime(now);
+          X._ik().hub.flows = known ? [] : null;
+          const c: any = kid({ name: NAME, intake: i && { date: '2026-10-16', row: irow(i) }, consent: r && { date: FRI, row: crow(r) }, flow: f && flow(f) });
+          c.stage = X._hubStage(c, now, () => AFTER, known); c.next = X._hubNext(c); c.reasons = X._hubReasons(c, {}, {});
+          seen.add(c.stage);
+          const why = X._hubWhy(c), row = X._hubFamRow({ title: 'T', kids: [c, { ...c, name: 'Dummyton' }] }, 0), id = [rev, now === BEFORE ? 'before' : 'after', ik, rk, fk, known, c.stage].join('/');
+          if (!c.next && !c.reasons.length && !why && !(c.stage === 'done' && !f)) bad.push(id);
+          if (!c.next && !c.reasons.length && why && !text(row).includes(why)) bad.push('row ' + id);
+          if (row.includes('<b>')) bad.push('esc ' + id);
+          if (f) {
+            Object.assign(X._ik(), { hubFam: { kids: [c] }, hubKid: 0 });
+            const card = X._hubFlowCard();
+            if (card.includes('<b>') || !text(card.split('<details')[0])) bad.push('card ' + id);
+            if ((fk === 'dnc' || fk === 'nameDnc') && /Complete step 0|Mark consent/.test(card)) bad.push('dnc completes ' + id);
+          }
+        }
+      }
+      expect(bad).toEqual([]);
+      expect([...seen].sort()).toEqual(['consent', 'decided', 'done', 'elvanto', 'form']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  const at = (I: any, f: any, o: any = {}) => {
+    const X = mk(I), c: any = kid({ name: NAME, flow: flow(f), stage: 'decided', reasons: [], ...o });
+    Object.assign(X._ik(), { hubFam: { kids: [c] }, hubKid: 0 });
+    return { X, c };
+  };
+  it('do not contact on step 0: one button, one confirm, and never a visitor flag of its own', () => {
+    const { X, c } = at({}, { dnc: true, consent: 'all' });
+    expect(X._hubNext(c)).toEqual(['off', 'Take off New People']);
+    expect(text(X._hubFlowCard())).toContain('Do not contact. Take off New People');
+    X._hubOffAsk();
+    expect(X.__modals[0]).toContain('Take Sample &lt;b&gt;Codeman off New People?');
+    expect(text(X.__modals[0])).toContain('Moves them to Visitors in Elvanto if they are New People. They stay do not contact.');
+    expect(X.__q).toEqual([]);
+    X._hubOffGo(); X._hubOffGo();
+    expect(X.__q).toEqual([{ kind: 'action', id: 'new-id', type: 'removeFromFlowStep', payload: { rowId: P(200), flowId: null, stepId: null, personId: P(1) }, note: null, leaderId: null, _f: P(200) }].map((x) => ({ ...x, payload: { ...x.payload, flowId: undefined, stepId: undefined } })));
+    expect(X._hubNext(c)).toBeNull();
+    expect(text(X._hubFlowCard())).toContain('Waiting for the console.');
+    X.__q.length = 0; X.LINK.fres[P(200)] = { type: 'removeFromFlowStep', status: 'refused', detail: 'No <i>contact' }; // refused: the reason, and the button again
+    expect(X._hubFlowCard()).toContain('No &lt;i&gt;contact');
+    expect(text(X._hubFlowCard())).toContain('Take off New People');
+  });
+  it('not offered: a console before 36, a name-only do not contact, an open consent row, someone who can be contacted', () => {
+    const off = (I: any, f: any, o: any = {}) => { const { X, c } = at(I, f, o); return (X._hubNext(c) || [])[0] === 'off'; };
+    expect(off({ head: { consoleLinkRev: 35 } }, { dnc: true, consent: 'contact' })).toBe(false);
+    expect(off({ head: null }, { dnc: true, consent: 'contact' })).toBe(false);
+    expect(off({}, { dnc: true, consent: 'ok' })).toBe(false);
+    expect(off({}, { dnc: true, consent: 'contact' }, { consent: { date: FRI, row: crow({ outcome: 'No contact' }) } })).toBe(false);
+    expect(off({}, { dnc: false, consent: 'unknown' })).toBe(false);
+  });
+  it('consent already on the profile: Complete step 0; when it cannot be sent, why', () => {
+    const { X, c } = at({}, { consent: 'ok', consentDone: true });
+    expect(X._hubNext(c)).toEqual(['mark', 'Complete step 0']);
+    expect(text(X._hubFlowCard())).toContain('Consent is on the profile. Completes step 0. Complete step 0');
+    c.flow.consent = 'unknown';
+    expect(X._hubNext(c)).toBeNull();
+    expect(X._hubWhy(c)).toContain('Do the consent check first');
+  });
+  it('an emptied consent week: the plain reason, and Mark consent once the server takes it', () => {
+    vi.useFakeTimers(); vi.setSystemTime(AFTER);
+    try {
+      const { X, c } = at({}, { consent: 'unknown' }, { intake: { date: '2026-10-16', row: irow() } });
+      expect(X._hubNext(c)).toBeNull();
+      expect(text(X._hubFlowCard())).toContain('Not in the consent list for 2026-10-23. Tap Refresh.');
+      c.flow.notReceivedOk = true;
+      expect(X._hubNext(c)).toEqual(['mark', 'Mark consent']);
+      expect(text(X._hubFlowCard())).toContain('No consent reply by 2026-10-23.');
+    } finally { vi.useRealTimers(); }
+  });
+  it('a finished form row of someone still on step 0 opens their card, not "Done. Nothing more to save."', () => {
+    const { X, c } = at({ key: 'k', tab: 'intake', det: { row: { key: 'k', status: 'done' }, detail: null, actions: [] } }, { consent: 'ok', consentDone: true }, { intake: { date: '2026-10-16', row: irow() } });
+    expect(X._ikFamilyPage()).toContain('Complete step 0');
+    X._ik().det.detail = {}; expect(X._ikFamilyPage()).toBe('FAMILY');
+    X._ik().det = { ...X._ik().det, detail: null, unreadable: true }; expect(X._ikFamilyPage()).toBe('FAMILY');
+    X._ik().det.unreadable = false; Object.assign(c, { flow: null, stage: 'done' }); expect(X._ikFamilyPage()).toBe('FAMILY');
+  });
+});
+
+describe('an old Pending form shows in every week view until dealt with (25 Dec 2026)', () => {
+  const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const mk = (hubWk: string) => {
+    const X = loadFns(LANDING_NAMES, `${STAGES}
+     const IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = { hub: { lists: {}, flows: [] }, fixes: {}, hubQ: '', hubWk: '${hubWk}' }; const _ik = () => __I; const _ikSt = () => ({});
+     const _lk = {}; const _ikLk = (k) => (_lk[k] = _lk[k] || { kind: k, st: 'idle', res: null }); const _ikLkBusy = () => false; const _lkSeen = (x) => x; const _lkDay = (x) => x; const icS = () => '';
+     const _ikFormRowEnd = () => ''; const _ikClRow = (f, i) => '<div class="unl">' + f.subId + '</div>'; const _ikMisRow = () => ''; const _usRows = [];`, ['_hubSnapApply', '_hubBodyHtml']);
+    X._hubSnapApply({ live: true, kinds: { mismatches: { rows: [], total: 0, takenAt: 't' }, forms: null, unlinked: { total: 4, takenAt: 't', rows: [
+      { subId: 'old', submitted: day(70) }, { subId: 'mid', submitted: day(30) }, { subId: 'edge', submitted: day(61) }, { subId: 'gone', submitted: day(70), declined: true }] } } });
+    const h = X._hubBodyHtml();
+    return { ids: [...h.matchAll(/class="unl">(\w+)</g)].map((m: any) => m[1]), n: Number(/Needs action \((\d+)\)/.exec(h)![1]) };
+  };
+  it('over 63 days: every view and counted; 30 or 61 days: only All; a declined one never', () => {
+    expect(mk('cur')).toEqual({ ids: ['old'], n: 1 });
+    expect(mk('last')).toEqual({ ids: ['old'], n: 1 });
+    expect(mk('all')).toEqual({ ids: ['old', 'mid', 'edge'], n: 3 });
   });
 });

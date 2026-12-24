@@ -8,10 +8,10 @@ const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^const HUB_INACT = [\s\S]*?^};$/m)![0];
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubChip', '_hubFamRow', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs',
+  '_hubRows', '_hubM', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs',
   '_hubDeclBtn', '_hubDeclAsk', '_hubDeclAlsoGo', '_hubDeclForm', '_hubPersonRows', '_hubDeclAll', '_hubUndoAll', '_hubMarkRow', '_hubSaveTag', '_hubLoad', '_ikSaveAllGo', '_ikClDecl',
   '_lkCanRemove', '_lkMemOff', '_lkHubOwned'];
-const RET = ['_hubFamilies', '_hubModel', '_hubM', '_hubFamRow', '_hubDeclAsk', '_hubDeclAlsoGo', '_hubDeclAll', '_hubUndoAll', '_hubMarkRow', '_hubLoad', '_ikSaveAllGo', '_hubChoicesFor', '_ik'];
+const RET = ['_hubFamilies', '_hubModel', '_hubM', '_hubFamRow', '_hubWhy', '_hubDeclAsk', '_hubDeclAlsoGo', '_hubDeclAll', '_hubUndoAll', '_hubMarkRow', '_hubLoad', '_ikSaveAllGo', '_hubChoicesFor', '_ik'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (o: any = {}) => ({ key: P(1), status: 'ready', title: 'Sample Dummyton', reason: '', outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, ...o });
 const CUT = (y: string) => Date.parse(y + 'T06:30:00+10:00');
@@ -189,7 +189,7 @@ describe('L2-SPA T8 Decline can leave step 0', () => {
 describe('L2-SPA T9 card date and This week', () => {
   it('card line 1 carries the family date', () => {
     const f = loadFns(['esc', 'fmtDay', '_lkDay', '_hubFamRow'], `const icS = () => ''; const _hubChip = () => ''; const _hubSaveTag = () => ''; const _hubChoicePending = () => false;
-      const _hubSvcLine = () => ''; const _hubDeclBtn = () => ''; const IK_HOLD = {};`, ['_hubFamRow']);
+      const _hubSvcLine = () => ''; const _hubDeclBtn = () => ''; const _hubWhy = () => ''; const IK_HOLD = {};`, ['_hubFamRow']);
     const h = f._hubFamRow({ title: 'Sample Dummyton', date: '2026-11-21', kids: [{ name: 'Sample Dummyton', reasons: [] }] }, 0);
     expect(h).toContain('<span class="lk-d">Sat 21 Nov</span>');
     expect(f._hubFamRow({ title: 'Sample Dummyton', date: '', kids: [{ name: 'Sample Dummyton', reasons: [] }] }, 0)).not.toContain('<span class="lk-d">');

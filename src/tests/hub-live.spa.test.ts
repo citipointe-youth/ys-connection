@@ -84,7 +84,7 @@ describe('Save all marks every row at once', () => {
 describe('Save all: a row that did not save says why on the row', () => {
   const draw = (kids: any[]) => {
     const F = loadFns(['esc', '_hubFamRow', '_hubSaveTag', '_ikAct', '_ikOpenAct'], `const __I = globalThis.__I; const _ik = () => __I; const icS = () => ''; const _lkDay = (x) => x;
-      const _hubChip = () => ''; const _hubChoicePending = () => false; const _hubSvcLine = () => ''; const _hubDeclBtn = () => ''; const IK_HOLD = {};`, ['_hubFamRow']);
+      const _hubChip = () => ''; const _hubChoicePending = () => false; const _hubSvcLine = () => ''; const _hubDeclBtn = () => ''; const _hubWhy = () => ''; const IK_HOLD = {};`, ['_hubFamRow']);
     return F._hubFamRow({ title: 'Sample Dummyton', date: '', kids }, 0).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   };
   const run = async (reply: (items: any[]) => Promise<any>, lists: any) => {
