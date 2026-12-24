@@ -749,6 +749,14 @@ describe('rev 32: console-* health codes in sweepStale', () => {
     await claim(link, CID2, 32, { update: { ok: false, at: ago(0), code: 'broken' } }); // a newer rev-32 console
     expect((await codes(svc)).map((r) => r.code)).toEqual(['console-update-failed']);
   });
+  it('console-forms-short is raised while the claim reports it and clears by itself', async () => {
+    const { link, svc, clock } = mk();
+    await claim(link, CID, 36, { formsShort: { kind: 'child', n: 2, last: 25 } });
+    expect(await codes(svc)).toMatchObject([{ code: 'console-forms-short', category: 'link', route: 'console', tier: 'now', count: 1 }]);
+    clock.now = new Date(NOW.getTime() + 60_000);
+    await claim(link, CID, 36, { formsShort: null });
+    expect(await codes(svc)).toEqual([]);
+  });
   it('a flood of claims adds no rows and the rows survive past REFUSAL_KEEP_DAYS (exempt)', async () => {
     const { link, svc, repo, clock } = mk();
     for (let i = 0; i < 10; i++) { clock.now = new Date(NOW.getTime() + i * 1000); await claim(link, CID, 32, BAD); await svc.sweep(); }

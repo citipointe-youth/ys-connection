@@ -1023,6 +1023,17 @@ describe("link contract: rev 32 claim health + /sync/texts", () => {
       expect(b(bad).mail).toEqual(h.mail);
     }
   });
+  it("health.formsShort: a refused form list parses, counts only; absent on an older console; a bad one is dropped alone", () => {
+    const h = load("claim-request-rev33.json").health;
+    const f = (formsShort: unknown) => claim({ health: { ...h, formsShort } }).health;
+    expect(claim({ health: h }).health).toEqual(h);
+    expect(f(null).formsShort).toBeNull();
+    for (const kind of ["consent", "child", "parent"]) expect(f({ kind, n: 2, last: 25 }).formsShort).toEqual({ kind, n: 2, last: 25 });
+    for (const bad of [{ kind: "other", n: 2, last: 25 }, { kind: "child", n: -1, last: 25 }, { kind: "child", n: 2 }]) {
+      expect(f(bad).formsShort).toBeUndefined();
+      expect(f(bad).mail).toEqual(h.mail);
+    }
+  });
   it("null members stay null (a fresh console sends four nulls)", () => {
     const r = claim({ health: { lastFriday: null, digest: null, mail: null, update: null } });
     expect(r.health).toEqual({ lastFriday: null, digest: null, mail: null, update: null });
