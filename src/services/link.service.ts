@@ -23,7 +23,7 @@ import {
   AppError, BadRequestError, ConflictError, ForbiddenError, ModuleDisabledError, NotFoundError, TooManyRequestsError,
 } from '../core/errors/app-error';
 import {
-  ConsentCheckFirst, LinkAlreadyDone, LinkBusyRow, LinkDnc, LinkEditInElvanto, LinkIdExists, LinkIdReused, LinkNotYours, LinkOpenDuplicate, LinkStale,
+  ConsentCheckFirst, LinkAlreadyDone, LinkBusyRow, LinkDnc, LinkEditInElvanto, LinkIdExists, LinkIdReused, LinkNotYours, LinkOpenDuplicate, LinkStale, LinkTextDnc,
   LinkStillSending, LinkTooOld, LinkUnavailable,
   ConsentFlowUnknown,
 } from '../core/errors/link-errors';
@@ -35,7 +35,8 @@ import { createLogger } from '../utils/logger';
 import { isDbError } from '../utils/transient-db';
 import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
-import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
+import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, liveTexts, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
+import { dncTest, textDnc } from './hub-pick';
 import { canAssignFlow,
   can, canLifegroupReport, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
@@ -536,6 +537,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       flowSteps: memo(() => d.link.flowSteps()), // r30: offered (rev 21)
       // Rev 6: read once per batch. ponytail: a Complete and a Remove for one row queued in the SAME batch are not seen by each other.
       openFlowRows: memo(() => d.link.listActions({ types: FLOW_ROW_TYPES, statuses: OPEN })),
+      intakeRows: memo(async () => (d.intake ? d.intake.rows('intake') : [])),
       consentRows: memo(async () => (d.intake ? d.intake.rows('consent') : [])),
       // C17/C18: the one dncGuard. Admin sees every row; anyone else loses a DO NOT CONTACT row from every path that carries a flow row.
       dncHide: memo(async (): Promise<(f: LinkFlowRow) => boolean> => {
@@ -889,6 +891,12 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     } else if (intake) { // X19 (T4): date pushed, plan fresh, keys in the stored plan; the console re-plans before each step
       if (!d.intake) throw new LinkUnavailable();
       await checkIntakeItem(d.intake, it.type, p, note, c.t);
+      if (it.type === 'intakeText') { // 25 Dec 2026: never the parent of a do-not-contact student, and one text per parent. A failed read refuses.
+        const rows = await c.intakeRows(), row = rows.find((r) => r.date === p.date && r.key === p.row);
+        if (!row || textDnc(row, rows, dncTest(roster))) throw new LinkTextDnc();
+        const twin = (await liveTexts(d.link)).find((a) => a.payload.key === p.key);
+        if (twin) return dup(twin); // the same parent, on this row or another week's list; a sent one too (the dedupe key holds the open ones)
+      }
       serviceDate = p.date as string;
     } else if (it.type === 'consentLookup' || it.type === 'doorSearch') { // rev 6 (R2 b/c), rev 20: a read request; ref is its own id (one dedupe key per request)
       if ((p as { ref: string }).ref !== it.id) throw new BadRequestError('A lookup ref must be its own id.');

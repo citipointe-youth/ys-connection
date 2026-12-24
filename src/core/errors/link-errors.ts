@@ -11,6 +11,10 @@ export class LinkUnavailable extends AppError {
 export class LinkDnc extends AppError {
   constructor() { super('LINK_DNC', 'Do not contact: this person can only be removed from the step.', 409); }
 }
+/** 25 Dec 2026: a parent text for a do-not-contact student, or for the parent of one. */
+export class LinkTextDnc extends AppError {
+  constructor() { super('LINK_DNC', "Do not contact: this parent can't be texted.", 409); }
+}
 /** Rev 6 (review C1): the New People consent step moves on through New youth & consent only. */
 export class ConsentCheckFirst extends AppError {
   constructor() { super('CONSENT_CHECK_FIRST', 'Do the consent check first (New youth & consent).', 409); }
