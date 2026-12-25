@@ -578,7 +578,7 @@ describe('form rows (R2 b; consents run 2026-10-17 R1: one chip in words, no ico
     expect(f._ikFormName('Ng, Al, Ng, Bo, Ng, Cy')).toBe('Al, Bo & Cy Ng');
     expect(f._ikFormName('Ng, Al, Tran, Bo')).toBe('Al Ng & Bo Tran');
     expect(f._ikFormName('QUINN FAKENAME')).toBe('Quinn Fakename');
-    expect(f._ikFormName('Yun-ting (Tinna) Sun')).toBe('Yun-ting (Tinna) Sun');
+    expect(f._ikFormName('Fake-name (Demo) Sample')).toBe('Fake-name (Demo) Sample');
     expect(f._ikFormName('a, b, c')).toBe('A, B, C'); // odd parts: as it came (tidied)
   });
 });
