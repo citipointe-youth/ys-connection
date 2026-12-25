@@ -77,7 +77,7 @@ For a targeted fix or tweak: one session, no subagents, write the failing test f
 
 ## Docs
 
-- `docs/areas/`: `spa-rules`, `architecture`, `dev-testing`, `release`, `link-contract-revs`, `elvanto-link`, `consent-flows`, `new-person`, `bus`, `connection-audit-import`, `error-log-reconcile`, `notices-prayers`, `id-checks`, `roles-terms`, `setup-locations`, `spa-ui`, `security`, `env-prod-db`, `open-items` (pending operator decisions, known bugs, deferred items). The live console is on the church PC since 18 Dec 2026; HOMESERVER is stopped.
+- `docs/areas/`: `spa-rules`, `architecture`, `dev-testing`, `release`, `link-contract-revs`, `elvanto-link`, `consent-flows`, `new-person`, `bus`, `connection-audit-import`, `error-log-reconcile`, `notices-prayers`, `id-checks`, `roles-terms`, `setup-locations`, `spa-ui`, `security`, `env-prod-db`, `open-items` (pending operator decisions, known bugs, deferred items). The live console is on the church PC since 18 Dec 2026; the console on the old PC is stopped.
 - Nested (auto-loaded per folder): `src/api/CLAUDE.md`, `src/services/CLAUDE.md`, `supabase/migrations/CLAUDE.md`.
 - `DEPLOY.md` (live state, rollback notes), `docs/DEPLOYING.md` + `docs/GOOGLE-SETUP.md` (other locations), `debug.md` (symptom router), `docs/leader-handout.md`.
 - `docs/superpowers/specs/`: design specs of record that code and areas docs cite (Elvanto link contract + app design, bus, multi-location, ID checks, phone encryption, batch endpoint, group names, UX batch).

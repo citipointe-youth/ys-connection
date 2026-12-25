@@ -10,7 +10,7 @@ this commit).
 
 ## Open
 
-- **Console move to the church PC: done 18 Dec 2026.** The live console is on the church PC; HOMESERVER is stopped. Never
+- **Console move to the church PC: done 18 Dec 2026.** The live console is on the church PC; the console on the old PC is stopped. Never
   start the console there again (two live consoles would both send).
 - **Google `ys-bus` key:** Tom is switching it to the free tier (13 Dec); then restrict the API key.
 - **Next-year feature round** (from the 2 Dec consent hub clean-up, check each against the rev 29 round first):

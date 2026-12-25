@@ -129,7 +129,8 @@ plaintext/ciphertext.
   per row). No added DB round-trips.
 - **Rotation story (future, not needed now):** add `FIELD_ENCRYPTION_KEY_PREV`, re-run the
   backfill (re-encrypts under the new active `keyId`, tolerated by dual-key decrypt), retire the
-  old key. Same script, no schema change.
+  old key. Same script, no schema change. **Out of date (Dec 2026): do not retire the old key;
+  other tables use it now. Follow the runbook in `docs/areas/security.md`.**
 
 ## Testing
 
