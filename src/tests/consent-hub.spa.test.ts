@@ -287,11 +287,11 @@ describe('bulk buttons', () => {
   });
 });
 describe('stray fix 2026-10-24: a consent form matched to ONE existing student', () => {
-  const stray = crow({ key: P(9), personId: P(9), title: 'Knox Lewis', outcome: '' });
+  const stray = crow({ key: P(9), personId: P(9), title: 'Kody Dummyton', outcome: '' });
   it('is Record consent at once (before the cut-off too), its one button is Approve to <name>, and Save all leaves it out', () => {
-    const c = kid({ name: 'Knox Lewis', personId: P(9), consent: { date: '2026-10-23', row: stray } });
+    const c = kid({ name: 'Kody Dummyton', personId: P(9), consent: { date: '2026-10-23', row: stray } });
     expect(F._hubStage(c, CUT('2026-10-23') - 1, CUT, true)).toBe('decided');
-    expect(F._hubNext(c)).toEqual(['consent', 'Approve to Knox Lewis']);
+    expect(F._hubNext(c)).toEqual(['consent', 'Approve to Kody Dummyton']);
     expect(F._hubStray(crow({ outcome: 'Contact allowed' }))).toBe(false);
     expect(F._hubStray(crow({ status: 'needs-you', reason: 'Unmatched consent form' }))).toBe(false);
   });
