@@ -39,7 +39,7 @@ Keep these in a password manager that two staff can open:
 
 Setting up with the console? Its Make YS Connection screen makes SESSION_SECRET, FIELD_ENCRYPTION_KEY, LINK_SYNC_TOKEN and SETUP_CODE as one block. Paste the block into Environment Variables in step 3, and skip Generate in step 4.
 
-WARNING: If you lose `FIELD_ENCRYPTION_KEY`, the app cannot read phone numbers.
+WARNING: If you lose `FIELD_ENCRYPTION_KEY`, the app cannot read phone numbers, Drop Home addresses, ID Checks, consent and new-person data, or notes that wait for Elvanto.
 
 ## 1. GitHub (5 min)
 
