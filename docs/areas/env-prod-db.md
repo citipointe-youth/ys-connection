@@ -20,15 +20,15 @@ CRON_SECRET=<32+ chars>                 # Vercel cron catch-up GET /sync/alerts 
                                         #   Until Thomas sets it in Vercel (before Ship B) the console's 15-min POST /sync/alerts is the only scheduler.
 
 # Required whenever PERSISTENCE=supabase — read directly from process.env by
-# src/utils/field-crypto.ts, NOT via src/config/env.ts. Encrypts students.mobile and
-# students.parent_phone at rest. See the "Phone field encryption at rest" section below.
+# src/utils/field-crypto.ts, NOT via src/config/env.ts. Encrypts students.mobile,
+# students.parent_phone and the other data listed in the security.md runbook. See the "Phone field encryption at rest" section below.
 FIELD_ENCRYPTION_KEY=<base64, 32 bytes>
 FIELD_ENCRYPTION_KEY_ID=<id>
-FIELD_ENCRYPTION_KEY_PREV=<base64>    # only during a key rotation
-FIELD_ENCRYPTION_KEY_PREV_ID=<id>     # only during a key rotation
+FIELD_ENCRYPTION_KEY_PREV=<base64>    # from a key rotation on; do not remove, see the runbook in security.md
+FIELD_ENCRYPTION_KEY_PREV_ID=<id>     # same
 ```
 
-⚠ **`FIELD_ENCRYPTION_KEY` is a hard runtime dependency of nearly every read endpoint** once any row is encrypted — a whole-table read maps every row through the decrypt, so one undecryptable value fails the entire query (Home / `/overview` / `/trends` / `/students` / `/connections` together). It must be set in prod env **before or with** any deploy that ships the encryption-aware code, never after. Losing it = losing both phone columns permanently.
+⚠ **`FIELD_ENCRYPTION_KEY` is a hard runtime dependency of nearly every read endpoint** once any row is encrypted — a whole-table read maps every row through the decrypt, so one undecryptable value fails the entire query (Home / `/overview` / `/trends` / `/students` / `/connections` together). It must be set in prod env **before or with** any deploy that ships the encryption-aware code, never after. Losing it = permanently losing everything it encrypts, not only the phone columns (list: the key rotation runbook in `docs/areas/security.md`).
 
 **GOTCHA — production `DATABASE_URL` must use the connection POOLER, not the direct connection.** On Vercel serverless, the direct connection (`db.<ref>.supabase.co:5432`) fails because Supabase now serves it over IPv6 only and Vercel functions are IPv4. Use the Supavisor pooler with the `postgres.<ref>` username: `postgresql://postgres.<ref>:<password>@aws-1-ap-southeast-2.pooler.supabase.com:5432/postgres`.
 
