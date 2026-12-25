@@ -35,7 +35,7 @@ Full gate (ship.sh + CI): `npx tsc --noEmit && npx vitest run && node scripts/ch
 | Notices / prayers | `notice.service.ts`, `prayer.service.ts` | `docs/areas/notices-prayers.md` |
 | DB / persistence | `src/repositories/supabase/`, `supabase/migrations/`, `src/core/schema-version.ts` | `supabase/migrations/CLAUDE.md`, `docs/areas/env-prod-db.md` |
 | Leaders Discipleship (ID Checks, Gifts, Lifegroups tabs) | `id-check.service.ts`, `id-check-rhythm.ts`, `spiritual-gifts.ts`, `leader-lifegroups.ts`, `supabase.id-checks.ts`, SPA `/*IC-LIST*/`..`/*IC-GRID*/`, `/*IC-GIFTS*/`, `/*IC-LG*/` | `docs/areas/id-checks.md` |
-| Encryption | `src/utils/field-crypto.ts` (only called in `supabase.students.ts`) | `docs/areas/security.md` |
+| Encryption | `src/utils/field-crypto.ts` (called in `supabase.students.ts`, `supabase.bus.ts`, `supabase.id-checks.ts`, `supabase.link.ts`, `supabase.link-consent.ts`, `supabase.link-intake.ts`, `new-youth.service.ts`) | `docs/areas/security.md` |
 | Ship / deploy | `scripts/ship.sh`, `DEPLOY.md`, `.github/workflows/ci.yml` | `docs/areas/release.md` |
 
 ## Always-true rules
@@ -77,7 +77,7 @@ For a targeted fix or tweak: one session, no subagents, write the failing test f
 
 ## Docs
 
-- `docs/areas/`: `spa-rules`, `architecture`, `dev-testing`, `release`, `link-contract-revs`, `elvanto-link`, `consent-flows`, `new-person`, `bus`, `connection-audit-import`, `error-log-reconcile`, `notices-prayers`, `id-checks`, `roles-terms`, `setup-locations`, `spa-ui`, `security`, `env-prod-db`, `open-items` (pending operator decisions, known bugs, deferred items, HOMESERVER to-dos).
+- `docs/areas/`: `spa-rules`, `architecture`, `dev-testing`, `release`, `link-contract-revs`, `elvanto-link`, `consent-flows`, `new-person`, `bus`, `connection-audit-import`, `error-log-reconcile`, `notices-prayers`, `id-checks`, `roles-terms`, `setup-locations`, `spa-ui`, `security`, `env-prod-db`, `open-items` (pending operator decisions, known bugs, deferred items). The live console is on the church PC since 18 Dec 2026; HOMESERVER is stopped.
 - Nested (auto-loaded per folder): `src/api/CLAUDE.md`, `src/services/CLAUDE.md`, `supabase/migrations/CLAUDE.md`.
 - `DEPLOY.md` (live state, rollback notes), `docs/DEPLOYING.md` + `docs/GOOGLE-SETUP.md` (other locations), `debug.md` (symptom router), `docs/leader-handout.md`.
 - `docs/superpowers/specs/`: design specs of record that code and areas docs cite (Elvanto link contract + app design, bus, multi-location, ID checks, phone encryption, batch endpoint, group names, UX batch).
