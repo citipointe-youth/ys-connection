@@ -17,14 +17,14 @@ const SECTION_OF = sliceTo('const SECTION_OF = {', '\n};');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** The real API + Cache over a stub server. */
-function apiHarness(serve: (url: string, init: any) => any) {
+function apiHarness(serve: (url: string, init: any) => any, bar = { on: 0 }) {
   const calls: { url: string; init: any }[] = [];
   const store: Record<string, string> = { yap_token: 'tok-A' };
   const ended = { n: 0 };
   const env: Record<string, any> = {
     fetch: (url: string, init: any) => { calls.push({ url, init: init || {} }); return Promise.resolve(serve(url, init || {})); },
     localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } },
-    S: { user: null }, _npStart: () => {}, _npDone: () => {}, _errReport: () => {}, _errRoute: () => '', _plainErr: (_m: any, _s: any, _c: any, said: string) => said,
+    S: { user: null }, _npStart: () => { bar.on++; }, _npDone: () => { bar.on--; }, _errReport: () => {}, _errRoute: () => '', _plainErr: (_m: any, _s: any, _c: any, said: string) => said,
     _validationText: () => null, _handleAuthExpired: () => { ended.n++; }, _moduleOffHit: () => {}, _moduleDisabledRefresh: () => {},
     _lsGet: (k: string) => store[k] ?? null, _isDoor: () => false, _pinTok: () => null, _pinLost: () => {}, render: () => {},
   };
@@ -130,6 +130,18 @@ describe('item 12 the lists are asked for beside the sign-in check', () => {
     expect(batches(h)).toBe(1);
     expect(h.Cache.get('/students')).toEqual([1]);
     expect(h.calls[0]!.init.headers.Authorization).toBe('Bearer tok-A');
+  });
+  it('the loading bar shows while the page waits on it', async () => {
+    let land!: (r: any) => void;
+    const bar = { on: 0 };
+    const h = apiHarness(() => new Promise((r) => { land = r; }), bar);
+    h.API.early(PATHS);
+    expect(bar.on).toBe(0);
+    const p = h.API.batch(PATHS);
+    expect(bar.on).toBe(1);
+    land(reply());
+    await p;
+    expect(bar.on).toBe(0);
   });
   it('another login on the same phone never gets it', async () => {
     const h = apiHarness((_u, i) => ok({ results: { students: [i.headers.Authorization] } }));

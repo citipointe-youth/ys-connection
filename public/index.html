@@ -1641,7 +1641,7 @@ const API = (() => {
       const e = _early && _early.p === p && _early.t === _t && _early.gen === gen && Date.now() - _early.at < 30000 ? _early : null;
       if (e) _early = null;
       const ask = () => r('GET', p, undefined, undefined, quiet);
-      const promise = (e ? e.res.then((d) => d || ask()) : ask())
+      const promise = (e ? (_npStart(), e.res.finally(_npDone).then((d) => d || ask())) : ask()) // the loading bar covers the wait
         .catch(err => (err.status === 503 && !quiet ? new Promise((ok) => setTimeout(ok, 1000 + Math.random() * 1000)).then(() => r('GET', p)) : Promise.reject(err)))
         // QA 5: a /batch reply is never cached under its own key. Cache.del could not reach it, so for 30 s it re-seeded
         // the paths just invalidated with their pre-write values (Home's connection % after connecting a student).
