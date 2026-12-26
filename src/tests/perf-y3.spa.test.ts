@@ -362,3 +362,37 @@ describe('item 16 one link status request at a time', () => {
 });
 
 vi.setConfig({ testTimeout: 10000 });
+
+// ── The admin's "In Elvanto as a leader, not in YS" list is the admin's only ──
+describe("the admin's missing-leader list never reaches another login or a preview", () => {
+  const list = { rows: [{ personId: 'p1', firstName: 'Ava', lastName: 'Sample', gender: 'female', grade: 9 }] };
+  const setup = () => {
+    const E: any = { S: { user: { id: 'admin-1', role: 'admin' }, page: 'leaders' }, aS: { missing: undefined }, land: null };
+    (globalThis as any).__ml = E;
+    const f = loadFns(['_loadMissingLeaders', '_missingLeadersHtml', '_viewDrop'], `var __E = globalThis.__ml; var S = __E.S, _aS = __E.aS, _PE = null;
+      var API = { get: () => new Promise((ok) => { __E.land = ok; }) }; function _modOn() { return true; } function esc(s) { return s; } function _icJs(s) { return s; }
+      function _missingWhy() { return ''; } function _pinSave() {} function _busLogoutReset() {} function _stuLogoutReset() {} function _npReset() {}`, ['_loadMissingLeaders', '_missingLeadersHtml', '_viewDrop']) as any;
+    return { E, f };
+  };
+  it('only an admin is ever shown it, whatever is in memory', () => {
+    const { E, f } = setup();
+    E.aS.missing = list;
+    expect(f._missingLeadersHtml()).toContain('Ava Sample');
+    for (const user of [{ id: 'q', role: 'quad' }, { id: 'o', role: 'oversight' }, null]) { E.S.user = user; expect(f._missingLeadersHtml()).toBe(''); }
+  });
+  it('dropped on sign-out, login change and preview (_viewDrop)', () => {
+    const { E, f } = setup();
+    E.aS.missing = list;
+    f._viewDrop();
+    expect(E.aS.missing).toBeUndefined();
+  });
+  it('a reply that lands after the login changed is not kept', async () => {
+    const { E, f } = setup();
+    const p = f._loadMissingLeaders();
+    E.S.user = { id: 'q', role: 'quad' };
+    f._viewDrop();
+    E.land(list);
+    await p;
+    expect(E.aS.missing).toBeUndefined();
+  });
+});

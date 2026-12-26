@@ -5203,7 +5203,7 @@ function _sessionDrop() {
 }
 // N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
 // the new-person bar (L5 I1), a typed or in-flight phone edit (L2-SPA T4), and the quad leader's PIN session with its name.
-function _viewDrop() { _pinSave(null); _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; _aS.pinName = ''; }
+function _viewDrop() { _pinSave(null); _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; _aS.pinName = ''; _aS.missing = undefined; _aS.mlOpen = false; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.sg = null; BUS.view = null; BUS.myCar = null; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; _busStopPoll();
@@ -6051,7 +6051,10 @@ function _nybClose(y) {
 // L6 AD-X4: admin, Live Elvanto link on: Elvanto leaders with no YS leader of the same name (server caps 50).
 async function _loadMissingLeaders() {
   if (!S.user || S.user.role !== 'admin' || !_modOn('liveLink')) { _aS.missing = null; return; }
-  try { _aS.missing = await API.get('/link/admin/leaders-missing'); } catch { _aS.missing = null; }
+  const uid = S.user.id;
+  let m = null;
+  try { m = await API.get('/link/admin/leaders-missing'); } catch {}
+  if (S.user && S.user.id === uid) _aS.missing = m; // a reply that lands after sign-out or a preview switch is dropped
 }
 // T13: Decline hides a leader for good (server-stored). Declined leaders live on Admin > Elvanto link (_lkAdmDeclHtml), not here.
 // Why a row is here, from what YS holds (server `seen`): the console keeps the 182-day check-in history, YS only the pushed window.
@@ -6066,6 +6069,7 @@ function _missingWhy(r) {
   return p.join(' · ');
 }
 function _missingLeadersHtml() {
+  if (!S.user || S.user.role !== 'admin') return ''; // admin only: names, gender and grade of people not in YS
   const m = _aS.missing, rows = (m && m.rows) || [];
   if (!rows.length) return '';
   const n = rows.length + (m.more || 0);
