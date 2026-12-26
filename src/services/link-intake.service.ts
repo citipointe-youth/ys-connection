@@ -448,8 +448,8 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const tz = settings.ministryConfig.structure?.timeZone ?? MINISTRY_CONFIG_DEFAULTS.structure.timeZone;
       const today = brisbaneToday(t, tz);
       await purgeIfDue(t, tz);
-      const [pending, viewed, dates] = await Promise.all([
-        d.link.listActions({ statuses: ['pending'] }), d.intake.viewedAt(), d.intake.dates()]);
+      // In turn, not Promise.all: the claim comes when the last connection has just idled out, and two reads at once open two new ones.
+      const pending = await d.link.listActions({ statuses: ['pending'] }), viewed = await d.intake.viewedAt(), dates = await d.intake.dates();
       const hurry = soon(pending) || (!!viewed && t.getTime() - Date.parse(viewed) < HURRY_VIEW_MS) || await lookedUp();
       // A past week whose last push was empty may have been emptied by a filter Elvanto remembered: ask for it again, one a claim, each once a day (goes
       // out with the next claim). A finished week has rowCount > 0, its done rows purged or not.

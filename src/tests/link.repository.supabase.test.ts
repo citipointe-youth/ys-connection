@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import { SupabaseLinkRepository } from '../repositories/supabase/supabase.link';
 import { maybeDecrypt } from '../utils/field-crypto';
-import { describeLinkRepo } from './helpers/link-repo-suite';
+import { claimArgs, describeLinkRepo } from './helpers/link-repo-suite';
 
 const ROOT = join(__dirname, '..', '..');
 const src = readFileSync(join(ROOT, 'src', 'repositories', 'supabase', 'supabase.link.ts'), 'utf8');
@@ -37,6 +37,24 @@ describe('SupabaseLinkRepository SQL text', () => {
     const c = flat(method('claim'));
     expect(c).toContain('.begin(');
     expect(c).toContain('last_seen_at = now()');
+  });
+  it('26 Dec: a claim with nothing pending or claimed is the heartbeat alone; any open row takes the whole transaction', async () => {
+    const run = async (open: boolean) => {
+      const sent: string[] = [];
+      const sql = Object.assign((s: TemplateStringsArray) => { const q = flat(s.join('?')); sent.push(q); return Promise.resolve(/as open/.test(q) ? [{ open }] : []); },
+        { json: (v: unknown) => v, begin: async (f: (tx: unknown) => unknown) => { sent.push('begin'); return f(sql); } });
+      const swept: never[] = [];
+      expect(await new SupabaseLinkRepository(sql as never).claim(claimArgs({ max: 0, swept }))).toEqual([]);
+      return sent;
+    };
+    const idle = await run(false);
+    expect(idle).toHaveLength(2);
+    expect(idle[0]).toContain("from link_outbox where status in ('pending', 'claimed')");
+    expect(idle[1]).toContain('insert into link_console');
+    const busy = await run(true);
+    expect(busy[1]).toBe('begin');
+    expect(busy[2]).toContain('insert into link_console');
+    expect(busy.filter((q) => /update link_outbox/.test(q)).length).toBeGreaterThanOrEqual(5); // three too-old sweeps, lease-lost, the renewal
   });
   it('rev 32: claim inserts health (sql.json), keeps the stored one when the claim has none, and toConsole reads it', () => {
     const c = flat(method('claim'));

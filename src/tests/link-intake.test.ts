@@ -615,6 +615,15 @@ describe('sync: intake hint, pushes, results', () => {
     expect(clear).not.toHaveBeenCalled();
     expect(await h.intakeRepo.dates()).not.toEqual([]);
   });
+  it('26 Dec: the claim hint reads one thing at a time (two at once open a second database connection)', async () => {
+    const h = await setup();
+    let live = 0, max = 0;
+    const slow = (o: any, k: string) => { const real = o[k].bind(o);
+      vi.spyOn(o, k).mockImplementation(async (...a: unknown[]) => { max = Math.max(max, ++live); await new Promise((r) => setTimeout(r, 2)); try { return await real(...a); } finally { live--; } }); };
+    slow(h.link, 'listActions'); slow(h.intakeRepo, 'viewedAt'); slow(h.intakeRepo, 'dates');
+    await h.intake.hint(await h.settings.getSettings(), { consentLookup: 'live' } as Capabilities);
+    expect(max).toBe(1);
+  });
   it('bus-only hub (Public consent form on, Intakes off): the claim hint still carries the consent refresh; a consent lookup hurries the console', async () => {
     const h = await setup();
     await h.intake.refresh(ADMIN, { mode: 'consent', date: '2026-10-09' });

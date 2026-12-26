@@ -238,9 +238,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
 
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
     const c = a.console;
-    return this.sql.begin(async (tx) => {
-      // console upsert
-      await tx`
+    const heartbeat = (q: SqlClient) => q`
         insert into link_console (console_id, label, last_seen_at, contract_version, console_version, in_window,
                                   poll_seconds, capabilities, link_rev, health)
         values (${c.consoleId}, ${c.label}, now(), ${c.contractVersion}, ${c.consoleVersion}, ${c.inWindow},
@@ -249,6 +247,11 @@ export class SupabaseLinkRepository implements ILinkRepository {
           contract_version = excluded.contract_version, console_version = excluded.console_version,
           in_window = excluded.in_window, poll_seconds = excluded.poll_seconds, capabilities = excluded.capabilities,
           link_rev = excluded.link_rev, health = coalesce(excluded.health, link_console.health)`;
+    // Nothing waiting and nothing leased (most claims): the sweeps, the lease renewal and the lease would all touch no row.
+    const [w] = await this.sql`select exists (select 1 from link_outbox where status in ('pending', 'claimed')) as open`;
+    if (!w!.open) { await heartbeat(this.sql); return []; }
+    return this.sql.begin(async (tx) => {
+      await heartbeat(tx as unknown as SqlClient);
       // sweep: lock in id order and skip rows another transaction holds (no deadlock with applyResults; APP-2).
       // lease-lost skips this console's own rows: it reclaims them below and its sent-log decides (B1 / X6).
       const tooOld = await this.sweepTooOld(a.cutoffDays, FLOW_CUTOFF_DAYS, tx as unknown as SqlClient);
