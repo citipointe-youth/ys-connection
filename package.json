@@ -7,7 +7,7 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "vercel-build": "tsx scripts/migrate.ts",
+    "vercel-build": "node scripts/minify-page.js && tsx scripts/migrate.ts",
     "migrate": "tsx scripts/migrate.ts"
   },
   "dependencies": {
