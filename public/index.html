@@ -17751,7 +17751,7 @@ function _hubSnapApply(snap) {
   }
   return ['unlinked', 'mismatches', 'forms'].every((k) => snap.kinds && snap.kinds[k]); // a null kind (unreadable, not pushed yet) falls back to the lookup: never a false all-clear
 }
-// CH-X4: ONE /link/hub read brings both modes' dates, every date's rows, the snapshot and flows (the server caches 2.5 s per date).
+// CH-X4: ONE /link/hub read brings both modes' dates, every date's rows, the snapshot and flows (the server caches its reads for 2.5 s).
 // CH-B3: a date the server names in `failed` keeps its last list. I-1 fix 3: a failed load (503, 504, no network) doubles the poll (10, 20, 30 s); a good load resets it.
 async function _hubLoad(quiet) {
   const I = _ik(), gen = ++I.gen;
