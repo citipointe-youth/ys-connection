@@ -122,6 +122,15 @@ describe('item 12 the lists are asked for beside the sign-in check', () => {
     await h.API.batch(PATHS);
     expect(batches(h)).toBe(2);
   });
+  it('one left over (an offline start, tried again later) is too old to use', async () => {
+    const h = apiHarness(reply);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    h.API.early(PATHS);
+    vi.advanceTimersByTime(30001);
+    await h.API.batch(PATHS);
+    vi.useRealTimers();
+    expect(batches(h)).toBe(2);
+  });
   it('an expired sign-in: the early request says nothing; the normal one reports it as before', async () => {
     const h = apiHarness(() => bad(401));
     h.API.early(PATHS);

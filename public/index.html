@@ -1599,13 +1599,13 @@ const API = (() => {
   const _inflight = new Map();
   const _batchPath = (paths) => '/batch?sections=' + [...new Set(paths.map((p) => SECTION_OF[p]))].sort().join(',');
   // Item 12: the /batch a repeat open is about to ask for, started beside /auth/me. No side effects: any failure is null and
-  // get() then asks as usual. Used only by the same login, with no write or clear since (Cache.gen).
+  // get() then asks as usual. Used only by the same login, within the cache's 30 s, with no write or clear since (Cache.gen).
   let _early = null;
   const early = (paths) => {
     const ac = new AbortController();
     setTimeout(() => ac.abort(), 25000);
-    _early = { p: _batchPath(paths), t: _t, gen: Cache.gen,
-      res: fetch(_batchPath(paths), { headers: hdr(), signal: ac.signal }).then((res) => (res.ok ? res.json() : null)).catch(() => null) };
+    _early = { p: _batchPath(paths), t: _t, gen: Cache.gen, at: Date.now(),
+      res: fetch(_batchPath(paths), { headers: hdr(), signal: ac.signal, cache: 'no-store' }).then((res) => (res.ok ? res.json() : null)).catch(() => null) };
   };
   // Item 16: Home asks for the link status from two places at once; they share the request in flight.
   let _status = null;
@@ -1638,7 +1638,7 @@ const API = (() => {
       // retry right after almost always succeeds. Retry once, transparently, before
       // surfacing a failure (GET only: safe to retry since reads are idempotent). L3 RB-B8: after 1-2 s, so a burst
       // of phones does not hit the pool again at once; a quiet poll does not retry (the next poll is the retry).
-      const e = _early && _early.p === p && _early.t === _t && _early.gen === gen ? _early : null;
+      const e = _early && _early.p === p && _early.t === _t && _early.gen === gen && Date.now() - _early.at < 30000 ? _early : null;
       if (e) _early = null;
       const ask = () => r('GET', p, undefined, undefined, quiet);
       const promise = (e ? e.res.then((d) => d || ask()) : ask())
