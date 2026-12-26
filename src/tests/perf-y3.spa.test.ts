@@ -193,10 +193,11 @@ describe('item 12 the lists are asked for beside the sign-in check', () => {
 });
 
 // ── Item 13: Connect ──
-async function coldConnect(inactive?: Promise<unknown>) {
+async function coldConnect(inactive?: Promise<unknown>, boxThere = false) {
   const E: any = { gets: [] as string[], views: 0, inserted: [] as string[] };
   (globalThis as any).__p13 = E;
   E.inactive = inactive;
+  E.boxThere = boxThere;
   const f = loadFns(['renderConnect', 'loadConnectData', '_skel'], `var __E = globalThis.__p13;
     var CONNECT_PATHS = ['/students?crossGrade=1', '/leaders', '/connections?crossGrade=1'];
     var S = { page: 'leaders' }; var _aS = { missing: undefined };
@@ -207,7 +208,7 @@ async function coldConnect(inactive?: Promise<unknown>) {
     function _missingLeadersHtml() { return '<details>missing</details>'; }
     function renderConnectView() { __E.views++; __E.atView = __E.gets.slice(); }
     function shell(b) { return b; } function setApp() {} function esc(s) { return s; }
-    var document = { getElementById: (id) => (id === 'connect-unalloc' ? { insertAdjacentHTML: (w, h) => __E.inserted.push(w + ' ' + h) } : null) };`, ['renderConnect']);
+    var document = { getElementById: (id) => (id === 'connect-unalloc' || (id === 'missing-leaders' && __E.boxThere) ? { insertAdjacentHTML: (w, h) => __E.inserted.push(w + ' ' + h) } : null) };`, ['renderConnect']);
   await f.renderConnect();
   await tick();
   return E;
@@ -219,6 +220,11 @@ describe('item 13 Connect', () => {
     expect(E.atView).toContain('/leaders?inactive=1');
     expect(E.views).toBe(1);
     expect(E.inserted).toEqual(['beforebegin <details>missing</details>']);
+  });
+
+  it('a box a redraw has already put on the page is not added twice', async () => {
+    expect((await coldConnect(undefined, true)).inserted).toEqual([]);
+    expect(extractFn(html, '_missingLeadersHtml')).toContain('id="missing-leaders"');
   });
   it('a slow inactive-leaders read holds the first draw one second at most (the fold joins it and repaints)', async () => {
     vi.useFakeTimers();
@@ -405,6 +411,21 @@ describe('item 16 one link status request at a time', () => {
     waiting[1]!(bad(500)); waiting[2]!(ok({ n: 3 }));
     await expect(c).rejects.toThrow();
     expect(await d).toEqual({ n: 3 });
+  });
+
+  it('asked again after a save, it never joins a read that began before the save ended', async () => {
+    const waiting: Record<string, ((r: any) => void)[]> = {};
+    const h = apiHarness((url: string) => new Promise((r) => (waiting[url] ??= []).push(r)));
+    const before = h.API.fresh('/link/status', true);
+    const save = h.API.post('/link/match', {});
+    const reads = () => waiting['/link/status']!.length;
+    waiting['/link/match']![0]!(ok({}));
+    await save;
+    const after = h.API.fresh('/link/status', true);
+    expect(reads()).toBe(2);
+    waiting['/link/status']![0]!(ok({ n: 2 })); waiting['/link/status']![1]!(ok({ n: 1 }));
+    expect(await before).toEqual({ n: 2 });
+    expect(await after).toEqual({ n: 1 });
   });
 });
 
