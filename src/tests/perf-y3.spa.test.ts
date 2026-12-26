@@ -190,6 +190,12 @@ describe('item 13 Connect', () => {
     run(undefined);
     expect(sized).toEqual(['a', 'b']);
   });
+  it('a scroll bar is not drawn until it has been sized', () => {
+    expect(html).toMatch(/^\.connect-students-track\{[^}]*visibility:hidden\}/m);
+    const track: any = { style: {}, clientHeight: 100, classList: { contains: () => true }, firstElementChild: { style: {} } };
+    new Function('el', `${extractFnRaw(html, '_syncConnectThumb')}\n_syncConnectThumb(el);`)({ nextElementSibling: track, clientHeight: 100, scrollHeight: 300, scrollTop: 0 });
+    expect(track.style.visibility).toBe('visible');
+  });
   it('off-screen leader cards are skipped', () => {
     expect(html).toMatch(/^\.connect-leader\{content-visibility:auto;contain-intrinsic-height:auto \d+px\}/m);
   });

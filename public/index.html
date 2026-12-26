@@ -560,7 +560,7 @@ html{-webkit-tap-highlight-color:transparent}
 .connect-students-wrap{position:relative;margin-top:4px}
 .connect-students{border-top:1px solid var(--line);padding:4px 10px 0 0;max-height:141px;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .connect-students::-webkit-scrollbar{display:none}
-.connect-students-track{position:absolute;top:5px;right:0;bottom:1px;width:3px;background:var(--surface-2);border-radius:2px;pointer-events:none}
+.connect-students-track{position:absolute;top:5px;right:0;bottom:1px;width:3px;background:var(--surface-2);border-radius:2px;pointer-events:none;visibility:hidden} /* shown once sized: a list not yet seen has no bare bar */
 .connect-students-thumb{position:absolute;left:0;width:3px;background:rgba(100,116,139,.55);border-radius:2px}
 /* Student profile "Search a leader to assign" results — same track/thumb
    pattern as .connect-students above, sized for this list's rows (~39px
@@ -6520,6 +6520,7 @@ function _syncConnectThumb(el) {
   const contentH = el.scrollHeight;
   if (contentH <= viewH + 1 || trackH <= 0) { track.style.display = 'none'; return; }
   track.style.display = '';
+  track.style.visibility = 'visible';
   const thumbH = Math.max(20, trackH * (viewH / contentH));
   const maxTop = trackH - thumbH;
   const top = maxTop * (el.scrollTop / (contentH - viewH));
