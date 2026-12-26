@@ -288,4 +288,26 @@ describe('item 15 an unchanged list costs no body', () => {
   });
 });
 
+// ── Item 16 ──
+describe('item 16 one link status request at a time', () => {
+  it('two askers share the request in flight; the next one after it asks again; another login never shares', async () => {
+    const waiting: ((r: any) => void)[] = [];
+    const h = apiHarness(() => new Promise((r) => waiting.push(r)));
+    const a = h.API.fresh('/link/status', true), b = h.API.fresh('/link/status', true);
+    expect(h.calls.length).toBe(1);
+    waiting[0]!(ok({ n: 1 }));
+    expect(await a).toEqual({ n: 1 });
+    expect(await b).toEqual({ n: 1 });
+    await tick();
+    const c = h.API.fresh('/link/status', true);
+    expect(h.calls.length).toBe(2);
+    h.API.setToken('tok-B');
+    const d = h.API.fresh('/link/status', true);
+    expect(h.calls.length).toBe(3);
+    waiting[1]!(bad(500)); waiting[2]!(ok({ n: 3 }));
+    await expect(c).rejects.toThrow();
+    expect(await d).toEqual({ n: 3 });
+  });
+});
+
 vi.setConfig({ testTimeout: 10000 });

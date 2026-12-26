@@ -1607,6 +1607,15 @@ const API = (() => {
     _early = { p: _batchPath(paths), t: _t, gen: Cache.gen,
       res: fetch(_batchPath(paths), { headers: hdr(), signal: ac.signal }).then((res) => (res.ok ? res.json() : null)).catch(() => null) };
   };
+  // Item 16: Home asks for the link status from two places at once; they share the request in flight.
+  let _status = null;
+  const linkStatus = (quiet) => {
+    if (_status && _status.t === _t) return _status.p;
+    const mine = _status = { t: _t, p: r('GET', '/link/status', undefined, undefined, quiet) };
+    const done = () => { if (_status === mine) _status = null; };
+    mine.p.then(done, done);
+    return mine.p;
+  };
   return {
     setToken(t) {
       _t = t; _early = null; _seen.clear();
@@ -1683,7 +1692,7 @@ const API = (() => {
     put: (p, b, timeoutMs, quiet, keepalive) => r('PUT', p, b, timeoutMs, quiet, keepalive),
     // BRK-18: a second tap on the same row while its DELETE is running shares it, instead of answering "not found".
     del: (p) => { if (!_del.has(p)) _del.set(p, r('DELETE', p).finally(() => _del.delete(p))); return _del.get(p); },
-    /*BUS-HOOK*/ fresh: (p, quiet) => r('GET', p, undefined, undefined, quiet), // uncached GET — Bus Ministry data must never come from the 30s cache
+    /*BUS-HOOK*/ fresh: (p, quiet) => (p === '/link/status' ? linkStatus(quiet) : r('GET', p, undefined, undefined, quiet)), // uncached GET — Bus Ministry data must never come from the 30s cache
   };
 })();
 
