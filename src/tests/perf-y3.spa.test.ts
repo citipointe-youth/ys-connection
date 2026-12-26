@@ -171,14 +171,15 @@ describe('item 12 the lists are asked for beside the sign-in check', () => {
 });
 
 // ── Item 13: Connect ──
-async function coldConnect() {
+async function coldConnect(inactive?: Promise<unknown>) {
   const E: any = { gets: [] as string[], views: 0, inserted: [] as string[] };
   (globalThis as any).__p13 = E;
+  E.inactive = inactive;
   const f = loadFns(['renderConnect', 'loadConnectData', '_skel'], `var __E = globalThis.__p13;
     var CONNECT_PATHS = ['/students?crossGrade=1', '/leaders', '/connections?crossGrade=1'];
     var S = { page: 'leaders' }; var _aS = { missing: undefined };
     var Cache = { failed: new Set(), get: () => null, getStale: () => null };
-    var API = { get: (p) => { __E.gets.push(p); return Promise.resolve([]); } };
+    var API = { get: (p) => { __E.gets.push(p); return (p === '/leaders?inactive=1' && __E.inactive) || Promise.resolve([]); } };
     function _revalidateConnect() {} function _loadPinSet() { return Promise.resolve(false); }
     async function _loadMissingLeaders() { _aS.missing = { rows: [1] }; }
     function _missingLeadersHtml() { return '<details>missing</details>'; }
@@ -196,6 +197,20 @@ describe('item 13 Connect', () => {
     expect(E.atView).toContain('/leaders?inactive=1');
     expect(E.views).toBe(1);
     expect(E.inserted).toEqual(['beforebegin <details>missing</details>']);
+  });
+  it('a slow inactive-leaders read holds the first draw one second at most (the fold joins it and repaints)', async () => {
+    vi.useFakeTimers();
+    try {
+      let E: any;
+      const done = coldConnect(new Promise(() => {})).then((x) => { E = x; });
+      await vi.advanceTimersByTimeAsync(999);
+      expect((globalThis as any).__p13.views).toBe(0);
+      await vi.advanceTimersByTimeAsync(2);
+      expect((globalThis as any).__p13.views).toBe(1);
+      await vi.advanceTimersByTimeAsync(5);
+      await done;
+      expect(E.views).toBe(1);
+    } finally { vi.useRealTimers(); }
   });
   it('a scroll thumb is sized when its list comes on screen, not all at once', () => {
     const src = extractFnRaw(html, 'renderConnectView');

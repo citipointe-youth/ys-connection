@@ -6283,7 +6283,9 @@ async function renderConnect() {
     CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Try again shows the loading screen, not the last failure
     setApp(shell(_skel('Connect')));
     // Item 13: the inactive leaders are read with the lists, so the first visit is drawn once (their fold did a second draw).
-    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet(), API.get('/leaders?inactive=1').catch(() => {})]); }
+    // Past 1 s the page draws without them; the fold joins the read still in flight and repaints.
+    const inactive = Promise.race([API.get('/leaders?inactive=1').catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet(), inactive]); }
     catch (e) {
       if (S.page !== _pg) return;
       CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Y11: this card, not the one setApp draws for a failed read (QA 22)
