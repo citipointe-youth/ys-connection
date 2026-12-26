@@ -37,6 +37,7 @@ import type { ErrorLogService } from './error-log.service';
 import type { ILinkIntakeRepository } from '../repositories/interfaces/link-intake.repository';
 import { cancelWaiting, checkIntakeItem, consentsGate, intakeGate, isIntakeType, liveTexts, newerMark, overlayFormDeclines, revertRefusedMarks } from './link-intake.service';
 import { dncTest, textDnc } from './hub-pick';
+import { compareNames } from './name-key';
 import { canAssignFlow,
   can, canLifegroupReport, isDoor, canAccessGender, canAccessGrade, canAccessQuadGroup, lifegroupNameVisible, canAccessStudent, canEditGroupMembers, canSeeDncPhones, genderScopeOf, isAdminRole, leaderInScope, seesAll, modeAllows, studentRecordVisible, type StructureScope,
 } from './access-control';
@@ -1269,7 +1270,6 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         const top = pr[0] ?? null;
         return { checkedIn: st.in, action: top ? view(top) : null, mine: top?.createdBy === actor.id };
       };
-      const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
       const listed: { first: string; last: string; grade: number | null; gender: 'male' | 'female' | null; leader: boolean; personId: string; noRoster?: true }[] = roster.filter((r) => r.active && (r.kind === 'student' || r.kind === 'leader'))
         .map((r) => ({ first: r.firstName, last: r.lastName, grade: r.grade, gender: r.gender, leader: r.kind === 'leader', personId: r.personId }));
       // T3: a checked-in person the roster does not list (not pushed yet, inactive, other) still shows, by the name the
@@ -1284,10 +1284,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
           leader: /leader/i.test(roomName.get(x.roomId) ?? ''), personId: x.personId, noRoster: true });
       }
       // CI-7: the door login gets students only (a leader row, or a checked-in leader pushed by name alone, is left out)
-      out.people = (doorLogin ? listed.filter((p) => !p.leader) : listed).sort((a, b) => cmp(a.last, b.last) || cmp(a.first, b.first))
+      out.people = (doorLogin ? listed.filter((p) => !p.leader) : listed).sort((a, b) => compareNames(a.last, b.last) || compareNames(a.first, b.first))
         .map((p) => ({ personId: p.personId, name: `${p.first} ${p.last}`.trim(), grade: p.grade, gender: p.gender, leader: p.leader, ...(p.noRoster ? { noRoster: true as const } : {}), ...state(p.personId) }));
       const personOf = rosterPersonMatcher(roster, leaders);
-      out.leaders = leaders.filter((l) => l.active).sort((a, b) => cmp(a.fullName, b.fullName)).map((l) => {
+      out.leaders = leaders.filter((l) => l.active).sort((a, b) => compareNames(a.fullName, b.fullName)).map((l) => {
         const personId = personOf(l);
         return { leaderId: l.id, name: l.fullName, personId,
           ...(personId ? (doorLogin ? { ...state(personId), action: null, mine: false } : state(personId)) : { checkedIn: false, action: null, mine: false }) }; // the door: name and in-or-not only
@@ -1587,9 +1587,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       let c;
       if ((q as { scope?: string } | undefined)?.scope === 'consents') { const s = await d.settings.getSettings(); consentsGate(actor, s); c = context(actor, s); }
       else c = context(actor, await gate(actor, ['lifegroupReport']));
-      const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
       const rows = (await c.roster()).filter((r) => r.active && r.kind !== 'other' && personVisible(actor, r, c.structure))
-        .sort((a, b) => cmp(a.lastName, b.lastName) || cmp(a.firstName, b.firstName))
+        .sort((a, b) => compareNames(a.lastName, b.lastName) || compareNames(a.firstName, b.firstName))
         .map((r) => ({ personId: r.personId, name: fullName(r), grade: r.grade, gender: r.gender }));
       return { rows };
     },

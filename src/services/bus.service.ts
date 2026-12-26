@@ -20,6 +20,7 @@ import { LinkOpenDuplicate, LinkUnavailable } from '../core/errors/link-errors';
 import { consentView, latestForm, sameAddress } from './bus-consent';
 import type { Actor } from '../core/entities/user';
 import { makeDnc, type Dnc } from './dnc';
+import { compareNames } from './name-key';
 import { createLogger } from '../utils/logger';
 import type { MinistryConfig } from '../core/ministry-config';
 import type { BusRun, BusRunRider, BusRunVehicle, BusRunVehicleWrite, BusRunVehicleView, BusRiderView, BusSearchHit, BusGender, BusConsentForm,
@@ -871,8 +872,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
     out.sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt) || a.name.localeCompare(b.name));
     // Operator 2026-10-23 (replaces N01b): the most recent 100 are kept, then shown by first name, then last name, any case.
     // The consent chip is the same per-request loader as tonight's riders (R7: no details for a login without bus:roster).
-    const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
-    return out.slice(0, PAST_RIDERS_CAP).sort((a, b) => cmp(a.first, b.first) || cmp(a.last, b.last))
+    return out.slice(0, PAST_RIDERS_CAP).sort((a, b) => compareNames(a.first, b.first) || compareNames(a.last, b.last))
       .map(({ lastUsedAt, first, last, ...rest }) => ({ ...rest, consent: cv(rest) }));
   }
 
