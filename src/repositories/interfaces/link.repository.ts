@@ -65,6 +65,9 @@ export interface ILinkRepository {
     Promise<{ applied: boolean; rows: number }>;
   mirrorState(): Promise<MirrorStateRow[]>;
   roster(): Promise<LinkRosterRow[]>;
+  /** The roster and when its last full push was taken (null = none landed). The rows are never older than that push. A full push does not
+   *  rewrite a row it leaves the same, so `updatedAt` alone is the last CHANGE; an active row was last CONFIRMED at the later of the two. */
+  rosterAsOf(): Promise<{ rows: LinkRosterRow[]; takenAt: string | null }>;
   /** Rev 20 (door search): add or re-activate these roster rows; never deactivates anyone, never moves the mirror's takenAt.
    *  An existing row keeps its kind while active, its consent and its student match. Returns how many rows it wrote. */
   addRoster(rows: LinkRosterPushRow[]): Promise<number>;

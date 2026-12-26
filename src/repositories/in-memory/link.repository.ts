@@ -6,7 +6,7 @@ import type { ActionType, ClaimArgs, ClaimedRow, ConsoleRow, LinkFlowAssign, Lin
   LinkServiceRow, LogEvent, Match, MirrorStateRow, NewOutboxRow, OutboxRow, MirrorKind, ResultItem, ResultReply, Status,
 } from '../../core/link-types';
 import { LinkIdExists, LinkOpenDuplicate } from '../../core/errors/link-errors';
-import { FLOW_ACTION_TYPES, FLOW_CUTOFF_DAYS, applyOutcome } from '../../services/link-rules';
+import { FLOW_ACTION_TYPES, FLOW_CUTOFF_DAYS, applyOutcome, rosterTakenAt } from '../../services/link-rules';
 import { INTAKE_TYPES, isDnc, stickyConsent } from '../../core/link-contract';
 
 const INTAKE = INTAKE_TYPES as readonly string[];
@@ -237,7 +237,8 @@ export class InMemoryLinkRepository implements ILinkRepository {
     this.progress.set(consoleId, { ...Object.fromEntries(keep), [key]: { ...clone(p), at: this.nowIso() } });
   }
 
-  private upsertRoster(push: LinkRosterPushRow[], now: string): void {
+  /** touch false (a full push) = a row it does not change keeps its updatedAt, as in the Supabase repo. */
+  private upsertRoster(push: LinkRosterPushRow[], now: string, touch: boolean): void {
     // rev 28: a push carrying no dates at all was built by a console that did not know them yet: keep the stored ones
     const anyDates = push.some((p) => p.consentOn || p.notReceivedOn);
     for (const p of push) {
@@ -245,19 +246,21 @@ export class InMemoryLinkRepository implements ILinkRepository {
       const consent = stickyConsent(old?.consent, p.consent);
       const sticky = (!p.consent || p.consent === 'unknown') && (old?.consent === 'contact' || old?.consent === 'all'); // the flag was kept: keep its dates too
       const keepDates = !!old && (!anyDates || sticky);
-      this.rosterRows.set(p.personId, { personId: p.personId, firstName: p.firstName, lastName: p.lastName,
+      const next: LinkRosterRow = { personId: p.personId, firstName: p.firstName, lastName: p.lastName,
         gender: p.gender, grade: p.grade, kind: p.kind, active: true, studentId: old?.studentId ?? null,
         match: old?.match ?? 'none', updatedAt: now, consent,
         consentOn: keepDates ? old.consentOn ?? null : p.consentOn ?? null,
         notReceivedOn: keepDates ? old.notReceivedOn ?? null : p.notReceivedOn ?? null, // rev 28: absent = null (see anyDates)
         category: p.category !== undefined ? p.category : old?.category ?? null, // rev 30: absent or dropped-bad (undefined) keeps, null clears
-        dncSince: isDnc(consent) !== isDnc(old?.consent) ? now : old?.dncSince ?? null }); // L2: stamped on each DNC transition (post-sticky)
+        dncSince: isDnc(consent) !== isDnc(old?.consent) ? now : old?.dncSince ?? null }; // L2: stamped on each DNC transition (post-sticky)
+      const same = !touch && !!old && (Object.keys(next) as (keyof LinkRosterRow)[]).every((k) => k === 'updatedAt' || (next[k] ?? null) === (old[k] ?? null));
+      if (!same) this.rosterRows.set(p.personId, next);
     }
   }
 
   async mergeRoster(rows: LinkRosterPushRow[], gone: string[]): Promise<number> {
     const now = this.nowIso();
-    this.upsertRoster(rows, now);
+    this.upsertRoster(rows, now, true);
     for (const id of gone) { const r = this.rosterRows.get(id); if (r?.active) { r.active = false; r.updatedAt = now; } }
     return rows.length;
   }
@@ -268,7 +271,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     const now = this.nowIso();
     if (kind === 'roster') {
       const seen = new Set((rows as LinkRosterPushRow[]).map((p) => p.personId));
-      this.upsertRoster(rows as LinkRosterPushRow[], now);
+      this.upsertRoster(rows as LinkRosterPushRow[], now, false);
       for (const r of this.rosterRows.values()) if (!seen.has(r.personId) && r.active) { r.active = false; r.updatedAt = now; }
     } else if (kind === 'services') {
       this.serviceRows = clone(rows as LinkServiceRow[]);
@@ -303,6 +306,7 @@ export class InMemoryLinkRepository implements ILinkRepository {
     return clone([...this.rosterRows.values()].sort((a, b) =>
       cmp(a.lastName, b.lastName) || cmp(a.firstName, b.firstName) || cmp(a.personId, b.personId)));
   }
+  async rosterAsOf() { return { rows: await this.roster(), takenAt: rosterTakenAt(this.mirror.get('roster')) }; }
   async services(): Promise<LinkServiceRow[]> {
     return clone([...this.serviceRows].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || cmp(a.serviceTimeId, b.serviceTimeId)));
   }

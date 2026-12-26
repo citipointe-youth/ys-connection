@@ -56,7 +56,7 @@ export function phonesVisible(state: ContactState, cls: PhoneClass, hideUnmarked
 // L2 (design 1.3): a student's contact state with what the profile line shows. Derived at read time, never stored.
 export interface Contact { state: ContactState; /** waiting (a): the consent Friday YYYY-MM-DD; else null */ until: string | null;
   consentOn: string | null; notReceivedOn: string | null; dncSince: string | null;
-  /** the roster push time of the row it came from; stale = over 27 h old (the 3-hourly roster plus the 24 h facts cache) */ asOf: string | null; stale: boolean;
+  /** when the row it came from was last confirmed by a roster push (confirmedAt); stale = over 27 h old (the 3-hourly roster plus the 24 h facts cache) */ asOf: string | null; stale: boolean;
   /** dnc came from the name-key rule (1.4): no matched row, a namesake roster row is DNC */ byName: boolean }
 export interface DncScope { grade: number | null; gender?: string | null }
 // Any student-shaped object; only a mobile / parentPhone key that is present is nulled. `scope` (the Students list and get) switches on
@@ -78,13 +78,18 @@ export interface Dnc {
   /** Rev 30: the matched roster row's category (active or not), null = none. */ category(studentId: string): Promise<string | null>;
 }
 export interface DncDeps {
-  link?: Pick<ILinkRepository, 'roster'> & Partial<Pick<ILinkRepository, 'flows'>>;
+  /** Without rosterAsOf a row's own updatedAt is its age: older than the truth, never fresher. */
+  link?: Pick<ILinkRepository, 'roster'> & Partial<Pick<ILinkRepository, 'flows' | 'rosterAsOf'>>;
   intake?: Pick<ILinkIntakeRepository, 'rows'>;
   students?: Pick<IStudentRepository, 'findAll'>;
   settings?: Pick<ISettingsRepository, 'getSettings'>;
   /** L5 seam (design 1.6): the students of matched new-person records; unset here (empty). */
   newPeople?: { waitingStudentIds(): Promise<Set<string>> };
 }
+// A full push stamps only the rows it changes, but it carried every row that is still active, so those were confirmed when it was taken.
+// An inactive row was not in it: its own stamp (the drop) stands.
+const confirmedAt = (r: LinkRosterRow, takenAt: string | null) =>
+  (r.active && takenAt && Date.parse(takenAt) > Date.parse(r.updatedAt) ? takenAt : r.updatedAt);
 const STALE_MS = 27 * 3_600_000;
 const TTL_MS = 60_000;
 
@@ -107,10 +112,11 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
       return cache.p;
     };
   };
-  const rows = cached(async () => (d.link ? d.link.roster() : []));
+  const read = cached(async () => (d.link?.rosterAsOf ? d.link.rosterAsOf() : { rows: d.link ? await d.link.roster() : [], takenAt: null }));
+  const rows = async () => (await read()).rows;
   const load = cached(async (): Promise<Loaded> => {
     // F-08: no read here is caught and treated as empty; any failure rejects the whole load.
-    const [roster, flows, consentRows, students, settings, newWaiting] = await Promise.all([rows(), d.link?.flows ? d.link.flows() : [],
+    const [{ rows: roster, takenAt }, flows, consentRows, students, settings, newWaiting] = await Promise.all([read(), d.link?.flows ? d.link.flows() : [],
       d.intake ? d.intake.rows('consent') : [], d.students ? d.students.findAll() : [], d.settings ? d.settings.getSettings() : null,
       d.newPeople ? d.newPeople.waitingStudentIds() : new Set<string>()]);
     const cfg = settings?.ministryConfig ?? MINISTRY_CONFIG_DEFAULTS, site = cfg.structure, t = new Date();
@@ -131,7 +137,7 @@ export function makeDnc(d: DncDeps = {}): Dnc & { roster(): Promise<LinkRosterRo
       const att = (names?.svcAttended ?? 0) + (names?.grpAttended ?? 0) + (names?.prevSvcAttended ?? 0) + (names?.prevGrpAttended ?? 0);
       const nc = names && state === 'unmarked' ? noConsentBucket({ m: m ?? null, att, namesakes: m ? [] : namesakes.get(nameKey(names.firstName, names.lastName)) ?? [] }) : null;
       return { attended: att > 0, nc, category: m?.category ?? null, who: names ? { grade: names.grade, gender: names.gender } : null, elvantoId: m?.personId ?? null, contact: { state, until: state === 'waiting' && f ? consentFriday(f.due, f.textedOn, site.serviceDayOfWeek) : null,
-        consentOn: m?.consentOn ?? null, notReceivedOn: m?.notReceivedOn ?? null, dncSince: src?.dncSince ?? null, asOf: src?.updatedAt ?? null, byName: !!hit } };
+        consentOn: m?.consentOn ?? null, notReceivedOn: m?.notReceivedOn ?? null, dncSince: src?.dncSince ?? null, asOf: src ? confirmedAt(src, takenAt) : null, byName: !!hit } };
     };
     const byId = new Map(students.map((s) => [s.id, entry(s.id, s)]));
     const dncIds = new Set([...byId].filter(([, e]) => e.contact.state === 'dnc').map(([id]) => id));

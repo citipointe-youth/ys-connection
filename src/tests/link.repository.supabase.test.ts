@@ -232,6 +232,18 @@ if (URL) {
       try { if (ready) await truncate(); } finally { await sql.end({ timeout: 5 }); }
     }, 30_000);
 
+    it('26 Dec: a roster push that fails part way leaves the rows, their stamps and the push time as they were', async () => {
+      await truncate();
+      const repo = new SupabaseLinkRepository(sql), c = '00000000-0000-4000-8000-000000000601';
+      const p = (n: number, o: object = {}) => ({ personId: `00000000-0000-4000-8000-00000000000${n}`, firstName: 'Alex', lastName: 'Sample', gender: 'male', grade: 9, kind: 'student', consent: 'ok', ...o });
+      await repo.replaceMirror('roster', [p(1), p(2)], { takenAt: '2026-10-16T08:00:00.000Z', consoleId: c });
+      await sql`update link_roster set updated_at = now() - interval '30 hours'`;
+      const before = await repo.rosterAsOf();
+      await expect(repo.replaceMirror('roster', [p(1, { consent: 'contact' }), p(3, { personId: 'not-an-id' })], { takenAt: '2026-10-17T08:00:00.000Z', consoleId: c })).rejects.toThrow();
+      expect(await repo.rosterAsOf()).toEqual(before);
+      expect(before.takenAt).toBe('2026-10-16T08:00:00.000Z');
+    });
+
     describeLinkRepo('supabase', async (opts) => {
       if (!ready) throw new Error('V2 checks did not pass; not touching the database.');
       await truncate();

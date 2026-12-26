@@ -665,6 +665,92 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         expect(of(other)).toMatchObject({ active: true });
         expect(await repo.mirrorState()).toEqual(state);
       });
+      describe('26 Dec 2026: a full roster push leaves unchanged rows alone', () => {
+        const T = (n: number) => `2026-10-${String(10 + n)}T08:00:00.000Z`;
+        const base = (p: string): LinkRosterPushRow => ({ ...roster(p), consent: 'ok', consentOn: '2026-03-12', category: 'Student' });
+        const rowOf = async (p: string) => (await repo.roster()).find((x) => x.personId === p)!;
+        const aged = ago(2 * DAY);
+        /** Push `was`, age the row, push `next`: what is stored, and whether the row was written again. */
+        const twice = async (was: Partial<LinkRosterPushRow>, next: Partial<LinkRosterPushRow>) => {
+          const [p, other] = [randomUUID(), randomUUID()], c = randomUUID(), n = (await repo.mirrorState()).length ? 5 : 0;
+          const keep: LinkRosterPushRow = { ...roster(other, 'Kit'), consentOn: '2026-01-05' }; // so every push carries a date
+          await repo.replaceMirror('roster', [{ ...base(p), ...was }, keep], { takenAt: T(n), consoleId: c });
+          await h.backdate('link_roster', p, 'updated_at', aged);
+          await repo.replaceMirror('roster', [{ ...base(p), ...next }, keep], { takenAt: T(n + 1), consoleId: c });
+          const r = await rowOf(p);
+          return { r, wrote: Date.parse(r.updatedAt) !== Date.parse(aged) };
+        };
+        it('the same row again is not written; mirrorState still moves on', async () => {
+          const { r, wrote } = await twice({}, {});
+          expect(wrote).toBe(false);
+          expect(r).toMatchObject({ active: true, consent: 'ok', consentOn: '2026-03-12', category: 'Student' });
+          expect((await repo.mirrorState())[0]).toMatchObject({ kind: 'roster', takenAt: T(1), rowCount: 2 });
+        });
+        it('a do-not-contact row pushed unknown or blank is kept as it is and not written', async () => {
+          for (const consent of ['unknown', undefined] as const) {
+            await h.cleanup(); h = await make(); repo = h.repo;
+            const { r, wrote } = await twice({ consent: 'contact' }, { consent, consentOn: undefined });
+            expect(wrote).toBe(false);
+            expect(r).toMatchObject({ consent: 'contact', consentOn: '2026-03-12' });
+          }
+        });
+        const changes: [string, Partial<LinkRosterPushRow>, Partial<LinkRosterPushRow>][] = [
+          ['first name', {}, { firstName: 'Alexa' }], ['last name', {}, { lastName: 'Dummyton' }], ['gender', {}, { gender: null }],
+          ['grade', {}, { grade: null }], ['kind', {}, { kind: 'leader' }], ['category cleared', {}, { category: null }],
+          ['consent to contact', {}, { consent: 'contact' }], ['consent off contact', { consent: 'all' }, { consent: 'ok' }],
+          ['contact to all', { consent: 'contact' }, { consent: 'all' }], ['consent ok to unknown', {}, { consent: 'unknown' }],
+          ['consent never read to unknown', { consent: undefined }, { consent: 'unknown' }],
+          ['consent date gone', {}, { consentOn: undefined }], ['consent date moved', {}, { consentOn: '2026-03-13' }],
+          ['Not Received set while consent was never read', { consent: undefined }, { consent: 'unknown', notReceivedOn: '2026-02-01' }],
+          ['Not Received set, consent never read before or now', { consent: undefined }, { consent: undefined, notReceivedOn: '2026-02-01' }],
+        ];
+        for (const [what, was, next] of changes) it(`a changed row is written: ${what}`, async () => {
+          const { r, wrote } = await twice(was, next);
+          expect(wrote).toBe(true);
+          const want = { ...base(r.personId), ...next };
+          expect(r).toMatchObject({ firstName: want.firstName, lastName: want.lastName, gender: want.gender, grade: want.grade, kind: want.kind,
+            consent: want.consent ?? null, consentOn: want.consentOn ?? null, notReceivedOn: want.notReceivedOn ?? null, category: want.category ?? null });
+        });
+        it('an inactive person who is back is written; one missing from the push is stamped once, then left', async () => {
+          const [p, other] = [randomUUID(), randomUUID()], c = randomUUID();
+          await repo.replaceMirror('roster', [base(p), base(other)], { takenAt: T(0), consoleId: c });
+          await repo.replaceMirror('roster', [base(other)], { takenAt: T(1), consoleId: c });
+          expect(await rowOf(p)).toMatchObject({ active: false });
+          await h.backdate('link_roster', p, 'updated_at', aged);
+          await repo.replaceMirror('roster', [base(other)], { takenAt: T(2), consoleId: c });
+          expect(Date.parse((await rowOf(p)).updatedAt)).toBe(Date.parse(aged));
+          await repo.replaceMirror('roster', [base(p), base(other)], { takenAt: T(3), consoleId: c });
+          expect(await rowOf(p)).toMatchObject({ active: true });
+          expect(Date.parse((await rowOf(p)).updatedAt)).toBeGreaterThan(Date.parse(aged));
+        });
+        it('the 90-day purge of a dropped person counts from the drop, not from the last change', async () => {
+          const [p, other] = [randomUUID(), randomUUID()], c = randomUUID();
+          await repo.replaceMirror('roster', [base(p), base(other)], { takenAt: T(0), consoleId: c });
+          await h.backdate('link_roster', p, 'updated_at', ago(200 * DAY));
+          await repo.replaceMirror('roster', [base(p), base(other)], { takenAt: T(1), consoleId: c });
+          await repo.replaceMirror('roster', [base(other)], { takenAt: T(2), consoleId: c });
+          await repo.housekeep();
+          expect(await rowOf(p)).toMatchObject({ active: false });
+        });
+        it('mergeRoster (a few people read just now) stamps an unchanged row: no mirror time covers it', async () => {
+          const p = randomUUID(), c = randomUUID();
+          await repo.replaceMirror('roster', [base(p)], { takenAt: T(0), consoleId: c });
+          await h.backdate('link_roster', p, 'updated_at', aged);
+          await repo.mergeRoster([base(p)], []);
+          expect(Date.now() - Date.parse((await rowOf(p)).updatedAt)).toBeLessThan(60_000);
+        });
+        it('rosterAsOf: the rows with the last full push that landed; a push that did not land moves nothing', async () => {
+          expect(await repo.rosterAsOf()).toEqual({ rows: [], takenAt: null });
+          const p = randomUUID(), c = randomUUID();
+          await repo.replaceMirror('roster', [base(p)], { takenAt: T(1), consoleId: c });
+          expect(await repo.rosterAsOf()).toEqual({ rows: await repo.roster(), takenAt: T(1) });
+          expect((await repo.replaceMirror('roster', [base(p)], { takenAt: T(0), consoleId: c })).applied).toBe(false);
+          expect((await repo.rosterAsOf()).takenAt).toBe(T(1));
+          const soon = ahead(4 * 60_000); // a console clock 4 minutes fast is let in: never later than when it landed
+          await repo.replaceMirror('roster', [base(p)], { takenAt: soon, consoleId: c });
+          expect(Date.parse((await repo.rosterAsOf()).takenAt!)).toBeLessThan(Date.parse(soon));
+        });
+      });
       it('services, groups and flows replace fully; mirrorState shows each kind', async () => {
         const c = randomUUID();
         const svc = (id: string): LinkServiceRow => ({ serviceTimeId: id, serviceId: randomUUID(), name: 'Friday Night',
