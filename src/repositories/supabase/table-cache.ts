@@ -20,9 +20,10 @@ function own(r: Row): Row {
 
 /**
  * All rows of `table`. One order per table: `order` is the `order by ...` fragment, always the same for that table.
+ * `load` fetches the same rows in a smaller shape (attendance, grouped) and must give exactly what `select *` would, every column.
  * The fingerprint is read BEFORE the rows, so a write landing in between only causes one more download next time, never a stale hit.
  */
-export async function cachedTable(sql: SqlClient, table: string, order = sql``): Promise<Row[]> {
+export async function cachedTable(sql: SqlClient, table: string, order = sql``, load?: () => Promise<Row[]>): Promise<Row[]> {
   let s = stores.get(sql);
   if (!s) stores.set(sql, (s = { held: new Map(), loading: new Map() }));
   const [f] = await sql`
@@ -37,7 +38,7 @@ export async function cachedTable(sql: SqlClient, table: string, order = sql``):
     p = (async () => {
       try {
         // Outside the request's context: a request that times out cancels its own queries, and others may be waiting on this one.
-        const rows = await requestContext.exit(async () => [...(await sql`select * from ${sql(table)} ${order}`)] as Row[]);
+        const rows = await requestContext.exit(async () => (load ? load() : [...(await sql`select * from ${sql(table)} ${order}`)] as Row[]));
         if (String(v).startsWith(`${rows.length}:`)) held.set(table, { v, rows }); // keep only a download that matches its own count
         return rows;
       } finally { loading.delete(key); }

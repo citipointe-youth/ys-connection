@@ -42,8 +42,11 @@ describe('Supabase SQL text (rev 28)', () => {
     expect(f).toContain('not_received_on: p.notReceivedOn ?? null');
     const cond = "tx`(${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all')))`";
     expect(f).toContain(cond); // one fragment, used by both date columns
-    expect(f).toContain('consent_on = case when ${keepDates} then link_roster.consent_on else excluded.consent_on end');
-    expect(f).toContain('not_received_on = case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end');
+    expect(f).toContain('const consentOn = tx`case when ${keepDates} then link_roster.consent_on else excluded.consent_on end`');
+    expect(f).toContain('const notReceivedOn = tx`case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end`');
+    // written and compared (is this row changed?) from the same fragments
+    expect(f).toContain('consent = ${consent}, consent_on = ${consentOn}, not_received_on = ${notReceivedOn},');
+    expect(f).toContain('excluded.kind, ${consent}, ${consentOn}, ${notReceivedOn})');
   });
 });
 

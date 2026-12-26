@@ -10,6 +10,9 @@ import type { Leader } from '../core/entities/leader';
 export const LINK_CUTOFF_DAYS = 3;
 /** Flow steps round (C13): a waiting flow action lives 14 days before "too old"; every other type keeps LINK_CUTOFF_DAYS. */
 export const FLOW_CUTOFF_DAYS = 14;
+/** When the last full roster push was taken, never later than when it landed (a console clock may run a few minutes fast). null = none. */
+export const rosterTakenAt = (m: { takenAt: string; appliedAt: string } | undefined): string | null =>
+  (!m ? null : Date.parse(m.takenAt) > Date.parse(m.appliedAt) ? m.appliedAt : m.takenAt);
 export const FLOW_ACTION_TYPES: readonly ActionType[] = ['completeStep', 'removeFromFlowStep', 'reassignStep'];
 export const LEASE_LOST_MS = 3_600_000;
 

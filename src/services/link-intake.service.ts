@@ -220,14 +220,18 @@ export function makeIntakeService(d: IntakeServiceDeps) {
   // the hub polls every 5 s: the roster read is makeDnc's 60 s cache (container passes it in).
   const roster = d.roster ?? (() => d.link.roster());
   const stale = (takenAt: string | null, t: Date) => !takenAt || t.getTime() - Date.parse(takenAt) > INTAKE_STALE_MS;
+  const ofDate = (acts: OutboxRow[], mode: IntakeMode, date: string) =>
+    acts.filter((r) => r.serviceDate === date && r.status !== 'cancelled' && modeOf(r.type, r.payload) === mode);
+  /** Read now, never from the short cache: the auto run's picker and the family page. */
   const actionsOf = async (mode: IntakeMode, date: string) =>
-    (await d.link.listActions({ types: [...INTAKE_TYPES], serviceDateFrom: date, serviceDateTo: date }))
-      .filter((r) => r.status !== 'cancelled' && modeOf(r.type, r.payload) === mode);
+    ofDate(await d.link.listActions({ types: [...INTAKE_TYPES], serviceDateFrom: date, serviceDateTo: date }), mode, date);
 
   // One mode's dates view (no date) or one date's list, without gate or status: the shared read behind list() and hub().
-  const readListRaw = async (mode: IntakeMode, date: string | undefined, tz: string) => {
+  // Worked out from three short-lived reads (dates and rows per mode, one of the outbox), so a hub poll costs the same however many dates it has.
+  const readList = async (mode: IntakeMode, date: string | undefined, tz: string) => {
     const t = clock();
-    const [dates, rows] = await Promise.all([memo(`${mode}|#dates`, () => d.intake.dates(mode)), d.intake.rows(mode, date)]); // W0-2-09: once per mode per hub
+    const [dates, all] = await Promise.all([memo(`${mode}|#dates`, () => d.intake.dates(mode)), memo(`${mode}|#rows`, () => d.intake.rows(mode))]); // W0-2-09: once per mode per hub
+    const rows = date ? all.filter((r) => r.date === date) : all;
     const dateView = (x: (typeof dates)[number]) => ({ date: x.date, takenAt: x.takenAt, stale: stale(x.takenAt, t), cut: x.cut,
       inputs: x.inputsFrom ? { from: x.inputsFrom, at: x.inputsAt } : null, refreshAskedAt: x.refreshAskedAt });
     if (!date) {
@@ -242,7 +246,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       }) };
     }
     const x = dates.find((y) => y.date === date);
-    const acts = await actionsOf(mode, date);
+    const acts = ofDate(await memo('#acts', () => d.link.listActions({ types: [...INTAKE_TYPES] })), mode, date);
     // Rev 28: services attended in the last 182 days on a row held "Profile is Inactive" (or the no-parent flag). One query, none
     // without such a row. 3 Dec: no roster row, or a matched student with no attendance rows, is 0 (the roster is everyone seen in the same 182
     // days); review I3: a roster row with no matched student, or an empty roster, is null ("not known").
@@ -254,8 +258,8 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         ...(heldSet.has(r) ? { svc6m: r.svc6m ?? null } : {}),
         actions: acts.filter((a) => rowKeyOf(a) === r.key).slice(0, 3).map(actionView) })) };
   };
-  type DateList = Awaited<ReturnType<typeof readListRaw>>;
-  // I-1 fix 4: cached per (mode, date), and each mode's dates read (W0-2-09), with in-flight dedupe; a rejected read is not cached; a push clears it.
+  type DateList = Awaited<ReturnType<typeof readList>>;
+  // I-1 fix 4: the reads behind readList, cached with in-flight dedupe; a rejected read is not cached; a push clears it.
   // ponytail: per instance, 2.5 s; a shared cache only if pool refusals continue after Ship A.
   const HUB_CACHE_MS = 2500;
   const cache = new Map<string, { at: number; p: Promise<unknown> }>();
@@ -267,8 +271,6 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     entry.p.catch(() => { if (cache.get(k) === entry) cache.delete(k); });
     return entry.p;
   }
-  const readList = (mode: IntakeMode, date: string | undefined, tz: string): Promise<DateList> =>
-    memo(`${mode}|${date ?? ''}`, () => readListRaw(mode, date, tz));
   const headOf = async (actor: Actor) => {
     const st = await d.status(actor, true);
     return { console: st.console, consoleLinkRev: st.consoleLinkRev, appLinkRev: st.appLinkRev };
@@ -446,8 +448,8 @@ export function makeIntakeService(d: IntakeServiceDeps) {
       const tz = settings.ministryConfig.structure?.timeZone ?? MINISTRY_CONFIG_DEFAULTS.structure.timeZone;
       const today = brisbaneToday(t, tz);
       await purgeIfDue(t, tz);
-      const [pending, viewed, dates] = await Promise.all([
-        d.link.listActions({ statuses: ['pending'] }), d.intake.viewedAt(), d.intake.dates()]);
+      // In turn, not Promise.all: the claim comes when the last connection has just idled out, and two reads at once open two new ones.
+      const pending = await d.link.listActions({ statuses: ['pending'] }), viewed = await d.intake.viewedAt(), dates = await d.intake.dates();
       const hurry = soon(pending) || (!!viewed && t.getTime() - Date.parse(viewed) < HURRY_VIEW_MS) || await lookedUp();
       // A past week whose last push was empty may have been emptied by a filter Elvanto remembered: ask for it again, one a claim, each once a day (goes
       // out with the next claim). A finished week has rowCount > 0, its done rows purged or not.

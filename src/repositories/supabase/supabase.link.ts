@@ -13,7 +13,7 @@ import type { ActionType, Capabilities, ClaimArgs, ClaimedRow, ConsoleRow, LinkP
   LinkRosterRow, LinkServiceRow, LogEvent, Match, MirrorStateRow, NewOutboxRow, OutboxRow, MirrorKind, ResultItem,
   ResultReply, Status } from '../../core/link-types';
 import { LinkIdExists, LinkOpenDuplicate } from '../../core/errors/link-errors';
-import { FLOW_CUTOFF_DAYS, applyOutcome } from '../../services/link-rules';
+import { FLOW_CUTOFF_DAYS, applyOutcome, rosterTakenAt } from '../../services/link-rules';
 import { createLogger } from '../../utils/logger';
 
 type Row = Record<string, any>;
@@ -68,12 +68,19 @@ export interface SupabaseLinkOptions {
   decrypt?: (note: string, id: string) => string;
 }
 
-/** The roster rows one console build or refresh carries, written the one way (rev 36: replaceMirror and mergeRoster). */
-async function upsertRoster(tx: any, push: LinkRosterPushRow[]): Promise<void> {
+/** The roster rows one console build or refresh carries, written the one way (rev 36: replaceMirror and mergeRoster).
+ *  touch false = a row the push does not change is not rewritten, so no instance downloads the roster again. Only for a full push: its
+ *  link_mirror_state time says when such a row was last confirmed (rosterAsOf). A refresh of a few people has no such time, so it stamps each. */
+async function upsertRoster(tx: any, push: LinkRosterPushRow[], touch: boolean): Promise<void> {
   const anyDates = push.some((p) => p.consentOn || p.notReceivedOn); // a push with no dates at all keeps the stored ones
   const stamp = new Date().toISOString(); // L2: a new DNC row's dnc_since
   // rev 28: the dates follow the flag's stickiness, and a push carrying no dates at all leaves them
   const keepDates = tx`(${!anyDates} or ((excluded.consent is null or excluded.consent = 'unknown') and link_roster.consent in ('contact', 'all')))`;
+  // resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
+  const consent = tx`case when (excluded.consent is null or excluded.consent = 'unknown')
+          and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end`;
+  const consentOn = tx`case when ${keepDates} then link_roster.consent_on else excluded.consent_on end`;
+  const notReceivedOn = tx`case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end`;
   for (const b of chunk(push)) {
     await tx`
       insert into link_roster ${tx(b.map((p) => ({ person_id: p.personId, first_name: p.firstName,
@@ -82,21 +89,23 @@ async function upsertRoster(tx: any, push: LinkRosterPushRow[]): Promise<void> {
         category: p.category ?? null })))}
       on conflict (person_id) do update set first_name = excluded.first_name, last_name = excluded.last_name,
         gender = excluded.gender, grade = excluded.grade, kind = excluded.kind, active = true,
-        -- resilience H3 (stickyConsent): an unknown/missing flag never clears a known DO NOT CONTACT
-        consent = case when (excluded.consent is null or excluded.consent = 'unknown')
-          and link_roster.consent in ('contact', 'all') then link_roster.consent else excluded.consent end,
-        consent_on = case when ${keepDates} then link_roster.consent_on else excluded.consent_on end,
-        not_received_on = case when ${keepDates} then link_roster.not_received_on else excluded.not_received_on end,
+        consent = ${consent}, consent_on = ${consentOn}, not_received_on = ${notReceivedOn},
         -- L2 (0064): a new stamp on each change into or out of DNC, judged on the post-sticky flag
         dnc_since = case when (coalesce(excluded.consent in ('contact', 'all'), false)
             or (coalesce(excluded.consent, 'unknown') = 'unknown' and coalesce(link_roster.consent in ('contact', 'all'), false)))
           is distinct from coalesce(link_roster.consent in ('contact', 'all'), false) then now() else link_roster.dnc_since end,
-        updated_at = now()`;
+        updated_at = now()
+      -- every column set above; dnc_since only moves when consent does
+      where ${touch} or not link_roster.active
+        or (link_roster.first_name, link_roster.last_name, link_roster.gender, link_roster.grade, link_roster.kind,
+            link_roster.consent, link_roster.consent_on, link_roster.not_received_on)
+          is distinct from (excluded.first_name, excluded.last_name, excluded.gender, excluded.grade, excluded.kind,
+            ${consent}, ${consentOn}, ${notReceivedOn})`;
     // rev 30: a category key sets or clears (null); no key keeps. The upsert above never touches the column on conflict.
     const cats = b.filter((p) => p.category !== undefined).map((p) => ({ person_id: p.personId, category: p.category ?? null }));
     if (cats.length) {
-      await tx`update link_roster l set category = x.category
-        from jsonb_to_recordset(${tx.json(cats)}) as x(person_id uuid, category text) where l.person_id = x.person_id`;
+      await tx`update link_roster l set category = x.category, updated_at = now()
+        from jsonb_to_recordset(${tx.json(cats)}) as x(person_id uuid, category text) where l.person_id = x.person_id and l.category is distinct from x.category`;
     }
   }
 }
@@ -238,9 +247,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
 
   async claim(a: ClaimArgs): Promise<ClaimedRow[]> {
     const c = a.console;
-    return this.sql.begin(async (tx) => {
-      // console upsert
-      await tx`
+    const heartbeat = (q: SqlClient) => q`
         insert into link_console (console_id, label, last_seen_at, contract_version, console_version, in_window,
                                   poll_seconds, capabilities, link_rev, health)
         values (${c.consoleId}, ${c.label}, now(), ${c.contractVersion}, ${c.consoleVersion}, ${c.inWindow},
@@ -249,6 +256,11 @@ export class SupabaseLinkRepository implements ILinkRepository {
           contract_version = excluded.contract_version, console_version = excluded.console_version,
           in_window = excluded.in_window, poll_seconds = excluded.poll_seconds, capabilities = excluded.capabilities,
           link_rev = excluded.link_rev, health = coalesce(excluded.health, link_console.health)`;
+    // Nothing waiting and nothing leased (most claims): the sweeps, the lease renewal and the lease would all touch no row.
+    const [w] = await this.sql`select exists (select 1 from link_outbox where status in ('pending', 'claimed')) as open`;
+    if (!w!.open) { await heartbeat(this.sql); return []; }
+    return this.sql.begin(async (tx) => {
+      await heartbeat(tx as unknown as SqlClient);
       // sweep: lock in id order and skip rows another transaction holds (no deadlock with applyResults; APP-2).
       // lease-lost skips this console's own rows: it reclaims them below and its sent-log decides (B1 / X6).
       const tooOld = await this.sweepTooOld(a.cutoffDays, FLOW_CUTOFF_DAYS, tx as unknown as SqlClient);
@@ -416,7 +428,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
     if (!rows.length && !gone.length) return 0;
     return this.sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext(${'link_mirror:roster'}))`;
-      await upsertRoster(tx, rows);
+      await upsertRoster(tx, rows, true);
       if (gone.length) await tx`update link_roster set active = false, updated_at = now() where active and person_id in ${tx(gone)}`;
       return rows.length;
     });
@@ -430,7 +442,7 @@ export class SupabaseLinkRepository implements ILinkRepository {
       if (st?.stale) return { applied: false, rows: 0 };
       if (kind === 'roster') {
         const push = rows as LinkRosterPushRow[];
-        await upsertRoster(tx, push);
+        await upsertRoster(tx, push, false);
         const ids = push.map((p) => p.personId);
         if (ids.length) {
           await tx`update link_roster set active = false, updated_at = now() where active and person_id not in ${tx(ids)}`;
@@ -480,7 +492,14 @@ export class SupabaseLinkRepository implements ILinkRepository {
     return (await cachedTable(this.sql, 'link_mirror_state', this.sql`order by kind`)).map((r) => ({ kind: r.kind as MirrorKind,
       takenAt: toIso(r.taken_at), consoleId: r.console_id, rowCount: r.row_count, appliedAt: toIso(r.applied_at) }));
   }
-  async roster(): Promise<LinkRosterRow[]> {
+  async roster(): Promise<LinkRosterRow[]> { return this.readRoster(); }
+  async rosterAsOf() {
+    // The time first, then the rows: a push landing in between gives new rows with the old time, never old rows with the new one.
+    // readRoster, not roster(): the container shares roster() calls in flight, and one of those may have begun before that push.
+    const m = (await this.mirrorState()).find((x) => x.kind === 'roster');
+    return { rows: await this.readRoster(), takenAt: rosterTakenAt(m) };
+  }
+  private async readRoster(): Promise<LinkRosterRow[]> {
     return (await cachedTable(this.sql, 'link_roster', this.sql`order by last_name, first_name, person_id`)).map(toRoster);
   }
   async services(): Promise<LinkServiceRow[]> {
