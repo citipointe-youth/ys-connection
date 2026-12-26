@@ -65,6 +65,20 @@ describe('item 12 the service worker answers with the saved page at once', () =>
   });
 });
 
+describe('item 12 /index.html opens from the saved copy too', () => {
+  it('the copy is stored under "/" and looked up there, whatever the path or query', async () => {
+    for (const url of ['https://x.test/index.html', 'https://x.test/index.html?nav=notices', 'https://x.test/?nav=notices']) {
+      const handlers: Record<string, any> = {};
+      // only "/" is in the cache, as the worker stores it
+      const caches = { match: (k: any) => Promise.resolve(k === '/' ? 'saved' : undefined), open: () => Promise.resolve({ put: () => Promise.resolve() }) };
+      new Function('self', 'caches', 'fetch', swSrc)({ addEventListener: (t: string, f: any) => { handlers[t] = f; } }, caches, () => Promise.reject(new Error('offline')));
+      let out: any;
+      handlers.fetch({ request: { method: 'GET', url }, respondWith: (p: any) => { out = p; }, waitUntil: () => {} });
+      expect(await out).toBe('saved');
+    }
+  });
+});
+
 describe('item 12 a release reload never discards typing or a save on its way', () => {
   const idle = (active: any, api?: any) => new Function('document', 'NY', 'S', 'LINK', '_lkQGet', 'API', `${extractFn(html, '_swTyped')}\n${extractFn(html, '_swIdle')}\nreturn _swIdle();`)(
     { activeElement: active, getElementById: () => null, querySelectorAll: () => [] }, { sending: false }, { page: 'students' }, null, () => [], api);

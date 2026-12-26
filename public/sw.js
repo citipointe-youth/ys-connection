@@ -32,7 +32,7 @@ self.addEventListener('fetch', (e) => {
   // A release has a new CACHE: its worker takes over and the page reloads itself once, when idle (index.html _swOnUpdate).
   // Nothing saved yet = the network, as before. The shell holds no personal data.
   if (url.pathname === '/' || url.pathname === '/index.html') {
-    const cached = () => caches.match(request, { ignoreSearch: true }); // F-52: /?nav=notices offline gets the shell
+    const cached = () => caches.match('/', { ignoreSearch: true }); // the one copy is stored under '/': /index.html and /?nav=notices (F-52) get it too
     const net = fetch(request).then((res) => {
       if (res.ok) {
         const clone = res.clone();
