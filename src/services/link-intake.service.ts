@@ -285,7 +285,7 @@ export function makeIntakeService(d: IntakeServiceDeps) {
     const lists: Record<string, DateList> = {};
     for (const m of ikOn ? (['intake', 'consent'] as const) : (['consent'] as const))
       for (const x of (await readList(m, undefined, tz)).dates!) lists[`${m}|${x.date}`] = await readList(m, x.date, tz);
-    return lists as unknown as Lists; // the dated branch of readListRaw: rows are always there
+    return lists as unknown as Lists; // the dated branch of readList: rows are always there
   };
   /** List-level counts of each kind's picker rows per date (hub().bulk). Only dates with a row appear. */
   const bulkCounts = (lists: Lists, rosterRows: LinkRosterRow[]) => {

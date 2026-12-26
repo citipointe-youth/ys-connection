@@ -11,7 +11,7 @@ import { addDays, dncKey, matchFold } from './link-rules';
 
 export type PickKind = 'save' | 'text' | 'consent' | 'approve';
 
-/** One list row as readListRaw returns it (the GET /link/hub shape). Newest action first, none cancelled. */
+/** One list row as readList returns it (the GET /link/hub shape). Newest action first, none cancelled. */
 export interface HubRow { key: string; status: PlanStatus; title: string; reason: string; outcome: string; hasText: boolean;
   declined: boolean; personId: string | null; family: string | null;
   /** 0078: does a family Save still have a step to do, and the parent's Elvanto person. null/absent = pushed before it. */
