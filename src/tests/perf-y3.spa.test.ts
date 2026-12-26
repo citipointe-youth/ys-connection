@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { extractFn, loadIndexHtml } from './helpers/extract-fn';
+import { extractFn, extractFnRaw, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
 const swSrc = readFileSync(join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8');
@@ -144,6 +144,54 @@ describe('item 12 the lists are asked for beside the sign-in check', () => {
     expect(m).not.toBeNull();
     expect(boot.indexOf('API.early(')).toBeLessThan(boot.indexOf("API.get('/auth/me')"));
     expect(m![1]).toBe(/API\.batch\((\['\/overview'[^\]]*\])\)/.exec(extractFn(html, '_prefetch'))![1]);
+  });
+});
+
+// ── Item 13: Connect ──
+async function coldConnect() {
+  const E: any = { gets: [] as string[], views: 0, inserted: [] as string[] };
+  (globalThis as any).__p13 = E;
+  const f = loadFns(['renderConnect', 'loadConnectData', '_skel'], `var __E = globalThis.__p13;
+    var CONNECT_PATHS = ['/students?crossGrade=1', '/leaders', '/connections?crossGrade=1'];
+    var S = { page: 'leaders' }; var _aS = { missing: undefined };
+    var Cache = { failed: new Set(), get: () => null, getStale: () => null };
+    var API = { get: (p) => { __E.gets.push(p); return Promise.resolve([]); } };
+    function _revalidateConnect() {} function _loadPinSet() { return Promise.resolve(false); }
+    async function _loadMissingLeaders() { _aS.missing = { rows: [1] }; }
+    function _missingLeadersHtml() { return '<details>missing</details>'; }
+    function renderConnectView() { __E.views++; __E.atView = __E.gets.slice(); }
+    function shell(b) { return b; } function setApp() {} function esc(s) { return s; }
+    var document = { getElementById: (id) => (id === 'connect-unalloc' ? { insertAdjacentHTML: (w, h) => __E.inserted.push(w + ' ' + h) } : null) };`, ['renderConnect']);
+  await f.renderConnect();
+  await tick();
+  return E;
+}
+
+describe('item 13 Connect', () => {
+  it('a first visit draws once: the inactive leaders are read with the lists, the missing leaders are slotted in', async () => {
+    const E = await coldConnect();
+    expect(E.atView).toContain('/leaders?inactive=1');
+    expect(E.views).toBe(1);
+    expect(E.inserted).toEqual(['beforebegin <details>missing</details>']);
+  });
+  it('a scroll thumb is sized when its list comes on screen, not all at once', () => {
+    const src = extractFnRaw(html, 'renderConnectView');
+    const tail = src.slice(src.indexOf("const lists = document.querySelectorAll('.connect-students');"), src.lastIndexOf('}'));
+    const sized: string[] = [], watched: string[] = [];
+    let fire!: (es: any[]) => void;
+    class IO { constructor(cb: any) { fire = cb; } observe(el: string) { watched.push(el); } unobserve() {} }
+    const run = (Obs: any) => new Function('document', 'IntersectionObserver', '_syncConnectThumb', tail)({ querySelectorAll: () => ['a', 'b'] }, Obs, (el: string) => sized.push(el));
+    run(IO);
+    expect(watched).toEqual(['a', 'b']);
+    expect(sized).toEqual([]);
+    fire([{ target: 'b', isIntersecting: true }, { target: 'a', isIntersecting: false }]);
+    expect(sized).toEqual(['b']);
+    sized.length = 0;
+    run(undefined);
+    expect(sized).toEqual(['a', 'b']);
+  });
+  it('off-screen leader cards are skipped', () => {
+    expect(html).toMatch(/^\.connect-leader\{content-visibility:auto;contain-intrinsic-height:auto \d+px\}/m);
   });
 });
 

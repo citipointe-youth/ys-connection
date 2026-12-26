@@ -538,6 +538,9 @@ html{-webkit-tap-highlight-color:transparent}
 @media(min-width:600px){.connect-grid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:1024px){.connect-grid{grid-template-columns:repeat(3,1fr)}}
 .connect-leader{background:var(--surface);border-radius:var(--r);border:1px solid var(--line-2);box-shadow:var(--sh-1);padding:6px 12px 10px;position:relative;transition:box-shadow .15s;min-width:0;overflow:hidden}
+/* Item 13: a card off screen is not styled or laid out until it comes near (it already clips, overflow:hidden). Height only, so the grid columns are not touched. */
+.connect-leader{content-visibility:auto;contain-intrinsic-height:auto 240px}
+.connect-leader:not(:has(.connect-students-wrap)){contain-intrinsic-height:auto 100px}
 .connect-leader-name{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* r21 L1 (tightened 6 Nov: 40px rows, no head gap): two header rows (name + edit; meta + count + Add Students) so the list window fits ~3.5 students in the
    same 279px card (old: name row, meta line, full-width Add bar, 2.3 tall rows). The half row says it scrolls. */
@@ -6248,7 +6251,8 @@ async function renderConnect() {
   } else {
     CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Try again shows the loading screen, not the last failure
     setApp(shell(_skel('Connect')));
-    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet()]); }
+    // Item 13: the inactive leaders are read with the lists, so the first visit is drawn once (their fold did a second draw).
+    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet(), API.get('/leaders?inactive=1').catch(() => {})]); }
     catch (e) {
       if (S.page !== _pg) return;
       CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Y11: this card, not the one setApp draws for a failed read (QA 22)
@@ -6258,7 +6262,11 @@ async function renderConnect() {
     if (S.page !== _pg) return;
   }
   renderConnectView();
-  if (_aS.missing === undefined) { _aS.missing = null; _loadMissingLeaders().then(() => { if (S.page === _pg && _aS.missing) renderConnectView(); }); } // L6 AD-X4: once per page load
+  // L6 AD-X4: once per page load. Item 13: slotted in above the not-connected box, not a redraw of every card.
+  if (_aS.missing === undefined) { _aS.missing = null; _loadMissingLeaders().then(() => {
+    const at = S.page === _pg && _aS.missing ? document.getElementById('connect-unalloc') : null;
+    if (at) at.insertAdjacentHTML('beforebegin', _missingLeadersHtml());
+  }); }
 }
 
 async function loadConnectData(G) {
@@ -6437,9 +6445,13 @@ function renderConnectView() {
   if (_aS.lq && showSearch) _csLeaderQ(_aS.lq); // T14: highlight the student rows and open the not-connected box for a repaint too
   if (lqFocus) { const i = document.getElementById('cs-lq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   // Native touch scrollbars only flash during an active drag, so the custom
-  // track/thumb above is what actually stays visible at rest — size/position
-  // it once now that the rows are laid out (and again on real scroll events).
-  document.querySelectorAll('.connect-students').forEach(_syncConnectThumb);
+  // track/thumb above is what actually stays visible at rest — size/position it when the list comes on screen
+  // (item 13: measuring every card at once laid them all out), and again on real scroll events.
+  const lists = document.querySelectorAll('.connect-students');
+  if (typeof IntersectionObserver === 'function') {
+    const near = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { near.unobserve(e.target); _syncConnectThumb(e.target); } }));
+    lists.forEach((el) => near.observe(el));
+  } else lists.forEach(_syncConnectThumb);
 }
 
 // I3 (R2 2026-10-17): Connect Setup leader search, admin/oversight (+ quad, r21 L1); matches active leader names (the cards shown).
