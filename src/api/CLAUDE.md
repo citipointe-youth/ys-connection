@@ -19,6 +19,10 @@ Then `curl` the new route post-deploy and confirm JSON + the right auth status c
 
 `GET /students`, `/connections`, `/at-risk`, `/trends` and the same sections of `/batch` drop fields no screen or export reads (`createdAt`, `dataSource`, `atRiskStatus`, rates and trends, ...): `controllers/list-views.ts`. Services still return them. A screen that needs one must take it out of that file (`list-views.test.ts` fails if the page names one of them).
 
+## Unchanged replies (304)
+
+Express already puts an ETag on every reply and answers 304 to `If-None-Match` unless the request says `no-cache`; the page sends `Cache-Control: max-age=0` with it and keeps the body in memory only. Replies stay `no-store`. The service still builds and permission-filters every reply, so this saves bytes, never freshness. Keep list and `/batch` bodies free of per-request values (a build time, an age in seconds) and in a fixed key order, or they never match (`http.unchanged.test.ts`).
+
 ## Routes
 
 | Resource | Routes |

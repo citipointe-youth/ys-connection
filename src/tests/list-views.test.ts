@@ -23,7 +23,7 @@ const STUDENT = without(student, 'createdAt', 'updatedAt', 'dataSource', 'atRisk
 const CONNECTION = without(connection, 'assignedByRole', 'createdAt');
 const ATRISK = without(atRisk, 'svcRate', 'grpRate', 'prevSvcRate', 'prevGrpRate', 'svcTrend', 'grpTrend');
 const POINT = without(point, 'sessionId');
-const TRENDS = { ...trends, ministry: { ...trends.ministry, sessions: [POINT] }, byQuad: [{ quad: 'jg', sessions: [POINT] }], byGrade: [{ grade: 9, sessions: [POINT] }] };
+const TRENDS = { ...without(trends, 'generatedAt'), ministry: { ...trends.ministry, sessions: [POINT] }, byQuad: [{ quad: 'jg', sessions: [POINT] }], byGrade: [{ grade: 9, sessions: [POINT] }] };
 
 const req = (query: Record<string, string> = {}) => ({ ctx: { id: 'a', role: 'admin' }, params: {}, query, body: undefined }) as unknown as AuthedRequest;
 const deps = {

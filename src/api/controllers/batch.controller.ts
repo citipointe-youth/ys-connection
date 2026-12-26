@@ -9,7 +9,7 @@ import type { ConnectionService } from '../../services/connection.service';
 import type { AtRiskService } from '../../services/atrisk.service';
 import type { SettingsService } from '../../services/settings.service';
 import type { LeaderService } from '../../services/leader.service';
-import { atRiskRows, connectionRows, studentRows, trendsView } from './list-views';
+import { atRiskRows, connectionRows, lifegroupStatsView, studentRows, trendsView } from './list-views';
 
 // The batch endpoint composes the existing per-screen services into ONE request so a
 // page load is one serverless invocation (and one Supabase pooler connection-set)
@@ -33,7 +33,7 @@ export function makeBatchController(deps: {
     overview: (ctx) => deps.overview.getStats(ctx),
     trends: async (ctx) => trendsView(await deps.trends.get(ctx)),
     students: async (ctx) => studentRows(await deps.student.list(ctx, {})),
-    lifegroupStats: (ctx) => deps.lifegroupStats.get(ctx),
+    lifegroupStats: async (ctx) => lifegroupStatsView(await deps.lifegroupStats.get(ctx)),
     connections: async (ctx) => connectionRows(await deps.connection.listAll(ctx)),
     atRisk: async (ctx) => atRiskRows(await deps.atRisk.list(ctx)),
     settings: () => deps.settings.get(),
