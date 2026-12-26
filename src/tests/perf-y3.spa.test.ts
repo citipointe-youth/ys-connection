@@ -291,6 +291,17 @@ describe('item 15 an unchanged list costs no body', () => {
     await h.API.fresh('/students');
     expect(sent(h, 1)).toBeUndefined();
   });
+  it('a /batch with a failed section is never kept, and drops the copy before it', async () => {
+    const srv = etagServer(), h = apiHarness(srv.serve), u = '/batch?sections=students';
+    await h.API.fresh(u);
+    srv.data[u] = { results: {}, errors: { students: 'Sample failure' } };
+    expect(await h.API.fresh(u)).toEqual(srv.data[u]); // the page still gets it
+    await h.API.fresh(u);
+    expect(sent(h, 2)).toBeUndefined();
+    srv.data[u] = { results: { students: [] }, errors: {} };
+    await h.API.fresh(u); await h.API.fresh(u);
+    expect(sent(h, h.calls.length - 1)).toMatch(/^W\//);
+  });
   it('only list reads: never bus or account data; a failed read forgets', async () => {
     const srv = etagServer();
     let fail = false;

@@ -1524,7 +1524,7 @@ const API = (() => {
   // Item 15: the last reply of each list read and its ETag, in memory only (never stored on the phone: cache 'no-store').
   // An unchanged list is then a 304 with no body. Dropped with the token (setToken) and on a PIN session change (forget).
   const _seen = new Map();
-  const _LIST_RE = /^\/(batch|link\/checkin|link\/lifegroups|link\/flows|link\/status|students|leaders|connections|overview|trends|lifegroups\/stats|at-risk|prayers|notices)(\?|$)/;
+  const _LIST_RE = /^\/(batch|link\/checkin|link\/lifegroups|link\/flows|students|leaders|connections|overview|trends|lifegroups\/stats|at-risk|prayers|notices)(\?|$)/;
   async function r(method, path, body, timeoutMs, quiet, keepalive, doorName) {
     if (!quiet) _npStart();
     const write = method !== 'GET';
@@ -1584,12 +1584,14 @@ const API = (() => {
       }
       const tag = list && res.headers && res.headers.get('etag');
       if (!tag) return res.json();
-      const text = await res.text();
+      const text = await res.text(), data = JSON.parse(text);
       if (asked === _t) { // a reply to an earlier login is never kept
-        _seen.delete(path); _seen.set(path, { tag, text });
+        _seen.delete(path);
+        // a /batch with a failed section is a 200 too: never kept, so it is asked for in full next time
+        if (!(data && data.errors && Object.keys(data.errors).length)) _seen.set(path, { tag, text });
         if (_seen.size > 24) _seen.delete(_seen.keys().next().value);
       }
-      return JSON.parse(text);
+      return data;
     } finally {
       clearTimeout(timer);
       if (write) _writes--;
