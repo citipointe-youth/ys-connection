@@ -76,7 +76,10 @@ export function makeBatchController(deps: {
         }),
       );
 
-      return { results, errors };
+      // Keys in the order asked for, not the order the sections finished: an unchanged reply is then the same bytes, so the
+      // same ETag, so it can be answered 304 (perf round item 5).
+      const ordered = <T>(o: Record<string, T>) => Object.fromEntries(requested.filter((k) => Object.hasOwn(o, k)).map((k) => [k, o[k]!]));
+      return { results: ordered(results), errors: ordered(errors) };
     },
   };
 }

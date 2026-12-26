@@ -89,6 +89,16 @@ describe('batch controller', () => {
     expect(Object.keys(out.results)).toEqual(['overview']);
   });
 
+  it('keys results and errors in the order asked for, whichever section finishes first', async () => {
+    const after = <T>(ms: number, val: T) => () => new Promise<T>((ok) => setTimeout(() => ok(val), ms));
+    const fail = (ms: number) => () => new Promise<never>((_, no) => setTimeout(() => no(new Error('boom')), ms));
+    const ctrl = makeBatchController({ overview: { getStats: after(20, 1) }, leader: { list: after(1, []) }, settings: { get: after(10, 2) },
+      lifegroupStats: { get: fail(15) }, atRisk: { list: fail(1) } } as unknown as Parameters<typeof makeBatchController>[0]);
+    const out = await ctrl.get(req('overview,lifegroupStats,settings,atRisk,bogus,leaders'));
+    expect(Object.keys(out.results)).toEqual(['overview', 'settings', 'leaders']);
+    expect(Object.keys(out.errors)).toEqual(['lifegroupStats', 'atRisk', 'bogus']);
+  });
+
   it('rejects a missing sections param with BadRequestError', async () => {
     const { ctrl } = makeStubbed();
     await expect(ctrl.get(req(undefined))).rejects.toBeInstanceOf(BadRequestError);
