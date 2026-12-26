@@ -1,13 +1,13 @@
 // Web push, shared by notice alerts and leader alerts (spec 5.2 b; moved out of notice.service.ts, behaviour unchanged).
-import webpush from 'web-push';
 import type { NoticePushSub } from '../core/entities/notice';
 import type { INoticePushRepository } from '../repositories/interfaces/entity-repositories';
 
 export interface Vapid { publicKey: string; privateKey: string; subject: string }
 /** Sends one push. Throws on failure; a dead endpoint throws with statusCode 404/410 (web-push's WebPushError). */
 export type PushSender = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string, vapid: Vapid) => Promise<unknown>;
-export const webPushSender: PushSender = (sub, payload, v) =>
-  webpush.sendNotification(sub, payload, { vapidDetails: v, TTL: 3600, timeout: 5000 });
+// Loaded by the first send: most requests push nothing, and every cold start paid for the library.
+export const webPushSender: PushSender = async (sub, payload, v) =>
+  (await import('web-push')).default.sendNotification(sub, payload, { vapidDetails: v, TTL: 3600, timeout: 5000 });
 
 /** VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT; any one unset = alerts silently off. */
 export function readVapid(env: Record<string, string | undefined>): Vapid | null {
