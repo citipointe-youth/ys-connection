@@ -1520,7 +1520,7 @@ const API = (() => {
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
   let _writes = 0; // non-GETs on their way (a release reload waits for them)
   // Item 15: the last reply of each list read and its ETag, in memory only (never stored on the phone: cache 'no-store').
-  // An unchanged list is then a 304 with no body. Dropped with the token (setToken) and on a PIN session change (forget).
+  // An unchanged list is then a 304 with no body. Dropped with the token (setToken).
   const _seen = new Map();
   const _LIST_RE = /^\/(batch|link\/checkin|link\/lifegroups|link\/flows|students|leaders|connections|overview|trends|lifegroups\/stats|at-risk|prayers|notices)(\?|$)/;
   async function r(method, path, body, timeoutMs, quiet, keepalive, doorName) {
@@ -1623,7 +1623,6 @@ const API = (() => {
     },
     get token() { return _t; },
     get writing() { return _writes > 0; },
-    forget: () => _seen.clear(),
     early,
     // L3 RB-B8: opts.quiet = a background poll (no loading bar, no retry).
     get: (p, opts) => {
@@ -2873,7 +2872,7 @@ let _icLeaving = false; // Exit or Sign out is sending the last drafts: a refuse
 function _pinTok() {
   try { const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
 }
-function _pinSave(token) { try { API.forget(); } catch (e) {} try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
+function _pinSave(token) { try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
 // The server refused the PIN session `tok` (changed, reset, cleared, or ended with the sign-in): ask again over the page, so nothing typed is lost.
 function _pinLost(tok) {
   if (!S.user || S.user.role !== 'quad' || _pinTok() !== tok) return; // a late reply to an older PIN session

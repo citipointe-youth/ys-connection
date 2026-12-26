@@ -348,13 +348,12 @@ describe('item 15 an unchanged list costs no body', () => {
     expect(await h.API.fresh('/link/checkin?serviceTime=s1')).toEqual({ v: 2 });
     expect(await h.API.fresh('/link/checkin?serviceTime=s1')).toEqual({ v: 2 });
   });
-  it('dropped on a login change, sign-out, preview (all setToken) and a PIN session change', async () => {
+  it('dropped on a login change, sign-out and preview (all setToken)', async () => {
     const h = apiHarness(etagServer().serve);
-    for (const drop of [() => h.API.setToken('tok-B'), () => h.API.setToken(null), () => h.API.forget()]) {
+    for (const drop of [() => h.API.setToken('tok-B'), () => h.API.setToken(null)]) {
       await h.API.fresh('/students'); drop(); await h.API.fresh('/students');
       expect(sent(h, h.calls.length - 1)).toBeUndefined();
     }
-    expect(extractFn(html, '_pinSave')).toContain('API.forget()');
   });
   it('a reply to the old login is never kept', async () => {
     const srv = etagServer();
