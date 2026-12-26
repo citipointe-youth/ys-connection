@@ -128,7 +128,8 @@ describe('#8 form fields have accessible names', () => {
   });
 });
 
-describe('#10 the service worker serves the cached shell after 1 s on a slow network', () => {
+// Perf 2026-12-26 item 12: the saved shell is now served at once (perf-y3.spa.test.ts), so there is no 1 s wait to test.
+describe('#10 the service worker serves the cached shell on a slow network', () => {
   const sw = (fetch: () => Promise<any>, cache: any) => {
     const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8');
     const handlers: Record<string, any> = {}, puts: any[] = [], waits: any[] = [];
@@ -139,27 +140,16 @@ describe('#10 the service worker serves the cached shell after 1 s on a slow net
     handlers.fetch({ request: { method: 'GET', url: 'https://x.test/' }, respondWith: (p: any) => { out = p; }, waitUntil: (p: any) => waits.push(p) });
     return { out: () => out, puts, waits, src };
   };
-  it('Y29: the shell waits 1 s for the network', () => {
-    expect(sw(() => Promise.resolve({ ok: false }), null).src).toMatch(/const SHELL_WAIT_MS = 1000;/);
-  });
-  it('a hung fetch: the cached shell at 1 s; the late network copy is still cached', async () => {
-    vi.useFakeTimers();
+  it('a hung fetch: the cached shell without waiting; the late network copy is still cached', async () => {
     let land!: (r: any) => void;
-    const net = { ok: true, clone: () => 'fresh-copy' };
     const t = sw(() => new Promise((r) => { land = r; }), 'shell');
-    let got: any = null; t.out().then((r: any) => { got = r; });
-    await vi.advanceTimersByTimeAsync(900);
-    expect(got).toBeNull();
-    await vi.advanceTimersByTimeAsync(200);
-    expect(got).toBe('shell');
-    land(net); await Promise.all(t.waits);
+    expect(await t.out()).toBe('shell');
+    land({ ok: true, clone: () => 'fresh-copy' }); await Promise.all(t.waits);
     expect(t.puts).toEqual(['fresh-copy']);
-    vi.useRealTimers();
   });
-  it('a fast fetch wins; no cached copy keeps waiting for the network', async () => {
+  it('no cached copy keeps waiting for the network', async () => {
     vi.useFakeTimers();
     const net = { ok: true, clone: () => 'c' };
-    expect(await sw(() => Promise.resolve(net), 'shell').out()).toBe(net);
     let land!: (r: any) => void;
     const t = sw(() => new Promise((r) => { land = r; }), undefined);
     let got: any = null; t.out().then((r: any) => { got = r; });

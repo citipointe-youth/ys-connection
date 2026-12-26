@@ -20,6 +20,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <title>YS Connection</title>
+<script>window._swCtl = navigator.serviceWorker && navigator.serviceWorker.controller;</script>
 <style>
 /* Display face — self-hosted Space Grotesk (geometric, echoes the YS logo).
    Single latin woff2; CSP-safe (font-src 'self'). Falls back to the system stack. */
@@ -1516,8 +1517,11 @@ const API = (() => {
   const _del = new Map(); // path -> the DELETE in flight
   // quiet: a background call (the link queue flush, status and 60 s refresh) never shows the loading bar (APP-75).
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
+  let _writes = 0; // non-GETs on their way (a release reload waits for them)
   async function r(method, path, body, timeoutMs, quiet, keepalive, doorName) {
     if (!quiet) _npStart();
+    const write = method !== 'GET';
+    if (write) _writes++;
     const pin = /^\/id-checks(?!\/pin)/.test(path) ? _pinTok() : null; // the quad leader's PIN session goes nowhere else
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
@@ -1568,13 +1572,29 @@ const API = (() => {
       return res.json();
     } finally {
       clearTimeout(timer);
+      if (write) _writes--;
       if (!quiet) _npDone();
     }
   }
   const _inflight = new Map();
+  const _batchPath = (paths) => '/batch?sections=' + [...new Set(paths.map((p) => SECTION_OF[p]))].sort().join(',');
+  // Item 12: the /batch a repeat open is about to ask for, started beside /auth/me. No side effects: any failure is null and
+  // get() then asks as usual. Used only by the same login, with no write or clear since (Cache.gen).
+  let _early = null;
+  const early = (paths) => {
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 25000);
+    _early = { p: _batchPath(paths), t: _t, gen: Cache.gen,
+      res: fetch(_batchPath(paths), { headers: hdr(), signal: ac.signal }).then((res) => (res.ok ? res.json() : null)).catch(() => null) };
+  };
   return {
-    setToken(t) { _t = t; try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); } catch (e) {} },
+    setToken(t) {
+      _t = t; _early = null;
+      try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); localStorage.removeItem('yap_pf'); } catch (e) {}
+    },
     get token() { return _t; },
+    get writing() { return _writes > 0; },
+    early,
     // L3 RB-B8: opts.quiet = a background poll (no loading bar, no retry).
     get: (p, opts) => {
       const quiet = !!(opts && opts.quiet);
@@ -1588,7 +1608,10 @@ const API = (() => {
       // retry right after almost always succeeds. Retry once, transparently, before
       // surfacing a failure (GET only: safe to retry since reads are idempotent). L3 RB-B8: after 1-2 s, so a burst
       // of phones does not hit the pool again at once; a quiet poll does not retry (the next poll is the retry).
-      const promise = r('GET', p, undefined, undefined, quiet)
+      const e = _early && _early.p === p && _early.t === _t && _early.gen === gen ? _early : null;
+      if (e) _early = null;
+      const ask = () => r('GET', p, undefined, undefined, quiet);
+      const promise = (e ? e.res.then((d) => d || ask()) : ask())
         .catch(err => (err.status === 503 && !quiet ? new Promise((ok) => setTimeout(ok, 1000 + Math.random() * 1000)).then(() => r('GET', p)) : Promise.reject(err)))
         // QA 5: a /batch reply is never cached under its own key. Cache.del could not reach it, so for 30 s it re-seeded
         // the paths just invalidated with their pre-write values (Home's connection % after connecting a student).
@@ -1617,9 +1640,8 @@ const API = (() => {
       const jobs = passthrough.map(p => API.get(p).catch(() => null));
       const gen = Cache.gen;
       if (batchable.length) {
-        const sections = [...new Set(batchable.map(p => SECTION_OF[p]))].sort();
         jobs.push(
-          API.get('/batch?sections=' + sections.join(','))
+          API.get(_batchPath(batchable))
             .then(res => {
               const results = (res && res.results) || {};
               for (const p of batchable) {
@@ -2360,6 +2382,7 @@ function _initShell() {
   _shellReady = true;
   _positionNprog();
   if (door) return; // CI-R2: no Home reads, no bell: those routes are closed to this login
+  try { localStorage.setItem('yap_pf', '1'); } catch (e) {} // item 12: the next open may ask for the lists beside /auth/me
   _prefetch();
   _bellLoad(); // L4 T12: the bell's own quiet read, with the prefetch
 }
@@ -20658,6 +20681,8 @@ async function boot() {
   // lag 10 Dec: /settings (public) runs alongside /auth/me, not after it; its answer is only used below.
   const settingsP = API.get('/settings').then((s) => ({ s }), (e) => ({ e }));
   if (token) {
+    // Item 12: set by _initShell (never the door), dropped with the token. The list is _prefetch's own.
+    try { if (localStorage.getItem('yap_pf')) API.early(['/overview', '/students', '/leaders', '/connections', '/at-risk', '/trends', '/lifegroups/stats']); } catch (e) {}
     try {
       const user = await API.get('/auth/me');
       // Mid-preview, mustChangePassword must stay forced false — /auth/me reads the
@@ -20728,6 +20753,10 @@ function _swIdle() {
     if (S.page === 'link-intake' && I && I.det) return false;
     if (S.user && _lkQGet().length) return false;
     if (_swTyped()) return false;
+    // Item 12: the saved page is used at once, so a reload can land under someone typing (search boxes too) or a save on its way.
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.type !== 'checkbox' && a.type !== 'radio') return false;
+    if (typeof API !== 'undefined' && API && API.writing) return false;
     return true;
   } catch (e) { return false; } // fail safe: a broken check defers and shows the banner
 }
@@ -20754,6 +20783,8 @@ if ('serviceWorker' in navigator) {
     if (e.data && e.data.type === 'push-nav' && S.user) _navRoute(e.data);
   });
   navigator.serviceWorker.addEventListener('controllerchange', _swControllerChange);
+  // Item 12: the saved page can lose the race (a new worker took over before this line ran): same check, once.
+  if (window._swCtl && navigator.serviceWorker.controller !== window._swCtl) _swControllerChange();
   document.addEventListener('visibilitychange', _swOnHidden);
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').then(reg => {

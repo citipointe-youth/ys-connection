@@ -174,7 +174,8 @@ describe('Y1-6 a failed shell fetch falls back to the cached shell', () => {
   };
   it('503 + cached shell -> the cached shell', async () => { expect(await shell({ ok: false, status: 503 }, 'shell')).toBe('shell'); });
   it('503 + no cached copy -> the 503', async () => { const r = { ok: false, status: 503 }; expect(await shell(r, undefined)).toBe(r); });
-  it('200 -> the 200', async () => { const r = { ok: true, clone: () => 'c' }; expect(await shell(r, 'shell')).toBe(r); });
+  // Perf 2026-12-26 item 12: a saved shell is served at once, so the network 200 is only the answer when nothing is saved.
+  it('200, nothing saved -> the 200', async () => { const r = { ok: true, clone: () => 'c' }; expect(await shell(r, undefined)).toBe(r); });
 });
 
 // ── Y1-7, Y1-8: prayer taps and the message template ──

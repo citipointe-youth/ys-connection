@@ -1,0 +1,150 @@
+// Perf round 2026-12-26, lane Y3 (PLAN items 12-16). Runs the REAL functions and service worker with stubs.
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { extractFn, loadIndexHtml } from './helpers/extract-fn';
+
+const html = loadIndexHtml();
+const swSrc = readFileSync(join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8');
+const sliceTo = (start: string, end: string) => {
+  const i = html.indexOf(start);
+  if (i < 0) throw new Error('missing ' + start);
+  return html.slice(i, html.indexOf(end, i) + end.length);
+};
+const REAL_API = sliceTo('const API = (() => {', '\n})();');
+const REAL_CACHE = sliceTo('const Cache = (() => {', '\n})();');
+const SECTION_OF = sliceTo('const SECTION_OF = {', '\n};');
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** The real API + Cache over a stub server. */
+function apiHarness(serve: (url: string, init: any) => any) {
+  const calls: { url: string; init: any }[] = [];
+  const store: Record<string, string> = { yap_token: 'tok-A' };
+  const ended = { n: 0 };
+  const env: Record<string, any> = {
+    fetch: (url: string, init: any) => { calls.push({ url, init: init || {} }); return Promise.resolve(serve(url, init || {})); },
+    localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } },
+    S: { user: null }, _npStart: () => {}, _npDone: () => {}, _errReport: () => {}, _errRoute: () => '', _plainErr: (_m: any, _s: any, _c: any, said: string) => said,
+    _validationText: () => null, _handleAuthExpired: () => { ended.n++; }, _moduleOffHit: () => {}, _moduleDisabledRefresh: () => {},
+    _lsGet: (k: string) => store[k] ?? null, _isDoor: () => false, _pinTok: () => null, _pinLost: () => {}, render: () => {},
+  };
+  const out = new Function(...Object.keys(env), `${SECTION_OF}\n${REAL_CACHE}\n${REAL_API}\nreturn { API, Cache };`)(...Object.values(env));
+  return { API: out.API as any, Cache: out.Cache as any, calls, store, ended };
+}
+const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+const bad = (status: number) => ({ ok: false, status, statusText: 'no', json: async () => ({ error: 'no' }) });
+
+// ── Item 12: the saved page at once, refreshed behind ──
+function swHarness(fetchImpl: () => Promise<any>, cached: any) {
+  const handlers: Record<string, any> = {}, puts: any[][] = [], waits: Promise<any>[] = [];
+  const self = { addEventListener: (t: string, f: any) => { handlers[t] = f; } };
+  const caches = { match: () => Promise.resolve(cached), open: () => Promise.resolve({ put: (k: any, v: any) => { puts.push([k, v]); return Promise.resolve(); } }) };
+  new Function('self', 'caches', 'fetch', swSrc)(self, caches, fetchImpl);
+  let out: any;
+  handlers.fetch({ request: { method: 'GET', url: 'https://x.test/?nav=notices' }, respondWith: (p: any) => { out = p; }, waitUntil: (p: any) => waits.push(p) });
+  return { out: out as Promise<any>, puts, waits };
+}
+
+describe('item 12 the service worker answers with the saved page at once', () => {
+  it('saved copy first, without waiting for the network; the network copy then replaces it under "/"', async () => {
+    let land!: (r: any) => void;
+    const t = swHarness(() => new Promise((r) => { land = r; }), 'saved');
+    expect(await t.out).toBe('saved');
+    land({ ok: true, clone: () => 'fresh' });
+    await Promise.all(t.waits);
+    expect(t.puts).toEqual([['/', 'fresh']]);
+  });
+  it('nothing saved: the network answer; an error answer is never saved', async () => {
+    const net = { ok: true, clone: () => 'c' };
+    expect(await swHarness(() => Promise.resolve(net), undefined).out).toBe(net);
+    const down = { ok: false, clone: () => 'e' };
+    const t = swHarness(() => Promise.resolve(down), 'saved');
+    expect(await t.out).toBe('saved');
+    await Promise.all(t.waits);
+    expect(t.puts).toEqual([]);
+  });
+});
+
+describe('item 12 a release reload never discards typing or a save on its way', () => {
+  const idle = (active: any, api?: any) => new Function('document', 'NY', 'S', 'LINK', '_lkQGet', 'API', `${extractFn(html, '_swTyped')}\n${extractFn(html, '_swIdle')}\nreturn _swIdle();`)(
+    { activeElement: active, getElementById: () => null, querySelectorAll: () => [] }, { sending: false }, { page: 'students' }, null, () => [], api);
+  it('a focused box with text in it holds the reload, a search box too', () => {
+    expect(idle({ tagName: 'INPUT', type: 'search', value: 'Sam' })).toBe(false);
+    expect(idle({ tagName: 'TEXTAREA', type: 'textarea', value: 'x' })).toBe(false);
+    expect(idle({ tagName: 'INPUT', type: 'search', value: '' })).toBe(true);
+    expect(idle({ tagName: 'INPUT', type: 'checkbox', value: 'on' })).toBe(true);
+    expect(idle({ tagName: 'BUTTON', value: 'x' })).toBe(true);
+    expect(idle(null)).toBe(true);
+  });
+  it('a write in flight holds it', async () => {
+    let land!: (r: any) => void;
+    const h = apiHarness(() => new Promise((r) => { land = r; }));
+    expect(h.API.writing).toBe(false);
+    const p = h.API.post('/notices', { title: 'x' });
+    expect(h.API.writing).toBe(true);
+    expect(idle(null, h.API)).toBe(false);
+    land(ok({}));
+    await p;
+    expect(h.API.writing).toBe(false);
+  });
+  it('a release that took over before the script listened is still noticed', () => {
+    expect(html).toContain('<script>window._swCtl = navigator.serviceWorker && navigator.serviceWorker.controller;</script>');
+    expect(html).toContain('if (window._swCtl && navigator.serviceWorker.controller !== window._swCtl) _swControllerChange();');
+  });
+});
+
+const PATHS = ['/overview', '/students', '/leaders', '/connections', '/at-risk', '/trends', '/lifegroups/stats'];
+const batches = (h: { calls: { url: string }[] }) => h.calls.filter((c) => c.url.startsWith('/batch')).length;
+
+describe('item 12 the lists are asked for beside the sign-in check', () => {
+  const reply = () => ok({ results: { students: [1] } });
+  it('the normal prefetch takes the early reply: one request', async () => {
+    const h = apiHarness(reply);
+    h.API.early(PATHS);
+    expect(batches(h)).toBe(1);
+    await h.API.batch(PATHS);
+    expect(batches(h)).toBe(1);
+    expect(h.Cache.get('/students')).toEqual([1]);
+    expect(h.calls[0]!.init.headers.Authorization).toBe('Bearer tok-A');
+  });
+  it('another login on the same phone never gets it', async () => {
+    const h = apiHarness((_u, i) => ok({ results: { students: [i.headers.Authorization] } }));
+    h.API.early(PATHS);
+    h.API.setToken('tok-B');
+    await h.API.batch(PATHS);
+    expect(batches(h)).toBe(2);
+    expect(h.Cache.get('/students')).toEqual(['Bearer tok-B']);
+  });
+  it('a change made since it was sent means it is not used', async () => {
+    const h = apiHarness(reply);
+    h.API.early(PATHS);
+    h.Cache.del('/students');
+    await h.API.batch(PATHS);
+    expect(batches(h)).toBe(2);
+  });
+  it('an expired sign-in: the early request says nothing; the normal one reports it as before', async () => {
+    const h = apiHarness(() => bad(401));
+    h.API.early(PATHS);
+    await tick(); await tick();
+    expect(h.ended.n).toBe(0);
+    await h.API.batch(PATHS);
+    expect(batches(h)).toBe(2);
+    expect(h.ended.n).toBe(1);
+  });
+  it('the flag that allows it goes with the token', () => {
+    const h = apiHarness(reply);
+    h.store.yap_pf = '1';
+    h.API.setToken(null);
+    expect(h.store.yap_pf).toBeUndefined();
+    expect(extractFn(html, '_initShell')).toMatch(/localStorage\.setItem\('yap_pf', '1'\)[\s\S]*_prefetch\(\);/);
+  });
+  it('boot asks only with the flag, for exactly the prefetch list, before /auth/me', () => {
+    const boot = extractFn(html, 'boot');
+    const m = /if \(localStorage\.getItem\('yap_pf'\)\) API\.early\((\[[^\]]*\])\);/.exec(boot);
+    expect(m).not.toBeNull();
+    expect(boot.indexOf('API.early(')).toBeLessThan(boot.indexOf("API.get('/auth/me')"));
+    expect(m![1]).toBe(/API\.batch\((\['\/overview'[^\]]*\])\)/.exec(extractFn(html, '_prefetch'))![1]);
+  });
+});
+
+vi.setConfig({ testTimeout: 10000 });
