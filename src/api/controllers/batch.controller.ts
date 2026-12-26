@@ -63,7 +63,7 @@ export function makeBatchController(deps: {
       // (students/sessions/attendance/...) that these services issue.
       await Promise.all(
         requested.map(async (key) => {
-          const handler = handlers[key];
+          const handler = Object.hasOwn(handlers, key) ? handlers[key] : undefined;
           if (!handler) {
             errors[key] = 'unknown section';
             return;

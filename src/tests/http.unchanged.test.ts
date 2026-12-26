@@ -48,6 +48,16 @@ describe('unchanged replies', () => {
     } finally { await s.close(); }
   });
 
+  it('/batch with a failed section is never answered 304, even when it fails the same way twice', async () => {
+    const s = await startMemoryServer();
+    try {
+      const admin = await s.login('admin'), path = '/batch?sections=settings,bogus';
+      const first = await get(s.base, path, admin);
+      expect(JSON.parse(first.text).errors).toEqual({ bogus: 'unknown section' });
+      expect((await get(s.base, path, admin, first.etag)).status).toBe(200);
+    } finally { await s.close(); }
+  });
+
   it('/link/checkin: 304 on a quiet list, 200 as soon as someone is checked in', async () => {
     const w = await linkWorld();
     const actor = door();

@@ -48,6 +48,11 @@ describe('batch controller', () => {
     expect(out.errors).toEqual({});
   });
 
+  it('treats an inherited name as an unknown section', async () => {
+    const out = (await makeStubbed().ctrl.get(req('constructor'))) as { errors: Record<string, string> };
+    expect(out.errors['constructor']).toBe('unknown section');
+  });
+
   it('puts unknown sections in errors but still returns the known ones', async () => {
     const { ctrl } = makeStubbed();
     const out = (await ctrl.get(req('overview,bogus'))) as {

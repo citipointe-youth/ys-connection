@@ -218,7 +218,11 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           ? await handle(httpReq)
           : await withTimeout(handle(httpReq), ROUTE_TIMEOUT_MS);
         if (result instanceof RawResponse) res.type(result.contentType).send(Buffer.from(result.body));
-        else res.json(result);
+        else {
+          // A /batch reply with a failed section is never confirmed as "unchanged" (304): the phone gets it in full and asks again.
+          if (route.path === '/batch' && Object.keys((result as { errors: object }).errors).length) delete req.headers['if-none-match'];
+          res.json(result);
+        }
       } catch (err) {
         const r = errorResponse(err);
         // T3: every 5xx goes to the admin Error log (code + route + role only), before the reply so serverless can't freeze it.
