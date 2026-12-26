@@ -9,6 +9,7 @@ import type { ConnectionService } from '../../services/connection.service';
 import type { AtRiskService } from '../../services/atrisk.service';
 import type { SettingsService } from '../../services/settings.service';
 import type { LeaderService } from '../../services/leader.service';
+import { atRiskRows, connectionRows, studentRows, trendsView } from './list-views';
 
 // The batch endpoint composes the existing per-screen services into ONE request so a
 // page load is one serverless invocation (and one Supabase pooler connection-set)
@@ -30,18 +31,18 @@ export function makeBatchController(deps: {
   // actor (its standalone route is public), the rest are actor-scoped.
   const handlers: Record<string, (ctx: Actor) => Promise<unknown>> = {
     overview: (ctx) => deps.overview.getStats(ctx),
-    trends: (ctx) => deps.trends.get(ctx),
-    students: (ctx) => deps.student.list(ctx, {}),
+    trends: async (ctx) => trendsView(await deps.trends.get(ctx)),
+    students: async (ctx) => studentRows(await deps.student.list(ctx, {})),
     lifegroupStats: (ctx) => deps.lifegroupStats.get(ctx),
-    connections: (ctx) => deps.connection.listAll(ctx),
-    atRisk: (ctx) => deps.atRisk.list(ctx),
+    connections: async (ctx) => connectionRows(await deps.connection.listAll(ctx)),
+    atRisk: async (ctx) => atRiskRows(await deps.atRisk.list(ctx)),
     settings: () => deps.settings.get(),
     leaders: (ctx) => deps.leader.list(ctx),
     // Connect Setup's own widened fetch — see student.service.ts's list() `crossGrade`
     // comment for why this needs to be a separate section, not a swap-in-place for
     // `students`/`connections` (those two feed screens that must stay grade-scoped).
-    studentsConnect: (ctx) => deps.student.list(ctx, { crossGrade: true }),
-    connectionsConnect: (ctx) => deps.connection.listAll(ctx, { crossGrade: true }),
+    studentsConnect: async (ctx) => studentRows(await deps.student.list(ctx, { crossGrade: true })),
+    connectionsConnect: async (ctx) => connectionRows(await deps.connection.listAll(ctx, { crossGrade: true })),
   };
 
   return {

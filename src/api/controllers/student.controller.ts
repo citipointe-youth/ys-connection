@@ -1,5 +1,6 @@
 import type { AuthedRequest } from '../http/types';
 import type { StudentService } from '../../services/student.service';
+import { studentRows } from './list-views';
 
 export function makeStudentController(deps: { student: StudentService }) {
   return {
@@ -9,7 +10,7 @@ export function makeStudentController(deps: { student: StudentService }) {
       const query = req.query['q'];
       const nc = req.query['nc'] === '1';
       const crossGrade = req.query['crossGrade'] === '1' || req.query['crossGrade'] === 'true';
-      return deps.student.list(req.ctx, { grade, gender, query, crossGrade, nc });
+      return studentRows(await deps.student.list(req.ctx, { grade, gender, query, crossGrade, nc }));
     },
 
     async get(req: AuthedRequest) {

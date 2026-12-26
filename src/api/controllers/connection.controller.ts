@@ -1,11 +1,12 @@
 import type { AuthedRequest } from '../http/types';
 import type { ConnectionService } from '../../services/connection.service';
+import { connectionRows } from './list-views';
 
 export function makeConnectionController(deps: { connection: ConnectionService }) {
   return {
     async listAll(req: AuthedRequest) {
       const crossGrade = req.query['crossGrade'] === '1' || req.query['crossGrade'] === 'true';
-      return deps.connection.listAll(req.ctx, { crossGrade });
+      return connectionRows(await deps.connection.listAll(req.ctx, { crossGrade }));
     },
 
     async listByStudent(req: AuthedRequest) {

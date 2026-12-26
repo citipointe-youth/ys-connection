@@ -15,6 +15,10 @@ Every non-GET `auth: true` route carries `scope` in `router.ts`, or `buildRoutes
 
 Then `curl` the new route post-deploy and confirm JSON + the right auth status code (401/403 unauthenticated) — not just "some 2xx came back".
 
+## What the big list replies leave out
+
+`GET /students`, `/connections`, `/at-risk`, `/trends` and the same sections of `/batch` drop fields no screen or export reads (`createdAt`, `dataSource`, `atRiskStatus`, rates and trends, ...): `controllers/list-views.ts`. Services still return them. A screen that needs one must take it out of that file (`list-views.test.ts` fails if the page names one of them).
+
 ## Routes
 
 | Resource | Routes |
