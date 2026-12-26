@@ -195,4 +195,37 @@ describe('item 13 Connect', () => {
   });
 });
 
+// ── Item 14: Health groups ──
+const health = (search: string) => {
+  const _sS: any = { search, sel: null };
+  const f = new Function('_sS', '_stuView', '_stuSearchable', '_stuFilter', '_hasAttended', 'attendQual', 'AR_SEC', 'esc', 'icEmpty', '_stuEmptyHtml', 'studentListHtml', '_stuMark',
+    `${extractFnRaw(html, '_stuResultsHtml')}\n${extractFnRaw(html, '_stuSecFill')}\nreturn { _stuResultsHtml, _stuSecFill };`)(
+    _sS, () => 'health', () => [{ firstName: 'Bo', c: 'stable' }, { firstName: 'Abe', c: 'stable' }, { firstName: 'Cy', c: 'stopped' }], (l: any) => l, () => true,
+    (x: any) => ({ category: x.c }), [['stable', 'Stable'], ['stopped', 'Stopped']], String, () => '', () => '', (items: any[]) => `<div class="stu-card">${items.map((x) => x.firstName).join(',')}</div>`, () => {});
+  return f as { _stuResultsHtml: () => string; _stuSecFill: (d: any) => void };
+};
+const fold = (open: boolean, key: string) => { const kids: any[] = [{ dataset: { sec: key } }]; return { open, children: kids, firstElementChild: kids[0], insertAdjacentHTML: (_w: string, h: string) => { kids.push(h); } }; };
+
+describe('item 14 closed Health groups are built when opened', () => {
+  it('closed groups carry their count and no rows; a search builds them', () => {
+    const shut = health('')._stuResultsHtml();
+    expect(shut).toContain('<summary class="sh" data-sec="stable">Stable (2)</summary></details>');
+    expect(shut).not.toContain('stu-card');
+    expect(health('a')._stuResultsHtml()).toContain('<div class="stu-card">Abe,Bo</div>');
+  });
+  it('opening builds that group, once, sorted', () => {
+    const h = health('');
+    h._stuResultsHtml();
+    const d = fold(true, 'stable');
+    h._stuSecFill(d); h._stuSecFill(d);
+    expect(d.children.slice(1)).toEqual(['<div class="stu-card">Abe,Bo</div>']);
+    const closed = fold(false, 'stopped');
+    h._stuSecFill(closed);
+    expect(closed.children.length).toBe(1);
+  });
+  it('a tap, a key or code opening it all fill it: one captured toggle listener', () => {
+    expect(html).toContain("document.addEventListener('toggle', (e) => { if (e.target.classList && e.target.classList.contains('stu-sec')) _stuSecFill(e.target); }, true);");
+  });
+});
+
 vi.setConfig({ testTimeout: 10000 });

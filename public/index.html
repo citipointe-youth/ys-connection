@@ -7507,6 +7507,14 @@ function _stuKey(e) {
   if (rows[j].focus) rows[j].focus();
 }
 document.addEventListener('keydown', _stuKey);
+// Item 14: a Health group opened by a tap, a key or code gets its rows once ('toggle' does not bubble, so it is captured).
+function _stuSecFill(d) {
+  const sm = d.firstElementChild;
+  if (!d.open || !sm || d.children.length > 1) return;
+  const items = (_sS.secs || {})[sm.dataset.sec];
+  if (items) { d.insertAdjacentHTML('beforeend', studentListHtml(items, 'reason')); _stuMark(); }
+}
+document.addEventListener('toggle', (e) => { if (e.target.classList && e.target.classList.contains('stu-sec')) _stuSecFill(e.target); }, true);
 
 // DS-B4: an empty search caused by the grade pick names the grades and offers them all (Open point 7: sets All).
 function _stuEmptyHtml(pool) {
@@ -7530,9 +7538,10 @@ function _stuResultsHtml() {
     if (!vis.length) return _sS.search ? _stuEmptyHtml(pool) : `<div class="empty">${icEmpty('check')}<div class="empty-title">Nothing flagged</div></div>`;
     const sec = {};
     for (const s of vis) (sec[attendQual(s).category] ||= []).push(s);
+    _sS.secs = sec; // item 14: a closed group's rows are built when it is opened (_stuSecFill)
     return AR_SEC.filter(([k]) => sec[k]).map(([k, label]) => {
       const items = sec[k].sort((a, b) => (a.firstName || '').localeCompare(b.firstName || ''));
-      return `<details class="stu-sec"${_sS.search ? ' open' : ''}><summary class="sh">${esc(label)} (${items.length})</summary>${studentListHtml(items, 'reason')}</details>`;
+      return `<details class="stu-sec"${_sS.search ? ' open' : ''}><summary class="sh" data-sec="${k}">${esc(label)} (${items.length})</summary>${_sS.search ? studentListHtml(items, 'reason') : ''}</details>`;
     }).join('');
   }
   // All: the attended list, then the never-came fold (HC-?5 B, RW-Q6): searchable, out of the count, never "Stopped" (HC-B2).

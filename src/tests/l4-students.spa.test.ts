@@ -84,7 +84,9 @@ describe('L4 T7 Students screen', () => {
     const students = [st({ id: 'a', firstName: 'Abe', svcAttended: 1 }), st({ id: 'd', firstName: 'Dot', svcAttended: 1, dnc: true })];
     const health = mk({ view: 'health', students });
     health.f.renderStudentView();
-    expect(health.E.html).toContain('Abe');
+    // Perf 2026-12-26 item 14: a closed group's rows are built when it is opened, so the list behind the fold is what is checked.
+    expect(health.E.html).toContain('(1)</summary></details>');
+    expect((Object.values(health.f._sS.secs).flat() as any[]).map((s) => s.firstName)).toEqual(['Abe']);
     expect(health.E.html).not.toContain('Dot');
     const all = mk({ view: 'all', students });
     all.f.renderStudentView();
