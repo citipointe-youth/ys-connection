@@ -1,5 +1,4 @@
-const CACHE = 'ysc-v238';
-const SHELL_WAIT_MS = 1000; // Y29: then the cached shell, if any (impeccable 2026-10-24 #10)
+const CACHE = 'ysc-v239';
 const APP_SHELL = ['/'];
 
 // API paths that should never be served from cache. NOTE: every API resource must
@@ -29,26 +28,21 @@ self.addEventListener('fetch', (e) => {
   // Network-only for API routes (never stale data)
   if (API_RE.test(url.pathname)) return;
 
-  // Network-first for the HTML shell — always get the latest version when online.
-  // Impeccable review 2026-10-24 #10: on weak venue 4G the 1.2 MB shell can hang for a long time, so after
-  // SHELL_WAIT_MS the cached shell is served (if there is one) and the network copy still lands in the cache for
-  // the next open. No cached copy = keep waiting for the network, as before.
+  // Item 12: the saved shell at once, the network copy refreshes behind it for the next open (no wait on weak venue 4G).
+  // A release has a new CACHE: its worker takes over and the page reloads itself once, when idle (index.html _swOnUpdate).
+  // Nothing saved yet = the network, as before. The shell holds no personal data.
   if (url.pathname === '/' || url.pathname === '/index.html') {
-    const cached = () => caches.match(request, { ignoreSearch: true }); // F-52: /?nav=notices offline gets the shell
+    const cached = () => caches.match('/', { ignoreSearch: true }); // the one copy is stored under '/': /index.html and /?nav=notices (F-52) get it too
     const net = fetch(request).then((res) => {
       if (res.ok) {
         const clone = res.clone();
-        return caches.open(CACHE).then((c) => c.put(request, clone)).then(() => res, () => res);
+        return caches.open(CACHE).then((c) => c.put('/', clone)).then(() => res, () => res); // one copy, whatever the query
       }
       return res;
     });
-    if (e.waitUntil) e.waitUntil(net.catch(() => {})); // the late network copy still reaches the cache
-    e.respondWith(new Promise((resolve) => {
-      let done = false;
-      const send = (r) => { if (!done) { done = true; resolve(r); } };
-      const t = setTimeout(() => cached().then((c) => { if (c) send(c); }), SHELL_WAIT_MS);
-      net.then((res) => { clearTimeout(t); if (res.ok) send(res); else cached().then((c) => send(c || res)); }, () => { clearTimeout(t); cached().then(send); });
-    }));
+    const landed = net.catch(() => {}); // offline behind a saved copy is not an error
+    if (e.waitUntil) e.waitUntil(landed); // the network copy still reaches the cache
+    e.respondWith(cached().then((c) => c || net));
     return;
   }
 

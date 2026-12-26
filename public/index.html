@@ -20,6 +20,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <title>YS Connection</title>
+<script>window._swCtl = navigator.serviceWorker && navigator.serviceWorker.controller;</script>
 <style>
 /* Display face — self-hosted Space Grotesk (geometric, echoes the YS logo).
    Single latin woff2; CSP-safe (font-src 'self'). Falls back to the system stack. */
@@ -56,6 +57,11 @@
 .srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
 .srow:active{background:var(--surface-2)}
 .srow[aria-current="true"]{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
+/* Item 10: a one-line student row off screen is not styled or laid out until it comes near. 44px is its inside height, so
+   nothing moves on a repaint, Back or a scroll up (scripts/check-scroll.mts). Wrapping names, two-line rows, check-in rows and
+   Connect cards vary with their text: always drawn. Skipping clips to the row, so its focus rings are drawn inwards. */
+.srow-w.cv{content-visibility:auto;contain-intrinsic-height:auto 44px}
+.srow-w>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .srow.two{grid-template-columns:minmax(0,1fr) 40px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
 .srow.wrap{white-space:normal;min-height:60px;padding-top:var(--s1);padding-bottom:var(--s1)}
 .srow .s-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;display:block}
@@ -549,7 +555,7 @@ html{-webkit-tap-highlight-color:transparent}
 .connect-students-wrap{position:relative;margin-top:4px}
 .connect-students{border-top:1px solid var(--line);padding:4px 10px 0 0;max-height:141px;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .connect-students::-webkit-scrollbar{display:none}
-.connect-students-track{position:absolute;top:5px;right:0;bottom:1px;width:3px;background:var(--surface-2);border-radius:2px;pointer-events:none}
+.connect-students-track{position:absolute;top:5px;right:0;bottom:1px;width:3px;background:var(--surface-2);border-radius:2px;pointer-events:none;visibility:hidden} /* shown once sized: a list not yet seen has no bare bar */
 .connect-students-thumb{position:absolute;left:0;width:3px;background:rgba(100,116,139,.55);border-radius:2px}
 /* Student profile "Search a leader to assign" results — same track/thumb
    pattern as .connect-students above, sized for this list's rows (~39px
@@ -1509,15 +1515,26 @@ const API = (() => {
   const _del = new Map(); // path -> the DELETE in flight
   // quiet: a background call (the link queue flush, status and 60 s refresh) never shows the loading bar (APP-75).
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
+  let _writes = 0; // non-GETs on their way (a release reload waits for them)
+  // Item 15: the last reply of each list read and its ETag, in memory only (never stored on the phone: cache 'no-store').
+  // An unchanged list is then a 304 with no body. Dropped with the token (setToken).
+  const _seen = new Map();
+  const _LIST_RE = /^\/(batch|link\/checkin|link\/lifegroups|link\/flows|students|leaders|connections|overview|trends|lifegroups\/stats|at-risk|prayers|notices)(\?|$)/;
   async function r(method, path, body, timeoutMs, quiet, keepalive, doorName) {
     if (!quiet) _npStart();
+    const write = method !== 'GET';
+    if (write) _writes++;
     const pin = /^\/id-checks(?!\/pin)/.test(path) ? _pinTok() : null; // the quad leader's PIN session goes nowhere else
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
+    const list = !write && _LIST_RE.test(path), known = list ? _seen.get(path) : undefined, asked = _t;
     try {
       let res;
       try {
-        res = await fetch(path, { method, headers: hdr(doorName, pin), signal: ac.signal, keepalive: !!keepalive, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        const headers = hdr(doorName, pin);
+        // max-age=0: with If-None-Match the browser would otherwise add no-cache, and the server then never answers 304.
+        if (known) { headers['If-None-Match'] = known.tag; headers['Cache-Control'] = 'max-age=0'; }
+        res = await fetch(path, { method, headers, signal: ac.signal, keepalive: !!keepalive, ...(list ? { cache: 'no-store' } : {}), ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       } catch (networkErr) {
         // fetch itself rejected — no response came back at all. Covers Safari's "Load
         // failed", Chrome's "Failed to fetch", Firefox's "NetworkError when attempting
@@ -1532,7 +1549,9 @@ const API = (() => {
         }
         throw networkErr;
       }
+      if (res.status === 304 && known) return JSON.parse(known.text);
       if (!res.ok) {
+        if (list) _seen.delete(path);
         const e = await res.json().catch(() => ({}));
         let said = e.message || e.error || res.statusText || 'Request failed';
         const plain = e.code === 'VALIDATION_ERROR' && !/^[/](link|sync)/.test(path) ? _validationText(e.details) : null; // item 2
@@ -1558,16 +1577,50 @@ const API = (() => {
         else if (err.status === 401 && _t && path !== '/auth/login') { err.message = 'Your session ended. Sign in again.'; _handleAuthExpired(); }
         throw err;
       }
-      return res.json();
+      const tag = list && res.headers && res.headers.get('etag');
+      if (!tag) return res.json();
+      const text = await res.text(), data = JSON.parse(text);
+      if (asked === _t) { // a reply to an earlier login is never kept
+        _seen.delete(path);
+        // a /batch with a failed section is a 200 too: never kept, so it is asked for in full next time
+        if (!(data && data.errors && Object.keys(data.errors).length)) _seen.set(path, { tag, text });
+        if (_seen.size > 24) _seen.delete(_seen.keys().next().value);
+      }
+      return data;
     } finally {
       clearTimeout(timer);
+      if (write) _writes--;
       if (!quiet) _npDone();
     }
   }
   const _inflight = new Map();
+  const _batchPath = (paths) => '/batch?sections=' + [...new Set(paths.map((p) => SECTION_OF[p]))].sort().join(',');
+  // Item 12: the /batch a repeat open is about to ask for, started beside /auth/me. No side effects: any failure is null and
+  // get() then asks as usual. Used only by the same login, within the cache's 30 s, with no write or clear since (Cache.gen).
+  let _early = null;
+  const early = (paths) => {
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 25000);
+    _early = { p: _batchPath(paths), t: _t, gen: Cache.gen, at: Date.now(),
+      res: fetch(_batchPath(paths), { headers: hdr(), signal: ac.signal, cache: 'no-store' }).then((res) => (res.ok ? res.json() : null)).catch(() => null) };
+  };
+  // Item 16: Home asks for the link status from two places at once; they share the request in flight.
+  let _status = null;
+  const linkStatus = (quiet) => {
+    if (_status && _status.t === _t) return _status.p;
+    const mine = _status = { t: _t, p: r('GET', '/link/status', undefined, undefined, quiet) };
+    const done = () => { if (_status === mine) _status = null; };
+    mine.p.then(done, done);
+    return mine.p;
+  };
   return {
-    setToken(t) { _t = t; try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); } catch (e) {} },
+    setToken(t) {
+      _t = t; _early = null; _seen.clear();
+      try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); localStorage.removeItem('yap_pf'); } catch (e) {}
+    },
     get token() { return _t; },
+    get writing() { return _writes > 0; },
+    early,
     // L3 RB-B8: opts.quiet = a background poll (no loading bar, no retry).
     get: (p, opts) => {
       const quiet = !!(opts && opts.quiet);
@@ -1581,7 +1634,10 @@ const API = (() => {
       // retry right after almost always succeeds. Retry once, transparently, before
       // surfacing a failure (GET only: safe to retry since reads are idempotent). L3 RB-B8: after 1-2 s, so a burst
       // of phones does not hit the pool again at once; a quiet poll does not retry (the next poll is the retry).
-      const promise = r('GET', p, undefined, undefined, quiet)
+      const e = _early && _early.p === p && _early.t === _t && _early.gen === gen && Date.now() - _early.at < 30000 ? _early : null;
+      if (e) _early = null;
+      const ask = () => r('GET', p, undefined, undefined, quiet);
+      const promise = (e ? (_npStart(), e.res.finally(_npDone).then((d) => d || ask())) : ask()) // the loading bar covers the wait
         .catch(err => (err.status === 503 && !quiet ? new Promise((ok) => setTimeout(ok, 1000 + Math.random() * 1000)).then(() => r('GET', p)) : Promise.reject(err)))
         // QA 5: a /batch reply is never cached under its own key. Cache.del could not reach it, so for 30 s it re-seeded
         // the paths just invalidated with their pre-write values (Home's connection % after connecting a student).
@@ -1610,9 +1666,8 @@ const API = (() => {
       const jobs = passthrough.map(p => API.get(p).catch(() => null));
       const gen = Cache.gen;
       if (batchable.length) {
-        const sections = [...new Set(batchable.map(p => SECTION_OF[p]))].sort();
         jobs.push(
-          API.get('/batch?sections=' + sections.join(','))
+          API.get(_batchPath(batchable))
             .then(res => {
               const results = (res && res.results) || {};
               for (const p of batchable) {
@@ -1633,7 +1688,7 @@ const API = (() => {
     put: (p, b, timeoutMs, quiet, keepalive) => r('PUT', p, b, timeoutMs, quiet, keepalive),
     // BRK-18: a second tap on the same row while its DELETE is running shares it, instead of answering "not found".
     del: (p) => { if (!_del.has(p)) _del.set(p, r('DELETE', p).finally(() => _del.delete(p))); return _del.get(p); },
-    /*BUS-HOOK*/ fresh: (p, quiet) => r('GET', p, undefined, undefined, quiet), // uncached GET — Bus Ministry data must never come from the 30s cache
+    /*BUS-HOOK*/ fresh: (p, quiet) => (p === '/link/status' ? linkStatus(quiet) : r('GET', p, undefined, undefined, quiet)), // uncached GET — Bus Ministry data must never come from the 30s cache
   };
 })();
 
@@ -2353,6 +2408,7 @@ function _initShell() {
   _shellReady = true;
   _positionNprog();
   if (door) return; // CI-R2: no Home reads, no bell: those routes are closed to this login
+  try { localStorage.setItem('yap_pf', '1'); } catch (e) {} // item 12: the next open may ask for the lists beside /auth/me
   _prefetch();
   _bellLoad(); // L4 T12: the bell's own quiet read, with the prefetch
 }
@@ -5143,7 +5199,7 @@ function _sessionDrop() {
 }
 // N-1: what a login swap drops, preview switches included: the Bus draft and logs (Y1-10), bell rows and student lists (L4),
 // the new-person bar (L5 I1), a typed or in-flight phone edit (L2-SPA T4), and the quad leader's PIN session with its name.
-function _viewDrop() { _pinSave(null); _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; _aS.pinName = ''; }
+function _viewDrop() { _pinSave(null); _busLogoutReset(); _stuLogoutReset(); _npReset(); _PE = null; _aS.pinSet = false; _aS.pinName = ''; _aS.missing = undefined; _aS.mlOpen = false; }
 // Y1-10: logout leaves nothing of the Bus screens in memory for the next login on this tab.
 function _busLogoutReset() {
   /*BUS-HOOK*/ BUS.gen++; BUS.filling = false; BUS.sg = null; BUS.view = null; BUS.myCar = null; BUS.pending = null; BUS.loading = null; BUS.loadingAs = null; BUS.pendingLoading = null; BUS.failed = false; _busStopPoll();
@@ -5991,7 +6047,10 @@ function _nybClose(y) {
 // L6 AD-X4: admin, Live Elvanto link on: Elvanto leaders with no YS leader of the same name (server caps 50).
 async function _loadMissingLeaders() {
   if (!S.user || S.user.role !== 'admin' || !_modOn('liveLink')) { _aS.missing = null; return; }
-  try { _aS.missing = await API.get('/link/admin/leaders-missing'); } catch { _aS.missing = null; }
+  const uid = S.user.id;
+  let m = null;
+  try { m = await API.get('/link/admin/leaders-missing'); } catch {}
+  if (S.user && S.user.id === uid) _aS.missing = m; // a reply that lands after sign-out or a preview switch is dropped
 }
 // T13: Decline hides a leader for good (server-stored). Declined leaders live on Admin > Elvanto link (_lkAdmDeclHtml), not here.
 // Why a row is here, from what YS holds (server `seen`): the console keeps the 182-day check-in history, YS only the pushed window.
@@ -6006,6 +6065,7 @@ function _missingWhy(r) {
   return p.join(' · ');
 }
 function _missingLeadersHtml() {
+  if (!S.user || S.user.role !== 'admin') return ''; // admin only: names, gender and grade of people not in YS
   const m = _aS.missing, rows = (m && m.rows) || [];
   if (!rows.length) return '';
   const n = rows.length + (m.more || 0);
@@ -6218,7 +6278,10 @@ async function renderConnect() {
   } else {
     CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Try again shows the loading screen, not the last failure
     setApp(shell(_skel('Connect')));
-    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet()]); }
+    // Item 13: the inactive leaders are read with the lists, so the first visit is drawn once (their fold did a second draw).
+    // Past 1 s the page draws without them; the fold joins the read still in flight and repaints.
+    const inactive = Promise.race([API.get('/leaders?inactive=1').catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+    try { await Promise.all([loadConnectData(p => API.get(p)), _loadPinSet(), inactive]); }
     catch (e) {
       if (S.page !== _pg) return;
       CONNECT_PATHS.forEach((p) => Cache.failed.delete(p)); // Y11: this card, not the one setApp draws for a failed read (QA 22)
@@ -6228,7 +6291,11 @@ async function renderConnect() {
     if (S.page !== _pg) return;
   }
   renderConnectView();
-  if (_aS.missing === undefined) { _aS.missing = null; _loadMissingLeaders().then(() => { if (S.page === _pg && _aS.missing) renderConnectView(); }); } // L6 AD-X4: once per page load
+  // L6 AD-X4: once per page load. Item 13: slotted in above the not-connected box, not a redraw of every card.
+  if (_aS.missing === undefined) { _aS.missing = null; _loadMissingLeaders().then(() => {
+    const at = S.page === _pg && _aS.missing ? document.getElementById('connect-unalloc') : null;
+    if (at) at.insertAdjacentHTML('beforebegin', _missingLeadersHtml());
+  }); }
 }
 
 async function loadConnectData(G) {
@@ -6407,9 +6474,13 @@ function renderConnectView() {
   if (_aS.lq && showSearch) _csLeaderQ(_aS.lq); // T14: highlight the student rows and open the not-connected box for a repaint too
   if (lqFocus) { const i = document.getElementById('cs-lq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   // Native touch scrollbars only flash during an active drag, so the custom
-  // track/thumb above is what actually stays visible at rest — size/position
-  // it once now that the rows are laid out (and again on real scroll events).
-  document.querySelectorAll('.connect-students').forEach(_syncConnectThumb);
+  // track/thumb above is what actually stays visible at rest — size/position it when the list comes on screen
+  // (item 13: measuring every card at once laid them all out), and again on real scroll events.
+  const lists = document.querySelectorAll('.connect-students');
+  if (typeof IntersectionObserver === 'function') {
+    const near = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { near.unobserve(e.target); _syncConnectThumb(e.target); } }));
+    lists.forEach((el) => near.observe(el));
+  } else lists.forEach(_syncConnectThumb);
 }
 
 // I3 (R2 2026-10-17): Connect Setup leader search, admin/oversight (+ quad, r21 L1); matches active leader names (the cards shown).
@@ -6451,6 +6522,7 @@ function _syncConnectThumb(el) {
   const contentH = el.scrollHeight;
   if (contentH <= viewH + 1 || trackH <= 0) { track.style.display = 'none'; return; }
   track.style.display = '';
+  track.style.visibility = 'visible';
   const thumbH = Math.max(20, trackH * (viewH / contentH));
   const maxTop = trackH - thumbH;
   const top = maxTop * (el.scrollTop / (contentH - viewH));
@@ -7302,9 +7374,10 @@ function studentRow(s, mode, opts) {
   const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
   const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
   const wrap = name.length > 22 ? ' wrap' : '';
-  let inner, cls;
+  let inner, cls, cv = ''; // item 10: ' cv' = a row of known height (see the CSS)
   if (mode === 'line') {
     cls = 'srow' + (o.all ? ' all' : '') + wrap;
+    cv = wrap ? '' : ' cv';
     inner = `<span class="s-nm">${nm}</span><span class="s-n">${o.hideGr || s.grade == null ? '' : esc(s.grade)}</span>`
       + cell(s.svcAttended, s.svcTotal, sTr) + (lg ? cell(s.grpAttended, s.grpTotal, gTr) : '<span></span>')
       + cell(s.prevSvcAttended, s.prevSvcTotal, '', ' s-prev') + (lg ? cell(s.prevGrpAttended, s.prevGrpTotal, '', ' s-prev') : '<span class="s-prev"></span>')
@@ -7317,7 +7390,7 @@ function studentRow(s, mode, opts) {
     inner = `<span class="s-nm"><span class="s-t">${nm}</span><span class="s-sub">${esc(sub)}</span></span><span></span>`;
   }
   const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phoneMsg')}</button>` : '';
-  return `<div class="srow-w"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
+  return `<div class="srow-w${cv}"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
 }
 // One .stu-card. The All list ('line') starts with the sort strip (LT-B3); Gr hides when one grade is picked, LG
 // when lifegroups are off (RW-Q3); last-term columns from a 700 px card (.all).
@@ -7465,6 +7538,14 @@ function _stuKey(e) {
   if (rows[j].focus) rows[j].focus();
 }
 document.addEventListener('keydown', _stuKey);
+// Item 14: a Health group opened by a tap, a key or code gets its rows once ('toggle' does not bubble, so it is captured).
+function _stuSecFill(d) {
+  const sm = d.firstElementChild;
+  if (!d.open || !sm || d.children.length > 1) return;
+  const items = (_sS.secs || {})[sm.dataset.sec];
+  if (items) { d.insertAdjacentHTML('beforeend', studentListHtml(items, 'reason')); _stuMark(); }
+}
+document.addEventListener('toggle', (e) => { if (e.target.classList && e.target.classList.contains('stu-sec')) _stuSecFill(e.target); }, true);
 
 // DS-B4: an empty search caused by the grade pick names the grades and offers them all (Open point 7: sets All).
 function _stuEmptyHtml(pool) {
@@ -7488,9 +7569,10 @@ function _stuResultsHtml() {
     if (!vis.length) return _sS.search ? _stuEmptyHtml(pool) : `<div class="empty">${icEmpty('check')}<div class="empty-title">Nothing flagged</div></div>`;
     const sec = {};
     for (const s of vis) (sec[attendQual(s).category] ||= []).push(s);
+    _sS.secs = sec; // item 14: a closed group's rows are built when it is opened (_stuSecFill)
     return AR_SEC.filter(([k]) => sec[k]).map(([k, label]) => {
       const items = sec[k].sort((a, b) => (a.firstName || '').localeCompare(b.firstName || ''));
-      return `<details class="stu-sec"${_sS.search ? ' open' : ''}><summary class="sh">${esc(label)} (${items.length})</summary>${studentListHtml(items, 'reason')}</details>`;
+      return `<details class="stu-sec"${_sS.search ? ' open' : ''}><summary class="sh" data-sec="${k}">${esc(label)} (${items.length})</summary>${_sS.search ? studentListHtml(items, 'reason') : ''}</details>`;
     }).join('');
   }
   // All: the attended list, then the never-came fold (HC-?5 B, RW-Q6): searchable, out of the count, never "Stopped" (HC-B2).
@@ -17670,7 +17752,7 @@ function _hubSnapApply(snap) {
   }
   return ['unlinked', 'mismatches', 'forms'].every((k) => snap.kinds && snap.kinds[k]); // a null kind (unreadable, not pushed yet) falls back to the lookup: never a false all-clear
 }
-// CH-X4: ONE /link/hub read brings both modes' dates, every date's rows, the snapshot and flows (the server caches 2.5 s per date).
+// CH-X4: ONE /link/hub read brings both modes' dates, every date's rows, the snapshot and flows (the server caches its reads for 2.5 s).
 // CH-B3: a date the server names in `failed` keeps its last list. I-1 fix 3: a failed load (503, 504, no network) doubles the poll (10, 20, 30 s); a good load resets it.
 async function _hubLoad(quiet) {
   const I = _ik(), gen = ++I.gen;
@@ -20651,6 +20733,8 @@ async function boot() {
   // lag 10 Dec: /settings (public) runs alongside /auth/me, not after it; its answer is only used below.
   const settingsP = API.get('/settings').then((s) => ({ s }), (e) => ({ e }));
   if (token) {
+    // Item 12: set by _initShell (never the door), dropped with the token. The list is _prefetch's own.
+    try { if (localStorage.getItem('yap_pf')) API.early(['/overview', '/students', '/leaders', '/connections', '/at-risk', '/trends', '/lifegroups/stats']); } catch (e) {}
     try {
       const user = await API.get('/auth/me');
       // Mid-preview, mustChangePassword must stay forced false — /auth/me reads the
@@ -20685,7 +20769,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v238';
+const BUILD = 'ysc-v239';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
@@ -20702,6 +20786,8 @@ function _swControllerChange() {
 function _swTyped() {
   if (typeof _setupDirty === 'function' && _setupDirty()) return true; // QA 27: a redraw makes the draft's fields look untouched
   if (typeof LINK !== 'undefined' && LINK && ((LINK.rf && LINK.rf.dirty) || Object.values(LINK.rfd || {}).some((f) => f && f.dirty))) return true;
+  // An unsent My car note: the 10 s repaint redraws the box from the draft, so it looks untouched too.
+  if (typeof BUS !== 'undefined' && BUS && BUS.logDraft && BUS.logDraft.note !== ((BUS.myCar && BUS.myCar.log && BUS.myCar.log.note) || '')) return true;
   for (const el of document.querySelectorAll('input, textarea, select')) {
     if (el.type === 'search' || el.type === 'hidden' || (el.closest && el.closest('.sbar'))) continue;
     if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== el.defaultChecked) return true; }
@@ -20721,6 +20807,10 @@ function _swIdle() {
     if (S.page === 'link-intake' && I && I.det) return false;
     if (S.user && _lkQGet().length) return false;
     if (_swTyped()) return false;
+    // Item 12: the saved page is used at once, so a reload can land under someone typing (search boxes too) or a save on its way.
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.type !== 'checkbox' && a.type !== 'radio') return false;
+    if (typeof API !== 'undefined' && API && API.writing) return false;
     return true;
   } catch (e) { return false; } // fail safe: a broken check defers and shows the banner
 }
@@ -20747,6 +20837,8 @@ if ('serviceWorker' in navigator) {
     if (e.data && e.data.type === 'push-nav' && S.user) _navRoute(e.data);
   });
   navigator.serviceWorker.addEventListener('controllerchange', _swControllerChange);
+  // Item 12: the saved page can lose the race (a new worker took over before this line ran): same check, once.
+  if (window._swCtl && navigator.serviceWorker.controller !== window._swCtl) _swControllerChange();
   document.addEventListener('visibilitychange', _swOnHidden);
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').then(reg => {
