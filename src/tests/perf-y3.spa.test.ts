@@ -90,6 +90,16 @@ describe('item 12 a release reload never discards typing or a save on its way', 
     expect(idle({ tagName: 'BUTTON', value: 'x' })).toBe(true);
     expect(idle(null)).toBe(true);
   });
+  it('an unsent My car note holds it, even once the 10 s repaint has made the box look untouched', () => {
+    const run = (BUS: any) => new Function('document', 'NY', 'S', 'LINK', '_lkQGet', 'BUS', `${extractFn(html, '_swTyped')}\n${extractFn(html, '_swIdle')}\nreturn _swIdle();`)(
+      { activeElement: null, getElementById: () => null, querySelectorAll: () => [] }, { sending: false }, { page: 'students' }, null, () => [], BUS);
+    const saved = { log: { note: 'Left at 9', savedAt: 's1' } };
+    expect(run({ logDraft: { as: 'l1', note: 'Left at 9:15', base: 's1' }, myCar: saved })).toBe(false);
+    expect(run({ logDraft: { as: 'l1', note: 'Gate was locked', base: null }, myCar: { log: null } })).toBe(false);
+    expect(run({ logDraft: { as: 'l1', note: '', base: 's1' }, myCar: saved })).toBe(false); // clearing the note is an edit too
+    expect(run({ logDraft: { as: 'l1', note: 'Left at 9', base: 's1' }, myCar: saved })).toBe(true); // nothing changed
+    expect(run({ logDraft: null, myCar: saved })).toBe(true);
+  });
   it('a write in flight holds it', async () => {
     let land!: (r: any) => void;
     const h = apiHarness(() => new Promise((r) => { land = r; }));

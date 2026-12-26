@@ -20790,6 +20790,8 @@ function _swControllerChange() {
 function _swTyped() {
   if (typeof _setupDirty === 'function' && _setupDirty()) return true; // QA 27: a redraw makes the draft's fields look untouched
   if (typeof LINK !== 'undefined' && LINK && ((LINK.rf && LINK.rf.dirty) || Object.values(LINK.rfd || {}).some((f) => f && f.dirty))) return true;
+  // An unsent My car note: the 10 s repaint redraws the box from the draft, so it looks untouched too.
+  if (typeof BUS !== 'undefined' && BUS && BUS.logDraft && BUS.logDraft.note !== ((BUS.myCar && BUS.myCar.log && BUS.myCar.log.note) || '')) return true;
   for (const el of document.querySelectorAll('input, textarea, select')) {
     if (el.type === 'search' || el.type === 'hidden' || (el.closest && el.closest('.sbar'))) continue;
     if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== el.defaultChecked) return true; }
