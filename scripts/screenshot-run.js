@@ -229,7 +229,7 @@ const failing = async (page, match, js) => {
 // Y4 / Y25: states the memory seed cannot make: a status reply with lifegroups 2 days old, and three students with no grade or
 // gender in the /students reply (the seed's own gradeless lifegroup youths are left out, so the sheet is three rows). The route is taken off again once Is it working? has painted.
 const workingWith = async (p, match, change) => {
-  await p.route(match, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: change(await res.json()) }); });
+  await p.route(match, async (r) => { const res = await r.fetch({ headers: { ...r.request().headers(), 'if-none-match': '' } }), headers = res.headers(); delete headers.etag; await r.fulfill({ response: res, headers, json: change(await res.json()) }); }); // no 304 to change, no ETag to keep the changed body under
   try { await ev(p, "Cache.clear(); go('admin')"); await p.waitForTimeout(800); await ev(p, "switchAdminTab('working')"); await p.waitForTimeout(2500); }
   finally { await p.unroute(match); }
 };
