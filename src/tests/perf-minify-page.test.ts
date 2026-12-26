@@ -1,7 +1,7 @@
 // Item 11: the deploy build strips comments and whitespace from the SPA, renames nothing, and writes only on Vercel.
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadIndexHtml } from './helpers/extract-fn';
@@ -77,6 +77,18 @@ describe('item 11 minifyPage', () => {
     expect(readFileSync(file, 'utf8').length).toBeLessThan(html.length);
     writeFileSync(file, '<style>\n</style>\n<script>\nfunction (\n</script>\n');
     expect(run('1').status).not.toBe(0);
+    rmSync(dir, { recursive: true, force: true });
+  });
+  // `vercel build` run by hand sets VERCEL too. Vercel's own build is Linux. A copy of the script, so the real page is never at risk.
+  it.runIf(process.platform === 'win32')('on Windows the working page is left alone, VERCEL set or not', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mp-'));
+    mkdirSync(join(dir, 'scripts'));
+    mkdirSync(join(dir, 'public'));
+    for (const f of ['minify-page.js', 'check-spa-syntax.js']) copyFileSync(join(ROOT, 'scripts', f), join(dir, 'scripts', f));
+    copyFileSync(join(ROOT, 'public', 'index.html'), join(dir, 'public', 'index.html'));
+    const r = spawnSync(process.execPath, [join(dir, 'scripts', 'minify-page.js')], { env: { ...process.env, VERCEL: '1', NODE_PATH: join(ROOT, 'node_modules') }, encoding: 'utf8' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(readFileSync(join(dir, 'public', 'index.html'), 'utf8')).toBe(html);
     rmSync(dir, { recursive: true, force: true });
   });
   it('vercel-build minifies before the migrations', () => {

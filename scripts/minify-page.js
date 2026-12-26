@@ -1,6 +1,8 @@
-// Item 11: strips comments and whitespace from public/index.html in the Vercel build (vercel-build). Nothing is renamed.
+// Item 11: strips comments and whitespace from public/index.html in the Vercel build (vercel-build). Globals keep their names
+// (onclick strings call them); esbuild still renames shadowing locals, joins constant strings and writes undefined as void 0.
 // Only the first <style> block and the line-anchored inline <script> blocks are touched (there are <style> strings inside the
-// script's templates). Writes only when VERCEL is set, so a local run never overwrites the source. No source map is kept:
+// script's templates). Writes only when VERCEL is set, and never to the working page on Windows (a local `vercel build`
+// sets VERCEL too; Vercel's build is Linux). No source map is kept:
 // scripts/map-error-line.js rebuilds one from the commit.
 // node scripts/minify-page.js [file]
 const fs = require('fs');
@@ -37,7 +39,7 @@ function minifyPage(source) {
 module.exports = { minifyPage };
 
 if (require.main === module) {
-  if (!process.env.VERCEL) { console.log('minify-page: not a Vercel build, the page is left as it is'); process.exit(0); }
+  if (!process.env.VERCEL || (!process.argv[2] && process.platform === 'win32')) { console.log('minify-page: not a Vercel build, the page is left as it is'); process.exit(0); }
   const file = process.argv[2] || path.join(__dirname, '..', 'public', 'index.html');
   const before = fs.readFileSync(file, 'utf8');
   const { html } = minifyPage(before);
