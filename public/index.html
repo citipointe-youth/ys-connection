@@ -1521,6 +1521,10 @@ const API = (() => {
   // quiet: a background call (the link queue flush, status and 60 s refresh) never shows the loading bar (APP-75).
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
   let _writes = 0; // non-GETs on their way (a release reload waits for them)
+  // Item 15: the last reply of each list read and its ETag, in memory only (never stored on the phone: cache 'no-store').
+  // An unchanged list is then a 304 with no body. Dropped with the token (setToken) and on a PIN session change (forget).
+  const _seen = new Map();
+  const _LIST_RE = /^\/(batch|link\/checkin|link\/lifegroups|link\/flows|link\/status|students|leaders|connections|overview|trends|lifegroups\/stats|at-risk|prayers|notices)(\?|$)/;
   async function r(method, path, body, timeoutMs, quiet, keepalive, doorName) {
     if (!quiet) _npStart();
     const write = method !== 'GET';
@@ -1528,10 +1532,14 @@ const API = (() => {
     const pin = /^\/id-checks(?!\/pin)/.test(path) ? _pinTok() : null; // the quad leader's PIN session goes nowhere else
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
+    const list = !write && _LIST_RE.test(path), known = list ? _seen.get(path) : undefined, asked = _t;
     try {
       let res;
       try {
-        res = await fetch(path, { method, headers: hdr(doorName, pin), signal: ac.signal, keepalive: !!keepalive, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        const headers = hdr(doorName, pin);
+        // max-age=0: with If-None-Match the browser would otherwise add no-cache, and the server then never answers 304.
+        if (known) { headers['If-None-Match'] = known.tag; headers['Cache-Control'] = 'max-age=0'; }
+        res = await fetch(path, { method, headers, signal: ac.signal, keepalive: !!keepalive, ...(list ? { cache: 'no-store' } : {}), ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       } catch (networkErr) {
         // fetch itself rejected — no response came back at all. Covers Safari's "Load
         // failed", Chrome's "Failed to fetch", Firefox's "NetworkError when attempting
@@ -1546,7 +1554,9 @@ const API = (() => {
         }
         throw networkErr;
       }
+      if (res.status === 304 && known) return JSON.parse(known.text);
       if (!res.ok) {
+        if (list) _seen.delete(path);
         const e = await res.json().catch(() => ({}));
         let said = e.message || e.error || res.statusText || 'Request failed';
         const plain = e.code === 'VALIDATION_ERROR' && !/^[/](link|sync)/.test(path) ? _validationText(e.details) : null; // item 2
@@ -1572,7 +1582,14 @@ const API = (() => {
         else if (err.status === 401 && _t && path !== '/auth/login') { err.message = 'Your session ended. Sign in again.'; _handleAuthExpired(); }
         throw err;
       }
-      return res.json();
+      const tag = list && res.headers && res.headers.get('etag');
+      if (!tag) return res.json();
+      const text = await res.text();
+      if (asked === _t) { // a reply to an earlier login is never kept
+        _seen.delete(path); _seen.set(path, { tag, text });
+        if (_seen.size > 24) _seen.delete(_seen.keys().next().value);
+      }
+      return JSON.parse(text);
     } finally {
       clearTimeout(timer);
       if (write) _writes--;
@@ -1592,11 +1609,12 @@ const API = (() => {
   };
   return {
     setToken(t) {
-      _t = t; _early = null;
+      _t = t; _early = null; _seen.clear();
       try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); localStorage.removeItem('yap_pf'); } catch (e) {}
     },
     get token() { return _t; },
     get writing() { return _writes > 0; },
+    forget: () => _seen.clear(),
     early,
     // L3 RB-B8: opts.quiet = a background poll (no loading bar, no retry).
     get: (p, opts) => {
@@ -2846,7 +2864,7 @@ let _icLeaving = false; // Exit or Sign out is sending the last drafts: a refuse
 function _pinTok() {
   try { const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
 }
-function _pinSave(token) { try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
+function _pinSave(token) { try { API.forget(); } catch (e) {} try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
 // The server refused the PIN session `tok` (changed, reset, cleared, or ended with the sign-in): ask again over the page, so nothing typed is lost.
 function _pinLost(tok) {
   if (!S.user || S.user.role !== 'quad' || _pinTok() !== tok) return; // a late reply to an older PIN session

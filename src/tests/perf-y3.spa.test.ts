@@ -228,4 +228,64 @@ describe('item 14 closed Health groups are built when opened', () => {
   });
 });
 
+// ── Item 15: unchanged replies ──
+// The stub server of BUILD.md: an ETag on every list reply; 304 with no body when If-None-Match still matches and Cache-Control is max-age=0.
+function etagServer() {
+  const data: Record<string, any> = {};
+  const serve = (url: string, init: any) => {
+    const body = JSON.stringify(data[url] ?? { url, v: 1 }), tag = `W/"${body.length}-${body}"`;
+    const h = init.headers || {};
+    if (h['If-None-Match'] === tag && h['Cache-Control'] === 'max-age=0') return { ok: false, status: 304, statusText: 'Not Modified', headers: { get: () => tag }, json: async () => { throw new Error('no body'); }, text: async () => '' };
+    return { ok: true, status: 200, headers: { get: (k: string) => (k === 'etag' ? tag : null) }, json: async () => JSON.parse(body), text: async () => body };
+  };
+  return { data, serve };
+}
+const sent = (h: ReturnType<typeof apiHarness>, n: number) => h.calls[n]!.init.headers['If-None-Match'];
+
+describe('item 15 an unchanged list costs no body', () => {
+  it('the second read asks "only if changed" and gives the same data from memory', async () => {
+    const srv = etagServer(), h = apiHarness(srv.serve);
+    const a = await h.API.fresh('/link/checkin?serviceTime=s1');
+    const b = await h.API.fresh('/link/checkin?serviceTime=s1');
+    expect(sent(h, 0)).toBeUndefined();
+    expect(sent(h, 1)).toMatch(/^W\//);
+    expect(h.calls[1]!.init.headers['Cache-Control']).toBe('max-age=0');
+    expect(h.calls.every((c) => c.init.cache === 'no-store')).toBe(true); // nothing is kept on the phone by the browser either
+    expect(b).toEqual(a);
+    expect(b).not.toBe(a);
+    srv.data['/link/checkin?serviceTime=s1'] = { v: 2 };
+    expect(await h.API.fresh('/link/checkin?serviceTime=s1')).toEqual({ v: 2 });
+    expect(await h.API.fresh('/link/checkin?serviceTime=s1')).toEqual({ v: 2 });
+  });
+  it('dropped on a login change, sign-out, preview (all setToken) and a PIN session change', async () => {
+    const h = apiHarness(etagServer().serve);
+    for (const drop of [() => h.API.setToken('tok-B'), () => h.API.setToken(null), () => h.API.forget()]) {
+      await h.API.fresh('/students'); drop(); await h.API.fresh('/students');
+      expect(sent(h, h.calls.length - 1)).toBeUndefined();
+    }
+    expect(extractFn(html, '_pinSave')).toContain('API.forget()');
+  });
+  it('a reply to the old login is never kept', async () => {
+    const srv = etagServer();
+    let release!: () => void;
+    const h = apiHarness((u, i) => (i.headers.Authorization === 'Bearer tok-A' && !release ? new Promise((ok) => { release = () => ok(srv.serve(u, i)); }) : srv.serve(u, i)));
+    const old = h.API.fresh('/students');
+    h.API.setToken('tok-B');
+    release();
+    await old;
+    await h.API.fresh('/students');
+    expect(sent(h, 1)).toBeUndefined();
+  });
+  it('only list reads: never bus or account data; a failed read forgets', async () => {
+    const srv = etagServer();
+    let fail = false;
+    const h = apiHarness((u, i) => (fail ? bad(500) : srv.serve(u, i)));
+    for (const u of ['/bus/students', '/admin/accounts', '/id-checks', '/students/abc']) { await h.API.fresh(u); await h.API.fresh(u); expect(sent(h, h.calls.length - 1)).toBeUndefined(); }
+    await h.API.fresh('/students');
+    fail = true; await expect(h.API.fresh('/students')).rejects.toThrow();
+    fail = false; await h.API.fresh('/students');
+    expect(sent(h, h.calls.length - 1)).toBeUndefined();
+  });
+});
+
 vi.setConfig({ testTimeout: 10000 });
