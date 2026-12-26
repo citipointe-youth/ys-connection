@@ -57,7 +57,7 @@ describe('item 11 minifyPage', () => {
   it('a reported line:col maps back to the source line', () => {
     const out = minifyPage(html).html.split('\n');
     const needle = 'function _swStale(';
-    const line = out.findIndex((l) => l.includes(needle)) + 1;
+    const line = out.findIndex((l: string) => l.includes(needle)) + 1;
     const col = out[line - 1]!.indexOf(needle) + 1;
     const r = mapLine(html, line, col);
     expect(r.text).toContain('function _swStale(keys)');

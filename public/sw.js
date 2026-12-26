@@ -40,7 +40,8 @@ self.addEventListener('fetch', (e) => {
       }
       return res;
     });
-    if (e.waitUntil) e.waitUntil(net.catch(() => {})); // the network copy still reaches the cache
+    const landed = net.catch(() => {}); // offline behind a saved copy is not an error
+    if (e.waitUntil) e.waitUntil(landed); // the network copy still reaches the cache
     e.respondWith(cached().then((c) => c || net));
     return;
   }
