@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createSecretKey, randomBytes, type KeyObject } from 'node:crypto';
 
 // Self-describing envelope: "v1.<keyId>.<iv>.<tag>.<ct>" (each part base64url, unpadded).
 // The "v1." prefix is the "is this already encrypted?" test — it keeps the backfill
@@ -14,12 +14,20 @@ function fromB64url(s: string): Buffer {
   return Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 }
 
-function decodeKey(b64: string, id: string): Buffer {
-  const key = Buffer.from(b64, 'base64');
-  if (key.length !== KEY_LEN) {
-    throw new Error(`FIELD_ENCRYPTION key '${id}' must decode to ${KEY_LEN} bytes; got ${key.length}`);
+// Each key is prepared once per env value: given a raw Buffer, Node 24 spends most of a short decrypt re-checking the key.
+// Cached by the value itself, so a changed or rotated key is picked up on the next call. Never log the value.
+const prepared = new Map<string, KeyObject>();
+
+function decodeKey(b64: string, id: string): KeyObject {
+  let ready = prepared.get(b64);
+  if (!ready) {
+    const key = Buffer.from(b64, 'base64');
+    if (key.length !== KEY_LEN) {
+      throw new Error(`FIELD_ENCRYPTION key '${id}' must decode to ${KEY_LEN} bytes; got ${key.length}`);
+    }
+    prepared.set(b64, (ready = createSecretKey(key)));
   }
-  return key;
+  return ready;
 }
 
 /** Pure check for the setup checklist: FIELD_ENCRYPTION_KEY is base64 that decodes to 32 bytes. Never throws. */
@@ -34,8 +42,8 @@ function activeKeyId(): string {
 }
 
 /** Build the id→key map fresh from the environment on each call (cheap; keeps tests trivial). */
-function keyMap(): Map<string, Buffer> {
-  const m = new Map<string, Buffer>();
+function keyMap(): Map<string, KeyObject> {
+  const m = new Map<string, KeyObject>();
   const active = process.env['FIELD_ENCRYPTION_KEY'];
   if (active) m.set(activeKeyId(), decodeKey(active, activeKeyId()));
   const prev = process.env['FIELD_ENCRYPTION_KEY_PREV'];
