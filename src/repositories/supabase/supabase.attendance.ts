@@ -21,6 +21,12 @@ import type {
 } from '../../core/entities/attendance';
 import { chunk } from './bulk';
 
+/** Egress (26 Dec 2026): the two attendance tables come grouped, one row per session (or week and group) and mark with its student ids,
+ *  about 40 bytes a mark instead of 90, and are spread back here into the rows `select *` gives. Every column of the table must be in the
+ *  query: attendance-grouped.test.ts compares the two on a real database, so a new column left out fails there. Row order means nothing. */
+const perStudent = (groups: readonly Record<string, unknown>[]): Record<string, unknown>[] =>
+  groups.flatMap(({ students, ...rest }) => (students as string).split(',').map((student_id) => ({ student_id, ...rest })));
+
 // ---------------------------------------------------------------------------
 // Mappers
 // ---------------------------------------------------------------------------
@@ -218,7 +224,9 @@ export class SupabaseServiceAttendanceRepository implements IServiceAttendanceRe
   }
 
   async findAll(): Promise<ServiceAttendance[]> {
-    const rows = await cachedTable(this.sql, 'service_attendance');
+    const sql = this.sql;
+    const rows = await cachedTable(sql, 'service_attendance', undefined, async () => perStudent(await sql`
+      select session_id, attended, string_agg(student_id::text, ',') as students from service_attendance group by session_id, attended`));
     return rows.map(toServiceAttendance);
   }
 
@@ -454,7 +462,10 @@ export class SupabaseLifegroupAttendanceRepository implements ILifegroupAttendan
   }
 
   async findAll(): Promise<LifegroupAttendance[]> {
-    const rows = await cachedTable(this.sql, 'lifegroup_attendance');
+    const sql = this.sql;
+    const rows = await cachedTable(sql, 'lifegroup_attendance', undefined, async () => perStudent(await sql`
+      select week_id, lifegroup_id, group_met, attended, string_agg(student_id::text, ',') as students from lifegroup_attendance
+      group by week_id, lifegroup_id, group_met, attended`));
     return rows.map(toLifegroupAttendance);
   }
 
