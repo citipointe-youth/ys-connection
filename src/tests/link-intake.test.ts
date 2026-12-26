@@ -237,6 +237,9 @@ describe('link_outbox: intake expiry and purge', () => {
 
 describe('GET /link/intake*, POST /link/intake/refresh', () => {
   const MORE = { snapshot: async () => ({ snap: 1 }), flows: async () => ({ rows: [] }) };
+  /** The hub's one outbox read fails; every other read of it still works. */
+  const outboxDown = (h: Awaited<ReturnType<typeof setup>>) => { const real = h.link.listActions.bind(h.link);
+    vi.spyOn(h.link, 'listActions').mockImplementation(async (f) => { if (f.types?.includes('intakeSave')) throw new Error('pool'); return real(f); }); };
   const noHead = (l: any) => { const { console: _c, consoleLinkRev: _a, appLinkRev: _b, ...rest } = l; return rest; };
   it('CH-X4: /link/hub returns both modes, every date list, snap and flows in one call', async () => {
     const h = await setup();
@@ -262,25 +265,55 @@ describe('GET /link/intake*, POST /link/intake/refresh', () => {
     expect((await h.intake.hub(ADMIN, {}, more)).notReceived).toEqual({ ids: ['a'], left: ['b'] });
     expect(await h.intake.notReceived(more)).toEqual([{ key: 'a', title: 'Sample, Jo', outcome: '', payload: { rowId: 'a', flowId: 'f', stepId: 's', personId: 'p-a', notePrivate: false } }]);
     expect((await h.intake.hub(ADMIN, {}, MORE)).notReceived).toBeNull(); // no form copy
-    const rows = h.intakeRepo.rows.bind(h.intakeRepo);
     h.clock.now = new Date(NOW.getTime() + 10_000); // past the 2.5 s list cache
-    vi.spyOn(h.intakeRepo, 'rows').mockImplementation(async (m, d) => { if (m === 'intake' && d) throw new Error('pool'); return rows(m, d); });
+    outboxDown(h);
     expect((await h.intake.hub(ADMIN, {}, more)).notReceived).toBeNull();
   });
-  it('CH-X4: a date whose read fails is named in failed, the rest still come; a failed snap/flows is null', async () => {
+  it('CH-X4: lists whose outbox read fails are named in failed, the dates still come; a failed snap/flows is null', async () => {
     const h = await setup();
-    const rows = h.intakeRepo.rows.bind(h.intakeRepo);
-    vi.spyOn(h.intakeRepo, 'rows').mockImplementation(async (m, d) => { if (m === 'consent' && d) throw new Error('pool'); return rows(m, d); });
+    outboxDown(h);
     const r = await h.intake.hub(ADMIN, {}, { snapshot: async () => { throw new Error('x'); }, flows: async () => { throw new Error('y'); } });
-    expect(r.failed).toEqual([`consent|${DATE}`]);
-    expect(Object.keys(r.lists)).toEqual([`intake|${DATE}`]);
+    expect(r.failed).toEqual([`intake|${DATE}`, `consent|${DATE}`]);
+    expect(r.lists).toEqual({});
+    expect([r.intake!.dates.length, r.consent.dates.length]).toEqual([1, 1]);
     expect(r.snap).toBeNull();
     expect(r.flows).toBeNull();
   });
-  it('CH-X4: the dates read failing is a thrown error (the SPA backs off)', async () => {
+  it('CH-X4: the dates or the rows read failing is a thrown error (the SPA backs off), and is not kept', async () => {
+    for (const read of ['dates', 'rows'] as const) {
+      const h = await setup();
+      const spy = vi.spyOn(h.intakeRepo, read).mockRejectedValue(new Error('pool'));
+      await expect(h.intake.hub(ADMIN, {}, MORE)).rejects.toThrow('pool');
+      spy.mockRestore();
+      expect((await h.intake.hub(ADMIN, {}, MORE)).failed).toEqual([]);
+    }
+  });
+  it('26 Dec: a hub poll reads rows once per mode and the outbox once however many dates; each list is still its own date only', async () => {
+    const h = await setup(), D2 = '2026-10-09';
+    const p2 = fx('push-intake.json');
+    await h.sync.push('intakePlan', { ...p2, date: D2, rows: [{ ...p2.rows[0], key: u(901), title: 'Other Week' }] });
+    await one(h, act('intakeSave', saveP()));
+    h.clock.now = new Date(NOW.getTime() + 10_000);
+    const rows = vi.spyOn(h.intakeRepo, 'rows'), acts = vi.spyOn(h.link, 'listActions');
+    const r = await h.intake.hub(ADMIN, {}, MORE);
+    expect(rows).toHaveBeenCalledTimes(2);
+    expect(acts.mock.calls.filter(([f]) => f.types?.includes('intakeSave'))).toHaveLength(1);
+    const L = r.lists as any;
+    expect(L[`intake|${D2}`].rows.map((x: any) => x.key)).toEqual([u(901)]);
+    expect(L[`intake|${DATE}`].rows.map((x: any) => x.key)).not.toContain(u(901));
+    expect(L[`intake|${DATE}`].rows.find((x: any) => x.key === SUB_S).actions).toHaveLength(1);
+    expect(L[`intake|${D2}`].rows[0].actions).toEqual([]);
+  });
+  it('26 Dec: an admin tap shows on the family page and to the picker at once, on the list within 2.5 s', async () => {
     const h = await setup();
-    vi.spyOn(h.intakeRepo, 'dates').mockRejectedValue(new Error('pool'));
-    await expect(h.intake.hub(ADMIN, {}, MORE)).rejects.toThrow('pool');
+    await h.intake.hub(ADMIN, {}, MORE);
+    h.clock.now = new Date(NOW.getTime() + 2_400);
+    await one(h, act('intakeSave', saveP()));
+    expect((await h.intake.row(ADMIN, { mode: 'intake', date: DATE, key: SUB_S })).actions).toHaveLength(1);
+    expect((await h.intake.pick('save', { date: DATE })).items.map((x) => x.key)).not.toContain(SUB_S);
+    h.clock.now = new Date(NOW.getTime() + 2_500);
+    const l: any = await h.intake.list(ADMIN, { mode: 'intake', date: DATE });
+    expect(l.rows.find((x: any) => x.key === SUB_S).actions).toHaveLength(1);
   });
   it('I-1 fix 4: two reads inside 2.5 s hit the repo once; a push clears it; past 2.5 s it reads again', async () => {
     const h = await setup();
@@ -288,15 +321,15 @@ describe('GET /link/intake*, POST /link/intake/refresh', () => {
     await h.intake.hub(ADMIN, {}, MORE);
     await h.intake.hub(ADMIN, {}, MORE);
     const keys = () => spy.mock.calls.map(([m, d]) => `${m}|${d ?? ''}`).sort();
-    expect(keys()).toEqual(['consent|', `consent|${DATE}`, 'intake|', `intake|${DATE}`]);
+    expect(keys()).toEqual(['consent|', 'intake|']);
     await h.sync.push('consentPlan', fx('push-consent.json'));
     spy.mockClear();
     await h.intake.hub(ADMIN, {}, MORE);
-    expect(keys()).toEqual(['consent|', `consent|${DATE}`, 'intake|', `intake|${DATE}`]);
+    expect(keys()).toEqual(['consent|', 'intake|']);
     spy.mockClear();
     h.clock.now = new Date(NOW.getTime() + 2_600);
     await h.intake.list(ADMIN, { mode: 'intake', date: DATE });
-    expect(keys()).toEqual([`intake|${DATE}`]);
+    expect(keys()).toEqual(['intake|']);
   });
   it('W0-2-09: one hub call reads the dates of each mode once (the per-date lists reuse it)', async () => {
     const h = await setup();
