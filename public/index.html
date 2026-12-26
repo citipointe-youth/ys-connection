@@ -57,13 +57,10 @@
 .srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
 .srow:active{background:var(--surface-2)}
 .srow[aria-current="true"]{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
-/* Item 10: a student row off screen is not styled or laid out until it comes near. Only rows whose height is known before drawing
-   are skipped (studentRow marks them) and the number is that inside height, so nothing moves on a repaint, Back or a scroll up
-   (scripts/check-scroll.mts). Wrapping names, check-in rows and Connect cards vary with their text: always drawn. Skipping clips
-   to the row, so the focus rings inside a student row are drawn inwards. */
-.srow-w.cv,.srow-w.cv2{content-visibility:auto;contain-intrinsic-height:auto 44px}
-.srow-w.cv2{contain-intrinsic-height:auto 56px}
-@media(max-width:374px){.srow-w.cv2{content-visibility:visible}}
+/* Item 10: a one-line student row off screen is not styled or laid out until it comes near. 44px is its inside height, so
+   nothing moves on a repaint, Back or a scroll up (scripts/check-scroll.mts). Wrapping names, two-line rows, check-in rows and
+   Connect cards vary with their text: always drawn. Skipping clips to the row, so its focus rings are drawn inwards. */
+.srow-w.cv{content-visibility:auto;contain-intrinsic-height:auto 44px}
 .srow-w>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .srow.two{grid-template-columns:minmax(0,1fr) 40px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
 .srow.wrap{white-space:normal;min-height:60px;padding-top:var(--s1);padding-bottom:var(--s1)}
@@ -7377,9 +7374,10 @@ function studentRow(s, mode, opts) {
   const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
   const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
   const wrap = name.length > 22 ? ' wrap' : '';
-  let inner, cls, cv = wrap ? '' : ' cv'; // item 10: a row of known height (see the CSS)
+  let inner, cls, cv = ''; // item 10: ' cv' = a row of known height (see the CSS)
   if (mode === 'line') {
     cls = 'srow' + (o.all ? ' all' : '') + wrap;
+    cv = wrap ? '' : ' cv';
     inner = `<span class="s-nm">${nm}</span><span class="s-n">${o.hideGr || s.grade == null ? '' : esc(s.grade)}</span>`
       + cell(s.svcAttended, s.svcTotal, sTr) + (lg ? cell(s.grpAttended, s.grpTotal, gTr) : '<span></span>')
       + cell(s.prevSvcAttended, s.prevSvcTotal, '', ' s-prev') + (lg ? cell(s.prevGrpAttended, s.prevGrpTotal, '', ' s-prev') : '<span class="s-prev"></span>')
@@ -7389,7 +7387,6 @@ function studentRow(s, mode, opts) {
     const part = (w, a, t, pa, pt) => `${w} ${frac(a, t)}${was ? `, was ${frac(pa, pt)}` : ''}`;
     const sub = part(svc, s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal) + (lg ? ' · ' + part(lgW, s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal) : '');
     cls = 'srow two' + wrap;
-    cv = wrap || sub.length > 44 ? '' : ' cv2'; // 44: the longest second line that stays on one line (10/10 twice, default words)
     inner = `<span class="s-nm"><span class="s-t">${nm}</span><span class="s-sub">${esc(sub)}</span></span><span></span>`;
   }
   const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phoneMsg')}</button>` : '';

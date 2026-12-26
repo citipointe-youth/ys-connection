@@ -260,25 +260,22 @@ describe('item 13 Connect', () => {
 
 // ── Items 10 and 13: only rows of a known height are skipped (scripts/check-scroll.mts proves it in a browser) ──
 describe('rows are skipped off screen only where their height is known before drawing', () => {
-  const rowClass = (s: any, mode: string, words = 'Youth') => {
+  const rowClass = (s: any, mode: string) => {
     const none = () => '';
-    const env = { _lifegroupsOn: () => true, esc: String, L: () => words, _lgAbbr: () => 'LG', _streamQual: none, icS: none, _contactDot: none, _isBirthdayInWeek: () => false, dncChip: none };
+    const env = { _lifegroupsOn: () => true, esc: String, L: () => 'Youth', _lgAbbr: () => 'LG', _streamQual: none, icS: none, _contactDot: none, _isBirthdayInWeek: () => false, dncChip: none };
     const studentRow = new Function(...Object.keys(env), `${extractFnRaw(html, 'studentRow')}\nreturn studentRow;`)(...Object.values(env));
     return /^<div class="([^"]*)">/.exec(studentRow(s, mode))![1];
   };
   const kid = { id: 's', firstName: 'Ava', lastName: 'Sample', svcAttended: 10, svcTotal: 10, grpAttended: 10, grpTotal: 10, prevSvcAttended: 10, prevSvcTotal: 10, prevGrpAttended: 10, prevGrpTotal: 10 };
   const long = { ...kid, firstName: 'Aaliyah-Josephine', lastName: 'Dummyton' };
-  it('a one-line row and a two-line row, never one whose name or second line may wrap', () => {
+  it('only a one-line row whose name cannot wrap', () => {
     expect(rowClass(kid, 'line')).toBe('srow-w cv');
-    expect(rowClass(kid, 'reason')).toBe('srow-w cv2');
     expect(rowClass(long, 'line')).toBe('srow-w');
+    expect(rowClass(kid, 'reason')).toBe('srow-w'); // two lines: the height varies with the text and the width
     expect(rowClass(long, 'reason')).toBe('srow-w');
-    expect(rowClass(kid, 'reason', 'Friday Night Youth')).toBe('srow-w'); // a longer church word: the second line can wrap
   });
-  it('the placeholder is the inside height of the row, and two-line rows are drawn in full on a narrow phone', () => {
-    expect(html).toContain('.srow-w.cv,.srow-w.cv2{content-visibility:auto;contain-intrinsic-height:auto 44px}');
-    expect(html).toContain('.srow-w.cv2{contain-intrinsic-height:auto 56px}');
-    expect(html).toContain('@media(max-width:374px){.srow-w.cv2{content-visibility:visible}}');
+  it('the placeholder is the inside height of the row', () => {
+    expect(html).toContain('.srow-w.cv{content-visibility:auto;contain-intrinsic-height:auto 44px}');
   });
   it('check-in rows and Connect cards vary with their text, so they are never skipped', () => {
     const skips = html.split('\n').filter((l) => /content-visibility:auto/.test(l) && !l.startsWith('.srow-w') && !/^\s*(\/\*|\*|\/\/)/.test(l));
