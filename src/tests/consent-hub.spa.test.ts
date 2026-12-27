@@ -152,7 +152,7 @@ describe('landing', () => {
     const r = { key: P(102), status: 'ready', title: 'Bo Sample', reason: '', outcome: '', hasText: true, personId: P(2), family: null, actions: [{ type: 'intakeSave', status: 'sent' }] };
     const mk = (date: string) => env({ ...I, hub: { lists: { ['intake|' + date]: { date, rows: [r] } }, flows: [], bulk: { text: { [date]: { n: 1, assume: 0 } } } }, hubWk: 'cur' });
     const body = (F2: any) => { F2._hubSnapApply({ live: true, kinds: { forms: null } }); return F2._hubBodyHtml(); };
-    expect(body(mk(new Date().toISOString().slice(0, 10)))).toContain(`onclick="_hubBulkOpen('text', 'cur')">Text all 1 parent</button>`);
+    expect(body(mk(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' })))).toContain(`onclick="_hubBulkOpen('text', 'cur')">Text all 1 parent</button>`);
     expect(body(mk('2026-01-01'))).not.toContain(`_hubBulkOpen('text', 'cur')`); // the stage group's own button stays as it was
     expect(body(env(I))).not.toContain('Text all');
   });
