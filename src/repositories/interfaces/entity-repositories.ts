@@ -105,6 +105,8 @@ export interface IAlertSendRepository {
   claim(kind: 'bday' | 'lgrem' | 'dnc' | 'newp_assign', key: string, leaderId: string): Promise<boolean>;
   /** Consent prompts: one claim per (kind, key) for every recipient (prompt_sends, 0058). */
   claimOnce(kind: OnceKind, key: string): Promise<boolean>;
+  /** Gives a once-claim back so the next run sends again (health and silent only, after a send that reached nobody). */
+  releaseOnce(kind: OnceKind, key: string): Promise<void>;
   prune(before: Date): Promise<void>;
 }
 

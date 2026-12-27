@@ -138,7 +138,7 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
     expect((await kind().plan(ctxA())).items).toEqual([]);
     expect((await kind(cons(null)).plan(ctxA())).items).toEqual([]);
   });
-  it('Y4: old lists push once per streak, an hour in, so a PC catching up after a night off says nothing', async () => {
+  it('Y4: old lists push once per streak, six hours in, so a PC catching up after a night off says nothing', async () => {
     const at = (min: number) => new Date(HNOW.getTime() + min * 60_000);
     const m = (k: string, age: number) => ({ kind: k, takenAt: ago(age), rowCount: 5 });
     let t = at(0), mirrors: object[] = [];
@@ -150,13 +150,47 @@ describe('rev 32: health kind (admin handover 3.2)', () => {
     const old = [m('groups', 2 * D), m('roster', 14 * H)];
     expect(await run(0, old)).toEqual([]);
     expect(await run(40, [m('groups', 0), m('roster', 0)])).toEqual([]); // caught up in time: the row is gone, nothing sent
-    expect(await run(100, old)).toEqual([]);                             // a new streak starts its own hour
-    expect(await run(159, old)).toEqual([]);
+    expect(await run(100, old)).toEqual([]);                             // a new streak starts its own wait
+    expect(await run(459, old)).toEqual([]);
     const key = `lists:${at(100).toISOString()}`;
-    expect(await run(160, old)).toEqual([{ key, leaderId: '', once: true, subs: [ADMIN],
+    expect(await run(460, old)).toEqual([{ key, leaderId: '', once: true, subs: [ADMIN],
       payload: { title: 'Elvanto lists are out of date', body: 'Open Is it working?', tag: `health:${key}` } }]);
-    expect((await run(200, [m('groups', 0), m('roster', 14 * H)])).map((i) => i.key)).toEqual([key]); // the oldest recovers, another has not: the same key
-    expect(await run(210, [m('groups', 0), m('roster', 0)])).toEqual([]);
+    expect((await run(500, [m('groups', 0), m('roster', 14 * H)])).map((i) => i.key)).toEqual([key]); // the oldest recovers, another has not: the same key
+    expect(await run(510, [m('groups', 0), m('roster', 0)])).toEqual([]);
+  });
+  it('a mail server that cannot be reached is pushed only after 6 h; a refused password or sender at once', async () => {
+    const items = async (mail: object) => (await kind(cons({ mail: { ok: false, at: ago(60_000), ...mail } })).plan(ctxA())).items;
+    expect(await items({ code: 'other', since: ago(6 * H - 60_000) })).toEqual([]);
+    expect((await items({ code: 'other', since: ago(6 * H) })).map((i) => i.key)).toEqual([`mail:${ago(6 * H)}`]);
+    for (const code of ['auth', 'sender']) expect(await items({ code, since: ago(60_000) })).toHaveLength(1);
+    expect(await items({ code: 'other', since: null })).toHaveLength(1); // no start time to wait from: tell
+  });
+  describe('a push that reached nobody is tried again (health, silent); leader kinds stay at-most-once', () => {
+    const send = async (kindName: 'health' | 'silent' | 'newp' | 'bday', outcomes: boolean[]) => {
+      const subs = new InMemoryNoticePushRepository(), claims = new InMemoryAlertSendRepository();
+      await subs.init();
+      let tries = 0;
+      const targets = outcomes.map((_, i) => sub(`s${i}`, 'u1', null));
+      const once = kindName !== 'bday';
+      const run = makeAlertRun({ subs, users: { findAll: async () => [] }, leaders: { findAll: async () => [] },
+        settings: { getSettings: async () => ({ ministryConfig: { ...MINISTRY_CONFIG_DEFAULTS, modules: { ...MINISTRY_CONFIG_DEFAULTS.modules, notices: 'on' } } }) } as never,
+        claims, env: VAPID, errorLog: { record: async () => {} },
+        sender: async () => { if (!outcomes[tries++ % outcomes.length]) throw new Error('offline'); } } as never,
+      [{ kind: kindName, async plan() { return { skipped: null, items: [{ key: 'k', leaderId: '', subs: targets, payload: {}, ...(once ? { once: true as const } : {}) }] }; } }]);
+      await run.run(HNOW, [kindName]);
+      const first = tries;
+      await run.run(new Date(HNOW.getTime() + 15 * 60_000), [kindName]);
+      return tries - first;
+    };
+    it('every send failed: health and silent go again', async () => {
+      expect(await send('health', [false])).toBe(1);
+      expect(await send('silent', [false])).toBe(1);
+    });
+    it('one send got through: no repeat', async () => { expect(await send('health', [true, false])).toBe(0); });
+    it('leader and consent kinds keep the claim', async () => {
+      expect(await send('newp', [false])).toBe(0);
+      expect(await send('bday', [false])).toBe(0);
+    });
   });
   it('Review Focus 4: zero admins gives no items, so claimOnce burns no key', async () => {
     expect((await kind(cons({ mail: MAIL, lastFriday: FRI_FAIL })).plan(ctxA([]))).items).toEqual([]);

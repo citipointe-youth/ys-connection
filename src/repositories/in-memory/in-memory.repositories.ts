@@ -243,6 +243,7 @@ export class InMemoryAlertSendRepository implements IAlertSendRepository {
   async claimOnce(kind: OnceKind, key: string): Promise<boolean> {
     return this.claim(kind as never, key, '');
   }
+  async releaseOnce(kind: OnceKind, key: string): Promise<void> { this.sent.delete(`${kind}|${key}|`); }
   async prune(_before: Date): Promise<void> { /* ponytail: in-memory dev ledger never expires */ }
 }
 

@@ -127,6 +127,9 @@ export class SupabaseAlertSendRepository implements IAlertSendRepository {
       on conflict do nothing returning key`;
     return rows.length > 0;
   }
+  async releaseOnce(kind: OnceKind, key: string): Promise<void> {
+    await this.sql`delete from prompt_sends where kind = ${kind} and key = ${key}`;
+  }
   async prune(before: Date): Promise<void> {
     await this.sql`delete from alert_sends where sent_at < ${before.toISOString()}`;
     await this.sql`delete from prompt_sends where sent_at < ${before.toISOString()}`;

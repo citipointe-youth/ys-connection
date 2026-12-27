@@ -7,7 +7,10 @@ import type { IErrorLogRepository } from '../repositories/interfaces/error-log.r
 import { consoleHealthFlags, newest, staleLists } from './console-health';
 
 /** Y4: a PC back from half a day off has old lists until it catches up; only a streak this long is told. */
-const LISTS_WAIT_MS = 3600e3;
+const LISTS_WAIT_MS = 6 * 3600e3;
+/** Mail code `other` = the mail server could not be reached: usually a dropout the console clears itself (it retries hourly).
+ *  A refused password or sender never clears itself and is told at once. */
+const MAIL_UNREACHABLE_WAIT_MS = 6 * 3600e3;
 const OPEN = 'Open Admin > Is it working?';
 
 export function makeHealthKind(deps: { link: Pick<ILinkRepository, 'listConsoles'> & Partial<Pick<ILinkRepository, 'mirrorState'>>;
@@ -23,7 +26,9 @@ export function makeHealthKind(deps: { link: Pick<ILinkRepository, 'listConsoles
       const item = (key: string, title: string, body: string): AlertItem =>
         ({ key, leaderId: '', once: true, subs: ctx.admins, payload: { title, body, tag: `health:${key}` } });
       const items: AlertItem[] = [];
-      if (codes['console-mail-failed'] && keys.mail) items.push(item(keys.mail, 'Console email is failing', `Alert emails from the church PC are not arriving. ${OPEN}`));
+      const mail = con?.health?.mail;
+      const dropout = mail?.code === 'other' && !!mail.since && ctx.now.getTime() - Date.parse(mail.since) < MAIL_UNREACHABLE_WAIT_MS;
+      if (codes['console-mail-failed'] && keys.mail && !dropout) items.push(item(keys.mail, 'Console email is failing', `Alert emails from the church PC are not arriving. ${OPEN}`));
       if (codes['console-friday-failed'] && keys.friday) items.push(item(keys.friday, 'Friday run failed', `This week's Friday run failed. ${OPEN}`));
       if (codes['console-friday-missing'] && keys.fridayMissing) items.push(item(keys.fridayMissing, 'No Friday run this week', `The church PC is on but the Friday run didn't happen. ${OPEN}`));
       if (codes['console-backup-late'] && keys.backup) items.push(keys.backup.startsWith('backup:never')

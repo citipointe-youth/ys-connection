@@ -1,6 +1,7 @@
 // Leader alerts scheduler (spec 5.2 d). One run serves POST /sync/alerts (console, every 15 min) and GET /sync/alerts
 // (Vercel cron). Each kind plans its items; the run claims each (kind, key, leader) in alert_sends BEFORE sending, so
 // overlapping runs send once (at-most-once: a failed push after the claim is lost, a repeat never happens).
+// Except the admins' health and silent kinds: a send that failed and reached nobody gives the claim back for the next run.
 import type { NoticePushSub } from '../core/entities/notice';
 import type { User, Actor } from '../core/entities/user';
 import type { Leader } from '../core/entities/leader';
@@ -130,6 +131,8 @@ export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
           c.sent += r.sent;
           c.failed += r.failed;
           if (r.sent) reached.add(it.leaderId);
+          // ponytail: no retry cap, it ends when a send works or the problem clears. A release that fails leaves the claim.
+          else if (r.failed && (k.kind === 'health' || k.kind === 'silent')) await deps.claims.releaseOnce(k.kind, it.key).catch(() => {});
         }
         c.leaders = reached.size;
         failedAll += c.failed;
