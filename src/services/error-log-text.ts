@@ -50,7 +50,7 @@ export const TEXT: Record<string, Entry> = {
   ROUTING_FAILED: ['later', 'Drop home route planning failed at Google', `Replan the run later. GOOGLE_MAPS_API_KEY or its quota in Google Cloud needs a look.${TELL}`],
   PUSH_FAILED: ['fyi', 'Some phone alerts for a notice failed', 'Nothing to do; the notice is in the app.'],
   SILENT_CHECK_FAILED: ['fyi', 'The church PC check on app open failed', 'Nothing to do; the daily check runs anyway.'],
-  ALERT_PUSH_FAILED: ['fyi', 'Some birthday or lifegroup alerts to phones failed', 'Nothing to do; alerts are not resent.'],
+  ALERT_PUSH_FAILED: ['fyi', 'Some birthday or lifegroup alerts to phones failed', 'Nothing to do; alerts about the church PC are tried again, the others are not resent.'],
   PUSH_OFF: ['later', 'Notice alerts are not set up', `Add VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT in Vercel and redeploy.${TELL}`],
   SETUP_INCOMPLETE: ['now', 'Logins are failing: SESSION_SECRET is not set', `Set SESSION_SECRET in Vercel and redeploy.${TELL}`],
   ELVANTO_UNREACHABLE: ['now', 'Elvanto was unreachable, so a new person was not sent', 'Resend from Admin > Is it working? > New people not sent.'],
