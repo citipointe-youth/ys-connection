@@ -4,7 +4,7 @@
 
 **Goal:** the faults a leader or the admin would meet on the first youth nights of 2027 are gone, in two go-lives per app.
 
-**Spec:** `docs/superpowers/specs/2026-12-22-january-round-design.md`, commit f1fa040c or later. **Rulings:** `C:\dev\review-2026-12-22\RULINGS.md`. **Approved pictures:** `C:\dev\review-2026-12-22\proto\ys` and `proto\console`.
+**Spec:** `docs/superpowers/specs/2026-12-22-january-round-design.md`, commit 4de4a8f6 or later. **Rulings:** `C:\dev\review-2026-12-22\RULINGS.md`. **Approved pictures:** `C:\dev\review-2026-12-22\proto\ys` and `proto\console`.
 
 **Code:** YS `C:\Users\ThomasPC\wt\ys-jan`, console `C:\Users\ThomasPC\wt\con-jan`, both on `feat/jan-round`. No migration. `LINK_REV` does not change. The two apps can go live in either order.
 

@@ -1,6 +1,6 @@
 # Link app-side review RV3: false positives and negatives
 
-Reviewer RV3, 2026-10-12. Branch `feat/elvanto-link-app` (`905d62e`), diff `origin/master...HEAD`. Read-only.
+Reviewer RV3, 2026-10-12. Branch `feat/elvanto-link-app` (`bbe45e9`), diff `origin/master...HEAD`. Read-only.
 Ran: `npx vitest run src/tests/link-rules.test.ts src/tests/link.repository.supabase.test.ts` (62 pass, and the
 Supabase DB block is **skipped**).
 

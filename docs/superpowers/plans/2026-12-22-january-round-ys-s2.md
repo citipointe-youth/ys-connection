@@ -20,7 +20,7 @@
 - No contractions inside single-quoted JS strings; `esc()` every piece of data; no bigger buttons, one line per row; do not bump `ysc-vN` (the close lane does).
 - Test files pull functions by name (`loadFns(NAMES, …)`): when a function starts to call a new helper, add the helper's name to the end of `PIN_FNS` in `src/tests/helpers/extract-fn.ts` (callers first), and every test that loads the function gets it.
 - `src/tests/baseline-modules.spa.test.ts` compares the shape of Home, Bus and Setup exactly. If it goes red, regenerate with `UPDATE_BASELINE=1 npx vitest run src/tests/baseline-modules.spa.test.ts` only when the diff is a change you meant.
-- Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 199e07ea -- public/index.html`.
+- Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 32923ba8 -- public/index.html`.
 
 **Consumes:** `LINK.status.staleLists?: { kind: 'roster'|'groups'|'services'|'flows'; takenAt: string }[]` and `mirrors` (ys-a); `/admin/reconcile/latest` → `absent: string[]` (ys-b); `leaderActive: boolean` on `/connections` rows (ys-c).
 

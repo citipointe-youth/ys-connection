@@ -52,10 +52,10 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 
 **Rollback below bc18 (0044 dropped `bus_consents`)**: an older build reads that table. Before an Instant Rollback, the owner runs in the Supabase SQL editor: `create table if not exists bus_consents (id uuid primary key, student_id uuid unique references students(id) on delete cascade, guest_id uuid unique references bus_guests(id) on delete cascade, given boolean not null default false, note text, recorded_by text not null default '', recorded_at timestamptz not null default now(), check (student_id is not null or guest_id is not null)); alter table bus_consents enable row level security;` (empty: every rider reads Consent: not yet).
 
-**Rollback below bus/remove-fixed-leaders (43e253b; 0026 is also not additive, it dropped `bus_leader_prefs.fixed_vehicle_id`)**: before an Instant Rollback to a build older than 0026, the owner also runs in the Supabase SQL editor: `alter table bus_leader_prefs add column if not exists fixed_vehicle_id uuid;` (any such target is also below 0044, so run the bc18 SQL above too).
+**Rollback below bus/remove-fixed-leaders (d8448fa; 0026 is also not additive, it dropped `bus_leader_prefs.fixed_vehicle_id`)**: before an Instant Rollback to a build older than 0026, the owner also runs in the Supabase SQL editor: `alter table bus_leader_prefs add column if not exists fixed_vehicle_id uuid;` (any such target is also below 0044, so run the bc18 SQL above too).
 
 <!-- live -->
-- master sha: 6be9990 (resil/d)
+- master sha: d862a4f (resil/d)
 - last ship: 2026-12-28 16:50 EAST
 - migration: 0079
 - SW version: ysc-v239

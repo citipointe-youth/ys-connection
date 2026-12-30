@@ -9,7 +9,7 @@ import { makeSettingsService } from '../services/settings.service';
 import { InMemorySettingsRepository, InMemoryAuditRepository, InMemoryUserRepository } from '../repositories/in-memory';
 import type { Actor, User } from '../core/entities/user';
 
-// Snapshot of the director permission set from `git show eb41ada:src/services/access-control.ts`.
+// Snapshot of the director permission set from `git show be6dabe:src/services/access-control.ts`.
 const DIRECTOR_ACTIONS: Action[] = [
   'student:read', 'student:read:sensitive', 'student:write', 'leader:read', 'leader:write', 'connection:write',
   'overview:read', 'atrisk:read', 'import:run', 'prayer:read', 'prayer:write', 'notice:write', 'notice:alerts',

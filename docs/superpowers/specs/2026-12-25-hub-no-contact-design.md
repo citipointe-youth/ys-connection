@@ -1,6 +1,6 @@
 # Design: no contact, list guard, re-heal, button for every card (items 6, 7; audit findings 1, 2, 3, 4, 5, 9)
 
-Read at console e878e002, YS 2f3ba0cd. Design only: nothing was run or changed. C = `wt\hub-con`, Y = `wt\hub-ys`. Line numbers are from those commits.
+Read at console e878e002, YS 87fa3b25. Design only: nothing was run or changed. C = `wt\hub-con`, Y = `wt\hub-ys`. Line numbers are from those commits.
 
 ## 0. Rev table
 

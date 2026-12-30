@@ -21,7 +21,7 @@ function spa(structure?: Record<string, unknown>) {
     ${IK_HOLD}`);
 }
 
-// Captured from public/index.html at 7c6963f (before this change), pasted verbatim.
+// Captured from public/index.html at ca8c2fc (before this change), pasted verbatim.
 const BEFORE = {
   lastFri: [['2026-10-10', '2026-10-09'], ['2026-10-11', '2026-10-09'], ['2026-10-12', '2026-10-09'], ['2026-10-13', '2026-10-09'],
     ['2026-10-14', '2026-10-09'], ['2026-10-15', '2026-10-09'], ['2026-10-16', '2026-10-16'], ['2026-10-17', '2026-10-16'],

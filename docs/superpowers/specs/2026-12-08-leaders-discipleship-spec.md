@@ -1,7 +1,7 @@
 # Leaders Discipleship: build spec (8 Dec 2026)
 
 Status: **spec for the approved design** `docs/superpowers/specs/2026-12-08-leaders-discipleship-design.md` (APPROVED by Thomas, 8 Dec 2026). Every ruling sentence below is copied from the design word for word and is settled; the text under each is implementation detail only. If a detail here ever seems to fight a ruling, the ruling wins and the detail is wrong.
-Base: master 5dbad179 (SW `ysc-v205`, `LATEST_MIGRATION` `0070`). Data check (STATUS.md, step 1): leaders carry per-week Y/N marks in the pushed group report, like youth (79 leader rows, 71 with at least one Y, 79 with at least one N; no names read).
+Base: master 0da0414a (SW `ysc-v205`, `LATEST_MIGRATION` `0070`). Data check (STATUS.md, step 1): leaders carry per-week Y/N marks in the pushed group report, like youth (79 leader rows, 71 with at least one Y, 79 with at least one N; no names read).
 
 **Build gate: PASSED 8 Dec 2026.** Thomas supplied the final gift list (§5.8) and two gate rulings (§5.1 headers, §5.4 no red). Where a gate ruling contradicts a design sentence below, the gate ruling wins.
 
@@ -15,7 +15,7 @@ The YS **ID Checks** module is renamed **Leaders Discipleship**. It gets three t
 
 Suggested lanes (one combined reviewer per lane, per the repo's review rules; the Gifts route is the auth/PII seam, so its lane gets the deep review): **A** server (gift bank and picks, the three routes, scoping helpers), **B** data (migration, import, repo, admin clears), **C** SPA (shell, three tabs, editor and export changes), **D** docs and SW. A and B are independent; C needs only the response shapes below.
 
-## 2. Code it touches today (as of master 5dbad179)
+## 2. Code it touches today (as of master 0da0414a)
 Same list as the design, with the exact seams found:
 - Question bank `src/core/id-check-questions.ts` (`ID_CHECK_SECTIONS`, `ID_CHECK_KEYS`, `sec()`); entity `src/core/entities/id-check.ts`; service `src/services/id-check.service.ts` (`seenLeader`, `tickedFor`, `gradesByLeader`, `parse`); repo `src/repositories/supabase/supabase.id-checks.ts` (`toRow`/`fromRow` hold the only `maybeEncrypt`/`maybeDecrypt` calls, AAD `id_check_entries:content:<id>`) and its in-memory twin `src/repositories/in-memory/id-checks.repository.ts`; controller `src/api/controllers/id-check.controller.ts`; routes `src/api/http/router.ts` lines ~156-164 (the router is `src/api/http/router.ts`, not `src/api/router.ts`).
 - SPA `public/index.html`: `/* ── ID CHECKS MODULE ── */` (~2660) to `/* ── END ID CHECKS ── */` (~3263), markers `/*IC-LIST*/`, `/*IC-EDIT*/`, `/*IC-GRID*/`; `PAGE_MODULE` (~2249) keys `idchecks`, `idcheck-leader`, `idcheck-edit`, `idcheck-grid`; nav entry (~3997); Setup toggle (~9130); role predicates `_isQO`, `_seesAll`, `_quadOf` (~3288), `quadGrades`/`quadGender` (~3802).

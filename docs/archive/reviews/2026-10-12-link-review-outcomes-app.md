@@ -9,12 +9,12 @@ decisions, the same contract change set and the same T-table.
 
 **Inputs read:**
 - App findings (`APP-n`): `Project 13 - Prompt for Projects/ys-connection/2026-10-12-link-app-review-findings.md`
-  (branch `feat/elvanto-link-app`, commit 905d62e).
+  (branch `feat/elvanto-link-app`, commit bbe45e9).
 - Console findings (`C-n`): `Project 13 - Prompt for Projects/elvanto-console/2026-10-12-link-findings-console.md`.
 - The contract, `docs/superpowers/specs/2026-10-11-elvanto-link-contract.md` (v1), and the link fixtures in both repos.
 - The console code on its branch, read only.
 
-**What was and was not checked here.** This PC has only the step 0 app branch, not 905d62e. So app `file:line` refs
+**What was and was not checked here.** This PC has only the step 0 app branch, not bbe45e9. So app `file:line` refs
 come from the app review and were not re-checked here. These were checked in the console code:
 - a 500 on `/sync/*` backs off like a 503;
 - `ymd` is the Brisbane day;
@@ -186,7 +186,7 @@ T-28 and T-29 are not being done.
 ## App tasks, in order
 
 Run the app's checks after each task: `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`. Bump
-the `sw.js` cache once per batch that changes `public/index.html`. Refs are at 905d62e.
+the `sw.js` cache once per batch that changes `public/index.html`. Refs are at bbe45e9.
 
 ### A. Before the first practice Friday
 

@@ -1,6 +1,6 @@
 # Design: Matching refresh, grade/gender save, drop home links, Needs you (items 1-4)
 
-Read-only study; nothing built or run. Line numbers are from `hub-ys` 2f3ba0cd and the `hub-con` worktree. YS = C:\Users\ThomasPC\wt\hub-ys, CON = C:\Users\ThomasPC\wt\hub-con.
+Read-only study; nothing built or run. Line numbers are from `hub-ys` 87fa3b25 and the `hub-con` worktree. YS = C:\Users\ThomasPC\wt\hub-ys, CON = C:\Users\ThomasPC\wt\hub-con.
 Build order: 4, 2 (YS only, no contract) -> contract + migration -> CON 1 + 3 -> YS 1 + 3. YS ships first.
 
 ## 0. Rev 36 contract (YS `src/core/link-contract.ts`)

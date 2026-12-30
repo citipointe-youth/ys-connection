@@ -1,6 +1,6 @@
 # October rework: six-hat review (R1)
 
-Reviewer: R1 "six-hat" (read-only). Branch `feat/oct-rework`, head `720a0bc`, diff `master...feat/oct-rework`.
+Reviewer: R1 "six-hat" (read-only). Branch `feat/oct-rework`, head `9a5a787`, diff `master...feat/oct-rework`.
 Inputs: the spec (with its Review resolution table), plan Lane R, operator decisions 1–5, 9, 10, 14, 15, and
 `CLAUDE.md`. Accepted risks (ledger 9, 10, 14) are not reported.
 

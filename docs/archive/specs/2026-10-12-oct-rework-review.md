@@ -1,7 +1,7 @@
 # Review: October rework spec (2026-10-12)
 
 Reviewed: `docs/superpowers/specs/2026-10-12-oct-rework-design.md`
-Against: worktree `feat/oct-rework` at `f105c46` (code read, nothing run), repo `CLAUDE.md`, and the
+Against: worktree `feat/oct-rework` at `04a4603` (code read, nothing run), repo `CLAUDE.md`, and the
 operator decisions in `link/docs/superpowers/elvanto-link-progress.md` (1 to 5).
 
 Counts: **Critical 2 · Important 11 · Minor 10**

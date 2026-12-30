@@ -1,6 +1,6 @@
 # Plan review (Sonnet): Leaders Discipleship plan
 
-Reviewed: `2026-12-08-leaders-discipleship-plan.md` against the spec (§1-§10) and STATUS D1-D5, with the named files and lines checked in the worktree (branch feat/leaders-disc, origin/master 0dfb8a32, `ysc-v205`, `LATEST_MIGRATION` 0070).
+Reviewed: `2026-12-08-leaders-discipleship-plan.md` against the spec (§1-§10) and STATUS D1-D5, with the named files and lines checked in the worktree (branch feat/leaders-disc, origin/master 33cb88f9, `ysc-v205`, `LATEST_MIGRATION` 0070).
 
 Result: 0 blockers, 11 should, 9 nit. Spec coverage is complete apart from S9 and S4 below. Every named file and function exists, except the intended new ones; all new `_ic*` names are unused (grep count 0).
 

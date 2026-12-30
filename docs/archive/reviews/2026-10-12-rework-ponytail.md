@@ -1,6 +1,6 @@
 # October rework review: R2 "ponytail" (YAGNI, simplest thing that works)
 
-Branch `feat/oct-rework` at `720a0bc`, diff `master...feat/oct-rework`. This was a read-only review. Lens: dead code,
+Branch `feat/oct-rework` at `9a5a787`, diff `master...feat/oct-rework`. This was a read-only review. Lens: dead code,
 needless abstraction, client/server mirrors that could be one, config nobody asked for, and over-built tests.
 
 None of these findings is a correctness bug, so nothing is Critical. "Important" means the cut saves real code or

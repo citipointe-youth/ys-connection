@@ -3,7 +3,7 @@ import { loadIndexHtml } from './helpers/extract-fn';
 
 // Ship gate (review S2, 2026-10-16): no text-like property may reach an HTML template literal
 // in index.html without going through esc(). Three stored-XSS fixes shipped reactively
-// (80a45de leader names, 7e8d69a/71bbd3e bus walk-in names); this makes the fourth a test failure.
+// (906c197 leader names, 7e8d69a/71bbd3e bus walk-in names); this makes the fourth a test failure.
 //
 // What it checks: every `${...}` inside a template literal that contains an HTML tag, in the
 // inline <script>. A read of .name/.note/.text/... is a hit unless (a) an enclosing call is one

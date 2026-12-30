@@ -18,7 +18,7 @@
 - Every commit message below ends with the two trailer lines in that file.
 - Read the repo's `CLAUDE.md` and the nested `CLAUDE.md` of each folder you edit. Files are LF only. No personal data in a log, an email or a fixture.
 - Run tests with `npm test -- <part of the file name>`; every script here sets a temporary `LOCALAPPDATA` before its first require. Finish with `npm test -- verify-syntax`.
-- Spec: section 5, C6, **all of it**, at commit f1fa040c or later (it gained the older-no table and its edge cases on 22 Dec). Read it before the code.
+- Spec: section 5, C6, **all of it**, at commit 4de4a8f6 or later (it gained the older-no table and its edge cases on 22 Dec). Read it before the code.
 - `node C:/dev/review-2026-12-22/accept/consent.js C:/Users/ThomasPC/wt/con-b` must pass **in full** before review (about 2 minutes, so allow the command 5; `--all` lists every failure, `--today` checks the unchanged rules). You may not edit it. If you think one of its cases contradicts the spec, stop and report the case; do not bend the code to it.
 - `keeps` and `onFileFacts` (the intake week's "does this parent get a text") do not change. Nor do `PROFILE_NO`, `refuses`, the 9:00 wait, `textProof`, `settled`, the writers, or any hold text.
 - You alone own `src/youth-plan.js` and `src/youth-gather.js`.

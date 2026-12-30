@@ -1,6 +1,6 @@
 # RV7 — Speed / end-user feel review (Elvanto link, app side)
 
-Reviewer RV7. Read-only. Scope: plan Lane RV row RV7. Branch `feat/elvanto-link-app` @ `905d62e`, diff
+Reviewer RV7. Read-only. Scope: plan Lane RV row RV7. Branch `feat/elvanto-link-app` @ `bbe45e9`, diff
 `origin/master...HEAD`. Every claim below comes from reading the code. Timings are estimates, marked as such; none
 were measured on a phone.
 

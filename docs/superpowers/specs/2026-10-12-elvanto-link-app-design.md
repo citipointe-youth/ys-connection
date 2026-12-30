@@ -564,7 +564,7 @@ action can't be completed again.
 ### 11.4 F4: first-timer tick and the admin page
 
 - **New person form:** when `_linkOn()`, a tick "Check them in to <service>" (on by default when §2.3 gives a
-  default; else a service select). New person always sends for real (ledger 23: master `382a35b` removed the
+  default; else a service select). New person always sends for real (ledger 23: master `25b9da0` removed the
   `ELVANTO_FORMS_LIVE` gate). After a send where the student form went (`sent` or `unconfirmed`), queue
   `firstTimerCheckIn` (first/last name, grade `'7'`…`'12'` → number, gender `f`/`m` → `female`/`male`) as normal,
   subject to the shared switch (`_linkOn`) and the console (`firstTimerCheckIn` not `off`). Skip it (with a note on

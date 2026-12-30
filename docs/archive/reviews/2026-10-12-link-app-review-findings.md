@@ -4,7 +4,7 @@
 |---|---|
 | **Repo** | `citipointe-youth/ys-connection` (YS Connection) |
 | **Branch** | `feat/elvanto-link-app` |
-| **Commit reviewed** | `905d62e0f68121bc31def2ddf97aaa4560e74eac` (all seven reviews read the diff `origin/master...905d62e`) |
+| **Commit reviewed** | `bbe45e902c0334a9ef14debb2025424a927ab148` (all seven reviews read the diff `origin/master...bbe45e9`) |
 | **Contract version** | `LINK_CONTRACT_VERSION = 1` (`src/core/link-contract.ts:7`; every fixture and `manifest.json` carry `contractVersion: 1`) |
 | **Date** | 2026-10-12 |
 | **Reviews run** (all read-only, Opus, in parallel) | RV1 six-hat · RV2 ponytail (YAGNI) · RV3 false positives/negatives · RV4 edge cases · RV5 web/phone UI · RV6 reliability · RV7 speed/feel. Also input: the V1 end-to-end smoke (`2026-10-12-link-v1-smoke.md`, memory repo, no prod). Source files: `docs/superpowers/reviews/2026-10-12-link-{six-hat,ponytail,false-pos-neg,edge-cases,ui,reliability,speed}.md`. |
@@ -13,7 +13,7 @@
 
 Source tags used below: `six-hat`, `ponytail`, `fpn` (false-pos-neg), `edge`, `ui`, `rel` (reliability), `speed`,
 `smoke`. A tag such as `edge I2` points at the finding ID inside that review file. All `file:line` refs are at
-`905d62e`. `index.html` means `public/index.html`. "Plausible" means the reviewer could not prove it from the code alone.
+`bbe45e9`. `index.html` means `public/index.html`. "Plausible" means the reviewer could not prove it from the code alone.
 
 Nothing has been fixed. The app side waits for the triager's rulings (ledger decision 21).
 

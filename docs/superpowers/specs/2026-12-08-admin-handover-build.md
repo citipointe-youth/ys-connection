@@ -3,7 +3,7 @@
 Governs: `C:\dev\e2e-review\admin-handover\BUILD-DESIGN.md` (Thomas's rulings A-?1..A-?10, final, not re-opened). Detail and file:line evidence: `verdict.md`, `console-to-app.md`, `proto/index.html` in the same folder. Where verdict.md or console-to-app.md say "ring Thomas" or "Needs Thomas", BUILD-DESIGN overrides: **no who-to-call anywhere in the status panel.**
 
 Repos and branches:
-- YS: worktree `C:\Users\ThomasPC\wt\ys-handover`, branch `feat/admin-handover` from `28ff3d99`. Ships first.
+- YS: worktree `C:\Users\ThomasPC\wt\ys-handover`, branch `feat/admin-handover` from `e14e7999`. Ships first.
 - Console (11.1): worktree `C:\Users\ThomasPC\wt\console-handover`, branch `feat/admin-handover` from **local** `master` (`c6cb1ce6`). Ships second, via its release script (read it first or `RELEASE_DRY=1`; it has no `--help`). HOMESERVER install: one message to the "home server" session.
 
 House rules for the build: live data read-only; demo/memory mode (`PERSISTENCE=memory`) for screenshots; console checks are the offline suite (`npm test -- <substring>`) plus `node --check`, as in section 5; never `require` or run a runner (`run.js`-type) by hand, and nothing that touches live; stop servers by PID, never by image name; no PII in payloads, codes, status lines, tests or fixtures (counts, outcomes and codes only); repo docs updated and committed before ship.

@@ -280,7 +280,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   (2026-10-09, installed home-screen app, iPhone 16/17 Pro). Measured from screenshots: the nav
   sat exactly **62pt** (the status-bar height) above the screen bottom; its own height and
   safe-area padding were unchanged. Trigger: `location.reload()` (Bus "I am" / "Not you?" since
-  `33fc583`, and the SW `controllerchange` reload). Mechanism (WebKit source, not reproduced on
+  `bab344f`, and the SW `controllerchange` reload). Mechanism (WebKit source, not reproduced on
   a device here): after a new document commits, `WebPage` drops visible-content-rect updates
   from before the commit and builds its own fixed-position rect until a fresh update arrives;
   a user scroll sends one. Fixed with `_reloadViewportFix()` (called at the end of `boot()`):

@@ -6,7 +6,7 @@ Prototype (layout and flow only; the app's real look wins): https://claude.ai/ar
 ## 1. What changes, in one paragraph
 The YS **ID Checks** module is renamed **Leaders Discipleship**. It gets three tabs: **ID Checks** (today's feature plus an overview), **Leaders Gifts** (new: a leaders x 20 spiritual gifts matrix fed by a new Gifts section in the ID check) and **Lifegroups** (new: a leaders x lifegroups matrix showing how many lifegroup reports each leader was marked attending). Admin and oversight can filter each tab by the four groups.
 
-## 2. Code it touches today (as of master 5dbad179)
+## 2. Code it touches today (as of master 0da0414a)
 - Question bank: `src/core/id-check-questions.ts` (sections faith, form, family, finances, fruit, general; keys are permanent).
 - Entity: `src/core/entities/id-check.ts` (`IdCheckAnswer = { asked, note }`, content is encrypted JSON).
 - Service and repos: `src/services/id-check.service.ts`, `id-check-rhythm.ts`, `src/repositories/supabase/supabase.id-checks.ts` (the only encryption seam).

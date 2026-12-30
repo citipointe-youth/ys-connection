@@ -1,6 +1,6 @@
 # October rework review: R4 edge cases
 
-Reviewer R4 (plan Lane R, row R4). Branch `feat/oct-rework` at `720a0bc`, read against `master...feat/oct-rework`.
+Reviewer R4 (plan Lane R, row R4). Branch `feat/oct-rework` at `9a5a787`, read against `master...feat/oct-rework`.
 Read-only. `npx tsc --noEmit` is clean. `settings.service`, `spa-oct-simple-logins` and `spa-oct-prayers-bus` tests
 pass (82 tests). Accepted items (ledger 9, 10, 14) are not findings.
 

@@ -1,10 +1,10 @@
 # CLAUDE.md history — YS Connection
 
-Every dated section of `CLAUDE.md` up to 2026-10-15, moved here on 2026-10-17 from master `a71a2c0`
+Every dated section of `CLAUDE.md` up to 2026-10-15, moved here on 2026-10-17 from master `d7759ba`
 **byte-for-byte**, newest first. Nothing was edited: "see X below/above" inside a section refers to the
 old file's order, not this one, and migration numbers `001`-`020` are archived numbers (see CLAUDE.md
 "Migrations"). The current truth is `CLAUDE.md`; this file answers "why" and "when". Incidents:
-`debug.md`. The complete pre-trim file: `git show a71a2c0:CLAUDE.md`.
+`debug.md`. The complete pre-trim file: `git show d7759ba:CLAUDE.md`.
 
 Sections that still read as live but were superseded, so you do not act on them:
 - "OPEN — raise on the next update: the import handlers write to `#import-status` unguarded": resolved 2026-10-02 (`_setImportStatus` is null-safe).
@@ -19,7 +19,7 @@ Sections that still read as live but were superseded, so you do not act on them:
 - L72: Run 2026-10-15: link REV 6, Consents screen, flows, notices, error log (migrations 0027 + 0028, SW `ysc-v109`) — READY, not promoted
 - L88: Run 2026-10-15b (migration 0030, SW `ysc-v111`)
 - L97: UX batch 2026-10-14b (lanes A-E merged + pushed to master 2026-10-14; SW `ysc-v103`; migrations `0022`-`0024`; `LINK_REV` 5)
-- L122: UX batch 2026-10-14 (on master 05c3bab, pushed 2026-10-14; SW `ysc-v102`; no migration)
+- L122: UX batch 2026-10-14 (on master 56f53ad, pushed 2026-10-14; SW `ysc-v102`; no migration)
 - L130: 2026-10-13 UX batch (T1-T7)
 - L178: Elvanto link (app side) (2026-10-12)
 - L236: UX batch (2026-10-12)
@@ -119,7 +119,7 @@ Release branch `release/2026-10-15` (5 merges + review fixes; shipped as `deploy
 5. Promote in Vercel. Tell the quad leaders their new usernames (passwords unchanged).
 6. Then 11.1: merge lanes E + F, `npm test`, publish.sh + diff check + push publish, restart the console (`cmd /c .\kill_server.bat`, then `start_console.bat`).
 
-## UX batch 2026-10-14 (on master 05c3bab, pushed 2026-10-14; SW `ysc-v102`; no migration)
+## UX batch 2026-10-14 (on master 56f53ad, pushed 2026-10-14; SW `ysc-v102`; no migration)
 
 - **Elvanto link is an Admin tab:** `ADMIN_TABS` gains `['link','Elvanto link']`; `switchAdminTab('link')` goes to the `link-admin` page, which renders the same tab list (`_adminTabsHtml('link')`), and any other tab from there goes back to `admin`. It is no longer a More entry (an admin with every module off now gets a plain Prayers slot).
 - **Lifegroup report:** the week view lists every report in the week (`_lkWeekReports`), with a warning when two share a day ("edit one: untick everyone, Guests 0"); each card shows `Sent by` (the app submit's "I am" leader, `by` added to the `/link/lifegroups` view from sent `submitReport` rows; null for a report made in Elvanto) and a collapsed native `<details class="lk-here">` for who came. The existing Edit path zeroes a duplicate; the console half (11.1 `reportRead`/`reportConfirm`) now lets an edit keep its date beside a same-day duplicate and confirms it by its own id.
@@ -129,7 +129,7 @@ Release branch `release/2026-10-15` (5 merges + review fixes; shipped as `deploy
 
 ## 2026-10-13 UX batch (T1-T7)
 
-**▶ Resume here** (branch `feat/ux-batch-2026-10-13`, tip `a430b98`, 2001 tests pass / 1 skip, typecheck clean, SW `ysc-v99`, migrations through `0021`, next migration was `0022` (now `0025`), nothing pushed). Run files: `src/ux-run-2026-10-13/` (rulings.md, ledger.md, t4/t6 contract deltas, reviews/consolidated.md). Spec for T4: Project 13 `ys-connection/2026-10-13-intake-consent-app-spec.md` (rulings R1-R7 in its section 14). The console half (Project 11.1, branch `feat/ux-group-members`) is built: T6 `2ca3ad0`, T4 `5916bac`/`7d7eb24`/`42cba41`, review fix C `2c6152f`; `npm test` 10078 pass.
+**▶ Resume here** (branch `feat/ux-batch-2026-10-13`, tip `ce5d7b1`, 2001 tests pass / 1 skip, typecheck clean, SW `ysc-v99`, migrations through `0021`, next migration was `0022` (now `0025`), nothing pushed). Run files: `src/ux-run-2026-10-13/` (rulings.md, ledger.md, t4/t6 contract deltas, reviews/consolidated.md). Spec for T4: Project 13 `ys-connection/2026-10-13-intake-consent-app-spec.md` (rulings R1-R7 in its section 14). The console half (Project 11.1, branch `feat/ux-group-members`) is built: T6 `2ca3ad0`, T4 `5916bac`/`7d7eb24`/`42cba41`, review fix C `2c6152f`; `npm test` 10078 pass.
 
 **What shipped (by T-number)**
 - **T1** admin tab strip: `ADMIN_TABS` array + `_adminTabsHtml(cur)` renders pills and a `<select>`; under 768px only the select shows (CSS scoped to `.admin-tabs`/`.admin-tabsel`, because `.tbbar` is shared with Bus). New admin tabs go in `ADMIN_TABS`.
@@ -148,7 +148,7 @@ Release branch `release/2026-10-15` (5 merges + review fixes; shipped as `deploy
 **Operator rulings (2026-10-13):** T1-T8 in `rulings.md`; T6 writer ships live; T4 spec first, then approved. Review questions: **O1** keep members LIVE, but the operator does a supervised add + remove first. **O2** the pre-promote checklist below. **O3** no "All cars" count until first expand. **O4** keep the provisional ruling tags (D25, D20(b), D26, D17(b)) on the Intake screen until settled, then delete `_ikDTag`/`_ikD26`/`_ikTagHtml`. **O5** an `unclear` intake outbox row is deleted after 14 days (the console Unclear-save box is where it is settled).
 
 **PRE-PROMOTE CHECKLIST (ruling O2). Do these in order, do not skip.**
-1. Settle the pending 2026-10-12 promote (`bd44614` / `0ad9653`) first, so a failure traces to one batch.
+1. Settle the pending 2026-10-12 promote (`b2388f4` / `8b8978d`) first, so a failure traces to one batch.
 2. **Snapshot the prod DB.** Migrations 0019-0021 and their Supabase repos have never run on real Postgres; the V2 real-DB suite does not cover `error_log` or the intake tables.
 3. Push; read the Vercel build log: it must count through 0021 ("K new" migrations applied, then `Database up to date`).
 4. `curl -s https://<new-deployment>/health` -> `schema.current` = `0021`.
@@ -177,7 +177,7 @@ Release branch `release/2026-10-15` (5 merges + review fixes; shipped as `deploy
 
 ## Elvanto link (app side) (2026-10-12)
 
-**State:** pushed to master `cbe0255`, migration `0017` applied on prod; V2 (the real-Postgres repository suite)
+**State:** pushed to master `d23e63d`, migration `0017` applied on prod; V2 (the real-Postgres repository suite)
 passed on prod 41/41 on 2026-10-12 with the 8 link tables empty before and after. Triage sections A, B and C done
 (`docs/superpowers/elvanto-link-progress.md` is the ledger; `docs/superpowers/reviews/2026-10-12-link-review-outcomes-app.md`
 holds the binding rulings). Contract: `docs/superpowers/specs/2026-10-11-elvanto-link-contract.md` (v1, text amendments
@@ -247,7 +247,7 @@ request already succeeded). It now sits above `/* ── CA MODULE START ── 
 - T6 flow assignment (app only, never sent to Elvanto): table `link_flow_assign`, pruned by each flows push; Home card "My flow people". Leader must exist and be active in `makeLeaderService(...).list(actor)`.
 - T7 check-in: big search, nothing listed until typing, collapsed "Checked in · N", "Check in leaders" at the bottom. T8 lifegroup report: history 8, week view back/forward, Edit or Submit per week, "Last report" label.
 - T9 Elvanto link admin: admin only, header tooltips. T10 modules. T11 New person: "check them in" card removed, DOB free text DD/MM/YYYY (sends YYYY-MM-DD). T12 admin tab strip keeps `scrollLeft` (fixed in `setApp`). T13 grade 6 junior. T15 grade 6 accepted wherever a grade is entered.
-- Post-merge `f401e4e` removed dead first-timer state; the flaky bcrypt cohort test got a 20 s timeout.
+- Post-merge `3e85bea` removed dead first-timer state; the flaky bcrypt cohort test got a 20 s timeout.
 
 **Rules worth knowing**
 - **Modules per feature:** `modules.newYouthForms` (New person), `checkin`, `lifegroupReport`, `flows`, each off | shadow | on. A stored config without the new keys inherits `newYouthForms` (prod shadow -> nothing changes on deploy). Bus "All cars" follows the Bus module only. `gate(actor, features)` in `link.service.ts`: `/link/checkin` = checkin OR lifegroupReport; `/link/lifegroups` = lifegroupReport; flows + assign = flows; each batch item is refused `MODULE_DISABLED` when its own screen is off; the claim leases nothing only when all three are off. SPA: `_linkOn(feature)`, `_linkAdminOn()`; the no-arg `_linkOn()` = any usable. `renderLink` guards per page.
@@ -303,7 +303,7 @@ request already succeeded). It now sits above `/* ── CA MODULE START ── 
 
 ### New youth forms (2026-10-11)
 
-**▶ Resume here (state as of 2026-10-12):** built, reviewed and **merged to `master` and pushed 2026-10-12** (the laptop build, 12 commits after `052bcc8`, then the More menu commit the same day). **Not promoted yet**: `ys-connection.vercel.app` changes only when the owner promotes the build in Vercel. New person is Off by default, so after promotion what everyone sees is: (a) the grade/leader nav swap; (b) the leader Home quick-action buttons in the new order; (c) **More** in the Prayers slot for every login, because Bus Ministry is on in prod, so there are 2 modules (Prayers, Bus); and (d) one SW cache refresh (`ysc-v89`). Shadow mode then has to be switched on in Youth Setup. Sends are live (the `ELVANTO_FORMS_LIVE` gate was removed 2026-10-12, owner). Left to do, in order:
+**▶ Resume here (state as of 2026-10-12):** built, reviewed and **merged to `master` and pushed 2026-10-12** (the laptop build, 12 commits after `80b2143`, then the More menu commit the same day). **Not promoted yet**: `ys-connection.vercel.app` changes only when the owner promotes the build in Vercel. New person is Off by default, so after promotion what everyone sees is: (a) the grade/leader nav swap; (b) the leader Home quick-action buttons in the new order; (c) **More** in the Prayers slot for every login, because Bus Ministry is on in prod, so there are 2 modules (Prayers, Bus); and (d) one SW cache refresh (`ysc-v89`). Shadow mode then has to be switched on in Youth Setup. Sends are live (the `ELVANTO_FORMS_LIVE` gate was removed 2026-10-12, owner). Left to do, in order:
 1. **Owner:** promote the build; `curl -s -X POST https://ys-connection.vercel.app/intake/new-youth` must return a JSON 401.
 2. **Owner:** phone-width visual check (Claude never did one): the New person form, the warn and result pages, the More sheet, the swapped navs, a refusal from the bottom of the form, and leaving mid-send.
 3. **Operator: plan Task 0** (live capture in their own browser → `D:\ys-connection-intake\capture.md`). Then Claude pastes `SUCCESS` into `elvanto-forms.ts` and adds a captured-reply test (see the OPEN ITEM below).
@@ -321,7 +321,7 @@ request already succeeded). It now sits above `/* ── CA MODULE START ── 
 - `classifyPost` treats 201/202/204/408/429 as `failed`. Revisit with the Task 0 capture.
 - The Bus "New Person" regex test is weak.
 - `account.service.test.ts` "applying Complex deactivates the pre-existing grade7g…" sometimes times out (~5 s) on the laptop. This predates the feature and was ignored.
-- From the 2026-10-12 independent Opus review of `052bcc8..f105c46` (verdict: ready to promote):
+- From the 2026-10-12 independent Opus review of `80b2143..04a4603` (verdict: ready to promote):
   - M-1: several SPA tests check that a string is present rather than running the code.
   - M-3: toggling Bus in Youth Setup now rebuilds the whole shell (a brief blank and extra prefetch).
   - M-5: focus doesn't move into the More sheet.
@@ -381,8 +381,8 @@ Spec `docs/superpowers/specs/2026-10-10-multi-location-rollout-design.md`. Other
 
 ### ▶ Resume here (state as of 2026-10-06 late, owner bug-list batch — see History)
 - **Visible to every login since 2026-10-09** (owner decision; `visibility`/`regionCode` settings removed, address search always `au`). `ctxOf` rejects a `?now=` >36 h from the server clock. First real use Fri 2026-10-09.
-- **2026-10-09:** `dcd4422` (settings fields removed, Students "Add several" tick-list sheet) and `b91a337` (Past page: `GET /bus/history`, logged past edits `PATCH /bus/runs/:id/riders/:riderId` + `bus_run_edits`, removed riders kept as `notRiding`, `leader_snap`, `was_guest`, 3-sheet xlsx export with full addresses; spec `docs/superpowers/specs/2026-10-09-bus-past-history.md`). Owner to promote `b91a337` **after** the 2026-10-09 run. Neither visually verified by Claude.
-- **2026-10-09 pre-launch six-hat (`ad15899`, sw `ysc-v84`):** checkbox focus no longer pauses repaint; Dropped off failure reverts + 6 s toast; Maps/Reset skip dropped stops (dropped kept first; `optimiseMyCar` returns `optimised`); Edit-rider Save also saves consent; My car No address chip; Move needs 2 taps for a girl into a car with no female leader; Leaders sheet shows "on <car>". Still open (after tonight): `as=` reaches Past/xlsx full addresses (decision), lone-adult cars (decision), leader on two cars not blocked server-side, no plan-changed banner/offline My car, fixed 12 h session.
+- **2026-10-09:** `06ebdfc` (settings fields removed, Students "Add several" tick-list sheet) and `48e25a4` (Past page: `GET /bus/history`, logged past edits `PATCH /bus/runs/:id/riders/:riderId` + `bus_run_edits`, removed riders kept as `notRiding`, `leader_snap`, `was_guest`, 3-sheet xlsx export with full addresses; spec `docs/superpowers/specs/2026-10-09-bus-past-history.md`). Owner to promote `48e25a4` **after** the 2026-10-09 run. Neither visually verified by Claude.
+- **2026-10-09 pre-launch six-hat (`f951195`, sw `ysc-v84`):** checkbox focus no longer pauses repaint; Dropped off failure reverts + 6 s toast; Maps/Reset skip dropped stops (dropped kept first; `optimiseMyCar` returns `optimised`); Edit-rider Save also saves consent; My car No address chip; Move needs 2 taps for a girl into a car with no female leader; Leaders sheet shows "on <car>". Still open (after tonight): `as=` reaches Past/xlsx full addresses (decision), lone-adult cars (decision), leader on two cars not blocked server-side, no plan-changed banner/offline My car, fixed 12 h session.
 - **2026-10-10 (sw `ysc-v87`, uncommitted until the owner reviews):** Past night popup now opens with a route **map** (`GET /bus/history/:runId/map`, `bus:coordinate`; `RoutingProvider.route()` = Routes API `computeRoutes` per car through its placed, non-no-show stops in stop order, church to church/end; max 25 stops per car; image cached in a 5-entry Map keyed by run id+version+church — `editPastRider`'s `touch` bumps the version; nothing stored). **The Google key now also needs Routes API `computeRoutes`** (same "Routes API" already enabled for the matrix). Past-page sheets' Close is a floating `.bus-sheet-actions`. Re-optimise: dropped riders are fixed to their car in Generate/Fit in (`prepareFleet` treats `droppedAt` as pinned; persisted `pinned` unchanged) and Generate re-runs `reorderCar` on cars with drop-offs; `reorderCar` sequences the rest from the **last drop-off's address** (by `droppedAt`), not the church; changing a rider's address re-orders their car; Unassign all skips dropped riders; `POST /bus/riders/:id/move` returns `reordered` (false = Google down, SPA toasts). My car's small ghost button is now a full-width **Optimise route** (shown with >=2 undropped stops, "Optimising…" while waiting). Not visually verified on a phone.
 - **2026-10-09 reload gap (sw `ysc-v85`):** after the Bus identity `location.reload()` the installed iOS app showed the bottom nav 62pt high until a drag. `_reloadViewportFix()` (end of `boot()`, standalone + reload only) toggles `viewport-fit=cover` to force WebKit to resend viewport geometry. Not verified on a phone — see debug.md "Mobile viewport / iOS Safari quirks".
 - **Deploying:** pushing `master` builds a prod deployment but does **NOT** move `ys-connection.vercel.app` — the **owner promotes** it in the Vercel dashboard (Claude's alias/promote is blocked by the auto-mode classifier; local `vercel` CLI is logged out). Always tell the owner which commit to promote. Migrations apply in the build. After a push, read the build-log line `Database up to date — …` and tell the owner before they promote. Never apply migrations with the Supabase MCP.

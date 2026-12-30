@@ -54,7 +54,7 @@ Conflict rules:
 ## Review set (MEDIUM, operator ruling for this plan; overrides spec §11)
 
 - Per task: the implementer's reviewer does one spec-compliance check of that task against the spec sections it names. Nothing else per task.
-- At the end (T19): ONE `/code-review medium` over `git diff eb41ada...HEAD`, and ONE phone-width (390px) UX walkthrough with screenshots of: the ID Checks list, a check in progress showing "Last time", the Assign leaders grid, and the export sheet plus the opened .txt.
+- At the end (T19): ONE `/code-review medium` over `git diff be6dabe...HEAD`, and ONE phone-width (390px) UX walkthrough with screenshots of: the ID Checks list, a check in progress showing "Last time", the Assign leaders grid, and the export sheet plus the opened .txt.
 - Not run: ponytail audit, Impeccable pass, ultra review.
 
 ---
@@ -85,7 +85,7 @@ Conflict rules:
 
 - [ ] **Step 1: Write the failing test** `role-oversight.test.ts`:
   - `USER_ROLES` contains `'oversight'` and not `'director'`.
-  - For every `Action`, `can({role:'oversight',...}, a)` equals what director had: assert against a snapshot list taken from `git show eb41ada:src/services/access-control.ts` (paste the director action list into the test as a literal array).
+  - For every `Action`, `can({role:'oversight',...}, a)` equals what director had: assert against a snapshot list taken from `git show be6dabe:src/services/access-control.ts` (paste the director action list into the test as a literal array).
   - `MinistryConfigSchema.parse({ roles: { enabled: { director: false } } }).roles.enabled.oversight === false`; with both keys set, `oversight` wins; output has no `director` key. (`parseMinistryConfig` lives in `src/repositories/supabase/supabase.settings.ts`; test the schema directly.)
   - Settings behaviour (`OPTIONAL_ROLES` at `settings.service.ts:20` is not exported, so test through the service): with memory repos and an active `oversight` account, the settings service update that turns `roles.enabled.oversight` off deactivates that account, and a quad account stays active.
   - Guard: `grep`-style scan of every `src/**/*.ts` outside `src/tests/` for `/\bdirector\b/i`; allowed only in `ministry-config.ts` (the legacy preprocess line, marked `// legacy key`). Expect zero other hits.
@@ -329,7 +329,7 @@ Only asked or noted questions are listed; a key not in the bank prints as the ke
 
 ### Task 19: Final medium review (no ship)
 
-- [ ] **Step 1:** `/code-review medium` over `git diff eb41ada...HEAD`; fix findings that are bugs, one commit per fix with a test; re-run the full check.
+- [ ] **Step 1:** `/code-review medium` over `git diff be6dabe...HEAD`; fix findings that are bugs, one commit per fix with a test; re-run the full check.
 - [ ] **Step 2:** UX walkthrough at 390px width on `PERSISTENCE=memory npm run start` (port 4300; stop it by its own PID only): turn ID Checks on as `admin`, set cycle start; as `oversight`: list (screenshot 1), open "Sample Dummyton", Start ID check, tick two, type a note, reload the page mid-way (draft restores), Finish; start a second check and open the same question (screenshot 2: "Last time"); as `admin`: Assign leaders grid (screenshot 3); as `oversight`: Export → Text file and open the file (screenshot 4: sheet + file). Save screenshots under `C:\Users\ThomasPC\src\oversight-review-2026-10-30\`.
 - [ ] **Step 3:** Confirm `git status` clean, branch not pushed. Stop. Deploy is the operator's (notes below).
 

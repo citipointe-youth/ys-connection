@@ -1,6 +1,6 @@
 # January round: design (YS Connection and Elvanto Sync Console)
 
-22 Dec 2026. Covers both apps. Code checked at YS `feat/jan-round` be5b92ae (`wt\ys-jan`) and console `feat/jan-round`
+22 Dec 2026. Covers both apps. Code checked at YS `feat/jan-round` d2df3554 (`wt\ys-jan`) and console `feat/jan-round`
 44c8751f (`wt\con-jan`). Line numbers are hints from those commits; the function names are the reference.
 Approved pictures: `C:\dev\review-2026-12-22\proto\ys` and `proto\console` (list in `proto\build2.py`). Prototype branches (`wt\ys-proto`,
 `wt\con-proto`) are throwaway: copy looks and words from them, not code. Words in "double quotes" here are the exact on-screen words.

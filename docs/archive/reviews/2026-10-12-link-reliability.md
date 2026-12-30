@@ -1,7 +1,7 @@
 # Link app side: reliability review (RV6)
 
 Reviewer: RV6, reliability. 2026-10-12. Read-only review of `git diff origin/master...HEAD` on `feat/elvanto-link-app`
-(`905d62e`). Scope (plan Lane RV, row RV6): the phone queue, flush and backoff, idempotency end to end, leases and a
+(`bbe45e9`). Scope (plan Lane RV, row RV6): the phone queue, flush and backoff, idempotency end to end, leases and a
 double console, partial batch failures and 503s, the Supabase claim transaction, 0017 with 0016 and RLS, rate limits on
 a real Friday, phone/server clock skew, and queued items across a deploy (cache `ysc-v92`).
 Every claim below comes from reading the code. Nothing was run against Postgres. "Plausible" means I could not prove it

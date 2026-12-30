@@ -4,14 +4,14 @@ Paste everything below the line into a fresh Claude Code session started in `C:\
 
 ---
 
-You are the orchestrator for the YS Connection auto-run round. Worktree `C:\Users\ThomasPC\wt\ys-auto`, branch `feat/auto-run`, head 228d1960 (local only, off origin/master 6f4655c3). Lean rules apply (user CLAUDE.md), with the review models stated in the plan.
+You are the orchestrator for the YS Connection auto-run round. Worktree `C:\Users\ThomasPC\wt\ys-auto`, branch `feat/auto-run`, head 7bc3061c (local only, off origin/master c42c6647). Lean rules apply (user CLAUDE.md), with the review models stated in the plan.
 
 Read first: the repo CLAUDE.md and debug.md, `docs/areas/spa-rules.md`, then the ruled spec `docs/superpowers/specs/2026-12-07-auto-run-design.md` and the reviewed plan `docs/superpowers/plans/2026-12-07-auto-run.md`. The spec and plan are settled; do not re-open them. Tom's rulings: section 10 of the spec (Q1-Q7 as recommended); save = look push at T-30 only when need-a-look > 0, go push at T-15 with Skip; record = a single event, no heads-up or Skip, always one result push. The two gate rulings were taken as recommended: (1) the controls go in Admin > Youth Setup > Modules under "New youth & consent"; (2) both settings ship **Off**, and 07:30 Fri is offered first when auto-record is turned on.
 
 Number your steps so progress shows in the console feed.
 
 ## Steps
-1. **Sync:** `git fetch`. If origin/master has moved past 6f4655c3, rebase `feat/auto-run` onto it. Re-check the next free migration (must still be 0069) and the current `sw.js` CACHE (plan expects ysc-v202 → v203); adjust the plan if either moved.
+1. **Sync:** `git fetch`. If origin/master has moved past c42c6647, rebase `feat/auto-run` onto it. Re-check the next free migration (must still be 0069) and the current `sw.js` CACHE (plan expects ysc-v202 → v203); adjust the plan if either moved.
 2. **Execute** the plan with superpowers:subagent-driven-development:
    - Lanes as the plan orders them, at most 2 implementer subagents at once, Sonnet implementers.
    - Each subagent gets its own worktree under `C:\Users\ThomasPC\wt\`, created off `feat/auto-run`.

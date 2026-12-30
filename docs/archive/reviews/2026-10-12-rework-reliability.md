@@ -1,6 +1,6 @@
 # Rework review R6: reliability
 
-Reviewer R6. Branch `feat/oct-rework` @ `720a0bc`, compared with `master...feat/oct-rework`.
+Reviewer R6. Branch `feat/oct-rework` @ `9a5a787`, compared with `master...feat/oct-rework`.
 Scope: partial failures, cache invalidation, migration 0016 on prod, what happens before 0016 is applied, the SW cache bump, and two admins saving at once.
 Tests run: `settings.service`, `leader.repo-view-grades`, `migrate-runner`, `schema-version`, `leader.service` (66 tests, all pass).
 

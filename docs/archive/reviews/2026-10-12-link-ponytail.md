@@ -1,6 +1,6 @@
 # Link app side: RV2 Ponytail (YAGNI) review (2026-10-12)
 
-Reviewer RV2. Branch `feat/elvanto-link-app` at `905d62e` (`git diff origin/master...HEAD`). Read-only. I did not run a
+Reviewer RV2. Branch `feat/elvanto-link-app` at `bbe45e9` (`git diff origin/master...HEAD`). Read-only. I did not run a
 server. Every claim below comes from reading the code. Where I am not sure, the finding says **Plausible**.
 
 Lens: outbox states that aren't needed, over-built admin pages, logic in both client and server, config nobody asked

@@ -4,7 +4,7 @@ Thomas, 25 Dec 2026, 7:40 am: "Others as you suggested. Also I said the other da
 
 **Fact (Thomas unhid them, 16 Dec 2026; 0 of 60 live rows say hidden on 25 Dec): an Inactive profile shows its consent fields.** The code reads `consentOnPage` and never assumes. The three buttons and the "hidden" hold are only the fallback for a page that really has no fields. An Inactive no contact student comes off the flow by themselves like anyone else, and stays Inactive. IA-2 in ia-log.md was judged on the old fact.
 
-Base: YS 8e417855 (live, ysc-v237, LINK_REV 36, migration 0078), console master 722b8c51 (v2026.12.25.1, soaking). Branch feat/hub-round-2 in wt\hub-ys and wt\hub-con. LINK_REV 37 is ONE step, owned by lane C; YS ships first and tolerates rev 35 and 36 consoles.
+Base: YS 7ad9315d (live, ysc-v237, LINK_REV 36, migration 0078), console master 722b8c51 (v2026.12.25.1, soaking). Branch feat/hub-round-2 in wt\hub-ys and wt\hub-con. LINK_REV 37 is ONE step, owned by lane C; YS ships first and tolerates rev 35 and 36 consoles.
 
 ## Lane A (console, Opus): do not contact rules
 1. **Archived brother or sister (IA-1, option c).** `kinOf` (src/youth-gather.js) and 2b's `family-unread` (src/audit-plan.js, audit/server.js): an ARCHIVED sibling holds the parent text only on a known no: the console's saved form flags (consent-list.js), YS's contact state by Elvanto id (`/sync/consents`), or a refusing form of theirs on the all-time consent form list. A known no drops or holds the text exactly as a readable no does now. If any of those sources cannot be read, hold as today. A failed read (not archived), or a page with no consent fields, still holds. One rule for both callers.

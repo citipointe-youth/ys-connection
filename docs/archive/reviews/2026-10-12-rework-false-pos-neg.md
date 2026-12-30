@@ -1,6 +1,6 @@
 # October rework review: R3, false positives and negatives
 
-Reviewer: R3. Branch `feat/oct-rework` @ `720a0bc`, compared with `master`. This was a read-only review.
+Reviewer: R3. Branch `feat/oct-rework` @ `9a5a787`, compared with `master`. This was a read-only review.
 
 Scope:
 - Tests that pass while the behaviour is wrong.

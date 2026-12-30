@@ -7,7 +7,7 @@
 **Goal:** Ship only the step 0 deliverables of spec §9: shared JSON fixtures, `src/core/link-contract.ts`, one contract
 test per repo, and the fixture copy in 11.1. Both later orchestrators then build against these files.
 
-**Spec:** `docs/superpowers/specs/2026-10-11-elvanto-link-contract.md` (commit `f2aa69d`). Review context:
+**Spec:** `docs/superpowers/specs/2026-10-11-elvanto-link-contract.md` (commit `eca5a42`). Review context:
 `C:\Users\ThomasPC\src\link-run\spec-review.md` (its fixes are already in the spec).
 
 **Tech:** YS: TypeScript (CommonJS, strict, `noUncheckedIndexedAccess`), Zod 3, vitest. 11.1: plain Node CommonJS, no test
@@ -863,8 +863,8 @@ lane task and commit it there.
 
 - [ ] **YS green.** `cd /c/Users/ThomasPC/src/ys-connection && npx tsc --noEmit && npx vitest run`. Expected: green, and
   the file count is the A1 baseline + 1.
-- [ ] **YS scope.** `git diff --stat 052bcc8..HEAD -- supabase public src/api src/services src/repositories vercel.json`.
-  Expected: empty. `git diff --name-only 052bcc8..HEAD` lists only the spec, the draft SQL, this plan,
+- [ ] **YS scope.** `git diff --stat 80b2143..HEAD -- supabase public src/api src/services src/repositories vercel.json`.
+  Expected: empty. `git diff --name-only 80b2143..HEAD` lists only the spec, the draft SQL, this plan,
   `src/core/link-contract.ts`, `src/tests/link-contract.test.ts` and the 11 fixtures.
   `grep -n "LATEST_MIGRATION = '0015'" src/core/schema-version.ts` prints one line.
 - [ ] **Fixtures in sync.** `diff -r --strip-trailing-cr src/tests/fixtures/elvanto-link /c/Users/ThomasPC/src/wt-11.1-link/spike/fixtures/ys-link && echo SAME`.

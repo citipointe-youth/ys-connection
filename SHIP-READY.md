@@ -1,7 +1,7 @@
 # SHIP-READY: flows / consent hub / console move round (11 Dec 2026)
 
 Branch `fcm/round`. Ship: `bash scripts/ship.sh fcm/round` (run by the orchestrator under the round brief). SW `ysc-v214`. No migration (latest stays 0073), no `LINK_REV` bump (32), one new route `POST /link/flows/dismiss`.
-**Rollback:** Vercel Instant Rollback to the build of master `58da4294` (ysc-v212), then promote by hand (auto-promote stops after a rollback). Nothing to undo in the database.
+**Rollback:** Vercel Instant Rollback to the build of master `13b4b193` (ysc-v212), then promote by hand (auto-promote stops after a rollback). Nothing to undo in the database.
 Console half of the round: its own `SHIP-READY.md` (console repo). Ship YS first.
 
 ## What ships

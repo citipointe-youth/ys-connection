@@ -19,7 +19,7 @@
 - Read `docs/areas/spa-rules.md` before the first edit. You are the only builder in `public/index.html`. Run `node scripts/check-spa-syntax.js` after every edit of it.
 - No contractions inside single-quoted JS strings; `esc()` every piece of data; no bigger buttons; do not bump `ysc-vN` (the part 2 close step does).
 - Add any new helper to the end of `PIN_FNS` in `src/tests/helpers/extract-fn.ts`, so every test that loads a function which calls it gets it.
-- Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 199e07ea -- public/index.html`.
+- Approved pictures: `C:\dev\review-2026-12-22\proto\ys`. Prototype code, for looks and words only: `git -C C:\Users\ThomasPC\wt\ys-proto diff 32923ba8 -- public/index.html`.
 
 ## Review Focus
 

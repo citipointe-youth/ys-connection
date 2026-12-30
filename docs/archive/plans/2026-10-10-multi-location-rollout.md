@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript/Express (CommonJS, strict), postgres.js, vitest, vanilla-JS SPA (`public/index.html`), Vercel, Supabase, bash (Google Cloud Shell).
 
-**Spec:** `docs/superpowers/specs/2026-10-10-multi-location-rollout-design.md` (commit `0203c7b`). Executors read the spec section named in each task before starting it.
+**Spec:** `docs/superpowers/specs/2026-10-10-multi-location-rollout-design.md` (commit `e94e8bd`). Executors read the spec section named in each task before starting it.
 
 ## Global Constraints
 
@@ -1911,7 +1911,7 @@ Run against the current `docs/DEPLOYING.md` once to see it flag the old text (ex
 
 ### Task 8: Whole-branch review + local end-to-end (controller)
 
-- [ ] **Step 1:** `superpowers:requesting-code-review` on the diff since `0203c7b` (one reviewer, most capable model). Fix confirmed findings; re-run the gate; commit `fix: review findings for multi-location rollout`.
+- [ ] **Step 1:** `superpowers:requesting-code-review` on the diff since `e94e8bd` (one reviewer, most capable model). Fix confirmed findings; re-run the gate; commit `fix: review findings for multi-location rollout`.
 - [ ] **Step 2: Local runner against a throwaway database (required — the baseline path is the only prod-touching code with no other integration run).** Ask the owner for a session-pooler string of a **throwaway** Supabase project (never `ltcblcudlzlzfcyzlhpc`). Paste it explicitly: `$env:DATABASE_URL='<throwaway string>'; npm run migrate -- --force`. Confirm the printed `connecting to <host>` with the owner before trusting the result. Expected: `Database up to date — 15 of 15 changes applied (15 new).` Run again → `(0 new)`. Then the owner runs `drop table schema_migrations;` in that project's SQL editor; run again → `Baseline: marked 14 existing changes as applied.`, `Applied 0015_statement_timeout.sql`, `(1 new)`. Finish with `Remove-Item Env:DATABASE_URL`. Keep the project for Task 10 or let the owner delete it.
 - [ ] **Step 3: Spec coverage walk:** tick every bullet of spec §2–§7 against a commit. List anything not done in the hand-off message.
 

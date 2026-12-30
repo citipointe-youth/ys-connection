@@ -8,7 +8,7 @@
 
 **Tech Stack:** YS: TypeScript/Express, zod, vitest, one inline-script SPA (`public/index.html`), Supabase migration. Console (11.1): Node CommonJS, offline suite `spike/verify-*.js` run by `scripts/test.js`.
 
-**Spec:** `C:\Users\ThomasPC\wt\ys-handover\docs\superpowers\specs\2026-12-08-admin-handover-build.md` (commit acded8e4). Thomas's rulings: `C:\dev\e2e-review\admin-handover\BUILD-DESIGN.md`. Section numbers below ("spec 2.3") point into the spec; copy strings verbatim from it. Where the spec and this plan disagree on a name, this plan's "Shared interfaces" wins.
+**Spec:** `C:\Users\ThomasPC\wt\ys-handover\docs\superpowers\specs\2026-12-08-admin-handover-build.md` (commit b4fdf77b). Thomas's rulings: `C:\dev\e2e-review\admin-handover\BUILD-DESIGN.md`. Section numbers below ("spec 2.3") point into the spec; copy strings verbatim from it. Where the spec and this plan disagree on a name, this plan's "Shared interfaces" wins.
 
 ## Global Constraints
 
@@ -33,7 +33,7 @@ Not exercised by the spec's own tests; each is pinned in the task named.
 
 ## Lanes, worktrees, merge order
 
-Integration worktrees (exist): YS `C:\Users\ThomasPC\wt\ys-handover` (`feat/admin-handover`, base 28ff3d99; tip = the commit that adds this plan); console `C:\Users\ThomasPC\wt\console-handover` (`feat/admin-handover`, base local master `c6cb1ce6`).
+Integration worktrees (exist): YS `C:\Users\ThomasPC\wt\ys-handover` (`feat/admin-handover`, base e14e7999; tip = the commit that adds this plan); console `C:\Users\ThomasPC\wt\console-handover` (`feat/admin-handover`, base local master `c6cb1ce6`).
 
 | Lane | Scope | Worktree and branch (new, under `C:\Users\ThomasPC\wt\`) | Base |
 |---|---|---|---|

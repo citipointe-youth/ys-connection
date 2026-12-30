@@ -24,7 +24,7 @@ const ids = () => f._lkPickList(L.flows[0]).map((l: any) => l.id);
 
 describe('r30: the Assigned to picker follows the step\'s offered (rev 21)', () => {
   beforeEach(() => { L.fLeaders = LDRS; L.flows = [{ ...ROW }]; L.fs = null; f.PUSHED.length = 0; f.ASSIGNED.length = 0; });
-  it('rev 22 (replaces 9c5cf24): offered is the NEXT step list, so it no longer narrows the picker (the current step admins do: r31)', () => {
+  it('rev 22 (replaces 0739b03): offered is the NEXT step list, so it no longer narrows the picker (the current step admins do: r31)', () => {
     for (const o of [undefined, [], [P(71).toUpperCase()]]) { L.fSteps = steps(o); expect(ids()).toEqual(['L1', 'L2', 'L3']); }
   });
   it('_lkOffers: case-blind; unknown or empty = yes; known and no Elvanto person = no', () => {

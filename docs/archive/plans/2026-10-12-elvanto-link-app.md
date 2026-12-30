@@ -6,7 +6,7 @@ Spec (binding, reviewed): `docs/superpowers/specs/2026-10-12-elvanto-link-app-de
 + `src/core/link-contract.ts`. Decisions 1–19: `docs/superpowers/elvanto-link-progress.md` ("the ledger").
 Conventions: repo `CLAUDE.md`.
 
-Worktree `C:\Users\thoma\ysc-work\link`, branch `feat/elvanto-link-app`, starting at `834b8fd`.
+Worktree `C:\Users\thoma\ysc-work\link`, branch `feat/elvanto-link-app`, starting at `18387ca`.
 This plan is the "how". When the plan and the spec disagree, the spec wins: stop and tell the orchestrator.
 
 **This repo is public.** No tenant URL, real name, real id or token goes into code, tests, docs or commit messages.
@@ -143,7 +143,7 @@ Change:
 - Re-create the old draft path holding one line:
   `-- Moved to supabase/migrations/0017_elvanto_link.sql (2026-10-12).`
 - `LATEST_MIGRATION = '0017'`.
-- Byte check (judgement point): `git show 834b8fd:docs/superpowers/specs/2026-10-11-elvanto-link-0016.draft.sql`
+- Byte check (judgement point): `git show 18387ca:docs/superpowers/specs/2026-10-11-elvanto-link-0016.draft.sql`
   into the scratchpad, `diff` it with the new file: only the header lines and the appended tail may differ.
 - Do not touch `src/migrate/runner.ts` (the rework's F3 adds the runner-level guard there).
 
@@ -708,7 +708,7 @@ and sends solutions back to each device. So here we do **not** triage alone:
 ### Task V3 [Opus] — Final verification
 Verify: `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`
 1. The verify command passes; record the test count.
-2. Frozen files: `git diff --stat 834b8fd -- src/tests/fixtures/elvanto-link src/core/link-contract.ts` is empty, and
+2. Frozen files: `git diff --stat 18387ca -- src/tests/fixtures/elvanto-link src/core/link-contract.ts` is empty, and
    the manifest test passes.
 3. Route checklist: `grep -n "link|sync\|sync|link" vercel.json public/sw.js`; `/link` and `/sync` in `router.ts`;
    `CACHE` bumped vs `master`.

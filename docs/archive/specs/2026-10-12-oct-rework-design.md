@@ -1,7 +1,7 @@
 # October rework: Simple logins, Prayers off, Bus read-only cars (design)
 
 Date: 2026-10-12, revised the same day after the independent review
-(`2026-10-12-oct-rework-review.md`). Branch `feat/oct-rework`, based on master `f105c46`. This rework ships
+(`2026-10-12-oct-rework-review.md`). Branch `feat/oct-rework`, based on master `04a4603`. This rework ships
 **before** the Elvanto link work.
 
 Binding input: the operator decisions in `docs/superpowers/elvanto-link-progress.md` (link worktree), items 1–5

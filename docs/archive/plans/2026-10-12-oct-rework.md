@@ -4,7 +4,7 @@ Spec (binding, reviewed): `docs/superpowers/specs/2026-10-12-oct-rework-design.m
 "Review resolution" table. Operator decisions: `C:\Users\thoma\ysc-work\link\docs\superpowers\elvanto-link-progress.md`
 (items 1–5, 9, 10, 14, 15). Conventions: repo `CLAUDE.md`.
 
-Worktree `C:\Users\thoma\ysc-work\rework`, branch `feat/oct-rework`, based on master `f105c46`.
+Worktree `C:\Users\thoma\ysc-work\rework`, branch `feat/oct-rework`, based on master `04a4603`.
 This plan is the "how"; when the plan and the spec disagree, the spec wins. Tell the orchestrator.
 
 ---
@@ -505,7 +505,7 @@ buttons; `busRefresh()` fetches `/bus/run/cars` only when `BUS.tab === 'allcars'
 Change: per the spec's Part C "SPA" section. Remember the `?now=` query every `/bus` call carries.
 
 ### Task S2.4 [Sonnet] — Service worker cache bump (once)
-Files: `public/sw.js`. Read the current `CACHE` (`ysc-v89` at `f105c46`) and bump by one. `API_RE` does
+Files: `public/sw.js`. Read the current `CACHE` (`ysc-v89` at `04a4603`) and bump by one. `API_RE` does
 not change. No test; run the verify command.
 
 ---
@@ -538,7 +538,7 @@ accepted findings, TDD, and commits with explicit paths. Re-run the verify comma
 ## Lane V — Final verification and docs (last)
 
 ### Task V1 [Opus] — Final verification
-1. `git status` shows only intended files; `git diff f105c46 --stat` lists only files named in this plan.
+1. `git status` shows only intended files; `git diff 04a4603 --stat` lists only files named in this plan.
 2. The verify command passes; record the test count.
 3. `grep -n "0016_" supabase/migrations` shows exactly one file; `LATEST_MIGRATION === '0016'`.
 4. `grep -nE "prefers-color-scheme" public/index.html` adds nothing new.

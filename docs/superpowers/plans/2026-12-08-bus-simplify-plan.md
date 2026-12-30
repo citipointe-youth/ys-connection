@@ -38,7 +38,7 @@ Inputs the spec implies but its tests do not name; each is pinned in the task sh
 
 | Lane | Scope | Worktree / branch | Base | Tasks |
 |---|---|---|---|---|
-| 0 (shared, first) | S1-S5: `bus:lift` + `checkin` role, guard, carry-over, `/bus/lift` POST and GET, address-confirm sheet | `C:\Users\ThomasPC\wt\ys-bus`, `feat/bus-simplify` (the integration branch) | current tip (spec commit `9dd495de`; this plan travels with it) | L0-1 to L0-6 |
+| 0 (shared, first) | S1-S5: `bus:lift` + `checkin` role, guard, carry-over, `/bus/lift` POST and GET, address-confirm sheet | `C:\Users\ThomasPC\wt\ys-bus`, `feat/bus-simplify` (the integration branch) | current tip (spec commit `d12ac507`; this plan travels with it) | L0-1 to L0-6 |
 | A | Bus SPA + server (design 5-7) + Retired collapse (design 10) | `C:\Users\ThomasPC\wt\ys-bus-a`, `bus/lane-a` | Lane 0 commit | A-1 to A-26 |
 | B | check-in account (design 11) | `C:\Users\ThomasPC\wt\ys-bus-b`, `bus/lane-b` | Lane 0 commit | B-1 to B-15 |
 | Final | SW bump, docs, gates | integration worktree | after A then B merged | F-1, F-2 |
@@ -489,7 +489,7 @@ Only the Send path (`run`, `Schema.host` line ~85) reads `host`; the early recor
 ### Task F-1: service worker bump (COMP-3)
 
 **Files:** Modify `public/sw.js:1` (no new test; `ship.sh` and CI enforce the bump).
-- [ ] **Red** `grep -rn "ysc-v204" public CLAUDE.md docs/areas src/tests` shows every place to update (fix any test that pins the old value). **Green** `const CACHE = 'ysc-v205'`. **Verify** `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`, and confirm nothing outside scope moved: `git diff --stat <spec commit 9dd495de>..HEAD -- supabase src/core/schema-version.ts src/core/link-contract.ts vercel.json` prints nothing (no migration, `LATEST_MIGRATION` still `'0070'`, no `LINK_REV`, no `vercel.json`), and `grep -n "ysc-v20" public/sw.js` shows only `ysc-v205`. **Commit** `chore(sw): ysc-v205`.
+- [ ] **Red** `grep -rn "ysc-v204" public CLAUDE.md docs/areas src/tests` shows every place to update (fix any test that pins the old value). **Green** `const CACHE = 'ysc-v205'`. **Verify** `npx tsc --noEmit && npx vitest run && node scripts/check-spa-syntax.js`, and confirm nothing outside scope moved: `git diff --stat <spec commit d12ac507>..HEAD -- supabase src/core/schema-version.ts src/core/link-contract.ts vercel.json` prints nothing (no migration, `LATEST_MIGRATION` still `'0070'`, no `LINK_REV`, no `vercel.json`), and `grep -n "ysc-v20" public/sw.js` shows only `ysc-v205`. **Commit** `chore(sw): ysc-v205`.
 
 ### Task F-2: docs, committed before ship (COMP-5)
 

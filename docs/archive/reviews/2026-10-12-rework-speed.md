@@ -1,6 +1,6 @@
 # October rework review: R7, speed and end-user feel
 
-Reviewer R7. Branch `feat/oct-rework` at `720a0bc`, compared with `master...feat/oct-rework`. This was a read-only review.
+Reviewer R7. Branch `feat/oct-rework` at `9a5a787`, compared with `master...feat/oct-rework`. This was a read-only review.
 I ran `npx vitest run src/tests/spa-oct-simple-logins.test.ts src/tests/bus.cars.test.ts`: 38 tests passed.
 
 Counts: **Critical 0 · Important 3 · Minor 7**

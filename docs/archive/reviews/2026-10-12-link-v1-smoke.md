@@ -1,6 +1,6 @@
 # Elvanto link V1 smoke test (2026-10-12)
 
-Plan Task V1, run against branch `feat/elvanto-link-app` at `5a4d222`. Nothing touched prod.
+Plan Task V1, run against branch `feat/elvanto-link-app` at `07562e9`. Nothing touched prod.
 
 ## Setup
 

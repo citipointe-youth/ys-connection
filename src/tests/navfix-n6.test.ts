@@ -90,13 +90,13 @@ const dbRow = (n: NewOutboxRow) => ({ id: n.id, type: n.type, payload: n.payload
   sent_log_key: null, report_id: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), steps: null, stop: null });
 const newRow = (o: Partial<NewOutboxRow> = {}): NewOutboxRow => ({ id: nid(), type: 'checkIn', payload: { personId: u(1) }, note: null,
   dedupeKey: 'k', serviceDate: DATE, studentId: null, personId: null, createdBy: ADMIN_ID, leaderId: null, leaderName: 'x', ...o });
-/** The insert statement exactly as at ad0ce91 (template strings, LF). */
+/** The insert statement exactly as at 0a728da (template strings, LF). */
 const INSERT_AD0CE91 = ['\n        insert into link_outbox (id, type, payload, note, dedupe_key, service_date, student_id, person_id, created_by,\n                                 leader_id, leader_name)\n        values (', ', ', ', ', ', ', ', ', ',\n                ', ', ', ', ', ', ', ', ', ', ', ')\n        on conflict (id) do nothing\n        returning *'];
 
 // ---------------------------------------------------------------- S-4 / D5
 
 describe('S-4 / D5: insertAction supersede (intakeAnswer is one atomic server operation)', () => {
-  it('without supersede: one statement, byte-identical to ad0ce91, no transaction', async () => {
+  it('without supersede: one statement, byte-identical to 0a728da, no transaction', async () => {
     const n = newRow();
     const g = fakeSql(dbRow(n));
     await new SupabaseLinkRepository(g.tag).insertAction(n);

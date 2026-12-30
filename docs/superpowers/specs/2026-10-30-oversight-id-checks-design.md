@@ -1,6 +1,6 @@
 # Oversight role + ID Checks: design
 
-Date: 2026-10-30. Branch `feature/oversight-id-checks`, based on live `eb41ada` (ysc-v160, `LINK_REV` 21, latest migration `0051`).
+Date: 2026-10-30. Branch `feature/oversight-id-checks`, based on live `be6dabe` (ysc-v160, `LINK_REV` 21, latest migration `0051`).
 Status: design approved by the operator (decisions A-M below; I-M are rulings of 2026-10-30). Next step: an implementation plan (superpowers:writing-plans).
 
 Labels used below: **Operator's decision** (fixed, do not re-open), **Orchestrator's call** and **Builder's call**

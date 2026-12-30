@@ -7,7 +7,7 @@ import { buildRoutes } from '../api/http/router';
 import { addDays } from '../services/bus-logic';
 import { generateId } from '../utils/id';
 
-// Every /bus route the v204 router had (git 28d7a6dd). None may be removed or renamed.
+// Every /bus route the v204 router had (git ed15a2d2). None may be removed or renamed.
 const V204_ROUTES = ['POST /bus/google-check', 'GET /bus/run', 'GET /bus/run/cars', 'GET /bus/run/version', 'PATCH /bus/run/pool', 'POST /bus/run/own-car',
   'DELETE /bus/run/own-car', 'POST /bus/run/my-car/stops', 'POST /bus/run/my-car/optimise', 'DELETE /bus/past-riders', 'PATCH /bus/run/vehicles/:id',
   'GET /bus/search', 'GET /bus/my-car', 'GET /bus/my-logs', 'POST /bus/my-car/log', 'GET /bus/lift', 'POST /bus/lift', 'POST /bus/riders', 'PATCH /bus/riders/:id',

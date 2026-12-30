@@ -26,7 +26,7 @@ queries per night; Past hides unassigned riders and shows empty nights; no expor
   index on run_id+student_id / guest_id) with the new address instead of inserting.
 - `linkOne` (guest→student) sets `wasGuest=true` on the rows it re-points.
 - `leaderSnap` written on every save of a run vehicle's `leaderIds`. Past views use it, falling back to live names.
-- `ctxOf` already rejects a `?now=` >36 h from the server clock (commit dcd4422).
+- `ctxOf` already rejects a `?now=` >36 h from the server clock (commit 06ebdfc).
 
 ## API
 `GET /bus/history?from=YYYY-MM-DD` — gate `bus:coordinate` (coordinators via `as=`, quad/director/admin).

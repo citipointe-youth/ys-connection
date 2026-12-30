@@ -1,6 +1,6 @@
 # Elvanto link (app side): six-hat review (RV1)
 
-Date: 2026-10-12. Branch `feat/elvanto-link-app` at `905d62e` (diff `origin/master...HEAD`). Read-only review.
+Date: 2026-10-12. Branch `feat/elvanto-link-app` at `bbe45e9` (diff `origin/master...HEAD`). Read-only review.
 Read: the app spec (incl. §17), the frozen contract, the plan (Lane RV), the ledger (1–23), the V1 smoke results,
 `CLAUDE.md`, and the code (`link.service.ts`, `sync.service.ts`, `link-rules.ts`, controllers, `express-adapter.ts`,
 the SPA `LINK MODULE` block and its hooks). Ran `npx tsc --noEmit` (clean) and

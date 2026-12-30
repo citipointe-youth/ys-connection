@@ -1,6 +1,6 @@
 # Elvanto link (app side): edge-case review (RV4)
 
-Reviewer RV4, 2026-10-12. Read-only. Branch `feat/elvanto-link-app` at `905d62e` (diff `origin/master...HEAD`).
+Reviewer RV4, 2026-10-12. Read-only. Branch `feat/elvanto-link-app` at `bbe45e9` (diff `origin/master...HEAD`).
 Inputs: the app spec (incl. §17), the frozen contract and fixtures, the plan (Lane RV row RV4), the ledger (decisions 1–23),
 the V1 smoke results and the repo CLAUDE.md. Every claim below comes from the code. Where I am not sure, the finding says **Plausible**.
 No tests or servers were run. Static reading only.
