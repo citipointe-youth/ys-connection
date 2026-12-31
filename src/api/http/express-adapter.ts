@@ -5,6 +5,7 @@ import { isProductionEnv } from '../../config/is-production';
 import { RawResponse, type Route, type HttpRequest } from './types';
 import type { AuthService } from '../../services/auth.service';
 import { isDoor } from '../../services/access-control';
+import { phoneCookieHeader, readPhoneCookie } from './phone-cookie';
 import { bearerOf, resolveContext } from '../middleware/auth.middleware';
 import { errorResponse } from '../middleware/error.middleware';
 import { categoryForCode, type ErrorLogService } from '../../services/error-log.service';
@@ -87,12 +88,11 @@ function checkBearer(header: string | undefined, token: string): void {
  * and every writer records "<name> (check-in login)" instead of the shared account's name. Same rules as a new account's
  * display name (1-60 chars, no hidden or markup characters). Missing on a write, undecodable (URIError) or invalid is a
  * 400 "Enter your name", never a 500. Other roles never call this, so for them the header is ignored.
- * `POST /auth/logout` is exempt from "missing": signing out from the name step must work.
  */
-function withDoorName(ctx: NonNullable<HttpRequest['ctx']>, header: string | string[] | undefined, route: { method: string; path: string }): NonNullable<HttpRequest['ctx']> {
+function withDoorName(ctx: NonNullable<HttpRequest['ctx']>, header: string | string[] | undefined, route: { method: string }): NonNullable<HttpRequest['ctx']> {
   const need = new BadRequestError('Enter your name');
   if (header === undefined) {
-    if (route.method === 'GET' || route.path === '/auth/logout') return ctx;
+    if (route.method === 'GET') return ctx;
     throw need;
   }
   let name: string;
@@ -202,12 +202,17 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           }
         }
 
+        const isAuth = route.path.startsWith('/auth/');
+        // After a timeout the reply is already out: a late handler must not touch its headers.
+        const setPhone = (value: string, maxAgeSec: number) => { if (!res.headersSent) res.setHeader('Set-Cookie', phoneCookieHeader(value, maxAgeSec)); };
         const httpReq: HttpRequest = {
           ctx,
           params: req.params as Record<string, string>,
           query: req.query as Record<string, string | undefined>,
           body: req.body,
-          ...(route.auth ? { token: bearerOf(req.headers['authorization']) } : {}),
+          ...(route.auth || isAuth ? { token: bearerOf(req.headers['authorization']) } : {}),
+          ...(isAuth && /^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')
+            ? { phone: { cookie: readPhoneCookie(req.headers.cookie), set: (p) => setPhone(p.value, p.maxAgeSec), clear: () => setPhone('', 0) } } : {}),
           origin: `${req.protocol}://${req.get('x-forwarded-host') ?? req.get('host') ?? ''}`,
         };
 

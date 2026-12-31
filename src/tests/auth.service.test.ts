@@ -110,17 +110,15 @@ describe('AuthService.login — login history tracking', () => {
 
   it('still succeeds if recording the login history throws (fail-open)', async () => {
     const { users, auth } = await seedUser(false);
-    const originalSave = users.save.bind(users);
-    let saveCalls = 0;
-    users.save = (async (_u: User) => {
-      saveCalls++;
+    let calls = 0;
+    users.recordSignIn = async () => {
+      calls++;
       throw new Error('simulated DB write failure');
-    }) as typeof users.save;
+    };
     const result = await auth.login({ email: 'oversight', password: 'correcthorse1' });
     expect(result.token).toBeTruthy();
     expect(result.user.id).toBe('u-1');
-    expect(saveCalls).toBe(1);
-    users.save = originalSave;
+    expect(calls).toBe(1);
   });
 });
 

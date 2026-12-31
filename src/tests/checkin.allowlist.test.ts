@@ -11,12 +11,12 @@ import { buildContainer } from '../container';
 import { buildRoutes } from '../api/http/router';
 
 const FLAGGED = [
-  'GET /auth/me', 'POST /auth/logout', 'GET /link/checkin', 'GET /link/status', 'POST /link/batch', 'GET /link/actions',
+  'GET /auth/me', 'GET /link/checkin', 'GET /link/status', 'POST /link/batch', 'GET /link/actions',
   'POST /intake/new-youth', 'POST /intake/new-people', 'GET /intake/new-people', 'DELETE /intake/new-people/:id',
   'GET /bus/lift', 'POST /bus/lift', 'GET /bus/places/autocomplete', 'GET /bus/places/details',
 ];
 // auth: false routes: not in the loop (no session to fence).
-const OPEN = ['POST /auth/login', 'GET /setup/status', 'POST /setup/admin', 'GET /settings', 'GET /manifest.json'];
+const OPEN = ['POST /auth/login', 'POST /auth/renew', 'POST /auth/logout', 'GET /setup/status', 'POST /setup/admin', 'GET /settings', 'GET /manifest.json'];
 
 const door = { id: 'u-door', role: 'checkin', displayName: 'Door', grade: null, quad: null } as unknown as Actor;
 const spy = vi.fn(async () => ({ ok: true }));

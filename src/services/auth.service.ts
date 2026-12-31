@@ -1,13 +1,15 @@
 import { isProductionEnv } from '../config/is-production';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { verifyPassword } from '../utils/crypto';
-import type { IQuadPinRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
+import { generateId } from '../utils/id';
+import type { IQuadPinRepository, IRememberedPhoneRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import type { Actor, User, SafeUser } from '../core/entities/user';
 import { MAX_LOGIN_HISTORY, MAX_LOGIN_DEVICES, LOGIN_DEVICE_KEEP_MS } from '../core/entities/user';
 import type { LoginDevice } from '../core/entities/user';
+import { PHONE_COOKIE, phoneEndsAt, type RememberedPhone } from '../core/entities/remembered-phone';
 import { USER_ROLES, type Grade, type Quad } from '../core/types/enums';
 import { AppError, UnauthorizedError, SetupIncompleteError } from '../core/errors/app-error';
-import { LoginInputSchema } from '../core/validation/auth.schema';
+import { LoginInputSchema, type LoginInput } from '../core/validation/auth.schema';
 import { isDoor, quadGenderOf } from './access-control';
 import { addDays, brisbaneHHMM, brisbaneToday, instantOf, weekdayOf } from './link-rules';
 import type { ISettingsRepository } from '../repositories/interfaces/entity-repositories';
@@ -59,10 +61,12 @@ export function passwordFingerprint(hash: string | undefined | null): string {
   return hash ? createHash('sha256').update(hash).digest('hex').slice(0, 16) : '';
 }
 
-type Session = { userId: string; expiresAt: number; actor?: Actor; pw?: string; pin?: string };
+const sha256 = (s: string) => createHash('sha256').update(s).digest();
 
-function signSession(actor: Actor, expiresAt: number, pw: string): string {
-  return sign({ userId: actor.id, expiresAt, actor, pw });
+type Session = { userId: string; expiresAt: number; actor?: Actor; pw?: string; pin?: string; phone?: string };
+
+function signSession(actor: Actor, expiresAt: number, pw: string, phone?: string): string {
+  return sign({ userId: actor.id, expiresAt, actor, pw, ...(phone ? { phone } : {}) });
 }
 function sign(session: Session): string {
   const payload = Buffer.from(JSON.stringify(session)).toString('base64url');
@@ -115,15 +119,24 @@ export function toSafeUser(user: User): SafeUser {
   return safe as SafeUser;
 }
 
+/** The remembered phone's cookie (0080). `value` holds the secret: it goes in the Set-Cookie header and nowhere else. */
+export type PhoneCookie = { value: string; maxAgeSec: number };
+export type SignedIn = { token: string; user: SafeUser; phone: PhoneCookie | null };
+type Says = Partial<Omit<LoginInput, 'email' | 'password'>>;
+const SaysSchema = LoginInputSchema.omit({ email: true, password: true });
+
 export interface AuthService {
-  login(input: unknown): Promise<{ token: string; user: SafeUser }>;
+  /** `oldCookie`: the phone this browser had is ended, whichever login it was. The door login gets no phone. */
+  login(input: unknown, oldCookie?: string): Promise<SignedIn>;
+  /** Swaps the phone's cookie for a new token. Refused = UnauthorizedError; a storage error is thrown as it is. `says`: what the phone says about itself, as at sign-in. */
+  renew(cookie: string | undefined, says?: unknown): Promise<SignedIn>;
   resolveToken(token: string): Promise<Actor | null>;
-  logout(token: string): Promise<void>;
-  // Mint a fresh session token from the user's CURRENT DB state. Needed after
-  // a password change: the old token's pw fingerprint no longer matches (F5,
-  // review 2026-10-16; resolveToken now re-reads the account, so other claims
-  // such as mustChangePassword follow the DB anyway). Returns null if the user no
-  // longer exists/is inactive. `actorOverrides` layers additional fields onto
+  /** Ends the phone of the cookie, else the one the token names (its signature counts, not its end). */
+  logout(cookie: string | undefined, token: string | undefined): Promise<void>;
+  /** After the caller changed their own password: a new token, and this phone (not the login's others) stays signed in. */
+  afterPasswordChange(token: string): Promise<string | null>;
+  // Mint a session token from the user's CURRENT DB state, for admin Preview and first setup: it names no remembered
+  // phone, so it is never renewed. Returns null if the user no longer exists/is inactive. `actorOverrides` layers additional fields onto
   // the freshly-derived actor before signing (used by the admin account-
   // preview feature to force mustChangePassword:false on a minted token
   // without touching the target account's real DB state). `ttlMs` overrides
@@ -169,7 +182,8 @@ const CHECKIN_CLOSED = () => new AppError('CHECKIN_CLOSED', 'Check-in opens on y
 
 export function makeAuthService(users: IUserRepository,
   opts: { userTtlMs?: number; now?: () => number; settings?: Pick<ISettingsRepository, 'getSettings'>;
-    pins?: Pick<IQuadPinRepository, 'find'> } = {}): AuthService {
+    pins?: Pick<IQuadPinRepository, 'find'>; phones?: IRememberedPhoneRepository } = {}): AuthService {
+  const phones = opts.phones;
   const now = opts.now ?? Date.now; // tests drive the clock; production is Date.now
   // F5 (review 2026-10-16): tokens stay stateless, but each request re-reads the account through a small per-instance
   // cache, so a deactivation, demotion or password reset bites within USER_TTL instead of when the token ends.
@@ -182,6 +196,38 @@ export function makeAuthService(users: IUserRepository,
     recent.set(id, { user, at: now() });
     return user;
   }
+  // 0080: a removed phone ends its tokens within USER_TTL, the same way.
+  const seen = new Map<string, { here: boolean; at: number }>();
+  async function phoneHere(id: string): Promise<boolean> {
+    const hit = seen.get(id);
+    if (hit && now() - hit.at < USER_TTL) return hit.here;
+    const here = !!(await phones?.find(id));
+    seen.set(id, { here, at: now() });
+    return here;
+  }
+  /** The phone of a cookie, only when its secret is right. */
+  async function ownPhone(cookie: string | undefined): Promise<RememberedPhone | null> {
+    const m = PHONE_COOKIE.exec(cookie ?? '');
+    const p = m && (await phones?.find(m[1]!));
+    return p && timingSafeEqual(sha256(m[2]!), Buffer.from(p.secretHash, 'hex')) ? p : null;
+  }
+  async function endPhone(id: string): Promise<void> {
+    await phones?.remove(id);
+    seen.delete(id);
+  }
+  const cookieFor = (value: string, p: RememberedPhone): PhoneCookie => ({ value, maxAgeSec: Math.floor((phoneEndsAt(p) - now()) / 1000) });
+  // Login activity (ported from the Youth Camp Platform, 2026-09-20): a short per-account history so the admin can see who
+  // hasn't used the app yet. Fail-open: a write failure never blocks a sign-in or a renewal.
+  async function recordUse(user: User, { deviceId, deviceLabel, iam, iamOf, notif, home }: Says): Promise<void> {
+    try {
+      const nowIso = new Date(now()).toISOString();
+      const history = [nowIso, ...(user.loginHistory ?? [])].slice(0, MAX_LOGIN_HISTORY);
+      // A pick made under another login is cleared by the phone on this sign-in (_iamNewLogin), so it counts as nobody.
+      const said = { ...(iam !== undefined ? { iam: iamOf && iamOf !== user.id ? null : iam } : {}),
+        ...(notif ? { notif } : {}), ...(home !== undefined ? { home } : {}) };
+      await users.recordSignIn(user.id, history, deviceId ? recordDevice(user.loginDevices, deviceId, deviceLabel ?? '', nowIso, said) : user.loginDevices ?? []);
+    } catch { /* never let a tracking failure block a sign-in */ }
+  }
   // Y15: a normal session lasts 12 h, or to the next local midnight on the service day if that is later. Unreadable settings = 12 h.
   async function sessionEnd(): Promise<number> {
     const at = now(), plain = at + TOKEN_TTL_MS;
@@ -193,12 +239,12 @@ export function makeAuthService(users: IUserRepository,
     } catch { return plain; }
   }
   return {
-    async login(input: unknown) {
+    async login(input: unknown, oldCookie?: string) {
       secretOrThrow();
       const parsed = LoginInputSchema.safeParse(input);
       if (!parsed.success) throw new UnauthorizedError(LOGIN_ERROR);
 
-      const { email, password, deviceId, deviceLabel, iam, iamOf, notif, home } = parsed.data;
+      const { email, password, ...says } = parsed.data;
       const user = await users.findByEmail(email);
       if (!usable(user) || !user.passwordHash) throw new UnauthorizedError(LOGIN_ERROR);
 
@@ -206,7 +252,7 @@ export function makeAuthService(users: IUserRepository,
       if (!valid) throw new UnauthorizedError(LOGIN_ERROR);
       let expiresAt = await sessionEnd(); // before the re-read below, so the settings read never sits between it and the save
       // Re-read after the slow bcrypt check: a retire (Simple logins on, role off, lock) that
-      // landed meanwhile must win. The full-row saves below would otherwise write 'active' back.
+      // landed meanwhile must win.
       const fresh = await users.findById(user.id);
       if (!usable(fresh)) throw new UnauthorizedError(LOGIN_ERROR);
       // F5: a sign-in just read the row, so this instance's cache must not answer the new token with an older
@@ -222,25 +268,24 @@ export function makeAuthService(users: IUserRepository,
         expiresAt = win.expiresAt;
       }
 
-      // Login activity tracking (ported from the Youth Camp Platform, 2026-09-20): a short
-      // per-account history so the admin can see who hasn't logged in yet. Fail-open — a
-      // write failure here must never block or fail an otherwise-successful login. Uses the
-      // ordinary read-modify-write save() every other account mutation in this file already
-      // uses, not a dedicated atomic method.
-      try {
-        const nowIso = new Date().toISOString();
-        const history = [nowIso, ...(fresh.loginHistory ?? [])].slice(0, MAX_LOGIN_HISTORY);
-        // A pick made under another login is cleared by the phone on this sign-in (_iamNewLogin), so it counts as nobody.
-        const said = { ...(iam !== undefined ? { iam: iamOf && iamOf !== fresh.id ? null : iam } : {}),
-          ...(notif ? { notif } : {}), ...(home !== undefined ? { home } : {}) };
-        const devices = deviceId ? recordDevice(fresh.loginDevices, deviceId, deviceLabel ?? '', nowIso, said) : fresh.loginDevices;
-        await users.save({ ...fresh, loginHistory: history, loginDevices: devices });
-      } catch {
-        // Never let a tracking failure block a successful login.
-      }
+      // 0080: one browser keeps one phone, so the old one goes. On the door tablet it must be gone, or the tablet would fall
+      // back into that login at midnight: a failure there fails the sign-in.
+      const endOld = async () => { const old = await ownPhone(oldCookie); if (old) await endPhone(old.id); };
+      if (isDoor(fresh)) await endOld();
+      else await endOld().catch(() => {});
+      await recordUse(fresh, says);
 
-      const token = signSession(toActor(fresh), expiresAt, passwordFingerprint(fresh.passwordHash));
-      return { token, user: toSafeUser(fresh) };
+      const pw = passwordFingerprint(fresh.passwordHash);
+      const at = new Date(now()).toISOString(), secret = randomBytes(32).toString('base64url');
+      let phone: RememberedPhone | null = null;
+      if (phones && !isDoor(fresh)) {
+        await phones.removeEnded(fresh.id, now()).catch(() => {});
+        phone = { id: generateId(), userId: fresh.id, secretHash: sha256(secret).toString('hex'), pw,
+          deviceId: says.deviceId ?? null, label: says.deviceLabel ?? '', createdAt: at, lastUsedAt: at };
+        try { await phones.add(phone); } catch { phone = null; } // signed in all the same, until the token ends
+      }
+      return { token: signSession(toActor(fresh), expiresAt, pw, phone?.id), user: toSafeUser(fresh),
+        phone: phone && cookieFor(`${phone.id}.${secret}`, phone) };
     },
 
     async resolveToken(token: string) {
@@ -254,6 +299,9 @@ export function makeAuthService(users: IUserRepository,
       if (session.pw && session.pw !== passwordFingerprint(user.passwordHash)) return null; // password reset since issue
       // Tokens from before this deploy carry no pw: honoured until their 12 h expiry.
       const actor = toActor(user);
+      // 0080: signed out here, or removed by the admin. The 30 and 90 days stop renewal only, so nobody is cut off mid-evening.
+      if (session.phone && !(await phoneHere(session.phone))) return null;
+      if (session.phone) actor.phoneId = session.phone;
       // Quad leader PIN: read each time (only /id-checks calls carry the claim), so a changed, reset or cleared PIN closes at once
       // and leaves the plain shared session.
       const pin = user.role === 'quad' && session.pin ? await opts.pins?.find(user.id) : null;
@@ -262,9 +310,41 @@ export function makeAuthService(users: IUserRepository,
       return { ...actor, mustChangePassword: !!actor.mustChangePassword && (session.actor?.mustChangePassword ?? true) };
     },
 
-    async logout(_token: string) {
-      // Stateless tokens: logout is client-side (discard the token). To sign a shared login out everywhere,
-      // change its password (F5: the token's pw fingerprint then stops matching on every device).
+    async renew(cookie: string | undefined, says?: unknown) {
+      secretOrThrow();
+      const refused = () => new UnauthorizedError('Please sign in again.');
+      const phone = await ownPhone(cookie);
+      if (!phone) throw refused();
+      // Read fresh, never from the 60 s cache: another instance may just have changed the password or the status.
+      const user = await users.findById(phone.userId);
+      recent.delete(phone.userId);
+      if (phoneEndsAt(phone) <= now() || !usable(user) || isDoor(user) || phone.pw !== passwordFingerprint(user.passwordHash)) {
+        await endPhone(phone.id);
+        throw refused();
+      }
+      const expiresAt = await sessionEnd();
+      const lastUsedAt = new Date(now()).toISOString();
+      if (!(await phones!.touch(phone.id, lastUsedAt))) throw refused(); // removed meanwhile
+      const said = SaysSchema.safeParse(says);
+      // The device the phone signed in with: the browser may have lost its own id since. Nothing (or nonsense) said = the device row stays as it is.
+      await recordUse(user, said.success && said.data.deviceId ? { ...said.data, deviceId: phone.deviceId ?? said.data.deviceId } : {});
+      return { token: signSession(toActor(user), expiresAt, phone.pw, phone.id), user: toSafeUser(user), phone: cookieFor(cookie!, { ...phone, lastUsedAt }) };
+    },
+
+    async logout(cookie: string | undefined, token: string | undefined) {
+      const id = (await ownPhone(cookie))?.id ?? parseSession(token ?? '')?.phone;
+      if (id) await endPhone(id);
+    },
+
+    async afterPasswordChange(token: string) {
+      const session = parseSession(token);
+      const user = session && (await users.findById(session.userId));
+      if (!session || !usable(user)) return null;
+      recent.delete(user.id); // F5: as in login
+      const pw = passwordFingerprint(user.passwordHash);
+      // The password is already changed, so a failure here must not fail the call: this phone then asks for the password at its next renewal.
+      if (session.phone) await phones?.setPw(session.phone, pw).catch(() => {});
+      return signSession(toActor(user), await sessionEnd(), pw, session.phone);
     },
 
     async issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number) {

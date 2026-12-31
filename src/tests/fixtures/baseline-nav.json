@@ -853,6 +853,7 @@
   "POST /audits/sources/:source",
   "POST /auth/login",
   "POST /auth/logout",
+  "POST /auth/renew",
   "POST /bus/analysis/extra-cars",
   "POST /bus/consent-form",
   "POST /bus/consent/check",

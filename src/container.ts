@@ -322,7 +322,7 @@ export async function buildContainer(): Promise<Container> {
   ]);
 
   // ----- Services -----
-  const auth = makeAuthService(users, { settings, pins: quadPins });
+  const auth = makeAuthService(users, { settings, pins: quadPins, phones });
   const dnc = makeDnc({ link, intake: intakeRepo, students, settings, // L5 (S7): a matched new person reads waiting until a mark
     newPeople: { waitingStudentIds: async () => new Set(await newPeopleRepo.matchedStudentIds()) } }); // R1/L2: one shared contact-state cache for every student read
   // End of night: newPeople is built below; read at call time (same late binding as afterImport).
@@ -353,9 +353,9 @@ export async function buildContainer(): Promise<Container> {
   const importService = makeImportService(students, serviceSessions, serviceAttendance, imports, settings, lifegroups, lifegroupWeeks, lifegroupAttendance, leaders, useSupabase ? sql : null,
     (kind) => afterImport(kind),
     async () => groupIdsByName(await link.groups()), lifegroupLeaderAttendance);
-  const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off());
+  const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off(), phones);
   const account = makeAccountService(users, settings, notices, { leaders, students, connections }, quadPins,
-    async (uid) => { await idChecks.setTicks(uid, (await idChecks.ticks()).filter((t) => t.userId === uid).map((t) => t.leaderId), false); });
+    async (uid) => { await idChecks.setTicks(uid, (await idChecks.ticks()).filter((t) => t.userId === uid).map((t) => t.leaderId), false); }, phones);
   const admin = makeAdminService(
     students, leaders, connections,
     serviceSessions, serviceAttendance,

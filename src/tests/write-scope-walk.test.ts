@@ -54,7 +54,6 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
     payload: { rowId: i.flowRow, flowId: FLOW, stepId: STEP, personId: i.flowPerson, notePrivate: false } }] } }),
   'POST /link/flows/assign': (i) => ({ path: '/link/flows/assign', body: { flowId: FLOW, personId: i.flowPerson, leaderId: i.leader } }),
   'POST /link/flows/dismiss': (i) => ({ path: '/link/flows/dismiss', body: { id: i.refusedAct } }), // C11: a real refused Complete (senior girl out of scope, junior guy in)
-  'POST /auth/logout': at('/auth/logout'),
   // ----- role -----
   'POST /bus/google-check': at('/bus/google-check'), 'PATCH /settings': at('/settings'), 'POST /settings/elvanto-check': at('/settings/elvanto-check'),
   'POST /students/off-roster/graduate': at('/students/off-roster/graduate'), 'POST /students/:id/ungraduate': (i) => ({ path: `/students/${i.student}/ungraduate` }),
@@ -208,7 +207,7 @@ describe('T13 write walk', () => {
 
   /** VAPID is unset in tests: push subscribe answers its own 503 PUSH_OFF-style refusal. */
   const fiveXX = (r: Route, res: { status: number }) => res.status >= 500 && !(key(r) === 'POST /notices/push' && res.status === 503);
-  const writes = () => routes.filter((r) => r.auth === true && r.method !== 'GET' && key(r) !== 'POST /auth/logout');
+  const writes = () => routes.filter((r) => r.auth === true && r.method !== 'GET');
 
   it('M4: every write route has a WALK row, and every WALK row is a route', () => {
     const keys = routes.filter((r) => r.auth === true && r.method !== 'GET').map(key).sort();
@@ -349,7 +348,7 @@ describe('T13 write walk', () => {
     expect(JSON.stringify(await c.repos.students.findById(jr.student))).toBe(before);
   });
 
-  it('S3: logout is a service route and works for every login', async () => {
+  it('S3: logout works for every login', async () => {
     for (const who of ALL) expect((await call('POST', '/auth/logout', who)).status, who).toBeLessThan(300);
   });
 });

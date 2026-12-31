@@ -94,4 +94,6 @@ export interface Actor {
   pinOpen?: boolean;
   /** With pinOpen: the quad leader name the admin set (0077). The author of new Leaders Discipleship entries. */
   pinName?: string | null;
+  /** The remembered phone (0080) this session belongs to. Set only by auth.resolveToken. */
+  phoneId?: string;
 }

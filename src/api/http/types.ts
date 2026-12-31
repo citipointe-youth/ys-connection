@@ -1,4 +1,5 @@
 import type { Actor } from '../../core/entities/user';
+import type { PhoneCookie } from '../../services/auth.service';
 
 export interface HttpRequest {
   ctx: Actor | null;
@@ -7,8 +8,10 @@ export interface HttpRequest {
   body: unknown;
   /** Request origin (scheme://host), from X-Forwarded-Host when present. */
   origin?: string;
-  /** The bearer token of a session route: only the quad leader PIN routes read it, to mint the PIN session from it. */
+  /** The bearer token, on session routes and /auth/*. Read by the quad leader PIN routes, the own password change and sign-out. */
   token?: string;
+  /** The remembered phone's cookie (0080): only on a JSON request to /auth/*, so a form posted by another site cannot plant a login. */
+  phone?: { cookie: string | undefined; set(c: PhoneCookie): void; clear(): void };
 }
 
 /** What an `auth: true` handler receives: the adapter has already returned 401 when there is no session. */
@@ -29,7 +32,7 @@ interface RouteBase {
   path: string;
   // If true, this route stays reachable for an actor with mustChangePassword set —
   // everything else 403s (MUST_CHANGE_PASSWORD) until the password is changed.
-  // Only /auth/me, /auth/logout, and /accounts/me/password should ever need this.
+  // Only /auth/me, /auth/renew, /auth/logout, and /accounts/me/password should ever need this.
   allowMustChangePassword?: boolean;
   // CI-1: the door login (role `checkin`) reaches only routes that carry this flag; every other `auth: true` route is 403 for it.
   allowCheckin?: true;

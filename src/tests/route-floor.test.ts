@@ -17,7 +17,7 @@ const ID = 'b0000000-0000-4000-8000-000000000001';
 // gate, and the empty body failed validation. `docs/areas/roles-terms.md` has the role rules; the probe matrix has the LEAK cells.
 const OPEN = new Set<string>([
   // Self: own session, own password, the client error report. /auth/me is 401 only because this test's actor is not a stored user.
-  'GET /auth/me', 'POST /auth/logout', 'POST /accounts/me/password', 'POST /admin/errors/client',
+  'GET /auth/me', 'POST /accounts/me/password', 'POST /admin/errors/client',
   // Own connected students, scoped in the service (F-10 for the export).
   'GET /batch', 'GET /students', 'GET /leaders', 'GET /connections', 'GET /connections/export', 'GET /at-risk',
   'GET /prayers', 'POST /prayers', 'GET /notices', 'POST /intake/new-youth', 'PUT /id-checks/entries/:id',

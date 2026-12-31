@@ -85,7 +85,9 @@ export function buildRoutes(services: Services): Route[] {
     // ----- Auth -----
     { method: 'POST', path: '/auth/login',  auth: false, handler: (r) => auth.login(r) },
     { method: 'GET',  path: '/auth/me',     auth: true, allowCheckin: true,  allowMustChangePassword: true, handler: (r) => auth.me(r) },
-    { method: 'POST', path: '/auth/logout', auth: true, allowCheckin: true,  allowMustChangePassword: true, scope: svc('own session'), handler: (r) => auth.logout(r) },
+    // 0080: open, because both must work with an ended token. The phone's cookie (or, for logout, the token's signature) is the check.
+    { method: 'POST', path: '/auth/renew',  auth: false, allowMustChangePassword: true, handler: (r) => auth.renew(r) },
+    { method: 'POST', path: '/auth/logout', auth: false, allowMustChangePassword: true, handler: (r) => auth.logout(r) },
 
     // ----- Overview -----
     { method: 'GET', path: '/overview', auth: true, handler: (r) => overview.stats(r) },

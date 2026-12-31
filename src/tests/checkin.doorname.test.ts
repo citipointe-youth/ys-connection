@@ -20,7 +20,7 @@ beforeAll(async () => {
   const routes: Route[] = [
     { method: 'POST', path: '/link/batch', auth: true, allowCheckin: true, scope: { by: 'service', why: 'test' }, handler: (r) => world.svc.batch(r.ctx, r.body) },
     { method: 'GET', path: '/link/status', auth: true, allowCheckin: true, handler: (r) => world.svc.status(r.ctx) },
-    { method: 'POST', path: '/auth/logout', auth: true, allowCheckin: true, scope: { by: 'service', why: 'test' }, handler: async () => ({ ok: true }) },
+    { method: 'POST', path: '/auth/logout', auth: false, handler: async () => ({ ok: true }) },
     { method: 'POST', path: '/link/other', auth: true, scope: { by: 'service', why: 'test' }, handler: async () => ({ ok: true }) },
   ];
   const doorActor = actor(ID.door, 'checkin', { displayName: 'Door login' });

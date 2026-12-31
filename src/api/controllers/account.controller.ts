@@ -25,12 +25,8 @@ export function makeAccountController(deps: { account: AccountService; auth: Aut
     async changeOwnPassword(req: AuthedRequest) {
       const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string };
       await deps.account.changeOwnPassword(req.ctx, currentPassword, newPassword);
-      // The caller's existing session token may still have mustChangePassword:
-      // true baked in from login (resolveToken trusts the embedded actor, no DB
-      // re-check) — issue a fresh one reflecting the just-cleared flag so the
-      // client isn't stuck 403ing on MUST_CHANGE_PASSWORD for the rest of the
-      // old token's TTL.
-      const token = await deps.auth.issueTokenFor(req.ctx.id);
+      // The old token names the old password, so it no longer works: hand back a fresh one. This phone stays signed in (0080).
+      const token = await deps.auth.afterPasswordChange(req.token ?? '');
       return { ok: true, token };
     },
 

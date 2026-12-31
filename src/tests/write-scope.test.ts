@@ -82,7 +82,7 @@ describe('applyWriteGuard', () => {
 });
 
 describe('every write route is classed', () => {
-  it('completeness, why text, the ruling set, logout by service', async () => {
+  it('completeness, why text, the ruling set, the open writes', async () => {
     const routes: Route[] = buildRoutes((await buildContainer()).services);
     const writes = routes.filter((r) => r.auth === true && r.method !== 'GET');
     expect(writes.filter((r) => !r.scope).map((r) => `${r.method} ${r.path}`)).toEqual([]);
@@ -93,10 +93,8 @@ describe('every write route is classed', () => {
       || (/^\w+ \/bus\//.test(k) && k !== 'POST /bus/google-check')).sort();
     expect(ruling).toEqual(expected);
     expect(ruling.length).toBeGreaterThan(20);
-    // Review R2: an open write route is only setup, login or a console /sync route (fail closed covers auth: true only).
+    // Review R2: an open write route is only setup, login, renew, logout or a console /sync route (fail closed covers auth: true only).
     const open = routes.filter((r) => r.auth === false && r.method !== 'GET' && !r.sync).map(key).sort();
-    expect(open).toEqual(['POST /auth/login', 'POST /setup/admin']);
-    const logout = writes.find((r) => key(r) === 'POST /auth/logout')!;
-    expect(logout.scope).toMatchObject({ by: 'service' });
+    expect(open).toEqual(['POST /auth/login', 'POST /auth/logout', 'POST /auth/renew', 'POST /setup/admin']);
   });
 });

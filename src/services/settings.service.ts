@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assertCan } from './access-control';
-import type { ISettingsRepository, IAuditRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
+import type { ISettingsRepository, IAuditRepository, IUserRepository, IRememberedPhoneRepository } from '../repositories/interfaces/entity-repositories';
 import type { AppSettings } from '../core/entities/settings';
 import type { Actor, User } from '../core/entities/user';
 import { quadLabelFor, type UserRole } from '../core/types/enums';
@@ -63,6 +63,7 @@ export function makeSettingsService(
   users: IUserRepository,
   /** T4 (X19): called after a save that turns modules.intakeAdmin Off; deletes every link_intake_* row. */
   onIntakeOff?: () => Promise<void>,
+  phones?: Pick<IRememberedPhoneRepository, 'removeForUser'>,
 ): SettingsService {
   // Quad logins are picked by role + quad field (usernames can be edited). A hand-typed display
   // name is overwritten with its Junior/Senior name. Returns how many were actually renamed.
@@ -269,6 +270,7 @@ export function makeSettingsService(
         for (const u of accounts) {
           if (u.status !== 'active') continue;
           await users.save({ ...u, status: 'inactive', updatedAt: new Date().toISOString() });
+          await phones?.removeForUser(u.id);
         }
       }
 

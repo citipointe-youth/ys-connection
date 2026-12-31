@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { assertCan, can, isDoor } from './access-control';
-import type { IQuadPinRepository, IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
+import type { IQuadPinRepository, IRememberedPhoneRepository, IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
@@ -115,7 +115,8 @@ function mayResetPassword(actor: Actor, target: User): boolean {
 
 export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>,
   student?: { leaders: ILeaderRepository; students: IStudentRepository; connections: IConnectionRepository },
-  pins?: Pick<IQuadPinRepository, 'findAll' | 'clear'>, clearTicks?: (userId: string) => Promise<void>): AccountService {
+  pins?: Pick<IQuadPinRepository, 'findAll' | 'clear'>, clearTicks?: (userId: string) => Promise<void>,
+  phones?: Pick<IRememberedPhoneRepository, 'removeForUser'>): AccountService {
   /** The Leader record of a Student leader login: the one already stamped with this student, else the admin's explicit pick (`leaderId`, refused if
    *  stamped with another student), else the ONE active same-name Leader of the same gender with no student, no connected students and no account (stamped).
    *  A Leader with connected students is never bound, picked or not. Any other same-name case is a 409 LEADER_NAME_TAKEN with { leaderId, connected } only; none at all: a new record (no grades: only the login's quad places it). */
@@ -326,11 +327,14 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (isProtectedAdmin(existing) && existing.status === 'active') {
         throw new BadRequestError(`The "${existing.displayName}" account cannot be deactivated`);
       }
+      // 0080: its phones go both ways. Before a reactivation, so a sign-in that crossed the deactivation cannot come back with no password.
+      if (existing.status !== 'active') await phones?.removeForUser(id);
       const updated = await users.save({
         ...existing,
         status: existing.status === 'active' ? 'inactive' : 'active',
         updatedAt: new Date().toISOString(),
       });
+      if (updated.status !== 'active') await phones?.removeForUser(id);
       await followAccount(updated, updated.status === 'active');
       return adminRow(updated);
     },
@@ -357,6 +361,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         throw new BadRequestError(`The "${existing.displayName}" account cannot be deleted`);
       }
       await users.delete(id);
+      await phones?.removeForUser(id);
       await followAccount(existing, false);
     },
 
@@ -400,6 +405,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         const existing = await users.findById(d.id);
         if (!existing || existing.status !== 'active') continue;
         await users.save({ ...existing, status: 'inactive', updatedAt: now });
+        await phones?.removeForUser(d.id);
         deactivated.push({ username: d.username, displayName: d.displayName });
       }
 

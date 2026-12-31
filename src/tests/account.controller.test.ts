@@ -52,3 +52,13 @@ describe('account controller — preview', () => {
     expect(result.user.id).toBe('u-grade');
   });
 });
+
+describe('account controller — own password', () => {
+  it('hands the caller\'s token to afterPasswordChange (0080: this phone stays signed in) and returns the new one', async () => {
+    const seen: unknown[] = [];
+    const ctrl = makeAccountController({ account: { changeOwnPassword: async () => {} },
+      auth: { afterPasswordChange: async (t: string) => { seen.push(t); return 'new-token'; } } } as unknown as Parameters<typeof makeAccountController>[0]);
+    expect(await ctrl.changeOwnPassword({ ...req('x'), token: 'old-token', body: { currentPassword: 'a', newPassword: 'b' } })).toEqual({ ok: true, token: 'new-token' });
+    expect(seen).toEqual(['old-token']);
+  });
+});
