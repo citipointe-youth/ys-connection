@@ -5258,6 +5258,7 @@ async function doLogout(asked) {
   const [ik, ic] = await Promise.all([_ikQLogout(5000), _icLogout(5000)]); // R7 + S-B1: send intake + ID checks once (max 5 s together), then clear
   S.reauth = false; document.getElementById('reauth')?.remove(); // a 401 during the sends opened "Sign in again": signing out anyway
   _lkClear(lkK); /*LINK: before S.user goes, the queue key holds the login id */
+  _signOutMark(); // again: a sign-in on the "Sign in again" sheet meanwhile took it away
   try { await API.post('/auth/logout'); } catch {}
   navReset();
   API.setToken(null); S.user = null; S.page = 'home';

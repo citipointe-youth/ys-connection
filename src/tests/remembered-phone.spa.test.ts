@@ -377,6 +377,15 @@ describe('Review Focus 2: sign out is final', () => {
     expect(t.calls.at(-1)).toMatchObject({ auth: 'Bearer ' + OLD, type: 'application/json' });
     expect(t.store.has('yap_signed_out')).toBe(false);
   });
+  it('a sign-in that removes the flag while the drafts are sent does not undo the sign out, with no signal too', async () => {
+    const drafts = later();
+    const t = page({ serve: (c) => (c.p === '/auth/logout' ? 'offline' : undefined), env: { _icLogout: () => drafts.p } });
+    const p = t.f.doLogout(); await settle();
+    await t.f.API.post('/auth/login', {}); // the sign-in-again sheet, opened by a 401 on a draft
+    expect(t.store.has('yap_signed_out')).toBe(false);
+    drafts.go(0); await p;
+    expect(t.store.get('yap_signed_out')).toBe('1');
+  });
   it('storage full: the token makes room for the flag, so an offline sign out still holds', async () => {
     const t = page({ serve: (c) => (c.p === '/auth/logout' ? 'offline' : undefined) });
     t.known.localStorage.setItem = (k: string, v: string) => { if (t.store.has('yap_token')) throw new Error('QuotaExceededError'); t.store.set(k, v); };
