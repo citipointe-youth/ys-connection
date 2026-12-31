@@ -1513,6 +1513,60 @@ const API = (() => {
   const hdr = (dn, pin) => { const n = _isDoor() ? (dn != null && dn !== '' ? dn : _doorName()) : '';
     return { 'Content-Type': 'application/json', ...(_t ? { Authorization: `Bearer ${_t}` } : {}), ...(pin ? { 'X-Quad-Pin': pin } : {}), ...(n ? { 'X-Door-Name': encodeURIComponent(n) } : {}) }; };
   const _del = new Map(); // path -> the DELETE in flight
+  const _noNet = () => { const e = new Error("Can't reach the server — check your internet connection and try again."); e._errLogged = true; return e; }; // no status: every caller reads it as no signal
+  // Remembered phones (0080): a session ends after some hours; the phone's cookie (sent to /auth only, not readable here) gives a new one.
+  // 'ok' = a new token is in place; 'offline' = no answer, 5xx or 429 (nothing is dropped); 'ended' = the password is needed.
+  // One request for all callers. Never after "Sign out" (yap_signed_out), in any tab, until the server has ended this phone.
+  let _renewing = null;
+  const _signedOut = () => _lsGet('yap_signed_out') === '1';
+  const _userOf = (t) => { try { return JSON.parse(atob(t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).userId || null; } catch (e) { return null; } };
+  const renew = () => _renewing || (_renewing = _renew().finally(() => { _renewing = null; }));
+  async function _renew() {
+    if (_signedOut()) return 'ended';
+    const asked = _t, who = S.user ? S.user.id : _userOf(asked), body = JSON.stringify(_deviceSays());
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 25000);
+    let d;
+    try {
+      const res = await fetch('/auth/renew', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ac.signal });
+      if (res.status >= 500 || res.status === 429) return 'offline';
+      if (!res.ok) return 'ended'; // 404 too: an older server after a rollback
+      d = await res.json();
+    } catch (e) { return 'offline'; } finally { clearTimeout(timer); }
+    if (_signedOut()) return 'ended';
+    if (_t !== asked) return _t ? 'ok' : 'ended'; // signed in, or out, meanwhile: that stands
+    if (who && d.user.id !== who) return 'ended'; // another login signed in on this browser since
+    _setToken(d.token);
+    return 'ok';
+  }
+  // Sends a request; on a 401 renews and repeats it once. If the token changed since it was sent, it is only repeated.
+  // Never repeated for another login (a sign-in, Preview or Exit since): that reply says nothing about the login here now.
+  async function _sent(send) {
+    const asked = _t, who = S.user && S.user.id, mine = () => _t && (S.user && S.user.id) === who;
+    let res = await send();
+    if (res.status !== 401 || !asked || !mine()) return res;
+    if (_t === asked && !_previewStash && (await renew()) === 'offline') throw _noNet();
+    if (!mine()) return res;
+    if (_t !== asked) {
+      const again = _t;
+      res = await send();
+      if (res.status !== 401 || !mine() || _t !== again) return res;
+    }
+    _handleAuthExpired();
+    return res;
+  }
+  // A sign-in and a sign-out never cross: the late reply to a sign-out would clear the cookie of the new sign-in.
+  let _out = null, _in = 0;
+  const _flagOff = () => { try { localStorage.removeItem('yap_signed_out'); } catch (e) {} };
+  const logout = () => _out || (_in ? Promise.resolve() : (_out = r('POST', '/auth/logout', {}, 10000, true).then(_flagOff).finally(() => { _out = null; })));
+  async function signIn(p, b) {
+    _in++;
+    try {
+      if (_out) await _out.catch(() => {});
+      const res = await r('POST', p, b);
+      _flagOff();
+      return res;
+    } finally { _in--; }
+  }
   // quiet: a background call (the link queue flush, status and 60 s refresh) never shows the loading bar (APP-75).
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
   let _writes = 0; // non-GETs on their way (a release reload waits for them)
@@ -1525,16 +1579,18 @@ const API = (() => {
     const write = method !== 'GET';
     if (write) _writes++;
     const pin = /^\/id-checks(?!\/pin)/.test(path) ? _pinTok() : null; // the quad leader's PIN proof goes nowhere else
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
-    const list = !write && _LIST_RE.test(path), known = list ? _seen.get(path) : undefined, asked = _t;
-    try {
-      let res;
+    let timer, asked;
+    const list = !write && _LIST_RE.test(path), known = list ? _seen.get(path) : undefined;
+    const send = async () => {
+      const ac = new AbortController();
+      clearTimeout(timer);
+      timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
+      asked = _t;
       try {
         const headers = hdr(doorName, pin);
         // max-age=0: with If-None-Match the browser would otherwise add no-cache, and the server then never answers 304.
         if (known) { headers['If-None-Match'] = known.tag; headers['Cache-Control'] = 'max-age=0'; }
-        res = await fetch(path, { method, headers, signal: ac.signal, keepalive: !!keepalive, ...(list ? { cache: 'no-store' } : {}), ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        return await fetch(path, { method, headers, signal: ac.signal, keepalive: !!keepalive, ...(list ? { cache: 'no-store' } : {}), ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       } catch (networkErr) {
         // fetch itself rejected — no response came back at all. Covers Safari's "Load
         // failed", Chrome's "Failed to fetch", Firefox's "NetworkError when attempting
@@ -1543,12 +1599,14 @@ const API = (() => {
         const msg = (networkErr && networkErr.message) || '';
         if (networkErr instanceof TypeError || /load failed|failed to fetch|networkerror|request timed out/i.test(msg)) {
           _errReport({ kind: 'api', code: '', route: _errRoute(method, path), status: 0 });
-          const ne = new Error("Can't reach the server — check your internet connection and try again.");
-          ne._errLogged = true;
-          throw ne;
+          throw _noNet();
         }
         throw networkErr;
       }
+    };
+    try {
+      const auth = /^\/auth\/(login|renew|logout)$/.test(path);
+      const res = await (auth ? send() : _sent(send));
       if (res.status === 304 && known) return JSON.parse(known.text);
       if (!res.ok) {
         if (list) _seen.delete(path);
@@ -1574,7 +1632,7 @@ const API = (() => {
         if (e.code === 'MODULE_DISABLED') _moduleOffHit(path, err);
         if (e.code === 'MODULE_DISABLED' && /^\/bus/.test(path) && S.user) _moduleDisabledRefresh();
         if (e.code === 'PIN_REQUIRED') { err.message = 'Enter the quad leader PIN.'; _pinLost(pin); } // the shared login itself stays signed in
-        else if (err.status === 401 && _t && path !== '/auth/login') { err.message = 'Your session ended. Sign in again.'; _handleAuthExpired(); }
+        else if (err.status === 401 && asked && !auth) err.message = 'Your session ended. Sign in again.'; // _sent has run the session handler
         throw err;
       }
       const tag = list && res.headers && res.headers.get('etag');
@@ -1613,10 +1671,18 @@ const API = (() => {
     mine.p.then(done, done);
     return mine.p;
   };
+  const _setToken = (t) => {
+    _t = t; _early = null; _seen.clear();
+    try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); localStorage.removeItem('yap_pf'); } catch (e) {}
+  };
   return {
-    setToken(t) {
-      _t = t; _early = null; _seen.clear();
-      try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); localStorage.removeItem('yap_pf'); } catch (e) {}
+    setToken: _setToken,
+    renew,
+    // A signed-in fetch for what is not JSON (the two map images): same renewal, the caller reads the Response.
+    authed: async (url, init) => {
+      const res = await _sent(() => fetch(url, { signal: AbortSignal.timeout(20000), ...init, headers: _t ? { Authorization: 'Bearer ' + _t } : {} }));
+      if (res.status === 401) throw new Error('Session expired');
+      return res;
     },
     get token() { return _t; },
     get writing() { return _writes > 0; },
@@ -1683,7 +1749,8 @@ const API = (() => {
       }
       return Promise.all(jobs);
     },
-    post: (p, b, timeoutMs, quiet, keepalive, doorName) => r('POST', p, b, timeoutMs, quiet, keepalive, doorName),
+    post: (p, b, timeoutMs, quiet, keepalive, doorName) => (p === '/auth/logout' ? logout() : p === '/auth/login' || p === '/setup/admin' ? signIn(p, b)
+      : r('POST', p, b, timeoutMs, quiet, keepalive, doorName)),
     patch: (p, b) => r('PATCH', p, b),
     put: (p, b, timeoutMs, quiet, keepalive) => r('PUT', p, b, timeoutMs, quiet, keepalive),
     // BRK-18: a second tap on the same row while its DELETE is running shares it, instead of answering "not found".
@@ -2749,6 +2816,9 @@ async function _pushLoginMoved() {
     if (e && e.status === 403) { try { await sub.unsubscribe(); } catch {} try { localStorage.removeItem('yap_push_leader'); } catch {} }
   }
 }
+// A password sign-in gives this phone a new record: its alerts are sent again, so removing the phone also stops them.
+// Not while the login must change its password: the server's 403 would turn the alerts off.
+function _pushAgain() { if (_noticesOn() && !S.user.mustChangePassword) _pushLoginMoved(); }
 async function _ntPrefSet(kind, on) {
   const sub = await _ntPushSub();
   if (sub) try { await _ntPushPost(sub, { prefs: { [kind]: on } }); } catch { toastErr("Couldn't save that. Try again."); }
@@ -3991,6 +4061,7 @@ function _iamNewLogin(uid) {
   } catch {}
   try { if (moved) _pushLoginMoved(); } catch {} // A1: this phone's alerts follow the new login (or stop)
   if (typeof LINK !== 'undefined') { LINK.iamPick = undefined; LINK.ldrs = null; } // the name lists were loaded for the last login
+  return moved;
 }
 
 // ── GRADE FILTER (Junior/Senior logins) ──
@@ -5131,7 +5202,7 @@ async function doLogin() {
     const res = await API.post('/auth/login', { email, password, ..._deviceSays() });
     API.setToken(res.token); S.user = res.user;
     _doorNameSet(''); // CI-R4: every sign-in asks the name again (a new person may hold the phone)
-    _iamNewLogin(res.user.id); // a different login than the last one starts with no "I am"
+    if (!_iamNewLogin(res.user.id)) _pushAgain(); // a different login than the last one starts with no "I am" (and sends the alerts itself)
     _ikQLogin(); /*LINK: RV-I-M2/ruling 8 */
     _vgSnap(); // R5: every login starts on the remembered "I am" leader's own grades
     _offerSaveCredential(email, password);
@@ -5152,6 +5223,9 @@ async function doLogin() {
   } catch (e) { errEl.innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
 }
 
+// Sign out is final, with no signal too: the page cannot clear the phone's cookie, so this flag stops every renewal (API.renew)
+// until the server has answered a /auth/logout, or a password sign-in. Opening the app and the signal coming back send it again.
+function _signOutMark() { try { localStorage.setItem('yap_signed_out', '1'); } catch (e) {} }
 let _logoutBusy = false;
 // Y2-4: Sign out asks once ("Sign out?"), unless the Youth Setup guard or the unsent-work guard has already asked. A second tap
 // while the question or the sign-out is running does nothing (one question, one /auth/logout).
@@ -5164,11 +5238,12 @@ async function doLogout(asked) {
   try { unsent = _lkQGet().filter((it) => it.kind !== 'identity').length; } catch (e) {}
   if (!(await _lkLogoutGuard())) return; /*LINK*/
   if (!asked && !unsent && !(await _lkAsk('You will need to type the username and password again.', 'Sign out', 'Stay', 'Sign out?'))) return;
+  _signOutMark(); // before the drafts: the app may be closed while they are sent
   const lkK = _lkKey(); /*LINK RV-I-m9: captured first: a dead token (401) in _ikQLogout nulls S.user */
   const [ik, ic] = await Promise.all([_ikQLogout(5000), _icLogout(5000)]); // R7 + S-B1: send intake + ID checks once (max 5 s together), then clear
   S.reauth = false; document.getElementById('reauth')?.remove(); // a 401 during the sends opened "Sign in again": signing out anyway
   _lkClear(lkK); /*LINK: before S.user goes, the queue key holds the login id */
-  try { await API.post('/auth/logout', { token: API.token }); } catch {}
+  try { await API.post('/auth/logout'); } catch {}
   navReset();
   API.setToken(null); S.user = null; S.page = 'home';
   _stuLeader = null; _trTab = 'svc';
@@ -5260,6 +5335,7 @@ async function submitMustChangePassword() {
     const res = await API.post('/accounts/me/password', { currentPassword: cur, newPassword: pw1 });
     if (res && res.token) API.setToken(res.token);
     S.user.mustChangePassword = false;
+    _pushAgain();
     _offerSaveCredential(S.user.email, pw1);
     toast('Password updated'); render();
   } catch (e) { errEl.innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
@@ -19554,8 +19630,7 @@ async function busSuggestMove(riderId) {
 // BB-8: Map. Open to every login. <img> cannot send the bearer token and the CSP allows data: (not blob:), so the bytes are fetched
 // and handed to the image as a data: URL. The Google key never reaches the browser.
 async function _busFetchMap(extra) {
-  const res = await fetch('/bus/analysis/map?' + _busQs(extra), { headers: API.token ? { Authorization: 'Bearer ' + API.token } : {}, signal: AbortSignal.timeout(20000) });
-  if (res.status === 401) { _handleAuthExpired(); throw new Error('Session expired'); }
+  const res = await API.authed('/bus/analysis/map?' + _busQs(extra));
   if (res.status === 409 && !extra) { const e = await res.json().catch(() => ({})); return _busRoutingRetry({ code: e.code, message: e.message }, () => _busFetchMap('routingOverride=1')); } // T10
   if (res.status === 429) { const e = await res.json().catch(() => ({})); throw new Error(e.message || 'Map unavailable'); } // T10: non-admin over the limit sees the server message
   if (!res.ok) throw new Error('Map unavailable');
@@ -20490,8 +20565,7 @@ async function _busLoadPastMap(id) {
   BUS.pastMaps[id] = null; // in flight — never retried in a loop
   let u = '';
   try {
-    const res = await fetch('/bus/history/' + encodeURIComponent(id) + '/map?' + _busQs(), { headers: API.token ? { Authorization: 'Bearer ' + API.token } : {}, signal: AbortSignal.timeout(20000) });
-    if (res.status === 401) { _handleAuthExpired(); throw new Error('Session expired'); }
+    const res = await API.authed('/bus/history/' + encodeURIComponent(id) + '/map?' + _busQs());
     if (!res.ok) throw new Error('Map unavailable');
     const blob = await res.blob();
     u = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
@@ -20677,10 +20751,13 @@ async function _reauthGo() {
     const res = await API.post('/auth/login', { email: S.user.email, password: pw, ..._deviceSays() });
     API.setToken(res.token); S.user = res.user;
     S.reauth = false; document.getElementById('reauth').remove();
-    if (res.user.mustChangePassword) render(); else { toast("You're signed in. Save again when ready."); _lkFlush(); } // Y15: the waiting taps go now
+    if (res.user.mustChangePassword) render(); else { toast("You're signed in. Save again when ready."); _lkFlush(); _pushAgain(); } // Y15: the waiting taps go now
   } catch (e) { btn.disabled = false; document.getElementById('ra-err').innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
 }
-function _reauthDrop() { S.reauth = false; document.getElementById('reauth').remove(); _handleAuthExpired(true); }
+function _reauthDrop() {
+  _signOutMark(); API.post('/auth/logout').catch(() => {}); // the cookie can still be good
+  S.reauth = false; document.getElementById('reauth').remove(); _handleAuthExpired(true);
+}
 // QA 23: /settings could not be read at start: use the copy applyTheme kept (the nav needs ministryConfig.modules), then fetch
 // the real one at the next screen change, signal return or reopen. Never redraws under someone typing; it waits for the next try.
 let _settingsMissing = false, _settingsBusy = false, _bootWaiting = false;
@@ -20716,6 +20793,7 @@ function _bootRetry() {
 function _onSignalBack() {
   if (document.visibilityState === 'hidden') return;
   if (_bootWaiting) { _bootRetry(); return; }
+  if (!_logoutBusy && _lsGet('yap_signed_out') === '1') API.post('/auth/logout').catch(() => {}); // a sign-out the server has not had yet
   _settingsRetry();
   if (S.user && _shellReady) _bellLoad(); // L4 T12: the bell reloads on return (no poll)
   if (document.getElementById('load-failed')) render(); // QA 22
@@ -20727,11 +20805,17 @@ function _stillBg(nav, reduced) { return !!reduced || (nav.deviceMemory || 8) < 
 async function boot() {
   _reloadViewportFix(); // Y1-4: first, so the nav correction is never seen
   try { if (_stillBg(navigator, !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches))) document.documentElement.classList.add('still'); } catch (e) {}
-  let token = null;
-  try { token = localStorage.getItem('yap_token'); } catch (e) {} // F-33
+  let token = null, out = false;
+  try { token = localStorage.getItem('yap_token'); out = localStorage.getItem('yap_signed_out') === '1'; } catch (e) {} // F-33
   let meDown = false;
   // lag 10 Dec: /settings (public) runs alongside /auth/me, not after it; its answer is only used below.
   const settingsP = API.get('/settings').then((s) => ({ s }), (e) => ({ e }));
+  if (out) { // signed out, but the server has not had it: finish that, saved token or not
+    API.post('/auth/logout').catch(() => {});
+    API.setToken(null); _pinSave(null); _previewStash = null;
+    try { localStorage.removeItem('yap_preview_stash'); } catch (e) {}
+    token = null;
+  } else if (!token && (await API.renew()) === 'ok') token = API.token; // offline or refused: the sign-in page, where a password always works
   if (token) {
     // Item 12: set by _initShell (never the door), dropped with the token. The list is _prefetch's own.
     try { if (localStorage.getItem('yap_pf')) API.early(['/overview', '/students', '/leaders', '/connections', '/at-risk', '/trends', '/lifegroups/stats']); } catch (e) {}
@@ -20740,7 +20824,7 @@ async function boot() {
       // Mid-preview, mustChangePassword must stay forced false — /auth/me reads the
       // raw DB record, which doesn't know this is a preview session (see enterPreview()).
       S.user = _previewStash ? { ...user, mustChangePassword: false } : user;
-    } catch (err) { if (_isAuthExpired(err)) API.setToken(null); else meDown = true; }
+    } catch (err) { if (!_isAuthExpired(err)) meDown = true; else if (!S.user) API.setToken(null); } // S.user: an ended Preview has gone back to the admin session
   }
   restoreConnectFilters();
   restorePrayerFilter();
@@ -20769,7 +20853,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v239';
+const BUILD = 'ysc-v240';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

@@ -166,7 +166,7 @@ describe('F-33 boot storage', () => {
     expect(html).toContain("let _t = _lsGet('yap_token') || null;");
     const env = {
       localStorage: { getItem: () => { throw new Error('SecurityError'); }, removeItem: () => { throw new Error('x'); } },
-      API: { get: async () => ({}), setToken: () => {} }, S: { user: null, settings: null } as any, _previewStash: null,
+      API: { get: async () => ({}), setToken: () => {}, renew: async () => 'offline' }, S: { user: null, settings: null } as any, _previewStash: null,
       restoreConnectFilters: () => {}, restoreArFilter: () => {}, restorePrayerFilter: () => {}, applyTheme: () => {},
       render: () => {}, _reloadViewportFix: () => {}, _isAuthExpired: () => false, location: { search: '' },
     };

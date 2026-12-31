@@ -1,4 +1,4 @@
-const CACHE = 'ysc-v239';
+const CACHE = 'ysc-v240';
 const APP_SHELL = ['/'];
 
 // API paths that should never be served from cache. NOTE: every API resource must

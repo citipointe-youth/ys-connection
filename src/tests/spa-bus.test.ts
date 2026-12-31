@@ -435,14 +435,15 @@ describe('_busFetchMap times out and handles an expired session (2026-10-06)', (
   it('passes an AbortSignal and calls _handleAuthExpired on a 401', async () => {
     const prelude = `
       function _busQs() { return ''; }
-      const API = { token: 'tok' };
+      var _lsGet = (k) => (k === 'yap_token' ? 'tok' : null), _previewStash = null, _deviceSays = () => ({});
+      ${/^const API = \(\(\) => \{[\s\S]*?^\}\)\(\);/m.exec(loadIndexHtml())![0]}
       let __handled = false;
       function _handleAuthExpired() { __handled = true; }
       const BUS = { version: 1, tab: 'analysis', mapUrl: null };
       const S = { page: 'bus' };
       function renderBus() {}
       let __fetchOpts = null;
-      async function fetch(url, opts) { __fetchOpts = opts; return { status: 401, ok: false }; }
+      async function fetch(url, opts) { if (url !== '/auth/renew') __fetchOpts = opts; return { status: 401, ok: false }; }
       function __state() { return { handled: __handled, fetchOpts: __fetchOpts, BUS }; }
     `;
     const { _busFetchMap, __state } = loadFns(['_busFetchMap'], prelude, ['_busFetchMap', '__state']);
@@ -1518,7 +1519,7 @@ describe('Bottom bar, Fill and Map (BB-8, FL-5, PM-6)', () => {
   });
   it('Map fetches /bus/analysis/map for any login and shows the image as a data URL; a failure says Map unavailable', async () => {
     const mk = (status: number) => loadFns(['busMap', '_busFetchMap'], `
-      let __modal = '', __el = { outerHTML: '' }; const API = { token: 't' }; const S = { user: { role: 'leader' } };
+      let __modal = '', __el = { outerHTML: '' }; const API = { authed: (u) => fetch(u) }; const S = { user: { role: 'leader' } };
       function _busQs() { return 'now=N'; } function esc(s) { return String(s).replace(/"/g, '&quot;'); } function _handleAuthExpired() {}
       function modal(h) { __modal = h; } function closeModal() {}
       const document = { getElementById: () => __el };
@@ -2119,7 +2120,7 @@ describe('T10 a blocked re-order says so (code review)', () => {
 describe('T10 Map over the routing limit (thermo M1)', () => {
   it('a 429 shows the server message in the Map modal, escaped, not "Map unavailable"', async () => {
     const f = loadFns(['_busFetchMap', 'busMap'], `
-      var esc = (s) => String(s).replace(/</g, '&lt;'); var API = { token: 't' }; var __html = '';
+      var esc = (s) => String(s).replace(/</g, '&lt;'); var API = { authed: (u) => fetch(u) }; var __html = '';
       function _handleAuthExpired() {} function _busQs() { return ''; } function _busRoutingRetry() {}
       function modal() {} function closeModal() {}
       var document = { getElementById: () => ({ outerHTML: '' , set outerHTML(v) { __html = v; } }) };

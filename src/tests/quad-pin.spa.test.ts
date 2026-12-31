@@ -26,7 +26,7 @@ function setup(reply: (method: string, path: string, body: any, pin: string | un
     },
     localStorage: { get length() { return store.size; }, key: (i: number) => [...store.keys()][i] ?? null, getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } },
     Cache: { gen: 0, failed: new Set(), servedStale: new Set(), get: () => null, getStale: () => null, set() {}, del() {} }, SECTION_OF: {},
-    _lsGet: () => 'shared', _isDoor: () => false, _doorName: () => '', _npStart() {}, _npDone() {}, _errReport() {}, _errRoute: () => '', _validationText: () => null, _plainErr: (_m: string, _s: number, _c: string, t: string) => t,
+    _lsGet: (k: string) => (k === 'yap_token' ? 'shared' : store.get(k) ?? null), _deviceSays: () => ({}), _isDoor: () => false, _doorName: () => '', _npStart() {}, _npDone() {}, _errReport() {}, _errRoute: () => '', _validationText: () => null, _plainErr: (_m: string, _s: number, _c: string, t: string) => t,
     _handleAuthExpired: () => log.push('expired'), _moduleOffHit() {}, _moduleDisabledRefresh() {}, _accStudentPickText: () => '',
     modal: (h: string, onClose?: () => void) => { for (const k in fields) delete fields[k]; sheet.html = h; sheet.onClose = onClose ?? null; }, closeModal: () => { const cb = sheet.onClose; sheet.onClose = null; sheet.html = ''; cb?.(); },
     document: { getElementById: el }, _once: (_b: unknown, fn: () => unknown) => fn(),

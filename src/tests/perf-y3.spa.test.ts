@@ -26,7 +26,7 @@ function apiHarness(serve: (url: string, init: any) => any, bar = { on: 0 }) {
     localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } },
     S: { user: null }, _npStart: () => { bar.on++; }, _npDone: () => { bar.on--; }, _errReport: () => {}, _errRoute: () => '', _plainErr: (_m: any, _s: any, _c: any, said: string) => said,
     _validationText: () => null, _handleAuthExpired: () => { ended.n++; }, _moduleOffHit: () => {}, _moduleDisabledRefresh: () => {},
-    _lsGet: (k: string) => store[k] ?? null, _isDoor: () => false, _pinTok: () => null, _pinLost: () => {}, render: () => {},
+    _lsGet: (k: string) => store[k] ?? null, _isDoor: () => false, _pinTok: () => null, _pinLost: () => {}, render: () => {}, _previewStash: null, _deviceSays: () => ({}),
   };
   const out = new Function(...Object.keys(env), `${SECTION_OF}\n${REAL_CACHE}\n${REAL_API}\nreturn { API, Cache };`)(...Object.values(env));
   return { API: out.API as any, Cache: out.Cache as any, calls, store, ended };
@@ -174,6 +174,7 @@ describe('item 12 the lists are asked for beside the sign-in check', () => {
     expect(h.ended.n).toBe(0);
     await h.API.batch(PATHS);
     expect(batches(h)).toBe(2);
+    expect(h.calls.filter((c) => c.url === '/auth/renew')).toHaveLength(1); // the normal one tries to renew, once
     expect(h.ended.n).toBe(1);
   });
   it('the flag that allows it goes with the token', () => {
