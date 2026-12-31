@@ -1523,14 +1523,14 @@ const API = (() => {
   // Remembered phones (0080): a session ends after some hours; the phone's cookie (sent to /auth only, not readable here) gives a new one.
   // 'ok' = a new token is in place; 'offline' = no answer, 5xx or 429 (nothing is dropped); 'ended' = the password is needed.
   // One request for all callers. Never after "Sign out" (yap_signed_out), in any tab, until the server has ended this phone.
-  let _renewing = null;
+  let _renewing = null, _renewAc = null;
   const _signedOut = () => _lsGet('yap_signed_out') === '1';
   const _userOf = (t) => { try { return JSON.parse(atob(t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).userId || null; } catch (e) { return null; } };
   const renew = () => _renewing || (_renewing = _renew().finally(() => { _renewing = null; }));
   async function _renew() {
     if (_signedOut()) return 'ended';
     const asked = _t, who = S.user ? S.user.id : _userOf(asked), body = JSON.stringify(_deviceSays());
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 25000);
+    const ac = _renewAc = new AbortController(), timer = setTimeout(() => ac.abort(), 25000);
     let d;
     try {
       const res = await fetch('/auth/renew', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ac.signal });
@@ -1541,7 +1541,7 @@ const API = (() => {
     if (_signedOut()) return 'ended';
     if (_t !== asked) return _t ? 'ok' : 'ended'; // signed in, or out, meanwhile: that stands
     if (who && d.user.id !== who) return 'ended'; // another login signed in on this browser since
-    _setToken(d.token);
+    _setToken(d.token, true);
     return 'ok';
   }
   // Sends a request; on a 401 renews and repeats it once. If the token changed since it was sent, it is only repeated.
@@ -1550,7 +1550,7 @@ const API = (() => {
     const asked = _t, who = S.user && S.user.id, mine = () => _t && (S.user && S.user.id) === who;
     let res = await send();
     if (res.status !== 401 || !asked || !mine()) return res;
-    if (_t === asked && !_previewStash && (await renew()) === 'offline') throw _noNet();
+    if (_t === asked && !_previewStash && (await renew()) === 'offline') throw Object.assign(_noNet(), { code: 'NOT_SENT' }); // refused with a 401 and not repeated: surely not saved
     if (!mine()) return res;
     if (_t !== asked) {
       const again = _t;
@@ -1561,11 +1561,12 @@ const API = (() => {
     return res;
   }
   // A sign-in and a sign-out never cross: the late reply to a sign-out would clear the cookie of the new sign-in.
+  // Both stop a renew on its way ('offline' to its callers): its late reply would replace or clear that cookie too.
   let _out = null, _in = 0;
   const _flagOff = () => { try { localStorage.removeItem('yap_signed_out'); } catch (e) {} };
-  const logout = () => _out || (_in ? Promise.resolve() : (_out = r('POST', '/auth/logout', {}, 10000, true).then(_flagOff).finally(() => { _out = null; })));
+  const logout = () => { _renewAc?.abort(); return _out || (_in ? Promise.resolve() : (_out = r('POST', '/auth/logout', {}, 10000, true).then(_flagOff).finally(() => { _out = null; }))); };
   async function signIn(p, b) {
-    _in++;
+    _in++; _renewAc?.abort();
     try {
       if (_out) await _out.catch(() => {});
       const res = await r('POST', p, b);
@@ -1677,12 +1678,12 @@ const API = (() => {
     mine.p.then(done, done);
     return mine.p;
   };
-  const _setToken = (t) => {
+  const _setToken = (t, renewed) => { // renewed: the same login, so the next open keeps its quick start (yap_pf)
     _t = t; _early = null; _seen.clear();
-    try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); localStorage.removeItem('yap_pf'); } catch (e) {}
+    try { t ? localStorage.setItem('yap_token', t) : localStorage.removeItem('yap_token'); if (!renewed) localStorage.removeItem('yap_pf'); } catch (e) {}
   };
   return {
-    setToken: _setToken,
+    setToken: (t) => _setToken(t),
     renew,
     // A signed-in fetch for what is not JSON (the two map images): same renewal, the caller reads the Response.
     authed: async (url, init) => {
@@ -2817,17 +2818,17 @@ async function _pushLeaderSync() {
 // A1: a different login on this phone moves the row to it (leader null). A login that can't have alerts (403) drops the browser
 // subscription, so the old login's row 410s and is pruned at its next send.
 async function _pushLoginMoved() {
-  const sub = await _ntPushSub();
   _pushUnlink();
+  const sub = await _ntPushSub();
   if (!sub) return;
   try { await _ntPushPost(sub); } catch (e) {
     if (e && e.status === 403) { try { await sub.unsubscribe(); } catch {} try { localStorage.removeItem('yap_push_leader'); } catch {} }
   }
 }
-// A password sign-in gives this phone a new record: its alerts are sent again, so removing the phone also stops them.
 function _pushUnlink() { try { localStorage.removeItem('yap_push_phone'); } catch {} }
-// Not while the login must change its password: the server's 403 would turn the alerts off.
+// A password sign-in gives this phone a new record: its alerts are sent again, so removing the phone also stops them.
 // Until that has worked (_ntPushPost) every open tries again (_pushLeaderSync), also when Notices is off right now.
+// Not while the login must change its password: the server's 403 would turn the alerts off.
 function _pushAgain() { _pushUnlink(); if (_noticesOn() && !S.user.mustChangePassword) _pushLoginMoved(); }
 async function _ntPrefSet(kind, on) {
   const sub = await _ntPushSub();
@@ -5235,7 +5236,11 @@ async function doLogin() {
 
 // Sign out is final, with no signal too: the page cannot clear the phone's cookie, so this flag stops every renewal (API.renew)
 // until the server has answered a /auth/logout, or a password sign-in. Opening the app and the signal coming back send it again.
-function _signOutMark() { try { localStorage.setItem('yap_signed_out', '1'); } catch (e) {} }
+// Storage full: the token goes first, to make room (the page still holds it for the logout itself).
+function _signOutMark() {
+  const set = () => localStorage.setItem('yap_signed_out', '1');
+  try { set(); } catch (e) { try { localStorage.removeItem('yap_token'); set(); } catch (e2) {} }
+}
 let _logoutBusy = false;
 // Y2-4: Sign out asks once ("Sign out?"), unless the Youth Setup guard or the unsent-work guard has already asked. A second tap
 // while the question or the sign-out is running does nothing (one question, one /auth/logout).
@@ -12539,10 +12544,10 @@ function _nyMessageRaw(r) {
   if (r.queued) lines.push('Saved for the admin to resend.'); // T10
   return { tone, retryParent: r.student !== 'failed' && r.parent === 'failed', lines };
 }
-// Only the service's own refusals, matched by their error CODE and never by status, mean nothing was posted:
+// Only the service's own refusals (and NOT_SENT, this page's own), matched by their error CODE and never by status, mean nothing was posted:
 // Vercel itself answers a bare 502 when a function dies, possibly after the student POST. Anything else may have landed in Elvanto.
 function _nyErrorText(e) {
-  if (['BAD_REQUEST', 'MODULE_DISABLED', 'RATE_LIMITED', 'ELVANTO_UNREACHABLE', 'ELVANTO_FORM_CHANGED', 'ELVANTO_NOT_SET'].includes(e.code)) return { unsent: true, text: e.message };
+  if (['BAD_REQUEST', 'MODULE_DISABLED', 'RATE_LIMITED', 'ELVANTO_UNREACHABLE', 'ELVANTO_FORM_CHANGED', 'ELVANTO_NOT_SET', 'NOT_SENT'].includes(e.code)) return { unsent: true, text: e.message };
   return { unsent: false, text: "We don't know if the forms went in. Tell the admin before sending again." };
 }
 // Date of birth (T11): typed as DD/MM/YYYY, slashes added as you type. The server still gets YYYY-MM-DD,
@@ -20785,19 +20790,23 @@ function _reauthOpen() {
     <div class="fg"><label class="fl" for="ra-pw">Password for ${esc(S.user.email)}</label><input class="fi" id="ra-pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')_reauthGo()"></div>
     <div id="ra-err"></div>
     <button type="button" class="btn btn-primary btn-full" id="ra-go" onclick="_reauthGo()">Sign in</button>
-    <button type="button" class="btn btn-secondary btn-full" style="margin-top:8px" onclick="_reauthDrop()">Sign out</button></div>`;
+    <button type="button" class="btn btn-secondary btn-full" style="margin-top:8px" id="ra-out" onclick="_reauthDrop()">Sign out</button></div>`;
   document.body.appendChild(d);
 }
 async function _reauthGo() {
-  const pw = document.getElementById('ra-pw').value, btn = document.getElementById('ra-go');
+  const pw = document.getElementById('ra-pw').value, btn = document.getElementById('ra-go'), out = document.getElementById('ra-out');
   if (!pw || btn.disabled) return;
-  btn.disabled = true;
+  btn.disabled = out.disabled = true; // a sign-out now would lose to this sign-in
   try {
     const res = await API.post('/auth/login', { email: S.user.email, password: pw, ..._deviceSays() });
+    if (!document.getElementById('reauth')) { // a sign-out took the sheet away: no token, and the phone's new cookie is ended too
+      if (_logoutBusy || !S.user) { _signOutMark(); API.post('/auth/logout').catch(() => {}); }
+      return;
+    }
     API.setToken(res.token); S.user = res.user;
     S.reauth = false; document.getElementById('reauth').remove();
     if (res.user.mustChangePassword) render(); else { toast("You're signed in. Save again when ready."); _lkFlush(); _pushAgain(); } // Y15: the waiting taps go now
-  } catch (e) { btn.disabled = false; document.getElementById('ra-err').innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
+  } catch (e) { btn.disabled = out.disabled = false; const er = document.getElementById('ra-err'); if (er) er.innerHTML = `<div class="alert al-err">${esc(e.message)}</div>`; }
 }
 function _reauthDrop() {
   _signOutMark(); API.post('/auth/logout').catch(() => {}); // the cookie can still be good
@@ -20866,6 +20875,10 @@ async function boot() {
     try { if (localStorage.getItem('yap_pf')) API.early(['/overview', '/students', '/leaders', '/connections', '/at-risk', '/trends', '/lifegroups/stats']); } catch (e) {}
     try {
       const user = await API.get('/auth/me');
+      if (_previewStash && user.id === _previewStash.user.id) { // another tab renewed the admin: this is no Preview now
+        _previewStash = null;
+        try { localStorage.removeItem('yap_preview_stash'); localStorage.removeItem('yap_leader_id'); } catch (e) {} // the Preview's "I am" too, as exitPreview
+      }
       // Mid-preview, mustChangePassword must stay forced false — /auth/me reads the
       // raw DB record, which doesn't know this is a preview session (see enterPreview()).
       S.user = _previewStash ? { ...user, mustChangePassword: false } : user;

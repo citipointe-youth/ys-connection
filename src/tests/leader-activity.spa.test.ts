@@ -42,7 +42,7 @@ describe('Y15 signing in again sends the waiting taps', () => {
     const E = { flushed: 0, rendered: 0 };
     (globalThis as any).__y15 = E;
     const { _reauthGo } = loadFns(['_reauthGo'], `var __E = globalThis.__y15; var S = { user: { email: 'sample' }, reauth: true };
-      var els = { 'ra-pw': { value: 'x' }, 'ra-go': {}, 'reauth': { remove() {} }, 'ra-err': {} };
+      var els = { 'ra-pw': { value: 'x' }, 'ra-go': {}, 'ra-out': {}, 'reauth': { remove() {} }, 'ra-err': {} };
       var document = { getElementById: (id) => els[id] };
       var API = { post: async () => { if ('${reply}' === 'bad') throw new Error('no'); return { token: 't', user: { mustChangePassword: ${reply === 'mustChange'} } }; }, setToken() {} };
       function _deviceSays() { return {}; } function toast() {} function render() { __E.rendered++; } function esc(s) { return s; }

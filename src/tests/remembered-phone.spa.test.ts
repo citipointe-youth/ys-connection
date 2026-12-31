@@ -1,13 +1,13 @@
 // Remembered phones, the page's half: a 401 renews the sign-in once and repeats the request; sign out is final.
 // The shipped API, Cache, boot, sign-in, sign-out and session-end functions run together against a stub server. Fictional data.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { extractFn, loadIndexHtml } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const block = (start: string, end: string) => { const i = HTML.indexOf(start); return HTML.slice(i, HTML.indexOf(end, i) + end.length); };
 const SRC = [block('const SECTION_OF = {', '\n};'), block('const Cache = (() => {', '\n})();'), block('const API = (() => {', '\n})();')].join('\n');
 const FNS = ['_lsGet', 'boot', 'doLogin', 'doLogout', '_isAuthExpired', '_handleAuthExpired', '_reauthOpen', '_reauthGo', '_reauthDrop', '_onSignalBack', '_iamNewLogin', '_pushAgain', '_signOutMark',
-  'submitMustChangePassword', '_noticesOn', '_pinTok', '_pinSave', '_pinLost', '_busFetchMap', '_busLoadPastMap'];
+  'submitMustChangePassword', '_noticesOn', '_pinTok', '_pinSave', '_pinLost', '_busFetchMap', '_busLoadPastMap', '_nyErrorText'];
 
 type Reply = { status?: number; body?: any } | 'offline';
 type Call = { m: string; p: string; auth?: string; pin?: string; type?: string; body: any };
@@ -25,7 +25,9 @@ function page(o: { token?: string | null; user?: any; store?: Record<string, str
   const token = o.token === undefined ? OLD : o.token;
   if (token) store.set('yap_token', token);
   const good = o.good || [NEW]; // the tokens the server takes
-  const fetch = async (p: string, init: any = {}) => {
+  // as the browser: an aborted request rejects at once, whatever the server does with it later
+  const fetch = (p: string, init: any = {}) => Promise.race([reply(p, init), new Promise<never>((_ok, no) => init.signal?.addEventListener('abort', () => no(new DOMException('Aborted', 'AbortError'))))]);
+  const reply = async (p: string, init: any) => {
     const h = init.headers || {};
     const c: Call = { m: init.method || 'GET', p, auth: h.Authorization, pin: h['X-Quad-Pin'], type: h['Content-Type'], body: init.body ? JSON.parse(init.body) : undefined };
     calls.push(c);
@@ -127,6 +129,34 @@ describe('a 401 renews the sign-in in the background', () => {
     expect(t.log).toEqual([]);
     expect(t.f.API.token).toBe(OTHER);
   });
+  it('the login changes while the renew is out: the save is not sent under the new login', async () => {
+    const slow = later();
+    const t = page({ good: [NEW, OTHER], serve: async (c) => { if (c.p === '/auth/renew') await slow.p; return undefined; } });
+    const save = t.f.API.post('/connections', { a: 1 }).catch((e: any) => e); await settle();
+    t.f.API.setToken(OTHER); t.S.user = { id: 'u2' }; slow.go();
+    expect((await save).status).toBe(401);
+    expect(t.calls.filter((c) => c.p === '/connections').map((c) => c.auth)).toEqual(['Bearer ' + OLD]);
+    expect(t.f.API.token).toBe(OTHER);
+    expect(t.log).toEqual([]);
+  });
+  it('Preview entered and left while the renew is out keeps a good admin token', async () => {
+    const slow = later();
+    const t = page({ serve: async (c) => { if (c.p === '/auth/renew') await slow.p; return undefined; } });
+    const a = t.f.API.fresh('/a').catch((e: any) => e); await settle();
+    t.f.API.setToken(OTHER); t.S.user = { id: 'u2' }; t.f.API.setToken(OLD); t.S.user = LOGIN; slow.go();
+    expect(await a).toEqual({ path: '/a' });
+    expect(t.f.API.token).toBe(NEW);
+  });
+  it('a renewal during use keeps the quick start for the next open; signing out drops it', async () => {
+    const t = page({ store: { yap_pf: '1' } });
+    await t.f.API.get('/students');
+    expect([t.store.get('yap_token'), t.store.get('yap_pf')]).toEqual([NEW, '1']);
+    t.f.API.setToken(null);
+    expect(t.store.has('yap_pf')).toBe(false);
+    const none = page();
+    await none.f.API.get('/students');
+    expect(none.store.has('yap_pf')).toBe(false);
+  });
   it('the sign-in calls themselves never renew', async () => {
     const t = page({ serve: () => ({ status: 401 }) });
     for (const p of ['/auth/login', '/auth/renew', '/auth/logout']) await t.f.API.post(p, {}).catch(() => {});
@@ -167,6 +197,30 @@ describe('Review Focus 3: no signal or a server error while renewing', () => {
   it('an older iPhone without AbortSignal.timeout still renews', async () => {
     const t = page({ env: { AbortSignal: {} } });
     expect(await t.f.API.renew()).toBe('ok');
+  });
+  it('a renew that never answers counts as no connection after 25 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = page({ serve: (c) => (c.p === '/auth/renew' ? new Promise(() => {}) : undefined) });
+      let said = '';
+      t.f.API.renew().then((x: string) => { said = x; });
+      await vi.advanceTimersByTimeAsync(24_000);
+      expect(said).toBe('');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(said).toBe('offline');
+      expect(t.store.get('yap_token')).toBe(OLD);
+    } finally { vi.useRealTimers(); }
+  });
+  it('New person: a form refused with a 401 and never repeated was surely not sent; a repeat with no answer is not known', async () => {
+    const no = page({ renew: 'offline' });
+    const e = await no.f.API.post('/intake/new-youth', {}).catch((x: any) => x);
+    expect(no.n('/intake/new-youth')).toBe(1);
+    expect(no.f._nyErrorText(e)).toEqual({ unsent: true, text: e.message });
+    expect(e.message).toMatch(/^Can't reach the server/);
+    const maybe = page({ serve: (c, n) => (c.p === '/intake/new-youth' && n === 2 ? 'offline' : undefined) });
+    const e2 = await maybe.f.API.post('/intake/new-youth', {}).catch((x: any) => x);
+    expect(maybe.n('/intake/new-youth')).toBe(2);
+    expect(maybe.f._nyErrorText(e2).unsent).toBe(false);
   });
   it('a reply cut off half way counts as no connection', async () => {
     const t = page();
@@ -221,6 +275,18 @@ describe('Review Focus 4: Preview is never renewed', () => {
     expect(t.n('/auth/renew')).toBe(0);
     expect([t.f.API.token, t.store.get('yap_token')]).toEqual([NEW, NEW]);
     expect(t.S.user.id).toBe('a1');
+  });
+  it('another tab renewed the admin: a reload here ends the Preview, with its "I am" pick; a real Preview stays', async () => {
+    const store = { yap_preview_stash: 'x', yap_leader_id: 'L1' };
+    const t = page({ user: null, token: NEW, store, stash: { token: OLD, user: { id: 'u1', role: 'admin' } } });
+    await t.f.boot();
+    expect(t.known._previewStash).toBeNull();
+    expect([t.store.has('yap_preview_stash'), t.store.has('yap_leader_id')]).toEqual([false, false]);
+    expect([t.S.user, t.f.API.token]).toEqual([LOGIN, NEW]);
+    const real = page({ user: null, token: NEW, store, stash });
+    await real.f.boot();
+    expect(real.known._previewStash).toBe(stash);
+    expect([real.store.get('yap_preview_stash'), real.store.get('yap_leader_id')]).toEqual(['x', 'L1']);
   });
 });
 
@@ -311,6 +377,38 @@ describe('Review Focus 2: sign out is final', () => {
     expect(t.calls.at(-1)).toMatchObject({ auth: 'Bearer ' + OLD, type: 'application/json' });
     expect(t.store.has('yap_signed_out')).toBe(false);
   });
+  it('storage full: the token makes room for the flag, so an offline sign out still holds', async () => {
+    const t = page({ serve: (c) => (c.p === '/auth/logout' ? 'offline' : undefined) });
+    t.known.localStorage.setItem = (k: string, v: string) => { if (t.store.has('yap_token')) throw new Error('QuotaExceededError'); t.store.set(k, v); };
+    await t.f.doLogout();
+    expect(t.store.get('yap_signed_out')).toBe('1');
+    expect(t.store.has('yap_token')).toBe(false);
+  });
+  it('the flag set while the renew is out (drafts still going): the new token is not taken', async () => {
+    const slow = later(), drafts = later();
+    const t = page({ serve: async (c) => { if (c.p === '/auth/renew') await slow.p; return undefined; }, env: { _icLogout: () => drafts.p } });
+    const a = t.f.API.fresh('/a').catch((e: any) => e); await settle();
+    const o = t.f.doLogout(); await settle();
+    slow.go(); await a; await settle();
+    expect(t.store.get('yap_token')).not.toBe(NEW);
+    drafts.go(0); await o;
+  });
+  it('/setup/admin (the first admin) removes the flag', async () => {
+    const t = page({ token: null, user: null, store: out, serve: (c) => (c.p === '/setup/admin' ? { body: { token: NEW, user: LOGIN } } : undefined) });
+    await t.f.API.post('/setup/admin', {});
+    expect(t.store.has('yap_signed_out')).toBe(false);
+  });
+  it.each(['/auth/logout', '/auth/login'])('%s stops a renew in flight before it is sent: its late cookie would replace the new one', async (p) => {
+    const t = page({ serve: (c) => (c.p === '/auth/renew' ? new Promise(() => {}) : undefined) });
+    const said: string[] = [];
+    const a = t.f.API.fresh('/a').catch((e: any) => e); await settle();
+    t.f.API.renew().then((x: string) => said.push(x)); // the same one
+    await t.f.API.post(p, {}); await settle();
+    expect([t.n('/auth/renew'), said]).toEqual([1, ['offline']]);
+    expect((await a).message).toMatch(/^Can't reach the server/);
+    expect(t.log).toEqual([]); // nobody is signed out by it
+    expect(t.f.API.token).toBe(OLD); // and nothing is taken from it
+  });
   it('Stay sets no flag', async () => {
     const t = page({ env: { _lkAsk: async () => false } });
     await t.f.doLogout();
@@ -337,12 +435,40 @@ describe('Review Focus 2: sign out is final', () => {
     t.f._onSignalBack(); await settle();
     expect(t.n('/auth/logout')).toBe(2);
   });
+  const sheet = (serve: (c: Call, n: number) => any) => {
+    const t = page({ token: null, serve });
+    t.S.reauth = true;
+    t.field('ra-pw', 'sample'); for (const id of ['ra-err', 'ra-go', 'ra-out', 'reauth']) t.field(id);
+    return t;
+  };
+  it('the sheet: Sign out waits while the sign-in is being sent, and works again when it fails', async () => {
+    const t0 = page({ typed: true, renew: { status: 401 } });
+    await t0.f.API.get('/students').catch(() => {});
+    expect(t0.els.reauth.innerHTML).toMatch(/id="ra-out" onclick="_reauthDrop\(\)">Sign out</);
+    const slow = later();
+    const t = sheet(async (c) => { if (c.p !== '/auth/login') return undefined; await slow.p; return { status: 401 }; });
+    const p = t.f._reauthGo(); await settle();
+    expect([t.els['ra-go'].disabled, t.els['ra-out'].disabled]).toEqual([true, true]);
+    slow.go(); await p;
+    expect([t.els['ra-go'].disabled, t.els['ra-out'].disabled]).toEqual([false, false]);
+  });
+  it.each([['accepted', undefined], ['refused', { status: 401 }]] as [string, Reply | undefined][])('the sheet went (signed out) before its sign-in was answered, %s: no token is taken and the phone stays signed out', async (_n, r) => {
+    const slow = later();
+    const t = sheet(async (c) => { if (c.p !== '/auth/login') return undefined; await slow.p; return r; });
+    const p = t.f._reauthGo(); await settle();
+    await t.f.doLogout();
+    for (const id of ['ra-pw', 'ra-err', 'ra-go', 'ra-out']) delete t.els[id];
+    slow.go(); await p; await settle();
+    expect([t.f.API.token, t.S.user]).toEqual([null, null]);
+    expect(t.log).toEqual(['render sign-in']);
+    if (!r) expect(t.calls.at(-1)!.p).toBe('/auth/logout'); // the sign-in gave the phone a new cookie: it is ended too
+  });
   it('a good password sign-in removes the flag, on the page and on the sheet; a refused one does not', async () => {
     for (const where of ['page', 'sheet']) {
       let ok = false;
       const t = page({ store: out, token: null, user: where === 'page' ? null : LOGIN, serve: (c) => (c.p === '/auth/login' && !ok ? { status: 401 } : undefined) });
       for (const id of ['lemail', 'lpw', 'ra-pw']) t.field(id, 'sample');
-      for (const id of ['lerr', 'ra-err', 'ra-go', 'reauth']) t.field(id);
+      for (const id of ['lerr', 'ra-err', 'ra-go', 'ra-out', 'reauth']) t.field(id);
       const go = where === 'page' ? t.f.doLogin : t.f._reauthGo;
       await go();
       expect(t.store.get('yap_signed_out'), where).toBe('1');
@@ -392,7 +518,7 @@ describe('alerts after a password sign-in', () => {
   });
   it('signing in again on the sheet posts it too', async () => {
     const t = page({ token: null });
-    t.field('ra-pw', 'x'); for (const id of ['ra-err', 'ra-go', 'reauth']) t.field(id);
+    t.field('ra-pw', 'x'); for (const id of ['ra-err', 'ra-go', 'ra-out', 'reauth']) t.field(id);
     await t.f._reauthGo();
     expect(t.log.filter((x) => x === 'alerts sent')).toHaveLength(1);
   });
