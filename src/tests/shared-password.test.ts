@@ -32,8 +32,8 @@ describe('T7: shared Junior/Senior password', () => {
     const { svc, u } = await setup();
     await expect(svc.changeOwnPassword(actorOf(u.juniorguys), 'oldpassword1', 'newpassword1'))
       .rejects.toMatchObject({ code: 'SHARED_PASSWORD', statusCode: 403, message: 'Ask an admin or oversight to change this shared password.' });
-    await expect(svc.changeOwnPassword(actorOf(u.seniorgirls), 'oldpassword1', 'newpassword1')).resolves.toBeUndefined();
-    await expect(svc.changeOwnPassword(actorOf(u.oversight), 'oldpassword1', 'newpassword1')).resolves.toBeUndefined();
+    await expect(svc.changeOwnPassword(actorOf(u.seniorgirls), 'oldpassword1', 'newpassword1')).resolves.toEqual(expect.any(String));
+    await expect(svc.changeOwnPassword(actorOf(u.oversight), 'oldpassword1', 'newpassword1')).resolves.toEqual(expect.any(String));
   });
 
   it('setPassword: all-quad oversight any quad login, not admin; quad oversight its own quad only; quad never', async () => {

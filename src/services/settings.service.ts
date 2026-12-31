@@ -270,7 +270,7 @@ export function makeSettingsService(
         for (const u of accounts) {
           if (u.status !== 'active') continue;
           await users.save({ ...u, status: 'inactive', updatedAt: new Date().toISOString() });
-          await phones?.removeForUser(u.id);
+          await phones?.removeForUser(u.id).catch(() => {}); // renewal refuses an inactive login; a throw here would leave the role's other logins on
         }
       }
 

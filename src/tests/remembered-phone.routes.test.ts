@@ -9,6 +9,13 @@ import { InMemoryRememberedPhoneRepository } from '../repositories/in-memory';
 import { hashPassword } from '../utils/crypto';
 import type { User } from '../core/entities/user';
 
+// Only the late test shortens the 20 s limit; every other request keeps it.
+const limit = vi.hoisted(() => ({ ms: 0 }));
+vi.mock('../utils/timeout', async (orig) => {
+  const m = await orig<typeof import('../utils/timeout')>();
+  return { ...m, withTimeout: <T>(p: Promise<T>, ms: number) => m.withTimeout(p, limit.ms || ms) };
+});
+
 const T = '2026-01-01T00:00:00.000Z', PW = 'correcthorse1';
 const VALUE = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.[\\w-]{43}';
 const CLEAR = 'ys_phone=; Path=/auth; HttpOnly; SameSite=Strict; Max-Age=0';
@@ -128,4 +135,46 @@ it('changing your own password keeps this phone signed in', async () => {
   expect([r.status, r.set]).toEqual([200, []]);
   expect(JSON.parse(r.text).token).toBeTruthy();
   expect((await post('/auth/renew', { cookie: a.cookie })).status).toBe(200);
+});
+
+it('a request that timed out sets no cookie, also while its Error log row is being written', async () => {
+  limit.ms = 20;
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let recording = () => {}, late = () => {};
+  const isRecording = new Promise<void>((r) => { recording = r; }), wasLate = new Promise<void>((r) => { late = r; });
+  const slow = createApp([{ method: 'POST', path: '/auth/late', auth: false, scope: 'public' as never, handler: async (r) => {
+    await isRecording;
+    r.phone!.set({ value: 'late', maxAgeSec: 60 });
+    late();
+  } }], c.services.auth, undefined, { record: async () => { recording(); await wasLate; } }).listen(0);
+  try {
+    const r = await fetch(`http://127.0.0.1:${(slow.address() as AddressInfo).port}/auth/late`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect([r.status, r.headers.getSetCookie()]).toEqual([503, []]);
+  } finally { limit.ms = 0; slow.close(); }
+});
+
+describe('the real app hands the phones to the services that end a login', () => {
+  const patch = async (path: string, body?: unknown) => {
+    const r = await fetch(base + path, { method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${await c.services.auth.issueTokenFor('u-admin')}` },
+      body: JSON.stringify(body ?? {}) });
+    expect([path, r.status]).toEqual([path, 200]);
+  };
+  const user = (id: string, role: string) => c.repos.users.findByEmail('quad').then((u) => c.repos.users.save({ ...u!, id, email: id, role, quad: null } as User));
+  const phonesOf = async (id: string) => (await c.repos.phones.findAll()).filter((p) => p.userId === id).length;
+  beforeAll(async () => { await user('u-admin', 'admin'); await user('u-over', 'oversight'); });
+
+  it('deactivate, then reactivate: the phone needs the password again', async () => {
+    const a = await signIn('u-over');
+    await patch('/accounts/users/u-over/status');
+    await patch('/accounts/users/u-over/status');
+    expect((await c.repos.users.findById('u-over'))!.status).toBe('active');
+    expect((await post('/auth/renew', { cookie: a.cookie })).status).toBe(401);
+  });
+  it('a role switched off in Setup ends the phones of its logins', async () => {
+    await signIn('u-over');
+    expect(await phonesOf('u-over')).toBe(1);
+    await patch('/settings', { ministryConfig: { roles: { enabled: { oversight: false } } } });
+    expect((await c.repos.users.findById('u-over'))!.status).toBe('inactive');
+    expect(await phonesOf('u-over')).toBe(0);
+  });
 });

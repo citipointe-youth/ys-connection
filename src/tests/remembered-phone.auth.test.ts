@@ -11,6 +11,7 @@ import type { Actor, User } from '../core/entities/user';
 
 const T = '2026-01-01T00:00:00.000Z', PW = 'correcthorse1', DAY = 86_400_000, CACHE = 60_001;
 const ADMIN = { id: 'boss', role: 'admin', displayName: 'Boss', grade: null, quad: null } as Actor;
+const OWN = { ...ADMIN, id: 'oversight', role: 'oversight' } as Actor;
 const NO = { statusCode: 401 };
 let HASH = '';
 let clock: number, users: InMemoryUserRepository, phones: InMemoryRememberedPhoneRepository, settings: InMemorySettingsRepository;
@@ -117,6 +118,22 @@ describe('renew', () => {
     await auth.renew(cookie, { deviceId: 'd2', iam: 'L1' });
     expect((await users.findById('quad'))!.loginDevices).toMatchObject([{ id: 'd1', iam: 'L1' }]);
   });
+  it('reads the account last, so two phones of one login that renew together rarely cross', async () => {
+    const { cookie } = await signIn();
+    const read: string[] = [];
+    const account = users.findById.bind(users), config = settings.getSettings.bind(settings);
+    users.findById = async (id) => { read.push('account'); return account(id); };
+    settings.getSettings = async () => { read.push('settings'); return config(); };
+    await auth.renew(cookie);
+    expect(read).toEqual(['settings', 'account']);
+  });
+  it('on the service day the token lasts to midnight, also after an own password change', async () => {
+    clock = Date.parse('2026-10-08T22:00:00Z'); // Friday 8 am in Brisbane
+    const midnight = Date.parse('2026-10-09T14:00:00Z');
+    const { cookie, token } = await signIn('oversight');
+    expect(payload((await auth.renew(cookie)).token).expiresAt).toBe(midnight);
+    expect(payload((await auth.afterPasswordChange(token, HASH))!).expiresAt).toBe(midnight);
+  });
   it('a bad `says`, or a failed activity write, still renews and keeps what the device said', async () => {
     const { cookie } = await signIn('quad', undefined, { deviceId: 'd1', iam: 'L1' });
     for (const says of [undefined, null, 'x', 7, [], { deviceId: 5 }, { deviceId: 'x'.repeat(65), iam: null }]) {
@@ -157,6 +174,12 @@ describe('sign in', () => {
     const { cookie } = await signIn();
     phones.remove = down;
     await expect(signIn('checkin', cookie)).rejects.toThrow('db down');
+  });
+  it('a door sign-in refused as closed leaves the old phone signed in', async () => {
+    const { cookie } = await signIn();
+    clock += DAY; // Saturday
+    await expect(signIn('checkin', cookie)).rejects.toMatchObject({ code: 'CHECKIN_CLOSED' });
+    expect((await auth.renew(cookie)).token).toBeTruthy();
   });
   it('again with an old cookie leaves one phone, with a new id', async () => {
     const a = await signIn();
@@ -223,6 +246,24 @@ describe('the end of a phone', () => {
     await auth.logout(undefined, token);
     expect(await count()).toBe(0);
   });
+  it('logout with the cookie of one phone and the token of another ends the one of the cookie only', async () => {
+    const a = await signIn(), b = await signIn();
+    await auth.logout(a.cookie, b.token);
+    expect((await phones.findAll()).map((p) => p.id)).toEqual([b.cookie.split('.')[0]]);
+  });
+  it('phones that cannot be removed never stop a deactivation: every login it covers ends inactive', async () => {
+    const status = async (id: string) => (await users.findById(id))!.status;
+    for (const id of ['quad-2', 'oversight-2']) await users.save({ ...(await users.findById(id.slice(0, -2)))!, id, email: id });
+    phones.removeForUser = down;
+    expect((await account.toggleStatus(ADMIN, 'leader')).status).toBe('inactive');
+    await makeSettingsService(settings, new InMemoryAuditRepository(), users, undefined, phones)
+      .update(ADMIN, { ministryConfig: { roles: { enabled: { oversight: false } } } });
+    expect([await status('oversight'), await status('oversight-2')]).toEqual(['inactive', 'inactive']);
+    expect((await account.applyCohortLayout(ADMIN, 'none')).deactivated).toHaveLength(2);
+    expect([await status('quad'), await status('quad-2')]).toEqual(['inactive', 'inactive']);
+    await account.remove(ADMIN, 'leader');
+    expect(await users.findById('leader')).toBeNull();
+  });
   it('deactivate then reactivate: a phone added in between is refused too', async () => {
     const { cookie } = await signIn();
     const [row] = await phones.findAll();
@@ -274,26 +315,26 @@ describe('the end of a phone', () => {
 describe('own password change', () => {
   it('this phone still renews, the login\'s other phones do not', async () => {
     const mine = await signIn('oversight'), other = await signIn('oversight');
-    await patch('oversight', { passwordHash: await hashPassword('another-pass1') });
-    const token = (await auth.afterPasswordChange(mine.token))!;
+    const saved = await account.changeOwnPassword(OWN, PW, 'another-pass1');
+    const token = (await auth.afterPasswordChange(mine.token, saved))!;
     expect((await auth.resolveToken(token))!.phoneId).toBe(mine.cookie.split('.')[0]);
     expect((await auth.renew(mine.cookie)).token).toBeTruthy();
     await expect(auth.renew(other.cookie)).rejects.toMatchObject(NO);
+    expect((await phones.findAll()).map((p) => p.id)).toEqual([mine.cookie.split('.')[0]]);
   });
   it('a failed phone write still gives a token; a token with no phone gets one with no phone', async () => {
     const { token } = await signIn('oversight');
     phones.setPw = down;
-    expect(await auth.afterPasswordChange(token)).toBeTruthy();
-    const plain = (await auth.afterPasswordChange((await auth.issueTokenFor('oversight'))!))!;
+    expect(await auth.afterPasswordChange(token, HASH)).toBeTruthy();
+    const plain = (await auth.afterPasswordChange((await auth.issueTokenFor('oversight'))!, HASH))!;
     expect(payload(plain)).not.toHaveProperty('phone');
-    expect(await auth.afterPasswordChange('nope')).toBeNull();
+    expect(await auth.afterPasswordChange('nope', HASH)).toBeNull();
   });
   it('B1: another server instance with the old password cached still renews the phone', async () => {
     const { cookie, token } = await signIn('oversight');
     const b = service();
     await b.resolveToken(token); // b now holds the old hash
-    await patch('oversight', { passwordHash: await hashPassword('another-pass1') });
-    await auth.afterPasswordChange(token);
+    await auth.afterPasswordChange(token, await account.changeOwnPassword(OWN, PW, 'another-pass1'));
     const r = await b.renew(cookie);
     expect(await b.resolveToken(r.token)).toBeTruthy();
   });
@@ -317,12 +358,12 @@ describe('a password reset while something else is running', () => {
   });
   it('an own password change that the admin resets before it is finished keeps nothing signed in', async () => {
     const { cookie, token } = await signIn('oversight');
-    await account.changeOwnPassword({ ...ADMIN, id: 'oversight', role: 'oversight' }, PW, 'another-pass1');
+    const plain = (await auth.issueTokenFor('oversight'))!; // names no phone
+    const saved = await account.changeOwnPassword(OWN, PW, 'another-pass1');
     expect(await count()).toBe(1); // the change itself keeps the caller's phone
     await account.setPassword(ADMIN, 'oversight', 'resetpassword2');
-    const late = (await auth.afterPasswordChange(token))!; // re-reads the account, so it is stamped with the reset
-    clock += CACHE;
-    expect(late && (await auth.resolveToken(late))).toBeNull();
+    expect(await auth.afterPasswordChange(token, saved)).toBeNull();
+    expect(await auth.afterPasswordChange(plain, saved)).toBeNull();
     await expect(auth.renew(cookie)).rejects.toMatchObject(NO);
   });
   it('a reset whose phones cannot be removed still saves the password, and they are refused all the same', async () => {

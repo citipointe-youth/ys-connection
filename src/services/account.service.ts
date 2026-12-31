@@ -82,7 +82,8 @@ export interface AccountService {
   // password by proving they know the current one — no admin:manage permission
   // needed. Distinct from setPassword() above, which is the admin-managing-
   // another-account flow and is untouched by this.
-  changeOwnPassword(actor: Actor, currentPassword: string, newPassword: string): Promise<void>;
+  // Returns the hash it saved, for auth.afterPasswordChange. Never send it out.
+  changeOwnPassword(actor: Actor, currentPassword: string, newPassword: string): Promise<string>;
   toggleStatus(actor: Actor, id: string): Promise<SafeUser>;
   // Admin-only: validates `id` is an active grade/quad account and returns it, for the
   // account-preview feature (Admin -> Accounts "Preview"). Does NOT mint a token itself —
@@ -159,6 +160,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
     if (!active && (await users.findAll()).some((x) => x.id !== u.id && x.status === 'active' && x.leaderId === u.leaderId)) return; // another login still uses it
     if (l?.studentId && l.active !== active) await student.leaders.save({ ...l, active, updatedAt: new Date().toISOString() });
   }
+  /** 0080: after a save or delete that already ends a login's phones (renewal refuses them), so a failure must not turn the done work into an error.
+   *  Before a reactivation it is needed: that one calls removeForUser itself and may fail. */
+  const dropPhones = async (id: string) => { await phones?.removeForUser(id).catch(() => {}); };
   async function guardAdmin(id: string, action: string) {
     const admins = await users.findByRole('admin');
     if (admins.length <= 1) {
@@ -291,8 +295,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       const passwordHash = await hashPassword(newPassword);
       await users.save({ ...existing, passwordHash, updatedAt: new Date().toISOString() });
       // 0080: its phones go, so an own password change that crosses this reset cannot stamp one with the new hash (afterPasswordChange).
-      // A failure never fails the reset: the old fingerprint already refuses them.
-      await phones?.removeForUser(id).catch(() => {});
+      await dropPhones(id);
     },
 
     async changeOwnPassword(actor, currentPassword, newPassword) {
@@ -318,6 +321,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       // Proving the current password and choosing a new one yourself is what clears
       // mustChangePassword — an admin-set/seeded password never does.
       await users.save({ ...existing, passwordHash, mustChangePassword: false, updatedAt: new Date().toISOString() });
+      return passwordHash;
     },
 
     async toggleStatus(actor, id) {
@@ -337,7 +341,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         status: existing.status === 'active' ? 'inactive' : 'active',
         updatedAt: new Date().toISOString(),
       });
-      if (updated.status !== 'active') await phones?.removeForUser(id);
+      if (updated.status !== 'active') await dropPhones(id);
       await followAccount(updated, updated.status === 'active');
       return adminRow(updated);
     },
@@ -364,7 +368,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         throw new BadRequestError(`The "${existing.displayName}" account cannot be deleted`);
       }
       await users.delete(id);
-      await phones?.removeForUser(id);
+      await dropPhones(id);
       await followAccount(existing, false);
     },
 
@@ -408,7 +412,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
         const existing = await users.findById(d.id);
         if (!existing || existing.status !== 'active') continue;
         await users.save({ ...existing, status: 'inactive', updatedAt: now });
-        await phones?.removeForUser(d.id);
+        await dropPhones(d.id);
         deactivated.push({ username: d.username, displayName: d.displayName });
       }
 

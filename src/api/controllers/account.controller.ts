@@ -24,9 +24,9 @@ export function makeAccountController(deps: { account: AccountService; auth: Aut
 
     async changeOwnPassword(req: AuthedRequest) {
       const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string };
-      await deps.account.changeOwnPassword(req.ctx, currentPassword, newPassword);
+      const saved = await deps.account.changeOwnPassword(req.ctx, currentPassword, newPassword);
       // The old token names the old password, so it no longer works: hand back a fresh one. This phone stays signed in (0080).
-      const token = await deps.auth.afterPasswordChange(req.token ?? '');
+      const token = await deps.auth.afterPasswordChange(req.token ?? '', saved);
       return { ok: true, token };
     },
 

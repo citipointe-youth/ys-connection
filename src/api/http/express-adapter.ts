@@ -12,7 +12,7 @@ import { categoryForCode, type ErrorLogService } from '../../services/error-log.
 import { AppError, BadRequestError, UnauthorizedError, ForbiddenError, MustChangePasswordError } from '../../core/errors/app-error';
 import { createLogger } from '../../utils/logger';
 import { RateLimiter } from '../../utils/rate-limiter';
-import { withTimeout } from '../../utils/timeout';
+import { RequestTimeoutError, withTimeout } from '../../utils/timeout';
 import { requestContext, type CancellableQuery } from '../../utils/request-context';
 import { generateId } from '../../utils/id';
 import { LinkOff } from '../../core/errors/link-errors';
@@ -166,6 +166,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
       const store = { id: reqId, route: routeLabel, start: Date.now(), pendingQueries: new Set<CancellableQuery>() };
       await requestContext.run(store, async () => {
       let ctx: HttpRequest['ctx'] = null;
+      let timedOut = false;
       try {
         // Throttle login attempts per account, keyed by IP+email (not raw IP) so a
         // whole youth team behind one shared NAT/public IP isn't collectively capped.
@@ -204,8 +205,8 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
         }
 
         const isAuth = route.path.startsWith('/auth/');
-        // After a timeout the reply is already out: a late handler must not touch its headers.
-        const setPhone = (value: string, maxAgeSec: number) => { if (!res.headersSent) res.setHeader('Set-Cookie', phoneCookieHeader(value, maxAgeSec)); };
+        // After a timeout the reply is a 503, sent once its Error log row is written: a late handler must not touch its headers.
+        const setPhone = (value: string, maxAgeSec: number) => { if (!timedOut) res.setHeader('Set-Cookie', phoneCookieHeader(value, maxAgeSec)); };
         const httpReq: HttpRequest = {
           ctx,
           params: req.params as Record<string, string>,
@@ -230,6 +231,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
           res.json(result);
         }
       } catch (err) {
+        timedOut = err instanceof RequestTimeoutError;
         const r = errorResponse(err);
         // T3: every 5xx goes to the admin Error log (code + route + role only), before the reply so serverless can't freeze it.
         // CRON_OFF is the intended state (CRON_SECRET unset), so a hit on the cron GET leaves no row.

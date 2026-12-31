@@ -56,7 +56,7 @@ describe('the PIN proof', () => {
     expect(await auth.resolveToken(proof)).toBeNull();
     expect(await auth.resolveToken(proof, proof)).toBeNull();
     expect(() => auth.pinToken(proof, 'hash-one')).toThrow(); // nor does it mint another
-    expect(await auth.afterPasswordChange(proof)).toBeNull();
+    expect(await auth.afterPasswordChange(proof, '')).toBeNull();
   });
   it('an older build refuses it too: the signature is not the one of its bare payload', async () => {
     const [p, sig] = auth.pinToken(plain, 'hash-one').split('.') as [string, string];

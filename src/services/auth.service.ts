@@ -138,8 +138,9 @@ export interface AuthService {
   resolveToken(token: string, pinProof?: string): Promise<Actor | null>;
   /** Ends the phone of the cookie, else the one the token names (its signature counts, not its end). */
   logout(cookie: string | undefined, token: string | undefined): Promise<void>;
-  /** After the caller changed their own password: a new token, and this phone (not the login's others) stays signed in. */
-  afterPasswordChange(token: string): Promise<string | null>;
+  /** After the caller changed their own password to `savedHash`: a new token, and this phone (not the login's others) stays signed in.
+   *  null when the account holds another hash by now: an admin reset came after it, and wins. */
+  afterPasswordChange(token: string, savedHash: string): Promise<string | null>;
   // Mint a session token from the user's CURRENT DB state, for admin Preview and first setup: it names no remembered
   // phone, so it is never renewed. Returns null if the user no longer exists/is inactive. `actorOverrides` layers additional fields onto
   // the freshly-derived actor before signing (used by the admin account-
@@ -323,6 +324,7 @@ export function makeAuthService(users: IUserRepository,
       const refused = () => new UnauthorizedError('Please sign in again.');
       const phone = await ownPhone(cookie);
       if (!phone) throw refused();
+      const expiresAt = await sessionEnd(); // before the account read, as in login: recordUse writes back the lists read there
       // Read fresh, never from the 60 s cache: another instance may just have changed the password or the status.
       const user = await users.findById(phone.userId);
       recent.delete(phone.userId);
@@ -330,7 +332,6 @@ export function makeAuthService(users: IUserRepository,
         await endPhone(phone.id);
         throw refused();
       }
-      const expiresAt = await sessionEnd();
       const lastUsedAt = new Date(now()).toISOString();
       if (!(await phones!.touch(phone.id, lastUsedAt))) throw refused(); // removed meanwhile
       const said = SaysSchema.safeParse(says);
@@ -344,10 +345,10 @@ export function makeAuthService(users: IUserRepository,
       if (id) await endPhone(id);
     },
 
-    async afterPasswordChange(token: string) {
+    async afterPasswordChange(token: string, savedHash: string) {
       const session = parseSession(token);
       const user = session && (await users.findById(session.userId));
-      if (!session || !usable(user)) return null;
+      if (!session || !usable(user) || user.passwordHash !== savedHash) return null;
       recent.delete(user.id); // F5: as in login
       const pw = passwordFingerprint(user.passwordHash);
       // The password is already changed, so a failure here must not fail the call: this phone then asks for the password at its next renewal.
