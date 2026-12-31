@@ -20,6 +20,11 @@ describe('Leaders view', () => {
     expect(h).toContain("3 active leaders with no students aren't listed.");
     expect(h).toMatch(/44d · <b class="st-warn">Quiet/);
   });
+  it('the tag says Quiet only for a quiet leader; alerts on and seen lately says Alerts on', () => {
+    const h = load()(D, NOW);
+    expect(h).toContain('<span class="aw-l">Dee Sample</span><span class="aw-s">2d · <b class="st-ok">Alerts on</b>');
+    expect(h).toContain('<span class="aw-l">Pip Sample</span><span class="aw-s">44d · <b class="st-warn">Quiet</b>');
+  });
   it('a filter narrows the list but not the counts', () => {
     const h = load('none')(D, NOW);
     expect(h).toContain('Amy Codeman'); expect(h).not.toContain('Dee Sample'); expect(h).toContain('All 5');

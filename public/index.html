@@ -9239,7 +9239,7 @@ function _laLeadHtml(d, now) {
   const rs = d.leaders, n = (k) => rs.filter((r) => LA_LEAD_F[k][1](r, now)).length;
   const chips = Object.keys(LA_LEAD_F).map((k) => `<button type="button" class="btn btn-sm ${_laLeadF === k ? 'btn-primary' : 'btn-secondary'}" aria-pressed="${_laLeadF === k}" onclick="_laLeadSet('${k}')">${LA_LEAD_F[k][0]} ${n(k)}</button>`).join('');
   const row = (r) => {
-    const rank = _laLeadRank(r, now), tag = !r.picked ? 'No name picked' : r.alerts === 'on' && rank ? 'Quiet' : LA_ALERTS[r.alerts][0];
+    const rank = _laLeadRank(r, now), tag = !r.picked ? 'No name picked' : r.alerts === 'on' && rank === 1 ? 'Quiet' : LA_ALERTS[r.alerts][0];
     return `<button type="button" class="aw-row" onclick="_laLeadOpen('${esc(r.id)}')"><span class="ah-dot ${['bad', 'warn', 'ok'][rank]}"></span><span class="aw-l">${esc(r.name)}</span><span class="aw-s">${r.last ? _laDays(r.last, now) + ' · ' : ''}<b class="${['st-bad', 'st-warn', 'st-ok'][rank]}">${esc(tag)}</b></span></button>`;
   };
   const shown = rs.filter((r) => LA_LEAD_F[_laLeadF][1](r, now)).sort((a, b) => _laLeadRank(a, now) - _laLeadRank(b, now) || a.name.localeCompare(b.name));
