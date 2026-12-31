@@ -6,7 +6,7 @@ import type { ILeaderRepository, INoticePushRepository, INoticeRepository, IReme
 import { alertModuleOn } from '../core/module-tree';
 import { NOTICE_QUADS, type Notice } from '../core/entities/notice';
 import type { Actor } from '../core/entities/user';
-import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ModuleDisabledError } from '../core/errors/app-error';
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ModuleDisabledError, UnauthorizedError } from '../core/errors/app-error';
 import type { ErrorLogService } from './error-log.service';
 import { readVapid, sendToSubs, webPushSender, type PushSender } from './push-send';
 
@@ -157,9 +157,14 @@ export function makeNoticeService(
       // L1 (G1-10): a junior leader's device is always on its own leader, whatever the body says.
       const want = actor.role === 'leader' ? actor.leaderId ?? null : d.leaderId;
       const leaderId = want && (await push.leaders.findAll()).some((l) => l.id === want && l.active) ? want : null;
-      // 0080: so removing that phone stops its alerts. A token outlives its phone's record by up to a minute: store null then
-      // (Postgres refuses an id that is gone).
-      const phoneId = actor.phoneId && (await push.phones?.find(actor.phoneId)) ? actor.phoneId : null;
+      // 0080: so removing that phone stops its alerts. A removed phone's token still answers for up to a minute: refuse it,
+      // or an unlinked row would keep sending names to a lost phone. Its own row that no Remove can find goes too.
+      // Null is only for a session that names no phone (Preview, tokens from before 0080).
+      const phoneId = actor.phoneId ?? null;
+      if (phoneId && !(await push.phones?.find(phoneId))) {
+        if (old?.userId === actor.id && (!old.phoneId || old.phoneId === phoneId)) await push.subs.delete(id);
+        throw new UnauthorizedError('Please sign in again.');
+      }
       // Same device, new login: the row moves to whoever subscribed last.
       await push.subs.save({
         id, userId: actor.id, endpoint: d.endpoint, p256dh: d.keys.p256dh, auth: d.keys.auth, createdAt: now().toISOString(), leaderId, phoneId,

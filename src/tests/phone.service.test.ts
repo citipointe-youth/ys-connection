@@ -153,17 +153,42 @@ describe('DELETE /admin/phones/:id', () => {
 
 describe('POST /notices/push', () => {
   const body = { endpoint: 'https://push.example.com/this-phone', keys: { p256dh: 'p', auth: 'a' } };
-  const stored = async () => (await c.repos.noticePush.findAll())[0]!.phoneId;
-
-  it('stores the phone the session is on, and null once that phone is gone', async () => {
+  const rows = () => c.repos.noticePush.findAll();
+  const subscribed = async () => {
     for (const [k, v] of Object.entries(VAPID)) vi.stubEnv(k, v);
     const token = await signIn('quad');
     const [mine] = await c.repos.phones.findAll();
     expect((await call('POST', '/notices/push', token, body)).status).toBe(200);
-    expect(await stored()).toBe(mine!.id);
-    await c.repos.phones.remove(mine!.id); // the token still answers for up to 60 s
-    expect((await call('POST', '/notices/push', token, body)).status).toBe(200);
-    expect(await stored()).toBeNull();
+    return { token, phoneId: mine!.id, row: (await rows())[0]! };
+  };
+  const refused = async (token: string) => {
+    expect(await c.services.auth.resolveToken(token)).not.toBeNull(); // the token still answers for up to 60 s
+    expect((await call('POST', '/notices/push', token, body)).status).toBe(401);
+  };
+
+  it('stores the phone the session is on; a session that names no phone stores null', async () => {
+    const { phoneId, row } = await subscribed();
+    expect(row.phoneId).toBe(phoneId);
+    expect((await call('POST', '/notices/push', (await c.services.auth.issueTokenFor('u-quad'))!, body)).status).toBe(200);
+    expect((await rows()).map((s) => s.phoneId)).toEqual([null]);
+  });
+
+  it('a removed phone cannot turn alerts back on: 401 and nothing stored', async () => {
+    const { token, phoneId } = await subscribed();
+    expect((await call('DELETE', `/admin/phones/${phoneId}`, tokens['admin']!)).status).toBe(200);
+    await refused(token);
+    expect(await rows()).toEqual([]);
+  });
+
+  it('its unlinked row goes too; a row a newer phone holds stays', async () => {
+    const { token, phoneId, row } = await subscribed();
+    await c.repos.phones.remove(phoneId); // empties the row's phone_id, so no Remove can find it again
+    await refused(token);
+    expect(await rows()).toEqual([]);
+    const newer = phone('u-quad');
+    await c.repos.phones.add(newer); await c.repos.noticePush.save({ ...row, phoneId: newer.id });
+    await refused(token);
+    expect((await rows()).map((s) => s.phoneId)).toEqual([newer.id]);
   });
 });
 
@@ -193,7 +218,7 @@ describe.skipIf(!URL || URL.includes('ltcblcudlzlzfcyzlhpc'))('remove and subscr
     expect((await subs.findById(rows[1]!.id))?.phoneId).toBeNull();
   });
 
-  it('subscribe stores the phone, moves with it, and stores null when the record is gone', async () => {
+  it('subscribe stores the phone, and refuses once the record is gone', async () => {
     const settings = new InMemorySettingsRepository();
     await settings.init();
     await settings.updateSettings({ ministryConfig: MinistryConfigSchema.parse({ modules: { notices: 'on' } }) } as never);
@@ -207,7 +232,7 @@ describe.skipIf(!URL || URL.includes('ltcblcudlzlzfcyzlhpc'))('remove and subscr
     await post();
     expect(await stored()).toBe(p.id);
     await phones.remove(p.id);
-    await post(); // a foreign-key error here before the check
-    expect(await stored()).toBeNull();
+    await expect(post()).rejects.toMatchObject({ statusCode: 401 }); // not a foreign-key error
+    expect(await stored()).toBeUndefined();
   });
 });
