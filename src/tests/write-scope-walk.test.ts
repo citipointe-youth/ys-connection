@@ -63,6 +63,7 @@ export const WALK: Record<string, (ids: Ids) => Call> = {
   'POST /import/csv': at('/import/csv'), 'POST /import/group-csv': at('/import/group-csv'),
   'DELETE /import/history': at('/import/history'), 'DELETE /import/history/:id': at(`/import/history/${X}`),
   'POST /admin/reset': at('/admin/reset'), 'POST /admin/clear-service-group': at('/admin/clear-service-group'),
+  'DELETE /admin/phones/:id': at(`/admin/phones/${X}`),
   'DELETE /admin/errors': at('/admin/errors'), 'POST /admin/reconcile/resend': at('/admin/reconcile/resend'),
   'PATCH /admin/errors/:id': at(`/admin/errors/${X}`), 'DELETE /admin/errors/:id': at(`/admin/errors/${X}`),
   'POST /admin/unsent/:id/retry': at(`/admin/unsent/${X}/retry`), 'DELETE /admin/unsent/:id': at(`/admin/unsent/${X}`),

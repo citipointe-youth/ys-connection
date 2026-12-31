@@ -295,6 +295,12 @@ a.btn{text-decoration:none}
 .el-h{font-weight:700;font-size:13px;margin:14px 0 6px}
 .el-when{font-size:12px;color:var(--ink-3);white-space:nowrap}
 .la-detail{padding:2px 12px 10px;font-size:12px;color:var(--muted);line-height:1.6}
+.la-detail .aw-s{font-size:inherit}
+.aw-row>.btn-sm{flex:none}
+.ph-sheet>.aw-l{flex:1 0 auto}
+.ph-sheet>.aw-s{display:flex;justify-content:flex-end;max-width:none;min-width:0}
+.ph-sheet>.aw-s>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ph-sheet>.aw-s>span+span{flex:none}
 .li-title{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .li-sub{font-size:12px;color:var(--ink-2);margin-top:2px}
 .mo-actions{display:flex;gap:8px;margin-top:var(--s3)}.mo-actions > .btn{flex:1;min-width:0} /* gate Impeccable M2: the shared sheet button row (Move, Suggest, Map, Edit stops, message template) */
@@ -9121,7 +9127,7 @@ async function renderAdminView(settings, users, history) {
     const want = { 'err-log': 'log', 'unsent-list': 'unsent', 'sys-check': 'sys' }[_adminScroll];
     if (want) { _adminScroll = null; _awOpen(want); }
   }
-  if (_adminTab === 'loginActivity' && _laView === 'leaders') _laLeadLoad();
+  if (_adminTab === 'loginActivity') { _phLoad(); if (_laView === 'leaders') _laLeadLoad(); }
   if (_adminTab === 'startyear' && _modOn('idChecks')) { // L6 AD-X1: leaders not on track (overdue, never, due soon)
     _icGet('/id-checks').then((d) => { const el = document.getElementById('soy-ic'); if (el) el.textContent = _icDueText(d); }).catch(() => {}); // _icGet: never a cached list
   }
@@ -9255,6 +9261,29 @@ async function _laLeadLoad() {
   try { _laLead = await API.fresh('/admin/leader-activity'); _laLeadPaint(); }
   catch (e) { const el = document.getElementById('la-lead'); if (el && !_laLead) el.innerHTML = _awRetry("Couldn't load the leaders.", '_laLeadLoad()'); else if (el) toastErr("Couldn't refresh the leaders."); }
 }
+// Signed-in phones (GET /admin/phones, admin only): in a leader's sheet and under Accounts, each with Remove.
+let _laPhones = [];
+function _phWhen(t) { return _laRelTime(t).replace(/ \d{4}$/, ''); } // a phone lasts 90 days at most: no year
+// One signed-in phone: the app's .aw-row plus a small Remove. l and s arrive escaped (so the aria-label is too).
+function _phRow(id, l, s, cls) {
+  return `<div class="aw-row${cls || ''}"><span class="aw-l">${l}</span><span class="aw-s">${s}</span><button type="button" class="btn btn-sm btn-secondary" aria-label="Remove ${l}, ${s.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')}" onclick="_phRemove('${esc(id)}')">Remove</button></div>`;
+}
+function _laAccPaint() { const el = document.getElementById('la-acc'); if (el) el.innerHTML = _loginActivityBodyHtml(_adminData.users); }
+async function _phLoad() {
+  try {
+    const list = await API.fresh('/admin/phones');
+    if (JSON.stringify(list) === JSON.stringify(_laPhones)) return; // nothing new: an opened account stays open
+    _laPhones = list; _laAccPaint();
+  } catch (e) { toastErr("Couldn't load the signed-in phones."); }
+}
+async function _phRemove(id) {
+  const p = _laPhones.find((x) => x.id === id); if (!p) return;
+  if (!(await _lkAsk(p.label + ' · ' + (p.leaderName || p.login), 'Remove', 'Cancel', 'Remove this phone?'))) return;
+  try { await API.del('/admin/phones/' + encodeURIComponent(id)); } catch (e) { toastErr(e.message || 'Could not delete'); return; }
+  _laPhones = _laPhones.filter((x) => x.id !== id);
+  _laAccPaint();
+  const row = document.querySelector(`.la-row[data-u="${p.userId}"]`); if (row) row.open = true; // the account stays open
+}
 function _laLeadOpen(id) {
   const r = ((_laLead && _laLead.leaders) || []).find((x) => x.id === id); if (!r) return;
   const a = r.picked ? LA_ALERTS[r.alerts] : null, kv = (k, v) => `<div class="aw-row"><span class="aw-l">${k}</span><span class="aw-s">${v}</span></div>`; // callers esc()
@@ -9262,13 +9291,15 @@ function _laLeadOpen(id) {
     : a[2] || (_laQuiet(r, Date.now()) ? 'Not signed in for over 30 days. Check they still have the app.' : '');
   modal(`<div class="mo-title">${esc(r.name)}</div>${kv('Group', r.quad ? esc(quadLabel(r.quad)) : 'Other')}${kv('Students', Number(r.students))}
     ${kv('Last sign-in', r.last ? esc(_laRelTime(r.last)) : 'Not known')}${kv('Alerts', a ? esc(a[1]) : 'Not known')}
-    ${r.phones.map((p) => kv(esc(p.label), esc(p.login) + ' · ' + esc(_laRelTime(p.last)))).join('')}${tip ? `<p class="lk-sub" style="margin-top:10px">${esc(tip)}</p>` : ''}
+    ${_laPhones.some((p) => p.leaderId === r.id)
+      ? _laPhones.filter((p) => p.leaderId === r.id).map((p) => _phRow(p.id, esc(p.label), '<span>' + esc(p.login) + '</span><span>&nbsp;· ' + esc(_phWhen(p.lastUsedAt)) + '</span>', ' ph-sheet')).join('')
+      : r.phones.map((p) => kv(esc(p.label), esc(p.login) + ' · ' + esc(_laRelTime(p.last)))).join('')}${tip ? `<p class="lk-sub" style="margin-top:10px">${esc(tip)}</p>` : ''}
     <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary btn-full" onclick="closeModal()">Close</button></div>`);
 }
 function _laTabHtml(users) {
   const b = (v, label) => `<button type="button" class="btn btn-sm ${_laView === v ? 'btn-primary' : 'btn-secondary'}" style="flex:1" aria-pressed="${_laView === v}" onclick="_laViewSet('${v}')">${label}</button>`;
   return `<div style="display:flex;gap:6px;margin-bottom:10px">${b('leaders', 'Leaders')}${b('accounts', 'Accounts')}</div>`
-    + (_laView === 'leaders' ? `<div id="la-lead">${_skel()}</div>` : _loginActivityBodyHtml(users));
+    + (_laView === 'leaders' ? `<div id="la-lead">${_skel()}</div>` : `<div id="la-acc">${_loginActivityBodyHtml(users)}</div>`);
 }
 let _laMode = 'all';
 function setLaMode(m) { _laMode = m; renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
@@ -9276,7 +9307,9 @@ function _loginActivityBodyHtml(users) {
   const now = Date.now();
   const never = _laFilterUsers(users, 'never', now).length;
   const quiet = _laFilterUsers(users, 'quiet', now).length;
-  const shown = _laOrder(_laFilterUsers(users, _laMode, now));
+  // A shared login is listed (under All) only while a phone is signed in to it, so each phone has its Remove; the counts stay personal.
+  const shared = _laMode === 'all' ? users.filter((u) => u.role === 'quad' && _laPhones.some((p) => p.userId === u.id)) : [];
+  const shown = _laOrder(_laFilterUsers(users, _laMode, now).concat(shared));
   const chip = (m, label) => `<button class="btn btn-sm ${_laMode === m ? 'btn-primary' : 'btn-secondary'}" onclick="setLaMode('${m}')">${label}</button>`;
   const row = u => {
     const history = u.loginHistory || [];
@@ -9297,7 +9330,9 @@ function _loginActivityBodyHtml(users) {
       : '<div>No device info yet (recorded from the next login).</div>';
     const times = history.map(h => _laFmtBrisbane(h)).filter(Boolean);
     const timesHtml = times.length ? times.map(t => `<div>${esc(t)}</div>`).join('') : '<div>No logins recorded</div>';
-    return `<details class="la-row"><summary><div class="la-top"><span class="la-name">${esc(u.displayName)}</span><span class="la-role">${esc(rl)}${inactive}</span></div><div class="la-meta">${meta}</div></summary><div class="la-detail"><b>Devices</b>${devHtml}<b style="display:block;margin-top:8px">Recent logins</b>${timesHtml}</div></details>`;
+    const mine = _laPhones.filter((p) => p.userId === u.id);
+    const phHtml = mine.length ? `<b>Signed in</b><div>${mine.map((p) => _phRow(p.id, esc(p.label) + (p.leaderName ? ' · ' + esc(p.leaderName) : ''), esc(_phWhen(p.lastUsedAt)))).join('')}</div>` : '';
+    return `<details class="la-row" data-u="${esc(u.id)}"><summary><div class="la-top"><span class="la-name">${esc(u.displayName)}</span><span class="la-role">${esc(rl)}${inactive}</span></div><div class="la-meta">${meta}</div></summary><div class="la-detail">${phHtml}<b${phHtml ? ' style="display:block;margin-top:8px"' : ''}>Devices</b>${devHtml}<b style="display:block;margin-top:8px">Recent logins</b>${timesHtml}</div></details>`;
   };
   const groups = _laGroup(shown);
   const list = groups.length

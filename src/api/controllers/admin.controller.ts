@@ -3,8 +3,9 @@ import type { AdminService } from '../../services/admin.service';
 import type { ErrorLogService } from '../../services/error-log.service';
 import type { LeaderActivityService } from '../../services/leader-activity.service';
 import type { ReconcileService } from '../../services/reconcile.service';
+import type { PhoneService } from '../../services/phone.service';
 
-export function makeAdminController(deps: { admin: AdminService; errorLog: ErrorLogService; leaderActivity: LeaderActivityService; reconcile: Pick<ReconcileService, 'whoLatest' | 'resend'> }) {
+export function makeAdminController(deps: { admin: AdminService; errorLog: ErrorLogService; leaderActivity: LeaderActivityService; phone: PhoneService; reconcile: Pick<ReconcileService, 'whoLatest' | 'resend'> }) {
   return {
     async reset(req: AuthedRequest) {
       const body = req.body as { force?: boolean; confirmWipe?: string } | undefined;
@@ -20,6 +21,12 @@ export function makeAdminController(deps: { admin: AdminService; errorLog: Error
 
     async leaderActivity(req: AuthedRequest) {
       return deps.leaderActivity.list(req.ctx);
+    },
+    async phones(req: AuthedRequest) {
+      return deps.phone.list(req.ctx);
+    },
+    async removePhone(req: AuthedRequest) {
+      return deps.phone.remove(req.ctx, req.params['id']!);
     },
 
     // ----- T3 Error log -----

@@ -57,4 +57,6 @@ export interface NoticePushSub {
   /** Per-phone alert prefs (default on). */
   bdayOn: boolean;
   lgremOn: boolean;
+  /** The remembered phone it was made on (0080): removing that phone removes this row. */
+  phoneId?: ID | null;
 }

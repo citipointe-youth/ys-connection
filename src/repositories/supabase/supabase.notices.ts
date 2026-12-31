@@ -84,6 +84,7 @@ function toSub(row: Record<string, unknown>): NoticePushSub {
     leaderId: (row['leader_id'] as string | null) ?? null,
     bdayOn: row['bday_on'] as boolean,
     lgremOn: row['lgrem_on'] as boolean,
+    phoneId: (row['phone_id'] as string | null) ?? null,
   };
 }
 
@@ -100,10 +101,10 @@ export class SupabaseNoticePushRepository implements INoticePushRepository {
   }
   async save(s: NoticePushSub): Promise<NoticePushSub> {
     const rows = await this.sql`
-      insert into notice_push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at, leader_id, bday_on, lgrem_on)
-      values (${s.id}, ${s.userId}, ${s.endpoint}, ${s.p256dh}, ${s.auth}, ${s.createdAt}, ${s.leaderId}, ${s.bdayOn}, ${s.lgremOn})
+      insert into notice_push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at, leader_id, bday_on, lgrem_on, phone_id)
+      values (${s.id}, ${s.userId}, ${s.endpoint}, ${s.p256dh}, ${s.auth}, ${s.createdAt}, ${s.leaderId}, ${s.bdayOn}, ${s.lgremOn}, ${s.phoneId ?? null})
       on conflict (id) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
-        leader_id = excluded.leader_id, bday_on = excluded.bday_on, lgrem_on = excluded.lgrem_on
+        leader_id = excluded.leader_id, bday_on = excluded.bday_on, lgrem_on = excluded.lgrem_on, phone_id = excluded.phone_id
       returning *`;
     return toSub(rows[0]!);
   }

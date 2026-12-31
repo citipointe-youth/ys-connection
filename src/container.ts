@@ -102,6 +102,7 @@ import { makeSettingsService, type SettingsService } from './services/settings.s
 import { makeAccountService, type AccountService } from './services/account.service';
 import { makeAdminService, type AdminService } from './services/admin.service';
 import { makeLeaderActivityService, type LeaderActivityService } from './services/leader-activity.service';
+import { makePhoneService, type PhoneService } from './services/phone.service';
 import { makeTrendsService, type TrendsService } from './services/trends.service';
 import { makeLifegroupStatsService, type LifegroupStatsService } from './services/lifegroup-stats.service';
 import { makeConnectionAuditService, type ConnectionAuditService } from './services/connection-audit.service';
@@ -157,6 +158,8 @@ export interface Repositories {
   link: ILinkRepository;
   errorLog: IErrorLogRepository;
   idChecks: IIdCheckRepository;
+  noticePush: INoticePushRepository;
+  phones: IRememberedPhoneRepository;
 }
 
 export interface Services {
@@ -180,6 +183,8 @@ export interface Services {
   admin: AdminService;
   /** Login activity > Leaders (GET /admin/leader-activity). */
   leaderActivity: LeaderActivityService;
+  /** Login activity: the signed-in phones (GET / DELETE /admin/phones). */
+  phone: PhoneService;
   connectionAudit: ConnectionAuditService;
   bus: BusService;
   newYouth: NewYouthService;
@@ -284,7 +289,10 @@ export async function buildContainer(): Promise<Container> {
     ? new SupabaseIdCheckRepository(sql)
     : new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
   const quadPins: IQuadPinRepository = useSupabase ? new SupabaseQuadPinRepository(sql) : new InMemoryQuadPinRepository(); // 0076
-  const phones: IRememberedPhoneRepository = useSupabase ? new SupabaseRememberedPhoneRepository(sql) : new InMemoryRememberedPhoneRepository(); // 0080
+  const phones: IRememberedPhoneRepository = useSupabase ? new SupabaseRememberedPhoneRepository(sql)
+    : new InMemoryRememberedPhoneRepository(async (ids) => { // memory has no FK: mirror notice_push_subscriptions' ON DELETE SET NULL
+      for (const s of await noticePush.findAll()) if (s.phoneId && ids.includes(s.phoneId)) await noticePush.save({ ...s, phoneId: null });
+    }); // 0080
 
   // Home/Trends fan out to several endpoints in parallel that each independently
   // re-fetch the same full tables (e.g. studentRepo.findAll() runs 4x for one Home
@@ -310,7 +318,7 @@ export async function buildContainer(): Promise<Container> {
     users, students, leaders, prayers, notices, connections,
     serviceSessions, serviceAttendance,
     lifegroups, lifegroupWeeks, lifegroupAttendance, lifegroupLeaderAttendance,
-    imports, settings, audit, connectionAudits, bus, link, errorLog: errorLogRepo, idChecks,
+    imports, settings, audit, connectionAudits, bus, link, errorLog: errorLogRepo, idChecks, noticePush, phones,
   };
 
   // Init all repos
@@ -372,7 +380,7 @@ export async function buildContainer(): Promise<Container> {
   const idCheck = makeIdCheckService({ repo: idChecks, leaders, users, pins: quadPins, connections, students, settings,
     lifegroupLeaderAttendance, lifegroups, lifegroupWeeks, sessions: serviceSessions });
   const quadPin = makeQuadPinService({ pins: quadPins, users, settings });
-  const notice = makeNoticeService(notices, settings, undefined, { subs: noticePush, users, leaders, errorLog });
+  const notice = makeNoticeService(notices, settings, undefined, { subs: noticePush, users, leaders, errorLog, phones });
   const alertSends = useSupabase ? new SupabaseAlertSendRepository(sql) : new InMemoryAlertSendRepository();
   const autoRuns = useSupabase ? new SupabaseAutoRunRepository(sql) : new InMemoryAutoRunRepository();
   const alerts = makeAlertRun({ subs: noticePush, users, leaders, settings, claims: alertSends, errorLog }, [makeBirthdayKind({ connections, students, dnc }),
@@ -448,6 +456,7 @@ export async function buildContainer(): Promise<Container> {
     auth, student, leader, prayer, notice, idCheck, quadPin, connection, followup, overview, atRisk, trends, lifegroupStats,
     importService, settings: settingsSvc, account, admin, connectionAudit,
     leaderActivity: makeLeaderActivityService({ users, leaders, students, connections, settings, link, subs: noticePush }),
+    phone: makePhoneService({ phones, users, leaders, subs: noticePush }),
     bus: busSvc,
     newYouth,
     newPeople,

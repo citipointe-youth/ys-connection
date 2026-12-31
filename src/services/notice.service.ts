@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { generateId } from '../utils/id';
 import { assertCan, cohortScoped, isQuadOversight, leaderInScope, quadAlertLogin, receivesNoticePush, seesAll } from './access-control';
-import type { ILeaderRepository, INoticePushRepository, INoticeRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
+import type { ILeaderRepository, INoticePushRepository, INoticeRepository, IRememberedPhoneRepository, ISettingsRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { alertModuleOn } from '../core/module-tree';
 import { NOTICE_QUADS, type Notice } from '../core/entities/notice';
 import type { Actor } from '../core/entities/user';
@@ -33,6 +33,7 @@ export interface NoticePushDeps {
   subs: INoticePushRepository;
   users: Pick<IUserRepository, 'findAll'>;
   leaders: Pick<ILeaderRepository, 'findAll' | 'findById'>;
+  phones?: Pick<IRememberedPhoneRepository, 'find'>;
   errorLog?: Pick<ErrorLogService, 'record'>;
   sender?: PushSender;
   env?: Record<string, string | undefined>;
@@ -156,9 +157,12 @@ export function makeNoticeService(
       // L1 (G1-10): a junior leader's device is always on its own leader, whatever the body says.
       const want = actor.role === 'leader' ? actor.leaderId ?? null : d.leaderId;
       const leaderId = want && (await push.leaders.findAll()).some((l) => l.id === want && l.active) ? want : null;
+      // 0080: so removing that phone stops its alerts. A token outlives its phone's record by up to a minute: store null then
+      // (Postgres refuses an id that is gone).
+      const phoneId = actor.phoneId && (await push.phones?.find(actor.phoneId)) ? actor.phoneId : null;
       // Same device, new login: the row moves to whoever subscribed last.
       await push.subs.save({
-        id, userId: actor.id, endpoint: d.endpoint, p256dh: d.keys.p256dh, auth: d.keys.auth, createdAt: now().toISOString(), leaderId,
+        id, userId: actor.id, endpoint: d.endpoint, p256dh: d.keys.p256dh, auth: d.keys.auth, createdAt: now().toISOString(), leaderId, phoneId,
         bdayOn: d.prefs?.bday ?? old?.bdayOn ?? true, lgremOn: d.prefs?.lgrem ?? old?.lgremOn ?? true,
       });
       return { ok: true, leaderId };
