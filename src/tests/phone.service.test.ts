@@ -180,6 +180,16 @@ describe('a password change stops alerts', () => {
     expect((await reset()).status).toBe(200);
     expect(await kept()).toEqual([elsewhere.id]);
   });
+  it('a reset ends the phones before the alerts, so a phone that subscribes in between is refused', async () => {
+    const real = InMemoryNoticePushRepository.prototype.deleteForUser;
+    let phonesLeft = -1;
+    vi.spyOn(InMemoryNoticePushRepository.prototype, 'deleteForUser').mockImplementation(async function (this: InMemoryNoticePushRepository, id: string) {
+      phonesLeft = (await c.repos.phones.findAll()).filter((p) => p.userId === id).length;
+      return real.call(this, id);
+    });
+    expect((await reset()).status).toBe(200);
+    expect(phonesLeft).toBe(0);
+  });
   it("an own change ends the alerts of the login's other phones; this phone's and the unlinked ones stay", async () => {
     expect((await call('POST', PWS, token, change)).status).toBe(200);
     expect(await kept()).toEqual([mine.id, unlinked.id, elsewhere.id].sort());

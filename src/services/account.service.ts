@@ -302,9 +302,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (bad) throw new BadRequestError(bad);
       const passwordHash = await hashPassword(newPassword);
       await users.save({ ...existing, passwordHash, updatedAt: new Date().toISOString() });
-      await endAlerts(id); // every one, linked to a phone or not
       // 0080: its phones go, so an own password change that crosses this reset cannot stamp one with the new hash (afterPasswordChange).
       await dropPhones(id);
+      await endAlerts(id); // every one, linked to a phone or not. After the phones: a subscribe in between is then refused, not left behind
     },
 
     async changeOwnPassword(actor, currentPassword, newPassword) {
