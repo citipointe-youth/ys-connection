@@ -343,6 +343,9 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ### Accounts / passwords
 
+- **A leader's phone is lost:** Admin > Accounts > Login activity > the leader > **Remove** (or Accounts view > the login > Signed in). It stops within 60 s and its alerts stop. Not listed under the leader = look under the login (the pick may be old). To cut every phone and alert on a login, reset its password.
+- **"Why did the app ask for the password?"** A phone stays signed in for 30 days since use, 90 days at most (`remembered_phones`, `auth.service.ts` `renew`). Other causes: Sign out, Remove, a password reset or change, the account deactivated, another login signed in on the same browser, cookies or site data cleared. The check-in login gets no phone and signs in each youth night. A page showing "Can't reach the server" at a session end means `/auth/renew` got no answer, a 5xx or a 429; nothing was dropped.
+
 - **iOS doesn't offer to save a password after login/change-password, or only sometimes**:
   expected to be imperfect — Safari has no Credential Management API, so `_offerSaveCredential()`
   (public/index.html, Chrome/Edge/Android only) is a no-op there; Safari's own save prompt
@@ -420,11 +423,12 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
     returns the raw DB value. If this regresses, check that override wasn't dropped from one of
     those three spots.
   - **Stuck in preview with no way back**: `exitPreview()` restores the admin's stashed
-    token/user — if the admin's original 12h token had already expired by the time they exit,
-    the next API call 401s and falls back to the login screen (known limitation, not a bug).
+    token/user — if the admin's own token had ended by the time they exit, the next call renews it
+    from the admin's phone cookie; only if that is refused does the sign-in page show.
   - **Preview session dies after ~1h even though the button/banner are still showing**: expected
     (2026-07-12, independent review follow-up) — the preview token now uses a short
-    `PREVIEW_TOKEN_TTL_MS` (1h), not the normal 12h. Symptom is a 401 on the next API call; "Exit
+    `PREVIEW_TOKEN_TTL_MS` (1h) and is never renewed. The next API call goes back to the admin session
+    ("Preview expired"); "Exit
     Preview" still works fine regardless (it's a pure client-side token swap, no server call). If
     a preview needs to last longer than that reliably, that's a product question (raise the TTL
     constant in `auth.service.ts`), not a bug.

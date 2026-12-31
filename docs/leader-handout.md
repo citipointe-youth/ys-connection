@@ -26,7 +26,8 @@ Your admin gives you a username and a password. The leaders of your group share 
 1. Type your username and your password.
 2. Select **Sign In**.
 
-On youth night you stay signed in until midnight. On other days you stay signed in for 12 hours.
+You stay signed in on your phone. The app asks for the password again after 30 days without use, or after 90 days.
+If you lose your phone, tell your admin.
 
 If your password fails, ask your admin. Do not try many times. Your admin's phone number: ____________
 
@@ -86,7 +87,7 @@ Your admin gives the quad leader a 4-digit PIN. Do not share it with the other l
 
 1. Select **Connect** > **Quad leader login**.
 2. Type the PIN. Select **Open**.
-3. Select **Exit** when you finish. The page stays open on your phone until you do.
+3. Select **Exit** when you finish. If you do not, the page closes by itself after 96 hours.
 
 To change the PIN, select **Change PIN** at the top of the page.
 
