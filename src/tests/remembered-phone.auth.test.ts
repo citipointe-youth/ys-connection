@@ -115,6 +115,7 @@ describe('renew', () => {
   });
   it('a new device id in the browser still updates the device the phone signed in with', async () => {
     const { cookie } = await signIn('quad', undefined, { deviceId: 'd1' });
+    clock += 3_600_000;
     await auth.renew(cookie, { deviceId: 'd2', iam: 'L1' });
     expect((await users.findById('quad'))!.loginDevices).toMatchObject([{ id: 'd1', iam: 'L1' }]);
   });
@@ -142,6 +143,25 @@ describe('renew', () => {
     expect((await users.findById('quad'))!.loginDevices).toMatchObject([{ id: 'd1', iam: 'L1' }]);
     users.recordSignIn = down;
     expect((await auth.renew(cookie)).token).toBeTruthy();
+  });
+  it('a password changed seconds ago is "try again" (503) and keeps the phone: its own change may still be on its way', async () => {
+    const { cookie } = await signIn();
+    await patch('quad', { passwordHash: 'changed', updatedAt: new Date(clock).toISOString() });
+    clock += 2_000;
+    await expect(auth.renew(cookie)).rejects.toMatchObject({ statusCode: 503 });
+    expect(await count()).toBe(1);
+    clock += 60_000;
+    await expect(auth.renew(cookie)).rejects.toMatchObject(NO);
+    expect(await count()).toBe(0);
+  });
+  it('renewals close together add one line to the sign-in history, not one each', async () => {
+    const { cookie } = await signIn();
+    const lines = async () => (await users.findById('quad'))!.loginHistory!.length;
+    for (let i = 0; i < 5; i++) { clock += 60_000; await auth.renew(cookie); }
+    expect(await lines()).toBe(1);
+    clock += 11 * 60_000;
+    await auth.renew(cookie);
+    expect(await lines()).toBe(2);
   });
   it('a storage error is thrown, never a refusal, in renew and in resolveToken', async () => {
     const { cookie, token } = await signIn();
@@ -301,6 +321,19 @@ describe('the end of a phone', () => {
     expect((await auth.resolveToken(t))?.id).toBe('quad');
     clock += 1;
     expect(await auth.resolveToken(t)).toBeNull();
+  });
+  it('a Preview ends within the cache time when the admin phone that opened it is removed; one from a session with no phone does not', async () => {
+    const { cookie } = await signIn('admin');
+    const id = cookie.split('.')[0]!;
+    const seen = (await auth.issueTokenFor('quad', { mustChangePassword: false }, PREVIEW_TOKEN_TTL_MS, id))!;
+    const plain = (await auth.issueTokenFor('quad', { mustChangePassword: false }, PREVIEW_TOKEN_TTL_MS))!;
+    const before = await auth.resolveToken(seen);
+    expect(before?.id).toBe('quad');
+    expect(before?.phoneId).toBeUndefined(); // not the previewed login's phone: PIN and alert rules for Preview stay
+    await phones.remove(id);
+    clock += CACHE;
+    expect(await auth.resolveToken(seen)).toBeNull();
+    expect((await auth.resolveToken(plain))?.id).toBe('quad');
   });
   it('the 30 and 90 days stop renewal only: a live token is not cut off', async () => {
     const { cookie } = await signIn();

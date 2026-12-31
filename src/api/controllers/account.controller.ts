@@ -40,7 +40,7 @@ export function makeAccountController(deps: { account: AccountService; auth: Aut
       // fully-privileged token for the target account that sits in the admin's
       // browser alongside their own; bounding its life shrinks that exposure
       // window without needing server-side revocation infrastructure.
-      const token = await deps.auth.issueTokenFor(user.id, { mustChangePassword: false }, PREVIEW_TOKEN_TTL_MS);
+      const token = await deps.auth.issueTokenFor(user.id, { mustChangePassword: false }, PREVIEW_TOKEN_TTL_MS, req.ctx.phoneId); // ends with the admin's phone (0080)
       return { token, user: { ...user, mustChangePassword: false } };
     },
 

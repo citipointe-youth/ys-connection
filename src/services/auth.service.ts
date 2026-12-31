@@ -64,12 +64,13 @@ export function passwordFingerprint(hash: string | undefined | null): string {
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest();
 
-type Session = { userId: string; expiresAt: number; actor?: Actor; pw?: string; phone?: string };
+/** `by`: the admin phone that opened this Preview. The session ends with it, but it is not the login's own phone. */
+type Session = { userId: string; expiresAt: number; actor?: Actor; pw?: string; phone?: string; by?: string };
 /** The quad leader PIN was typed on this phone. Not a session: it only counts beside one, and `pin:` in its signature keeps every build from reading it as one. */
 type PinProof = { userId: string; phone?: string; pin: string; expiresAt: number };
 
-function signSession(actor: Actor, expiresAt: number, pw: string, phone?: string): string {
-  return sign({ userId: actor.id, expiresAt, actor, pw, ...(phone ? { phone } : {}) });
+function signSession(actor: Actor, expiresAt: number, pw: string, phone?: string, by?: string): string {
+  return sign({ userId: actor.id, expiresAt, actor, pw, ...(phone ? { phone } : {}), ...(by ? { by } : {}) });
 }
 function sign(what: Session | PinProof, prefix = ''): string {
   const payload = Buffer.from(JSON.stringify(what)).toString('base64url');
@@ -147,8 +148,8 @@ export interface AuthService {
   // preview feature to force mustChangePassword:false on a minted token
   // without touching the target account's real DB state). `ttlMs` overrides
   // the normal end, sessionEnd (used by preview to mint a short-lived token — see
-  // PREVIEW_TOKEN_TTL_MS above).
-  issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number): Promise<string | null>;
+  // PREVIEW_TOKEN_TTL_MS above). `by`: the phone it ends with (the previewing admin's).
+  issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number, by?: string): Promise<string | null>;
   /** Quad leader PIN: a proof for this login on this phone, for PIN_TTL_MS, with a fingerprint of the PIN hash. With no phone (Preview) it
    *  fits this session only and ends with it. Call only after the PIN was proved. Throws when `token` is not a session. */
   pinToken(token: string, pinHash: string): string;
@@ -306,7 +307,8 @@ export function makeAuthService(users: IUserRepository,
       // Tokens from before this deploy carry no pw: honoured until their 12 h expiry.
       const actor = toActor(user);
       // 0080: signed out here, or removed by the admin. The 30 and 90 days stop renewal only, so nobody is cut off mid-evening.
-      if (session.phone && !(await phoneHere(session.phone))) return null;
+      const lives = session.phone ?? session.by;
+      if (lives && !(await phoneHere(lives))) return null;
       if (session.phone) actor.phoneId = session.phone;
       // Quad leader PIN: read each time (only /id-checks calls carry the proof), so a changed, reset or cleared PIN closes at once
       // and leaves the plain shared session.
@@ -328,7 +330,10 @@ export function makeAuthService(users: IUserRepository,
       // Read fresh, never from the 60 s cache: another instance may just have changed the password or the status.
       const user = await users.findById(phone.userId);
       recent.delete(phone.userId);
-      if (phoneEndsAt(phone) <= now() || !usable(user) || isDoor(user) || phone.pw !== passwordFingerprint(user.passwordHash)) {
+      const gone = phoneEndsAt(phone) <= now() || !usable(user) || isDoor(user), moved = !gone && phone.pw !== passwordFingerprint(user.passwordHash);
+      // Changed seconds ago, maybe by this very phone (afterPasswordChange has yet to mark it): try again later, so it is not signed out.
+      if (moved && Math.abs(now() - Date.parse(user.updatedAt)) < 10_000) throw new AppError('SERVICE_UNAVAILABLE', 'The service is temporarily unavailable. Please try again.', 503);
+      if (gone || moved) {
         await endPhone(phone.id);
         throw refused();
       }
@@ -336,7 +341,8 @@ export function makeAuthService(users: IUserRepository,
       if (!(await phones!.touch(phone.id, lastUsedAt))) throw refused(); // removed meanwhile
       const said = SaysSchema.safeParse(says);
       // The device the phone signed in with: the browser may have lost its own id since. Nothing (or nonsense) said = the device row stays as it is.
-      await recordUse(user, said.success && said.data.deviceId ? { ...said.data, deviceId: phone.deviceId ?? said.data.deviceId } : {});
+      // Not again within 10 minutes: the history holds 15 lines, and quick renewals would push the real ones out.
+      if (now() - Date.parse(phone.lastUsedAt) >= 600_000) await recordUse(user, said.success && said.data.deviceId ? { ...said.data, deviceId: phone.deviceId ?? said.data.deviceId } : {});
       return { token: signSession(toActor(user), expiresAt, phone.pw, phone.id), user: toSafeUser(user), phone: cookieFor(cookie!, { ...phone, lastUsedAt }) };
     },
 
@@ -356,13 +362,13 @@ export function makeAuthService(users: IUserRepository,
       return signSession(toActor(user), await sessionEnd(), pw, session.phone);
     },
 
-    async issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number) {
+    async issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number, by?: string) {
       const user = await users.findById(userId);
       if (!usable(user)) return null;
       recent.delete(userId); // F5: as in login
       const actor = actorOverrides ? { ...toActor(user), ...actorOverrides } : toActor(user);
       const expiresAt = ttlMs !== undefined || isDoor(user) ? now() + (ttlMs ?? TOKEN_TTL_MS) : await sessionEnd();
-      return signSession(actor, expiresAt, passwordFingerprint(user.passwordHash));
+      return signSession(actor, expiresAt, passwordFingerprint(user.passwordHash), undefined, by);
     },
 
     pinToken(token: string, pinHash: string) {

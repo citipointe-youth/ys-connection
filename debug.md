@@ -343,7 +343,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ### Accounts / passwords
 
-- **A leader's phone is lost:** Admin > Accounts > Login activity > the leader > **Remove** (or Accounts view > the login > Signed in). It stops within 60 s and its alerts stop. Not listed under the leader = look under the login (the pick may be old). To cut every phone and alert on a login, reset its password.
+- **A leader's phone is lost:** Admin > Accounts > Login activity > the leader > **Remove** (or Accounts view > the login > Signed in). It stops within 60 s and its alerts stop. Not listed under the leader = look under the login (the pick may be old). To cut every phone and alert on a login, reset its password: do that too when the phone had signed out (it is not listed, but its alerts stay on) or when two rows look the same. After removing a lost admin phone, look in Accounts for logins you did not make.
 - **"Why did the app ask for the password?"** A phone stays signed in for 30 days since use, 90 days at most (`remembered_phones`, `auth.service.ts` `renew`). Other causes: Sign out, Remove, a password reset or change, the account deactivated, another login signed in on the same browser, cookies or site data cleared. The check-in login gets no phone and signs in each youth night. A page showing "Can't reach the server" at a session end means `/auth/renew` got no answer, a 5xx or a 429; nothing was dropped.
 
 - **iOS doesn't offer to save a password after login/change-password, or only sometimes**:
