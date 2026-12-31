@@ -19,7 +19,7 @@
 
 ## Global Constraints
 
-- Work in `C:\dev\ys-remember-phone`, branch `feat/remember-phone`, cloned after the 30 Dec history rewrite. Never push from an older clone or worktree.
+- Branch `feat/remember-phone`, from a current clone only.
 - Limits: `PHONE_IDLE_MS` = 30 days, `PHONE_MAX_MS` = 90 days, `PIN_TTL_MS` = 96 h. `sessionEnd()`, `PREVIEW_TOKEN_TTL_MS` and `checkinWindow()` do not change.
 - Cookie in production: `__Secure-ys_phone=<id>.<secret>; Path=/auth; HttpOnly; Secure; SameSite=Strict; Max-Age=<seconds>`. Outside production: `ys_phone`, no `Secure`. The secret is `randomBytes(32)` base64url. Only its sha256 is stored, and it is compared with `timingSafeEqual`.
 - The secret does **not** rotate on renewal: a reply lost on bad signal would sign the phone out.
