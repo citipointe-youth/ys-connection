@@ -2801,15 +2801,16 @@ async function _ntPushPost(sub, extra) {
   const r = await API.post('/notices/push', { endpoint: sub.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth }, leaderId, ...(extra || {}) });
   // Store what the server saved (null for an inactive leader), so the next boot or pick posts again; an older server has no leaderId.
   const saved = r && r.leaderId !== undefined ? r.leaderId : leaderId;
-  try { if (saved) localStorage.setItem('yap_push_leader', saved); else localStorage.removeItem('yap_push_leader'); } catch {}
+  try { if (saved) localStorage.setItem('yap_push_leader', saved); else localStorage.removeItem('yap_push_leader'); localStorage.setItem('yap_push_phone', '1'); } catch {}
   Cache.del('/notices/push');
 }
-// Send the pick (spec 5.3): when this phone is subscribed and "I am" differs from what the server was last sent.
+// Send the pick (spec 5.3): when this phone is subscribed and "I am" differs from what the server was last sent, or nothing has
+// reached it since the last password sign-in (no yap_push_phone).
 async function _pushLeaderSync() {
   if (!_noticesOn() || _previewStash) return; // a preview never writes the admin's subscription
-  let sent = null;
-  try { sent = localStorage.getItem('yap_push_leader'); } catch {}
-  if ((getMyLeaderId() || null) === sent) return;
+  let sent = null, linked = false;
+  try { sent = localStorage.getItem('yap_push_leader'); linked = localStorage.getItem('yap_push_phone') === '1'; } catch {}
+  if (linked && (getMyLeaderId() || null) === sent) return;
   const sub = await _ntPushSub();
   if (sub) try { await _ntPushPost(sub); } catch {} // not stored: the next pick change or boot tries again
 }
@@ -2817,14 +2818,17 @@ async function _pushLeaderSync() {
 // subscription, so the old login's row 410s and is pruned at its next send.
 async function _pushLoginMoved() {
   const sub = await _ntPushSub();
+  _pushUnlink();
   if (!sub) return;
   try { await _ntPushPost(sub); } catch (e) {
     if (e && e.status === 403) { try { await sub.unsubscribe(); } catch {} try { localStorage.removeItem('yap_push_leader'); } catch {} }
   }
 }
 // A password sign-in gives this phone a new record: its alerts are sent again, so removing the phone also stops them.
+function _pushUnlink() { try { localStorage.removeItem('yap_push_phone'); } catch {} }
 // Not while the login must change its password: the server's 403 would turn the alerts off.
-function _pushAgain() { if (_noticesOn() && !S.user.mustChangePassword) _pushLoginMoved(); }
+// Until that has worked (_ntPushPost) every open tries again (_pushLeaderSync), also when Notices is off right now.
+function _pushAgain() { _pushUnlink(); if (_noticesOn() && !S.user.mustChangePassword) _pushLoginMoved(); }
 async function _ntPrefSet(kind, on) {
   const sub = await _ntPushSub();
   if (sub) try { await _ntPushPost(sub, { prefs: { [kind]: on } }); } catch { toastErr("Couldn't save that. Try again."); }

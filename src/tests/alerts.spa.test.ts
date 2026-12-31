@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { loadIndexHtml, extractFn, loadFns } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
-const FNS = ['esc', 'getMyLeaderId', 'setMyLeaderId', '_iamNewLogin', '_noticesOn', '_ntPushSub', '_ntPushPost', '_pushLeaderSync', '_pushLoginMoved',
+const FNS = ['esc', 'getMyLeaderId', 'setMyLeaderId', '_iamNewLogin', '_noticesOn', '_ntPushSub', '_ntPushPost', '_pushLeaderSync', '_pushLoginMoved', '_pushAgain', '_pushUnlink',
   'noticePushOff', '_ntAlertsCopy', '_ntPushCardHtml', '_ntPrefSet', '_navRoute', '_bdayList',
   '_lgremOpen', '_lkAddDays', '_lkWeekStart', '_lkReports', '_lkWeekReports', '_lkWeekReport'];
 const BODY = FNS.map((n) => extractFn(HTML, n)).join('\n');
@@ -52,7 +52,7 @@ describe('alerts: send the pick', () => {
     expect(on.store.yap_push_leader).toBe(U(1));
   });
   it('re-posts only when the pick differs from yap_push_leader', async () => {
-    const e = env({ subscribed: true, store: { yap_push_leader: U(1) } });
+    const e = env({ subscribed: true, store: { yap_push_leader: U(1), yap_push_phone: '1' } });
     e.setMyLeaderId(U(1)); await flush();
     expect(e.calls.posts).toHaveLength(0);
     e.setMyLeaderId(U(2)); await flush();
@@ -66,6 +66,41 @@ describe('alerts: send the pick', () => {
     const e = env({ subscribed: true, postErr: { status: 500 } });
     e.setMyLeaderId(U(1)); await flush();
     expect(e.store.yap_push_leader).toBeUndefined();
+  });
+  // yap_push_phone: the alerts were sent since the last password sign-in, so the server's row names this phone's record.
+  const sent = { yap_leader_id: U(1), yap_push_leader: U(1), yap_push_phone: '1' };
+  it('a post that fails at sign-in is sent at the next open, then not again', async () => {
+    const o: Opts = { subscribed: true, postErr: new Error('no signal'), store: sent };
+    const e = env(o);
+    e._pushAgain(); await flush();
+    expect(e.calls.posts).toHaveLength(1);
+    o.postErr = undefined;
+    await e._pushLeaderSync();
+    expect(e.calls.posts).toHaveLength(2);
+    await e._pushLeaderSync();
+    expect(e.calls.posts).toHaveLength(2);
+  });
+  it('a different login with no pick, its first post failing: sent at the next open', async () => {
+    const o: Opts = { subscribed: true, postErr: new Error('no signal'), store: { yap_iam_login: 'u0', yap_push_phone: '1' } };
+    const e = env(o);
+    e._iamNewLogin('u1'); await flush();
+    o.postErr = undefined;
+    await e._pushLeaderSync();
+    expect(e.calls.posts).toHaveLength(2);
+  });
+  it.each([['a pick', { yap_leader_id: U(1), yap_push_leader: U(1) }], ['no pick', {}]] as [string, Record<string, string>][])('first open after the update, %s: posts once, then not again', async (_n, store) => {
+    const e = env({ subscribed: true, store });
+    await e._pushLeaderSync(); await e._pushLeaderSync();
+    expect(e.calls.posts).toHaveLength(1);
+  });
+  it('Notices off at sign-in, on at a later open: posts then', async () => {
+    const e = env({ subscribed: true, notices: 'off', store: sent });
+    e._pushAgain(); await flush();
+    await e._pushLeaderSync();
+    expect(e.calls.posts).toHaveLength(0);
+    e.S.settings.ministryConfig.modules.notices = 'on';
+    await e._pushLeaderSync();
+    expect(e.calls.posts).toHaveLength(1);
   });
   it('stores the leader the server saved, not the one sent (an inactive leader saves null)', async () => {
     const e = env({ subscribed: true, saved: null });
