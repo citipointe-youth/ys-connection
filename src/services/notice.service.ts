@@ -161,14 +161,19 @@ export function makeNoticeService(
       // or an unlinked row would keep sending names to a lost phone. Its own row that no Remove can find goes too.
       // Null is only for a session that names no phone (Preview, tokens from before 0080).
       const phoneId = actor.phoneId ?? null;
-      if (phoneId && !(await push.phones?.find(phoneId))) {
+      const refuse = async (): Promise<never> => {
         if (old?.userId === actor.id && (!old.phoneId || old.phoneId === phoneId)) await push.subs.delete(id);
         throw new UnauthorizedError('Please sign in again.');
-      }
+      };
+      if (phoneId && !(await push.phones?.find(phoneId))) await refuse();
       // Same device, new login: the row moves to whoever subscribed last.
       await push.subs.save({
         id, userId: actor.id, endpoint: d.endpoint, p256dh: d.keys.p256dh, auth: d.keys.auth, createdAt: now().toISOString(), leaderId, phoneId,
         bdayOn: d.prefs?.bday ?? old?.bdayOn ?? true, lgremOn: d.prefs?.lgrem ?? old?.lgremOn ?? true,
+      }).catch((e: { code?: string; constraint_name?: string }) => {
+        // Removed since the check above. Only the phone's own key: a leader deleted meanwhile is not a reason to sign anyone out.
+        if (e.code === '23503' && e.constraint_name === 'notice_push_subscriptions_phone_id_fkey') return refuse();
+        throw e;
       });
       return { ok: true, leaderId };
     },

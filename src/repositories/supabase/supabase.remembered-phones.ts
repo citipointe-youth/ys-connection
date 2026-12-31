@@ -30,6 +30,16 @@ export class SupabaseRememberedPhoneRepository implements IRememberedPhoneReposi
   async remove(id: string): Promise<boolean> {
     return (await this.sql`delete from remembered_phones where id = ${id} returning id`).length > 0;
   }
+  /** `for update` first: a subscribe that crosses this holds a key lock on the phone through its foreign key, so its row either
+   *  lands before (and is deleted here) or fails on the key after. */
+  async removeWithAlerts(id: string): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      if (!(await tx`select id from remembered_phones where id = ${id} for update`).length) return false;
+      await tx`delete from notice_push_subscriptions where phone_id = ${id}`;
+      await tx`delete from remembered_phones where id = ${id}`;
+      return true;
+    });
+  }
   async removeForUser(userId: string): Promise<void> { await this.sql`delete from remembered_phones where user_id = ${userId}`; }
   /** The same rule as phoneEndsAt() <= now. */
   async removeEnded(userId: string, now: number): Promise<void> {

@@ -290,9 +290,7 @@ export async function buildContainer(): Promise<Container> {
     : new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
   const quadPins: IQuadPinRepository = useSupabase ? new SupabaseQuadPinRepository(sql) : new InMemoryQuadPinRepository(); // 0076
   const phones: IRememberedPhoneRepository = useSupabase ? new SupabaseRememberedPhoneRepository(sql)
-    : new InMemoryRememberedPhoneRepository(async (ids) => { // memory has no FK: mirror notice_push_subscriptions' ON DELETE SET NULL
-      for (const s of await noticePush.findAll()) if (s.phoneId && ids.includes(s.phoneId)) await noticePush.save({ ...s, phoneId: null });
-    }); // 0080
+    : new InMemoryRememberedPhoneRepository((ids, alertsToo) => (noticePush as InMemoryNoticePushRepository).phonesGone(ids, alertsToo)); // 0080
 
   // Home/Trends fan out to several endpoints in parallel that each independently
   // re-fetch the same full tables (e.g. studentRepo.findAll() runs 4x for one Home
@@ -362,8 +360,6 @@ export async function buildContainer(): Promise<Container> {
     (kind) => afterImport(kind),
     async () => groupIdsByName(await link.groups()), lifegroupLeaderAttendance);
   const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off(), phones);
-  const account = makeAccountService(users, settings, notices, { leaders, students, connections }, quadPins,
-    async (uid) => { await idChecks.setTicks(uid, (await idChecks.ticks()).filter((t) => t.userId === uid).map((t) => t.leaderId), false); }, phones);
   const admin = makeAdminService(
     students, leaders, connections,
     serviceSessions, serviceAttendance,
@@ -375,6 +371,9 @@ export async function buildContainer(): Promise<Container> {
   // Local dev and preview deployments send real forms too.
   // auditFeed arrows run at request time, after connectionAudit exists (spec 2026-10-22 §7: feed check on /admin/errors and latest).
   const errorLog = makeErrorLogService({ repo: errorLogRepo, link, settings, auditFeed: () => connectionAudit.checkFeed() });
+  const account = makeAccountService(users, settings, notices, { leaders, students, connections }, quadPins,
+    async (uid) => { await idChecks.setTicks(uid, (await idChecks.ticks()).filter((t) => t.userId === uid).map((t) => t.leaderId), false); }, phones,
+    { subs: noticePush, errorLog });
   const connectionAudit = makeConnectionAuditService(connectionAudits, settings, { link, errorLog,
     consentRows: () => intakeRepo.rows('consent') }); // consent audit B: get() reads a failed read as [] (link.service lets it throw)
   const idCheck = makeIdCheckService({ repo: idChecks, leaders, users, pins: quadPins, connections, students, settings,
@@ -456,7 +455,7 @@ export async function buildContainer(): Promise<Container> {
     auth, student, leader, prayer, notice, idCheck, quadPin, connection, followup, overview, atRisk, trends, lifegroupStats,
     importService, settings: settingsSvc, account, admin, connectionAudit,
     leaderActivity: makeLeaderActivityService({ users, leaders, students, connections, settings, link, subs: noticePush }),
-    phone: makePhoneService({ phones, users, leaders, subs: noticePush }),
+    phone: makePhoneService({ phones, users, leaders }),
     bus: busSvc,
     newYouth,
     newPeople,

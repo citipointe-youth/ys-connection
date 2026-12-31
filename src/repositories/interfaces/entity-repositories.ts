@@ -102,7 +102,12 @@ export interface INoticeRepository extends IRepository<Notice> {
 }
 
 /** Notice alert devices. Tiny table (one row per subscribed phone), so findAll is the send-time read. */
-export type INoticePushRepository = IRepository<NoticePushSub>;
+export interface INoticePushRepository extends IRepository<NoticePushSub> {
+  /** Every device of this login, linked to a remembered phone or not. */
+  deleteForUser(userId: ID): Promise<void>;
+  /** This login's devices linked to a phone other than `phoneId`. Unlinked ones stay: nobody can tell whose they are. */
+  deleteForOtherPhones(userId: ID, phoneId: ID): Promise<void>;
+}
 
 /** Alert send ledger. `claim` is true when this caller won the (kind, key, leader) row and may send. */
 export interface IAlertSendRepository {
@@ -310,6 +315,9 @@ export interface IRememberedPhoneRepository {
   touch(id: ID, at: ISODateString): Promise<boolean>;
   setPw(id: ID, pw: string): Promise<void>;
   remove(id: ID): Promise<boolean>;
+  /** The admin's Remove: the phone and the alert subscriptions made on it, in one step. Every other way a phone ends only unlinks
+   *  them (0080, on delete set null). false = already gone. */
+  removeWithAlerts(id: ID): Promise<boolean>;
   removeForUser(userId: ID): Promise<void>;
   /** This login's phones whose phoneEndsAt() is at or before `now`. */
   removeEnded(userId: ID, now: number): Promise<void>;

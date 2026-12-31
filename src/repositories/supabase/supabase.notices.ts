@@ -111,6 +111,11 @@ export class SupabaseNoticePushRepository implements INoticePushRepository {
   async delete(id: string): Promise<boolean> {
     return (await this.sql`delete from notice_push_subscriptions where id = ${id} returning id`).length > 0;
   }
+  async deleteForUser(userId: string): Promise<void> { await this.sql`delete from notice_push_subscriptions where user_id = ${userId}`; }
+  /** A null phone_id is never <> anything, so unlinked rows stay. */
+  async deleteForOtherPhones(userId: string, phoneId: string): Promise<void> {
+    await this.sql`delete from notice_push_subscriptions where user_id = ${userId} and phone_id <> ${phoneId}`;
+  }
 }
 
 /** Alert ledger (migration 0056). claim = insert before sending; true only for the caller that inserted the row. */

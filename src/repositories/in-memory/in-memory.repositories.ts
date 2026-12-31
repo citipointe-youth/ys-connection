@@ -236,7 +236,19 @@ export class InMemoryNoticeRepository extends InMemoryBaseRepository<Notice> imp
     return rows.length;
   }
 }
-export class InMemoryNoticePushRepository extends InMemoryBaseRepository<NoticePushSub> implements INoticePushRepository {}
+export class InMemoryNoticePushRepository extends InMemoryBaseRepository<NoticePushSub> implements INoticePushRepository {
+  private drop(gone: (s: NoticePushSub) => boolean): void { for (const s of [...this.store.values()]) if (gone(s)) this.store.delete(s.id); }
+  async deleteForUser(userId: string): Promise<void> { this.drop((s) => s.userId === userId); }
+  async deleteForOtherPhones(userId: string, phoneId: string): Promise<void> {
+    this.drop((s) => s.userId === userId && !!s.phoneId && s.phoneId !== phoneId);
+  }
+  /** Memory has no foreign key: unlinks the rows of removed phones (0080), or deletes them for Remove. Not async, so it is one step with the caller's. */
+  phonesGone(ids: string[], alertsToo: boolean): void {
+    const mine = (s: NoticePushSub) => !!s.phoneId && ids.includes(s.phoneId);
+    if (alertsToo) this.drop(mine);
+    else for (const s of this.store.values()) if (mine(s)) s.phoneId = null;
+  }
+}
 export class InMemoryAlertSendRepository implements IAlertSendRepository {
   private sent = new Set<string>();
   async claim(kind: 'bday' | 'lgrem' | 'dnc' | 'newp_assign', key: string, leaderId: string): Promise<boolean> {

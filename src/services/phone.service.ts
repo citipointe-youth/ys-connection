@@ -5,7 +5,7 @@ import type { Actor } from '../core/entities/user';
 import { phoneEndsAt } from '../core/entities/remembered-phone';
 import { USER_ROLES } from '../core/types/enums';
 import { NotFoundError } from '../core/errors/app-error';
-import type { ILeaderRepository, INoticePushRepository, IRememberedPhoneRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
+import type { ILeaderRepository, IRememberedPhoneRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
 import { assertCan, isDoor } from './access-control';
 import { passwordFingerprint } from './auth.service';
 
@@ -18,7 +18,7 @@ export interface SignedInPhone {
 
 export interface PhoneDeps {
   phones: IRememberedPhoneRepository; users: Pick<IUserRepository, 'findAll'>; leaders: Pick<ILeaderRepository, 'findAll'>;
-  subs: Pick<INoticePushRepository, 'findAll' | 'delete'>; now?: () => number;
+  now?: () => number;
 }
 
 export function makePhoneService(d: PhoneDeps) {
@@ -45,10 +45,7 @@ export function makePhoneService(d: PhoneDeps) {
     async remove(actor: Actor, id: string): Promise<{ ok: true }> {
       assertCan(actor, 'admin:manage');
       // Postgres throws on a non-uuid id.
-      if (!z.string().uuid().safeParse(id).success || !(await d.phones.find(id))) throw new NotFoundError('Phone not found');
-      // The alerts first: removing the phone empties their phone_id, and they could not be found after it.
-      for (const s of await d.subs.findAll()) if (s.phoneId === id) await d.subs.delete(s.id);
-      await d.phones.remove(id);
+      if (!z.string().uuid().safeParse(id).success || !(await d.phones.removeWithAlerts(id))) throw new NotFoundError('Phone not found');
       return { ok: true };
     },
   };

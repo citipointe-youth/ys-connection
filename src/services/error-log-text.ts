@@ -49,6 +49,7 @@ export const TEXT: Record<string, Entry> = {
   LINK_OFF: ['now', 'The Elvanto link is off: no sync token in Vercel', `Set LINK_SYNC_TOKEN (32+ characters) in Vercel, redeploy, and save it in the console.${TELL}`],
   ROUTING_FAILED: ['later', 'Drop home route planning failed at Google', `Replan the run later. GOOGLE_MAPS_API_KEY or its quota in Google Cloud needs a look.${TELL}`],
   PUSH_FAILED: ['fyi', 'Some phone alerts for a notice failed', 'Nothing to do; the notice is in the app.'],
+  ALERTS_NOT_ENDED: ['now', 'A password was changed, but the alerts on its phones may still be on', 'Reset that password again in Accounts.'],
   SILENT_CHECK_FAILED: ['fyi', 'The church PC check on app open failed', 'Nothing to do; the daily check runs anyway.'],
   ALERT_PUSH_FAILED: ['fyi', 'Some birthday or lifegroup alerts to phones failed', 'Nothing to do; alerts about the church PC are tried again, the others are not resent.'],
   PUSH_OFF: ['later', 'Notice alerts are not set up', `Add VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT in Vercel and redeploy.${TELL}`],

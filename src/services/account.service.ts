@@ -4,11 +4,12 @@ import { randomBytes } from 'node:crypto';
 import { generateId } from '../utils/id';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { assertCan, can, isDoor } from './access-control';
-import type { IQuadPinRepository, IRememberedPhoneRepository, IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
+import type { INoticePushRepository, IQuadPinRepository, IRememberedPhoneRepository, IUserRepository, ISettingsRepository, INoticeRepository, ILeaderRepository, IStudentRepository, IConnectionRepository } from '../repositories/interfaces/entity-repositories';
 import type { User, SafeUser } from '../core/entities/user';
 import type { Actor } from '../core/entities/user';
 import type { UserRole, Quad } from '../core/types/enums';
 import { AppError, NotFoundError, BadRequestError, ConflictError, ForbiddenError } from '../core/errors/app-error';
+import type { ErrorLogService } from './error-log.service';
 import { matchFold } from './link-rules';
 import { PIN_MAX_TRIES } from '../core/entities/quad-pin';
 import { planCohortAccountLayout, type CohortLayoutPlan } from './cohort-account-layout';
@@ -117,7 +118,8 @@ function mayResetPassword(actor: Actor, target: User): boolean {
 export function makeAccountService(users: IUserRepository, settings: ISettingsRepository, notices?: Pick<INoticeRepository, 'deleteForUser'>,
   student?: { leaders: ILeaderRepository; students: IStudentRepository; connections: IConnectionRepository },
   pins?: Pick<IQuadPinRepository, 'findAll' | 'clear'>, clearTicks?: (userId: string) => Promise<void>,
-  phones?: Pick<IRememberedPhoneRepository, 'removeForUser'>): AccountService {
+  phones?: Pick<IRememberedPhoneRepository, 'removeForUser'>,
+  alerts?: { subs: Pick<INoticePushRepository, 'deleteForUser' | 'deleteForOtherPhones'>; errorLog: Pick<ErrorLogService, 'record'> }): AccountService {
   /** The Leader record of a Student leader login: the one already stamped with this student, else the admin's explicit pick (`leaderId`, refused if
    *  stamped with another student), else the ONE active same-name Leader of the same gender with no student, no connected students and no account (stamped).
    *  A Leader with connected students is never bound, picked or not. Any other same-name case is a 409 LEADER_NAME_TAKEN with { leaderId, connected } only; none at all: a new record (no grades: only the login's quad places it). */
@@ -163,6 +165,12 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
   /** 0080: after a save or delete that already ends a login's phones (renewal refuses them), so a failure must not turn the done work into an error.
    *  Before a reactivation it is needed: that one calls removeForUser itself and may fail. */
   const dropPhones = async (id: string) => { await phones?.removeForUser(id).catch(() => {}); };
+  /** 0080: a new password is how a lost phone is cut off, so its alerts (they carry names) end too. `keep` = the phone that changed it itself.
+   *  The password is already saved, so a failure is logged and never fails the change. */
+  async function endAlerts(userId: string, keep?: string): Promise<void> {
+    try { await (keep ? alerts?.subs.deleteForOtherPhones(userId, keep) : alerts?.subs.deleteForUser(userId)); }
+    catch { await alerts?.errorLog.record({ category: 'server', code: 'ALERTS_NOT_ENDED', route: 'accounts' }); }
+  }
   async function guardAdmin(id: string, action: string) {
     const admins = await users.findByRole('admin');
     if (admins.length <= 1) {
@@ -294,6 +302,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (bad) throw new BadRequestError(bad);
       const passwordHash = await hashPassword(newPassword);
       await users.save({ ...existing, passwordHash, updatedAt: new Date().toISOString() });
+      await endAlerts(id); // every one, linked to a phone or not
       // 0080: its phones go, so an own password change that crosses this reset cannot stamp one with the new hash (afterPasswordChange).
       await dropPhones(id);
     },
@@ -321,6 +330,7 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       // Proving the current password and choosing a new one yourself is what clears
       // mustChangePassword — an admin-set/seeded password never does.
       await users.save({ ...existing, passwordHash, mustChangePassword: false, updatedAt: new Date().toISOString() });
+      if (actor.phoneId) await endAlerts(actor.id, actor.phoneId); // no phone named (Preview, an older token): nobody can tell which is this one
       return passwordHash;
     },
 

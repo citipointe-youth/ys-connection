@@ -606,6 +606,7 @@
      "fyi"
     ],
     "serverCodes": {
+     "ALERTS_NOT_ENDED": "now",
      "ALERT_PUSH_FAILED": "fyi",
      "BUS_CONSENT_FORM_FAILED": "now",
      "BUS_CONSENT_FORM_UNCONFIRMED": "now",
