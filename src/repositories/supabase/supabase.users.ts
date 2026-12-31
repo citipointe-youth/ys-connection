@@ -137,6 +137,11 @@ export class SupabaseUserRepository implements IUserRepository {
     }
   }
 
+  async recordSignIn(id: string, history: string[], devices: LoginDevice[]): Promise<void> {
+    const json = (v: unknown) => this.sql.json(v as Parameters<typeof this.sql.json>[0]); // same jsonb-write rule as save()
+    await this.sql`update users set login_history = ${json(history)}, login_devices = ${json(devices)} where id = ${id}`;
+  }
+
   async delete(id: string): Promise<boolean> {
     const rows = await this.sql`delete from users where id = ${id} returning id`;
     return rows.length > 0;

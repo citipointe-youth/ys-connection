@@ -1,6 +1,6 @@
 import type { OnceKind } from '../../services/alert-run.service';
 import type { IRepository } from './base.repository';
-import type { User } from '../../core/entities/user';
+import type { User, LoginDevice } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
 import type { Leader } from '../../core/entities/leader';
 import type { PrayerRequest } from '../../core/entities/prayer';
@@ -8,6 +8,8 @@ import type { Notice, NoticePushSub, NoticeKind, NoticeQuad } from '../../core/e
 import type { Connection } from '../../core/entities/connection';
 import type { IdCheckEntry, IdCheckTick } from '../../core/entities/id-check';
 import type { QuadPin } from '../../core/entities/quad-pin';
+import type { RememberedPhone } from '../../core/entities/remembered-phone';
+import type { ID, ISODateString } from '../../core/types/common';
 import type {
   ServiceSession,
   ServiceAttendance,
@@ -45,6 +47,8 @@ export interface IUserRepository extends IRepository<User> {
   countActiveAdmins(): Promise<number>;
   /** Inserts `user` only if no active admin exists (race-safe). Returns null when one already exists. */
   createFirstAdmin(user: User): Promise<User | null>;
+  /** Writes ONLY login_history and login_devices, so a password changed since the account was read stays. */
+  recordSignIn(id: ID, history: string[], devices: LoginDevice[]): Promise<void>;
 }
 
 export interface IStudentRepository extends IRepository<Student> {
@@ -295,6 +299,20 @@ export interface IQuadPinRepository {
   clearTries(userId: string, pinHash: string): Promise<void>;
   /** Compare and swap: false when the PIN was set again in between. */
   change(userId: string, oldHash: string, newHash: string): Promise<boolean>;
+}
+
+/** Remembered phones (0080), one per browser that stays signed in. */
+export interface IRememberedPhoneRepository {
+  find(id: ID): Promise<RememberedPhone | null>;
+  findAll(): Promise<RememberedPhone[]>;
+  add(p: RememberedPhone): Promise<void>;
+  /** false = already removed; never re-creates. */
+  touch(id: ID, at: ISODateString): Promise<boolean>;
+  setPw(id: ID, pw: string): Promise<void>;
+  remove(id: ID): Promise<boolean>;
+  removeForUser(userId: ID): Promise<void>;
+  /** This login's phones whose phoneEndsAt() is at or before `now`. */
+  removeEnded(userId: ID, now: number): Promise<void>;
 }
 
 export interface ILifegroupLeaderAttendanceRepository {

@@ -6,4 +6,5 @@ export { InMemoryErrorLogRepository } from './error-log.repository';
 export { InMemoryUnsentRepository } from './unsent.repository';
 export { InMemoryIdCheckRepository } from './id-checks.repository';
 export { InMemoryQuadPinRepository } from './quad-pin.repository';
+export { InMemoryRememberedPhoneRepository } from './remembered-phone.repository';
 export { InMemoryNightSummaryRepository } from './night-summary.repository';

@@ -3,7 +3,7 @@ import { InMemoryBaseRepository } from './in-memory.base.repository';
 import type { AutoRun, AutoRunKind, AutoRunState, IAutoRunRepository } from '../interfaces/auto-run.repository';
 import type { IRoutingUsageRepository } from '../interfaces/routing-usage.repository';
 
-import type { User } from '../../core/entities/user';
+import type { User, LoginDevice } from '../../core/entities/user';
 import type { Student } from '../../core/entities/student';
 import type { Leader } from '../../core/entities/leader';
 import type { PrayerRequest } from '../../core/entities/prayer';
@@ -77,6 +77,11 @@ export class InMemoryUserRepository
     const exists = Array.from(this.store.values()).some((u) => (u.role === 'admin' && u.status === 'active') || u.email.toLowerCase() === user.email.toLowerCase());
     if (exists) return null;
     return this.save(user);
+  }
+
+  async recordSignIn(id: string, history: string[], devices: LoginDevice[]): Promise<void> {
+    const u = this.store.get(id);
+    if (u) this.store.set(id, this.clone({ ...u, loginHistory: history, loginDevices: devices }));
   }
 }
 

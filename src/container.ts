@@ -24,7 +24,7 @@ import {
   InMemoryConnectionAuditRepository,
   InMemoryBusRepository,
   InMemoryLinkRepository,
-  InMemoryErrorLogRepository, InMemoryUnsentRepository, InMemoryIdCheckRepository, InMemoryQuadPinRepository,
+  InMemoryErrorLogRepository, InMemoryUnsentRepository, InMemoryIdCheckRepository, InMemoryQuadPinRepository, InMemoryRememberedPhoneRepository,
 } from './repositories/in-memory';
 import {
   SupabaseUserRepository,
@@ -49,7 +49,7 @@ import {
   SupabaseConnectionAuditRepository,
   SupabaseBusRepository,
   SupabaseLinkRepository,
-  SupabaseErrorLogRepository, SupabaseUnsentRepository, SupabaseIdCheckRepository, SupabaseQuadPinRepository,
+  SupabaseErrorLogRepository, SupabaseUnsentRepository, SupabaseIdCheckRepository, SupabaseQuadPinRepository, SupabaseRememberedPhoneRepository,
   getSqlClient,
 } from './repositories/supabase/index';
 
@@ -72,7 +72,7 @@ import type {
   IAuditRepository,
   IConnectionAuditRepository,
   IBusRepository,
-  IIdCheckRepository, IQuadPinRepository,
+  IIdCheckRepository, IQuadPinRepository, IRememberedPhoneRepository,
 } from './repositories/interfaces';
 import type { ILinkRepository } from './repositories/interfaces/link.repository';
 import type { IErrorLogRepository } from './repositories/interfaces/error-log.repository';
@@ -284,6 +284,7 @@ export async function buildContainer(): Promise<Container> {
     ? new SupabaseIdCheckRepository(sql)
     : new InMemoryIdCheckRepository(async (id) => !!(await leaders.findById(id)));
   const quadPins: IQuadPinRepository = useSupabase ? new SupabaseQuadPinRepository(sql) : new InMemoryQuadPinRepository(); // 0076
+  const phones: IRememberedPhoneRepository = useSupabase ? new SupabaseRememberedPhoneRepository(sql) : new InMemoryRememberedPhoneRepository(); // 0080
 
   // Home/Trends fan out to several endpoints in parallel that each independently
   // re-fetch the same full tables (e.g. studentRepo.findAll() runs 4x for one Home
