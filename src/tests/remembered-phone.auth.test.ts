@@ -307,3 +307,30 @@ describe('own password change', () => {
     expect(await b.resolveToken(r.token)).toBeTruthy();
   });
 });
+
+describe('a password reset while something else is running', () => {
+  it('the old password, checked just before the reset, is refused and leaves no phone', async () => {
+    const real = users.findById.bind(users), reset = await hashPassword('resetpassword2');
+    users.findById = async (id) => { const u = await real(id); return u && { ...u, passwordHash: reset }; }; // the reset lands between the two reads
+    await expect(signIn()).rejects.toMatchObject({ ...NO, message: 'Wrong username or password. Ask your admin to reset it.' });
+    expect(await count()).toBe(0);
+  });
+  it('an own password change that the admin resets before it is finished keeps nothing signed in', async () => {
+    const { cookie, token } = await signIn('oversight');
+    await account.changeOwnPassword({ ...ADMIN, id: 'oversight', role: 'oversight' }, PW, 'another-pass1');
+    expect(await count()).toBe(1); // the change itself keeps the caller's phone
+    await account.setPassword(ADMIN, 'oversight', 'resetpassword2');
+    const late = (await auth.afterPasswordChange(token))!; // re-reads the account, so it is stamped with the reset
+    clock += CACHE;
+    expect(late && (await auth.resolveToken(late))).toBeNull();
+    await expect(auth.renew(cookie)).rejects.toMatchObject(NO);
+  });
+  it('a reset whose phones cannot be removed still saves the password, and they are refused all the same', async () => {
+    const { cookie } = await signIn();
+    phones.removeForUser = down;
+    const before = (await users.findById('quad'))!.passwordHash;
+    await account.setPassword(ADMIN, 'quad', 'resetpassword2');
+    expect((await users.findById('quad'))!.passwordHash).not.toBe(before);
+    await expect(auth.renew(cookie)).rejects.toMatchObject(NO);
+  });
+});

@@ -252,9 +252,9 @@ export function makeAuthService(users: IUserRepository,
       if (!valid) throw new UnauthorizedError(LOGIN_ERROR);
       let expiresAt = await sessionEnd(); // before the re-read below, so the settings read never sits between it and the save
       // Re-read after the slow bcrypt check: a retire (Simple logins on, role off, lock) that
-      // landed meanwhile must win.
+      // landed meanwhile must win. So must a password reset: the phone and token below are stamped with the hash read here.
       const fresh = await users.findById(user.id);
-      if (!usable(fresh)) throw new UnauthorizedError(LOGIN_ERROR);
+      if (!usable(fresh) || fresh.passwordHash !== user.passwordHash) throw new UnauthorizedError(LOGIN_ERROR);
       // F5: a sign-in just read the row, so this instance's cache must not answer the new token with an older
       // (e.g. inactive, before a reactivation) copy. ponytail: per-instance only; another instance may lag <= 60 s.
       recent.delete(fresh.id);

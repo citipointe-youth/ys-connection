@@ -290,6 +290,9 @@ export function makeAccountService(users: IUserRepository, settings: ISettingsRe
       if (bad) throw new BadRequestError(bad);
       const passwordHash = await hashPassword(newPassword);
       await users.save({ ...existing, passwordHash, updatedAt: new Date().toISOString() });
+      // 0080: its phones go, so an own password change that crosses this reset cannot stamp one with the new hash (afterPasswordChange).
+      // A failure never fails the reset: the old fingerprint already refuses them.
+      await phones?.removeForUser(id).catch(() => {});
     },
 
     async changeOwnPassword(actor, currentPassword, newPassword) {
