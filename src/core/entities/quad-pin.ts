@@ -8,3 +8,5 @@ export interface QuadPin {
   leaderName: string | null;
 }
 export const PIN_MAX_TRIES = 5;
+/** The PIN stays open this long from when it was typed. Use never extends it. */
+export const PIN_TTL_MS = 96 * 60 * 60 * 1000;

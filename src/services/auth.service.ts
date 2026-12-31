@@ -7,6 +7,7 @@ import type { Actor, User, SafeUser } from '../core/entities/user';
 import { MAX_LOGIN_HISTORY, MAX_LOGIN_DEVICES, LOGIN_DEVICE_KEEP_MS } from '../core/entities/user';
 import type { LoginDevice } from '../core/entities/user';
 import { PHONE_COOKIE, phoneEndsAt, type RememberedPhone } from '../core/entities/remembered-phone';
+import { PIN_TTL_MS } from '../core/entities/quad-pin';
 import { USER_ROLES, type Grade, type Quad } from '../core/types/enums';
 import { AppError, UnauthorizedError, SetupIncompleteError } from '../core/errors/app-error';
 import { LoginInputSchema, type LoginInput } from '../core/validation/auth.schema';
@@ -63,29 +64,32 @@ export function passwordFingerprint(hash: string | undefined | null): string {
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest();
 
-type Session = { userId: string; expiresAt: number; actor?: Actor; pw?: string; pin?: string; phone?: string };
+type Session = { userId: string; expiresAt: number; actor?: Actor; pw?: string; phone?: string };
+/** The quad leader PIN was typed on this phone. Not a session: it only counts beside one, and `pin:` in its signature keeps every build from reading it as one. */
+type PinProof = { userId: string; phone?: string; pin: string; expiresAt: number };
 
 function signSession(actor: Actor, expiresAt: number, pw: string, phone?: string): string {
   return sign({ userId: actor.id, expiresAt, actor, pw, ...(phone ? { phone } : {}) });
 }
-function sign(session: Session): string {
-  const payload = Buffer.from(JSON.stringify(session)).toString('base64url');
-  const sig = createHmac('sha256', secretOrThrow()).update(payload).digest('base64url');
+function sign(what: Session | PinProof, prefix = ''): string {
+  const payload = Buffer.from(JSON.stringify(what)).toString('base64url');
+  const sig = createHmac('sha256', secretOrThrow()).update(prefix + payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function parseSession(token: string): Session | null {
+const parseSession = (token: string) => parseSigned<Session>(token);
+function parseSigned<T>(token: string, prefix = ''): T | null {
   if (!sessionSecretConfigured()) return null;
   const dot = token.lastIndexOf('.');
   if (dot === -1) return null;
   const payload = token.slice(0, dot);
   const sig = token.slice(dot + 1);
   try {
-    const expected = createHmac('sha256', rawSecret()).update(payload).digest('base64url');
+    const expected = createHmac('sha256', rawSecret()).update(prefix + payload).digest('base64url');
     const a = Buffer.from(sig, 'base64url');
     const b = Buffer.from(expected, 'base64url');
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-    return JSON.parse(Buffer.from(payload, 'base64url').toString()) as Session;
+    return JSON.parse(Buffer.from(payload, 'base64url').toString()) as T;
   } catch {
     return null;
   }
@@ -130,7 +134,8 @@ export interface AuthService {
   login(input: unknown, oldCookie?: string): Promise<SignedIn>;
   /** Swaps the phone's cookie for a new token. Refused = UnauthorizedError; a storage error is thrown as it is. `says`: what the phone says about itself, as at sign-in. */
   renew(cookie: string | undefined, says?: unknown): Promise<SignedIn>;
-  resolveToken(token: string): Promise<Actor | null>;
+  /** `pinProof` (from pinToken) can only add pinOpen to the session of `token`; one that does not fit is ignored. */
+  resolveToken(token: string, pinProof?: string): Promise<Actor | null>;
   /** Ends the phone of the cookie, else the one the token names (its signature counts, not its end). */
   logout(cookie: string | undefined, token: string | undefined): Promise<void>;
   /** After the caller changed their own password: a new token, and this phone (not the login's others) stays signed in. */
@@ -143,8 +148,8 @@ export interface AuthService {
   // the normal end, sessionEnd (used by preview to mint a short-lived token — see
   // PREVIEW_TOKEN_TTL_MS above).
   issueTokenFor(userId: string, actorOverrides?: Partial<Actor>, ttlMs?: number): Promise<string | null>;
-  /** Quad leader PIN: a second token for the same session (same account, same end) that also carries a fingerprint of the PIN hash.
-   *  Call only after the PIN was proved. Throws when `token` is not a session. */
+  /** Quad leader PIN: a proof for this login on this phone, for PIN_TTL_MS, with a fingerprint of the PIN hash. With no phone (Preview) it
+   *  fits this session only and ends with it. Call only after the PIN was proved. Throws when `token` is not a session. */
   pinToken(token: string, pinHash: string): string;
 }
 
@@ -288,7 +293,7 @@ export function makeAuthService(users: IUserRepository,
         phone: phone && cookieFor(`${phone.id}.${secret}`, phone) };
     },
 
-    async resolveToken(token: string) {
+    async resolveToken(token: string, pinProof?: string) {
       const session = parseSession(token);
       if (!session || now() > session.expiresAt) return null;
       // F5: the account is re-read (cached 60 s). A fingerprint mismatch forces one uncached read, so the token
@@ -302,10 +307,13 @@ export function makeAuthService(users: IUserRepository,
       // 0080: signed out here, or removed by the admin. The 30 and 90 days stop renewal only, so nobody is cut off mid-evening.
       if (session.phone && !(await phoneHere(session.phone))) return null;
       if (session.phone) actor.phoneId = session.phone;
-      // Quad leader PIN: read each time (only /id-checks calls carry the claim), so a changed, reset or cleared PIN closes at once
+      // Quad leader PIN: read each time (only /id-checks calls carry the proof), so a changed, reset or cleared PIN closes at once
       // and leaves the plain shared session.
-      const pin = user.role === 'quad' && session.pin ? await opts.pins?.find(user.id) : null;
-      if (pin && session.pin === passwordFingerprint(pin.pinHash)) { actor.pinOpen = true; actor.pinName = pin.leaderName; }
+      const proof = user.role === 'quad' && pinProof ? parseSigned<PinProof>(pinProof, 'pin:') : null;
+      const fits = proof && now() <= proof.expiresAt && proof.userId === user.id && proof.phone === session.phone
+        && (proof.phone || proof.expiresAt === session.expiresAt);
+      const pin = fits ? await opts.pins?.find(user.id) : null;
+      if (pin && proof!.pin === passwordFingerprint(pin.pinHash)) { actor.pinOpen = true; actor.pinName = pin.leaderName; }
       // The DB clearing mustChangePassword wins; so does a preview token's override (issueTokenFor(..., { mustChangePassword: false })).
       return { ...actor, mustChangePassword: !!actor.mustChangePassword && (session.actor?.mustChangePassword ?? true) };
     },
@@ -359,7 +367,8 @@ export function makeAuthService(users: IUserRepository,
     pinToken(token: string, pinHash: string) {
       const session = parseSession(token);
       if (!session) throw new UnauthorizedError('Please sign in again.');
-      return sign({ ...session, pin: passwordFingerprint(pinHash) });
+      const { userId, phone } = session;
+      return sign({ userId, ...(phone ? { phone } : {}), pin: passwordFingerprint(pinHash), expiresAt: phone ? now() + PIN_TTL_MS : session.expiresAt } satisfies PinProof, 'pin:');
     },
   };
 }

@@ -136,7 +136,7 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
       res.setHeader('Access-Control-Allow-Origin', origin ?? '*');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Door-Name');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Door-Name,X-Quad-Pin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     if (req.method === 'OPTIONS') { res.sendStatus(204); return; }
     next();
@@ -193,7 +193,8 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
         if (route.sync) checkSyncToken(req.headers['authorization']);
         else if (route.cron) checkCronSecret(req.headers['authorization']);
         else {
-          ctx = await resolveContext(req.headers['authorization'], authService, route.auth);
+          // The quad leader PIN opens Leaders Discipleship and nothing else, so no other route reads its proof.
+          ctx = await resolveContext(req.headers['authorization'], authService, route.auth, route.path.startsWith('/id-checks') ? req.get('x-quad-pin') : undefined);
           if (route.auth && !ctx) throw new UnauthorizedError();
           if (ctx?.mustChangePassword && !route.allowMustChangePassword) throw new MustChangePasswordError();
           if (route.auth && ctx && isDoor(ctx)) { // the public routes (auth: false) have no session to fence

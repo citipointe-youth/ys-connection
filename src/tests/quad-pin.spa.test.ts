@@ -1,4 +1,4 @@
-// Quad leader PIN screens: which calls carry the PIN token, what a refused one does, the PIN sheets, Exit, drafts, the Accounts controls.
+// Quad leader PIN screens: which calls carry the PIN proof, what a refused one does, the PIN sheets, Exit, drafts, the Accounts controls.
 // The shipped functions and the shipped API wrapper run against a stub fetch; fictional data.
 import { describe, expect, it } from 'vitest';
 import { extractFn, loadIndexHtml } from './helpers/extract-fn';
@@ -12,16 +12,16 @@ const FNS = ['esc', '_icJs', '_icOn', '_icModOn', '_pinTok', '_pinSave', '_pinLo
 const CONSTS = ['_IC', '_IC_GROUPS', '_IC_BACKOFF', '_IC_BTN', 'QUAD_LABELS'].map(one).join('\n');
 
 type Reply = { status: number; body?: any };
-function setup(reply: (method: string, path: string, body: any, auth: string) => Reply = () => ({ status: 200, body: {} }), user: Record<string, unknown> = { id: 'q1', role: 'quad', quad: 'g79' }) {
-  const calls: { m: string; p: string; auth: string; body: any }[] = [], log: string[] = [], store = new Map<string, string>();
+function setup(reply: (method: string, path: string, body: any, pin: string | undefined) => Reply = () => ({ status: 200, body: {} }), user: Record<string, unknown> = { id: 'q1', role: 'quad', quad: 'g79' }) {
+  const calls: { m: string; p: string; auth: string; pin?: string; body: any }[] = [], log: string[] = [], store = new Map<string, string>();
   const fields: Record<string, any> = {}, sheet = { html: '', onClose: null as null | (() => void) };
   const el = (id: string) => (sheet.html.includes(`id="${id}"`) ? (fields[id] ||= { value: '', innerHTML: '', focus() {}, addEventListener() {} }) : null);
   const env: Record<string, any> = {
     S: { user, page: 'leaders', settings: { ministryConfig: { modules: { idChecks: 'on' } } } }, _previewStash: null, _aS: { pinSet: true }, _adminData: { users: [], settings: {} },
     fetch: async (p: string, o: any) => {
-      const auth = o.headers.Authorization, body = o.body ? JSON.parse(o.body) : undefined;
-      calls.push({ m: o.method, p, auth, body });
-      const r = reply(o.method, p, body, auth);
+      const auth = o.headers.Authorization, pin = o.headers['X-Quad-Pin'], body = o.body ? JSON.parse(o.body) : undefined;
+      calls.push({ m: o.method, p, auth, pin, body });
+      const r = reply(o.method, p, body, pin);
       return { ok: r.status < 400, status: r.status, statusText: '', json: async () => r.body ?? {} };
     },
     localStorage: { get length() { return store.size; }, key: (i: number) => [...store.keys()][i] ?? null, getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } },
@@ -46,19 +46,20 @@ function setup(reply: (method: string, path: string, body: any, auth: string) =>
 const KEY = 'ysc.ic.q1.e1';
 const needPin: Reply = { status: 403, body: { code: 'PIN_REQUIRED', message: 'Enter the quad leader PIN.' } };
 
-describe('which calls carry the PIN token', () => {
-  it('only /id-checks calls that are not the PIN routes; everything else uses the shared session', async () => {
+describe('which calls carry the PIN proof', () => {
+  it('only /id-checks calls that are not the PIN routes, in X-Quad-Pin; the shared session is the Bearer token on every call', async () => {
     const t = setup(); t.open();
     for (const p of ['/id-checks', '/id-checks/overview', '/id-checks/leaders/l1']) await t.f.API.get(p);
     for (const p of ['/id-checks/pin', '/students', '/connections']) await t.f.API.get(p);
-    expect(t.calls.map((c) => c.auth)).toEqual([...Array(3).fill('Bearer PINTOK'), ...Array(3).fill('Bearer shared')]);
+    expect(t.calls.map((c) => c.pin)).toEqual([...Array(3).fill('PINTOK'), ...Array(3).fill(undefined)]);
+    expect(t.calls.map((c) => c.auth)).toEqual(Array(6).fill('Bearer shared'));
   });
   it('a token of another login, or under another role, is never used', async () => {
     const t = setup(); t.open('PINTOK', 'other');
     await t.f.API.get('/id-checks');
     t.open(); t.env.S.user = { id: 'q1', role: 'leader', quad: 'g79' };
     await t.f.API.get('/id-checks');
-    expect(t.calls.map((c) => c.auth)).toEqual(['Bearer shared', 'Bearer shared']);
+    expect(t.calls.map((c) => [c.auth, c.pin])).toEqual(Array(2).fill(['Bearer shared', undefined]));
   });
   it('an admin previewing the login reads the PIN state and opens it with the PIN, as that login does', async () => {
     const t = setup((_m, p) => ({ status: 200, body: p === '/id-checks/pin' ? { set: true, name: 'Quinn Sample' } : { token: 'PREVIEWPIN' } }));
@@ -68,14 +69,14 @@ describe('which calls carry the PIN token', () => {
     t.f.showPinLogin(); t.type('pin-in', '2468'); await t.f.submitPinLogin();
     expect(t.f._icOn()).toBe(true);
     await t.f.API.get('/id-checks');
-    expect(t.calls.at(-1)!.auth).toBe('Bearer PREVIEWPIN');
+    expect(t.calls.at(-1)).toMatchObject({ auth: 'Bearer shared', pin: 'PREVIEWPIN' });
   });
   it('Exit Preview sends an open editor as the previewed login first, then goes back to the admin with no PIN session', async () => {
     const t = setup(); t.env._previewStash = { token: 'admin', user: { id: 'a1', role: 'admin' } }; t.open(); t.draft();
     Object.assign(t.env, { setMyLeaderId() {}, _vgReset() {}, _lkSoftReset() {}, _doorNameSet() {}, _shellReady: true, _viewDrop: () => t.f._pinSave(null) });
     t.env.Cache.clear = () => {};
     await t.f.exitPreview();
-    expect(t.calls.map((c) => [c.m, c.p, c.auth])).toContainEqual(['PUT', '/id-checks/entries/e1', 'Bearer PINTOK']);
+    expect(t.calls.map((c) => [c.m, c.p, c.pin])).toContainEqual(['PUT', '/id-checks/entries/e1', 'PINTOK']);
     expect([...t.store.keys()]).toEqual(['yap_token']); // the admin's own; no draft, no PIN session
     expect([t.env.S.user.id, t.env.S.page, t.env._previewStash]).toEqual(['a1', 'home', null]);
   });
@@ -95,13 +96,18 @@ describe('which calls carry the PIN token', () => {
 
 describe('a refused PIN session', () => {
   it('asks for the PIN over the page and never signs the shared login out', async () => {
-    for (const r of [{ status: 401, body: { code: 'UNAUTHORIZED' } }, needPin]) {
-      const t = setup(() => r); t.open(); t.env.S.page = 'idcheck-edit';
-      await expect(t.f.API.get('/id-checks')).rejects.toMatchObject({ code: 'PIN_REQUIRED' });
-      expect(t.log).toEqual([]);
-      expect(t.store.has('yap_pin')).toBe(false);
-      expect(t.sheet.html).toContain('Quad leader login');
-    }
+    const t = setup(() => needPin); t.open(); t.env.S.page = 'idcheck-edit';
+    await expect(t.f.API.get('/id-checks')).rejects.toMatchObject({ code: 'PIN_REQUIRED' });
+    expect(t.log).toEqual([]);
+    expect(t.store.has('yap_pin')).toBe(false);
+    expect(t.sheet.html).toContain('Quad leader login');
+  });
+  it('a 401 on /id-checks is the session ending, not the PIN: the session handler runs, the proof stays and no PIN is asked', async () => {
+    const t = setup(() => ({ status: 401, body: { code: 'UNAUTHORIZED' } })); t.open(); t.env.S.page = 'idcheck-edit';
+    await expect(t.f.API.get('/id-checks')).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
+    expect(t.log).toEqual(['expired']);
+    expect(t.f._pinTok()).toBe('PINTOK');
+    expect(t.sheet.html).toBe('');
   });
   it('a 401 on the shared session still signs out', async () => {
     const t = setup(() => ({ status: 401, body: {} }));
@@ -120,14 +126,14 @@ describe('a refused PIN session', () => {
     expect(t.sheet.html).toBe('');
   });
   it('a save refused for the PIN keeps the editor and the draft; the right PIN sends it', async () => {
-    const t = setup((m, p, _b, auth) => (p === '/id-checks/pin/open' ? { status: 200, body: { token: 'NEW' } } : auth === 'Bearer NEW' ? { status: 200, body: {} } : needPin));
+    const t = setup((_m, p, _b, pin) => (p === '/id-checks/pin/open' ? { status: 200, body: { token: 'NEW' } } : pin === 'NEW' ? { status: 200, body: {} } : needPin));
     t.open('OLD'); t.env.S.page = 'idcheck-edit'; const ed = t.draft();
     expect(await t.f._icFlush(ed)).toBe(false);
     expect(t.store.has(KEY)).toBe(true);
     expect(t.f._IC.ed).toBe(ed);
     t.type('pin-in', '2580'); await t.f.submitPinLogin();
     await new Promise((r) => setTimeout(r, 0));
-    expect(t.calls.at(-1)).toMatchObject({ m: 'PUT', auth: 'Bearer NEW', body: { content: { text: 'Sample words' } } });
+    expect(t.calls.at(-1)).toMatchObject({ m: 'PUT', auth: 'Bearer shared', pin: 'NEW', body: { content: { text: 'Sample words' } } });
     expect(t.store.has(KEY)).toBe(false);
     expect(t.log).toEqual([]); // the page under the sheet was not redrawn
   });
@@ -235,7 +241,7 @@ describe('Exit and sign-out', () => {
     t.store.set('yap_leader_id', 'l9'); t.store.set('yap_lk_queue', '[1]');
     t.f._IC.data = { leaders: [1] };
     await t.f.pinExit(null);
-    expect(t.calls.some((c) => c.m === 'PUT' && c.auth === 'Bearer PINTOK')).toBe(true);
+    expect(t.calls.some((c) => c.m === 'PUT' && c.pin === 'PINTOK')).toBe(true);
     expect([...t.store.keys()].sort()).toEqual(['yap_leader_id', 'yap_lk_queue']);
     expect(t.f._IC.uid).not.toBe('q1'); // the next open starts empty
     expect(t.env.S.page).toBe('leaders');

@@ -18,7 +18,7 @@ export function makeIdCheckController(deps: { idCheck: IdCheckService; quadPin: 
     async setAccess(req: AuthedRequest) { await s.setAccess(req.ctx, req.body); return { ok: true }; },
     archived: (req: AuthedRequest) => s.archived(req.ctx),
     archivedDelete: (req: AuthedRequest) => s.archivedDelete(req.ctx, req.body),
-    // Quad leader PIN: the reply is the PIN session's token and nothing else.
+    // Quad leader PIN: the reply is the PIN proof (sent back as X-Quad-Pin) and nothing else.
     pinStatus: (req: AuthedRequest) => pin.status(req.ctx),
     async pinOpen(req: AuthedRequest) { return { token: deps.auth.pinToken(req.token ?? '', await pin.open(req.ctx, req.body)) }; },
     async pinChange(req: AuthedRequest) { return { token: deps.auth.pinToken(req.token ?? '', await pin.change(req.ctx, req.body)) }; },

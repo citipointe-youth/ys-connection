@@ -1511,7 +1511,7 @@ const API = (() => {
   let _t = _lsGet('yap_token') || null;
   // CI-W1: the door login's requests carry its typed name (URI-encoded); dn = the name a queued tap was stamped with. Other roles: never.
   const hdr = (dn, pin) => { const n = _isDoor() ? (dn != null && dn !== '' ? dn : _doorName()) : '';
-    return { 'Content-Type': 'application/json', ...(pin || _t ? { Authorization: `Bearer ${pin || _t}` } : {}), ...(n ? { 'X-Door-Name': encodeURIComponent(n) } : {}) }; };
+    return { 'Content-Type': 'application/json', ...(_t ? { Authorization: `Bearer ${_t}` } : {}), ...(pin ? { 'X-Quad-Pin': pin } : {}), ...(n ? { 'X-Door-Name': encodeURIComponent(n) } : {}) }; };
   const _del = new Map(); // path -> the DELETE in flight
   // quiet: a background call (the link queue flush, status and 60 s refresh) never shows the loading bar (APP-75).
   // keepalive: small JSON saves only (<64 KB), never imports/audits; lets the request finish if the page closes.
@@ -1524,7 +1524,7 @@ const API = (() => {
     if (!quiet) _npStart();
     const write = method !== 'GET';
     if (write) _writes++;
-    const pin = /^\/id-checks(?!\/pin)/.test(path) ? _pinTok() : null; // the quad leader's PIN session goes nowhere else
+    const pin = /^\/id-checks(?!\/pin)/.test(path) ? _pinTok() : null; // the quad leader's PIN proof goes nowhere else
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error('Request timed out')), timeoutMs || 25000);
     const list = !write && _LIST_RE.test(path), known = list ? _seen.get(path) : undefined, asked = _t;
@@ -1573,7 +1573,7 @@ const API = (() => {
         // Prayers was switched off after this login signed in: refresh settings and go home.
         if (e.code === 'MODULE_DISABLED') _moduleOffHit(path, err);
         if (e.code === 'MODULE_DISABLED' && /^\/bus/.test(path) && S.user) _moduleDisabledRefresh();
-        if (e.code === 'PIN_REQUIRED' || (pin && err.status === 401)) { err.code = 'PIN_REQUIRED'; err.message = 'Enter the quad leader PIN.'; _pinLost(pin); } // the shared login itself stays signed in
+        if (e.code === 'PIN_REQUIRED') { err.message = 'Enter the quad leader PIN.'; _pinLost(pin); } // the shared login itself stays signed in
         else if (err.status === 401 && _t && path !== '/auth/login') { err.message = 'Your session ended. Sign in again.'; _handleAuthExpired(); }
         throw err;
       }
@@ -2863,14 +2863,14 @@ async function _lgremOpen(gid, d) {
 function _icModOn() { return (((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on'; }
 function _icOn() { return _icModOn() && !!S.user && (['admin', 'oversight'].includes(S.user.role) || !!_pinTok()); }
 // ── Quad leader PIN (0076) ──
-// A shared Junior/Senior login opens Leaders Discipleship with a 4-digit PIN. The right PIN returns a second token for the
-// same login; API.r sends it on /id-checks calls only. It stays on this phone until Exit, sign-out, the start or end of an admin preview, or the server refuses it.
+// A shared Junior/Senior login opens Leaders Discipleship with a 4-digit PIN. The right PIN returns a proof, good for 96 h
+// on this phone; API.r sends it beside the session, on /id-checks calls only. It stays on this phone until Exit, sign-out, the start or end of an admin preview, or the server refuses it.
 let _icLeaving = false; // Exit or Sign out is sending the last drafts: a refused PIN then asks nothing
 function _pinTok() {
   try { const p = JSON.parse(localStorage.getItem('yap_pin') || 'null'); return p && S.user && S.user.role === 'quad' && p.uid === S.user.id ? p.token : null; } catch (e) { return null; }
 }
 function _pinSave(token) { try { if (token) localStorage.setItem('yap_pin', JSON.stringify({ uid: S.user.id, token })); else localStorage.removeItem('yap_pin'); } catch (e) {} }
-// The server refused the PIN session `tok` (changed, reset, cleared, or ended with the sign-in): ask again over the page, so nothing typed is lost.
+// The server refused the PIN proof `tok` (changed, reset, cleared, or 96 h old): ask again over the page, so nothing typed is lost.
 function _pinLost(tok) {
   if (!S.user || S.user.role !== 'quad' || _pinTok() !== tok) return; // a late reply to an older PIN session
   _pinSave(null);

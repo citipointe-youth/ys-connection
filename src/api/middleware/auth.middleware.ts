@@ -7,8 +7,9 @@ export async function resolveContext(
   authHeader: string | undefined,
   authService: AuthService,
   required: boolean,
+  pinProof?: string,
 ): Promise<Actor | null> {
   const token = bearerOf(authHeader);
   if (!token) return null;
-  return authService.resolveToken(token);
+  return authService.resolveToken(token, pinProof);
 }

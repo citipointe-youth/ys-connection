@@ -1,13 +1,13 @@
 // Quad leader PIN end to end: what the open PIN session reaches, and that it reaches nothing else. Seeded memory server, fictional data.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { startMemoryServer } from './helpers/memory-server';
+import { startMemoryServer, type Tok } from './helpers/memory-server';
 import { buildRoutes } from '../api/http/router';
 import type { User } from '../core/entities/user';
 import type { Leader } from '../core/entities/leader';
 
 type Server = Awaited<ReturnType<typeof startMemoryServer>>;
-let s: Server, plain: string, open: string, jg: User, admin: string;
+let s: Server, plain: string, open: { token: string; pin: string }, jg: User, admin: string;
 const extra: Record<string, User> = {}; // a Student leader and a check-in login
 let mine: Leader, unticked: Leader, other: Leader;
 const X = '00000000-0000-4000-8000-00000000dead';
@@ -30,7 +30,7 @@ beforeAll(async () => {
   const r = await s.call('POST', OPEN, plain, { pin: PIN });
   expect(r.status).toBe(200);
   expect(Object.keys(r.body)).toEqual(['token']);
-  open = r.body.token;
+  open = { token: plain, pin: r.body.token };
 });
 afterAll(() => s.close());
 
@@ -119,7 +119,7 @@ describe('with the PIN open', () => {
     const snr = await leader('Senior Sample', 'female', [11]), snrNot = await leader('Senior Codeman', 'female', [11]);
     const sg = (await s.c.repos.users.findByEmail('seniorgirls'))!;
     await s.call('PUT', `/accounts/users/${sg.id}/pin`, admin, { pin: PIN });
-    const sgOpen = (await s.call('POST', OPEN, await s.login('seniorgirls'), { pin: PIN })).body.token;
+    const sgPlain = await s.login('seniorgirls'), sgOpen: Tok = { token: sgPlain, pin: (await s.call('POST', OPEN, sgPlain, { pin: PIN })).body.token };
     const gift = (await s.call('GET', '/id-checks/gifts', open)).body.gifts[0].key;
     const at = '2026-12-01T00:00:00.000Z', r = s.c.repos;
     await r.serviceSessions.save({ id: randomUUID(), importId: null, sessionDate: '2026-12-04', sessionName: 'Friday', isRegular: true, isValid: true, totalAttendance: 9, sortOrder: 0, createdAt: at });
@@ -164,6 +164,20 @@ describe('with the PIN open', () => {
     expect(n).toBeGreaterThan(100);
     expect(bad).toEqual([]);
   }, 60_000);
+  it('the proof is read on /id-checks routes only, and is no session of its own', async () => {
+    const read = vi.spyOn(s.c.services.auth, 'resolveToken');
+    try {
+      for (const p of ['/students', '/auth/me', '/batch?sections=students']) { await s.call('GET', p, open); expect(read, p).toHaveBeenLastCalledWith(plain, undefined); }
+      await s.call('GET', '/id-checks', open);
+      expect(read).toHaveBeenLastCalledWith(plain, open.pin);
+    } finally { read.mockRestore(); }
+    for (const p of ['/id-checks', '/students']) expect((await s.call('GET', p, open.pin)).status, p).toBe(401);
+    expect((await s.call('GET', '/id-checks', { token: '', pin: open.pin })).status).toBe(401);
+  });
+  it('a browser may send the header', async () => {
+    const r = await fetch(s.base + '/id-checks', { method: 'OPTIONS' });
+    expect(r.headers.get('access-control-allow-headers')!.split(',')).toContain('X-Quad-Pin');
+  });
 });
 
 describe('the admin screens', () => {
@@ -217,11 +231,12 @@ describe('the admin screens', () => {
 });
 
 describe('changing the PIN', () => {
-  it('needs the current one, and hands back a working token', async () => {
+  it('needs the current one, closes the old proof and hands back a working one', async () => {
     expect((await s.call('PUT', '/id-checks/pin', open, { current: '1999', next: '3691' })).body.code).toBe('PIN_WRONG');
     const r = await s.call('PUT', '/id-checks/pin', open, { current: PIN, next: '3691' });
     expect([r.status, Object.keys(r.body)]).toEqual([200, ['token']]);
-    expect((await s.call('GET', '/id-checks', r.body.token)).status).toBe(200);
+    expect((await s.call('GET', '/id-checks', open)).body.code).toBe('PIN_REQUIRED');
+    expect((await s.call('GET', '/id-checks', { token: plain, pin: r.body.token })).status).toBe(200);
     expect((await s.call('POST', OPEN, plain, { pin: PIN })).body.code).toBe('PIN_WRONG');
   });
   it('the Error log holds no PIN, hash or wrong try', async () => {
