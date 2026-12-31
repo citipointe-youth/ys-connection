@@ -88,6 +88,11 @@ recordSignIn(id: ID, history: string[], devices: LoginDevice[]): Promise<void>; 
 - [ ] **Step 4:** the same command plus `migration-rules.test.ts` passes, and `npx tsc --noEmit` is clean.
 - [ ] **Step 5:** commit `feat(auth): store remembered phones (0080)`.
 
+**Added after the plan challenge (31 Dec 2026), each with its test:**
+
+- Text checks on the Supabase files (the default gate has no real Postgres): the `recordSignIn` statement sets `login_history` and `login_devices` and no other column; `touch` and `setPw` are an `update` with no `insert`.
+- The in-memory phone `remove` / `removeForUser` / `removeEnded` empty `phoneId` on that phone's alert subscriptions, as `on delete set null` does in Postgres. (If the subscriptions repository cannot see that yet, leave it to Task 5 and say so in the report.)
+
 ### Task 2: Sign in, renew, sign out
 
 **Files:** Create `src/api/http/phone-cookie.ts`. Modify `auth.service.ts`, `auth.controller.ts`, `account.controller.ts`, `account.service.ts:331` and `:402`, `http/types.ts`, `express-adapter.ts`, `router.ts`, `core/entities/user.ts`, `container.ts`. Test: `src/tests/remembered-phone.auth.test.ts`, `src/tests/remembered-phone.routes.test.ts`; update `checkin.allowlist`, `checkin.doorname`, `route-floor`, `write-scope-walk`, `account.controller`.
@@ -129,6 +134,17 @@ afterPasswordChange(token: string): Promise<string | null>;               // kee
 - [ ] **Step 5:** both files and the five updated files pass; `npx tsc --noEmit` is clean.
 - [ ] **Step 6:** commit `feat(auth): phones stay signed in, sign out ends the phone`.
 
+**Added after the plan challenge (31 Dec 2026), each with its test:**
+
+- `renew` reads the account with `users.findById`, never the 60 s cache, and drops `recent` for it. Test: two `makeAuthService` instances over the same repositories; the password changes on one (`afterPasswordChange`), the phone renews on the other. Same for a cached inactive copy after a reactivation.
+- `removeForUser` runs in **both** directions of `toggleStatus`, in `account.service` `remove`, at `:402`, and at `settings.service.ts:271` (the logins switch also sets `inactive`). Test: add a phone after the deactivation and before the reactivation; it is refused.
+- `phone-cookie.ts` accepts only `<uuid>.<43 base64url characters>`; anything else counts as no cookie. Route test: `ys_phone=abc.def` on renew is 401 and clears the cookie, never a 500.
+- `/auth/login`, `/auth/renew` and `/auth/logout` read and set the cookie only when the request is `application/json` (a form post from another site must not plant a login). Test: a form-encoded sign-in sets no cookie.
+- `allowMustChangePassword: true` stays on `/auth/logout` and goes on `/auth/renew`; the adapter must hand the bearer token to `/auth/logout` although it is `auth: false`. Test: logout as a must-change login is 200 and the phone is gone.
+- Logout by cookie checks the secret before removing; by token it checks the signature and ignores the expiry. Test: a real id with a wrong secret removes nothing.
+- Bookkeeping never blocks: `recordSignIn` throwing still renews, `removeEnded` throwing still signs in, a bad `says` still renews. **The door is the exception:** if removing the old phone fails, the door sign-in fails.
+- Every sign-in makes a new phone id. The clearing cookie repeats the name, `Path=/auth` and, in production, `Secure`.
+
 ### Task 3: PIN open for 96 hours
 
 **Files:** Modify `auth.service.ts`, `auth.middleware.ts`, `express-adapter.ts`, `public/index.html` (`API` `hdr` and `r`, `_pinLost`). Test: `quad-pin.auth.test.ts`, `quad-pin.spa.test.ts`, `quad-pin.id-check.test.ts`.
@@ -147,6 +163,12 @@ Why it changes shape: today the PIN token is a full session for the login. At 96
   - SPA: `/id-checks` sends the session as Bearer and the proof in `X-Quad-Pin`; no other path sends the proof; 403 `PIN_REQUIRED` asks for the PIN and does not sign out.
 - [ ] **Step 2:** they fail. **Step 3:** build. **Step 4:** they pass.
 - [ ] **Step 5:** commit `feat(pin): quad leader PIN stays open 96 hours`.
+
+**Added after the plan challenge (31 Dec 2026), each with its test:**
+
+- `index.html:1576`: remove the `(pin && err.status === 401)` branch. A 401 on `/id-checks` now means the session ended, so it goes to the session handler and `yap_pin` stays. Only 403 `PIN_REQUIRED` calls `_pinLost`.
+- The proof's signature must not be the HMAC of its bare payload. Test: parse it as a session token and it fails on the signature, not on its shape (an older build after a rollback must refuse it too).
+- With no phone, the proof fits only a session with the same `expiresAt`. Test: a proof from one Preview does not open another.
 
 ### Task 4: The app renews itself
 
@@ -167,6 +189,22 @@ Why it changes shape: today the PIN token is a full session for the login. At 96
 - [ ] **Step 4:** they pass, and `node scripts/check-spa-syntax.js` is clean.
 - [ ] **Step 5:** commit `feat(app): renew the sign-in in the background`.
 
+**Added after the plan challenge (31 Dec 2026), each with its test:**
+
+- `API.renew()` is `ok` on 2xx, `offline` on no connection, 5xx or 429, and `ended` on any other 4xx (after a rollback the old server answers 404). Test: a 404 shows sign-in, or the sign-in-again sheet when something is typed.
+- The retry rule is per request, never a page-wide latch. If the token changed since the request was sent (`asked !== _t`), repeat with the new token and do not renew. Only a 401 on that repeat goes to `_handleAuthExpired`. Test: a 401 that arrives after the shared renew has finished.
+- Sign out is final. Tests, one each:
+  - `API.renew()` answers `ended` with no request while `yap_signed_out` is set (a second tab cannot undo the sign-out).
+  - boot looks at the flag first, saved token or not: drop the token, post `/auth/logout`, show sign-in.
+  - `doLogout` sets the flag right after the "Sign out?" answer, before the drafts are sent (up to 5 s).
+  - `_reauthDrop` (Sign out on the sign-in-again sheet) sets the flag and posts `/auth/logout` too.
+  - `_onSignalBack` posts the logout again while the flag is set.
+- A 401 on `/id-checks` with a proof stored renews, repeats with the same proof and never asks for the PIN.
+- `boot`'s catch drops the token only when `S.user` is still empty. Test: a reload in Preview after the preview token ended keeps the admin token and calls no renew.
+- Boot with no saved token and renew offline shows the sign-in page, so a password always works.
+- Boot with a saved token whose renew answers for another login counts as `ended` (compare with the `userId` inside the saved token).
+- `CACHE` in `public/sw.js` and `BUILD` in `public/index.html` go to `ysc-v240` here.
+
 ### Task 5: See and remove a phone
 
 **Files:** Create `src/services/phone.service.ts`. Modify `admin.controller.ts`, `router.ts`, `container.ts`, `notice.service.ts` (`subscribe`), `supabase.notices.ts` and its in-memory twin, `public/index.html` (`_laLeadOpen`, `_loginActivityBodyHtml`). Test: `src/tests/phone.service.test.ts`, `src/tests/phones.spa.test.ts`; update `route-floor` and `write-scope-walk`.
@@ -177,6 +215,12 @@ Why it changes shape: today the PIN token is a full session for the login. At 96
 - [ ] **Step 2:** they fail. **Step 3:** build with the existing `aw-row` and `btn btn-sm btn-secondary`. **Step 4:** they pass.
 - [ ] **Step 5:** commit `feat(admin): remove one phone from Login activity`.
 
+**Added after the plan challenge (31 Dec 2026), each with its test:**
+
+- Remove deletes the alert subscriptions first, then the phone: Postgres empties `phone_id` when the phone goes, and the delete would then match nothing. The in-memory twin copies that, so the test fails on the wrong order.
+- `subscribe` stores null when the phone record is already gone (otherwise a foreign-key 500, Postgres only).
+- `DELETE /admin/phones/not-a-uuid` is 404. The list skips a phone whose account is missing.
+
 ### Task 6: Docs and gates
 
 - [ ] **Step 1: docs.** `docs/areas/security.md` and `CLAUDE.md`: replace the session-length and stateless-logout entries with the four rulings, and record as accepted that an unlocked lost phone stays open until it is removed, admin included. `supabase/migrations/CLAUDE.md`: 0080. `docs/leader-handout.md` section 3: "You stay signed in on your phone. The app asks for the password again after 30 days without use, or after 90 days." Section 10 step 3: the page closes by itself after 96 hours. `docs/areas/spa-ui.md` and `debug.md`: renew, and "a leader's phone is lost: Login activity > the leader > Remove". `DEPLOY.md`: rollback = Vercel Instant Rollback to the build before this one; the table stays unused, and everyone signs in every 12 h again.
@@ -184,5 +228,12 @@ Why it changes shape: today the PIN token is a full session for the login. At 96
 - [ ] **Step 3: screenshots** of the leader sheet and the Accounts devices block, on demo data at phone width.
 - [ ] **Step 4: review.** Deep Opus review of the server work and of the app work, then one Fable agent attacks the finished sign-in code, then a names scan.
 - [ ] **Step 5:** commit `docs: remembered phones`, then ship with `scripts/ship.sh feat/remember-phone`, outside the blocked hours.
+
+**Added after the plan challenge (31 Dec 2026), each with its test:**
+
+- `DEPLOY.md`: after an Instant Rollback, and before this feature ships again, the owner runs `delete from remembered_phones;` in the Supabase SQL editor. The older build cannot end a phone, so without this a signed-out phone or the door tablet's old login would come back. Everyone signs in once more.
+- `DEPLOY.md`: right after the ship, a page still on the old version asks for the PIN again until it reloads.
+- `security.md`: accepted, a copied cookie works beside the real phone until Remove or a password reset. The first admin made at `/setup/admin` has no phone until its next sign-in.
+- `spa-ui.md`: one browser holds one remembered login; signing in to another in a second tab ends the first within a minute.
 
 **At the ship:** everyone signs in once more within 12 hours, and quad leaders type the PIN once more. After that, phones are remembered.
