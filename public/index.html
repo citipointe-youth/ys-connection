@@ -9272,21 +9272,27 @@ function _phWhen(t) { return _laRelTime(t).replace(/ \d{4}$/, ''); } // a phone 
 function _phRow(id, l, s, cls) {
   return `<div class="aw-row${cls || ''}"><span class="aw-l">${l}</span><span class="aw-s">${s}</span><button type="button" class="btn btn-sm btn-secondary" aria-label="Remove ${l}, ${s.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')}" onclick="_phRemove('${esc(id)}')">Remove</button></div>`;
 }
-function _laAccPaint() { const el = document.getElementById('la-acc'); if (el) el.innerHTML = _loginActivityBodyHtml(_adminData.users); }
+function _laAccPaint() {
+  const el = document.getElementById('la-acc'); if (!el) return;
+  const rows = () => [...el.querySelectorAll('.la-row')], open = rows().filter((x) => x.open).map((x) => x.dataset.u);
+  el.innerHTML = _loginActivityBodyHtml(_adminData.users);
+  rows().forEach((x) => { if (open.includes(x.dataset.u)) x.open = true; }); // an opened account stays open
+}
+const _phGone = new Set(); // removed here: a list asked for before the Remove still holds them
 async function _phLoad() {
   try {
-    const list = await API.fresh('/admin/phones');
-    if (JSON.stringify(list) === JSON.stringify(_laPhones)) return; // nothing new: an opened account stays open
+    const list = (await API.fresh('/admin/phones')).filter((x) => !_phGone.has(x.id));
+    if (JSON.stringify(list) === JSON.stringify(_laPhones)) return; // nothing new
     _laPhones = list; _laAccPaint();
   } catch (e) { toastErr("Couldn't load the signed-in phones."); }
 }
 async function _phRemove(id) {
   const p = _laPhones.find((x) => x.id === id); if (!p) return;
   if (!(await _lkAsk(p.label + ' · ' + (p.leaderName || p.login), 'Remove', 'Cancel', 'Remove this phone?'))) return;
-  try { await API.del('/admin/phones/' + encodeURIComponent(id)); } catch (e) { toastErr(e.message || 'Could not delete'); return; }
+  try { await API.del('/admin/phones/' + encodeURIComponent(id)); } catch (e) { if (e.status !== 404) { toastErr(e.message || 'Could not delete'); return; } } // 404: already gone
+  _phGone.add(id);
   _laPhones = _laPhones.filter((x) => x.id !== id);
   _laAccPaint();
-  const row = document.querySelector(`.la-row[data-u="${p.userId}"]`); if (row) row.open = true; // the account stays open
 }
 function _laLeadOpen(id) {
   const r = ((_laLead && _laLead.leaders) || []).find((x) => x.id === id); if (!r) return;

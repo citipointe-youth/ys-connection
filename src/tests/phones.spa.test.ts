@@ -7,16 +7,16 @@ const NAMES = ['esc', '_loginActivityBodyHtml', '_laFilterUsers', '_laOrder', '_
   '_laLeadOpen', '_phWhen', '_phRow', '_laAccPaint', '_phLoad', '_phRemove'];
 const E = () => (globalThis as any).__ph;
 const load = () => {
-  (globalThis as any).__ph = { modals: [], asks: [], dels: [], toasts: [], answer: true, fail: null, list: [], paints: 0, open: [] };
-  return loadFns(NAMES, `var E = globalThis.__ph; var S = {}; var _laPhones = [], _laMode = 'all', _laLead = null;
+  (globalThis as any).__ph = { modals: [], asks: [], dels: [], toasts: [], answer: true, fail: null, list: [], hold: null, paints: 0, rows: [] };
+  return loadFns(NAMES, `var E = globalThis.__ph; var S = {}; var _laPhones = [], _phGone = new Set(), _laMode = 'all', _laLead = null;
     ${HTML.match(/^const LA_ALERTS = \{[\s\S]*?^\};/m)![0]}
     ${HTML.match(/^const _laQuiet = .*$/m)![0]}
     var _adminData = { users: [] }; var roleBadgeInner = (u) => u.role; var quadLabel = (q) => q; var modal = (h) => E.modals.push(h);
     var toastErr = (m) => E.toasts.push(m);
     var _lkAsk = async (...a) => { E.asks.push(a); return E.answer; };
-    var API = { fresh: async (p) => { if (E.fail) throw new Error(E.fail); return E.list; }, del: async (p) => { E.dels.push(p); if (E.fail) throw new Error(E.fail); return { ok: true }; } };
-    var acc = { set innerHTML(h) { E.paints++; E.html = h; } };
-    var document = { getElementById: (id) => (id === 'la-acc' ? acc : null), querySelector: (q) => { const row = {}; E.open.push([q, row]); return row; } };
+    var API = { fresh: async (p) => { const l = E.list; if (E.hold) await E.hold; if (E.fail) throw new Error(E.fail); return l; }, del: async (p) => { E.dels.push(p); if (E.fail) throw Object.assign(new Error(E.fail), { status: E.status }); return { ok: true }; } };
+    var acc = { set innerHTML(h) { E.paints++; E.html = h; E.rows = [...h.matchAll(/<details class="la-row" data-u="([^"]*)"/g)].map((m) => ({ dataset: { u: m[1] }, open: false })); }, querySelectorAll: () => E.rows };
+    var document = { getElementById: (id) => (id === 'la-acc' ? acc : null) };
     var set = (o) => { if (o.phones) _laPhones = o.phones; if (o.mode) _laMode = o.mode; if (o.users) _adminData.users = o.users; if (o.lead) _laLead = o.lead; };
     var phones = () => _laPhones;`, [...NAMES, 'set', 'phones']);
 };
@@ -26,6 +26,8 @@ const ph = (id: string, userId: string, o: Record<string, unknown> = {}) =>
   ({ id, userId, login: 'Junior Girls', leaderId: null, leaderName: null, label: 'iPhone · Safari', signedInAt: ago(50), lastUsedAt: ago(2), ...o });
 const USERS = [user('admin', 'admin'), user('girls', 'quad'), user('guys', 'quad'), user('dee', 'leader'), user('new', 'leader', { loginHistory: [] })];
 const removes = (h: string) => [...h.matchAll(/onclick="_phRemove\('([^']*)'\)"/g)].map((m) => m[1]);
+const opened = () => E().rows.filter((r: any) => r.open).map((r: any) => r.dataset.u);
+const openRow = (u: string) => { E().rows.find((r: any) => r.dataset.u === u).open = true; };
 const row = (h: string, name: string) => h.split('<details').find((x) => x.includes(`class="la-name">${name}<`)) ?? '';
 
 describe("a leader's sheet", () => {
@@ -87,12 +89,12 @@ describe('Remove', () => {
 
   it('asks once, deletes, redraws without the phone and leaves the account open', async () => {
     const f = start();
+    f._laAccPaint(); openRow('girls');
     await f._phRemove('p1');
     expect(E().asks).toEqual([['iPhone · Safari · Casey Sample', 'Remove', 'Cancel', 'Remove this phone?']]);
     expect(E().dels).toEqual(['/admin/phones/p1']);
     expect(removes(E().html)).toEqual(['p2']);
-    expect(E().open).toEqual([['.la-row[data-u="girls"]', { open: true }]]);
-    expect(E().html).toContain('<details class="la-row" data-u="girls">');
+    expect(opened()).toEqual(['girls']);
   });
   it('with no leader picked, the question names the login', async () => {
     const f = start();
@@ -105,6 +107,12 @@ describe('Remove', () => {
     await f._phRemove('p1');
     expect([E().dels, E().paints, f.phones().length]).toEqual([[], 0, 2]);
   });
+  it('a phone that is already gone (404) is taken off the list with no error', async () => {
+    const f = start();
+    Object.assign(E(), { fail: 'Phone not found', status: 404 });
+    await f._phRemove('p1');
+    expect([E().toasts, f.phones().map((x: any) => x.id)]).toEqual([[], ['p2']]);
+  });
   it("a failed Remove shows the app's usual error and leaves the row", async () => {
     const f = start();
     E().fail = "Can't reach the server";
@@ -114,6 +122,26 @@ describe('Remove', () => {
 });
 
 describe('loading the list', () => {
+  it('a list asked for before a Remove does not bring the removed phone back', async () => {
+    const f = load();
+    let go!: () => void;
+    f.set({ users: USERS, phones: [ph('p1', 'girls'), ph('p2', 'girls')] });
+    E().list = [ph('p1', 'girls'), ph('p2', 'girls'), ph('p3', 'admin')];
+    E().hold = new Promise<void>((r) => { go = r; });
+    const p = f._phLoad();
+    await f._phRemove('p1');
+    go(); await p;
+    expect(f.phones().map((x: any) => x.id)).toEqual(['p2', 'p3']);
+    expect(removes(E().html).sort()).toEqual(['p2', 'p3']);
+  });
+  it('accounts opened before the list arrives stay open', async () => {
+    const f = load();
+    f.set({ users: USERS });
+    f._laAccPaint(); openRow('dee');
+    E().list = [ph('p1', 'girls')];
+    await f._phLoad();
+    expect([E().paints, opened()]).toEqual([2, ['dee']]);
+  });
   it('paints Accounts when the list changes, and not again for the same list (an opened account stays open)', async () => {
     const f = load();
     f.set({ users: USERS });
